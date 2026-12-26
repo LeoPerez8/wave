@@ -1,16 +1,13 @@
 /**
- * Which update channel this phone follows (docs/spec.md, Build and CI): the one its owner chose
- * with Beta tester, or the APK's own.
+ * Which update channel this phone follows (docs/spec.md, Build and CI): `ti` with Beta tester on,
+ * and `main` without it, whichever channel its APK was built for.
  */
 import { versionOrder } from "./updatePolicy.ts";
 
 export type UpdateChannel = "ti" | "main";
 
-/** The Beta tester choice as the phone keeps it; null when nobody has made one. */
-export const readBetaTester = (stored: string | null): boolean | null => {
-  if (stored === "1") return true;
-  return stored === "0" ? false : null;
-};
+/** Beta tester as the phone keeps it: off until someone turns it on. */
+export const readBetaTester = (stored: string | null): boolean => stored === "1";
 
 /** Null in a build that follows none: a local or PR one, whose updates are off. */
 export const followedUpdateChannel = ({
@@ -18,10 +15,9 @@ export const followedUpdateChannel = ({
   betaTester,
 }: {
   readonly apkChannel: string | null;
-  readonly betaTester: boolean | null;
+  readonly betaTester: boolean;
 }): UpdateChannel | null => {
   if (apkChannel !== "ti" && apkChannel !== "main") return null;
-  if (betaTester === null) return apkChannel;
   return betaTester ? "ti" : "main";
 };
 

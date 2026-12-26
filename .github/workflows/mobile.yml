@@ -18,6 +18,11 @@ on:
         type: string
         required: false
         default: ""
+      # The weekly mark: the scheduled promote.yml run that started this one (ci.yml).
+      weekly_run:
+        type: string
+        required: false
+        default: ""
       # The shared jobs' evidence, as the caller's toJSON(needs): source, changes, secret-scan,
       # checks and notes. The release gate admits on it together with this workflow's own jobs.
       evidence:
@@ -111,8 +116,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      # Reads the scheduled run the weekly mark names.
+      actions: read
     outputs:
       sha: ${{ steps.admit.outputs.sha }}
+      # 'true' only when the weekly promotion started this run.
+      weekly: ${{ steps.weekly.outputs.weekly }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -126,6 +135,24 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
+
+      # The mark is an input, so it proves nothing by itself: it counts only on a run the workflow
+      # bot started, for a scheduled promotion GitHub knows (release-gate.ts, isWeeklyRun). A
+      # person's run or re-run goes on without it and waits for the owner.
+      - name: Check the weekly mark
+        id: weekly
+        if: inputs.weekly_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEEKLY_RUN: ${{ inputs.weekly_run }}
+        run: |
+          if ! [[ "$WEEKLY_RUN" =~ ^[0-9]+$ ]]; then
+            echo "::error::The weekly mark isn't a run's id."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$WEEKLY_RUN" > "$RUNNER_TEMP/promotion-run.json"
+          weekly="$(node scripts/ci/release-gate.ts weekly "$RUNNER_TEMP/promotion-run.json")"
+          echo "weekly=$weekly" | tee -a "$GITHUB_OUTPUT"
 
       # A stable tag promotes the phone's newest ti release at or below it (promoted_from, by
       # default the same number's), and is admitted only with that release's sealed record for
@@ -212,9 +239,11 @@ jobs:
       (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
     # The release secrets, the APK's release key among them, live only in the release
     # Environments (docs/spec.md, Release secrets), which give this job their
-    # secrets: ti opens to pushes to main with no approval; every tag run, a promotion's or a
-    # hand-pushed -ti tag's, takes main and waits for the owner. The channel stays the run's.
-    environment: ${{ github.ref == 'refs/heads/main' && 'ti' || 'main' }}
+    # secrets: ti needs no approval and takes pushes to main and the weekly promotion's run, which
+    # the gate recognised. Every other tag run, a manual promotion's or a hand-pushed -ti tag's,
+    # takes main and waits for the owner. The actors are read again here because re-running this
+    # job alone keeps the gate's old answer. The channel stays the run's.
+    environment: ${{ (github.ref == 'refs/heads/main' || (needs.release-gate.outputs.weekly == 'true' && github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]' && github.triggering_actor == 'github-actions[bot]')) && 'ti' || 'main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

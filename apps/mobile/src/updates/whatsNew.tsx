@@ -5,6 +5,7 @@
 import {
   mergeReleaseNotes,
   readPublishedNotes,
+  releaseChannelOf,
   whatsNewNotesUrl,
   type PublishedRelease,
 } from "@wave/core";
@@ -48,7 +49,8 @@ const fetchNotes = (
   Effect.gen(function* () {
     const url = whatsNewNotesUrl({
       manifestUrl: Constants.expoConfig?.updates?.url,
-      channel: followedChannel(),
+      // The running version's own channel: a phone that left beta still says what its version brought.
+      channel: followedChannel() === null ? null : releaseChannelOf(to),
       from,
       to,
     });

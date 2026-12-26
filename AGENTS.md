@@ -34,9 +34,11 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
   Review compares the result with them. Apply the merge rule below. The owner tests on the phone
   from the `ti` release.
 - CI versions, tags and signs every release (`docs/spec.md` › Build and CI, › APK signing).
-  Nobody bumps a version by hand except a major one, the `main` channel gets a version only when
-  the owner says so (`gh workflow run promote.yml`), and nothing is published around CI's
-  `UPDATES_SIGNING_KEY`.
+  Nobody bumps a version by hand except a major one, and nothing is published around CI's
+  `UPDATES_SIGNING_KEY`. The phone's `main` channel gets a version by itself every Tuesday; at any
+  other time only when the owner says so (`gh workflow run promote.yml`), and it waits for their
+  approval. When the owner says not to promote this week, set the coming Tuesday's date (São Paulo):
+  `gh variable set SKIP_PROMOTION_ON --body <YYYY-MM-DD>`. It skips only that date.
 - Workers are deployed from the owner's machine before the app release that needs them. Changing
   a Worker: deploy it yourself, per `apps/sync/README.md` › Deploying. A provider key is a sync
   Worker secret; `EXPO_PUBLIC_*` is readable in every APK, so it holds no credential

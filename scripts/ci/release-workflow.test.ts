@@ -89,6 +89,7 @@ describe("the split", () => {
         "static",
         "tests",
         "version",
+        "weekly-failure",
       ].toSorted(),
     );
     assert.match(job("android-build"), /^ {4}uses: \.\/\.github\/workflows\/android\.yml$/m);
@@ -625,6 +626,7 @@ describe("a promotion", () => {
       'verified-release.sh" "$mobile"',
       'verified-desktop-release.sh" "$desktop"',
       'release-gate.ts" update-date',
+      "scripts/ci/secret-scan.sh",
     ]) {
       const verify = promote.indexOf(check);
       assert.ok(verify > 0, `promote.sh doesn't run ${check}`);
@@ -652,22 +654,69 @@ describe("a tag run", () => {
         file,
       );
     assert.match(job("release-gate", "mobile.yml"), /startsWith\(github\.ref, 'refs\/tags\/v'\)/);
-    // Only a push to main opens ti; a -ti tag made by hand waits for the owner like a stable one.
+    // Which Environment each opens is in release-environments.test.ts.
     for (const [name, file] of [
       ["release", "mobile.yml"],
       ["sign-windows", "desktop.yml"],
       ["release", "desktop.yml"],
-    ] as const) {
+    ] as const)
       assert.match(
         job(name, file),
         /needs\.release-gate\.result == 'success'/,
         `${file} › ${name}`,
       );
-      assert.match(
-        job(name, file),
-        /environment: \$\{\{ github\.ref == 'refs\/heads\/main' && 'ti' \|\| 'main' \}\}/,
-        `${file} › ${name}`,
-      );
+  });
+});
+
+describe("the weekly promotion", () => {
+  const promote = readFileSync(
+    new URL("../../.github/workflows/promote.yml", import.meta.url),
+    "utf8",
+  );
+
+  it("starts on Tuesdays at 13:00 UTC, and only that run sets the mark, on its first attempt", () => {
+    assert.match(promote, /schedule:\n(?:\s+#.*\n)*\s+- cron: "0 13 \* \* 2"\n/);
+    assert.match(
+      promote,
+      /WEEKLY_RUN: \$\{\{ github\.event_name == 'schedule' && github\.run_attempt == 1 && github\.run_id \|\| '' \}\}/,
+    );
+    assert.match(promote, /APP: \$\{\{ github\.event_name == 'schedule' && 'mobile' \|\|/);
+  });
+
+  it("gives the tag's run its mark, which the phone's gate checks with no secret", () => {
+    assert.match(job("mobile"), /weekly_run: \$\{\{ inputs\.weekly_run \}\}/);
+    assert.doesNotMatch(job("desktop"), /weekly_run/);
+    const check = step("release-gate", "Check the weekly mark", "mobile.yml");
+    assert.match(check, /release-gate\.ts weekly/);
+    assert.match(
+      job("release-gate", "mobile.yml"),
+      /weekly: \$\{\{ steps\.weekly\.outputs\.weekly \}\}/,
+    );
+  });
+
+  it("keeps inputs and variables out of every script line", () => {
+    const scripts = [promote, step("release-gate", "Check the weekly mark", "mobile.yml")]
+      .concat(job("weekly-failure"))
+      .flatMap((source) => source.split(/\n(?= {6}- )/))
+      .map((each) => each.slice(each.search(/\n {8}run: /)));
+    for (const script of scripts.filter((each) => each.startsWith("\n        run: ")))
+      assert.doesNotMatch(script.split(/\n {2}\S/)[0]!, /\$\{\{/);
+  });
+
+  it("reports a failure from each of its two runs, one job at a time", () => {
+    const [scheduled, tag] = [jobsOf(promote).get("weekly-failure")!, job("weekly-failure")];
+    assert.match(
+      scheduled,
+      /always\(\) && github\.event_name == 'schedule' && needs\.promote\.result != 'success'/,
+    );
+    assert.match(
+      tag,
+      /always\(\) && inputs\.weekly_run && [^}]*needs\.mobile\.result != 'success'/,
+    );
+    for (const each of [scheduled, tag]) {
+      assert.match(each, /^ {4}concurrency: weekly-failure$/m);
+      assert.match(each, /issues: write/);
+      assert.doesNotMatch(each, /contents: write|actions: write|secrets\./);
     }
   });
 });

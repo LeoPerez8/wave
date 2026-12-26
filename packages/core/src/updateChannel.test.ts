@@ -4,9 +4,9 @@ import { describe, it } from "node:test";
 import { followedUpdateChannel, goesBackAcrossChannels, readBetaTester } from "./index.ts";
 
 describe("the update channel a phone follows", () => {
-  it("is the APK's own while nobody has chosen", () => {
+  it("is main until someone turns Beta tester on, on a ti APK too", () => {
     const betaTester = readBetaTester(null);
-    assert.equal(followedUpdateChannel({ apkChannel: "ti", betaTester }), "ti");
+    assert.equal(followedUpdateChannel({ apkChannel: "ti", betaTester }), "main");
     assert.equal(followedUpdateChannel({ apkChannel: "main", betaTester }), "main");
   });
 
@@ -23,8 +23,8 @@ describe("the update channel a phone follows", () => {
     }
   });
 
-  it("takes an unreadable choice as none", () => {
-    assert.equal(readBetaTester("yes"), null);
+  it("takes an unreadable choice as off", () => {
+    assert.equal(readBetaTester("yes"), false);
   });
 });
 
