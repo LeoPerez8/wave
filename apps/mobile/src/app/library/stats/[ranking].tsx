@@ -15,6 +15,7 @@ import {
   RankedAlbumList,
   RankedArtistList,
   RankedSongList,
+  statsSongsContext,
 } from "@/stats/StatsViews";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 
@@ -43,7 +44,11 @@ function AllTopSongs({ period }: { period: StatsPeriod }) {
   if (ranking === undefined) return null;
   if (ranking.length === 0) return <NothingPlayedHere period={period} />;
   return (
-    <RankedSongList ranking={ranking} period={period} header={<PeriodLine period={period} />} />
+    <RankedSongList
+      ranking={ranking}
+      context={statsSongsContext(period)}
+      header={<PeriodLine period={period} />}
+    />
   );
 }
 

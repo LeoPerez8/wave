@@ -262,6 +262,10 @@ export const openSongStats = (song: StatsOfSong): void =>
   router.push({ pathname: "/library/stats/song", params: { song: JSON.stringify(song) } });
 export const readStatsOfSong = (param: string): StatsOfSong => JSON.parse(param) as StatsOfSong;
 
+/** A genre family's page, for the period selected on Stats (read back with Core's `statsGenreRoute`). */
+export const openStatsGenre = (family: string, period: StatsPeriod): void =>
+  router.push(`/library/stats/genre/${encodeURIComponent(family)}?period=${period}`);
+
 /** A Recap's stories, full screen over everything (read back with Core's `parseRecapId`). */
 const recapHref = (period: RecapPeriod) => `/recap/${recapId(period)}` as const;
 export const openRecap = (period: RecapPeriod): void => router.push(recapHref(period));
