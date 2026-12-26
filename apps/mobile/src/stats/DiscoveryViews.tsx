@@ -1,5 +1,5 @@
 import type { DiscoveredArtist } from "@wave/client/db/discovery";
-import { chartShade, type Discovery } from "@wave/core";
+import { chartShade, RADIUS, type Discovery } from "@wave/core";
 import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
@@ -11,15 +11,16 @@ import { PlayedArtistRow } from "./PlayedEntityViews";
 
 type Shown = Discovery<DiscoveredArtist>;
 
-/** The two-part bar's height and corners, and its legend's mark. */
+/** The two-part bar's height, and its legend's mark. */
 const SPLIT = CELL * 3.5;
-const CORNER = CELL / 2;
 const MARK = 10;
 
 function LegendItem({ label, colour }: { label: string; colour: string }) {
   return (
     <View className="flex-row items-center" style={{ gap: 6 }}>
-      <View style={{ width: MARK, height: MARK, borderRadius: 3, backgroundColor: colour }} />
+      <View
+        style={{ width: MARK, height: MARK, borderRadius: RADIUS.badge, backgroundColor: colour }}
+      />
       <Text variant="footnote" tone="secondary">
         {label}
       </Text>
@@ -40,8 +41,8 @@ export function NewMusic({ newMusic }: { newMusic: NonNullable<Shown["newMusic"]
     <View accessible accessibilityLabel={[songs, ...labels].join(" ")} style={{ gap: CELL * 1.5 }}>
       <Text variant="body">{songs}</Text>
       <View className="flex-row" style={{ gap: 2, height: SPLIT }}>
-        <View style={{ flex: newPercent, borderRadius: CORNER, backgroundColor: accent }} />
-        <View style={{ flex: knownPercent, borderRadius: CORNER, backgroundColor: known }} />
+        <View style={{ flex: newPercent, borderRadius: RADIUS.row, backgroundColor: accent }} />
+        <View style={{ flex: knownPercent, borderRadius: RADIUS.row, backgroundColor: known }} />
       </View>
       <View className="flex-row flex-wrap" style={{ columnGap: CELL * 2, rowGap: CELL / 2 }}>
         <LegendItem label={labels[0]} colour={accent} />
@@ -104,11 +105,11 @@ export function PlaySources({ sources }: { sources: Shown["sources"] }) {
               </Text>
             )}
           </View>
-          <View style={{ height: CELL, borderRadius: CORNER, backgroundColor: fill }}>
+          <View style={{ height: CELL, borderRadius: RADIUS.row, backgroundColor: fill }}>
             <View
               style={{
                 height: CELL,
-                borderRadius: CORNER,
+                borderRadius: RADIUS.row,
                 width: `${size * 100}%`,
                 backgroundColor: accent,
               }}
