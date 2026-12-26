@@ -14,15 +14,19 @@
 import {
   albumKey,
   linkSong,
+  recordingMatches,
+  recordingVersionMarkers,
   songAliases,
   snapshotSongRef,
   songCreditOf,
+  titleAliasRange,
   splitCredit,
   videoAlias,
   takesSongCredit,
   identityKey,
   sortKey,
   ytSongArtist,
+  type RecordingMatchSide,
   type SongAliasHit,
   type SongCandidate,
   type SongCreditSource,
@@ -346,6 +350,37 @@ export const songsMatching = (db: LibraryDatabase, candidate: SongCandidate): re
   const linking = linkSong(candidate, lookUp(db, songAliases(candidate)));
   if (linking.kind === "new") return [];
   return linking.kind === "merge" ? [linking.songId, ...linking.merged] : [linking.songId];
+};
+
+/**
+ * The songs that are [recording], whatever album each was heard on: its title, an artist and length
+ * as a stream is matched to the Library (Core's `recordingMatches`), and the same version by its
+ * album too, so a live album's isn't the studio's. Read by the title's aliases, so the cost doesn't
+ * grow with the history. None for a recording without a length: nothing tells its versions apart.
+ */
+export const songsOfRecording = (
+  db: LibraryDatabase,
+  recording: RecordingMatchSide,
+): readonly number[] => {
+  const range = titleAliasRange(recording.title);
+  if (range === null || recording.durationMs <= 0) return [];
+  const versionOf = (title: string, album: string | null) =>
+    recordingVersionMarkers(title, album).join();
+  const version = versionOf(recording.title, recording.album);
+  const song = {
+    title: recording.title,
+    artists: [recording.credit],
+    durationMs: recording.durationMs,
+  };
+  return db
+    .all<{ id: number; title: string; artist: string; album: string | null; durationMs: number }>(
+      sql`SELECT id AS "id", title AS "title", artist AS "artist", album AS "album",
+          coalesce(duration_ms, 0) AS "durationMs"
+        FROM songs WHERE id IN (SELECT song_id FROM song_aliases
+          WHERE alias >= ${range.from} AND alias < ${range.to}) ORDER BY id`,
+    )
+    .filter((each) => recordingMatches(each, song) && versionOf(each.title, each.album) === version)
+    .map(({ id }) => id);
 };
 
 /**

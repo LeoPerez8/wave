@@ -8,6 +8,7 @@ import { sql } from "drizzle-orm";
 
 import { loadLibraryStore, loadWorktreeModule } from "../../../bench/fastAgain/store.ts";
 import { keptTotalsSettled } from "@wave/client/db/keptPlayTotals";
+import { recordPlay } from "@wave/client/db/playHistory";
 import { appendPlaylistSongs } from "@wave/client/db/playlists";
 import { addStreamedPlays, createFastAgainFixture } from "@wave/client/testing/fastAgainFixture";
 import { openTestDatabase, traceQueries } from "@wave/client/testing";
@@ -257,6 +258,48 @@ test("reopening a song's details fetches ahead what they asked last time (#2876)
     // A replay knows a read by its function.
     assert.equal(run[0], run[2]);
     assert.notEqual(run[0], run[1]);
+  } finally {
+    fixture.close();
+  }
+});
+
+test("a play made since a song's details were read counts when they open again (#2924)", async () => {
+  const fixture = await createFastAgainFixture();
+  try {
+    const store = await loadLibraryStore(root, fixture.db, { offThreadReads: true });
+    const song = {
+      videoId: "v-details",
+      title: "Amber",
+      artists: ["Night Ferry"],
+      album: "Harbour",
+      albumId: null,
+      durationMs: 180_000,
+      artworkUrl: null,
+      explicit: false,
+    };
+    const open = () => traceAsync(fixture.db, () => Effect.runPromise(store.songDetails({ song })));
+    const plays: number[] = [];
+    for (let at = 0; at < 3; at++) {
+      const { result, mainStatements } = await open();
+      plays.push(result.plays);
+      assert.equal(mainStatements, 0);
+      recordPlay(
+        fixture.db,
+        {
+          trackId: `yt:${song.videoId}`,
+          context: null,
+          startedAt: Date.now(),
+          listenedMs: 170_000,
+          durationMs: 180_000,
+          endReason: "completed",
+          counted: true,
+          source: "phone",
+        },
+        false,
+        song,
+      );
+    }
+    assert.deepEqual(plays, [0, 1, 2]);
   } finally {
     fixture.close();
   }

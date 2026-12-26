@@ -17,8 +17,9 @@ let likely: readonly SongDetailGenre[] = [];
 let turns: (() => void)[] = [];
 /** Free turns come at once. */
 let giving = false;
-/** The cards opened so far, and the page in sight. */
+/** The cards opened and Now Playing's panels turned so far, and the page in sight. */
 let cards = 0;
+let panels = 0;
 let page = "/library/songs";
 const logged: unknown[][] = [];
 let opened: { label: string; render: (close: () => void) => React.ReactElement } | null = null;
@@ -51,6 +52,7 @@ Object.assign(globalThis, {
     turn: () => new Promise<void>((resolve) => (giving ? resolve() : turns.push(resolve))),
     cards: () => cards,
     page: () => page,
+    panels: () => panels,
     log: (...line: unknown[]) => logged.push(line),
   },
 });
@@ -76,6 +78,9 @@ const [{ openSongDetails }, { listedDetails, prepareSongDetails }] = await loadW
   ),
   "@/nowPlaying/pageInSight": stubModule(
     `export const pathInSight = () => globalThis.__details.page();`,
+  ),
+  "@/nowPlaying/panelsTurned": stubModule(
+    `export const panelsSoFar = () => globalThis.__details.panels();`,
   ),
   "@/overlay/MenuRow": stubModule(`
     import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
@@ -348,7 +353,12 @@ test("a tap waits no longer than the deadline, and a late read changes nothing o
 });
 
 test("nothing opens over what the listener opened while a tap waited", async () => {
-  for (const moveOn of [() => cards++, () => (page = "/library/albums")]) {
+  for (const moveOn of [
+    () => cards++,
+    () => (page = "/library/albums"),
+    // Queue, Related or Lyrics, over the same Now Playing.
+    () => panels++,
+  ]) {
     const give = slowRead();
     void prepareSongDetails({ trackId: 7 });
     cardOf({ trackId: 7 });
@@ -389,10 +399,17 @@ test("a stream the Library has is read as both", async () => {
   await settle();
   cardOf(listed);
   assert.equal(reads.length, 1);
-  // The Library's song alone is another read: it has only its own plays.
+  // The Library's song alone is another read: the same plays, without the listed video's genre.
   void prepareSongDetails(listed);
   cardOf({ trackId: 7 });
   assert.equal(reads.length, 3);
+});
+
+test("a stream's release date is read ahead by the credit it's listed with, its file's another", async () => {
+  warmed.length = 0;
+  const listed = { ...STREAM.song, title: "Alright", artists: ["Unheard", "Guest"] };
+  await free(prepareSongDetails(listedDetails(listed, { id: 7 })));
+  assert.deepEqual(warmed, [releaseAnswerKey({ title: "Alright", artist: "Unheard & Guest" })]);
 });
 
 test("a genre worked out after the card opened shows the next time, never in the open card", async () => {

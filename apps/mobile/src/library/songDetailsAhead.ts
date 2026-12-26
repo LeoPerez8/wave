@@ -73,10 +73,13 @@ const readDetails = (song: DetailedSong): Promise<SongDetailsRead | null> =>
       return null;
     });
 
-/** Reads the kept answer of [song]'s release date, for the card to have its date at hand. */
+/**
+ * Reads the kept answer of [song]'s release date, for the card to have its date at hand: under the
+ * credit a listed song has there, its file's or not, as the card looks it up.
+ */
 const warmReleaseDate = async (song: DetailedSong, read: SongDetailsRead | null): Promise<void> => {
   const listed =
-    song.trackId === undefined
+    song.song !== undefined
       ? { title: song.song.title, artist: joinArtists(song.song.artists) }
       : read?.copy && { title: read.copy.recording.title, artist: read.copy.recording.credit };
   if (listed) await releaseAnswers.warm([releaseAnswerKey(listed)], () => true);

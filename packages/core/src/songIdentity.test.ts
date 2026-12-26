@@ -10,6 +10,7 @@ import {
   songIndex,
   songPlaySource,
   takesSongCredit,
+  titleAliasRange,
 } from "./index.ts";
 import type { SongCandidate } from "./index.ts";
 
@@ -373,5 +374,18 @@ describe("a song's credit and what it plays", () => {
       kind: "search",
       query: "Glass Odd Pilot",
     });
+  });
+
+  test("a title's range holds its credits on every album, and no other title's", () => {
+    const { from, to } = titleAliasRange("Glass (feat. Someone)")!;
+    const inRange = (title: string, artist: string, album: string | null) =>
+      songAliases({ title, artist, album, durationMs: null }).some(
+        (alias) => alias >= from && alias < to,
+      );
+    assert.ok(inRange("Glass", "Odd Pilot", "Night"));
+    assert.ok(inRange("Glass", "Zebra", null));
+    for (const title of ["Glass (Live)", "Glass House", "Glas", "Glasses"])
+      assert.ok(!inRange(title, "Odd Pilot", "Night"), title);
+    assert.equal(titleAliasRange(""), null);
   });
 });

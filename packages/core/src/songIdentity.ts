@@ -130,6 +130,18 @@ export const songAliases = (candidate: SongCandidate): string[] => {
   return [...new Set(aliases)];
 };
 
+/**
+ * The credit aliases (`c:`) of every song shown with [title], whoever sings it and on whatever
+ * album: from [from] up to [to], a range of the alias index. Null for a title that says nothing.
+ */
+export const titleAliasRange = (
+  title: string,
+): { readonly from: string; readonly to: string } | null => {
+  const matched = title === UNKNOWN_SONG_TITLE ? "" : recordingMatchTitle(title);
+  // A space comes right after the separator.
+  return matched === "" ? null : { from: `c:${matched}${SEPARATOR}`, to: `c:${matched} ` };
+};
+
 /** Whether a hit on [alias] needs the lengths to agree: all but a file or a video. */
 const lengthGated = (alias: string): boolean => !alias.startsWith("t:") && !alias.startsWith("v:");
 

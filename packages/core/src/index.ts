@@ -5050,6 +5050,7 @@ export {
   linkSong,
   recordingKeyAlias,
   songAliases,
+  titleAliasRange,
   songCreditOf,
   songIndex,
   songPlaySource,
