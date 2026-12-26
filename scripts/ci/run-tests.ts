@@ -288,8 +288,15 @@ const isFile = (file: string) => {
   }
 };
 
-// Suites that need POSIX programs or file modes; CI runs these on Linux.
-const posixOnly = new Set(["scripts/ci/autofix-patch.test.ts", "scripts/perf/adb.test.ts"]);
+// Suites that need POSIX programs or file modes; CI runs these on Linux. The tests of lane.sh and
+// merge-ticket.sh are here for their hundreds of shell processes, which stall a Windows machine
+// that several lanes share: when you change one of those scripts, run its test file directly.
+const posixOnly = new Set([
+  "scripts/ci/autofix-patch.test.ts",
+  "scripts/ci/lane.test.ts",
+  "scripts/ci/merge-ticket.test.ts",
+  "scripts/perf/adb.test.ts",
+]);
 const posixOnlySuites = new Set(["apps/updates"]);
 
 type PackageJson = {
@@ -589,7 +596,7 @@ const main = async () => {
       .filter((s) => !posixOnlySuites.has(s.dir))
       .map((s) => ({ ...s, tests: s.tests.filter((t) => !posixOnly.has(t)) }));
     console.log(
-      `On Windows, skipping POSIX-only suites (${[...skipped, ...posixOnly].join(", ")}).`,
+      `On Windows, leaving these suites to CI (${[...skipped, ...posixOnly].join(", ")}).`,
     );
   }
 
