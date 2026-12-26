@@ -12,6 +12,7 @@ import {
 } from "@wave/core";
 import { AppState } from "react-native";
 
+import { interactionSurface } from "@/lib/interactionCounts";
 import { WaveAppLog } from "@/native/waveAppLog";
 
 import { connectCoverLoadLog } from "./coverLoadLog";
@@ -169,7 +170,8 @@ onAppLogFlush(
 
 onAppLogFlush(
   connectCoverLoadLog({
-    route: currentLogScreen,
+    // The Queue's rows are Now Playing's, not the page's under it.
+    route: () => interactionSurface() ?? currentLogScreen(),
     write: (line) => appLog("info", "WaveTiming", line),
   }),
 );
