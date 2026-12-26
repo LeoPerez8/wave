@@ -1,6 +1,6 @@
 {
   "name": "@wave/mobile",
-  "version": "2.45.0-ti",
+  "version": "2.45.1-ti",
   "private": true,
   "license": "GPL-3.0-only",
   "main": "./index",
