@@ -84,7 +84,7 @@ export interface RecentlyPlayedContext {
  * plain play of a song began records its plays under (a Search tap; an opened link), and what
  * Recently played's song card plays. They differ for Stats' Discovery alone (#2909).
  */
-export const SONG_PLAY_CONTEXT = "song";
+const SONG_PLAY_CONTEXT = "song";
 const LINK_PLAY_CONTEXT = "link";
 export const RECENT_SONG_PLAY_CONTEXT = "recentSong";
 
