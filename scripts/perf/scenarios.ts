@@ -383,6 +383,54 @@ const addToPlaylistCard = (before: readonly Action[]): Step => ({
   phases: ["addToPlaylist.marks"],
 });
 
+const STATS_PAGES: Scenario = {
+  name: "push-stats-pages",
+  readOnly: true,
+  byName: true,
+  summary:
+    "Stats flung to its end, then the top genre's page and Songs, Habits, Discovery and Taste and Library, each and back (#2914).",
+  setup: [
+    ...HOME_END,
+    { kind: "tap", target: OPEN_STATS },
+    ...Array.from({ length: 8 }, (): Action => ({ kind: "fling", direction: "up" })),
+  ],
+  steps: () => [
+    ...named("genre", pushPop({ descPrefix: "#1, " })),
+    ...named("songs", pushPop({ text: "Songs" })),
+    ...named("habits", pushPop({ text: "Habits" })),
+    ...named("discovery", pushPop({ text: "Discovery" })),
+    ...named("taste", pushPop({ text: "Taste and Library" })),
+  ],
+  iterations: 10,
+  warmup: 1,
+};
+
+const SONG_STATS: Scenario = {
+  name: "push-song-stats",
+  readOnly: true,
+  byName: true,
+  summary:
+    "Library › Songs: the fixture's song held, Song Details in its menu, then Stats on the card, and back (#2914). The song needs a play.",
+  setup: OPEN_SONGS,
+  steps: ({ song }) =>
+    pushPop({ desc: "Stats" }, [
+      { kind: "hold", target: { descPrefix: song ?? "" }, durationMs: 800 },
+      { kind: "tap", target: { desc: "Expand menu" } },
+      { kind: "tap", target: { desc: "Song Details" } },
+    ]),
+  iterations: 10,
+  warmup: 1,
+  needsSong: true,
+};
+
+/** Each open on a fresh process, with no warm-up open before it: a cold launch, so not read-only. */
+const FIRST_OPENS = {
+  coldEachIteration: true,
+  readOnly: false,
+  iterations: 5,
+  warmup: 0,
+} as const;
+
 export const SCENARIOS: readonly Scenario[] = [
   {
     name: "startup",
@@ -566,43 +614,19 @@ export const SCENARIOS: readonly Scenario[] = [
     iterations: 10,
     warmup: 1,
   },
+  STATS_PAGES,
   {
-    name: "push-stats-pages",
-    readOnly: true,
-    byName: true,
-    summary:
-      "Stats flung to its end, then the top genre's page and Songs, Habits, Discovery and Taste and Library, each and back (#2914).",
-    setup: [
-      ...HOME_END,
-      { kind: "tap", target: OPEN_STATS },
-      ...Array.from({ length: 8 }, (): Action => ({ kind: "fling", direction: "up" })),
-    ],
-    steps: () => [
-      ...named("genre", pushPop({ descPrefix: "#1, " })),
-      ...named("songs", pushPop({ text: "Songs" })),
-      ...named("habits", pushPop({ text: "Habits" })),
-      ...named("discovery", pushPop({ text: "Discovery" })),
-      ...named("taste", pushPop({ text: "Taste and Library" })),
-    ],
-    iterations: 10,
-    warmup: 1,
+    ...STATS_PAGES,
+    name: "push-stats-pages-first",
+    summary: "push-stats-pages' first opens after a launch: a page keeps what it read (#2914).",
+    ...FIRST_OPENS,
   },
+  SONG_STATS,
   {
-    name: "push-song-stats",
-    readOnly: true,
-    byName: true,
-    summary:
-      "Library › Songs: the fixture's song held, Song Details in its menu, then Stats on the card, and back (#2914). The song needs a play.",
-    setup: OPEN_SONGS,
-    steps: ({ song }) =>
-      pushPop({ desc: "Stats" }, [
-        { kind: "hold", target: { descPrefix: song ?? "" }, durationMs: 800 },
-        { kind: "tap", target: { desc: "Expand menu" } },
-        { kind: "tap", target: { desc: "Song Details" } },
-      ]),
-    iterations: 10,
-    warmup: 1,
-    needsSong: true,
+    ...SONG_STATS,
+    name: "push-song-stats-first",
+    summary: "push-song-stats' first open after a launch (#2914).",
+    ...FIRST_OPENS,
   },
   {
     name: "playlists-visits",

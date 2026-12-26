@@ -118,6 +118,18 @@ describe("Stats' pages (#2914)", () => {
   });
 });
 
+describe("Stats' pages opened for the first time (#2914)", () => {
+  it("plays the same steps on a fresh process each time, with no open before the measured one", () => {
+    for (const name of ["push-stats-pages", "push-song-stats"]) {
+      const first = findScenario(`${name}-first`);
+      assert.deepEqual(first?.steps(config), findScenario(name)?.steps(config));
+      assert.equal(first?.coldEachIteration, true);
+      assert.equal(first.warmup, 0);
+      assert.equal(first.readOnly, false);
+    }
+  });
+});
+
 describe("opening cached release dates (#2254)", () => {
   it("opens the dated fixture in a fresh process each time, without a cache-warming visit", () => {
     const scenario = findScenario("push-release-playlist");
