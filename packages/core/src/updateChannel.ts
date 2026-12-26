@@ -2,7 +2,7 @@
  * Which update channel this phone follows (docs/spec.md, Build and CI): `ti` with Beta tester on,
  * and `main` without it, whichever channel its APK was built for.
  */
-import { versionOrder } from "./updatePolicy.ts";
+import { type LatestApk, versionOrder } from "./updatePolicy.ts";
 
 export type UpdateChannel = "ti" | "main";
 
@@ -45,3 +45,18 @@ export const goesBackAcrossChannels = ({
   const offered = versionOrder(offeredVersion);
   return running !== null && offered !== null && offered < running;
 };
+
+/** The channel's newest APK, or null when this phone may not go to it, so it's never downloaded. */
+export const apkForChannel = ({
+  latest,
+  runningVersion,
+  channel,
+}: {
+  readonly latest: LatestApk | null;
+  readonly runningVersion: string | null;
+  readonly channel: string | null;
+}): LatestApk | null =>
+  latest !== null &&
+  goesBackAcrossChannels({ runningVersion, channel, offeredVersion: latest.version })
+    ? null
+    : latest;

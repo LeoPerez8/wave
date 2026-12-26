@@ -801,6 +801,56 @@ describe("the weekly promotion", () => {
       assert.doesNotMatch(script.split(/\n {2}\S/)[0]!, /\$\{\{/);
   });
 
+  it("fails, and so reports, when the phone's APK or update didn't reach the service", () => {
+    const release = job("release", "mobile.yml");
+    // By the run's own mark and actor, so a person's re-run of it is held to the same.
+    assert.match(
+      release,
+      /^ {6}WEEKLY: \$\{\{ inputs\.weekly_run != '' && github\.actor == 'github-actions\[bot\]' \}\}$/m,
+    );
+    const last = stepsOf("release", "mobile.yml").at(-1)!;
+    assert.equal(last.name, "Check the weekly promotion reached phones");
+    // Every other run ends well without them, as before.
+    assert.match(last.text, /^ {8}if: env\.WEEKLY == 'true'$/m);
+    assert.doesNotMatch(last.text, /continue-on-error/);
+    const outcome = (name: string) => {
+      const id = /^ {8}id: (\w+)$/m.exec(step("release", name, "mobile.yml"))?.[1];
+      return `\${{ steps.${id}.outcome }}`;
+    };
+    assert.ok(last.text.includes(`APK: ${outcome("Publish the latest APK")}`));
+    assert.ok(last.text.includes(`UPDATE: ${outcome("Publish the over-the-air update")}`));
+    const status = (APK: string, UPDATE: string) =>
+      spawnSync(fixtureShell(), ["-ec", last.text.split("run: |\n")[1]!.replace(/^ {10}/gm, "")], {
+        env: { ...process.env, APK, UPDATE },
+        windowsHide: true,
+      }).status;
+    assert.equal(status("success", "success"), 0);
+    for (const missed of ["failure", "skipped", "cancelled", ""]) {
+      assert.notEqual(status(missed, "success"), 0, `APK ${missed}`);
+      assert.notEqual(status("success", missed), 0, `update ${missed}`);
+    }
+    // The script says so too, instead of only warning.
+    assert.match(
+      step("release", "Publish the latest APK", "mobile.yml"),
+      /WAVE_REQUIRE_APK: .*env\.WEEKLY == 'true'/,
+    );
+  });
+
+  it("is never what the gate after a fast delivery starts, which gives only its base", () => {
+    const start = job("fast-gate");
+    assert.match(start, /gh workflow run ci\.yml .* --ref main -f base="\$BASE"$/m);
+    assert.doesNotMatch(start, /weekly_run|promoted_from/);
+    assert.match(
+      text["ci.yml"],
+      /github\.ref == 'refs\/heads\/main' && \(github\.event\.before \|\| inputs\.base\)/,
+    );
+    // A dispatched run on main opens neither the gate nor, without it, the release job.
+    assert.match(
+      job("release-gate", "mobile.yml"),
+      /inputs\.release_tag != '' \|\|\s+startsWith\(github\.ref, 'refs\/tags\/v'\) \|\|\s+\(github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\)/,
+    );
+  });
+
   it("reports a failure from each of its two runs, one job at a time", () => {
     const [scheduled, tag] = [jobsOf(promote).get("weekly-failure")!, job("weekly-failure")];
     assert.match(

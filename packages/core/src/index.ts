@@ -522,6 +522,7 @@ export type {
   UpdateStep,
 } from "./updatePolicy.ts";
 export {
+  apkForChannel,
   followedUpdateChannel,
   goesBackAcrossChannels,
   readBetaTester,

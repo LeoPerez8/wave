@@ -1831,6 +1831,22 @@ describe("publish-apk.ts", () => {
     assert.equal(calls, "");
   });
 
+  it("fails on either channel when the release must reach phones", () => {
+    const required = { WAVE_REQUIRE_APK: "true" };
+    for (const WAVE_UPDATE_CHANNEL of ["ti", "main"]) {
+      const env = { ...required, WAVE_UPDATE_CHANNEL };
+      assert.notEqual(run(env).status, 0, "no key");
+      assert.notEqual(run({ ...env, UPDATES_SIGNING_KEY: "not a key" }).status, 0);
+      assert.notEqual(
+        run({ ...env, UPDATES_SIGNING_KEY: shipped.privateKey, WAVE_APK_URL: "" }).status,
+        0,
+      );
+      const published = run({ ...env, UPDATES_SIGNING_KEY: shipped.privateKey });
+      assert.equal(published.status, 0, published.output);
+      assert.match(published.calls, new RegExp(`apks/${WAVE_UPDATE_CHANNEL}/latest`));
+    }
+  });
+
   it("signs the file's real SHA-256, and keeps the key from wrangler", () => {
     const { status, calls, uploaded } = run({ UPDATES_SIGNING_KEY: shipped.privateKey });
     assert.equal(status, 0);

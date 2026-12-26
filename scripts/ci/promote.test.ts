@@ -31,6 +31,8 @@ case "$1 $2" in
     version="\${3#v}"
     while [ $# -gt 0 ]; do [ "$1" = --dir ] && out="$2"; shift; done
     cp "$root/wave-$version.apk" "$root/wave-$version.provenance.json" "$out/" ;;
+  "api repos/o/r/actions/workflows/ci.yml/runs?event=workflow_dispatch&branch=main&per_page=100")
+    cat "$root/gates.txt" ;;
   "workflow run") echo "$*" >> "$root/started.txt" ;;
   *) echo "gh $*: not stubbed" >&2; exit 1 ;;
 esac
@@ -171,6 +173,59 @@ describe("weekly-promotion.sh", () => {
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.output, "");
     assert.match(result.stdout, /v1\.1\.0-ti predates/);
+  });
+
+  describe("with a release delivered before its gate (fast mode)", () => {
+    /** v1.2.0-ti as a fast delivery, and the gate runs GitHub lists, newest first. */
+    const delivered = async (gates: (commits: { own: string; later: string }) => string[]) => {
+      const dir = await repository();
+      const file = `${dir}/github/wave-1.2.0-ti.provenance.json`;
+      const record = JSON.parse(readFileSync(file, "utf8"));
+      writeFileSync(file, JSON.stringify({ ...record, fast: true }));
+      const [own, later] = await Promise.all(
+        ["v1.2.0-ti", "v1.3.0-ti"].map((tag) => git(`${dir}/repo`, "rev-parse", tag)),
+      );
+      writeFileSync(
+        `${dir}/github/gates.txt`,
+        gates({ own: own!, later: later! })
+          .map((line) => `${line}\n`)
+          .join(""),
+      );
+      return run(dir, "weekly-promotion.sh");
+    };
+
+    it("takes it once the first gate that ran on it passed", async () => {
+      for (const gates of [
+        ({ own }: { own: string }) => [`${own} success`],
+        // The gate covers what merged meanwhile too, and a newer gate replaces a waiting one.
+        ({ own, later }: { own: string; later: string }) => [
+          `${later} failure`,
+          `${later} success`,
+          `${own} cancelled`,
+        ],
+      ]) {
+        const result = await delivered(gates);
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(result.output, "version=v1.2.0-ti\n");
+      }
+    });
+
+    it("leaves it out while its gate failed, is running or never covered it", async () => {
+      const dir = await repository();
+      const before = await git(`${dir}/repo`, "rev-parse", "v1.1.0-ti");
+      for (const gates of [
+        ({ own, later }: { own: string; later: string }) => [`${later} success`, `${own} failure`],
+        ({ own }: { own: string }) => [`${own} running`],
+        ({ own }: { own: string }) => [`${own} cancelled`],
+        () => [`${before} success`],
+        () => [],
+      ]) {
+        const result = await delivered(gates);
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(result.output, "");
+        assert.match(result.stdout, /v1\.2\.0-ti .*gate/);
+      }
+    });
   });
 
   it("fails on a SKIP_PROMOTION_ON it can't read", async () => {

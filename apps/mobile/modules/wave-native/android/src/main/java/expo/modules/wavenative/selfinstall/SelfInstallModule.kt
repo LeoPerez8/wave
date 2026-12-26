@@ -29,7 +29,7 @@ class SelfInstallModule : Module() {
     Events("onApkDownloadProgress", "onInstallRefused", "onInstallAbandoned")
 
     OnCreate {
-      SelfInstaller.onInstallRefused = { sendEvent("onInstallRefused", emptyMap<String, Any>()) }
+      SelfInstaller.onInstallRefused = { version -> sendEvent("onInstallRefused", mapOf("version" to version)) }
       SelfInstaller.onInstallAbandoned = { failed -> sendEvent("onInstallAbandoned", mapOf("failed" to failed)) }
     }
 

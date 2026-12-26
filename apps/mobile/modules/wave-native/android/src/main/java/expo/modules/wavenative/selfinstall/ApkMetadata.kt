@@ -1,6 +1,7 @@
 package expo.modules.wavenative.selfinstall
 
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.InputStream
 import java.security.GeneralSecurityException
 import java.security.MessageDigest
@@ -64,4 +65,22 @@ fun sha256Hex(input: InputStream): String {
     digest.update(buffer, 0, read)
   }
   return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+/** Whether [file] is the one CI signed for. */
+fun holdsApk(file: File, size: Long, sha256: String): Boolean =
+  file.length() == size && file.inputStream().use(::sha256Hex) == sha256
+
+/**
+ * Makes a finished download the [apk]; false when it isn't the file CI signed for. Hashing takes a
+ * while, so [stopped] is asked again after it, under the [lock] a stop takes: a stopped download
+ * throws and leaves no APK.
+ */
+fun keepDownload(part: File, apk: File, size: Long, sha256: String, lock: Any, stopped: () -> Boolean): Boolean {
+  if (!holdsApk(part, size, sha256)) return false
+  synchronized(lock) {
+    check(!stopped()) { "The update channel changed" }
+    check(part.renameTo(apk)) { "Couldn't keep the download" }
+  }
+  return true
 }

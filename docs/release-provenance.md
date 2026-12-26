@@ -271,6 +271,12 @@ workflows of its commit. The 48 hours count from the later of the release's publ
 phone files' upload. With none, or on the Tuesday in `SKIP_PROMOTION_ON`, the run ends well. GitHub
 can start it late, so the Tuesday is the last one in São Paulo when it runs, even past midnight.
 
+A release whose record says `"fast": true` went out before its quality gate, so the picker passes
+over it, to the next one down, unless that gate passed: the first run of `ci.yml` dispatched on
+`main` that holds the release's commit and wasn't cancelled. A gate that failed stays failed until
+its run is re-run and passes; otherwise the version with the fix goes out. That run is on `main` and
+carries no mark, so it releases nothing and is never taken for a promotion's.
+
 `promote.sh` starts the tag's run with the **weekly mark**, `weekly_run`, the scheduled run's id. The
 phone's release job then takes the `ti` Environment, which needs no approval and holds the same keys.
 The mark is only an input, so the gate checks it (`release-gate.ts weekly`):
@@ -290,7 +296,11 @@ alone keeps the gate's earlier answer. A re-run of the scheduled run sets no mar
 A failure opens one issue, "Weekly promotion of v<version> failed", with the failed jobs and links
 and nothing from the logs, since the repo is public (`weekly-failure.ts`). The scheduled run reports
 its own failure and the tag's run reports its own, a rejected or cancelled one included. The next
-failure of that version comments on the issue, and reopens it if it was closed. To go on from one:
+failure of that version comments on the issue, and reopens it if it was closed.
+
+Publishing the latest APK's metadata and the over-the-air update never fails any other release. On
+the weekly run the release job ends by failing when either didn't go out, since phones then get
+nothing and nobody is watching. Re-running that job publishes them again. To go on from a failure:
 
 - **No stable tag exists.** Fix the cause and re-run the scheduled run, or run Promote to main. It
   waits for the owner's approval.

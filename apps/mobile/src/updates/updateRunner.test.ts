@@ -980,7 +980,7 @@ describe("the update runner", () => {
     it("says when Android refuses the install, and a tap can try again", async () => {
       const run = await opened({ checkNative: apkDownloaded });
       await installNow(run);
-      run.runner.installRefused();
+      run.runner.installRefused("1.3.0");
       assert.deepEqual(run.notices, ["installFailed"]);
       run.did.length = 0;
       await pull(run);
@@ -1325,6 +1325,35 @@ describe("a change of the channel this phone follows", () => {
     await settle();
     assert.equal(runner.offeredVersion(), null);
     assert.deepEqual(did, ["check", "check"]);
+  });
+
+  it("ignores Android refusing an install handed over before it, whatever is ready now", async () => {
+    let offered: string | null = "1.3.0-ti";
+    const { runner, did, notices, settle } = setup({
+      checkNative: Effect.sync(() => (offered === null ? "none" : "downloaded")),
+      offeredApkVersion: () => offered,
+    });
+    const handOver = async () => {
+      runner.reconsider();
+      await settle();
+      runner.requestInstall();
+      runner.reconsider();
+      await settle();
+    };
+    await handOver();
+    assert.deepEqual(did, ["check", "install"]);
+    for (const now of [null, "1.4.0"]) {
+      offered = now;
+      runner.channelChanged();
+      await settle();
+      did.length = 0;
+      runner.installRefused("1.3.0-ti");
+      runner.reconsider();
+      await settle();
+      assert.equal(runner.offeredVersion(), now);
+      assert.deepEqual(did, []);
+      assert.deepEqual(notices, []);
+    }
   });
 
   it("ignores what a check still running finds, and doesn't wait for it", async () => {

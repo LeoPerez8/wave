@@ -4,6 +4,7 @@
  * leaves it, and in the background when the player changes; it holds no timer.
  */
 import {
+  apkForChannel,
   formatStorageSize,
   goesBackAcrossChannels,
   latestApkUrl,
@@ -163,13 +164,14 @@ const checkNative: Effect.Effect<NativeUpdate, unknown> = Effect.suspend(() => {
       Effect.tryPromise(async (): Promise<NativeUpdate> => {
         // A late answer from the channel this phone has left.
         if (followedChannel() !== channel) return "none";
-        latestApk = latest;
-        if (latest === null || goesBack(latest.version)) return "none";
+        const apk = apkForChannel({ latest, runningVersion: RUNNING_VERSION, channel });
+        latestApk = apk;
+        if (apk === null) return "none";
         const installedVersion = await installer.installedVersion();
-        if (!nativeUpdateIsNew({ installedRuntimeVersion, installedVersion, latest })) {
+        if (!nativeUpdateIsNew({ installedRuntimeVersion, installedVersion, latest: apk })) {
           return "none";
         }
-        return (await installer.hasApk(latest.version, latest.size)) ? "downloaded" : "available";
+        return (await installer.hasApk(apk.version, apk.size)) ? "downloaded" : "available";
       }),
     ),
   );
@@ -264,7 +266,7 @@ const runner = createUpdateRunner({
 WaveSelfInstall?.addListener("onApkDownloadProgress", ({ percent }) =>
   runner.downloadProgress(percent),
 );
-WaveSelfInstall?.addListener("onInstallRefused", runner.installRefused);
+WaveSelfInstall?.addListener("onInstallRefused", ({ version }) => runner.installRefused(version));
 WaveSelfInstall?.addListener("onInstallAbandoned", ({ failed }) => runner.installAbandoned(failed));
 
 const reconsiderWithFreshAccess = (): void => {

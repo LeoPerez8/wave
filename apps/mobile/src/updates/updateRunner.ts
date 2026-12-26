@@ -473,8 +473,13 @@ export const createUpdateRunner = ({
       downloadPercent = percent;
       notify();
     },
-    /** Android turned down an install after taking the APK, and deleted the file. */
-    installRefused: (): void => {
+    /**
+     * Android turned down an install of [version] after taking the APK, and the file is gone. One
+     * that isn't on offer any more was handed over before a change of channel, or before a newer
+     * version, and says nothing of the APK on offer now.
+     */
+    installRefused: (version: string): void => {
+      if (version !== client.offeredApkVersion()) return;
       nativeUpdate = "available";
       failInstall();
       notify();

@@ -250,6 +250,8 @@ jobs:
     env:
       EARLY: ${{ fromJSON(inputs.evidence)['publish-bundle'].outputs.published == 'true' }}
       UPDATES_CONFIGURED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' && secrets.UPDATES_SIGNING_KEY != '' }}
+      # The weekly promotion's run, a person's re-run of it included. Nobody watches it.
+      WEEKLY: ${{ inputs.weekly_run != '' && github.actor == 'github-actions[bot]' }}
     steps:
       - name: Check the patch notes
         if: inputs.release_tag != ''
@@ -461,10 +463,11 @@ jobs:
 
       # The APK phones on another native side install (docs/spec.md, Build and CI).
       - name: Publish the latest APK
+        id: latest_apk
         if: steps.published.outputs.url != '' || env.RETRY == 'true'
         continue-on-error: ${{ env.EARLY != 'true' && env.RETRY != 'true' }}
         env:
-          WAVE_REQUIRE_APK: ${{ env.EARLY == 'true' || env.RETRY == 'true' }}
+          WAVE_REQUIRE_APK: ${{ env.EARLY == 'true' || env.RETRY == 'true' || env.WEEKLY == 'true' }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           UPDATES_SIGNING_KEY: ${{ secrets.UPDATES_SIGNING_KEY }}
@@ -491,6 +494,7 @@ jobs:
         run: node scripts/ci/release-gate.ts verify-update "$RUNNER_TEMP/provenance/provenance.json" "$RUNNER_TEMP/update"
 
       - name: Publish the over-the-air update
+        id: update
         if: steps.published.outputs.url != '' && steps.update_admitted.outcome == 'success'
         continue-on-error: ${{ env.RETRY != 'true' }}
         env:
@@ -516,3 +520,17 @@ jobs:
         run: |
           test -n "$URL"
           node apps/updates/scripts/ti-publication.ts finish
+
+      # The steps above never fail a release that a person watches. The weekly promotion fails here
+      # instead, after all of them ran, so its issue opens. Re-running this job alone publishes what
+      # is missing, once the owner approves it.
+      - name: Check the weekly promotion reached phones
+        if: env.WEEKLY == 'true'
+        env:
+          APK: ${{ steps.latest_apk.outcome }}
+          UPDATE: ${{ steps.update.outcome }}
+        run: |
+          if [ "$APK $UPDATE" != "success success" ]; then
+            echo "::error::The release is on GitHub, but phones don't get it: latest APK ${APK:-missing}, over-the-air update ${UPDATE:-missing}. Re-run this job to publish it."
+            exit 1
+          fi

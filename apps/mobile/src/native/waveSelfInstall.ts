@@ -4,8 +4,8 @@ import { NativeModule, requireOptionalNativeModule } from "expo";
 type WaveSelfInstallEvents = {
   /** The running APK download has reached [percent], at each whole percent. */
   onApkDownloadProgress: (event: { percent: number }) => void;
-  /** Android turned down an install it had taken, and the APK is gone. */
-  onInstallRefused: () => void;
+  /** Android turned down an install of [version] it had taken, and that APK is gone. */
+  onInstallRefused: (event: { version: string }) => void;
   /** Android let go of an install and the APK is still there; [failed] if the person wasn't asked. */
   onInstallAbandoned: (event: { failed: boolean }) => void;
 };

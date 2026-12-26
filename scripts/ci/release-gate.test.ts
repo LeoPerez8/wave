@@ -134,6 +134,17 @@ describe("admitRelease", () => {
       needs[name] = { ...needs[name], result: "failure" };
       refuses(needs, new RegExp(name));
     }
+    // Its bundle's date goes in the record as any other's, or the sealing dates it.
+    assert.equal(admitRelease(fast()).updateDate, UPDATED);
+    const { "publish-bundle": _, ...late } = fast();
+    const dir = mkdtempSync(join(tmpdir(), "wave-fast-"));
+    writeFileSync(join(dir, "record.json"), JSON.stringify(admitRelease(late)));
+    writeFileSync(join(dir, "signed.apk"), "signed apk");
+    const sealed = JSON.parse(
+      run(["seal", join(dir, "record.json"), join(dir, "signed.apk")]).stdout,
+    );
+    assert.equal(sealed.fast, true);
+    assert.ok(Math.abs(Date.now() - Date.parse(sealed.updateDate)) < 60_000);
     refuses({ ...fast(), "native-tests": { result: "failure", outputs: {} } }, /native/);
     for (const tag of ["v1.3.0", ""]) {
       const needs = fast();
