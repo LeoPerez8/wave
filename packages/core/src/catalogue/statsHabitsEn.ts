@@ -1,3 +1,7 @@
+import { formatNumber } from "../formatting.ts";
+
+const n = (count: number) => formatNumber("en", count);
+
 /** Stats' Habits page. Hours come from Recap's `hour` ("6 PM"). */
 export const statsHabitsEn = {
   title: "Habits",
@@ -16,6 +20,20 @@ export const statsHabitsEn = {
   daysSummary: (from: string, to: string, most: string, time: string) =>
     `Time listened from ${from} to ${to}. Most: ${most}, ${time}`,
   daysQuiet: (from: string, to: string) => `No music from ${from} to ${to}`,
+  streak: "Streak",
+  /** A run of days, two or more. */
+  dayCount: (days: number) => `${n(days)} days`,
+  untilToday: "In a row, until today",
+  untilYesterday: "In a row, until yesterday",
+  longest: "Longest",
+  records: "Records",
+  mostInADay: "Most music in a day",
+  longestSession: "Longest session",
+  artistInADay: (artist: string) => `${artist} in a day`,
+  partsOfDay: "Parts of the day",
+  parts: { morning: "Morning", afternoon: "Afternoon", evening: "Evening", night: "Night" },
+  /** A part of the day as TalkBack reads its tab: "Morning, 6 AM to 12 PM". */
+  partSpoken: (part: string, from: string, to: string) => `${part}, ${from} to ${to}`,
   noneTitle: "Nothing here yet",
   noneMessage: "The days and hours you listen will show here.",
 };

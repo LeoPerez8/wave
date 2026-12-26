@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { habitDaysView, habitHoursView, statsHabits, type PlayEvent } from "@wave/core";
+import * as Effect from "effect/Effect";
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
@@ -7,7 +8,9 @@ import { saveImportedPlays } from "./blackPlayer.ts";
 import { listeningHistoryAround } from "./listeningHistory.ts";
 import { recordPlay } from "./playHistory.ts";
 import { removePlays, restorePlays } from "./playRemovals.ts";
-import { statsHabitsInput } from "./statsHabits.ts";
+import { shownSongs } from "./songs.ts";
+import { statsHabitsInput, statsHabitsPage } from "./statsHabits.ts";
+import { statsDatabaseReads } from "./statsQueries.ts";
 import { addTrack, openTestDatabase, traceQueries, type TestDatabase } from "./testDatabase.ts";
 
 const NOW = new Date(2026, 11, 25, 20).getTime();
@@ -98,6 +101,55 @@ test("an hour names the artist heard most then, of files and streams alike", () 
   const { cells } = habitHoursView(page().hours!, "en");
   assert.equal(cells[9 * 7 + 4]?.said, "Friday, 6 PM to 8 PM: 9 min, mostly Coast Radio");
   assert.equal(cells[4 * 7]?.said, "Monday, 8 AM to 10 AM: 3 min, mostly Miles Davis");
+});
+
+test("each part of the day ranks its songs, a file and its stream as one", () => {
+  const airbag = addTrack(db, {
+    title: "Airbag",
+    artist: "Radiohead",
+    album: "OK Computer",
+    durationMs: 284_000,
+  });
+  const other = addTrack(db, { title: "So What" });
+  for (let day = 1; day <= 7; day++) recordPlay(db, heard(other, at(12, day, 9)));
+  const removed = recordPlay(db, heard(other, at(12, 9, 2)));
+  for (const day of [10, 11]) recordPlay(db, heard(airbag, at(12, day, 2)));
+  recordPlay(db, heard("yt:v-airbag", at(12, 12, 2)), false, {
+    videoId: "v-airbag",
+    title: "Airbag",
+    artists: ["Radiohead"],
+    album: "OK Computer",
+    durationMs: 284_000,
+    artworkUrl: null,
+    explicit: false,
+    albumId: null,
+  });
+  removePlays(db, [removed], NOW);
+  const { parts, records, streaks } = Effect.runSync(
+    statsHabitsPage(
+      {
+        ...statsDatabaseReads(db),
+        statsHabitsInput: (now) => Effect.sync(() => statsHabitsInput(db, now)),
+        shownSongs: (ids) => Effect.sync(() => shownSongs(db, ids)),
+      },
+      () => NOW,
+    ),
+  );
+  assert.deepEqual(
+    parts.map(({ id, songs }) => [
+      id,
+      songs.map(({ item, countedPlays }) => [
+        item.source === "library" ? item.track.title : item.song.title,
+        countedPlays,
+      ]),
+    ]),
+    [
+      ["morning", [["So What", 7]]],
+      ["night", [["Airbag", 3]]],
+    ],
+  );
+  assert.deepEqual(streaks, { current: null, longest: 7 });
+  assert.equal(records?.day.listenedMs, 3 * MINUTE);
 });
 
 test("the plays are read through the history's index", () => {

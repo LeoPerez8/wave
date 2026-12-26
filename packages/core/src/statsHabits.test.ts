@@ -6,6 +6,9 @@ import {
   chartCellAt,
   habitDaysView,
   habitHoursView,
+  habitPartName,
+  habitRecordLines,
+  habitStreakFacts,
   statsHabits,
   type HabitArtist,
   type HabitPlay,
@@ -122,7 +125,14 @@ test("a year whose second half touches 28 weeks draws both over 28", () => {
 });
 
 test("with nothing heard this year the page has nothing", () => {
-  assert.deepEqual(habits([]), { year: 2026, hours: null, days: [] });
+  assert.deepEqual(habits([]), {
+    year: 2026,
+    hours: null,
+    days: [],
+    streaks: null,
+    records: null,
+    parts: [],
+  });
 });
 
 test(
@@ -153,6 +163,125 @@ test(
     assert.equal(days.length, 359);
   }),
 );
+
+/** A play on each of [count] days, the last on December [day]. */
+const run = (day: number, count: number) =>
+  Array.from({ length: count }, (_, ago) => heard(at(12, day - ago, 9))).reverse();
+
+test("the run going on counts to today, or to yesterday until today has music", () => {
+  const long = Array.from({ length: 9 }, (_, day) => heard(at(3, 1 + day)));
+  const today = habits([...long, ...run(25, 4)]).streaks;
+  assert.deepEqual(today, { current: { days: 4, today: true }, longest: 9 });
+  assert.deepEqual(
+    habitStreakFacts(today!, "pt-BR").map(({ value, label }) => [value, label]),
+    [
+      ["4 dias", "Seguidos, até hoje"],
+      ["9 dias", "Recorde"],
+    ],
+  );
+  const yesterday = habits([...long, ...run(24, 3)]).streaks;
+  assert.deepEqual(yesterday, { current: { days: 3, today: false }, longest: 9 });
+  assert.equal(habitStreakFacts(yesterday!, "en")[0]?.label, "In a row, until yesterday");
+});
+
+test("a run that ended, or of one day, isn't going on", () => {
+  assert.deepEqual(habits(run(23, 5)).streaks, { current: null, longest: 5 });
+  assert.deepEqual(habits([...run(10, 5), heard(at(12, 25))]).streaks, {
+    current: null,
+    longest: 5,
+  });
+  assert.equal(habits([heard(at(12, 20)), heard(at(12, 22))]).streaks, null);
+});
+
+test(
+  "a run of days survives both daylight saving changes",
+  inZone("America/New_York", () => {
+    // Late at night, so days counted as 24 hours would skip or repeat one.
+    const spring = [6, 7, 8, 9, 10].map((day) => heard(at(3, day, 23, 45)));
+    const autumn = [30, 31].map((day) => heard(at(10, day, 0, 10)));
+    const november = [1, 2, 3].map((day) => heard(at(11, day, 0, 10)));
+    assert.equal(habits(spring).streaks?.longest, 5);
+    assert.equal(habits([...autumn, ...november]).streaks?.longest, 5);
+  }),
+);
+
+test("the records are the day, the session and the artist heard most, with their days", () => {
+  const plays = [
+    ...Array.from({ length: 7 }, (_, day) => heard(at(2, 1 + day))),
+    // Two sessions of a day: 100 minutes, then 90.
+    heard(at(8, 15, 9), 100),
+    heard(at(8, 15, 20), 90),
+    // One session over midnight, its plays 29 minutes apart; 30 minutes make another.
+    heard(at(10, 22, 22), 60),
+    heard(at(10, 22, 23, 29), 60),
+    heard(at(10, 23, 0, 59), 40),
+    heard(at(10, 23, 1, 39 + 30), 20),
+    ...Array.from({ length: 6 }, (_, play) => heard(at(11, 3, 8 + play), 2, 2)),
+  ];
+  const { records } = habits(plays);
+  assert.deepEqual(
+    habitRecordLines(records!, "en").map(({ value, label, day }) => [value, label, day]),
+    [
+      ["3 h 10 min", "Most music in a day", "Aug 15"],
+      ["2 h", "Longest session", "Oct 22"],
+      ["6×", "ERRA in a day", "Nov 3"],
+    ],
+  );
+  const pt = habitRecordLines(records!, "pt-BR")[2]!;
+  assert.deepEqual(
+    [pt.value, pt.spoken, pt.label, pt.day, pt.daySpoken],
+    ["6×", "6 reproduções", "ERRA num só dia", "3 nov", "3 de novembro"],
+  );
+});
+
+test("a session goes on through a long play, whose end counts and not its start", () => {
+  const plays = [...run(10, 7), heard(at(12, 20, 10), 50), heard(at(12, 20, 11, 15), 10)];
+  assert.deepEqual(habits(plays).records?.session, {
+    at: at(12, 20, 10),
+    listenedMs: 60 * MINUTE,
+  });
+});
+
+test("an artist's record takes 5 plays in a day, and records take a week of days with music", () => {
+  const four = Array.from({ length: 4 }, (_, play) => heard(at(12, 20, 10, play * 5)));
+  assert.equal(habits([...run(10, 7), ...four]).records?.artist, null);
+  const { records, parts } = habits([...run(10, 5), ...four, ...four]);
+  assert.equal(records, null);
+  assert.deepEqual(parts, []);
+});
+
+test("each part of the day lists its five most played songs, and one with none is left out", () => {
+  const plays = [
+    ...run(10, 7),
+    heard(at(12, 11, 5, 59), 3, 9),
+    heard(at(12, 12, 6), 3, 9),
+    ...Array.from({ length: 6 }, (_, song) =>
+      Array.from({ length: song + 1 }, (_play, play) =>
+        heard(at(12, 13 + play, 18, song), 3, song + 1),
+      ),
+    ).flat(),
+    heard(at(12, 20, 23, 59), 3, null),
+  ].sort((a, b) => a.startedAt - b.startedAt);
+  assert.deepEqual(habits(plays).parts, [
+    {
+      id: "morning",
+      songs: [
+        { songId: 1, countedPlays: 7 },
+        { songId: 9, countedPlays: 1 },
+      ],
+    },
+    {
+      id: "evening",
+      songs: [6, 5, 4, 3, 2].map((songId) => ({ songId, countedPlays: songId })),
+    },
+    { id: "night", songs: [{ songId: 9, countedPlays: 1 }] },
+  ]);
+  assert.deepEqual(habitPartName("night", "en"), {
+    label: "Night",
+    spoken: "Night, 12 AM to 6 AM",
+  });
+  assert.equal(habitPartName("evening", "pt-BR").spoken, "Noite, das 18h às 0h");
+});
 
 test("a tap opens the square under the finger, else the nearest within reach", () => {
   // Three columns of two, 20 dp a square.

@@ -2,12 +2,23 @@
  * What Stats' Habits page reads (Core's `statsHabits`). Kept free of Expo so the store tests run
  * it against a real SQLite (`testDatabase.ts`).
  */
-import { habitsFrom, type HabitArtist, type HabitPlay, type HabitsInput } from "@wave/core";
+import {
+  habitsFrom,
+  statsHabits,
+  type HabitArtist,
+  type HabitPart,
+  type HabitPlay,
+  type HabitsInput,
+  type SongPlayTotals,
+  type StatsHabits,
+} from "@wave/core";
 import { sql } from "drizzle-orm";
+import * as Effect from "effect/Effect";
 
 import type { LibraryDatabase } from "./database.ts";
 import { decodedValues } from "./offThreadReads.ts";
 import { songFileSql } from "./songs.ts";
+import { songRows, type Ranked, type StatsReads, type StatsSong } from "./statsQueries.ts";
 
 const playRow = (row: readonly unknown[]): HabitPlay => ({
   id: row[0] as number,
@@ -54,3 +65,39 @@ export const statsHabitsInput = (db: LibraryDatabase, now: number): HabitsInput 
     ),
   };
 };
+
+/** Stats' Habits page, the songs of each part of the day with their rows. */
+export interface StatsHabitsPage extends Omit<StatsHabits, "parts"> {
+  readonly parts: readonly HabitPart<Ranked<StatsSong>>[];
+}
+
+interface StatsHabitsReads<E> extends Pick<StatsReads<E>, "songsByIds" | "streamedSongsByIds"> {
+  readonly statsHabitsInput: (now: number) => Effect.Effect<HabitsInput, E>;
+  readonly shownSongs: (
+    ids: readonly number[],
+  ) => Effect.Effect<ReadonlyMap<number, SongPlayTotals["song"]>, E>;
+}
+
+/** Stats' Habits page over this calendar year. */
+export const statsHabitsPage = <E>(
+  store: StatsHabitsReads<E>,
+  now = Date.now,
+): Effect.Effect<StatsHabitsPage, E> =>
+  Effect.gen(function* () {
+    const { parts, ...habits } = statsHabits(yield* store.statsHabitsInput(now()));
+    const ids = [...new Set(parts.flatMap(({ songs }) => songs.map(({ songId }) => songId)))];
+    if (ids.length === 0) return { ...habits, parts: [] };
+    const shown = yield* store.shownSongs(ids);
+    const rowOf = yield* songRows(store, [...shown.values()]);
+    return {
+      ...habits,
+      parts: parts.flatMap(({ id, songs }) => {
+        const ranking = songs.flatMap(({ songId, countedPlays }): Ranked<StatsSong>[] => {
+          const song = shown.get(songId);
+          const item = song === undefined ? undefined : rowOf(song);
+          return item === undefined ? [] : [{ item, countedPlays }];
+        });
+        return ranking.length === 0 ? [] : [{ id, songs: ranking }];
+      }),
+    };
+  });

@@ -97,7 +97,7 @@ export function HoursMap({ hours }: { hours: readonly HabitHours[] }) {
 const heardThen = ({ playId }: HabitCell) => playId != null;
 
 /** The year so far, half a year to a grid: a day with music opens Listening History on it. */
-export function DaysCalendar({ habits }: { habits: StatsHabits }) {
+export function DaysCalendar({ habits }: { habits: Pick<StatsHabits, "year" | "days"> }) {
   const { language } = useLocalisation();
   const halves = useMemo(() => habitDaysView(habits, language), [habits, language]);
   return (

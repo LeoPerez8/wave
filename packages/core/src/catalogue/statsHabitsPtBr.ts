@@ -1,4 +1,7 @@
+import { formatNumber } from "../formatting.ts";
 import type { statsHabitsEn } from "./statsHabitsEn.ts";
+
+const n = (count: number) => formatNumber("pt-BR", count);
 
 export const statsHabitsPtBr: typeof statsHabitsEn = {
   title: "Hábitos",
@@ -14,6 +17,18 @@ export const statsHabitsPtBr: typeof statsHabitsEn = {
   daysSummary: (from: string, to: string, most: string, time: string) =>
     `Tempo ouvido de ${from} a ${to}. Mais: ${most}, ${time}`,
   daysQuiet: (from: string, to: string) => `Nenhuma música de ${from} a ${to}`,
+  streak: "Sequência",
+  dayCount: (days: number) => `${n(days)} dias`,
+  untilToday: "Seguidos, até hoje",
+  untilYesterday: "Seguidos, até ontem",
+  longest: "Recorde",
+  records: "Recordes",
+  mostInADay: "Dia com mais música",
+  longestSession: "Sessão mais longa",
+  artistInADay: (artist: string) => `${artist} num só dia`,
+  partsOfDay: "Cada parte do dia",
+  parts: { morning: "Manhã", afternoon: "Tarde", evening: "Noite", night: "Madrugada" },
+  partSpoken: (part: string, from: string, to: string) => `${part}, das ${from} às ${to}`,
   noneTitle: "Nada por aqui ainda",
   noneMessage: "Os dias e as horas em que você ouve vão aparecer aqui.",
 };

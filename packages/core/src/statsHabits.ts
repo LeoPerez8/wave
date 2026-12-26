@@ -6,6 +6,8 @@
 import { formatDate } from "./formatting.ts";
 import { capitalized } from "./localDays.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
+import { rankPlays, type PlayTotals } from "./stats.ts";
+import type { StatsFigure } from "./statsListening.ts";
 import { listDuration } from "./time.ts";
 
 /** A counted play of Wave's own. */
@@ -45,12 +47,53 @@ export interface HabitDay {
   readonly playId: number | null;
 }
 
+/** The runs of days with music, each of two days or more. */
+export interface HabitStreaks {
+  /** The run going on: up to today, or to yesterday while today has none yet. */
+  readonly current: { readonly days: number; readonly today: boolean } | null;
+  readonly longest: number;
+}
+
+/** A record and when it was set. */
+interface HabitRecord {
+  /** A moment of the day it was set. */
+  readonly at: number;
+}
+
+/** The year's records. */
+export interface HabitRecords {
+  readonly day: HabitRecord & { readonly listenedMs: number };
+  /** Plays less than 30 minutes apart, on the day they started. */
+  readonly session: HabitRecord & { readonly listenedMs: number };
+  /** Null while no artist had 5 plays in a day. */
+  readonly artist: (HabitRecord & { readonly plays: number; readonly name: string }) | null;
+}
+
+export type HabitPartId = "morning" | "afternoon" | "evening" | "night";
+
+/** A part of the day with the songs played most then. */
+export interface HabitPart<Song> {
+  readonly id: HabitPartId;
+  readonly songs: readonly Song[];
+}
+
+export interface HabitSong {
+  readonly songId: number;
+  readonly countedPlays: number;
+}
+
 export interface StatsHabits {
   readonly year: number;
   /** Weekday by hour, down each two hours from Monday; null while too few days were heard. */
   readonly hours: readonly HabitHours[] | null;
   /** Every day from January 1 to today; empty while none was heard. */
   readonly days: readonly HabitDay[];
+  /** Null while no two days in a row were heard. */
+  readonly streaks: HabitStreaks | null;
+  /** Null, as the map, while too few days were heard. */
+  readonly records: HabitRecords | null;
+  /** The parts of the day with a song, in order; empty while too few days were heard. */
+  readonly parts: readonly HabitPart<HabitSong>[];
 }
 
 const WEEK = 7;
@@ -59,6 +102,19 @@ const SPAN = 2;
 const SPANS = 24 / SPAN;
 /** The days with music it takes to call something a habit. */
 const ENOUGH_DAYS = 7;
+const SESSION_GAP_MS = 30 * 60_000;
+/** The plays of an artist in a day that make a record. */
+const ARTIST_PLAYS = 5;
+/** The parts of the day, each from its hour to the next one's. */
+const PARTS: readonly { readonly id: HabitPartId; readonly from: number }[] = [
+  { id: "morning", from: 6 },
+  { id: "afternoon", from: 12 },
+  { id: "evening", from: 18 },
+  { id: "night", from: 0 },
+];
+const PART_HOURS = 6;
+/** How many songs a part of the day shows. */
+const LISTED = 5;
 
 /** Monday first, in both languages. */
 const weekdayOf = (date: Date): number => (date.getDay() + 6) % WEEK;
@@ -122,15 +178,109 @@ const heardHours = (
   });
 };
 
+/** Runs over [days], which has every calendar day, so a day of 23 or 25 hours is still one. */
+const heardStreaks = (days: readonly HabitDay[]): HabitStreaks | null => {
+  let longest = 0;
+  let run = 0;
+  let before = 0;
+  for (const { playId } of days) {
+    before = run;
+    run = playId === null ? 0 : run + 1;
+    longest = Math.max(longest, run);
+  }
+  if (longest < 2) return null;
+  const today = run > 0;
+  const current = today ? run : before;
+  return { current: current < 2 ? null : { days: current, today }, longest };
+};
+
+/** The most time listened with less than 30 minutes between a play's end and the next one. */
+const longestSession = (plays: readonly HabitPlay[]): HabitRecords["session"] => {
+  let best = { at: 0, listenedMs: 0 };
+  let session = best;
+  let end = -Infinity;
+  for (const { startedAt, listenedMs } of plays) {
+    if (startedAt - end >= SESSION_GAP_MS) session = { at: startedAt, listenedMs: 0 };
+    session = { ...session, listenedMs: session.listenedMs + listenedMs };
+    end = Math.max(end, startedAt + listenedMs);
+    if (session.listenedMs > best.listenedMs) best = session;
+  }
+  return best;
+};
+
+/** The most plays of one artist in a day of [days]. */
+const mostOfAnArtist = (
+  plays: readonly HabitPlay[],
+  days: readonly HabitDay[],
+  artists: ReadonlyMap<number, readonly HabitArtist[]>,
+): HabitRecords["artist"] => {
+  let best: HabitRecords["artist"] = null;
+  let day = 0;
+  let counts = new Map<string, number>();
+  for (const { startedAt, songId } of plays) {
+    while (startedAt >= (days[day + 1]?.start ?? Infinity)) {
+      day++;
+      counts = new Map();
+    }
+    for (const { key, name } of (songId === null ? undefined : artists.get(songId)) ?? []) {
+      const count = (counts.get(key) ?? 0) + 1;
+      counts.set(key, count);
+      if (count >= ARTIST_PLAYS && count > (best?.plays ?? 0))
+        best = { at: startedAt, plays: count, name };
+    }
+  }
+  return best;
+};
+
+const heardParts = (plays: readonly HabitPlay[]): HabitPart<HabitSong>[] => {
+  const songs = PARTS.map(() => new Map<number, PlayTotals>());
+  for (const { startedAt, listenedMs, songId } of plays) {
+    if (songId === null) continue;
+    const from = Math.floor(new Date(startedAt).getHours() / PART_HOURS) * PART_HOURS;
+    const part = songs[PARTS.findIndex((each) => each.from === from)]!;
+    const song = part.get(songId);
+    part.set(songId, {
+      id: songId,
+      sortKey: "",
+      countedPlays: (song?.countedPlays ?? 0) + 1,
+      listenedMs: (song?.listenedMs ?? 0) + listenedMs,
+      latestPlayAt: startedAt,
+    });
+  }
+  return PARTS.flatMap(({ id }, at) => {
+    const listed = rankPlays([...songs[at]!.values()], LISTED);
+    return listed.length === 0
+      ? []
+      : [
+          {
+            id,
+            songs: listed.map((song) => ({ songId: song.id, countedPlays: song.countedPlays })),
+          },
+        ];
+  });
+};
+
 /** The page's figures, in no language. */
 export const statsHabits = (input: HabitsInput): StatsHabits => {
   const { now, plays } = input;
   const days = heardDays(input);
   const heard = days.filter(({ playId }) => playId !== null).length;
+  const enough = heard >= ENOUGH_DAYS;
+  const artists = artistsBySong(input.artists);
+  const most = days[mostHeard(days)]!;
   return {
     year: new Date(now).getFullYear(),
-    hours: heard < ENOUGH_DAYS ? null : heardHours(plays, artistsBySong(input.artists)),
+    hours: enough ? heardHours(plays, artists) : null,
     days: heard === 0 ? [] : days,
+    streaks: heardStreaks(days),
+    records: enough
+      ? {
+          day: { at: most.start, listenedMs: most.listenedMs },
+          session: longestSession(plays),
+          artist: mostOfAnArtist(plays, days, artists),
+        }
+      : null,
+    parts: enough ? heardParts(plays) : [],
   };
 };
 
@@ -274,4 +424,75 @@ export const habitDaysView = (
       },
     ];
   });
+};
+
+/** The runs of days in the listener's language: the one going on, then the longest. */
+export const habitStreakFacts = (
+  { current, longest }: HabitStreaks,
+  language: AppLanguage,
+): readonly StatsFigure[] => {
+  const text = catalogueOf(language).statsHabits;
+  const fact = (days: number, label: string): StatsFigure => {
+    const value = text.dayCount(days);
+    return { value, spoken: value, label };
+  };
+  return [
+    ...(current === null
+      ? []
+      : [fact(current.days, current.today ? text.untilToday : text.untilYesterday)]),
+    fact(longest, text.longest),
+  ];
+};
+
+/** A record as the page lists it. */
+export interface HabitRecordLine extends StatsFigure {
+  /** "Aug 15", and in full for a screen reader. */
+  readonly day: string;
+  readonly daySpoken: string;
+}
+
+/** The records in the listener's language. */
+export const habitRecordLines = (
+  { day, session, artist }: HabitRecords,
+  language: AppLanguage,
+): readonly HabitRecordLine[] => {
+  const { stats, statsHabits: text, statsListening } = catalogueOf(language);
+  const { shown, spoken } = lengths(language);
+  const line = (at: number, figure: StatsFigure): HabitRecordLine => ({
+    ...figure,
+    day: statsListening.axisDay(
+      bare(formatDate(language, at, { month: "short" })),
+      new Date(at).getDate(),
+    ),
+    daySpoken: formatDate(language, at, { month: "long", day: "numeric" }),
+  });
+  const time = ({ at, listenedMs }: HabitRecords["day"], label: string) =>
+    line(at, { value: shown(listenedMs), spoken: spoken(listenedMs), label });
+  return [
+    time(day, text.mostInADay),
+    time(session, text.longestSession),
+    ...(artist === null
+      ? []
+      : [
+          line(artist.at, {
+            value: stats.compactPlays(artist.plays),
+            spoken: stats.plays(artist.plays),
+            label: text.artistInADay(artist.name),
+          }),
+        ]),
+  ];
+};
+
+/** A part of the day as its tab names it, and with its hours for a screen reader. */
+export const habitPartName = (
+  id: HabitPartId,
+  language: AppLanguage,
+): { readonly label: string; readonly spoken: string } => {
+  const { statsHabits: text, recap } = catalogueOf(language);
+  const { from } = PARTS.find((part) => part.id === id)!;
+  const label = text.parts[id];
+  return {
+    label,
+    spoken: text.partSpoken(label, recap.hour(from), recap.hour((from + PART_HOURS) % 24)),
+  };
 };

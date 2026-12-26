@@ -4280,7 +4280,15 @@ export { statsGenrePodium, countedGenreSongIds } from "./statsGenres.ts";
 export { statsGenre, statsGenreRoute } from "./statsGenrePage.ts";
 export type { StatsGenre } from "./statsGenrePage.ts";
 export { chartCellAt } from "./chartCells.ts";
-export { habitDaysView, habitHoursView, habitsFrom, statsHabits } from "./statsHabits.ts";
+export {
+  habitDaysView,
+  habitHoursView,
+  habitPartName,
+  habitRecordLines,
+  habitsFrom,
+  habitStreakFacts,
+  statsHabits,
+} from "./statsHabits.ts";
 export type {
   HabitArtist,
   HabitCell,
@@ -4288,7 +4296,13 @@ export type {
   HabitGrid,
   HabitHours,
   HabitHoursView,
+  HabitPart,
+  HabitPartId,
   HabitPlay,
+  HabitRecordLine,
+  HabitRecords,
+  HabitSong,
+  HabitStreaks,
   HabitsInput,
   StatsHabits,
 } from "./statsHabits.ts";

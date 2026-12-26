@@ -5,8 +5,9 @@ import type { UntargetedScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
 
 /** Fridays at 18h stand out, and mornings on the way to work. */
-const HOURS = [8, 13, 18, 21, 9, 18, 16, 20] as const;
+const HOURS = [8, 13, 18, 21, 9, 18, 16, 20, 1] as const;
 const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
 
 /** A number from 0 to 1 for [at], the same on every run. */
 const noise = (at: number): number => {
@@ -21,13 +22,18 @@ const madeUpYear = (): Promise<void> =>
     for (let day = 0; ; day++) {
       const date = new Date(now.getFullYear(), 0, 1 + day);
       if (date > now) return;
-      // A day in twelve has no music.
-      const plays = noise(day) < 0.08 ? 0 : 1 + Math.floor(noise(day + 500) * 4);
+      const ago = Math.floor((now.getTime() - date.getTime()) / DAY);
+      // The run going on began after a day without music, and one day is all one artist's.
+      const oneArtist = ago === 52;
+      const plays =
+        ago === 36 || noise(day) < 0.03 ? 0 : oneArtist ? 27 : 1 + Math.floor(noise(day + 500) * 4);
       for (let at = 0; at < plays; at++) {
-        const hour = HOURS[Math.floor(noise(day * 7 + at) * HOURS.length)]!;
-        const startedAt = date.setHours(hour, at * 11, 0, 0);
-        const minutes = (hour === 18 && date.getDay() === 5 ? 40 : 6) + noise(day + at * 31) * 30;
-        const song = Math.floor(noise(day * 3 + at) * 9);
+        const hour = oneArtist ? 14 : HOURS[Math.floor(noise(day * 7 + at) * HOURS.length)]!;
+        const startedAt = date.setHours(hour, at * (oneArtist ? 4 : 11), 0, 0);
+        const minutes = oneArtist
+          ? 4
+          : (hour === 18 && date.getDay() === 5 ? 40 : 6) + noise(day + at * 31) * 30;
+        const song = oneArtist ? 0 : Math.floor(noise(day * 3 + at) * 9);
         if (startedAt < now.getTime())
           recordPlay(
             { ...madeUpSong(song), videoId: `canvas-habits-${song}` },
