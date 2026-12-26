@@ -1,18 +1,34 @@
 import { useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { useThemeColor } from "@/theme/useThemeColor";
-import { RADIUS, genreFamilyName, statsGenrePodium, type RecapGenre } from "@wave/core";
+import {
+  RADIUS,
+  genreFamilyName,
+  statsGenrePodium,
+  type GenreFamily,
+  type RecapGenre,
+} from "@wave/core";
 
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
+import { Press } from "@/motion/Press";
 
 /** The rank number's line (Title 2) and the edge in the background colour between bars. */
 const RANK_LINE = 28;
 const EDGE = 2;
 
-/** The top genres on an overlapping podium, read as one summary in rank order. */
-export function GenrePodium({ genres }: { genres: readonly RecapGenre[] }) {
+/**
+ * The top genres on an overlapping podium. A tap on a bar or its name opens that family. A screen
+ * reader hears the bars as one summary in rank order, then each name under them as a button.
+ */
+export function GenrePodium({
+  genres,
+  onOpen,
+}: {
+  genres: readonly RecapGenre[];
+  onOpen: (family: GenreFamily) => void;
+}) {
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
   const [foreground, background] = useThemeColor(["foreground", "background"]);
@@ -20,32 +36,35 @@ export function GenrePodium({ genres }: { genres: readonly RecapGenre[] }) {
   // The smallest bar still holds its rank number between its top edge and padding.
   const floor = EDGE + CELL + RANK_LINE * fontScale + CELL;
   const bars = statsGenrePodium(genres, width, floor, { foreground, background });
+  const labelOf = (bar: (typeof bars)[number]) =>
+    strings.stats.genreBarLabel(
+      bar.rank,
+      genreFamilyName(bar.family.name, strings),
+      strings.stats.genrePercent(bar.share),
+    );
   const summary = [...bars]
     .sort((a, b) => a.rank - b.rank)
-    .map((bar) =>
-      strings.stats.genreBarLabel(
-        bar.rank,
-        genreFamilyName(bar.family.name, strings),
-        strings.stats.genrePercent(bar.share),
-      ),
-    )
+    .map(labelOf)
     .join("; ");
 
   return (
-    <View
-      accessible
-      accessibilityLabel={summary}
-      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-    >
+    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       {width > 0 && (
         <>
-          <View style={{ height: Math.max(0, ...bars.map((bar) => bar.height)) }}>
+          <View
+            accessible
+            accessibilityLabel={summary}
+            style={{ height: Math.max(0, ...bars.map((bar) => bar.height)) }}
+          >
             {/* Drawn back to front, so #1 covers its neighbours' inner edges. */}
             {[...bars]
               .sort((a, b) => a.layer - b.layer)
               .map((bar) => (
-                <View
+                <Press
                   key={bar.family.key}
+                  accessible={false}
+                  importantForAccessibility="no"
+                  onPress={() => onOpen(bar.family)}
                   style={{
                     position: "absolute",
                     bottom: 0,
@@ -74,17 +93,20 @@ export function GenrePodium({ genres }: { genres: readonly RecapGenre[] }) {
                   >
                     {bar.rank}
                   </Text>
-                </View>
+                </Press>
               ))}
           </View>
-          <View
-            style={{ flexDirection: "row", marginTop: CELL, marginLeft: bars[0]?.visibleLeft ?? 0 }}
-          >
+          <View style={{ flexDirection: "row", marginLeft: bars[0]?.visibleLeft ?? 0 }}>
             {bars.map((bar) => (
-              <View
+              <Press
                 key={bar.family.key}
+                accessibilityRole="button"
+                accessibilityLabel={labelOf(bar)}
+                onPress={() => onOpen(bar.family)}
                 style={{
                   width: bar.visibleWidth,
+                  minHeight: CELL * 6,
+                  paddingTop: CELL,
                   paddingHorizontal: CELL / 4,
                   alignItems: "center",
                 }}
@@ -100,7 +122,7 @@ export function GenrePodium({ genres }: { genres: readonly RecapGenre[] }) {
                 <Text variant="caption" weight={500} tone="secondary" tabular>
                   {strings.stats.genrePercent(bar.share)}
                 </Text>
-              </View>
+              </Press>
             ))}
           </View>
         </>

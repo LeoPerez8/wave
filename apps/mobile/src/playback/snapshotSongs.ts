@@ -29,7 +29,7 @@ import { currentLocalisation } from "@/localisation/localisation";
 import { showToast } from "@/overlay/toast";
 import { searchRecordingInTurn } from "@/ytmusic/askYtMusic";
 
-import { playPlaylist } from "./actions";
+import { playPlaylist, type PlayOptions } from "./actions";
 
 /** A ranking's song: a Library song or a YT Music one, a snapshot song among them. */
 type RankedSong = MixedSong<YtAlbumSong, SongRow>;
@@ -102,7 +102,7 @@ const findSnapshotSong = async (
 };
 
 /**
- * Plays [rows], a ranking, from [place] as a list plays (`playPlaylist`). A
+ * Plays [rows], a ranking, from [place] (or its top, or shuffled) as a list plays (`playPlaylist`). A
  * snapshot song tapped is found first (`findSnapshotSong`) and plays as that
  * YT Music song, and with no match nothing plays. The other snapshot songs
  * play as found this session, else are left out.
@@ -111,6 +111,7 @@ export const playRankedSongs = async (
   rows: readonly RankedSong[],
   place: number | undefined,
   context: QueueContext,
+  options: PlayOptions = {},
 ): Promise<void> => {
   const tapped = place === undefined ? undefined : rows[place];
   const tappedSong = tapped === undefined ? null : snapshotSongIdOf(tapped);
@@ -127,5 +128,5 @@ export const playRankedSongs = async (
     if (index === place) start = playing.length;
     playing.push(song === undefined ? row : { source: "stream", song });
   });
-  await playPlaylist(playing, start, context);
+  await playPlaylist(playing, start, context, options);
 };

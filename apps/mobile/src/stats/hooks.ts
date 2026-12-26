@@ -1,5 +1,6 @@
 import { useLocalisation } from "@/localisation/localisation";
 import type { PlayedAlbum, PlayedArtist } from "@wave/client/db/playedEntities";
+import type { StatsGenrePage } from "@wave/client/db/statsGenreQuery";
 import {
   STATS_SEE_ALL,
   STATS_TOP,
@@ -258,6 +259,19 @@ export const useRecap = (id: string): LoadedRecap | null | undefined =>
 export const useTopGenres = (period: StatsPeriod): readonly RecapGenre[] | undefined =>
   useLastShown(
     useLibraryQuery<readonly RecapGenre[] | undefined>(topGenresQuery(period), undefined),
+  );
+
+/**
+ * The page of the genre family [family] over [period]: undefined until it is read, null when none
+ * of its songs was played.
+ */
+export const useStatsGenre = (
+  family: string,
+  period: StatsPeriod,
+): StatsGenrePage | null | undefined =>
+  useLibraryQuery<StatsGenrePage | null | undefined>(
+    statsQuery(`stats:genre:${family}:${period}`, (stats) => stats.genre(family, period)),
+    undefined,
   );
 
 /** The period Stats opens on. */

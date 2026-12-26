@@ -45,7 +45,7 @@ export interface TopAlbumsAndArtists {
 }
 
 /** The phone supplies its scheduled reads. Desktop reads the same queries in main. */
-interface StatsReads<E> {
+export interface StatsReads<E> {
   readonly songPlayTotals: (window: StatsWindow) => Effect.Effect<readonly SongPlayTotals[], E>;
   readonly songsByIds: (ids: readonly number[]) => Effect.Effect<readonly SongRow[], E>;
   readonly streamedSongsByIds: (
