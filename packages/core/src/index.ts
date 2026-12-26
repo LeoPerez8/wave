@@ -1614,6 +1614,13 @@ export type {
   MagicPlayTags,
   MagicTurnedDown,
 } from "./magicPlayReport.ts";
+export {
+  magicGenreCoverageLine,
+  magicGenreCoverageRates,
+  magicGenreCoverageSteps,
+  parseMagicGenreCoverageLine,
+} from "./magicGenreCoverage.ts";
+export type { MagicGenreRates, MagicRanking } from "./magicGenreCoverage.ts";
 export type { MagicPickEnd } from "./magicQueue.ts";
 export { artistRanking } from "./moreFromArtist.ts";
 export type { ArtistRankingInput, ArtistRankingSong } from "./moreFromArtist.ts";

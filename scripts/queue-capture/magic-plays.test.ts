@@ -133,3 +133,21 @@ test("prints a row per log, the sessions, the songs turned down and what came of
     ["disliked", "0%"],
   ]);
 });
+
+test("prints how many batch candidates have no genre, and how many Last.fm would fill", () => {
+  const batch = (counts: string) => `I MagicQueue: Magic Queue batch genres: ${counts}`;
+  const printed = report([
+    batch("ranked=100 own=40 artist=30 none=30 lastfm=6 taken=6 own=3 artist=2 none=1 lastfm=0"),
+    batch("ranked=100 own=60 artist=30 none=10 lastfm=4 taken=4 own=3 artist=0 none=1 lastfm=1"),
+  ]);
+  assert.deepEqual(rowsOf(printed), [
+    ["Genres of batch candidates (streams only)"],
+    ["batches", "2"],
+    ["candidates", "200"],
+    ["without a genre", "20%"],
+    ["of those, Last.fm would fill", "25%"],
+    ["songs taken", "10"],
+    ["without a genre", "20%"],
+    ["of those, Last.fm would fill", "50%"],
+  ]);
+});

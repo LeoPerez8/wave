@@ -37,6 +37,7 @@ import {
   type DjCandidatePools,
   type DjMoodFit,
   type GenreProfileOf,
+  type MagicRanking,
   type MagicSession,
   type MagicSong,
   type StreamGenres,
@@ -254,6 +255,7 @@ export const magicQueueYtCandidates = (
       return {
         candidates: [],
         likedCandidates: [],
+        rankings: [],
         transitionData: null,
         fallback: undefined,
         ranked: 0,
@@ -371,6 +373,8 @@ const rankMagicRadios = (
         prepared = { signals, library };
         return library;
       });
+    // What the batch ranked, before a mood or Artist variety, for the app log (`logMagicGenres`).
+    const rankings: MagicRanking[] = [];
     const radioRanked = (
       group: readonly SongRadioSeed[],
       original: boolean,
@@ -464,7 +468,7 @@ const rankMagicRadios = (
             libraryFallback: magicQueueRunsWithoutYtMusic(session) && !connected,
           },
         );
-        return yield* runSteps(
+        const songs = yield* runSteps(
           (function* () {
             const songs = yield* ranked;
             return yield* availableMagicSongsSteps(current, songs, {
@@ -475,6 +479,9 @@ const rankMagicRadios = (
           })(),
           freeTurnEffect,
         );
+        // The plan's ranking only decides what to read.
+        if (!start) rankings.push({ songs, genresOf: (videoId) => streamGenres.get(videoId) });
+        return songs;
       });
     // A DJ session's Artist variety limits who a batch may hold; any other keeps every song.
     // A mood's unknown songs are kept apart, as the batch's fill once its matched ones run out,
@@ -527,6 +534,7 @@ const rankMagicRadios = (
     return {
       candidates,
       likedCandidates,
+      rankings,
       transitionData: transitionProfiles
         ? {
             previousFound,
