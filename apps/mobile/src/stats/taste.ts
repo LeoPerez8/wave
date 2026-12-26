@@ -101,7 +101,7 @@ const readTaste = Effect.gen(function* () {
 });
 
 /**
- * What Taste and Library shows, or undefined while first read: only once the page opens. The age is
+ * What Taste and Library shows, or undefined while first read: once its card or the page shows. The age is
  * worked out from today, so the local day is in its key.
  */
 export const useStatsTaste = (): StatsTaste | undefined => {

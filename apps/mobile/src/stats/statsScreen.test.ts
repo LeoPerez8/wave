@@ -278,6 +278,9 @@ test("the two cards say a fact of their page, and open it", () => {
   scope.taste = { age: null, library: { share: 0.45 } };
   scope.lists = [];
   assert.deepEqual(cards(), ["Taste and Library, Library heard 45%", "Songs, Nothing here yet"]);
-  scope.taste = { age: null, library: null };
+  const decades = { bars: [{ decade: 1990, plays: 12 }], strongest: 0, percent: 100 };
+  scope.taste = { age: null, library: null, decades };
+  assert.equal(cards()[0], "Taste and Library, 1990s 100%");
+  scope.taste = { age: null, library: null, decades: null };
   assert.equal(cards()[0], "Taste and Library, Not enough plays yet");
 });

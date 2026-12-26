@@ -8,7 +8,7 @@ Recap and what a play counts for are in [stats.md](stats.md).
 From the top (#2952): Recaps, the period tabs, the total, **Time listened**, two cards (**Taste and Library**, **Songs**), **Most played**, **Genres**, **Map of hours** and **Discovery**.
 
 - **Titles.** Each section's title but Recaps' ends in a chevron and is one button that opens its whole page; TalkBack says which. A section the tabs don't move says its period beside the title.
-- **The two cards (#2959).** Side by side, each a button that opens its page and says one fact from it, whatever the tabs say. Taste and Library says the musical age, else the share of the Library heard. Songs says the first song of its first list and why it is there. They are read after the rest of the screen, in room kept for them.
+- **The two cards (#2959).** Side by side, each a button that opens its page and says one fact from it, whatever the tabs say. Taste and Library says the musical age, else the share of the Library heard, else the decade heard most. Songs says the first song of its first list and why it is there. They are read after the rest of the screen, in room kept for them.
 - **Most played** ("Mais tocadas"). The first five songs, artists or albums, by its toggles. Stats opens on Songs, and the choice holds across periods while the screen is open. Switching keeps the section's height, five rows' however short the ranking. A tap on a song queues the ten songs read for it. Its page has the period tabs and the same toggles, fixed over a list of up to 100 entries. Artists and albums are read once chosen.
 - **Map of hours and Discovery.** Habits' map and Discovery's New and known, read only as they come near the screen. With too little to say, a row opens the page in the chart's place.
 
@@ -33,7 +33,7 @@ From the top (#2952): Recaps, the period tabs, the total, **Time listened**, two
 
 ## Stats' pages
 
-Stats' titles and rows open these pages (#2903). A page reads nothing before it opens, but for Habits and Discovery once their charts come near the screen, works offline and sends nothing. It says its period under its title, and an open one moves on to the new day after midnight, or as Wave comes back to the screen. A list or section with too little to say is left out.
+Stats' titles, cards and rows open these pages (#2903). A page reads nothing before it opens, but for those whose chart or card comes near the screen, works offline and sends nothing. It says its period under its title, and an open one moves on to the new day after midnight, or as Wave comes back to the screen. A list or section with too little to say is left out.
 
 - **Songs** ("Músicas", #2908). Five short lists over the last 12 months, each of up to 5 songs. Imported plays don't count here, since their dates are made up, and neither do plays removed from Listening History. Days and months follow the phone's local time.
   - **Most skipped** ("Mais puladas"): 5 plays or more, half or more of them skipped, the highest share first. Each row has Dislike, with Undo on its toast. The thumb fills once the song is disliked and a tap then removes the dislike. The song stays on the list either way, so the rows don't move under the finger.
