@@ -1,5 +1,6 @@
-import type { PlayEvent, YtAlbumSong } from "@wave/core";
+import type { YtAlbumSong } from "@wave/core";
 
+import { madeUpHistory } from "./madeUpHistory";
 import { releaseNoticeSaid } from "./screenScenarios";
 import type { UntargetedScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
@@ -15,6 +16,7 @@ const DISCOVERED = [
 ] as const;
 /** Plays in the period of songs heard long before it. */
 const KNOWN_PLAYS = 182;
+const KNOWN_SONGS = 9;
 /** Each context's counted plays, and how many of them were skipped. */
 const SOURCES = [
   { kind: "magic", plays: 96, skipped: 22 },
@@ -36,6 +38,8 @@ const madeUpSong = (videoId: string, title: string, artist: string): YtAlbumSong
   explicit: false,
 });
 
+const knownSong = (at: number) => madeUpSong(`known-${at}`, `Known ${at}`, "Mirror Club");
+
 /** The period's songs in the order they played, each with how many days ago. */
 const heard = () => {
   const discovered = DISCOVERED.flatMap(({ artist, first, songs, days, again }) => {
@@ -49,65 +53,42 @@ const heard = () => {
     ];
   });
   const known = Array.from({ length: KNOWN_PLAYS }, (_, at) => ({
-    song: madeUpSong(`known-${at % 9}`, `Known ${at % 9}`, "Mirror Club"),
+    song: knownSong(at % KNOWN_SONGS),
     days: 29 - (at * 28) / KNOWN_PLAYS,
   }));
   return [...discovered, ...known].sort((a, b) => b.days - a.days);
 };
 
-/**
- * Replaces the canvas's listening history (in memory; the snapshot file never changes) with a
- * month whose figures are close to the approved picture's. Lookups go off first: genre
- * classification searches Deezer and Apple for every counted stream.
- */
-const madeUpMonth = async (short: boolean): Promise<void> => {
-  const { setLyricsAndGenreLookupsEnabled } = await import("@/settings/lyricsAndGenre");
-  setLyricsAndGenreLookupsEnabled(false);
-  const { recordPlay } = await import("@wave/client/db/playHistory");
-  const { canvasDatabase } = await import("./canvasDatabase");
-  const { readLibrary } = await import("./libraryRead");
-  const { playHistoryChanged } = await import("@/playback/PlayHistory");
-  const { db, exec } = canvasDatabase();
-  exec("DELETE FROM play_events");
-  const now = Date.now();
-  const record = (
-    song: YtAlbumSong,
-    days: number,
-    context: PlayEvent["context"],
-    skipped: boolean,
-  ): number =>
-    recordPlay(
-      db,
-      {
-        trackId: `yt:${song.videoId}`,
-        context,
-        startedAt: Math.round(now - days * DAY),
-        listenedMs: 60_000,
-        durationMs: 180_000,
-        endReason: skipped ? "skipped" : "completed",
-        counted: true,
-        source: "phone",
-      },
-      false,
-      song,
+/** The canvas's history as a month whose figures are close to the approved picture's. */
+const madeUpMonth = (short: boolean): Promise<void> =>
+  madeUpHistory((write) => {
+    const now = Date.now();
+    const record = (song: YtAlbumSong, days: number, kind: string | null, skipped = false) =>
+      write(
+        {
+          context: kind === null ? null : { kind, id: null },
+          startedAt: Math.round(now - days * DAY),
+          listenedMs: 60_000,
+          durationMs: 180_000,
+          endReason: skipped ? "skipped" : "completed",
+          counted: true,
+          source: "phone",
+        },
+        song,
+      );
+    for (let at = 0; at < KNOWN_SONGS; at++) record(knownSong(at), 200 + at, null);
+    if (short) {
+      record(knownSong(0), 2, null);
+      return;
+    }
+    const contexts = SOURCES.flatMap(({ kind, plays, skipped }) =>
+      Array.from({ length: plays }, (_, at) => ({ kind, skipped: at < skipped })),
     );
-  for (let at = 0; at < 9; at++)
-    record(madeUpSong(`known-${at}`, `Known ${at}`, "Mirror Club"), 200 + at, null, false);
-  if (short) record(madeUpSong("known-0", "Known 0", "Mirror Club"), 2, null, false);
-  else {
-    const plays = heard();
-    const contexts = SOURCES.flatMap(({ kind, plays: count, skipped }) =>
-      Array.from({ length: count }, (_, at) => ({ kind, skipped: at < skipped })),
-    );
-    plays.forEach(({ song, days }, at) => {
+    heard().forEach(({ song, days }, at) => {
       const { kind, skipped } = contexts[at]!;
-      record(song, days, { kind, id: null }, skipped);
+      record(song, days, kind, skipped);
     });
-  }
-  exec("UPDATE play_events SET ongoing = 0");
-  await readLibrary((store) => store.playsWrittenElsewhere);
-  playHistoryChanged();
-};
+  });
 
 const scenario = (
   name: string,

@@ -1,6 +1,6 @@
-import type { PlayEvent } from "@wave/core";
 import { router } from "expo-router";
 
+import { madeUpHistory } from "./madeUpHistory";
 import { madeUpPicture } from "./madeUpPicture";
 import { releaseNoticeSaid } from "./screenScenarios";
 import type { UntargetedScenario } from "./scenarios";
@@ -40,54 +40,36 @@ export const madeUpSong = (at: number) => {
   };
 };
 
-/**
- * Replaces the canvas's listening history (in memory; the snapshot file never changes) with the
- * plays of SONGS, newest first, and answers their ids. The canvas is signed out, so nothing goes
- * to a Wave account. Lookups go off first: genre classification searches Deezer and Apple for
- * every counted stream, and these songs don't exist.
- */
-const madeUpPlays = async (monthsBack = 0): Promise<number[]> => {
-  const { setLyricsAndGenreLookupsEnabled } = await import("@/settings/lyricsAndGenre");
-  setLyricsAndGenreLookupsEnabled(false);
-  const { recordPlay } = await import("@wave/client/db/playHistory");
-  const { canvasDatabase } = await import("./canvasDatabase");
-  const { readLibrary } = await import("./libraryRead");
-  const { playHistoryChanged } = await import("@/playback/PlayHistory");
-  const { db, exec } = canvasDatabase();
-  exec("DELETE FROM play_events");
-  const midnight = new Date().setHours(0, 0, 0, 0);
-  const record = (at: number, startedAt: number): number => {
-    const videoId = `canvas-history-${at}`;
-    const event: PlayEvent = {
-      trackId: `yt:${videoId}`,
-      context: null,
-      startedAt,
-      listenedMs: 180_000,
-      durationMs: 180_000,
-      endReason: "completed",
-      counted: true,
-      source: "phone",
-    };
-    return recordPlay(db, event, false, {
-      ...madeUpSong(at),
-      videoId,
-    });
-  };
-  const ids = SONGS.map((_, at) =>
-    record(at, midnight + (at < TODAY ? 17.7 : -6.7) * HOUR - at * 4 * 60_000),
-  );
-  // Older months, each with a few plays around its middle, but for the third back.
-  for (let back = 1; back <= monthsBack; back++) {
-    if (back === 3) continue;
-    const middle = new Date(midnight);
-    middle.setMonth(middle.getMonth() - back, 15);
-    for (let play = 0; play < 4; play++)
-      record(ids.length + back * 4 + play, middle.getTime() + (20 - play) * HOUR);
-  }
-  await readLibrary((store) => store.playsWrittenElsewhere);
-  playHistoryChanged();
-  return ids;
-};
+/** The canvas's history as the plays of SONGS, newest first; answers their ids. */
+const madeUpPlays = (monthsBack = 0): Promise<number[]> =>
+  madeUpHistory((write) => {
+    const midnight = new Date().setHours(0, 0, 0, 0);
+    const record = (at: number, startedAt: number): number =>
+      write(
+        {
+          context: null,
+          startedAt,
+          listenedMs: 180_000,
+          durationMs: 180_000,
+          endReason: "completed",
+          counted: true,
+          source: "phone",
+        },
+        { ...madeUpSong(at), videoId: `canvas-history-${at}` },
+      );
+    const ids = SONGS.map((_, at) =>
+      record(at, midnight + (at < TODAY ? 17.7 : -6.7) * HOUR - at * 4 * 60_000),
+    );
+    // Older months, each with a few plays around its middle, but for the third back.
+    for (let back = 1; back <= monthsBack; back++) {
+      if (back === 3) continue;
+      const middle = new Date(midnight);
+      middle.setMonth(middle.getMonth() - back, 15);
+      for (let play = 0; play < 4; play++)
+        record(ids.length + back * 4 + play, middle.getTime() + (20 - play) * HOUR);
+    }
+    return ids;
+  });
 
 const history = (
   name: string,
