@@ -223,6 +223,8 @@ The registry today:
 | `song-card-more`                  | `/library/songs`     | `plain-song`         | A plain song's menu sheet expanded by tapping its chevron                      |
 | `song-details-open`               | `/library/songs`     | none                 | A made-up song's Song Details card: genres, plays, dates, file and Fix Song    |
 | `song-details-streamed`           | `/library/songs`     | none                 | A streamed song's Song Details card: a probable genre, no plays, no date       |
+| `song-stats`                      | `/library/songs`     | none                 | A made-up song's stats page: figures, months, To the end and hours             |
+| `song-stats-few`                  | `/library/songs`     | none                 | The same for a song played three times: its figures alone                      |
 | `album-card-open`                 | `/library/albums`    | `album`              | An album's menu sheet, its tile highlighted                                    |
 | `sort-card-open`                  | `/library/songs`     | none                 | Songs' Sort card under its button, the current sort checked                    |
 | `import-playlists-card-open`      | `/library/playlists` | none                 | Import Playlists' source card under its button                                 |

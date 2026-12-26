@@ -5283,3 +5283,11 @@ export { qrModules } from "./qrCode.ts";
 export { readStoredRecord } from "./storedJson.ts";
 export { chartAxis, chartBarAt, chartShade } from "./barChart.ts";
 export type { ChartAxisLabel } from "./barChart.ts";
+export { songStats, songStatsYear } from "./songStats.ts";
+export type {
+  SongPlay,
+  SongStats,
+  SongStatsChart,
+  SongStatsFigure,
+  SongStatsInput,
+} from "./songStats.ts";

@@ -1332,6 +1332,9 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "A title card's last row (Playlists' Smart playlists): label, live detail and chevron, opening another card in its place.",
   },
+  "stats/BarChart.tsx#BarChart": {
+    reason: "Stats' chart: one press over all its bars opens the bar under the finger.",
+  },
   "stats/RecapEntry.tsx#RecapCard": { reason: "Home's Recap banner opens that Recap." },
   "stats/RecapEntry.tsx#RecapTile": { reason: "A Recap's tile on Stats opens that Recap." },
   "chrome/TabBar.tsx#TabFace": {
