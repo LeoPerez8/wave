@@ -349,9 +349,6 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Song Details                                                                    | Detalhes da música                                                              |
 | Genre (probable), Family, File (Song Details)                                   | Gênero (provável), Família, Arquivo                                             |
 | Plays: None, Last played, Released: Add (Song Details)                          | Reproduções: Nenhuma, Última reprodução, Lançamento: Adicionar                  |
-| Song stats: In this year's ranking, Most in a day                               | Estatísticas da música: No ranking deste ano, Recorde num dia                   |
-| First play, Last play (Song stats)                                              | Primeira vez, Última vez                                                        |
-| Plays by month, To the end, When you play it (Song stats)                       | Reproduções por mês, Até o fim, Hora em que mais toca                           |
 | Import                                                                          | Importar                                                                        |
 | Export to YT Music, Export                                                      | Exportar para o YT Music, Exportar                                              |
 | Waiting to export / Exporting <x> of <x>                                        | Aguardando exportação / Exportando <x> de <x>                                   |

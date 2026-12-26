@@ -91,7 +91,6 @@ The code cites this file by a section's name, a bold lead or a story's number. T
 - [playlists.md](spec/playlists.md): Find in Playlist; Add to Playlist marks; Add to Playlist search; YT Music (favorites without a file); Visual design (the Playlist page); Playlist song sorting; Playlists and favorites. Stories 51 to 56.
 - [search.md](spec/search.md): Search tab. Stories 47 to 50b.
 - [stats.md](spec/stats.md): YT Music (counts and selecting in rankings); Play event shape; Recap; Streamed song counts; Streamed artist and album counts; Listening History.
-- [stats-pages.md](spec/stats-pages.md): Time listened; A song's stats.
 - [settings.md](spec/settings.md): Settings (every page and its rows).
 - [library-health.md](spec/library-health.md): Settings (Library Health, Swapped for You).
 - [language.md](spec/language.md): Language.
