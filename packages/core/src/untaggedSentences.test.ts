@@ -94,6 +94,7 @@ const AS_WRITTEN = [
   "share",
   "songDeletion",
   "stats.genreBarLabel",
+  "statsTaste.genreShare",
 ];
 
 type Sentence = (...args: unknown[]) => string;
