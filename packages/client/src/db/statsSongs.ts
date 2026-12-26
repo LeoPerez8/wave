@@ -31,18 +31,23 @@ const songPlaysRow = (row: readonly unknown[]): StatsSongPlays => ({
   countedAt: JSON.parse(row[4] as string) as number[],
 });
 
-/** How soon after a skip a play of the same song is that song started again. */
-const RESTART_MS = 60_000;
+/**
+ * How long after a skipped play began the same song's next play is still that song started again.
+ * Counted from the start, as no row says how long the play was paused.
+ */
+const RESTART_MS = 6 * 60 * 60 * 1000;
 
 /**
- * Whether a skipped play was the song started again (Previous, a seek to its start): Wave's next
- * play is of the same song, at once.
+ * Whether a skipped play was the song started again (Previous, a seek to its start), however long
+ * it was paused: the next play on the device is of the same song. The phone's plays and the car's
+ * are one device's, the desktop app's another's.
  */
 const RESTARTED = sql`coalesce(song_id = (
-  SELECT CASE WHEN following.started_at <=
-      play_events.started_at + play_events.listened_ms + ${RESTART_MS} THEN following.song_id END
-  FROM play_events AS following
-  WHERE following.started_at > play_events.started_at AND following.imported_from IS NULL
+  SELECT following.song_id FROM play_events AS following
+  WHERE following.started_at > play_events.started_at
+    AND following.started_at <= play_events.started_at + ${RESTART_MS}
+    AND following.imported_from IS NULL
+    AND (following.source = 'desktop') = (play_events.source = 'desktop')
   ORDER BY following.started_at LIMIT 1), 0)`;
 
 /**

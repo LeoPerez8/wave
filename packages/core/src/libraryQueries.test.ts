@@ -40,6 +40,8 @@ describe("which Library changes a query follows", () => {
 describe("which changes a kept query waits out while Wave is on screen (#1489)", () => {
   test("a play's burst waits; an edit of the history and a scan's batch don't", () => {
     assert.equal(waitsForSight({ kind: "plays", ids: [4], burst: true }), true);
+    assert.equal(waitsForSight({ kind: "releaseDates", burst: true }), true);
+    assert.equal(waitsForSight({ kind: "releaseDates" }), false);
     assert.equal(waitsForSight({ kind: "plays" }), false);
     assert.equal(waitsForSight({ kind: "tracks", ids: [4], burst: true, scanned: true }), false);
     assert.equal(waitsForSight({ kind: "playlists", ids: [7], burst: true }), false);

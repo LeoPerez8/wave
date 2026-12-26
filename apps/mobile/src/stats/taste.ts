@@ -1,7 +1,8 @@
 import { songRows, type Ranked, type StatsSong } from "@wave/client/db/statsQueries";
 import {
   decadeSongs,
-  playedReleaseKeys,
+  longListBurstPace,
+  playedReleaseKeysSteps,
   playsByDecade,
   releaseYearsSteps,
   statsDevices,
@@ -45,6 +46,10 @@ export interface StatsTaste {
 }
 
 const READS = { plays: true, tracks: true } as const;
+/** What dates the songs heard: a stream's typed or found date changes no track. */
+const DATED_READS = { ...READS, releaseDates: true } as const;
+/** How the pages that list every song they have pace their reads. */
+const LONG_LIST = { burstPace: (songs: readonly unknown[]) => longListBurstPace(songs.length) };
 
 /**
  * Every song heard with the year it came out (Core's `releaseYearsSteps`), over all time. A song's
@@ -54,7 +59,7 @@ const releasedSongs = Effect.gen(function* () {
   const store = yield* LibraryStore;
   const now = Date.now();
   const played = yield* store.playedReleases(statsWindow("all", now));
-  const keys = playedReleaseKeys(played);
+  const keys = yield* runSteps(playedReleaseKeysSteps(played), freeTurnEffect);
   yield* Effect.promise(() => releaseAnswers.warm(keys, () => true).catch(() => false));
   return yield* runSteps(
     releaseYearsSteps(
@@ -110,7 +115,8 @@ export const useStatsTaste = (): StatsTaste | undefined => {
   const { language } = useLocalisation();
   const { day } = useLocalDay();
   const tasteQuery = useMemo(
-    () => libraryQuery<StatsTaste>(`stats:taste:${language}:${day}`, READS, readTaste(language)),
+    () =>
+      libraryQuery<StatsTaste>(`stats:taste:${language}:${day}`, DATED_READS, readTaste(language)),
     [language, day],
   );
   useEffect(() => keepRecentlyOpened(tasteQuery), [tasteQuery]);
@@ -125,10 +131,11 @@ export const useStatsDecade = (
     () =>
       libraryQuery<readonly Ranked<StatsSong>[]>(
         `stats:decade:${decade}`,
-        READS,
+        DATED_READS,
         decade === undefined
           ? Effect.succeed([])
           : Effect.flatMap(releasedSongs, (songs) => rowsOf(decadeSongs(songs, decade))),
+        LONG_LIST,
       ),
     [decade],
   );
@@ -148,6 +155,7 @@ const neverPlayedQuery = libraryQuery<readonly Ranked<StatsSong>[]>(
       return track === undefined ? [] : [{ item: { source: "library", track }, countedPlays: 0 }];
     });
   }),
+  LONG_LIST,
 );
 
 /** The Library's songs never heard, by title; undefined while first read. */

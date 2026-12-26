@@ -14,7 +14,7 @@ import { listDuration } from "./time.ts";
 export interface SongPlay {
   readonly startedAt: number;
   readonly counted: boolean;
-  /** It ended by itself or by the listener, left paused included: not interrupted, started again at once, nor going on now. */
+  /** It ended by itself or by the listener, left paused included: not interrupted, started again, nor going on now. */
   readonly ended: boolean;
   /** It ended by playing to the end. */
   readonly finished: boolean;

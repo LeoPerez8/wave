@@ -34,9 +34,17 @@ export interface PlaysByDecade {
 const FIRST_YEAR = 1900;
 const REMASTER = /\bre-?master/iu;
 
-/** The keys (`releaseAnswerKey`) of the stored lookup answers `releaseYearsSteps` needs. */
-export const playedReleaseKeys = (songs: readonly PlayedRelease[]): string[] =>
-  songs.filter((song) => !song.inLibrary && song.original === null).map(releaseAnswerKey);
+/** The keys (`releaseAnswerKey`) of the stored lookup answers `releaseYearsSteps` needs, a song a step. */
+export function* playedReleaseKeysSteps(
+  songs: readonly PlayedRelease[],
+): Generator<void, string[]> {
+  const keys: string[] = [];
+  for (const song of songs) {
+    if (!song.inLibrary && song.original === null) keys.push(releaseAnswerKey(song));
+    yield;
+  }
+  return keys;
+}
 
 /**
  * Each of [songs] with the year it first came out: a date the owner [typed], else the first
