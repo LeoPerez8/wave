@@ -9,8 +9,8 @@ import { useListScroll } from "@/lib/useListScroll";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 
-/** A stats page of sections: its title, and what scrolls under it. */
-export function StatsSectionsPage({
+/** A page opened from Stats or a song's card: its [title] over sections that scroll. */
+export function StatsPage({
   title,
   ready,
   children,

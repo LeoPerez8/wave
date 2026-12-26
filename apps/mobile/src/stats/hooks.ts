@@ -5,9 +5,12 @@ import {
   STATS_SEE_ALL,
   STATS_TOP,
   homeRecapVisibility,
+  localDay,
+  longListBurstPace,
   startHomeRecap,
   parseRecapId,
   type HomeRecap,
+  type LibraryQueryTraits,
   type RecapPeriod,
   type RecapGenre,
   type StatsListeningInput,
@@ -18,6 +21,7 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 
+import { useLastDefined, useLocalDay } from "@/home/useLocalDay";
 import type { LibraryStoreError } from "@/library/LibraryStore";
 import {
   libraryQuery,
@@ -97,11 +101,12 @@ const statsQueries = new Map<string, LibraryQuery<unknown>>();
 const statsQuery = <A>(
   key: string,
   read: (stats: Stats["Service"]) => Effect.Effect<A, LibraryStoreError>,
+  traits?: LibraryQueryTraits<A>,
 ): LibraryQuery<A> => {
   let query = statsQueries.get(key);
   if (query === undefined) {
     // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-    query = libraryQuery(key, STATS_READS, Stats.use(read)) as LibraryQuery<unknown>;
+    query = libraryQuery(key, STATS_READS, Stats.use(read), traits) as LibraryQuery<unknown>;
     statsQueries.set(key, query);
   }
   return query as LibraryQuery<A>;
@@ -140,14 +145,7 @@ const useRanking = <A>(
     rankingQuery(name, period, limit, read),
     undefined,
   );
-  return useLastShown(ranking ?? top);
-};
-
-/** [value], or the last defined one while it is undefined. */
-const useLastShown = <A>(value: A | undefined): A | undefined => {
-  const [last, setLast] = useState(value);
-  if (value !== undefined && value !== last) setLast(value);
-  return value ?? last;
+  return useLastDefined(ranking ?? top);
 };
 
 const readTopSongs: ReadRanking<StatsSong> = (stats, period, limit) =>
@@ -258,16 +256,21 @@ export const useRecap = (id: string): LoadedRecap | null | undefined =>
 
 /** The period's top five genre shares, refreshed with Stats' other readings. */
 export const useTopGenres = (period: StatsPeriod): readonly RecapGenre[] | undefined =>
-  useLastShown(
+  useLastDefined(
     useLibraryQuery<readonly RecapGenre[] | undefined>(topGenresQuery(period), undefined),
   );
 
-const listeningQuery = (period: StatsPeriod): LibraryQuery<StatsListeningInput> =>
-  statsQuery(`stats:listening:${period}`, (stats) => stats.listening(period));
+/** Its bars are calendar days, months or years ending today, so the local [day] is in its key. */
+const listeningQuery = (period: StatsPeriod, day: string): LibraryQuery<StatsListeningInput> =>
+  statsQuery(`stats:listening:${period}:${day}`, (stats) => stats.listening(period));
 
 /** The period's total and time listened (Core's `statsListening` words them). */
-export const useStatsListening = (period: StatsPeriod): StatsListeningInput | undefined =>
-  useLastShown(useLibraryQuery<StatsListeningInput | undefined>(listeningQuery(period), undefined));
+export const useStatsListening = (period: StatsPeriod): StatsListeningInput | undefined => {
+  const { day } = useLocalDay();
+  return useLastDefined(
+    useLibraryQuery<StatsListeningInput | undefined>(listeningQuery(period, day), undefined),
+  );
+};
 
 /**
  * The page of the genre family [family] over [period]: undefined until it is read, null when none
@@ -278,7 +281,9 @@ export const useStatsGenre = (
   period: StatsPeriod,
 ): StatsGenrePage | null | undefined =>
   useLibraryQuery<StatsGenrePage | null | undefined>(
-    statsQuery(`stats:genre:${family}:${period}`, (stats) => stats.genre(family, period)),
+    statsQuery(`stats:genre:${family}:${period}`, (stats) => stats.genre(family, period), {
+      burstPace: (page) => longListBurstPace(page?.songs.length ?? 0),
+    }),
     undefined,
   );
 
@@ -293,7 +298,7 @@ export const STATS_OPENING_PERIOD: StatsPeriod = "month";
 export const statsOpeningQueries = (): readonly LibraryQuery<unknown>[] => {
   const period = STATS_OPENING_PERIOD;
   return [
-    listeningQuery(period),
+    listeningQuery(period, localDay(Date.now())),
     rankingQuery("topSongs", period, STATS_TOP, readTopSongs),
     rankingQuery("topAlbums", period, STATS_TOP, readTopAlbums),
     rankingQuery("topArtists", period, STATS_TOP, readTopArtists),

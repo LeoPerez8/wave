@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { StagedSections } from "@/components/StagedSections";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
-import { StatsSectionsPage } from "@/stats/StatsSectionsPage";
+import { StatsPage } from "@/stats/StatsPage";
 import { useStatsTaste, type StatsTaste } from "@/stats/taste";
 import {
   DecadesHeard,
@@ -28,7 +28,7 @@ export default function StatsTasteScreen() {
   const text = strings.statsTaste;
   const shown = useStatsTaste();
   return (
-    <StatsSectionsPage title={text.title} ready={shown !== undefined}>
+    <StatsPage title={text.title} ready={shown !== undefined}>
       <Text variant="footnote" tone="secondary">
         {strings.stats.periods.all.label}
       </Text>
@@ -68,6 +68,6 @@ export default function StatsTasteScreen() {
           )}
         </StagedSections>
       )}
-    </StatsSectionsPage>
+    </StatsPage>
   );
 }

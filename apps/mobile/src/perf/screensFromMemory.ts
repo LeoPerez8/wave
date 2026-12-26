@@ -42,7 +42,7 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   "library/playlistSort.ts#useShownPlaylists": { kind: "kept", name: "playlistsLastPlayedQuery" },
   "stats/statsSongsRead.ts#useStatsSongs": {
     kind: "recent",
-    name: "query",
+    name: "songListsQuery",
     reason:
       "A page of Stats reads nothing before it opens (#2903): its 12 months of plays are read once then, off the JavaScript thread, and drawn together.",
   },

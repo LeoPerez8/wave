@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { statsListening, statsWindow, type PlayEvent, type StatsPeriod } from "@wave/core";
+import { statsListening, type PlayEvent, type StatsPeriod } from "@wave/core";
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
@@ -41,7 +41,7 @@ beforeEach(async () => {
 const bars = (period: StatsPeriod) =>
   statsListeningInput(db, period, NOW).spans.map((span) => span.listenedMs / MINUTE);
 
-test("the total agrees with the ranking Stats shows, streams included, in every period", () => {
+test("the total counts plays as the ranking does over the bars' range, streams included", () => {
   const file = addTrack(db, { title: "File" });
   for (const daysAgo of [0, 1, 6, 20, 200, 500]) recordPlay(db, heard(file, at(daysAgo)));
   recordPlay(db, heard("yt:abcdefghijk", at(2)), false, {
@@ -56,8 +56,9 @@ test("the total agrees with the ranking Stats shows, streams included, in every 
   });
   recordPlay(db, heard(file, at(3), { listenedMs: 5_000, counted: false, endReason: "skipped" }));
   const counts = PERIODS.map((period) => {
-    const ranked = songPlayTotals(db, statsWindow(period, NOW));
-    const { plays, listenedMs } = statsListeningInput(db, period, NOW);
+    const { plays, listenedMs, spans } = statsListeningInput(db, period, NOW);
+    const from = period === "all" ? null : spans[0]!.start;
+    const ranked = songPlayTotals(db, { from, to: NOW });
     assert.equal(
       plays,
       ranked.reduce((sum, song) => sum + song.countedPlays, 0),
@@ -71,6 +72,25 @@ test("the total agrees with the ranking Stats shows, streams included, in every 
   assert.deepEqual(counts, [4, 5, 6, 7]);
   assert.deepEqual(bars("week"), [3, 0, 0, 0, 3, 3, 3]);
   assert.deepEqual(bars("all"), [3, 18]);
+});
+
+test("the total holds no play from before its first bar", () => {
+  const song = addTrack(db, { title: "Song" });
+  const before = { week: at(7, 23), month: at(30, 23), year: new Date(2025, 11, 31, 23).getTime() };
+  const first = { week: at(6, 0), month: at(29, 0), year: new Date(2026, 0, 1).getTime() };
+  for (const period of ["week", "month", "year"] as const) {
+    recordPlay(db, heard(song, before[period], { listenedMs: 30 * MINUTE }));
+    recordPlay(db, heard(song, first[period]));
+  }
+  for (const period of PERIODS) {
+    const { listenedMs, spans } = statsListeningInput(db, period, NOW);
+    assert.equal(
+      listenedMs,
+      spans.reduce((sum, span) => sum + span.listenedMs, 0),
+      period,
+    );
+  }
+  assert.equal(statsListeningInput(db, "week", NOW).plays, 1);
 });
 
 test("imported plays count in the total and in no bar", () => {

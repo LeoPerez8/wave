@@ -18,7 +18,7 @@ export const statsDiscoveryPtBr: typeof statsDiscoveryEn = {
   thenStopped: (plays: string) => `${plays}, parou por aí`,
   sources: "De onde vêm suas músicas",
   source: {
-    magicQueue: "Magic Queue",
+    magicQueue: "Fila Mágica",
     dj: "DJ",
     mixes: "Mixes",
     playlists: "Playlists",

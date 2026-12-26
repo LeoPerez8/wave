@@ -8,7 +8,7 @@ import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { useDiscovery } from "@/stats/discovery";
 import { DiscoveredArtists, NewMusic, PlaySources } from "@/stats/DiscoveryViews";
-import { StatsSectionsPage } from "@/stats/StatsSectionsPage";
+import { StatsPage } from "@/stats/StatsPage";
 
 /** A section's height for mounting them across frames, erring short. */
 const SECTION_ESTIMATE = grid.row * 3;
@@ -19,7 +19,7 @@ export default function StatsDiscoveryScreen() {
   const text = strings.statsDiscovery;
   const shown = useDiscovery();
   return (
-    <StatsSectionsPage title={text.title} ready={shown !== undefined}>
+    <StatsPage title={text.title} ready={shown !== undefined}>
       <Text variant="footnote" tone="secondary">
         {strings.stats.periods.month.label}
       </Text>
@@ -49,6 +49,6 @@ export default function StatsDiscoveryScreen() {
           )}
         </StagedSections>
       )}
-    </StatsSectionsPage>
+    </StatsPage>
   );
 }

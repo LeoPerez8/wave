@@ -15,7 +15,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { BarChart } from "./BarChart";
 import { useSongStats } from "./songStatsQuery";
 import { StatFacts } from "./StatFacts";
-import { StatsSectionsPage } from "./StatsSectionsPage";
+import { StatsPage } from "./StatsPage";
 import { NothingPlayed } from "./StatsViews";
 
 const COVER = CELL * 11;
@@ -78,7 +78,7 @@ export function SongStatsPage({ song }: { song: StatsOfSong }) {
     [plays, language],
   );
   return (
-    <StatsSectionsPage title={text.title} ready={plays !== undefined}>
+    <StatsPage title={text.title} ready={plays !== undefined}>
       <SongHead song={song} />
       {shown === null && <NothingPlayed period="all" />}
       {shown != null && (
@@ -106,6 +106,6 @@ export function SongStatsPage({ song }: { song: StatsOfSong }) {
           )}
         </StagedSections>
       )}
-    </StatsSectionsPage>
+    </StatsPage>
   );
 }
