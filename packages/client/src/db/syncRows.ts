@@ -2437,8 +2437,11 @@ const applyPlay = (
       held.source === "phone" &&
       held.startedAt === row.startedAt &&
       !held.ongoing &&
-      held.importedFrom === null &&
-      row.importedFrom === null;
+      row.importedFrom === null &&
+      (held.importedFrom === null ||
+        (held.importedFrom === "streamed-counter" &&
+          row.videoId != null &&
+          row.id.startsWith(STREAM_IMPORT_PREFIX)));
     tx.update(playEvents)
       .set(creditCar ? { pushed: true, source: "auto" } : { pushed: true })
       .where(eq(playEvents.id, held.id))

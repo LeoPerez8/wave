@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { writePlaylistYtSong } from "@wave/core";
+import { EMPTY_SYNC_TABLES, writePlaylistYtSong } from "@wave/core";
 import { sql } from "drizzle-orm";
 import { openTestDatabase, migrateTestDatabase, type TestDatabase } from "./testDatabase.ts";
 import { playedArtistTotals } from "./playedEntities.ts";
 import { recordPlay } from "./playHistory.ts";
 import { selectKnownVideos } from "./mixKnown.ts";
+import { applyPulledPage, selectUnpushed } from "./syncRows.ts";
+import { statsTasteHistory } from "./statsTaste.ts";
 import { playEvents } from "./schema.ts";
 
 const song = {
@@ -109,4 +111,32 @@ test("a phone restored from a backup taken before the upgrade recovers the same 
     return recovered(db).map((row) => row.syncId);
   };
   assert.deepEqual(await ids(), await ids());
+});
+
+test("a car correction keeps the recovered stream marked as an import (#2965)", async () => {
+  const db = await oldPhone(2);
+  await migrateTestDatabase(db);
+  const [first] = selectUnpushed(db, 100, () => null).rows.plays;
+  assert.ok(first);
+  const page = {
+    ...EMPTY_SYNC_TABLES,
+    plays: [{ ...first, source: "auto" as const }],
+    cursor: "next",
+    more: false,
+  };
+  assert.equal(applyPulledPage(db, page, new Map(), 400).plays, true);
+  assert.equal(applyPulledPage(db, page, new Map(), 400).plays, false);
+  assert.deepEqual(
+    recovered(db).map((row) => [row.startedAt, row.source, row.listenedMs]),
+    [
+      [100, "auto", 200_000],
+      [300, "phone", 200_000],
+    ],
+  );
+  assert.deepEqual(
+    statsTasteHistory(db, 400)
+      .devices.map((row) => row.device)
+      .sort(),
+    ["auto", "phone"],
+  );
 });
