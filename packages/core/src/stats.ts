@@ -6,6 +6,7 @@ import { en, type Catalogue } from "./catalogueEn.ts";
  */
 import { finishSteps, sortSteps } from "./buildSteps.ts";
 import { compareRefIds, compareTrackRefs } from "./refOrder.ts";
+import { firstRouteParam, type RouteParam } from "./routeParam.ts";
 import type { TrackRef } from "./ytMusic.ts";
 
 /** A stats period: a rolling window ending now. */
@@ -25,6 +26,10 @@ export const statsPeriods = (strings: Catalogue = en): readonly StatsPeriodOptio
 
 /** The periods the Stats screen offers, in English. */
 export const STATS_PERIODS: readonly StatsPeriodOption[] = statsPeriods(en);
+
+/** The period a route's param names, if any. */
+export const statsPeriodRoute = (period: RouteParam): StatsPeriod | undefined =>
+  STATS_PERIODS.find(({ id }) => id === firstRouteParam(period))?.id;
 
 /** The plays a period covers: started at or after `from` (no start for all time) and at or before `to`. */
 export interface StatsWindow {

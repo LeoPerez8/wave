@@ -91,7 +91,7 @@ The code cites this file by a section's name, a bold lead or a story's number. T
 - [playlists.md](spec/playlists.md): Find in Playlist; Add to Playlist marks; Add to Playlist search; YT Music (favorites without a file); Visual design (the Playlist page); Playlist song sorting; Playlists and favorites. Stories 51 to 56.
 - [search.md](spec/search.md): Search tab. Stories 47 to 50b.
 - [stats.md](spec/stats.md): YT Music (counts and selecting in rankings); Play event shape; Recap; Streamed song counts; Streamed artist and album counts; Listening History.
-- [stats-pages.md](spec/stats-pages.md): Time listened; A song's stats; Stats' pages (Songs, Habits, Discovery, Taste and Library).
+- [stats-pages.md](spec/stats-pages.md): Stats' main screen; Time listened; A song's stats; Stats' pages (Songs, Genres, Habits, Discovery, Taste and Library).
 - [settings.md](spec/settings.md): Settings (every page and its rows).
 - [library-health.md](spec/library-health.md): Settings (Library Health, Swapped for You).
 - [automatic-fixes.md](spec/automatic-fixes.md): Automatic fixes.
@@ -194,7 +194,7 @@ The code cites this file by a section's name, a bold lead or a story's number. T
 - **Magic Queue** — a queue that keeps adding songs from the Library and YouTube Music on its own, 10 at a time, and learns from what you skip, favorite, download, play through and edit. A session starts from a seed the owner picks (a song, playlist, album or artist, or the tiles selected in DJ), or continues a queue that reaches its last song, seeded from the list it started from or its last loose song. It lasts until something else plays. A song tapped in Search or opened from a link plays with the same kind of session behind it, but the owner asked for a song, so the phone calls that queue **Related** ("Related · from <song>"), never a Magic Queue. The desktop app still heads it "Magic Queue · from <song>" until #1228. _Avoid_: radio, autoplay.
 - **Discovery** ("Descoberta") — Stats' page on how much of the last 30 days' listening was new, the artists it brought and where the plays came from. _Avoid_: Discover (the section of recommendations).
 - **Habits** ("Hábitos") — Stats' page on when the owner listens this year: hours, days, the streak and records. _Avoid_: routine, activity.
-- **Taste and Library** ("Gosto e biblioteca") — Stats' page on how old the music heard is, its genres by month, how much of the Library was heard and on which device. _Avoid_: taste profile (what recommendations learn from).
+- **Taste and Library** ("Gosto e biblioteca") — Stats' page on how old the music heard is, how much of the Library was heard and on which device. _Avoid_: taste profile (what recommendations learn from).
 - **Musical age** ("Idade musical") — the age Taste and Library gives the owner from the release years they play most. _Avoid_: listening age.
 - **DJ** — the screen where the owner picks the artists, albums and genre families a Magic Queue starts from, and how it should behave (Adjust). Its queue is a Magic Queue; DJ is not a kind of queue. _Avoid_: radio, station, tuner, mixer.
 - **DJ tile** — one selectable item of DJ's grid: an artist (a circle), an album (a square) or a genre family (a square).

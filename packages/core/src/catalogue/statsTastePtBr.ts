@@ -14,11 +14,6 @@ export const statsTastePtBr: typeof statsTasteEn = {
   decadesSummary: (from: number, to: number, percent: number, most: number) =>
     `Reproduções por década, de ${from} a ${to}. A de ${most} tem mais, ${percent}%.`,
   openDecade: (first: number, plays: string) => `Abrir a década de ${first}, ${plays}`,
-  genreMonths: "Gêneros em 12 meses",
-  otherGenres: "Outros",
-  genreMonthsSummary: (from: string, to: string, shares: string) =>
-    `Gêneros por mês, de ${from} a ${to}. No total: ${shares}.`,
-  genreShare: (name: string, percent: number) => `${name} ${percent}%`,
   libraryHeard: "Biblioteca ouvida",
   songsHeard: (heard: number, songs: number) =>
     plural("pt-BR", songs, {

@@ -59,6 +59,20 @@ test("only Wave's own counted plays of this year count", () => {
   assert.deepEqual(days(), [[1, 1, 3]]);
 });
 
+test("the map of hours reads the last 12 months in January, and the year stays the year's", () => {
+  const song = addTrack(db, { title: "So What" });
+  for (let day = 1; day <= 8; day++) recordPlay(db, heard(song, at(12, day, 9)));
+  recordPlay(db, heard(song, new Date(2027, 0, 2, 9).getTime()));
+  const now = new Date(2027, 0, 2, 20).getTime();
+  const { hours, days: ofYear, streaks } = statsHabits(statsHabitsInput(db, now));
+  assert.equal(
+    hours?.reduce((sum, { listenedMs }) => sum + listenedMs, 0),
+    9 * 3 * MINUTE,
+  );
+  assert.equal(ofYear.length, 2);
+  assert.equal(streaks, null);
+});
+
 test("a removed play leaves its day, and Undo brings it back", () => {
   const song = addTrack(db, { title: "So What" });
   recordPlay(db, heard(song, at(5, 4)));

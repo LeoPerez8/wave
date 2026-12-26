@@ -93,6 +93,7 @@ const AS_WRITTEN = [
   "settings",
   "share",
   "songDeletion",
+  "stats.genre.monthsShare",
   "stats.genreBarLabel",
 ];
 

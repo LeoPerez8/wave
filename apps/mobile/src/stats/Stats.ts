@@ -53,8 +53,8 @@ export class Stats extends Context.Service<
       period: StatsPeriod,
       limit: number,
     ) => Effect.Effect<readonly Ranked<PlayedArtist>[], LibraryStoreError>;
-    /** Top five genre families over known-genre counted plays in this period. */
-    readonly topGenres: (
+    /** Every genre family played in `period`, the largest first, each with its share of the plays with a known genre. */
+    readonly genres: (
       period: StatsPeriod,
     ) => Effect.Effect<readonly RecapGenre[], LibraryStoreError>;
     /** `period`'s total and time listened by day, month or year (Core's `statsListening`). */

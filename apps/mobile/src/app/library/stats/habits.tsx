@@ -15,7 +15,7 @@ import { StatsPage } from "@/stats/StatsPage";
 /** A short section's height with its title, so the first frame fills the screen. */
 const SECTION_ESTIMATE = 120;
 
-/** Stats › Habits: when the listener listens, over this calendar year. */
+/** Stats › Habits: when the listener listens, over this calendar year, its map over 12 months. */
 export default function StatsHabitsScreen() {
   const { language, strings } = useLocalisation();
   const habits = useStatsHabits();
@@ -25,13 +25,13 @@ export default function StatsHabitsScreen() {
       <Text variant="footnote" tone="secondary">
         {habits?.year ?? " "}
       </Text>
-      {habits?.days.length === 0 && habits.streaks === null && (
+      {habits?.days.length === 0 && habits.streaks === null && habits.hours === null && (
         <EmptyState icon={IconChartBar} title={text.noneTitle} message={text.noneMessage} />
       )}
       {habits !== undefined && (
         <StagedSections name="StatsHabits" estimate={SECTION_ESTIMATE}>
           {habits.hours !== null && (
-            <TitledSection title={text.hours}>
+            <TitledSection title={text.hours} note={strings.stats.periods.year.label}>
               <HoursMap hours={habits.hours} />
             </TitledSection>
           )}

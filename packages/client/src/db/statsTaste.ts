@@ -1,6 +1,6 @@
 /**
- * What Stats' Taste and Library page reads: every song heard, with what says when it came out, its
- * genres by month, how much of the Library was heard and what was heard on each device.
+ * What Stats' Taste and Library page reads (every song heard, with what says when it came out, how
+ * much of the Library was heard and what was heard on each device), and the Genres page's months.
  */
 import {
   countedGenreSongIds,
@@ -54,11 +54,15 @@ export const playedReleases = (db: LibraryDatabase, window: StatsWindow): Played
     playedRelease,
   );
 
-/** What Taste and Library shows besides the years: Core's `statsGenreMonths`, `statsLibraryHeard` and `statsDevices`. */
-export interface StatsTasteHistory {
+/** What Core's `statsGenreMonths` is worked out from. */
+export interface GenreMonthsHistory {
   readonly spans: readonly ListeningSpan[];
   readonly months: readonly GenreMonthPlays[];
   readonly genres: readonly RecapSongGenre[];
+}
+
+/** What Taste and Library shows besides the years: Core's `statsLibraryHeard` and `statsDevices`. */
+export interface StatsTasteHistory {
   readonly library: LibraryHeard;
   readonly devices: readonly DevicePlays[];
 }
@@ -80,6 +84,24 @@ const monthPlays = (db: LibraryDatabase, spans: readonly ListeningSpan[]): Genre
   });
 };
 
+/**
+ * The last 12 months' plays up to [now] by month, with their songs' genres
+ * ([includeStreamedGenres] as Stats' podium).
+ */
+export const genreMonthsHistory = (
+  db: LibraryDatabase,
+  now: number,
+  includeStreamedGenres: boolean,
+): GenreMonthsHistory => {
+  const spans = listeningSpans("year", now, null);
+  const months = monthPlays(db, spans);
+  return {
+    spans,
+    months,
+    genres: songGenres(db, [...new Set(countedGenreSongIds(months))], includeStreamedGenres),
+  };
+};
+
 /** The Library file [t] was never heard, in any copy or stream of its song. */
 const NEVER_HEARD = sql`NOT EXISTS (SELECT 1 FROM song_files AS f
   JOIN song_totals AS c ON c.song_id = f.song_id
@@ -96,21 +118,11 @@ const devicePlay = (row: readonly unknown[]): DevicePlays => ({
 });
 
 /**
- * The page's other reads up to [now]: the last 12 months' plays by month with their songs' genres
- * ([includeStreamedGenres] as Stats' podium), the Library's songs with a file and how many were
- * heard, and every song's counted plays by device, imported ones as the phone's.
+ * The page's other reads up to [now]: the Library's songs with a file and how many were heard, and
+ * every song's counted plays by device, imported ones as the phone's.
  */
-export const statsTasteHistory = (
-  db: LibraryDatabase,
-  now: number,
-  includeStreamedGenres: boolean,
-): StatsTasteHistory => {
-  const spans = listeningSpans("year", now, null);
-  const months = monthPlays(db, spans);
+export const statsTasteHistory = (db: LibraryDatabase, now: number): StatsTasteHistory => {
   return {
-    spans,
-    months,
-    genres: songGenres(db, [...new Set(countedGenreSongIds(months))], includeStreamedGenres),
     library: db.all<LibraryHeard>(
       sql`SELECT count(*) AS "songs", count(*) - count(*) FILTER (WHERE ${NEVER_HEARD}) AS "heard"
         FROM tracks AS t WHERE t.path IS NOT NULL`,

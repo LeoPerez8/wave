@@ -7,7 +7,7 @@ import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { LegendItem, ShareBar } from "./ChartParts";
+import { LegendItem, ShareRow } from "./ChartParts";
 import { PlayedArtistRow } from "./PlayedEntityViews";
 
 type Shown = Discovery<DiscoveredArtist>;
@@ -80,19 +80,7 @@ export function PlaySources({ sources }: { sources: Shown["sources"] }) {
   return (
     <View accessible accessibilityLabel={summary} style={{ gap: CELL * 2 }}>
       {rows.map(({ source, size, share, skipped }) => (
-        <View key={source} style={{ gap: 6 }}>
-          <View className="flex-row justify-between" style={{ gap: CELL }}>
-            <Text variant="body" className="flex-1">
-              {share}
-            </Text>
-            {skipped !== undefined && (
-              <Text variant="footnote" tone="secondary" tabular>
-                {skipped}
-              </Text>
-            )}
-          </View>
-          <ShareBar size={size} />
-        </View>
+        <ShareRow key={source} label={share} value={skipped} size={size} />
       ))}
     </View>
   );

@@ -14,6 +14,7 @@ import {
   type QueueContext,
   type RowMenuAction,
   type StatsPeriod,
+  type StatsRanking,
 } from "@wave/core";
 import { useCallback, useMemo, type ReactElement } from "react";
 import { useWindowDimensions, View } from "react-native";
@@ -83,6 +84,30 @@ export function PeriodTabs({
   );
 }
 
+/** Most played's three rankings, in the order of their toggles. */
+const RANKINGS = ["songs", "artists", "albums"] as const satisfies readonly StatsRanking[];
+
+/** The toggles over Most played: Songs, Artists and Albums. */
+export function RankingTabs({
+  ranking,
+  onChange,
+}: {
+  ranking: StatsRanking;
+  onChange: (ranking: StatsRanking) => void;
+}) {
+  const { strings } = useLocalisation();
+  return (
+    <SegmentedControl
+      role="tab"
+      fill
+      label={strings.stats.rankingTabs}
+      selected={ranking}
+      onSelect={onChange}
+      segments={RANKINGS.map((id) => ({ id, label: strings.stats.facts[id] }))}
+    />
+  );
+}
+
 /**
  * A ranked song: numbered by rank (the top one in ember), its counted plays in
  * the length's cell, compact ("5×") and spoken in full. A streamed song is a plain
@@ -103,14 +128,16 @@ const rankedSongCheckable = (entry: Ranked<StatsSong>): boolean => !isSnapshotSo
 
 /**
  * A ranking's rows, rank and play order, for a preview or its See all. Its
- * songs' menus offer Select, which checks songs in this ranking only.
+ * songs' menus offer Select, which checks songs in this ranking only. A tap
+ * queues [queued], which starts with the ranking's songs.
  */
 const useRankedSongRows = (
   ranking: readonly Ranked<StatsSong>[],
   context: QueueContext,
   numbered = true,
+  queued = ranking,
 ) => {
-  const songs = useMemo(() => ranking.map((entry) => entry.item), [ranking]);
+  const songs = useMemo(() => queued.map((entry) => entry.item), [queued]);
   const listed = useListSelection({
     items: ranking,
     keyOf: rankedSongKey,
@@ -146,13 +173,16 @@ const useRankedSongRows = (
  */
 export function RankedSongs({
   ranking,
+  queued,
   context,
 }: {
   ranking: readonly Ranked<StatsSong>[];
+  /** The longer ranking a tap queues, when [ranking] is only its top. */
+  queued?: readonly Ranked<StatsSong>[];
   /** What tapping a song plays: the ranking, from the song (see `statsSongsContext`). */
   context: QueueContext;
 }) {
-  return <SongPreview {...useRankedSongRows(ranking, context)} />;
+  return <SongPreview {...useRankedSongRows(ranking, context, true, queued)} />;
 }
 
 type AlbumSelection = ListSelection<Ranked<PlayedAlbum>>;

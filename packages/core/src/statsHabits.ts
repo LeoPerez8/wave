@@ -1,14 +1,15 @@
 /**
- * Stats' Habits page: when the listener listens, over this calendar year. It reads Wave's own
+ * Stats' Habits page: when the listener listens, over this calendar year, its map of hours over
+ * the last 12 months, so it has something to say in January. It reads Wave's own
  * plays only, since an imported play's date is made up. A play belongs to the local day and hour
  * it started in, as Recap has it.
  */
 import { formatDate } from "./formatting.ts";
 import { capitalized } from "./localDays.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
-import { rankPlays, type PlayTotals } from "./stats.ts";
+import { rankPlays, statsWindow, type PlayTotals } from "./stats.ts";
 import type { StatsFigure } from "./statsListening.ts";
-import { listDuration } from "./time.ts";
+import { bare, lengths } from "./statsWords.ts";
 
 /** A counted play of Wave's own. */
 export interface HabitPlay {
@@ -26,7 +27,7 @@ export interface HabitArtist {
   readonly name: string;
 }
 
-/** What the page is worked out from: this year's plays up to [now], oldest first. */
+/** What the page is worked out from: the plays from `habitPlaysFrom` to [now], oldest first. */
 export interface HabitsInput {
   readonly now: number;
   readonly plays: readonly HabitPlay[];
@@ -35,7 +36,7 @@ export interface HabitsInput {
   readonly runBefore: number;
 }
 
-/** Two hours of a weekday, over the year. */
+/** Two hours of a weekday, over the last 12 months. */
 export interface HabitHours {
   readonly listenedMs: number;
   /** Who was heard most then. */
@@ -95,7 +96,7 @@ export interface StatsHabits {
   readonly days: readonly HabitDay[];
   /** Null while no two days in a row were heard. */
   readonly streaks: HabitStreaks | null;
-  /** Null, as the map, while too few days were heard. */
+  /** Null, as the map, while too few days of the year were heard. */
   readonly records: HabitRecords | null;
   /** The parts of the day with a song, in order; empty while too few days were heard. */
   readonly parts: readonly HabitPart<HabitSong>[];
@@ -124,9 +125,19 @@ const LISTED = 5;
 /** Monday first, in both languages. */
 const weekdayOf = (date: Date): number => (date.getDay() + 6) % WEEK;
 
-/** The start of the calendar year holding [now], where the page's plays begin. */
+/** The start of the calendar year holding [now], which all but the map of hours covers. */
 export const habitsFrom = (now: number): number =>
   new Date(new Date(now).getFullYear(), 0, 1).getTime();
+
+/** Where the map of hours begins: the last 12 months, as Stats' period tabs count them. */
+const hoursFrom = (now: number): number => statsWindow("year", now).from!;
+
+/** Where the page's plays begin: with the year or the map, whichever goes further back. */
+export const habitPlaysFrom = (now: number): number => Math.min(habitsFrom(now), hoursFrom(now));
+
+/** How many local days [plays], oldest first, fall on. */
+const daysHeard = (plays: readonly HabitPlay[]): number =>
+  new Set(plays.map(({ startedAt }) => new Date(startedAt).toDateString())).size;
 
 /** The [count] local days before [time]'s, the latest first, for a read that counts a run back. */
 export const daysBefore = (
@@ -142,7 +153,7 @@ export const daysBefore = (
   }));
 };
 
-const heardDays = ({ now, plays }: HabitsInput): HabitDay[] => {
+const heardDays = ({ now, plays }: Pick<HabitsInput, "now" | "plays">): HabitDay[] => {
   const year = new Date(now).getFullYear();
   const days: HabitDay[] = [];
   let at = 0;
@@ -286,15 +297,18 @@ const heardParts = (plays: readonly HabitPlay[]): HabitPart<HabitSong>[] => {
 
 /** The page's figures, in no language. */
 export const statsHabits = (input: HabitsInput): StatsHabits => {
-  const { now, plays } = input;
-  const days = heardDays(input);
+  const { now } = input;
+  const since = (from: number) => input.plays.filter(({ startedAt }) => startedAt >= from);
+  const plays = since(habitsFrom(now));
+  const ofMap = since(hoursFrom(now));
+  const days = heardDays({ now, plays });
   const heard = days.filter(({ playId }) => playId !== null).length;
   const enough = heard >= ENOUGH_DAYS;
   const artists = artistsBySong(input.artists);
   const most = days[mostHeard(days)]!;
   return {
     year: new Date(now).getFullYear(),
-    hours: enough ? heardHours(plays, artists) : null,
+    hours: daysHeard(ofMap) >= ENOUGH_DAYS ? heardHours(ofMap, artists) : null,
     days: heard === 0 ? [] : days,
     streaks: heardStreaks(days, input.runBefore),
     records: enough
@@ -347,18 +361,6 @@ const mostHeard = (entries: readonly { readonly listenedMs: number }[]): number 
     (best, entry, at) => (entry.listenedMs > entries[best]!.listenedMs ? at : best),
     0,
   );
-
-const lengths = (language: AppLanguage) => {
-  const { minutes, hours, minutesSpoken, hoursSpoken } = catalogueOf(language).library;
-  return {
-    shown: (ms: number) => listDuration(ms, { minutes, hours }) ?? minutes(0),
-    spoken: (ms: number) =>
-      listDuration(ms, { minutes: minutesSpoken, hours: hoursSpoken }) ?? minutesSpoken(0),
-  };
-};
-
-/** Short names without the full stop Portuguese ends them with: they stand alone. */
-const bare = (name: string): string => name.replace(".", "");
 
 /** The map of hours in the listener's language. */
 export const habitHoursView = (

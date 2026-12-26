@@ -6,28 +6,23 @@ import {
   playsByDecade,
   releaseYearsSteps,
   statsDevices,
-  statsGenreMonths,
   statsLibraryHeard,
   statsMusicalAge,
   statsWindow,
-  type AppLanguage,
   type PlaysByDecade,
   type QueueContext,
   type StatsDevice,
-  type StatsGenreMonths,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useEffect, useMemo } from "react";
 
 import { useLastDefined, useLocalDay } from "@/home/useLocalDay";
-import { freeTurnEffect } from "@/lib/backgroundWork";
+import { screenTurnEffect } from "@/lib/backgroundWork";
 import { namedWork, runSteps } from "@/lib/stepped";
 import { LibraryStore } from "@/library/LibraryStore";
 import { releaseAnswers } from "@/library/releaseAnswers";
 import { keepRecentlyOpened, libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
 import { typedReleaseDates } from "@/library/typedReleaseDates";
-import { useLocalisation } from "@/localisation/localisation";
-import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 
 /** What was heard on a device, its top songs' rows loaded. */
 export interface HeardOnDevice extends Omit<StatsDevice, "songs"> {
@@ -40,7 +35,6 @@ export interface HeardOnDevice extends Omit<StatsDevice, "songs"> {
 export interface StatsTaste {
   readonly age: number | null;
   readonly decades: PlaysByDecade | null;
-  readonly genres: StatsGenreMonths | null;
   readonly library: ReturnType<typeof statsLibraryHeard>;
   readonly devices: readonly HeardOnDevice[];
 }
@@ -53,13 +47,14 @@ const LONG_LIST = { burstPace: (songs: readonly unknown[]) => longListBurstPace(
 
 /**
  * Every song heard with the year it came out (Core's `releaseYearsSteps`), over all time. A song's
- * names are folded to find its date, so thousands go in slices between frames.
+ * names are folded to find its date, so thousands go in slices, a turn each: the page is blank
+ * until they are done, so they never wait for the listener to stop touching it (#2957).
  */
 const releasedSongs = Effect.gen(function* () {
   const store = yield* LibraryStore;
   const now = Date.now();
   const played = yield* store.playedReleases(statsWindow("all", now));
-  const keys = yield* runSteps(playedReleaseKeysSteps(played), freeTurnEffect);
+  const keys = yield* runSteps(playedReleaseKeysSteps(played), screenTurnEffect);
   yield* Effect.promise(() => releaseAnswers.warm(keys, () => true).catch(() => false));
   return yield* runSteps(
     releaseYearsSteps(
@@ -68,7 +63,7 @@ const releasedSongs = Effect.gen(function* () {
       releaseAnswers.read,
       new Date(now).getFullYear(),
     ),
-    freeTurnEffect,
+    screenTurnEffect,
   );
 }).pipe(namedWork("Stats release years"));
 
@@ -85,39 +80,35 @@ const rowsOf = (songs: readonly { readonly id: number; readonly countedPlays: nu
     });
   });
 
-const readTaste = (language: AppLanguage) =>
-  Effect.gen(function* () {
-    const store = yield* LibraryStore;
-    const released = yield* releasedSongs;
-    const now = Date.now();
-    const history = yield* store.statsTasteHistory(now, lyricsAndGenreLookupsEnabled());
-    const devices = yield* Effect.forEach(statsDevices(history.devices), (heard) =>
-      Effect.map(rowsOf(heard.songs), (songs): HeardOnDevice => ({
-        ...heard,
-        songs,
-        context: { kind: "stats", id: `device-${heard.device}` },
-      })),
-    );
-    return {
-      age: statsMusicalAge(released, new Date(now).getFullYear()),
-      decades: playsByDecade(released),
-      genres: statsGenreMonths(history.months, history.genres, history.spans, language),
-      library: statsLibraryHeard(history.library),
-      devices,
-    };
-  });
+const readTaste = Effect.gen(function* () {
+  const store = yield* LibraryStore;
+  const released = yield* releasedSongs;
+  const now = Date.now();
+  const history = yield* store.statsTasteHistory(now);
+  const devices = yield* Effect.forEach(statsDevices(history.devices), (heard) =>
+    Effect.map(rowsOf(heard.songs), (songs): HeardOnDevice => ({
+      ...heard,
+      songs,
+      context: { kind: "stats", id: `device-${heard.device}` },
+    })),
+  );
+  return {
+    age: statsMusicalAge(released, new Date(now).getFullYear()),
+    decades: playsByDecade(released),
+    library: statsLibraryHeard(history.library),
+    devices,
+  };
+});
 
 /**
- * What Taste and Library shows, or undefined while first read: only once the page opens. Its months
- * and the age end today, so the local day is in its key.
+ * What Taste and Library shows, or undefined while first read: once its card or the page shows. The age is
+ * worked out from today, so the local day is in its key.
  */
 export const useStatsTaste = (): StatsTaste | undefined => {
-  const { language } = useLocalisation();
   const { day } = useLocalDay();
   const tasteQuery = useMemo(
-    () =>
-      libraryQuery<StatsTaste>(`stats:taste:${language}:${day}`, DATED_READS, readTaste(language)),
-    [language, day],
+    () => libraryQuery<StatsTaste>(`stats:taste:${day}`, DATED_READS, readTaste),
+    [day],
   );
   useEffect(() => keepRecentlyOpened(tasteQuery), [tasteQuery]);
   return useLastDefined(useLibraryQuery<StatsTaste | undefined>(tasteQuery, undefined));

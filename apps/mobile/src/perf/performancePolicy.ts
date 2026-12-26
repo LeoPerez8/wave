@@ -1341,6 +1341,15 @@ export const OWN_PRESS: Record<string, Exception> = {
   "stats/CellGrid.tsx#CellGrid": {
     reason: "Habits' squares, far smaller than a target: a tap opens the nearest one.",
   },
+  "catalog/TitledSection.tsx#TitledSection": {
+    reason: "A section's whole title line, with a chevron at its end, opens the section's page.",
+  },
+  "stats/MostListened.tsx#MostListened": {
+    reason: "A ranked day, month or year with its time: the row opens Listening History there.",
+  },
+  "stats/GenreShares.tsx#GenreShares": {
+    reason: "A genre family's name, share and bar as one target that opens its page.",
+  },
   "stats/BarChart.tsx#BarChart": {
     reason: "Stats' chart: one press over all its bars opens the bar under the finger.",
   },
@@ -1349,6 +1358,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   },
   "stats/RecapEntry.tsx#RecapCard": { reason: "Home's Recap banner opens that Recap." },
   "stats/RecapEntry.tsx#RecapTile": { reason: "A Recap's tile on Stats opens that Recap." },
+  "stats/StatsPageCards.tsx#PageCard": {
+    reason: "A whole card of Stats, a page's title over a fact from it, opens that page.",
+  },
   "chrome/TabBar.tsx#TabFace": {
     reason: "A tab bar control: selected state and the long press that edits the tab bar.",
   },

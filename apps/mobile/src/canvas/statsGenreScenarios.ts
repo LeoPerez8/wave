@@ -81,7 +81,7 @@ const openTopGenre = async (): Promise<void> => {
   const { Stats } = await import("@/stats/Stats");
   const { currentLocalisation } = await import("@/localisation/localisation");
   // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-  const [top] = await appRuntime.runPromise(Stats.use((stats) => stats.topGenres("month")));
+  const [top] = await appRuntime.runPromise(Stats.use((stats) => stats.genres("month")));
   if (top === undefined) throw new Error("stats-genre: no genre was played in the last 30 days");
   const { strings } = currentLocalisation();
   const label = strings.stats.genreBarLabel(

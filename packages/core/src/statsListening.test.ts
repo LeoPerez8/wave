@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   listeningSpans,
   statsListening,
+  statsTimeListened,
   type AppLanguage,
   type ListeningSpan,
   type StatsPeriod,
@@ -173,6 +174,96 @@ describe("Stats' chart of time listened", () => {
       summary("all", "en"),
       "Time listened from 2025 to 2026. Most: 2026, 3 hours 4 minutes",
     );
+  });
+});
+
+describe("the Time listened page", () => {
+  /** What the page shows for [listened], minutes in each bar of [period], the last one today's. */
+  const page = (
+    period: StatsPeriod,
+    listened: readonly number[],
+    language: AppLanguage = "en",
+    oldest: number | null = null,
+    { firstPlay }: { readonly firstPlay: number | undefined } = { firstPlay: 0 },
+  ) => {
+    const spans = listeningSpans(period, NOW, oldest);
+    return statsTimeListened(
+      {
+        period,
+        plays: 9,
+        listenedMs: 600 * MINUTE,
+        spans: spans.map((span, index) => {
+          const minutes = listened[index - spans.length + listened.length] ?? 0;
+          return {
+            ...span,
+            listenedMs: minutes * MINUTE,
+            latestPlayId: minutes === 0 ? null : index,
+          };
+        }),
+      },
+      firstPlay,
+      language,
+    );
+  };
+
+  test("averages the bars since the first play ever, silent ones included", () => {
+    const average = (firstPlay: number | undefined, period: StatsPeriod = "week") =>
+      page(period, [210], "en", null, { firstPlay })?.facts[1]?.value;
+    const day = (date: number, hour = 12) => new Date(2026, 11, date, hour).getTime();
+    assert.equal(average(new Date(2024, 0, 1).getTime()), "30 min", "played before the week");
+    assert.equal(average(day(19, 0)), "30 min", "on its first day");
+    assert.equal(average(day(24)), "1 h 45 min", "only the days before Wave are left out");
+    assert.equal(average(day(25)), "3 h 30 min");
+    assert.equal(average(new Date(2026, 10, 30).getTime(), "year"), "1 h 45 min");
+    assert.equal(average(undefined), undefined, "no average until the first play is read");
+  });
+
+  test("lists the five with most music", () => {
+    const week = page("week", [30, 0, 60, 90, 60, 120], "en", null, {
+      firstPlay: new Date(2026, 11, 20).getTime(),
+    });
+    assert.deepEqual(week?.facts, [
+      { value: "10 h", spoken: "10 hours", label: "Time listened" },
+      { value: "1 h", spoken: "1 hour", label: "Average a day" },
+    ]);
+    assert.deepEqual(
+      week?.most.map(({ name, time, playId }) => [name, time, playId]),
+      [
+        ["December 25", "2 h", 6],
+        ["December 23", "1 h 30 min", 4],
+        // Alike, so the later one first.
+        ["December 24", "1 h", 5],
+        ["December 22", "1 h", 3],
+        ["December 20", "30 min", 1],
+      ],
+    );
+    assert.equal(week?.most[0]?.openLabel, "Open December 25 in Listening History, 2 hours");
+    assert.equal(page("month", [1, 2, 3, 4, 5, 6, 7])?.most.length, 5);
+  });
+
+  test("names months and years in both languages", () => {
+    const year = page("year", [60, 120], "pt-BR", null, {
+      firstPlay: new Date(2026, 10, 9).getTime(),
+    });
+    assert.equal(year?.facts[1]?.label, "Média por mês");
+    assert.equal(year?.facts[1]?.value, "1 h 30 min");
+    assert.deepEqual(
+      year?.most.map(({ name }) => name),
+      ["dezembro de 2026", "novembro de 2026"],
+    );
+    const all = page("all", [60, 120], "en", new Date(2025, 3, 1).getTime());
+    assert.equal(all?.facts[1]?.label, "Average a year");
+    assert.deepEqual(
+      all?.most.map(({ name }) => name),
+      ["2026", "2025"],
+    );
+  });
+
+  test("without a chart has the total alone", () => {
+    const all = page("all", [60], "en", NOW);
+    assert.equal(all?.facts.length, 1);
+    assert.equal(all?.chart, null);
+    assert.deepEqual(all?.most, []);
   });
 });
 

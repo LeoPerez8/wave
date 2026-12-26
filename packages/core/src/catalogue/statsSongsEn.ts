@@ -2,7 +2,7 @@ import { formatNumber } from "../formatting.ts";
 
 const n = (count: number) => formatNumber("en", count);
 
-/** Stats' Songs page. A list's threshold is 5 or more, so no line needs a singular. */
+/** Stats' Songs page. A list's threshold is 3 or more, so no line needs a singular. */
 export const statsSongsEn = {
   title: "Songs",
   lists: {

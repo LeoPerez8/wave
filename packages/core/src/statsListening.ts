@@ -1,7 +1,7 @@
 import { formatDate, formatDateParts, formatNumber } from "./formatting.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
 import type { StatsPeriod } from "./stats.ts";
-import { listDuration } from "./time.ts";
+import { bare, lengths } from "./statsWords.ts";
 
 /** A local calendar day, month or year: a bar of Stats' chart of time listened. */
 export interface ListeningSpan {
@@ -55,8 +55,25 @@ export interface StatsListening {
   readonly chart: StatsListeningChart | null;
 }
 
+/** One of the days, months or years with most music. */
+export interface StatsMostListened {
+  /** "December 25", "December 2026" or "2026". */
+  readonly name: string;
+  readonly time: string;
+  /** What a screen reader calls opening it. */
+  readonly openLabel: string;
+  readonly playId: number;
+}
+
+/** Stats' Time listened page for a period, in the listener's language. */
+export interface StatsTimeListened extends StatsListening {
+  /** Those with most music, first the most; empty without a chart. */
+  readonly most: readonly StatsMostListened[];
+}
+
 const DAYS = { week: 7, month: 30 } as const;
 const MONTHS = 12;
+const MOST_LISTED = 5;
 
 /**
  * The spans a period's chart shows, oldest first, the one holding [now] last: days for 7 and 30
@@ -103,9 +120,6 @@ const spanName = (period: StatsPeriod, start: number, language: AppLanguage): st
   }
 };
 
-/** Short names without the full stop Portuguese ends them with: they stand alone. */
-const bare = (name: string | undefined): string => (name ?? "").replace(".", "");
-
 /** The month [start] falls in as its first letter, under a chart of months. */
 export const monthInitial = (start: number, language: AppLanguage): string =>
   formatDate(language, start, { month: "long" }).charAt(0).toUpperCase();
@@ -143,10 +157,7 @@ export const statsListening = (
 ): StatsListening | null => {
   if (plays === 0) return null;
   const strings = catalogueOf(language);
-  const { minutes, hours, minutesSpoken, hoursSpoken } = strings.library;
-  const time = (ms: number) => listDuration(ms, { minutes, hours }) ?? minutes(0);
-  const said = (ms: number) =>
-    listDuration(ms, { minutes: minutesSpoken, hours: hoursSpoken }) ?? minutesSpoken(0);
+  const { shown: time, spoken: said } = lengths(language);
   const count = formatNumber(language, plays);
   const most = spans.reduce<SpanListening | undefined>(
     (best, span) => (span.listenedMs > (best?.listenedMs ?? 0) ? span : best),
@@ -182,5 +193,65 @@ export const statsListening = (
               said(most.listenedMs),
             ),
           },
+  };
+};
+
+/**
+ * The Time listened page: the total and chart Stats shows, the average a day, month or year, and
+ * the five with most music. The average is of the chart's bars from the one holding [firstPlay],
+ * Wave's first own play ever, so silent days count and the time before Wave doesn't. It is left
+ * out while [firstPlay] is undefined, still being read.
+ */
+export const statsTimeListened = (
+  input: StatsListeningInput,
+  firstPlay: number | null | undefined,
+  language: AppLanguage,
+): StatsTimeListened | null => {
+  const listening = statsListening(input, language);
+  if (listening === null) return null;
+  const { chart } = listening;
+  const total = listening.facts.slice(0, 1);
+  if (chart === null) return { facts: total, chart, most: [] };
+  const { shown, spoken } = lengths(language);
+  const { period, spans } = input;
+  const since = spans.slice(
+    Math.max(
+      0,
+      spans.findIndex(({ end }) => end > (firstPlay ?? 0)),
+    ),
+  );
+  const average = since.reduce((sum, { listenedMs }) => sum + listenedMs, 0) / since.length;
+  const most = spans
+    .flatMap(({ start, listenedMs }, index) => {
+      const { playId, openLabel } = chart.bars[index]!;
+      return playId === null || openLabel === undefined
+        ? []
+        : [
+            {
+              start,
+              listenedMs,
+              name: spanName(period, start, language),
+              time: shown(listenedMs),
+              openLabel,
+              playId,
+            },
+          ];
+    })
+    .sort((a, b) => b.listenedMs - a.listenedMs || b.start - a.start)
+    .slice(0, MOST_LISTED);
+  return {
+    facts:
+      firstPlay === undefined
+        ? total
+        : [
+            ...total,
+            {
+              value: shown(average),
+              spoken: spoken(average),
+              label: catalogueOf(language).statsListening.average[period],
+            },
+          ],
+    chart,
+    most: most.map(({ name, time, openLabel, playId }) => ({ name, time, openLabel, playId })),
   };
 };

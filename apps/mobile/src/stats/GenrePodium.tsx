@@ -9,7 +9,7 @@ import {
   type RecapGenre,
 } from "@wave/core";
 
-import { CELL } from "@/catalog/grid";
+import { CELL, grid } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
@@ -19,7 +19,7 @@ const RANK_LINE = 28;
 const EDGE = 2;
 
 /**
- * The top genres on an overlapping podium. A tap on a bar or its name opens that family. A screen
+ * The top five of [genres] on an overlapping podium. A tap on a bar or its name opens that family. A screen
  * reader hears the bars as one summary in rank order, then each name under them as a button.
  */
 export function GenrePodium({
@@ -30,9 +30,11 @@ export function GenrePodium({
   onOpen: (family: GenreFamily) => void;
 }) {
   const { strings } = useLocalisation();
-  const { fontScale } = useWindowDimensions();
+  const window = useWindowDimensions();
+  const { fontScale } = window;
   const [foreground, background] = useThemeColor(["foreground", "background"]);
-  const [width, setWidth] = useState(0);
+  // Between the page's margins, so its first frame has its height.
+  const [width, setWidth] = useState(window.width - 2 * grid.margin);
   // The smallest bar still holds its rank number between its top edge and padding.
   const floor = EDGE + CELL + RANK_LINE * fontScale + CELL;
   const bars = statsGenrePodium(genres, width, floor, { foreground, background });

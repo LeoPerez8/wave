@@ -34,6 +34,8 @@ export const statsPtBr: typeof statsEn = {
     albums: "Álbuns mais tocados",
     artists: "Artistas mais tocados",
   },
+  rankingTabs: "Músicas, artistas ou álbuns",
+  opens: (page: string) => `Abre ${page}`,
   rankingGoneTitle: "Nada por aqui",
   rankingGoneMessage: "Esta classificação não existe.",
   periods: {

@@ -2,8 +2,7 @@
  * Stats › Taste and Library (canvas scenarios, #2912 and #2913): made-up songs of seven decades and a year of
  * plays in place of the snapshot's history (in memory; the snapshot file never changes).
  */
-import { setCanvasOnline } from "./canvasConnectivity";
-import { madeUpSongsChanged, saveMadeUpSongs } from "./madeUpSongs";
+import { replaceWithSongPlays } from "./madeUpSongPlays";
 import { releaseNoticeSaid } from "./screenScenarios";
 import type { UntargetedScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
@@ -78,9 +77,8 @@ const sourceOf = (at: number) => (at % 9 === 4 ? "auto" : at % 6 === 1 ? "deskto
 
 /** Saves SONGS and replaces the canvas's plays with their year, or with none when [empty]. */
 const madeUpYear = async (empty: boolean): Promise<void> => {
-  // These artists don't exist, and their rows would look for photos.
-  setCanvasOnline(false);
-  await saveMadeUpSongs(
+  const today = new Date();
+  await replaceWithSongPlays(
     FOLDER,
     SONGS.map((song, at) => ({
       ...song,
@@ -88,38 +86,13 @@ const madeUpYear = async (empty: boolean): Promise<void> => {
       trackNumber: at + 1,
       durationMs: 180_000,
     })),
-  );
-  const { recordPlay } = await import("@wave/client/db/playHistory");
-  const { canvasDatabase } = await import("./canvasDatabase");
-  const { readLibrary } = await import("./libraryRead");
-  const { playHistoryChanged } = await import("@/playback/PlayHistory");
-  const { db, exec, row } = canvasDatabase();
-  exec("DELETE FROM play_events");
-  const saved = row(
-    "SELECT json_group_object(path, id) AS ids FROM tracks WHERE path LIKE '%/' || ? || '/%'",
-    [FOLDER],
-  );
-  const ids = JSON.parse(String(saved?.ids)) as Record<string, number>;
-  const today = new Date();
-  const plays = empty ? [] : yearOfPlays();
-  plays.forEach(({ song, ago }, at) => {
     // On a month's first day, in the small hours: before now in any month.
-    const month = new Date(today.getFullYear(), today.getMonth() - ago, 1);
-    recordPlay(db, {
-      trackId: String(ids[`/storage/emulated/0/Music/${FOLDER}/${song}.m4a`]),
-      context: null,
-      startedAt: month.getTime() + at,
-      listenedMs: 180_000,
-      durationMs: 180_000,
-      endReason: "completed",
-      counted: true,
+    (empty ? [] : yearOfPlays()).map(({ song, ago }, at) => ({
+      song,
+      startedAt: new Date(today.getFullYear(), today.getMonth() - ago, 1).getTime() + at,
       source: sourceOf(at),
-    });
-  });
-  exec("UPDATE play_events SET ongoing = 0");
-  await readLibrary((store) => store.playsWrittenElsewhere);
-  await madeUpSongsChanged();
-  playHistoryChanged();
+    })),
+  );
 };
 
 const scenario = (

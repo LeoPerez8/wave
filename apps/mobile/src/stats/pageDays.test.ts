@@ -18,14 +18,16 @@ const MODULES = [
   "./discovery.ts",
   "./statsHabitsRead.ts",
   "./taste.ts",
+  "./genreMonthsRead.ts",
 ].map((path) => import.meta.resolve(path));
-const [songStats, songLists, discovery, habits, taste] = await loadWithStubs<
+const [songStats, songLists, discovery, habits, taste, genreMonths] = await loadWithStubs<
   [
     typeof import("./songStatsQuery.ts"),
     typeof import("./statsSongsRead.ts"),
     typeof import("./discovery.ts"),
     typeof import("./statsHabitsRead.ts"),
     typeof import("./taste.ts"),
+    typeof import("./genreMonthsRead.ts"),
   ]
 >(
   MODULES as never,
@@ -53,6 +55,7 @@ const PAGES: Record<string, () => unknown> = {
   Discovery: discovery.useDiscovery,
   Habits: habits.useStatsHabits,
   "Taste and Library": taste.useStatsTaste,
+  "Genres in 12 months": genreMonths.useGenreMonths,
 };
 
 for (const [page, usePage] of Object.entries(PAGES))

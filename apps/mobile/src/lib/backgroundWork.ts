@@ -332,6 +332,15 @@ export const freeTurnEffect: Effect.Effect<void, never, BackgroundWorkName> = Ef
     }),
 );
 
+/**
+ * The next turn, for the steps of a read whose screen is open and waiting for it: unlike a free
+ * turn it waits for no quiet after a touch and in no queue, as a replayed read's passes don't.
+ */
+export const screenTurnEffect: Effect.Effect<void> = Effect.callback<void>((resume) => {
+  const cancel = scheduleWorkTurn(0, () => resume(Effect.void));
+  return Effect.sync(cancel);
+});
+
 /** Startup jobs recheck global settlement/quietness at every resumable boundary. */
 export const startupTurn = (name: string): Promise<void> =>
   new Promise((resolve) => startupWork.whenFree(named(name, resolve)));

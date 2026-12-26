@@ -40,6 +40,10 @@ export const statsEn = {
     albums: "Top albums",
     artists: "Top artists",
   } satisfies Record<StatsRanking, string>,
+  /** The toggles' group over Most played, as TalkBack names it. */
+  rankingTabs: "Songs, artists or albums",
+  /** What TalkBack says a section's title does; [page] is the page it opens. */
+  opens: (page: string) => `Opens ${page}`,
   rankingGoneTitle: "Nothing here",
   rankingGoneMessage: "This ranking doesn't exist.",
   /** Each period's name, and its shorter one on the period selector, where four must fit across. */

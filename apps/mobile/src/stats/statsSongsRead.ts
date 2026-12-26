@@ -6,7 +6,7 @@ import { useLastDefined, useLocalDay } from "@/home/useLocalDay";
 import { LibraryStore } from "@/library/LibraryStore";
 import { keepRecentlyOpened, libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
 
-/** Read when the page opens, never before; its 12 months end at each read, today's at the latest. */
+/** Read once its card on Stats or the page shows; its 12 months end at each read, today's at the latest. */
 const songListsQuery = (day: string) =>
   libraryQuery<StatsSongsPage>(
     `stats:songLists:${day}`,

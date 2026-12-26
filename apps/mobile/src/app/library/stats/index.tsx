@@ -2,7 +2,7 @@ import { useListScroll } from "@/lib/useListScroll";
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
-import type { StatsPeriod } from "@wave/core";
+import type { StatsPeriod, StatsRanking } from "@wave/core";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -11,27 +11,22 @@ import { TitledSection } from "@/catalog/TitledSection";
 import { useChromeInset } from "@/chrome/chrome";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StagedSections } from "@/components/StagedSections";
-import { openStatsGenre, openStatsSeeAll } from "@/library/routes";
+import { openStatsGenre, openStatsGenres } from "@/library/routes";
 import {
   STATS_OPENING_PERIOD,
+  usePeriodOf,
   useRecaps,
+  useStatsGenres,
   useStatsListening,
-  useTopAlbums,
-  useTopArtists,
-  useTopGenres,
   useTopSongs,
 } from "@/stats/hooks";
 import { GenrePodium } from "@/stats/GenrePodium";
-import { StatsPageRows } from "@/stats/StatsPageRows";
+import { MostPlayed } from "@/stats/MostPlayed";
+import { NearScreen } from "@/stats/NearScreen";
+import { DiscoverySection, HoursSection } from "@/stats/StatsChartSections";
+import { StatsPageCards } from "@/stats/StatsPageCards";
 import { StatsTotal } from "@/stats/StatsTotal";
-import {
-  NothingPlayed,
-  PeriodTabs,
-  RankedAlbums,
-  RankedArtists,
-  RankedSongs,
-  statsSongsContext,
-} from "@/stats/StatsViews";
+import { NothingPlayed, PeriodTabs } from "@/stats/StatsViews";
 import { RecapsRow } from "@/stats/RecapEntry";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 
@@ -41,20 +36,27 @@ import { PageTopGradient } from "@/pageGradient/PageGradient";
  */
 const STATS_SECTION_ESTIMATE = grid.row * 3;
 
-/** Stats: what was played most over a rolling period ending now. */
+/** Stats: the best of each of its pages, over a rolling period ending now, and the way into them. */
 export default function StatsScreen() {
   const { strings } = useLocalisation();
   const [period, setPeriod] = useState<StatsPeriod>(STATS_OPENING_PERIOD);
+  const [ranking, setRanking] = useState<StatsRanking>("songs");
   const listening = useStatsListening(period);
   const topSongs = useTopSongs(period);
+  const songsPeriod = usePeriodOf(topSongs, period);
   useScreenContent(topSongs !== undefined);
-  const topAlbums = useTopAlbums(period);
-  const topArtists = useTopArtists(period);
-  const topGenres = useTopGenres(period);
+  const genres = useStatsGenres(period);
+  const genresPeriod = usePeriodOf(genres, period);
   const recaps = useRecaps();
   const bottomInset = useChromeInset();
+  /** The sections over the last two charts have their height, so these know how far they are. */
+  const ready =
+    recaps !== undefined &&
+    listening !== undefined &&
+    topSongs !== undefined &&
+    genres !== undefined;
 
-  const { scrollRef } = useListScroll(0);
+  const { scrollRef, scroll } = useListScroll(0);
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
@@ -74,49 +76,33 @@ export default function StatsScreen() {
             <PeriodTabs period={period} onChange={setPeriod} />
           </View>
           <StatsTotal listening={listening} />
-          {topSongs !== undefined && topSongs.length === 0 && <NothingPlayed period={period} />}
+          {topSongs?.length === 0 && <NothingPlayed period={songsPeriod} />}
+          <NearScreen scroll={scroll} ready={ready}>
+            {(near) => <StatsPageCards near={near} />}
+          </NearScreen>
           {topSongs !== undefined && topSongs.length > 0 && (
+            <MostPlayed songs={topSongs} period={period} ranking={ranking} onRanking={setRanking} />
+          )}
+          {genres !== undefined && genres.length > 0 && (
             <TitledSection
-              title={strings.stats.rankings.songs}
-              action={{
-                label: strings.home.seeAll,
-                onPress: () => openStatsSeeAll("songs", period),
+              title={strings.stats.genres}
+              open={{
+                hint: strings.stats.opens(strings.stats.genres),
+                onPress: () => openStatsGenres(period),
               }}
             >
-              <RankedSongs ranking={topSongs} context={statsSongsContext(period)} />
-            </TitledSection>
-          )}
-          {topAlbums !== undefined && topAlbums.length > 0 && (
-            <TitledSection
-              title={strings.stats.rankings.albums}
-              action={{
-                label: strings.home.seeAll,
-                onPress: () => openStatsSeeAll("albums", period),
-              }}
-            >
-              <RankedAlbums ranking={topAlbums} />
-            </TitledSection>
-          )}
-          {topArtists !== undefined && topArtists.length > 0 && (
-            <TitledSection
-              title={strings.stats.rankings.artists}
-              action={{
-                label: strings.home.seeAll,
-                onPress: () => openStatsSeeAll("artists", period),
-              }}
-            >
-              <RankedArtists ranking={topArtists} />
-            </TitledSection>
-          )}
-          {topGenres !== undefined && topGenres.length > 0 && (
-            <TitledSection title={strings.stats.genres}>
               <GenrePodium
-                genres={topGenres}
-                onOpen={(family) => openStatsGenre(family.key, period)}
+                genres={genres}
+                onOpen={(family) => openStatsGenre(family.key, genresPeriod)}
               />
             </TitledSection>
           )}
-          <StatsPageRows />
+          <NearScreen scroll={scroll} ready={ready}>
+            {(near) => <HoursSection near={near} />}
+          </NearScreen>
+          <NearScreen scroll={scroll} ready={ready}>
+            {(near) => <DiscoverySection near={near} />}
+          </NearScreen>
         </StagedSections>
       </HeldAnimatedScrollView>
     </View>

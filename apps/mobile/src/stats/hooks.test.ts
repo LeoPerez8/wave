@@ -21,9 +21,9 @@ const stats = {
       reads.push(`listening ${period}`);
       return { period, plays: 0, listenedMs: 0, spans: [] };
     }),
-  topGenres: (period: string) =>
+  genres: (period: string) =>
     Effect.sync(() => {
-      reads.push(`topGenres ${period}`);
+      reads.push(`genres ${period}`);
       return [];
     }),
   genre: () => Effect.succeed(null),
@@ -217,8 +217,9 @@ for (const [build, hooks] of Object.entries(builds)) {
 }
 
 function Genres({ hooks, period }: { hooks: Hooks; period: "week" | "all" }) {
-  const genres = hooks.useTopGenres(period);
-  return genres === undefined ? null : createElement("genres", { first: genres[0] });
+  const genres = hooks.useStatsGenres(period);
+  const of = hooks.usePeriodOf(genres, period);
+  return genres === undefined ? null : createElement("genres", { first: genres[0], of });
 }
 
 function Listening({ hooks }: { hooks: Hooks }) {
@@ -235,6 +236,9 @@ const shownFirst = (renderer: ReactTestRenderer | undefined): unknown => {
   const json = renderer?.toJSON();
   return json === null || json === undefined || Array.isArray(json) ? undefined : json.props.first;
 };
+
+const shownOf = (renderer: ReactTestRenderer | undefined): unknown =>
+  renderer?.root.findByType("genres" as never).props.of;
 
 const reset = (): void => {
   results.clear();
@@ -299,7 +303,7 @@ for (const [build, hooks] of Object.entries(builds)) {
 
   test(`${build}: genre stats follow the selected period, keeping the last until it answers`, async () => {
     reset();
-    answer("stats:topGenres:week", ["rock"]);
+    answer("stats:genres:week", ["rock"]);
     let renderer: ReactTestRenderer | undefined;
     try {
       await act(() => {
@@ -308,9 +312,11 @@ for (const [build, hooks] of Object.entries(builds)) {
       assert.equal(shownFirst(renderer), "rock");
       await act(() => renderer!.update(createElement(Genres, { hooks, period: "all" })));
       assert.equal(shownFirst(renderer), "rock");
-      assert.ok(drawn.includes("stats:topGenres:all"));
-      await act(() => answer("stats:topGenres:all", ["jazz"]));
+      assert.equal(shownOf(renderer), "week", "the genres shown are still the week's");
+      assert.ok(drawn.includes("stats:genres:all"));
+      await act(() => answer("stats:genres:all", ["jazz"]));
       assert.equal(shownFirst(renderer), "jazz");
+      assert.equal(shownOf(renderer), "all");
     } finally {
       await act(() => renderer?.unmount());
     }

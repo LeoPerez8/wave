@@ -54,6 +54,33 @@ export function LegendItem({ label, colour }: { label: string; colour: string })
   );
 }
 
+/** A named share over its bar, filled to [size] (0 to 1), and a quiet [value] at the line's end. */
+export function ShareRow({
+  label,
+  value,
+  size,
+}: {
+  label: string;
+  value?: string | undefined;
+  size: number;
+}) {
+  return (
+    <View style={{ gap: 6 }}>
+      <View className="flex-row justify-between" style={{ gap: CELL }}>
+        <Text variant="body" className="flex-1">
+          {label}
+        </Text>
+        {value !== undefined && (
+          <Text variant="footnote" tone="secondary" tabular>
+            {value}
+          </Text>
+        )}
+      </View>
+      <ShareBar size={size} />
+    </View>
+  );
+}
+
 /** A bar filled to [size] (0 to 1). */
 export function ShareBar({ size }: { size: number }) {
   const [accent, fill] = useThemeColor(["accent", "fill"]);
