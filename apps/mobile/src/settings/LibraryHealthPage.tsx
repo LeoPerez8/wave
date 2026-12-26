@@ -35,7 +35,7 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { router } from "@/lib/timingRouter";
 import { useScreenContent } from "@/lib/screenTiming";
-import { readAutoFixWeek, useAutoFixWeek } from "@/library/autoFix";
+import { ensureAutoFixWeek, useAutoFixWeek } from "@/library/autoFix";
 import { ensureEntrySwaps, useEntrySwaps } from "@/library/entrySwaps";
 import { ensureUpdatedGenres, useUpdatedGenres } from "@/library/genreUpdates";
 import { cancelFixSongs, useHealthFixedCount, useFixSongsRun } from "@/library/findLyricsAndGenre";
@@ -160,7 +160,7 @@ export function LibraryHealthPage() {
     ensureLibraryHealth();
     ensurePlaylistHealth();
     ensureEntrySwaps();
-    readAutoFixWeek();
+    ensureAutoFixWeek();
     ensureUpdatedGenres();
   }, []);
   useScreenContent(true);

@@ -21,7 +21,7 @@ import * as Effect from "effect/Effect";
 import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
-import { freeTurnAlone } from "@/lib/backgroundWork";
+import { freeTurnAlone, whenFree } from "@/lib/backgroundWork";
 import { appLog } from "@/log/appLog";
 import { WaveNative, connectivityNow } from "@/native/waveNative";
 import {
@@ -34,6 +34,7 @@ import { createAutoFixTurns } from "./autoFixTurns";
 import { countFixedFile, endAutoFixWith, fixedFiles, fixSongsRun } from "./findLyricsAndGenre";
 import { replaceGenre, startGenreUpdates } from "./genreUpdates";
 import { healthMarks } from "./healthMarks";
+import { onLibraryChange } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
 import { fixSongAlone, type TaggableSong } from "./lyricsAndGenre";
 import { appRuntime } from "./runtime";
@@ -52,12 +53,30 @@ export const autoFixWeek = makeExternalStore(0);
 export const useAutoFixWeek = (): number =>
   useSyncExternalStore(autoFixWeek.subscribe, autoFixWeek.get);
 
-/** Counts the week again: the page opens, or a song was fixed. */
-export const readAutoFixWeek = (): void => {
-  store((library) => library.autoFixedSince(Date.now() - AUTO_FIX_WEEK_MS)).then(
+/** Songs leave the week as time passes: a count older than this is made again. */
+const WEEK_KEPT_MS = 60 * 60_000;
+/** When the week was last counted; null once a song or the Library changed since. */
+let weekCountedAt: number | null = null;
+
+const countWeek = (): void => {
+  const now = Date.now();
+  weekCountedAt = now;
+  store((library) => library.autoFixedSince(now - AUTO_FIX_WEEK_MS)).then(
     autoFixWeek.set,
-    (error: unknown) => appLog("warn", TAG, `Couldn't count the week's fixes: ${String(error)}`),
+    (error: unknown) => {
+      weekCountedAt = null;
+      appLog("warn", TAG, `Couldn't count the week's fixes: ${String(error)}`);
+    },
   );
+};
+
+const countWeekWhenFree = (): void => {
+  whenFree(countWeek, "autoFixWeek");
+};
+
+/** Library Health opens: the week is counted again, off the tap path, if it may have changed. */
+export const ensureAutoFixWeek = (): void => {
+  if (weekCountedAt === null || Date.now() - weekCountedAt >= WEEK_KEPT_MS) countWeekWhenFree();
 };
 
 /** Why Wave may not fix songs on its own now. An APK that can't tell it charges never does. */
@@ -103,7 +122,7 @@ const batch = async (signal: AbortSignal): Promise<AutoFixEnd> => {
       countFixedFile(path);
       // Android may end Wave at any moment off the screen: the count doesn't wait to be written.
       if (away()) void fixedFiles.flush();
-      readAutoFixWeek();
+      countWeekWhenFree();
     },
     turn: () => freeTurnAlone("automatic fixes"),
     now: Date.now,
@@ -148,7 +167,10 @@ export const startAutoFix = (): void => {
   if (started) return;
   started = true;
   endAutoFixWith(turns.stop);
-  readAutoFixWeek();
+  onLibraryChange(() => {
+    weekCountedAt = null;
+  });
+  countWeekWhenFree();
   startGenreUpdates();
   followJob();
   const later = (ms: number): void => {
