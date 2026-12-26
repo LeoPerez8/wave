@@ -3,24 +3,20 @@ import { useMemo } from "react";
 import { View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
-import { useChromeInset } from "@/chrome/chrome";
-import { ScreenHeader } from "@/components/ScreenHeader";
 import { StagedSections } from "@/components/StagedSections";
 import { Text } from "@/components/Text";
 import { useMemorySongCover } from "@/library/libraryMemory";
 import type { StatsOfSong } from "@/library/routes";
 import { useScreenContent } from "@/lib/screenTiming";
-import { useListScroll } from "@/lib/useListScroll";
 import { useLocalisation } from "@/localisation/localisation";
-import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
-import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { BarChart } from "./BarChart";
 import { useSongStats } from "./songStatsQuery";
 import { StatFacts } from "./StatFacts";
+import { StatsPage } from "./StatsPage";
 import { NothingPlayed } from "./StatsViews";
 
 const COVER = CELL * 11;
@@ -83,45 +79,35 @@ export function SongStatsPage({ song }: { song: StatsOfSong }) {
     () => (plays === undefined ? undefined : songStats(plays, language)),
     [plays, language],
   );
-  const bottomInset = useChromeInset();
-  const { scrollRef } = useListScroll(0);
   return (
-    <View className="flex-1 bg-background">
-      <PageTopGradient />
-      <ScreenHeader title={text.title} />
-      <HeldAnimatedScrollView
-        ref={scrollRef}
-        scrollEventThrottle={16}
-        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
-      >
-        <SongHead song={song} />
-        {shown === null && <NothingPlayed period="all" />}
-        {shown != null && (
-          <StagedSections name="SongStatsSections" estimate={SECTION_ESTIMATE}>
-            <View style={{ marginTop: CELL * 2 }}>
-              <StatFacts facts={shown.facts} />
-            </View>
-            {shown.months !== null && (
-              <TitledSection title={text.months}>
-                <Chart chart={shown.months} />
-              </TitledSection>
-            )}
-            {shown.toTheEnd !== null && (
-              <TitledSection title={text.toTheEnd}>
-                <View style={{ gap: CELL }}>
-                  <Text variant="body">{shown.toTheEnd.line}</Text>
-                  <Meter share={shown.toTheEnd.share} />
-                </View>
-              </TitledSection>
-            )}
-            {shown.hours !== null && (
-              <TitledSection title={text.hours}>
-                <Chart chart={shown.hours} height={HOURS_HEIGHT} />
-              </TitledSection>
-            )}
-          </StagedSections>
-        )}
-      </HeldAnimatedScrollView>
-    </View>
+    <StatsPage title={text.title}>
+      <SongHead song={song} />
+      {shown === null && <NothingPlayed period="all" />}
+      {shown != null && (
+        <StagedSections name="SongStatsSections" estimate={SECTION_ESTIMATE}>
+          <View style={{ marginTop: CELL * 2 }}>
+            <StatFacts facts={shown.facts} />
+          </View>
+          {shown.months !== null && (
+            <TitledSection title={text.months}>
+              <Chart chart={shown.months} />
+            </TitledSection>
+          )}
+          {shown.toTheEnd !== null && (
+            <TitledSection title={text.toTheEnd}>
+              <View style={{ gap: CELL }}>
+                <Text variant="body">{shown.toTheEnd.line}</Text>
+                <Meter share={shown.toTheEnd.share} />
+              </View>
+            </TitledSection>
+          )}
+          {shown.hours !== null && (
+            <TitledSection title={text.hours}>
+              <Chart chart={shown.hours} height={HOURS_HEIGHT} />
+            </TitledSection>
+          )}
+        </StagedSections>
+      )}
+    </StatsPage>
   );
 }
