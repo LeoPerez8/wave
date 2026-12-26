@@ -18,6 +18,7 @@ import { useLyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useMissingSongDownloadStatus } from "@/ytmusic/YtDownloads";
 import { songsWithIds } from "@/library/sectionSongs";
+import { prepareSongDetails } from "@/library/songDetailsAhead";
 import { currentPlaylists, knownPlaylists } from "@/library/playlists";
 import { useLocalisation } from "@/localisation/localisation";
 import { WaveAccount } from "@/native/waveAccount";
@@ -306,7 +307,10 @@ function BoundTarget({
         descriptor={descriptor}
         style={StyleSheet.absoluteFill}
         onTiming={({ nativeEvent: e }) => {
-          if (e.phase === "open") latestMenu = Math.max(latestMenu, e.gesture);
+          if (e.phase === "open") {
+            latestMenu = Math.max(latestMenu, e.gesture);
+            if (songId !== undefined) void prepareSongDetails({ trackId: songId });
+          }
           markLongPressMenu(e);
         }}
         onCommand={({ nativeEvent }) => void runCommand(nativeEvent)}

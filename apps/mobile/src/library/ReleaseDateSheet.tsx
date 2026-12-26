@@ -1,5 +1,4 @@
 import {
-  formatReleaseDate,
   readTypedReleaseDate,
   releaseAnswerKey,
   typedReleaseDateOf,
@@ -16,11 +15,7 @@ import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { TextButton } from "@/components/TextButton";
-import {
-  currentLocalisation,
-  useLocalisation,
-  type Localisation,
-} from "@/localisation/localisation";
+import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { presentOverlay } from "@/overlay/overlay";
 
 import { releaseAnswers } from "./releaseAnswers";
@@ -32,24 +27,9 @@ import { saveTypedDate } from "./typedReleaseDateSave";
 const FIELD = textStyle("title3").className;
 
 /** The date [song] shows, its stored answer read when no list loaded it. */
-const shownDate = (
-  song: ReleaseDateSong,
-  typed?: Readonly<Record<string, string>>,
-): string | null => {
+export const shownReleaseDate = (song: ReleaseDateSong): string | null => {
   releaseAnswers.readOne(releaseAnswerKey(song));
-  return releaseSongDate(song, undefined, typed);
-};
-
-/** Release Date's menu entry for [song]: with the date it has, when it has one. */
-export const releaseDateMenuLabel = (
-  song: ReleaseDateSong,
-  { language, strings }: Localisation = currentLocalisation(),
-  typed?: Readonly<Record<string, string>>,
-): string => {
-  const date = shownDate(song, typed);
-  return date === null
-    ? strings.itemActions.labels.releaseDate
-    : strings.itemActions.releaseDateIs(formatReleaseDate(date, language));
+  return releaseSongDate(song);
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -144,7 +124,7 @@ function ReleaseDateCard({
  */
 export const openReleaseDate = (song: ReleaseDateSong): void => {
   const typed = typedReleaseDateOf(typedReleaseDates.get(), song);
-  const initial = shownDate(song);
+  const initial = shownReleaseDate(song);
   void presentOverlay<ReleaseDateChoice>({
     label: currentLocalisation().strings.playlists.releaseDateTitle,
     align: "top",

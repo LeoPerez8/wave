@@ -61,6 +61,7 @@ import {
   isSongMenu,
   menuCollection,
   menuReadsSongs,
+  prepareItemDetails,
   songMenuActions,
   useItemActions,
   type ActionEntry,
@@ -189,6 +190,7 @@ const openSongActions = (
   anchor = pressedRect(),
 ): void => {
   const open = (missingSound = false) => {
+    prepareItemDetails(target);
     // The card's close, given once it renders (its `render` runs once per open).
     let close: () => void = notOpenYet;
     const actions = songMenuActions(

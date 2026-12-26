@@ -16,8 +16,6 @@ import { getCanvasParams } from "./params";
 import { readLibrary as read } from "./libraryRead";
 import { openAlbumActions, openTrackActions } from "@/playback/ActionsMenu";
 import { queueState } from "@/playback/Queue";
-import { libraryReleaseSong, streamedReleaseSong } from "@/library/releaseSong";
-import { openSongEdits } from "@/library/SongEdits";
 import { openSortMenu } from "@/library/SortMenu";
 import { setSongSort, settingSongSortNow } from "@/library/songSort";
 import { openPlaylistImport } from "@/library/importPlaylistLink";
@@ -56,6 +54,7 @@ import { queueRestored } from "./playlistQueue";
 import { PROBABLE_GENRE_SCENARIOS } from "./probableGenreScenarios";
 import { removeDownloadsScenarios } from "./removeDownloadsScenarios";
 import { STATS_GENRE_SCENARIOS } from "./statsGenreScenarios";
+import { SONG_DETAILS_SCENARIOS } from "./songDetailsScenarios";
 import { UNDO_SCENARIOS } from "./undoScenarios";
 import { typeInto } from "./typeInto";
 import { waitForControl } from "./waitFor";
@@ -152,37 +151,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
       row.click();
     },
   },
-  {
-    name: "edit-song-open",
-    shows: "A song's Edit Song card: Fix Song, Release Date and its file's details.",
-    route: "/library/songs",
-    target: "plain-song",
-    open: async (song) => {
-      await releaseNoticeSaid();
-      // A desktop snapshot has no bitrates and names the computer's folders: a phone's file here.
-      const path = "/storage/emulated/0/Music/Wave/Song.flac";
-      const { canvasDatabase } = await import("./canvasDatabase");
-      canvasDatabase().exec(`UPDATE tracks SET path = '${path}', bitrate_kbps = 912,
-        size_bytes = 32400000 WHERE id = ${song.id}`);
-      openSongEdits(libraryReleaseSong(song), ["fixSong", "releaseDate"], path, () => {});
-    },
-  },
-  {
-    name: "edit-song-streamed",
-    shows: "A streamed song's Edit Song card: Release Date alone, with no file details.",
-    route: "/library/songs",
-    target: "plain-song",
-    open: async (song) => {
-      await releaseNoticeSaid();
-      const { title, album } = song;
-      openSongEdits(
-        streamedReleaseSong({ title, artists: [song.artist], album }),
-        ["releaseDate"],
-        null,
-        () => {},
-      );
-    },
-  },
+  ...SONG_DETAILS_SCENARIOS,
   {
     name: "album-card-open",
     shows: "The album with the most songs, with its menu sheet open over Albums.",

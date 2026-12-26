@@ -221,8 +221,8 @@ The registry today:
 | `song-card-open`                  | `/library/songs`     | `plain-song`         | A plain song's menu sheet, its row highlighted                                 |
 | `song-card-open-long-title`       | `/library/songs`     | `longest-title-song` | The longest-titled song's menu sheet, the title cut in its heading             |
 | `song-card-more`                  | `/library/songs`     | `plain-song`         | A plain song's menu sheet expanded by tapping its chevron                      |
-| `edit-song-open`                  | `/library/songs`     | `plain-song`         | A song's Edit Song card: Fix Song, Release Date and its file's details         |
-| `edit-song-streamed`              | `/library/songs`     | `plain-song`         | A streamed song's Edit Song card: Release Date alone, with no file details     |
+| `song-details-open`               | `/library/songs`     | none                 | A made-up song's Song Details card: genres, plays, dates, file and Fix Song    |
+| `song-details-streamed`           | `/library/songs`     | none                 | A streamed song's Song Details card: a probable genre, no plays, no date       |
 | `album-card-open`                 | `/library/albums`    | `album`              | An album's menu sheet, its tile highlighted                                    |
 | `sort-card-open`                  | `/library/songs`     | none                 | Songs' Sort card under its button, the current sort checked                    |
 | `import-playlists-card-open`      | `/library/playlists` | none                 | Import Playlists' source card under its button                                 |

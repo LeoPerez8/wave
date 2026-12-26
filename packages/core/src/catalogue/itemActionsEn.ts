@@ -33,7 +33,7 @@ export const itemActionsEn = {
     removeImage: "Remove Image",
     share: "Share",
     releaseDate: "Release Date",
-    editSong: "Edit Song…",
+    editSong: "Song Details",
     deletePlaylist: "Delete Playlist",
     deletePlaylists: "Delete Playlists",
     // A collaborative playlist's entries (docs/spec.md, Collaborative playlists, The menu).
@@ -115,10 +115,19 @@ export const itemActionsEn = {
   moreHint: "Shows more actions",
   /** Settings › Swipe actions' name for a row's way out (Remove from Playlist, Delete…). */
   remove: "Remove",
-  /** Edit Song's head over the file's details (`songFileLines`). */
+  /** Song Details' head over the file's details (`songFileLines`). */
   file: "File",
-  /** Release Date's entry in Edit Song for a song with a date ([date], `formatReleaseDate`'s). */
-  releaseDateIs: (date: string): string => `Release Date · ${date}`,
+  /** The Song Details card's lines (`songDetailLines`). */
+  songDetails: {
+    genre: "Genre",
+    family: "Family",
+    plays: "Plays",
+    lastPlayed: "Last played",
+    releaseDate: "Released",
+    probable: "probable",
+    none: "None",
+    add: "Add",
+  },
   /** A song's star toggled from a swipe, a menu or the selection bar. */
   addedToFavorites: "Added to Favorites",
   addedSongsToFavorites: (count: number): string => `Added ${count} songs to Favorites`,

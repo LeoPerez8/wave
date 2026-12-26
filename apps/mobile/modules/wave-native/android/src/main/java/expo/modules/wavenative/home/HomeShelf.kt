@@ -28,6 +28,8 @@ internal class HomeShelf(
     fun action(cardId: String, action: String, revision: Long, command: NativeMenuCommand?)
     /** The carousel's first visible ticket nears its published window's edge. */
     fun window(first: Int)
+    /** [cardId]'s menu opened, for JavaScript to read ahead what its entries show. */
+    fun menuOpened(cardId: String)
     /** The menu's open, focus, dismiss and presentation marks, for the perf runner. */
     fun timing(event: Map<String, Any>) = Unit
   }
@@ -123,6 +125,7 @@ internal class HomeShelf(
       onDismiss = { if (menuOrigin === card) forgetMenu() },
     ))
     if (opened) {
+      listener.menuOpened(id)
       menuOrigin = card
       menuCard = id
     }

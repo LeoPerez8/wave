@@ -34,6 +34,7 @@ class PlaylistViewportHostTest {
   private val coverBinds = mutableListOf<Pair<String?, Int>>()
   private val commands = mutableListOf<Map<String, Any>>()
   private val needed = mutableListOf<IntRange>()
+  private val menusOpened = mutableListOf<Long>()
   private val anchors = mutableListOf<PlaylistAnchor>()
   private val scrollStates = mutableListOf<String>()
   private val covers = object : PlaylistCovers {
@@ -47,6 +48,7 @@ class PlaylistViewportHostTest {
     override fun offset(pixels: Int) = Unit
     override fun scrollState(state: String) { scrollStates += state }
     override fun needMenus(first: Int, last: Int) { needed += first..last }
+    override fun menuOpened(id: Long) { menusOpened += id }
   }
   private val host = PlaylistViewportHost(activity, covers, events)
   private val model = PlaylistViewportModel()
@@ -358,7 +360,7 @@ class PlaylistViewportHostTest {
   }
 
   @Test fun farRowsHoldTheirWholePlan() {
-    val planned = listOf(NativeMenuRow("playNext", "Play Next", false), NativeMenuRow("editSong", "Edit Song…", false),
+    val planned = listOf(NativeMenuRow("playNext", "Play Next", false), NativeMenuRow("editSong", "Song Details", false),
       NativeMenuRow("share", "Share", false))
     publish(update(LongArray(2_000) { it.toLong() }, List(2_000) { row(it.toLong()).copy(menu = planned) }, mode))
     host.list.scrollToPosition(1_900)
@@ -367,7 +369,8 @@ class PlaylistViewportHostTest {
     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
     val menus = NativeMenus.host(activity)
     assertTrue(menus.isShowing)
-    assertEquals(listOf("Play Next", "Edit Song…", "Share", "Move Up", "Move Down"),
+    assertEquals("JavaScript hears it, to read its song's details", listOf(1_900L), menusOpened)
+    assertEquals(listOf("Play Next", "Song Details", "Share", "Move Up", "Move Down"),
       menus.showing!!.rows.map { it.label })
     assertTrue(commands.none { it["action"] == "hold" })
   }

@@ -299,6 +299,12 @@ export const whenOverlayOpens = (id: number, run: () => void): (() => void) => {
 /** Whether a card is open now (one fading out doesn't count). */
 export const isOverlayOpen = (): boolean => entries.get().some((entry) => !entry.closing);
 
+/**
+ * Counts every card opened or prepared so far: work that ends in a card asks it before and after,
+ * so that it opens nothing over what the listener has since opened.
+ */
+export const cardsSoFar = (): number => nextId - 1;
+
 /** Calls [listener] when a card opens or closes; gives the function that stops it. */
 export const onOverlaysChange = (listener: () => void): (() => void) => entries.subscribe(listener);
 

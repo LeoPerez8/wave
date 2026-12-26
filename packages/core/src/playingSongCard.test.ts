@@ -128,7 +128,7 @@ describe("the playing song's card entries", () => {
     }
   });
 
-  test("keeps every other playing-song action after Edit Song in its source order", () => {
+  test("keeps every other playing-song action after Song Details in its source order", () => {
     assert.deepEqual(
       playingSongCard({
         actions: [
