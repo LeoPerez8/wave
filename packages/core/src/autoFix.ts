@@ -31,6 +31,9 @@ export const PLAIN_FIX_SEARCH_RULES = 0;
 /** A song not found rests this long before the same search is made again. */
 export const FIX_AGAIN_MS = 90 * 24 * 60 * 60 * 1000;
 
+/** A lookup or a write that failed waits this long to be tried again: it isn't a song not found. */
+export const FIX_FAILED_AGAIN_MS = 24 * 60 * 60 * 1000;
+
 /** The most songs one batch takes. */
 export const AUTO_FIX_SONGS = 20;
 
@@ -48,6 +51,8 @@ export interface FixAttempt {
   readonly problem: FixProblem;
   readonly at: number;
   readonly rules: number;
+  /** When a batch last failed at it, if nothing was looked up to the end since. */
+  readonly failedAt?: number;
 }
 
 /** A Library file as a batch weighs it: Library Health's view, its plays and its attempts. */
@@ -65,7 +70,9 @@ export interface AutoFixDue<S> {
 }
 
 const attemptDue = (attempt: FixAttempt | undefined, now: number): boolean =>
-  attempt === undefined || attempt.rules < FIX_SEARCH_RULES || now - attempt.at >= FIX_AGAIN_MS;
+  attempt === undefined ||
+  ((attempt.failedAt === undefined || now - attempt.failedAt >= FIX_FAILED_AGAIN_MS) &&
+    (attempt.rules < FIX_SEARCH_RULES || now - attempt.at >= FIX_AGAIN_MS));
 
 /**
  * A music video downloaded as a song counts as one with no album: giving it one replaces its
@@ -77,7 +84,7 @@ const withoutVideoAlbum = <S extends IndexedTags>(song: S): S =>
 /**
  * The songs of [songs] missing something that is due at [now], most played first (ties in the
  * order given), each with only the problems due: not left as they are ([marks]), and never looked
- * up, looked up by older rules or resting long enough. A genre waiting to replace the song's own
+ * up, looked up by older rules or resting long enough, a failure for a day. A genre waiting to replace the song's own
  * isn't something missing, nor is a missing tag with a genre kept beside it (as Library Health
  * counts them).
  */

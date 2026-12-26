@@ -3,7 +3,7 @@
  * by hand and by Wave's own batches, which take the songs due again (Core's `autoFixesDue`). Kept
  * free of Expo so the store tests run it against a real SQLite (`testDatabase.ts`).
  */
-import type { FixAttempt, FixProblem } from "@wave/core";
+import { PLAIN_FIX_SEARCH_RULES, type FixAttempt, type FixProblem } from "@wave/core";
 import { eq, inArray, sql } from "drizzle-orm";
 
 import { chunks } from "./chunks.ts";
@@ -33,8 +33,8 @@ export const selectAutoFixSongs = (db: LibraryDatabase, ids?: readonly number[])
           db.select().from(fixAttempts).where(inArray(fixAttempts.trackId, some)).all(),
         );
   const attempts = new Map<number, FixAttempt[]>();
-  for (const { trackId, problem, lookedUpAt, rules } of rows) {
-    const attempt = { problem, at: lookedUpAt, rules };
+  for (const { trackId, problem, lookedUpAt, rules, failedAt } of rows) {
+    const attempt = { problem, at: lookedUpAt, rules, ...(failedAt === null ? {} : { failedAt }) };
     const kept = attempts.get(trackId);
     if (kept === undefined) attempts.set(trackId, [attempt]);
     else kept.push(attempt);
@@ -83,7 +83,39 @@ export const keepFixAttempts = (
         lookedUpAt: sql`CASE WHEN ${newer} THEN excluded.looked_up_at ELSE ${fixAttempts.lookedUpAt} END`,
         rules: sql`max(excluded.rules, ${fixAttempts.rules})`,
         autoFilledAt: sql`coalesce(excluded.auto_filled_at, ${fixAttempts.autoFilledAt})`,
+        failedAt: null,
       },
+    })
+    .run();
+};
+
+/** What a batch failed at of the file at [path], [at] when: a service didn't answer, or the write failed. */
+export interface FailedFix {
+  readonly path: string;
+  readonly problems: readonly FixProblem[];
+  readonly at: number;
+}
+
+/**
+ * Keeps [failed], so it rests a while (Core's `FIX_FAILED_AGAIN_MS`). It isn't a lookup: what was
+ * looked up before stays as it was, and a problem never looked up is kept as by the oldest rules.
+ */
+export const keepFailedFix = (db: LibraryDatabase, { path, problems, at }: FailedFix): void => {
+  const track = db.select({ id: tracks.id }).from(tracks).where(eq(tracks.path, path)).get();
+  if (track === undefined || problems.length === 0) return;
+  db.insert(fixAttempts)
+    .values(
+      problems.map((problem) => ({
+        trackId: track.id,
+        problem,
+        lookedUpAt: at,
+        rules: PLAIN_FIX_SEARCH_RULES,
+        failedAt: at,
+      })),
+    )
+    .onConflictDoUpdate({
+      target: [fixAttempts.trackId, fixAttempts.problem],
+      set: { failedAt: at },
     })
     .run();
 };

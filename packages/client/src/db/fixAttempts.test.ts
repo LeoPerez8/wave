@@ -3,7 +3,12 @@ import { test } from "node:test";
 import type { FixProblem } from "@wave/core";
 import { eq } from "drizzle-orm";
 
-import { countAutoFixed, keepFixAttempts, selectAutoFixSongs } from "./fixAttempts.ts";
+import {
+  countAutoFixed,
+  keepFailedFix,
+  keepFixAttempts,
+  selectAutoFixSongs,
+} from "./fixAttempts.ts";
 import { recordPlay } from "./playHistory.ts";
 import { fixAttempts, tracks } from "./schema.ts";
 import {
@@ -52,6 +57,21 @@ test("a narrower search never replaces a wider one, nor forgets what Wave filled
   keepFixAttempts(db, { path, attempts: [looked("place", 30, 2)] });
   assert.deepEqual(attemptsOf(db, id), [looked("place", 30, 2)]);
   assert.equal(countAutoFixed(db, 9), 1);
+});
+
+test("a failure is kept beside the last lookup, until the next one", async () => {
+  const db = await openTestDatabase();
+  const id = addTrack(db, { title: "Airbag", artist: "Radiohead" });
+  const path = pathOf(db, id);
+  keepFixAttempts(db, { path, attempts: [looked("lyrics", 10)] });
+  keepFailedFix(db, { path, problems: ["lyrics", "cover"], at: 20 });
+  assert.deepEqual(attemptsOf(db, id), [
+    { ...looked("cover", 20, 0), failedAt: 20 },
+    { ...looked("lyrics", 10), failedAt: 20 },
+  ]);
+  assert.equal(countAutoFixed(db, 0), 0);
+  keepFixAttempts(db, { path, attempts: [looked("lyrics", 30), looked("cover", 30)] });
+  assert.deepEqual(attemptsOf(db, id), [looked("cover", 30), looked("lyrics", 30)]);
 });
 
 test("a song Wave fixed counts once, however many problems it filled", async () => {

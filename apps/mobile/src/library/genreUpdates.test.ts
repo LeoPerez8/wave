@@ -11,7 +11,12 @@ import {
   storedGenres,
   type AutoFixBlock,
 } from "@wave/core";
-import { countAutoFixed, keepFixAttempts, selectAutoFixSongs } from "@wave/client/db/fixAttempts";
+import {
+  countAutoFixed,
+  keepFailedFix,
+  keepFixAttempts,
+  selectAutoFixSongs,
+} from "@wave/client/db/fixAttempts";
 import {
   endGenreChange,
   failGenreChange,
@@ -137,6 +142,7 @@ const phone = async () => {
       },
       replace: updates.replace,
       keep: async (lookedUp) => keepFixAttempts(db, lookedUp),
+      keepFailed: async (failed) => keepFailedFix(db, failed),
       filled: () => {},
       turn: async () => {},
       now: () => state.now,
@@ -153,11 +159,18 @@ test("no genre is replaced while something missing is still due", async () => {
   add("Kept", { to: null });
   const few = add("Few", { plays: 1 });
   add("Many", { plays: 3 });
-  add("Down", { to: null, lyrics: false });
-  assert.deepEqual(await batch(), { ...NONE, failed: 1, ended: "done" });
-  assert.deepEqual(state.wrote, [], "a song not answered for is still due");
+  for (const n of [1, 2, 3]) add(`Down ${n}`, { to: null, lyrics: false });
+  assert.deepEqual(await batch(), { ...NONE, failed: 3, ended: "unreachable" });
+  assert.deepEqual(state.wrote, [], "the songs no service answered for are still due");
   assert.deepEqual(files.get(pathOf(few)), ["Rock"]);
   assert.deepEqual(list(), []);
+});
+
+test("a song that failed rests, and genres don't wait for it", async () => {
+  const { add, batch } = await phone();
+  add("Down", { to: null, lyrics: false });
+  add("Outdated");
+  assert.deepEqual(await batch(), { ...NONE, failed: 1, replaced: 1, ended: "done" });
 });
 
 test("a batch goes on to genres after the last missing thing, and lists them newest first", async () => {

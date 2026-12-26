@@ -16,7 +16,7 @@ import {
   type FixProblem,
   type SongTagOutcome,
 } from "@wave/core";
-import type { LookedUp } from "@wave/client/db/fixAttempts";
+import type { FailedFix, LookedUp } from "@wave/client/db/fixAttempts";
 
 import type { GenreReplaced } from "./genreUpdatesRun";
 import type { HealthMarks } from "./healthMarks";
@@ -44,6 +44,8 @@ export interface AutoFixDeps<S extends AutoFixSong = AutoFixSong> {
   readonly replace:
     ((song: S & { readonly genreReplacement: string }) => Promise<GenreReplaced>) | null;
   readonly keep: (lookedUp: LookedUp) => Promise<void>;
+  /** Keeps what failed, which rests a day. */
+  readonly keepFailed: (failed: FailedFix) => Promise<void>;
   /** Hears each song it filled something in or replaced the genre of. */
   readonly filled: (song: S) => void;
   /** The next free turn of the phone's background work. */
@@ -58,7 +60,9 @@ export interface AutoFixDeps<S extends AutoFixSong = AutoFixSong> {
  * something that is due, most played first, one after another; then, once none is, those with an
  * outdated genre to replace. Each is read again just before its
  * turn, so one edited, left as is or gone since the batch was picked is seen as it is now, and
- * what it did is kept song by song, so a batch cut short loses nothing. It never throws.
+ * what it did is kept song by song, so a batch cut short loses nothing. What failed rests only once
+ * a later song's services answer or the batch gets to its own end: services that can't be reached,
+ * or conditions that stop the batch, are no fault of its songs. It never throws.
  */
 export const runAutoFix = async <S extends AutoFixSong>(
   deps: AutoFixDeps<S>,
@@ -74,22 +78,40 @@ export const runAutoFix = async <S extends AutoFixSong>(
     const songs = await deps.songs();
     const due = autoFixesDue(songs, deps.marks.get(), startedAt);
     const outcomes: SongTagOutcome[] = [];
+    let failures: FailedFix[] = [];
+    const restFailures = async (): Promise<void> => {
+      for (const failed of failures) await deps.keepFailed(failed);
+      failures = [];
+    };
     for (const { song: picked } of due.slice(0, AUTO_FIX_SONGS)) {
       await deps.turn();
       const [next] = autoFixesDue(await deps.songs([picked.id]), deps.marks.get(), deps.now());
       const halt = halted();
-      if (halt !== null) return end(halt);
+      if (halt !== null) {
+        // Its own time ran out: slow failures would lead every batch.
+        if (deps.blocked() === null) await restFailures();
+        return end(halt);
+      }
       if (next === undefined) continue;
       const fix = await deps.fix(next);
       if (fix === null) return end(deps.blocked() ?? "off");
-      done[await kept(deps, next, fix)] += 1;
+      const { counts, failed } = await kept(deps, next, fix);
+      done[counts] += 1;
       outcomes.push(fix.outcome);
       if (fix.outcome.kind === "failed" && fix.outcome.noRoom) return end("storage");
       if (lookupsUnreachable(outcomes)) return end("unreachable");
+      if (fix.outcome.kind !== "failed" || fix.outcome.reason !== "lookup") await restFailures();
+      if (failed.length > 0)
+        failures.push({ path: next.song.path, problems: failed, at: deps.now() });
+    }
+    if (failures.length > 0) {
+      const stopped = deps.blocked();
+      if (stopped !== null) return end(stopped);
+      await restFailures();
     }
     if (due.length > AUTO_FIX_SONGS) return end("full");
     if (deps.replace === null) return end("done");
-    // A song whose service didn't answer is still due, and genres wait for it.
+    // Something may have come due since the batch was picked, and genres wait for it.
     const now = due.length === 0 ? songs : await deps.songs();
     if (autoFixesDue(now, deps.marks.get(), deps.now()).length > 0) return end("done");
     const outdated = genreReplacementsDue(now, deps.marks.get(), deps.now());
@@ -113,16 +135,23 @@ export const runAutoFix = async <S extends AutoFixSong>(
   }
 };
 
-/** Keeps what [fix] did to a song, and says how the batch counts it. */
+/** Keeps what [fix] did to a song, and says how the batch counts it and which problems failed. */
 const kept = async <S extends AutoFixSong>(
   deps: AutoFixDeps<S>,
   { song, problems }: AutoFixDue<S>,
   { outcome, answered }: SongFix,
-): Promise<"filled" | "notFound" | "failed"> => {
+): Promise<{
+  readonly counts: "filled" | "notFound" | "failed";
+  readonly failed: readonly FixProblem[];
+}> => {
   const autoFilled = filledProblems(outcome);
   const at = deps.now();
+  // Found but not written: nothing of it was settled.
+  const unwritten = outcome.kind === "failed" && outcome.reason === "write";
+  const settled = unwritten ? [] : answered;
+  const failed = problems.filter((problem) => !settled.includes(problem));
   const attempts = problems.flatMap((problem) => {
-    if (answered.includes(problem)) return { problem, at, rules: FIX_SEARCH_RULES };
+    if (settled.includes(problem)) return { problem, at, rules: FIX_SEARCH_RULES };
     // A year found while the number's service was down: kept as filled, and the rest is still due.
     if (autoFilled.includes(problem)) return { problem, at, rules: PLAIN_FIX_SEARCH_RULES };
     return [];
@@ -136,9 +165,10 @@ const kept = async <S extends AutoFixSong>(
   }
   if (autoFilled.length > 0) {
     deps.filled(song);
-    return "filled";
+    return { counts: "filled", failed };
   }
-  return outcome.kind === "failed" || problems.some((it) => !answered.includes(it))
-    ? "failed"
-    : "notFound";
+  return {
+    counts: outcome.kind === "failed" || failed.length > 0 ? "failed" : "notFound",
+    failed,
+  };
 };

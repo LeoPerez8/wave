@@ -2241,6 +2241,7 @@ const m0113 = `CREATE TABLE fix_attempts (
   looked_up_at integer NOT NULL,
   rules integer NOT NULL,
   auto_filled_at integer,
+  failed_at integer,
   PRIMARY KEY (track_id, problem)
 );`;
 

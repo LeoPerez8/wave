@@ -31,8 +31,8 @@ notification and no toast.
 - **Rests.** The phone remembers, per file and problem, when it was last looked up and by which
   version of the search, and never syncs it. A song looked up is due again when the search improves
   or after 90 days, whether it was found or not, so lyrics someone deletes don't come back the same
-  night. A file Wave can't write to rests too. A request that failed isn't a miss and is made again
-  in a later batch. Fix Songs runs started by hand are remembered as well, but one started from a
+  night. A failed lookup or write isn't a miss: it rests one day, so it neither leads every
+  batch nor holds genres back. With no service answering, or the batch stopped, nothing rests. Fix Songs runs started by hand are remembered as well, but one started from a
   menu searches less than Library Health, so Wave still makes its own search once after it. Whoever
   improves a lookup raises the version.
 - **An instrumental** isn't left as is by Wave on its own, as a run started by hand does: those marks

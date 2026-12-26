@@ -98,6 +98,7 @@ const batch = async (signal: AbortSignal): Promise<AutoFixEnd> => {
     fix: ({ song, problems }) => fixUntil(signal, fillingOnly(song, problems)),
     replace: replaceGenre,
     keep: (lookedUp) => store((library) => library.keepFixAttempts(lookedUp)),
+    keepFailed: (failed) => store((library) => library.keepFailedFix(failed)),
     filled: ({ path }) => {
       countFixedFile(path);
       // Android may end Wave at any moment off the screen: the count doesn't wait to be written.

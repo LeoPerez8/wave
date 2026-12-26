@@ -26,8 +26,10 @@ import { selectNowPlayingSong } from "@wave/client/db/nowPlayingSong";
 import * as Effect from "effect/Effect";
 import {
   countAutoFixed,
+  keepFailedFix,
   keepFixAttempts,
   selectAutoFixSongs,
+  type FailedFix,
   type LookedUp,
 } from "@wave/client/db/fixAttempts";
 import {
@@ -143,6 +145,8 @@ export interface SongStore {
   ) => Effect.Effect<ReturnType<typeof selectAutoFixSongs>, LibraryStoreError>;
   /** Keeps what a fix looked up of a file, found or not. */
   readonly keepFixAttempts: (lookedUp: LookedUp) => Effect.Effect<void, LibraryStoreError>;
+  /** Keeps what a batch of Wave's own failed at of a file. */
+  readonly keepFailedFix: (failed: FailedFix) => Effect.Effect<void, LibraryStoreError>;
   /** How many songs Wave fixed on its own after [since]. */
   readonly autoFixedSince: (since: number) => Effect.Effect<number, LibraryStoreError>;
   /** The genres Wave replaced on its own, newest first. */
@@ -285,6 +289,8 @@ export const songStore = (
       attempt("read the songs to fix on Wave's own", (db) => selectAutoFixSongs(db, ids)),
     keepFixAttempts: (lookedUp) =>
       writeAttempt("keep what Fix Songs looked up", () => keepFixAttempts(db, lookedUp)),
+    keepFailedFix: (failed) =>
+      writeAttempt("keep a fix that failed", () => keepFailedFix(db, failed)),
     autoFixedSince: (since) =>
       attempt("count the songs Wave fixed", (db) => countAutoFixed(db, since)),
     updatedGenres: attempt("list the genres Wave replaced", (db) => selectUpdatedGenres(db)),

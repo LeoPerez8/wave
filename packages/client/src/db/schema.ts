@@ -1764,8 +1764,8 @@ export const trackGenreDecisions = sqliteTable(
 /**
  * The last time Fix Songs looked up each problem of a file (Core's `FixAttempt`), found or not, by
  * a run started by hand or a batch of its own: a song not found rests before the same search is
- * made again (Core's `autoFixesDue`). A lookup a service didn't answer isn't kept. This phone
- * only, never synced.
+ * made again (Core's `autoFixesDue`). A batch's failure is kept beside it (`failedAt`), as it
+ * isn't a song not found. This phone only, never synced.
  */
 export const fixAttempts = sqliteTable(
   "fix_attempts",
@@ -1780,6 +1780,8 @@ export const fixAttempts = sqliteTable(
     rules: integer("rules").notNull(),
     /** When Wave last filled it on its own; null when it never did. */
     autoFilledAt: integer("auto_filled_at"),
+    /** When a batch last failed at it; null once it is looked up to the end. */
+    failedAt: integer("failed_at"),
   },
   (t) => [primaryKey({ columns: [t.trackId, t.problem] })],
 );

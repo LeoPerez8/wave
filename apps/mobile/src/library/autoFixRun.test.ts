@@ -6,6 +6,7 @@ import {
   AUTO_FIX_SONGS,
   AUTO_FIX_WEEK_MS,
   FIX_AGAIN_MS,
+  FIX_FAILED_AGAIN_MS,
   fillingOnly,
   healthMark,
   missingProblems,
@@ -14,7 +15,12 @@ import {
   type HealthSong,
   type SongTagOutcome,
 } from "@wave/core";
-import { countAutoFixed, keepFixAttempts, selectAutoFixSongs } from "@wave/client/db/fixAttempts";
+import {
+  countAutoFixed,
+  keepFailedFix,
+  keepFixAttempts,
+  selectAutoFixSongs,
+} from "@wave/client/db/fixAttempts";
 import { recordPlay } from "@wave/client/db/playHistory";
 import { fixAttempts, tracks } from "@wave/client/db/schema";
 import { addTrack, openTestDatabase, type TestDatabase } from "@wave/client/testing";
@@ -133,6 +139,7 @@ const phone = (db: TestDatabase) => {
       },
       replace: null,
       keep: async (lookedUp) => keepFixAttempts(db, lookedUp),
+      keepFailed: async (failed) => keepFailedFix(db, failed),
       filled: ({ path }) => state.fixedHere.add(path),
       turn: async () => {},
       now: () => state.now,
@@ -178,7 +185,7 @@ test("nothing starts on battery, on mobile data or with lookups off, and each so
   assert.equal(db.select().from(fixAttempts).all().length, 2, "B's lookup is kept");
 });
 
-test("a song not found rests 90 days; one whose service didn't answer is tried in the next batch", async () => {
+test("a song not found rests 90 days; one whose service didn't answer rests one", async () => {
   const db = await openTestDatabase();
   addSong(db, "Missing", { hasLyrics: false });
   addSong(db, "Unanswered", { hasLyrics: false });
@@ -187,6 +194,10 @@ test("a song not found rests 90 days; one whose service didn't answer is tried i
   assert.deepEqual(await batch(), { ...NONE, notFound: 1, failed: 1, ended: "done" });
   titles();
   state.answers = {};
+  state.now += FIX_FAILED_AGAIN_MS - 1;
+  await batch();
+  assert.deepEqual(titles(), []);
+  state.now += 1;
   await batch();
   assert.deepEqual(titles(), ["Unanswered"]);
   await batch();
@@ -194,6 +205,79 @@ test("a song not found rests 90 days; one whose service didn't answer is tried i
   state.now += FIX_AGAIN_MS;
   await batch();
   assert.deepEqual(titles(), ["Missing", "Unanswered"]);
+});
+
+test("songs that fail don't lead every batch: the rest of the Library gets its turn", async () => {
+  const db = await openTestDatabase();
+  // Every third one answers, so the services never count as unreachable.
+  const down: string[] = [];
+  for (let n = 0; n < AUTO_FIX_SONGS; n += 1) {
+    addSong(db, `Song ${n}`, { hasLyrics: false, plays: AUTO_FIX_SONGS - n });
+    if (n % 3 !== 2) down.push(`Song ${n}`);
+  }
+  addSong(db, "Last", { hasLyrics: false });
+  const { state, batch, titles } = phone(db);
+  state.answers = Object.fromEntries(down.map((title) => [title, "down" as const]));
+  assert.equal((await batch()).ended, "full");
+  titles();
+  assert.deepEqual(await batch(), { ...NONE, notFound: 1, ended: "done" });
+  assert.deepEqual(titles(), ["Last"]);
+});
+
+test("a write that failed rests one day too, though its services answered", async () => {
+  const db = await openTestDatabase();
+  addSong(db, "Airbag", { hasLyrics: false });
+  const { state, batch, titles } = phone(db);
+  state.gives = { outcome: { kind: "failed", reason: "write" }, answered: ["lyrics"] };
+  assert.deepEqual(await batch(), { ...NONE, failed: 1, ended: "done" });
+  await batch();
+  assert.deepEqual(titles(), ["Airbag"]);
+  state.now += FIX_FAILED_AGAIN_MS;
+  await batch();
+  assert.deepEqual(titles(), ["Airbag"]);
+});
+
+test("nothing rests when no service answers or a condition stops the batch", async () => {
+  const db = await openTestDatabase();
+  for (const title of ["A", "B", "C"]) addSong(db, title, { hasLyrics: false });
+  const { state, batch, titles } = phone(db);
+  state.answers = { A: "down", B: "down", C: "down" };
+  assert.deepEqual(await batch(), { ...NONE, failed: 3, ended: "unreachable" });
+  assert.deepEqual(titles(), ["A", "B", "C"]);
+  // The network goes while A is looked up, then while C, the last one, is.
+  for (const [last, failed] of [
+    ["A", 1],
+    ["C", 1],
+  ] as const) {
+    state.answers = { [last]: "down" };
+    state.block = null;
+    state.during = (title) => {
+      if (title === last) state.block = "network";
+    };
+    const { ended, failed: count } = await batch();
+    assert.deepEqual([ended, count], ["network", failed]);
+    titles();
+  }
+  state.block = null;
+  state.during = () => {};
+  state.answers = {};
+  await batch();
+  assert.deepEqual(titles(), ["C"], "A and B were answered meanwhile");
+});
+
+test("a batch out of its own time rests what failed, so a slow failure doesn't lead the next", async () => {
+  const db = await openTestDatabase();
+  addSong(db, "Slow", { hasLyrics: false, plays: 1 });
+  addSong(db, "Next", { hasLyrics: false });
+  const { state, batch, titles } = phone(db);
+  state.answers = { Slow: "down" };
+  state.during = () => {
+    state.now += AUTO_FIX_MS;
+  };
+  assert.deepEqual(await batch(), { ...NONE, failed: 1, ended: "time" });
+  titles();
+  await batch();
+  assert.deepEqual(titles(), ["Next"]);
 });
 
 test("older search rules make a song due again, a run started by hand counts as an attempt", async () => {
@@ -215,6 +299,7 @@ test("only the service that didn't answer is asked again", async () => {
   const { state, batch } = phone(db);
   state.answers = { Airbag: { lyrics: "nothing", place: "down" } };
   assert.deepEqual(await batch(), { ...NONE, failed: 1, ended: "done" });
+  state.now += FIX_FAILED_AGAIN_MS;
   await batch();
   assert.deepEqual(state.asked[1], ["Airbag", ["place"]]);
 });
@@ -277,6 +362,7 @@ test("the week counts each song Wave fixed once, over seven days", async () => {
   await batch();
   assert.equal(week(), 1);
   state.answers = { Airbag: "found" };
+  state.now += FIX_FAILED_AGAIN_MS;
   await batch();
   assert.equal(week(), 1);
   state.now += AUTO_FIX_WEEK_MS;
