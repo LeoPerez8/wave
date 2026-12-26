@@ -79,7 +79,7 @@ export const playNewReleases = async (
 ): Promise<boolean> => {
   plays += 1;
   const id = `${Date.now()}-${plays}`;
-  const context = { kind: FOLLOW_PLAY_CONTEXT, id };
+  const context = { kind: FOLLOW_PLAY_CONTEXT, id } as const;
   const sources = followPlaySources(cards, {
     ytMusic: followedArtistsEnabled() && ytMusicEnabled(),
   });
@@ -94,7 +94,7 @@ export const playNewReleases = async (
 const addReleases = async (
   cards: readonly FollowRelease[],
   sources: readonly FollowPlaySource[],
-  context: { readonly kind: string; readonly id: string },
+  context: { readonly kind: typeof FOLLOW_PLAY_CONTEXT; readonly id: string },
   onPlaying: () => void,
 ): Promise<boolean> => {
   const { id } = context;

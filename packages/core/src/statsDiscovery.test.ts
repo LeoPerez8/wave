@@ -7,6 +7,7 @@ import {
   type DiscoveryArtistPlays,
   type DiscoveryPlays,
   type DiscoverySourcePlays,
+  PLAY_CONTEXT_KINDS,
 } from "./index.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -128,7 +129,7 @@ test("the five largest sources show, each with its share of plays and the share 
   ]);
 });
 
-test("every play context belongs to a source, the songs list to its own", () => {
+test("every play context Wave has is in the source it belongs to", () => {
   const sourceOf = (kind: string | null, id: string | null = null) =>
     show({ sources: [source(kind, 10, 10, 0, id)] }).sources[0]?.source;
   const groups: Record<string, readonly string[]> = {
@@ -141,11 +142,16 @@ test("every play context belongs to a source, the songs list to its own", () => 
     songs: ["songs"],
     // A Search tap's session is recorded as its song's.
     search: ["search", "song"],
-    other: ["home", "stats", "history", "party", "constructor"],
+    other:
+      "link recentSong home favorites genre stats artist-stats history party listeningNow libraryHealth files albums artists genres playlists replay recap".split(
+        " ",
+      ),
   };
+  assert.deepEqual(Object.values(groups).flat().toSorted(), PLAY_CONTEXT_KINDS.toSorted());
   for (const [group, kinds] of Object.entries(groups))
     for (const kind of kinds) assert.equal(sourceOf(kind), group, kind);
   assert.equal(sourceOf(null), "other");
+  assert.equal(sourceOf("constructor"), "other");
   // A mix played again from Recently played is still that mix.
   assert.equal(sourceOf("replay", "magic:17"), "magicQueue");
   assert.equal(sourceOf("replay", "discoverMix:artist:korn"), "mixes");

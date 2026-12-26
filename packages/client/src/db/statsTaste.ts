@@ -1,0 +1,135 @@
+/**
+ * What Stats' Taste and Library page reads: every song heard, with what says when it came out, its
+ * genres by month, how much of the Library was heard and what was heard on each device.
+ */
+import {
+  countedGenreSongIds,
+  listeningSpans,
+  sortKey,
+  type DevicePlays,
+  type GenreMonthPlays,
+  type LibraryHeard,
+  type ListeningSpan,
+  type PlayedRelease,
+  type RecapSongGenre,
+  type StatsWindow,
+} from "@wave/core";
+import { sql } from "drizzle-orm";
+
+import type { LibraryDatabase } from "./database.ts";
+import { decodedValues } from "./offThreadReads.ts";
+import { shownSongs, songFileSql } from "./songs.ts";
+import { songGenres, songPlaysIn } from "./stats.ts";
+
+const playedRelease = (row: readonly unknown[]): PlayedRelease => ({
+  id: row[0] as number,
+  countedPlays: row[1] as number,
+  listenedMs: row[2] as number,
+  latestPlayAt: row[3] as number,
+  inLibrary: row[4] === 1,
+  title: row[5] as string,
+  artist: row[6] as string,
+  album: row[7] as string | null,
+  original: row[8] as string | null,
+  year: row[9] as number | null,
+  sortKey: (row[10] as string | null) ?? sortKey(row[5] as string),
+});
+
+/**
+ * Each song's counted plays within [window], by song id and in no order, as the rankings count
+ * them, with its names and dates: its file's while it has one, else those the song keeps.
+ */
+export const playedReleases = (db: LibraryDatabase, window: StatsWindow): PlayedRelease[] =>
+  decodedValues(
+    db,
+    sql`WITH plays AS (${songPlaysIn(window)}),
+        shown AS (SELECT plays.*, ${songFileSql(sql`plays.song_id`)} AS track_id FROM plays)
+      SELECT shown.song_id, shown.plays, shown.listened, shown.latest, t.id IS NOT NULL,
+        coalesce(t.title, s.title), coalesce(t.artist_credit, s.artist),
+        CASE WHEN t.id IS NULL THEN s.album ELSE a.title END,
+        t.release_date, t.year, t.title_sort
+      FROM shown JOIN songs AS s ON s.id = shown.song_id
+      LEFT JOIN tracks AS t ON t.id = shown.track_id
+      LEFT JOIN albums AS a ON a.id = t.album_id`,
+    playedRelease,
+  );
+
+/** What Taste and Library shows besides the years: Core's `statsGenreMonths`, `statsLibraryHeard` and `statsDevices`. */
+export interface StatsTasteHistory {
+  readonly spans: readonly ListeningSpan[];
+  readonly months: readonly GenreMonthPlays[];
+  readonly genres: readonly RecapSongGenre[];
+  readonly library: LibraryHeard;
+  readonly devices: readonly DevicePlays[];
+}
+
+/** Each song's counted plays of Wave's own in each of [spans]: an import's dates are made up. */
+const monthPlays = (db: LibraryDatabase, spans: readonly ListeningSpan[]): GenreMonthPlays[] => {
+  const rows = db.all<{ month: number; songId: number; countedPlays: number }>(
+    sql`SELECT months.key AS "month", e.song_id AS "songId", count(*) AS "countedPlays"
+      FROM json_each(${JSON.stringify(spans)}) AS months
+      CROSS JOIN play_events AS e INDEXED BY play_events_history_idx
+      WHERE e.counted = 1 AND e.imported_from IS NULL AND NOT e.removed AND e.song_id IS NOT NULL
+        AND e.started_at >= months.value ->> 'start' AND e.started_at < months.value ->> 'end'
+      GROUP BY months.key, e.song_id`,
+  );
+  const shown = shownSongs(db, [...new Set(rows.map(({ songId }) => songId))]);
+  return rows.map(({ month, songId, countedPlays }) => {
+    const song = shown.get(songId)!;
+    return { month, countedPlays, id: song.kind === "library" ? song.id : song.videoId };
+  });
+};
+
+/** The Library file [t] was never heard, in any copy or stream of its song. */
+const NEVER_HEARD = sql`NOT EXISTS (SELECT 1 FROM song_files AS f
+  JOIN song_totals AS c ON c.song_id = f.song_id
+  WHERE f.track_id = t.id AND c.counted_plays > 0)`;
+
+const devicePlay = (row: readonly unknown[]): DevicePlays => ({
+  device: row[0] as DevicePlays["device"],
+  id: row[1] as number,
+  countedPlays: row[2] as number,
+  listenedMs: row[3] as number,
+  latestPlayAt: row[4] as number,
+  // Two songs alike in plays, time and latest play: the id decides.
+  sortKey: "",
+});
+
+/**
+ * The page's other reads up to [now]: the last 12 months' plays by month with their songs' genres
+ * ([includeStreamedGenres] as Stats' podium), the Library's songs with a file and how many were
+ * heard, and every song's counted plays by device, imported ones as the phone's.
+ */
+export const statsTasteHistory = (
+  db: LibraryDatabase,
+  now: number,
+  includeStreamedGenres: boolean,
+): StatsTasteHistory => {
+  const spans = listeningSpans("year", now, null);
+  const months = monthPlays(db, spans);
+  return {
+    spans,
+    months,
+    genres: songGenres(db, [...new Set(countedGenreSongIds(months))], includeStreamedGenres),
+    library: db.all<LibraryHeard>(
+      sql`SELECT count(*) AS "songs", count(*) - count(*) FILTER (WHERE ${NEVER_HEARD}) AS "heard"
+        FROM tracks AS t WHERE t.path IS NOT NULL`,
+    )[0]!,
+    devices: decodedValues(
+      db,
+      sql`SELECT source, song_id, count(*), sum(listened_ms), max(started_at) FROM play_events
+        WHERE counted AND NOT removed AND song_id IS NOT NULL AND started_at <= ${now}
+        GROUP BY source, song_id`,
+      devicePlay,
+    ),
+  };
+};
+
+/** The Library's songs with a file that were never heard, by title. */
+export const neverPlayedSongs = (db: LibraryDatabase): number[] =>
+  db
+    .all<{ id: number }>(
+      sql`SELECT t.id AS "id" FROM tracks AS t WHERE t.path IS NOT NULL AND ${NEVER_HEARD}
+        ORDER BY t.title_sort, t.id`,
+    )
+    .map(({ id }) => id);

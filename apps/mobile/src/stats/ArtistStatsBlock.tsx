@@ -31,7 +31,7 @@ export function ArtistStatsBlock({
   const { strings } = useLocalisation();
   useRenderCount("ArtistStatsBlock");
   const stats = useArtistStats(artistId, songs);
-  const context = useMemo(() => ({ kind: "stats", id: `artist-${artistId}` }), [artistId]);
+  const context = useMemo(() => ({ kind: "stats", id: `artist-${artistId}` }) as const, [artistId]);
   // The page's response in the release runner's push-artist scenario: the block on screen.
   useEffect(() => {
     if (stats === undefined) return;

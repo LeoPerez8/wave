@@ -249,11 +249,23 @@ export const openStats = (): void => router.push(statsHref);
 const statsSongsHref = "/library/stats/song-lists" as const;
 export const openStatsSongs = (): void => router.push(statsSongsHref);
 
+/** Stats' Habits page. */
+export const openStatsHabits = (): void => router.push("/library/stats/habits");
+
 /** A ranking's See all, for the period selected on Stats (read back with Core's `statsSeeAll`). */
 const statsSeeAllHref = (ranking: StatsRanking, period: StatsPeriod) =>
   `/library/stats/${ranking}?period=${period}` as const;
 export const openStatsSeeAll = (ranking: StatsRanking, period: StatsPeriod): void =>
   router.push(statsSeeAllHref(ranking, period));
+
+/** Stats' Discovery page. */
+export const openStatsDiscovery = (): void => router.push("/library/stats/discovery");
+
+/** Stats' Taste and Library page, its songs never played, and a decade's, by its first year. */
+export const openStatsTaste = (): void => router.push("/library/stats/taste");
+export const openStatsNeverPlayed = (): void => router.push("/library/stats/never-played");
+export const openStatsDecade = (decade: number): void =>
+  router.push(`/library/stats/decade/${decade}`);
 
 /** A song as its stats page is opened: how its plays are found, and its names for the first frame. */
 export interface StatsOfSong {
@@ -265,9 +277,6 @@ export interface StatsOfSong {
 export const openSongStats = (song: StatsOfSong): void =>
   router.push({ pathname: "/library/stats/song", params: { song: JSON.stringify(song) } });
 export const readStatsOfSong = (param: string): StatsOfSong => JSON.parse(param) as StatsOfSong;
-
-/** Stats' Discovery page. */
-export const openStatsDiscovery = (): void => router.push("/library/stats/discovery");
 
 /** Listening History, opened at the play [id] (Go to this moment). */
 export const openHistoryAt = (id: number): void =>

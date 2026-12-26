@@ -1338,6 +1338,9 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "A title card's last row (Playlists' Smart playlists): label, live detail and chevron, opening another card in its place.",
   },
+  "stats/CellGrid.tsx#CellGrid": {
+    reason: "Habits' squares, far smaller than a target: a tap opens the nearest one.",
+  },
   "stats/BarChart.tsx#BarChart": {
     reason: "Stats' chart: one press over all its bars opens the bar under the finger.",
   },

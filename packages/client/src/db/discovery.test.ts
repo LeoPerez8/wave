@@ -140,6 +140,17 @@ test("sources count Wave's own counted plays, and skips over every play that end
   ]);
 });
 
+test("a song started again at once is no skip of its source", async () => {
+  const db = await openTestDatabase();
+  const song = addTrack(db, { title: "Song", artist: "Artist" });
+  const context = { kind: "album", id: "4" };
+  for (let i = 1; i <= 10; i++) {
+    listen(db, song, i, { context, endReason: "skipped" });
+    listen(db, song, i - 101_000 / DAY, { context });
+  }
+  assert.equal(shown(db).sources[0]?.skippedPercent, 0);
+});
+
 test("a play going on hasn't ended", async () => {
   const db = await openTestDatabase();
   const song = addTrack(db, { title: "Song", artist: "Artist" });

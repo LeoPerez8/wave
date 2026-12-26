@@ -270,7 +270,7 @@ test("without radios a continuation can draw from other Library artists, still l
 });
 
 test("a play still adding its songs holds the continuation until it's done", () => {
-  const context = { kind: FOLLOW_PLAY_CONTEXT, id: "play-1" };
+  const context = { kind: FOLLOW_PLAY_CONTEXT, id: "play-1" } as const;
   const single = reduceQueue(EMPTY_QUEUE, { type: "play", trackIds: ["1"], context }).state;
   const ahead = { bufferMs: 60_000, durationMs: () => 30_000 };
   assert.equal(queueContinuation(single, { ahead, filling: context }), null);

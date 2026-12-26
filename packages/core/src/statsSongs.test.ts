@@ -6,6 +6,7 @@ import {
   statsSongLists,
   type StatsSongListKind,
   type StatsSongPlays,
+  type StatsSongReason,
 } from "./index.ts";
 
 const NOW = new Date(2026, 11, 25, 20).getTime();
@@ -32,6 +33,27 @@ const lines = (plays: readonly StatsSongPlays[], kind: StatsSongListKind) =>
       statsSongLine(reason, "en"),
       statsSongLine(reason, "pt-BR"),
     ]);
+
+test("a screen reader hears plays in full", () => {
+  const spoken = (reason: StatsSongReason) =>
+    (["en", "pt-BR"] as const).map((language) => statsSongLine(reason, language, "spoken"));
+  assert.deepEqual(spoken({ kind: "repeat", plays: 14, day: on(11, 3) }), [
+    "14 plays on November 3",
+    "14 reproduções em 3 de novembro",
+  ]);
+  const dropped = (from: number, to: number) =>
+    spoken({ kind: "dropped", plays: 74, from: on(from, 5), to: on(to, 5) });
+  assert.deepEqual(dropped(4, 4), ["74 plays in April", "74 reproduções em abril"]);
+  assert.deepEqual(dropped(4, 5), ["74 plays in April and May", "74 reproduções em abril e maio"]);
+  assert.deepEqual(dropped(4, 6), [
+    "74 plays from April to June",
+    "74 reproduções de abril a junho",
+  ]);
+  assert.deepEqual(spoken({ kind: "skipped", times: 9, of: 11 }), [
+    "Skipped 9 of 11 times",
+    "Pulada 9 de 11 vezes",
+  ]);
+});
 
 describe("Most skipped", () => {
   test("lists songs skipped half of 5 plays or more, the most often skipped first", () => {

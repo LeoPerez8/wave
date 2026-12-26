@@ -13,6 +13,8 @@ export interface MadeUpSong {
   readonly album: string;
   /** None for a song without a genre tag. */
   readonly genre?: string;
+  /** When it came out; 2019 unless said. */
+  readonly year?: number;
   readonly trackNumber: number;
   readonly durationMs: number;
   readonly explicit?: boolean;
@@ -35,13 +37,13 @@ export const saveMadeUpSongs = async (
     palette: {},
   }));
   const tracks = songs.map(
-    ({ trackNumber, explicit = false, genre, ...song }, place): IndexedTrack => ({
+    ({ trackNumber, explicit = false, genre, year = 2019, ...song }, place): IndexedTrack => ({
       ...normalizeTrack({
         ...song,
         ...(genre === undefined ? {} : { genre }),
         path: `/storage/emulated/0/Music/${folder}/${place}.m4a`,
-        year: "2019",
-        releaseDate: "2019-05-21",
+        year: String(year),
+        releaseDate: `${year}-05-21`,
         trackNumber: String(trackNumber),
       }),
       sizeBytes: 4_000_000,

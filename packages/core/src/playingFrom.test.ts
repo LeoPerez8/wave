@@ -13,6 +13,7 @@ import {
   upNextMove,
   type MagicSession,
   type QueueCommand,
+  type PlayContextKind,
   type QueueContext,
   type QueueState,
 } from "./index.ts";
@@ -22,12 +23,12 @@ import {
 const run = (state: QueueState, ...commands: QueueCommand[]): QueueState =>
   commands.reduce((current, command) => reduceQueue(current, command, () => 0).state, state);
 
-const start = (kind: string, id: string | null, trackIds = ["1", "2"]): QueueState =>
+const start = (kind: PlayContextKind, id: string | null, trackIds = ["1", "2"]): QueueState =>
   run(EMPTY_QUEUE, { type: "play", trackIds, startIndex: 0, context: { kind, id } });
 
 const next: QueueCommand = { type: "next" };
 const page = (kind: string, id: string | number | null) => ({ kind: "page", page: { kind, id } });
-const from = (kind: string, id: string | null) => playingFrom(start(kind, id), null);
+const from = (kind: PlayContextKind, id: string | null) => playingFrom(start(kind, id), null);
 
 const session = (seedTrack: string): MagicSession => {
   const started = startMagicQueue(
@@ -79,7 +80,7 @@ describe("a page the song plays from", () => {
 });
 
 describe("nothing", () => {
-  const none: readonly [string, string | null][] = [
+  const none: readonly [PlayContextKind, string | null][] = [
     ["album", "1"],
     ["ytAlbum", "MPREb_x"],
     ["search", null],
@@ -99,7 +100,7 @@ describe("nothing", () => {
     ["playlist", "x"],
     ["ytArtist", "name:"],
     ["smart", "from-a-newer-wave"],
-    ["from-a-newer-wave", "1"],
+    ["from-a-newer-wave" as PlayContextKind, "1"],
   ];
   for (const [kind, id] of none)
     test(`${kind} ${id ?? ""}`, () => assert.equal(from(kind, id), null));
@@ -184,7 +185,7 @@ describe("Magic Queue", () => {
 });
 
 test("the page showing is the one the song plays from", () => {
-  const here = (kind: string, id: string | null, pathname: string) => {
+  const here = (kind: PlayContextKind, id: string | null, pathname: string) => {
     const shown = from(kind, id);
     assert.ok(shown?.kind === "page");
     return isPlayingFromPage(shown.page, pathname);

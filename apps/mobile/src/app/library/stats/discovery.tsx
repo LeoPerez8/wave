@@ -5,7 +5,6 @@ import { TitledSection } from "@/catalog/TitledSection";
 import { EmptyState } from "@/components/EmptyState";
 import { StagedSections } from "@/components/StagedSections";
 import { Text } from "@/components/Text";
-import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import { useDiscovery } from "@/stats/discovery";
 import { DiscoveredArtists, NewMusic, PlaySources } from "@/stats/DiscoveryViews";
@@ -19,9 +18,8 @@ export default function StatsDiscoveryScreen() {
   const { strings } = useLocalisation();
   const text = strings.statsDiscovery;
   const shown = useDiscovery();
-  useScreenContent(shown !== undefined);
   return (
-    <StatsPage title={text.title}>
+    <StatsPage title={text.title} ready={shown !== undefined}>
       <Text variant="footnote" tone="secondary">
         {strings.stats.periods.month.label}
       </Text>

@@ -1,0 +1,23 @@
+import { statsHabitsPage, type StatsHabitsPage } from "@wave/client/db/statsHabits";
+import * as Effect from "effect/Effect";
+import { useEffect, useMemo } from "react";
+
+import { useLastDefined, useLocalDay } from "@/home/useLocalDay";
+import { LibraryStore } from "@/library/LibraryStore";
+import { keepRecentlyOpened, libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
+
+/** Read when the page opens, never before; its year and its runs of days end today, so the [day] is in its key. */
+const habitsQuery = (day: string) =>
+  libraryQuery<StatsHabitsPage>(
+    `stats:habits:${day}`,
+    { plays: true, tracks: true },
+    Effect.flatMap(LibraryStore, (store) => statsHabitsPage(store)),
+  );
+
+/** Stats' Habits page, or undefined while it's first read. */
+export const useStatsHabits = (): StatsHabitsPage | undefined => {
+  const { day } = useLocalDay();
+  const query = useMemo(() => habitsQuery(day), [day]);
+  useEffect(() => keepRecentlyOpened(query), [query]);
+  return useLastDefined(useLibraryQuery<StatsHabitsPage | undefined>(query, undefined));
+};

@@ -13,6 +13,7 @@ import {
   type PlayContext,
 } from "./playEvents.ts";
 import { isMadeForYouId, SMART_PLAY_CONTEXT } from "./madeForYou.ts";
+import type { QueueContext } from "./queue.ts";
 import { compareRefIds } from "./refOrder.ts";
 import { isTasteAccount } from "./tasteAccount.ts";
 
@@ -79,11 +80,23 @@ export interface RecentlyPlayedContext {
 }
 
 /**
- * The play context of a song played on its own, by its track id: what
- * Recently played's song card plays, and what a session a plain play of a
- * song began records its plays under.
+ * The play contexts of a song played on its own, each by the song's track id: what a session a
+ * plain play of a song began records its plays under (a Search tap; an opened link), and what
+ * Recently played's song card plays. They differ for Stats' Discovery alone (#2909).
  */
-export const SONG_PLAY_CONTEXT = "song";
+const SONG_PLAY_CONTEXT = "song";
+const LINK_PLAY_CONTEXT = "link";
+export const RECENT_SONG_PLAY_CONTEXT = "recentSong";
+
+const SONG_CONTEXTS: ReadonlySet<string> = new Set([
+  SONG_PLAY_CONTEXT,
+  LINK_PLAY_CONTEXT,
+  RECENT_SONG_PLAY_CONTEXT,
+]);
+
+/** The track id of the song [context] was started from alone, or null for any other context. */
+export const contextSong = (context: PlayContext | null): string | null =>
+  context !== null && SONG_CONTEXTS.has(context.kind) ? context.id : null;
 
 /**
  * The mixes: Magic Queue (one that follows another account's orbit, or a Jam, too),
@@ -107,7 +120,7 @@ const MIXES: ReadonlySet<string> = new Set([
  * Recently played reads back as [mix], so the mix stays one card however
  * often it's played again, and no Magic Queue or DJ takes it for theirs.
  */
-export const mixReplayContext = (mix: PlayContext): PlayContext => ({
+export const mixReplayContext = (mix: PlayContext): QueueContext => ({
   kind: REPLAY_PLAY_CONTEXT,
   id: `${mix.kind}:${mix.id ?? ""}`,
 });
@@ -132,6 +145,7 @@ export interface RecordedSession {
   readonly id: string;
   readonly seed: { readonly kind: string; readonly id: string };
   readonly plainPlay?: boolean;
+  readonly startedFrom?: string;
   /** Whose taste it follows (`MagicSession.tasteMembers`): an account, or the owner's marker. */
   readonly tasteMembers?: readonly ({ readonly accountId: string } | { readonly owner: true })[];
 }
@@ -139,7 +153,7 @@ export interface RecordedSession {
 /**
  * The context a play from a queue of [context] is recorded under, [session]
  * the Magic Queue session saved: a session a plain play of a song began (a
- * Search tap) records its plays as that song's, and a DJ session as the DJ's,
+ * Search tap, or an opened link) records its plays as that song's, and a DJ session as the DJ's,
  * so Recently played tells them from a Magic Queue. A session that follows
  * another account's taste alone records its plays under their orbit
  * (`orbitPlayContext`), and a Jam (several taste members) under its accounts
@@ -155,7 +169,11 @@ export const recordedPlayContext = (
   const accounts = members.filter(isTasteAccount).map((member) => member.accountId);
   if (members.length > 1) return jamPlayContext(accounts);
   if (accounts.length === 1) return orbitPlayContext(accounts[0]!);
-  if (session.plainPlay === true) return { kind: SONG_PLAY_CONTEXT, id: session.seed.id };
+  if (session.plainPlay === true)
+    return {
+      kind: session.startedFrom === "link" ? LINK_PLAY_CONTEXT : SONG_PLAY_CONTEXT,
+      id: session.seed.id,
+    };
   if (session.seed.kind === "dj") return { kind: "dj", id: session.id };
   return context;
 };
@@ -192,8 +210,10 @@ export const recentlyPlayedContext = (
   if (page !== undefined)
     return { kind: page.kind, context: { kind: page.context, id: context!.id } };
   // A plain play's session (a Search tap, a song's Play) is its song's, whatever plays after it.
-  const song = context?.kind === SONG_PLAY_CONTEXT && context.id !== null ? context.id : trackId;
-  return { kind: "song", context: { kind: SONG_PLAY_CONTEXT, id: song } };
+  return {
+    kind: "song",
+    context: { kind: SONG_PLAY_CONTEXT, id: contextSong(context) ?? trackId },
+  };
 };
 
 /**

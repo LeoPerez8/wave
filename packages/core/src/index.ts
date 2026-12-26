@@ -557,6 +557,7 @@ export {
   JAM_PLAY_CONTEXT,
   isCountedPlay,
   jamPlayContext,
+  PLAY_CONTEXT_KINDS,
   orbitPlayContext,
   tasteLeavesOut,
   keptPlayingEntry,
@@ -569,6 +570,7 @@ export {
 } from "./playEvents.ts";
 export type {
   PlayContext,
+  PlayContextKind,
   PlayEnd,
   PlayEndReason,
   PlayEvent,
@@ -621,6 +623,20 @@ export type {
   DiscoverySource,
   DiscoverySourcePlays,
 } from "./statsDiscovery.ts";
+export {
+  decadeSongs,
+  playedReleaseKeys,
+  playsByDecade,
+  releaseYearsSteps,
+  statsDecadeRoute,
+  statsLibraryHeard,
+  statsMusicalAge,
+} from "./statsTaste.ts";
+export type { LibraryHeard, PlayedRelease, PlaysByDecade, ReleasedPlays } from "./statsTaste.ts";
+export { statsGenreMonths } from "./statsGenreMonths.ts";
+export type { GenreMonthPlays, StatsGenreMonths } from "./statsGenreMonths.ts";
+export { statsDeviceLine, statsDevices } from "./statsDevices.ts";
+export type { DevicePlays, StatsDevice } from "./statsDevices.ts";
 export { STATS_RANKINGS, statsSeeAll } from "./statsSeeAll.ts";
 export type { StatsRanking, StatsSeeAll } from "./statsSeeAll.ts";
 export {
@@ -2832,8 +2848,8 @@ export {
   recentlyPlayedAlbums,
   recentlyPlayedContext,
   recentlyPlayedContexts,
+  RECENT_SONG_PLAY_CONTEXT,
   recordedPlayContext,
-  SONG_PLAY_CONTEXT,
 } from "./recentlyPlayed.ts";
 export type {
   LatestPlayedSong,
@@ -4297,6 +4313,34 @@ export type { ShowCardDate } from "./showCard.ts";
 export * from "./homeFollow.ts";
 export { genrePlayShares } from "./recap.ts";
 export { statsGenrePodium, countedGenreSongIds } from "./statsGenres.ts";
+export { chartCellAt } from "./chartCells.ts";
+export {
+  daysBefore,
+  habitDaysView,
+  habitHoursView,
+  habitPartName,
+  habitRecordLines,
+  habitsFrom,
+  habitStreakFacts,
+  statsHabits,
+} from "./statsHabits.ts";
+export type {
+  HabitArtist,
+  HabitCell,
+  HabitDay,
+  HabitGrid,
+  HabitHours,
+  HabitHoursView,
+  HabitPart,
+  HabitPartId,
+  HabitPlay,
+  HabitRecordLine,
+  HabitRecords,
+  HabitSong,
+  HabitStreaks,
+  HabitsInput,
+  StatsHabits,
+} from "./statsHabits.ts";
 export { STATS_SONG_MIN_PLAYS, statsSongLine, statsSongLists } from "./statsSongs.ts";
 export type {
   ListedStatsSong,

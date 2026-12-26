@@ -1,0 +1,157 @@
+import { songRows, type Ranked, type StatsSong } from "@wave/client/db/statsQueries";
+import {
+  decadeSongs,
+  playedReleaseKeys,
+  playsByDecade,
+  releaseYearsSteps,
+  statsDevices,
+  statsGenreMonths,
+  statsLibraryHeard,
+  statsMusicalAge,
+  statsWindow,
+  type AppLanguage,
+  type PlaysByDecade,
+  type QueueContext,
+  type StatsDevice,
+  type StatsGenreMonths,
+} from "@wave/core";
+import * as Effect from "effect/Effect";
+import { useEffect, useMemo } from "react";
+
+import { useLastDefined, useLocalDay } from "@/home/useLocalDay";
+import { freeTurnEffect } from "@/lib/backgroundWork";
+import { namedWork, runSteps } from "@/lib/stepped";
+import { LibraryStore } from "@/library/LibraryStore";
+import { releaseAnswers } from "@/library/releaseAnswers";
+import { keepRecentlyOpened, libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
+import { typedReleaseDates } from "@/library/typedReleaseDates";
+import { useLocalisation } from "@/localisation/localisation";
+import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
+
+/** What was heard on a device, its top songs' rows loaded. */
+export interface HeardOnDevice extends Omit<StatsDevice, "songs"> {
+  readonly songs: readonly Ranked<StatsSong>[];
+  /** What tapping one of them plays. */
+  readonly context: QueueContext;
+}
+
+/** What Taste and Library shows; a part with too little to say is null, or empty. */
+export interface StatsTaste {
+  readonly age: number | null;
+  readonly decades: PlaysByDecade | null;
+  readonly genres: StatsGenreMonths | null;
+  readonly library: ReturnType<typeof statsLibraryHeard>;
+  readonly devices: readonly HeardOnDevice[];
+}
+
+const READS = { plays: true, tracks: true } as const;
+
+/**
+ * Every song heard with the year it came out (Core's `releaseYearsSteps`), over all time. A song's
+ * names are folded to find its date, so thousands go in slices between frames.
+ */
+const releasedSongs = Effect.gen(function* () {
+  const store = yield* LibraryStore;
+  const now = Date.now();
+  const played = yield* store.playedReleases(statsWindow("all", now));
+  const keys = playedReleaseKeys(played);
+  yield* Effect.promise(() => releaseAnswers.warm(keys, () => true).catch(() => false));
+  return yield* runSteps(
+    releaseYearsSteps(
+      played,
+      typedReleaseDates.get(),
+      releaseAnswers.read,
+      new Date(now).getFullYear(),
+    ),
+    freeTurnEffect,
+  );
+}).pipe(namedWork("Stats release years"));
+
+/** The rows of [songs], in their order, each with its counted plays. */
+const rowsOf = (songs: readonly { readonly id: number; readonly countedPlays: number }[]) =>
+  Effect.gen(function* () {
+    const store = yield* LibraryStore;
+    const shown = yield* store.shownSongs(songs.map(({ id }) => id));
+    const rowOf = yield* songRows(store, [...shown.values()]);
+    return songs.flatMap(({ id, countedPlays }): Ranked<StatsSong>[] => {
+      const song = shown.get(id);
+      const item = song === undefined ? undefined : rowOf(song);
+      return item === undefined ? [] : [{ item, countedPlays }];
+    });
+  });
+
+const readTaste = (language: AppLanguage) =>
+  Effect.gen(function* () {
+    const store = yield* LibraryStore;
+    const released = yield* releasedSongs;
+    const now = Date.now();
+    const history = yield* store.statsTasteHistory(now, lyricsAndGenreLookupsEnabled());
+    const devices = yield* Effect.forEach(statsDevices(history.devices), (heard) =>
+      Effect.map(rowsOf(heard.songs), (songs): HeardOnDevice => ({
+        ...heard,
+        songs,
+        context: { kind: "stats", id: `device-${heard.device}` },
+      })),
+    );
+    return {
+      age: statsMusicalAge(released, new Date(now).getFullYear()),
+      decades: playsByDecade(released),
+      genres: statsGenreMonths(history.months, history.genres, history.spans, language),
+      library: statsLibraryHeard(history.library),
+      devices,
+    };
+  });
+
+/**
+ * What Taste and Library shows, or undefined while first read: only once the page opens. Its months
+ * and the age end today, so the local day is in its key.
+ */
+export const useStatsTaste = (): StatsTaste | undefined => {
+  const { language } = useLocalisation();
+  const { day } = useLocalDay();
+  const tasteQuery = useMemo(
+    () => libraryQuery<StatsTaste>(`stats:taste:${language}:${day}`, READS, readTaste(language)),
+    [language, day],
+  );
+  useEffect(() => keepRecentlyOpened(tasteQuery), [tasteQuery]);
+  return useLastDefined(useLibraryQuery<StatsTaste | undefined>(tasteQuery, undefined));
+};
+
+/** The songs of the decade starting in [decade], most played first; undefined while first read. */
+export const useStatsDecade = (
+  decade: number | undefined,
+): readonly Ranked<StatsSong>[] | undefined => {
+  const decadeQuery = useMemo(
+    () =>
+      libraryQuery<readonly Ranked<StatsSong>[]>(
+        `stats:decade:${decade}`,
+        READS,
+        decade === undefined
+          ? Effect.succeed([])
+          : Effect.flatMap(releasedSongs, (songs) => rowsOf(decadeSongs(songs, decade))),
+      ),
+    [decade],
+  );
+  useEffect(() => keepRecentlyOpened(decadeQuery), [decadeQuery]);
+  return useLibraryQuery<readonly Ranked<StatsSong>[] | undefined>(decadeQuery, undefined);
+};
+
+const neverPlayedQuery = libraryQuery<readonly Ranked<StatsSong>[]>(
+  "stats:neverPlayed",
+  READS,
+  Effect.gen(function* () {
+    const store = yield* LibraryStore;
+    const ids = yield* store.neverPlayedSongs;
+    const rows = new Map((yield* store.songsByIds(ids)).map((track) => [track.id, track]));
+    return ids.flatMap((id): Ranked<StatsSong>[] => {
+      const track = rows.get(id);
+      return track === undefined ? [] : [{ item: { source: "library", track }, countedPlays: 0 }];
+    });
+  }),
+);
+
+/** The Library's songs never heard, by title; undefined while first read. */
+export const useNeverPlayed = (): readonly Ranked<StatsSong>[] | undefined => {
+  useEffect(() => keepRecentlyOpened(neverPlayedQuery), []);
+  return useLibraryQuery<readonly Ranked<StatsSong>[] | undefined>(neverPlayedQuery, undefined);
+};

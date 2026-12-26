@@ -260,9 +260,19 @@ export const useTopGenres = (period: StatsPeriod): readonly RecapGenre[] | undef
     useLibraryQuery<readonly RecapGenre[] | undefined>(topGenresQuery(period), undefined),
   );
 
-/** Its bars are calendar days, months or years ending today, so the local [day] is in its key. */
-const listeningQuery = (period: StatsPeriod, day: string): LibraryQuery<StatsListeningInput> =>
-  statsQuery(`stats:listening:${period}:${day}`, (stats) => stats.listening(period));
+const LISTENING_KEY = "stats:listening:";
+
+/**
+ * Its bars are calendar days, months or years ending today, so the local [day] is in its key; a new
+ * day's drops the queries of the days before.
+ */
+const listeningQuery = (period: StatsPeriod, day: string): LibraryQuery<StatsListeningInput> => {
+  const key = `${LISTENING_KEY}${period}:${day}`;
+  if (!statsQueries.has(key))
+    for (const made of statsQueries.keys())
+      if (made.startsWith(LISTENING_KEY) && !made.endsWith(`:${day}`)) statsQueries.delete(made);
+  return statsQuery(key, (stats) => stats.listening(period));
+};
 
 /** The period's total and time listened (Core's `statsListening` words them). */
 export const useStatsListening = (period: StatsPeriod): StatsListeningInput | undefined => {

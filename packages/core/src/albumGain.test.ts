@@ -10,6 +10,7 @@ import {
   type AlbumLoudness,
   type GainSource,
   type SongGain,
+  type PlayContextKind,
 } from "./index.ts";
 
 const assertGain = (gain: SongGain | null, gainDb: number, source: GainSource): void => {
@@ -77,7 +78,7 @@ const album: AlbumLoudness = {
     { id: 2, durationMs: 90_000, trackGainDb: -5, trackPeak: 1, albumGainDb: -4, albumPeak: 1 },
   ],
 };
-const queue = (kind = "album", id = "42") =>
+const queue = (kind: PlayContextKind = "album", id = "42") =>
   reduceQueue(EMPTY_QUEUE, {
     type: "play",
     trackIds: ["1", "2"],

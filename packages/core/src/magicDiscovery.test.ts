@@ -18,6 +18,7 @@ import {
   type MagicDiscovery,
   type MagicDiscoveryAfter,
   type MagicSession,
+  type PlayContextKind,
 } from "./index.ts";
 
 const found: MagicDiscovery = {
@@ -87,7 +88,7 @@ test("the listener chose a queue's first song only when they started it from tha
 });
 
 test("what was left of a list goes on as the listener's choice under the queue continuing it", () => {
-  const chosen = (kind: string) => {
+  const chosen = (kind: PlayContextKind) => {
     const state = reduceQueue(EMPTY_QUEUE, {
       type: "play",
       trackIds: ["1", "2"],
@@ -107,7 +108,7 @@ test("what was left of a list goes on as the listener's choice under the queue c
       magicChosenPlay(continued, { trackId, context: { kind: "magic", id: "session" } }),
     );
   };
-  for (const kind of ["album", "playlist", "ytAlbum", "ytPlaylist", "ytArtist"])
+  for (const kind of ["album", "playlist", "ytAlbum", "ytPlaylist", "ytArtist"] as const)
     assert.deepEqual(chosen(kind), [true, false], kind);
   assert.deepEqual(chosen("discoverMix"), [false, false]);
 });

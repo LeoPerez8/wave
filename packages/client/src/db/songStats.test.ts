@@ -130,6 +130,20 @@ test("a play removed from Listening History leaves everything, and Undo brings i
   assert.deepEqual(read(trackId), before);
 });
 
+test("a play the listener started again at once is no play left unfinished", () => {
+  const trackId = library();
+  heard(trackId, at(6, 1), { listenedMs: MINUTE, endReason: "skipped" });
+  heard(STREAM, at(6, 1) + MINUTE + 500);
+  heard(trackId, at(6, 2), { listenedMs: MINUTE, endReason: "skipped" });
+  heard(library("Another"), at(6, 2) + MINUTE + 500);
+  const own = read(trackId).own.map(({ ended, finished }) => [ended, finished]);
+  assert.deepEqual(own, [
+    [false, false],
+    [true, true],
+    [true, false],
+  ]);
+});
+
 test("an early skip or a play left paused ended unfinished; one interrupted or going on hasn't ended", () => {
   const trackId = library();
   const unfinished = { listenedMs: MINUTE } as const;

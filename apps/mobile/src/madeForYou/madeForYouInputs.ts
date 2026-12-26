@@ -35,6 +35,7 @@ import {
 import { withSmartSongTags } from "@wave/client/db/smartRuleValues";
 import * as Effect from "effect/Effect";
 
+import { onLocalDay } from "@/lib/localDay";
 import { currentDislikedSongs } from "@/library/dislikes";
 import { LibraryStore, type LibraryStoreError } from "@/library/LibraryStore";
 import { typedReleaseDates } from "@/library/typedReleaseDates";
@@ -89,7 +90,7 @@ export interface MadeForYouLibrary {
 
 let moment = Date.now();
 const momentListeners = new Set<() => void>();
-let midnight: ReturnType<typeof setTimeout> | null = null;
+let stopFollowingDay: (() => void) | null = null;
 
 /**
  * A moment of today, the same for every reader until the local day changes:
@@ -104,30 +105,17 @@ export const madeForYouMoment = (): number => {
   return moment;
 };
 
-const armMidnight = (): void => {
-  const next = new Date(madeForYouMoment());
-  next.setHours(24, 0, 1, 0);
-  midnight = setTimeout(
-    () => {
-      midnight = null;
-      madeForYouMoment();
-      for (const listener of momentListeners) listener();
-      if (momentListeners.size > 0) armMidnight();
-    },
-    Math.max(0, next.getTime() - Date.now()),
-  );
-};
-
-/** Calls [listener] just after each local midnight while it follows; returns how to stop. */
+/** Calls [listener] when the local day changes (`onLocalDay`) while it follows; returns how to stop. */
 export const onMadeForYouDay = (listener: () => void): (() => void) => {
   momentListeners.add(listener);
-  if (midnight === null) armMidnight();
+  stopFollowingDay ??= onLocalDay(madeForYouMoment(), () => {
+    for (const each of momentListeners) each();
+  });
   return () => {
     momentListeners.delete(listener);
-    if (momentListeners.size === 0 && midnight !== null) {
-      clearTimeout(midnight);
-      midnight = null;
-    }
+    if (momentListeners.size > 0) return;
+    stopFollowingDay?.();
+    stopFollowingDay = null;
   };
 };
 

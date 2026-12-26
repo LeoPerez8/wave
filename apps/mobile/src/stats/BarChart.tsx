@@ -1,11 +1,12 @@
-import { chartAxis, chartBarAt, chartShade } from "@wave/core";
+import { chartBarAt, chartShade } from "@wave/core";
 import { useRef } from "react";
 import { useWindowDimensions, View } from "react-native";
 
-import { CELL, grid } from "@/catalog/grid";
-import { Text } from "@/components/Text";
+import { grid } from "@/catalog/grid";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
+
+import { ChartAxis } from "./ChartParts";
 
 /** A bar's top corners, tighter once the bars are thin. */
 const RADIUS_WIDE = 4;
@@ -14,8 +15,6 @@ const THIN_FROM = 20;
 /** Room between bars, and a wide bar's limit. */
 const GAP = 2;
 const BAR_MAX = 24;
-/** A caption's line at font scale 1. */
-const AXIS_LINE = 16;
 
 export interface ChartBar {
   readonly value: number;
@@ -55,7 +54,6 @@ export function BarChart({
   const top = Math.max(0, ...bars.map((bar) => bar.value));
   const radius = bars.length > THIN_FROM ? RADIUS_THIN : RADIUS_WIDE;
   const quiet = chartShade(accent, background, 0.5);
-  const labels = chartAxis(axis, bars.length, width, window.fontScale);
   const actions = bars.flatMap(({ openLabel }, index) =>
     openLabel === undefined ? [] : [{ name: `bar-${index}`, label: openLabel, index }],
   );
@@ -79,21 +77,7 @@ export function BarChart({
           </View>
         ))}
       </View>
-      {labels.length > 0 && (
-        <View style={{ height: AXIS_LINE * window.fontScale, marginTop: CELL / 2 }}>
-          {labels.map(({ text, left, width: box, align }) => (
-            <Text
-              key={left}
-              variant="caption"
-              tone="secondary"
-              numberOfLines={1}
-              style={{ position: "absolute", left, width: box, textAlign: align }}
-            >
-              {text}
-            </Text>
-          ))}
-        </View>
-      )}
+      <ChartAxis labels={axis} bars={bars.length} width={width} />
     </View>
   );
 

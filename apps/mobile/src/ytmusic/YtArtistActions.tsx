@@ -68,7 +68,7 @@ function YtArtistActionsMenu({
 }) {
   const follow = useFollow(artist.name);
   // As their page plays them: the Library's files for the songs it has, the rest streamed.
-  const context = { kind: "ytArtist", id: artist.browseId };
+  const context = { kind: "ytArtist", id: artist.browseId } as const;
   const seed = { kind: "artist", id: artist.browseId, title: artist.name } as const;
   const menu = useStreamedMenu(seed, songs, close);
   const planned = artistMenu({

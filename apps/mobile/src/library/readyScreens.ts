@@ -49,6 +49,7 @@ import { keepFavoritePlaysAhead } from "./favoritePlaysWarmUp";
 import { libraryListQueries, playlistQuery, readyLibraryQueries } from "./hooks";
 import { songOrderQuery } from "./pagedSongs";
 import { playlistsLastPlayedQuery } from "./playlistSort";
+import { keepForDay } from "./keepForDay";
 import { LibraryStore } from "./LibraryStore";
 import { appRuntime } from "./runtime";
 import { keepLibraryQuery, libraryQueryResult, type LibraryQuery } from "./sharedQueries";
@@ -189,8 +190,9 @@ export const startReadyScreens = (): (() => void) => {
   };
   whenFree(readDislikes, "Disliked songs page");
   releases.push(onDislikesChanged(() => whenFree(readDislikes, "Disliked songs page")));
-  // Stats and its See all, kept like the Library's pages (`statsOpeningQueries`).
-  keepReady("Stats page", statsOpeningQueries());
+  // Stats and its See all, kept like the Library's pages (`statsOpeningQueries`); its total ends
+  // today, so each day has its own.
+  releases.push(keepForDay(statsOpeningQueries, (run) => whenFree(run, "Stats page")));
   // The most played artists' pages draw Fans might also like and About in their first frame.
   whenFree(() => void artistPagesAhead(), "Artist pages");
   whenFree(() => {

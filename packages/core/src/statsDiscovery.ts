@@ -2,7 +2,7 @@
  * Stats' Discovery page: how much of a period's listening was new, the artists it brought and
  * where the plays came from (#2909).
  */
-import { playedKind, type PlayContext } from "./playEvents.ts";
+import { playedKind, type PlayContext, type PlayContextKind } from "./playEvents.ts";
 import { rankEntityPlays, STATS_TOP, type EntityPlayTotals, type StatsWindow } from "./stats.ts";
 import type { EndedPlays } from "./statsSongs.ts";
 
@@ -65,28 +65,50 @@ export interface Discovery<A> {
 const MINIMUM_PLAYS = 10;
 const TOP_SOURCES = 5;
 
-const SOURCES: ReadonlyMap<string, DiscoverySource> = new Map([
-  ["magic", "magicQueue"],
-  ["orbit", "magicQueue"],
-  ["dj", "dj"],
-  ["jam", "dj"],
-  ["discoverMix", "mixes"],
-  ["mix", "mixes"],
-  ["related", "mixes"],
-  ["newReleases", "mixes"],
-  ["playlist", "playlists"],
-  ["ytPlaylist", "playlists"],
-  ["smart", "playlists"],
-  ["album", "albums"],
-  ["ytAlbum", "albums"],
-  ["artist", "artists"],
-  ["artistSongs", "artists"],
-  ["ytArtist", "artists"],
-  ["songs", "songs"],
-  ["search", "search"],
+/** Every play context's source, so a new kind says its own here before it compiles. */
+const SOURCE_OF: Readonly<Record<PlayContextKind, DiscoverySource>> = {
+  magic: "magicQueue",
+  orbit: "magicQueue",
+  dj: "dj",
+  jam: "dj",
+  discoverMix: "mixes",
+  mix: "mixes",
+  related: "mixes",
+  newReleases: "mixes",
+  playlist: "playlists",
+  ytPlaylist: "playlists",
+  smart: "playlists",
+  album: "albums",
+  ytAlbum: "albums",
+  artist: "artists",
+  artistSongs: "artists",
+  ytArtist: "artists",
+  songs: "songs",
+  search: "search",
   // The queue a Search tap starts is recorded as its song's (`recordedPlayContext`).
-  ["song", "search"],
-]);
+  song: "search",
+  link: "other",
+  recentSong: "other",
+  home: "other",
+  favorites: "other",
+  genre: "other",
+  stats: "other",
+  "artist-stats": "other",
+  history: "other",
+  party: "other",
+  listeningNow: "other",
+  libraryHealth: "other",
+  // The computer's.
+  files: "other",
+  albums: "other",
+  artists: "other",
+  genres: "other",
+  playlists: "other",
+  // A replay that names no mix; and a Recap's music, which is never recorded.
+  replay: "other",
+  recap: "other",
+};
+const SOURCES: ReadonlyMap<string, DiscoverySource> = new Map(Object.entries(SOURCE_OF));
 
 const sourceOf = (context: PlayContext | null): DiscoverySource =>
   (context === null ? undefined : SOURCES.get(playedKind(context))) ?? "other";

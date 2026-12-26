@@ -5,7 +5,6 @@ import { TitledSection } from "@/catalog/TitledSection";
 import { EmptyState } from "@/components/EmptyState";
 import { StagedSections } from "@/components/StagedSections";
 import { Text } from "@/components/Text";
-import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import { StatsPage } from "@/stats/StatsPage";
 import { StatsSongRows } from "@/stats/StatsSongRows";
@@ -18,9 +17,8 @@ const LIST_ESTIMATE = grid.row * 3;
 export default function StatsSongListsScreen() {
   const { strings } = useLocalisation();
   const lists = useStatsSongs();
-  useScreenContent(lists !== undefined);
   return (
-    <StatsPage title={strings.statsSongs.title}>
+    <StatsPage title={strings.statsSongs.title} ready={lists !== undefined}>
       <Text variant="footnote" tone="secondary">
         {strings.stats.periods.year.label}
       </Text>

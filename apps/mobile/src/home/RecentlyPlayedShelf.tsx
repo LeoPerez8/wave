@@ -6,11 +6,12 @@ import {
   isMadeForYouId,
   madeForYouName,
   mixReplayContext,
-  SONG_PLAY_CONTEXT,
+  RECENT_SONG_PLAY_CONTEXT,
   streamedSongCover,
   type HomeCardShape,
   type MadeForYouId,
   type PlayContext,
+  type QueueContext,
 } from "@wave/core";
 import { artworkUri } from "@wave/client/artworkUri";
 import type { RecentlyPlayedEntry, RecentSong } from "@wave/client/db/recentlyPlayed";
@@ -85,7 +86,7 @@ const unplayable = (song: RecentSong | null, ytMusic: boolean): boolean =>
  * Plays [songs] from the top under [context], a streamed one streaming, a missing one left out.
  * When nothing can play, a toast says why.
  */
-const playRecent = async (songs: readonly RecentSong[], context: PlayContext): Promise<void> => {
+const playRecent = async (songs: readonly RecentSong[], context: QueueContext): Promise<void> => {
   const notice = await playPlaylist(
     songs.map((song) =>
       streamed(song) ? { source: "stream", song } : { source: "library", track: song },
@@ -325,7 +326,7 @@ export function RecentlyPlayedShelf({
           case "song": {
             const { song } = entry;
             const unavailable = unplayable(song, ytMusic);
-            const context: PlayContext = { kind: SONG_PLAY_CONTEXT, id: entry.context.id };
+            const context = { kind: RECENT_SONG_PLAY_CONTEXT, id: entry.context.id } as const;
             return (
               <View key={key} style={{ paddingTop: SLEEVE_ROOM }}>
                 <SongCard

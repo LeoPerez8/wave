@@ -16,6 +16,7 @@ interface Kept {
 const scope = {
   kept: new Map<string, Kept>(),
   stars: new Set<number>(),
+  videoStars: new Set<string>(),
   toasts: [] as { on: boolean; count: number; undo: () => void }[],
 };
 Object.assign(globalThis, { __songRows: scope });
@@ -30,9 +31,10 @@ const REAL_MODULES = [
   url("../playback/actionTargets.ts"),
   url("../library/dislikes.ts"),
   url("../library/dislikeSongs.ts"),
+  url("../ytmusic/YtSongActions.tsx"),
 ];
 const REAL =
-  /^(?:react|effect|effect\/.*|@wave\/.*|@\/songs\/mixedSongs|@\/playback\/rowSwipe|@\/library\/dislikes|@\/library\/dislikeSongs|\.\/(?:dislikes|dislikeSet|libraryChanges|itemActions|actionTargets|menuOnce|goToArtistPress))$/;
+  /^(?:react|effect|effect\/.*|@wave\/.*|@\/songs\/mixedSongs|@\/playback\/rowSwipe|@\/library\/dislikes|@\/library\/dislikeSongs|@\/ytmusic\/YtSongActions|\.\/(?:dislikes|dislikeSet|libraryChanges|itemActions|actionTargets|menuOnce|goToArtistPress))$/;
 
 const [{ StatsSongRows }] = await loadWithStubs<[typeof import("./StatsSongRows.tsx")]>(
   [REAL_MODULES[0]] as never,
@@ -40,6 +42,7 @@ const [{ StatsSongRows }] = await loadWithStubs<[typeof import("./StatsSongRows.
     ...stubImports(REAL_MODULES, REAL, {
       "@/catalog/grid": { twoLineRowHeight: "() => 60" },
       "@/components/IconButton": { IconButton: `"iconButton"` },
+      "./YtDownloads": { ytDownloadStatusNow: "() => null" },
       "@/lib/usePositions": { usePositions: "() => new Map()" },
       "@/selection/useListSelection": { useListSelection: "() => ({ selecting: false })" },
       "@/playback/snapshotSongs": { isSnapshotSong: "() => false" },
@@ -52,14 +55,18 @@ const [{ StatsSongRows }] = await loadWithStubs<[typeof import("./StatsSongRows.
       "@/library/favorites": {
         favoriteIdsNow: "() => globalThis.__songRows.stars",
         withoutFileVideosNow: "() => new Set()",
+        ytSongStarredNow: "(videoId) => globalThis.__songRows.videoStars.has(videoId)",
       },
       "@/ytmusic/streamedArtist": { streamedArtistContextNow: "() => ({})" },
       "./favorites": {
         knownStarNow: "(id) => globalThis.__songRows.stars.has(id)",
         currentFavoriteIds: "async () => globalThis.__songRows.stars",
+        ytSongStarredNow: "(videoId) => globalThis.__songRows.videoStars.has(videoId)",
       },
       "./starSongs": {
-        starSongs: `async ({ tracks }, on) => {
+        starSongs: `async ({ tracks, ytSongs }, on) => {
+          for (const { videoId } of ytSongs)
+            globalThis.__songRows.videoStars[on ? "add" : "delete"](videoId);
           for (const { id } of tracks) globalThis.__songRows.stars[on ? "add" : "delete"](id);
         }`,
       },
@@ -77,6 +84,9 @@ const [{ StatsSongRows }] = await loadWithStubs<[typeof import("./StatsSongRows.
       const Row = ({ accessory = null }) => accessory;
       export const SongPreview = ({ data, decorateRow }) =>
         data.map((entry, key) => createElement("song", { key }, decorateRow(createElement(Row), entry)));`),
+    "./libraryFinder": stubModule(
+      "export const currentLibraryFinder = async () => () => null, knownLibraryFinder = () => () => null;",
+    ),
     "./LibraryStore": stubModule(`
       import * as Effect from ${effect};
       const { kept } = globalThis.__songRows;
@@ -136,6 +146,41 @@ test("a most skipped song's Dislike marks it, and Undo or a second tap takes it 
     await settle();
     assert.equal(disliked(), false);
     assert.equal(scope.kept.size, 0);
+  } finally {
+    act(() => tree?.unmount());
+  }
+});
+
+test("a streamed song's Dislike marks its video, and Undo takes it back with its star", async () => {
+  scope.toasts.length = 0;
+  scope.videoStars.add("v-low");
+  const song = { videoId: "v-low", title: "Low Tide", artists: ["Coast Radio"], durationMs: 1 };
+  const streamed = [
+    { item: { source: "stream", song }, reason: { kind: "skipped", times: 9, of: 11 } },
+  ];
+  let tree: ReactTestRenderer | undefined;
+  const button = () => tree!.root.findByType("iconButton" as never).props;
+  const disliked = () => button().accessibilityState.checked as boolean;
+  try {
+    act(() => {
+      tree = create(createElement(StatsSongRows, { kind: "skipped", songs: streamed } as never));
+    });
+    await settle();
+    assert.equal(button().label, "Dislike, Low Tide");
+    assert.equal(disliked(), false);
+
+    act(() => button().onPress());
+    await settle();
+    assert.equal(disliked(), true);
+    assert.equal(scope.kept.size, 1);
+    assert.equal(scope.videoStars.has("v-low"), false);
+    assert.equal(scope.toasts.length, 1);
+
+    act(() => scope.toasts[0]!.undo());
+    await settle();
+    assert.equal(disliked(), false);
+    assert.equal(scope.kept.size, 0);
+    assert.equal(scope.videoStars.has("v-low"), true);
   } finally {
     act(() => tree?.unmount());
   }

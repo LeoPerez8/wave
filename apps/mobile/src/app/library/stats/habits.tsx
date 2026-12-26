@@ -1,0 +1,62 @@
+import IconChartBar from "@tabler/icons-react-native/IconChartBar";
+import { habitStreakFacts } from "@wave/core";
+
+import { TitledSection } from "@/catalog/TitledSection";
+import { EmptyState } from "@/components/EmptyState";
+import { StagedSections } from "@/components/StagedSections";
+import { Text } from "@/components/Text";
+import { useLocalisation } from "@/localisation/localisation";
+import { DaysCalendar, HoursMap } from "@/stats/HabitCharts";
+import { HabitParts, HabitRecordRows } from "@/stats/HabitFacts";
+import { StatFacts } from "@/stats/StatFacts";
+import { useStatsHabits } from "@/stats/statsHabitsRead";
+import { StatsPage } from "@/stats/StatsPage";
+
+/** A short section's height with its title, so the first frame fills the screen. */
+const SECTION_ESTIMATE = 120;
+
+/** Stats › Habits: when the listener listens, over this calendar year. */
+export default function StatsHabitsScreen() {
+  const { language, strings } = useLocalisation();
+  const habits = useStatsHabits();
+  const text = strings.statsHabits;
+  return (
+    <StatsPage title={text.title} ready={habits !== undefined}>
+      <Text variant="footnote" tone="secondary">
+        {habits?.year ?? " "}
+      </Text>
+      {habits?.days.length === 0 && habits.streaks === null && (
+        <EmptyState icon={IconChartBar} title={text.noneTitle} message={text.noneMessage} />
+      )}
+      {habits !== undefined && (
+        <StagedSections name="StatsHabits" estimate={SECTION_ESTIMATE}>
+          {habits.hours !== null && (
+            <TitledSection title={text.hours}>
+              <HoursMap hours={habits.hours} />
+            </TitledSection>
+          )}
+          {habits.days.length > 0 && (
+            <TitledSection title={text.days}>
+              <DaysCalendar habits={habits} />
+            </TitledSection>
+          )}
+          {habits.streaks !== null && (
+            <TitledSection title={text.streak}>
+              <StatFacts facts={habitStreakFacts(habits.streaks, language)} />
+            </TitledSection>
+          )}
+          {habits.records !== null && (
+            <TitledSection title={text.records}>
+              <HabitRecordRows records={habits.records} />
+            </TitledSection>
+          )}
+          {habits.parts.length > 0 && (
+            <TitledSection title={text.partsOfDay}>
+              <HabitParts parts={habits.parts} />
+            </TitledSection>
+          )}
+        </StagedSections>
+      )}
+    </StatsPage>
+  );
+}

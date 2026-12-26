@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
+import { loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -12,26 +12,38 @@ const drawn: string[] = [];
 const results = new Map<string, unknown>();
 Object.assign(globalThis, { __pageDays: { drawn, results } });
 
-const MODULES = ["./songStatsQuery.ts", "./statsSongsRead.ts", "./discovery.ts"].map((path) =>
-  import.meta.resolve(path),
-);
-const [songStats, songLists, discovery] = await loadWithStubs<
+const MODULES = [
+  "./songStatsQuery.ts",
+  "./statsSongsRead.ts",
+  "./discovery.ts",
+  "./statsHabitsRead.ts",
+  "./taste.ts",
+].map((path) => import.meta.resolve(path));
+const [songStats, songLists, discovery, habits, taste] = await loadWithStubs<
   [
     typeof import("./songStatsQuery.ts"),
     typeof import("./statsSongsRead.ts"),
     typeof import("./discovery.ts"),
+    typeof import("./statsHabitsRead.ts"),
+    typeof import("./taste.ts"),
   ]
 >(
   MODULES as never,
-  stubImports(MODULES, /^(?:react|effect\/.*|@wave\/.*|@\/home\/useLocalDay)$/, {
-    "@/library/sharedQueries": {
-      libraryQuery: `(key) => ({ key })`,
-      useLibraryQuery: `({ key }) => {
+  {
+    "react-native": stubModule(
+      "export const AppState = { addEventListener: () => ({ remove() {} }) };",
+    ),
+    ...stubImports(MODULES, /^(?:react|effect\/.*|@wave\/.*|@\/home\/useLocalDay)$/, {
+      "@/library/sharedQueries": {
+        libraryQuery: `(key) => ({ key })`,
+        useLibraryQuery: `({ key }) => {
         globalThis.__pageDays.drawn.push(key);
         return globalThis.__pageDays.results.get(key);
       }`,
-    },
-  }),
+      },
+      "@/localisation/localisation": { useLocalisation: `() => ({ language: "en" })` },
+    }),
+  },
   { compiled: true },
 );
 
@@ -39,6 +51,8 @@ const PAGES: Record<string, () => unknown> = {
   "a song's stats": () => songStats.useSongStats({ trackId: 7 } as never),
   Songs: songLists.useStatsSongs,
   Discovery: discovery.useDiscovery,
+  Habits: habits.useStatsHabits,
+  "Taste and Library": taste.useStatsTaste,
 };
 
 for (const [page, usePage] of Object.entries(PAGES))

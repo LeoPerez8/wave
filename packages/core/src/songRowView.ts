@@ -149,6 +149,8 @@ export interface SongRowState {
    * no length. TalkBack still says the credit first.
    */
   readonly detail?: string | undefined;
+  /** [detail] as TalkBack says it ("14 plays on November 3"), when it differs. */
+  readonly spokenDetail?: string | undefined;
   /**
    * Whether the second line starts with the row's kind ("Song · <artist>"). `spoken` keeps the
    * kind in TalkBack's label but shows the credit alone: the lists that hold songs alone
@@ -535,7 +537,7 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
       : [
           row.title,
           credit,
-          ...(state.detail === undefined ? [] : [state.detail]),
+          ...(state.detail === undefined ? [] : [state.spokenDetail ?? state.detail]),
           ...(state.trailingLabel === undefined ? [] : [state.trailingLabel]),
           ...(row.explicit ? [text.row.explicit] : []),
           // The plays the cell shows compact, said in full; a trailing label replaces them.

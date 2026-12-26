@@ -81,6 +81,42 @@ test("the skip rate reads uncounted plays, and an interrupted or ongoing one cou
   ]);
 });
 
+test("a song started again at once wasn't skipped, and that play leaves the rate", () => {
+  const id = addTrack(db, { title: "So What" });
+  const other = addTrack(db, { title: "Blue in Green" });
+  const skipped = { endReason: "skipped" } as const;
+  const minute = 60_000;
+  // Heard almost to its end and started again with Previous, ten nights; five of them, then skipped.
+  for (let at = 1; at <= 10; at++) {
+    const start = NOW - DAY * at;
+    played(play(id, start, { ...skipped, listenedMs: 170_000 }));
+    played(play(id, start + 171_000, at <= 5 ? { ...skipped, listenedMs: 60_000 } : {}));
+    played(play(other, start + 6 * minute, { listenedMs: minute, endReason: "stopped" }));
+  }
+  const rate = () => {
+    const { ended, skipped: skips, finished } = statsSongPlays(db, { from: 0, to: NOW })[0]!;
+    return [ended, skips, finished];
+  };
+  assert.deepEqual(rate(), [10, 5, 5]);
+
+  // Skipped to another song and come back to, or played again later: a skip.
+  const back = NOW - DAY * 20;
+  played(play(id, back, { ...skipped, listenedMs: 10_000 }));
+  played(play(other, back + 11_000, { ...skipped, listenedMs: 4_000, counted: false }));
+  played(play(id, back + 16_000));
+  const later = NOW - DAY * 21;
+  played(play(id, later, { ...skipped, listenedMs: 10_000 }));
+  played(play(id, later + HOUR));
+  assert.deepEqual(rate(), [14, 7, 7]);
+
+  // An import's made-up date is no play in between.
+  const between = NOW - DAY * 22;
+  played(play(id, between, { ...skipped, listenedMs: 10_000 }));
+  played(play(id, between + 11_000));
+  saveImportedPlays(db, [{ trackId: other, startedAt: between + 5_000 }]);
+  assert.deepEqual(rate(), [15, 7, 8]);
+});
+
 test("a file and its stream are one song, counted as the ranking counts it", () => {
   const id = addTrack(db, {
     title: "Airbag",

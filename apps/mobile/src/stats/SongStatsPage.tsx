@@ -9,7 +9,6 @@ import { StagedSections } from "@/components/StagedSections";
 import { Text } from "@/components/Text";
 import { useMemorySongCover } from "@/library/libraryMemory";
 import type { StatsOfSong } from "@/library/routes";
-import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -74,13 +73,12 @@ export function SongStatsPage({ song }: { song: StatsOfSong }) {
   const { language, strings } = useLocalisation();
   const text = strings.songStats;
   const plays = useSongStats(song.detailed);
-  useScreenContent(plays !== undefined);
   const shown = useMemo(
     () => (plays === undefined ? undefined : songStats(plays, language)),
     [plays, language],
   );
   return (
-    <StatsPage title={text.title}>
+    <StatsPage title={text.title} ready={plays !== undefined}>
       <SongHead song={song} />
       {shown === null && <NothingPlayed period="all" />}
       {shown != null && (

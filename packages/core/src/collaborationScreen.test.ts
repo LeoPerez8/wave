@@ -13,6 +13,7 @@ import {
   receivedInviteLine,
   spokenWithAdder,
   type CollaborationMember,
+  type QueueContext,
 } from "./index.ts";
 
 const member = (
@@ -271,7 +272,7 @@ describe("Up Next's adder cell", () => {
     [1, "ana"],
     [2, "gone"],
   ]);
-  const cell = (context: { kind: string; id: string | null } | null, itemId?: number) =>
+  const cell = (context: QueueContext | null, itemId?: number) =>
     queueEntryAdder(context, itemId, {
       membersOf: (playlistId) => collaborative.get(playlistId),
       adderOf: (id) => adders.get(id),
@@ -292,7 +293,7 @@ describe("Up Next's adder cell", () => {
   });
 
   test("is reserved on every row while a collaborative playlist plays, and nowhere else", () => {
-    const reserved = (context: { kind: string; id: string | null } | null) =>
+    const reserved = (context: QueueContext | null) =>
       queueReservesAdderCell(context, (playlistId) => collaborative.get(playlistId));
     assert.equal(reserved({ kind: "playlist", id: "7" }), true);
     assert.equal(reserved({ kind: "playlist", id: "8" }), false);

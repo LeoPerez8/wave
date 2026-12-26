@@ -8,7 +8,10 @@ import { catalogueOf, type AppLanguage } from "./localisation.ts";
 
 /** What a skipped share is worked out from. */
 export interface EndedPlays {
-  /** The plays that ended by themselves or by the listener, uncounted ones included. */
+  /**
+   * The plays that ended by themselves or by the listener, uncounted ones included, but for one
+   * the listener started again at once: that is neither skipped nor finished.
+   */
   readonly ended: number;
   /** Those of them the listener skipped. */
   readonly skipped: number;
@@ -152,9 +155,17 @@ export const statsSongLists = (
   ].filter(({ songs: listed }) => listed.length > 0);
 };
 
-/** The line under a song: "Skipped 9 of 11 times", "14× on November 3", "74× in April and May". */
-export const statsSongLine = (reason: StatsSongReason, language: AppLanguage): string => {
-  const text = catalogueOf(language).statsSongs;
+/**
+ * The line under a song: "Skipped 9 of 11 times", "14× on November 3", "74× in April and May". As
+ * "spoken", for a screen reader, the plays are in full: "14 plays on November 3".
+ */
+export const statsSongLine = (
+  reason: StatsSongReason,
+  language: AppLanguage,
+  as: "shown" | "spoken" = "shown",
+): string => {
+  const { stats, statsSongs: text } = catalogueOf(language);
+  const played = as === "spoken" ? stats.plays : stats.compactPlays;
   switch (reason.kind) {
     case "skipped":
       return text.skippedTimes(reason.times, reason.of);
@@ -162,7 +173,7 @@ export const statsSongLine = (reason: StatsSongReason, language: AppLanguage): s
       return text.finishedTimes(reason.times, reason.of);
     case "repeat":
       return text.playsOnDay(
-        reason.plays,
+        played(reason.plays),
         formatDate(language, reason.day, { month: "long", day: "numeric" }),
       );
     case "dropped": {
@@ -170,10 +181,10 @@ export const statsSongLine = (reason: StatsSongReason, language: AppLanguage): s
       const month = (date: Date) => formatDate(language, date, { month: "long" });
       const apart = (to.getMonth() - from.getMonth() + 12) % 12;
       return apart === 0
-        ? text.playsInMonth(reason.plays, month(from))
+        ? text.playsInMonth(played(reason.plays), month(from))
         : apart === 1
-          ? text.playsInTwoMonths(reason.plays, month(from), month(to))
-          : text.playsInMonths(reason.plays, month(from), month(to));
+          ? text.playsInTwoMonths(played(reason.plays), month(from), month(to))
+          : text.playsInMonths(played(reason.plays), month(from), month(to));
     }
     case "classic":
       return text.differentMonths(reason.months);

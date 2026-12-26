@@ -46,6 +46,12 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
     reason:
       "A page of Stats reads nothing before it opens (#2903): its 12 months of plays are read once then, off the JavaScript thread, and drawn together.",
   },
+  "stats/statsHabitsRead.ts#useStatsHabits": {
+    kind: "recent",
+    name: "query",
+    reason:
+      "A page of Stats reads nothing before it opens (#2903): this year's plays are read once then, off the JavaScript thread, and drawn together.",
+  },
   "library/dislikes.ts#useDislikeCount": { kind: "store" },
   "library/recognizedSongs.ts#useRecognizedSongs": { kind: "store" },
   "library/libraryHealth.ts#useHealthCount": { kind: "store" },
@@ -110,6 +116,24 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
     name: "discoveryQuery",
     reason:
       "A page of Stats seldom opened, which #2903 says is read only once opened: kept after that, not at startup.",
+  },
+  "stats/taste.ts#useStatsTaste": {
+    kind: "recent",
+    name: "tasteQuery",
+    reason:
+      "A page of Stats reads nothing before it opens (#2903): every song heard is dated once then and kept after.",
+  },
+  "stats/taste.ts#useStatsDecade": {
+    kind: "recent",
+    name: "decadeQuery",
+    reason:
+      "One decade of the page before it, read as it opens and kept once opened; its title draws at once.",
+  },
+  "stats/taste.ts#useNeverPlayed": {
+    kind: "recent",
+    name: "neverPlayedQuery",
+    reason:
+      "A list Taste and Library opens, most of a large Library at times: read as it opens and kept once opened.",
   },
   "dj/DjScreen.tsx#useDjGrid": { kind: "session", name: "preparedDjOpening" },
   "updates/versionHistory.ts#useVersionHistory": { kind: "store" },
@@ -288,11 +312,12 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
       "stats/hooks.ts#useTopGenres",
     ],
   },
+  "app/library/stats/song-lists.tsx": { draws: ["stats/statsSongsRead.ts#useStatsSongs"] },
+  "app/library/stats/habits.tsx": { draws: ["stats/statsHabitsRead.ts#useStatsHabits"] },
   "app/library/stats/song.tsx": {
     via: ["stats/SongStatsPage.tsx"],
     draws: ["stats/songStatsQuery.ts#useSongStats"],
   },
-  "app/library/stats/song-lists.tsx": { draws: ["stats/statsSongsRead.ts#useStatsSongs"] },
   "app/library/stats/[ranking].tsx": {
     draws: [
       "stats/hooks.ts#useTopSongs",
@@ -301,6 +326,11 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
     ],
   },
   "app/library/stats/discovery.tsx": { draws: ["stats/discovery.ts#useDiscovery"] },
+  "app/library/stats/taste.tsx": { draws: ["stats/taste.ts#useStatsTaste"] },
+  "app/library/stats/decade/[decade].tsx": {
+    draws: ["stats/taste.ts#useStatsDecade"],
+  },
+  "app/library/stats/never-played.tsx": { draws: ["stats/taste.ts#useNeverPlayed"] },
   // Its title and share: the bar tapped. Its songs are read as it opens, one family a period.
   "app/library/stats/genre/[family].tsx": {
     via: ["stats/StatsGenreScreen.tsx"],

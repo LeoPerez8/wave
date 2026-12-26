@@ -129,7 +129,7 @@ const queueOf = (context: QueueState["context"], index = 0): QueueState => ({
   repeat: "off",
   nextKey: 4,
 });
-const PLAYLIST = { kind: "playlist", id: "7" };
+const PLAYLIST = { kind: "playlist", id: "7" } as const;
 
 let drawn: ReactTestRenderer | undefined;
 const draw = async (queue: QueueState): Promise<void> => {

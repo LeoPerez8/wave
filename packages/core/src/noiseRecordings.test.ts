@@ -30,7 +30,7 @@ import {
   type GenreSourceAnswer,
   type MagicSong,
   type NoiseCandidate,
-  type PlayContext,
+  type QueueContext,
   type YtAlbumSong,
 } from "./index.ts";
 
@@ -201,7 +201,7 @@ const streamed = (videoId: string, artist: string): YtAlbumSong => ({
   explicit: false,
 });
 
-const playing = (trackId: string, context: PlayContext) =>
+const playing = (trackId: string, context: QueueContext) =>
   reduceQueue(EMPTY_QUEUE, { type: "play", trackIds: [trackId], startIndex: 0, context }).state;
 
 describe("Noise in what Wave picks", () => {

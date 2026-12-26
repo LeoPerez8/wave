@@ -344,6 +344,20 @@ for (const [build, hooks] of Object.entries(builds)) {
     }
   });
 
+  test(`${build}: a new day's total drops the query of the day before`, (t) => {
+    const total = () =>
+      hooks.statsOpeningQueries().find(({ key }) => key.startsWith("stats:listening:"))!;
+    const day = new Date(2026, 9, 5, 12).getTime();
+    t.mock.timers.enable({ apis: ["Date"], now: day });
+    const first = total();
+    assert.equal(total(), first, "one query a day");
+    t.mock.timers.setTime(day + 24 * 60 * 60 * 1000);
+    assert.notEqual(total().key, first.key);
+    t.mock.timers.setTime(day);
+    assert.equal(total().key, first.key);
+    assert.notEqual(total(), first, "the old day's isn't held");
+  });
+
   test(`${build}: a genre's long list paces its reads as other long lists do`, async () => {
     reset();
     let renderer: ReactTestRenderer | undefined;

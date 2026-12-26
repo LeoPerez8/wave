@@ -274,6 +274,11 @@ Stats' Discovery page (`stats-discovery`, `stats-discovery-short`, in
 `src/canvas/statsDiscoveryScenarios.ts`) replaces the canvas's listening history in memory with a
 made-up month of streams: every section, and one play, too little to say.
 
+Stats' Taste and Library (`stats-taste`, `stats-taste-short`, `stats-decade`, `stats-never-played`,
+in `src/canvas/statsTasteScenarios.ts`) saves made-up songs of seven decades and replaces the
+canvas's plays in memory with a year of them on three devices: every section, nothing heard yet, the
+2000s' songs, and the Library's songs never played.
+
 Undo on the actions that lacked it (`undo-<what was done>`, in `src/canvas/undoScenarios.ts`, a
 proposal for #80) shows each screen just after its action, the toast up. The action is the app's own
 on the page's database; the downloads and saved colours are made up, and Undo restores nothing yet.
@@ -343,6 +348,7 @@ registry. Open them with `?state=<name>`:
 | `settings-search`, `settings-search-none`                                                                                                             | `/settings`                                                     | Settings with a query typed: each setting found, with its page; no setting found                                                                                  |
 | `history-plays`, `history-play-removed`, `history-plays-removed`, `history-selecting`, `history-months`                                               | `/settings/history`                                             | Listening History with made-up plays: ready for a pointer to swipe a row; one just removed, or all of today's: the toast with Undo; three checked; a day's months |
 | `stats-songs`, `stats-songs-disliked`                                                                                                                 | `/library/stats/song-lists`                                     | Stats' Songs page over made-up plays: its five lists; the first of Most skipped just disliked, with the toast's Undo                                              |
+| `stats-habits`, `stats-habits-hour`                                                                                                                   | `/library/stats/habits`                                         | Stats' Habits page over a made-up year; its map with an hour tapped, which says how long and to whom                                                              |
 | `library-albums-favorites`, `library-artists-favorites`                                                                                               | `/library/albums`, `/library/artists`                           | Albums and Artists with the Favorites pill on                                                                                                                     |
 | `library-songs-by-date`, `playlist-by-release-date`                                                                                                   | `/library/songs`, `/library/playlists`                          | Songs by Date added and the largest playlist by Release date, newest first, with their years or months on the spine                                               |
 | `playlist-current-song`, `playlist-current-song-by-date`                                                                                              | `/library/playlists`                                            | The largest playlist playing its last song, or by Release date with a song further up playing: Current Song's pill, as a finger holds the list                    |
