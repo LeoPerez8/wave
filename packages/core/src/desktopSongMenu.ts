@@ -65,7 +65,7 @@ export interface DesktopSongSubject {
 export const desktopSongActions = (subject: DesktopSongSubject): DesktopSongEntry[] => {
   const { items, page } = subject;
   if (items.length === 0) return [];
-  // Fix Song and Release Date stand apart: the phone's Edit Song card isn't the desktop's.
+  // Fix Song and Release Date stand apart: the phone's Song Details card isn't the desktop's.
   const entries: DesktopSongEntry[] = separateSongEdits<ItemActionEntry>(
     itemActions({
       kind: "track",

@@ -16,9 +16,40 @@ export interface LocalDay<T> {
 }
 
 /**
- * [items], already newest first, by local calendar day in the phone's timezone: "Today",
- * "Yesterday", the weekday within the week when [weekdays], then the date in [language], with
- * its year when it isn't [now]'s.
+ * What the local calendar day of [time] is called in the phone's timezone: "Today", "Yesterday",
+ * the weekday within the week when [weekdays], then the date in [language], with its year when it
+ * isn't [now]'s.
+ */
+export const localDayTitle = (
+  time: number,
+  now: number,
+  language: AppLanguage,
+  weekdays = false,
+): string => {
+  const date = new Date(time);
+  const today = new Date(now);
+  const strings = catalogueOf(language).listeningHistory;
+  const age = calendarDay(today) - calendarDay(date);
+  if (age === 0) return strings.today;
+  if (age === 1) return strings.yesterday;
+  return capitalized(
+    formatDate(
+      language,
+      date,
+      weekdays && age > 1 && age < 7
+        ? { weekday: "long" }
+        : {
+            month: "long",
+            day: "numeric",
+            ...(date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
+          },
+    ),
+  );
+};
+
+/**
+ * [items], already newest first, by local calendar day, each named as
+ * `localDayTitle` names it.
  */
 export const localDays = <T>(
   items: readonly T[],
@@ -27,30 +58,13 @@ export const localDays = <T>(
   language: AppLanguage,
   weekdays: boolean,
 ): readonly LocalDay<T>[] => {
-  const today = new Date(now);
-  const strings = catalogueOf(language).listeningHistory;
   const groups = new Map<number, { key: string; title: string; items: T[] }>();
   for (const item of items) {
-    const date = new Date(timeOf(item));
-    const day = calendarDay(date);
+    const time = timeOf(item);
+    const day = calendarDay(new Date(time));
     let group = groups.get(day);
     if (group === undefined) {
-      const age = calendarDay(today) - day;
-      const title =
-        age === 0
-          ? strings.today
-          : age === 1
-            ? strings.yesterday
-            : weekdays && age > 1 && age < 7
-              ? capitalized(formatDate(language, date, { weekday: "long" }))
-              : capitalized(
-                  formatDate(language, date, {
-                    month: "long",
-                    day: "numeric",
-                    ...(date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
-                  }),
-                );
-      group = { key: String(day), title, items: [] };
+      group = { key: String(day), title: localDayTitle(time, now, language, weekdays), items: [] };
       groups.set(day, group);
     }
     group.items.push(item);

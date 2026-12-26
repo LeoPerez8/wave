@@ -232,6 +232,36 @@ const traceAsync = async <A>(
   return { result: await promise, mainStatements: queries.length - stamps };
 };
 
+test("reopening a song's details fetches ahead what they asked last time (#2876)", async () => {
+  const { songDetailsStore } = await loadWorktreeModule<typeof import("../songDetailsStore.ts")>(
+    root,
+    "apps/mobile/src/library/songDetailsStore.ts",
+  );
+  const { libraryStoreAccess } = await loadWorktreeModule<
+    typeof import("../libraryStoreAccess.ts")
+  >(root, "apps/mobile/src/library/libraryStoreAccess.ts");
+  const fixture = await createFastAgainFixture();
+  try {
+    const run: unknown[] = [];
+    const access = libraryStoreAccess(fixture.db as never, undefined);
+    const store = songDetailsStore({
+      ...access,
+      attempt: (operation, read, rows) => {
+        run.push(read);
+        return access.attempt(operation, read, rows);
+      },
+    });
+    const [one, two] = fixture.songIds;
+    for (const trackId of [one!, two!, one!])
+      await Effect.runPromise(store.songDetails({ trackId }));
+    // A replay knows a read by its function.
+    assert.equal(run[0], run[2]);
+    assert.notEqual(run[0], run[1]);
+  } finally {
+    fixture.close();
+  }
+});
+
 test("reopening a playlist reuses its reads through the off-thread replay (#1672)", async () => {
   const fixture = await createFastAgainFixture();
   try {

@@ -42,6 +42,7 @@ class HomeShelfTest {
   private val host = HomeViewportHost()
   private val actions = mutableListOf<Triple<String, String, NativeMenuCommand?>>()
   private val windows = mutableListOf<Int>()
+  private val menusOpened = mutableListOf<String>()
   private val timings = mutableListOf<Map<String, Any>>()
 
   @Before fun open() {
@@ -55,6 +56,10 @@ class HomeShelfTest {
 
       override fun window(first: Int) {
         windows += first
+      }
+
+      override fun menuOpened(cardId: String) {
+        menusOpened += cardId
       }
 
       override fun timing(event: Map<String, Any>) {
@@ -124,6 +129,7 @@ class HomeShelfTest {
     val card = ticketAt(0)!!
     hold(card)
     assertEquals(plan(1), menuHost().showing)
+    assertEquals("JavaScript hears it, to read its song's details", listOf("show:1"), menusOpened)
     // Nothing crossed to JavaScript to present it.
     assertTrue(actions.isEmpty())
     touch(card, MotionEvent.ACTION_UP, SystemClock.uptimeMillis())

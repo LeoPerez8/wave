@@ -37,6 +37,7 @@ interface NativeProps extends ViewProps {
   timing: boolean;
   onWindow: (event: NativeSyntheticEvent<{ first: number }>) => void;
   onAction: (event: NativeSyntheticEvent<HomeViewportEvent>) => void;
+  onMenuOpen: (event: NativeSyntheticEvent<{ cardId: string }>) => void;
   onTiming: (event: NativeSyntheticEvent<MenuTiming>) => void;
 }
 const NativeHomeViewport = requireNativeView<NativeProps>("WaveNative", "HomeViewportView");
@@ -190,6 +191,7 @@ export function HomeViewport({
       snapshot={snapshot.text}
       timing={PERF_ENABLED}
       onWindow={({ nativeEvent }) => onFirst?.(nativeEvent.first)}
+      onMenuOpen={({ nativeEvent }) => current.current.menus.get(nativeEvent.cardId)?.opened?.()}
       onTiming={({ nativeEvent: e }) => {
         if (e.publish !== undefined) {
           // The shelf's side of a publish: decoded and diffed off the UI thread, then applied.

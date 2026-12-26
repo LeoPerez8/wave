@@ -103,7 +103,7 @@ const trackDirection = <A extends LibraryArtistRef>(
       return link !== undefined && link.kind !== "here" ? choice : null;
     }
     case "fixSong":
-      // The playing song's menu keeps Fix Song inside Edit Song, out of a swipe's reach.
+      // The playing song's menu keeps Fix Song inside Song Details, out of a swipe's reach.
       return file && item.fixable === true && facts.onlineLookups === true && facts.playing !== true
         ? choice
         : null;

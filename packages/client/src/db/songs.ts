@@ -354,6 +354,13 @@ export const linkToSong = (
   return { songId, merged };
 };
 
+/** The songs [candidate] would be linked to (`linkToSong`), the one that stays first; writes nothing. */
+export const songsMatching = (db: LibraryDatabase, candidate: SongCandidate): readonly number[] => {
+  const linking = linkSong(candidate, lookUp(db, songAliases(candidate)));
+  if (linking.kind === "new") return [];
+  return linking.kind === "merge" ? [linking.songId, ...linking.merged] : [linking.songId];
+};
+
 /**
  * Stores the video [videoId] on the song [songId] (#2472: a snapshot song's search found it),
  * so the song plays it from now on. When another song already has that video, the two are one

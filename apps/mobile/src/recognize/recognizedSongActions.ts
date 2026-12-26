@@ -25,7 +25,7 @@ import { pathInSight } from "@/nowPlaying/pageInSight";
 import { openRelated } from "@/nowPlaying/openRelated";
 import { showError } from "@/overlay/alert";
 import { targetFacts, tracksTarget } from "@/playback/actionTargets";
-import { itemActionPress } from "@/playback/itemActions";
+import { itemActionPress, prepareItemDetails } from "@/playback/itemActions";
 import { playSearchSong } from "@/search/playSearchSong";
 import type { ResultSong } from "@/search/rows";
 import { openSearch } from "@/search/queryRequest";
@@ -111,6 +111,12 @@ export const recognizedGoTo = (result: Result): { album: boolean; artist: boolea
   };
 };
 
+/** Starts the reads of [result]'s Song Details, called as what offers it is shown. */
+export const prepareRecognizedDetails = (result: Result): void => {
+  if (result.kind === "library") prepareItemDetails(tracksTarget([{ song: result.track }]));
+  else if (result.kind === "stream") prepareItemDetails(tracksTarget([{ ytSong: result.song }]));
+};
+
 /** See recognized songs: their page, in sight, and not again over itself. */
 export const openRecognizedSongs = (): void =>
   leaveNowPlayingFor(() => {
@@ -147,7 +153,7 @@ export const runRecognizedSongAction = (action: RecognizedSongAction, result: Re
     run(false);
     return;
   }
-  // Edit Song offers Fix Song for a song missing its sound, as the song's own menu reads it.
+  // Song Details offers Fix Song for a song missing its sound, as the song's own menu reads it.
   void readMenuSound(
     song.source === "library" ? [song.track.id] : [],
     song.source === "stream" ? [song.song.videoId] : [],
