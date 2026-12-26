@@ -6,6 +6,7 @@ import {
   genreTagParts,
   isAmbiguousFunk,
 } from "./genreMixes.ts";
+import type { NamedGenre } from "./genreNames.ts";
 
 const SOUL_AND_FUNK = /^(?:soul(?:and|n|e|y|et|und)?funk|funk(?:and|n|e|y|et|und)?soul)$/;
 
@@ -43,4 +44,22 @@ export const funkGenre = (tag: string): FunkGenre | null => {
   const ambiguous =
     parts.some(isAmbiguous) && parts.every((part) => isAmbiguous(part) || isBrazilian(part));
   return brazilian || ambiguous ? { brazilian, ambiguous } : null;
+};
+
+/**
+ * [genres] of a song with no file, as Library › Genres files a song's (#2855): a store's name for
+ * either funk gives way to an outright one beside it, else to the family's own when a Library song
+ * of one of its artists says so ([artistKnown], asked only then). The client's `genre_filings` view
+ * says the same of the Library's songs.
+ */
+export const filedAsFunk = <G extends NamedGenre>(
+  genres: readonly G[],
+  artistKnown: () => boolean,
+): readonly (G | NamedGenre)[] => {
+  const said = genres.map((genre) => ({ genre, funk: funkGenre(genre.name) }));
+  const others = said.filter(({ funk }) => funk?.ambiguous !== true);
+  if (others.length === said.length) return genres;
+  const kept = others.map(({ genre }) => genre);
+  if (others.some(({ funk }) => funk?.brazilian === true)) return kept;
+  return artistKnown() ? [{ name: BRAZILIAN_FUNK_FAMILY.name, probable: true }, ...kept] : genres;
 };

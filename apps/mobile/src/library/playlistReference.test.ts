@@ -9,6 +9,8 @@ const state = {
   playlists: [{ id: 7 }],
   account: "one",
   marks: [] as string[],
+  /** The songs whose Song Details were read as their menus opened. */
+  details: [] as unknown[],
 };
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, playlistReferenceTest: state });
 const [{ PlaylistReferenceView, NativeActionTarget, NativeSongTarget, NativeSummaryTarget }] =
@@ -32,6 +34,9 @@ const [{ PlaylistReferenceView, NativeActionTarget, NativeSongTarget, NativeSumm
       "@/ytmusic/YtDownloads": stubModule("export const useMissingSongDownloadStatus=()=>null"),
       "@/library/sectionSongs": stubModule(
         "export const songsWithIds=()=>globalThis.playlistReferenceTest.read()",
+      ),
+      "@/library/songDetailsAhead": stubModule(
+        "export const prepareSongDetails=song=>globalThis.playlistReferenceTest.details.push(song)",
       ),
       "@/library/playlists": stubModule(
         "export const currentPlaylists=async()=>globalThis.playlistReferenceTest.playlists, knownPlaylists=()=>globalThis.playlistReferenceTest.playlists",
@@ -274,5 +279,6 @@ test("paged songs publish Core actions before a read and a newly opened menu sup
   pending.resolve([{ id: 9 }]);
   await reply;
   assert.equal(selected, false);
+  assert.deepEqual(state.details, [{ trackId: 9 }]);
   await act(async () => tree.unmount());
 });

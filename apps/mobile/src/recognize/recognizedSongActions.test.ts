@@ -1,4 +1,4 @@
-/** Edit Song from Recognize's card and a Genius menu knows when the song misses its sound (#2656). */
+/** Song Details from Recognize's card and a Genius menu knows when the song misses its sound (#2656). */
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -29,6 +29,7 @@ const [actions] = await loadWithStubs<[typeof import("./recognizedSongActions.ts
       tracksTarget: `(items) => ({ kind: "track", items })`,
     },
     "@/playback/itemActions": {
+      prepareItemDetails: `(target) => { ${shared}.reads.push(target.items); }`,
       itemActionPress: `() => (entry) => () => { ${shared}.ran.push(entry); }`,
     },
     "@/settings/lyricsAndGenre": { lyricsAndGenreLookupsEnabled: `() => ${shared}.lookups` },
@@ -51,7 +52,7 @@ beforeEach(() => {
   Object.assign(harness, { lookups: true, reads: [], ran: [] });
 });
 
-test("a song missing its sound gets Fix Song in its Edit Song card", async () => {
+test("a song missing its sound gets Fix Song in its Song Details card", async () => {
   await run(library);
   await run(stream);
   assert.deepEqual(harness.reads, [
@@ -73,4 +74,11 @@ test("with online lookups off its sound isn't read, and only Release Date is lef
     { action: "editSong", edits: ["releaseDate"] },
     ["editSong", false],
   ]);
+});
+
+test("what offers Song Details starts its reads as it's shown, for a song there is", () => {
+  actions.prepareRecognizedDetails(library);
+  actions.prepareRecognizedDetails(stream);
+  actions.prepareRecognizedDetails({ kind: "none" } as never);
+  assert.deepEqual(harness.reads, [[{ song: { id: 7 } }], [{ ytSong: { videoId: "invented" } }]]);
 });

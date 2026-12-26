@@ -16,6 +16,7 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
   override val shouldUseAndroidLayout = true
   private val onAction by EventDispatcher()
   private val onWindow by EventDispatcher()
+  private val onMenuOpen by EventDispatcher()
   private val onTiming by EventDispatcher()
   private var sequence = 0L
   private val shelf = HomeShelf(context, object : HomeShelf.Listener {
@@ -32,6 +33,8 @@ class HomeViewportView(context: Context, appContext: AppContext) : ExpoView(cont
     }
 
     override fun window(first: Int) = onWindow(mapOf("first" to first))
+
+    override fun menuOpened(cardId: String) = onMenuOpen(mapOf("cardId" to cardId))
 
     override fun timing(event: Map<String, Any>) = onTiming(event)
   }, menus = { view -> NativeMenus.hostOf(view, appContext.currentActivity) })

@@ -70,7 +70,9 @@ import { pinnedPlaylists, setPlaylistPinned } from "@/library/playlistOrder";
 import { removePlaylistItems } from "@/library/playlists";
 import { removePlaysWithUndo } from "@/library/removedPlays";
 import { openReleaseDate } from "@/library/ReleaseDateSheet";
-import { openSongEdits } from "@/library/SongEdits";
+import type { DetailedSong } from "@wave/client/songDetails";
+import { openSongDetails } from "@/library/SongDetails";
+import { listedDetails, prepareSongDetails } from "@/library/songDetailsAhead";
 import {
   libraryReleaseSong,
   streamedReleaseSong,
@@ -800,7 +802,21 @@ const releaseSongOf = (item: TrackItem, find: FindInLibrary): ReleaseDateSong =>
   return streamedReleaseSong(item.ytSong, find(item.ytSong));
 };
 
+/** A song's menu item as Song Details reads it (a YT Music song the Library has by now, as its). */
+const detailedSongOf = (item: TrackItem, find: FindInLibrary): DetailedSong => {
+  if (isLibraryTrack(item)) return { trackId: item.song.id };
+  if (isUnsearchedTrack(item)) return { song: item.unsearched };
+  return listedDetails(item.ytSong, find(item.ytSong));
+};
+
 const noMatch: FindInLibrary = () => null;
+
+/** Starts the reads of [target]'s Song Details, when it's one song: called as its menu opens. */
+export const prepareItemDetails = (target: ActionItems): void => {
+  const [only, ...more] = target.kind === "track" ? target.items : [];
+  if (only !== undefined && more.length === 0)
+    void prepareSongDetails(detailedSongOf(only, knownLibraryFinder() ?? noMatch));
+};
 const SONG_ACTIONS: ReadonlySet<ItemAction> = new Set([
   "playNext",
   "addToQueue",
@@ -1146,7 +1162,12 @@ export const itemActionPress = ({
             : isUnsearchedTrack(only)
               ? null
               : find(only.ytSong);
-          openSongEdits(releaseSongOf(only, find), entry.edits, file?.path ?? null, prepareSongs);
+          openSongDetails({
+            detailed: detailedSongOf(only, find),
+            release: releaseSongOf(only, find),
+            path: file?.path ?? null,
+            fix: entry.edits.includes("fixSong") ? prepareSongs : null,
+          });
         });
       case "share":
         // A playlist goes out as a playlist on another service (#483); one song, as a card on
