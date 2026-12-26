@@ -1,5 +1,5 @@
 /**
- * Stats › Taste and Library (canvas scenarios, #2912): made-up songs of seven decades and a year of
+ * Stats › Taste and Library (canvas scenarios, #2912 and #2913): made-up songs of seven decades and a year of
  * plays in place of the snapshot's history (in memory; the snapshot file never changes).
  */
 import { setCanvasOnline } from "./canvasConnectivity";
@@ -72,8 +72,11 @@ const yearOfPlays = (): readonly { readonly song: number; readonly ago: number }
   return [...heard, ...oldest];
 };
 
-/** Saves SONGS and replaces the canvas's plays with their year, or with one play when [short]. */
-const madeUpYear = async (short: boolean): Promise<void> => {
+/** Mostly the phone, some of it in the car and at the computer. */
+const sourceOf = (at: number) => (at % 9 === 4 ? "auto" : at % 6 === 1 ? "desktop" : "phone");
+
+/** Saves SONGS and replaces the canvas's plays with their year, or with none when [empty]. */
+const madeUpYear = async (empty: boolean): Promise<void> => {
   // These artists don't exist, and their rows would look for photos.
   setCanvasOnline(false);
   await saveMadeUpSongs(
@@ -97,7 +100,7 @@ const madeUpYear = async (short: boolean): Promise<void> => {
   );
   const ids = JSON.parse(String(saved?.ids)) as Record<string, number>;
   const today = new Date();
-  const plays = short ? yearOfPlays().slice(0, 1) : yearOfPlays();
+  const plays = empty ? [] : yearOfPlays();
   plays.forEach(({ song, ago }, at) => {
     // On a month's first day, in the small hours: before now in any month.
     const month = new Date(today.getFullYear(), today.getMonth() - ago, 1);
@@ -109,7 +112,7 @@ const madeUpYear = async (short: boolean): Promise<void> => {
       durationMs: 180_000,
       endReason: "completed",
       counted: true,
-      source: "phone",
+      source: sourceOf(at),
     });
   });
   exec("UPDATE play_events SET ongoing = 0");
@@ -122,7 +125,7 @@ const scenario = (
   name: string,
   shows: string,
   route: string,
-  short: boolean,
+  empty: boolean,
   text: () => Promise<string>,
 ): UntargetedScenario => ({
   name,
@@ -131,7 +134,7 @@ const scenario = (
   shows,
   open: async () => {
     await releaseNoticeSaid();
-    await madeUpYear(short);
+    await madeUpYear(empty);
     const wanted = await text();
     await waitForControl(
       () => (document.body.textContent?.includes(wanted) === true ? true : null),
@@ -140,20 +143,21 @@ const scenario = (
   },
 });
 
-const taste = async () =>
-  (await import("@/localisation/localisation")).currentLocalisation().strings.statsTaste;
+const localised = async () =>
+  (await import("@/localisation/localisation")).currentLocalisation().strings;
+const taste = async () => (await localised()).statsTaste;
 
 export const STATS_TASTE_SCENARIOS: readonly UntargetedScenario[] = [
   scenario(
     "stats-taste",
-    "Stats' Taste and Library over a made-up year: the musical age and the decades.",
+    "Stats' Taste and Library over a made-up year: every section.",
     "/library/stats/taste",
     false,
     async () => (await taste()).age,
   ),
   scenario(
     "stats-taste-short",
-    "The same page with one play: too little to say.",
+    "The same page with nothing heard: too little to say.",
     "/library/stats/taste",
     true,
     async () => (await taste()).notEnough,
@@ -164,5 +168,12 @@ export const STATS_TASTE_SCENARIOS: readonly UntargetedScenario[] = [
     "/library/stats/decade/2000",
     false,
     async () => SONGS[1]!.title,
+  ),
+  scenario(
+    "stats-never-played",
+    "The canvas Library's songs outside the made-up year, never played, by title.",
+    "/library/stats/never-played",
+    false,
+    async () => (await localised()).stats.periods.all.label,
   ),
 ];

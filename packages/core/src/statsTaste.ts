@@ -160,6 +160,16 @@ export const decadeSongs = <A extends PlayTotals & ReleasedPlays>(
     Infinity,
   );
 
+/** How many of the Library's songs have a counted play. */
+export interface LibraryHeard {
+  readonly songs: number;
+  readonly heard: number;
+}
+
+/** How much of the Library was heard and how many songs never were; null while nothing was. */
+export const statsLibraryHeard = ({ songs, heard }: LibraryHeard) =>
+  heard === 0 ? null : { songs, heard, share: heard / songs, never: songs - heard };
+
 /** Reads a decade's route, its first year ("1990"); undefined for anything else. */
 export const statsDecadeRoute = (param: string | readonly string[] | undefined) =>
   typeof param === "string" && /^\d{3}0$/u.test(param) ? Number(param) : undefined;

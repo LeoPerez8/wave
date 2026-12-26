@@ -274,9 +274,10 @@ Stats' Discovery page (`stats-discovery`, `stats-discovery-short`, in
 `src/canvas/statsDiscoveryScenarios.ts`) replaces the canvas's listening history in memory with a
 made-up month of streams: every section, and one play, too little to say.
 
-Stats' Taste and Library (`stats-taste`, `stats-taste-short`, `stats-decade`, in
-`src/canvas/statsTasteScenarios.ts`) saves made-up songs of seven decades and replaces the canvas's
-plays in memory with a year of them: every section, a listener with one play, and the 2000s' songs.
+Stats' Taste and Library (`stats-taste`, `stats-taste-short`, `stats-decade`, `stats-never-played`,
+in `src/canvas/statsTasteScenarios.ts`) saves made-up songs of seven decades and replaces the
+canvas's plays in memory with a year of them on three devices: every section, nothing heard yet, the
+2000s' songs, and the Library's songs never played.
 
 Undo on the actions that lacked it (`undo-<what was done>`, in `src/canvas/undoScenarios.ts`, a
 proposal for #80) shows each screen just after its action, the toast up. The action is the app's own

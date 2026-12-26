@@ -13,13 +13,22 @@ import { useListScroll } from "@/lib/useListScroll";
 import { useLocalisation } from "@/localisation/localisation";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
-import { useStatsTaste } from "@/stats/taste";
-import { DecadesHeard, MusicalAge } from "@/stats/TasteViews";
+import { useStatsTaste, type StatsTaste } from "@/stats/taste";
+import {
+  DecadesHeard,
+  DevicesHeard,
+  GenreMonths,
+  LibraryHeard,
+  MusicalAge,
+} from "@/stats/TasteViews";
 
 /** A section's height for mounting them across frames, erring short. */
 const SECTION_ESTIMATE = grid.row * 3;
 
-/** Stats › Taste and Library: a musical age and the decades heard, over all time. */
+const isEmpty = ({ age, decades, genres, library, devices }: StatsTaste): boolean =>
+  age === null && decades === null && genres === null && library === null && devices.length === 0;
+
+/** Stats › Taste and Library: the listener's age, decades, genres, Library and devices. */
 export default function StatsTasteScreen() {
   const { strings } = useLocalisation();
   const text = strings.statsTaste;
@@ -51,7 +60,22 @@ export default function StatsTasteScreen() {
                 <DecadesHeard decades={shown.decades} />
               </TitledSection>
             )}
-            {shown.age === null && shown.decades === null && (
+            {shown.genres !== null && (
+              <TitledSection title={text.genreMonths}>
+                <GenreMonths genres={shown.genres} />
+              </TitledSection>
+            )}
+            {shown.library !== null && (
+              <TitledSection title={text.libraryHeard}>
+                <LibraryHeard library={shown.library} />
+              </TitledSection>
+            )}
+            {shown.devices.length > 0 && (
+              <TitledSection title={text.devices}>
+                <DevicesHeard devices={shown.devices} />
+              </TitledSection>
+            )}
+            {isEmpty(shown) && (
               <EmptyState
                 icon={IconChartBar}
                 title={text.notEnough}

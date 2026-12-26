@@ -619,9 +619,14 @@ export {
   playsByDecade,
   releaseYearsSteps,
   statsDecadeRoute,
+  statsLibraryHeard,
   statsMusicalAge,
 } from "./statsTaste.ts";
-export type { PlayedRelease, PlaysByDecade, ReleasedPlays } from "./statsTaste.ts";
+export type { LibraryHeard, PlayedRelease, PlaysByDecade, ReleasedPlays } from "./statsTaste.ts";
+export { statsGenreMonths } from "./statsGenreMonths.ts";
+export type { GenreMonthPlays, StatsGenreMonths } from "./statsGenreMonths.ts";
+export { statsDeviceLine, statsDevices } from "./statsDevices.ts";
+export type { DevicePlays, StatsDevice } from "./statsDevices.ts";
 export { STATS_RANKINGS, statsSeeAll } from "./statsSeeAll.ts";
 export type { StatsRanking, StatsSeeAll } from "./statsSeeAll.ts";
 export {

@@ -106,6 +106,10 @@ const spanName = (period: StatsPeriod, start: number, language: AppLanguage): st
 /** Short names without the full stop Portuguese ends them with: they stand alone. */
 const bare = (name: string | undefined): string => (name ?? "").replace(".", "");
 
+/** The month [start] falls in as its first letter, under a chart of months. */
+export const monthInitial = (start: number, language: AppLanguage): string =>
+  formatDate(language, start, { month: "long" }).charAt(0).toUpperCase();
+
 /** What stands under the chart: every day of a week, month and year, or three days of a month. */
 const axisOf = (
   period: StatsPeriod,
@@ -122,9 +126,7 @@ const axisOf = (
         return catalogueOf(language).statsListening.axisDay(bare(month), new Date(start).getDate());
       });
     case "year":
-      return spans.map(({ start }) =>
-        formatDate(language, start, { month: "long" }).charAt(0).toUpperCase(),
-      );
+      return spans.map(({ start }) => monthInitial(start, language));
     case "all":
       return spans.map(({ start }) => String(new Date(start).getFullYear()));
   }

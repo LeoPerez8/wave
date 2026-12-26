@@ -8,6 +8,7 @@ import {
   playsByDecade,
   releaseYearsSteps,
   statsDecadeRoute,
+  statsLibraryHeard,
   statsMusicalAge,
   type PlayedRelease,
   type ReleaseAnswer,
@@ -196,6 +197,18 @@ test("a decade's songs are its own, most played first", () => {
     decadeSongs(songs, 1990).map(({ id }) => id),
     [2, 1],
   );
+});
+
+test("the Library heard, and nothing while none of it was", () => {
+  assert.deepEqual(statsLibraryHeard({ songs: 2563, heard: 1240 }), {
+    songs: 2563,
+    heard: 1240,
+    share: 1240 / 2563,
+    never: 1323,
+  });
+  assert.equal(statsLibraryHeard({ songs: 5, heard: 5 })?.never, 0);
+  assert.equal(statsLibraryHeard({ songs: 5, heard: 0 }), null);
+  assert.equal(statsLibraryHeard({ songs: 0, heard: 0 }), null);
 });
 
 test("a decade's route is its first year", () => {

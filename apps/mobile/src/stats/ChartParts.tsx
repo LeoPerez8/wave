@@ -1,0 +1,72 @@
+import { chartAxis, RADIUS } from "@wave/core";
+import { useWindowDimensions, View } from "react-native";
+
+import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
+import { useThemeColor } from "@/theme/useThemeColor";
+
+/** A caption's line at font scale 1. */
+const AXIS_LINE = 16;
+/** A legend's mark. */
+const MARK = 10;
+
+/** The labels under a chart of [bars] columns, [width] dp wide, thinned out where they'd touch. */
+export function ChartAxis({
+  labels,
+  bars,
+  width,
+}: {
+  labels: readonly string[];
+  bars: number;
+  width: number;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const placed = chartAxis(labels, bars, width, fontScale);
+  if (placed.length === 0) return null;
+  return (
+    <View style={{ height: AXIS_LINE * fontScale, marginTop: CELL / 2 }}>
+      {placed.map(({ text, left, width: box, align }) => (
+        <Text
+          key={left}
+          variant="caption"
+          tone="secondary"
+          numberOfLines={1}
+          style={{ position: "absolute", left, width: box, textAlign: align }}
+        >
+          {text}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+/** What a chart's shade stands for. */
+export function LegendItem({ label, colour }: { label: string; colour: string }) {
+  return (
+    <View className="flex-row items-center" style={{ gap: 6 }}>
+      <View
+        style={{ width: MARK, height: MARK, borderRadius: RADIUS.badge, backgroundColor: colour }}
+      />
+      <Text variant="footnote" tone="secondary">
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+/** A bar filled to [size] (0 to 1). */
+export function ShareBar({ size }: { size: number }) {
+  const [accent, fill] = useThemeColor(["accent", "fill"]);
+  return (
+    <View style={{ height: CELL, borderRadius: RADIUS.row, backgroundColor: fill }}>
+      <View
+        style={{
+          height: CELL,
+          borderRadius: RADIUS.row,
+          width: `${size * 100}%`,
+          backgroundColor: accent,
+        }}
+      />
+    </View>
+  );
+}

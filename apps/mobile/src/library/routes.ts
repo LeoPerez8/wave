@@ -258,8 +258,9 @@ export const openStatsSeeAll = (ranking: StatsRanking, period: StatsPeriod): voi
 /** Stats' Discovery page. */
 export const openStatsDiscovery = (): void => router.push("/library/stats/discovery");
 
-/** Stats' Taste and Library page, and the songs of a decade on it, by its first year. */
+/** Stats' Taste and Library page, its songs never played, and a decade's, by its first year. */
 export const openStatsTaste = (): void => router.push("/library/stats/taste");
+export const openStatsNeverPlayed = (): void => router.push("/library/stats/never-played");
 export const openStatsDecade = (decade: number): void =>
   router.push(`/library/stats/decade/${decade}`);
 

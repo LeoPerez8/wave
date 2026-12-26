@@ -105,7 +105,11 @@ const rankedSongCheckable = (entry: Ranked<StatsSong>): boolean => !isSnapshotSo
  * A ranking's rows, rank and play order, for a preview or its See all. Its
  * songs' menus offer Select, which checks songs in this ranking only.
  */
-const useRankedSongRows = (ranking: readonly Ranked<StatsSong>[], context: QueueContext) => {
+const useRankedSongRows = (
+  ranking: readonly Ranked<StatsSong>[],
+  context: QueueContext,
+  numbered = true,
+) => {
   const songs = useMemo(() => ranking.map((entry) => entry.item), [ranking]);
   const listed = useListSelection({
     items: ranking,
@@ -115,8 +119,11 @@ const useRankedSongRows = (ranking: readonly Ranked<StatsSong>[], context: Queue
   const selection = useMemo(() => ({ ...listed, checkable: rankedSongCheckable }), [listed]);
   const places = usePositions(ranking);
   const song = useCallback(
-    (entry: Ranked<StatsSong>) => rankedSongEntry(entry, (places.get(entry) ?? 0) + 1),
-    [places],
+    (entry: Ranked<StatsSong>) =>
+      numbered
+        ? rankedSongEntry(entry, (places.get(entry) ?? 0) + 1)
+        : mixedSongEntry(entry.item, undefined, true),
+    [places, numbered],
   );
   return {
     data: ranking,
@@ -369,10 +376,13 @@ export function RankedSongList({
   ranking,
   context,
   header,
+  numbered,
 }: {
   ranking: readonly Ranked<StatsSong>[];
   context: QueueContext;
   header?: ReactElement;
+  /** Unless false, each row shows its rank and plays; else its length. */
+  numbered?: boolean;
 }) {
   const bottomInset = useChromeInset();
   const { listProps } = useListScroll(0);
@@ -380,7 +390,7 @@ export function RankedSongList({
     <View className="flex-1">
       <SongList
         {...listProps}
-        {...useRankedSongRows(ranking, context)}
+        {...useRankedSongRows(ranking, context, numbered)}
         className="flex-1"
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
         ListHeaderComponent={header}

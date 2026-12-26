@@ -49,7 +49,12 @@ import {
 } from "@wave/client/db/stats";
 import { shownSongs } from "@wave/client/db/songs";
 import { statsSongPlays } from "@wave/client/db/statsSongs";
-import { playedReleases } from "@wave/client/db/statsTaste";
+import {
+  neverPlayedSongs,
+  playedReleases,
+  statsTasteHistory,
+  type StatsTasteHistory,
+} from "@wave/client/db/statsTaste";
 import { statsListeningInput } from "@wave/client/db/statsListening";
 import { rankedSongArtistsRead } from "@wave/client/db/statsGenreArtists";
 import {
@@ -153,6 +158,13 @@ export interface StatsStore {
   readonly playedReleases: (
     window: StatsWindow,
   ) => Effect.Effect<readonly PlayedRelease[], LibraryStoreError>;
+  /** What Taste and Library shows besides release years; pass the Fix songs online setting. */
+  readonly statsTasteHistory: (
+    now: number,
+    includeStreamedGenres: boolean,
+  ) => Effect.Effect<StatsTasteHistory, LibraryStoreError>;
+  /** The Library's songs with a file that were never heard, by title. */
+  readonly neverPlayedSongs: Effect.Effect<readonly number[], LibraryStoreError>;
   readonly creditedPlayTotals: (
     window: StatsWindow,
   ) => Effect.Effect<readonly CreditedPlayTotals[], LibraryStoreError>;
@@ -334,6 +346,11 @@ export const statsStore = ({
       attempt("read Discovery's plays", (db) => discoveryPlays(db, window)),
     playedReleases: (window) =>
       attempt("read when the songs heard came out", (db) => playedReleases(db, window)),
+    statsTasteHistory: (now, includeStreamedGenres) =>
+      attempt("read Taste and Library's plays", (db) =>
+        statsTasteHistory(db, now, includeStreamedGenres),
+      ),
+    neverPlayedSongs: attempt("read the songs never played", neverPlayedSongs),
     creditedPlayTotals: (window) =>
       attempt("sum up album and artist plays", (db) => creditedPlayTotals(db, window)),
     keptTotalsSteps: Effect.sync(() => keptTotalsSteps(db, KEPT_TOTALS_STEP)),

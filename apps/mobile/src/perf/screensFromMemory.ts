@@ -123,6 +123,12 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
     reason:
       "One decade of the page before it, read as it opens and kept once opened; its title draws at once.",
   },
+  "stats/taste.ts#useNeverPlayed": {
+    kind: "recent",
+    name: "neverPlayedQuery",
+    reason:
+      "A list Taste and Library opens, most of a large Library at times: read as it opens and kept once opened.",
+  },
   "dj/DjScreen.tsx#useDjGrid": { kind: "session", name: "preparedDjOpening" },
   "updates/versionHistory.ts#useVersionHistory": { kind: "store" },
   // Home (#1353): its local sections are kept from startup and drawn from the snapshot at a cold start.
@@ -315,9 +321,9 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
   "app/library/stats/discovery.tsx": { draws: ["stats/discovery.ts#useDiscovery"] },
   "app/library/stats/taste.tsx": { draws: ["stats/taste.ts#useStatsTaste"] },
   "app/library/stats/decade/[decade].tsx": {
-    via: ["stats/StatsDecadeScreen.tsx"],
     draws: ["stats/taste.ts#useStatsDecade"],
   },
+  "app/library/stats/never-played.tsx": { draws: ["stats/taste.ts#useNeverPlayed"] },
   // Its title and share: the bar tapped. Its songs are read as it opens, one family a period.
   "app/library/stats/genre/[family].tsx": {
     via: ["stats/StatsGenreScreen.tsx"],

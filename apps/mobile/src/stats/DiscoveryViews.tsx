@@ -7,26 +7,13 @@ import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { LegendItem, ShareBar } from "./ChartParts";
 import { PlayedArtistRow } from "./PlayedEntityViews";
 
 type Shown = Discovery<DiscoveredArtist>;
 
-/** The two-part bar's height, and its legend's mark. */
+/** The two-part bar's height. */
 const SPLIT = CELL * 3.5;
-const MARK = 10;
-
-function LegendItem({ label, colour }: { label: string; colour: string }) {
-  return (
-    <View className="flex-row items-center" style={{ gap: 6 }}>
-      <View
-        style={{ width: MARK, height: MARK, borderRadius: RADIUS.badge, backgroundColor: colour }}
-      />
-      <Text variant="footnote" tone="secondary">
-        {label}
-      </Text>
-    </View>
-  );
-}
 
 /** How many songs were new, and the share of plays they took: one summary to a screen reader. */
 export function NewMusic({ newMusic }: { newMusic: NonNullable<Shown["newMusic"]> }) {
@@ -80,7 +67,6 @@ export function DiscoveredArtists({ artists }: { artists: Shown["artists"] }) {
 /** The largest sources of plays, each bar against the largest: one summary to a screen reader. */
 export function PlaySources({ sources }: { sources: Shown["sources"] }) {
   const { strings } = useLocalisation();
-  const [accent, fill] = useThemeColor(["accent", "fill"]);
   const text = strings.statsDiscovery;
   const rows = sources.map(({ source, percent, size, skippedPercent }) => ({
     source,
@@ -105,16 +91,7 @@ export function PlaySources({ sources }: { sources: Shown["sources"] }) {
               </Text>
             )}
           </View>
-          <View style={{ height: CELL, borderRadius: RADIUS.row, backgroundColor: fill }}>
-            <View
-              style={{
-                height: CELL,
-                borderRadius: RADIUS.row,
-                width: `${size * 100}%`,
-                backgroundColor: accent,
-              }}
-            />
-          </View>
+          <ShareBar size={size} />
         </View>
       ))}
     </View>
