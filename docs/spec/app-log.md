@@ -42,11 +42,7 @@ The network:
 
 Playback, songs and listening:
 
-- **Magic Queue plays (#2602).** Each song a Magic Queue plays writes one line when its play ends (tag `MagicQueue`): what started the queue (Now Playing's Magic Queue button is `menu` and a recognized song is `search`), the song's batch and place in it, whether it played from a file or a stream, whether it was new to the listener, how its genre fits the queue's seed, whether it was weighed by a precise genre beside its tag (confirmed or probable, #2835), and how the play ended. It never holds a title, artist, album, playlist or id.
-  - The song a queue opens on is `first`, even when a batch ranked it, and a Library song played while no batch had answered is a `stand-in`.
-  - A song is new when the listener had no counted play of it before this one. A Next within 30 s is an `early-skip`, a later one a `late-skip`.
-  - These write no line: a song added by hand, the ordinary queue a Continue Queue session goes on from, the song already playing when a queue is started from it, and a song queued by a version that didn't keep places.
-  - `node scripts/queue-capture/magic-plays.ts <file from scripts/fetch-logs.sh>` reads the lines back and prints the early-skip rate and the discovery rate (new and heard to the end) of the recommendations. The first songs have their own table, so a poor pick in Home's 3x3 isn't blamed on the ranking or the other way round.
+- What a Magic Queue's plays and discoveries write is in [magic-queue-log.md](magic-queue-log.md).
 - **Removed plays (#2632).** Each removal from Listening History writes one line, and each Undo another, with how many plays, so early skips can be compared before and after. They name no song and no play.
 - Each Recognize session writes one line: the source, the seconds heard and the outcome, with a refused request's HTTP status, how many requests failed before the outcome and the YT Music lookup outcome (see Recognize). Never the song, the audio or the signature.
 - Each song's start writes one line with the gain it plays at and the gain's source, never the song (tag `WaveGain`). A file the meter couldn't decode writes a warning with the reason, and each measuring run while charging says how many songs it measured, how many are left and why it ended.

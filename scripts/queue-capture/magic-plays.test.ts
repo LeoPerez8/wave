@@ -6,19 +6,22 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-/** What the script prints for a `fetch-logs.sh` file of [entries]: its header, a blank line, then these. */
-const report = (entries: readonly string[]): string => {
+/** What the script prints for `fetch-logs.sh` files, one of each of [all]: a header, a blank line, then its entries. */
+const report = (...all: readonly (readonly string[])[]): string => {
   const dir = mkdtempSync(join(tmpdir(), "wave-magic-plays-"));
   try {
-    const log = join(dir, "wave-log-invented-2026-01-02.txt");
     const at = (index: number) => `2026-01-02T10:00:${String(index).padStart(2, "0")}.000Z`;
-    writeFileSync(
-      log,
-      `Wave 0.0.0 (build 1)\nInvented phone\n\n${entries.map((entry, i) => `${at(i)} ${entry}\n`).join("")}`,
-    );
+    const logs = all.map((entries, which) => {
+      const log = join(dir, `wave-log-invented${which}-2026-01-02.txt`);
+      writeFileSync(
+        log,
+        `Wave 0.0.0 (build 1)\nInvented phone\n\n${entries.map((entry, i) => `${at(i)} ${entry}\n`).join("")}`,
+      );
+      return log;
+    });
     const result = spawnSync(
       process.execPath,
-      [fileURLToPath(new URL("./magic-plays.ts", import.meta.url)), log],
+      [fileURLToPath(new URL("./magic-plays.ts", import.meta.url)), ...logs],
       { encoding: "utf8", windowsHide: true },
     );
     assert.equal(result.status, 0, result.stderr);
@@ -65,6 +68,12 @@ test("prints the recommendations' rates by start, place and genre fit, and the f
     ["none", "2", "0%", "50%"],
     ["First song, by start"],
     ["home", "2", "50%", "0%"],
+    ["Recommendations played"],
+    ["heard to the end", "33%"],
+    ["new songs", "67%"],
+    ["new songs heard to the end", "50%"],
+    ["by a new artist", "-"],
+    ["disliked while playing", "0"],
   ]);
 });
 
@@ -83,4 +92,44 @@ test("a log of first songs alone gives the recommendations no rate", () => {
 test("a log without Magic Queue plays gives no rate", () => {
   for (const entries of [[], ["I WaveTiming: nothing"]])
     assert.equal(report(entries), "No Magic Queue plays in this log.\n");
+});
+
+test("prints a row per log, the sessions, the songs turned down and what came of discoveries", () => {
+  const rest = "source=stream new=yes genre=fits";
+  const skip = play(
+    `start=home batch=1 place=1 ${rest} end=early-skip heard=3s queue=0000000a artist=1 newartist=yes`,
+  );
+  const found = "I MagicQueue: Magic Queue discovery: start=home source=stream genre=fits";
+  const printed = rowsOf(
+    report(
+      [skip, skip, skip],
+      [
+        play(`start=home batch=1 place=1 ${rest} end=completed heard=200s`),
+        "I MagicQueue: Magic Queue turned down: start=home batch=1 place=2 source=file genre=fits by=removed",
+        `${found} again=yes favorite=no playlist=yes download=no disliked=no`,
+        `${found} again=no favorite=no playlist=no download=no disliked=no`,
+      ],
+    ),
+  );
+  const after = (title: string, rows: number) => {
+    const at = printed.findIndex(([name]) => name === title);
+    return printed.slice(at + 1, at + 1 + rows);
+  };
+  assert.deepEqual(after("By log", 2), [
+    ["invented0-2026-01-02", "3", "100%", "0%"],
+    ["invented1-2026-01-02", "1", "0%", "100%"],
+  ]);
+  assert.deepEqual(after("Sessions", 4), [
+    ["sessions", "1"],
+    ["songs not skipped early, median", "0"],
+    ["with 3 early skips in a row", "100%"],
+    ["artists per 10 songs", "3.3"],
+  ]);
+  assert.deepEqual(after("Turned down before playing", 1), [["removed from Up Next", "1"]]);
+  assert.deepEqual(after("Seven days after a discovery", 4), [
+    ["discoveries", "2"],
+    ["played again by choice", "50%"],
+    ["starred, in a playlist or downloaded", "50%"],
+    ["disliked", "0%"],
+  ]);
 });
