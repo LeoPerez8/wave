@@ -17,7 +17,7 @@ import * as Effect from "effect/Effect";
 import { useEffect, useMemo } from "react";
 
 import { useLastDefined, useLocalDay } from "@/home/useLocalDay";
-import { freeTurnEffect } from "@/lib/backgroundWork";
+import { screenTurnEffect } from "@/lib/backgroundWork";
 import { namedWork, runSteps } from "@/lib/stepped";
 import { LibraryStore } from "@/library/LibraryStore";
 import { releaseAnswers } from "@/library/releaseAnswers";
@@ -47,13 +47,14 @@ const LONG_LIST = { burstPace: (songs: readonly unknown[]) => longListBurstPace(
 
 /**
  * Every song heard with the year it came out (Core's `releaseYearsSteps`), over all time. A song's
- * names are folded to find its date, so thousands go in slices between frames.
+ * names are folded to find its date, so thousands go in slices, a turn each: the page is blank
+ * until they are done, so they never wait for the listener to stop touching it (#2957).
  */
 const releasedSongs = Effect.gen(function* () {
   const store = yield* LibraryStore;
   const now = Date.now();
   const played = yield* store.playedReleases(statsWindow("all", now));
-  const keys = yield* runSteps(playedReleaseKeysSteps(played), freeTurnEffect);
+  const keys = yield* runSteps(playedReleaseKeysSteps(played), screenTurnEffect);
   yield* Effect.promise(() => releaseAnswers.warm(keys, () => true).catch(() => false));
   return yield* runSteps(
     releaseYearsSteps(
@@ -62,7 +63,7 @@ const releasedSongs = Effect.gen(function* () {
       releaseAnswers.read,
       new Date(now).getFullYear(),
     ),
-    freeTurnEffect,
+    screenTurnEffect,
   );
 }).pipe(namedWork("Stats release years"));
 

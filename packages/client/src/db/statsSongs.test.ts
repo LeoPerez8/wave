@@ -173,8 +173,7 @@ test("a file and its stream are one song, counted as the ranking counts it", () 
     plays[0]!.countedAt.length,
     songPlayTotals(db, { from: 0, to: NOW })[0]!.countedPlays,
   );
-  const [[kind, songs] = []] = page();
-  assert.equal(kind, "repeat");
+  const [, songs] = page().find(([kind]) => kind === "repeat")!;
   assert.deepEqual(songs, [
     {
       title: "Airbag",
@@ -207,7 +206,7 @@ test("a song with no file shows as its stream", () => {
 test("removed plays, imported ones and those from before the 12 months are left out", () => {
   const id = addTrack(db, { title: "So What" });
   const day = NOW - 10 * DAY;
-  const [first] = Array.from({ length: 5 }, (_, at) => played(play(id, day + at * 1000)));
+  const [first] = Array.from({ length: 3 }, (_, at) => played(play(id, day + at * 1000)));
   assert.equal(page().length, 1);
   removePlays(db, [first!], NOW);
   assert.deepEqual(page(), []);

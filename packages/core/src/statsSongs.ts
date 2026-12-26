@@ -27,13 +27,15 @@ export interface StatsSongPlays extends EndedPlays {
 }
 
 /** The fewest plays that put a song on any of the lists: a read may leave out a song with fewer. */
-export const STATS_SONG_MIN_PLAYS = 5;
+export const STATS_SONG_MIN_PLAYS = 3;
+/** The fewest ended plays whose skipped or finished share says something. */
+const RATED_PLAYS = 5;
 /** How many songs a list shows. */
 const LISTED = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const SKIPPED = { plays: STATS_SONG_MIN_PLAYS, share: 0.5 };
-const FINISHED = { plays: 10, share: 0.9 };
-const REPEATED_IN_A_DAY = 5;
+const SKIPPED = { plays: RATED_PLAYS, share: 0.5 };
+const FINISHED = { plays: RATED_PLAYS, share: 0.8 };
+const REPEATED_IN_A_DAY = 3;
 const DROPPED = { plays: 10, withinMs: 60 * DAY_MS, quietMs: 90 * DAY_MS };
 const CLASSIC_MONTHS = 6;
 
