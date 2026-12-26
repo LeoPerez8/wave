@@ -223,7 +223,7 @@ describe("the split", () => {
     assert.match(job("android-bundle"), /run: scripts\/ci\/check.sh android-bundle/);
     assert.match(
       job("changes"),
-      /affectedBase: .*steps\.rule\.outputs\.allPackages == 'false' && github\.event\.pull_request\.base\.sha/,
+      /affectedBase: .*steps\.rule\.outputs\.allPackages == 'false' && steps\.rule\.outputs\.base/,
     );
     for (const name of ["static", "tests"])
       assert.match(job(name), /BASE_REF: .*needs\.changes\.outputs\.affectedBase/);

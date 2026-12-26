@@ -78,7 +78,7 @@ jobs:
       fast: ${{ steps.fast.outputs.fast }}
       canvas: ${{ steps.canvas.outputs.canvas }}
       allPackages: ${{ steps.rule.outputs.allPackages }}
-      affectedBase: ${{ steps.rule.outputs.allPackages == 'false' && github.event.pull_request.base.sha || '' }}
+      affectedBase: ${{ steps.rule.outputs.allPackages == 'false' && steps.rule.outputs.base || '' }}
       app: ${{ steps.rule.outputs.app }}
       core: ${{ steps.rule.outputs.core }}
       workspace: ${{ steps.rule.outputs.workspace }}
