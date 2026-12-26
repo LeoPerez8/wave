@@ -7,6 +7,7 @@ import { localDayTitle } from "./localDays.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
 import { recapWindow } from "./recap.ts";
 import type { StatsWindow } from "./stats.ts";
+import type { StatsFigure } from "./statsListening.ts";
 import { listDuration } from "./time.ts";
 
 /** A play of the song with Wave, counted or not; imported and removed ones are none. */
@@ -30,13 +31,6 @@ export interface SongStatsInput {
   readonly now: number;
 }
 
-/** A figure: its value, how it is said, and what it counts. */
-export interface SongStatsFigure {
-  readonly value: string;
-  readonly spoken: string;
-  readonly label: string;
-}
-
 export interface SongStatsChart {
   /** Counted plays, a bar each. */
   readonly bars: readonly number[];
@@ -46,7 +40,7 @@ export interface SongStatsChart {
 }
 
 export interface SongStats {
-  readonly facts: readonly SongStatsFigure[];
+  readonly facts: readonly StatsFigure[];
   readonly months: SongStatsChart | null;
   readonly toTheEnd: { readonly share: number; readonly line: string } | null;
   readonly hours: SongStatsChart | null;
@@ -101,7 +95,7 @@ export const songStats = (
     return text.date(date.getDate(), month.replace(".", ""), year ? date.getFullYear() : null);
   };
   /** A day as a figure: Today, Yesterday or its date. */
-  const day = (time: number, label: string): SongStatsFigure => {
+  const day = (time: number, label: string): StatsFigure => {
     const named = localDayTitle(time, now, language);
     const near = strings.listeningHistory;
     return named === near.today || named === near.yesterday
@@ -113,7 +107,7 @@ export const songStats = (
         };
   };
 
-  const facts: SongStatsFigure[] = [
+  const facts: StatsFigure[] = [
     {
       value: strings.stats.compactPlays(plays),
       spoken: number(plays),

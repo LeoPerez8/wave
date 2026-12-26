@@ -5286,10 +5286,14 @@ export { readStoredRecord } from "./storedJson.ts";
 export { chartAxis, chartBarAt, chartShade } from "./barChart.ts";
 export type { ChartAxisLabel } from "./barChart.ts";
 export { songStats, songStatsYear } from "./songStats.ts";
+export type { SongPlay, SongStats, SongStatsChart, SongStatsInput } from "./songStats.ts";
+export { listeningSpans, statsListening } from "./statsListening.ts";
 export type {
-  SongPlay,
-  SongStats,
-  SongStatsChart,
-  SongStatsFigure,
-  SongStatsInput,
-} from "./songStats.ts";
+  ListeningSpan,
+  SpanListening,
+  StatsFigure,
+  StatsListening,
+  StatsListeningBar,
+  StatsListeningChart,
+  StatsListeningInput,
+} from "./statsListening.ts";

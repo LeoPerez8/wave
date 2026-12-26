@@ -43,6 +43,7 @@ const LIMITS: Record<string, number> = {
   "docs/spec/playlists.md": 7250,
   "docs/spec/search.md": 2950,
   "docs/spec/stats.md": 4000,
+  "docs/spec/stats-pages.md": 2000,
   "docs/spec/settings.md": 3600,
   "docs/spec/library-health.md": 3700,
   "docs/spec/language.md": 5100,

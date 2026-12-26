@@ -1,11 +1,11 @@
-import type { SongStatsFigure } from "@wave/core";
+import type { StatsFigure } from "@wave/core";
 import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 
 /** Figures two to a row: each value over what it counts, read together. */
-export function StatFacts({ facts }: { facts: readonly SongStatsFigure[] }) {
+export function StatFacts({ facts }: { facts: readonly StatsFigure[] }) {
   return (
     <View className="flex-row flex-wrap" style={{ rowGap: CELL * 2 }}>
       {facts.map(({ value, spoken, label }) => (

@@ -38,16 +38,6 @@ A streamed play follows the same start, progress, end, restart and crossfade han
 - Home reads all-time counts from kept totals, never the play history. A change to a song's plays costs a few indexed steps, not a recount, and a scan saving songs whose tags didn't change leaves the totals as they were (#1436).
 - Android Auto is unchanged: its rankings list only songs with a file (a downloaded song's streamed plays count for it there too).
 
-## A song's stats
-
-**Stats** in a played song's Song Details (story 37c) opens its page (#2907). A song never played has no such button, and no menu has one. Its file's and its streams' plays count as one song, plays removed from Listening History are left out, and the plays are read on the phone alone.
-
-- **Figures.** Plays and time listened over all time, as Song Details and Stats count them; its place this year, by Stats' ranking rule over the calendar year; the most plays in one day, from two up, with the latest such day; its first and last play.
-- **Plays by month** for the last 12 months, this one last. **When you play it** has a bar for each hour of the day, by the phone's clock. Hours are written as the language writes them ("6 PM", "18h").
-- **To the end** is the share of plays that finished, of those that ended by themselves or by the listener: early skips and plays left paused count as unfinished, and a play interrupted or still going on doesn't count.
-- **Imported plays** count in plays, time and the year's place, as in Stats' rankings, and in nothing about days, months or hours.
-- Each of the last three sections needs 5 plays of its own to show.
-
 ## Streamed artist and album counts
 
 - Stats' artist and album rankings include streamed plays in every period. Home's Most played artists and albums use the same credits and counts. In your orbit ranks songs, including streamed songs, over the last 14 days. Streamed artists split as the Library's credits do; each named artist receives the play in full, once. Names match Library artists; a name absent from the Library ranks on its own and opens its online artist page by name.

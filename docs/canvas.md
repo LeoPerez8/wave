@@ -255,6 +255,11 @@ A genre's page (`genre`, `genre-find`, `genre-find-none`, in `src/canvas/genreFi
 opens from `/library/genres` on a made-up genre of 240 songs saved into the page's database: its
 Find field over the list, a query's matches from the whole genre, and "No songs match".
 
+Stats' total and time listened (`stats-total`, `stats-total-week`, `stats-total-year`,
+`stats-total-all`, in `src/canvas/statsTotalScenarios.ts`) replace the canvas's plays in memory with
+two years of made-up ones and choose the period by its tab. The Recaps above them stay the
+snapshot's.
+
 Genres by family (`genre-families`, `genre-families-open`, `genre-families-every-genre`,
 `genre-families-find`, in `src/canvas/genreFamilyScenarios.ts`) save a made-up Library of 28 genres
 in 12 families into the page's database: the families, one unfolded, every genre on its own, and a

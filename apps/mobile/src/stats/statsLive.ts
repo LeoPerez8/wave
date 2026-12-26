@@ -120,6 +120,7 @@ export const make = Effect.gen(function* () {
   const stats: Stats["Service"] = {
     ...statsQueries(store, includeStreamedGenres),
     genre: (key, period) => statsGenrePage(store, includeStreamedGenres, key, period),
+    listening: (period) => Effect.suspend(() => store.statsListening(period, Date.now())),
     artist: (artistId, strings) => artistListeningStats(store, artistId, strings),
     recaps: (now, between) =>
       readRecapAvailability(store, keptRecapPages, now, between).pipe(
