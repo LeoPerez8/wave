@@ -45,7 +45,7 @@ export interface TopAlbumsAndArtists {
 }
 
 /** The phone supplies its scheduled reads. Desktop reads the same queries in main. */
-interface StatsReads<E> {
+export interface StatsReads<E> {
   readonly songPlayTotals: (window: StatsWindow) => Effect.Effect<readonly SongPlayTotals[], E>;
   readonly songsByIds: (ids: readonly number[]) => Effect.Effect<readonly SongRow[], E>;
   readonly streamedSongsByIds: (
@@ -130,11 +130,28 @@ const streamedIdOf = (song: SongPlayTotals["song"]): string | null => {
 export const rankSongs = <E>(
   store: Pick<StatsReads<E>, "songsByIds" | "streamedSongsByIds">,
   ranking: readonly SongPlayTotals[],
-): Effect.Effect<readonly Ranked<StatsSong>[], E> => {
-  const ids = ranking.flatMap(({ song }) =>
+): Effect.Effect<readonly Ranked<StatsSong>[], E> =>
+  Effect.map(
+    songRows(
+      store,
+      ranking.map(({ song }) => song),
+    ),
+    (rowOf) =>
+      ranking.flatMap(({ song, countedPlays }): Ranked<StatsSong>[] => {
+        const item = rowOf(song);
+        return item === undefined ? [] : [{ item, countedPlays }];
+      }),
+  );
+
+/** The rows of [songs] as `rankSongs` loads them, by song; undefined for one that left the Library. */
+export const songRows = <E>(
+  store: Pick<StatsReads<E>, "songsByIds" | "streamedSongsByIds">,
+  songs: readonly SongPlayTotals["song"][],
+): Effect.Effect<(song: SongPlayTotals["song"]) => StatsSong | undefined, E> => {
+  const ids = songs.flatMap((song) =>
     song.kind === "library" && snapshotSongOf(song) === null ? [song.id] : [],
   );
-  const videoIds = ranking.flatMap(({ song }) => {
+  const videoIds = songs.flatMap((song) => {
     const id = streamedIdOf(song);
     return id === null ? [] : [id];
   });
@@ -147,17 +164,15 @@ export const rankSongs = <E>(
     ]),
     ([rows, streamed]) => {
       const byId = new Map(rows.map((row) => [row.id, row]));
-      return ranking.flatMap(({ song, countedPlays }): Ranked<StatsSong>[] => {
+      return (song): StatsSong | undefined => {
         const streamedId = streamedIdOf(song);
         if (streamedId === null) {
           const track = song.kind === "library" ? byId.get(song.id) : undefined;
-          return track === undefined ? [] : [{ item: { source: "library", track }, countedPlays }];
+          return track === undefined ? undefined : { source: "library", track };
         }
         const streamedSong = streamed.get(streamedId);
-        return streamedSong === undefined
-          ? []
-          : [{ item: { source: "stream", song: streamedSong }, countedPlays }];
-      });
+        return streamedSong === undefined ? undefined : { source: "stream", song: streamedSong };
+      };
     },
   );
 };

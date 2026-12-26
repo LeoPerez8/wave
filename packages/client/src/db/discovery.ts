@@ -19,6 +19,7 @@ import {
   type PlayedEntityTotal,
 } from "./playedEntities.ts";
 import { firstPlaySql, songFileSql } from "./songs.ts";
+import { endedPlaysSql } from "./statsSongs.ts";
 
 export type DiscoveredArtist = PlayedEntityTotal<PlayedArtist> & DiscoveryArtistPlays;
 
@@ -88,8 +89,7 @@ const sourcesPlayed = (
       sql`SELECT context_type AS "kind",
           CASE WHEN context_type = 'replay' THEN context_id END AS "id",
           sum(counted) AS "countedPlays",
-          sum(end_reason <> 'interrupted' AND NOT ongoing) AS "ended",
-          sum(end_reason = 'skipped' AND NOT ongoing) AS "skipped"
+          ${endedPlaysSql}
         FROM play_events
         WHERE NOT removed AND imported_from IS NULL AND started_at BETWEEN ${from} AND ${to}
         GROUP BY 1, 2`,

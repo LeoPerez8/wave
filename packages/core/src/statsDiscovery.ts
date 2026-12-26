@@ -4,6 +4,7 @@
  */
 import { playedKind, type PlayContext } from "./playEvents.ts";
 import { rankEntityPlays, STATS_TOP, type EntityPlayTotals, type StatsWindow } from "./stats.ts";
+import type { EndedPlays } from "./statsSongs.ts";
 
 /**
  * When a song or artist was first heard: its first counted play's start, or 0 (before
@@ -25,13 +26,9 @@ export interface DiscoveryArtistPlays extends EntityPlayTotals, FirstHeard {
 }
 
 /** A play context's plays of Wave's own in the period. */
-export interface DiscoverySourcePlays {
+export interface DiscoverySourcePlays extends EndedPlays {
   readonly context: PlayContext | null;
   readonly countedPlays: number;
-  /** The plays that ended by themselves or by the listener, counted or not. */
-  readonly ended: number;
-  /** Those of [ended] that were skipped. */
-  readonly skipped: number;
 }
 
 /** What Discovery is worked out from, in no order. */

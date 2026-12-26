@@ -244,6 +244,10 @@ export const useKnownRow = <S extends DetailScreen>(
 const statsHref = "/library/stats" as const;
 export const openStats = (): void => router.push(statsHref);
 
+/** Stats › Songs. Not `/songs`, which is the song ranking's See all. */
+const statsSongsHref = "/library/stats/song-lists" as const;
+export const openStatsSongs = (): void => router.push(statsSongsHref);
+
 /** A ranking's See all, for the period selected on Stats (read back with Core's `statsSeeAll`). */
 const statsSeeAllHref = (ranking: StatsRanking, period: StatsPeriod) =>
   `/library/stats/${ranking}?period=${period}` as const;
