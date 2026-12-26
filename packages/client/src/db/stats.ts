@@ -31,7 +31,13 @@ import { keptCreditedPlayTotals, keptSongPlayTotals } from "./keptPlayTotals.ts"
 import { decodedRows } from "./offThreadReads.ts";
 import * as schema from "./schema.ts";
 import { songCreditLinks, songsCrediting as creditedSongsOf, songSources } from "./songCredits.ts";
-import { resolvesCredits, resolvesCreditsSql, songFileSql, songRankings } from "./songs.ts";
+import {
+  firstPlaySql,
+  resolvesCredits,
+  resolvesCreditsSql,
+  songFileSql,
+  songRankings,
+} from "./songs.ts";
 
 /**
  * The Library song [videoId]'s streamed entries are, or null: the song with that video id (a
@@ -373,18 +379,19 @@ const songGenreRow = (row: {
  * When each of the Library artists [ids] had their first counted play ever, as their songs'
  * own credits count them (`songsCrediting`: those with no file left included), in no order; an
  * artist never played isn't listed (Core's `recap` tells the period's discoveries from these).
- * Reads only those artists' songs' first plays, through the plays' song index.
+ * Reads only those artists' songs' first plays, through the plays' song index ([importsFirst]:
+ * `firstPlaySql`).
  */
 export const artistFirstPlays = (
   db: LibraryDatabase,
   ids: readonly number[],
+  importsFirst = false,
 ): ArtistFirstPlay[] => {
   const songs = creditedSongsOf(db, ids);
   const firsts = new Map<number, number>();
   for (const some of chunks([...songs.keys()]))
     for (const row of db.all<{ songId: number; firstPlayAt: number | null }>(
-      sql`SELECT value AS "songId", (SELECT started_at FROM play_events
-          WHERE song_id = value AND counted AND NOT removed ORDER BY started_at LIMIT 1) AS "firstPlayAt"
+      sql`SELECT value AS "songId", ${firstPlaySql(sql`value`, importsFirst)} AS "firstPlayAt"
         FROM json_each(${JSON.stringify(some)})`,
     )) {
       if (row.firstPlayAt === null) continue;

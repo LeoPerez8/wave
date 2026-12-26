@@ -145,6 +145,11 @@ export interface SongRowState {
   readonly countedPlays?: number | undefined;
   readonly trailingLabel?: string | undefined;
   /**
+   * What a Stats list says of the song ("Skipped 9 of 11 times"), in place of its credit and with
+   * no length. TalkBack still says the credit first.
+   */
+  readonly detail?: string | undefined;
+  /**
    * Whether the second line starts with the row's kind ("Song · <artist>"). `spoken` keeps the
    * kind in TalkBack's label but shows the credit alone: the lists that hold songs alone
    * (Library › Songs, a genre's songs, Favorites; see Kind cards).
@@ -461,8 +466,13 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
   const shownCredit = remoteDownload ? downloadLine : shownKindCredit;
   const stats = catalogueOf(language).stats;
   const trailingText =
-    state.trailingLabel ??
-    trackRowTrailing({ durationMs: row.durationMs, countedPlays: state.countedPlays }, language);
+    state.detail !== undefined
+      ? ""
+      : (state.trailingLabel ??
+        trackRowTrailing(
+          { durationMs: row.durationMs, countedPlays: state.countedPlays },
+          language,
+        ));
   const disabled =
     row.disabled || state.disabled === true || fileNotFound || selection === "disabled";
   // The lead keeps its credit on the second line; its kind and availability go on the last.
@@ -481,7 +491,7 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
     ? baseCredit
     : fileNotFound
       ? text.row.fileNotFound
-      : (downloadLine ?? (oneLine ? "" : shownCredit));
+      : (downloadLine ?? state.detail ?? (oneLine ? "" : shownCredit));
   return {
     key: source.key ?? (source.occurrence ? `${row.key}:occurrence:${source.occurrence}` : row.key),
     recycleType: recycleTypeOf(source),
@@ -525,6 +535,7 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
       : [
           row.title,
           credit,
+          ...(state.detail === undefined ? [] : [state.detail]),
           ...(state.trailingLabel === undefined ? [] : [state.trailingLabel]),
           ...(row.explicit ? [text.row.explicit] : []),
           // The plays the cell shows compact, said in full; a trailing label replaces them.

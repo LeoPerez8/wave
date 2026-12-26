@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { longListBurstPace } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
@@ -25,6 +26,7 @@ const stats = {
       reads.push(`topGenres ${period}`);
       return [];
     }),
+  genre: () => Effect.succeed(null),
   artist: (artistId: number) =>
     Effect.sync(() => {
       reads.push(`artist ${artistId}`);
@@ -49,6 +51,7 @@ const stats = {
 /** The shared queries' results, by key, and the keys the hooks drew. */
 const results = new Map<string, unknown>();
 const drawn: string[] = [];
+const traits = new Map<string, { burstPace?: (value: unknown) => number }>();
 let resultsVersion = 0;
 const resultListeners = new Set<() => void>();
 const answer = (key: string, value: unknown): void => {
@@ -61,6 +64,7 @@ const statsHooksTest = {
   language: "en",
   results,
   drawn,
+  traits,
   version: () => resultsVersion,
   subscribe: (listener: () => void) => {
     resultListeners.add(listener);
@@ -129,6 +133,7 @@ const builds = await reactCompilerBuilds<Hooks>(new URL("./hooks.ts", import.met
          useSyncExternalStore(t().subscribe, t().version);
          if (query === null) return initial;
          t().drawn.push(query.key);
+         t().traits.set(query.key, query.traits);
          return t().results.has(query.key) ? t().results.get(query.key) : initial;
        };
        export const libraryQueryResult = async (query) => t().results.get(query.key);`,
@@ -216,6 +221,16 @@ function Genres({ hooks, period }: { hooks: Hooks; period: "week" | "all" }) {
   return genres === undefined ? null : createElement("genres", { first: genres[0] });
 }
 
+function Listening({ hooks }: { hooks: Hooks }) {
+  const listening = hooks.useStatsListening("month");
+  return listening === undefined ? null : createElement("listening", { first: listening });
+}
+
+function Genre({ hooks }: { hooks: Hooks }) {
+  hooks.useStatsGenre("rock", "month");
+  return null;
+}
+
 const shownFirst = (renderer: ReactTestRenderer | undefined): unknown => {
   const json = renderer?.toJSON();
   return json === null || json === undefined || Array.isArray(json) ? undefined : json.props.first;
@@ -298,6 +313,49 @@ for (const [build, hooks] of Object.entries(builds)) {
       assert.equal(shownFirst(renderer), "jazz");
     } finally {
       await act(() => renderer?.unmount());
+    }
+  });
+}
+
+for (const [build, hooks] of Object.entries(builds)) {
+  test(`${build}: the total and its bars are read again once the local day changes`, async (t) => {
+    reset();
+    const midnight = new Date(2026, 10, 21).getTime();
+    t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: midnight - 60_000 });
+    let renderer: ReactTestRenderer | undefined;
+    try {
+      act(() => {
+        renderer = create(createElement(Listening, { hooks }));
+      });
+      const yesterday = drawn.at(-1)!;
+      assert.ok(
+        hooks.statsOpeningQueries().some(({ key }) => key === yesterday),
+        "the query drawn is the one kept from startup",
+      );
+      act(() => answer(yesterday, "yesterday"));
+      act(() => t.mock.timers.tick(61_000));
+      assert.notEqual(drawn.at(-1), yesterday);
+      assert.equal(shownFirst(renderer), "yesterday", "it stays until today's answers");
+      act(() => answer(drawn.at(-1)!, "today"));
+      assert.equal(shownFirst(renderer), "today");
+    } finally {
+      act(() => renderer?.unmount());
+      t.mock.timers.reset();
+    }
+  });
+
+  test(`${build}: a genre's long list paces its reads as other long lists do`, async () => {
+    reset();
+    let renderer: ReactTestRenderer | undefined;
+    try {
+      act(() => {
+        renderer = create(createElement(Genre, { hooks }));
+      });
+      const pace = traits.get(drawn.at(-1)!)?.burstPace;
+      assert.equal(pace?.({ songs: Array(2000), artists: [] }), longListBurstPace(2000));
+      assert.equal(pace?.(null), 0);
+    } finally {
+      act(() => renderer?.unmount());
     }
   });
 }

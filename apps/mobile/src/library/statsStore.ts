@@ -2,6 +2,7 @@ import {
   type KeptSongs,
   type ArtistFirstPlay,
   type CountedListening,
+  type DiscoveryPlays,
   type RecapSongGenre,
   type CreditedPlayTotals,
   type PlayTotals,
@@ -9,11 +10,13 @@ import {
   type ListeningSums,
   EVERY_PLAY,
   STATS_SEE_ALL,
+  type StatsSongPlays,
   type StatsListeningInput,
   type StatsPeriod,
   type StatsWindow,
   type TrackRef,
 } from "@wave/core";
+import { discoveryPlays, type DiscoveredArtist } from "@wave/client/db/discovery";
 import {
   playedTotalsRead,
   playedTotalsSteps,
@@ -43,6 +46,8 @@ import {
   trackPlayTotals,
   type ArtistPlays,
 } from "@wave/client/db/stats";
+import { shownSongs } from "@wave/client/db/songs";
+import { statsSongPlays } from "@wave/client/db/statsSongs";
 import { statsListeningInput } from "@wave/client/db/statsListening";
 import { rankedSongArtistsRead } from "@wave/client/db/statsGenreArtists";
 import {
@@ -91,6 +96,14 @@ export interface StatsStore {
   readonly songPlayTotals: (
     window: StatsWindow,
   ) => Effect.Effect<readonly SongPlayTotals[], LibraryStoreError>;
+  /** Each song's own plays within [window], for Stats' Songs page (Core's `statsSongLists`). */
+  readonly statsSongPlays: (
+    window: StatsWindow,
+  ) => Effect.Effect<readonly StatsSongPlays[], LibraryStoreError>;
+  /** What each of the songs [ids] shows as in a ranking, by song id. */
+  readonly shownSongs: (
+    ids: readonly number[],
+  ) => Effect.Effect<ReadonlyMap<number, SongPlayTotals["song"]>, LibraryStoreError>;
   /** What Stats' total and chart of time listened show for [period] (Core's `statsListening`). */
   readonly statsListening: (
     period: StatsPeriod,
@@ -130,6 +143,10 @@ export interface StatsStore {
     window: StatsWindow,
     includeStreamedGenres?: boolean,
   ) => Effect.Effect<RecapPlays, LibraryStoreError>;
+  /** What Stats' Discovery page of [window] is worked out from (Core's `discovery`). */
+  readonly discoveryPlays: (
+    window: StatsWindow,
+  ) => Effect.Effect<DiscoveryPlays<DiscoveredArtist>, LibraryStoreError>;
   readonly creditedPlayTotals: (
     window: StatsWindow,
   ) => Effect.Effect<readonly CreditedPlayTotals[], LibraryStoreError>;
@@ -273,6 +290,9 @@ export const statsStore = ({
       attempt("sum up song plays", (db) => trackPlayTotals(db, window, trackIds)),
 
     songPlayTotals: (window) => attempt("sum up song plays", (db) => songPlayTotals(db, window)),
+    statsSongPlays: (window) =>
+      attempt("read each song's plays", (db) => statsSongPlays(db, window)),
+    shownSongs: (ids) => attempt("read the listed songs", (db) => shownSongs(db, ids)),
 
     statsListening: (period, now) =>
       attempt("sum up time listened", (db) => statsListeningInput(db, period, now)),
@@ -304,6 +324,8 @@ export const statsStore = ({
       ),
     recapPlays: (window, includeStreamedGenres = true) =>
       attempt("sum up a Recap's plays", recapRead({ window, includeStreamedGenres })),
+    discoveryPlays: (window) =>
+      attempt("read Discovery's plays", (db) => discoveryPlays(db, window)),
     creditedPlayTotals: (window) =>
       attempt("sum up album and artist plays", (db) => creditedPlayTotals(db, window)),
     keptTotalsSteps: Effect.sync(() => keptTotalsSteps(db, KEPT_TOTALS_STEP)),

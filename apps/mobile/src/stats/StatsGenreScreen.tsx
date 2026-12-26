@@ -5,6 +5,7 @@ import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { PlayShuffle } from "@/catalog/PlayShuffle";
+import { PlayShuffleSkeleton } from "@/catalog/Skeletons";
 import { EmptyState } from "@/components/EmptyState";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SegmentedControl } from "@/components/SegmentedControl";
@@ -71,7 +72,11 @@ function Genre({ family, period }: { family: string; period: StatsPeriod }) {
       </View>
       {tab === "songs" && (
         <View style={{ paddingBottom: CELL }}>
-          <PlayShuffle onPlay={() => play(false)} onShuffle={() => play(true)} />
+          {page === undefined ? (
+            <PlayShuffleSkeleton />
+          ) : (
+            <PlayShuffle onPlay={() => play(false)} onShuffle={() => play(true)} />
+          )}
         </View>
       )}
     </View>

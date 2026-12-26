@@ -22,7 +22,7 @@ export interface SpanListening extends ListeningSpan {
 /** What Stats reads for a period's total and chart. */
 export interface StatsListeningInput {
   readonly period: StatsPeriod;
-  /** The period's counted plays and their time, imported ones included, as the rankings count. */
+  /** The counted plays of the days or months the chart covers and their time, imported ones included. */
   readonly plays: number;
   readonly listenedMs: number;
   readonly spans: readonly SpanListening[];
