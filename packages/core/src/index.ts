@@ -4167,6 +4167,8 @@ export {
   startRecognize,
   stepRecognize,
 } from "./recognize.ts";
+export { createCoverLoads } from "./coverLoads.ts";
+export type { CoverLoad } from "./coverLoads.ts";
 export { recognizeLogLine } from "./recognizeLog.ts";
 export type { RecognizeLogOutcome } from "./recognizeLog.ts";
 export { recognizeEntryAction } from "./recognizeEntry.ts";
