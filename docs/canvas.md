@@ -315,6 +315,9 @@ The Playlists section's states (`library-health-v2-playlists`, `-v2-offline`,
 `-online-only`) count the snapshot's playlists and mark what they don't hold on the section's
 store: three YT Music entries not found, two whose video left YouTube, and two Library songs
 held twice. A recount after the launch scan is undone; Remove and Keep One land.
+`library-health-auto` shows the line saying how many songs Wave fixed on its own this week,
+`-auto-end` the page's end with the Updated Genres row, and `-auto-genres` its list. The snapshot
+holds no genre replaced: its own songs stand in, with made-up genres.
 `library-health-v2` sets both at once with the swaps: Music Videos among the Library's rows,
 then Playlists and Swapped for You.
 

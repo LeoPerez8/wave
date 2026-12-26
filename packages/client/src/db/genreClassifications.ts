@@ -407,7 +407,8 @@ export const moveGenreCopy = (db: LibraryDatabase, copy: string, key: string): v
   });
 };
 
-const sameGenres = (a: readonly string[], b: readonly string[]): boolean =>
+/** Whether [a] and [b] are the same genres in the same order, as the Library keys their names. */
+export const sameGenres = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((genre, at) => identityKey(genre) === identityKey(b[at]!));
 
 /** A song's own genres: its tag's values ([stored]), else the one it is filed under ([genre]). */
@@ -417,7 +418,7 @@ const ownGenresOf = (genre: string | null, stored: string | null): string[] => {
 };
 
 /** A Library song's genres as the Library files them: its genre, then each tag value. */
-const trackGenres = (db: LibraryDatabase, trackId: number): string[] | null => {
+export const trackGenres = (db: LibraryDatabase, trackId: number): string[] | null => {
   const row = db.get<{ genre: string | null; genres: string | null }>(
     sql`SELECT g.name AS genre, t.genres FROM tracks t LEFT JOIN genres g ON g.id = t.genre_id
       WHERE t.id = ${trackId}`,

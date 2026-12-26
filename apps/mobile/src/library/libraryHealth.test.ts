@@ -34,6 +34,7 @@ interface Edges {
   reads: { all: number; ids: number[][]; songRows: number[][] };
   fixed: number[][];
   scanning: boolean;
+  autoFixing?: boolean;
   fixSongsRun: {
     get: () => { status: string };
     set: (state: { status: string; done?: number; total?: number }) => void;
@@ -68,6 +69,8 @@ interface Edges {
   undoFails: boolean;
   left: number[][];
   logs: [string, string][];
+  /** What the phone's settings store holds, by key: kept across restarts. */
+  stored: Map<string, string | null>;
   /** Originals asked for (by video id), and the path each lands at (absent: it fails). */
   downloaded: string[];
   landsAt: Record<string, string>;
@@ -92,7 +95,7 @@ const settle = async (): Promise<void> => {
 };
 
 /** Loads the real store over recorded edges; each test gets its own module. */
-const load = async (files: HealthFile[]) => {
+const load = async (files: HealthFile[], stored: Edges["stored"] = new Map()) => {
   const boundary = `data:text/javascript,${encodeURIComponent(`
     // Load ${Math.random()}: each test its own edges.
     import * as Effect from ${JSON.stringify(import.meta.resolve("effect/Effect"))};
@@ -203,17 +206,23 @@ const load = async (files: HealthFile[]) => {
       onPulled: (l) => { pulled.add(l); return () => pulled.delete(l); },
     };
     export const appLog = (level, _tag, message) => { edges.logs.push([level, message]); };
+    export const persistedSetting = ({ key, read, write }) => ({
+      get: () => read(edges.stored.get(key) ?? null),
+      set: (value) => { edges.stored.set(key, write(value)); },
+    });
     export const currentLocalisation = () => ({
       strings: { libraryHealth: { marksFull: "full" } },
       language: "en",
     });
     export const showToast = async (text) => { edges.toasts.push(text); };
     export const connectivityNow = () => null;
+    export const autoFixing = () => edges.autoFixing === true;
     export const followPlaylistHealth = () => {};
     export const subscribeConnectivity = () => () => {};
   `)}`;
   const { edges } = (await import(boundary)) as { edges: Edges };
   edges.files = files;
+  edges.stored = stored;
   const url = `${new URL("./libraryHealth.ts", import.meta.url).href}?${Math.random()}`;
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
@@ -318,12 +327,47 @@ test("each count writes one timing line naming what asked for it (#2436)", async
   edges.scanning = false;
   edges.scanFinished();
   await settle();
-  const timings = edges.logs.filter(([level]) => level === "info").map(([, line]) => line);
+  const timings = edges.logs.map(([, line]) => line).filter((line) => line.startsWith("Counted"));
   assert.equal(timings.length, 1);
   assert.match(
     timings[0] ?? "",
     /^Counted 2 songs after scan in \d+ ms: index read \d+ ms, counting \d+ ms on JS, rows -?\d+ ms$/,
   );
+});
+
+test("a count says what the Library lacks when that changed, across restarts, and again after a day (#2926)", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000_000_000 });
+  const stored: Edges["stored"] = new Map();
+  const songs = [file(1), file(2, { hasLyrics: false }), file(3)];
+  const gaps = (edges: Edges) =>
+    edges.logs.map(([, line]) => line).filter((line) => line.startsWith("Remaining gaps"));
+  const start = async () => {
+    const { edges, health } = await load(songs, stored);
+    health.followLibraryHealth();
+    await settle();
+    return edges;
+  };
+  const before =
+    "Remaining gaps: cover=0, genre=0, lyrics=1, place=0, duplicates=0, videos=0; 66% in order of 3 songs";
+  const after =
+    "Remaining gaps: cover=0, genre=1, lyrics=1, place=0, duplicates=0, videos=0; 33% in order of 3 songs";
+  const first = await start();
+  assert.deepEqual(gaps(first), [before]);
+  // A Fix Songs run that changed nothing repeats nothing.
+  first.runEnded("done");
+  await settle();
+  assert.equal(first.reads.all, 2);
+  assert.deepEqual(gaps(first), [before]);
+  // A scan that did change something says so, once.
+  first.files = songs.map((song) => (song.id === 3 ? { ...song, genre: null } : song));
+  first.change({ kind: "tracks", ids: [3], burst: true, scanned: true });
+  first.scanFinished();
+  await settle();
+  assert.deepEqual(gaps(first), [before, after]);
+  songs[2] = file(3, { genre: null });
+  assert.deepEqual(gaps(await start()), [], "a restart with the same gaps");
+  t.mock.timers.tick(24 * 60 * 60 * 1000);
+  assert.deepEqual(gaps(await start()), [after], "a day later");
 });
 
 test("counts after downloads once they've been quiet", async (t) => {
@@ -372,6 +416,24 @@ test("Fix runs the row's songs; counts fall as they're written, and what's left 
   assert.equal(edges.reads.all, 2);
   assert.deepEqual(health.healthView.get().run.lookedUp, { lyrics: [1, 2] });
   assert.deepEqual(health.healthView.get().run.sent, {});
+});
+
+test("a song Wave fixes on its own leaves its count without the Library being counted again", async (t) => {
+  const { edges, health } = await load([
+    file(1, { hasLyrics: false }),
+    file(2, { hasLyrics: false }),
+  ]);
+  health.followLibraryHealth();
+  await settle();
+  edges.autoFixing = true;
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  edges.files = [file(1), file(2, { hasLyrics: false })];
+  edges.change({ kind: "tracks", ids: [1] });
+  t.mock.timers.tick(1000);
+  await settle();
+  assert.deepEqual(edges.reads.ids, [[1]]);
+  assert.equal(edges.reads.all, 1);
+  assert.deepEqual(ready(health).health.counts.lyrics.ids, [2]);
 });
 
 test("a run that stopped on failures in a row says so on the row whose service didn't answer", async () => {

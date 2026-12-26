@@ -1761,6 +1761,57 @@ export const trackGenreDecisions = sqliteTable(
   ],
 );
 
+/**
+ * The last time Fix Songs looked up each problem of a file (Core's `FixAttempt`), found or not, by
+ * a run started by hand or a batch of its own: a song not found rests before the same search is
+ * made again (Core's `autoFixesDue`). A failure is kept beside it (`failedAt`), as it isn't a song
+ * not found. This phone only, never synced.
+ */
+export const fixAttempts = sqliteTable(
+  "fix_attempts",
+  {
+    trackId: integer("track_id")
+      .notNull()
+      .references(() => tracks.id, { onDelete: "cascade" }),
+    problem: text("problem", { enum: ["cover", "genre", "lyrics", "place"] }).notNull(),
+    /** When it was looked up (ms since the epoch). */
+    lookedUpAt: integer("looked_up_at").notNull(),
+    /** The search rules it was looked up by (Core's `FIX_SEARCH_RULES`). */
+    rules: integer("rules").notNull(),
+    /** When Wave last filled it on its own; null when it never did. */
+    autoFilledAt: integer("auto_filled_at"),
+    /** When a fix last failed at it; null once it is looked up to the end. */
+    failedAt: integer("failed_at"),
+  },
+  (t) => [primaryKey({ columns: [t.trackId, t.problem] })],
+);
+
+/**
+ * What Wave did on its own to the genre of a file that had another (#2929): the genres it had,
+ * exactly as its tags named them, and the one written over them, for Updated Genres and its Undo.
+ * One row per file: Wave replaces a file's genre on its own once. This phone only, never synced.
+ */
+export const genreChanges = sqliteTable("genre_changes", {
+  trackId: integer("track_id")
+    .primaryKey()
+    .references(() => tracks.id, { onDelete: "cascade" }),
+  /**
+   * `replacing` and `undoing` are kept before the file is written, and settled on the next start
+   * when a kill leaves one. An `undone` song's genre is never offered for replacement again. A
+   * `failed` one (it couldn't be read or written) rests a day, a `kept` one (its file has another
+   * genre than the offer was made against, or a kill came before the write) much longer.
+   */
+  state: text("state", {
+    enum: ["replacing", "replaced", "undoing", "undone", "failed", "kept"],
+  }).notNull(),
+  /** The genres the file had, in its order; null when nothing was written. */
+  before: text("before", { mode: "json" }).$type<readonly string[]>(),
+  /** The genre written; null when nothing was written. */
+  after: text("after"),
+  /** When it was replaced, kept or failed (ms since the epoch). */
+  changedAt: integer("changed_at").notNull(),
+});
+
 /** One head and one tail per Library file. Smart Crossfade never syncs these. */
 export const beatEdges = sqliteTable(
   "beat_edges",

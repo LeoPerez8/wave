@@ -57,6 +57,7 @@ import expo.modules.wavenative.launch.LaunchTheme
 import expo.modules.wavenative.launch.LaunchThemeStore
 import expo.modules.wavenative.locale.PreferredLanguages
 import expo.modules.wavenative.locale.PreferredLanguageObserver
+import expo.modules.wavenative.lookup.AutoFixJobs
 import expo.modules.wavenative.lyrics.LyricsReader
 import expo.modules.wavenative.party.PartyHost
 import expo.modules.wavenative.party.partyNetwork
@@ -115,6 +116,8 @@ class FoundReleaseRecord : Record {
   @Field val album: String? = null
   @Field val albumArtist: String? = null
   @Field val replaceCover: Boolean = false
+  /** Lyrics and a genre the file has stay too (`SongTagWriter.write`). */
+  @Field val keepOwn: Boolean = false
 }
 
 class FramingSquareRecord : Record {
@@ -135,6 +138,7 @@ class FramingSquareRecord : Record {
  */
 class WaveNativeModule : Module() {
   private val libraryMeasured: () -> Unit = { sendEvent("onLibraryMeasured") }
+  private val autoFixJob: (Boolean) -> Unit = { sendEvent("onAutoFixJob", mapOf("stopped" to it)) }
   private val scanExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
     Thread(runnable, "wave-scanner").apply { priority = Thread.NORM_PRIORITY - 1 }
   }
@@ -175,6 +179,7 @@ class WaveNativeModule : Module() {
       "onConnectivityChanged",
       "onPreferredLanguagesChanged",
       "onLibraryMeasured",
+      "onAutoFixJob",
     )
 
     // A share can arrive before JS listens: it stays in the inbox until `takeSharedText`.
@@ -191,6 +196,7 @@ class WaveNativeModule : Module() {
       LauncherShortcutInbox.shared.onReceived = { sendEvent("onLauncherShortcut") }
       // The charging job kept a result: JS takes it into the Library store.
       LibraryMeasurements.onKept = libraryMeasured
+      AutoFixJobs.onChange = autoFixJob
       // JS keeps its own copy of the cache (`connectivityStore`), pushed on each change.
       stopConnectivity = appContext.reactContext?.let { react ->
         AndroidConnectivity.cache(react).listen { sendEvent("onConnectivityChanged", connectivityToMap(it)) }
@@ -414,6 +420,12 @@ class WaveNativeModule : Module() {
     }
 
     Function("connectivity") { connectivityToMap(AndroidConnectivity.cache(context).current) }
+    /** Whether the battery is charging, or full and plugged in: Wave fixes the Library on its own only then. */
+    Function("charging") { context.getSystemService(android.os.BatteryManager::class.java)?.isCharging == true }
+    /** Wave's own fixes with Wave closed ([AutoFixJobs]). */
+    Function("scheduleAutoFix") { on: Boolean -> AutoFixJobs.schedule(context, on) }
+    Function("autoFixJobWaiting") { AutoFixJobs.waiting() }
+    Function("autoFixJobDone") { nextMs: Double? -> AutoFixJobs.done(nextMs?.toLong()) }
 
     /** The system region's country code (Settings › Followed Artists › Country starts from it). */
     Function("phoneCountry") { android.content.res.Resources.getSystem().configuration.locales[0].country }
@@ -757,27 +769,45 @@ class WaveNativeModule : Module() {
               album = release?.album,
               replaceCover = release?.replaceCover == true,
               albumArtist = release?.albumArtist,
+              keepOwn = release?.keepOwn == true,
             )
           val tagsChanged =
             report.lyrics == LyricsDestination.TAGS ||
               listOf(report.genre, report.trackNumber, report.year, report.explicit, report.cover, report.album).any { it == TagDestination.TAGS }
           // A sidecar alone leaves the tags as they were, but the index learns the song has lyrics.
           val reindex = tagsChanged || report.lyrics == LyricsDestination.SIDECAR
-          // The tags are on disk: a file that can't be read again is a re-index failure, not a
-          // failed write. The report goes back without the track, with why, and the next scan
-          // brings the index up to date (as when JS's own save of it fails).
-          val indexed =
-            if (!reindex) Result.success(null to null)
-            else try { Result.success(singleFileScanner().index(file)) } catch (e: Exception) { Result.failure(e) }
-          val (track, artwork) = indexed.getOrNull() ?: (null to null)
           // A download's file waits for its fill-in to be done (`downloadFilledIn`), so it's scanned once.
           if (tagsChanged) AndroidMediaScans.get(context).add(listOf(path))
-          report.toMap() +
-            mapOf(
-              "track" to track?.let(::trackToMap),
-              "artwork" to artwork?.let(::artworkToMap),
-              "reindexFailed" to indexed.exceptionOrNull()?.let { mapOf("exception" to it.javaClass.name, "message" to it.message.orEmpty()) },
-            )
+          report.toMap() + ("coverMissed" to (release?.coverUrl != null && cover == null)) + indexedAgain(file, reindex)
+        }
+      } catch (e: TagWriteStepException) {
+        mapOf("failed" to TagWriteFailure.of(e, before).toMap())
+      }
+    }
+
+    /** A song file's genres as a scan reads them; null when Wave can't read or write its tags. */
+    AsyncFunction("songGenres") { path: String ->
+      try {
+        ThreadPriority.during { SongTagWriter().genres(File(path)) }
+      } catch (e: TagWriteStepException) {
+        null
+      }
+    }
+
+    /**
+     * Replaces every genre of a song's file with [genres], with [SongTagWriter.replaceGenres], only
+     * while the file still has exactly [expected]; [undo] is asked for, so written even in place. Resolves `{ genre }`: `tags`, `notWritten`
+     * (a format Wave doesn't write tags to) or `none` (the file kept its own), with the file read
+     * again (`track`, `artwork`) once written. A failure resolves `{ failed }`, as `writeLyricsAndGenre`'s.
+     */
+    AsyncFunction("replaceGenres") { path: String, genres: List<String>, expected: List<String>, undo: Boolean ->
+      val file = File(path)
+      val before = TagWriteFile.of(file)
+      try {
+        ThreadPriority.during {
+          val written = SongTagWriter().replaceGenres(file, genres, expected, wholeOnly = !undo).genre
+          if (written == TagDestination.TAGS) AndroidMediaScans.get(context).add(listOf(path))
+          mapOf("genre" to written.id) + indexedAgain(file, written == TagDestination.TAGS)
         }
       } catch (e: TagWriteStepException) {
         mapOf("failed" to TagWriteFailure.of(e, before).toMap())
@@ -875,6 +905,7 @@ class WaveNativeModule : Module() {
       OpenedLinkInbox.shared.onReceived = null
       LauncherShortcutInbox.shared.onReceived = null
       if (LibraryMeasurements.onKept === libraryMeasured) LibraryMeasurements.onKept = null
+      if (AutoFixJobs.onChange === autoFixJob) AutoFixJobs.onChange = null
       stopConnectivity?.invoke()
       stopConnectivity = null
       scans.cancelAll()
@@ -1092,6 +1123,24 @@ class WaveNativeModule : Module() {
       artworkStore = ArtworkStore(File(context.filesDir, "artwork"), AndroidArtworkProcessor()),
     )
 
+  /**
+   * [file] read again for the index once its tags were [written], as JS takes it. The tags are on
+   * disk: a file that can't be read again is a re-index failure, not a failed write. It goes back
+   * without the track, with why, and the next scan brings the index up to date (as when JS's own
+   * save of it fails).
+   */
+  private fun indexedAgain(file: File, written: Boolean): Map<String, Any?> {
+    val indexed =
+      if (!written) Result.success(null to null)
+      else try { Result.success(singleFileScanner().index(file)) } catch (e: Exception) { Result.failure(e) }
+    val (track, artwork) = indexed.getOrNull() ?: (null to null)
+    return mapOf(
+      "track" to track?.let(::trackToMap),
+      "artwork" to artwork?.let(::artworkToMap),
+      "reindexFailed" to indexed.exceptionOrNull()?.let { mapOf("exception" to it.javaClass.name, "message" to it.message.orEmpty()) },
+    )
+  }
+
   /** The root of a storage volume: `primary` or the UUID of an SD card or USB drive. */
   private fun volumeDirectory(volumeId: String): File? {
     if (volumeId == "primary") {
@@ -1170,7 +1219,7 @@ class WaveNativeModule : Module() {
   }
 
   private fun connectivityToMap(state: ConnectivityState) =
-    mapOf("online" to state.online, "onMobileData" to state.onMobileData)
+    mapOf("online" to state.online, "onMobileData" to state.onMobileData, "metered" to state.metered)
 
   private companion object {
     const val PICK_FOLDER_REQUEST = 0x5741

@@ -168,6 +168,22 @@ export const unmarkHealth = (marks: ReadonlySet<string>, song: HealthSong): Set<
   return next;
 };
 
+/**
+ * [marks] after a fix changed [before] into [after]: a track number is part of the recording key,
+ * so what the song was left as is for holds under its new key too. The old one stays, for its
+ * other copies and phones.
+ */
+export const carryHealthMarks = (
+  marks: ReadonlySet<string>,
+  before: HealthSong,
+  after: HealthSong,
+): ReadonlySet<string> => {
+  const carried = HEALTH_PROBLEMS.filter(
+    (problem) => marks.has(healthMark(problem, before)) && !marks.has(healthMark(problem, after)),
+  ).map((problem) => healthMark(problem, after));
+  return carried.length === 0 ? marks : new Set([...marks, ...carried]);
+};
+
 /** One problem's count: the songs it holds (by id), and those left as they are. */
 export interface HealthCount {
   readonly ids: readonly number[];
@@ -316,6 +332,31 @@ export const healthWithCopies = (
 /** How many a problem's row shows: songs, or for duplicates the recordings held twice. */
 export const healthCount = (health: LibraryHealth, problem: HealthProblem): number =>
   problem === "duplicates" ? health.duplicates.length : health.counts[problem].ids.length;
+
+/** An unchanged gaps line is written again after this, so any stretch of the app log has one. */
+const GAPS_LINE_AGAIN_MS = 24 * 60 * 60 * 1000;
+
+/** The last gaps line written to the app log, and when. */
+export interface HealthGapsLogged {
+  readonly line: string;
+  readonly at: number;
+}
+
+/**
+ * [health] as the app log says it, naming no song: what each problem still counts, the share in
+ * order and the total. Null when [last] said the same less than a day before [now].
+ */
+export const healthGapsToLog = (
+  health: LibraryHealth,
+  last: HealthGapsLogged | null,
+  now: number,
+): HealthGapsLogged | null => {
+  const gaps = HEALTH_PROBLEMS.map((problem) => `${problem}=${healthCount(health, problem)}`);
+  const line = `Remaining gaps: ${gaps.join(", ")}; ${health.percent}% in order of ${health.total} songs`;
+  // A clock set back since doesn't keep the line quiet until it catches up.
+  const recent = last !== null && Math.abs(now - last.at) < GAPS_LINE_AGAIN_MS;
+  return recent && last.line === line ? null : { line, at: now };
+};
 
 /** The songs Fix all sends to Fix Songs: every online problem's, each once. */
 export const healthFixIds = (

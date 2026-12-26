@@ -197,8 +197,10 @@ test("an install at 2.23.3's last migration gets these with its Library, answers
       [
         "brazilian_funk_artists",
         "brazilian_funk_songs",
+        "fix_attempts",
         "funk_genre_names",
         "genre_artist_answers",
+        "genre_changes",
         "genre_pairs",
         "release_videos",
         "removed_playlist_images",

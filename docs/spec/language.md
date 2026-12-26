@@ -29,7 +29,7 @@ Wave speaks English and Brazilian Portuguese (pt-BR). This spec quotes UI text i
 
 ### Glossary (English – Brazilian Portuguese)
 
-Every translation ticket follows it, so one English term always gets the same Portuguese. Leo approved it unchanged on 29 October 2026 (#789); terms added by later tickets are part of it. A term written as a noun and as an action has both forms; a plural follows the singular. `<x>` stands for a name or a count filled in.
+Every translation ticket follows it, so one English term always gets the same Portuguese. Terms added by later tickets are part of it. A term written as a noun and as an action has both forms; a plural follows the singular. `<x>` stands for a name or a count filled in.
 
 | English                                                                         | pt-BR                                                                           |
 | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
@@ -85,6 +85,7 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Recording (a voice or call recording)                                           | Gravação                                                                        |
 | Skip voice notes and recordings                                                 | Ignorar mensagens de voz e gravações                                            |
 | Library Health                                                                  | Saúde da biblioteca                                                             |
+| Updated Genres                                                                  | Gêneros atualizados                                                             |
 | In order (a song with no counted problem)                                       | Em ordem                                                                        |
 | Leave as Is / Left as Is                                                        | Deixar como está / Deixadas como estão                                          |
 | Duplicates (two files of one recording on one album)                            | Duplicadas                                                                      |

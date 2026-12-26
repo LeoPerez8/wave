@@ -161,6 +161,8 @@ export function persistedSetting<A>({
 }: PersistedSettingOptions<A>): PersistedSetting<A> & {
   /** Calls [listener] after each change; gives the function that stops it. */
   readonly subscribe: (listener: () => void) => () => void;
+  /** Writes a change still waiting for its delay now; resolves once storage has every change. */
+  readonly flush: () => Promise<void>;
 } {
   let loaded = false;
   /** The kept value: what's stored, pushed and pulled. */
@@ -276,10 +278,16 @@ export function persistedSetting<A>({
     return () => listeners.delete(listener);
   };
 
+  const flush = async (): Promise<void> => {
+    if (pending !== undefined) persist();
+    await writing;
+  };
+
   return {
     get: visible,
     set,
     subscribe,
+    flush,
     useValue: () => useSyncExternalStore(subscribe, visible),
   };
 }

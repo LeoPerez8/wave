@@ -25,7 +25,7 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
-  <!-- The Wi-Fi pre-download's, the downloads' Wi-Fi wait and Normalize Volume's charging jobs are kept across reboots (JobInfo.setPersisted). -->
+  <!-- The Wi-Fi pre-download's, the downloads' Wi-Fi wait, Normalize Volume's charging and the automatic fixes' jobs are kept across reboots (JobInfo.setPersisted). -->
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
   <!-- Native updates (SelfInstaller): the "install from this source" permission and silent updates. -->
@@ -82,7 +82,13 @@
   </queries>
 
   <uses-permission android:name="android.permission.VIBRATE" />
-  <application>
+  <!--
+    Raw storage access (#2928): MediaStore's row of a song stays when Wave replaces the file by
+    renaming a tagged copy over it. Without it the row is the copy's, and other players lose the
+    song from their playlists and favourites. Every change then waits for the media scan Wave asks
+    for (AndroidMediaScans).
+  -->
+  <application android:requestRawExternalStorageAccess="true">
     <receiver android:name=".party.PartyDecisionReceiver" android:exported="false" />
     <service
       android:name="expo.modules.wavenative.recognize.PlaybackCaptureService"
@@ -144,6 +150,12 @@
     <!-- Normalize Volume measures the rest of the Library while the phone charges, silently (LibraryMeasurements). -->
     <service
       android:name="expo.modules.wavenative.normalize.LibraryMeasureJob"
+      android:permission="android.permission.BIND_JOB_SERVICE"
+      android:exported="false" />
+
+    <!-- Fixes a few songs on its own while the phone charges on Wi-Fi, silently (AutoFixJobs). -->
+    <service
+      android:name="expo.modules.wavenative.lookup.AutoFixJob"
       android:permission="android.permission.BIND_JOB_SERVICE"
       android:exported="false" />
 

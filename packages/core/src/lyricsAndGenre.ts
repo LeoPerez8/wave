@@ -903,6 +903,8 @@ export type SongTagOutcome =
       readonly reason: "lookup" | "write" | "format";
       /** For `lookup`: the services asked, none of which answered. */
       readonly services?: readonly FixSongsService[];
+      /** For `write`: the phone is too full to write any song safely. */
+      readonly noRoom?: true;
     };
 
 /** How one service's lookup went: what it answered (null: nothing matched), or it couldn't be reached. */

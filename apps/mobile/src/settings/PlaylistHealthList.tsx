@@ -8,6 +8,7 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useScreenContent } from "@/lib/screenTiming";
 import { ensureEntrySwaps, undoEntrySwapOf, useEntrySwaps } from "@/library/entrySwaps";
+import { ensureUpdatedGenres, undoGenreUpdate, useUpdatedGenres } from "@/library/genreUpdates";
 import { useHealthOnline } from "@/library/libraryHealth";
 import {
   downloadPlaylists,
@@ -26,8 +27,9 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { BottomAction, useListBottomRoom } from "./BottomAction";
 import { SettingsEditorScreen } from "./SettingsPage";
 
-/** A Playlists row's list, or the entries swapped on their own. */
-export type PlaylistList = "not-found" | "unavailable" | "repeated" | "online-only" | "swapped";
+/** A Playlists row's list, or the entries swapped or genres replaced on their own. */
+export type PlaylistList =
+  "not-found" | "unavailable" | "repeated" | "online-only" | "swapped" | "genres-updated";
 
 /** The lists, by their route. */
 export const PLAYLIST_LISTS: readonly PlaylistList[] = [
@@ -36,6 +38,7 @@ export const PLAYLIST_LISTS: readonly PlaylistList[] = [
   "repeated",
   "online-only",
   "swapped",
+  "genres-updated",
 ];
 
 type Strings = ReturnType<typeof useLocalisation>["strings"];
@@ -50,7 +53,7 @@ interface ListBody {
  * A Playlists row's list, drawn from memory (#1599). Not Found: each entry with Remove, Search N
  * Again on top. Unavailable: each entry, Find N on top. Repeated: each song held twice with Keep
  * One, Keep One in All at the bottom. Only Play Online: each playlist with its count, size and
- * Download, Download All at the bottom. Swapped for You: each swap with Undo. Offline (or with
+ * Download, Download All at the bottom. Swapped for You: each swap with Undo. Updated Genres: each change with Undo. Offline (or with
  * YT Music off) Search, Find and Download fade; Remove, Keep One and Undo work.
  */
 export function PlaylistHealthList({ list }: { list: PlaylistList }) {
@@ -63,22 +66,27 @@ export function PlaylistHealthList({ list }: { list: PlaylistList }) {
   const bottomRoom = useListBottomRoom();
   useEffect(() => {
     if (list === "swapped") ensureEntrySwaps();
+    else if (list === "genres-updated") ensureUpdatedGenres();
     else ensurePlaylistHealth();
   }, [list]);
-  useScreenContent(list === "swapped" || state.status === "ready");
+  useScreenContent(list === "swapped" || list === "genres-updated" || state.status === "ready");
   const title =
     list === "swapped"
       ? h.swapped.title
-      : p.problems[
-          list === "not-found" ? "notFound" : list === "online-only" ? "onlineOnly" : list
-        ];
+      : list === "genres-updated"
+        ? h.genreUpdates.title
+        : p.problems[
+            list === "not-found" ? "notFound" : list === "online-only" ? "onlineOnly" : list
+          ];
   const size = (bytes: number) => formatStorageSize(bytes, language);
   const network = { search: online && ytMusicOn, download: online };
 
   const { body, bottom }: ListBody =
     list === "swapped"
       ? { body: <SwappedRows strings={strings} />, bottom: null }
-      : listBody(list, state, { strings, language }, size, network);
+      : list === "genres-updated"
+        ? { body: <UpdatedGenreRows strings={strings} />, bottom: null }
+        : listBody(list, state, { strings, language }, size, network);
 
   return (
     <SettingsEditorScreen title={title}>
@@ -99,7 +107,7 @@ export function PlaylistHealthList({ list }: { list: PlaylistList }) {
 
 /** A Playlists list's rows and bottom button, from the count in memory. */
 const listBody = (
-  list: Exclude<PlaylistList, "swapped">,
+  list: Exclude<PlaylistList, "swapped" | "genres-updated">,
   state: PlaylistHealthState,
   { strings, language }: ReturnType<typeof useLocalisation>,
   size: (bytes: number) => string,
@@ -238,6 +246,33 @@ function SwappedRows({ strings }: { strings: Strings }) {
           action={h.undo}
           actionLabel={h.swapped.undoFor(swap.original.title)}
           onAction={() => undoEntrySwapOf(swap.entry)}
+        />
+      ))}
+    </>
+  );
+}
+
+/**
+ * Updated Genres: how many songs Wave gave another genre on its own, a note on what Undo does,
+ * then each, newest first, with its old and new genre and Undo, which works offline.
+ */
+function UpdatedGenreRows({ strings }: { strings: Strings }) {
+  const h = strings.libraryHealth;
+  const songs = useUpdatedGenres();
+  return (
+    <>
+      <Head line={h.swapped.count(songs.length)} />
+      <Text variant="footnote" tone="secondary" style={{ paddingBottom: CELL * 2 }}>
+        {h.genreUpdates.note}
+      </Text>
+      {songs.map((song) => (
+        <EntryRow
+          key={song.trackId}
+          title={song.title}
+          line={h.genreUpdates.line(song.artist, song.before.join(", "), song.after)}
+          action={h.undo}
+          actionLabel={h.genreUpdates.undoFor(song.title)}
+          onAction={() => undoGenreUpdate(song.trackId)}
         />
       ))}
     </>

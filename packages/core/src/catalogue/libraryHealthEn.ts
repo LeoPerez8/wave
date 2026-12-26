@@ -21,6 +21,8 @@ export const libraryHealthEn = {
   /** The header with everything in order: just the total. */
   headerTotal: (total: number) => songs(total),
   fixedHere: (n: number) => `${songs(n)} fixed on this device`,
+  /** Under fixedHere: how many of them Wave fixed on its own in the last seven days. */
+  fixedAlone: (n: number) => `Wave fixed ${songs(n)} on its own this week`,
   headerCounting: (total: number | null) =>
     total === null ? "Counting…" : `${songs(total)} · Counting…`,
   offline: "Offline. Fix comes back when the phone is online.",
@@ -56,8 +58,6 @@ export const libraryHealthEn = {
   },
   /** The button at the bottom: one Fix Songs run on every online problem's songs. */
   fixAll: (n: number) => `Fix ${songs(n)}`,
-  fixAllNote:
-    "Last.fm replaces genres through 2020. iTunes and Deezer only fill missing genres. Covers, years and track numbers from Deezer, lyrics from LRCLIB.",
   cancel: "Cancel",
   lookupsOff: "Fix needs Fix Songs Online, which is off in Lyrics and Tags.",
   turnOn: "Turn On",
@@ -186,5 +186,13 @@ export const libraryHealthEn = {
     /** A swap's line: the original's artists, then its playlist. */
     line: (artist: string, playlist: string) => `${artist} · ${playlist}`,
     undoFor: (title: string) => `Undo the swap of “${title}”`,
+  },
+  /** Genres Wave replaced on its own, at the end of the page. */
+  genreUpdates: {
+    title: "Updated Genres",
+    note: "Wave found a genre that fits these songs better. Undo brings the old one back, and Wave doesn't replace it again.",
+    line: (artist: string, before: string, after: string) => `${before} → ${after} · ${artist}`,
+    undoFor: (title: string) => `Undo the genre change of “${title}”`,
+    couldntUndo: "Couldn't bring the old genre back",
   },
 };

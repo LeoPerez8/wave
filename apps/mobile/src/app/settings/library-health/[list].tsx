@@ -12,8 +12,8 @@ const LISTS = [
 
 /**
  * Library Health › a problem's list (No Cover, No Genre, No Lyrics, No Year…), Music Videos,
- * Left as Is, a Playlists row's list (Not Found, Unavailable, Repeated, Only Play Online), or
- * Swapped for You.
+ * Left as Is, a Playlists row's list (Not Found, Unavailable, Repeated, Only Play Online),
+ * Swapped for You, or Updated Genres.
  */
 export default function LibraryHealthListScreen() {
   const { list } = useLocalSearchParams<{ list: string }>();

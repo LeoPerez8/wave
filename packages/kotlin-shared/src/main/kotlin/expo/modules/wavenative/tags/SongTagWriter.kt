@@ -1,5 +1,6 @@
 package expo.modules.wavenative.tags
 
+import expo.modules.wavenative.files.FileState
 import expo.modules.wavenative.lyrics.Sidecars
 import java.io.File
 import java.io.IOException
@@ -14,6 +15,7 @@ import org.jaudiotagger.tag.FieldKey
 import org.jaudiotagger.tag.Tag
 import org.jaudiotagger.tag.flac.FlacTag
 import org.jaudiotagger.tag.id3.AbstractID3v2Tag
+import org.jaudiotagger.tag.id3.ID3v1Tag
 import org.jaudiotagger.tag.id3.ID3v24Tag
 import org.jaudiotagger.tag.images.ArtworkFactory
 import org.jaudiotagger.tag.wav.WavTag
@@ -84,12 +86,17 @@ data class TagWriteReport(
  * Lyrics view would show it over the tags. With nothing to write the file
  * isn't touched at all.
  *
+ * With `keepOwn` (Wave fixing on its own) nothing is replaced: lyrics in the tags or a sidecar and a
+ * genre the file has stay, whatever the index said when they were looked up, and a song that can't
+ * be replaced whole ([WholeRewrite]) isn't written at all.
+ *
  * Lyrics are LRC for synced lyrics, plain text otherwise. Throws a
  * [TagWriteStepException] naming the step that failed (reading the file or
- * writing it) when the file can't be written; it is then left as it was, or as
- * jaudiotagger left it.
+ * writing it) when the file can't be written, or another file took its place or something else
+ * wrote it meanwhile ([SongChangedException]); it is then left as it was, or, with no room for a
+ * copy, as jaudiotagger left it. [storage] is where the file is.
  */
-class SongTagWriter {
+class SongTagWriter(private val storage: SongStorage = SongStorage()) {
   init {
     JAudioTaggerReader.configure()
   }
@@ -105,6 +112,38 @@ class SongTagWriter {
     album: String? = null,
     replaceCover: Boolean = false,
     albumArtist: String? = null,
+    keepOwn: Boolean = false,
+  ): TagWriteReport {
+    if (keepOwn) {
+      val asRead = stateOf(file)
+      // As a scan reads it, which finds lyrics under more names than they are written to.
+      val own = TagWriteStep.READ.attempt { if (takesTags(file) && readForWriting(file) != null) JAudioTaggerReader().read(file) else null }
+      return writeFound(
+        file,
+        lyrics.takeIf { own?.lyrics == null && Sidecars.find(file) == null },
+        genre.takeIf { own?.genre == null },
+        place, advisory, originalDate, cover, album, replaceCover, albumArtist,
+        wholeOnly = true,
+        asRead = asRead,
+      )
+    }
+    return writeFound(file, lyrics, genre, place, advisory, originalDate, cover, album, replaceCover, albumArtist, wholeOnly = false, asRead = null)
+  }
+
+  private fun writeFound(
+    file: File,
+    lyrics: String?,
+    genre: String?,
+    place: AlbumPlace,
+    advisory: Int?,
+    originalDate: String?,
+    cover: ByteArray?,
+    album: String?,
+    replaceCover: Boolean,
+    albumArtist: String?,
+    wholeOnly: Boolean,
+    /** The file before anything of it was read; null when nothing was yet. */
+    asRead: FileState?,
   ): TagWriteReport {
     // An image that isn't a JPEG, PNG, WebP or GIF isn't embedded: players couldn't show it.
     val image = cover?.takeIf { CoverDownload.mimeTypeOf(it) != null }
@@ -112,6 +151,7 @@ class SongTagWriter {
     if (lyrics == null && genre == null && place.trackNumber == null && place.year == null && advisory == null && originalDate == null && image == null && albumTitle == null) {
       return TagWriteReport(LyricsDestination.NONE, TagDestination.NONE)
     }
+    val found = asRead ?: stateOf(file)
     val audio = TagWriteStep.READ.attempt { if (takesTags(file)) readForWriting(file) else null }
     if (audio == null) {
       lyrics?.let { TagWriteStep.WRITE.attempt { writeSidecar(file, it, Sidecars.find(file)) } }
@@ -140,7 +180,7 @@ class SongTagWriter {
       return TagWriteReport(LyricsDestination.NONE, TagDestination.NONE)
     }
     TagWriteStep.WRITE.attempt {
-      writeInto(audio, file, lyrics, genre, trackNumber, discNumber, year, newAdvisory, newOriginalDate, newCover, newAlbum, movedArtist)
+      writeInto(audio, file, lyrics, genre, trackNumber, discNumber, year, newAdvisory, newOriginalDate, newCover, newAlbum, movedArtist, wholeOnly, found)
     }
     return TagWriteReport(
       lyrics = if (lyrics != null) LyricsDestination.TAGS else LyricsDestination.NONE,
@@ -162,6 +202,7 @@ class SongTagWriter {
    * (Opus, raw AAC) reports `NOT_WRITTEN`.
    */
   fun replaceOriginalDate(file: File, date: String?): TagWriteReport {
+    val asRead = stateOf(file)
     val audio = TagWriteStep.READ.attempt { if (takesTags(file)) readForWriting(file) else null }
       ?: return TagWriteReport(LyricsDestination.NONE, TagDestination.NONE, originalDate = TagDestination.NOT_WRITTEN)
     if (date == null && !audio.hasOriginalDate()) return TagWriteReport(LyricsDestination.NONE, TagDestination.NONE)
@@ -169,9 +210,40 @@ class SongTagWriter {
       val tag = tagToWrite(audio)
       OriginalDate.remove(tag)
       date?.let { OriginalDate.write(tag, it) }
-      FragmentedMp4.writeTag(audio, file)
+      FragmentedMp4.writeTag(audio, file, asRead = asRead, storage = storage)
     }
     return TagWriteReport(LyricsDestination.NONE, TagDestination.NONE, originalDate = TagDestination.TAGS)
+  }
+
+  /** [file]'s genres as a scan reads them, or null when Wave doesn't write tags to it. */
+  fun genres(file: File): List<String>? =
+    TagWriteStep.READ.attempt {
+      if (takesTags(file) && readForWriting(file) != null) JAudioTaggerReader().read(file).genres else null
+    }
+
+  /**
+   * Replaces every genre [file] has with [genres], changing nothing else, only while
+   * the file's are exactly [expected], as [genres] read them. With [wholeOnly] (Wave replacing one
+   * on its own) only whole ([WholeRewrite]). Reports `NONE` when the file kept its own: it has other genres than
+   * [expected], or [genres] already.
+   */
+  fun replaceGenres(file: File, genres: List<String>, expected: List<String>, wholeOnly: Boolean): TagWriteReport {
+    val asRead = stateOf(file)
+    val own = genres(file) ?: return TagWriteReport(LyricsDestination.NONE, TagDestination.NOT_WRITTEN)
+    if (own == genres || own != expected) return TagWriteReport(LyricsDestination.NONE, TagDestination.NONE)
+    val audio = TagWriteStep.READ.attempt { AudioFileIO.read(file) }
+    TagWriteStep.WRITE.attempt {
+      val tag = tagToWrite(audio)
+      tag.deleteField(FieldKey.GENRE)
+      genres.forEach { tag.addField(FieldKey.GENRE, it) }
+      // The INFO chunk holds one genre.
+      (audio.tag as? WavTag)?.takeIf { it.isExistingInfoTag }?.infoTag?.let { info ->
+        info.deleteField(FieldKey.GENRE)
+        genres.firstOrNull()?.let { info.setField(FieldKey.GENRE, it) }
+      }
+      FragmentedMp4.writeTag(audio, file, asRead = asRead, wholeOnly = wholeOnly, storage = storage)
+    }
+    return TagWriteReport(LyricsDestination.NONE, TagDestination.TAGS)
   }
 
   private fun writeInto(
@@ -187,6 +259,8 @@ class SongTagWriter {
     newCover: ByteArray?,
     newAlbum: String?,
     movedArtist: String?,
+    wholeOnly: Boolean,
+    asRead: FileState,
   ) {
     val tag = tagToWrite(audio)
     // A WAV file's RIFF INFO chunk, when it has one, gets what it has a field for (no lyrics, no disc).
@@ -235,7 +309,7 @@ class SongTagWriter {
       }
     }
     // A YouTube download or a quality replacement's copy is a fragmented M4A (#454).
-    FragmentedMp4.writeTag(audio, file)
+    FragmentedMp4.writeTag(audio, file, asRead = asRead, wholeOnly = wholeOnly, storage = storage)
     if (lyrics != null) Sidecars.find(file)?.let { writeSidecar(file, lyrics, it) }
   }
 
@@ -271,6 +345,9 @@ class SongTagWriter {
     return tags.any { OriginalDate.read(it) != null }
   }
 
+  /** [file] as it is now, taken before it is read: a write goes only over that very file. */
+  private fun stateOf(file: File): FileState = TagWriteStep.READ.attempt { FileState.of(file) }
+
   /** The file read for writing, or null when jaudiotagger can't parse it (a sidecar does instead). */
   private fun readForWriting(file: File): AudioFile? =
     try {
@@ -283,13 +360,14 @@ class SongTagWriter {
 
   /**
    * The tag to set the fields in, created when the file has none. An MP3's is
-   * its ID3v2 tag (an ID3v1 one has no lyrics). A WAV file keeps them in an ID3
+   * its ID3v2 tag (an ID3v1 one has no lyrics), a new one starting with what the ID3v1 one says,
+   * since only the ID3v2 tag is read once there is one. A WAV file keeps them in an ID3
    * chunk, since its RIFF INFO chunk has no lyrics field; the genre also goes
    * into the INFO chunk when there is one, so readers of either see it.
    */
   private fun tagToWrite(audio: AudioFile): Tag {
     if (audio is MP3File) {
-      if (!audio.hasID3v2Tag()) audio.setID3v2Tag(ID3v24Tag())
+      if (!audio.hasID3v2Tag()) audio.setID3v2Tag(audio.iD3v1Tag?.let(::fromId3v1) ?: ID3v24Tag())
       return audio.iD3v2Tag
     }
     val wav = audio.tag as? WavTag
@@ -298,6 +376,13 @@ class SongTagWriter {
       return wav.iD3Tag
     }
     return audio.tagOrCreateAndSetDefault
+  }
+
+  private fun fromId3v1(old: ID3v1Tag): ID3v24Tag {
+    val tag = ID3v24Tag(old)
+    // jaudiotagger names its genre "(17) Rock".
+    old.getFirst(FieldKey.GENRE).takeIf { it.isNotBlank() }?.let { tag.replace(FieldKey.GENRE, it) }
+    return tag
   }
 
   private fun Tag.replace(key: FieldKey, value: String) {
@@ -311,7 +396,7 @@ class SongTagWriter {
     val temp = File(target.parentFile, ".${target.name}.tmp")
     temp.writeBytes(lyrics.toByteArray(Charsets.UTF_8))
     try {
-      Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+      Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
     } catch (e: IOException) {
       temp.delete()
       throw e

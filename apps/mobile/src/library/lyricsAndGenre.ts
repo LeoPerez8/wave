@@ -25,6 +25,7 @@ import {
   fixServices,
   lookupsUnreachable,
   lookupFailureLine,
+  missingProblems,
   missingTags,
   settledTags,
   foundRelease,
@@ -47,6 +48,7 @@ import {
   type YtAlbumPlace,
   type YtReleasePlace,
   knownPages,
+  type FixProblem,
   type FoundLyrics,
   type FixSongsService,
   type FoundTags,
@@ -71,7 +73,7 @@ import { askYtMusic } from "@/ytmusic/askYtMusic";
 import { withSearchTurn } from "@/ytmusic/searchAllowance";
 import type { YtMusic, YtMusicError } from "@/ytmusic/YtMusic";
 import { ytMusicEnabled } from "@/settings/ytMusic";
-import { WaveNative } from "@/native/waveNative";
+import { WaveNative, type NativeTagWrite, type NativeTagWriteFailed } from "@/native/waveNative";
 import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 
 import {
@@ -84,6 +86,8 @@ import {
 import { publishSavedStars } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
 
+import type { SongFix } from "./autoFixRun";
+import type { GenreWrite } from "./genreUpdatesRun";
 import { lyricsWritten } from "./lyricsEdits";
 
 /** LRCLIB or Deezer couldn't be reached, or answered with something that isn't a result. */
@@ -115,6 +119,10 @@ class NativeTagWriteError extends Error {
   }
 }
 
+/** Whether the phone had no room to write a song safely (the native `NoRoomToTagException`). */
+const noRoom = ({ cause }: TagWriteFailed): boolean =>
+  cause instanceof NativeTagWriteError && cause.name.endsWith("NoRoomToTagException");
+
 /** A song to fix: its file, what is sent about it, and what it already has. */
 export interface TaggableSong extends IndexedTags {
   readonly videoId?: string | null;
@@ -128,9 +136,22 @@ export interface TaggableSong extends IndexedTags {
 /** A lookup (every request it makes) that takes longer than this has failed. */
 const LOOKUP_TIMEOUT = "30 seconds";
 
+/**
+ * How many requests each problem's lookups have lost so far: a song whose own lost one wasn't
+ * looked up to the end for it (`SongFix.answered`). Another song's loss at the same moment only
+ * means one more try.
+ */
+const lost: Record<FixProblem, number> = { cover: 0, genre: 0, lyrics: 0, place: 0 };
+const lose = (...problems: readonly FixProblem[]): void => {
+  for (const problem of problems) lost[problem] += 1;
+};
+
 const { findLyrics, findHealthLyrics, findDeezerTags } = createLookups(
   (...args) => fetch(...args),
-  (cause) => logLookupFailure("Deezer album tracklist lookup", "Deezer", cause),
+  (cause) => {
+    lose("place");
+    logLookupFailure("Deezer album tracklist lookup", "Deezer", cause);
+  },
 );
 
 /**
@@ -138,7 +159,7 @@ const { findLyrics, findHealthLyrics, findDeezerTags } = createLookups(
  * too long), logged with the service and the original error.
  */
 const settle = <A>(
-  service: LookupService,
+  service: FixSongsService,
   find: (signal: AbortSignal) => Promise<A>,
 ): Effect.Effect<TagLookup<A>> =>
   Effect.tryPromise(find).pipe(
@@ -146,6 +167,8 @@ const settle = <A>(
     Effect.match({
       onSuccess: (value): TagLookup<A> => ({ ok: true, value }),
       onFailure: (cause): TagLookup<A> => {
+        if (service === "LRCLIB") lose("lyrics");
+        else lose("cover", "place");
         logLookupFailure("Fix Song lookup", service, cause);
         return { ok: false };
       },
@@ -186,7 +209,7 @@ export const ytMusicLyrics = (videoId: string) =>
 
 /** Asks again after [first], spaced like songs are; what [first] found survives a miss or a failure. */
 const askAgain = <A>(
-  service: LookupService,
+  service: FixSongsService,
   first: TagLookup<A | null>,
   find: (signal: AbortSignal) => Promise<A | null>,
 ) =>
@@ -260,6 +283,12 @@ const albumSearches = knownPages<readonly YtArtistAlbum[]>(ALBUM_SEARCHES_KEPT);
 /** After an album search fails or gets no turn in time, songs go without one for this long. */
 const ALBUM_SEARCH_REST_MS = 5 * 60_000;
 let albumSearchRestUntil = 0;
+/** Whether album searches may be made now; a song that goes without one isn't looked up to the end. */
+const albumSearchesOpen = (): boolean => {
+  if (Date.now() >= albumSearchRestUntil) return true;
+  lose("place");
+  return false;
+};
 
 /** What YouTube Music answers a [search] for [query] that takes its turn; a failure starts the rest. */
 const searched = <A, E extends { readonly reason: YtMusicError["reason"] }>(
@@ -299,6 +328,7 @@ const orNone = <A, B>(what: string, none: B, read: Effect.Effect<A, unknown>) =>
     Effect.timeout(LOOKUP_TIMEOUT),
     Effect.catch((cause) =>
       Effect.sync(() => {
+        lose("place");
         logLookupFailure(what, "YT Music", cause);
         return none;
       }),
@@ -405,7 +435,7 @@ const knownPlace = (song: TaggableSong, lookup: SongLookup, health: boolean) =>
       if (own !== null) known = { ...known, own: own.release };
       if (own?.place) add(own.place, NO_PLACE);
     }
-    if (health && lookup.album !== null && lacking() && Date.now() >= albumSearchRestUntil) {
+    if (health && lookup.album !== null && lacking() && albumSearchesOpen()) {
       const found = yield* albumSearchPlace(lookup);
       add(found, found);
       known = { ...known, listing: found.listing };
@@ -497,68 +527,36 @@ const NOTHING_WRITTEN: TagWriteReport = {
   explicit: "none",
 };
 
-/**
- * Writes [found] into the file at [path], replacing its lyrics and genre (a
- * format without tag writing gets a sidecar `.lrc`) and filling in its track
- * number, disc, year, advisory tag (Core's `advisoryTag`) and cover (the file
- * keeps any it has), then brings its index entry up to date so Genres, Search, the
- * album page, the Lyrics view and the E badge show the new values without a
- * rescan. Finding nothing leaves the file untouched. [announce] tells the
- * lists of the updated entry (its track, once saved): an edit by default; a download's
- * fill-in noting it changed the file (`fillInLyricsAndGenre`). A failure is logged with
- * why (Core's `tagWriteFailureLine`: the step, the file, the song's [origin]
- * and the native exception); an index update failing is logged and left to
- * the next scan.
- */
-export const writeLyricsAndGenre = (
-  path: string,
-  found: FoundTags,
-  origin: TagWriteOrigin,
-  announce: (trackIds?: readonly number[]) => void = libraryEdited,
-): Effect.Effect<TagWriteReport, TagWriteFailed, LibraryStore> =>
+/** What a native tag write answered, or how it failed. */
+const wroteTags = <A extends object>(
+  write: () => Promise<A | NativeTagWriteFailed>,
+): Effect.Effect<A, TagWriteFailed> =>
   Effect.gen(function* () {
-    const { lyrics, genre, trackNumber, discNumber, year } = found;
-    const advisory = advisoryTag(found.explicit);
-    const coverUrl = found.coverUrl ?? null;
-    const album = found.album ?? null;
-    const albumArtist = found.albumArtist ?? null;
-    if (
-      lyrics === null &&
-      genre === null &&
-      trackNumber === null &&
-      year === null &&
-      advisory === null &&
-      coverUrl === null &&
-      album === null
-    )
-      return NOTHING_WRITTEN;
     const written = yield* Effect.tryPromise({
-      try: () =>
-        WaveNative.writeLyricsAndGenre(
-          path,
-          lyrics?.text ?? null,
-          genre,
-          trackNumber,
-          // The disc goes with the number it belongs to.
-          trackNumber === null ? null : discNumber,
-          year,
-          advisory,
-          coverUrl === null && album === null
-            ? null
-            : { coverUrl, album, albumArtist, replaceCover: found.replaceCover === true },
-        ),
+      try: write,
       catch: (cause) => new TagWriteFailed({ cause, step: null, file: null }),
     });
-    if ("failed" in written) {
-      const { step, exception, message, fileExists, fileBytes } = written.failed;
-      return yield* new TagWriteFailed({
-        cause: new NativeTagWriteError(exception, message),
-        step,
-        file: { exists: fileExists, bytes: fileBytes },
-      });
-    }
-    if (written.lyrics !== "none") lyricsWritten(path);
-    // The file has its new tags; the next scan brings the index up to date, as when saving it fails.
+    if (!("failed" in written)) return written;
+    const { step, exception, message, fileExists, fileBytes } = written.failed;
+    return yield* new TagWriteFailed({
+      cause: new NativeTagWriteError(exception, message),
+      step,
+      file: { exists: fileExists, bytes: fileBytes },
+    });
+  });
+
+/**
+ * Brings the index entry of the file at [path] up to date with the tags [written], and has
+ * [announce] tell the lists. Failing, it is logged: the file has its new tags, and the next scan
+ * indexes them.
+ */
+const indexWritten = (
+  path: string,
+  written: Pick<NativeTagWrite, "track" | "artwork" | "reindexFailed">,
+  origin: TagWriteOrigin,
+  announce: (trackIds?: readonly number[]) => void,
+): Effect.Effect<void, never, LibraryStore> =>
+  Effect.gen(function* () {
     if (written.reindexFailed != null)
       logTagWriteFailure(
         path,
@@ -601,6 +599,70 @@ export const writeLyricsAndGenre = (
           ),
         );
     }
+  });
+
+/**
+ * Writes [found] into the file at [path], replacing its lyrics and genre (a
+ * format without tag writing gets a sidecar `.lrc`) and filling in its track
+ * number, disc, year, advisory tag (Core's `advisoryTag`) and cover (the file
+ * keeps any it has), then brings its index entry up to date so Genres, Search, the
+ * album page, the Lyrics view and the E badge show the new values without a
+ * rescan. Finding nothing leaves the file untouched. [announce] tells the
+ * lists of the updated entry (its track, once saved): an edit by default; a download's
+ * fill-in noting it changed the file (`fillInLyricsAndGenre`). A failure is logged with
+ * why (Core's `tagWriteFailureLine`: the step, the file, the song's [origin]
+ * and the native exception); an index update failing is logged and left to
+ * the next scan. With [keepOwn], lyrics or a genre the file turns out to have (tagged by another
+ * app since the last scan) stay too.
+ */
+export const writeLyricsAndGenre = (
+  path: string,
+  found: FoundTags,
+  origin: TagWriteOrigin,
+  announce: (trackIds?: readonly number[]) => void = libraryEdited,
+  keepOwn = false,
+): Effect.Effect<TagWriteReport, TagWriteFailed, LibraryStore> =>
+  Effect.gen(function* () {
+    const { lyrics, genre, trackNumber, discNumber, year } = found;
+    const advisory = advisoryTag(found.explicit);
+    const coverUrl = found.coverUrl ?? null;
+    const album = found.album ?? null;
+    const albumArtist = found.albumArtist ?? null;
+    if (
+      lyrics === null &&
+      genre === null &&
+      trackNumber === null &&
+      year === null &&
+      advisory === null &&
+      coverUrl === null &&
+      album === null
+    )
+      return NOTHING_WRITTEN;
+    const written = yield* wroteTags(() =>
+      WaveNative.writeLyricsAndGenre(
+        path,
+        lyrics?.text ?? null,
+        genre,
+        trackNumber,
+        // The disc goes with the number it belongs to.
+        trackNumber === null ? null : discNumber,
+        year,
+        advisory,
+        coverUrl === null && album === null && !keepOwn
+          ? null
+          : {
+              coverUrl,
+              album,
+              albumArtist,
+              replaceCover: found.replaceCover === true,
+              // Only when asked: an APK from before it knows no such field.
+              ...(keepOwn ? { keepOwn } : {}),
+            },
+      ),
+    );
+    if (written.coverMissed === true) lose("cover");
+    if (written.lyrics !== "none") lyricsWritten(path);
+    yield* indexWritten(path, written, origin, announce);
     return {
       lyrics: written.lyrics,
       genre: written.genre,
@@ -613,6 +675,37 @@ export const writeLyricsAndGenre = (
   }).pipe(
     Effect.tapError((failure) => Effect.sync(() => logTagWriteFailure(path, origin, failure))),
   );
+
+/**
+ * Replaces the genres of the file at [path] with [genres], only while it has exactly [expected],
+ * and updates its index entry: Wave replacing one on its own, or the [undo] of that, which is
+ * asked for and so written even with no room for a copy. It never fails: a write that did is
+ * logged with why.
+ */
+export const writeSongGenres = (
+  path: string,
+  genres: readonly string[],
+  expected: readonly string[],
+  undo: boolean,
+): Effect.Effect<GenreWrite, never, LibraryStore> => {
+  const origin = undo ? "genreUndo" : "genreUpdate";
+  return Effect.gen(function* () {
+    const written = yield* wroteTags(async () => {
+      const wrote = await WaveNative.replaceGenres?.(path, genres, expected, undo);
+      if (wrote === undefined) throw new Error("This APK can't replace genres");
+      return wrote;
+    });
+    yield* indexWritten(path, written, origin, libraryEdited);
+    return written.genre === "tags" ? "written" : written.genre === "none" ? "kept" : "failed";
+  }).pipe(
+    Effect.catchTag("TagWriteFailed", (failure) =>
+      Effect.sync((): GenreWrite => {
+        logTagWriteFailure(path, origin, failure);
+        return noRoom(failure) ? "noRoom" : "failed";
+      }),
+    ),
+  );
+};
 
 /** Logs a lookup ([what], from [service]) that failed, with why (Core's `lookupFailureLine`). */
 export const logLookupFailure = (what: string, service: LookupService, cause: unknown): void =>
@@ -673,20 +766,48 @@ const confirmedGenre = (
         return { ok: false } as const;
       }),
     ),
+    Effect.tap(({ ok }) => Effect.sync(() => (ok ? undefined : lose("genre")))),
   );
+
+/** How Fix Song goes about one song. */
+interface FixSongOptions {
+  /** Library Health's search, wider than a plain Fix Song's. */
+  readonly health?: boolean;
+  /** Whether its genre is asked for online, not only taken from what Wave knows. */
+  readonly lookUpGenre?: boolean;
+  /** Wave fixing on its own: only what the file lacks. */
+  readonly fillOnly?: boolean;
+  /** Hears of a write that filled something, even when the fix is interrupted. */
+  readonly onWritten?: ((outcome: SongTagOutcome) => void) | undefined;
+}
 
 /**
  * Fix Song for one song: looks up what it lacks and writes only that (Core's
  * `missingTags`), never replacing (unless Library Health moves the song to its album) lyrics, a genre, a track number, a year, an
  * explicit flag or a cover it has. A song with nothing missing (Core's `canFixSong`) makes no request. A
  * failure is an outcome (the file is left as it was; a failed write is logged
- * with the song's [origin]); only `LookupsOff` fails.
+ * with the song's [origin]); only `LookupsOff` fails. With [fillOnly] (Wave fixing on its own) the
+ * song never moves to another album, and whatever its file has stays.
  */
 const fixSong = (
   song: TaggableSong,
   origin: TagWriteOrigin,
+  announce?: (trackIds?: readonly number[]) => void,
+  how?: FixSongOptions,
+): Effect.Effect<SongFix, LookupsOff, LibraryStore> =>
+  Effect.suspend(() => {
+    const before = { ...lost };
+    return Effect.map(lookUpAndWrite(song, origin, announce, how), (outcome) => ({
+      outcome,
+      answered: missingProblems(song).filter((problem) => lost[problem] === before[problem]),
+    }));
+  });
+
+const lookUpAndWrite = (
+  song: TaggableSong,
+  origin: TagWriteOrigin,
   announce: (trackIds?: readonly number[]) => void = libraryEdited,
-  { health = false, lookUpGenre = true }: { health?: boolean; lookUpGenre?: boolean } = {},
+  { health = false, lookUpGenre = true, fillOnly = false, onWritten }: FixSongOptions = {},
 ): Effect.Effect<SongTagOutcome, LookupsOff, LibraryStore> =>
   Effect.gen(function* () {
     const lookup = canFixSong(song) ? songLookup(song) : null;
@@ -731,7 +852,7 @@ const fixSong = (
       !disputed.year &&
       lacksAlbumPlace(withPlace(song, answered)) &&
       ytMusicEnabled() &&
-      Date.now() >= albumSearchRestUntil
+      albumSearchesOpen()
     ) {
       // A number Deezer gave is its place on its own album: the song stays there.
       const listing = looked.trackNumber === null ? place.listing : "with";
@@ -740,7 +861,8 @@ const fixSong = (
         { ...place, listing },
         song.trackNumber || answered.trackNumber,
       );
-      if (found !== null) answered = withRelease(answered, found);
+      if (found !== null && !(fillOnly && found.album !== undefined))
+        answered = withRelease(answered, found);
     }
     if (
       health &&
@@ -752,7 +874,12 @@ const fixSong = (
     ) {
       // Only the file's own video. Never search for a similarly named upload.
       const lyrics = yield* ytMusicLyrics(song.videoId).pipe(
-        Effect.catch(() => Effect.succeed(null)),
+        Effect.catch(() =>
+          Effect.sync(() => {
+            lose("lyrics");
+            return null;
+          }),
+        ),
       );
       if (lyrics) answered = { ...answered, lyrics };
     }
@@ -771,8 +898,14 @@ const fixSong = (
       answered,
       health && song.genreReplacement ? { ...song, genre: null } : song,
     );
-    const written = yield* writeLyricsAndGenre(song.path, found, origin, announce);
-    const outcome = songTagOutcome(found, written);
+    const write = writeLyricsAndGenre(song.path, found, origin, announce, fillOnly).pipe(
+      Effect.map((written) => songTagOutcome(found, written)),
+      Effect.tap((outcome) =>
+        Effect.sync(() => (outcome.kind === "updated" ? onWritten?.(outcome) : undefined)),
+      ),
+    );
+    // Wave's own fix is given up while it looks up, never between the file and its index entry.
+    const outcome = yield* fillOnly ? Effect.uninterruptible(write) : write;
     return answered.instrumental && answered.lyrics === null && outcome.kind !== "failed"
       ? { ...outcome, instrumental: true as const }
       : outcome;
@@ -784,7 +917,12 @@ const fixSong = (
           reason: "lookup",
           ...(services === undefined ? {} : { services }),
         }),
-      TagWriteFailed: () => Effect.succeed<SongTagOutcome>({ kind: "failed", reason: "write" }),
+      TagWriteFailed: (failure) =>
+        Effect.succeed<SongTagOutcome>({
+          kind: "failed",
+          reason: "write",
+          ...(noRoom(failure) ? { noRoom: true } : {}),
+        }),
     }),
   );
 
@@ -812,7 +950,7 @@ export const fillInLyricsAndGenre = (
   };
   // The song waits for this to show: the genre pass asks about its genre later.
   return fixSong(song, origin, noteWrite, { lookUpGenre: false }).pipe(
-    Effect.flatMap((outcome) =>
+    Effect.flatMap(({ outcome }) =>
       Effect.sync(() => {
         if (outcome.kind === "failed" && outcome.reason === "lookup")
           console.warn(`[wave] couldn't fill in ${song.path} (lookup)`);
@@ -834,6 +972,27 @@ export const fillInLyricsAndGenre = (
  */
 const SONG_MIN_MS = 400;
 
+/** [fix], taking no less than `SONG_MIN_MS`. */
+const spaced = <A, E, R>(fix: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+  Effect.gen(function* () {
+    const startedAt = Date.now();
+    const done = yield* fix;
+    const spent = Date.now() - startedAt;
+    if (spent < SONG_MIN_MS) yield* Effect.sleep(SONG_MIN_MS - spent);
+    return done;
+  });
+
+/**
+ * Library Health's fix of one song as Wave makes it on its own, filling only what [song] (Core's
+ * `fillingOnly`) lacks. Interrupted, it stops looking up but finishes a write, which [onWritten]
+ * hears.
+ */
+export const fixSongAlone = (
+  song: TaggableSong,
+  onWritten?: (outcome: SongTagOutcome) => void,
+): Effect.Effect<SongFix, LookupsOff, LibraryStore> =>
+  spaced(fixSong(song, "fixSong", undefined, { health: true, fillOnly: true, onWritten }));
+
 /**
  * Fix Song on [songs], one after another, calling [onResult] as each is done.
  * Stops early (`unreachable`) when LRCLIB and Deezer can't be reached (Core's
@@ -841,21 +1000,24 @@ const SONG_MIN_MS = 400;
  */
 export const fixEachSong = <S extends TaggableSong>(
   songs: readonly S[],
-  onResult: (song: S, outcome: SongTagOutcome) => void,
+  onResult: (song: S, outcome: SongTagOutcome, answered: SongFix["answered"]) => void,
   healthPaths?: ReadonlySet<string>,
 ): Effect.Effect<"done" | "unreachable", LookupsOff, LibraryStore> =>
   Effect.gen(function* () {
     const outcomes: SongTagOutcome[] = [];
     for (const song of songs) {
-      const startedAt = Date.now();
-      const outcome = yield* fixSong(song, "fixSong", undefined, {
+      const fix = fixSong(song, "fixSong", undefined, {
         health: healthPaths?.has(song.path) === true,
       });
-      outcomes.push(outcome);
-      onResult(song, outcome);
+      yield* spaced(
+        Effect.tap(fix, ({ outcome, answered }) =>
+          Effect.sync(() => {
+            outcomes.push(outcome);
+            onResult(song, outcome, answered);
+          }),
+        ),
+      );
       if (lookupsUnreachable(outcomes)) return "unreachable" as const;
-      const spent = Date.now() - startedAt;
-      if (spent < SONG_MIN_MS) yield* Effect.sleep(SONG_MIN_MS - spent);
     }
     return "done" as const;
   });

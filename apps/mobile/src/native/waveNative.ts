@@ -152,6 +152,8 @@ type WaveNativeEvents = {
   onPreferredLanguagesChanged: () => void;
   /** Normalize Volume's charging job kept a result; `libraryMeasurements` has it. */
   onLibraryMeasured: () => void;
+  /** Android runs the job of Wave's own fixes, or stops it (`stopped`). */
+  onAutoFixJob: (event: { readonly stopped: boolean }) => void;
 };
 
 declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
@@ -250,6 +252,20 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    * which `onConnectivityChanged` follows. Read once; checks use `online()`.
    */
   connectivity(): Connectivity;
+  /**
+   * Whether Android counts the battery as charging (or full and plugged in) now. Absent from an
+   * APK built before it.
+   */
+  charging?(): boolean;
+  /**
+   * Asks Android to run Wave's own fixes while it charges on Wi-Fi, Wave closed too, unless it
+   * was asked already; off, it no longer does. This and the next two: absent from an older APK.
+   */
+  scheduleAutoFix?(on: boolean): void;
+  /** Whether Android's job runs now and waits for `autoFixJobDone`. */
+  autoFixJobWaiting?(): boolean;
+  /** The job's run is over; it runs again after [nextMs] at least, or not (null). */
+  autoFixJobDone?(nextMs: number | null): void;
   partyTokens(count: number): Promise<string[]>;
   partyNetwork(): Promise<import("@wave/core").PartyNetwork>;
   startPartyServer(
@@ -432,8 +448,25 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
       readonly albumArtist: string | null;
       /** Whether the cover replaces the file's (a music video's thumbnail). */
       readonly replaceCover: boolean;
+      /** Lyrics and a genre the file has stay too, instead of being replaced. */
+      readonly keepOwn?: boolean;
     } | null,
   ): Promise<NativeTagWrite | NativeTagWriteFailed>;
+  /** A song file's genres as a scan reads them; null when Wave can't read or write its tags. */
+  songGenres?(path: string): Promise<readonly string[] | null>;
+  /**
+   * Replaces every genre of the song's file with [genres], changing nothing else, only while the
+   * file has exactly [expected]; with [undo], even when it can't be written whole: `tags`, `notWritten` (a format Wave doesn't write tags
+   * to) or `none` (the file kept its own). Absent from an older APK.
+   */
+  replaceGenres?(
+    path: string,
+    genres: readonly string[],
+    expected: readonly string[],
+    undo: boolean,
+  ): Promise<
+    Pick<NativeTagWrite, "genre" | "track" | "artwork" | "reindexFailed"> | NativeTagWriteFailed
+  >;
   /**
    * Writes a first-release date into the song's original-date tag, changing that field alone and
    * keeping one the file has: `tags`, `notWritten` (a format Wave doesn't write tags to) or `none`
@@ -467,6 +500,8 @@ export interface NativeTagWrite {
   readonly year: TagDestination;
   readonly explicit: TagDestination;
   readonly cover: TagDestination;
+  /** The cover given couldn't be fetched, which isn't there being none. Absent from an older APK. */
+  readonly coverMissed?: boolean;
   /** The album tag (a music video downloaded as a song's, #1952). */
   readonly album: TagDestination;
   readonly track: NativeScannedTrack | null;
