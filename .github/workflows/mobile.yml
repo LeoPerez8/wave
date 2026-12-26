@@ -18,6 +18,11 @@ on:
         type: string
         required: false
         default: ""
+      # The weekly mark: the scheduled promote.yml run that started this one (ci.yml).
+      weekly_run:
+        type: string
+        required: false
+        default: ""
       # The shared jobs' evidence, as the caller's toJSON(needs): source, changes, secret-scan,
       # checks and notes. The release gate admits on it together with this workflow's own jobs.
       evidence:
@@ -80,6 +85,10 @@ on:
         type: string
         required: false
         default: ""
+      android_embedded_date:
+        type: string
+        required: false
+        default: ""
 # Each job asks for what it needs, within what the caller's job grants.
 permissions: {}
 
@@ -107,8 +116,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      # Reads the scheduled run the weekly mark names.
+      actions: read
     outputs:
       sha: ${{ steps.admit.outputs.sha }}
+      # 'true' only when the weekly promotion started this run.
+      weekly: ${{ steps.weekly.outputs.weekly }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -122,6 +135,24 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
+
+      # The mark is an input, so it proves nothing by itself: it counts only on a run the workflow
+      # bot started, for a scheduled promotion GitHub knows (release-gate.ts, isWeeklyRun). A
+      # person's run or re-run goes on without it and waits for the owner.
+      - name: Check the weekly mark
+        id: weekly
+        if: inputs.weekly_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEEKLY_RUN: ${{ inputs.weekly_run }}
+        run: |
+          if ! [[ "$WEEKLY_RUN" =~ ^[0-9]+$ ]]; then
+            echo "::error::The weekly mark isn't a run's id."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$WEEKLY_RUN" > "$RUNNER_TEMP/promotion-run.json"
+          weekly="$(node scripts/ci/release-gate.ts weekly "$RUNNER_TEMP/promotion-run.json")"
+          echo "weekly=$weekly" | tee -a "$GITHUB_OUTPUT"
 
       # A stable tag promotes the phone's newest ti release at or below it (promoted_from, by
       # default the same number's), and is admitted only with that release's sealed record for
@@ -153,6 +184,7 @@ jobs:
           ANDROID_BUNDLE_SHA256: ${{ inputs.android_bundle_sha256 }}
           ANDROID_BASE: ${{ inputs.android_base }}
           ANDROID_UPDATE_SHA256: ${{ inputs.android_update_sha256 }}
+          ANDROID_EMBEDDED_DATE: ${{ inputs.android_embedded_date }}
         run: |
           # Merge the first call's unsigned-build evidence into the later release gate.
           node - "$SHARED" > "$RUNNER_TEMP/needs.json" <<'NODE'
@@ -172,6 +204,7 @@ jobs:
               bundle_sha256: env.ANDROID_BUNDLE_SHA256,
               base: env.ANDROID_BASE,
               update_sha256: env.ANDROID_UPDATE_SHA256,
+              embedded_date: env.ANDROID_EMBEDDED_DATE,
             },
           };
           console.log(JSON.stringify(shared));
@@ -206,15 +239,19 @@ jobs:
       (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
     # The release secrets, the APK's release key among them, live only in the release
     # Environments (docs/spec.md, Release secrets), which give this job their
-    # secrets: ti opens to pushes to main with no approval; every tag run, a promotion's or a
-    # hand-pushed -ti tag's, takes main and waits for the owner. The channel stays the run's.
-    environment: ${{ github.ref == 'refs/heads/main' && 'ti' || 'main' }}
+    # secrets: ti needs no approval and takes pushes to main and the weekly promotion's run, which
+    # the gate recognised. Every other tag run, a manual promotion's or a hand-pushed -ti tag's,
+    # takes main and waits for the owner. The actors are read again here because re-running this
+    # job alone keeps the gate's old answer. The channel stays the run's.
+    environment: ${{ (github.ref == 'refs/heads/main' || (needs.release-gate.outputs.weekly == 'true' && github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]' && github.triggering_actor == 'github-actions[bot]')) && 'ti' || 'main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       EARLY: ${{ fromJSON(inputs.evidence)['publish-bundle'].outputs.published == 'true' }}
       UPDATES_CONFIGURED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' && secrets.UPDATES_SIGNING_KEY != '' }}
+      # The weekly promotion's run, a person's re-run of it included. Nobody watches it.
+      WEEKLY: ${{ inputs.weekly_run != '' && github.actor == 'github-actions[bot]' }}
     steps:
       - name: Check the patch notes
         if: inputs.release_tag != ''
@@ -426,10 +463,11 @@ jobs:
 
       # The APK phones on another native side install (docs/spec.md, Build and CI).
       - name: Publish the latest APK
+        id: latest_apk
         if: steps.published.outputs.url != '' || env.RETRY == 'true'
         continue-on-error: ${{ env.EARLY != 'true' && env.RETRY != 'true' }}
         env:
-          WAVE_REQUIRE_APK: ${{ env.EARLY == 'true' || env.RETRY == 'true' }}
+          WAVE_REQUIRE_APK: ${{ env.EARLY == 'true' || env.RETRY == 'true' || env.WEEKLY == 'true' }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           UPDATES_SIGNING_KEY: ${{ secrets.UPDATES_SIGNING_KEY }}
@@ -456,6 +494,7 @@ jobs:
         run: node scripts/ci/release-gate.ts verify-update "$RUNNER_TEMP/provenance/provenance.json" "$RUNNER_TEMP/update"
 
       - name: Publish the over-the-air update
+        id: update
         if: steps.published.outputs.url != '' && steps.update_admitted.outcome == 'success'
         continue-on-error: ${{ env.RETRY != 'true' }}
         env:
@@ -465,6 +504,8 @@ jobs:
           WAVE_UPDATE_CHANNEL: ${{ inputs.android_update_channel }}
           WAVE_RUNTIME_VERSION: ${{ inputs.android_runtime_version }}
           WAVE_PENDING: ${{ env.RETRY }}
+          # Holds the update's date.
+          WAVE_PROVENANCE_FILE: ${{ runner.temp }}/provenance/sealed.json
           WAVE_TI_CLAIMED: ${{ inputs.android_update_channel == 'ti' && env.RETRY != 'true' }}
         run: node apps/updates/scripts/publish.ts "$RUNNER_TEMP/update"
 
@@ -479,3 +520,17 @@ jobs:
         run: |
           test -n "$URL"
           node apps/updates/scripts/ti-publication.ts finish
+
+      # The steps above never fail a release that a person watches. The weekly promotion fails here
+      # instead, after all of them ran, so its issue opens. Re-running this job alone publishes what
+      # is missing, once the owner approves it.
+      - name: Check the weekly promotion reached phones
+        if: env.WEEKLY == 'true'
+        env:
+          APK: ${{ steps.latest_apk.outcome }}
+          UPDATE: ${{ steps.update.outcome }}
+        run: |
+          if [ "$APK $UPDATE" != "success success" ]; then
+            echo "::error::The release is on GitHub, but phones don't get it: latest APK ${APK:-missing}, over-the-air update ${UPDATE:-missing}. Re-run this job to publish it."
+            exit 1
+          fi

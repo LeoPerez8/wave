@@ -230,6 +230,7 @@ describe("the release jobs", () => {
         "Check the update against the gate's record",
         "Publish the over-the-air update",
         "Confirm the pending bundle only after attaching the sealed APK",
+        "Check the weekly promotion reached phones",
       ],
       "desktop.yml": ["Publish the desktop update"],
     };
@@ -250,6 +251,8 @@ describe("the release jobs", () => {
           );
           continue;
         }
+        // It publishes nothing: with no release url, it's what fails the run.
+        if (names[index] === "Check the weekly promotion reached phones") continue;
         assert.match(step, /if: .*steps\.published\.outputs\.url != ''/, names[index]);
       }
     }

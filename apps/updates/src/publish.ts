@@ -24,7 +24,7 @@ import {
   type NotedRelease,
   type NotesHistory,
 } from "./layout.ts";
-import { type UpdateBucket, releaseUpdate } from "./release.ts";
+import { type UpdateBucket, readHistory, releaseUpdate } from "./release.ts";
 
 const CONTENT_TYPES: Record<string, string> = {
   gif: "image/gif",
@@ -59,6 +59,11 @@ export interface PublishOptions extends UpdateBucket {
   readonly signingKey: string;
   /** Where phones reach the Worker. */
   readonly origin?: string;
+  /**
+   * The date the release's record gives its update (docs/release-provenance.md, Update dates):
+   * a promoted update has its ti release's. Without one, the update is dated now.
+   */
+  readonly recordedDate?: string;
   readonly now?: () => number;
   readonly newId?: () => string;
 }
@@ -241,6 +246,27 @@ const exportedFiles = (dir: string): ExportedFiles => {
   return { files, config };
 };
 
+/**
+ * When the update is dated. expo-updates takes the later date, not the higher version, so a
+ * promoted update keeps its ti release's date, and newer ti updates stay ahead of it. Phones on
+ * main must still take it, so it goes a millisecond past main's newest when that is dated later.
+ */
+const updateDate = async (
+  bucket: UpdateBucket,
+  {
+    channel,
+    recordedDate,
+    now,
+  }: { channel: Channel; recordedDate: string | undefined; now: () => number },
+): Promise<string> => {
+  if (recordedDate === undefined) return new Date(now()).toISOString();
+  const recorded = Date.parse(recordedDate);
+  if (Number.isNaN(recorded)) throw new Error(`Not a date: ${recordedDate}`);
+  const held = channel === "main" ? await readHistory(bucket, channel) : [];
+  const afterHeld = held.map(({ createdAt }) => Date.parse(createdAt) + 1);
+  return new Date(Math.max(recorded, ...afterHeld)).toISOString();
+};
+
 /** Publishes the update and answers its id. */
 export const publishUpdate = async ({
   dir,
@@ -249,6 +275,7 @@ export const publishUpdate = async ({
   appConfig,
   signingKey,
   origin,
+  recordedDate,
   now = Date.now,
   newId = () => crypto.randomUUID(),
   pending,
@@ -258,6 +285,7 @@ export const publishUpdate = async ({
   const metadata = JSON.parse(readFileSync(join(dir, "metadata.json"), "utf8")) as ExportMetadata;
   const android = metadata.fileMetadata.android;
   if (!android) throw new Error("The export has no Android bundle.");
+  const createdAt = await updateDate(bucket, { channel, recordedDate, now });
 
   const upload = async (
     path: string,
@@ -280,7 +308,7 @@ export const publishUpdate = async ({
   const id = newId();
   const update = {
     id,
-    createdAt: new Date(now()).toISOString(),
+    createdAt,
     runtimeVersion,
     launchAsset,
     assets,

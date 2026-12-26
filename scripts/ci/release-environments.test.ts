@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 
 const workflowsDir = fileURLToPath(new URL("../../.github/workflows/", import.meta.url));
 
@@ -36,6 +37,17 @@ const workflows = readdirSync(workflowsDir)
 /** The `environment:` line of a job, or undefined. */
 const environmentOf = (job: string) => /^ {4}environment: (.+)$/m.exec(job)?.[1];
 
+/** The phone's release job's Environment on a run, by its workflow's own expression. */
+const phoneEnvironment = (github: Record<string, string>, weekly = "") => {
+  const job = jobsOf(workflows.find(({ file }) => file === "mobile.yml")!.text).get("release")!;
+  const expression = /^\$\{\{ (.+) \}\}$/.exec(environmentOf(job) ?? "")![1]!;
+  // These operators mean the same in JavaScript, for strings.
+  return runInNewContext(expression.replaceAll("needs.release-gate", 'needs["release-gate"]'), {
+    github,
+    needs: { "release-gate": { outputs: { weekly } } },
+  }) as string;
+};
+
 describe("release secrets", () => {
   it("are read only by jobs that declare a release Environment", () => {
     const readers = workflows.flatMap(({ file, text }) =>
@@ -66,11 +78,10 @@ describe("release secrets", () => {
     }
   });
 
-  // Only a push to main opens ti, which needs no approval. Every tag run, -ti tags included,
-  // takes main and waits for the owner, so a tag on any commit can't publish by itself.
+  // The desktop's take ti only on a push to main. Every tag run, -ti tags included, takes main and
+  // waits for the owner. The phone's has one exception, the weekly promotion, below.
   it("open ti only to pushes to main and main, behind approval, to everything else", () => {
     for (const [file, name] of [
-      ["mobile.yml", "release"],
       ["desktop.yml", "sign-windows"],
       ["desktop.yml", "release"],
     ] as const) {
@@ -83,6 +94,26 @@ describe("release secrets", () => {
     }
     const rollback = jobsOf(workflows.find(({ file }) => file === "rollback.yml")!.text);
     assert.equal(environmentOf(rollback.get("rollback")!), "${{ inputs.channel }}");
+  });
+
+  it("open ti to a stable tag only on the weekly promotion's own run", () => {
+    const bot = "github-actions[bot]";
+    const weekly = {
+      event_name: "workflow_dispatch",
+      ref: "refs/tags/v1.3.0",
+      actor: bot,
+      triggering_actor: bot,
+    };
+    assert.equal(phoneEnvironment({ ...weekly, event_name: "push", ref: "refs/heads/main" }), "ti");
+    assert.equal(phoneEnvironment(weekly, "true"), "ti");
+    // A manual promotion, whose run the bot starts too, and a mark the gate turned down.
+    assert.equal(phoneEnvironment(weekly), "main");
+    assert.equal(phoneEnvironment(weekly, "false"), "main");
+    // Even with the gate's answer: a hand-pushed tag, a person's run and a person's re-run, which
+    // keeps the gate's old answer when only this job runs again.
+    assert.equal(phoneEnvironment({ ...weekly, event_name: "push" }, "true"), "main");
+    assert.equal(phoneEnvironment({ ...weekly, actor: "LeoPerez8" }, "true"), "main");
+    assert.equal(phoneEnvironment({ ...weekly, triggering_actor: "LeoPerez8" }, "true"), "main");
   });
 
   it("sign APKs only in the release job, and no job keeps or hands on a keystore", () => {

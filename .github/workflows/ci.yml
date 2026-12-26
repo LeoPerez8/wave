@@ -25,6 +25,12 @@ on:
         required: false
         type: string
         default: ""
+      # The weekly mark. The phone's gate checks it, and it counts on no run a person starts.
+      weekly_run:
+        description: Only for the weekly promotion, which sets its own run's id. A run started by hand waits for the owner with or without it.
+        required: false
+        type: string
+        default: ""
       # Set by fast-gate: main before the fast delivery, which Fallow compares with.
       base:
         description: The commit the gate after a fast delivery compares main with.
@@ -996,6 +1002,8 @@ jobs:
     with:
       source_sha: ${{ needs.source.outputs.sha }}
       release_tag: ${{ needs.version.outputs.tag || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || '' }}
+      # The ti release a promotion builds the phone from; empty takes the tag's own number.
+      promoted_from: ${{ inputs.promoted_from }}
 
   bundle-gate:
     needs: [source, changes, secret-scan, checks, notes, native-tests]
@@ -1054,6 +1062,8 @@ jobs:
       contents: read
     outputs:
       published: ${{ steps.publish.outputs.published }}
+      # When it went out, which the release's record keeps (docs/release-provenance.md).
+      update_date: ${{ steps.publish.outputs.update_date }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -1113,6 +1123,7 @@ jobs:
       release_tag: ${{ needs.checks.outputs.release_tag }}
       # The ti release a promotion builds the phone from; empty takes the tag's own number.
       promoted_from: ${{ inputs.promoted_from }}
+      weekly_run: ${{ inputs.weekly_run }}
       # The shared jobs' results and outputs, which the phone's gate admits on.
       evidence: ${{ toJSON(needs) }}
       notes: ${{ needs.notes.outputs.notes }}
@@ -1129,6 +1140,40 @@ jobs:
       android_bundle_sha256: ${{ needs.android-build.outputs.android_bundle_sha256 }}
       android_base: ${{ needs.android-build.outputs.android_base }}
       android_update_sha256: ${{ needs.android-build.outputs.android_update_sha256 }}
+      android_embedded_date: ${{ needs.android-build.outputs.android_embedded_date }}
+
+  # The weekly promotion's own run on the stable tag reports its failure, since the scheduled run
+  # that started it is over by then. The phone's workflow succeeds only when it published.
+  weekly-failure:
+    name: Report the weekly promotion's failure
+    needs: [mobile]
+    if: >-
+      ${{ always() && inputs.weekly_run && github.actor == 'github-actions[bot]' &&
+      needs.mobile.result != 'success' }}
+    concurrency: weekly-failure
+    runs-on: ubuntu-latest
+    permissions:
+      # Reads which jobs failed.
+      actions: read
+      contents: read
+      # Opens the issue or comments on it.
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.ref_name }}
+        run: node scripts/ci/weekly-failure.ts
 
   # Fast mode's second half: once the phone has the APK, the whole gate runs on main. Off a tag,
   # that run releases nothing.

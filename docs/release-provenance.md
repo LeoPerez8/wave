@@ -51,8 +51,8 @@ Its evidence comes in two parts: the shared jobs' results and outputs, which `ci
 `secret-scan`, `checks` and `notes`), and the phone's jobs, which are the gate's own
 `toJSON(needs)` (`native-tests`, `android`). It merges the two and calls
 `node scripts/ci/release-gate.ts admit` on the result. It has `contents: read`, no
-Environment and no secret, so a healthy `ti` release stays automatic and a `main` one still waits
-for the owner at the release job's Environment. It refuses (exits 1, so the release job is
+Environment and no secret, so a healthy `ti` release stays automatic and a `main` one waits for
+the owner at the release job's Environment, except on the weekly promotion (below). It refuses (exits 1, so the release job is
 skipped) when:
 
 - any of `source`, `changes`, `secret-scan`, `checks`, `native-tests`, `notes`, `android` is
@@ -67,6 +67,8 @@ skipped) when:
   Report and comment jobs aren't prerequisites and count for nothing, and neither do the
   desktop's jobs, which aren't in either part of the evidence;
 - a versioned release's Patch notes step didn't succeed;
+- a stable tag's ti release has no update date in its record, or the APK embeds another date
+  (Update dates, below);
 - the APK record is incomplete or malformed, a stable tag was repacked, or a repack has no valid
   kept base for the same native key.
 
@@ -98,6 +100,8 @@ skipped) when:
     "updateSha256": "<digest of the exported update folder, or empty>",
     "base": { "source": "<sha>", "run": 120, "key": "apk-v2-…", "unsignedSha256": "<sha256>" }, // repack only
   },
+  // the date phones order the update by; none on a ti-latest-only push
+  "updateDate": "2027-01-05T10:00:00.000Z",
   // stable releases only: the ti release this one promotes
   "promotedFrom": {
     "releaseTag": "v0.61.0-ti",
@@ -124,8 +128,8 @@ repack published.
 
 The phone's release job (`release` in `mobile.yml`) checks out `release-gate.outputs.sha` and, before any step that names a secret, downloads the
 record and checks the unsigned APK against it (`release-gate.ts verify`). After signing it
-**seals** the record (`release-gate.ts seal`), which adds `artifact.signedSha256`, and keeps the
-sealed record:
+**seals** the record (`release-gate.ts seal`), which adds `artifact.signedSha256` and, when the
+update hasn't gone out yet, `updateDate`, and keeps the sealed record:
 
 - as the workflow artifact **`release-provenance-sealed`** (`sealed.json`, 14 days), on every run
   including ti-latest-only pushes;
@@ -241,6 +245,8 @@ its version rules and picks each app's ti release: its newest at or below `v<ver
 holds its files (`promotedApps`). `promote.sh` checks the ancestry of each against `main`, the
 phone's with `verified-release.sh` and the desktop's with `verified-desktop-release.sh`, before
 it pushes the stable tag on the phone's commit (the desktop's when only the desktop goes out).
+Before the tag it also runs, for each ti release, the secret scan the tag's run will run: from the
+previous stable tag to that commit, with the commit's own script and allowlist.
 It then starts one CI run per ti release, with `app` and `promoted_from` (`ci.yml`'s
 `workflow_dispatch` inputs). The Release source job takes `promoted_from`'s commit as the run's
 source, so each run checks, scans and builds only its apps, from the commit their ti release was
@@ -250,18 +256,94 @@ promoted ti release's record. The phone's `admit` refuses a stable tag unless th
 sealed, is `promoted_from`'s (by default `v<version>-ti`), is at or below the stable number and
 names the same source. The desktop's `promote-desktop` refuses unless the desktop's ti record
 admitted installers from the same source. Each admitted record carries the link as
-`promotedFrom`. Each release job still opens the `main` Environment, so the owner approves every
-stable release as before.
+`promotedFrom`. Each release job opens the `main` Environment, so the owner approves the release,
+except on the weekly promotion.
 
 A stable release is its own full build, so its APK and bundle digests differ from the ti
 release's. What links the two is the shared source and the ti record's seal.
+
+## Weekly promotion
+
+`promote.yml` also runs on a schedule, on Tuesdays at 13:00 UTC, for the phone alone.
+`weekly-promotion.sh` picks the version: the newest phone release above the last stable tag that has
+been out for 48 hours and whose own `ci.yml` has the `weekly_run` input, since a tag's run uses the
+workflows of its commit. The 48 hours count from the later of the release's publication and its
+phone files' upload. With none, or on the Tuesday in `SKIP_PROMOTION_ON`, the run ends well. GitHub
+can start it late, so the Tuesday is the last one in São Paulo when it runs, even past midnight.
+
+A release whose record says `"fast": true` went out before its quality gate, so the picker passes
+over it, to the next one down, unless that gate passed: the first run of `ci.yml` dispatched on
+`main` that holds the release's commit and wasn't cancelled. A gate that failed stays failed until
+its run is re-run and passes; otherwise the version with the fix goes out. That run is on `main` and
+carries no mark, so it releases nothing and is never taken for a promotion's.
+
+`promote.sh` starts the tag's run with the **weekly mark**, `weekly_run`, the scheduled run's id. The
+phone's release job then takes the `ti` Environment, which needs no approval and holds the same keys.
+The mark is only an input, so the gate checks it (`release-gate.ts weekly`):
+
+| Run                                                   | What happens                                                                                                |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| scheduled promotion's, started by the workflow bot    | `ti`, no approval                                                                                           |
+| manual promotion's (the bot starts it too)            | no mark, so `main`                                                                                          |
+| started or re-run by a person, with or without a mark | `main`: both `github.actor` and `triggering_actor` must be the bot                                          |
+| hand-pushed tag                                       | has no inputs, so `main`                                                                                    |
+| the bot's, naming any other run                       | refused: GitHub must say it is a scheduled `promote.yml` run on `main`, first attempt, at most 24 hours old |
+| PR                                                    | never calls the phone's release workflow                                                                    |
+
+The release job's `environment` reads the event and both actors again, because re-running that job
+alone keeps the gate's earlier answer. A re-run of the scheduled run sets no mark.
+
+A failure opens one issue, "Weekly promotion of v<version> failed", with the failed jobs and links
+and nothing from the logs, since the repo is public (`weekly-failure.ts`). The scheduled run reports
+its own failure and the tag's run reports its own, a rejected or cancelled one included. The next
+failure of that version comments on the issue, and reopens it if it was closed.
+
+Publishing the latest APK's metadata and the over-the-air update never fails any other release. On
+the weekly run the release job ends by failing when either didn't go out, since phones then get
+nothing and nobody is watching. Re-running that job publishes them again. To go on from a failure:
+
+- **No stable tag exists.** Fix the cause and re-run the scheduled run, or run Promote to main. It
+  waits for the owner's approval.
+- **The tag's run failed.** Re-run its failed jobs. The release job then waits for approval.
+- **The tag exists with no run.** Start it with the command the promotion's log prints. It waits for
+  approval too.
+- **The version is bad.** Fix it on `main`. The next Tuesday takes a newer version.
+
+## Update dates
+
+`expo-updates` moves a phone to the update with the later date, whatever its version or channel. So
+a promoted update carries the date of the ti release it comes from, and a phone that changes channel
+never goes back to an older version because it was published later.
+
+- **A ti release** records when its update went out, as `updateDate`. An early bundle goes out before
+  the record exists, so `publish-bundle` hands its date to the gate. Any other ti update is dated when
+  the release job seals the record, and published under that date minutes later. A retry of a
+  withdrawn early bundle keeps the bundle's first date.
+- **A stable release** takes `updateDate` from the promoted release's sealed record, never from R2,
+  whose history may have dropped that update. `promote.sh` refuses a ti release whose record has
+  none, before it makes the tag. The Android job reads the date from that record with no release
+  secret and writes it into the APK's own update (`date-apk.sh`, or `repack.sh` in a repack). It
+  then reports the date it reads back from the finished APK, and the gate refuses any other than the
+  ti record's.
+- **On `main`**, `publishUpdate` moves the date to one millisecond after the newest update `main`
+  holds when that one is as late or later, so phones on `main` always take a promotion. This happens
+  after a `main` rollback, which is dated when it runs.
+
+In that last case the published date is later than the record's and the APK's. The Android job can't
+prevent it: only R2 knows `main`'s newest update, the public service may answer nothing without an
+update pass, and `main` can change while the release waits for approval. A phone that installs that
+APK downloads the same bundle once more. If someone installs it by hand over an APK of the same
+runtime version that already had `main`'s newer-dated update, the older bundle runs until the next
+check. A ti update dated before `main`'s newest also stays hidden from phones on the promoted one,
+until ti publishes again.
 
 ## Tag runs
 
 Every `v*` tag run, pushed or started with `workflow_dispatch`, has `IS_RELEASE`, runs the gate of
 each app it calls and reaches that app's release job only through it. The release jobs, and Sign
 the Windows release, take the `ti` Environment only on a push to `main`; any tag, a hand-made
-`-ti` tag included, takes `main` and waits for the owner.
+`-ti` tag included, takes `main` and waits for the owner. The phone's release job has one exception,
+the weekly promotion's run (above).
 Check release tag still refuses a tag that isn't the app's version or isn't on `main`. A tag run
 can't replace a release built from another source (above).
 
@@ -290,6 +372,8 @@ Nothing here makes up a record for an older release.
 
 - **Promotion.** A ti release without a record can't be promoted. Promote a newer one: the merge
   that brings this in releases a ti version with a record, so there is always a candidate.
+- **Update dates.** A ti release whose record has no `updateDate` can't be promoted for the phone
+  either. Promote a newer one.
 - **Rollback.** Right after this lands, every update R2 keeps (the last 10 per channel) predates
   records, and rollback is the recovery path for a bad update. So `rollback.yml` has an input,
   `allow_unrecorded` (off by default). With it, a release with no record on its GitHub Release goes
@@ -302,7 +386,8 @@ Nothing here makes up a record for an older release.
 ## What stays the same
 
 The shared signing keys (APK release key, rotation proof, `UPDATES_SIGNING_KEY`) and where they
-live, the automatic `ti` release on pushes to `main`, owner approval for `main`, and the bot's
+live, the automatic `ti` release on pushes to `main`, owner approval for `main` outside the weekly
+promotion, and the bot's
 version-bump and tag pushes are unchanged. Trusted maintainers can still edit the workflows and
 these scripts. The gate and these checks keep bad evidence out of a release. They are no defence
 against someone with write access.
@@ -317,6 +402,13 @@ what was read from the API is verified here. Read on 2026-11-18 (UTC) with `gh a
 - Environment `ti`: no reviewer; deployment policy allows the `main` branch only.
 - Ruleset "Release tags" (active, `refs/tags/v*`): blocks updating and deleting tags; the
   repository admin role bypasses it. Creating a `v*` tag isn't restricted.
+
+**To apply for the weekly promotion** (#2899): `ti` must also open to `v*` tags. Until it does, the
+weekly run's release job fails and opens an issue. The owner runs, once this is on `main`:
+
+```sh
+gh api -X POST repos/LeoPerez8/wave/environments/ti/deployment-branch-policies -f name='v*' -f type=tag
+```
 
 Not verified: which secrets each Environment holds, the Actions settings for workflow token
 permissions and fork runs, and any setting not listed above.

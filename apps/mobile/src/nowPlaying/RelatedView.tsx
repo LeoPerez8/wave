@@ -65,9 +65,9 @@ const NO_SONGS: readonly NativeYtSong[] = [];
 const NO_ARTISTS: readonly YtArtistCandidate[] = [];
 
 /** A similar artist's circle: smaller than a shelf's, so the row fits under the songs. */
-const ARTIST_TILE = CELL * 10.5;
+const ARTIST_TILE = CELL * 14;
 /** Its cell at font scale 1, wider than the circle so the name under it stays whole. */
-const ARTIST_CELL = CELL * 12.5;
+const ARTIST_CELL = CELL * 15;
 /** Footnote text's line height at font scale 1. */
 const ARTIST_NAME_LINE = 18;
 

@@ -93,6 +93,7 @@ describe("the split", () => {
         "static",
         "tests",
         "version",
+        "weekly-failure",
       ].toSorted(),
     );
     assert.match(job("android-build"), /^ {4}uses: \.\/\.github\/workflows\/android\.yml$/m);
@@ -747,12 +748,50 @@ describe("a promotion", () => {
     );
   });
 
+  it("dates its APK's update from the ti release's record before it builds, with no secret", () => {
+    const names = stepsOf("android", "android.yml").map((step) => step.name);
+    const take = names.indexOf("Take the promoted update's date");
+    assert.ok(take >= 0 && take < names.indexOf("Build release APK"), names.join(", "));
+    assert.ok(take < names.indexOf("Repack the kept APK"), names.join(", "));
+    const date = names.indexOf("Date the promoted APK's update");
+    assert.ok(date > names.indexOf("Build release APK"));
+    assert.ok(date < names.indexOf("Drop the build's signature"));
+    const text = step("android", "Take the promoted update's date", "android.yml");
+    assert.match(text, /if: env\.IS_RELEASE == 'true' && env\.IS_TI != 'true'/);
+    assert.match(text, /PROMOTED_FROM: \$\{\{ inputs\.promoted_from \}\}/);
+    assert.match(text, /release-gate\.ts update-date/);
+    assert.match(job("android-build"), /promoted_from: \$\{\{ inputs\.promoted_from \}\}/);
+  });
+
+  it("checks the date the APK embeds, and publishes under the record's", () => {
+    const jobOutput = "needs.android-build.outputs.android_embedded_date";
+    assert.ok(job("mobile").includes(`android_embedded_date: \${{ ${jobOutput} }}`));
+    assert.match(
+      step("release-gate", "Admit the release", "mobile.yml"),
+      /ANDROID_EMBEDDED_DATE: \$\{\{ inputs\.android_embedded_date \}\}[\s\S]*embedded_date: env\.ANDROID_EMBEDDED_DATE/,
+    );
+    const names = stepsOf("release", "mobile.yml").map((step) => step.name);
+    const seal = names.indexOf("Seal the provenance record");
+    assert.ok(seal < names.indexOf("Publish the over-the-air update"));
+    assert.match(
+      step("release", "Publish the over-the-air update", "mobile.yml"),
+      /WAVE_PROVENANCE_FILE: \$\{\{ runner\.temp \}\}\/provenance\/sealed\.json/,
+    );
+    // The early ti bundle goes out before the record, which then keeps its date.
+    assert.match(
+      job("publish-bundle"),
+      /update_date: \$\{\{ steps\.publish\.outputs\.update_date \}\}/,
+    );
+  });
+
   it("checks each app's ti release before it pushes the stable tag", () => {
     const promote = readFileSync(new URL("./promote.sh", import.meta.url), "utf8");
     const tag = promote.indexOf('git tag "$to"');
     for (const check of [
       'verified-release.sh" "$mobile"',
       'verified-desktop-release.sh" "$desktop"',
+      'release-gate.ts" update-date',
+      "scripts/ci/secret-scan.sh",
     ]) {
       const verify = promote.indexOf(check);
       assert.ok(verify > 0, `promote.sh doesn't run ${check}`);
@@ -780,22 +819,119 @@ describe("a tag run", () => {
         file,
       );
     assert.match(job("release-gate", "mobile.yml"), /startsWith\(github\.ref, 'refs\/tags\/v'\)/);
-    // Only a push to main opens ti; a -ti tag made by hand waits for the owner like a stable one.
+    // Which Environment each opens is in release-environments.test.ts.
     for (const [name, file] of [
       ["release", "mobile.yml"],
       ["sign-windows", "desktop.yml"],
       ["release", "desktop.yml"],
-    ] as const) {
+    ] as const)
       assert.match(
         job(name, file),
         /needs\.release-gate\.result == 'success'/,
         `${file} › ${name}`,
       );
-      assert.match(
-        job(name, file),
-        /environment: \$\{\{ github\.ref == 'refs\/heads\/main' && 'ti' \|\| 'main' \}\}/,
-        `${file} › ${name}`,
-      );
+  });
+});
+
+describe("the weekly promotion", () => {
+  const promote = readFileSync(
+    new URL("../../.github/workflows/promote.yml", import.meta.url),
+    "utf8",
+  );
+
+  it("starts on Tuesdays at 13:00 UTC, and only that run sets the mark, on its first attempt", () => {
+    assert.match(promote, /schedule:\n(?:\s+#.*\n)*\s+- cron: "0 13 \* \* 2"\n/);
+    assert.match(
+      promote,
+      /WEEKLY_RUN: \$\{\{ github\.event_name == 'schedule' && github\.run_attempt == 1 && github\.run_id \|\| '' \}\}/,
+    );
+    assert.match(promote, /APP: \$\{\{ github\.event_name == 'schedule' && 'mobile' \|\|/);
+  });
+
+  it("gives the tag's run its mark, which the phone's gate checks with no secret", () => {
+    assert.match(job("mobile"), /weekly_run: \$\{\{ inputs\.weekly_run \}\}/);
+    assert.doesNotMatch(job("desktop"), /weekly_run/);
+    const check = step("release-gate", "Check the weekly mark", "mobile.yml");
+    assert.match(check, /release-gate\.ts weekly/);
+    assert.match(
+      job("release-gate", "mobile.yml"),
+      /weekly: \$\{\{ steps\.weekly\.outputs\.weekly \}\}/,
+    );
+  });
+
+  it("keeps inputs and variables out of every script line", () => {
+    const scripts = [promote, step("release-gate", "Check the weekly mark", "mobile.yml")]
+      .concat(job("weekly-failure"))
+      .flatMap((source) => source.split(/\n(?= {6}- )/))
+      .map((each) => each.slice(each.search(/\n {8}run: /)));
+    for (const script of scripts.filter((each) => each.startsWith("\n        run: ")))
+      assert.doesNotMatch(script.split(/\n {2}\S/)[0]!, /\$\{\{/);
+  });
+
+  it("fails, and so reports, when the phone's APK or update didn't reach the service", () => {
+    const release = job("release", "mobile.yml");
+    // By the run's own mark and actor, so a person's re-run of it is held to the same.
+    assert.match(
+      release,
+      /^ {6}WEEKLY: \$\{\{ inputs\.weekly_run != '' && github\.actor == 'github-actions\[bot\]' \}\}$/m,
+    );
+    const last = stepsOf("release", "mobile.yml").at(-1)!;
+    assert.equal(last.name, "Check the weekly promotion reached phones");
+    // Every other run ends well without them, as before.
+    assert.match(last.text, /^ {8}if: env\.WEEKLY == 'true'$/m);
+    assert.doesNotMatch(last.text, /continue-on-error/);
+    const outcome = (name: string) => {
+      const id = /^ {8}id: (\w+)$/m.exec(step("release", name, "mobile.yml"))?.[1];
+      return `\${{ steps.${id}.outcome }}`;
+    };
+    assert.ok(last.text.includes(`APK: ${outcome("Publish the latest APK")}`));
+    assert.ok(last.text.includes(`UPDATE: ${outcome("Publish the over-the-air update")}`));
+    const status = (APK: string, UPDATE: string) =>
+      spawnSync(fixtureShell(), ["-ec", last.text.split("run: |\n")[1]!.replace(/^ {10}/gm, "")], {
+        env: { ...process.env, APK, UPDATE },
+        windowsHide: true,
+      }).status;
+    assert.equal(status("success", "success"), 0);
+    for (const missed of ["failure", "skipped", "cancelled", ""]) {
+      assert.notEqual(status(missed, "success"), 0, `APK ${missed}`);
+      assert.notEqual(status("success", missed), 0, `update ${missed}`);
+    }
+    // The script says so too, instead of only warning.
+    assert.match(
+      step("release", "Publish the latest APK", "mobile.yml"),
+      /WAVE_REQUIRE_APK: .*env\.WEEKLY == 'true'/,
+    );
+  });
+
+  it("is never what the gate after a fast delivery starts, which gives only its base", () => {
+    const start = job("fast-gate");
+    assert.match(start, /gh workflow run ci\.yml .* --ref main -f base="\$BASE"$/m);
+    assert.doesNotMatch(start, /weekly_run|promoted_from/);
+    assert.match(
+      text["ci.yml"],
+      /github\.ref == 'refs\/heads\/main' && \(github\.event\.before \|\| inputs\.base\)/,
+    );
+    // A dispatched run on main opens neither the gate nor, without it, the release job.
+    assert.match(
+      job("release-gate", "mobile.yml"),
+      /inputs\.release_tag != '' \|\|\s+startsWith\(github\.ref, 'refs\/tags\/v'\) \|\|\s+\(github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\)/,
+    );
+  });
+
+  it("reports a failure from each of its two runs, one job at a time", () => {
+    const [scheduled, tag] = [jobsOf(promote).get("weekly-failure")!, job("weekly-failure")];
+    assert.match(
+      scheduled,
+      /always\(\) && github\.event_name == 'schedule' && needs\.promote\.result != 'success'/,
+    );
+    assert.match(
+      tag,
+      /always\(\) && inputs\.weekly_run && [^}]*needs\.mobile\.result != 'success'/,
+    );
+    for (const each of [scheduled, tag]) {
+      assert.match(each, /^ {4}concurrency: weekly-failure$/m);
+      assert.match(each, /issues: write/);
+      assert.doesNotMatch(each, /contents: write|actions: write|secrets\./);
     }
   });
 });

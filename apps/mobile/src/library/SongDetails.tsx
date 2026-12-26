@@ -21,6 +21,7 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import { pressedRect } from "@/motion/pressedRect";
 import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
 import { pathInSight } from "@/nowPlaying/pageInSight";
+import { panelsSoFar } from "@/nowPlaying/panelsTurned";
 import { MenuRow } from "@/overlay/MenuRow";
 import { cardsSoFar, followUp, openOverlay } from "@/overlay/overlay";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -212,7 +213,7 @@ let latestTap = 0;
  * opens its page and the release date its editor, each closing the card first. The menu that offers
  * it has started the read (`prepareSongDetails`); a tap before it answers waits for it a moment
  * (`LONGEST_WAIT_MS`), then opens nothing if the listener has tapped another song's Song Details or
- * opened a card or a page meanwhile.
+ * opened a card, a page or one of Now Playing's panels meanwhile.
  */
 export const openSongDetails = (song: SongDetailsOf): void => {
   const tap = ++latestTap;
@@ -224,9 +225,15 @@ export const openSongDetails = (song: SongDetailsOf): void => {
   }
   const cards = cardsSoFar();
   const page = pathInSight();
+  const panels = panelsSoFar();
   void followUp(async () => {
     const answer = await known;
-    if (tap === latestTap && cards === cardsSoFar() && page === pathInSight())
+    if (
+      tap === latestTap &&
+      cards === cardsSoFar() &&
+      page === pathInSight() &&
+      panels === panelsSoFar()
+    )
       openCard(song, answer, anchor);
   });
 };

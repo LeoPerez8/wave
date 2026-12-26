@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 import {
   genreProfile,
+  recordingMatchTitle,
   type GenreDecision,
   type PlayEvent,
   type PreciseGenre,
@@ -22,9 +23,10 @@ import { listGenres } from "./db/libraryQueries.ts";
 import { recordPlay } from "./db/playHistory.ts";
 import { removePlays } from "./db/playRemovals.ts";
 import { linkFileSongs } from "./db/songs.ts";
+import { songStatsInput } from "./db/songStats.ts";
 import { songPlayTotals } from "./db/stats.ts";
 import { keepStreamedGenre } from "./db/streamedGenres.ts";
-import { addTrack, openTestDatabase, type TestDatabase } from "./db/testDatabase.ts";
+import { addTrack, openTestDatabase, traceQueries, type TestDatabase } from "./db/testDatabase.ts";
 import { deleteTracksById } from "./db/tracks.ts";
 import { lastFmOf } from "./genreClassifier.ts";
 import { selectLikelyGenres, selectSongDetails, type DetailedSong } from "./songDetails.ts";
@@ -62,6 +64,8 @@ const library = (track: Partial<Parameters<typeof addTrack>[1]> = {}): number =>
     durationMs: 180_000,
     ...track,
   });
+  db.run(sql`UPDATE tracks SET match_title = ${recordingMatchTitle(track.title ?? "Amber")}
+    WHERE id = ${id}`);
   linkFileSongs(db, [id]);
   return id;
 };
@@ -121,15 +125,142 @@ describe("a song's plays", () => {
   });
 
   for (const album of [null, "Best Of"])
-    test(`a stream heard ${album === null ? "without an album" : "on another album"} counts with the file it resolves to`, () => {
+    test(`a stream heard ${album === null ? "without an album" : "on another album"} counts the same from the Library's row and the streamed one`, () => {
       const trackId = library();
-      const elsewhere = { ...amber, album };
+      const elsewhere = { ...amber, videoId: "v-elsewhere", album };
+      const rows: DetailedSong[] = [
+        { trackId },
+        { trackId, song: elsewhere },
+        { trackId, song: amber },
+        // The Library's match isn't known yet, or the row has no video.
+        { song: elsewhere },
+        { song: amber },
+        { song: { ...unsearchedAmber, album: null, durationMs: null } },
+      ];
+      const all = () => rows.map(playsOf);
       for (const at of [400, 500, 600]) stream(at, elsewhere);
-      assert.deepEqual(playsOf({ trackId, song: elsewhere }), [3, 600]);
+      assert.deepEqual(
+        all(),
+        rows.map(() => [3, 600]),
+      );
       recordPlay(db, play(trackId, 700), false);
-      assert.deepEqual(playsOf({ trackId, song: elsewhere }), [4, 700]);
+      stream(800);
+      assert.deepEqual(
+        all(),
+        rows.map(() => [5, 800]),
+      );
       assert.equal(read({ trackId, song: elsewhere }).copy?.recording.album, "Harbour");
     });
+
+  test("a song only streamed, on two albums, has the plays of both from either", () => {
+    const elsewhere = { ...amber, videoId: "v-elsewhere", album: "Best Of" };
+    stream(400);
+    stream(500, elsewhere);
+    assert.deepEqual(playsOf({ song: amber }), [2, 500]);
+    assert.deepEqual(playsOf({ song: elsewhere }), [2, 500]);
+  });
+
+  test("another version, length or artist's song of the title isn't counted", () => {
+    const trackId = library();
+    recordPlay(db, play(trackId, 300), false);
+    const others = [
+      { title: "Amber (Live)" },
+      { title: "Amber (Skrillex Remix)" },
+      { album: "Live at the Pier" },
+      { durationMs: 184_000 },
+      { artists: ["Someone Else"] },
+      { title: "Amber Sky" },
+    ].map((other, at) => ({ ...amber, videoId: `v-${at}`, album: "Best Of", ...other }));
+    others.forEach((other, at) => stream(400 + at, other));
+    assert.deepEqual(playsOf({ trackId }), [1, 300]);
+    assert.deepEqual(playsOf({ song: { ...others[0]! } }), [1, 400]);
+    // Without a length it has the one its own plays were kept with.
+    db.run(sql`DELETE FROM tracks`);
+    assert.deepEqual(playsOf({ song: { ...others[3]!, durationMs: null } }), [1, 403]);
+  });
+
+  const known = { album: "Harbour", durationMs: 180_000 };
+  for (const [why, file, streamed, listed = streamed] of [
+    [
+      "a live album's file, a stream without an album",
+      { album: "Live at the Pier" },
+      { album: null },
+    ],
+    ["a live album's file, a stream on another album", { album: "MTV Unplugged" }, {}],
+    ["a file on a remix album", { album: "Harbour (Remixes)" }, {}],
+    ["a stream on a live album", {}, { album: "Live at the Pier" }],
+    [
+      "a stream on a live album, listed without it",
+      {},
+      { album: "Live at the Pier" },
+      { album: null },
+    ],
+    [
+      "a file of another length, a row without one",
+      { durationMs: 240_000 },
+      {},
+      { durationMs: null },
+    ],
+  ] as const)
+    test(`a row has at least its own songs' plays: ${why}`, () => {
+      const trackId = library({ ...known, ...file });
+      const song = { ...amber, ...known, ...streamed };
+      for (const at of [400, 500, 600]) stream(at, song);
+      const row = { ...song, ...listed };
+      for (const detailed of [{ trackId, song: row }, { song: row }]) {
+        assert.deepEqual(playsOf(detailed), [3, 600]);
+        const { plays, own } = songStatsInput(db, detailed, NOW);
+        assert.deepEqual([plays, own.length], [3, 3]);
+      }
+    });
+
+  for (const [why, streamed] of [
+    ["another version", { album: "Live at the Pier" }],
+    ["another length", { durationMs: 240_000 }],
+  ] as const)
+    test(`a row listed as ${why} counts the plays of the file it plays, and its own`, () => {
+      const trackId = library();
+      for (const at of [100, 200, 300, 350]) recordPlay(db, play(trackId, at), false);
+      const song = { ...amber, videoId: "v-other", ...streamed };
+      const both = (detailed: DetailedSong) => [
+        read(detailed).plays,
+        songStatsInput(db, detailed, NOW).plays,
+      ];
+      assert.deepEqual(both({ trackId, song }), [4, 4]);
+      stream(400, song);
+      assert.deepEqual(both({ trackId, song }), [5, 5]);
+      // The Library's row has only the file's version.
+      assert.deepEqual(both({ trackId }), [4, 4]);
+    });
+
+  test("a row without a length or a file counts as the same song's row with one", () => {
+    const elsewhere = { ...amber, videoId: "v-elsewhere", album: "Best Of" };
+    stream(400);
+    stream(500, elsewhere);
+    assert.deepEqual(playsOf({ song: { ...amber, durationMs: null } }), [2, 500]);
+  });
+
+  test("a song kept without a length counts only from its own row", () => {
+    const trackId = library();
+    recordPlay(db, play(trackId, 300), false);
+    const unmeasured = { ...amber, videoId: "v-unmeasured", album: "Best Of", durationMs: null };
+    stream(400, unmeasured);
+    assert.deepEqual(playsOf({ trackId }), [1, 300]);
+    assert.deepEqual(playsOf({ trackId, song: unmeasured }), [2, 400]);
+  });
+
+  test("every row's plays are read by index, whatever the history and the Library hold", () => {
+    const trackId = library();
+    stream(400, { ...amber, videoId: "v-elsewhere", album: "Best Of" });
+    for (const song of [{ trackId }, { trackId, song: amber }, { song: amber }]) {
+      const { result, queries } = traceQueries(db, () => read(song));
+      assert.equal(result.plays, 1);
+      const scans = queries
+        .flatMap(({ plan }) => plan)
+        .filter((step) => /^SCAN (?!json_each|value|\(|CONSTANT)/u.test(step));
+      assert.deepEqual(scans, []);
+    }
+  });
 
   test("a file and a stream that are one song count its plays once", () => {
     const trackId = library();
@@ -233,6 +364,27 @@ describe("a song's genres", () => {
     library({ genre: "Rock" });
     keepStreamedGenre(db, amber.videoId, "Pop");
     assert.deepEqual(genresOf({ song: amber }), ["Rock ›"]);
+  });
+
+  test("a file without one has its stream's, whichever of the song's videos the row lists", () => {
+    const trackId = library();
+    stream(400);
+    keepStreamedGenre(db, amber.videoId, "Rock");
+    const listed = { ...amber, videoId: "v-other" };
+    assert.deepEqual(genresOf({ trackId }), ["Rock"]);
+    assert.deepEqual(genresOf({ trackId, song: listed }), ["Rock"]);
+    // The listed video's own comes first, a known one before a guess.
+    keepGenreClassification(
+      db,
+      "r",
+      [videoGenreCopy("v-other")],
+      decision("provisional", "Trap"),
+      "1",
+      1,
+    );
+    assert.deepEqual(genresOf({ trackId, song: listed }), ["Rock"]);
+    keepStreamedGenre(db, "v-other", "Pop");
+    assert.deepEqual(genresOf({ trackId, song: listed }), ["Pop"]);
   });
 
   test("a stream's Soul & Funk is Brazilian funk when the Library knows its artist by it", () => {

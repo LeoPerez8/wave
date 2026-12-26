@@ -15,7 +15,7 @@ Recap and what a play counts for are in [stats.md](stats.md).
 
 **Stats** ("Estatísticas") in a played song's Song Details (story 37c) opens its page (#2907). A song never played has no such button, and no menu has one. Its file's and its streams' plays count as one song, plays removed from Listening History are left out, and the plays are read on the phone alone.
 
-- **Figures.** Plays and time listened over all time, as Song Details and Stats count them; its place this year ("No ranking deste ano"), by Stats' ranking rule over the calendar year; the most plays in one day, from two up, with the latest such day ("Recorde num dia"); its first and last play ("Primeira vez", "Última vez").
+- **Figures.** Plays and time listened over all time, as Song Details counts them (Stats' rankings count a stream heard on another album apart); its place this year ("No ranking deste ano"), by Stats' ranking rule over the calendar year; the most plays in one day, from two up, with the latest such day ("Recorde num dia"); its first and last play ("Primeira vez", "Última vez").
 - **Plays by month** ("Reproduções por mês") for the last 12 months, this one last. **When you play it** ("Hora em que mais toca") has a bar for each hour of the day, by the phone's clock. Hours are written as the language writes them ("6 PM", "18h").
 - **To the end** ("Até o fim") is the share of plays that finished, of those that ended by themselves or by the listener: early skips and plays left paused count as unfinished, and a play interrupted, started again at once or still going on doesn't count.
 - **Imported plays** count in plays, time and the year's place, as in Stats' rankings, and in nothing about days, months or hours.

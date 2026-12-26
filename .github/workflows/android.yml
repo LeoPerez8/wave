@@ -12,6 +12,11 @@ on:
         type: string
         required: false
         default: ""
+      # The -ti release a promotion builds the phone from; empty takes the stable tag's own number.
+      promoted_from:
+        type: string
+        required: false
+        default: ""
     outputs:
       android_artifact:
         value: ${{ jobs.android.outputs.artifact }}
@@ -33,6 +38,8 @@ on:
         value: ${{ jobs.android.outputs.base }}
       android_update_sha256:
         value: ${{ jobs.android.outputs.update_sha256 }}
+      android_embedded_date:
+        value: ${{ jobs.android.outputs.embedded_date }}
 
 # Each job asks for what it needs, within what the caller's job grants.
 permissions: {}
@@ -59,6 +66,8 @@ jobs:
       bundle_sha256: ${{ steps.apk.outputs.bundle_sha256 }}
       base: ${{ steps.apk.outputs.base }}
       update_sha256: ${{ steps.update_digest.outputs.sha256 }}
+      # The date of the update inside the APK, read back from it.
+      embedded_date: ${{ steps.apk.outputs.embedded_date }}
     # Only release runs (pushes to main and tags) build an APK: a PR run gets no secret, and its
     # native code compiles in the Native unit tests job. This job holds no signing key either: it
     # hands an unsigned APK to the release job, which signs it in its channel's Environment.
@@ -117,6 +126,22 @@ jobs:
         run: |
           sed -i -E 's/^(\s*"version":\s*)"[^"]*"/\1"'"${GITHUB_REF_NAME#v}"'"/' apps/mobile/package.json
           grep -F "\"version\": \"${GITHUB_REF_NAME#v}\"" apps/mobile/package.json
+
+      # The promoted APK's own update takes the date of the ti release it comes from, out of that
+      # release's sealed record (docs/release-provenance.md, Update dates). Before the build, so a
+      # release that can't be promoted fails here.
+      - name: Take the promoted update's date
+        if: env.IS_RELEASE == 'true' && env.IS_TI != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROMOTED_FROM: ${{ inputs.promoted_from }}
+        run: |
+          promoted="${PROMOTED_FROM:-${GITHUB_REF_NAME}-ti}"
+          gh release download "$promoted" --repo "$GITHUB_REPOSITORY" \
+            --pattern "wave-${promoted#v}.provenance.json" --dir "$RUNNER_TEMP/promoted"
+          date="$(node scripts/ci/release-gate.ts update-date \
+            "$RUNNER_TEMP/promoted/wave-${promoted#v}.provenance.json" "$promoted" "$HEAD_SHA")"
+          echo "WAVE_UPDATE_DATE=$date" | tee -a "$GITHUB_ENV"
 
       # Main saves Metro's cache; tags only read it. Its input is the JS, so each push's entry
       # replaces the one before (scripts/ci/cache-budget.ts), and the key starts over when
@@ -313,6 +338,10 @@ jobs:
         working-directory: apps/mobile/android
         run: ../../../scripts/ci/step.sh "Gradle assembleRelease" ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --init-script ../../../scripts/ci/prebuilt-bundle.gradle --no-daemon --console=plain --profile --stacktrace
 
+      - name: Date the promoted APK's update
+        if: env.APK_BUILD == 'full' && env.WAVE_UPDATE_DATE != ''
+        run: scripts/ci/date-apk.sh apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+
       # Gradle signs with prebuild's public debug keystore. What leaves this job has no signature,
       # and only the release job signs it, with the release key.
       - name: Drop the build's signature
@@ -395,6 +424,7 @@ jobs:
           # Hermes keeps the inlined label as a plain string.
           grep -qaF -- "${EXPO_PUBLIC_WAVE_BUILD_LABEL:?}" "$bundle"
           echo "Labelled: $EXPO_PUBLIC_WAVE_BUILD_LABEL"
+          unzip -p "$built" assets/app.manifest > "$RUNNER_TEMP/app.manifest"
           cp "$built" "$RUNNER_TEMP/unsigned-$name"
           {
             echo "path=$RUNNER_TEMP/unsigned-$name"
@@ -403,6 +433,7 @@ jobs:
             echo "build=${APK_BUILD:?}"
             echo "apk_sha256=$(node scripts/ci/release-gate.ts digest "$RUNNER_TEMP/unsigned-$name")"
             echo "bundle_sha256=$(node scripts/ci/release-gate.ts digest "$bundle")"
+            echo "embedded_date=$(node scripts/ci/update-config.ts embedded-date "$RUNNER_TEMP/app.manifest")"
             # A repack's native base: the kept full build's record.
             if [ "$APK_BUILD" = repack ]; then echo "base=${KEPT_BASE:?}"; fi
           } | tee -a "$GITHUB_OUTPUT"

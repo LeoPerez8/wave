@@ -10,13 +10,19 @@
 //   node scripts/ci/release-gate.ts digest <file|dir>     a file's SHA-256, or a folder's (digestOf)
 //   node scripts/ci/release-gate.ts verify <provenance.json> <unsigned apk>
 //   node scripts/ci/release-gate.ts verify-update <provenance.json> <update dir>
-//   node scripts/ci/release-gate.ts seal <provenance.json> <signed apk>   the record, signed
+//   node scripts/ci/release-gate.ts seal <provenance.json> <signed apk>   the record, signed, and
+//                                     dated now when the update hasn't gone out yet
+//   node scripts/ci/release-gate.ts update-date <record> <tag> <commit>
+//                                     the date of a published release's update (updateDateOf)
 //   node scripts/ci/release-gate.ts verify-release <record> <tag> <commit> [<signed apk>]
 //                                     a published release's sealed record (verifyPublished)
 //   node scripts/ci/release-gate.ts promote-desktop <ti desktop record> <ti tag> <stable tag> <source>
 //                                     a stable desktop's link to its ti release (desktopPromotion)
 //   node scripts/ci/release-gate.ts verify-desktop-release <record> <tag> <commit> [<promoted commit>]
 //                                     a published desktop record (verifyDesktopPublished)
+//   node scripts/ci/release-gate.ts weekly <promotion run.json>
+//                                     true when the weekly promotion started this run (isWeeklyRun);
+//                                     reads the run's GITHUB_* names and WEEKLY_RUN
 // Every command fails, printing nothing to stdout, when the evidence doesn't hold. It uses no
 // token, key or network.
 import { createHash } from "node:crypto";
@@ -59,6 +65,12 @@ export type Provenance = {
   /** A ti release published before the quality gate ran (fast mode); a stable one never is. */
   fast?: true;
   artifact: Artifact;
+  /**
+   * The date phones order this release's update by (docs/release-provenance.md, Update dates).
+   * A ti release's is when its update went out; a stable one has its ti release's. Sealed records
+   * of versioned releases hold it, except those from before it existed.
+   */
+  updateDate?: string;
   /** A stable release's tested ti release: same source, its sealed record (#1130). */
   promotedFrom?: Promotion;
 };
@@ -105,6 +117,32 @@ const refuse = (message: string): never => {
 
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isDate = (value: unknown): value is string =>
+  typeof value === "string" &&
+  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) &&
+  !Number.isNaN(Date.parse(value));
+
+/** The date in a release's record, which a promotion can't go without. */
+const updateDateOf = (value: unknown, tag: string): string => {
+  const date = record(value) ? value.updateDate : undefined;
+  return isDate(date)
+    ? date
+    : refuse(
+        `${tag}'s record has no update date, so phones on a newer ti version would take a ` +
+          `promotion of it. Promote a newer one.`,
+      );
+};
+
+/** When the run's ti bundle went out ahead of its APK, or undefined when it didn't. */
+const earlyUpdateDate = (needs: unknown): string | undefined => {
+  const job = record(needs) ? needs["publish-bundle"] : undefined;
+  const outputs = record(job) && record(job.outputs) ? job.outputs : {};
+  if (outputs.published !== "true") return undefined;
+  return isDate(outputs.update_date)
+    ? outputs.update_date
+    : refuse("the early bundle went out with no date.");
+};
 
 /** A prerequisite's outputs, once it's known to have succeeded. */
 const succeeded = (needs: Record<string, unknown>, name: Prerequisite): Outputs => {
@@ -190,11 +228,22 @@ export const admitRelease = (
     ...(fast ? { fast: true as const } : {}),
     artifact,
   };
-  if (!releaseTag || releaseTag.endsWith("-ti")) return provenance;
+  if (!releaseTag) return provenance;
+  if (releaseTag.endsWith("-ti")) {
+    const updateDate = earlyUpdateDate(needs);
+    return updateDate ? { ...provenance, updateDate } : provenance;
+  }
   const tiTag = promotedTag || `${releaseTag}-ti`;
   const problem = promotableSource(releaseTag, tiTag);
   if (problem) refuse(problem);
-  return { ...provenance, promotedFrom: promotionOf(promoted, tiTag, source) };
+  const promotedFrom = promotionOf(promoted, tiTag, source);
+  const updateDate = updateDateOf(promoted, tiTag);
+  if (android.embedded_date !== updateDate)
+    refuse(
+      `the APK's own update is dated ${android.embedded_date || "nothing"}, not ${updateDate} ` +
+        `as ${tiTag}'s.`,
+    );
+  return { ...provenance, updateDate, promotedFrom };
 };
 
 /**
@@ -410,6 +459,48 @@ export const verifyDesktopPublished = (
   return desktop;
 };
 
+/** GitHub's own actor for a run a workflow's token started. No account can have this name. */
+const WORKFLOW_BOT = "github-actions[bot]";
+
+/** How long after the scheduled promotion its tag's run may still use its mark. */
+const WEEKLY_MARK_LASTS = 24 * 60 * 60 * 1000;
+
+/** A tag's run that carries the weekly mark, as GitHub describes the run to itself. */
+export type MarkedRun = Pick<Run, "repository" | "event" | "ref"> & {
+  /** Who started the run, and who started this attempt of it. */
+  actor: string;
+  triggeringActor: string;
+  /** The mark: the id of the scheduled run that started this one. */
+  promotionRun: string;
+};
+
+/**
+ * Whether a marked run publishes to main without the owner's approval (docs/release-provenance.md,
+ * Weekly promotion). The mark is only an input, which whoever starts a run can write, so it counts
+ * only when the workflow bot started this attempt and GitHub says the run it names (`promotion`) is
+ * a recent scheduled run of promote.yml on main. A person's run or re-run answers false and waits
+ * for the owner. Throws when the bot's run carries a mark that doesn't hold.
+ */
+export const isWeeklyRun = (run: MarkedRun, promotion: unknown, now: Date): boolean => {
+  if (run.event !== "workflow_dispatch" || !/^refs\/tags\/v\d+\.\d+\.\d+$/.test(run.ref))
+    refuse(`the weekly mark is only for a stable tag's run, not ${run.event} on ${run.ref}.`);
+  if (run.actor !== WORKFLOW_BOT || run.triggeringActor !== WORKFLOW_BOT) return false;
+  const named = record(promotion) ? promotion : {};
+  const repository = record(named.head_repository) ? named.head_repository.full_name : undefined;
+  const age = now.getTime() - Date.parse(String(named.created_at));
+  if (
+    String(named.id) !== run.promotionRun ||
+    named.event !== "schedule" ||
+    named.path !== ".github/workflows/promote.yml" ||
+    named.head_branch !== "main" ||
+    named.run_attempt !== 1 ||
+    repository !== run.repository ||
+    !(age >= 0 && age <= WEEKLY_MARK_LASTS)
+  )
+    refuse(`run ${run.promotionRun} isn't this week's scheduled promotion.`);
+  return true;
+};
+
 const runFromEnv = (env: NodeJS.ProcessEnv): Run => ({
   repository: env.GITHUB_REPOSITORY ?? "",
   id: Number(env.GITHUB_RUN_ID ?? 0),
@@ -459,11 +550,16 @@ const cli = ([command, first, second, third, fourth]: string[]): string => {
   }
   if (command === "seal" && first && second) {
     const provenance = provenanceAt(first);
+    // The release job publishes under this date, so the record says what phones get.
+    const updateDate = provenance.updateDate ?? new Date().toISOString();
     return JSON.stringify({
       ...provenance,
+      ...(provenance.releaseTag ? { updateDate } : {}),
       artifact: { ...provenance.artifact, signedSha256: digestOf(second) },
     });
   }
+  if (command === "update-date" && first && second && third)
+    return updateDateOf(verifyPublished(readJson(first), { tag: second, commit: third }), second);
   if (command === "verify-release" && first && second && third) {
     const provenance = verifyPublished(readJson(first), {
       tag: second,
@@ -471,6 +567,16 @@ const cli = ([command, first, second, third, fourth]: string[]): string => {
       ...(fourth ? { signedSha256: digestOf(fourth) } : {}),
     });
     return `Verified ${second}: ${provenance.source}, APK ${provenance.artifact.signedSha256}`;
+  }
+  if (command === "weekly" && first) {
+    const { env } = process;
+    const marked = {
+      ...runFromEnv(env),
+      actor: env.GITHUB_ACTOR ?? "",
+      triggeringActor: env.GITHUB_TRIGGERING_ACTOR ?? "",
+      promotionRun: env.WEEKLY_RUN ?? "",
+    };
+    return String(isWeeklyRun(marked, readJson(first), new Date()));
   }
   throw new Error(`Unknown or incomplete command: ${command ?? "(none)"}`);
 };

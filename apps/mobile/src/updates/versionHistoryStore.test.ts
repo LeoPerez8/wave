@@ -149,6 +149,35 @@ describe("Version History's store", () => {
   });
 });
 
+describe("Version History after a change of channel", () => {
+  it("drops the kept list, on the phone too, and reads the new channel's", async () => {
+    const service = later<readonly DatedRelease[]>();
+    const { history, phone } = store([service.answer], [older]);
+    assert.deepEqual(history.get().releases, [older]);
+    history.startOver();
+    assert.deepEqual(history.get(), { status: "loading", releases: null });
+    assert.equal(phone.kept, null);
+    service.arrive([release]);
+    await settle();
+    assert.deepEqual(history.get(), { status: "loaded", releases: [release] });
+    assert.deepEqual(phone.kept, [release]);
+  });
+
+  it("ignores the other channel's answer when it comes later", async () => {
+    const old = later<readonly DatedRelease[]>();
+    const service = later<readonly DatedRelease[]>();
+    const { history, phone } = store([old.answer, service.answer]);
+    history.load();
+    history.startOver();
+    service.arrive([release]);
+    await settle();
+    old.arrive([older]);
+    await settle();
+    assert.deepEqual(history.get(), { status: "loaded", releases: [release] });
+    assert.deepEqual(phone.kept, [release]);
+  });
+});
+
 describe("Version History's status (#1558)", () => {
   it("is read and followed without reading the list the phone kept", async () => {
     let keptReads = 0;

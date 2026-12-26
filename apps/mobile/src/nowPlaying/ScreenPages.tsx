@@ -41,6 +41,7 @@ import { NativeVisibilitySurface } from "@/native/NativeVisibilitySurface";
 import { heldTouchFree } from "@/motion/heldTouchFree";
 import { useUiTap } from "./uiTap";
 import { createPageTurn, createRelatedMotion } from "./pageTurn";
+import { screenTurned } from "./panelsTurned";
 import { useIsSelecting } from "@/selection/selection";
 import { beginTiming, timingUiStarted } from "@/lib/timing";
 import { handleSwipeSlop } from "@/motion/handleHold";
@@ -129,6 +130,7 @@ export const useScreenPages = (prepared: boolean): ScreenPages => {
       if (to === "queue" && latest.get().screen !== "queue")
         timingUiStarted(beginTiming("queue", "Queue"), at);
       const next = stepNowPlayingScreens(latest.get(), { type: "swipe", to }).screens;
+      screenTurned(latest.get().screen, next.screen);
       latest.set(next);
       setPage(to);
       setTurning(false);
@@ -222,6 +224,7 @@ export const useScreenPages = (prepared: boolean): ScreenPages => {
       // Asked for with Now Playing closed, Related rises with the sheet: Now Playing open's tap.
       const timed = isNowPlayingShown() ? relatedTimingKind(before, event) : null;
       if (timed !== null) beginTiming(timed, timed === "relatedOpen" ? "Related" : "player");
+      screenTurned(before.screen, step.screens.screen);
       latest.set(step.screens);
       const { screen } = step.screens;
       // Ahead of the panel's own move, so a finger still on it stops moving it.

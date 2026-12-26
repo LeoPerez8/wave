@@ -10,7 +10,10 @@ import type { SongRow } from "../types.ts";
 export const matchingSongWhere = (song: Pick<YtSong, "title">): SQL =>
   eq(tracks.matchTitle, recordingMatchTitle(song.title));
 
-export const selectMatchingSong = (db: LibraryDatabase, song: YtSong) =>
+export const selectMatchingSong = (
+  db: LibraryDatabase,
+  song: Pick<YtSong, "title" | "artists" | "durationMs">,
+) =>
   trackQuery(db)
     .where(matchingSongWhere(song))
     .orderBy(...BY_TITLE)

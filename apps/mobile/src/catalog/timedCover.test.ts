@@ -1,7 +1,7 @@
 /** A recycled row's covers are each timed for the app log (#2891). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
+import { Activity, createElement, type ActivityProps } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
@@ -42,9 +42,10 @@ test("each song a row shows is timed once, and a better address of its cover isn
   let tree!: ReactTestRenderer;
   await act(() => void (tree = create(cover("a", "https://a"))));
   const image = () => tree.root.find(({ type }) => String(type) === "image").props;
+  const load = (url: string) => image()["onLoad"]({ cacheType: "none", source: { url } });
   await act(() => {
     image()["onLoadStart"]();
-    image()["onLoad"]({ cacheType: "none" });
+    load("https://a");
   });
   assert.deepEqual(told.splice(0), ["1 asked", "1 started", "1 loaded https://a none"]);
   assert.equal(shown, 1, "the screen's own handler still hears it");
@@ -55,4 +56,43 @@ test("each song a row shows is timed once, and a better address of its cover isn
   await act(() => image()["onError"]());
   await act(() => tree.unmount());
   assert.deepEqual(told.splice(0), ["2 failed", "2 left"]);
+});
+
+test("a song with the cover already drawn, or a screen shown again, starts no wait", async () => {
+  const cover = (key: string, address: string) =>
+    createElement(TimedCover, { recyclingKey: key, address, onLoad: () => {} });
+  const page = (mode: "visible" | "hidden", key: string) =>
+    createElement(Activity, { mode } as ActivityProps, cover(key, "https://a"));
+  let tree!: ReactTestRenderer;
+  await act(() => void (tree = create(page("visible", "a"))));
+  const image = () => tree.root.find(({ type }) => String(type) === "image").props;
+  await act(() => image()["onLoad"]({ cacheType: "none", source: { url: "https://a" } }));
+  told.length = 0;
+  // Another song of the same album: Android keeps the picture and tells nothing.
+  await act(() => tree.update(page("visible", "b")));
+  await act(() => tree.update(page("hidden", "b")));
+  await act(() => tree.update(page("visible", "b")));
+  assert.deepEqual(
+    told.splice(0).filter((line) => line.endsWith("asked")),
+    [],
+  );
+  await act(() => tree.unmount());
+});
+
+test("a cover that arrives after its row moved on isn't the next song's", async () => {
+  const cover = (key: string, address: string) =>
+    createElement(TimedCover, { recyclingKey: key, address, onLoad: () => {} });
+  let tree!: ReactTestRenderer;
+  await act(() => void (tree = create(cover("a", "https://a"))));
+  await act(() => tree.update(cover("b", "https://b")));
+  told.length = 0;
+  const load = (url: string) =>
+    tree.root
+      .find(({ type }) => String(type) === "image")
+      .props["onLoad"]({ cacheType: "none", source: { url } });
+  await act(() => load("https://a"));
+  assert.deepEqual(told.splice(0), []);
+  await act(() => load("https://b"));
+  assert.match(told.splice(0).join(), /loaded https:\/\/b none$/);
+  await act(() => tree.unmount());
 });

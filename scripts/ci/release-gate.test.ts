@@ -10,6 +10,7 @@ import {
   admitBundle,
   admitRelease,
   desktopPromotion,
+  isWeeklyRun,
   verifyDesktopPublished,
 } from "./release-gate.ts";
 
@@ -28,6 +29,8 @@ const EVENT = "a".repeat(40);
 const KEY = `apk-v2-${"c".repeat(64)}`;
 const APK = "d".repeat(64);
 const BUNDLE = "e".repeat(64);
+/** When v1.3.0-ti's bundle went out, before its APK was built. */
+const UPDATED = "2027-01-05T10:00:00.000Z";
 
 const job = (outputs: Record<string, string> = {}) => ({ result: "success", outputs });
 
@@ -50,7 +53,10 @@ const healthy = () => ({
     update_channel: "ti",
     update_sha256: "",
     base: "",
+    // When Gradle ran, or the promoted release's date once the build stamped it.
+    embedded_date: "2027-01-05T10:14:00.000Z",
   }),
+  "publish-bundle": job({ published: "true", update_date: UPDATED }),
 });
 
 type Needs = ReturnType<typeof healthy>;
@@ -128,6 +134,17 @@ describe("admitRelease", () => {
       needs[name] = { ...needs[name], result: "failure" };
       refuses(needs, new RegExp(name));
     }
+    // Its bundle's date goes in the record as any other's, or the sealing dates it.
+    assert.equal(admitRelease(fast()).updateDate, UPDATED);
+    const { "publish-bundle": _, ...late } = fast();
+    const dir = mkdtempSync(join(tmpdir(), "wave-fast-"));
+    writeFileSync(join(dir, "record.json"), JSON.stringify(admitRelease(late)));
+    writeFileSync(join(dir, "signed.apk"), "signed apk");
+    const sealed = JSON.parse(
+      run(["seal", join(dir, "record.json"), join(dir, "signed.apk")]).stdout,
+    );
+    assert.equal(sealed.fast, true);
+    assert.ok(Math.abs(Date.now() - Date.parse(sealed.updateDate)) < 60_000);
     refuses({ ...fast(), "native-tests": { result: "failure", outputs: {} } }, /native/);
     for (const tag of ["v1.3.0", ""]) {
       const needs = fast();
@@ -285,6 +302,7 @@ describe("release-gate.ts in the release job", () => {
     assert.equal(sealed.status, 0, sealed.stderr);
     const seal = JSON.parse(sealed.stdout);
     assert.equal(seal.artifact.signedSha256, sha256("signed apk"));
+    assert.equal(seal.updateDate, UPDATED);
     assert.deepEqual(
       { ...seal, artifact: { ...seal.artifact, signedSha256: undefined } },
       {
@@ -292,6 +310,21 @@ describe("release-gate.ts in the release job", () => {
         artifact: { ...record.artifact, signedSha256: undefined },
       },
     );
+  });
+
+  it("dates an update that didn't go out early when it seals, and a ti-latest build never", () => {
+    const { dir } = admitted();
+    const sealOf = (tag: string) => {
+      const { "publish-bundle": _, ...needs } = healthy();
+      needs.checks.outputs.release_tag = tag;
+      writeFileSync(join(dir, "late.json"), JSON.stringify(admitRelease(needs)));
+      writeFileSync(join(dir, "signed.apk"), "signed apk");
+      return JSON.parse(run(["seal", join(dir, "late.json"), join(dir, "signed.apk")]).stdout);
+    };
+    const before = Date.now();
+    const sealed = Date.parse(sealOf("v1.3.0-ti").updateDate);
+    assert.ok(sealed >= before && sealed <= Date.now());
+    assert.equal(sealOf("").updateDate, undefined);
   });
 });
 
@@ -315,6 +348,8 @@ describe("a promotion's admission", () => {
     const needs = healthy();
     needs.checks.outputs.release_tag = "v1.3.0";
     needs.android.outputs.update_channel = "main";
+    needs.android.outputs.embedded_date = UPDATED;
+    needs["publish-bundle"] = { result: "skipped", outputs: { published: "", update_date: "" } };
     return needs;
   };
 
@@ -326,6 +361,21 @@ describe("a promotion's admission", () => {
       run: { repository: "o/r", id: 70, attempt: 1 },
       signedSha256: "5".repeat(64),
     });
+  });
+
+  it("dates the stable update as its ti release's, which the APK must embed too", () => {
+    assert.equal(admitRelease(stable(), undefined, tiRecord()).updateDate, UPDATED);
+    const built = stable();
+    built.android.outputs.embedded_date = "2027-01-12T13:00:00.000Z";
+    assert.throws(() => admitRelease(built, undefined, tiRecord()), /2027-01-12T13:00:00\.000Z/);
+  });
+
+  it("refuses a ti release whose record holds no update date", () => {
+    for (const updateDate of [undefined, "", "yesterday", "2027-13-05T10:00:00.000Z"])
+      assert.throws(
+        () => admitRelease(stable(), undefined, tiRecord({ updateDate })),
+        /v1\.3\.0-ti's record has no update date/,
+      );
   });
 
   it("refuses a stable release with no sealed record of its ti release", () => {
@@ -498,6 +548,20 @@ describe("a published release's record", () => {
     return { dir, record, signedSha256, write, verify };
   };
 
+  it("gives its update's date only for its own tag and commit", () => {
+    const { dir, record, signedSha256, write } = published();
+    const dateOf = (tag = "v1.3.0-ti", commit = SOURCE) =>
+      run(["update-date", join(dir, "record.json"), tag, commit]);
+    assert.equal(dateOf().stdout, `${UPDATED}\n`);
+    for (const refused of [dateOf("v1.3.1-ti"), dateOf("v1.3.0-ti", EVENT)]) {
+      assert.notEqual(refused.status, 0);
+      assert.equal(refused.stdout, "");
+    }
+    // A release from before records held the date.
+    write({ ...record, updateDate: undefined, artifact: { ...record.artifact, signedSha256 } });
+    assert.match(dateOf().stderr, /has no update date/);
+  });
+
   it("holds for the release's own tag, commit and APK", () => {
     const { verify } = published();
     const checked = verify();
@@ -549,4 +613,91 @@ it("admits only a checked ti export before Gradle finishes", () => {
   checks.checks.outputs.release_tag = "v1.3.0-ti";
   checks["native-tests"].result = "failure";
   assert.throws(() => admitBundle(checks, candidate, BUNDLE));
+});
+
+describe("the weekly mark", () => {
+  const NOW = new Date("2026-12-29T14:00:00Z");
+  const BOT = "github-actions[bot]";
+  /** The tag's run, as promote.yml's scheduled run starts it. */
+  const tagRun = {
+    repository: "LeoPerez8/wave",
+    event: "workflow_dispatch",
+    ref: "refs/tags/v1.3.0",
+    actor: BOT,
+    triggeringActor: BOT,
+    promotionRun: "77",
+  };
+  /** That scheduled run, as GitHub's API has it. */
+  const promotionRun = {
+    id: 77,
+    event: "schedule",
+    path: ".github/workflows/promote.yml",
+    head_branch: "main",
+    run_attempt: 1,
+    created_at: "2026-12-29T13:05:00Z",
+    head_repository: { full_name: "LeoPerez8/wave" },
+  };
+
+  it("holds on a stable tag's run that this week's scheduled promotion started", () => {
+    assert.equal(isWeeklyRun(tagRun, promotionRun, NOW), true);
+  });
+
+  it("doesn't hold on a run a person started or re-ran, which then waits for the owner", () => {
+    for (const person of [
+      { actor: "LeoPerez8", triggeringActor: "LeoPerez8" },
+      { triggeringActor: "LeoPerez8" },
+      { actor: "LeoPerez8" },
+      { actor: "", triggeringActor: "" },
+    ])
+      assert.equal(isWeeklyRun({ ...tagRun, ...person }, promotionRun, NOW), false);
+  });
+
+  it("is refused on anything but a dispatched stable tag", () => {
+    for (const other of [
+      { event: "push" },
+      { event: "pull_request" },
+      { ref: "refs/heads/main" },
+      { ref: "refs/heads/v1.3.0" },
+      { ref: "refs/tags/v1.3.0-ti" },
+    ])
+      assert.throws(() => isWeeklyRun({ ...tagRun, ...other }, promotionRun, NOW), /refused/);
+  });
+
+  it("is refused when the run it names isn't this week's scheduled promotion", () => {
+    for (const other of [
+      { id: 78 },
+      { event: "workflow_dispatch" },
+      { path: ".github/workflows/ci.yml" },
+      { head_branch: "feat/x" },
+      { run_attempt: 2 },
+      { created_at: "2026-12-22T13:05:00Z" },
+      { created_at: "2026-12-30T13:05:00Z" },
+      { created_at: undefined },
+      { head_repository: { full_name: "someone/wave" } },
+    ])
+      assert.throws(
+        () => isWeeklyRun(tagRun, { ...promotionRun, ...other }, NOW),
+        /refused/,
+        JSON.stringify(other),
+      );
+    assert.throws(() => isWeeklyRun(tagRun, undefined, NOW), /refused/);
+  });
+
+  it("is read from the run's own environment on the command line", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "wave-weekly-")), "run.json");
+    writeFileSync(file, JSON.stringify({ ...promotionRun, created_at: new Date().toISOString() }));
+    const env = {
+      GITHUB_REPOSITORY: tagRun.repository,
+      GITHUB_EVENT_NAME: tagRun.event,
+      GITHUB_REF: tagRun.ref,
+      GITHUB_ACTOR: BOT,
+      GITHUB_TRIGGERING_ACTOR: BOT,
+      WEEKLY_RUN: "77",
+    };
+    assert.equal(run(["weekly", file], env).stdout, "true\n");
+    assert.equal(run(["weekly", file], { ...env, GITHUB_ACTOR: "x" }).stdout, "false\n");
+    const refused = run(["weekly", file], { ...env, WEEKLY_RUN: "78" });
+    assert.notEqual(refused.status, 0);
+    assert.equal(refused.stdout, "");
+  });
 });
