@@ -21,9 +21,8 @@ const send = (): void => {
 export { BEAT_OFFSET } from "@wave/core";
 
 /**
- * Smart Crossfade (Settings › Playback): on, albums stay gapless and other
- * songs join on the beat, set by the beats slider; off, the seconds slider
- * returns.
+ * Smart Crossfade (Settings › Playback): when enabled, the beats slider sets
+ * the transition for every pair of songs. Otherwise the seconds slider returns.
  */
 const smartCrossfade = persistedSetting<boolean>({
   key: "settings.smartCrossfade",

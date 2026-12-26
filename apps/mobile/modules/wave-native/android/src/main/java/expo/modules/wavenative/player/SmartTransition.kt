@@ -13,7 +13,6 @@ data class DiscTrack(val albumId: Int, val discNumber: Int?, val trackNumber: In
 /** Start on the outgoing timeline, source position and the two equal-power ramps. */
 data class TransitionPlan(
   val rule: String,
-  val sameDisc: Boolean,
   val startAtMs: Long,
   val startFromMs: Long,
   val fadeInMs: Long,
@@ -88,36 +87,31 @@ private fun BeatEdge.clear() = confidence >= .75 && periodMs != null && periodMs
 
 /** Mirrors Core's smartTransition. Both times from BeatMeter are already in player time. */
 internal fun smartTransition(
-  a: DiscTrack?, b: DiscTrack?, durationMs: Long, beats: Int,
+  durationMs: Long, beats: Int,
   tail: BeatEdge? = null, head: BeatEdge? = null,
 ): TransitionPlan {
-  val sameDisc = a != null && b != null && a.albumId == b.albumId &&
-    (a.discNumber ?: 1) == (b.discNumber ?: 1) &&
-    a.trackNumber != null && a.trackNumber > 0 && b.trackNumber == a.trackNumber + 1
-  val offset = if (sameDisc) 0 else beats.coerceIn(-3, 3)
+  val offset = beats.coerceIn(-3, 3)
   val duration = durationMs.toDouble()
-  val end = if (sameDisc) duration else (tail?.trimMs ?: duration).coerceIn(0.0, duration)
+  val end = (tail?.trimMs ?: duration).coerceIn(0.0, duration)
   val pulses = tail != null && head != null && tail.clear() && head.clear() &&
     tail.beatMs!! <= end && head.beatMs!! >= (head.trimMs ?: 0.0)
-  val beat = !sameDisc && pulses && compatible(tail.periodMs!!, head.periodMs!!)
+  val beat = pulses && compatible(tail.periodMs!!, head.periodMs!!)
   val anchor = if (beat) tail.beatMs + tail.periodMs else end
   // What sounds before the first beat (a pickup) is heard, over the outgoing song's last beat.
   val pickup = if (beat) head.beatMs - (head.trimMs ?: head.beatMs) else 0.0
   val distance = when {
-    sameDisc -> 0L
     beat -> (tail.periodMs * offset - pickup).roundToLong()
     else -> plainJoinMs(offset)
   }
   val overlap = (-distance).coerceIn(0L, anchor.toLong() / 2)
   val pause = distance.coerceAtLeast(0L)
   val target = anchor.roundToLong() - overlap + pause
-  val trim = if (sameDisc) 0L else head?.trimMs?.roundToLong() ?: 0L
+  val trim = head?.trimMs?.roundToLong() ?: 0L
   // Known silence runs muted before a beat join, to line the players up. Too little gives no
   // reading in time, and a plain join needs none.
   val from = if (beat && trim >= MIN_RUNWAY_MS) maxOf(0L, trim - 2000L, trim - target) else trim
   val signed = if (offset >= 0) "+$offset" else offset.toString()
   val rule = when {
-    sameDisc -> "gapless: same disc"
     beat -> String.format(Locale.ROOT, "beat join (%s, %.0f\u2192%.0f BPM, conf %.2f)",
       signed, 60000 / tail.periodMs, 60000 / head.periodMs, min(tail.confidence, head.confidence))
     else -> {
@@ -129,6 +123,6 @@ internal fun smartTransition(
       plainRule(reason, offset)
     }
   }
-  return TransitionPlan(rule, sameDisc, target - (trim - from), from, overlap, overlap, pause,
+  return TransitionPlan(rule, target - (trim - from), from, overlap, overlap, pause,
     target, min(anchor, end).roundToLong(), beat, trim, end.roundToLong(), offset, if (beat) tail.periodMs else 0.0)
 }

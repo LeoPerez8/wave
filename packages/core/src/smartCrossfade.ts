@@ -1,6 +1,6 @@
 /**
  * Smart Crossfade (Settings › Playback): with it on, a song ending on its own
- * joins the next on the beat, and consecutive tracks of one disc stay gapless.
+ * joins the next on the beat, including consecutive tracks of one album.
  * Its slider says where the next song's first beat lands, counted in beats
  * from where the current song's next beat would fall: 0 carries the music on,
  * below 0 overlaps the two with a fade, above 0 leaves a pause. This is the
@@ -141,52 +141,37 @@ const clear = (edge: BeatEdge | null): edge is BeatEdge & { beatMs: number; peri
 /** The shortest silence worth running muted: a player's first timing comes 100 to 200 ms after it starts. */
 const MIN_RUNWAY_MS = 400;
 export const smartTransition = (
-  a: DiscTrack | null,
-  b: DiscTrack | null,
   durationMs: number,
   beats: number,
   tail: BeatEdge | null = null,
   head: BeatEdge | null = null,
 ) => {
-  const sameDisc =
-    a &&
-    b &&
-    a.albumId === b.albumId &&
-    (a.discNumber ?? 1) === (b.discNumber ?? 1) &&
-    a.trackNumber !== null &&
-    a.trackNumber > 0 &&
-    b.trackNumber === a.trackNumber + 1;
-  const end = sameDisc ? durationMs : Math.min(durationMs, Math.max(0, tail?.trimMs ?? durationMs));
+  const end = Math.min(durationMs, Math.max(0, tail?.trimMs ?? durationMs));
   const pulses =
     clear(tail) && clear(head) && tail.beatMs <= end && head.beatMs >= (head.trimMs ?? 0);
-  const beat = !sameDisc && pulses && compatible(tail.periodMs, head.periodMs);
-  const reason =
-    sameDisc || beat
-      ? null
-      : !tail || !head
-        ? "analysis not ready"
-        : !pulses
-          ? "no clear beat"
-          : "tempos too far apart";
+  const beat = pulses && compatible(tail.periodMs, head.periodMs);
+  const reason = beat
+    ? null
+    : !tail || !head
+      ? "analysis not ready"
+      : !pulses
+        ? "no clear beat"
+        : "tempos too far apart";
   const anchor = beat ? tail.beatMs + tail.periodMs : end;
   // What sounds before the first beat (a pickup) is heard, over the outgoing song's last beat.
   const pickup = beat ? head.beatMs - (head.trimMs ?? head.beatMs) : 0;
-  const offsetMs = sameDisc
-    ? 0
-    : beat
-      ? snapBeatOffset(beats) * tail.periodMs - pickup
-      : plainJoinMs(beats);
+  const offsetMs = beat ? snapBeatOffset(beats) * tail.periodMs - pickup : plainJoinMs(beats);
   const overlap = Math.min(Math.max(0, -Math.round(offsetMs)), Math.floor(anchor / 2));
   const pauseMs = Math.max(0, Math.round(offsetMs));
   const audibleAtMs = Math.round(anchor) - overlap + pauseMs;
   // Up to two seconds of known silence run muted before a beat join, to line the
   // players up. With less than MIN_RUNWAY_MS of it there is no reading in time, and
   // a plain join needs none: both start at the sound itself.
-  const trim = sameDisc ? 0 : Math.round(head?.trimMs ?? 0);
+  const trim = Math.round(head?.trimMs ?? 0);
   const startFromMs =
     beat && trim >= MIN_RUNWAY_MS ? Math.max(0, trim - 2000, trim - audibleAtMs) : trim;
   return {
-    rule: sameDisc ? ("sameDisc" as const) : beat ? ("beat" as const) : ("plain" as const),
+    rule: beat ? ("beat" as const) : ("plain" as const),
     reason,
     startAtMs: audibleAtMs - (trim - startFromMs),
     startFromMs,

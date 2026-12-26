@@ -15,7 +15,7 @@ class SmartTransitionTest {
     val fades = listOf(1250L, 850L, 450L, 50L, 0L, 0L, 0L)
     val gaps = listOf(0L, 0L, 0L, 0L, 350L, 750L, 1150L)
     for ((i, target) in attacks.withIndex()) {
-      val plan = smartTransition(null, null, 10000, i - 3, tail, head)
+      val plan = smartTransition(10000, i - 3, tail, head)
       assertTrue(plan.rule.startsWith("beat join"))
       assertEquals(target - 2050, plan.startAtMs)
       assertEquals(400L, plan.startFromMs)
@@ -25,15 +25,14 @@ class SmartTransitionTest {
       assertEquals(fades[i], plan.fadeOutMs)
       assertEquals(gaps[i], plan.pauseMs)
     }
-    val short = smartTransition(null, null, 10000, 0, tail, BeatEdge(100.0, 110.0, 410.0, .82))
+    val short = smartTransition(10000, 0, tail, BeatEdge(100.0, 110.0, 410.0, .82))
     assertEquals(9390L, short.startAtMs)
     assertEquals(100L, short.startFromMs)
-    assertTrue(smartTransition(DiscTrack(1,1,1), DiscTrack(1,1,2), 10000,-3,tail,head).sameDisc)
   }
 
   @Test fun aSecondTryStaysOnTheBeatAndInsideTheSong() {
     val tail = BeatEdge(180000.0, 179500.0, 500.0, .9)
-    val early = smartTransition(null, null, 180000, -3, tail, BeatEdge(2000.0, 2000.0, 500.0, .9))
+    val early = smartTransition(180000, -3, tail, BeatEdge(2000.0, 2000.0, 500.0, .9))
     assertEquals(listOf(176500L, 178500L, 180000L), listOf(early.startAtMs, early.audibleAtMs, early.endMs))
     // Room left in the muted run: the same beat, from further into the next song.
     val same = early.laterFrom(177300)!!
@@ -47,20 +46,20 @@ class SmartTransitionTest {
     assertEquals(null, early.laterFrom(179700))
     // Back to back leaves no silence behind; a join with a pause moves down the pulse.
     val head = BeatEdge(0.0, 0.0, 500.0, .9)
-    assertEquals(null, smartTransition(null, null, 180000, 0, tail, head).laterFrom(180100))
-    val edge = smartTransition(null, null, 180000, 1, tail, head).laterFrom(180600)!!
+    assertEquals(null, smartTransition(180000, 0, tail, head).laterFrom(180100))
+    val edge = smartTransition(180000, 1, tail, head).laterFrom(180600)!!
     assertEquals(listOf(181000L, 0L, 181000L, 0L), listOf(edge.startAtMs, edge.startFromMs, edge.audibleAtMs, edge.fadeOutMs))
   }
 
   @Test fun tempoBoundaryAndFallbackUseTrimmedEdges() {
     for (period in listOf(400.0, 800.0, 460.0, 920.0)) {
-      assertTrue(smartTransition(null,null,10000,0,tail,head.copy(periodMs=period)).rule.startsWith("beat join"))
+      assertTrue(smartTransition(10000,0,tail,head.copy(periodMs=period)).rule.startsWith("beat join"))
     }
-    assertTrue(smartTransition(null,null,10000,0,tail.copy(periodMs=800.0),head.copy(periodMs=400.0)).rule.startsWith("beat join"))
+    assertTrue(smartTransition(10000,0,tail.copy(periodMs=800.0),head.copy(periodMs=400.0)).rule.startsWith("beat join"))
     for ((edge, reason) in listOf(null to "analysis not ready", head.copy(beatMs=null) to "no clear beat",
       head.copy(confidence=.7) to "no clear beat", head.copy(periodMs=461.0) to "tempos too far apart",
       head.copy(periodMs=610.0) to "tempos too far apart", head.copy(periodMs=921.0) to "tempos too far apart")) {
-      val plan = smartTransition(null,null,10000,-2,tail,edge)
+      val plan = smartTransition(10000,-2,tail,edge)
       assertEquals("plain: $reason (4 s overlap, -2)", plan.rule)
       assertEquals(5600L, plan.audibleAtMs)
       assertEquals(9600L, plan.endMs)
