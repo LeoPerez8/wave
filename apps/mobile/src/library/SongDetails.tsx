@@ -1,3 +1,4 @@
+import IconChartBar from "@tabler/icons-react-native/IconChartBar";
 import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
 import {
   ICON,
@@ -26,7 +27,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { openReleaseDate, shownReleaseDate } from "./ReleaseDateSheet";
 import type { ReleaseDateSong } from "./releaseSong";
-import { openGenre } from "./routes";
+import { openGenre, openSongStats } from "./routes";
 import { takeSongDetails, type KnownSongDetails } from "./songDetailsAhead";
 
 /** How far a touched value dims: as far as a menu's row does. */
@@ -103,7 +104,7 @@ export interface SongDetailsOf {
 
 /** The card, drawn once with what [known] says: it never grows while it's open. */
 const openCard = (
-  { release, path, fix }: SongDetailsOf,
+  { detailed, release, path, fix }: SongDetailsOf,
   { read, genres }: KnownSongDetails,
   anchor: ReturnType<typeof pressedRect>,
 ): void => {
@@ -120,6 +121,7 @@ const openCard = (
     language,
   );
   const file = read === null ? path !== null && { path } : read.file;
+  const played = read !== null && read.plays > 0;
   const run = (opens: SongDetailOpens): void => {
     if (opens.kind === "releaseDate") openReleaseDate(release);
     else leaveNowPlayingFor(() => openGenre(opens.genreId));
@@ -167,11 +169,23 @@ const openCard = (
                 ))}
               </View>
             </View>
-            {(index < lines.length - 1 || file || fix) && <Hairline />}
+            {(index < lines.length - 1 || file || played || fix) && <Hairline />}
           </View>
         ))}
         {file && <FileDetails file={file} />}
-        {file && fix && <Hairline />}
+        {file && (played || fix) && <Hairline />}
+        {played && (
+          <MenuRow
+            icon={IconChartBar}
+            label={strings.songStats.open}
+            divider={fix !== null}
+            onPress={() => {
+              close();
+              const { title, artist } = release;
+              leaveNowPlayingFor(() => openSongStats({ detailed, title, artist }));
+            }}
+          />
+        )}
         {fix && (
           <MenuRow
             action="fixSong"
@@ -193,7 +207,8 @@ let latestTap = 0;
 
 /**
  * A song's Song Details card (docs/spec.md, Now Playing, story 37c): what Wave knows of it, a line
- * each (Core's `songDetailLines`), then its file's details and Fix Song where they apply. A genre
+ * each (Core's `songDetailLines`), then its file's details, Stats (once played) and Fix Song where
+ * they apply. A genre
  * opens its page and the release date its editor, each closing the card first. The menu that offers
  * it has started the read (`prepareSongDetails`); a tap before it answers waits for it a moment
  * (`LONGEST_WAIT_MS`), then opens nothing if the listener has tapped another song's Song Details or

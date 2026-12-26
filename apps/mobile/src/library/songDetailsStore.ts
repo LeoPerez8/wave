@@ -6,6 +6,7 @@ import {
   selectDueStreamedSongs,
   selectUnkeyedReleaseVideos,
 } from "@wave/client/db/releaseDates";
+import { songStatsInput } from "@wave/client/db/songStats";
 import { streamGenres, streamedSongGenres } from "@wave/client/db/streamedGenres";
 import { streamGenreHints, withBesideGenres } from "@wave/client/db/genreClassifications";
 import {
@@ -20,7 +21,13 @@ import {
   type SongDetailsRead,
 } from "@wave/client/songDetails";
 import { startPhoneGenres, type PhoneGenresOptions } from "./phoneGenres";
-import type { BesideGenre, SongDetailGenre, StreamGenres, TagLookup } from "@wave/core";
+import type {
+  BesideGenre,
+  SongDetailGenre,
+  SongStatsInput,
+  StreamGenres,
+  TagLookup,
+} from "@wave/core";
 import * as Effect from "effect/Effect";
 import { LibraryStoreError, type LibraryStoreAccess } from "./libraryStoreAccess.ts";
 
@@ -28,6 +35,8 @@ import { LibraryStoreError, type LibraryStoreAccess } from "./libraryStoreAccess
 export interface SongDetailsStore {
   /** What Song Details says of [song]: its genres, plays and file (`selectSongDetails`). */
   readonly songDetails: (song: DetailedSong) => Effect.Effect<SongDetailsRead, LibraryStoreError>;
+  /** What [song]'s stats page says of its plays (Core's `songStats`). */
+  readonly songStats: (song: DetailedSong) => Effect.Effect<SongStatsInput, LibraryStoreError>;
   /** The genre Song Details says for a song with none stored (`selectLikelyGenres`). */
   readonly likelyGenres: (
     ...of: Parameters<typeof selectLikelyGenres> extends [unknown, ...infer Rest] ? Rest : never
@@ -106,11 +115,20 @@ export const songDetailsStore = ({
     (song: DetailedSong) => JSON.stringify(song),
     (song) => (db) => selectSongDetails(db, song, now),
   );
+  const statsRead = keptReads(
+    (song: DetailedSong) => JSON.stringify(song),
+    (song) => (db) => songStatsInput(db, song, now),
+  );
   return {
     songDetails: (song) =>
       Effect.suspend(() => {
         now = Date.now();
         return attempt("read a song's details", detailsRead(song));
+      }),
+    songStats: (song) =>
+      Effect.suspend(() => {
+        now = Date.now();
+        return attempt("read a song's stats", statsRead(song), (read) => read.own.length);
       }),
     likelyGenres: (...of) =>
       attempt("work out a song's genre", (db) => selectLikelyGenres(db, ...of)),
