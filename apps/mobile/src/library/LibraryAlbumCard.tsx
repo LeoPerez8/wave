@@ -14,7 +14,7 @@ export function LibraryAlbumCard({ albumId, ...card }: ComponentProps<typeof Alb
   return <AlbumCard {...card} line={useListDownloadProgress("album", albumId)} />;
 }
 
-/** `LibraryAlbumCard` as a row: the progress line takes the place of "Album · <artist>". */
+/** `LibraryAlbumCard` as a row: the progress line takes the place of the artist credit. */
 export function LibraryAlbumCardRow({
   albumId,
   ...card

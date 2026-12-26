@@ -20,6 +20,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   albums: "Álbuns",
   anyOrderEveryOneAsLikely: "Qualquer ordem, todas com a mesma chance",
   aroundMe: "Ao meu redor",
+  youtubeMusic: "YouTube Music",
   artistYouTubeMusic: "Artista · YouTube Music",
   artists: "Artistas",
   artistsTakeTurnsNeverTwiceInARow: "Artistas se alternam, nunca duas vezes seguidas",

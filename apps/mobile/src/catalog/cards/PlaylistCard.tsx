@@ -83,7 +83,7 @@ type Props = {
   nameMiddle?: boolean | undefined;
   /** A mix shares this tile's artwork treatment, with its own accessible identity. */
   label?: string | undefined;
-  /** The song count: under the name in a tile, after "Playlist · " in a row. */
+  /** The song count: under the name in a tile or row. */
   detail: string;
   /** Covers from Core's `playlistMosaic` (none, one or four). */
   paths: readonly string[];
@@ -211,7 +211,7 @@ export function PlaylistCard({
 
 /**
  * A playlist in a list: a 48dp mosaic with 3dp corners and smaller sleeves
- * (unless [sleeves] is false), then "Playlist · <count>".
+ * (unless [sleeves] is false), then the song count.
  */
 export function PlaylistCardRow({
   name,
@@ -245,7 +245,14 @@ export function PlaylistCardRow({
         />
       }
       title={name}
-      detail={plainDetail ? detail : strings.library.playlistRow(detail)}
+      detail={detail || undefined}
+      spokenDetail={
+        plainDetail
+          ? detail
+          : detail
+            ? strings.library.playlistRow(detail)
+            : strings.library.pageKind.playlist
+      }
       detailLead={
         pinned || collaborative ? (
           <DetailGlyphs pinned={pinned} collaborative={collaborative} />

@@ -91,7 +91,7 @@ const itemSize = (row: ResultRow, fontScale: number): number | undefined => {
   }
 };
 
-/** A song result as a song card's row: its 4dp cover, "Song · " before its artist. */
+/** A song result as a song card's row: its 4dp cover, the artist under the title. */
 const SONG_CARD = { leading: { kind: "cover" }, kindLine: true } as const;
 /** The song shown once as the top result (#2372): a large cover, its title's notes on their own line. */
 const LEAD_CARD = { leading: { kind: "lead" }, kindLine: true } as const;
@@ -132,7 +132,7 @@ function Hit({
   selecting,
 }: {
   hit: Exclude<SearchHit, { readonly kind: "song" }>;
-  /** The top result says what type it is (genres, which have no card). */
+  /** TalkBack identifies a genre when it is the top result. */
   top: boolean;
   /** The row's tap (`tapResultRow`). */
   onPress: () => void;
@@ -176,7 +176,8 @@ function Hit({
       return (
         <NameRow
           name={shownGenre(hit.genre, strings).name}
-          detail={`${top ? strings.playbackText.genre : ""}${strings.playbackText.songCount(hit.genre.trackCount)}`}
+          detail={strings.playbackText.songCount(hit.genre.trackCount)}
+          spokenDetail={`${top ? strings.playbackText.genre : ""}${strings.playbackText.songCount(hit.genre.trackCount)}`}
           onPress={press}
           onLongPress={menu(() => openGenreActions(hit.genre))}
         />
@@ -320,7 +321,8 @@ const ResultSlot = memo(
               artworkPath: null,
               imageUrl: artist.artworkUrl,
             }}
-            detail={strings.playbackText.artistYouTubeMusic}
+            detail={strings.playbackText.youtubeMusic}
+            spokenDetail={strings.playbackText.artistYouTubeMusic}
             onPress={tap}
             onLongPress={selecting ? ignore : () => openYtArtistActions(artist)}
           />
@@ -341,12 +343,10 @@ const ResultSlot = memo(
       case "ytPlaylist": {
         const { playlist } = item;
         const { author } = playlist;
-        // Reads "Playlist · <author>", as a Library playlist's row does; TalkBack says title and author.
         return (
           <PlaylistCardRow
             name={playlist.title}
-            detail={author ?? strings.library.pageKind.playlist}
-            plainDetail={author === null}
+            detail={author ?? ""}
             paths={playlist.artworkUrl === null ? NO_COVERS : [playlist.artworkUrl]}
             onPress={tap}
             onLongPress={

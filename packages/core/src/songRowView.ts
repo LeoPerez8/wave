@@ -151,12 +151,8 @@ export interface SongRowState {
   readonly detail?: string | undefined;
   /** [detail] as TalkBack says it ("14 plays on November 3"), when it differs. */
   readonly spokenDetail?: string | undefined;
-  /**
-   * Whether the second line starts with the row's kind ("Song · <artist>"). `spoken` keeps the
-   * kind in TalkBack's label but shows the credit alone: the lists that hold songs alone
-   * (Library › Songs, a genre's songs, Favorites; see Kind cards).
-   */
-  readonly kindLine?: boolean | "spoken";
+  /** Keep the full credit and announce the song kind to TalkBack. */
+  readonly kindLine?: boolean;
   readonly download?: YtDownloadStatus | null | undefined;
   readonly fileNotFound?: boolean;
   readonly unavailable?: boolean;
@@ -210,7 +206,7 @@ export interface SongRowView {
   readonly disabled: boolean;
   readonly downloadLine: string | null;
   /**
-   * Search's lead song's last line (`lead`): its kind, whether it isn't on the phone (or its
+   * Search's lead song's last line (`lead`): whether it isn't on the phone (or its
    * download's stage; its mark says a downloaded one is), then its length. Null for every other row.
    */
   readonly leadLine: string | null;
@@ -462,10 +458,8 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
   const downloadLine = ytDownloadLine(download, catalogueOf(language));
   const baseCredit = baseCreditOf(source, state, row);
   const kindCredit = state.kindLine ? text.songRow(baseCredit) : baseCredit;
-  const shownKindCredit = state.kindLine === "spoken" ? baseCredit : kindCredit;
   const remoteDownload = remoteSong && downloadLine !== null;
   const credit = remoteDownload ? downloadLine : kindCredit;
-  const shownCredit = remoteDownload ? downloadLine : shownKindCredit;
   const stats = catalogueOf(language).stats;
   const trailingText =
     state.detail !== undefined
@@ -477,7 +471,7 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
         ));
   const disabled =
     row.disabled || state.disabled === true || fileNotFound || selection === "disabled";
-  // The lead keeps its credit on the second line; its kind and availability go on the last.
+  // The lead keeps its credit on the second line; availability and length go on the last.
   const lead = leading.kind === "lead";
   const availability =
     downloadLine ??
@@ -493,7 +487,7 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
     ? baseCredit
     : fileNotFound
       ? text.row.fileNotFound
-      : (downloadLine ?? state.detail ?? (oneLine ? "" : shownCredit));
+      : (downloadLine ?? state.detail ?? (oneLine ? "" : baseCredit));
   return {
     key: source.key ?? (source.occurrence ? `${row.key}:occurrence:${source.occurrence}` : row.key),
     recycleType: recycleTypeOf(source),
@@ -510,7 +504,7 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
     dimmed: row.missing || unavailable || (queue && source.history === true),
     disabled,
     downloadLine,
-    leadLine: lead ? [text.row.song, availability, trailingText].filter(Boolean).join(" · ") : null,
+    leadLine: lead ? [availability, trailingText].filter(Boolean).join(" · ") : null,
     progress: ytDownloadProgress(download),
     fileNotFound,
     fileNotFoundIcon: !fileNotFound

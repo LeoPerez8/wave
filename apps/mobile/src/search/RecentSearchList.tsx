@@ -45,7 +45,7 @@ function OpenedRow({
       <CardRow
         lead={<ArtistImage artist={result} size={grid.rowCover} />}
         title={name}
-        detail={strings.library.artistRow}
+        spokenDetail={strings.library.artistRow}
         onPress={onPress}
       />
     );
@@ -54,16 +54,17 @@ function OpenedRow({
       ? (result.song.artworkUrl ?? undefined)
       : artworkUri(result);
   const detail =
-    result.kind === "album"
-      ? strings.library.albumRow(result.artist)
-      : strings.library.songRow(
-          result.source === "stream" ? joinArtists(result.song.artists) : result.artist,
-        );
+    result.kind === "song" && result.source === "stream"
+      ? joinArtists(result.song.artists)
+      : result.artist;
   return (
     <CardRow
       lead={<Artwork uri={cover} size={grid.rowCover} radius={RADIUS.row} />}
       title={name}
       detail={detail}
+      spokenDetail={
+        result.kind === "album" ? strings.library.albumRow(detail) : strings.library.songRow(detail)
+      }
       onPress={onPress}
     />
   );

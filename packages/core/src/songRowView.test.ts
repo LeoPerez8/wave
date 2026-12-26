@@ -82,7 +82,7 @@ test("YT and unsearched rows speak their download line instead of credit; album 
     leading: { kind: "trackNumber", number: 3 },
     kindLine: true,
   });
-  assert.equal(numbered.secondLine, "Song · Daft Punk & Guest");
+  assert.equal(numbered.secondLine, "Daft Punk & Guest");
   const ranked = songRowView(source, { leading: { kind: "rank", number: 3 } });
   assert.equal(ranked.secondLine, "Daft Punk & Guest · Discovery");
   for (const kind of ["ytMusic", "unsearched"] as const) {
@@ -232,7 +232,7 @@ test("playing, stars, selection, leading cells and trailing overrides preserve t
   });
   assert.equal(view.playing, true);
   assert.equal(view.starred, true);
-  assert.equal(view.secondLine, "Song · Daft Punk");
+  assert.equal(view.secondLine, "Daft Punk");
   assert.equal(view.trailingText, "12×");
   assert.deepEqual(view.leading, { kind: "rank", number: 1, top: true });
   assert.equal(view.leading.kind === "rank" && view.leading.top, true);
@@ -413,35 +413,35 @@ test("Library rows read in Portuguese: unavailable entries, song cards and loadi
     { kind: "ytMusic", song: ytSong },
     { leading: { kind: "trackNumber", number: 3 }, kindLine: true, language: "pt-BR" },
   );
-  assert.equal(card.secondLine, "Música · Daft Punk & Guest");
+  assert.equal(card.secondLine, "Daft Punk & Guest");
   assert.equal(
     songRowView({ kind: "loading", key: "42" }, { language: "pt-BR" }).accessibilityLabel,
     "Carregando música",
   );
 });
 
-test("Search's lead song keeps its credit and says under it its kind, whether it isn't downloaded, then its length", () => {
+test("Search's lead song keeps its credit and shows availability and length below it", () => {
   const lead = { leading: { kind: "lead" }, kindLine: true } as const;
   const saved = songRowView({ kind: "library", song: librarySong }, lead);
   assert.equal(saved.secondLine, "Daft Punk");
-  assert.equal(saved.leadLine, "Song · 5:20");
+  assert.equal(saved.leadLine, "5:20");
   assert.equal(saved.accessibilityLabel, "One More Time, Song · Daft Punk, downloaded");
   const missing = songRowView(
     { kind: "library", song: { ...librarySong, path: null } },
     { ...lead, language: "pt-BR" },
   );
   assert.equal(missing.secondLine, "Daft Punk");
-  assert.equal(missing.leadLine, "Música · Não baixada · 5:20");
+  assert.equal(missing.leadLine, "Não baixada · 5:20");
   assert.equal(missing.dimmed, true);
   const fetching = songRowView(
     { kind: "ytMusic", song: { ...ytSong, durationMs: 320000 } },
     { ...lead, download: { kind: "downloading", received: 25, total: 100 } },
   );
   assert.equal(fetching.secondLine, "Daft Punk & Guest · Discovery");
-  assert.equal(fetching.leadLine, "Song · Downloading · 25% · 5:20");
+  assert.equal(fetching.leadLine, "Downloading · 25% · 5:20");
   assert.equal(
     songRowView({ kind: "library", song: librarySong }, { ...lead, fileNotFound: true }).leadLine,
-    "Song · File not found · 5:20",
+    "File not found · 5:20",
   );
 });
 
@@ -469,7 +469,7 @@ test("a ranking by plays shows its counted plays compact and speaks them in full
 
 test("Library › Songs shows the credit alone while TalkBack still says the kind and the whole credit", () => {
   const collaboration = { ...librarySong, artist: "Zedd, Bahari", explicit: "explicit" as const };
-  const songs = songRowView({ kind: "library", song: collaboration }, { kindLine: "spoken" });
+  const songs = songRowView({ kind: "library", song: collaboration }, { kindLine: true });
   assert.equal(songs.secondLine, "Zedd, Bahari");
   assert.deepEqual(songs.badges, { explicit: true, downloaded: true });
   assert.equal(
@@ -478,45 +478,42 @@ test("Library › Songs shows the credit alone while TalkBack still says the kin
   );
   const portuguese = songRowView(
     { kind: "library", song: collaboration },
-    { kindLine: "spoken", language: "pt-BR" },
+    { kindLine: true, language: "pt-BR" },
   );
   assert.equal(portuguese.secondLine, "Zedd, Bahari");
   assert.match(portuguese.accessibilityLabel, /^One More Time, Música · Zedd, Bahari, /);
-  const searched = songRowView({ kind: "library", song: collaboration }, { kindLine: true });
-  assert.equal(searched.secondLine, "Song · Zedd, Bahari");
-  assert.equal(searched.accessibilityLabel, songs.accessibilityLabel);
 });
 
 test("a Songs row without its file keeps the download and file-not-found lines", () => {
   const missing = { ...librarySong, path: null };
   const queued = songRowView(
     { kind: "library", song: missing },
-    { kindLine: "spoken", download: { kind: "queued" } },
+    { kindLine: true, download: { kind: "queued" } },
   );
   assert.equal(queued.secondLine, "Waiting to download");
   assert.equal(queued.dimmed, true);
   assert.equal(queued.accessibilityLabel, "One More Time, Song · Daft Punk, Waiting to download");
   const gone = songRowView(
     { kind: "library", song: librarySong },
-    { kindLine: "spoken", fileNotFound: true },
+    { kindLine: true, fileNotFound: true },
   );
   assert.equal(gone.secondLine, "File not found");
 });
 
 test("Favorites' streamed, unsearched and unavailable rows also show the credit alone and speak the kind", () => {
   for (const kind of ["ytMusic", "unsearched"] as const) {
-    const view = songRowView({ kind, song: ytSong }, { kindLine: "spoken" });
+    const view = songRowView({ kind, song: ytSong }, { kindLine: true });
     assert.equal(view.secondLine, "Daft Punk & Guest · Discovery");
     assert.match(view.accessibilityLabel, /^One More Time, Song · Daft Punk & Guest · Discovery/);
     const queued = songRowView(
       { kind, song: ytSong },
-      { kindLine: "spoken", download: { kind: "queued" } },
+      { kindLine: true, download: { kind: "queued" } },
     );
     assert.equal(queued.secondLine, "Waiting to download");
   }
   const gone = songRowView(
     { kind: "unavailable", song: { ...ytSong, reason: "notFound" } },
-    { kindLine: "spoken" },
+    { kindLine: true },
   );
   assert.equal(gone.secondLine, "Not found online");
   assert.equal(gone.accessibilityLabel, "One More Time, Song · Not found online, unavailable");

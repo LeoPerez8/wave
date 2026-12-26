@@ -52,23 +52,28 @@ export function ArtistCard({
 }
 
 /**
- * An artist in a list: a 48dp circle, the name over "Artist" (or [detail] when
- * given). In selection mode ([checked] given) it leads with a check cell.
+ * An artist in a list: a 48dp circle, the name and optional detail. In selection mode ([checked] given) it leads with a check cell.
  */
 export function ArtistCardRow({
   name,
   artist,
   detail,
+  spokenDetail,
   onPress,
   onLongPress,
   checked,
-}: Props & { detail?: string | undefined; checked?: boolean | undefined }) {
+}: Props & {
+  detail?: string | undefined;
+  spokenDetail?: string | undefined;
+  checked?: boolean | undefined;
+}) {
   const { strings } = useLocalisation();
   return (
     <CardRow
       lead={<ArtistImage artist={artist} size={THUMB} />}
       title={name}
-      detail={detail ?? strings.library.artistRow}
+      detail={detail}
+      spokenDetail={spokenDetail ?? detail ?? strings.library.artistRow}
       onPress={onPress}
       onLongPress={onLongPress}
       checked={checked}

@@ -221,7 +221,7 @@ test("a matched playlist Library row passes the Track's cached thumbnail into it
   );
 });
 
-test("a song card's row leads with its rounded cover and no play disc, and keeps its kind line", () => {
+test("a song card's row leads with its rounded cover and no play disc, and shows the credit alone", () => {
   const row = songRowPresentation(
     {
       kind: "librarySummary",
@@ -238,7 +238,7 @@ test("a song card's row leads with its rounded cover and no play disc, and keeps
     { leading: { kind: "cover" }, kindLine: true },
   );
   assert.equal(row.leading, "cover");
-  assert.equal(row.secondLine, "Song · Artist");
+  assert.equal(row.secondLine, "Artist");
 });
 
 test("Library › Songs, a genre's songs and Favorites show the credit first, the kind still spoken", () => {

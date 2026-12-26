@@ -38,12 +38,11 @@ export const librarySongEntry = (song: SongRow, state?: SongRowState): SongListE
 
 /**
  * A row of a list that holds songs alone (Library › Songs, a genre's songs, Favorites): the song
- * card's cover, with the credit alone on its second line and the kind still spoken (the
- * exception in Kind cards).
+ * card's cover, with the credit alone on its second line and the kind still spoken.
  */
 export const SINGLE_KIND_SONG_CARD = {
   leading: { kind: "cover" },
-  kindLine: "spoken",
+  kindLine: true,
 } as const satisfies SongRowState;
 
 /** A Library › Songs or genre row, read from the songs' summaries. */
