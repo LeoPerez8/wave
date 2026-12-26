@@ -2419,15 +2419,32 @@ const applyPlay = (
 ): boolean => {
   const { playEvents } = schema;
   const held = tx
-    .select({ id: playEvents.id })
+    .select({
+      id: playEvents.id,
+      source: playEvents.source,
+      startedAt: playEvents.startedAt,
+      importedFrom: playEvents.importedFrom,
+      ongoing: playEvents.ongoing,
+    })
     .from(playEvents)
     .where(eq(playEvents.syncId, row.id))
     .get();
   if (held !== undefined) {
-    // The account has it already (another phone imported the same stats): it needn't go up.
-    tx.update(playEvents).set({ pushed: true }).where(eq(playEvents.id, held.id)).run();
+    // A verified car trip can be reissued under the original play ids (#2965). Only
+    // correct the device of the same finished phone play. Its listening stays local.
+    const creditCar =
+      row.source === "auto" &&
+      held.source === "phone" &&
+      held.startedAt === row.startedAt &&
+      !held.ongoing &&
+      held.importedFrom === null &&
+      row.importedFrom === null;
+    tx.update(playEvents)
+      .set(creditCar ? { pushed: true, source: "auto" } : { pushed: true })
+      .where(eq(playEvents.id, held.id))
+      .run();
     unpend(tx, "plays", row.id);
-    return false;
+    return creditCar;
   }
   // Keep a stream's video identity even when its file is here, just as a
   // locally recorded stream does. History resolves its current Library song.

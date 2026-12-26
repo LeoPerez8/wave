@@ -32,7 +32,8 @@ import {
 import * as schema from "./schema.ts";
 import { linkFileSongs } from "./songs.ts";
 import { creditedPlayTotals, songListening, trackPlayTotals } from "./stats.ts";
-import { applyPending, applyPulledPage } from "./syncRows.ts";
+import { statsTasteHistory } from "./statsTaste.ts";
+import { applyPending, applyPulledPage, selectUnpushed } from "./syncRows.ts";
 import {
   addTrack,
   migrateTestDatabase,
@@ -137,6 +138,35 @@ const pull = (plays: readonly SyncPlayRow[]): void => {
 };
 
 describe("Play totals", () => {
+  test("a corrected car play moves devices once without replacing the recorded play (#2965)", () => {
+    const track = addTrack(db, { title: "Already heard" });
+    playThrough(db, play(track, 1_000));
+    const row = selectUnpushed(db, 100, () => null).rows.plays[0]!;
+    pull([row]);
+    const before = listeningSums(db);
+    pull([{ ...row, source: "auto", startedAt: row.startedAt + 1 }]);
+    assert.deepEqual(
+      statsTasteHistory(db, 300_000).devices.map((item) => item.device),
+      ["phone"],
+    );
+    const corrected = { ...row, source: "auto" as const, listenedMs: 1 };
+    const apply = () =>
+      applyPulledPage(
+        db,
+        { ...EMPTY_SYNC_TABLES, plays: [corrected], cursor: "next", more: false },
+        trackIds(),
+        0,
+      );
+    assert.equal(apply().plays, true);
+    assert.equal(apply().plays, false);
+    pull([row]);
+    assert.deepEqual(listeningSums(db), before);
+    assert.deepEqual(
+      statsTasteHistory(db, 300_000).devices.map((item) => item.device),
+      ["auto"],
+    );
+  });
+
   test("stay equal to the history whatever writes it", () => {
     const first = addTrack(db, { title: "First", durationMs: 200_000 });
     const second = addTrack(db, { title: "Second" });
