@@ -285,6 +285,11 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
       "stats/hooks.ts#useTopArtists",
     ],
   },
+  // Its title and share: the bar tapped. Its songs are read as it opens, one family a period.
+  "app/library/stats/genre/[family].tsx": {
+    via: ["stats/StatsGenreScreen.tsx"],
+    draws: ["stats/hooks.ts#useTopGenres"],
+  },
   "app/dj.tsx": { via: ["dj/DjScreen.tsx"], draws: ["dj/DjScreen.tsx#useDjGrid"] },
   "app/music-folders.tsx": {
     draws: ["library/hooks.ts#useLoadedScanRoots", "library/hooks.ts#useLoadedExcludedFolders"],
