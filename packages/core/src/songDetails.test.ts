@@ -146,7 +146,7 @@ describe("Song Details", () => {
         const [genre, familyLabel] = LABELS[language];
         const shown = genreFamilyName(family.name, catalogueOf(language));
         // An artist's strongest family stands in for the genre.
-        const standIn = [{ ...probable(family.name), standIn: true }];
+        const standIn = [{ ...probable(family.name), standIn: true as const }];
         assert.deepEqual(lineOf({ genres: standIn }, genre, language), [
           `${shown} (${language === "en" ? "probable" : "provável"})`,
         ]);
