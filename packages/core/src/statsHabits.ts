@@ -9,7 +9,7 @@ import { capitalized } from "./localDays.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
 import { rankPlays, statsWindow, type PlayTotals } from "./stats.ts";
 import type { StatsFigure } from "./statsListening.ts";
-import { listDuration } from "./time.ts";
+import { bare, lengths } from "./statsWords.ts";
 
 /** A counted play of Wave's own. */
 export interface HabitPlay {
@@ -361,18 +361,6 @@ const mostHeard = (entries: readonly { readonly listenedMs: number }[]): number 
     (best, entry, at) => (entry.listenedMs > entries[best]!.listenedMs ? at : best),
     0,
   );
-
-const lengths = (language: AppLanguage) => {
-  const { minutes, hours, minutesSpoken, hoursSpoken } = catalogueOf(language).library;
-  return {
-    shown: (ms: number) => listDuration(ms, { minutes, hours }) ?? minutes(0),
-    spoken: (ms: number) =>
-      listDuration(ms, { minutes: minutesSpoken, hours: hoursSpoken }) ?? minutesSpoken(0),
-  };
-};
-
-/** Short names without the full stop Portuguese ends them with: they stand alone. */
-const bare = (name: string): string => name.replace(".", "");
 
 /** The map of hours in the listener's language. */
 export const habitHoursView = (
