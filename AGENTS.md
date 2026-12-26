@@ -93,6 +93,15 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
     SHA. A PR that passed merges as it is even when main moved on since: don't merge main into it
     or test it again. Only a conflict needs main merged in and a new run. Merge with a merge commit pinned to the reviewed head. The push to main
     validates and releases independently.
+- **Fast mode.** Only when the owner asks for it ("fast", "modo rápido"). Branch as
+  `fast/<issue>-<slug>`, run the tests of the files you change, open the PR and merge it once
+  `PR checks` passes: the lane checks, the review and the gate come after the delivery. CI skips
+  the gate, publishes the ti APK, then runs the whole gate on main by itself. Review the merged
+  commit meanwhile and watch that run (`gh run list --workflow CI --event workflow_dispatch`).
+  What either finds goes in the next delivery, never holding this one; a failed gate opens one
+  issue, which that delivery's PR closes. Say so to the owner either way. Don't use it for a
+  database migration, sync, a Worker or signing: a bug there can lose data, and the next delivery
+  doesn't bring it back.
 - `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane.
   An agent resolves its conflicts.
 - GitHub deletes a PR's branch when it merges. For branches merged without a PR of their own, such

@@ -77,6 +77,8 @@ describe("the split", () => {
         "recover-bundle",
         "publish-bundle",
         "early-reports",
+        "fast-gate",
+        "fast-findings",
         "android-bundle",
         "pr-desktop",
         "pr-checks",
@@ -358,6 +360,71 @@ describe("PR admission", () => {
       { changes: { ...passed, outputs: { ...outputs, phoneInputs: undefined } } },
     ])
       assert.notEqual(check(example).status, 0, JSON.stringify(example));
+  });
+});
+
+describe("fast mode", () => {
+  const verdict = (env: Record<string, string>) =>
+    spawnSync(
+      fixtureShell(),
+      [
+        "-ec",
+        "git() { echo src; }\n" +
+          step("checks", "Check every check passed")
+            .split("run: |\n")[1]!
+            .replace(/^ {10}/gm, ""),
+      ],
+      {
+        env: {
+          ...process.env,
+          SOURCE_SHA: "src",
+          STATIC_SOURCE: "",
+          CANVAS_CHECKS: "true",
+          ...env,
+        },
+        encoding: "utf8",
+        windowsHide: true,
+      },
+    ).status;
+  it("lets Checks pass without the gate only on a fast delivery", () => {
+    const skipped = {
+      STATIC_RESULT: "skipped",
+      TESTS_RESULT: "skipped",
+      CANVAS_RESULT: "skipped",
+    };
+    assert.equal(verdict({ ...skipped, FAST: "true" }), 0);
+    assert.notEqual(verdict({ ...skipped, FAST: "false" }), 0);
+    assert.notEqual(verdict({ ...skipped, FAST: "true", TESTS_RESULT: "failure" }), 0);
+  });
+  it("skips every gate job, and never the secret scan", () => {
+    for (const name of [
+      "static",
+      "tests",
+      "canvas",
+      "android-bundle",
+      "native-tests",
+      "pr-desktop",
+    ])
+      assert.match(job(name), /needs\.changes\.outputs\.fast != 'true'/, name);
+    assert.doesNotMatch(job("secret-scan"), /outputs\.fast/);
+  });
+  it("takes only this repository's fast/ branches, and never a PR that changes CI", () => {
+    const rule = /^ {6}fast: (.+)$/m.exec(job("changes"))?.[1] ?? "";
+    assert.match(rule, /head\.repo\.full_name == github\.repository/);
+    assert.match(rule, /startsWith\(github\.head_ref, 'fast\/'\)/);
+    assert.match(rule, /steps\.rule\.outputs\.ci != 'true'/);
+    assert.match(rule, /format\(' from \{0\}\/fast\/', github\.repository_owner\)/);
+  });
+  it("runs the whole gate on main afterwards, native tests included, and files what it finds", () => {
+    assert.deepEqual(needsOf("fast-gate").toSorted(), ["changes", "mobile"]);
+    assert.match(job("fast-gate"), /gh workflow run ci\.yml .*--ref main/);
+    assert.match(
+      job("native-tests"),
+      /github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'/,
+    );
+    assert.match(job("fast-findings"), /gh issue create/);
+    // It waits for no release, and none waits for it.
+    assert.match(text["ci.yml"], /^ {2}group: .*'workflow_dispatch'.*'-gate'/m);
   });
 });
 
