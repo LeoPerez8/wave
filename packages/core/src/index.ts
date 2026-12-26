@@ -5281,3 +5281,5 @@ export type {
 } from "./party.ts";
 export { qrModules } from "./qrCode.ts";
 export { readStoredRecord } from "./storedJson.ts";
+export { chartAxis, chartBarAt, chartShade } from "./barChart.ts";
+export type { ChartAxisLabel } from "./barChart.ts";
