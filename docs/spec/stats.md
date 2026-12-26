@@ -7,19 +7,6 @@ Part of [Wave's spec](../spec.md), which has the glossary and the map of section
 - **Counts in song rankings** (#2374). A song row on a ranking by plays shows its counted plays in the length's cell as a compact count, "5×" (four digits: "1,234×", in pt-BR "1.234×"): the ranking's title gives the unit, so the title keeps the width. TalkBack still says "5 plays" ("5 reproduções"). The cell grows for a long count or a large font instead of clipping. This holds on every song row that shows a play count: Stats, its See all, an artist page's Most played and Home's Most played. Album and artist tiles and cards, whose caption or detail line counts plays, keep "5 plays".
 - **Selecting in Stats rankings.** The Songs, Albums and Artists rankings, on Stats and on their See all pages, each select their own kind. A ranked song's, album's or Library artist's menu ends with **Select**, which checks that row in that ranking only; an album played only from YT Music, which has no menu of its own, gets one with just Select, and a streamed-only artist has none, so it can't be checked and is dimmed while its ranking selects. While selecting, a tap checks or unchecks a row instead of playing or opening it. The bar is the one the Library's list of that kind gives: songs (the Library's and YT Music's, as in any mixed song list) get the songs' bar, Library albums the albums' and artists the artists'. With an album played only from YT Music checked, the album ranking's bar is the mixed one (Play Next, Add to Queue, Add to Playlist), and that album acts as a streamed release does elsewhere, its tracklist read when the action runs. An artist page's Most played, which shows the song ranking, selects the same way. Back, Done or leaving the screen ends the selection.
 
-## Stats' pages
-
-Rows at the end of Stats, under Genres, each open a page of its own (#2903). A page reads nothing before it opens, works offline and sends nothing. It says its period under its title. A list or section with too little to say is left out.
-
-- **Songs** ("Músicas", #2908). Five short lists over the last 12 months, each of up to 5 songs. Imported plays don't count here, since their dates are made up, and neither do plays removed from Listening History. Days and months follow the phone's local time.
-  - **Most skipped** ("Mais puladas"): 5 plays or more, half or more of them skipped, the highest share first. Each row has Dislike, with Undo on its toast. The thumb fills once the song is disliked and a tap then removes the dislike. The song stays on the list either way, so the rows don't move under the finger.
-  - **Heard to the end** ("Ouvidas até o fim"): 10 plays or more, 90% finished.
-  - **On repeat** ("No repeat"): 5 or more counted plays in one day. The row gives the song's best day.
-  - **Old flames** ("Paixões que passaram"): 10 or more counted plays within 60 days, and none in the last 90 days. The row gives the plays of its best 60 days and the months they fall in.
-  - **Personal classics** ("Clássicos pessoais"): counted plays in 6 different months or more. The current month and the same month a year ago are one, so no song says 13.
-  - **Skip and finish shares** read every play that ended by itself or by the listener, uncounted ones included, since a skip in the first 15 seconds isn't a counted play. A play stopped while paused is in the total and is neither skipped nor finished. An interrupted play isn't in the total.
-  - **Rows** say why the song is there in place of its artist; TalkBack says both. They play their list, open the song's menu and select as a ranking's rows do.
-
 ## Play event shape
 
 One row per playback start: either a Library song or a streamed song's video, started-at, listened time, track duration, end reason (completed, skipped, stopped or interrupted), counted flag, and play context.

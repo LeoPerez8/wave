@@ -19,6 +19,9 @@ import { CellGrid } from "./CellGrid";
 const WEEKDAYS = 34;
 const HOUR_CELL = 20;
 const GAP = 2;
+/** Squares this small are barely rounded. */
+const HOUR_RADIUS = 3;
+const DAY_RADIUS = 2;
 /** A caption's and a footnote's line at font scale 1. */
 const CAPTION_LINE = 16;
 const FOOTNOTE_LINE = 18;
@@ -74,7 +77,7 @@ export function HoursMap({ hours }: { hours: readonly HabitHours[] }) {
               opens={everyHour}
               summary={view.summary}
               cellHeight={cellHeight}
-              radius={3}
+              radius={HOUR_RADIUS}
               selected={tapped}
               start={view.best}
               onPress={setTapped}
@@ -109,7 +112,7 @@ export function DaysCalendar({ habits }: { habits: Pick<StatsHabits, "year" | "d
             cells={cells}
             opens={heardThen}
             summary={summary}
-            radius={2}
+            radius={DAY_RADIUS}
             start={cells.findLastIndex((cell) => cell !== null && heardThen(cell))}
             onPress={(index) => {
               const id = cells[index]?.playId;

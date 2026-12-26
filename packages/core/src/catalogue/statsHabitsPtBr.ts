@@ -1,5 +1,6 @@
 import { formatNumber } from "../formatting.ts";
 import type { statsHabitsEn } from "./statsHabitsEn.ts";
+import { artistPtBr } from "./untaggedPtBr.ts";
 
 const n = (count: number) => formatNumber("pt-BR", count);
 
@@ -8,7 +9,7 @@ export const statsHabitsPtBr: typeof statsHabitsEn = {
   hours: "Mapa de horas",
   yourHour: (day: string, hour: string) => `${day} às ${hour} é a sua hora.`,
   hourHeard: (day: string, from: string, to: string, time: string, artist: string | null) =>
-    `${day}, das ${from} às ${to}: ${time}${artist === null ? "" : `, mais ${artist}`}`,
+    `${day}, das ${from} às ${to}: ${time}${artist === null ? "" : `, mais ${artistPtBr(artist)}`}`,
   hourQuiet: (day: string, from: string, to: string) =>
     `${day}, das ${from} às ${to}: nenhuma música ainda`,
   hoursSummary: (day: string, hour: string, time: string) =>
@@ -25,7 +26,7 @@ export const statsHabitsPtBr: typeof statsHabitsEn = {
   records: "Recordes",
   mostInADay: "Dia com mais música",
   longestSession: "Sessão mais longa",
-  artistInADay: (artist: string) => `${artist} num só dia`,
+  artistInADay: (artist: string) => `${artistPtBr(artist)} num só dia`,
   partsOfDay: "Cada parte do dia",
   parts: { morning: "Manhã", afternoon: "Tarde", evening: "Noite", night: "Madrugada" },
   partSpoken: (part: string, from: string, to: string) => `${part}, das ${from} às ${to}`,

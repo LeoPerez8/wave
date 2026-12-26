@@ -6,6 +6,8 @@ import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 const GAP = 2;
+/** The square inside its ring. */
+const RINGED_RADIUS = 1;
 /** Seven days down each column. */
 const ROWS = 7;
 
@@ -103,7 +105,7 @@ export function CellGrid({
                     <View
                       className="flex-1"
                       style={{
-                        borderRadius: selected === at * ROWS + row ? 1 : radius,
+                        borderRadius: selected === at * ROWS + row ? RINGED_RADIUS : radius,
                         backgroundColor: chartShade(accent, background, cell.shade),
                       }}
                     />

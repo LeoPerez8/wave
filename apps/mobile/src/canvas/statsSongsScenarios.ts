@@ -1,6 +1,5 @@
-import type { PlayEvent } from "@wave/core";
-
 import { madeUpSong } from "./historyScenarios";
+import { replacePlays } from "./madeUpPlays";
 import type { UntargetedScenario } from "./scenarios";
 import { releaseNoticeSaid } from "./screenScenarios";
 import { waitForControl } from "./waitFor";
@@ -58,38 +57,27 @@ const PLAYS: readonly MadeUpPlays[] = [
   monthly(11),
 ];
 
-/** Replaces the canvas's plays (in memory) with PLAYS; the canvas is signed out, so none is sent. */
-const playMadeUpSongs = async (): Promise<void> => {
-  const { setLyricsAndGenreLookupsEnabled } = await import("@/settings/lyricsAndGenre");
-  setLyricsAndGenreLookupsEnabled(false);
-  const { recordPlay } = await import("@wave/client/db/playHistory");
-  const { canvasDatabase } = await import("./canvasDatabase");
-  const { readLibrary } = await import("./libraryRead");
-  const { playHistoryChanged } = await import("@/playback/PlayHistory");
-  const { db, exec } = canvasDatabase();
-  exec("DELETE FROM play_events");
-  // Noon, so a day's plays stay in it.
-  const noon = new Date().setHours(12, 0, 0, 0);
-  PLAYS.forEach(({ plays, daysAgo, end = () => "through" }, song) => {
-    const videoId = `canvas-stats-${song}`;
-    for (let at = 0; at < plays; at++) {
-      const ended = end(at);
-      const event: PlayEvent = {
-        trackId: `yt:${videoId}`,
-        context: null,
-        startedAt: noon - daysAgo(at) * DAY,
-        listenedMs: ended === "early" ? 5_000 : ended === "late" ? 90_000 : 180_000,
-        durationMs: 180_000,
-        endReason: ended === "through" ? "completed" : "skipped",
-        counted: ended !== "early",
-        source: "phone",
-      };
-      recordPlay(db, event, false, { ...madeUpSong(song), videoId });
-    }
+/** Replaces the canvas's plays with PLAYS. */
+const playMadeUpSongs = (): Promise<void> =>
+  replacePlays((recordPlay) => {
+    // Noon, so a day's plays stay in it.
+    const noon = new Date().setHours(12, 0, 0, 0);
+    PLAYS.forEach(({ plays, daysAgo, end = () => "through" }, song) => {
+      for (let at = 0; at < plays; at++) {
+        const ended = end(at);
+        recordPlay(
+          { ...madeUpSong(song), videoId: `canvas-stats-${song}` },
+          noon - daysAgo(at) * DAY,
+          ended === "early" ? 5_000 : ended === "late" ? 90_000 : 180_000,
+          {
+            durationMs: 180_000,
+            endReason: ended === "through" ? "completed" : "skipped",
+            counted: ended !== "early",
+          },
+        );
+      }
+    });
   });
-  await readLibrary((store) => store.playsWrittenElsewhere);
-  playHistoryChanged();
-};
 
 const statsSongs = (
   name: string,
