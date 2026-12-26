@@ -11,7 +11,7 @@ import type { RecapGenre } from "@wave/core";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const boundary = `data:text/javascript,${encodeURIComponent(`
-  export const View = "View", Text = "Text", CELL = 8;
+  export const View = "View", Text = "Text", Press = "Press", CELL = 8;
   export const useWindowDimensions = () => ({ fontScale: 1 });
   export const useThemeColor = () => ["#223344", "#ffffff"];
   export const useLocalisation = () => ({ strings: { stats: {
@@ -54,18 +54,23 @@ const family = (name: string, share: number): RecapGenre => ({
   share,
 });
 
-test("the podium draws #1 in front and reads its families in rank order", () => {
+test("the podium draws #1 in front, reads its families in rank order and opens each by name", () => {
+  const opened: string[] = [];
   const genres = [family("Rock", 0.5), family("Pop", 0.3), family("Jazz", 0.2)];
   let renderer: ReturnType<typeof create> | undefined;
   try {
     act(() => {
-      renderer = create(createElement(GenrePodium, { genres }));
+      renderer = create(
+        createElement(GenrePodium, { genres, onOpen: (family) => opened.push(family.key) }),
+      );
     });
-    const podium = renderer!.root.findByProps({ accessible: true });
-    assert.equal(podium.props.accessibilityLabel, "Rock 50%; Pop 30%; Jazz 20%");
     const bars = () => renderer!.root.findAll((node) => node.props.style?.position === "absolute");
     assert.equal(bars().length, 0);
-    act(() => podium.props.onLayout(layout));
+    act(() =>
+      renderer!.root.find((node) => node.props.onLayout !== undefined).props.onLayout(layout),
+    );
+    const summary = renderer!.root.findByProps({ accessible: true });
+    assert.equal(summary.props.accessibilityLabel, "Rock 50%; Pop 30%; Jazz 20%");
     // On screen Pop, Rock, Jazz; drawn back to front, so Rock comes last.
     assert.deepEqual(
       bars().map((bar) => bar.props.style.left),
@@ -77,6 +82,13 @@ test("the podium draws #1 in front and reads its families in rank order", () => 
       .map((node) => node.props.children)
       .filter((child) => genres.some((genre) => genre.family.name === child));
     assert.deepEqual(names, ["Pop", "Rock", "Jazz"]);
+    const buttons = renderer!.root.findAllByProps({ accessibilityRole: "button" });
+    assert.deepEqual(
+      buttons.map((button) => button.props.accessibilityLabel),
+      ["Pop 30%", "Rock 50%", "Jazz 20%"],
+    );
+    for (const press of [...buttons, ...bars()]) press.props.onPress();
+    assert.deepEqual(opened, ["pop", "rock", "jazz", "jazz", "pop", "rock"]);
   } finally {
     act(() => renderer?.unmount());
   }

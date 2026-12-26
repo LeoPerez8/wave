@@ -46,6 +46,12 @@ export const statsSongsContext = (period: StatsPeriod): QueueContext => ({
   id: `songs-${period}`,
 });
 
+/** What a genre's page plays: its songs over that period. */
+export const statsGenreContext = (family: string, period: StatsPeriod): QueueContext => ({
+  kind: "stats",
+  id: `genre-${family}-${period}`,
+});
+
 /**
  * The period selector: the one segmented control spanning the row, a tab per
  * period, each named in full for TalkBack ("Last 7 days" for "7 days").
@@ -356,21 +362,20 @@ const rankedKey = (entry: Ranked<{ readonly id: number | string }>): string =>
   String(entry.item.id);
 
 /**
- * See all › Top songs: the Stats screen's rows, virtualised. Tap and
+ * See all › Top songs, and a genre's songs: the Stats screen's rows, virtualised. Tap and
  * long-press behave as on the Stats screen.
  */
 export function RankedSongList({
   ranking,
-  period,
+  context,
   header,
 }: {
   ranking: readonly Ranked<StatsSong>[];
-  period: StatsPeriod;
+  context: QueueContext;
   header?: ReactElement;
 }) {
   const bottomInset = useChromeInset();
   const { listProps } = useListScroll(0);
-  const context = useMemo(() => statsSongsContext(period), [period]);
   return (
     <View className="flex-1">
       <SongList

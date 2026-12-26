@@ -169,15 +169,16 @@ const CREDITED_SONGS = sql`
 
 /**
  * `creditedPlayTotals` summed from the plays: what the kept totals are checked against and read
- * while they settle. A replayed read decodes its rows in steps (#1451).
+ * while they settle; with [songs] (a statement of song ids), only theirs. A replayed read decodes its rows in steps (#1451).
  */
 export const summedCreditedPlayTotals = (
   db: LibraryDatabase,
   window: StatsWindow,
+  songs?: SQL,
 ): CreditedPlayTotals[] =>
   decodedRows(
     db,
-    sql`WITH plays AS (${songPlaysIn(window)}), ${CREDITED_SONGS}
+    sql`WITH plays AS (${songPlaysIn(window, songs)}), ${CREDITED_SONGS}
       SELECT albums.id AS "albumId", albums.title_sort AS "albumSort",
         artists.id AS "artistId", artists.sort AS "artistSort", links."primary" AS "primary",
         sum(own.plays) AS "countedPlays", sum(own.listened) AS "listenedMs",
