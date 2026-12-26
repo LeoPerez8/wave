@@ -37,6 +37,7 @@ import { router } from "@/lib/timingRouter";
 import { useScreenContent } from "@/lib/screenTiming";
 import { readAutoFixWeek, useAutoFixWeek } from "@/library/autoFix";
 import { ensureEntrySwaps, useEntrySwaps } from "@/library/entrySwaps";
+import { ensureUpdatedGenres, useUpdatedGenres } from "@/library/genreUpdates";
 import { cancelFixSongs, useHealthFixedCount, useFixSongsRun } from "@/library/findLyricsAndGenre";
 import {
   cancelVideoSwap,
@@ -103,11 +104,12 @@ const PLAYLIST_LIST = {
 } as const satisfies { readonly [P in PlaylistProblem]: string };
 
 /**
- * Opens a problem's list (or the songs left as they are, a Playlists row's list, or the entries
- * swapped on their own).
+ * Opens a problem's list (or the songs left as they are, a Playlists row's list, the entries
+ * swapped or the genres replaced on their own).
  */
 const openHealthList = (
-  list: HealthProblem | "left" | "swapped" | (typeof PLAYLIST_LIST)[PlaylistProblem],
+  list:
+    HealthProblem | "left" | "swapped" | "genres-updated" | (typeof PLAYLIST_LIST)[PlaylistProblem],
 ): void => router.push(`/settings/library-health/${list}`);
 
 /**
@@ -143,8 +145,8 @@ export const useHealthContext = (
 /**
  * Settings › Library › Library Health: the share of the Library in order, then one row per
  * problem with its count, where the fix comes from and its button, then the Playlists section
- * with its own counts, then the songs left as they are and the playlist entries swapped for the
- * original on their own. The bottom button runs Fix Songs on every online problem at once, and
+ * with its own counts, then the songs left as they are, the playlist entries swapped for the
+ * original on their own and the genres Wave replaced. The bottom button runs Fix Songs on every online problem at once, and
  * cancels it; while Music Videos swaps, it cancels that.
  */
 export function LibraryHealthPage() {
@@ -159,9 +161,11 @@ export function LibraryHealthPage() {
     ensurePlaylistHealth();
     ensureEntrySwaps();
     readAutoFixWeek();
+    ensureUpdatedGenres();
   }, []);
   useScreenContent(true);
   const swaps = useEntrySwaps();
+  const genres = useUpdatedGenres();
   const swapping = useVideoSwapRun() !== null;
 
   const health = count.status === "ready" ? count.health : null;
@@ -226,7 +230,7 @@ export function LibraryHealthPage() {
           </View>
         )}
         <PlaylistsSection online={online} language={language} />
-        {(left > 0 || swaps.length > 0) && (
+        {(left > 0 || swaps.length > 0 || genres.length > 0) && (
           <View style={{ marginTop: SECTION_GAP }}>
             {left > 0 && (
               <>
@@ -245,6 +249,16 @@ export function LibraryHealthPage() {
                   title={h.swapped.title}
                   summary={h.swapped.count(swaps.length)}
                   onPress={() => openHealthList("swapped")}
+                />
+              </>
+            )}
+            {genres.length > 0 && (
+              <>
+                <Hairline />
+                <SettingsPageRow
+                  title={h.genreUpdates.title}
+                  summary={h.swapped.count(genres.length)}
+                  onPress={() => openHealthList("genres-updated")}
                 />
               </>
             )}

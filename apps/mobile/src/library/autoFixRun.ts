@@ -6,6 +6,7 @@ import {
   autoFixesDue,
   carryHealthMarks,
   filledProblems,
+  genreReplacementsDue,
   lookupsUnreachable,
   type AutoFixBatch,
   type AutoFixBlock,
@@ -17,6 +18,7 @@ import {
 } from "@wave/core";
 import type { LookedUp } from "@wave/client/db/fixAttempts";
 
+import type { GenreReplaced } from "./genreUpdatesRun";
 import type { HealthMarks } from "./healthMarks";
 
 /** How fixing one song went, and the problems its services answered for. */
@@ -38,8 +40,11 @@ export interface AutoFixDeps<S extends AutoFixSong = AutoFixSong> {
   readonly marks: Pick<HealthMarks, "get" | "set">;
   /** Fix Song on the song's problems alone, filling what is empty; null when it was given up. */
   readonly fix: (due: AutoFixDue<S>) => Promise<SongFix | null>;
+  /** Replaces the song's genre with the one offered; null when this APK can't. */
+  readonly replace:
+    ((song: S & { readonly genreReplacement: string }) => Promise<GenreReplaced>) | null;
   readonly keep: (lookedUp: LookedUp) => Promise<void>;
-  /** Hears each song it filled something in. */
+  /** Hears each song it filled something in or replaced the genre of. */
   readonly filled: (song: S) => void;
   /** The next free turn of the phone's background work. */
   readonly turn: () => Promise<void>;
@@ -50,27 +55,30 @@ export interface AutoFixDeps<S extends AutoFixSong = AutoFixSong> {
 
 /**
  * One batch of what Wave fixes on its own (docs/spec/automatic-fixes.md): the songs missing
- * something that is due, most played first, one after another. Each is read again just before its
+ * something that is due, most played first, one after another; then, once none is, those with an
+ * outdated genre to replace. Each is read again just before its
  * turn, so one edited, left as is or gone since the batch was picked is seen as it is now, and
  * what it did is kept song by song, so a batch cut short loses nothing. It never throws.
  */
 export const runAutoFix = async <S extends AutoFixSong>(
   deps: AutoFixDeps<S>,
 ): Promise<AutoFixBatch> => {
-  const done = { filled: 0, notFound: 0, failed: 0 };
+  const done = { filled: 0, replaced: 0, notFound: 0, failed: 0 };
   const end = (ended: AutoFixEnd): AutoFixBatch => ({ ...done, ended });
   try {
     const startedAt = deps.now();
     const blocked = deps.blocked();
     if (blocked !== null) return end(blocked);
-    const due = autoFixesDue(await deps.songs(), deps.marks.get(), startedAt);
+    const halted = (): AutoFixEnd | null =>
+      deps.blocked() ?? (deps.now() - startedAt >= AUTO_FIX_MS ? "time" : null);
+    const songs = await deps.songs();
+    const due = autoFixesDue(songs, deps.marks.get(), startedAt);
     const outcomes: SongTagOutcome[] = [];
     for (const { song: picked } of due.slice(0, AUTO_FIX_SONGS)) {
       await deps.turn();
       const [next] = autoFixesDue(await deps.songs([picked.id]), deps.marks.get(), deps.now());
-      const block = deps.blocked();
-      if (block !== null) return end(block);
-      if (deps.now() - startedAt >= AUTO_FIX_MS) return end("time");
+      const halt = halted();
+      if (halt !== null) return end(halt);
       if (next === undefined) continue;
       const fix = await deps.fix(next);
       if (fix === null) return end(deps.blocked() ?? "off");
@@ -79,7 +87,26 @@ export const runAutoFix = async <S extends AutoFixSong>(
       if (fix.outcome.kind === "failed" && fix.outcome.noRoom) return end("storage");
       if (lookupsUnreachable(outcomes)) return end("unreachable");
     }
-    return end(due.length > AUTO_FIX_SONGS ? "full" : "done");
+    if (due.length > AUTO_FIX_SONGS) return end("full");
+    if (deps.replace === null) return end("done");
+    // A song whose service didn't answer is still due, and genres wait for it.
+    const now = due.length === 0 ? songs : await deps.songs();
+    if (autoFixesDue(now, deps.marks.get(), deps.now()).length > 0) return end("done");
+    const outdated = genreReplacementsDue(now, deps.marks.get(), deps.now());
+    const room = AUTO_FIX_SONGS - due.length;
+    for (const picked of outdated.slice(0, room)) {
+      await deps.turn();
+      const read = await deps.songs([picked.id]);
+      const [song] = genreReplacementsDue(read, deps.marks.get(), deps.now());
+      const halt = halted();
+      if (halt !== null) return end(halt);
+      if (song === undefined) continue;
+      const replaced = await deps.replace(song);
+      done[replaced === "replaced" ? "replaced" : "failed"] += 1;
+      if (replaced === "replaced") deps.filled(song);
+      if (replaced === "noRoom") return end("storage");
+    }
+    return end(outdated.length > room ? "full" : "done");
   } catch (cause) {
     deps.broke(cause);
     return end("error");

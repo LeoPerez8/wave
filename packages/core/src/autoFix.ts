@@ -54,6 +54,8 @@ export interface FixAttempt {
 export interface AutoFixSong extends HealthSong {
   readonly plays: number;
   readonly attempts: readonly FixAttempt[];
+  /** What Wave did to its genre on its own: replaced it (undone since or not), or failed to. */
+  readonly genreChange?: { readonly failed: boolean; readonly at: number } | null;
 }
 
 /** A song a batch takes, with the problems it looks up for it: the rest of the song is left alone. */
@@ -100,6 +102,27 @@ export const autoFixesDue = <S extends AutoFixSong>(
       return problems.length === 0 ? [] : [{ song, problems }];
     })
     .sort((a, b) => b.song.plays - a.song.plays);
+
+/**
+ * The songs of [songs] whose genre Wave replaces on its own at [now] with the one Library Health
+ * offers (`genreReplacement`), most played first: not left as they are for genre ([marks]), and
+ * never replaced by Wave before, so it doesn't fight another app over a tag. One that couldn't be
+ * written rests. They wait until nothing missing is due (`autoFixesDue`).
+ */
+export const genreReplacementsDue = <S extends AutoFixSong>(
+  songs: readonly S[],
+  marks: ReadonlySet<string>,
+  now: number,
+): (S & { readonly genreReplacement: string })[] =>
+  songs
+    .filter(
+      (song): song is S & { readonly genreReplacement: string } =>
+        !!song.genreReplacement &&
+        !marks.has(healthMark("genre", song)) &&
+        (song.genreChange == null ||
+          (song.genreChange.failed && now - song.genreChange.at >= FIX_AGAIN_MS)),
+    )
+    .sort((a, b) => b.plays - a.plays);
 
 /**
  * [song] as Fix Song must see it to fill [problems] and nothing else: every other field reads as
@@ -189,6 +212,8 @@ export const nextAutoFixMs = (ended: AutoFixEnd, closed: boolean): number | null
 /** What a batch did, in songs: each counts once. */
 export interface AutoFixBatch {
   readonly filled: number;
+  /** Songs whose genre was replaced. */
+  readonly replaced: number;
   /** Everything asked answered and nothing was there. */
   readonly notFound: number;
   /** A service didn't answer or the file couldn't be written, and nothing was filled. */
@@ -210,5 +235,5 @@ const END_LINES: { readonly [E in AutoFixEnd]: string } = {
 };
 
 /** A batch's app log line, which names no song. */
-export const autoFixLine = ({ filled, notFound, failed, ended }: AutoFixBatch): string =>
-  `Automatic fixes: ${filled} filled, ${notFound} not found, ${failed} failed; ended: ${END_LINES[ended]}`;
+export const autoFixLine = ({ filled, replaced, notFound, failed, ended }: AutoFixBatch): string =>
+  `Automatic fixes: ${filled} filled, ${replaced} genres replaced, ${notFound} not found, ${failed} failed; ended: ${END_LINES[ended]}`;

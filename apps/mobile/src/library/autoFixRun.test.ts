@@ -131,6 +131,7 @@ const phone = (db: TestDatabase) => {
         if (state.gives !== undefined) return state.gives;
         return fix(fillingOnly(song, problems));
       },
+      replace: null,
       keep: async (lookedUp) => keepFixAttempts(db, lookedUp),
       filled: ({ path }) => state.fixedHere.add(path),
       turn: async () => {},
@@ -141,7 +142,7 @@ const phone = (db: TestDatabase) => {
   return { state, batch, titles };
 };
 
-const NONE = { filled: 0, notFound: 0, failed: 0 };
+const NONE = { filled: 0, replaced: 0, notFound: 0, failed: 0 };
 
 test("a batch fills what songs lack, most played first, and says what it did", async () => {
   const db = await openTestDatabase();

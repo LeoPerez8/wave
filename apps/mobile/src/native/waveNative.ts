@@ -452,6 +452,20 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
       readonly keepOwn?: boolean;
     } | null,
   ): Promise<NativeTagWrite | NativeTagWriteFailed>;
+  /** A song file's genres as a scan reads them; null when Wave can't read or write its tags. */
+  songGenres?(path: string): Promise<readonly string[] | null>;
+  /**
+   * Replaces every genre of the song's file with [genres], changing nothing else; given [expected],
+   * only while the file has exactly those: `tags`, `notWritten` (a format Wave doesn't write tags
+   * to) or `none` (the file kept its own). Absent from an older APK.
+   */
+  replaceGenres?(
+    path: string,
+    genres: readonly string[],
+    expected: readonly string[] | null,
+  ): Promise<
+    Pick<NativeTagWrite, "genre" | "track" | "artwork" | "reindexFailed"> | NativeTagWriteFailed
+  >;
   /**
    * Writes a first-release date into the song's original-date tag, changing that field alone and
    * keeping one the file has: `tags`, `notWritten` (a format Wave doesn't write tags to) or `none`

@@ -118,7 +118,9 @@ export type TagWriteOrigin =
   | "fixSong"
   | "lyricsSearch"
   | "releaseDate"
-  | "typedReleaseDate";
+  | "typedReleaseDate"
+  | "genreUpdate"
+  | "genreUndo";
 
 /** Where download job [jobId]'s song came from: a quality replacement (which way) or a download. */
 export const downloadTagWriteOrigin = (jobId: string): TagWriteOrigin => {
@@ -157,6 +159,8 @@ const ORIGIN: Record<TagWriteOrigin, string> = {
   lyricsSearch: "the Lyrics view's search",
   releaseDate: "a release date lookup",
   typedReleaseDate: "a release date typed by the owner",
+  genreUpdate: "a genre Wave replaced on its own",
+  genreUndo: "the Undo of a replaced genre",
 };
 
 /** [path]'s extension with its dot, lower-cased, or "no extension". */

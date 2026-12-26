@@ -298,7 +298,7 @@ const withV2 = async (): Promise<void> => {
   await withSwaps();
 };
 
-/** Songs Wave fixed on its own this week, over all those fixed on this device. */
+/** Songs Wave fixed on its own this week, over all those fixed on this device, five with a new genre. */
 const withAutoFix = async (): Promise<void> => {
   const { files } = await readyCount();
   const { fixedFiles } = await import("@/library/findLyricsAndGenre");
@@ -308,6 +308,37 @@ const withAutoFix = async (): Promise<void> => {
   const hold = () => autoFixWeek.set(12);
   autoFixWeek.subscribe(hold);
   hold();
+  await withSwaps();
+  const { updatedGenres } = await import("@/library/genreUpdates");
+  const pairs = [
+    ["Rock", "Nu Metal"],
+    ["Pop", "Synthpop"],
+    ["Alternative", "Shoegaze"],
+    ["Metal", "Gothic Metal"],
+    ["Electronic", "Drum & Bass"],
+  ] as const;
+  const step = Math.max(1, Math.floor(files.length / pairs.length));
+  updatedGenres.set(
+    pairs.flatMap(([before, after], at) => {
+      const file = files[at * step];
+      if (file === undefined) return [];
+      const { id: trackId, title, artist } = file;
+      return [{ trackId, title, artist, before: [before], after }];
+    }),
+  );
+  // The snapshot holds none: a read of it is undone, while Undo lands.
+  let shown = updatedGenres.get();
+  updatedGenres.subscribe(() => {
+    const now = updatedGenres.get();
+    if (now.length === 0 && shown.length > 1) updatedGenres.set(shown);
+    else shown = now;
+  });
+};
+
+/** The page with everything it ends with in sight. */
+const autoFixEnd = async (): Promise<void> => {
+  await withAutoFix();
+  await scrollToPlaylists();
 };
 
 export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
@@ -545,6 +576,13 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
     withSwaps,
   ),
   scenario("library-health-auto", PAGE, "What Wave fixed on its own this week.", withAutoFix),
+  scenario("library-health-auto-end", PAGE, "The page's end with Updated Genres.", autoFixEnd),
+  scenario(
+    "library-health-auto-genres",
+    `${PAGE}/genres-updated`,
+    "Updated Genres: each song's old and new genre, with Undo.",
+    withAutoFix,
+  ),
   scenario(
     "library-health-v2",
     PAGE,

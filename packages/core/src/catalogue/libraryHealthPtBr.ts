@@ -167,4 +167,11 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
     line: (artist, playlist) => `${artistPtBr(artist)} · ${playlist}`,
     undoFor: (title) => `Desfazer a troca de “${title}”`,
   },
+  genreUpdates: {
+    title: "Gêneros atualizados",
+    note: "O Wave achou um gênero que combina mais com estas músicas. Desfazer traz o gênero antigo de volta, e o Wave não troca de novo.",
+    line: (artist, before, after) => `${before} → ${after} · ${artistPtBr(artist)}`,
+    undoFor: (title) => `Desfazer a troca de gênero de “${title}”`,
+    couldntUndo: "Não foi possível trazer o gênero antigo de volta",
+  },
 };

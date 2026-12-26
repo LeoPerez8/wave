@@ -46,6 +46,7 @@ const LIMITS: Record<string, number> = {
   "docs/spec/settings.md": 3600,
   "docs/spec/library-health.md": 3700,
   "docs/spec/automatic-fixes.md": 700,
+  "docs/spec/updated-genres.md": 400,
   "docs/spec/language.md": 5100,
 
   // Sync, build and app log (#2774)

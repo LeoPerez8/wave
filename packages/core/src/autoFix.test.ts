@@ -10,6 +10,7 @@ import {
   carryHealthMarks,
   fillingOnly,
   filledProblems,
+  genreReplacementsDue,
   healthMark,
   missingProblems,
   missingTags,
@@ -81,6 +82,34 @@ describe("autoFixesDue", () => {
       ]),
       [],
     );
+  });
+});
+
+describe("genreReplacementsDue", () => {
+  const offered = (id: number, over: Partial<AutoFixSong> = {}) =>
+    song(id, { genreReplacement: "Nu Metal", ...over });
+  const replaced = (songs: readonly AutoFixSong[], marks: ReadonlySet<string> = new Set()) =>
+    genreReplacementsDue(songs, marks, NOW).map(({ id }) => id);
+
+  it("takes the songs with a genre on offer, most played first, and no probable one", () => {
+    assert.deepEqual(
+      replaced([song(1, { besideGenre: "Shoegaze" }), offered(2), offered(3, { plays: 4 })]),
+      [3, 2],
+    );
+  });
+
+  it("leaves out a song left as is for genre, and one whose genre Wave already replaced", () => {
+    const left = offered(1);
+    const lyrics = offered(2);
+    const marks = new Set([healthMark("genre", left), healthMark("lyrics", lyrics)]);
+    const done = offered(3, { genreChange: { failed: false, at: 0 } });
+    assert.deepEqual(replaced([left, lyrics, done], marks), [2]);
+  });
+
+  it("rests a song it couldn't write for 90 days", () => {
+    const failed = (at: number) => replaced([offered(1, { genreChange: { failed: true, at } })]);
+    assert.deepEqual(failed(NOW - FIX_AGAIN_MS + 1), []);
+    assert.deepEqual(failed(NOW - FIX_AGAIN_MS), [1]);
   });
 });
 
@@ -162,8 +191,8 @@ it("runs only while charging, on an unmetered network, with lookups on and no Fi
 
 it("a batch's log line has its counts and why it ended, and no song", () => {
   assert.equal(
-    autoFixLine({ filled: 3, notFound: 2, failed: 1, ended: "unplugged" }),
-    "Automatic fixes: 3 filled, 2 not found, 1 failed; ended: the phone stopped charging",
+    autoFixLine({ filled: 3, replaced: 4, notFound: 2, failed: 1, ended: "unplugged" }),
+    "Automatic fixes: 3 filled, 4 genres replaced, 2 not found, 1 failed; ended: the phone stopped charging",
   );
 });
 

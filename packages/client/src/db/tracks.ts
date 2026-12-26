@@ -534,6 +534,7 @@ export const selectLibraryHealthSongs = (db: LibraryDatabase, ids?: readonly num
 
 const healthSongs = (db: LibraryDatabase, only?: SQL) => {
   const { tracks, artists, albums, genres, artwork, videoOriginals, trackGenreDecisions } = schema;
+  const { genreChanges } = schema;
   return db
     .select({
       id: tracks.id,
@@ -545,8 +546,10 @@ const healthSongs = (db: LibraryDatabase, only?: SQL) => {
       albumId: tracks.albumId,
       durationMs: tracks.durationMs,
       genre: genres.name,
-      // What the genre pass offers in the tag's place, while the song has that tag.
-      genreReplacement: trackGenreDecisions.offer,
+      // What the genre pass offers in the tag's place, while the song has that tag. Never again
+      // once the listener undid a replacement (`genre_changes`).
+      genreReplacement: sql<string | null>`CASE WHEN ${genreChanges.state} IN ('undoing', 'undone')
+        THEN NULL ELSE ${trackGenreDecisions.offer} END`,
       // The one it has beside its own, confirmed or probable (#2813).
       besideGenre: trackGenreDecisions.genre,
       hasLyrics: tracks.hasLyrics,
@@ -578,6 +581,7 @@ const healthSongs = (db: LibraryDatabase, only?: SQL) => {
         sql`${trackGenreDecisions.own} IS coalesce(${tracks.genres}, ${genres.name})`,
       ),
     )
+    .leftJoin(genreChanges, eq(genreChanges.trackId, tracks.id))
     .where(only === undefined ? hasFile : and(hasFile, only))
     .orderBy(...BY_TITLE)
     .all();

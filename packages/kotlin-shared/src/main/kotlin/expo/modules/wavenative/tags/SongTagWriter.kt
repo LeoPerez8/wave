@@ -206,6 +206,36 @@ class SongTagWriter(private val room: (File) -> Long = File::getUsableSpace) {
     return TagWriteReport(LyricsDestination.NONE, TagDestination.NONE, originalDate = TagDestination.TAGS)
   }
 
+  /** [file]'s genres as a scan reads them, or null when Wave doesn't write tags to it. */
+  fun genres(file: File): List<String>? =
+    TagWriteStep.READ.attempt {
+      if (takesTags(file) && readForWriting(file) != null) JAudioTaggerReader().read(file).genres else null
+    }
+
+  /**
+   * Replaces every genre [file] has with [genres], changing nothing else. With [expected] (Wave
+   * replacing one on its own) only while the file's are exactly those, as [genres] read them, and
+   * only whole ([WholeRewrite]). Reports `NONE` when the file kept its own: it has other genres than
+   * [expected], or [genres] already.
+   */
+  fun replaceGenres(file: File, genres: List<String>, expected: List<String>?): TagWriteReport {
+    val own = genres(file) ?: return TagWriteReport(LyricsDestination.NONE, TagDestination.NOT_WRITTEN)
+    if (own == genres || (expected != null && own != expected)) return TagWriteReport(LyricsDestination.NONE, TagDestination.NONE)
+    val audio = TagWriteStep.READ.attempt { AudioFileIO.read(file) }
+    TagWriteStep.WRITE.attempt {
+      val tag = tagToWrite(audio)
+      tag.deleteField(FieldKey.GENRE)
+      genres.forEach { tag.addField(FieldKey.GENRE, it) }
+      // The INFO chunk holds one genre.
+      (audio.tag as? WavTag)?.takeIf { it.isExistingInfoTag }?.infoTag?.let { info ->
+        info.deleteField(FieldKey.GENRE)
+        genres.firstOrNull()?.let { info.setField(FieldKey.GENRE, it) }
+      }
+      FragmentedMp4.writeTag(audio, file, wholeOnly = expected != null, room = room)
+    }
+    return TagWriteReport(LyricsDestination.NONE, TagDestination.TAGS)
+  }
+
   private fun writeInto(
     audio: AudioFile,
     file: File,

@@ -187,4 +187,12 @@ export const libraryHealthEn = {
     line: (artist: string, playlist: string) => `${artist} · ${playlist}`,
     undoFor: (title: string) => `Undo the swap of “${title}”`,
   },
+  /** Genres Wave replaced on its own, at the end of the page. */
+  genreUpdates: {
+    title: "Updated Genres",
+    note: "Wave found a genre that fits these songs better. Undo brings the old one back, and Wave doesn't replace it again.",
+    line: (artist: string, before: string, after: string) => `${before} → ${after} · ${artist}`,
+    undoFor: (title: string) => `Undo the genre change of “${title}”`,
+    couldntUndo: "Couldn't bring the old genre back",
+  },
 };

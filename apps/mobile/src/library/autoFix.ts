@@ -1,7 +1,7 @@
 /**
  * What Wave fixes in the Library on its own (docs/spec/automatic-fixes.md): while the phone
- * charges on an unmetered network, small batches (`autoFixRun.ts`) fill what songs lack, with no
- * notification, one at a time (`autoFixTurns.ts`). They run while Wave does, and with it closed
+ * charges on an unmetered network, small batches (`autoFixRun.ts`) fill what songs lack,
+ * then replace outdated genres (`genreUpdates.ts`), with no notification, one at a time (`autoFixTurns.ts`). They run while Wave does, and with it closed
  * under an Android job (`AutoFixJobs`), which holds this same JS runtime so timers keep going.
  * Each batch that tried a song writes one app log line. How many songs it fixed in the last seven
  * days is kept in memory for Library Health.
@@ -32,6 +32,7 @@ import {
 import { runAutoFix, type SongFix } from "./autoFixRun";
 import { createAutoFixTurns } from "./autoFixTurns";
 import { countFixedFile, endAutoFixWith, fixedFiles, fixSongsRun } from "./findLyricsAndGenre";
+import { replaceGenre, startGenreUpdates } from "./genreUpdates";
 import { healthMarks } from "./healthMarks";
 import { LibraryStore } from "./LibraryStore";
 import { fixSongAlone, type TaggableSong } from "./lyricsAndGenre";
@@ -95,6 +96,7 @@ const batch = async (signal: AbortSignal): Promise<AutoFixEnd> => {
     songs: (ids) => store((library) => library.autoFixSongs(ids)),
     marks: healthMarks,
     fix: ({ song, problems }) => fixUntil(signal, fillingOnly(song, problems)),
+    replace: replaceGenre,
     keep: (lookedUp) => store((library) => library.keepFixAttempts(lookedUp)),
     filled: ({ path }) => {
       countFixedFile(path);
@@ -106,7 +108,8 @@ const batch = async (signal: AbortSignal): Promise<AutoFixEnd> => {
     now: Date.now,
     broke: (cause) => appLog("warn", TAG, `Automatic fixes broke: ${String(cause)}`),
   });
-  if (done.filled + done.notFound + done.failed > 0) appLog("info", TAG, autoFixLine(done));
+  if (done.filled + done.replaced + done.notFound + done.failed > 0)
+    appLog("info", TAG, autoFixLine(done));
   return done.ended;
 };
 
@@ -145,6 +148,7 @@ export const startAutoFix = (): void => {
   started = true;
   endAutoFixWith(turns.stop);
   readAutoFixWeek();
+  startGenreUpdates();
   followJob();
   const later = (ms: number): void => {
     setTimeout(() => {

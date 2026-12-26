@@ -94,6 +94,7 @@ The code cites this file by a section's name, a bold lead or a story's number. T
 - [settings.md](spec/settings.md): Settings (every page and its rows).
 - [library-health.md](spec/library-health.md): Settings (Library Health, Swapped for You).
 - [automatic-fixes.md](spec/automatic-fixes.md): Automatic fixes.
+- [updated-genres.md](spec/updated-genres.md): Updated Genres.
 - [language.md](spec/language.md): Language.
 
 ### Sync, build and app log

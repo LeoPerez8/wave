@@ -30,6 +30,17 @@ import {
   selectAutoFixSongs,
   type LookedUp,
 } from "@wave/client/db/fixAttempts";
+import {
+  endGenreChange,
+  failGenreChange,
+  forgetGenreChange,
+  selectUpdatedGenres,
+  startGenreChange,
+  startGenreUndo,
+  unsettledGenreChanges,
+  type UnsettledGenreChange,
+  type UpdatedGenre,
+} from "@wave/client/db/genreChanges";
 import { songArtwork } from "@wave/client/db/songArtwork";
 import { shuffleSongs } from "@wave/client/db/shuffleSongs";
 import {
@@ -134,6 +145,24 @@ export interface SongStore {
   readonly keepFixAttempts: (lookedUp: LookedUp) => Effect.Effect<void, LibraryStoreError>;
   /** How many songs Wave fixed on its own after [since]. */
   readonly autoFixedSince: (since: number) => Effect.Effect<number, LibraryStoreError>;
+  /** The genres Wave replaced on its own, newest first. */
+  readonly updatedGenres: Effect.Effect<readonly UpdatedGenre[], LibraryStoreError>;
+  /** Keeps a genre about to be replaced; false when it isn't what is offered any more. */
+  readonly startGenreChange: (
+    change: Parameters<typeof startGenreChange>[1],
+  ) => Effect.Effect<boolean, LibraryStoreError>;
+  readonly endGenreChange: (
+    trackId: number,
+    state: "replaced" | "undone",
+  ) => Effect.Effect<void, LibraryStoreError>;
+  readonly failGenreChange: (trackId: number, at: number) => Effect.Effect<void, LibraryStoreError>;
+  readonly forgetGenreChange: (trackId: number) => Effect.Effect<void, LibraryStoreError>;
+  /** Undo starts: what to write back into which file, or null. */
+  readonly startGenreUndo: (
+    trackId: number,
+  ) => Effect.Effect<ReturnType<typeof startGenreUndo>, LibraryStoreError>;
+  /** The genre changes a killed process left halfway. */
+  readonly unsettledGenreChanges: Effect.Effect<readonly UnsettledGenreChange[], LibraryStoreError>;
   /**
    * The songs whose genre tag has several values, with every value (the
    * Library files them under the first): what Genre mixes count.
@@ -258,6 +287,22 @@ export const songStore = (
       writeAttempt("keep what Fix Songs looked up", () => keepFixAttempts(db, lookedUp)),
     autoFixedSince: (since) =>
       attempt("count the songs Wave fixed", (db) => countAutoFixed(db, since)),
+    updatedGenres: attempt("list the genres Wave replaced", (db) => selectUpdatedGenres(db)),
+    startGenreChange: (change) =>
+      writeAttempt("keep a genre before replacing it", () => startGenreChange(db, change)),
+    endGenreChange: (trackId, state) =>
+      writeAttempt("keep how a genre change ended", () => endGenreChange(db, trackId, state)),
+    failGenreChange: (trackId, at) =>
+      writeAttempt("rest a genre that couldn't be replaced", () =>
+        failGenreChange(db, trackId, at),
+      ),
+    forgetGenreChange: (trackId) =>
+      writeAttempt("forget a genre change", () => forgetGenreChange(db, trackId)),
+    startGenreUndo: (trackId) =>
+      writeAttempt("start undoing a genre", () => startGenreUndo(db, trackId)),
+    unsettledGenreChanges: attempt("read genre changes left halfway", (db) =>
+      unsettledGenreChanges(db),
+    ),
 
     listSongGenres: attempt("list song genres", (db) => selectSongGenres(db)),
 

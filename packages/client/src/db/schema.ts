@@ -1784,6 +1784,31 @@ export const fixAttempts = sqliteTable(
   (t) => [primaryKey({ columns: [t.trackId, t.problem] })],
 );
 
+/**
+ * What Wave did on its own to the genre of a file that had another (#2929): the genres it had,
+ * exactly as its tags named them, and the one written over them, for Updated Genres and its Undo.
+ * One row per file: Wave replaces a file's genre on its own once. This phone only, never synced.
+ */
+export const genreChanges = sqliteTable("genre_changes", {
+  trackId: integer("track_id")
+    .primaryKey()
+    .references(() => tracks.id, { onDelete: "cascade" }),
+  /**
+   * `replacing` and `undoing` are kept before the file is written, and settled on the next start
+   * when a kill leaves one. An `undone` song's genre is never offered for replacement again; a
+   * `failed` one rests.
+   */
+  state: text("state", {
+    enum: ["replacing", "replaced", "undoing", "undone", "failed"],
+  }).notNull(),
+  /** The genres the file had, in its order; null when it failed. */
+  before: text("before", { mode: "json" }).$type<readonly string[]>(),
+  /** The genre written; null when it failed. */
+  after: text("after"),
+  /** When it was replaced or failed (ms since the epoch). */
+  changedAt: integer("changed_at").notNull(),
+});
+
 /** One head and one tail per Library file. Smart Crossfade never syncs these. */
 export const beatEdges = sqliteTable(
   "beat_edges",

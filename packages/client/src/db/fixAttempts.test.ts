@@ -91,4 +91,5 @@ test("a Library from before attempts upgrades with its songs and none looked up"
   await migrateTestDatabase(db);
   const [song] = selectAutoFixSongs(db);
   assert.deepEqual([song?.id, song?.genre, song?.attempts], [id, "Rock", []]);
+  assert.equal(song?.genreChange, null);
 });

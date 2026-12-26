@@ -2244,6 +2244,15 @@ const m0113 = `CREATE TABLE fix_attempts (
   PRIMARY KEY (track_id, problem)
 );`;
 
+// The genres Wave replaced on its own, this phone only (`schema.ts`'s `genreChanges`).
+const m0114 = `CREATE TABLE genre_changes (
+  track_id integer PRIMARY KEY NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+  state text NOT NULL,
+  before text,
+  after text,
+  changed_at integer NOT NULL
+);`;
+
 /** A migration's step, run in its transaction. */
 type Step = (db: LibraryDatabase) => void;
 
@@ -2424,6 +2433,7 @@ export default {
       { idx: 111, when: 1_801_396_800_000, tag: "0111_genre_pairs", breakpoints: true },
       { idx: 112, when: 1_801_483_200_000, tag: "0112_split_artist_lists", breakpoints: true },
       { idx: 113, when: 1_801_569_600_000, tag: "0113_fix_attempts", breakpoints: true },
+      { idx: 114, when: 1_801_656_000_000, tag: "0114_genre_changes", breakpoints: true },
     ],
   },
   migrations: {
@@ -2541,5 +2551,6 @@ export default {
     m0111,
     m0112,
     m0113,
+    m0114,
   },
 };

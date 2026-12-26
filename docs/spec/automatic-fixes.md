@@ -22,7 +22,7 @@ notification and no toast.
   With no room for the copy, an edit someone asked for is written in place, and a batch ends. Wave
   asks for raw storage access, or the rename would drop the song from other players' playlists.
 - **What it fills.** Empty fields only: cover, lyrics, genre, year and track number, by Library
-  Health's own search. It never moves a song to another album, swaps a video, resolves a duplicate
+  Health's own search, then [outdated genres](updated-genres.md). It never moves a song to another album, swaps a video, resolves a duplicate
   or writes a probable genre: those stay with a tap. It doesn't set the explicit flag either, which
   Library Health doesn't count. A song left as is for a problem is skipped for it, and stays left as
   is when a track number found for it changes its recording key. What the file itself has wins over

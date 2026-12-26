@@ -5086,6 +5086,7 @@ export {
   autoFixesDue,
   filledProblems,
   fillingOnly,
+  genreReplacementsDue,
   missingProblems,
   nextAutoFixMs,
 } from "./autoFix.ts";

@@ -4,11 +4,12 @@
  * free of Expo so the store tests run it against a real SQLite (`testDatabase.ts`).
  */
 import type { FixAttempt, FixProblem } from "@wave/core";
-import { countDistinct, eq, gt, inArray, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { selectCountedPlays } from "./playTotals.ts";
+import { genreChangesOf } from "./genreChanges.ts";
 import * as schema from "./schema.ts";
 import { selectLibraryHealthSongs } from "./tracks.ts";
 
@@ -16,7 +17,8 @@ const { fixAttempts, tracks } = schema;
 
 /**
  * Every Library file (or only those with [ids]) as Library Health counts it, with its song's
- * counted plays and what was looked up of it (Core's `AutoFixSong`), by title.
+ * counted plays, what was looked up of it and whether Wave replaced its genre (Core's
+ * `AutoFixSong`), by title.
  */
 export const selectAutoFixSongs = (db: LibraryDatabase, ids?: readonly number[]) => {
   const songs = selectLibraryHealthSongs(db, ids);
@@ -37,10 +39,12 @@ export const selectAutoFixSongs = (db: LibraryDatabase, ids?: readonly number[])
     if (kept === undefined) attempts.set(trackId, [attempt]);
     else kept.push(attempt);
   }
+  const changes = genreChangesOf(db, ids);
   return songs.map((song) => ({
     ...song,
     plays: plays.get(song.id) ?? 0,
     attempts: attempts.get(song.id) ?? [],
+    genreChange: changes.get(song.id) ?? null,
   }));
 };
 
@@ -84,10 +88,9 @@ export const keepFixAttempts = (
     .run();
 };
 
-/** How many songs Wave filled something in on its own after [since], each once. */
+/** How many songs Wave filled something in or gave another genre on its own after [since], each once. */
 export const countAutoFixed = (db: LibraryDatabase, since: number): number =>
-  db
-    .select({ songs: countDistinct(fixAttempts.trackId) })
-    .from(fixAttempts)
-    .where(gt(fixAttempts.autoFilledAt, since))
-    .get()?.songs ?? 0;
+  db.get<{ songs: number }>(sql`SELECT count(*) AS songs FROM (
+    SELECT track_id FROM fix_attempts WHERE auto_filled_at > ${since}
+    UNION SELECT track_id FROM genre_changes WHERE state = 'replaced' AND changed_at > ${since})`)
+    ?.songs ?? 0;

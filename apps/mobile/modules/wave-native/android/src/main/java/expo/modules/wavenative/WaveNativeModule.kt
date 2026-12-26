@@ -776,22 +776,38 @@ class WaveNativeModule : Module() {
               listOf(report.genre, report.trackNumber, report.year, report.explicit, report.cover, report.album).any { it == TagDestination.TAGS }
           // A sidecar alone leaves the tags as they were, but the index learns the song has lyrics.
           val reindex = tagsChanged || report.lyrics == LyricsDestination.SIDECAR
-          // The tags are on disk: a file that can't be read again is a re-index failure, not a
-          // failed write. The report goes back without the track, with why, and the next scan
-          // brings the index up to date (as when JS's own save of it fails).
-          val indexed =
-            if (!reindex) Result.success(null to null)
-            else try { Result.success(singleFileScanner().index(file)) } catch (e: Exception) { Result.failure(e) }
-          val (track, artwork) = indexed.getOrNull() ?: (null to null)
           // A download's file waits for its fill-in to be done (`downloadFilledIn`), so it's scanned once.
           if (tagsChanged) AndroidMediaScans.get(context).add(listOf(path))
-          report.toMap() +
-            mapOf(
-              "coverMissed" to (release?.coverUrl != null && cover == null),
-              "track" to track?.let(::trackToMap),
-              "artwork" to artwork?.let(::artworkToMap),
-              "reindexFailed" to indexed.exceptionOrNull()?.let { mapOf("exception" to it.javaClass.name, "message" to it.message.orEmpty()) },
-            )
+          report.toMap() + ("coverMissed" to (release?.coverUrl != null && cover == null)) + indexedAgain(file, reindex)
+        }
+      } catch (e: TagWriteStepException) {
+        mapOf("failed" to TagWriteFailure.of(e, before).toMap())
+      }
+    }
+
+    /** A song file's genres as a scan reads them; null when Wave can't read or write its tags. */
+    AsyncFunction("songGenres") { path: String ->
+      try {
+        ThreadPriority.during { SongTagWriter().genres(File(path)) }
+      } catch (e: TagWriteStepException) {
+        null
+      }
+    }
+
+    /**
+     * Replaces every genre of a song's file with [genres], with [SongTagWriter.replaceGenres]: given
+     * [expected], only while the file still has exactly those. Resolves `{ genre }`: `tags`, `notWritten`
+     * (a format Wave doesn't write tags to) or `none` (the file kept its own), with the file read
+     * again (`track`, `artwork`) once written. A failure resolves `{ failed }`, as `writeLyricsAndGenre`'s.
+     */
+    AsyncFunction("replaceGenres") { path: String, genres: List<String>, expected: List<String>? ->
+      val file = File(path)
+      val before = TagWriteFile.of(file)
+      try {
+        ThreadPriority.during {
+          val written = SongTagWriter().replaceGenres(file, genres, expected).genre
+          if (written == TagDestination.TAGS) AndroidMediaScans.get(context).add(listOf(path))
+          mapOf("genre" to written.id) + indexedAgain(file, written == TagDestination.TAGS)
         }
       } catch (e: TagWriteStepException) {
         mapOf("failed" to TagWriteFailure.of(e, before).toMap())
@@ -1106,6 +1122,24 @@ class WaveNativeModule : Module() {
       tagReader = AudioTagReader(primary = JAudioTaggerReader(), fallback = MediaRetrieverTagReader()),
       artworkStore = ArtworkStore(File(context.filesDir, "artwork"), AndroidArtworkProcessor()),
     )
+
+  /**
+   * [file] read again for the index once its tags were [written], as JS takes it. The tags are on
+   * disk: a file that can't be read again is a re-index failure, not a failed write. It goes back
+   * without the track, with why, and the next scan brings the index up to date (as when JS's own
+   * save of it fails).
+   */
+  private fun indexedAgain(file: File, written: Boolean): Map<String, Any?> {
+    val indexed =
+      if (!written) Result.success(null to null)
+      else try { Result.success(singleFileScanner().index(file)) } catch (e: Exception) { Result.failure(e) }
+    val (track, artwork) = indexed.getOrNull() ?: (null to null)
+    return mapOf(
+      "track" to track?.let(::trackToMap),
+      "artwork" to artwork?.let(::artworkToMap),
+      "reindexFailed" to indexed.exceptionOrNull()?.let { mapOf("exception" to it.javaClass.name, "message" to it.message.orEmpty()) },
+    )
+  }
 
   /** The root of a storage volume: `primary` or the UUID of an SD card or USB drive. */
   private fun volumeDirectory(volumeId: String): File? {

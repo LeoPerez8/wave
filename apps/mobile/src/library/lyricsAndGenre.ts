@@ -73,7 +73,7 @@ import { askYtMusic } from "@/ytmusic/askYtMusic";
 import { withSearchTurn } from "@/ytmusic/searchAllowance";
 import type { YtMusic, YtMusicError } from "@/ytmusic/YtMusic";
 import { ytMusicEnabled } from "@/settings/ytMusic";
-import { WaveNative } from "@/native/waveNative";
+import { WaveNative, type NativeTagWrite, type NativeTagWriteFailed } from "@/native/waveNative";
 import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 
 import {
@@ -87,6 +87,7 @@ import { publishSavedStars } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
 
 import type { SongFix } from "./autoFixRun";
+import type { GenreWrite } from "./genreUpdatesRun";
 import { lyricsWritten } from "./lyricsEdits";
 
 /** LRCLIB or Deezer couldn't be reached, or answered with something that isn't a result. */
@@ -526,78 +527,36 @@ const NOTHING_WRITTEN: TagWriteReport = {
   explicit: "none",
 };
 
-/**
- * Writes [found] into the file at [path], replacing its lyrics and genre (a
- * format without tag writing gets a sidecar `.lrc`) and filling in its track
- * number, disc, year, advisory tag (Core's `advisoryTag`) and cover (the file
- * keeps any it has), then brings its index entry up to date so Genres, Search, the
- * album page, the Lyrics view and the E badge show the new values without a
- * rescan. Finding nothing leaves the file untouched. [announce] tells the
- * lists of the updated entry (its track, once saved): an edit by default; a download's
- * fill-in noting it changed the file (`fillInLyricsAndGenre`). A failure is logged with
- * why (Core's `tagWriteFailureLine`: the step, the file, the song's [origin]
- * and the native exception); an index update failing is logged and left to
- * the next scan. With [keepOwn], lyrics or a genre the file turns out to have (tagged by another
- * app since the last scan) stay too.
- */
-export const writeLyricsAndGenre = (
-  path: string,
-  found: FoundTags,
-  origin: TagWriteOrigin,
-  announce: (trackIds?: readonly number[]) => void = libraryEdited,
-  keepOwn = false,
-): Effect.Effect<TagWriteReport, TagWriteFailed, LibraryStore> =>
+/** What a native tag write answered, or how it failed. */
+const wroteTags = <A extends object>(
+  write: () => Promise<A | NativeTagWriteFailed>,
+): Effect.Effect<A, TagWriteFailed> =>
   Effect.gen(function* () {
-    const { lyrics, genre, trackNumber, discNumber, year } = found;
-    const advisory = advisoryTag(found.explicit);
-    const coverUrl = found.coverUrl ?? null;
-    const album = found.album ?? null;
-    const albumArtist = found.albumArtist ?? null;
-    if (
-      lyrics === null &&
-      genre === null &&
-      trackNumber === null &&
-      year === null &&
-      advisory === null &&
-      coverUrl === null &&
-      album === null
-    )
-      return NOTHING_WRITTEN;
     const written = yield* Effect.tryPromise({
-      try: () =>
-        WaveNative.writeLyricsAndGenre(
-          path,
-          lyrics?.text ?? null,
-          genre,
-          trackNumber,
-          // The disc goes with the number it belongs to.
-          trackNumber === null ? null : discNumber,
-          year,
-          advisory,
-          coverUrl === null && album === null && !keepOwn
-            ? null
-            : {
-                coverUrl,
-                album,
-                albumArtist,
-                replaceCover: found.replaceCover === true,
-                // Only when asked: an APK from before it knows no such field.
-                ...(keepOwn ? { keepOwn } : {}),
-              },
-        ),
+      try: write,
       catch: (cause) => new TagWriteFailed({ cause, step: null, file: null }),
     });
-    if ("failed" in written) {
-      const { step, exception, message, fileExists, fileBytes } = written.failed;
-      return yield* new TagWriteFailed({
-        cause: new NativeTagWriteError(exception, message),
-        step,
-        file: { exists: fileExists, bytes: fileBytes },
-      });
-    }
-    if (written.coverMissed === true) lose("cover");
-    if (written.lyrics !== "none") lyricsWritten(path);
-    // The file has its new tags; the next scan brings the index up to date, as when saving it fails.
+    if (!("failed" in written)) return written;
+    const { step, exception, message, fileExists, fileBytes } = written.failed;
+    return yield* new TagWriteFailed({
+      cause: new NativeTagWriteError(exception, message),
+      step,
+      file: { exists: fileExists, bytes: fileBytes },
+    });
+  });
+
+/**
+ * Brings the index entry of the file at [path] up to date with the tags [written], and has
+ * [announce] tell the lists. Failing, it is logged: the file has its new tags, and the next scan
+ * indexes them.
+ */
+const indexWritten = (
+  path: string,
+  written: Pick<NativeTagWrite, "track" | "artwork" | "reindexFailed">,
+  origin: TagWriteOrigin,
+  announce: (trackIds?: readonly number[]) => void,
+): Effect.Effect<void, never, LibraryStore> =>
+  Effect.gen(function* () {
     if (written.reindexFailed != null)
       logTagWriteFailure(
         path,
@@ -640,6 +599,70 @@ export const writeLyricsAndGenre = (
           ),
         );
     }
+  });
+
+/**
+ * Writes [found] into the file at [path], replacing its lyrics and genre (a
+ * format without tag writing gets a sidecar `.lrc`) and filling in its track
+ * number, disc, year, advisory tag (Core's `advisoryTag`) and cover (the file
+ * keeps any it has), then brings its index entry up to date so Genres, Search, the
+ * album page, the Lyrics view and the E badge show the new values without a
+ * rescan. Finding nothing leaves the file untouched. [announce] tells the
+ * lists of the updated entry (its track, once saved): an edit by default; a download's
+ * fill-in noting it changed the file (`fillInLyricsAndGenre`). A failure is logged with
+ * why (Core's `tagWriteFailureLine`: the step, the file, the song's [origin]
+ * and the native exception); an index update failing is logged and left to
+ * the next scan. With [keepOwn], lyrics or a genre the file turns out to have (tagged by another
+ * app since the last scan) stay too.
+ */
+export const writeLyricsAndGenre = (
+  path: string,
+  found: FoundTags,
+  origin: TagWriteOrigin,
+  announce: (trackIds?: readonly number[]) => void = libraryEdited,
+  keepOwn = false,
+): Effect.Effect<TagWriteReport, TagWriteFailed, LibraryStore> =>
+  Effect.gen(function* () {
+    const { lyrics, genre, trackNumber, discNumber, year } = found;
+    const advisory = advisoryTag(found.explicit);
+    const coverUrl = found.coverUrl ?? null;
+    const album = found.album ?? null;
+    const albumArtist = found.albumArtist ?? null;
+    if (
+      lyrics === null &&
+      genre === null &&
+      trackNumber === null &&
+      year === null &&
+      advisory === null &&
+      coverUrl === null &&
+      album === null
+    )
+      return NOTHING_WRITTEN;
+    const written = yield* wroteTags(() =>
+      WaveNative.writeLyricsAndGenre(
+        path,
+        lyrics?.text ?? null,
+        genre,
+        trackNumber,
+        // The disc goes with the number it belongs to.
+        trackNumber === null ? null : discNumber,
+        year,
+        advisory,
+        coverUrl === null && album === null && !keepOwn
+          ? null
+          : {
+              coverUrl,
+              album,
+              albumArtist,
+              replaceCover: found.replaceCover === true,
+              // Only when asked: an APK from before it knows no such field.
+              ...(keepOwn ? { keepOwn } : {}),
+            },
+      ),
+    );
+    if (written.coverMissed === true) lose("cover");
+    if (written.lyrics !== "none") lyricsWritten(path);
+    yield* indexWritten(path, written, origin, announce);
     return {
       lyrics: written.lyrics,
       genre: written.genre,
@@ -652,6 +675,35 @@ export const writeLyricsAndGenre = (
   }).pipe(
     Effect.tapError((failure) => Effect.sync(() => logTagWriteFailure(path, origin, failure))),
   );
+
+/**
+ * Replaces the genres of the file at [path] with [genres] and updates its index entry: with
+ * [expected] (Wave replacing one on its own), only while the file has exactly those, else as the
+ * Undo of that. It never fails: a write that did is logged with why.
+ */
+export const writeSongGenres = (
+  path: string,
+  genres: readonly string[],
+  expected: readonly string[] | null,
+): Effect.Effect<GenreWrite, never, LibraryStore> => {
+  const origin = expected === null ? "genreUndo" : "genreUpdate";
+  return Effect.gen(function* () {
+    const written = yield* wroteTags(async () => {
+      const wrote = await WaveNative.replaceGenres?.(path, genres, expected);
+      if (wrote === undefined) throw new Error("This APK can't replace genres");
+      return wrote;
+    });
+    yield* indexWritten(path, written, origin, libraryEdited);
+    return written.genre === "tags" ? "written" : written.genre === "none" ? "kept" : "failed";
+  }).pipe(
+    Effect.catchTag("TagWriteFailed", (failure) =>
+      Effect.sync((): GenreWrite => {
+        logTagWriteFailure(path, origin, failure);
+        return noRoom(failure) ? "noRoom" : "failed";
+      }),
+    ),
+  );
+};
 
 /** Logs a lookup ([what], from [service]) that failed, with why (Core's `lookupFailureLine`). */
 export const logLookupFailure = (what: string, service: LookupService, cause: unknown): void =>
