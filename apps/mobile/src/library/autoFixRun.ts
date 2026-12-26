@@ -60,9 +60,9 @@ export interface AutoFixDeps<S extends AutoFixSong = AutoFixSong> {
  * something that is due, most played first, one after another; then, once none is, those with an
  * outdated genre to replace. Each is read again just before its
  * turn, so one edited, left as is or gone since the batch was picked is seen as it is now, and
- * what it did is kept song by song, so a batch cut short loses nothing. What failed rests only once
- * a later song's services answer or the batch gets to its own end: services that can't be reached,
- * or conditions that stop the batch, are no fault of its songs. It never throws.
+ * what it did is kept song by song, so a batch cut short loses nothing. What failed rests, unless a
+ * condition stops the batch before a later song's services answer: that is no fault of its songs.
+ * It never throws.
  */
 export const runAutoFix = async <S extends AutoFixSong>(
   deps: AutoFixDeps<S>,
@@ -98,11 +98,21 @@ export const runAutoFix = async <S extends AutoFixSong>(
       const { counts, failed } = await kept(deps, next, fix);
       done[counts] += 1;
       outcomes.push(fix.outcome);
-      if (fix.outcome.kind === "failed" && fix.outcome.noRoom) return end("storage");
-      if (lookupsUnreachable(outcomes)) return end("unreachable");
-      if (fix.outcome.kind !== "failed" || fix.outcome.reason !== "lookup") await restFailures();
+      const answered = fix.outcome.kind !== "failed" || fix.outcome.reason !== "lookup";
+      if (answered) await restFailures();
       if (failed.length > 0)
         failures.push({ path: next.song.path, problems: failed, at: deps.now() });
+      // It rests as well: led by one song too large for the phone, every batch would end here.
+      if (fix.outcome.kind === "failed" && fix.outcome.noRoom) {
+        await restFailures();
+        return end("storage");
+      }
+      if (lookupsUnreachable(outcomes)) {
+        const stopped = deps.blocked();
+        if (stopped !== null) return end(stopped);
+        await restFailures();
+        return end("unreachable");
+      }
     }
     if (failures.length > 0) {
       const stopped = deps.blocked();

@@ -91,6 +91,34 @@ class AutoFixJobsTest {
   }
 
   @Test
+  fun `lookups turned off and on again during a run leave a job scheduled, whoever ends it`() {
+    for (end in listOf({ AutoFixJobs.done(null) }, { AutoFixJobs.stopped(takenBack = true) })) {
+      start()
+      AutoFixJobs.schedule(app, false)
+      AutoFixJobs.schedule(app, true)
+      settle()
+      end()
+      AutoFixJobs.done(null)
+      settle()
+      assertFalse(AutoFixJobs.waiting())
+      assertEquals(FIRST_MS, pending()!!.minLatencyMillis)
+    }
+  }
+
+  @Test
+  fun `lookups turned off during a run leave no job, whoever ends it`() {
+    for (end in listOf({ AutoFixJobs.done(HOUR_MS) }, { AutoFixJobs.stopped(takenBack = true) })) {
+      start()
+      AutoFixJobs.schedule(app, true)
+      AutoFixJobs.schedule(app, false)
+      settle()
+      end()
+      settle()
+      assertNull(pending())
+    }
+  }
+
+  @Test
   fun `a run JS never ends is given up before Android's ten minutes`() {
     start()
     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(9))
@@ -101,5 +129,6 @@ class AutoFixJobsTest {
 
   private companion object {
     const val HOUR_MS = 60 * 60_000L
+    const val FIRST_MS = 10 * 60_000L
   }
 }

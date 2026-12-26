@@ -19,9 +19,11 @@ test("Health retries a miss once and counts a successful file once across runs",
       return Result.succeed({songs: known.songs, continuation: null});
     }});
     export const withSearchTurn = (_asker, _query, answer) => answer;
-    export const kept = [];
+    export const kept = [], failed = [];
     export const LibraryStore = Effect.succeed({keepFixAttempts: ({path, attempts}) => Effect.sync(() => {
       kept.push([path, attempts[0].rules, ...attempts.map(({problem}) => problem)]);
+    }), keepFailedFix: ({path, problems}) => Effect.sync(() => {
+      failed.push([path, ...problems]);
     }), albumMates: () => Effect.succeed({years: known.years, alone: known.alone}), confirmedGenre: ({path, lookUp, edited}) => {
       decided.asked.push([path, lookUp()]);
       edited({trackIds: decided.edited, videoIds: decided.edited.map(String)});
@@ -357,7 +359,7 @@ test("Health retries a miss once and counts a successful file once across runs",
   assert.deepEqual(down.answered, []);
   assert.deepEqual(written, []);
 
-  // Too full to write safely: nothing found is taken as looked up.
+  // Too full to write safely: the outcome says so, and what was found counts as failed.
   const { WaveNative } = (await import(boundary)) as unknown as {
     WaveNative: { writeLyricsAndGenre: (...args: unknown[]) => Promise<unknown> };
   };
@@ -385,8 +387,28 @@ test("Health retries a miss once and counts a successful file once across runs",
   const full = await alone({ ...song, path: "alone-full.mp3" });
   assert.deepEqual(full, {
     outcome: { kind: "failed", reason: "write", noRoom: true },
-    answered: [],
+    answered: ["lyrics"],
   });
+
+  // A run started by hand keeps it as a failure, as with any write that failed.
+  const { failed } = (await import(boundary)) as unknown as { failed: [string, ...string[]][] };
+  assert.deepEqual(failed, []);
+  await api.fixSongs([{ ...song, path: "full.mp3" }], "health");
+  WaveNative.writeLyricsAndGenre = async () => ({
+    failed: {
+      step: "write",
+      exception: "java.io.IOException",
+      message: "",
+      fileExists: true,
+      fileBytes: 1,
+    },
+  });
+  await api.fixSongs([{ ...song, path: "unwritten.mp3" }]);
+  assert.deepEqual(failed, [
+    ["full.mp3", "lyrics"],
+    ["unwritten.mp3", "lyrics"],
+  ]);
+  assert.deepEqual([...keptOf("full.mp3"), ...keptOf("unwritten.mp3")], []);
 
   // Given up while the file is written, a fix finishes the write and tells what it did.
   const giveUp = new AbortController();

@@ -795,17 +795,17 @@ class WaveNativeModule : Module() {
     }
 
     /**
-     * Replaces every genre of a song's file with [genres], with [SongTagWriter.replaceGenres]: given
-     * [expected], only while the file still has exactly those. Resolves `{ genre }`: `tags`, `notWritten`
+     * Replaces every genre of a song's file with [genres], with [SongTagWriter.replaceGenres], only
+     * while the file still has exactly [expected]; [undo] is asked for, so written even in place. Resolves `{ genre }`: `tags`, `notWritten`
      * (a format Wave doesn't write tags to) or `none` (the file kept its own), with the file read
      * again (`track`, `artwork`) once written. A failure resolves `{ failed }`, as `writeLyricsAndGenre`'s.
      */
-    AsyncFunction("replaceGenres") { path: String, genres: List<String>, expected: List<String>? ->
+    AsyncFunction("replaceGenres") { path: String, genres: List<String>, expected: List<String>, undo: Boolean ->
       val file = File(path)
       val before = TagWriteFile.of(file)
       try {
         ThreadPriority.during {
-          val written = SongTagWriter().replaceGenres(file, genres, expected).genre
+          val written = SongTagWriter().replaceGenres(file, genres, expected, wholeOnly = !undo).genre
           if (written == TagDestination.TAGS) AndroidMediaScans.get(context).add(listOf(path))
           mapOf("genre" to written.id) + indexedAgain(file, written == TagDestination.TAGS)
         }

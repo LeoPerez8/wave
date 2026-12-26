@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import {
   FIX_AGAIN_MS,
+  FIX_FAILED_AGAIN_MS,
   FIX_SEARCH_RULES,
   autoFixBlock,
   autoFixLine,
@@ -102,14 +103,19 @@ describe("genreReplacementsDue", () => {
     const left = offered(1);
     const lyrics = offered(2);
     const marks = new Set([healthMark("genre", left), healthMark("lyrics", lyrics)]);
-    const done = offered(3, { genreChange: { failed: false, at: 0 } });
+    const done = offered(3, { genreChange: { state: "replaced", at: 0 } });
     assert.deepEqual(replaced([left, lyrics, done], marks), [2]);
   });
 
-  it("rests a song it couldn't write for 90 days", () => {
-    const failed = (at: number) => replaced([offered(1, { genreChange: { failed: true, at } })]);
-    assert.deepEqual(failed(NOW - FIX_AGAIN_MS + 1), []);
-    assert.deepEqual(failed(NOW - FIX_AGAIN_MS), [1]);
+  it("rests a song it couldn't write for a day, and one that kept its own genre for 90", () => {
+    for (const [state, rests] of [
+      ["failed", FIX_FAILED_AGAIN_MS],
+      ["kept", FIX_AGAIN_MS],
+    ] as const) {
+      const since = (at: number) => replaced([offered(1, { genreChange: { state, at } })]);
+      assert.deepEqual(since(NOW - rests + 1), [], state);
+      assert.deepEqual(since(NOW - rests), [1], state);
+    }
   });
 });
 

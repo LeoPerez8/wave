@@ -5099,6 +5099,7 @@ export type {
   AutoFixEnd,
   AutoFixSong,
   FixAttempt,
+  GenreChange,
   FixProblem,
 } from "./autoFix.ts";
 export {

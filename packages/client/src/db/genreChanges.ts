@@ -4,6 +4,7 @@
  * process killed at any moment leaves a row that says what was under way (`unsettledGenreChanges`).
  * Kept free of Expo so the store tests run it against a real SQLite (`testDatabase.ts`).
  */
+import type { GenreChange } from "@wave/core";
 import { and, desc, eq, inArray, type SQL } from "drizzle-orm";
 
 import { chunks } from "./chunks.ts";
@@ -32,18 +33,21 @@ export interface UnsettledGenreChange {
   readonly after: string;
 }
 
-/** What a batch needs to know of the songs' changes: whether it failed, and when. */
+/** The songs' changes as a batch weighs them; one under way or undone counts as replaced. */
 export const genreChangesOf = (
   db: LibraryDatabase,
   ids?: readonly number[],
-): Map<number, { readonly failed: boolean; readonly at: number }> => {
+): Map<number, GenreChange> => {
   const { trackId, state, changedAt } = genreChanges;
   const read = (only?: SQL) =>
     db.select({ trackId, state, changedAt }).from(genreChanges).where(only).all();
   const rows =
     ids === undefined ? read() : chunks(ids).flatMap((some) => read(inArray(trackId, some)));
   return new Map(
-    rows.map((row) => [row.trackId, { failed: row.state === "failed", at: row.changedAt }]),
+    rows.map(({ trackId: id, state: ended, changedAt: at }) => [
+      id,
+      { state: ended === "failed" || ended === "kept" ? ended : "replaced", at },
+    ]),
   );
 };
 
@@ -71,7 +75,7 @@ export const startGenreChange = (
     const offer = selectLibraryHealthSongs(tx, [trackId])[0]?.genreReplacement;
     if (own === null || offer !== after || !sameGenres(own, before)) return false;
     const kept = tx.select().from(genreChanges).where(eq(genreChanges.trackId, trackId)).get();
-    if (kept !== undefined && kept.state !== "failed") return false;
+    if (kept !== undefined && kept.state !== "failed" && kept.state !== "kept") return false;
     const row = { state: "replacing" as const, before, after, changedAt: at };
     tx.insert(genreChanges)
       .values({ trackId, ...row })
@@ -90,48 +94,46 @@ export const endGenreChange = (
 };
 
 /**
- * The genre of [trackId] couldn't be replaced at [at]: it rests before Wave tries again. One
+ * The genre of [trackId] wasn't replaced at [at], [why]: it rests before Wave tries again. One
  * already replaced, or undone, stays so.
  */
-export const failGenreChange = (db: LibraryDatabase, trackId: number, at: number): void => {
+export const failGenreChange = (
+  db: LibraryDatabase,
+  trackId: number,
+  at: number,
+  why: "failed" | "kept",
+): void => {
   // Gone from the Library meanwhile.
   if (trackGenres(db, trackId) === null) return;
-  const row = { state: "failed" as const, before: null, after: null, changedAt: at };
+  const row = { state: why, before: null, after: null, changedAt: at };
   db.insert(genreChanges)
     .values({ trackId, ...row })
     .onConflictDoUpdate({
       target: genreChanges.trackId,
       set: row,
-      setWhere: inArray(genreChanges.state, ["replacing", "failed"]),
+      setWhere: inArray(genreChanges.state, ["replacing", "failed", "kept"]),
     })
     .run();
 };
 
-/** The replacement of [trackId] wasn't tried after all (no room): it is due again. */
-export const forgetGenreChange = (db: LibraryDatabase, trackId: number): void => {
-  db.delete(genreChanges)
-    .where(and(eq(genreChanges.trackId, trackId), eq(genreChanges.state, "replacing")))
-    .run();
-};
-
-/** Undo starts: the file and genres to write back. Null when [trackId] has no change to undo. */
+/** Undo starts: the file, the genres to write back and the one Wave wrote over them. Null when [trackId] has no change to undo. */
 export const startGenreUndo = (
   db: LibraryDatabase,
   trackId: number,
-): { readonly path: string; readonly before: readonly string[] } | null =>
+): Pick<UnsettledGenreChange, "path" | "before" | "after"> | null =>
   db.transaction((tx) => {
     const change = tx
-      .select({ path: filePath, before: genreChanges.before })
+      .select({ path: filePath, before: genreChanges.before, after: genreChanges.after })
       .from(genreChanges)
       .innerJoin(tracks, eq(tracks.id, genreChanges.trackId))
       .where(and(eq(genreChanges.trackId, trackId), eq(genreChanges.state, "replaced"), hasFile))
       .get();
-    if (change === undefined || change.before === null) return null;
+    if (change === undefined || change.before === null || change.after === null) return null;
     tx.update(genreChanges)
       .set({ state: "undoing" })
       .where(eq(genreChanges.trackId, trackId))
       .run();
-    return { path: change.path, before: change.before };
+    return { path: change.path, before: change.before, after: change.after };
   });
 
 /** What killed processes left halfway, of files still in the Library. */

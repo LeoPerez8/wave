@@ -5,6 +5,7 @@ import {
   AUTO_FIX_SONGS,
   AUTO_FIX_WEEK_MS,
   FIX_AGAIN_MS,
+  FIX_FAILED_AGAIN_MS,
   healthMark,
   identityKey,
   libraryHealth,
@@ -20,7 +21,6 @@ import {
 import {
   endGenreChange,
   failGenreChange,
-  forgetGenreChange,
   selectUpdatedGenres,
   startGenreChange,
   startGenreUndo,
@@ -65,6 +65,8 @@ const phone = async () => {
     /** Runs between a write being asked and the file changing. */
     during: (_path: string) => {},
     looked: [] as string[],
+    /** Files that can't be read now. */
+    unreadable: new Set<string>(),
     wrote: [] as [string, readonly string[]][],
   };
   const pathOf = (id: number) =>
@@ -108,18 +110,17 @@ const phone = async () => {
       changes: {
         start: async (change) => startGenreChange(db, change),
         end: async (id, ended) => endGenreChange(db, id, ended),
-        fail: async (id, at) => failGenreChange(db, id, at),
-        forget: async (id) => forgetGenreChange(db, id),
+        fail: async (id, at, why) => failGenreChange(db, id, at, why),
         startUndo: async (id) => startGenreUndo(db, id),
         unsettled: async () => unsettledGenreChanges(db),
       },
-      read: async (path) => files.get(path) ?? null,
+      read: async (path) => (state.unreadable.has(path) ? null : (files.get(path) ?? null)),
       write: async (path, genres, expected) => {
         state.during(path);
         if (state.writes !== null) return state.writes;
         const has = files.get(path);
         if (has === undefined) return "failed";
-        if (expected !== null && String(has) !== String(expected)) return "kept";
+        if (String(has) === String(genres) || String(has) !== String(expected)) return "kept";
         files.set(path, genres);
         state.wrote.push([path, genres]);
         const { id } = db.select().from(tracks).where(eq(tracks.path, path)).get()!;
@@ -224,19 +225,60 @@ test("a genre changed since the offer stays, whether before the write or during 
   assert.deepEqual(await batch(), { ...NONE, failed: 2, ended: "done" });
   assert.deepEqual([files.get(typed), files.get(racing)], [["Jazz"], ["Blues"]]);
   assert.deepEqual(list(), []);
+  // The files have the old genres again: Wave still leaves them for 90 days.
+  state.during = () => {};
+  for (const path of [typed, racing]) files.set(path, ["Rock"]);
+  state.now += FIX_AGAIN_MS - 1;
+  assert.deepEqual(await batch(), { ...NONE, ended: "done" });
+  state.now += 1;
+  assert.deepEqual(await batch(), { ...NONE, replaced: 2, ended: "done" });
 });
 
-test("a song that can't be written rests 90 days, one with no room for its copy doesn't", async () => {
-  const { state, add, batch } = await phone();
-  add("Airbag");
-  state.writes = "noRoom";
-  assert.deepEqual(await batch(), { ...NONE, failed: 1, ended: "storage" });
-  state.writes = "failed";
-  assert.deepEqual(await batch(), { ...NONE, failed: 1, ended: "done" });
-  state.writes = null;
-  assert.deepEqual(await batch(), { ...NONE, ended: "done" });
-  state.now += FIX_AGAIN_MS;
-  assert.deepEqual(await batch(), { ...NONE, replaced: 1, ended: "done" });
+test("a song that can't be read or written now, or has no room for its copy, rests a day", async () => {
+  for (const [why, ended] of [
+    ["noRoom", "storage"],
+    ["failed", "done"],
+    ["unreadable", "done"],
+  ] as const) {
+    const { state, add, batch, pathOf } = await phone();
+    const path = pathOf(add("Airbag", { plays: 1 }));
+    if (why === "unreadable") state.unreadable.add(path);
+    else state.writes = why;
+    assert.deepEqual(await batch(), { ...NONE, failed: 1, ended }, why);
+    state.writes = null;
+    state.unreadable.clear();
+    add("Next");
+    assert.deepEqual(await batch(), { ...NONE, replaced: 1, ended: "done" }, why);
+    state.now += FIX_FAILED_AGAIN_MS - 1;
+    assert.deepEqual(await batch(), { ...NONE, ended: "done" }, why);
+    state.now += 1;
+    assert.deepEqual(await batch(), { ...NONE, replaced: 1, ended: "done" }, why);
+  }
+});
+
+test("Undo leaves a genre something else wrote since, and the song leaves the list for good", async () => {
+  const { db, state, files, add, batch, updates, pathOf, list } = await phone();
+  const before = add("Before", { plays: 2 });
+  const racing = add("Racing", { plays: 1 });
+  await batch();
+  files.set(pathOf(before), ["Jazz"]);
+  state.during = (path) => files.set(path, ["Blues"]);
+  assert.equal(await updates.undo(before), true);
+  assert.equal(await updates.undo(racing), true);
+  assert.deepEqual([files.get(pathOf(before)), files.get(pathOf(racing))], [["Jazz"], ["Blues"]]);
+  assert.deepEqual(list(), []);
+  state.during = () => {};
+  offer(db, before, "Metalcore");
+  assert.equal(selectLibraryHealthSongs(db, [before])[0]?.genreReplacement, null);
+});
+
+test("Undo of a file that can't be read now leaves the change listed", async () => {
+  const { state, add, batch, updates, pathOf, list } = await phone();
+  const id = add("Airbag");
+  await batch();
+  state.unreadable.add(pathOf(id));
+  assert.equal(await updates.undo(id), false);
+  assert.deepEqual(list(), [["Airbag", "Rock", "Nu Metal"]]);
 });
 
 test("Undo brings every old genre back, and none is offered again, whatever the pass decides", async () => {
@@ -283,8 +325,15 @@ test("a process killed around a write leaves what the next start settles", async
   await start().settle();
   assert.deepEqual(list(), [["Written", "Rock", "Nu Metal"]]);
   assert.deepEqual(files.get(pathOf(before)), ["Rock"]);
-  assert.deepEqual(await batch(), { ...NONE, ended: "done" }, "the other rests");
+  state.now += FIX_AGAIN_MS - 1;
+  assert.deepEqual(await batch(), { ...NONE, ended: "done" }, "the other rests 90 days");
   // Killed as Undo began: it is finished.
+  assert.ok(startGenreUndo(db, written));
+  await start().settle();
+  assert.deepEqual(files.get(pathOf(written)), ["Rock"]);
+  assert.deepEqual(list(), []);
+  // Killed once the Undo had written the file: there is nothing left to write.
+  endGenreChange(db, written, "replaced");
   assert.ok(startGenreUndo(db, written));
   await start().settle();
   assert.deepEqual(files.get(pathOf(written)), ["Rock"]);

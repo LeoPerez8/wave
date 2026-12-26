@@ -677,19 +677,21 @@ export const writeLyricsAndGenre = (
   );
 
 /**
- * Replaces the genres of the file at [path] with [genres] and updates its index entry: with
- * [expected] (Wave replacing one on its own), only while the file has exactly those, else as the
- * Undo of that. It never fails: a write that did is logged with why.
+ * Replaces the genres of the file at [path] with [genres], only while it has exactly [expected],
+ * and updates its index entry: Wave replacing one on its own, or the [undo] of that, which is
+ * asked for and so written even with no room for a copy. It never fails: a write that did is
+ * logged with why.
  */
 export const writeSongGenres = (
   path: string,
   genres: readonly string[],
-  expected: readonly string[] | null,
+  expected: readonly string[],
+  undo: boolean,
 ): Effect.Effect<GenreWrite, never, LibraryStore> => {
-  const origin = expected === null ? "genreUndo" : "genreUpdate";
+  const origin = undo ? "genreUndo" : "genreUpdate";
   return Effect.gen(function* () {
     const written = yield* wroteTags(async () => {
-      const wrote = await WaveNative.replaceGenres?.(path, genres, expected);
+      const wrote = await WaveNative.replaceGenres?.(path, genres, expected, undo);
       if (wrote === undefined) throw new Error("This APK can't replace genres");
       return wrote;
     });
@@ -767,6 +769,18 @@ const confirmedGenre = (
     Effect.tap(({ ok }) => Effect.sync(() => (ok ? undefined : lose("genre")))),
   );
 
+/** How Fix Song goes about one song. */
+interface FixSongOptions {
+  /** Library Health's search, wider than a plain Fix Song's. */
+  readonly health?: boolean;
+  /** Whether its genre is asked for online, not only taken from what Wave knows. */
+  readonly lookUpGenre?: boolean;
+  /** Wave fixing on its own: only what the file lacks. */
+  readonly fillOnly?: boolean;
+  /** Hears of a write that filled something, even when the fix is interrupted. */
+  readonly onWritten?: ((outcome: SongTagOutcome) => void) | undefined;
+}
+
 /**
  * Fix Song for one song: looks up what it lacks and writes only that (Core's
  * `missingTags`), never replacing (unless Library Health moves the song to its album) lyrics, a genre, a track number, a year, an
@@ -777,11 +791,13 @@ const confirmedGenre = (
  */
 const fixSong = (
   song: TaggableSong,
-  ...how: Parameters<typeof lookUpAndWrite> extends [unknown, ...infer Rest] ? Rest : never
+  origin: TagWriteOrigin,
+  announce?: (trackIds?: readonly number[]) => void,
+  how?: FixSongOptions,
 ): Effect.Effect<SongFix, LookupsOff, LibraryStore> =>
   Effect.suspend(() => {
     const before = { ...lost };
-    return Effect.map(lookUpAndWrite(song, ...how), (outcome) => ({
+    return Effect.map(lookUpAndWrite(song, origin, announce, how), (outcome) => ({
       outcome,
       answered: missingProblems(song).filter((problem) => lost[problem] === before[problem]),
     }));
@@ -791,18 +807,7 @@ const lookUpAndWrite = (
   song: TaggableSong,
   origin: TagWriteOrigin,
   announce: (trackIds?: readonly number[]) => void = libraryEdited,
-  {
-    health = false,
-    lookUpGenre = true,
-    fillOnly = false,
-    onWritten,
-  }: {
-    health?: boolean;
-    lookUpGenre?: boolean;
-    fillOnly?: boolean;
-    /** Hears of a write that filled something, even when the fix is interrupted. */
-    onWritten?: ((outcome: SongTagOutcome) => void) | undefined;
-  } = {},
+  { health = false, lookUpGenre = true, fillOnly = false, onWritten }: FixSongOptions = {},
 ): Effect.Effect<SongTagOutcome, LookupsOff, LibraryStore> =>
   Effect.gen(function* () {
     const lookup = canFixSong(song) ? songLookup(song) : null;
@@ -913,11 +918,10 @@ const lookUpAndWrite = (
           ...(services === undefined ? {} : { services }),
         }),
       TagWriteFailed: (failure) =>
-        Effect.sync((): SongTagOutcome => {
-          if (!noRoom(failure)) return { kind: "failed", reason: "write" };
-          // What was found isn't in the file: the song is looked up again once there is room.
-          lose(...missingProblems(song));
-          return { kind: "failed", reason: "write", noRoom: true };
+        Effect.succeed<SongTagOutcome>({
+          kind: "failed",
+          reason: "write",
+          ...(noRoom(failure) ? { noRoom: true } : {}),
         }),
     }),
   );
@@ -1002,15 +1006,18 @@ export const fixEachSong = <S extends TaggableSong>(
   Effect.gen(function* () {
     const outcomes: SongTagOutcome[] = [];
     for (const song of songs) {
-      const startedAt = Date.now();
-      const { outcome, answered } = yield* fixSong(song, "fixSong", undefined, {
+      const fix = fixSong(song, "fixSong", undefined, {
         health: healthPaths?.has(song.path) === true,
       });
-      outcomes.push(outcome);
-      onResult(song, outcome, answered);
+      yield* spaced(
+        Effect.tap(fix, ({ outcome, answered }) =>
+          Effect.sync(() => {
+            outcomes.push(outcome);
+            onResult(song, outcome, answered);
+          }),
+        ),
+      );
       if (lookupsUnreachable(outcomes)) return "unreachable" as const;
-      const spent = Date.now() - startedAt;
-      if (spent < SONG_MIN_MS) yield* Effect.sleep(SONG_MIN_MS - spent);
     }
     return "done" as const;
   });

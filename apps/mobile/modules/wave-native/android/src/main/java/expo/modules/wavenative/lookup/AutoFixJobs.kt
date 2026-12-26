@@ -43,6 +43,8 @@ object AutoFixJobs {
 
   private val main = Handler(Looper.getMainLooper())
   @Volatile private var run: Run? = null
+  /** What JS last asked of the job during this run ([schedule]); null: nothing. */
+  private var wanted: Boolean? = null
 
   /** Hears a run start (false) or stop (true), while JS is there. */
   @Volatile var onChange: ((stopped: Boolean) -> Unit)? = null
@@ -52,46 +54,58 @@ object AutoFixJobs {
     WaveLog.w(TAG, "Automatic fixes with Wave closed didn't end in time")
     stopped()
     late.finish()
-    schedule(late.app, AFTER_GIVING_UP_MS)
+    if (wanted != false) schedule(late.app, AFTER_GIVING_UP_MS)
   }
   private val letRuntimeGo = Runnable { JsRuntime.release(RUNTIME_OWNER) }
 
   /** Whether a run waits for JS to end it. */
   fun waiting(): Boolean = run != null
 
-  /** Asks Android for the job, unless it has it already; [on] false takes it back. */
+  /**
+   * Asks Android for the job, unless it has it already; [on] false takes it back. Asked for again
+   * while a run ends (lookups turned off, then on), the end of that run schedules it.
+   */
   fun schedule(context: Context, on: Boolean) {
     val app = context.applicationContext
     main.post {
+      wanted = on
       val scheduler = app.getSystemService(JobScheduler::class.java) ?: return@post
       if (!on) scheduler.cancel(JOB_ID)
       else if (run == null && scheduler.getPendingJob(JOB_ID) == null) schedule(app, FIRST_MS)
     }
   }
 
-  /** JS ended the run: the next comes after [nextMs] at least, or when asked for again (null). */
+  /**
+   * JS ended the run: the next comes after [nextMs] at least, or when asked for again (null), which
+   * may have been during this one.
+   */
   fun done(nextMs: Long?) {
     main.post {
       val ended = run ?: return@post
       close()
       letRuntimeGo.run()
       ended.finish()
-      nextMs?.let { schedule(ended.app, it) }
+      if (wanted != false) (nextMs ?: FIRST_MS.takeIf { wanted == true })?.let { schedule(ended.app, it) }
     }
   }
 
   internal fun started(context: Context, finish: () -> Unit) {
     run = Run(context.applicationContext, finish)
+    wanted = null
     main.removeCallbacks(letRuntimeGo)
     main.postDelayed(giveUp, GIVE_UP_MS)
     JsRuntime.ensureStarted(context, RUNTIME_OWNER)
     onChange?.invoke(false)
   }
 
-  /** Android stops the run: unplugged, off Wi-Fi, out of time, or taken back. */
-  internal fun stopped() {
-    if (run == null) return
+  /**
+   * Android stops the run: unplugged, off Wi-Fi, out of time, or [takenBack]. It runs any but the
+   * last again by itself.
+   */
+  internal fun stopped(takenBack: Boolean = false) {
+    val ended = run ?: return
     close()
+    if (takenBack && wanted == true) schedule(ended.app, FIRST_MS)
     onChange?.invoke(true)
     main.postDelayed(letRuntimeGo, WIND_DOWN_MS)
   }
@@ -127,7 +141,8 @@ class AutoFixJob : JobService() {
 
   /** Android runs it again once the phone charges on Wi-Fi, unless Wave took it back. */
   override fun onStopJob(params: JobParameters): Boolean {
-    AutoFixJobs.stopped()
-    return params.stopReason != JobParameters.STOP_REASON_CANCELLED_BY_APP
+    val takenBack = params.stopReason == JobParameters.STOP_REASON_CANCELLED_BY_APP
+    AutoFixJobs.stopped(takenBack)
+    return !takenBack
   }
 }

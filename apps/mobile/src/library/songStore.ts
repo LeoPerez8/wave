@@ -35,7 +35,6 @@ import {
 import {
   endGenreChange,
   failGenreChange,
-  forgetGenreChange,
   selectUpdatedGenres,
   startGenreChange,
   startGenreUndo,
@@ -145,7 +144,7 @@ export interface SongStore {
   ) => Effect.Effect<ReturnType<typeof selectAutoFixSongs>, LibraryStoreError>;
   /** Keeps what a fix looked up of a file, found or not. */
   readonly keepFixAttempts: (lookedUp: LookedUp) => Effect.Effect<void, LibraryStoreError>;
-  /** Keeps what a batch of Wave's own failed at of a file. */
+  /** Keeps what a fix failed at of a file. */
   readonly keepFailedFix: (failed: FailedFix) => Effect.Effect<void, LibraryStoreError>;
   /** How many songs Wave fixed on its own after [since]. */
   readonly autoFixedSince: (since: number) => Effect.Effect<number, LibraryStoreError>;
@@ -159,8 +158,11 @@ export interface SongStore {
     trackId: number,
     state: "replaced" | "undone",
   ) => Effect.Effect<void, LibraryStoreError>;
-  readonly failGenreChange: (trackId: number, at: number) => Effect.Effect<void, LibraryStoreError>;
-  readonly forgetGenreChange: (trackId: number) => Effect.Effect<void, LibraryStoreError>;
+  readonly failGenreChange: (
+    trackId: number,
+    at: number,
+    why: "failed" | "kept",
+  ) => Effect.Effect<void, LibraryStoreError>;
   /** Undo starts: what to write back into which file, or null. */
   readonly startGenreUndo: (
     trackId: number,
@@ -298,12 +300,10 @@ export const songStore = (
       writeAttempt("keep a genre before replacing it", () => startGenreChange(db, change)),
     endGenreChange: (trackId, state) =>
       writeAttempt("keep how a genre change ended", () => endGenreChange(db, trackId, state)),
-    failGenreChange: (trackId, at) =>
-      writeAttempt("rest a genre that couldn't be replaced", () =>
-        failGenreChange(db, trackId, at),
+    failGenreChange: (trackId, at, why) =>
+      writeAttempt("rest a genre that wasn't replaced", () =>
+        failGenreChange(db, trackId, at, why),
       ),
-    forgetGenreChange: (trackId) =>
-      writeAttempt("forget a genre change", () => forgetGenreChange(db, trackId)),
     startGenreUndo: (trackId) =>
       writeAttempt("start undoing a genre", () => startGenreUndo(db, trackId)),
     unsettledGenreChanges: attempt("read genre changes left halfway", (db) =>

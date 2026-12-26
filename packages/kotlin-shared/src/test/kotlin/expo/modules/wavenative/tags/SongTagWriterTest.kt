@@ -212,7 +212,7 @@ class SongTagWriterTest {
     val file = copyOf("tagged.mp3")
     val own = writer.genres(file)!!
     val storage = SongStorage(room = { it.writeText("a better copy"); Long.MAX_VALUE })
-    assertThrows(TagWriteStepException::class.java) { SongTagWriter(storage).replaceGenres(file, listOf("Shoegaze"), expected = own) }
+    assertThrows(TagWriteStepException::class.java) { SongTagWriter(storage).replaceGenres(file, listOf("Shoegaze"), expected = own, wholeOnly = true) }
     assertEquals("a better copy", file.readText())
   }
 
@@ -246,7 +246,7 @@ class SongTagWriterTest {
       assertArrayEquals("$what audio", audioBefore, AudioPayload.of(file))
     }
     val file = id3v1Copy()
-    writer.replaceGenres(file, listOf("Shoegaze"), expected = writer.genres(file))
+    writer.replaceGenres(file, listOf("Shoegaze"), expected = writer.genres(file)!!, wholeOnly = true)
     assertEquals(listOf("Shoegaze"), reader.read(file).genres)
     assertEquals(before.title, reader.read(file).title)
   }
@@ -1031,18 +1031,29 @@ class SongTagWriterTest {
   fun replacesGenresAndPutsTheOldOnesBackExactly() {
     for (fixture in EVERY_FORMAT) for (old in listOf(listOf("rock"), listOf("Rock", "Trip-Hop; Dub", "Música Eletrônica"))) {
       val file = copyOf(fixture)
-      writer.replaceGenres(file, old, expected = null)
+      writer.replaceGenres(file, old, expected = writer.genres(file)!!, wholeOnly = false)
       assertEquals("$fixture before", old, writer.genres(file))
       val tagsBefore = reader.read(file)
       val fieldsBefore = OtherTagFields.of(file)
 
-      assertEquals(TagDestination.TAGS, writer.replaceGenres(file, listOf("Shoegaze"), expected = old).genre)
+      assertEquals(TagDestination.TAGS, writer.replaceGenres(file, listOf("Shoegaze"), expected = old, wholeOnly = true).genre)
       assertEquals("$fixture replaced", listOf("Shoegaze"), reader.read(file).genres)
       assertEquals("$fixture other fields", fieldsBefore, OtherTagFields.of(file))
 
-      assertEquals(TagDestination.TAGS, writer.replaceGenres(file, old, expected = null).genre)
+      assertEquals(TagDestination.TAGS, writer.replaceGenres(file, old, expected = listOf("Shoegaze"), wholeOnly = false).genre)
       assertEquals("$fixture undone", tagsBefore.copy(artwork = null), reader.read(file).copy(artwork = null))
-      assertEquals("$fixture undone again", TagDestination.NONE, writer.replaceGenres(file, old, expected = null).genre)
+      assertEquals("$fixture undone again", TagDestination.NONE, writer.replaceGenres(file, old, expected = listOf("Shoegaze"), wholeOnly = false).genre)
+    }
+  }
+
+  /** Undo and the next start know Wave's genre by reading it back. */
+  @Test
+  fun aReplacedGenreReadsBackAsWritten() {
+    for (fixture in EVERY_FORMAT + "lyrics.mp3") for (genre in listOf("Rock", "R&B/Soul", "Hip-Hop; Rap", "Música Eletrônica")) {
+      val file = copyOf(fixture)
+      writer.write(file, lyrics = null, genre = "Jazz")
+      writer.replaceGenres(file, listOf(genre), expected = listOf("Jazz"), wholeOnly = true)
+      assertEquals(fixture, listOf(genre), writer.genres(file))
     }
   }
 
@@ -1052,7 +1063,8 @@ class SongTagWriterTest {
       val file = copyOf(fixture)
       writer.write(file, lyrics = null, genre = "Jazz")
       val before = file.readBytes()
-      assertEquals(TagDestination.NONE, writer.replaceGenres(file, listOf("Shoegaze"), expected = listOf("Rock")).genre)
+      for (alone in listOf(true, false))
+        assertEquals(TagDestination.NONE, writer.replaceGenres(file, listOf("Shoegaze"), expected = listOf("Rock"), wholeOnly = alone).genre)
       assertArrayEquals(fixture, before, file.readBytes())
     }
   }
@@ -1062,13 +1074,16 @@ class SongTagWriterTest {
     val file = copyOf("tagged.flac")
     val own = writer.genres(file)!!
     val full = SongTagWriter(SongStorage(room = { 0 }))
-    val failure = assertThrows(TagWriteStepException::class.java) { full.replaceGenres(file, listOf("Shoegaze"), expected = own) }
+    val failure = assertThrows(TagWriteStepException::class.java) { full.replaceGenres(file, listOf("Shoegaze"), expected = own, wholeOnly = true) }
     assertTrue(failure.cause is NoRoomToTagException)
     assertEquals(own, writer.genres(file))
+    // An Undo is asked for: it is written in place.
+    assertEquals(TagDestination.TAGS, full.replaceGenres(file, listOf("Shoegaze"), expected = own, wholeOnly = false).genre)
+    assertEquals(listOf("Shoegaze"), writer.genres(file))
 
     val opus = copyOf("tagged.opus")
     assertNull(writer.genres(opus))
-    assertEquals(TagDestination.NOT_WRITTEN, writer.replaceGenres(opus, listOf("Shoegaze"), expected = null).genre)
+    assertEquals(TagDestination.NOT_WRITTEN, writer.replaceGenres(opus, listOf("Shoegaze"), expected = emptyList(), wholeOnly = false).genre)
   }
 
   @Test

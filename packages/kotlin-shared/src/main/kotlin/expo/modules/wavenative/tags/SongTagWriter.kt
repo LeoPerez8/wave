@@ -222,15 +222,15 @@ class SongTagWriter(private val storage: SongStorage = SongStorage()) {
     }
 
   /**
-   * Replaces every genre [file] has with [genres], changing nothing else. With [expected] (Wave
-   * replacing one on its own) only while the file's are exactly those, as [genres] read them, and
-   * only whole ([WholeRewrite]). Reports `NONE` when the file kept its own: it has other genres than
+   * Replaces every genre [file] has with [genres], changing nothing else, only while
+   * the file's are exactly [expected], as [genres] read them. With [wholeOnly] (Wave replacing one
+   * on its own) only whole ([WholeRewrite]). Reports `NONE` when the file kept its own: it has other genres than
    * [expected], or [genres] already.
    */
-  fun replaceGenres(file: File, genres: List<String>, expected: List<String>?): TagWriteReport {
+  fun replaceGenres(file: File, genres: List<String>, expected: List<String>, wholeOnly: Boolean): TagWriteReport {
     val asRead = stateOf(file)
     val own = genres(file) ?: return TagWriteReport(LyricsDestination.NONE, TagDestination.NOT_WRITTEN)
-    if (own == genres || (expected != null && own != expected)) return TagWriteReport(LyricsDestination.NONE, TagDestination.NONE)
+    if (own == genres || own != expected) return TagWriteReport(LyricsDestination.NONE, TagDestination.NONE)
     val audio = TagWriteStep.READ.attempt { AudioFileIO.read(file) }
     TagWriteStep.WRITE.attempt {
       val tag = tagToWrite(audio)
@@ -241,7 +241,7 @@ class SongTagWriter(private val storage: SongStorage = SongStorage()) {
         info.deleteField(FieldKey.GENRE)
         genres.firstOrNull()?.let { info.setField(FieldKey.GENRE, it) }
       }
-      FragmentedMp4.writeTag(audio, file, asRead = asRead, wholeOnly = expected != null, storage = storage)
+      FragmentedMp4.writeTag(audio, file, asRead = asRead, wholeOnly = wholeOnly, storage = storage)
     }
     return TagWriteReport(LyricsDestination.NONE, TagDestination.TAGS)
   }

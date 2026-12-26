@@ -31,7 +31,7 @@ export const PLAIN_FIX_SEARCH_RULES = 0;
 /** A song not found rests this long before the same search is made again. */
 export const FIX_AGAIN_MS = 90 * 24 * 60 * 60 * 1000;
 
-/** A lookup or a write that failed waits this long to be tried again: it isn't a song not found. */
+/** What failed (a lookup, or reading or writing the file) waits this long: it isn't a song not found. */
 export const FIX_FAILED_AGAIN_MS = 24 * 60 * 60 * 1000;
 
 /** The most songs one batch takes. */
@@ -51,7 +51,7 @@ export interface FixAttempt {
   readonly problem: FixProblem;
   readonly at: number;
   readonly rules: number;
-  /** When a batch last failed at it, if nothing was looked up to the end since. */
+  /** When a fix last failed at it, if nothing was looked up to the end and written since. */
   readonly failedAt?: number;
 }
 
@@ -59,8 +59,18 @@ export interface FixAttempt {
 export interface AutoFixSong extends HealthSong {
   readonly plays: number;
   readonly attempts: readonly FixAttempt[];
-  /** What Wave did to its genre on its own: replaced it (undone since or not), or failed to. */
-  readonly genreChange?: { readonly failed: boolean; readonly at: number } | null;
+  /** What Wave last did to its genre on its own. */
+  readonly genreChange?: GenreChange | null;
+}
+
+/**
+ * How replacing a file's genre on Wave's own went, and when: `replaced` (undone since or not),
+ * `kept` (the file has another genre than the one the offer was made against, or Wave was killed
+ * before writing it) or `failed` (it couldn't be read or written).
+ */
+export interface GenreChange {
+  readonly state: "replaced" | "kept" | "failed";
+  readonly at: number;
 }
 
 /** A song a batch takes, with the problems it looks up for it: the rest of the song is left alone. */
@@ -69,10 +79,19 @@ export interface AutoFixDue<S> {
   readonly problems: readonly FixProblem[];
 }
 
-const attemptDue = (attempt: FixAttempt | undefined, now: number): boolean =>
-  attempt === undefined ||
-  ((attempt.failedAt === undefined || now - attempt.failedAt >= FIX_FAILED_AGAIN_MS) &&
-    (attempt.rules < FIX_SEARCH_RULES || now - attempt.at >= FIX_AGAIN_MS));
+const attemptDue = (attempt: FixAttempt | undefined, now: number): boolean => {
+  if (attempt === undefined) return true;
+  // However lately it was looked up before that: what was found since isn't in the file.
+  if (attempt.failedAt !== undefined) return now - attempt.failedAt >= FIX_FAILED_AGAIN_MS;
+  return attempt.rules < FIX_SEARCH_RULES || now - attempt.at >= FIX_AGAIN_MS;
+};
+
+/** Never twice on the same song, so Wave doesn't fight another app over a tag. */
+const genreDue = (change: GenreChange | null | undefined, now: number): boolean => {
+  if (change == null) return true;
+  if (change.state === "replaced") return false;
+  return now - change.at >= (change.state === "failed" ? FIX_FAILED_AGAIN_MS : FIX_AGAIN_MS);
+};
 
 /**
  * A music video downloaded as a song counts as one with no album: giving it one replaces its
@@ -113,8 +132,7 @@ export const autoFixesDue = <S extends AutoFixSong>(
 /**
  * The songs of [songs] whose genre Wave replaces on its own at [now] with the one Library Health
  * offers (`genreReplacement`), most played first: not left as they are for genre ([marks]), and
- * never replaced by Wave before, so it doesn't fight another app over a tag. One that couldn't be
- * written rests. They wait until nothing missing is due (`autoFixesDue`).
+ * never replaced by Wave before. One that failed, or whose file has another genre, rests. They wait until nothing missing is due (`autoFixesDue`).
  */
 export const genreReplacementsDue = <S extends AutoFixSong>(
   songs: readonly S[],
@@ -126,8 +144,7 @@ export const genreReplacementsDue = <S extends AutoFixSong>(
       (song): song is S & { readonly genreReplacement: string } =>
         !!song.genreReplacement &&
         !marks.has(healthMark("genre", song)) &&
-        (song.genreChange == null ||
-          (song.genreChange.failed && now - song.genreChange.at >= FIX_AGAIN_MS)),
+        genreDue(song.genreChange, now),
     )
     .sort((a, b) => b.plays - a.plays);
 
@@ -242,5 +259,6 @@ const END_LINES: { readonly [E in AutoFixEnd]: string } = {
 };
 
 /** A batch's app log line, which names no song. */
+// not UI text: the app log's line
 export const autoFixLine = ({ filled, replaced, notFound, failed, ended }: AutoFixBatch): string =>
   `Automatic fixes: ${filled} filled, ${replaced} genres replaced, ${notFound} not found, ${failed} failed; ended: ${END_LINES[ended]}`;

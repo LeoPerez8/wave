@@ -16,8 +16,7 @@ export interface GenreChanges {
     readonly at: number;
   }) => Promise<boolean>;
   readonly end: (trackId: number, state: "replaced" | "undone") => Promise<void>;
-  readonly fail: (trackId: number, at: number) => Promise<void>;
-  readonly forget: (trackId: number) => Promise<void>;
+  readonly fail: (trackId: number, at: number, why: "failed" | "kept") => Promise<void>;
   readonly startUndo: (trackId: number) => Promise<ReturnType<typeof startGenreUndo>>;
   readonly unsettled: () => Promise<readonly UnsettledGenreChange[]>;
 }
@@ -26,11 +25,12 @@ export interface GenreUpdatesDeps {
   readonly changes: GenreChanges;
   /** The genres the file at [path] has now; null when Wave can't read or write its tags. */
   readonly read: (path: string) => Promise<readonly string[] | null>;
-  /** Replaces the file's genres, only while it has [expected] when given. It never rejects. */
+  /** Replaces the file's genres only while it has [expected]; [undo]: asked for. It never rejects. */
   readonly write: (
     path: string,
     genres: readonly string[],
-    expected: readonly string[] | null,
+    expected: readonly string[],
+    undo: boolean,
   ) => Promise<GenreWrite>;
   readonly now: () => number;
 }
@@ -48,28 +48,32 @@ export const createGenreUpdates = ({ changes, read, write, now }: GenreUpdatesDe
     return run;
   };
 
-  /** Writes back what the file had; false when it couldn't, and the change stands. */
+  /**
+   * Writes back what the file had, while it holds what Wave wrote: a genre something else gave it
+   * since stays. False when the file couldn't be read or written, and the change stands.
+   */
   const putBack = async (
     trackId: number,
-    path: string,
-    before: readonly string[],
+    { path, before, after }: Pick<UnsettledGenreChange, "path" | "before" | "after">,
   ): Promise<boolean> => {
-    const wrote = await write(path, before, null);
+    const has = await read(path);
+    const ours = has !== null && sameGenres(has, [after]);
+    const wrote = ours ? await write(path, before, has, true) : has === null ? "failed" : "kept";
     const undone = wrote === "written" || wrote === "kept";
     await changes.end(trackId, undone ? "undone" : "replaced");
     return undone;
   };
 
   const settleOne = async (change: UnsettledGenreChange): Promise<void> => {
-    const { trackId, path, state, before, after } = change;
+    const { trackId, path, state, after } = change;
     if (state === "undoing") {
-      await putBack(trackId, path, before);
+      await putBack(trackId, change);
       return;
     }
     const has = await read(path);
     if (has !== null && sameGenres(has, [after])) await changes.end(trackId, "replaced");
     // It rests: a file that ends Wave each time it is written isn't tried in every batch.
-    else await changes.fail(trackId, now());
+    else await changes.fail(trackId, now(), "kept");
   };
 
   return {
@@ -83,27 +87,30 @@ export const createGenreUpdates = ({ changes, read, write, now }: GenreUpdatesDe
         const { id: trackId, path, genreReplacement: after } = song;
         const before = await read(path);
         const at = now();
-        if (before === null || !(await changes.start({ trackId, before, after, at }))) {
-          await changes.fail(trackId, at);
+        if (before === null) {
+          await changes.fail(trackId, at, "failed");
           return "failed";
         }
-        const wrote = await write(path, [after], before);
+        if (!(await changes.start({ trackId, before, after, at }))) {
+          await changes.fail(trackId, at, "kept");
+          return "failed";
+        }
+        const wrote = await write(path, [after], before, false);
         if (wrote === "written") {
           await changes.end(trackId, "replaced");
           return "replaced";
         }
-        if (wrote === "noRoom") {
-          await changes.forget(trackId);
-          return "noRoom";
-        }
-        await changes.fail(trackId, at);
-        return "failed";
+        await changes.fail(trackId, at, wrote === "kept" ? "kept" : "failed");
+        return wrote === "noRoom" ? "noRoom" : "failed";
       }),
-    /** Undo: the song has its old genres again, for good. False when its file couldn't be written. */
+    /**
+     * Undo: the song has its old genres again, or what something else gave it since, for good.
+     * False when its file couldn't be read or written.
+     */
     undo: (trackId: number): Promise<boolean> =>
       inTurn(async () => {
         const undo = await changes.startUndo(trackId);
-        return undo === null || putBack(trackId, undo.path, undo.before);
+        return undo === null || putBack(trackId, undo);
       }),
     /** Ends what a killed process left halfway: once, as Wave starts. */
     settle: (): Promise<void> =>

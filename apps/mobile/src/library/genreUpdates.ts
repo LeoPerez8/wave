@@ -39,13 +39,13 @@ const updates = createGenreUpdates({
   changes: {
     start: (change) => store((library) => library.startGenreChange(change)),
     end: (trackId, state) => store((library) => library.endGenreChange(trackId, state)),
-    fail: (trackId, at) => store((library) => library.failGenreChange(trackId, at)),
-    forget: (trackId) => store((library) => library.forgetGenreChange(trackId)),
+    fail: (trackId, at, why) => store((library) => library.failGenreChange(trackId, at, why)),
     startUndo: (trackId) => store((library) => library.startGenreUndo(trackId)),
     unsettled: () => store((library) => library.unsettledGenreChanges),
   },
   read: async (path) => (await WaveNative.songGenres?.(path)) ?? null,
-  write: (path, genres, expected) => appRuntime.runPromise(writeSongGenres(path, genres, expected)),
+  write: (path, genres, expected, undo) =>
+    appRuntime.runPromise(writeSongGenres(path, genres, expected, undo)),
   now: Date.now,
 });
 
@@ -102,7 +102,8 @@ export const replaceGenre =
       };
 
 /**
- * Undo: the song has its old genre again, and Wave never replaces it. It leaves the list at once;
+ * Undo: the song has its old genre again (or the one something else gave it since), and Wave never
+ * replaces it. It leaves the list at once;
  * a file that couldn't be written brings it back, and the toast says so.
  */
 export const undoGenreUpdate = (trackId: number): void => {

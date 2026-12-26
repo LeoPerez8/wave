@@ -56,7 +56,8 @@ export interface LookedUp {
 }
 
 /**
- * Keeps [lookedUp]. An attempt by older rules never replaces one by newer rules, and a problem
+ * Keeps [lookedUp]. An attempt by older rules never replaces one by newer rules, nor settles what
+ * failed since, and a problem
  * Wave filled on its own keeps when. A file gone from the Library keeps nothing.
  */
 export const keepFixAttempts = (
@@ -83,13 +84,16 @@ export const keepFixAttempts = (
         lookedUpAt: sql`CASE WHEN ${newer} THEN excluded.looked_up_at ELSE ${fixAttempts.lookedUpAt} END`,
         rules: sql`max(excluded.rules, ${fixAttempts.rules})`,
         autoFilledAt: sql`coalesce(excluded.auto_filled_at, ${fixAttempts.autoFilledAt})`,
-        failedAt: null,
+        failedAt: sql`CASE WHEN ${newer} THEN NULL ELSE ${fixAttempts.failedAt} END`,
       },
     })
     .run();
 };
 
-/** What a batch failed at of the file at [path], [at] when: a service didn't answer, or the write failed. */
+/**
+ * What a fix failed at of the file at [path], [at] when: the write failed, or, in a batch of Wave's
+ * own, a service didn't answer.
+ */
 export interface FailedFix {
   readonly path: string;
   readonly problems: readonly FixProblem[];

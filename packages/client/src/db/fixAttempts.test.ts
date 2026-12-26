@@ -74,6 +74,16 @@ test("a failure is kept beside the last lookup, until the next one", async () =>
   assert.deepEqual(attemptsOf(db, id), [looked("cover", 30), looked("lyrics", 30)]);
 });
 
+test("a narrower search doesn't settle what a wider one failed at", async () => {
+  const db = await openTestDatabase();
+  const id = addTrack(db, { title: "Airbag", artist: "Radiohead" });
+  const path = pathOf(db, id);
+  keepFixAttempts(db, { path, attempts: [looked("lyrics", 10)] });
+  keepFailedFix(db, { path, problems: ["lyrics"], at: 20 });
+  keepFixAttempts(db, { path, attempts: [looked("lyrics", 30, 0)] });
+  assert.deepEqual(attemptsOf(db, id), [{ ...looked("lyrics", 10), failedAt: 20 }]);
+});
+
 test("a song Wave fixed counts once, however many problems it filled", async () => {
   const db = await openTestDatabase();
   const id = addTrack(db, { title: "Airbag", artist: "Radiohead" });

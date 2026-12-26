@@ -21,6 +21,7 @@ import {
   type FixProblem,
   type HealthRunEnd,
   type SongTagOutcome,
+  missingProblems,
   tagLookupsToast,
   unreachableServices,
   type TagLookupStop,
@@ -177,15 +178,31 @@ const left = (run: FixRun): number => run.previous.length + run.songs.length - r
 
 /**
  * Keeps what a run looked up of the file at [path], so Wave's own fixes don't look it up again
- * soon. Only Library Health's search is as wide as theirs.
+ * soon. Only Library Health's search is as wide as theirs. What was found but couldn't be written
+ * is kept as they keep it: failed, and due again in a day.
  */
-const keepAttempts = (path: string, answered: readonly FixProblem[], health: boolean): void => {
-  if (answered.length === 0) return;
+const keepAttempts = (
+  song: TaggableSong,
+  outcome: SongTagOutcome,
+  answered: readonly FixProblem[],
+  health: boolean,
+): void => {
+  const { path } = song;
+  const unwritten = outcome.kind === "failed" && outcome.reason === "write";
+  if (!unwritten && answered.length === 0) return;
   const rules = health ? FIX_SEARCH_RULES : PLAIN_FIX_SEARCH_RULES;
   const at = Date.now();
-  const attempts = answered.map((problem) => ({ problem, at, rules }));
   appRuntime
-    .runPromise(Effect.flatMap(LibraryStore, (store) => store.keepFixAttempts({ path, attempts })))
+    .runPromise(
+      Effect.flatMap(LibraryStore, (store) =>
+        unwritten
+          ? store.keepFailedFix({ path, problems: missingProblems(song), at })
+          : store.keepFixAttempts({
+              path,
+              attempts: answered.map((problem) => ({ problem, at, rules })),
+            }),
+      ),
+    )
     .catch((error: unknown) =>
       appLog("warn", TAG, `Couldn't keep what Fix Songs looked up: ${String(error)}`),
     );
@@ -202,7 +219,7 @@ const pass = async (run: FixRun): Promise<RunOutcome> => {
       (song, outcome, answered) => {
         const health = run.healthPaths.has(song.path);
         if (outcome.kind === "updated" && health) countFixedFile(song.path);
-        keepAttempts(song.path, answered, health);
+        keepAttempts(song, outcome, answered, health);
         if (outcome.kind !== "failed" && outcome.instrumental && health)
           instrumentals.add(song.path);
         run.results.push({ title: song.title, outcome });

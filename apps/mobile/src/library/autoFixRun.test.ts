@@ -237,12 +237,31 @@ test("a write that failed rests one day too, though its services answered", asyn
   assert.deepEqual(titles(), ["Airbag"]);
 });
 
-test("nothing rests when no service answers or a condition stops the batch", async () => {
+test("songs no service ever answers for rest a day, the third too, so the others get their turn", async () => {
   const db = await openTestDatabase();
-  for (const title of ["A", "B", "C"]) addSong(db, title, { hasLyrics: false });
+  for (const title of ["A", "B", "C"]) addSong(db, title, { hasLyrics: false, plays: 1 });
+  addSong(db, "D", { hasLyrics: false });
   const { state, batch, titles } = phone(db);
   state.answers = { A: "down", B: "down", C: "down" };
   assert.deepEqual(await batch(), { ...NONE, failed: 3, ended: "unreachable" });
+  assert.deepEqual(titles(), ["A", "B", "C"]);
+  assert.deepEqual(await batch(), { ...NONE, notFound: 1, ended: "done" });
+  assert.deepEqual(titles(), ["D"]);
+  state.now += FIX_FAILED_AGAIN_MS;
+  await batch();
+  assert.deepEqual(titles(), ["A", "B", "C"]);
+});
+
+test("nothing rests when a condition stops the batch", async () => {
+  const db = await openTestDatabase();
+  for (const title of ["A", "B", "C"]) addSong(db, title, { hasLyrics: false });
+  const { state, batch, titles } = phone(db);
+  // The network was gone all along, and Wave hears of it only with the third failure.
+  state.answers = { A: "down", B: "down", C: "down" };
+  state.during = (title) => {
+    if (title === "C") state.block = "network";
+  };
+  assert.deepEqual(await batch(), { ...NONE, failed: 3, ended: "network" });
   assert.deepEqual(titles(), ["A", "B", "C"]);
   // The network goes while A is looked up, then while C, the last one, is.
   for (const [last, failed] of [
@@ -289,6 +308,22 @@ test("older search rules make a song due again, a run started by hand counts as 
   await batch();
   assert.deepEqual(titles(), []);
   db.update(fixAttempts).set({ rules: 0 }).run();
+  await batch();
+  assert.deepEqual(titles(), ["Airbag"]);
+});
+
+test("what a run started by hand found but couldn't write is due after a day, however lately it was looked up", async () => {
+  const db = await openTestDatabase();
+  const id = addSong(db, "Airbag", { hasLyrics: false });
+  const { state, batch, titles } = phone(db);
+  const path = selectAutoFixSongs(db, [id])[0]!.path;
+  await batch();
+  titles();
+  state.now += 1;
+  keepFailedFix(db, { path, problems: ["lyrics"], at: state.now });
+  await batch();
+  assert.deepEqual(titles(), []);
+  state.now += FIX_FAILED_AGAIN_MS;
   await batch();
   assert.deepEqual(titles(), ["Airbag"]);
 });
@@ -398,7 +433,7 @@ test("a song given up when Android stops the job is due again, and what it alrea
   assert.equal(countAutoFixed(db, 0), 1);
 });
 
-test("a phone too full to write a song safely ends the batch, and the song doesn't rest", async () => {
+test("a song with no room to be written ends the batch and rests a day, so the next gets its turn", async () => {
   const db = await openTestDatabase();
   for (const title of ["A", "B"]) addSong(db, title, { hasLyrics: false });
   const { state, batch, titles } = phone(db);
@@ -406,5 +441,8 @@ test("a phone too full to write a song safely ends the batch, and the song doesn
   assert.deepEqual(await batch(), { ...NONE, failed: 1, ended: "storage" });
   state.gives = undefined;
   await batch();
-  assert.deepEqual(titles(), ["A", "A", "B"]);
+  assert.deepEqual(titles(), ["A", "B"]);
+  state.now += FIX_FAILED_AGAIN_MS;
+  await batch();
+  assert.deepEqual(titles(), ["A"]);
 });
