@@ -24,8 +24,6 @@ interface UpdatePassRunnerOptions {
   readonly apkChannel: string | null;
   /** The channel this phone follows, which can differ from the APK's. */
   readonly followedChannel: () => string | null;
-  /** Whether someone chose that channel with Beta tester. */
-  readonly channelChosen: () => boolean;
   /** The manifest comes from Wave's own service, so Expo's requests to it carry the pass. */
   readonly passesAccepted: boolean;
   readonly setExpoHeaders: (headers: Readonly<Record<string, string>> | null) => void;
@@ -38,7 +36,6 @@ export const createUpdatePassRunner = ({
   kept,
   apkChannel,
   followedChannel,
-  channelChosen,
   passesAccepted,
   setExpoHeaders,
   warn,
@@ -62,13 +59,7 @@ export const createUpdatePassRunner = ({
   };
 
   const expoHeaders = (kept: UpdatePass | null) =>
-    updateRequestHeaders({
-      channel: followedChannel(),
-      chosen: channelChosen(),
-      apkChannel,
-      kept,
-      now: now(),
-    });
+    updateRequestHeaders({ channel: followedChannel(), kept, now: now() });
 
   /**
    * Between requests Expo keeps the followed channel, never the pass: the next cold start picks

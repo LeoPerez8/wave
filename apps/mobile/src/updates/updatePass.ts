@@ -13,7 +13,7 @@ import { appLog } from "@/log/appLog";
 import { WaveAccount } from "@/native/waveAccount";
 import { askWaveService } from "@/sync/askWaveService";
 
-import { APK_CHANNEL, betaTesterChoice, followedChannel } from "./followedChannel";
+import { APK_CHANNEL, followedChannel } from "./followedChannel";
 import { createRetryableReadiness } from "./updatePassReady";
 import { createUpdatePassRunner } from "./updatePassRunner";
 
@@ -40,7 +40,6 @@ const runner = createUpdatePassRunner({
   kept,
   apkChannel: APK_CHANNEL,
   followedChannel,
-  channelChosen: () => betaTesterChoice.get() !== null,
   passesAccepted: Constants.expoConfig?.updates?.url === `${WAVE_UPDATES_ORIGIN}/v1/manifest`,
   setExpoHeaders: (headers) => {
     if (Updates.isEnabled) Updates.setUpdateRequestHeadersOverride(headers);
