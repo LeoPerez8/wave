@@ -531,8 +531,8 @@ const MIGRATIONS: readonly Migration[] = [
   {
     // Listening now (`POST /v1/listening`, src/listening.ts): one row per account, the song
     // that last started on one of its phones (Core's `parseListeningStart`) and when it reached
-    // the service, so `maxAccounts` rows at most. Each start overwrites the row; `GET` reads the
-    // last hour's by `started_at`. Turning Public profile off or deleting the account deletes it.
+    // the service, so `maxAccounts` rows at most. Each start overwrites the row. Turning
+    // Public profile off or deleting the account clears it.
     id: "0028_listening",
     statements: [
       `CREATE TABLE listening (

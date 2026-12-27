@@ -37,7 +37,7 @@ export interface OtherOrbitsEditEntry {
 /** One person's carousel, with the line under their name (Listening now, spec #2134). */
 export interface OtherOrbitCarousel {
   readonly orbit: ServedOrbit;
-  /** What they're listening to or listened to in the last hour, or null for no line. */
+  /** Their latest shared song, or null without one. */
   readonly line: ListeningLine | null;
 }
 
@@ -77,7 +77,7 @@ const lineRank = (line: ListeningLine | null): number =>
  * else whose carousel could show. The invitation shows while no chosen person
  * shows and someone could. Each carousel carries its line from [input].listening at the
  * service's time: listening until the song's length has passed since its start, then listened
- * until an hour after it; those listening come first, then those who listened, the rest after
+ * until replaced or cleared. Those listening come first, then those who listened, the rest after
  * them, each kept in the chosen order. Nobody else's start shows.
  */
 export const otherOrbitsShown = ({

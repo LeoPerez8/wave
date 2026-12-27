@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import type { PlayEvent } from "@wave/core";
 
 import {
+  latestListeningHistory,
   listeningHistory,
   listeningHistoryAround,
   listeningHistoryMonths,
@@ -66,9 +67,16 @@ test("history pages counted plays with stable ties, excluding skips and imported
     .where(eq(schema.playEvents.id, imported))
     .run();
   const current = recordPlay(db, play(track, 40_000));
+  const head = traceQueries(db, () => latestListeningHistory(db));
+  assert.equal(head.result?.id, current);
+  assert.ok(head.queries.every(({ rows }) => rows <= 1));
+  assert.ok(
+    head.queries.some(({ plan }) => plan.some((step) => step.includes("play_events_history_idx"))),
+  );
   const { result: first, queries } = traceQueries(db, () => listeningHistory(db));
   assert.equal(first.rows.length, 50);
   assert.equal(first.rows[0]?.id, current);
+  assert.deepEqual(head.result, first.rows[0]);
   assert.ok(queries.every(({ rows }) => rows <= 51));
   assert.ok(
     queries.some(({ plan }) => plan.some((step) => step.includes("play_events_history_idx"))),

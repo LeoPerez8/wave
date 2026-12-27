@@ -1,4 +1,3 @@
-import type { ListeningLine } from "../listeningNow.ts";
 import type { homeEn } from "./homeEn.ts";
 import { plural } from "../plural.ts";
 import { artistPtBr, namePtBr } from "./untaggedPtBr.ts";
@@ -12,7 +11,7 @@ export const homePtBr: typeof homeEn = {
   followedArtistsMix: "Mix de artistas seguidos",
   newReleasesMix: "Mix de novidades",
   artistMixes: "Feitos pra você",
-  yourPlaylists: "Playlists suas",
+  yourPlaylists: "Suas playlists",
   newSection: "Nova",
   sections: {
     dj: "DJ",
@@ -70,7 +69,8 @@ export const homePtBr: typeof homeEn = {
   partialSection: "Parcialmente visível",
   notOnHome: "Fora do Início",
   otherOrbits: {
-    mine: "Minha",
+    mine: "Você",
+    liveName: (name) => `${name}, ouvindo agora`,
     all: (count: number) => `Todas (${count})`,
     search: "Buscar pessoa",
     empty: "Nenhuma pessoa encontrada.",
@@ -88,13 +88,13 @@ export const homePtBr: typeof homeEn = {
     notServed: "Não é mais público",
     editNote:
       "Só aparecem perfis públicos com uma órbita. Quem estiver indisponível volta sozinho.",
-    line: (line: ListeningLine) =>
+    line: (line) =>
       line.kind === "listening"
-        ? `Ouvindo · ${line.song.title} — ${artistPtBr(line.song.credit)}`
-        : `Ouviu há ${line.minutes} min · ${line.song.title} — ${artistPtBr(line.song.credit)}`,
-    lineLabel: (name: string, line: ListeningLine) =>
+        ? `Ouvindo agora · ${line.song.title} — ${artistPtBr(line.song.credit)}`
+        : `Última ouvida · ${line.song.title} — ${artistPtBr(line.song.credit)}`,
+    lineLabel: (name, line) =>
       line.kind === "listening"
-        ? `${name} está ouvindo ${line.song.title}, de ${artistPtBr(line.song.credit)}. Toca a música`
-        : `${name} ouviu ${line.song.title}, de ${artistPtBr(line.song.credit)}, há ${line.minutes} ${line.minutes === 1 ? "minuto" : "minutos"}. Toca a música`,
+        ? `${name ?? "Você"} está ouvindo ${line.song.title}, de ${artistPtBr(line.song.credit)}. Toca a música`
+        : `A última música que ${name ?? "você"} ouviu foi ${line.song.title}, de ${artistPtBr(line.song.credit)}. Toca a música`,
   },
 };

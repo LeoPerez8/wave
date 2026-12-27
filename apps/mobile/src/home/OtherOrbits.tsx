@@ -1,16 +1,23 @@
+import { makeExternalStore, type ExternalStore } from "@wave/client/externalStore";
 import {
-  HOME_TITLE_FLOW,
+  UNDERLINE_WAVE,
+  UNKNOWN_SONG_TITLE,
+  currentEntry,
   RADIUS,
   editOtherOrbitsChoice,
   fullRadius,
   foldAccentsAndCase,
   orbitSongCover,
+  parseTrackId,
+  recordingKey,
+  type OrbitSong,
   resolveSkipSwipe,
   type ListeningLine,
   type OrbitCoverFound,
   type OtherOrbitsEditEntry,
   type ServedOrbit,
 } from "@wave/core";
+import * as Effect from "effect/Effect";
 import {
   memo,
   type ReactNode,
@@ -23,14 +30,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { type ScrollViewInstance, useWindowDimensions, View } from "react-native";
-import {
-  cancelAnimation,
-  Easing,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from "react-native-reanimated";
+import { useReducedMotion } from "react-native-reanimated";
 
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
@@ -44,17 +44,24 @@ import { TextField } from "@/components/TextField";
 import { homeSongGrid } from "./homeOpening";
 import { HomeSongGrid } from "./HomeSongGrid";
 import { SongCard } from "@/catalog/cards/SongCard";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, FOOTNOTE_LINE, grid } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
 import { ArrangementEditor } from "@/components/ArrangementEditor";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
-import { WaveMark, type WaveFlow } from "@/components/WaveMark";
-import { useScreenSight } from "@/lib/screenSight";
+import { NativeWaveUnderline } from "@/glass/waveGlass";
+import { useScreenSight, useSightedSelector } from "@/lib/screenSight";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { pressedRect } from "@/motion/pressedRect";
 import { openOverlay } from "@/overlay/overlay";
+import { LibraryStore } from "@/library/LibraryStore";
+import { libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
+import { openMixedSongActions, type ListedSong } from "@/songs/mixedSongs";
+import { playDiscoverSongs, playTrackIds } from "@/playback/actions";
+import { openQueuedSongActions } from "@/playback/ActionsMenu";
+import { playbackState, type PlaybackState } from "@/playback/Player";
+import { queueState } from "@/playback/Queue";
 import { runMagicQueueStart } from "@/playback/magicQueueStart";
 import { startOrbitMagicQueue } from "@/playback/orbitMagicQueue";
 import {
@@ -101,11 +108,7 @@ const startOrbitQueue = (orbit: ServedOrbit, which: number): void =>
 
 const NO_TILES: readonly OrbitTile[] = [];
 
-/**
- * The line's type, the footnote role's size and line height in global.css, in dp at the
- * standard font scale: the box the waves before "Listening" are drawn in.
- */
-const LINE_TYPE = { size: 13, height: 18 } as const;
+const WAVE_HEIGHT = 2 * UNDERLINE_WAVE.amplitude + UNDERLINE_WAVE.stroke;
 
 /**
  * Whether Home is in sight (focused, not under a pushed screen or Now Playing, the app in
@@ -120,86 +123,197 @@ const useHomeSeen = (): boolean => {
   return useSyncExternalStore(subscribe, sight.visible);
 };
 
-/**
- * Wave's waves before "Listening", in the accent colour at the line's text size, flowing on the
- * UI thread while the line shows and Home is in sight: one sweep per period of Home's title hint,
- * linear, on repeat. Out of sight the repeat is cancelled and the still mark shows, until Home is
- * seen again. Still under Reduce motion. Every line of a size shares `WaveMark`'s frames.
- */
-function ListeningWaves() {
+/** The native playing-song wave follows this person's activity, independently of our player. */
+function LiveUnderline() {
   const colour = useThemeColor("accent");
-  const { fontScale } = useWindowDimensions();
-  const reduceMotion = useReducedMotion();
-  const seen = useHomeSeen();
-  const wanted = seen && !reduceMotion;
-  // The still mark first: `WaveMark` draws the flow's frames after that render, not in it (#2705).
-  const [drawn, setDrawn] = useState(false);
-  useEffect(() => {
-    if (!wanted || drawn) return;
-    const frame = requestAnimationFrame(() => setDrawn(true));
-    return () => cancelAnimationFrame(frame);
-  }, [wanted, drawn]);
-  const flows = wanted && drawn;
-  const phase = useSharedValue(0);
-  useEffect(() => {
-    if (!flows) return;
-    phase.set(0);
-    phase.set(
-      withRepeat(
-        withTiming(1, { duration: HOME_TITLE_FLOW.durationMs, easing: Easing.linear }),
-        -1,
-        false,
-      ),
-    );
-    return () => cancelAnimation(phase);
-  }, [phase, flows]);
-  const flow = useMemo<WaveFlow | undefined>(
-    () => (wanted ? { phase, running: flows } : undefined),
-    [phase, wanted, flows],
-  );
+  const reduced = useReducedMotion();
+  const visible = useHomeSeen();
   return (
-    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <WaveMark
-        size={LINE_TYPE.size * fontScale}
-        height={LINE_TYPE.height * fontScale}
-        colour={colour}
-        flow={flow}
-      />
-    </View>
+    <NativeWaveUnderline
+      pointerEvents="none"
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      color={colour}
+      animating={visible && !reduced}
+      style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: WAVE_HEIGHT }}
+    />
   );
 }
 
-/**
- * The line under a person's name (#2134): "Listening · …" in the accent colour
- * after Wave's flowing waves, or "Listened <n> min ago · …" in the secondary tone. A
- * tap plays the song itself (`playOrbitSong`); a long press opens its menu.
- */
-function ListeningLineRow({ orbit, line }: { orbit: ServedOrbit; line: ListeningLine }) {
+/** A restored or buffering queue entry alone is no evidence that the owner heard it. */
+const heardHere = (state: PlaybackState) =>
+  state.isPlaying || (state.listening?.listenedMs ?? 0) > 0 ? state.item : null;
+
+/** One activity snapshot drives the owner's wave, TalkBack label and selected line. */
+const useOwnActivity = () => {
+  const item = useSightedSelector(playbackState, heardHere);
+  const playing = useSightedSelector(playbackState, (state) => state.isPlaying);
+  const entry = useSightedSelector(queueState, currentEntry);
+  if (!item?.title || !entry || entry.key !== item.id) {
+    // Wait for native playback and the queue to agree before showing a live song.
+    return playing ? ({ kind: "pending" } as const) : ({ kind: "history" } as const);
+  }
+  return { kind: playing ? "listening" : "listened", item, title: item.title, entry } as const;
+};
+type OwnActivity = ReturnType<typeof useOwnActivity>;
+
+const listeningContext = { kind: "listeningNow", id: null } as const;
+
+/** A stream or removed recording can still use the same video/search and menu as a friend's song. */
+const orbitRecording = (
+  title: string,
+  credit: string,
+  album: string | null,
+  videoId: string | null,
+  key: string | null = null,
+  durationMs: number | null = null,
+): OrbitSong => ({
+  title,
+  credit,
+  album,
+  albumArtist: credit,
+  videoId,
+  durationMs,
+  recordingKey:
+    key ?? recordingKey({ title, album, albumArtist: credit, discNumber: null, trackNumber: null }),
+});
+
+function ListeningLineRow({
+  name,
+  line,
+  onPress,
+  onLongPress,
+}: {
+  name: string | null;
+  line: { kind: ListeningLine["kind"]; song: { title: string; credit: string } };
+  onPress: () => void;
+  onLongPress: () => void;
+}) {
   const { strings } = useLocalisation();
   const text = strings.home.otherOrbits;
+  const live = line.kind === "listening";
   return (
     <Press
       accessibilityRole="button"
-      accessibilityLabel={text.lineLabel(orbit.name, line)}
-      onPress={() => void playOrbitSong(line.song)}
-      onLongPress={() => openOrbitSongMenu(line.song)}
+      accessibilityLabel={text.lineLabel(name, line)}
+      onPress={onPress}
+      onLongPress={onLongPress}
       depth={0.02}
-      className="flex-row items-center"
-      style={{ gap: CELL * 0.75 }}
     >
-      {line.kind === "listening" ? (
-        <>
-          <ListeningWaves />
-          <Text variant="footnote" tone="accent" weight={500} numberOfLines={1} className="shrink">
-            {text.line(line)}
-          </Text>
-        </>
-      ) : (
-        <Text variant="footnote" tone="secondary" numberOfLines={1} className="shrink">
-          {text.line(line)}
-        </Text>
-      )}
+      <Text
+        variant="footnote"
+        tone={live ? "accent" : "secondary"}
+        weight={live ? 500 : 400}
+        numberOfLines={1}
+      >
+        {text.line(line)}
+      </Text>
     </Press>
+  );
+}
+
+const lastHeard = libraryQuery(
+  "home:orbit:lastHeard",
+  { plays: true, tracks: true },
+  Effect.flatMap(LibraryStore, (store) => store.latestListeningHistory),
+  { keepsSame: true },
+);
+
+/** Query a single counted play only while the owner is selected without a played queue entry. */
+function LastHeardLine() {
+  const play = useLibraryQuery(lastHeard, null);
+  const { strings } = useLocalisation();
+  if (!play || play.snapshot.title === UNKNOWN_SONG_TITLE) return null;
+  const line = {
+    kind: "listened",
+    song: {
+      title: play.snapshot.title,
+      credit: play.snapshot.artist || strings.playbackText.unknownArtist,
+    },
+  } as const;
+  const song: ListedSong | null =
+    play.song && play.song.path !== null
+      ? { source: "library", track: play.song }
+      : play.streamedSong
+        ? { source: "stream", song: play.streamedSong }
+        : null;
+  if (!song) {
+    const removed = orbitRecording(
+      line.song.title,
+      play.snapshot.artist,
+      play.snapshot.album,
+      play.videoId,
+      play.recordingKey,
+      play.durationMs,
+    );
+    return (
+      <ListeningLineRow
+        name={null}
+        line={line}
+        onPress={() => void playOrbitSong(removed)}
+        onLongPress={() => openOrbitSongMenu(removed)}
+      />
+    );
+  }
+  return (
+    <ListeningLineRow
+      name={null}
+      line={line}
+      onPress={() => void playDiscoverSongs([song], 0, listeningContext)}
+      onLongPress={() => openMixedSongActions(song)}
+    />
+  );
+}
+
+function OwnActivityLine({ activity }: { activity: OwnActivity }) {
+  const { strings } = useLocalisation();
+  if (activity.kind === "pending") return null;
+  if (activity.kind === "history") return <LastHeardLine />;
+  const { item, title, entry } = activity;
+  const play = () => {
+    const ref = parseTrackId(entry.trackId);
+    if (ref?.kind === "library") return void playTrackIds([ref.id], new Set(), 0, listeningContext);
+    void playOrbitSong(
+      orbitRecording(title, item.artist ?? "", item.album ?? null, ref?.videoId ?? null),
+    );
+  };
+  return (
+    <ListeningLineRow
+      name={null}
+      line={{
+        kind: activity.kind,
+        song: { title, credit: item.artist || strings.playbackText.unknownArtist },
+      }}
+      onPress={play}
+      onLongPress={() => openQueuedSongActions(entry.trackId)}
+    />
+  );
+}
+
+function ListeningSlot({
+  selected,
+  activity,
+}: {
+  activity: OwnActivity;
+  selected: { orbit: ServedOrbit; line: ListeningLine | null } | undefined;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const line = selected?.line;
+  return (
+    <View style={{ minHeight: Math.ceil(FOOTNOTE_LINE * Math.max(1, fontScale)) }}>
+      {selected === undefined ? (
+        <OwnActivityLine activity={activity} />
+      ) : (
+        line && (
+          <ListeningLineRow
+            name={selected.orbit.name}
+            line={line}
+            onPress={() => void playOrbitSong(line.song)}
+            onLongPress={() => openOrbitSongMenu(line.song)}
+          />
+        )
+      )}
+    </View>
   );
 }
 
@@ -434,21 +548,22 @@ export const openOtherOrbitsEditor = (): void => {
   });
 };
 
-type Person = { id: string | null; name: string; photo: string | null };
+type Person = { id: string | null; name: string; photo: string | null; live: boolean };
 const FACE_WIDTH = CELL * 7;
 const SEARCH_CLASS = `bg-fill ${textStyle("body").className}`;
 
+type PickerState = { people: readonly Person[]; selected: string | null };
+
 function OrbitPicker({
-  people,
-  selected,
+  source,
   pick,
   close,
 }: {
-  people: readonly Person[];
-  selected: string | null;
+  source: ExternalStore<PickerState>;
   pick: (id: string | null) => void;
   close: () => void;
 }) {
+  const { people, selected } = useSyncExternalStore(source.subscribe, source.get);
   const { strings } = useLocalisation();
   const text = strings.home.otherOrbits;
   const { fontScale } = useWindowDimensions();
@@ -492,7 +607,7 @@ function OrbitPicker({
         <Press
           key={person.id ?? "mine"}
           accessibilityRole="button"
-          accessibilityLabel={person.name}
+          accessibilityLabel={person.live ? text.liveName(person.name) : person.name}
           accessibilityState={{ selected: person.id === selected }}
           onPress={() => {
             pick(person.id);
@@ -534,6 +649,7 @@ function PersonStrip({
   const { fontScale } = useWindowDimensions();
   const tile = FACE_WIDTH * Math.max(1, fontScale);
   const step = tile + CELL;
+  const text = useLocalisation().strings.home.otherOrbits;
   useEffect(() => {
     if (width > 0 && index >= 0)
       strip.current?.scrollTo({
@@ -555,7 +671,7 @@ function PersonStrip({
           <Press
             key={person.id ?? "mine"}
             accessibilityRole="button"
-            accessibilityLabel={person.name}
+            accessibilityLabel={person.live ? text.liveName(person.name) : person.name}
             accessibilityState={{ selected: active, disabled }}
             disabled={disabled}
             onPress={() => pick(person.id)}
@@ -568,14 +684,17 @@ function PersonStrip({
             >
               <AccountPhoto name={person.name} photoUrl={person.photo} size={40} />
             </View>
-            <Text
-              variant="caption"
-              numberOfLines={1}
-              weight={active ? 600 : 500}
-              tone={active ? "foreground" : "secondary"}
-            >
-              {person.name}
-            </Text>
+            <View style={{ maxWidth: "100%", paddingBottom: CELL }}>
+              <Text
+                variant="caption"
+                numberOfLines={1}
+                weight={active ? 600 : 500}
+                tone={active ? "foreground" : "secondary"}
+              >
+                {person.name}
+              </Text>
+              {person.live && <LiveUnderline />}
+            </View>
           </Press>
         );
       })}
@@ -658,17 +777,28 @@ export function OtherOrbitsSection({
   const [chosen, pick] = useState<string | null | undefined>(preferOthers ? undefined : null);
   const others = signedIn === false ? [] : shown.carousels;
   const hasOwn = ownGrid != null;
-  const people: Person[] = others.map(({ orbit }) => ({
+  const people: Person[] = others.map(({ orbit, line }) => ({
     id: orbit.accountId,
     name: orbit.name,
     photo: orbit.photo,
+    live: line?.kind === "listening",
   }));
+  const activity = useOwnActivity();
   const owner = useOwnAccount(hasOwn && others.length > 0);
-  if (hasOwn) people.unshift({ id: null, name: text.mine, photo: owner?.photoUrl ?? null });
+  if (hasOwn)
+    people.unshift({
+      id: null,
+      name: text.mine,
+      photo: owner?.photoUrl ?? null,
+      live: activity.kind === "listening",
+    });
   const selected =
     others.find(({ orbit }) => orbit.accountId === chosen) ??
     (!hasOwn || chosen === undefined ? others[0] : undefined);
   const current = selected?.orbit.accountId ?? null;
+  // The overlay outlives its opening render. Share Home's updates without a second listening poll.
+  const [picker] = useState(() => makeExternalStore<PickerState>({ people, selected: current }));
+  useLayoutEffect(() => picker.set({ people, selected: current }), [picker, people, current]);
   // Keep the initially visible person when the next refresh changes the order.
   if (selected && current !== chosen) pick(current);
   const invitation = signedIn !== false && shown.invitation;
@@ -678,9 +808,7 @@ export function OtherOrbitsSection({
       label: title,
       anchor: pressedRect(),
       align: "top",
-      render: (close) => (
-        <OrbitPicker people={people} selected={current} close={close} pick={pick} />
-      ),
+      render: (close) => <OrbitPicker source={picker} close={close} pick={pick} />,
     });
   const action =
     others.length > 0
@@ -699,7 +827,7 @@ export function OtherOrbitsSection({
             disabled={selection.selecting}
           />
         )}
-        {selected?.line && <ListeningLineRow orbit={selected.orbit} line={selected.line} />}
+        {(selected || hasOwn) && <ListeningSlot selected={selected} activity={activity} />}
         <OrbitSwipe people={people} current={current} pick={pick} selecting={selection.selecting}>
           {selected ? (
             <OrbitSongs

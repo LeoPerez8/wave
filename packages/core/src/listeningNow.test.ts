@@ -5,10 +5,8 @@ import {
   collaborationAnswer,
   isCollaborationRequest,
   joinArtists,
-  LISTENING_SHOWN_MS,
   listeningStart,
   listeningStartCall,
-  listeningWindowStart,
   parseListeningStart,
   recordingKey,
   sendsListeningStarts,
@@ -164,10 +162,5 @@ describe("Listening now: the service's check", () => {
       type: "failed",
       status: 403,
     });
-  });
-
-  test("serves starts from the last hour, by the service's clock", () => {
-    assert.equal(LISTENING_SHOWN_MS, 3_600_000);
-    assert.equal(listeningWindowStart(10_000_000), 10_000_000 - 3_600_000);
   });
 });
