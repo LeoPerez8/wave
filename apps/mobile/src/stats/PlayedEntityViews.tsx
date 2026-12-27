@@ -161,7 +161,7 @@ export function PlayedAlbumRow({
 }: {
   album: PlayedAlbum;
   detail: string;
-  index: number;
+  index?: number;
   selection?: PlayedRowSelection | undefined;
 }) {
   const row = usePlayedAlbum(album);
@@ -172,7 +172,7 @@ export function PlayedAlbumRow({
       title={album.title}
       detail={`${album.albumArtist} · ${detail}`}
       artworkUri={row.artworkUri}
-      rank={{ number: index + 1, top: index === 0 }}
+      rank={index === undefined ? undefined : { number: index + 1, top: index === 0 }}
       unavailable={row.unavailable || (selecting && selection?.checked === undefined)}
       checked={selecting ? selection?.checked : undefined}
       onPress={selecting ? (selection?.onPress ?? (() => undefined)) : row.open}
@@ -191,7 +191,7 @@ export function PlayedArtistRow({
   artist: PlayedArtist;
   detail: string;
   spokenDetail?: string | undefined;
-  index: number;
+  index?: number;
   selection?: PlayedRowSelection | undefined;
 }) {
   const row = usePlayedArtist(artist);
@@ -202,7 +202,7 @@ export function PlayedArtistRow({
       artist={row.image}
       detail={detail}
       spokenDetail={spokenDetail}
-      rank={{ number: index + 1, top: index === 0 }}
+      rank={index === undefined ? undefined : { number: index + 1, top: index === 0 }}
       unavailable={row.unavailable || (selecting && selection?.checked === undefined)}
       checked={selecting ? selection?.checked : undefined}
       onPress={selecting ? (selection?.onPress ?? (() => undefined)) : row.open}

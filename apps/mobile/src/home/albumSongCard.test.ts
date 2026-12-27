@@ -32,6 +32,7 @@ const [{ AlbumSongCard }] = await loadWithStubs<[typeof import("./AlbumSongCard.
     ...nativeStubs(),
     "@wave/client/artworkUri": stubModule(`export const artworkUri = () => "file://cover";`),
     "@/catalog/CoverRow": stubModule(`export const COVER_ROW_TILE = 104;`),
+    "@/search/ArtworkRow": stubModule('export const ArtworkRow = "song-row";'),
     "@/catalog/cards/SongCard": stubModule(`
       export const SongCard = (props) => { ${shared}.card = props; return null; };
     `),
@@ -100,4 +101,20 @@ test("with YT Music on, a streamed one-song album plays with its cover and no to
   } finally {
     await act(() => renderer.unmount());
   }
+});
+
+test("a ranked one-song release opens its song from a row and keeps its play count", async () => {
+  Object.assign(scope(), { ytMusic: true, notice: null, plays: [] });
+  let tree!: ReturnType<typeof create>;
+  await act(() => {
+    tree = create(
+      createElement(AlbumSongCard, { song: streamedSong, row: true, detail: "7 plays" }),
+    );
+  });
+  const row = tree.root.findByType("song-row" as never).props;
+  assert.equal(row.title, "Only Song");
+  assert.equal(row.detail, "Artist · 7 plays");
+  await act(async () => row.onPress());
+  assert.deepEqual(scope().plays, ["stream"]);
+  await act(() => tree.unmount());
 });

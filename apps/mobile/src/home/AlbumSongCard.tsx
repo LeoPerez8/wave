@@ -11,6 +11,7 @@ import type { AlbumSongCount } from "@wave/client/db/songOrder";
 import type { SongRow } from "@wave/client";
 
 import { COVER_ROW_TILE } from "@/catalog/CoverRow";
+import { ArtworkRow } from "@/search/ArtworkRow";
 import { SongCard } from "@/catalog/cards/SongCard";
 import { useAlbumSongCounts } from "@/library/hooks";
 import type { NativeYtSong } from "@/native/waveYtMusic";
@@ -95,6 +96,7 @@ export const usePlayedAlbumSongCounts = (albums: readonly PlayedAlbum[]): Played
 
 /** What a one-song album's card is given: its [song], what follows its artist, and Home's selection. */
 interface AlbumSongCardProps {
+  row?: boolean;
   shortcut?: boolean | undefined;
   song: HomeSong;
   /** Follows the artist (Most played albums' plays). */
@@ -124,15 +126,46 @@ function StreamedAlbumSongCard(props: AlbumSongCardProps) {
 
 /** The card itself: no hooks, so a Library song's renders in [AlbumSongCard]'s place. */
 const albumSongTile = (
-  { shortcut, song, detail, size = COVER_ROW_TILE, captionTop, selection }: AlbumSongCardProps,
+  { row, shortcut, song, detail, size = COVER_ROW_TILE, captionTop, selection }: AlbumSongCardProps,
   ytMusic: boolean,
 ) => {
   const active = selection?.enabled ? selection : undefined;
   const selecting = active?.selecting ?? false;
   const item = homeSongItem(song);
   const onSelect = active === undefined ? undefined : () => active.start(item);
+  const artist = [streamed(song) ? song.artists.join(", ") : song.artist, detail]
+    .filter(Boolean)
+    .join(" · ");
+  const actions = {
+    title: song.title,
+    artworkUri: streamed(song)
+      ? ytMusic
+        ? (song.artworkUrl ?? undefined)
+        : undefined
+      : artworkUri(song, "medium"),
+    unavailable: !ytMusic,
+    checked: selecting ? active!.isChecked(item) : undefined,
+    onPress: () => {
+      if (selecting) active!.toggle(item);
+      else if (streamed(song))
+        void playPlaylist([{ source: "stream", song }], 0, {
+          kind: "ytAlbum",
+          id: song.albumId ?? "",
+        }).then((notice) => {
+          if (notice !== null) void showToast(notice);
+        });
+      else void playSongs([song], 0, { kind: "album", id: String(song.albumId) });
+    },
+    onLongPress: selecting
+      ? undefined
+      : streamed(song)
+        ? () => openYtSongActions(song as NativeYtSong, { onSelect })
+        : () => openTrackActions(song, { onSelect }),
+  };
+  if (row) return <ArtworkRow {...actions} detail={artist} />;
   return (
     <SongCard
+      {...actions}
       shortcut={shortcut}
       identity={
         streamed(song)
@@ -144,39 +177,9 @@ const albumSongTile = (
             }
           : song
       }
-      title={song.title}
-      artist={[streamed(song) ? song.artists.join(", ") : song.artist, detail]
-        .filter(Boolean)
-        .join(" · ")}
-      artworkUri={
-        streamed(song)
-          ? ytMusic
-            ? (song.artworkUrl ?? undefined)
-            : undefined
-          : artworkUri(song, "medium")
-      }
+      artist={artist}
       size={size}
       captionTop={captionTop}
-      unavailable={!ytMusic}
-      checked={selecting ? active!.isChecked(item) : undefined}
-      onPress={() => {
-        if (selecting) active!.toggle(item);
-        else if (streamed(song))
-          void playPlaylist([{ source: "stream", song }], 0, {
-            kind: "ytAlbum",
-            id: song.albumId ?? "",
-          }).then((notice) => {
-            if (notice !== null) void showToast(notice);
-          });
-        else void playSongs([song], 0, { kind: "album", id: String(song.albumId) });
-      }}
-      onLongPress={
-        selecting
-          ? undefined
-          : streamed(song)
-            ? () => openYtSongActions(song as NativeYtSong, { onSelect })
-            : () => openTrackActions(song, { onSelect })
-      }
     />
   );
 };
