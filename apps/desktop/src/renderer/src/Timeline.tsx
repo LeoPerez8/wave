@@ -1,5 +1,5 @@
 import {
-  latestMissingTimelineSongs,
+  latestMissingTimelineRemovals,
   playlistTimelineDays,
   searchTimelineAction,
   formatDate,
@@ -13,6 +13,7 @@ import type {
 import { language, text, artistName } from "./text.ts";
 import "./playlists.css";
 import { Artwork } from "./VirtualTable.tsx";
+import { desktopTimelineDays, timelineDayEnd } from "./timelinePresentation.ts";
 
 const NO_TIMELINE_SONGS: DesktopTimelineRecord["after"] = [];
 
@@ -136,21 +137,11 @@ export function Timeline({
       ),
     [actions],
   );
-  const visibleDays = useMemo(
-    () =>
-      days.flatMap((group) => {
-        if (day !== null && group.day !== day) return [];
-        const visible = group.actions.filter(
-          (action) => !hiddenIds.has(action.id) && searchTimelineAction(action, query).length > 0,
-        );
-        return visible.length === 0 ? [] : [{ ...group, actions: visible }];
-      }),
-    [days, day, hiddenIds, query],
-  );
+  const visibleDays = useMemo(() => desktopTimelineDays(days, day, query), [days, day, query]);
   const current = actions.at(-1)?.after ?? NO_TIMELINE_SONGS;
   const removed = useMemo(
     () =>
-      latestMissingTimelineSongs(
+      latestMissingTimelineRemovals(
         actions.map((action) => ({
           ...action,
           kind: action.kind as "add" | "remove" | "recover" | "move",
@@ -160,15 +151,10 @@ export function Timeline({
       ),
     [actions, current, hiddenIds],
   );
-  const latestRemoval = (song: DesktopTimelineRecord["before"][number]) => {
-    const identity = song.songKey ?? song.id;
-    return actions.findLast(
-      (action) =>
-        action.kind === "remove" &&
-        action.before.some((candidate) => (candidate.songKey ?? candidate.id) === identity) &&
-        !action.after.some((candidate) => (candidate.songKey ?? candidate.id) === identity),
-    );
-  };
+  const completeRemovalIds = useMemo(
+    () => new Set(actions.filter((action) => action.kind === "remove").map((action) => action.id)),
+    [actions],
+  );
   const matchesQuery = (song: DesktopTimelineRecord["before"][number]) =>
     query.trim() === "" ||
     searchTimelineAction(
@@ -188,7 +174,7 @@ export function Timeline({
   };
   const jumpToDay = (value: string) => {
     setDay(value || null);
-    const last = days.find((group) => group.day === value)?.actions[0];
+    const last = timelineDayEnd(days.find((group) => group.day === value));
     if (last !== undefined) choose(last.id, "after");
   };
   const copy = async () => {
@@ -323,29 +309,39 @@ export function Timeline({
         <div className="timeline-history" aria-label={labels.timelineChanges}>
           {view === "removed" ? (
             <>
-              {removed.filter(matchesQuery).map((song) => (
-                <div className="timeline-song" key={song.id}>
-                  {song.artworkUri ? (
-                    <img className="timeline-cover" src={song.artworkUri} alt="" />
-                  ) : (
-                    <Artwork hash={song.artworkHash} />
-                  )}
-                  <span>
-                    {title(song.title)}
-                    <small>{artistName(song.artists.join(", "))}</small>
-                  </span>
-                  {viewerId !== null && latestRemoval(song) && (
-                    <button onClick={() => void hide(latestRemoval(song)!.id)}>
-                      {labels.timelineHide}
+              {removed
+                .filter(({ song }) => matchesQuery(song))
+                .map(({ song, actionId, at }) => (
+                  <div className="timeline-song" key={song.id}>
+                    {song.artworkUri ? (
+                      <img className="timeline-cover" src={song.artworkUri} alt="" />
+                    ) : (
+                      <Artwork hash={song.artworkHash} />
+                    )}
+                    <span>
+                      {title(song.title)}
+                      <small>{artistName(song.artists.join(", "))}</small>
+                    </span>
+
+                    <small>
+                      {new Intl.DateTimeFormat(language, {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      }).format(at)}
+                    </small>
+                    <button onClick={() => choose(actionId, "before")}>
+                      {labels.timelineBefore}
                     </button>
-                  )}
-                </div>
-              ))}
+                    {viewerId !== null && (
+                      <button onClick={() => void hide(actionId)}>{labels.timelineHide}</button>
+                    )}
+                  </div>
+                ))}
               {legacy
                 .filter(
                   (row) =>
                     !hiddenIds.has(row.timelineActionId) &&
-                    !removed.some((song) => latestRemoval(song)?.id === row.timelineActionId) &&
+                    !completeRemovalIds.has(row.timelineActionId) &&
                     (query.trim() === "" ||
                       searchTimelineAction(
                         {
@@ -370,9 +366,23 @@ export function Timeline({
                       <small>{labels.timelineLegacy}</small>
                     </span>
                     {viewerId !== null && row.timelineActionId !== "" && (
-                      <button onClick={() => void hide(row.timelineActionId)}>
-                        {labels.timelineHide}
-                      </button>
+                      <>
+                        {canRecover && (
+                          <button
+                            onClick={() =>
+                              void window.wave.playlists
+                                .restore(playlistId, row.itemId)
+                                .then(changed)
+                                .catch(() => failed())
+                            }
+                          >
+                            {labels.restore}
+                          </button>
+                        )}
+                        <button onClick={() => void hide(row.timelineActionId)}>
+                          {labels.timelineHide}
+                        </button>
+                      </>
                     )}
                   </div>
                 ))}
@@ -427,13 +437,7 @@ export function Timeline({
             visibleDays.map((group) => (
               <section className="timeline-day" key={group.day}>
                 <h3>{dayLabel(group.day)}</h3>
-                <button
-                  className="timeline-end"
-                  onClick={() => {
-                    const last = group.actions[0];
-                    if (last) choose(last.id, "after");
-                  }}
-                >
+                <button className="timeline-end" onClick={() => choose(group.endOfDay.id, "after")}>
                   {labels.timelineEndOfDay}
                 </button>
                 {group.actions.map((action) => {

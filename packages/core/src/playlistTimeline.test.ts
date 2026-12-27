@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   latestMissingTimelineSongs,
+  latestMissingTimelineRemovals,
   playlistTimelineDays,
   playlistTimelineKind,
   recoverTimelineSongs,
@@ -28,13 +29,13 @@ const action = (
   after: after.map((x) => song(x)),
 });
 
-test("timeline groups only changed days and sorts days and actions newest first", () => {
+test("timeline groups changed days newest first and keeps actions chronological within each day", () => {
   assert.deepEqual(
     playlistTimelineDays(
       [action("b", 86_400_001, "add", [], ["b"]), action("a", 86_400_000, "remove", ["a"], [])],
       "UTC",
     ).map((d) => [d.day, d.actions.map((a) => a.id)]),
-    [["1970-01-02", ["b", "a"]]],
+    [["1970-01-02", ["a", "b"]]],
   );
 });
 
@@ -99,6 +100,13 @@ test("removed list uses the latest removal and excludes songs present now", () =
     { ...action("first", 9, "remove", ["a"], []), sequence: 1 },
     { ...action("second", 9, "remove", ["a"], []), before: [song("a", "Latest")], sequence: 2 },
   ];
+  assert.deepEqual(
+    latestMissingTimelineRemovals([...sameMillisecond].reverse(), []).map(({ actionId, song }) => [
+      actionId,
+      song.title,
+    ]),
+    [["second", "Latest"]],
+  );
   assert.equal(latestMissingTimelineSongs(sameMillisecond, [])[0]?.title, "Latest");
   assert.deepEqual(latestMissingTimelineSongs(sameMillisecond, [], new Set(["second"])), []);
 });

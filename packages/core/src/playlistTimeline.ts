@@ -76,7 +76,7 @@ export const playlistTimelineDays = <T extends TimelineSong>(
     .map(([day, group]) => ({
       day,
       actions: group.sort(
-        (a, b) => b.at - a.at || (b.sequence ?? 0) - (a.sequence ?? 0) || b.id.localeCompare(a.id),
+        (a, b) => a.at - b.at || (a.sequence ?? 0) - (b.sequence ?? 0) || a.id.localeCompare(b.id),
       ),
     }));
 };
@@ -125,11 +125,11 @@ export const searchTimelineAction = <T extends TimelineSong>(
 };
 
 /** One current removal per absent song, with the newest removal retained. */
-export const latestMissingTimelineSongs = <T extends TimelineSong>(
+export const latestMissingTimelineRemovals = <T extends TimelineSong>(
   actions: readonly TimelineAction<T>[],
   current: readonly T[],
   hiddenActionIds: ReadonlySet<string> = new Set(),
-): T[] => {
+): { actionId: string; at: number; song: T }[] => {
   const identity = (song: TimelineSong) => song.songKey ?? song.id;
   const held = new Set(current.map(identity));
   const latest = new Map<
@@ -158,9 +158,14 @@ export const latestMissingTimelineSongs = <T extends TimelineSong>(
     }
   return [...latest.values()]
     .filter(({ actionId }) => !hiddenActionIds.has(actionId))
-    .sort((a, b) => b.at - a.at)
-    .map(({ song }) => song);
+    .sort((a, b) => b.at - a.at);
 };
+
+export const latestMissingTimelineSongs = <T extends TimelineSong>(
+  actions: readonly TimelineAction<T>[],
+  current: readonly T[],
+  hiddenActionIds?: ReadonlySet<string>,
+): T[] => latestMissingTimelineRemovals(actions, current, hiddenActionIds).map(({ song }) => song);
 
 /** Recover selected absent songs, inserting beside surviving historical neighbours, then append. */
 export const recoverTimelineSongs = <T extends TimelineSong>(

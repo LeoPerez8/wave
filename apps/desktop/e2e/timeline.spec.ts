@@ -47,10 +47,17 @@ const seed = (data: string) =>
         album: "Songs",
         trackNumber: 4,
       });
+      addToPlaylist(db, playlistId, [{ source: "library", trackId: delta! }], removalAt + 2_000);
+      const echo = addTrack(db as unknown as TestDatabase, {
+        title: "Echo",
+        artist: "Wave",
+        album: "Songs",
+        trackNumber: 5,
+      });
       addToPlaylist(
         db,
         playlistId,
-        [{ source: "library", trackId: delta! }],
+        [{ source: "library", trackId: echo! }],
         removalAt + 86_401_000,
       );
       return playlistId;
@@ -82,7 +89,7 @@ test("Timeline searches batch changes and opens both ordered sides on the select
     const calendar = page.locator(".timeline-head select");
     await expect(calendar.locator("option")).toHaveCount(3);
     await expect(calendar).toHaveValue("");
-    await expect(page.locator(".timeline-version li")).toHaveCount(2);
+    await expect(page.locator(".timeline-version li")).toHaveCount(3);
     await calendar.selectOption({ index: 2 });
     const selectedDay = await calendar.inputValue();
     const dayParts = selectedDay.split("-").map(Number);
@@ -96,19 +103,32 @@ test("Timeline searches batch changes and opens both ordered sides on the select
       }),
     ).toBeVisible();
     await page.getByRole("button", { name: "End of day" }).click();
-    await expect(page.locator(".timeline-version li")).toHaveCount(1);
+    await expect(page.locator(".timeline-version li")).toHaveCount(2);
 
     await page.getByPlaceholder("Search changes").fill("brav");
-    await expect(page.locator(".timeline-action mark")).toHaveText("Brav");
+    await expect(page.locator(".timeline-action mark")).toHaveText("Bravo");
     await page.getByRole("button", { name: "Before" }).click();
     await expect(page.locator(".timeline-version li")).toHaveCount(3);
     await page.getByRole("button", { name: "After" }).click();
     await expect(page.locator(".timeline-version li")).toHaveCount(1);
     await expect(page.locator(".timeline-action > small")).toContainText("2");
+    await page.getByRole("button", { name: "End of day" }).click();
+    await expect(page.locator(".timeline-version li")).toHaveCount(2);
+    await expect(page.locator(".timeline-version li").last()).toContainText("Delta");
     await calendar.selectOption("");
     await expect(calendar).toHaveValue("");
     expect(playlistId).toBeGreaterThan(0);
     await page.screenshot({ path: test.info().outputPath("timeline-desktop.png") });
+    await page.getByRole("tab", { name: "Removed" }).click();
+    const removed = page.locator(".timeline-history .timeline-song");
+    await expect(removed).toHaveCount(1);
+    await removed.getByRole("button", { name: "Before" }).click();
+    await page.getByRole("checkbox", { name: "Bravo" }).check();
+    await page.getByRole("button", { name: "Recover selected" }).click();
+    await expect(removed).toHaveCount(0);
+    await page.getByPlaceholder("Search changes").clear();
+    await expect(removed).toHaveCount(1);
+    await expect(removed).toContainText("Charlie");
   } finally {
     await app.close();
     rmSync(data, { recursive: true, force: true });
