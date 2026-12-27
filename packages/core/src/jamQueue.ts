@@ -24,7 +24,7 @@ import {
   type LibraryIdOf,
   type OrbitQueueSeed,
 } from "./orbitQueue.ts";
-import { ORBIT_TASTE_SONGS, orbitTaste } from "./orbitSummary.ts";
+import { orbitTaste } from "./orbitSummary.ts";
 import type { PassOver } from "./queue.ts";
 import type { TasteProfile } from "./tasteProfile.ts";
 import { ytTrackId } from "./ytMusic.ts";
@@ -82,7 +82,6 @@ const topTaste = (
     return [...ownTaste.songs]
       .filter(([, score]) => score >= minimum)
       .sort(([, a], [, b]) => b - a)
-      .slice(0, ORBIT_TASTE_SONGS)
       .map(([trackId]): TasteSong => [trackId, null]);
   }
   const libraryId = playableId(member);
@@ -145,7 +144,8 @@ const firstSongCandidates = (
   members: readonly MagicTasteMember[],
   options: JamSeedOptions,
   orbit: readonly OrbitEntry[],
-): FirstSongCandidate[] => {
+  profiles: readonly TasteProfile[],
+) => {
   const candidates: FirstSongCandidate[] = [];
   const byName = new Map<string, FirstSongCandidate>();
   const add = (
@@ -180,7 +180,22 @@ const firstSongCandidates = (
         seed: null,
         trackId,
       }));
-  return candidates;
+  // Use the same identities for the blend as for counting strong matches.
+  const scoreKey = (candidate: FirstSongCandidate) => candidate.trackId ?? seedKey(candidate.seed!);
+  const canonicalTaste = (profile: TasteProfile): TasteProfile => {
+    const songs = new Map<string, number>();
+    for (const [id, score] of profile.songs) {
+      const candidate = byName.get(id);
+      const key = candidate ? scoreKey(candidate) : id;
+      // A recording and its video represent one preference per person.
+      songs.set(key, Math.max(songs.get(key) ?? -Infinity, score));
+    }
+    return { ...profile, songs };
+  };
+  const blend = blendedTaste(profiles.map(canonicalTaste));
+  const scoreOf = (candidate: FirstSongCandidate) =>
+    blend.songs.get(scoreKey(candidate)) ?? -Infinity;
+  return { candidates, scoreOf };
 };
 
 /**
@@ -205,14 +220,10 @@ const candidateSeed = (
  * order picked. Null when none is shared and can seed.
  */
 const sharedFirstSong = (
-  candidates: readonly FirstSongCandidate[],
+  { candidates, scoreOf }: ReturnType<typeof firstSongCandidates>,
   members: readonly MagicTasteMember[],
-  profiles: readonly TasteProfile[],
   disliked: DislikedSongs,
 ): JamQueueSeed | null => {
-  const blend = blendedTaste(profiles);
-  const scoreOf = ({ trackId }: FirstSongCandidate): number =>
-    trackId === null ? -Infinity : (blend.songs.get(trackId) ?? -Infinity);
   let best: { readonly candidate: FirstSongCandidate; readonly seed: OrbitQueueSeed } | null = null;
   for (const candidate of candidates) {
     if (candidate.members.length < 2) continue;
@@ -270,18 +281,15 @@ export const jamFirstSong = (
   options: JamSeedOptions,
 ): JamQueueSeed | null => {
   const orbit = orbitEntries(members, options);
-  const profiles = members.flatMap((member) =>
-    isTasteAccount(member)
-      ? [orbitTaste(member.summary, options.playableId(member))]
-      : options.ownTaste
-        ? [options.ownTaste]
-        : [],
-  );
+  const profiles = members.flatMap((member) => {
+    if (!isTasteAccount(member)) return options.ownTaste ? [options.ownTaste] : [];
+    const playable = options.playableId(member);
+    return [orbitTaste(member.summary, (key) => playable(key) ?? `key:${key}`)];
+  });
   const disliked = options.disliked ?? new Set();
   const shared = sharedFirstSong(
-    firstSongCandidates(members, options, orbit),
+    firstSongCandidates(members, options, orbit, profiles),
     members,
-    profiles,
     disliked,
   );
   if (shared !== null) return shared;
