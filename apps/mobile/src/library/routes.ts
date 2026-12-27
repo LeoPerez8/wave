@@ -288,6 +288,10 @@ export const readStatsOfSong = (param: string): StatsOfSong => JSON.parse(param)
 export const openHistoryAt = (id: number): void =>
   router.push({ pathname: "/settings/history", params: { at: String(id) } });
 
+/** Changes the visible History month without adding another History screen to Back's stack. */
+export const openHistoryMonthAt = (id: number): void =>
+  router.replace({ pathname: "/settings/history", params: { at: String(id) } });
+
 /** A genre family's page, for the period selected on Stats (read back with Core's `statsGenreRoute`). */
 export const openStatsGenre = (family: string, period: StatsPeriod): void =>
   router.push(`/library/stats/genre/${encodeURIComponent(family)}?period=${period}`);

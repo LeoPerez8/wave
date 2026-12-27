@@ -25,6 +25,7 @@ export const localDayTitle = (
   now: number,
   language: AppLanguage,
   weekdays = false,
+  monthInTitle = true,
 ): string => {
   const date = new Date(time);
   const today = new Date(now);
@@ -32,6 +33,7 @@ export const localDayTitle = (
   const age = calendarDay(today) - calendarDay(date);
   if (age === 0) return strings.today;
   if (age === 1) return strings.yesterday;
+  if (!monthInTitle && !(weekdays && age > 1 && age < 7)) return String(date.getDate());
   return capitalized(
     formatDate(
       language,
@@ -57,6 +59,7 @@ export const localDays = <T>(
   now: number,
   language: AppLanguage,
   weekdays: boolean,
+  monthInTitle = true,
 ): readonly LocalDay<T>[] => {
   const groups = new Map<number, { key: string; title: string; items: T[] }>();
   for (const item of items) {
@@ -64,7 +67,11 @@ export const localDays = <T>(
     const day = calendarDay(new Date(time));
     let group = groups.get(day);
     if (group === undefined) {
-      group = { key: String(day), title: localDayTitle(time, now, language, weekdays), items: [] };
+      group = {
+        key: String(day),
+        title: localDayTitle(time, now, language, weekdays, monthInTitle),
+        items: [],
+      };
       groups.set(day, group);
     }
     group.items.push(item);

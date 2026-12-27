@@ -33,6 +33,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
+import { TextButton } from "@/components/TextButton";
 
 import { usePositions } from "@/lib/usePositions";
 import { Artwork } from "@/catalog/Artwork";
@@ -441,10 +442,13 @@ interface YtMix {
   readonly songs: readonly NativeYtSong[];
   /** The mix as it shows and plays: its Library songs among the new ones. */
   readonly listed: readonly ListedSong[];
+  /** The artists represented by this mix, initially tucked below its title. */
+  readonly artists?: string;
 }
 
-function YtSongListPage({ id, head, songs, listed }: YtMix) {
+function YtSongListPage({ id, head, songs, listed, artists }: YtMix) {
   const { strings } = useLocalisation();
+  const [artistsOpen, setArtistsOpen] = useState(false);
   const { width } = useWindowDimensions();
   const cover = width - grid.margin * 2;
   const bottomInset = useChromeInset();
@@ -510,6 +514,25 @@ function YtSongListPage({ id, head, songs, listed }: YtMix) {
                   <Text variant="body" weight={500} tone="secondary">
                     {head.line}
                   </Text>
+                )}
+                {artists !== undefined && artists !== "" && (
+                  <View>
+                    <TextButton
+                      label={
+                        artistsOpen
+                          ? strings.discover.hideParticipatingArtists
+                          : strings.discover.participatingArtists
+                      }
+                      accessibilityState={{ expanded: artistsOpen }}
+                      onPress={() => setArtistsOpen((open) => !open)}
+                      labelVariant={{ variant: "footnote" }}
+                    />
+                    {artistsOpen && (
+                      <Text variant="footnote" tone="secondary" style={{ paddingTop: CELL }}>
+                        {artists}
+                      </Text>
+                    )}
+                  </View>
                 )}
                 <LineWithActions
                   actions={downloadAction && <HeadActionButton action={downloadAction} />}

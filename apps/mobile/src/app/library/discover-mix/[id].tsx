@@ -39,7 +39,8 @@ function DiscoverMixScreen({ mixId }: { readonly mixId: string }) {
     if (mix === null) return null;
     const caption = discoverMixCaption(mix, strings);
     return {
-      head: { title: caption.title, line: caption.artists, artworkUrl: caption.artworkUrl },
+      head: { title: caption.title, line: "", artworkUrl: caption.artworkUrl },
+      artists: caption.artists,
       songs: newSongsOf(mix),
       listed: placeDiscoverMixSongs(mix, {
         find,

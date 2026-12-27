@@ -13,6 +13,8 @@ export const listeningHistoryEn = {
   goToMoment: "Go to this moment",
   /** The head of the card of months a day's heading opens. */
   goTo: "Go to",
+  previousMonth: "Previous month",
+  nextMonth: "Next month",
   /** A day's heading to a screen reader: the day, then what a tap does. */
   goToMonth: (day: string): string => `${day}, go to a month`,
   /** The desktop table's column for when each play started. */

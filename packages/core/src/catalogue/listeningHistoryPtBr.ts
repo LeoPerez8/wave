@@ -10,6 +10,8 @@ export const listeningHistoryPtBr: typeof listeningHistoryEn = {
   unknownSong: "Música desconhecida",
   goToMoment: "Ir para este momento",
   goTo: "Ir para",
+  previousMonth: "Mês anterior",
+  nextMonth: "Próximo mês",
   goToMonth: (day) => `${day}, ir para um mês`,
   timeColumn: "Hora",
   playsRemoved: (count) =>
