@@ -125,7 +125,7 @@ const useHomeSeen = (): boolean => {
 
 /** The native playing-song wave follows this person's activity, independently of our player. */
 function LiveUnderline() {
-  const colour = useThemeColor("accent");
+  const colour = useThemeColor("highlight");
   const reduced = useReducedMotion();
   const visible = useHomeSeen();
   return (
@@ -135,7 +135,7 @@ function LiveUnderline() {
       accessibilityElementsHidden
       color={colour}
       animating={visible && !reduced}
-      style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: WAVE_HEIGHT }}
+      style={{ position: "absolute", left: 0, right: 0, bottom: -1, height: WAVE_HEIGHT }}
     />
   );
 }
@@ -202,7 +202,7 @@ function ListeningLineRow({
     >
       <Text
         variant="footnote"
-        tone={live ? "accent" : "secondary"}
+        tone={live ? "highlight" : "secondary"}
         weight={live ? 500 : 400}
         numberOfLines={1}
       >
@@ -676,7 +676,7 @@ function PersonStrip({
             disabled={disabled}
             onPress={() => pick(person.id)}
             className="items-center"
-            style={{ width: tile, gap: CELL / 2 }}
+            style={{ width: tile, gap: CELL / 2, paddingBottom: CELL }}
           >
             <View
               className={active ? "border-foreground" : "border-transparent"}
@@ -684,12 +684,12 @@ function PersonStrip({
             >
               <AccountPhoto name={person.name} photoUrl={person.photo} size={40} />
             </View>
-            <View style={{ maxWidth: "100%", paddingBottom: CELL }}>
+            <View style={{ maxWidth: "100%" }}>
               <Text
                 variant="caption"
                 numberOfLines={1}
                 weight={active ? 600 : 500}
-                tone={active ? "foreground" : "secondary"}
+                tone={person.live ? "highlight" : active ? "foreground" : "secondary"}
               >
                 {person.name}
               </Text>
