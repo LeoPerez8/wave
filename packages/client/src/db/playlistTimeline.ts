@@ -120,6 +120,12 @@ export const ensurePlaylistTimelineBaseline = (
     .values({ playlistId, sequence: 0, at, kind: "baseline", complete: true })
     .returning({ id: schema.playlistTimelineActions.id })
     .get();
+  const playlistSyncId = db
+    .select({ syncId: schema.playlists.syncId })
+    .from(schema.playlists)
+    .where(eq(schema.playlists.id, playlistId))
+    .get()?.syncId;
+  if (playlistSyncId !== undefined) resetPlaylistTimelineCursor(db, playlistSyncId);
   writeSide(db, action.id, "after", songs);
 };
 
@@ -215,11 +221,19 @@ export interface StoredTimelineRecord {
 export const selectPlaylistTimelineRecords = (
   db: LibraryDatabase,
   playlistId: number,
+  pendingOnly = false,
 ): StoredTimelineRecord[] =>
   db
     .select()
     .from(schema.playlistTimelineActions)
-    .where(eq(schema.playlistTimelineActions.playlistId, playlistId))
+    .where(
+      pendingOnly
+        ? and(
+            eq(schema.playlistTimelineActions.playlistId, playlistId),
+            eq(schema.playlistTimelineActions.pushed, false),
+          )
+        : eq(schema.playlistTimelineActions.playlistId, playlistId),
+    )
     .orderBy(asc(schema.playlistTimelineActions.at), asc(schema.playlistTimelineActions.sequence))
     .all()
     .map((row) => ({
@@ -540,6 +554,8 @@ export const markPlaylistTimelineHiddenPushed = (
   playlistSyncId: string,
   actionId: string,
   accountId: string,
+  changedAt?: number,
+  phoneId?: string,
 ): void => {
   db.update(schema.playlistTimelineHidden)
     .set({ pushed: true })
@@ -548,6 +564,10 @@ export const markPlaylistTimelineHiddenPushed = (
         eq(schema.playlistTimelineHidden.playlistSyncId, playlistSyncId),
         eq(schema.playlistTimelineHidden.actionId, actionId),
         eq(schema.playlistTimelineHidden.accountId, accountId),
+        ...(changedAt === undefined
+          ? []
+          : [eq(schema.playlistTimelineHidden.changedAt, changedAt)]),
+        ...(phoneId === undefined ? [] : [eq(schema.playlistTimelineHidden.phoneId, phoneId)]),
       ),
     )
     .run();
@@ -568,5 +588,12 @@ export const keepPlaylistTimelineCursor = (
   db.insert(schema.playlistTimelineCursors)
     .values({ playlistSyncId, cursor })
     .onConflictDoUpdate({ target: schema.playlistTimelineCursors.playlistSyncId, set: { cursor } })
+    .run();
+};
+
+/** A new local playlist incarnation must replay history even when its sync id was reused. */
+export const resetPlaylistTimelineCursor = (db: LibraryDatabase, playlistSyncId: string): void => {
+  db.delete(schema.playlistTimelineCursors)
+    .where(eq(schema.playlistTimelineCursors.playlistSyncId, playlistSyncId))
     .run();
 };
