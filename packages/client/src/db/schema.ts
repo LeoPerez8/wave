@@ -669,6 +669,8 @@ export const playlistTimelineActions = sqliteTable(
     }).notNull(),
     authorId: text("author_id"),
     complete: integer("complete", { mode: "boolean" }).notNull().default(true),
+    /** This immutable action has been accepted by the sync service. */
+    pushed: integer("pushed", { mode: "boolean" }).notNull().default(false),
   },
   (t) => [
     index("playlist_timeline_actions_playlist_at_idx").on(t.playlistId, t.at),
@@ -702,9 +704,19 @@ export const playlistTimelineHidden = sqliteTable(
       .references(() => playlistTimelineActions.id, { onDelete: "cascade" }),
     accountId: text("account_id").notNull(),
     hiddenAt: integer("hidden_at").notNull(),
+    hidden: integer("hidden", { mode: "boolean" }).notNull().default(true),
+    changedAt: integer("changed_at").notNull().default(0),
+    phoneId: text("phone_id").notNull().default(""),
+    pushed: integer("pushed", { mode: "boolean" }).notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.playlistSyncId, t.actionId, t.accountId] })],
 );
+
+/** Last immutable Playlist Timeline action applied for each playlist sync id. */
+export const playlistTimelineCursors = sqliteTable("playlist_timeline_cursors", {
+  playlistSyncId: text("playlist_sync_id").primaryKey(),
+  cursor: text("cursor").notNull().default("0"),
+});
 
 /**
  * A counter per playlist that SQLite triggers (migration 0022) raise on every
