@@ -56,6 +56,12 @@ const snapshot = (db: LibraryDatabase, playlistId: number): StoredTimelineSong[]
   });
 };
 
+/** Current ordered song identities, used to validate selected recovery against the live playlist. */
+export const selectCurrentPlaylistTimelineSongs = (
+  db: LibraryDatabase,
+  playlistId: number,
+): StoredTimelineSong[] => snapshot(db, playlistId);
+
 const sideSongs = (
   db: LibraryDatabase,
   actionId: string,
@@ -391,7 +397,6 @@ export const hidePlaylistTimelineAction = (
     .where(
       and(
         eq(schema.playlistTimelineActions.id, actionId),
-        eq(schema.playlistTimelineActions.complete, true),
         eq(schema.playlists.syncId, playlistSyncId),
       ),
     )

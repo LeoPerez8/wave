@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Image, ScrollView, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { Text } from "@/components/Text";
+import IconCalendarEvent from "@tabler/icons-react-native/IconCalendarEvent";
+import { Text, PlainText } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
@@ -14,11 +15,25 @@ import {
 import { useShownCollaborations } from "@/library/collaborativePlaylists";
 import { parseId } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
-import { waveAccountNow } from "@/sync/waveSignedIn";
-import { hidePlaylistTimelineAction, unhidePlaylistTimelineAction } from "@/library/playlists";
-import { playlistTimelineDays, searchTimelineAction } from "@wave/core";
+import { waveAccountNow, useWaveSignedIn } from "@/sync/waveSignedIn";
+import { showError } from "@/overlay/alert";
+import {
+  restoreGraveyardItem,
+  hidePlaylistTimelineAction,
+  unhidePlaylistTimelineAction,
+} from "@/library/playlists";
+import { playlistAbilities } from "@wave/core";
 import type { StoredTimelineRecord } from "@wave/client";
-import { visiblePlaylistTimelineActions } from "@/library/playlistTimelinePresentation";
+import {
+  timelineHighlights,
+  timelineDaysForSearch,
+  timelineRemovals,
+  reliableTimelineAuthorName,
+  timelineBatchSongsForSearch,
+  visibleLegacyPlaylistTimelineRecords,
+} from "@/library/playlistTimelinePresentation";
+import { Press } from "@/motion/Press";
+import { useThemeColor } from "@/theme/useThemeColor";
 
 const empty: readonly StoredTimelineRecord[] = [];
 const noHidden: readonly string[] = [];
@@ -31,79 +46,62 @@ const dayLabel = (at: number, locale: string) =>
   }).format(new Date(at));
 
 function Highlight({ text, query }: { text: string; query: string }) {
-  const needle = query.trim();
-  if (!needle) return <Text variant="body">{text}</Text>;
-  const lower = text.toLocaleLowerCase();
-  const find = needle.toLocaleLowerCase();
-  const parts = [];
-  let start = 0;
-  let at = lower.indexOf(find);
-  while (at >= 0) {
-    if (at > start)
-      parts.push(
-        <Text variant="body" key={`t${start}`}>
-          {text.slice(start, at)}
-        </Text>,
-      );
-    parts.push(
-      <Text variant="body" key={`h${at}`} className="text-accent">
-        {text.slice(at, at + needle.length)}
-      </Text>,
-    );
-    start = at + needle.length;
-    at = lower.indexOf(find, start);
-  }
-  if (start < text.length)
-    parts.push(
-      <Text variant="body" key={`t${start}`}>
-        {text.slice(start)}
-      </Text>,
-    );
-  return <Text variant="body">{parts}</Text>;
+  const accent = useThemeColor("accent");
+  return (
+    <>
+      {timelineHighlights(text, query).map(({ text, match }, index) => (
+        <PlainText key={index} style={match ? { color: accent, fontWeight: "700" } : undefined}>
+          {text}
+        </PlainText>
+      ))}
+    </>
+  );
 }
 
 export default function PlaylistTimelineScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, filter } = useLocalSearchParams<{ id: string; filter?: string }>();
   const playlistId = parseId(id);
   const { strings, language } = useLocalisation();
   const detail = usePlaylist(playlistId);
   const graveyard = usePlaylistGraveyard(playlistId) ?? [];
   const records = usePlaylistTimeline(playlistId) ?? empty;
-  const accountId = waveAccountNow();
+  const signedIn = useWaveSignedIn();
+  const accountId = signedIn === false ? "local" : waveAccountNow();
   const collaborations = useShownCollaborations();
   const hidden = useHiddenPlaylistTimelineActions(playlistId, accountId) ?? noHidden;
+  const iconColor = useThemeColor("secondary");
+  const accentColor = useThemeColor("accent");
   const [query, setQuery] = useState("");
-  const [tab, setTab] = useState<"changes" | "removed">("changes");
+  const [tab, setTab] = useState<"changes" | "removed">(
+    filter === "removed" ? "removed" : "changes",
+  );
   const [day, setDay] = useState<string | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
-  const days = useMemo(
-    () => playlistTimelineDays(visiblePlaylistTimelineActions(records, hidden)),
-    [records, hidden],
-  );
-  const filtered = days.filter(
-    (d) =>
-      (day === null || d.day === day) &&
-      d.actions.some((action) => searchTimelineAction(action, query).length > 0),
-  );
-  const removed = [...graveyard]
-    .sort((a, b) => b.removedAt - a.removedAt)
-    .reduce((latest, entry) => {
-      const song =
-        entry.source === "library"
-          ? { title: entry.track.title, artists: [entry.track.artist], artworkUri: null }
-          : {
-              title: entry.song.title,
-              artists: entry.song.artists,
-              artworkUri: entry.song.artworkUrl,
-            };
-      const key = `${song.title}:${song.artists.join(":")}`.toLocaleLowerCase();
-      if (!latest.has(key)) latest.set(key, { ...song, key, removedAt: entry.removedAt });
-      return latest;
-    }, new Map<string, { title: string; artists: readonly string[]; artworkUri: string | null; key: string; removedAt: number }>());
-  const removedRows = [...removed.values()].filter((song) =>
+  const editable = playlistAbilities(
+    collaborations.has(playlistId) ? "collaborative" : "owned",
+  ).remove;
+  const days = useMemo(() => timelineDaysForSearch(records, query), [records, query]);
+  const filtered = days.filter((d) => day === null || d.day === day);
+  const removed = timelineRemovals(graveyard, records, hidden).map(({ entry, action, hidden }) => {
+    const song =
+      entry.source === "library"
+        ? { title: entry.track.title, artists: [entry.track.artist], artworkUri: null }
+        : {
+            title: entry.song.title,
+            artists: entry.song.artists,
+            artworkUri: entry.song.artworkUrl,
+          };
+    const key = `${entry.source}:${entry.itemId}`;
+    return { ...song, key, action, hidden, itemId: entry.itemId, removedAt: entry.removedAt };
+  });
+  const removedRows = removed.filter((song) =>
     `${song.title} ${song.artists.join(" ")}`
       .toLocaleLowerCase()
       .includes(query.trim().toLocaleLowerCase()),
+  );
+  const hiddenRecords = removedRows.filter((song) => song.hidden);
+  const legacyRecords = visibleLegacyPlaylistTimelineRecords(records).filter(
+    (record) => day === null || new Date(record.at).toLocaleDateString("en-CA") === day,
   );
   const locale = language === "pt-BR" ? "pt-BR" : "en";
   const choose = (side: "before" | "after", actionId: string) =>
@@ -114,24 +112,30 @@ export default function PlaylistTimelineScreen() {
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
-      <ScreenHeader title={detail?.playlist.name ?? strings.playlists.timeline} />
+      <ScreenHeader
+        title={detail?.playlist.name}
+        actions={
+          <TextButton
+            label={strings.playlists.timelineCalendar}
+            accessibilityLabel={strings.playlists.timelineCalendar}
+            onPress={() => setCalendarOpen((shown) => !shown)}
+          >
+            <IconCalendarEvent size={22} color={iconColor} />
+          </TextButton>
+        }
+      />
       <ScrollView contentContainerClassName="gap-3 px-4 pb-8">
         <Text variant="title3" className="text-title3">
           {strings.playlists.timeline}
         </Text>
-        <View className="flex-row justify-end">
-          <TextButton
-            label={
-              day
-                ? dayLabel(new Date(`${day}T12:00:00`).getTime(), locale)
-                : strings.playlists.timelineCalendar
-            }
-            onPress={() => setCalendarOpen((shown) => !shown)}
-          />
-          {day && (
+        {day && (
+          <View className="flex-row justify-end">
+            <Text variant="footnote" className="text-footnote text-secondary">
+              {dayLabel(new Date(`${day}T12:00:00`).getTime(), locale)}
+            </Text>
             <TextButton label={strings.playlists.timelineAllDays} onPress={() => setDay(null)} />
-          )}
-        </View>
+          </View>
+        )}
         {calendarOpen && (
           <View className="gap-1 rounded-2xl bg-elevated p-2">
             {days.map((item) => (
@@ -140,6 +144,7 @@ export default function PlaylistTimelineScreen() {
                 label={dayLabel(new Date(`${item.day}T12:00:00`).getTime(), locale)}
                 selected={day === item.day}
                 onPress={() => {
+                  setTab("changes");
                   setDay(item.day);
                   setCalendarOpen(false);
                 }}
@@ -174,7 +179,7 @@ export default function PlaylistTimelineScreen() {
             }}
           />
         </View>
-        {tab === "changes" && filtered.length === 0 && (
+        {tab === "changes" && filtered.length === 0 && legacyRecords.length === 0 && (
           <Text variant="body" className="py-8 text-center text-secondary">
             {strings.playlists.timelineNoChanges}
           </Text>
@@ -183,14 +188,22 @@ export default function PlaylistTimelineScreen() {
           filtered.map((group) => (
             <View key={group.day} className="gap-2">
               <View className="flex-row items-center justify-between">
-                <Text variant="title3" className="text-headline">
+                <Text variant="title3" className="flex-1 text-headline">
                   {dayLabel(new Date(`${group.day}T12:00:00`).getTime(), locale)}
                 </Text>
-                <Text variant="footnote" className="text-footnote text-secondary">
-                  {strings.playlists.timelineEndOfDay}
-                </Text>
+
+                <Press
+                  accessibilityRole="button"
+                  accessibilityLabel={strings.playlists.timelineEndOfDay}
+                  onPress={() => choose("after", group.endId)}
+                  className="min-h-12 justify-center px-2"
+                >
+                  <Text variant="footnote" className="text-footnote text-accent">
+                    {strings.playlists.timelineEndOfDay}
+                  </Text>
+                </Press>
               </View>
-              {[...group.actions].reverse().map((action) => (
+              {group.actions.map((action) => (
                 <View key={action.id} className="rounded-2xl bg-elevated p-3">
                   <Text variant="subheadline" className="text-subheadline">
                     {action.kind === "add"
@@ -205,15 +218,15 @@ export default function PlaylistTimelineScreen() {
                     {new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(
                       new Date(action.at),
                     )}
-                    {action.authorId
-                      ? collaborations
-                          .get(playlistId)
-                          ?.members.find((member) => member.accountId === action.authorId)?.name
-                        ? ` · ${collaborations.get(playlistId)?.members.find((member) => member.accountId === action.authorId)?.name}`
-                        : ""
-                      : ""}
+                    {(() => {
+                      const author = reliableTimelineAuthorName(
+                        action.authorId,
+                        collaborations.get(playlistId)?.members ?? [],
+                      );
+                      return author ? ` · ${author}` : "";
+                    })()}
                   </Text>
-                  {searchTimelineAction(action, query).map((song) => (
+                  {timelineBatchSongsForSearch(action, query).map((song) => (
                     <View key={song.id} className="flex-row items-center gap-3 py-1">
                       {song.artworkUri ? (
                         <Image
@@ -237,67 +250,153 @@ export default function PlaylistTimelineScreen() {
                   <View className="mt-2 flex-row justify-end gap-4">
                     <TextButton
                       label={strings.playlists.timelineBefore}
+                      ink={accentColor}
                       onPress={() => choose("before", action.id)}
                     />
                     <TextButton
                       label={strings.playlists.timelineAfter}
+                      ink={accentColor}
                       onPress={() => choose("after", action.id)}
                     />
-                    {accountId && (
-                      <TextButton
-                        label={strings.playlists.timelineHide}
-                        onPress={() =>
-                          void hidePlaylistTimelineAction(playlistId, action.id, accountId)
-                        }
-                      />
-                    )}
                   </View>
                 </View>
               ))}
             </View>
           ))}
+        {tab === "changes" &&
+          legacyRecords.map((record) => {
+            const oldSong = graveyard.find((entry) => "legacy:" + entry.syncId === record.id);
+            const title = oldSong
+              ? oldSong.source === "library"
+                ? oldSong.track.title
+                : oldSong.song.title
+              : strings.playlists.timelineRemovedSongs;
+            const artists = oldSong
+              ? oldSong.source === "library"
+                ? [oldSong.track.artist]
+                : oldSong.song.artists
+              : [];
+            return (
+              <View key={record.id} className="rounded-2xl bg-elevated p-3">
+                <Text variant="subheadline" className="text-subheadline">
+                  {strings.playlists.timelineRemovedSongs}
+                </Text>
+                <Text variant="footnote" className="text-footnote text-secondary">
+                  {new Intl.DateTimeFormat(locale, {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  }).format(new Date(record.at))}
+                </Text>
+                <Text variant="body">{title}</Text>
+                {artists.length > 0 && (
+                  <Text variant="footnote" className="text-footnote text-secondary">
+                    {artists.join(", ")}
+                  </Text>
+                )}
+              </View>
+            );
+          })}
         {tab === "removed" && removedRows.length === 0 && (
           <Text variant="body" className="py-8 text-center text-secondary">
             {strings.playlists.timelineNoChanges}
           </Text>
         )}
         {tab === "removed" &&
-          removedRows.map((song) => (
-            <View
-              key={song.key}
-              className="min-h-14 flex-row items-center gap-3 rounded-xl bg-elevated px-3"
-            >
-              {song.artworkUri ? (
-                <Image
-                  source={{ uri: song.artworkUri }}
-                  accessibilityIgnoresInvertColors
-                  className="h-10 w-10 rounded-lg"
-                />
-              ) : (
-                <View className="h-10 w-10 rounded-lg bg-fill" />
-              )}
-              <View className="flex-1">
-                <Text variant="body">{song.title}</Text>
-                <Text variant="footnote" className="text-footnote text-secondary">
-                  {song.artists.join(", ")}
+          removedRows
+            .filter((song) => !song.hidden)
+            .map(({ action, ...song }) => (
+              <View key={song.key} className="gap-1 rounded-xl bg-elevated p-3">
+                <View className="flex-row items-center gap-3">
+                  {song.artworkUri ? (
+                    <Image
+                      source={{ uri: song.artworkUri }}
+                      accessibilityIgnoresInvertColors
+                      className="h-10 w-10 rounded-lg"
+                    />
+                  ) : (
+                    <View className="h-10 w-10 rounded-lg bg-fill" />
+                  )}
+                  <View className="flex-1">
+                    <Text variant="body">{song.title}</Text>
+                    <Text variant="footnote" className="text-footnote text-secondary">
+                      {song.artists.join(", ")}
+                    </Text>
+                  </View>
+                </View>
+                <Text variant="footnote" className="text-secondary">
+                  {new Intl.DateTimeFormat(locale, {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  }).format(song.removedAt)}
                 </Text>
+                <View className="flex-row flex-wrap justify-end gap-2">
+                  {action?.complete && (
+                    <>
+                      <TextButton
+                        label={strings.playlists.timelineBefore}
+                        ink={accentColor}
+                        onPress={() => choose("before", action.id)}
+                      />
+                      <TextButton
+                        label={strings.playlists.timelineAfter}
+                        ink={accentColor}
+                        onPress={() => choose("after", action.id)}
+                      />
+                    </>
+                  )}
+                  {editable && (
+                    <TextButton
+                      label={strings.playlists.timelineRecover}
+                      ink={accentColor}
+                      onPress={() =>
+                        void restoreGraveyardItem(playlistId, song.itemId).catch((error) =>
+                          showError(strings.playlists.timeline, error),
+                        )
+                      }
+                    />
+                  )}
+                  {action && accountId && (
+                    <TextButton
+                      label={strings.playlists.timelineHide}
+                      onPress={() =>
+                        void hidePlaylistTimelineAction(playlistId, action.id, accountId).catch(
+                          (error) => showError(strings.playlists.timeline, error),
+                        )
+                      }
+                    />
+                  )}
+                </View>
               </View>
-            </View>
-          ))}
-        {hidden.length > 0 && (
+            ))}
+        {tab === "removed" && accountId && hiddenRecords.length > 0 && (
           <View className="gap-2">
             <Text variant="title3" className="text-headline">
               {strings.playlists.timelineHidden}
             </Text>
-            {hidden.map((actionId) => (
-              <TextButton
-                key={actionId}
-                label={strings.playlists.timelineUnhide}
-                onPress={() =>
-                  accountId && void unhidePlaylistTimelineAction(playlistId, actionId, accountId)
-                }
-              />
-            ))}
+            {hiddenRecords.map(
+              ({ action, key, title, artists }) =>
+                action && (
+                  <View
+                    key={key}
+                    className="flex-row items-center gap-3 rounded-xl bg-elevated px-3"
+                  >
+                    <View className="flex-1">
+                      <Text variant="body">{title}</Text>
+                      <Text variant="footnote" className="text-footnote text-secondary">
+                        {artists.join(", ")}
+                      </Text>
+                    </View>
+                    <TextButton
+                      label={strings.playlists.timelineUnhide}
+                      onPress={() =>
+                        void unhidePlaylistTimelineAction(playlistId, action.id, accountId).catch(
+                          (error) => showError(strings.playlists.timeline, error),
+                        )
+                      }
+                    />
+                  </View>
+                ),
+            )}
           </View>
         )}
       </ScrollView>

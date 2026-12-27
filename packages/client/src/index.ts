@@ -8,6 +8,7 @@ export {
   planPlaylistTimelineRecovery,
   recordPlaylistTimelineAction,
   selectHiddenPlaylistTimelineActions,
+  selectCurrentPlaylistTimelineSongs,
   selectPlaylistTimeline,
   selectPlaylistTimelineRecords,
   selectPlaylistTimelineVersions,

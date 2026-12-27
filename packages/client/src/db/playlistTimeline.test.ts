@@ -22,6 +22,7 @@ import {
   hidePlaylistTimelineAction,
   selectHiddenPlaylistTimelineActions,
   selectPlaylistTimeline,
+  selectCurrentPlaylistTimelineSongs,
   selectPlaylistTimelineRecords,
   selectPlaylistTimelineVersions,
   unhidePlaylistTimelineAction,
@@ -57,6 +58,43 @@ test("upgrade keeps legacy removals as incomplete records and makes no historica
     assert.deepEqual(
       selectPlaylistTimelineVersions(db, 1).map(({ kind, songs }) => [kind, songs.length]),
       [["baseline", 0]],
+    );
+    hidePlaylistTimelineAction(db, "old-playlist", "legacy:old-entry", "viewer", 300);
+    assert.deepEqual(selectHiddenPlaylistTimelineActions(db, "old-playlist", "viewer"), [
+      "legacy:old-entry",
+    ]);
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("current playlist identities follow its live entries", async () => {
+  const db = await openTestDatabase();
+  try {
+    const created = createPlaylist(
+      db,
+      "Live",
+      [
+        { source: "stream", song: song("live-a") },
+        { source: "stream", song: song("live-b") },
+      ],
+      100,
+    );
+    const first = selectCurrentPlaylistTimelineSongs(db, created.playlistId);
+    assert.deepEqual(
+      first.map(({ title }) => title),
+      ["Song live-a", "Song live-b"],
+    );
+    const removed = selectPlaylistEntries(db, created.playlistId)[0]!;
+    removePlaylistItems(db, created.playlistId, [removed.itemId], 200);
+    const current = selectCurrentPlaylistTimelineSongs(db, created.playlistId);
+    assert.deepEqual(
+      current.map(({ title }) => title),
+      ["Song live-b"],
+    );
+    assert.notDeepEqual(
+      current.map(({ id }) => id),
+      first.map(({ id }) => id),
     );
   } finally {
     closeTestDatabase(db);

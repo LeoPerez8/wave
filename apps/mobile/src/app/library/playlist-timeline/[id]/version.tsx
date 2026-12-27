@@ -7,7 +7,7 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import {
   usePlaylist,
-  usePlaylistTimeline,
+  useCurrentPlaylistTimelineSongs,
   usePlaylistTimelineVersions,
   usePlaylistTimelineVersionEntries,
 } from "@/library/hooks";
@@ -18,9 +18,10 @@ import { recoverPlaylistTimeline, savePlaylistTimelineCopy } from "@/library/pla
 import { playlistAbilities } from "@wave/core";
 import { showError } from "@/overlay/alert";
 import { playPlaylistEntries } from "@/library/PlaylistItems";
-import type { StoredTimelineRecord, StoredTimelineVersion } from "@wave/client";
+import { useThemeColor } from "@/theme/useThemeColor";
+import { reliableTimelineAuthorName } from "@/library/playlistTimelinePresentation";
+import type { StoredTimelineVersion } from "@wave/client";
 
-const noRecords: readonly StoredTimelineRecord[] = [];
 const noVersions: readonly StoredTimelineVersion[] = [];
 
 export default function PlaylistTimelineVersionScreen() {
@@ -30,28 +31,22 @@ export default function PlaylistTimelineVersionScreen() {
   const side = params.side === "before" ? "before" : "after";
   const { strings, language } = useLocalisation();
   const detail = usePlaylist(playlistId);
-  const records = usePlaylistTimeline(playlistId) ?? noRecords;
+  const currentSongs = useCurrentPlaylistTimelineSongs(playlistId);
   const versions = usePlaylistTimelineVersions(playlistId) ?? noVersions;
   const version = versions.find(
     (candidate) => candidate.actionId === actionId && candidate.side === side,
   );
   const playbackEntries = usePlaylistTimelineVersionEntries(playlistId, actionId, side);
   const collaborations = useShownCollaborations();
+  const accentColor = useThemeColor("accent");
   const abilities = playlistAbilities(collaborations.has(playlistId) ? "collaborative" : "owned");
-  const editable =
-    abilities.remove &&
-    (!collaborations.has(playlistId) || collaborations.get(playlistId)?.owned === true);
+  const editable = abilities.remove;
   const [selected, setSelected] = useState<readonly string[]>([]);
-  const [name, setName] = useState(
-    `${detail?.playlist.name ?? strings.playlists.timeline} (${strings.playlists.timelineCopySuffix})`,
-  );
-  const currentIds = useMemo(() => {
-    const latest = [...records]
-      .filter((record) => record.complete)
-      .sort((a, b) => a.at - b.at)
-      .at(-1);
-    return latest?.after.map((song) => song.id) ?? [];
-  }, [records]);
+  const [editedName, setEditedName] = useState<string | null>(null);
+  const name =
+    editedName ??
+    `${detail?.playlist.name ?? strings.playlists.timeline} (${strings.playlists.timelineCopySuffix})`;
+  const currentIds = useMemo(() => currentSongs?.map((song) => song.id) ?? [], [currentSongs]);
   const missing =
     version?.songs.filter(
       (song) => song.source !== "unavailable" && !currentIds.includes(song.id),
@@ -62,6 +57,10 @@ export default function PlaylistTimelineVersionScreen() {
         new Date(version.at),
       )
     : "";
+  const author = reliableTimelineAuthorName(
+    version?.authorId ?? null,
+    collaborations.get(playlistId)?.members ?? [],
+  );
   const kind =
     version?.kind === "add"
       ? strings.playlists.timelineAdded
@@ -77,21 +76,25 @@ export default function PlaylistTimelineVersionScreen() {
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
-      <ScreenHeader title={strings.playlists.timeline} />
+      <ScreenHeader title={detail?.playlist.name} />
       <ScrollView contentContainerClassName="gap-3 px-4 pb-8">
-        <Text variant="title3" className="text-title3">
-          {detail?.playlist.name ?? strings.playlists.timeline}
-        </Text>
-        <Text variant="title2" className="text-headline">
-          {strings.playlists.timelineVersion}
-        </Text>
+        <View className="flex-row items-baseline">
+          <Text variant="title2" style={{ color: accentColor }}>
+            {side === "before" ? strings.playlists.timelineBefore : strings.playlists.timelineAfter}
+          </Text>
+          <Text variant="title2" className="text-headline">
+            {` · ${strings.playlists.timelineVersion}`}
+          </Text>
+        </View>
         <Text variant="body" className="text-body text-secondary">
           {timestamp}
-          {kind ? ` · ${kind}` : ""} · {strings.playlists.songs(version?.songs.length ?? 0)}
+          {kind ? ` · ${kind}` : ""}
+          {author ? ` · ${author}` : ""} · {strings.playlists.songs(version?.songs.length ?? 0)}
         </Text>
         <View className="flex-row gap-2">
           <TextButton
             label={strings.playlists.timelinePlay}
+            ink={accentColor}
             disabled={playbackEntries === undefined}
             onPress={() =>
               playPlaylistEntries(playbackEntries ?? [], undefined, {
@@ -102,6 +105,7 @@ export default function PlaylistTimelineVersionScreen() {
           />
           <TextButton
             label={strings.playlists.timelineSaveCopy}
+            ink={accentColor}
             onPress={() =>
               version &&
               run(savePlaylistTimelineCopy(playlistId, actionId, side, name), () => router.back())
@@ -110,7 +114,7 @@ export default function PlaylistTimelineVersionScreen() {
         </View>
         <TextInput
           value={name}
-          onChangeText={setName}
+          onChangeText={setEditedName}
           placeholder={strings.playlists.playlistName}
           placeholderTextColor="#999"
           className="min-h-12 rounded-2xl bg-fill px-4 text-body text-primary"
@@ -141,17 +145,22 @@ export default function PlaylistTimelineVersionScreen() {
                 {song.source === "unavailable" ? ` · ${strings.playlists.unavailable(1)}` : ""}
               </Text>
             </View>
-            {editable && missing.some((candidate) => candidate.id === song.id) && (
-              <TextButton
-                label={selected.includes(song.id) ? "✓" : "+"}
-                accessibilityLabel={strings.playlists.timelineSelectSong(song.title)}
-                onPress={() =>
-                  setSelected((ids) =>
-                    ids.includes(song.id) ? ids.filter((id) => id !== song.id) : [...ids, song.id],
-                  )
-                }
-              />
-            )}
+            {editable &&
+              currentSongs !== undefined &&
+              missing.some((candidate) => candidate.id === song.id) && (
+                <TextButton
+                  label={selected.includes(song.id) ? "✓" : "+"}
+                  ink={accentColor}
+                  accessibilityLabel={strings.playlists.timelineSelectSong(song.title)}
+                  onPress={() =>
+                    setSelected((ids) =>
+                      ids.includes(song.id)
+                        ? ids.filter((id) => id !== song.id)
+                        : [...ids, song.id],
+                    )
+                  }
+                />
+              )}
           </View>
         ))}
         {version?.songs.length === 0 && (
@@ -162,6 +171,7 @@ export default function PlaylistTimelineVersionScreen() {
         {editable && selected.length > 0 && (
           <TextButton
             label={strings.playlists.timelineRecoverSelected}
+            ink={accentColor}
             onPress={() =>
               run(recoverPlaylistTimeline(playlistId, actionId, side, selected, currentIds), () =>
                 setSelected([]),

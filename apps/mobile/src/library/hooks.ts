@@ -652,6 +652,20 @@ export const usePlaylistTimeline = (id: number) => {
   return useLibraryQuery(query, undefined);
 };
 
+export const useCurrentPlaylistTimelineSongs = (id: number) => {
+  const query = useMemo(
+    () =>
+      libraryQuery(
+        `playlist-timeline-current:${id}`,
+        { playlists: [id], tracks: true },
+        // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+        LibraryStore.use((store) => store.currentPlaylistTimelineSongs(id)),
+      ),
+    [id],
+  );
+  return useLibraryQuery(query, undefined);
+};
+
 export const usePlaylistTimelineVersions = (id: number) => {
   const query = useMemo(
     () =>

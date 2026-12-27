@@ -4,12 +4,14 @@ import type {
   PlaylistDetail,
   PlaylistEntryRow,
   PlaylistRow,
+  StoredTimelineSong,
 } from "@wave/client";
 import {
   createPlaylistFromTimelineVersion,
   hidePlaylistTimelineAction,
   recoverPlaylistTimelineSongs,
   selectPlaylistTimelineRecords,
+  selectCurrentPlaylistTimelineSongs,
   selectPlaylistTimelineVersions,
   selectHiddenPlaylistTimelineActions,
   selectPlaylistTimelinePlaybackEntries,
@@ -153,6 +155,9 @@ export interface PlaylistStore {
   readonly playlistTimeline: (
     id: number,
   ) => Effect.Effect<readonly StoredTimelineRecord[], LibraryStoreError>;
+  readonly currentPlaylistTimelineSongs: (
+    id: number,
+  ) => Effect.Effect<readonly StoredTimelineSong[], LibraryStoreError>;
   readonly playlistTimelineVersions: (
     id: number,
   ) => Effect.Effect<readonly StoredTimelineVersion[], LibraryStoreError>;
@@ -368,7 +373,7 @@ export interface PlaylistStore {
   readonly playlistGraveyard: (
     id: number,
   ) => Effect.Effect<
-    readonly (PlaylistEntryRow & { readonly removedAt: number })[],
+    readonly (PlaylistEntryRow & { readonly removedAt: number; readonly syncId: string })[],
     LibraryStoreError
   >;
   /** What a playlist's menu opens from (#1644): its Graveyard, and whether it has anything to download. */
@@ -538,6 +543,10 @@ export const playlistStore = ({
   return {
     playlistTimeline: (id) =>
       attempt("read playlist timeline", (db) => selectPlaylistTimelineRecords(db, id)),
+    currentPlaylistTimelineSongs: (id) =>
+      attempt("read current playlist timeline songs", (db) =>
+        selectCurrentPlaylistTimelineSongs(db, id),
+      ),
     playlistTimelineVersions: (id) =>
       attempt("read playlist timeline versions", (db) => selectPlaylistTimelineVersions(db, id)),
     playlistTimelineVersionEntries: (playlistId, actionId, side) =>

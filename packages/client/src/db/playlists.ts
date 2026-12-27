@@ -2277,7 +2277,7 @@ export const addToPlaylist = (
 const removedEntries = (
   db: LibraryDatabase,
   playlistId: number,
-): (PlaylistEntry & { readonly removedAt: number })[] => {
+): (PlaylistEntry & { readonly removedAt: number; readonly syncId: string })[] => {
   const { playlistItems } = schema;
   const rows = db
     .select()
@@ -2301,23 +2301,27 @@ const removedEntries = (
       true,
     ).map(({ itemId, ...track }) => [itemId, track]),
   );
-  return rows.flatMap((row): (PlaylistEntry & { readonly removedAt: number })[] => {
-    if (row.removedAt === null) return [];
-    const { removedAt } = row;
-    if (row.ytSong !== null) {
-      const song = readPlaylistEntrySong(row.ytSong);
-      return song === null ? [] : [{ ...song, itemId: row.id, removedAt }];
-    }
-    const track = tracks.get(row.id);
-    return track === undefined ? [] : [{ source: "library", track, itemId: row.id, removedAt }];
-  });
+  return rows.flatMap(
+    (row): (PlaylistEntry & { readonly removedAt: number; readonly syncId: string })[] => {
+      if (row.removedAt === null) return [];
+      const { removedAt } = row;
+      if (row.ytSong !== null) {
+        const song = readPlaylistEntrySong(row.ytSong);
+        return song === null ? [] : [{ ...song, itemId: row.id, syncId: row.syncId, removedAt }];
+      }
+      const track = tracks.get(row.id);
+      return track === undefined
+        ? []
+        : [{ source: "library", track, itemId: row.id, syncId: row.syncId, removedAt }];
+    },
+  );
 };
 
 /** Manually removed songs still absent from this playlist, newest removal first (Core's `graveyardSongs`). */
 export const selectPlaylistGraveyard = (
   db: LibraryDatabase,
   playlistId: number,
-): (PlaylistEntry & { readonly removedAt: number })[] => {
+): (PlaylistEntry & { readonly removedAt: number; readonly syncId: string })[] => {
   const removed = removedEntries(db, playlistId);
   return removed.length === 0 ? [] : graveyardSongs(selectPlaylistEntries(db, playlistId), removed);
 };
