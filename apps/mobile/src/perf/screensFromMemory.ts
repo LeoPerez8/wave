@@ -74,6 +74,36 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
     reason:
       "PLAYLISTS_AHEAD playlists are kept from startup; keeping every playlist's entries would break Performance rule 12's bound.",
   },
+  "library/playlistTimeline.ts#usePlaylistTimeline": {
+    kind: "recent",
+    name: "playlist-timeline:",
+    reason:
+      "Ordered history is specific to a playlist and can span many versions. Keep only recently viewed queries.",
+  },
+  "library/playlistTimeline.ts#useHiddenPlaylistTimelineActions": {
+    kind: "recent",
+    name: "playlist-timeline-hidden:",
+    reason:
+      "Ordered history is specific to a playlist and can span many versions. Keep only recently viewed queries.",
+  },
+  "library/playlistTimeline.ts#useCurrentPlaylistTimelineSongs": {
+    kind: "recent",
+    name: "playlist-timeline-current:",
+    reason:
+      "Ordered history is specific to a playlist and can span many versions. Keep only recently viewed queries.",
+  },
+  "library/playlistTimeline.ts#usePlaylistTimelineVersions": {
+    kind: "recent",
+    name: "playlist-timeline-versions:",
+    reason:
+      "Ordered history is specific to a playlist and can span many versions. Keep only recently viewed queries.",
+  },
+  "library/playlistTimeline.ts#usePlaylistTimelineVersionEntries": {
+    kind: "recent",
+    name: "playlist-timeline-version-entries:",
+    reason:
+      "Ordered history is specific to a playlist and can span many versions. Keep only recently viewed queries.",
+  },
   "library/hooks.ts#usePlaylistGraveyard": {
     kind: "recent",
     name: "playlist-graveyard",
@@ -306,6 +336,22 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
   "app/(tabs)/songs/playlist/[id]/add.tsx": {
     via: ["app/library/playlist/[id]/add.tsx"],
     draws: ["library/hooks.ts#usePlaylist"],
+  },
+  "app/library/playlist-timeline/[id].tsx": {
+    draws: [
+      "library/hooks.ts#usePlaylist",
+      "library/hooks.ts#usePlaylistGraveyard",
+      "library/playlistTimeline.ts#usePlaylistTimeline",
+      "library/playlistTimeline.ts#useHiddenPlaylistTimelineActions",
+    ],
+  },
+  "app/library/playlist-timeline/[id]/version.tsx": {
+    draws: [
+      "library/hooks.ts#usePlaylist",
+      "library/playlistTimeline.ts#useCurrentPlaylistTimelineSongs",
+      "library/playlistTimeline.ts#usePlaylistTimelineVersions",
+      "library/playlistTimeline.ts#usePlaylistTimelineVersionEntries",
+    ],
   },
   "app/library/playlist-graveyard/[id].tsx": { draws: ["library/hooks.ts#usePlaylistGraveyard"] },
   "app/library/smart-taken-out/[id].tsx": {

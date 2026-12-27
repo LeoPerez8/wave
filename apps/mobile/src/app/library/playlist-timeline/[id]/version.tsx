@@ -1,26 +1,35 @@
 import { useMemo, useState } from "react";
-import { Image, ScrollView, TextInput, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { Image, ScrollView, View } from "react-native";
+import { router } from "@/lib/timingRouter";
+import { useLocalSearchParams } from "expo-router";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import {
-  usePlaylist,
+  recoverPlaylistTimeline,
+  savePlaylistTimelineCopy,
   useCurrentPlaylistTimelineSongs,
   usePlaylistTimelineVersions,
   usePlaylistTimelineVersionEntries,
-} from "@/library/hooks";
+} from "@/library/playlistTimeline";
 import { useShownCollaborations } from "@/library/collaborativePlaylists";
 import { parseId } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
-import { recoverPlaylistTimeline, savePlaylistTimelineCopy } from "@/library/playlists";
-import { playlistAbilities } from "@wave/core";
+import { usePlaylist } from "@/library/hooks";
+import { TextField } from "@/components/TextField";
+import { textStyle } from "@/components/textVariants";
+import { RADIUS, playlistAbilities } from "@wave/core";
 import { showError } from "@/overlay/alert";
 import { playPlaylistEntries } from "@/library/PlaylistItems";
 import { useThemeColor } from "@/theme/useThemeColor";
-import { reliableTimelineAuthorName } from "@/library/playlistTimelinePresentation";
+import {
+  recoverableTimelineIds,
+  reliableTimelineAuthorName,
+} from "@/library/playlistTimelinePresentation";
 import type { StoredTimelineVersion } from "@wave/client";
+
+const FIELD = `min-h-12 bg-fill px-4 ${textStyle("body").className}`;
 
 const noVersions: readonly StoredTimelineVersion[] = [];
 
@@ -47,10 +56,11 @@ export default function PlaylistTimelineVersionScreen() {
     editedName ??
     `${detail?.playlist.name ?? strings.playlists.timeline} (${strings.playlists.timelineCopySuffix})`;
   const currentIds = useMemo(() => currentSongs?.map((song) => song.id) ?? [], [currentSongs]);
-  const missing =
-    version?.songs.filter(
-      (song) => song.source !== "unavailable" && !currentIds.includes(song.id),
-    ) ?? [];
+  const missing = useMemo(
+    () => recoverableTimelineIds(version?.songs ?? [], currentSongs ?? []),
+    [version, currentSongs],
+  );
+  const recoverable = selected.filter((id) => missing.has(id));
   const locale = language === "pt-BR" ? "pt-BR" : "en";
   const timestamp = version
     ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
@@ -62,16 +72,12 @@ export default function PlaylistTimelineVersionScreen() {
     collaborations.get(playlistId)?.members ?? [],
   );
   const kind =
-    version?.kind === "add"
-      ? strings.playlists.timelineAdded
-      : version?.kind === "remove"
-        ? strings.playlists.timelineRemovedSongs
-        : version?.kind === "recover"
-          ? strings.playlists.timelineRecovered
-          : strings.playlists.timelineMoved;
+    version && version.kind !== "baseline" ? strings.playlists.timelineKinds[version.kind] : null;
   const run = (promise: Promise<unknown>, done?: () => void) =>
     void promise
-      .then(() => done?.())
+      .then((result) => {
+        if (result !== false) done?.();
+      })
       .catch((error: unknown) => showError(strings.playlists.timeline, error));
   return (
     <View className="flex-1 bg-background">
@@ -82,11 +88,9 @@ export default function PlaylistTimelineVersionScreen() {
           <Text variant="title2" style={{ color: accentColor }}>
             {side === "before" ? strings.playlists.timelineBefore : strings.playlists.timelineAfter}
           </Text>
-          <Text variant="title2" className="text-headline">
-            {` · ${strings.playlists.timelineVersion}`}
-          </Text>
+          <Text variant="title2">{` · ${strings.playlists.timelineVersion}`}</Text>
         </View>
-        <Text variant="body" className="text-body text-secondary">
+        <Text variant="body" tone="secondary">
           {timestamp}
           {kind ? ` · ${kind}` : ""}
           {author ? ` · ${author}` : ""} · {strings.playlists.songs(version?.songs.length ?? 0)}
@@ -112,69 +116,65 @@ export default function PlaylistTimelineVersionScreen() {
             }
           />
         </View>
-        <TextInput
+        <TextField
           value={name}
           onChangeText={setEditedName}
           placeholder={strings.playlists.playlistName}
-          placeholderTextColor="#999"
-          className="min-h-12 rounded-2xl bg-fill px-4 text-body text-primary"
+          className={FIELD}
         />
         {version?.songs.map((song, index) => (
           <View
             key={`${song.id}:${index}`}
-            className="min-h-14 flex-row items-center gap-3 rounded-xl bg-elevated px-3"
+            style={{ borderRadius: RADIUS.choice }}
+            className="min-h-14 flex-row items-center gap-3 bg-elevated px-3"
           >
-            <Text variant="footnote" className="w-6 text-footnote text-secondary">
+            <Text variant="footnote" tone="secondary" className="w-6">
               {index + 1}
             </Text>
             {song.artworkUri ? (
               <Image
                 source={{ uri: song.artworkUri }}
                 accessibilityIgnoresInvertColors
-                className="h-11 w-11 rounded-lg"
+                className="h-11 w-11"
+                style={{ borderRadius: RADIUS.row }}
               />
             ) : (
-              <View className="h-11 w-11 rounded-lg bg-fill" />
+              <View style={{ borderRadius: RADIUS.row }} className="h-11 w-11 bg-fill" />
             )}
             <View className="flex-1">
-              <Text variant="body" className="text-body">
-                {song.title}
-              </Text>
-              <Text variant="footnote" className="text-footnote text-secondary">
+              <Text variant="body">{song.title}</Text>
+              <Text variant="footnote" tone="secondary">
                 {song.artists.join(", ")}
                 {song.source === "unavailable" ? ` · ${strings.playlists.unavailable(1)}` : ""}
               </Text>
             </View>
-            {editable &&
-              currentSongs !== undefined &&
-              missing.some((candidate) => candidate.id === song.id) && (
-                <TextButton
-                  label={selected.includes(song.id) ? "✓" : "+"}
-                  ink={accentColor}
-                  accessibilityLabel={strings.playlists.timelineSelectSong(song.title)}
-                  onPress={() =>
-                    setSelected((ids) =>
-                      ids.includes(song.id)
-                        ? ids.filter((id) => id !== song.id)
-                        : [...ids, song.id],
-                    )
-                  }
-                />
-              )}
+            {editable && currentSongs !== undefined && missing.has(song.id) && (
+              <TextButton
+                label={selected.includes(song.id) ? "✓" : "+"}
+                ink={accentColor}
+                accessibilityLabel={strings.playlists.timelineSelectSong(song.title)}
+                onPress={() =>
+                  setSelected((ids) =>
+                    ids.includes(song.id) ? ids.filter((id) => id !== song.id) : [...ids, song.id],
+                  )
+                }
+              />
+            )}
           </View>
         ))}
         {version?.songs.length === 0 && (
-          <Text variant="body" className="py-8 text-center text-secondary">
+          <Text variant="body" tone="secondary" className="py-8 text-center">
             {strings.playlists.timelineNoSongs}
           </Text>
         )}
-        {editable && selected.length > 0 && (
+        {editable && currentSongs !== undefined && recoverable.length > 0 && (
           <TextButton
             label={strings.playlists.timelineRecoverSelected}
             ink={accentColor}
             onPress={() =>
-              run(recoverPlaylistTimeline(playlistId, actionId, side, selected, currentIds), () =>
-                setSelected([]),
+              run(
+                recoverPlaylistTimeline(playlistId, actionId, side, recoverable, currentIds),
+                () => setSelected([]),
               )
             }
           />

@@ -40,6 +40,7 @@ const [{ useLibraryPlaylistPage }] = await loadWithStubs<
   "@/library/playlistSongSort": nothing("orderPlaylistEntries"),
   "@/library/usePlaylistDates": stubModule("export const usePlaylistDates = () => undefined;"),
   "@/library/releaseDates": stubModule("export const releaseStatus = {};"),
+  "@/lib/timingRouter": stubModule("export const router = {};"),
   "@/lib/screenTiming": nothing("useScreenContent", "useScreenSettled"),
   "@/localisation/localisation": nothing("useLocalisation"),
   "@/components/Text": nothing("Text"),

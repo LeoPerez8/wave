@@ -1,5 +1,9 @@
 import type { TimelineAction } from "@wave/core";
-import { playlistTimelineDays, searchTimelineAction } from "@wave/core";
+import {
+  latestMissingTimelineRemovals,
+  playlistTimelineDays,
+  searchTimelineAction,
+} from "@wave/core";
 import type { StoredTimelineRecord, StoredTimelineSong } from "@wave/client";
 
 /** Choose the day's destination before narrowing the displayed batches. */
@@ -22,35 +26,40 @@ export const timelineBatchSongsForSearch = <T extends TimelineAction<StoredTimel
 ): readonly StoredTimelineSong[] =>
   searchTimelineAction(action, query).length === 0 ? [] : searchTimelineAction(action, "");
 
-/** The store already selects each missing song once. Match its exact tombstone to a batch. */
-export const timelineRemovals = <T extends { readonly syncId: string }>(
+/** Search the displayed tombstones as one removal batch, including pre-Timeline songs. */
+export const timelineRemovals = <
+  T extends {
+    readonly syncId: string;
+    readonly title: string;
+    readonly artists: readonly string[];
+  },
+>(
   entries: readonly T[],
   records: readonly StoredTimelineRecord[],
   hiddenIds: readonly string[],
+  query = "",
 ) => {
   const hidden = new Set(hiddenIds);
-  const byEntry = new Map<string, StoredTimelineRecord>();
-  for (const record of records) {
-    if (record.kind === "legacy") {
-      const id = record.id.slice("legacy:".length);
-      if (!byEntry.has(id)) byEntry.set(id, record);
-    } else if (record.kind === "remove" && record.complete) {
-      const after = new Set(record.after.map((song) => song.id));
-      for (const { id } of record.before) {
-        if (after.has(id)) continue;
-        const prior = byEntry.get(id);
-        if (
-          !prior ||
-          prior.kind === "legacy" ||
-          prior.at < record.at ||
-          (prior.at === record.at && prior.sequence < record.sequence)
-        )
-          byEntry.set(id, record);
-      }
-    }
+  const keys = new Map<string, string>();
+  const byRecording = new Map<string, StoredTimelineRecord>();
+  const removals = records.flatMap((record): TimelineAction<StoredTimelineSong>[] => {
+    if (record.kind === "legacy") byRecording.set(record.id.slice("legacy:".length), record);
+    if (record.kind === "remove" && record.complete)
+      for (const song of record.before) keys.set(song.id, song.songKey ?? song.id);
+    return record.complete && record.kind === "remove" ? [{ ...record, kind: record.kind }] : [];
+  });
+  const byId = new Map(records.map((record) => [record.id, record]));
+  // Keep hidden rows available for Unhide. The graveyard already excludes live songs.
+  for (const { actionId, song } of latestMissingTimelineRemovals(removals, [])) {
+    const action = byId.get(actionId);
+    if (action) byRecording.set(song.songKey ?? song.id, action);
   }
-  return entries.map((entry) => {
-    const action = byEntry.get(entry.syncId);
+  const batch = entries.map((entry) => ({ ...entry, id: keys.get(entry.syncId) ?? entry.syncId }));
+  return searchTimelineAction(
+    { id: "removed", kind: "remove", at: 0, authorId: null, before: batch, after: [] },
+    query,
+  ).map((entry) => {
+    const action = byRecording.get(entry.id) ?? byRecording.get(entry.syncId);
     return { entry, action, hidden: action !== undefined && hidden.has(action.id) };
   });
 };
@@ -91,3 +100,19 @@ export function timelineHighlights(text: string, query: string) {
   if (start < text.length) parts.push({ text: text.slice(start), match: false });
   return parts;
 }
+
+export const recoverableTimelineIds = (
+  historical: readonly StoredTimelineSong[],
+  current: readonly StoredTimelineSong[],
+) => {
+  const ids = new Set(current.map((song) => song.id));
+  const held = new Set(current.map((song) => song.songKey ?? song.id));
+  return new Set(
+    historical
+      .filter(
+        (song) =>
+          song.source !== "unavailable" && !ids.has(song.id) && !held.has(song.songKey ?? song.id),
+      )
+      .map((song) => song.id),
+  );
+};

@@ -518,6 +518,13 @@ export interface PlaylistStore {
   ) => Effect.Effect<void, LibraryStoreError>;
 }
 
+const timelinePlaylist = (db: LibraryDatabase, playlistId: number) =>
+  db
+    .select({ syncId: schema.playlists.syncId })
+    .from(schema.playlists)
+    .where(eq(schema.playlists.id, playlistId))
+    .get();
+
 /** The playlists' part of the Library store, over its shared reads and writes. */
 export const playlistStore = ({
   db,
@@ -560,32 +567,20 @@ export const playlistStore = ({
       }),
     hiddenPlaylistTimelineActions: (playlistId, accountId) =>
       attempt("read hidden playlist timeline actions", (db) => {
-        const playlist = db
-          .select({ syncId: schema.playlists.syncId })
-          .from(schema.playlists)
-          .where(eq(schema.playlists.id, playlistId))
-          .get();
+        const playlist = timelinePlaylist(db, playlistId);
         return playlist === undefined
           ? []
           : selectHiddenPlaylistTimelineActions(db, playlist.syncId, accountId);
       }),
     hidePlaylistTimelineAction: (playlistId, actionId, accountId) =>
       writeAttempt("hide playlist timeline action", () => {
-        const playlist = db
-          .select({ syncId: schema.playlists.syncId })
-          .from(schema.playlists)
-          .where(eq(schema.playlists.id, playlistId))
-          .get();
+        const playlist = timelinePlaylist(db, playlistId);
         if (playlist === undefined) throw new Error("Playlist no longer exists");
         hidePlaylistTimelineAction(db, playlist.syncId, actionId, accountId, Date.now());
       }),
     unhidePlaylistTimelineAction: (playlistId, actionId, accountId) =>
       writeAttempt("show playlist timeline action", () => {
-        const playlist = db
-          .select({ syncId: schema.playlists.syncId })
-          .from(schema.playlists)
-          .where(eq(schema.playlists.id, playlistId))
-          .get();
+        const playlist = timelinePlaylist(db, playlistId);
         if (playlist === undefined) throw new Error("Playlist no longer exists");
         unhidePlaylistTimelineAction(db, playlist.syncId, actionId, accountId);
       }),
