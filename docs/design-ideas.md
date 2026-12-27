@@ -333,7 +333,9 @@ can do here that they cannot do just above it. The owner wants Community playlis
 Some are alternatives. Keep existing arrangements until the owner opts in, including
 hidden sections and the order of people. Keep music playable in place.
 
-The owner chose the same 3×3 grid with captions inside the artwork for both sections. DJ needs its own component. The owner found an icon too small for the feature and removed the Edit button. Tapping the card opens the selection, apart from Play and the mode selector. Refreshing a page belongs by its page indicators below the grid. Beside DJ it looked like it changed the DJ, and sliders suggested settings. The profile strip opens a searchable list through All. Choosing a person changes the grid and a separate play button names the selected orbit.
+The owner chose the same 3×3 grid with captions inside the artwork for both sections. DJ needs its own component. The owner found an icon too small for the feature and removed the Edit button. Tapping the card opens the selection, apart from Play. DJ handles editing through its existing screen. Refreshing a page belongs by its page indicators below the grid. Beside DJ it looked like it changed the DJ, and sliders suggested settings. The profile strip opens a searchable list through All. Choosing a person changes the grid and a separate play button names the selected orbit.
+
+**DJ follow-up.** Three Canvas variants use Recap artwork with hues from the selected artists' album covers instead of a record. A has a diagonal band, B is a compact strip with a round play button and C has a panoramic crest. The choice is pending.
 
 ### Fewer sections
 
@@ -343,7 +345,7 @@ The owner chose the same 3×3 grid with captions inside the artwork for both sec
 | H02 | One Playlists shelf               | Switch between From your library and Made for you. Remove Community playlists from Home and its editor. Omit empty sources and remember the last choice. | Accepted |
 | H03 | One orbit at a time               | Pick yourself or another person by photo above nine songs. Name whose taste will guide playback and keep Play orbit separate.                            | Accepted |
 | H04 | One place for new albums          | Switch between releases by followed artists and recent Library additions. Keep release dates distinct from dates added.                                  | Rejected |
-| H05 | Standalone DJ                     | The owner replaced the compact launcher. Show the selection on a dedicated card with a vinyl record. The Canvas study separates Artists and Jam.         | Accepted |
+| H05 | Standalone DJ                     | The owner replaced the compact launcher. Show the selection on a dedicated card. The owner dropped the extra selection sheets.                           | Accepted |
 | H06 | Artist mixes beside their artists | Offer the mix under its artist in Most played artists. Keep the standalone shelf available for mixes outside that ranking.                               | Accepted |
 
 ### Less repeated music
