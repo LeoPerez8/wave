@@ -2,3 +2,20 @@ export * from "./database.ts";
 export * from "./types.ts";
 export * from "./queueCapture.ts";
 export * from "./recordingResolver.ts";
+export {
+  ensurePlaylistTimelineBaseline,
+  hidePlaylistTimelineAction,
+  planPlaylistTimelineRecovery,
+  recordPlaylistTimelineAction,
+  selectHiddenPlaylistTimelineActions,
+  selectPlaylistTimeline,
+  selectPlaylistTimelineRecords,
+  selectPlaylistTimelineVersions,
+  unhidePlaylistTimelineAction,
+} from "./db/playlistTimeline.ts";
+export type {
+  StoredTimelineRecord,
+  StoredTimelineSong,
+  StoredTimelineVersion,
+} from "./db/playlistTimeline.ts";
+export { createPlaylistFromTimelineVersion, recoverPlaylistTimelineSongs } from "./db/playlists.ts";
