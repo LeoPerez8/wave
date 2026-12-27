@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   homeItems,
+  parseHomeArrangement,
   parseMobileHome,
   mobileHomeHidden,
   shortHomeArrangement,
@@ -26,7 +27,7 @@ test("phone combines each group at its first shown position and retires Communit
       hidden: ["in-your-orbit", "most-played-albums", "stats"],
     }),
   );
-  assert.deepEqual(home.sections, ["most-played", "favorites", "in-your-orbit", "made-for-you"]);
+  assert.deepEqual(home.sections, ["most-played", "in-your-orbit", "made-for-you"]);
   assert.equal(mobileHomeHidden(home).includes("community-playlists"), false);
   assert.equal(mobileHomeHidden(home).includes("other-orbits"), false);
   assert.equal(home.newSections?.includes("stats"), false);
@@ -41,8 +42,8 @@ test("new groups stay off customized Homes, including after unrelated edits, unt
       discover: { shown: ["artist-mixes"], hidden: ["magic-queue"] },
     }),
   );
-  assert.deepEqual(old.sections, ["favorites", "artist-mixes"]);
-  const saved = parseMobileHome(storedMobileHome(editMobileHome(old, { remove: "favorites" })));
+  assert.deepEqual(old.sections, ["most-played", "artist-mixes"]);
+  const saved = parseMobileHome(storedMobileHome(editMobileHome(old, { remove: "most-played" })));
   assert.ok(saved.newSections?.includes("upcoming-shows"));
   assert.ok(!saved.newSections?.includes("magic-queue"));
   const accepted = editMobileHome(saved, { add: "upcoming-shows" });
@@ -58,6 +59,7 @@ test("the shorter preset opts into seven groups without overwriting the original
   const old = parseMobileHome(JSON.stringify({ shown: ["most-played-albums", "favorites"] }));
   assert.deepEqual(old.firstSources, ["most-played-albums"]);
   const preset = shortHomeArrangement(old);
+  assert.ok(preset.firstSources?.includes("most-played-albums"));
   assert.deepEqual(preset.sections, [
     "recently-played",
     "dj",
@@ -85,7 +87,6 @@ test("a fresh install shows one shelf per group and a removed group stays remove
     "recently-added",
     "recently-played",
     "most-played",
-    "favorites",
     "stats",
   ]);
   const without = editMobileHome(fresh, { remove: "made-for-you" });
@@ -101,4 +102,48 @@ test("empty phone still offers other peoples orbits in the single joined section
     }),
     [{ section: "in-your-orbit" }],
   );
+});
+
+test("Favorites supplies the first visible tab and position, even if all rankings were hidden", () => {
+  for (const shown of [
+    ["stats", "favorites", "dj"],
+    ["stats", "favorites", "dj", "most-played"],
+  ]) {
+    const home = parseMobileHome(
+      JSON.stringify({
+        shown,
+        hidden: [
+          "most-played-artists",
+          "most-played-albums",
+          ...(shown.includes("most-played") ? [] : ["most-played"]),
+        ],
+      }),
+    );
+    assert.deepEqual(home.sections, ["stats", "most-played", "dj"]);
+    assert.deepEqual(home.firstSources, ["favorites"]);
+    assert.ok(!mobileHomeHidden(home).includes("favorites"));
+    const moved = editMobileHome(home, { move: { from: 1, to: 0 } });
+    assert.deepEqual(parseMobileHome(storedMobileHome(moved)), moved);
+    const preset = shortHomeArrangement(home);
+    assert.ok(preset.firstSources?.includes("favorites"));
+    assert.deepEqual(parseMobileHome(storedMobileHome(preset)), preset);
+  }
+});
+
+test("a hidden ranking group has one editor entry and desktop keeps its separate shelves", () => {
+  const stored = JSON.stringify({
+    shown: ["dj"],
+    hidden: ["favorites", "most-played", "most-played-albums", "most-played-artists"],
+  });
+  const home = parseMobileHome(stored);
+  assert.deepEqual(home.sections, ["dj"]);
+  assert.ok(!home.newSections?.includes("most-played"));
+  assert.ok(mobileHomeHidden(home).includes("most-played"));
+  assert.ok(!mobileHomeHidden(home).includes("favorites"));
+  const added = editMobileHome(home, { add: "most-played" });
+  assert.deepEqual(added.sections, ["dj", "most-played"]);
+  assert.deepEqual(editMobileHome(added, { add: "favorites" }).sections, added.sections);
+  const desktop = parseHomeArrangement(null);
+  assert.ok(desktop.sections.includes("favorites"));
+  assert.ok(desktop.sections.includes("most-played"));
 });
