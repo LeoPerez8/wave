@@ -23,7 +23,7 @@ import {
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 
-import { MenuArtwork } from "@/overlay/MenuArtwork";
+import { StreamedMenuCover } from "@/playback/StreamedCover";
 import { followStreamedArtistLink } from "@/library/ArtistChoice";
 import { ytSongStarredNow } from "@/library/favorites";
 import { dislikeFailed, dislikeSongs, ytSongDislikedNow } from "@/library/dislikeSongs";
@@ -260,6 +260,7 @@ export const ytSongMenuInputsNow = (
 
 /** A YT Music song's menu, planned once as it opens: its entries in order, and their taps. */
 interface YtSongMenu {
+  readonly libraryPath: string | null;
   readonly playlistItem: PlaylistPlace | undefined;
   readonly entries: readonly (MenuChoice & MenuMark)[];
   /** YT Music on as it opened: the artwork is YouTube's only then. */
@@ -298,7 +299,8 @@ const ytSongMenuOnce = (
   const known = knownLibraryFinder();
   if (known === null) void currentLibraryFinder().catch(() => {});
   const openFind: FindInLibrary = known ?? (() => null);
-  const inLibrary = known === null || known(song) !== null;
+  const matched = known?.(song);
+  const inLibrary = matched !== null;
   const planned = ytSongPlanNow(song, plan(artists), openFind, pathInSight(), inLibrary);
   const once = entriesOnce<Entry>({
     open: () => planned,
@@ -316,6 +318,7 @@ const ytSongMenuOnce = (
   // The sheet lays them out as cards, list and More (`menuSheet`).
   return {
     playlistItem,
+    libraryPath: matched?.artworkPath ?? null,
     entries: once.map(({ entry, press, reverse }): MenuChoice & MenuMark => {
       // Go to Album and Go to Artist say where they lead (#2377).
       const destination = ytSongDestination(entry, song);
@@ -464,8 +467,10 @@ function YtSongActionsMenu({
   return (
     <>
       <CardHeading>
-        <MenuArtwork
+        <StreamedMenuCover
           title={song.title}
+          videoId={song.videoId}
+          libraryPath={menu.libraryPath}
           uri={menu.ytMusic ? (song.artworkUrl ?? undefined) : undefined}
         />
         <CardHeadingLines verbatim title={song.title} subtitle={ytSongCredit(song)} />
