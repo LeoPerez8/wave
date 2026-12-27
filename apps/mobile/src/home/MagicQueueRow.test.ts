@@ -51,7 +51,20 @@ const makePage = (pageIndex: number, prefix = "p"): readonly MagicQueueSeed<Play
         },
   );
 
+const personalPlaylists = (count: number) =>
+  Array.from({ length: count }, (_, id) => ({
+    id,
+    name: "Playlist " + id,
+    trackCount: 2,
+    thumbPaths: [],
+  }));
+
 interface Harness {
+  sections: string[];
+  playlists: ReturnType<typeof personalPlaylists>;
+  ytMusic: boolean;
+  openedPlaylist?: number;
+  playlistMenu?: { id: number; onSelect: () => void };
   smart?: unknown;
   ranking?: unknown;
   firstSources?: string[];
@@ -88,6 +101,9 @@ interface Harness {
 const initialPages = [makePage(0), makePage(1), makePage(2)];
 
 const harness: Harness = {
+  sections: ["artist-mixes", "made-for-you"],
+  playlists: [],
+  ytMusic: true,
   width: 392.72727272727275,
   fontScale: 1,
   artistMixes: { kind: "hidden", failed: false },
@@ -168,7 +184,7 @@ const homeStubs = {
         madeForYou:{ names:{justArrived:"Just arrived"} },
         downloads: { downloaded: "Downloaded" },
         playbackText: { communityPlaylists: "Community playlists" },
-        home: { artistMixes:"Made for you", seeAll: "See all", recentlyPlayed:{mixes:{mix:"Mix"}}, sections: { favorites:"Favorites", "most-played":"Most played", "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" } },
+        home: { playlists:"Playlists", artistMixes:"Made for you", seeAll: "See all", recentlyPlayed:{mixes:{mix:"Mix"}}, sections: { favorites:"Favorites", "most-played":"Most played", "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" } },
         discover: {
           mixTitle: name => name + " mix", songs: n => String(n), rows: { "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" },
           saved: name => "Saved " + name,
@@ -210,12 +226,16 @@ const homeStubs = {
   "@/catalog/Skeletons": stubModule(
     `export const SkeletonGroup = ({ children }) => children; export const SongCardSkeleton = () => null;`,
   ),
-  "@/catalog/TitledSection": host("TitledSection"),
+  "@/catalog/TitledSection": stubModule(
+    `import { createElement } from ${reactModule}; export const TitledSection = props => createElement("TitledSection", props, !props.selecting && props.control, props.children);`,
+  ),
   "@/components/Text": host("Text"),
   "@/components/SegmentedControl": host("SegmentedControl"),
   "@/components/TextButton": host("TextButton"),
   "@/components/RecommendationsFailed": host("RecommendationsFailed"),
-  "@/library/routes": noop("currentPath", "openPlaylist", "openStatsSeeAll", "prefetchPlaylist"),
+  "@/library/routes": stubModule(
+    `export const currentPath = () => null, openStatsSeeAll = () => null, prefetchPlaylist = () => null; export const openPlaylist = id => { ${shared}.openedPlaylist = id; };`,
+  ),
   "@/library/TrackList": stubModule(`export const songCount = () => "";`),
   "@/motion/Crossfade": stubModule(`
     import { createElement, useEffect } from ${reactModule};
@@ -235,8 +255,10 @@ const homeStubs = {
     };
   `),
   "@/motion/menuLongPress": stubModule(`export const menuLongPress = (fn) => fn;`),
-  "@/playback/ActionsMenu": noop("openPlaylistActions", "openTrackActions"),
-  "@/settings/ytMusic": stubModule(`export const useYtMusicEnabled = () => true;`),
+  "@/playback/ActionsMenu": stubModule(
+    `export const openTrackActions = () => null; export const openPlaylistActions = (playlist, actions) => { ${shared}.playlistMenu = { id: playlist.id, onSelect: actions.onSelect }; };`,
+  ),
+  "@/settings/ytMusic": stubModule(`export const useYtMusicEnabled = () => ${shared}.ytMusic;`),
   "@/ytmusic/routes": stubModule(`export const openDiscoverMix = id=>{ ${shared}.openedMix=id };`),
   "@/ytmusic/YtSongActions": noop("openYtSongActions"),
   "@/playback/mixedItems": stubModule(`
@@ -302,11 +324,10 @@ const homeStubs = {
   `),
   "./fromYourLibrary": stubModule(`
     import { useReducer } from ${reactModule};
-    const playlists = [{ id: 1, name: "Mix", trackCount: 2, thumbPaths: [] }];
     export const useFromYourLibrary = () => {
       const [, redraw] = useReducer(x => x + 1, 0);
       ${shared}.redrawPlaylists = redraw;
-      return playlists;
+      return ${shared}.playlists;
     };`),
   "@/madeForYou/madeForYou": stubModule(`export const useMadeForYouCards = () => ${shared}.smart;`),
   "@/madeForYou/smartRules": stubModule('export const useSmartCaption=()=>()=>"Added this week";'),
@@ -314,7 +335,7 @@ const homeStubs = {
   "@/madeForYou/routes": noop("openSmartPlaylist"),
   "@/madeForYou/SmartPlaylistCards": noop("openSmartPlaylistActions"),
   "./homeArrangement": stubModule(
-    `export const useHomeArrangement = () => ({ firstSources: ${shared}.firstSources, discoverRows: ["magic-queue"] });`,
+    `export const useHomeArrangement = () => ({ sections: ${shared}.sections, firstSources: ${shared}.firstSources, discoverRows: ["magic-queue"] });`,
   ),
   "./inYourOrbit": stubModule(`
     import { useReducer } from ${reactModule};
@@ -620,10 +641,8 @@ test("a new In your orbit list crossfades each place, mounting no new Crossfade 
   }
 });
 
-test("Artist mixes keep two columns at fractional widths, open the artist mix, and clamp the page after refresh", () => {
-  const clock = frameClock();
-  const previous = harness.artistMixes;
-  const mixes = Array.from({ length: 7 }, (_, i) => ({
+const artistMixes = (length: number) =>
+  Array.from({ length }, (_, i) => ({
     id: String(i),
     seed: { id: String(i), kind: "artist" as const, from: "plays" as const, name: "Artist " + i },
     songs: [
@@ -633,6 +652,11 @@ test("Artist mixes keep two columns at fractional widths, open the artist mix, a
       },
     ],
   }));
+
+test("Artist mixes keep two columns at fractional widths, open the artist mix, and clamp the page after refresh", () => {
+  const clock = frameClock();
+  const previous = harness.artistMixes;
+  const mixes = artistMixes(7);
   let renderer!: ReactTestRenderer;
   try {
     harness.artistMixes = { kind: "mixes", failed: false, updating: false, mixes };
@@ -704,6 +728,8 @@ test("a new Magic Queue page does not redraw the Artist mixes row", () => {
 });
 
 test("a playlist shelf with the same songs does not register its selection tiles again", () => {
+  harness.playlists = personalPlaylists(1);
+  harness.sections = ["made-for-you"];
   harness.homeTilesCalls = 0;
   let renderer: ReactTestRenderer | undefined;
   try {
@@ -715,6 +741,8 @@ test("a playlist shelf with the same songs does not register its selection tiles
     assert.equal(harness.homeTilesCalls, 1);
   } finally {
     act(() => renderer?.unmount());
+    harness.playlists = [];
+    harness.sections = ["artist-mixes", "made-for-you"];
   }
 });
 
@@ -823,14 +851,14 @@ test("a community playlist in search still opens its own sheet with three immedi
   }
 });
 
-test("Home omits the retired community shelf and combines library playlists without an empty segment", () => {
+test("Home omits the retired community shelf and empty smart playlists", () => {
   let tree!: ReactTestRenderer;
   act(() => {
     tree = create(createElement(HomeSection, { id: "community-playlists", home }));
   });
   assert.equal(tree.root.findAllByType("PlaylistCard" as never).length, 0);
   act(() => tree.update(createElement(HomeSection, { id: "made-for-you", home })));
-  assert.equal(tree.root.findByType("PlaylistCard" as never).props.name, "Mix");
+  assert.equal(tree.root.findAllByType("PlaylistCard" as never).length, 0);
   assert.equal(tree.root.findAllByType("SegmentedControl" as never).length, 0);
   act(() => tree.unmount());
 });
@@ -929,34 +957,162 @@ test("the Artists ranking links only to mixes built for its artists", () => {
   }
 });
 
-test("Playlists shares one row without a switch and keeps smart captions and migrated order", () => {
+test("Made for you interleaves personal playlists and artists in one pager and leaves smart cards in Playlists", (t) => {
+  const clock = frameClock();
+  const previous = harness.artistMixes;
   let tree!: ReactTestRenderer;
-  const open = () => {
-    tree = create(createElement(HomeSection, { id: "made-for-you", home }));
-  };
-  const cards = () =>
-    tree.root.findByType("CoverRow" as never).findAllByType("PlaylistCard" as never);
-  try {
-    harness.smart = [{ id: "just-arrived", paths: [], count: 4 }];
-    act(open);
-    assert.equal(tree.root.findAllByType("SegmentedControl" as never).length, 0);
-    assert.equal(cards().length, 2);
-    assert.equal(cards()[0]!.props.name, "Mix");
-    assert.equal(cards()[1]!.props.detail, "Added this week");
-    assert.match(cards()[1]!.props.label, /Added this week/);
-    act(() => tree.unmount());
-    harness.firstSources = ["made-for-you"];
-    act(open);
-    assert.equal(cards()[0]!.props.detail, "Added this week");
-    assert.equal(cards()[1]!.props.name, "Mix");
-    act(() => tree.unmount());
-    harness.smart = [];
-    act(open);
-    assert.equal(cards().length, 1);
-    assert.equal(cards()[0]!.props.name, "Mix");
-  } finally {
+  t.after(() => {
     act(() => tree?.unmount());
-    delete harness.firstSources;
+    clock.restore();
+    harness.artistMixes = previous;
+    harness.playlists = [];
     delete harness.smart;
-  }
+    delete harness.openedPlaylist;
+    delete harness.playlistMenu;
+  });
+  harness.playlists = personalPlaylists(3);
+  harness.smart = [{ id: "just-arrived", paths: [], count: 4 }];
+  harness.artistMixes = { kind: "mixes", failed: false, updating: false, mixes: artistMixes(4) };
+  const selected: unknown[] = [];
+  const render = (selecting: boolean) => {
+    const selection = {
+      enabled: true,
+      selecting,
+      selection: null,
+      isChecked: () => true,
+      start: (item: unknown) => {
+        selected.push(item);
+      },
+      toggle: (item: unknown) => {
+        selected.push(item);
+      },
+      end: () => {},
+      set: () => {},
+      show: () => {},
+      hide: () => {},
+    };
+    const props = {
+      home,
+      children: [
+        createElement(HomeSection, { id: "artist-mixes", key: "shared", home, selection }),
+        createElement(HomeSection, { id: "made-for-you", key: "smart", home, selection }),
+      ],
+    };
+    return createElement(HomeDiscoverRowsProvider, props);
+  };
+  act(() => {
+    tree = create(render(false));
+  });
+  clock.drain();
+  const shortcuts = () =>
+    tree.root.findAll(
+      (node) =>
+        node.type === ("mix-card" as never) ||
+        (node.type === ("PlaylistCard" as never) && node.props.shortcut),
+    );
+  assert.deepEqual(
+    shortcuts().map((node) => node.props.name ?? node.props.shortcut),
+    ["Artist 0", "Playlist 0", "Artist 1", "Playlist 1", "Artist 2", "Playlist 2", "Artist 3"],
+  );
+  const pager = tree.root.findByProps({ accessibilityRole: "adjustable" });
+  assert.equal(pager.props.accessibilityLabel, "Made for you");
+  assert.equal(pager.props.accessibilityValue.max, 2);
+  assert.equal(tree.root.findAllByType("PlaylistCard" as never).length, 4);
+  const smart = tree.root.findByType("CoverRow" as never).findByType("PlaylistCard" as never);
+  assert.equal(smart.props.detail, "Added this week");
+  assert.match(smart.props.label, /Added this week/);
+  assert.equal(tree.root.findAllByType("SegmentedControl" as never).length, 0);
+  act(() => shortcuts()[3]!.props.onPress());
+  assert.equal(harness.openedPlaylist, 1);
+  act(() => shortcuts()[3]!.props.onLongPress());
+  assert.equal(harness.playlistMenu?.id, 1);
+  act(() => harness.playlistMenu!.onSelect());
+  act(() => tree.update(render(true)));
+  assert.equal(shortcuts()[3]!.props.checked, true);
+  assert.equal(shortcuts()[3]!.props.onLongPress, undefined);
+  act(() => shortcuts()[5]!.props.onPress());
+  act(() => shortcuts()[0]!.props.onPress());
+  assert.deepEqual(selected, [
+    { kind: "playlist", id: 1 },
+    { kind: "playlist", id: 2 },
+    { kind: "mix", id: "0" },
+  ]);
+  assert.equal(harness.openedPlaylist, 1);
+});
+
+test("personal shortcuts stay visible with YouTube Music disabled or artist mixes loading", (t) => {
+  const previous = harness.artistMixes;
+  let tree!: ReactTestRenderer;
+  t.after(() => {
+    act(() => tree?.unmount());
+    harness.artistMixes = previous;
+    harness.playlists = [];
+    harness.ytMusic = true;
+  });
+  harness.playlists = personalPlaylists(1);
+  harness.ytMusic = false;
+  harness.artistMixes = { kind: "hidden", failed: false };
+  act(() => {
+    tree = create(renderDiscoverRow("artist-mixes"));
+  });
+  const card = () => tree.root.findByType("PlaylistCard" as never).props;
+  assert.equal(card().name, "Playlist 0");
+  assert.equal(card().shortcut, true);
+  harness.ytMusic = true;
+  harness.artistMixes = { kind: "skeleton", failed: false };
+  act(() => tree.update(renderDiscoverRow("artist-mixes")));
+  assert.equal(card().name, "Playlist 0");
+});
+
+test("hiding Made for you moves personal shortcuts to a six-place pager in Playlists", (t) => {
+  const clock = frameClock();
+  let tree!: ReactTestRenderer;
+  t.after(() => {
+    act(() => tree?.unmount());
+    clock.restore();
+    harness.playlists = [];
+    delete harness.smart;
+    harness.sections = ["artist-mixes", "made-for-you"];
+  });
+  harness.sections = ["made-for-you", "most-played"];
+  harness.playlists = personalPlaylists(7);
+  harness.smart = [{ id: "just-arrived", paths: [], count: 4 }];
+  act(() => {
+    tree = create(createElement(HomeSection, { id: "made-for-you", home }));
+  });
+  clock.drain();
+  const cards = tree.root
+    .findAllByType("PlaylistCard" as never)
+    .filter((card) => card.props.shortcut);
+  assert.equal(cards.length, 7);
+  assert.equal(
+    tree.root.findByType("CoverRow" as never).findByType("PlaylistCard" as never).props.detail,
+    "Added this week",
+  );
+  assert.ok(cards.every((card) => card.props.shortcut && card.props.size === 48));
+  assert.equal(
+    tree.root.findByProps({ accessibilityRole: "adjustable" }).props.accessibilityValue.max,
+    2,
+  );
+});
+
+test("Library keeps its single cover row and migrated smart-first order", (t) => {
+  let tree!: ReactTestRenderer;
+  t.after(() => {
+    act(() => tree?.unmount());
+    harness.playlists = [];
+    delete harness.smart;
+    delete harness.firstSources;
+  });
+  harness.firstSources = ["made-for-you"];
+  harness.playlists = personalPlaylists(1);
+  harness.smart = [{ id: "just-arrived", paths: [], count: 4 }];
+  act(() => {
+    tree = create(createElement(HomeSection, { id: "made-for-you", home, compact: true }));
+  });
+  const cards = tree.root.findByType("CoverRow" as never).findAllByType("PlaylistCard" as never);
+  assert.equal(cards.length, 2);
+  assert.equal(cards[0]!.props.detail, "Added this week");
+  assert.equal(cards[1]!.props.name, "Playlist 0");
+  assert.ok(cards.every((card) => !card.props.shortcut));
 });
