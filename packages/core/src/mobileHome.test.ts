@@ -175,12 +175,13 @@ test("neither a hidden mix shelf nor a hidden history shelf returns after saving
 });
 
 test("only mobile Home and its editor call artist mixes Made for you", () => {
-  for (const [language, title, original, retired] of [
-    ["en", "Made for you", "Artist mixes", /recently played/i],
-    ["pt-BR", "Feitos para você", "Mixes de artistas", /tocadas recentemente/i],
+  for (const [language, title, playlists, original, retired] of [
+    ["en", "Made for you", "Your playlists", "Artist mixes", /recently played/i],
+    ["pt-BR", "Feitos pra você", "Playlists suas", "Mixes de artistas", /tocadas recentemente/i],
   ] as const) {
     const strings = catalogueOf(language);
     assert.equal(mobileHomeSectionTitle("artist-mixes", strings), title);
+    assert.equal(strings.home.yourPlaylists, playlists);
     assert.equal(homeSectionTitle("artist-mixes", strings), original);
     assert.equal(mobileHomeSectionTitle("made-for-you", strings), "Playlists");
     assert.doesNotMatch(strings.home.emptyMessage, retired);

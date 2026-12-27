@@ -117,3 +117,17 @@ test("offline playlist shortcuts reserve at most three rows, once under the acti
   assert.equal(estimate("made-for-you", 6, false), full);
   assert.ok(estimate("made-for-you", 6, false, 2) > estimate("made-for-you", 6, true, 2));
 });
+
+test("the two-source switch replaces the heading and reserves only the active grid and controls", () => {
+  for (const scale of [1, 1.5]) {
+    const estimate = (personal: number) =>
+      homeItemEstimate({ section: "artist-mixes" }, scale, WIDTH, true, {
+        shared: true,
+        personal,
+        smart: 0,
+      });
+    const rows = 3 * Math.max(catalogGrid.rowCover, 36 * scale) + 2 * CELL;
+    assert.equal(estimate(0), 40 + 26 + 12 + rows);
+    assert.equal(estimate(8), 40 + 48 + 8 + rows + 48);
+  }
+});

@@ -12,6 +12,7 @@ export const homeEn = {
   orbits: "Orbits",
   playlists: "Playlists",
   artistMixes: "Made for you",
+  yourPlaylists: "Your playlists",
   newSection: "New",
   sections: {
     dj: "DJ",

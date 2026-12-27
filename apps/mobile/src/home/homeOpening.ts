@@ -218,6 +218,10 @@ export const homeItemEstimate = (
   if (section === "dj") return ytMusic ? SECTION_GAP + DJ_CARD : 0;
   if (section === "magic-queue")
     return ytMusic ? DISCOVER_TOP + homeSongGrid(available, fontScale).height + QUEUE_FOOTER : 0;
+  // With both sources, the 48dp switch replaces the title. The initial mix page
+  // has one row of controls below it. The editor uses measured heights after mount.
+  if (section === "artist-mixes" && ytMusic && playlists?.personal)
+    return SECTION_GAP + CELL * 6 + CELL + shortcutHeight(fontScale, 6) + CELL * 6;
   if (section === "artist-mixes" && !ytMusic) {
     const shortcuts = shortcutHeight(fontScale, playlists?.personal ?? 0);
     return shortcuts ? SECTION_HEADING + shortcuts : 0;
