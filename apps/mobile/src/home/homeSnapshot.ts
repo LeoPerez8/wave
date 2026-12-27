@@ -24,8 +24,7 @@ import {
   storedHomeSnapshot,
   type HomeSnapshot,
   type HomeSnapshotChecks,
-  type LibraryTotals,
-  type ListeningTotals,
+  type StatsListeningInput,
   type MagicQueueSeed,
 } from "@wave/core";
 import type { PlayableSongRow, PlaylistRow } from "@wave/client";
@@ -44,12 +43,6 @@ import type { HomeContent } from "./homeOpening";
 
 type Seeds = readonly MagicQueueSeed<PlayableSongRow>[];
 
-/** Stats' totals, kept as numbers so the facts are drawn in the language of the moment. */
-export interface StatsTotals {
-  readonly library: LibraryTotals;
-  readonly listening: ListeningTotals;
-}
-
 /** What the snapshot holds, by section. */
 export interface HomeSnapshotSections {
   /** Recently added, Recently played, Most played and Favorites (`useHomeContent`). */
@@ -60,7 +53,7 @@ export interface HomeSnapshotSections {
   readonly fromYourLibrary: readonly PlaylistRow[];
   /** Made for you's cards: each playlist's id, song count and mosaic. */
   readonly madeForYou: readonly MadeForYouCard[];
-  readonly stats: StatsTotals;
+  readonly stats: StatsListeningInput;
 }
 
 const KEY = "home.snapshot";
@@ -110,17 +103,28 @@ const CHECKS: HomeSnapshotChecks<HomeSnapshotSections> = {
   madeForYou: (value): value is readonly MadeForYouCard[] =>
     isList(value) && value.every(isMadeForYouCard),
   // not UI text: field kinds the snapshot check expects
-  stats: (value): value is StatsTotals =>
-    homeSnapshotRecord({ library: "object", listening: "object" })(value) &&
-    homeSnapshotRecord({ songs: "number", albums: "number", artists: "number" })(
-      (value as StatsTotals).library,
-    ) &&
-    homeSnapshotRecord({
-      minutesListened: "number",
-      songsListened: "number",
-      plays: "number",
-      lastPlayedAt: "number?",
-    })((value as StatsTotals).listening),
+  stats: (value): value is StatsListeningInput => {
+    if (
+      !homeSnapshotRecord({
+        period: "string",
+        listenedMs: "number",
+        plays: "number",
+        spans: "object",
+      })(value)
+    )
+      return false;
+    const { period, spans } = value as StatsListeningInput;
+    return (
+      period === "week" &&
+      homeSnapshotList({
+        start: "number",
+        end: "number",
+        listenedMs: "number",
+        latestPlayId: "number?",
+      })(spans) &&
+      spans.length === 7
+    );
+  },
 };
 
 /** The snapshot as read at startup; sections leave it as their reads answer. */

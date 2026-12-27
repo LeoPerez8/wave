@@ -32,8 +32,15 @@ const content = {
   ],
 };
 const totals = {
-  library: { songs: 1200, albums: 90, artists: 40 },
-  listening: { minutesListened: 75, songsListened: 300, plays: 2500, lastPlayedAt: 5 },
+  period: "week" as const,
+  plays: 3,
+  listenedMs: 75000,
+  spans: Array.from({ length: 7 }, (_, start) => ({
+    start,
+    end: start + 1,
+    listenedMs: start === 6 ? 75000 : 0,
+    latestPlayId: null,
+  })),
 };
 
 const harness = {
@@ -219,7 +226,7 @@ for (const [build, snapshot] of Object.entries(builds)) {
     assert.deepEqual(snapshot.snapshotSection("stats"), totals);
     const stats = draw(snapshot, "stats");
     try {
-      const read = { ...totals, listening: { ...totals.listening, plays: 2501 } };
+      const read = { ...totals, plays: 4 };
       stats.answer(read);
       goToBackground();
       assert.deepEqual(JSON.parse(harness.saved.at(-1)!).sections.stats, read);

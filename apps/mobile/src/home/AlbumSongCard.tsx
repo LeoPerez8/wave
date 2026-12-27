@@ -95,6 +95,7 @@ export const usePlayedAlbumSongCounts = (albums: readonly PlayedAlbum[]): Played
 
 /** What a one-song album's card is given: its [song], what follows its artist, and Home's selection. */
 interface AlbumSongCardProps {
+  shortcut?: boolean | undefined;
   song: HomeSong;
   /** Follows the artist (Most played albums' plays). */
   detail?: string | undefined;
@@ -123,7 +124,7 @@ function StreamedAlbumSongCard(props: AlbumSongCardProps) {
 
 /** The card itself: no hooks, so a Library song's renders in [AlbumSongCard]'s place. */
 const albumSongTile = (
-  { song, detail, size = COVER_ROW_TILE, captionTop, selection }: AlbumSongCardProps,
+  { shortcut, song, detail, size = COVER_ROW_TILE, captionTop, selection }: AlbumSongCardProps,
   ytMusic: boolean,
 ) => {
   const active = selection?.enabled ? selection : undefined;
@@ -132,6 +133,7 @@ const albumSongTile = (
   const onSelect = active === undefined ? undefined : () => active.start(item);
   return (
     <SongCard
+      shortcut={shortcut}
       identity={
         streamed(song)
           ? {

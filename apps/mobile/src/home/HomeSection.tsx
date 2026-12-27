@@ -1161,9 +1161,7 @@ const SECTIONS: Record<HomeSectionId, ComponentType<SectionProps>> = {
   "recently-played": ({ home, title, selection }) =>
     home.recentlyPlayed !== undefined &&
     home.recentlyPlayed.length > 0 && (
-      <TitledSection title={title} selecting={selection.selecting}>
-        <RecentlyPlayedShelf entries={home.recentlyPlayed} selection={selection} />
-      </TitledSection>
+      <RecentlyPlayedShelf title={title} entries={home.recentlyPlayed} selection={selection} />
     ),
   "most-played": MostPlayed,
   "most-played-albums": MostPlayedAlbums,

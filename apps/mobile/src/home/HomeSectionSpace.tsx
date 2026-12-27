@@ -6,7 +6,7 @@ import { grid } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
 
 import { homePlaceholderHeight } from "./homeOpening";
-import { statsSeeAllAction } from "./statsSeeAllAction";
+import { statsTitleAction } from "./statsTitleAction";
 
 /**
  * A local section before its first read answers with no snapshot to draw
@@ -21,7 +21,7 @@ export function HomeSectionSpace({ id }: { id: HomeSectionId }) {
   return (
     <TitledSection
       title={homeSectionTitle(id, strings)}
-      {...(id === "stats" ? { action: statsSeeAllAction(strings) } : {})}
+      {...(id === "stats" ? { open: statsTitleAction(strings) } : {})}
     >
       <View style={{ minHeight: homePlaceholderHeight(id, fontScale, width - grid.margin * 2) }} />
     </TitledSection>
