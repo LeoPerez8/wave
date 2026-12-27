@@ -10,9 +10,10 @@ import {
 } from "./homeSections.ts";
 import { readStoredRecord } from "./storedJson.ts";
 
-/** The Library and desktop can still draw individual album and artist shelves. */
+/** The Library and desktop can still draw individual ranking and Favorites shelves. */
 const group = (id: HomeSectionId): HomeSectionId => {
   switch (id) {
+    case "favorites":
     case "most-played-albums":
     case "most-played-artists":
       return "most-played";
@@ -89,7 +90,13 @@ export function storedMobileHome(home: MobileHome): string {
 }
 
 export function editMobileHome(home: MobileHome, edit: HomeArrangementEdit): MobileHome {
-  const { sections } = editHomeArrangement(home, edit);
+  const change =
+    "add" in edit
+      ? { add: group(edit.add) }
+      : "remove" in edit
+        ? { remove: group(edit.remove) }
+        : edit;
+  const { sections } = editHomeArrangement(home, change);
   return layout(sections, {
     ...home,
     newSections: (home.newSections ?? []).filter((id) => !sections.includes(id)),
@@ -108,7 +115,10 @@ export const shortHomeArrangement = (home: MobileHome): MobileHome => {
   ];
   return layout(sections, {
     ...home,
-    firstSources: ["from-your-library"],
+    firstSources: [
+      "from-your-library",
+      ...(home.firstSources ?? []).filter((id) => group(id) === "most-played"),
+    ],
     newSections: (home.newSections ?? []).filter((id) => !sections.includes(id)),
   });
 };

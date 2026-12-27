@@ -13,6 +13,7 @@ export const homeContent = (
 
 export const homeOpeningState = (home: HomeContent) => ({
   empty: home.recentlyAdded?.length === 0,
+  rankedFavorites: Boolean(home.favorites?.length),
   nothingPlayed: home.recentlyPlayed?.length === 0 && home.mostPlayed?.length === 0,
   // Discover's due checks must not treat an unanswered query as "nothing played".
   played: home.mostPlayed === undefined ? undefined : home.mostPlayed.length > 0,
@@ -48,7 +49,7 @@ export const homeSectionWaiting = (id: HomeSectionId, home: HomeContent): boolea
     case "recently-played":
       return home.recentlyPlayed === undefined;
     case "most-played":
-      return home.mostPlayed === undefined;
+      return home.mostPlayed === undefined && !home.favorites?.length;
     case "favorites":
       return home.favorites === undefined;
     default:
@@ -68,7 +69,7 @@ const homeSectionReads = (id: HomeSectionId, home: HomeContent): readonly unknow
     case "recently-played":
       return [home.recentlyPlayed];
     case "most-played":
-      return [home.mostPlayed];
+      return [home.mostPlayed, home.favorites];
     case "favorites":
       return [home.favorites];
     case "discover":

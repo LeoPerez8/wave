@@ -909,3 +909,14 @@ test("Upcoming Shows is titled in the interface's language", () => {
   assert.equal(homeSectionTitle("upcoming-shows"), "Upcoming Shows");
   assert.equal(homeSectionTitle("upcoming-shows", catalogueOf("pt-BR")), "Próximos shows");
 });
+
+test("mobile Favorites fill Most played without history and leave the hint to other play sections", () => {
+  const home: HomeArrangement = ["most-played", "recently-played"];
+  const state = { nothingPlayed: true, rankedFavorites: true };
+  assert.deepEqual(homeItems(home, state), [
+    { section: "most-played" },
+    "play-hint",
+    { section: "recently-played" },
+  ]);
+  assert.deepEqual(homeItems(home, { ...state, empty: true }), [{ section: "most-played" }]);
+});
