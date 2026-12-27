@@ -14,6 +14,7 @@ const SRC = fileURLToPath(new URL("..", import.meta.url));
 
 const NOT_LIST_ROWS: Readonly<Record<string, string>> = {
   "catalog/PlayShuffle.tsx": "a button's caption",
+  "home/DjCard.tsx": "the DJ card's one-line action button label",
   "catalog/SwipeableRow.tsx": "a swipe action's caption",
   "catalog/cards/CardParts.tsx": "a tile's caption; the same title in a row is Subheadline",
   "collaboration/InvitePreviewScreen.tsx": "the invite's own status line",
