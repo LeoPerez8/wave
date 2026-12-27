@@ -371,7 +371,7 @@ export default function PlaylistTimelineScreen() {
         {tab === "removed" && accountId && hiddenRecords.length > 0 && (
           <View className="gap-2">
             <Text variant="title3" className="text-headline">
-              {strings.playlists.timelineHidden}
+              {strings.playlists.timelineHiddenRemovals}
             </Text>
             {hiddenRecords.map(
               ({ action, key, title, artists }) =>

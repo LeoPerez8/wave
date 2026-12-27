@@ -615,8 +615,8 @@ const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
     .where(eq(dbSchema.playlists.deleted, false))
     .all();
   const ids = new Set(local.map((row) => row.syncId));
-  for (const member of selectMemberPlaylists(db)) ids.add(member.syncId);
-  let routeChecked = false;
+  // A member record can arrive before its local playlist. Keep no cursor for it until the
+  // playlist is present, so its first history page cannot be consumed and discarded.
   for (const playlistId of ids) {
     let cursor = selectPlaylistTimelineCursor(db, playlistId);
     for (;;) {
@@ -628,10 +628,8 @@ const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
       );
       // A Worker from before #3026 has no route; normal account sync remains compatible.
       if (response.status === 404) {
-        if (!routeChecked) return;
         break;
       }
-      routeChecked = true;
       if (response.status !== 200) throw new SyncRequestFailed(response.status, response.body);
       let remote: { actions?: unknown; hidden?: unknown; cursor?: unknown; more?: unknown };
       try {
@@ -691,8 +689,7 @@ const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
     }
     const playlist = local.find((row) => row.syncId === playlistId);
     if (playlist === undefined) continue;
-    for (const record of selectPlaylistTimelineRecords(db, playlist.id)) {
-      if (record.pushed) continue;
+    for (const record of selectPlaylistTimelineRecords(db, playlist.id, true)) {
       const accepted = await input.transport.request(
         "PUT",
         `/v1/timeline?playlist=${encodeURIComponent(playlistId)}`,
@@ -729,7 +726,14 @@ const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
       );
       if (accepted.status === 404) break;
       if (accepted.status !== 204) throw new SyncRequestFailed(accepted.status, accepted.body);
-      markPlaylistTimelineHiddenPushed(db, playlistId, state.actionId, input.account);
+      markPlaylistTimelineHiddenPushed(
+        db,
+        playlistId,
+        state.actionId,
+        input.account,
+        state.changedAt,
+        state.phoneId,
+      );
     }
   }
 };

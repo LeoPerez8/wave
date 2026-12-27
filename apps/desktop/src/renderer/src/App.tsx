@@ -81,7 +81,7 @@ import { shuffleMenuEvents } from "./ShuffleKinds.tsx";
 import { usePlaylistEdits } from "./Playlists.tsx";
 import { PlaylistGrid } from "./PlaylistGrid.tsx";
 import type { PlaylistListView } from "../../shared/playlists.ts";
-import { Graveyard } from "./Graveyard.tsx";
+import { Timeline } from "./Timeline.tsx";
 import { applyLanguage, labels, text, useLanguage, tagTitle, artistName } from "./text.ts";
 import { LanguageSettings } from "./LanguageSettings.tsx";
 import { ThemeSettings } from "./ThemeSettings.tsx";
@@ -121,7 +121,7 @@ type Route =
   | { readonly kind: "home" }
   | { readonly kind: "settings" }
   | { readonly kind: "downloads" }
-  | { readonly kind: "graveyard"; readonly id: number }
+  | { readonly kind: "timeline"; readonly id: number; readonly name: string }
   | StatsRoute
   | HistoryRoute
   | HomeSeeAllRoute
@@ -271,7 +271,7 @@ export function App() {
   const playlistEdits = usePlaylistEdits({
     go: (next) => go(next),
     deleted: (id) => {
-      if ((route.kind === "playlist" || route.kind === "graveyard") && route.id === id)
+      if ((route.kind === "playlist" || route.kind === "timeline") && route.id === id)
         go({ kind: "home" });
     },
     failed: (message) => setError(message),
@@ -442,7 +442,7 @@ export function App() {
       route.kind === "home" ||
       route.kind === "settings" ||
       route.kind === "downloads" ||
-      route.kind === "graveyard" ||
+      route.kind === "timeline" ||
       route.kind === "stats" ||
       route.kind === "history" ||
       route.kind === "homeSeeAll" ||
@@ -865,8 +865,8 @@ export function App() {
     if (query !== "") void window.wave.search.remember(query).catch(failed);
   };
   const title =
-    route.kind === "graveyard"
-      ? text.playlists.graveyard
+    route.kind === "timeline"
+      ? route.name
       : route.kind === "stats"
         ? route.ranking === undefined
           ? text.home.sections.stats
@@ -1220,7 +1220,7 @@ export function App() {
         </button>
       </aside>
       <div className="content" ref={content} inert={nowPlaying}>
-        {hero && route.kind !== "graveyard" && route.kind !== "artistSongs" ? (
+        {hero && route.kind !== "timeline" && route.kind !== "artistSongs" ? (
           <div className="hero" data-testid="hero">
             {playlistId !== undefined ? (
               // A playlist's cover offers its image's entries (docs/spec.md, Collaborative playlists).
@@ -1666,35 +1666,14 @@ export function App() {
             onSongMenu={ytSongMenu}
             onError={setError}
           />
-        ) : route.kind === "graveyard" ? (
-          <Graveyard
+        ) : route.kind === "timeline" ? (
+          <Timeline
             playlistId={route.id}
+            viewerId={account?.account.kind === "account" ? account.account.account.email : null}
             revision={revision}
             changed={playback.refresh}
-            failed={(message) => setError(message ?? text.desktopLibrary.actionFailed)}
-            onPlay={(row) =>
-              row.unavailable
-                ? setError(text.desktopLibrary.driveDisconnected)
-                : playback.run(window.wave.playlists.playGraveyard(route.id, row.itemId))
-            }
-            onMenu={(row, at, extra) =>
-              row.videoId !== undefined
-                ? actions.openItems(
-                    text.desktopLibrary.songMenu(row.title),
-                    streamed.items(row.videoId).then((items) => [...items, ...extra]),
-                    at,
-                  )
-                : // Its own menu, without Select: the Graveyard selects nothing.
-                  actions.openMenu(
-                    { scope: { kind: "songs" }, ids: [row.id] },
-                    row.title,
-                    at,
-                    extra,
-                    {
-                      done: () => {},
-                    },
-                  )
-            }
+            failed={() => setError(text.desktopLibrary.actionFailed)}
+            onPlay={(start) => playback.run(start as Promise<PlayStart>)}
           />
         ) : route.kind === "search" ? (
           <SearchPage

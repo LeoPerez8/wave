@@ -20,6 +20,7 @@ import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
+import { resetPlaylistTimelineCursor } from "./playlistTimeline.ts";
 import { stamped } from "./sync.ts";
 
 /** A collaborative playlist of the account, as the device last heard of it. */
@@ -105,6 +106,7 @@ const pendingOf = (syncId: string) => {
  * waits for it, as nothing that goes up: its rows live in the owner's account.
  */
 const removeHere = (tx: LibraryDatabase, syncId: string): void => {
+  resetPlaylistTimelineCursor(tx, syncId);
   tx.delete(schema.playlists).where(eq(schema.playlists.syncId, syncId)).run();
   tx.delete(schema.syncPending).where(pendingOf(syncId)).run();
   tx.delete(schema.collaborations).where(eq(schema.collaborations.playlistSyncId, syncId)).run();
@@ -123,6 +125,7 @@ export const makePrivateCopy = (db: LibraryDatabase, syncId: string): void =>
 /** `makePrivateCopy` in the transaction [tx]. */
 const copyPrivately = (tx: LibraryDatabase, syncId: string): void => {
   const { playlists, playlistItems, privateCopyNotices } = schema;
+  resetPlaylistTimelineCursor(tx, syncId);
   const playlist = tx
     .select({ id: playlists.id })
     .from(playlists)

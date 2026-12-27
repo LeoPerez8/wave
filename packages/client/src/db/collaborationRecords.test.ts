@@ -20,6 +20,7 @@ import {
 import { createPlaylist, selectPlaylists } from "./playlists.ts";
 import * as schema from "./schema.ts";
 import { openTestDatabase } from "./testDatabase.ts";
+import { keepPlaylistTimelineCursor, selectPlaylistTimelineCursor } from "./playlistTimeline.ts";
 
 const member = (accountId: string, owner = false): CollaborationMember => ({
   accountId,
@@ -96,6 +97,7 @@ test("a membership change applies whole or not at all, private copies included",
     selectPlaylists(db).find((each) => each.name === name)!.syncId!;
   const left = syncIdOf("Left");
   const removed = syncIdOf("Removed");
+  for (const syncId of [left, removed]) keepPlaylistTimelineCursor(db, syncId, "9");
   for (const syncId of [left, removed]) {
     db.insert(schema.collaborations)
       .values({
@@ -133,4 +135,6 @@ test("a membership change applies whole or not at all, private copies included",
     ["Removed"],
   );
   assert.deepEqual(selectCollaborations(db), []);
+  assert.equal(selectPlaylistTimelineCursor(db, left), "0");
+  assert.equal(selectPlaylistTimelineCursor(db, removed), "0");
 });

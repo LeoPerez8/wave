@@ -60,12 +60,21 @@ export const playlistsPtBr: typeof playlistsEn = {
   timelineRemovedSongs: "Removidas",
   timelineRecovered: "Recuperadas",
   timelineMoved: "Reordenadas",
-  timelineHidden: "Remoções ocultas",
+  timelineHiddenRemovals: "Remoções ocultas",
   timelineVersion: "Versão da playlist",
   timelinePlay: "Tocar",
   timelineNoSongs: "Nenhuma música nesta versão",
   timelineCopySuffix: "cópia",
   timelineSelectSong: (title: string): string => `Selecionar ${title} para recuperar`,
+  timelineLegacy: "Remoção antiga · sem versões salvas",
+  timelineUnavailable: "Indisponível",
+  timelineHidden: "Alteração ocultada",
+  timelineKinds: {
+    add: "Adicionadas",
+    remove: "Removidas",
+    recover: "Recuperadas",
+    move: "Movidas",
+  },
 
   releaseNoticeTitle: "Buscar datas de lançamento",
   releaseNotice:
