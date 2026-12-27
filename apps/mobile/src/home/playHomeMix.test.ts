@@ -22,6 +22,7 @@ const model = {
   read: () => Promise.resolve(find),
   current: (id: string, rows: typeof tracks) => {
     assert.equal(rows, tracks);
+    if (id === "excluded") return null;
     return {
       ...pressed(id),
       songs: [
@@ -102,4 +103,10 @@ test("only the latest failed read reports a playback error", async (t) => {
   await Promise.all([playHomeMix(pressed("a")), playHomeMix(pressed("b"))]);
   assert.deepEqual(model.played, []);
   assert.deepEqual(model.errors, [reason]);
+});
+
+test("a mix that no longer survives current exclusions never plays the stale shortcut", async () => {
+  model.played = [];
+  await playHomeMix(pressed("excluded"));
+  assert.deepEqual(model.played, []);
 });

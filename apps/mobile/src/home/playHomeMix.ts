@@ -20,7 +20,9 @@ export async function playHomeMix(pressed: BlendedDiscoverMix): Promise<void> {
     const find = await currentLibraryFinder();
     if (!current()) return;
     const tracks = find.tracks();
-    const mix = currentDiscoverMix(pressed.id, tracks) ?? pressed;
+    // The shortcut may have disappeared under the latest explicit or dislike filters.
+    const mix = currentDiscoverMix(pressed.id, tracks);
+    if (mix === null) return;
     const listed = placeDiscoverMixSongs(mix, { find, track: (id) => tracks.get(id) ?? null });
     await playDiscoverSongs(
       listed,
