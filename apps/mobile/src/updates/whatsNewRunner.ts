@@ -2,6 +2,8 @@ import {
   describeCause,
   mergeReleaseNotes,
   nextWhatsNewStep,
+  releaseChannelOf,
+  type UpdateChannel,
   type LogLevel,
   type PublishedRelease,
 } from "@wave/core";
@@ -14,6 +16,7 @@ export interface WhatsNewSurroundings {
   readonly cardOpen: boolean;
   /** Show What's New (Settings › Version History) is on. */
   readonly wanted: boolean;
+  readonly channel: UpdateChannel | null;
 }
 
 export interface WhatsNewRunnerOptions {
@@ -126,8 +129,10 @@ export const createWhatsNewRunner = ({
   const reconsider = (): void => {
     if (finished) return;
     const seen = seenVersion.get();
+    const { channel, wanted, ...state } = surroundings();
     const step = nextWhatsNewStep({
-      ...surroundings(),
+      ...state,
+      wanted: wanted && runningVersion !== null && releaseChannelOf(runningVersion) === channel,
       runningVersion,
       seenVersion: seen,
       fetching,

@@ -13,10 +13,9 @@ index 3b3e503..5ee6577 100644
        shouldDeferToNativeForAPIMethodAvailabilityInDevelopment = false,
        initialContext = stateMachine.context
 diff --git a/android/src/main/java/expo/modules/updates/UpdatesConfiguration.kt b/android/src/main/java/expo/modules/updates/UpdatesConfiguration.kt
-index d2173b2..f5ed3c4 100644
 --- a/android/src/main/java/expo/modules/updates/UpdatesConfiguration.kt
 +++ b/android/src/main/java/expo/modules/updates/UpdatesConfiguration.kt
-@@ -6,6 +6,7 @@ import android.net.Uri
+@@ -6,6 +6,7 @@
  import android.util.Log
  import expo.modules.core.errors.InvalidArgumentException
  import expo.modules.updates.codesigning.CodeSigningConfiguration
@@ -24,7 +23,7 @@ index d2173b2..f5ed3c4 100644
  
  enum class UpdatesConfigurationValidationResult {
    VALID,
-@@ -48,6 +49,38 @@ data class UpdatesConfiguration(
+@@ -48,6 +49,46 @@
  
    private val cachedOverrideMap: Map<String, Any>?
  ) {
@@ -58,12 +57,20 @@ index d2173b2..f5ed3c4 100644
 +  fun mayLaunch(update: UpdateEntity, opened: Set<String>): Boolean =
 +    update.id.toString() in opened ||
 +      update.successfulLaunchCount > 0 ||
-+      channelOf(update.requestHeaders) == channelOf(requestHeaders)
++      (channelOf(update.requestHeaders) == channelOf(requestHeaders) && followsRelease(update.manifest))
++
++  // Wave: the request headers alone cannot identify the release in a downloaded manifest.
++  fun followsRelease(manifest: org.json.JSONObject): Boolean {
++    val version = manifest.optJSONObject("extra")?.optJSONObject("expoClient")?.optString("version")
++      ?: return false
++    if (!Regex("""[0-9]+[.][0-9]{1,2}[.][0-9]{1,2}(-ti)?""").matches(version)) return false
++    return channelOf(requestHeaders) == (if (version.endsWith("-ti")) "ti" else "main")
++  }
 +
    init {
      if (maxUpdatesToKeep < UPDATES_CONFIGURATION_MAX_UPDATES_TO_KEEP_MIN_VALUE) {
        throw AssertionError(
-@@ -156,6 +189,17 @@ data class UpdatesConfiguration(
+@@ -156,6 +197,17 @@
    }
  
    companion object {
@@ -81,6 +88,16 @@ index d2173b2..f5ed3c4 100644
      private val TAG = UpdatesConfiguration::class.java.simpleName
  
      const val UPDATES_CONFIGURATION_ENABLED_KEY = "enabled"
+@@ -241,5 +293,8 @@
+           Log.w(TAG, "Invalid update requestHeaders override, falling back to embedded requestHeaders - override requestHeaders: $it")
+         }
+       }
+-      return getOriginalEmbeddedRequestHeaders(context, overrideMap)
++      // Wave starts with Beta tester off, even before JS first runs on a ti APK.
++      return getOriginalEmbeddedRequestHeaders(context, overrideMap).mapValues { (key, value) ->
++        if (isChannel(key) && value == "ti") "main" else value
++      }
+     }
 diff --git a/android/src/main/java/expo/modules/updates/db/BuildData.kt b/android/src/main/java/expo/modules/updates/db/BuildData.kt
 index 5c91b3d..3d5f345 100644
 --- a/android/src/main/java/expo/modules/updates/db/BuildData.kt
@@ -239,10 +256,20 @@ index eb828c0..91ab24f 100644
  
          for (asset in existingAssetList) {
 diff --git a/android/src/main/java/expo/modules/updates/manifest/ExpoUpdatesUpdate.kt b/android/src/main/java/expo/modules/updates/manifest/ExpoUpdatesUpdate.kt
-index f44bb15..cc54250 100644
 --- a/android/src/main/java/expo/modules/updates/manifest/ExpoUpdatesUpdate.kt
 +++ b/android/src/main/java/expo/modules/updates/manifest/ExpoUpdatesUpdate.kt
-@@ -121,7 +121,7 @@ class ExpoUpdatesUpdate private constructor(
+@@ -106,6 +106,10 @@
+       val resolvedManifest = ExpoUpdatesManifest(
+         resolveManifestAssetUrls(manifest.getRawJson(), configuration.updateUrl)
+       )
++      // Reject before Expo stores the bundle for a cold start, including on a second fetch.
++      if (!configuration.followsRelease(resolvedManifest.getRawJson())) {
++        throw IOException("Unexpected Wave update channel")
++      }
+       val update = ExpoUpdatesUpdate(
+         resolvedManifest,
+         id = UUID.fromString(resolvedManifest.getID()),
+@@ -121,7 +125,7 @@
          assets = resolvedManifest.getAssets(),
          extensions = extensions,
          url = configuration.updateUrl,

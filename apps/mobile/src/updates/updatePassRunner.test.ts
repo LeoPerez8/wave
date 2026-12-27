@@ -160,7 +160,7 @@ it("clears Expo headers and keeps a safe error code when a download fails", asyn
 /** A signed-out phone on a `main` APK, and the headers in Expo's override, null for the APK's own. */
 const onMainApk = ({ overridable = true } = {}) => {
   const phone = {
-    follows: "main" as "ti" | "main",
+    follows: "main" as "ti" | "main" | null,
     expoHeaders: null as Readonly<Record<string, string>> | null,
   };
   const runner = createUpdatePassRunner({
@@ -178,6 +178,17 @@ const onMainApk = ({ overridable = true } = {}) => {
   });
   return { phone, runner };
 };
+
+it("never lets Expo fall back to its saved ti override when the channel is unknown", async () => {
+  const { phone, runner } = onMainApk();
+  phone.follows = "ti";
+  runner.channelChanged();
+  phone.follows = null;
+  await assert.rejects(
+    runner.withExpoHeaders(async () => phone.expoHeaders),
+    /channel/,
+  );
+});
 
 const TI = NO_PASS;
 const MAIN = { ...TI, "expo-channel-name": "main" };

@@ -4,9 +4,9 @@
  * leaves it, and in the background when the player changes; it holds no timer.
  */
 import {
+  acceptsUpdate,
   apkForChannel,
   formatStorageSize,
-  goesBackAcrossChannels,
   latestApkUrl,
   nativeUpdateIsNew,
   playerKeepsPlaying,
@@ -139,12 +139,12 @@ const fetchLatestApk = (
     return readLatestApk(signed.metadata, channel) ?? refuseApk("the signed metadata is unusable");
   }).pipe(Effect.timeout(APK_CHECK_TIMEOUT));
 
-/** Whether a version is below the running one, which came from the channel this phone left. */
-const goesBack = (offeredVersion: string | null): boolean =>
-  goesBackAcrossChannels({
+/** Expo asks for a fresh manifest on download, so check both answers. */
+const acceptsManifest = (manifest: Updates.Manifest): boolean =>
+  acceptsUpdate({
     runningVersion: RUNNING_VERSION,
     channel: followedChannel(),
-    offeredVersion,
+    offeredVersion: manifestVersion(manifest),
   });
 
 /** The version a manifest's app config names; null when it has none. */
@@ -210,10 +210,13 @@ const askMobileData = (): Promise<boolean> => {
 const runner = createUpdateRunner({
   client: {
     check: Effect.tryPromise(() => withExpoUpdatePass(Updates.checkForUpdateAsync)).pipe(
-      Effect.map((result) => result.isAvailable && !goesBack(manifestVersion(result.manifest))),
+      Effect.map((result) => result.isAvailable && acceptsManifest(result.manifest)),
     ),
     download: Effect.tryPromise(() => withExpoUpdatePass(Updates.fetchUpdateAsync)).pipe(
-      Effect.map((result) => result.isNew || result.isRollBackToEmbedded),
+      Effect.map(
+        (result) =>
+          (result.isNew && acceptsManifest(result.manifest)) || result.isRollBackToEmbedded,
+      ),
     ),
     apply: Effect.tryPromise(async () => {
       // Install Now reloads with music playing: in case the player stops, its place is written and

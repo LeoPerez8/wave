@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  acceptsUpdate,
   apkForChannel,
   followedUpdateChannel,
   goesBackAcrossChannels,
@@ -33,6 +34,18 @@ describe("the update channel a phone follows", () => {
   });
 });
 
+it("only accepts identifiable releases of the followed channel, even on a ti APK", () => {
+  const accepts = (offeredVersion: string | null, channel = "main") =>
+    acceptsUpdate({ runningVersion: "2.52.0-ti", channel, offeredVersion });
+  assert.equal(accepts("2.53.0-ti"), false);
+  assert.equal(accepts("2.53.0-ti", "ti"), true);
+  assert.equal(accepts("2.53.0"), true);
+  assert.equal(accepts("2.34.0"), false);
+  assert.equal(accepts(null), false);
+  assert.equal(accepts("unknown"), false);
+  assert.equal(accepts("2.51.0-ti", "ti"), true);
+});
+
 describe("an offer that would take a phone back after it changed channel", () => {
   const left = (offeredVersion: string | null) =>
     goesBackAcrossChannels({ runningVersion: "2.38.0-ti", channel: "main", offeredVersion });
@@ -56,6 +69,8 @@ describe("an offer that would take a phone back after it changed channel", () =>
       apkForChannel({ runningVersion: "2.38.0-ti", channel: "main", latest });
     assert.equal(kept(apk("2.34.0")), null);
     assert.equal(kept(null), null);
+    assert.equal(kept(apk("2.53.0-ti")), null);
+    assert.equal(kept({ ...apk("2.53.0-ti"), channel: "ti" }), null);
     const newer = apk("2.39.0");
     assert.equal(kept(newer), newer);
   });
