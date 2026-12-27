@@ -70,6 +70,7 @@ export const homePtBr: typeof homeEn = {
   notOnHome: "Fora do Início",
   otherOrbits: {
     mine: "Você",
+    liveName: (name) => `${name}, ouvindo agora`,
     all: (count: number) => `Todas (${count})`,
     search: "Buscar pessoa",
     empty: "Nenhuma pessoa encontrada.",

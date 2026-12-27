@@ -92,6 +92,7 @@ export const homeEn = {
   /** Other orbits (#1965): other accounts' orbits, one carousel per person chosen. */
   otherOrbits: {
     mine: "You",
+    liveName: (name: string) => `${name}, listening now`,
     all: (count: number) => `All (${count})`,
     search: "Search people",
     empty: "No people found.",

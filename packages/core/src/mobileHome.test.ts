@@ -258,6 +258,9 @@ test("Orbit names the current or last song without elapsed time in both language
     const strings = catalogueOf(language);
     const orbit = strings.home.otherOrbits;
     assert.equal(orbit.mine, mine);
+    const live = language === "en" ? "listening now" : "ouvindo agora";
+    assert.equal(orbit.liveName("Ygor"), `Ygor, ${live}`);
+    assert.equal(orbit.liveName(orbit.mine), `${mine}, ${live}`);
     assert.equal(orbit.line(playing), now + " · Porcelain — Faouzia");
     assert.equal(orbit.line(last), previous + " · Dreams — Bazzi");
     assert.equal(orbit.lineLabel("Ana", last), spoken);
