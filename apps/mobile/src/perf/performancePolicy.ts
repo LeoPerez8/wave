@@ -1289,9 +1289,13 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "The preview bar's Look: its mini screen over Preview and the name as one target that returns to where the preview started.",
   },
-  "home/OtherOrbits.tsx#OrbitCarousel": {
+  "home/OtherOrbits.tsx#OrbitPicker": {
     reason:
-      "The head of a person's Other orbits carousel: tapping the photo or name starts their whole orbit.",
+      "The searchable person's row selects an orbit and closes the list with a tap on the photo or name.",
+  },
+  "home/OtherOrbits.tsx#PersonStrip": {
+    reason:
+      "A profile photo, selection ring and name form one target that switches the visible grid.",
   },
   "home/OtherOrbits.tsx#ListeningLineRow": {
     reason:
