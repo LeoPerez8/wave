@@ -32,6 +32,18 @@ import {
 import { claimAccountSongsSteps } from "../db/claimAccountSongs.ts";
 import type { CreditSplits } from "../db/credits.ts";
 import type { LibraryDatabase } from "../db/database.ts";
+import {
+  keepPulledPlaylistTimelineHidden,
+  keepPulledPlaylistTimelineRecord,
+  keepPlaylistTimelineCursor,
+  markPlaylistTimelineActionPushed,
+  markPlaylistTimelineHiddenPushed,
+  selectPlaylistTimelineCursor,
+  selectPlaylistTimelineHidden,
+  selectPlaylistTimelineRecords,
+  type StoredTimelineRecord,
+} from "../db/playlistTimeline.ts";
+import * as dbSchema from "../db/schema.ts";
 import { joinMovedStars } from "../db/duplicateSongs.ts";
 import { syncMissingSongsSteps } from "../db/missingSongs.ts";
 import { linkPlaylistItemSongsSteps } from "../db/playlistItemSongs.ts";
@@ -57,12 +69,13 @@ import {
   type PushMark,
   type UnpushedRows,
 } from "../db/syncRows.ts";
+import { eq } from "drizzle-orm";
 import type { CollaborationService } from "./collaborationService.ts";
 
 /** Sends a push or a pull with the session (`WaveAccount.request`). */
 export interface SyncTransport {
   readonly request: (
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "PUT",
     path: string,
     body: string | null,
   ) => Promise<{ readonly status: number; readonly body: string }>;
@@ -588,8 +601,137 @@ const cycle = async (input: SyncCycleInput, seen: Seen): Promise<SyncCycleResult
     if (copied) pushed += await pushAll(input, takesPlayRemovals);
     if (input.receivedInvites !== false) await pullInvites(input, input.collaboration, seen);
   }
+  await syncPlaylistTimeline(input);
   if (inherited && inherited.cursor() !== null) await recoverPlayerColours(input, seen);
   return { pulled: seen, pushed };
+};
+
+/** Syncs immutable action records by playlist after ordinary membership has settled. */
+const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
+  const { db } = input;
+  const local = db
+    .select({ id: dbSchema.playlists.id, syncId: dbSchema.playlists.syncId })
+    .from(dbSchema.playlists)
+    .where(eq(dbSchema.playlists.deleted, false))
+    .all();
+  const ids = new Set(local.map((row) => row.syncId));
+  for (const member of selectMemberPlaylists(db)) ids.add(member.syncId);
+  let routeChecked = false;
+  for (const playlistId of ids) {
+    let cursor = selectPlaylistTimelineCursor(db, playlistId);
+    for (;;) {
+      const previousCursor = cursor;
+      const response = await input.transport.request(
+        "GET",
+        `/v1/timeline?playlist=${encodeURIComponent(playlistId)}&since=${encodeURIComponent(cursor)}`,
+        null,
+      );
+      // A Worker from before #3026 has no route; normal account sync remains compatible.
+      if (response.status === 404) {
+        if (!routeChecked) return;
+        break;
+      }
+      routeChecked = true;
+      if (response.status !== 200) throw new SyncRequestFailed(response.status, response.body);
+      let remote: { actions?: unknown; hidden?: unknown; cursor?: unknown; more?: unknown };
+      try {
+        remote = JSON.parse(response.body) as typeof remote;
+      } catch {
+        throw new Error("The sync service returned an invalid playlist timeline");
+      }
+      if (
+        !Array.isArray(remote.actions) ||
+        !Array.isArray(remote.hidden) ||
+        typeof remote.cursor !== "string" ||
+        !/^\d{1,15}$/.test(remote.cursor) ||
+        typeof remote.more !== "boolean"
+      )
+        throw new Error("The sync service returned an invalid playlist timeline");
+      for (const value of remote.actions) {
+        if (typeof value !== "object" || value === null || Array.isArray(value)) continue;
+        const record = value as StoredTimelineRecord;
+        if (
+          typeof record.id !== "string" ||
+          !Number.isSafeInteger(record.at) ||
+          typeof record.kind !== "string" ||
+          typeof record.complete !== "boolean" ||
+          !Array.isArray(record.before) ||
+          !Array.isArray(record.after)
+        )
+          continue;
+        keepPulledPlaylistTimelineRecord(db, playlistId, record);
+      }
+      for (const value of remote.hidden) {
+        if (typeof value !== "object" || value === null || Array.isArray(value)) continue;
+        const state = value as {
+          actionId?: unknown;
+          hidden?: unknown;
+          changedAt?: unknown;
+          phoneId?: unknown;
+        };
+        if (
+          typeof state.actionId === "string" &&
+          typeof state.hidden === "boolean" &&
+          Number.isSafeInteger(state.changedAt) &&
+          typeof state.phoneId === "string"
+        ) {
+          keepPulledPlaylistTimelineHidden(db, playlistId, input.account, {
+            actionId: state.actionId,
+            hidden: state.hidden,
+            changedAt: state.changedAt as number,
+            phoneId: state.phoneId,
+          });
+        }
+      }
+      if (remote.cursor !== cursor) {
+        cursor = remote.cursor;
+        keepPlaylistTimelineCursor(db, playlistId, cursor);
+      }
+      if (!remote.more || remote.cursor === previousCursor) break;
+    }
+    const playlist = local.find((row) => row.syncId === playlistId);
+    if (playlist === undefined) continue;
+    for (const record of selectPlaylistTimelineRecords(db, playlist.id)) {
+      if (record.pushed) continue;
+      const accepted = await input.transport.request(
+        "PUT",
+        `/v1/timeline?playlist=${encodeURIComponent(playlistId)}`,
+        JSON.stringify({ action: record }),
+      );
+      if (accepted.status === 404) break;
+      if (accepted.status !== 200) throw new SyncRequestFailed(accepted.status, accepted.body);
+      let authorId: string | null | undefined;
+      let sequence: number | undefined;
+      try {
+        const answer = JSON.parse(accepted.body) as {
+          action?: { authorId?: unknown; sequence?: unknown };
+        };
+        authorId = typeof answer.action?.authorId === "string" ? answer.action.authorId : null;
+        sequence = Number.isSafeInteger(answer.action?.sequence)
+          ? (answer.action?.sequence as number)
+          : undefined;
+      } catch {
+        throw new Error("The sync service returned an invalid playlist timeline action");
+      }
+      markPlaylistTimelineActionPushed(db, record.id, authorId, sequence);
+    }
+    for (const state of selectPlaylistTimelineHidden(db, playlistId, input.account)) {
+      if (state.pushed) continue;
+      const accepted = await input.transport.request(
+        "PUT",
+        `/v1/timeline?playlist=${encodeURIComponent(playlistId)}`,
+        JSON.stringify({
+          actionId: state.actionId,
+          hidden: state.hidden,
+          changedAt: state.changedAt,
+          phoneId: state.phoneId,
+        }),
+      );
+      if (accepted.status === 404) break;
+      if (accepted.status !== 204) throw new SyncRequestFailed(accepted.status, accepted.body);
+      markPlaylistTimelineHiddenPushed(db, playlistId, state.actionId, input.account);
+    }
+  }
 };
 
 /**

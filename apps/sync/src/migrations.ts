@@ -572,6 +572,53 @@ const MIGRATIONS: readonly Migration[] = [
       ...rowCountTriggers("play_removals"),
     ],
   },
+  {
+    // Immutable Playlist Timeline records are addressed by the playlist's sync id, not by an
+    // account. Membership is checked on every request, so collaborators share the history while
+    // private hide state remains scoped to the viewing account.
+    id: "0032_playlist_timeline",
+    statements: [
+      `CREATE TABLE playlist_timeline_actions (
+        playlist_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        action TEXT NOT NULL,
+        PRIMARY KEY (playlist_id, id)
+      )`,
+      `CREATE TABLE playlist_timeline_hidden (
+        playlist_id TEXT NOT NULL,
+        action_id TEXT NOT NULL,
+        account_id TEXT NOT NULL,
+        hidden INTEGER NOT NULL,
+        changed_at INTEGER NOT NULL,
+        phone_id TEXT NOT NULL,
+        PRIMARY KEY (playlist_id, action_id, account_id),
+        FOREIGN KEY (playlist_id, action_id)
+          REFERENCES playlist_timeline_actions(playlist_id, id) ON DELETE CASCADE
+      )`,
+      "CREATE INDEX playlist_timeline_playlist_idx ON playlist_timeline_actions (playlist_id, id)",
+    ],
+  },
+  {
+    // A per-playlist cursor keeps later syncs to new actions only. Backfill order is stable for
+    // histories already accepted by 0032, and retries continue to use action ids.
+    id: "0033_playlist_timeline_cursor",
+    statements: [
+      "ALTER TABLE playlist_timeline_actions ADD COLUMN change_no INTEGER NOT NULL DEFAULT 0",
+      `CREATE TABLE playlist_timeline_sequences (
+        playlist_id TEXT PRIMARY KEY NOT NULL,
+        change_no INTEGER NOT NULL
+      )`,
+      `WITH ranked AS (
+        SELECT playlist_id, id, row_number() OVER (PARTITION BY playlist_id ORDER BY id) AS n
+        FROM playlist_timeline_actions
+      ) UPDATE playlist_timeline_actions SET change_no =
+        (SELECT n FROM ranked WHERE ranked.playlist_id = playlist_timeline_actions.playlist_id
+          AND ranked.id = playlist_timeline_actions.id)`,
+      `INSERT INTO playlist_timeline_sequences (playlist_id, change_no)
+        SELECT playlist_id, max(change_no) FROM playlist_timeline_actions GROUP BY playlist_id`,
+      "CREATE INDEX playlist_timeline_change_idx ON playlist_timeline_actions (playlist_id, change_no)",
+    ],
+  },
 ];
 
 /**
