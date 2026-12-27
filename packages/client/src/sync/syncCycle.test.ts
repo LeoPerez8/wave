@@ -113,6 +113,12 @@ import {
   type SyncPreferences,
   type SyncTransport,
 } from "./syncCycle.ts";
+import {
+  hidePlaylistTimelineAction,
+  selectPlaylistTimeline,
+  selectHiddenPlaylistTimelineActions,
+  unhidePlaylistTimelineAction,
+} from "../db/playlistTimeline.ts";
 import { testSyncService, type TestSyncService } from "./testSyncService.ts";
 
 const OK_COMPUTER: readonly FixtureTrack[] = [
@@ -322,7 +328,7 @@ const phone = async (service: TestSyncService, songs: readonly Song[] = OK_COMPU
       syncCycle({
         db,
         splits,
-        transport: options.to ?? service,
+        transport: options.to ?? service.asAccount(options.account ?? "ana@example.com"),
         preferences:
           options.inheritedPlayerColours === undefined
             ? preferences
@@ -416,6 +422,152 @@ const playlistTitles = (db: TestDatabase) =>
   }));
 
 describe("syncCycle", () => {
+  test("playlist timeline converges across devices after offline edits and private hide retries", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    const { playlistId } = createPlaylist(
+      a.db,
+      "Timeline",
+      [{ source: "library", trackId: a.track("Airbag") }],
+      a.now(),
+    );
+    await a.sync();
+    await b.sync();
+    const bPlaylistId = selectPlaylists(b.db)[0]!.id;
+
+    service.offline = true;
+    addToPlaylist(a.db, playlistId, [{ source: "library", trackId: a.track("Lucky") }], a.now());
+    await assert.rejects(a.sync(), /offline/u);
+    service.offline = false;
+    await a.sync();
+    await b.sync();
+    const aActions = selectPlaylistTimeline(a.db, playlistId);
+    const bActions = selectPlaylistTimeline(b.db, bPlaylistId);
+    assert.deepEqual(
+      bActions.map(({ id, kind }) => [id, kind]),
+      aActions.map(({ id, kind }) => [id, kind]),
+    );
+    assert.deepEqual(
+      bActions.at(-1)?.after.map(({ title }) => title),
+      ["Airbag", "Lucky"],
+    );
+
+    const playlistSyncId = selectPlaylists(b.db)[0]!.syncId;
+    const actionId = bActions.at(-1)!.id;
+    assert.ok(playlistSyncId);
+    hidePlaylistTimelineAction(b.db, playlistSyncId, actionId, "ana@example.com", b.now());
+    let rejectHiddenOnce = true;
+    const flakyTimeline = {
+      request: async (method: "GET" | "POST" | "PUT", path: string, body: string | null) => {
+        if (method === "PUT" && path.startsWith("/v1/timeline") && rejectHiddenOnce) {
+          rejectHiddenOnce = false;
+          return { status: 429, body: '{"error":"limit"}' };
+        }
+        return service.request(method, path, body);
+      },
+    } satisfies SyncTransport;
+    await assert.rejects(b.sync({ to: flakyTimeline }), /429/u);
+    await b.sync();
+    await a.sync();
+    assert.deepEqual(selectHiddenPlaylistTimelineActions(a.db, playlistSyncId, "ana@example.com"), [
+      actionId,
+    ]);
+    const c = await phone(service);
+    await c.sync({ account: "bea@example.com" });
+    assert.deepEqual(
+      selectPlaylistTimeline(c.db, selectPlaylists(c.db)[0]!.id).map(({ id }) => id),
+      aActions.map(({ id }) => id),
+    );
+    assert.deepEqual(
+      selectHiddenPlaylistTimelineActions(c.db, playlistSyncId, "bea@example.com"),
+      [],
+    );
+    unhidePlaylistTimelineAction(b.db, playlistSyncId, actionId, "ana@example.com", b.now());
+    let changedDuringReveal = false;
+    const racingReveal = {
+      request: async (method: "GET" | "POST" | "PUT", path: string, body: string | null) => {
+        if (
+          method === "PUT" &&
+          path.startsWith("/v1/timeline") &&
+          body !== null &&
+          JSON.parse(body).hidden === false &&
+          !changedDuringReveal
+        ) {
+          changedDuringReveal = true;
+          hidePlaylistTimelineAction(b.db, playlistSyncId, actionId, "ana@example.com", b.now());
+        }
+        return service.asAccount("ana@example.com").request(method, path, body);
+      },
+    } satisfies SyncTransport;
+    await b.sync({ to: racingReveal });
+    await b.sync();
+    await a.sync();
+    assert.deepEqual(selectHiddenPlaylistTimelineActions(a.db, playlistSyncId, "ana@example.com"), [
+      actionId,
+    ]);
+    unhidePlaylistTimelineAction(b.db, playlistSyncId, actionId, "ana@example.com", b.now());
+    await b.sync();
+    await a.sync();
+    assert.deepEqual(
+      selectHiddenPlaylistTimelineActions(a.db, playlistSyncId, "ana@example.com"),
+      [],
+    );
+  });
+  test("a missing timeline route for one playlist does not starve later playlists", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    const first = createPlaylist(
+      a.db,
+      "First",
+      [{ source: "library", trackId: a.track("Airbag") }],
+      a.now(),
+    );
+    const second = createPlaylist(
+      a.db,
+      "Second",
+      [{ source: "library", trackId: a.track("Lucky") }],
+      a.now(),
+    );
+    await a.sync();
+    await b.sync();
+    addToPlaylist(
+      a.db,
+      first.playlistId,
+      [{ source: "library", trackId: a.track("Lucky") }],
+      a.now(),
+    );
+    addToPlaylist(
+      a.db,
+      second.playlistId,
+      [{ source: "library", trackId: a.track("Paranoid Android") }],
+      a.now(),
+    );
+    await a.sync();
+
+    let missingPlaylist: string | undefined;
+    const account = service.asAccount("ana@example.com");
+    const oneMissing = {
+      request: async (method: "GET" | "POST" | "PUT", path: string, body: string | null) => {
+        if (method === "GET" && path.startsWith("/v1/timeline") && missingPlaylist === undefined) {
+          missingPlaylist =
+            new URL(`https://wave.test${path}`).searchParams.get("playlist") ?? undefined;
+          return { status: 404, body: '{"error":"not_found"}' };
+        }
+        return account.request(method, path, body);
+      },
+    } satisfies SyncTransport;
+    await b.sync({ to: oneMissing });
+    const local = selectPlaylists(b.db);
+    const actions = local.map((playlist) => selectPlaylistTimeline(b.db, playlist.id));
+    assert.ok(missingPlaylist);
+    assert.ok(
+      local.some(
+        (playlist, index) => playlist.syncId !== missingPlaylist && actions[index]!.length > 0,
+      ),
+    );
+  });
   test("a playlist made, renamed, reordered and deleted on one phone shows on the other", async () => {
     const service = testSyncService();
     const a = await phone(service);
