@@ -1,3 +1,4 @@
+import IconRefresh from "@tabler/icons-react-native/IconRefresh";
 import { useMadeForYouCards } from "@/madeForYou/madeForYou";
 import { useReleasesForYouRefresh } from "@/madeForYou/releasesForYou";
 import { openSmartPlaylist } from "@/madeForYou/routes";
@@ -8,6 +9,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { NewReleases } from "./NewReleases";
 import { UpcomingShows } from "./UpcomingShows";
 import {
+  ICON,
   discoverMixCaption,
   discoverMixRowsToBuild,
   discoverRowTitle,
@@ -104,7 +106,9 @@ import {
   homeSectionWaiting,
   sameHomeSection,
   DISCOVER_ROW_HEAD,
-  magicQueueGrid,
+  homeSongGrid,
+  SONG_GRID_GAP,
+  QUEUE_FOOTER,
   SECTION_GAP,
   type HomeContent,
 } from "./homeOpening";
@@ -324,15 +328,12 @@ function DiscoverRow({
   status,
   refresh,
   busy,
-  afterLabel,
   children,
 }: {
   label: string;
   status?: string | undefined;
   refresh?: DiscoverRefresh | undefined;
   busy?: boolean | undefined;
-  /** What sits right after the label: the Magic Queue's page dots. */
-  afterLabel?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -347,7 +348,6 @@ function DiscoverRow({
               {label}
             </DiscoverRowLabel>
           </View>
-          {afterLabel}
         </View>
         {refresh !== undefined && <RefreshButton refresh={refresh} />}
       </View>
@@ -505,7 +505,7 @@ const MagicQueuePage = memo(function MagicQueuePage({
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
   const count = seeds?.length ?? songs?.length ?? 0;
-  const { columns, height } = magicQueueGrid(width, fontScale, count);
+  const { columns, height } = homeSongGrid(width, fontScale, count);
   const mounted = useStagedCount(listMounts({ count, perFrame: columns, screen: count }));
   // Register the whole page once, independently of how many rows have painted.
   const items = useMemo(
@@ -533,7 +533,7 @@ const MagicQueuePage = memo(function MagicQueuePage({
       <SkeletonGroup label={strings.discover.findingSongs}>
         <MagicQueueGrid width={width}>
           {Array.from({ length: MAGIC_QUEUE_PICKS }, (_, place) => (
-            <SongCardSkeleton key={place} size={size} fontScale={fontScale} />
+            <SongCardSkeleton key={place} size={size} />
           ))}
         </MagicQueueGrid>
       </SkeletonGroup>
@@ -555,9 +555,8 @@ const MagicQueuePage = memo(function MagicQueuePage({
  * pages swiped sideways (Core's `magicQueuePages`), each up to nine songs in
  * an adaptive grid, all drawn by one rule, so no page has a name. A tap on a
  * song starts a Magic Queue from it, its long-press opens the song's menu.
- * Dots beside the label show where the page in sight sits; TalkBack hears
- * the page's place as it changes and moves between pages by adjusting the
- * dots. The refresh icon beside them draws only the page in sight again,
+ * The footer pairs an adjustable page indicator with Refresh. TalkBack
+ * hears each move. Refresh draws only the visible page again,
  * with a "New songs" toast and Undo. The row comes back on the page it was
  * left on. With one page there are no dots and nothing to swipe. Pulling
  * Home down draws every page again, and the row stays on the page in sight.
@@ -587,7 +586,7 @@ const MagicQueueRow = memo(function MagicQueueRow({
     keptPage = kept;
     noteCarouselPage(kept);
   }, [kept]);
-  const { size } = magicQueueGrid(available, fontScale);
+  const { size } = homeSongGrid(available, fontScale);
   const { shown } = section;
   const onHome = useContext(MagicQueueContext) !== null;
   const skeleton = shown.kind === "skeleton";
@@ -636,25 +635,19 @@ const MagicQueueRow = memo(function MagicQueueRow({
       />
     );
   return (
-    <DiscoverRow
-      label={strings.discover.rows["magic-queue"]}
-      busy={skeleton}
-      refresh={
-        selection.selecting
-          ? undefined
-          : { label: strings.discover.otherSongs, run: refresh, enabled: !skeleton }
-      }
-      afterLabel={
-        paged ? (
-          <CarouselPageDots
-            count={count}
-            index={index}
-            label={magicQueueCarouselPageLabel(index, count, strings)}
-            onIndex={show}
-          />
-        ) : undefined
-      }
-    >
+    <View>
+      <View style={{ marginBottom: DISCOVER_ROW_HEAD.gap }}>
+        <DiscoverRowLabel
+          busy={skeleton}
+          refresh={
+            selection.selecting
+              ? undefined
+              : { label: strings.discover.otherSongs, run: refresh, enabled: !skeleton }
+          }
+        >
+          {strings.discover.rows["magic-queue"]}
+        </DiscoverRowLabel>
+      </View>
       <View
         onLayout={(event) => {
           const measured = event.nativeEvent.layout.width;
@@ -675,7 +668,40 @@ const MagicQueueRow = memo(function MagicQueueRow({
           page(0)
         )}
       </View>
-    </DiscoverRow>
+      <View
+        className="flex-row items-center justify-between"
+        style={{ minHeight: QUEUE_FOOTER, gap: CELL }}
+      >
+        {paged ? (
+          <CarouselPageDots
+            count={count}
+            index={index}
+            label={magicQueueCarouselPageLabel(index, count, strings)}
+            onIndex={show}
+          />
+        ) : (
+          <View />
+        )}
+        {!selection.selecting && (
+          <TextButton
+            label={strings.discover.refreshPage}
+            disabled={skeleton}
+            onPress={refresh}
+            tone="secondary"
+            style={{ flexShrink: 1, minHeight: QUEUE_FOOTER }}
+          >
+            {(color) => (
+              <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
+                <IconRefresh size={ICON.small.size} strokeWidth={ICON.small.stroke} color={color} />
+                <Text variant="subheadline" tone="none" style={{ color, flexShrink: 1 }}>
+                  {strings.discover.refreshPage}
+                </Text>
+              </View>
+            )}
+          </TextButton>
+        )}
+      </View>
+    </View>
   );
 });
 
@@ -690,7 +716,7 @@ function MagicQueueGrid({
   children: ReactNode;
 }) {
   return (
-    <View style={{ width, minHeight, flexDirection: "row", flexWrap: "wrap", gap: CELL }}>
+    <View style={{ width, minHeight, flexDirection: "row", flexWrap: "wrap", gap: SONG_GRID_GAP }}>
       {children}
     </View>
   );
@@ -717,6 +743,7 @@ function LibraryTile({
   const item = trackItem(song);
   const card = (
     <SongCard
+      overlay
       title={song.title}
       artist={song.artist}
       identity={song}
@@ -817,6 +844,7 @@ function OrbitTile({
   useHomeTiles(selection, items);
   return (
     <SongCard
+      overlay
       title={title}
       artist={artist}
       identity={{
@@ -863,12 +891,11 @@ function InYourOrbit({ title, selection }: SectionProps) {
   const { width, fontScale } = useWindowDimensions();
   const [available, setAvailable] = useState(width - grid.margin * 2);
   const count = songs?.length ?? 0;
-  const { size, columns, height } = magicQueueGrid(available, fontScale, count);
+  const { size, columns, height } = homeSongGrid(available, fontScale, count);
   const shown = useStagedCount(listMounts({ count, perFrame: columns, screen: count }));
   if (songs === undefined) return <HomeSectionSpace id="in-your-orbit" />;
-  if (songs.length === 0) return null;
-  return (
-    <TitledSection title={title} selecting={selection.selecting}>
+  const ownGrid =
+    songs.length === 0 ? null : (
       <View onLayout={(event) => setAvailable(event.nativeEvent.layout.width)}>
         <MagicQueueGrid width={available} minHeight={shown < count ? height : undefined}>
           {songs.slice(0, shown).map((seed, place) => {
@@ -889,8 +916,8 @@ function InYourOrbit({ title, selection }: SectionProps) {
           })}
         </MagicQueueGrid>
       </View>
-    </TitledSection>
-  );
+    );
+  return <OtherOrbitsSection title={title} selection={selection} ownGrid={ownGrid} />;
 }
 
 /**

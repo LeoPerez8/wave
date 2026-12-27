@@ -147,7 +147,7 @@ const DOT = CELL * 0.75;
 
 /**
  * The carousel's page indicator: a dot per page, the one in sight in the
- * accent. TalkBack hears it as one adjustable control saying [label] (the
+ * foreground. TalkBack hears it as one adjustable control saying [label] (the
  * page's name and its place), whose adjust moves a page forward or back.
  */
 export const CarouselPageDots = memo(function CarouselPageDots({
@@ -173,18 +173,18 @@ export const CarouselPageDots = memo(function CarouselPageDots({
         if (next >= 0 && next < count) onIndex(next);
       }}
       className="flex-row items-center"
-      style={{ gap: DOT, paddingVertical: CELL / 2 }}
+      style={{ gap: CELL * 0.75, minHeight: CELL * 5.5, minWidth: CELL * 6 }}
     >
       {Array.from({ length: count }, (_, place) => (
         <View
           key={place}
-          className={place === index ? "bg-accent" : "bg-secondary"}
+          className={place === index ? "bg-foreground" : "bg-secondary"}
           style={{
-            width: DOT,
+            width: place === index ? CELL * 2 : DOT,
             height: DOT,
             borderRadius: fullRadius(DOT),
 
-            opacity: place === index ? 1 : 0.4,
+            opacity: place === index ? 1 : 0.72,
           }}
         />
       ))}

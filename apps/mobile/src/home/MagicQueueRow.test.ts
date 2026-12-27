@@ -126,6 +126,7 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
   [typeof import("./HomeSection.tsx")]
 >([import.meta.resolve("./HomeSection.tsx")], {
   ...nativeStubs(),
+  "@tabler/icons-react-native/IconRefresh": stubModule("export default () => null"),
   "react-native": stubModule(`
     export const View = "view";
     export const AccessibilityInfo = { announceForAccessibility: () => {} };
@@ -164,7 +165,7 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
           rows: { "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" },
           saved: name => "Saved " + name,
           otherSongs: "Other songs",
-          refreshShort: "Refresh",
+          refreshShort: "Refresh", refreshPage: "Refresh this page",
           findingSongs: "Finding songs",
           updating: "Updating",
           refresh: { "artist-mixes": "Refresh artist mixes" },
@@ -314,7 +315,7 @@ const [{ HomeDiscoverRowsProvider, HomeSection }] = await loadWithStubs<
       return ${shared}.orbit;
     };
   `),
-  "./OtherOrbits": noop("OtherOrbitsSection"),
+  "./OtherOrbits": stubModule("export const OtherOrbitsSection = ({ownGrid}) => ownGrid ?? null;"),
   "./mostPlayedOfAllTime": stubModule(`export const useMostPlayedOfAllTime = () => undefined;`),
   "./HomeSections": noop("AlbumShelf", "ArtistShelf", "MixedSongRows", "MostPlayedRows"),
   "./HomeStats": noop("HomeStats"),
@@ -398,6 +399,8 @@ test("MagicQueueRow stages first-frame tiles, ignores subpixel onLayout rounding
       "first frame mounts only the first row (3 tiles) of the visible page",
     );
 
+    assert.equal(renderer!.root.findAllByType("SongCard" as never)[0]!.props.overlay, true);
+    assert.equal(renderer!.root.findByType("TextButton" as never).props.label, "Refresh this page");
     // 2. Subpixel onLayout rounding (and 0-width collapse) must not remount the carousel or re-render tiles.
     const layoutView = renderer!.root.find(
       (node) => node.type === "view" && typeof node.props.onLayout === "function",
@@ -486,6 +489,8 @@ test("pulling Home down draws every Magic Queue page again, whichever is in sigh
     });
     clock.drain();
     act(() => harness.lastScrollHandler!({ contentOffset: { x: harness.width } }));
+    act(() => renderer!.root.findByType("TextButton" as never).props.onPress());
+    assert.deepEqual(asked.splice(0), [[1]], "the footer refreshes only the page in sight");
     act(() => harness.offered.get("magic-queue")!.run());
     assert.deepEqual(asked, [["all", false]]);
   } finally {

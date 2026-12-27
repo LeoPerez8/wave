@@ -21,6 +21,7 @@ export const discoverEn = {
   /** A carousel page as TalkBack hears it: the row's name and the page's place. */
   pageOf: (name: string, page: number, pages: number) =>
     `${name}, page ${formatNumber("en", page)} of ${formatNumber("en", pages)}`,
+  refreshPage: "Refresh this page",
   otherSongs: "Get other songs",
   updating: "Updating…",
   buildingMixes: "Building your mixes",
