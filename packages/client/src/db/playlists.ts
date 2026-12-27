@@ -2843,3 +2843,63 @@ export const selectPlaylistPresence = (
   }
   return playlistPresence(songs.map(playlistSongKey), held, counted);
 };
+
+/** Resolves a historical version to playable playlist entries, including retained removed tracks. */
+export const selectPlaylistTimelinePlaybackEntries = (
+  db: LibraryDatabase,
+  playlistId: number,
+  songs: readonly {
+    readonly id: string;
+    readonly title: string;
+    readonly artists: readonly string[];
+    readonly album?: string | null;
+    readonly artworkUri?: string | null;
+    readonly source?: string;
+    readonly storedSong?: unknown;
+  }[],
+): PlaylistEntry[] =>
+  songs.flatMap((song): PlaylistEntry[] => {
+    const item = db
+      .select({
+        id: schema.playlistItems.id,
+        deleted: schema.playlistItems.deleted,
+        trackId: schema.playlistItems.trackId,
+        ytSong: schema.playlistItems.ytSong,
+      })
+      .from(schema.playlistItems)
+      .where(
+        and(
+          eq(schema.playlistItems.playlistId, playlistId),
+          eq(schema.playlistItems.syncId, song.id),
+        ),
+      )
+      .get();
+    if (item?.trackId !== null && item?.trackId !== undefined) {
+      const track = playlistTracks(db, playlistId, [item.id], "library", item.deleted)[0];
+      if (track !== undefined) {
+        const { itemId, ...row } = track;
+        return [{ source: "library", itemId, track: row }];
+      }
+    }
+    const stored =
+      item?.ytSong === null || item?.ytSong === undefined
+        ? song.storedSong === undefined
+          ? null
+          : readPlaylistEntrySong(JSON.stringify(song.storedSong))
+        : decode(playlistId, item.ytSong);
+    if (stored !== null && stored !== undefined) return [{ ...stored, itemId: item?.id ?? -1 }];
+    return [
+      {
+        source: "unavailable",
+        itemId: item?.id ?? -1,
+        song: {
+          title: song.title,
+          artists: [...song.artists],
+          album: song.album ?? null,
+          durationMs: null,
+          artworkUrl: song.artworkUri ?? null,
+          reason: "notFound",
+        },
+      },
+    ];
+  });

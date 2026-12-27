@@ -14,6 +14,7 @@ import {
   removePlaylistItems,
   restorePlaylistItems,
   selectPlaylistEntries,
+  selectPlaylistTimelinePlaybackEntries,
 } from "./playlists.ts";
 import { closeTestDatabase, migrateTestDatabase, openTestDatabase } from "./testDatabase.ts";
 import { playlists } from "./schema.ts";
@@ -137,6 +138,12 @@ test("manual batches save complete ordered actions and reversible viewer-only hi
     const before = selectPlaylistTimelineVersions(db, created.playlistId).find(
       (version) => version.actionId === removed.id && version.side === "before",
     )!;
+    assert.deepEqual(
+      selectPlaylistTimelinePlaybackEntries(db, created.playlistId, before.songs).map((entry) =>
+        entry.source === "library" ? entry.track.title : entry.song.title,
+      ),
+      ["Song b", "Song a", "Song c", "Song d"],
+    );
     const copy = createPlaylistFromTimelineVersion(
       db,
       created.playlistId,

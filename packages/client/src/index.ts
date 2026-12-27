@@ -18,4 +18,8 @@ export type {
   StoredTimelineSong,
   StoredTimelineVersion,
 } from "./db/playlistTimeline.ts";
-export { createPlaylistFromTimelineVersion, recoverPlaylistTimelineSongs } from "./db/playlists.ts";
+export {
+  createPlaylistFromTimelineVersion,
+  recoverPlaylistTimelineSongs,
+  selectPlaylistTimelinePlaybackEntries,
+} from "./db/playlists.ts";

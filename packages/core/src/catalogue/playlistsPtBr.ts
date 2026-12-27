@@ -54,6 +54,18 @@ export const playlistsPtBr: typeof playlistsEn = {
   timelineUnhide: "Mostrar na linha do tempo",
   timelineNoChanges: "Nenhuma alteração na playlist",
   timelineSearch: "Buscar alterações",
+  timelineCalendar: "Escolher um dia",
+  timelineAllDays: "Todos os dias",
+  timelineAdded: "Adicionadas",
+  timelineRemovedSongs: "Removidas",
+  timelineRecovered: "Recuperadas",
+  timelineMoved: "Reordenadas",
+  timelineHidden: "Alterações ocultas",
+  timelineVersion: "Versão da playlist",
+  timelinePlay: "Tocar",
+  timelineNoSongs: "Nenhuma música nesta versão",
+  timelineCopySuffix: "cópia",
+  timelineSelectSong: (title: string): string => `Selecionar ${title} para recuperar`,
 
   releaseNoticeTitle: "Buscar datas de lançamento",
   releaseNotice:

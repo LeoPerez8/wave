@@ -47,6 +47,18 @@ export const playlistsEn = {
   timelineUnhide: "Show in Timeline",
   timelineNoChanges: "No playlist changes",
   timelineSearch: "Search changes",
+  timelineCalendar: "Choose a day",
+  timelineAllDays: "All days",
+  timelineAdded: "Added",
+  timelineRemovedSongs: "Removed",
+  timelineRecovered: "Recovered",
+  timelineMoved: "Moved",
+  timelineHidden: "Hidden changes",
+  timelineVersion: "Playlist version",
+  timelinePlay: "Play",
+  timelineNoSongs: "No songs in this version",
+  timelineCopySuffix: "copy",
+  timelineSelectSong: (title: string): string => `Select ${title} to recover`,
 
   releaseNoticeTitle: "Find release dates",
   releaseNotice:

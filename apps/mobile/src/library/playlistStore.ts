@@ -5,6 +5,20 @@ import type {
   PlaylistEntryRow,
   PlaylistRow,
 } from "@wave/client";
+import {
+  createPlaylistFromTimelineVersion,
+  hidePlaylistTimelineAction,
+  recoverPlaylistTimelineSongs,
+  selectPlaylistTimelineRecords,
+  selectPlaylistTimelineVersions,
+  selectHiddenPlaylistTimelineActions,
+  selectPlaylistTimelinePlaybackEntries,
+  unhidePlaylistTimelineAction,
+  type StoredTimelineRecord,
+  type StoredTimelineVersion,
+} from "@wave/client";
+import { eq } from "drizzle-orm";
+import * as schema from "@wave/client/db/schema";
 import { keyPlaylistMatchTitles, playlistEntriesKeyed } from "@wave/client/db/playlistMatchTitles";
 import {
   type RecommendationEntryCursor,
@@ -136,6 +150,44 @@ import {
 
 /** The Library store's playlists: what they hold, their links to the Library, health, swaps and suggestions. */
 export interface PlaylistStore {
+  readonly playlistTimeline: (
+    id: number,
+  ) => Effect.Effect<readonly StoredTimelineRecord[], LibraryStoreError>;
+  readonly playlistTimelineVersions: (
+    id: number,
+  ) => Effect.Effect<readonly StoredTimelineVersion[], LibraryStoreError>;
+  readonly hiddenPlaylistTimelineActions: (
+    playlistId: number,
+    accountId: string,
+  ) => Effect.Effect<readonly string[], LibraryStoreError>;
+  readonly hidePlaylistTimelineAction: (
+    playlistId: number,
+    actionId: string,
+    accountId: string,
+  ) => Effect.Effect<void, LibraryStoreError>;
+  readonly unhidePlaylistTimelineAction: (
+    playlistId: number,
+    actionId: string,
+    accountId: string,
+  ) => Effect.Effect<void, LibraryStoreError>;
+  readonly recoverPlaylistTimelineSongs: (
+    playlistId: number,
+    actionId: string,
+    side: "before" | "after",
+    selectedIds: readonly string[],
+    expectedIds: readonly string[],
+  ) => Effect.Effect<boolean, LibraryStoreError>;
+  readonly createPlaylistFromTimelineVersion: (
+    playlistId: number,
+    actionId: string,
+    side: "before" | "after",
+    name: string,
+  ) => Effect.Effect<PlaylistAddResult, LibraryStoreError>;
+  readonly playlistTimelineVersionEntries: (
+    playlistId: number,
+    actionId: string,
+    side: "before" | "after",
+  ) => Effect.Effect<readonly PlaylistEntryRow[], LibraryStoreError>;
   /**
    * Turns playlists' YT Music entries the Library now has into its songs, in
    * the same place, matched against the whole Library; a scan runs it once
@@ -484,6 +536,66 @@ export const playlistStore = ({
       finishPlaylistOpening(db, opened);
 
   return {
+    playlistTimeline: (id) =>
+      attempt("read playlist timeline", (db) => selectPlaylistTimelineRecords(db, id)),
+    playlistTimelineVersions: (id) =>
+      attempt("read playlist timeline versions", (db) => selectPlaylistTimelineVersions(db, id)),
+    playlistTimelineVersionEntries: (playlistId, actionId, side) =>
+      attempt("read playlist timeline playback entries", (db) => {
+        const version = selectPlaylistTimelineVersions(db, playlistId).find(
+          (item) => item.actionId === actionId && item.side === side,
+        );
+        return version === undefined
+          ? []
+          : selectPlaylistTimelinePlaybackEntries(db, playlistId, version.songs);
+      }),
+    hiddenPlaylistTimelineActions: (playlistId, accountId) =>
+      attempt("read hidden playlist timeline actions", (db) => {
+        const playlist = db
+          .select({ syncId: schema.playlists.syncId })
+          .from(schema.playlists)
+          .where(eq(schema.playlists.id, playlistId))
+          .get();
+        return playlist === undefined
+          ? []
+          : selectHiddenPlaylistTimelineActions(db, playlist.syncId, accountId);
+      }),
+    hidePlaylistTimelineAction: (playlistId, actionId, accountId) =>
+      writeAttempt("hide playlist timeline action", () => {
+        const playlist = db
+          .select({ syncId: schema.playlists.syncId })
+          .from(schema.playlists)
+          .where(eq(schema.playlists.id, playlistId))
+          .get();
+        if (playlist === undefined) throw new Error("Playlist no longer exists");
+        hidePlaylistTimelineAction(db, playlist.syncId, actionId, accountId, Date.now());
+      }),
+    unhidePlaylistTimelineAction: (playlistId, actionId, accountId) =>
+      writeAttempt("show playlist timeline action", () => {
+        const playlist = db
+          .select({ syncId: schema.playlists.syncId })
+          .from(schema.playlists)
+          .where(eq(schema.playlists.id, playlistId))
+          .get();
+        if (playlist === undefined) throw new Error("Playlist no longer exists");
+        unhidePlaylistTimelineAction(db, playlist.syncId, actionId, accountId);
+      }),
+    recoverPlaylistTimelineSongs: (playlistId, actionId, side, selectedIds, expectedIds) =>
+      writeAttempt("recover playlist timeline songs", () =>
+        recoverPlaylistTimelineSongs(
+          db,
+          playlistId,
+          actionId,
+          side,
+          selectedIds,
+          expectedIds,
+          Date.now(),
+        ),
+      ),
+    createPlaylistFromTimelineVersion: (playlistId, actionId, side, name) =>
+      writeAttempt("save playlist timeline copy", () =>
+        createPlaylistFromTimelineVersion(db, playlistId, actionId, side, name, Date.now()),
+      ),
     // The whole Library's link reads off the JS thread and matches in steps; its write runs the
     // whole link again only if playlists' entries changed in between (#1436). It keeps the
     // revision it left, so a later process's scan that changed nothing doesn't link (#1529).

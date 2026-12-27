@@ -892,6 +892,20 @@ const streamedMenu = async (): Promise<void> => {
 
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   {
+    name: "playlist-timeline",
+    route: "/library/playlist-timeline/[id]",
+    shows: "A manual playlist's Timeline with its changes, calendar, search and Removed filter.",
+    target: "playlist",
+    open: async (playlist) => {
+      await releaseNoticeSaid();
+      const { router } = await import("expo-router");
+      router.push({
+        pathname: "/library/playlist-timeline/[id]",
+        params: { id: String(playlist.id) },
+      });
+    },
+  },
+  {
     ...screen("dj-jam", "/dj", "DJ in Jam: You, Marina and Caio picked from the public profiles."),
     open: djJamScenario([JAM_OWNER, "canvas-marina", "canvas-caio"]),
   },
