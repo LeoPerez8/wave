@@ -18,6 +18,7 @@ import {
   type ServedOrbit,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
+import { useFocusEffect } from "expo-router";
 import {
   memo,
   type ReactNode,
@@ -763,18 +764,18 @@ export function OtherOrbitsSection({
   title,
   selection,
   ownGrid,
-  preferOthers = false,
 }: {
   title: string;
   selection: HomeSelection;
   ownGrid?: ReactNode;
-  preferOthers?: boolean;
 }) {
   const { strings } = useLocalisation();
   const text = strings.home.otherOrbits;
   const signedIn = useWaveSignedIn();
   const { shown, covers } = useOtherOrbits();
-  const [chosen, pick] = useState<string | null | undefined>(preferOthers ? undefined : null);
+  const [chosen, pick] = useState<string | null>(null);
+  useFocusEffect(useCallback(() => () => pick(null), []));
+  const [fallback, setFallback] = useState<string | null>(null);
   const others = signedIn === false ? [] : shown.carousels;
   const hasOwn = ownGrid != null;
   const people: Person[] = others.map(({ orbit, line }) => ({
@@ -792,15 +793,17 @@ export function OtherOrbitsSection({
       photo: owner?.photoUrl ?? null,
       live: activity.kind === "listening",
     });
-  const selected =
-    others.find(({ orbit }) => orbit.accountId === chosen) ??
-    (!hasOwn || chosen === undefined ? others[0] : undefined);
+  // Keep a shared grid stable across reorders without treating it as a manual choice.
+  const shared = hasOwn
+    ? undefined
+    : (others.find(({ orbit }) => orbit.accountId === fallback) ?? others[0]);
+  const fallbackId = shared?.orbit.accountId ?? null;
+  if (fallbackId !== fallback) setFallback(fallbackId);
+  const selected = others.find(({ orbit }) => orbit.accountId === chosen) ?? shared;
   const current = selected?.orbit.accountId ?? null;
   // The overlay outlives its opening render. Share Home's updates without a second listening poll.
   const [picker] = useState(() => makeExternalStore<PickerState>({ people, selected: current }));
   useLayoutEffect(() => picker.set({ people, selected: current }), [picker, people, current]);
-  // Keep the initially visible person when the next refresh changes the order.
-  if (selected && current !== chosen) pick(current);
   const invitation = signedIn !== false && shown.invitation;
   if (!hasOwn && !selected && !invitation) return null;
   const openPicker = () =>

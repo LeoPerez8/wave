@@ -60,6 +60,7 @@ Object.assign(globalThis, {
 });
 
 interface Harness {
+  blur?: () => void;
   held?: boolean;
   overlay?: { render: (close: () => void) => React.ReactElement };
   playback: {
@@ -100,6 +101,9 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
   [import.meta.resolve("./OtherOrbits.tsx")],
   {
     ...nativeStubs(),
+    "expo-router": stubModule(
+      `export const useFocusEffect = effect => { ${shared}.blur = effect(); };`,
+    ),
     "react-native-gesture-handler": stubModule(`
        import { createElement } from ${reactModule};
        export const GestureDetector = props => createElement("gesture", props);
@@ -695,28 +699,31 @@ test("All finds a chosen person across accents and opens their grid without star
   }
 });
 
-test("a layout that showed other people first still lets me return to my own orbit", async () => {
+test("Home returns to Mine when my grid becomes available after a shared orbit", async () => {
   const selection = homeSelection(false).selection;
+  const section = (available: boolean) =>
+    createElement(OtherOrbitsSection, {
+      title: "Orbits",
+      selection: selection as never,
+      ownGrid: available ? createElement("own-grid") : null,
+    });
   let home!: ReturnType<typeof create>;
   await act(async () => {
-    home = create(
-      createElement(OtherOrbitsSection, {
-        title: "Orbits",
-        selection: selection as never,
-        ownGrid: createElement("own-grid"),
-        preferOthers: true,
-      }),
-    );
+    home = create(section(false));
   });
   try {
     assert.equal(songCards(home)[0]?.props.title, "First");
+    act(() => home.update(section(true)));
+    assert.equal(home.root.findAllByType("own-grid" as never).length, 1);
     act(() =>
       home.root
         .findAllByType("Press" as never)
-        .find((p) => p.props.accessibilityLabel === "Mine")!
+        .find((p) => p.props.accessibilityLabel === "Eva")!
         .props.onPress(),
     );
-    assert.equal(songCards(home).length, 0);
+    assert.equal(songCards(home)[0]?.props.title, "First");
+    act(() => harness.blur!());
+    assert.equal(home.root.findAllByType("own-grid" as never).length, 1);
   } finally {
     act(() => home.unmount());
   }
