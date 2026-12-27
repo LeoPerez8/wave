@@ -18,6 +18,7 @@ export const homeEn = {
   playlists: "Playlists",
   followedArtistsMix: "Followed artists mix",
   newReleasesMix: "New releases mix",
+  mixesAndPlaylists: "Mixes and playlists",
   artistMixes: "Made for you",
   yourPlaylists: "Your playlists",
   newSection: "New",

@@ -200,7 +200,7 @@ const homeStubs = {
         madeForYou:{ names:{justArrived:"Just arrived"} },
         downloads: { downloaded: "Downloaded" },
         playbackText: { communityPlaylists: "Community playlists" },
-        newReleases:{playSection:name=>"Play "+name}, home: { followedArtistsMix:"Followed artists mix",newReleasesMix:"New releases mix",yourPlaylists:"Your playlists", playlists:"Playlists", artistMixes:"Made for you", seeAll: "See all", recentlyPlayed:{mixes:{mix:"Mix"}}, sections: { favorites:"Favorites", "most-played":"Most played", "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" } },
+        newReleases:{playSection:name=>"Play "+name}, home: { followedArtistsMix:"Followed artists mix",newReleasesMix:"New releases mix",yourPlaylists:"Your playlists", playlists:"Playlists", artistMixes:"Made for you",mixesAndPlaylists:"Mixes and playlists", seeAll: "See all", recentlyPlayed:{mixes:{mix:"Mix"}}, sections: { favorites:"Favorites", "most-played":"Most played", "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" } },
         discover: {
           mixTitle: name => name + " mix", songs: n => String(n), rows: { "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" },
           saved: name => "Saved " + name,
@@ -1049,6 +1049,20 @@ test("Made for you switches one grid between artists and personal playlists, wit
   const registered = () => Array.from(harness.registered).flat();
   const nextPage = () =>
     act(() => pager().onAccessibilityAction({ nativeEvent: { actionName: "increment" } }));
+  const heading = () => tree.root.findByProps({ accessibilityRole: "header" });
+  assert.equal(heading().props.children, "Mixes and playlists");
+  assert.equal(heading().props.variant, "title3");
+  assert.equal(
+    tree.root.findByType("TextButton" as never).props.accessibilityLabel,
+    "Refresh artist mixes",
+  );
+  const controls = tree.root.findAll(
+    (item) => item.type === ("TextButton" as never) || item.type === ("SegmentedControl" as never),
+  );
+  assert.deepEqual(
+    controls.map((item) => item.type),
+    ["TextButton", "SegmentedControl"],
+  );
   assert.equal(control().selected, "artists");
   assert.deepEqual(
     control().segments.map((segment: { label: string }) => segment.label),
@@ -1086,6 +1100,8 @@ test("Made for you switches one grid between artists and personal playlists, wit
   assert.equal(pager().accessibilityValue.now, 2);
   act(() => control().onSelect("playlists"));
   clock.drain();
+  assert.equal(heading().props.children, "Mixes and playlists");
+  assert.equal(tree.root.findAllByType("TextButton" as never).length, 0);
   assert.equal(control().selected, "playlists");
   assert.equal(artists().length, 0);
   assert.deepEqual(
@@ -1142,6 +1158,10 @@ test("personal shortcuts stay visible with YouTube Music disabled or artist mixe
   });
   const card = () => tree.root.findByType("PlaylistCard" as never).props;
   assert.equal(card().name, "Playlist 0");
+  assert.equal(
+    tree.root.findByProps({ accessibilityRole: "header" }).props.children,
+    "Your playlists",
+  );
   assert.equal(card().shortcut, true);
   assert.equal(tree.root.findAllByType("SegmentedControl" as never).length, 0);
   assert.equal(harness.offered.has("artist-mixes"), false);
