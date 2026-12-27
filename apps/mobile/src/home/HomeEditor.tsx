@@ -1,6 +1,8 @@
 import { useLocalisation } from "@/localisation/localisation";
 import {
   editMobileHome,
+  shortHomeArrangement,
+  type HomeSectionId,
   mobileHomeHidden,
   mobileHomeSectionTitle,
   type MobileHome,
@@ -10,36 +12,7 @@ import { useCallback, useState } from "react";
 
 import { ArrangementEditor } from "@/components/ArrangementEditor";
 
-/**
- * Home's editor: the sections Home shows (drag a handle to reorder, a button
- * removes one), then those it doesn't (a button adds one at the bottom).
- * The caller keeps [arrangement] and applies each [edit]; given
- * [onDone] it's the card's, with Done, and without it Settings › Layout ›
- * Home's page.
- */
-function HomeEditor({
-  arrangement,
-  edit,
-  onDone,
-}: {
-  arrangement: MobileHome;
-  edit: (change: HomeArrangementEdit) => void;
-  onDone?: (() => void) | undefined;
-}) {
-  const { strings } = useLocalisation();
-  return (
-    <ArrangementEditor
-      shown={arrangement.sections}
-      hidden={mobileHomeHidden(arrangement)}
-      title={(id) => mobileHomeSectionTitle(id, strings)}
-      detail={(id) => (arrangement.newSections?.includes(id) ? strings.home.newSection : null)}
-      place={strings.arrangement.home}
-      hiddenHeading={strings.home.notOnHome}
-      edit={edit}
-      onDone={onDone}
-    />
-  );
-}
+import { HomeArrangementPreview } from "./HomeArrangementPreview";
 
 /**
  * Home's editor in the card a long press on Home's title opens: the edits
@@ -58,5 +31,28 @@ export function HomeEditorCard({
     (change: HomeArrangementEdit) => setArrangement((current) => editMobileHome(current, change)),
     [],
   );
-  return <HomeEditor arrangement={arrangement} edit={edit} onDone={() => done(arrangement)} />;
+  const { strings } = useLocalisation();
+  const [move, setMove] = useState<{ from: number; to: number } | null>(null);
+  const title = (id: HomeSectionId) => mobileHomeSectionTitle(id, strings);
+  return (
+    <>
+      <HomeArrangementPreview
+        arrangement={move ? editMobileHome(arrangement, { move }) : arrangement}
+        replace={setArrangement}
+        preset={shortHomeArrangement(arrangement)}
+        title={title}
+      />
+      <ArrangementEditor
+        shown={arrangement.sections}
+        hidden={mobileHomeHidden(arrangement)}
+        title={title}
+        detail={(id) => (arrangement.newSections?.includes(id) ? strings.home.newSection : null)}
+        place={strings.arrangement.home}
+        hiddenHeading={strings.home.notOnHome}
+        edit={edit}
+        onPreviewMove={setMove}
+        onDone={() => done(arrangement)}
+      />
+    </>
+  );
 }
