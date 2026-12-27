@@ -54,6 +54,15 @@ export const playlistsPtBr: typeof playlistsEn = {
   timelineUnhide: "Mostrar na linha do tempo",
   timelineNoChanges: "Nenhuma alteração na playlist",
   timelineSearch: "Buscar alterações",
+  timelineCalendar: "Ir para um dia",
+  timelineUnavailable: "Indisponível",
+  timelineHidden: "Alteração ocultada",
+  timelineKinds: {
+    add: "Adicionadas",
+    remove: "Removidas",
+    recover: "Recuperadas",
+    move: "Movidas",
+  },
 
   releaseNoticeTitle: "Buscar datas de lançamento",
   releaseNotice:

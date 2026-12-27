@@ -9,6 +9,16 @@ import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:f
 import { readFile } from "node:fs/promises";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { Database } from "@wave/client";
+import {
+  createPlaylistFromTimelineVersion,
+  hidePlaylistTimelineAction,
+  recoverPlaylistTimelineSongs,
+  selectHiddenPlaylistTimelineActions,
+  selectPlaylistTimelineRecords,
+  selectPlaylistTimelineVersions,
+  unhidePlaylistTimelineAction,
+  type StoredTimelineSong,
+} from "@wave/client";
 import type { LibraryDatabase } from "@wave/client/db/database";
 import {
   createPlaylist,
@@ -82,6 +92,9 @@ import type {
   MoveDirection,
   PlaylistInfo,
   PlaylistCreateTarget,
+  DesktopTimelineRecord,
+  DesktopTimelineSong,
+  DesktopTimelineVersion,
 } from "../../shared/playlists.ts";
 import type { PlayStart } from "../../shared/playerView.ts";
 import { ytRow } from "../../shared/yt.ts";
@@ -257,6 +270,143 @@ export const createPlaylists = (options: PlaylistOptions) => {
             graveyard: libraryGraveyard(playlistId).length,
             collaborative: isCollaborative(db, playlistId),
           };
+    },
+    timeline: (playlistId: number, viewerId: string | null) => {
+      const syncId = db.get<{ syncId: string }>(
+        sql`SELECT sync_id AS syncId FROM playlists WHERE id=${playlistId} AND deleted=0`,
+      )?.syncId;
+      const collaboration =
+        syncId === undefined
+          ? undefined
+          : db.get<{ members: string }>(
+              sql`SELECT members FROM collaborations WHERE playlist_sync_id=${syncId}`,
+            );
+      let names = new Map<string, string>();
+      if (collaboration != null) {
+        try {
+          const members: unknown = JSON.parse(collaboration.members);
+          if (Array.isArray(members))
+            names = new Map(
+              members.flatMap((member) =>
+                typeof member === "object" &&
+                member !== null &&
+                "accountId" in member &&
+                "name" in member &&
+                typeof member.accountId === "string" &&
+                typeof member.name === "string"
+                  ? [[member.accountId, member.name] as const]
+                  : [],
+              ),
+            );
+        } catch {
+          names = new Map();
+        }
+      }
+      const decorate = (song: StoredTimelineSong): DesktopTimelineSong => {
+        const artworkHash =
+          db.get<{ artworkHash: string | null }>(
+            sql`SELECT tracks.artwork_hash AS artworkHash FROM playlist_items LEFT JOIN tracks ON tracks.id=playlist_items.track_id WHERE playlist_items.playlist_id=${playlistId} AND playlist_items.sync_id=${song.id} LIMIT 1`,
+          )?.artworkHash ?? null;
+        return { ...song, artworkHash };
+      };
+      const records: DesktopTimelineRecord[] = selectPlaylistTimelineRecords(db, playlistId).map(
+        (record) => ({
+          ...record,
+          before: record.before.map(decorate),
+          after: record.after.map(decorate),
+          authorName: record.authorId === null ? null : (names.get(record.authorId) ?? null),
+        }),
+      );
+      const hidden =
+        syncId === undefined || viewerId === null
+          ? new Set<string>()
+          : new Set(selectHiddenPlaylistTimelineActions(db, syncId, viewerId));
+      return { records: records.filter((record) => !hidden.has(record.id)) };
+    },
+    timelineHide: (playlistId: number, actionId: string, viewerId: string): void => {
+      const syncId = db.get<{ syncId: string }>(
+        sql`SELECT sync_id AS syncId FROM playlists WHERE id=${playlistId} AND deleted=0`,
+      )?.syncId;
+      if (syncId === undefined) throw new Error("Playlist is no longer available");
+      hidePlaylistTimelineAction(db, syncId, actionId, viewerId, now());
+      changed();
+    },
+    timelineUnhide: (playlistId: number, actionId: string, viewerId: string): void => {
+      const syncId = db.get<{ syncId: string }>(
+        sql`SELECT sync_id AS syncId FROM playlists WHERE id=${playlistId} AND deleted=0`,
+      )?.syncId;
+      if (syncId === undefined) throw new Error("Playlist is no longer available");
+      unhidePlaylistTimelineAction(db, syncId, actionId, viewerId);
+      changed();
+    },
+    timelineVersion: (
+      playlistId: number,
+      actionId: string,
+      side: "before" | "after",
+    ): DesktopTimelineVersion | null => {
+      const version = selectPlaylistTimelineVersions(db, playlistId).find(
+        (version) => version.actionId === actionId && version.side === side,
+      );
+      if (version === undefined) return null;
+      return {
+        ...version,
+        songs: version.songs.map((song) => ({
+          ...song,
+          artworkHash:
+            db.get<{ artworkHash: string | null }>(
+              sql`SELECT tracks.artwork_hash AS artworkHash FROM playlist_items LEFT JOIN tracks ON tracks.id=playlist_items.track_id WHERE playlist_items.playlist_id=${playlistId} AND playlist_items.sync_id=${song.id} LIMIT 1`,
+            )?.artworkHash ?? null,
+        })),
+      };
+    },
+    timelinePlay: async (playlistId: number, actionId: string, side: "before" | "after") => {
+      const version = selectPlaylistTimelineVersions(db, playlistId).find(
+        (item) => item.actionId === actionId && item.side === side,
+      );
+      if (version === undefined || options.play === undefined)
+        throw new Error("That playlist version is no longer available");
+      const songs: PlaylistSong[] = version.songs.flatMap((song): PlaylistSong[] => {
+        if (song.source === "library") {
+          const row = db.get<{ trackId: number | null }>(
+            sql`SELECT track_id AS trackId FROM playlist_items WHERE playlist_id=${playlistId} AND sync_id=${song.id} LIMIT 1`,
+          );
+          return row?.trackId == null ? [] : [{ trackId: row.trackId }];
+        }
+        return song.source === "stream" && song.storedSong !== undefined
+          ? [{ itemId: 0, song: song.storedSong as YtAlbumSong }]
+          : [];
+      });
+      if (songs.length === 0) throw new Error("No songs in that version are available to play");
+      return options.play(songs, 0, { kind: "playlist", id: String(playlistId) });
+    },
+    timelineCopy: (
+      playlistId: number,
+      actionId: string,
+      side: "before" | "after",
+      name: string,
+    ) => {
+      const made = createPlaylistFromTimelineVersion(db, playlistId, actionId, side, name, now());
+      changed();
+      return { id: made.playlistId, name: made.name, added: made.added };
+    },
+    timelineRecover: (
+      playlistId: number,
+      actionId: string,
+      side: "before" | "after",
+      selected: readonly string[],
+      current: readonly string[],
+    ) => {
+      const recovered = recoverPlaylistTimelineSongs(
+        db,
+        playlistId,
+        actionId,
+        side,
+        selected,
+        current,
+        now(),
+      );
+      if (recovered) changed();
+      return recovered;
     },
     /** Remove from Playlist: Library song IDs and negated streamed entry IDs. */
     removeSongs: (playlistId: number, rowIds: readonly number[]): number => {

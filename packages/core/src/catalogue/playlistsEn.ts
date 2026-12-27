@@ -47,6 +47,10 @@ export const playlistsEn = {
   timelineUnhide: "Show in Timeline",
   timelineNoChanges: "No playlist changes",
   timelineSearch: "Search changes",
+  timelineCalendar: "Jump to a day",
+  timelineUnavailable: "Unavailable",
+  timelineHidden: "Action hidden",
+  timelineKinds: { add: "Added", remove: "Removed", recover: "Recovered", move: "Moved" },
 
   releaseNoticeTitle: "Find release dates",
   releaseNotice:

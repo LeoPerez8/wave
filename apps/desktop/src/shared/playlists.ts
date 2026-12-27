@@ -15,6 +15,22 @@ import type { BrowseRow } from "./browse.ts";
 import type { SongTarget } from "./songActions.ts";
 import type { CollectionTarget } from "./collectionActions.ts";
 import type { PlayStart } from "./playerView.ts";
+import type { StoredTimelineRecord, StoredTimelineSong, StoredTimelineVersion } from "@wave/client";
+
+export interface DesktopTimelineSong extends StoredTimelineSong {
+  readonly artworkHash: string | null;
+}
+
+export interface DesktopTimelineRecord extends Omit<StoredTimelineRecord, "before" | "after"> {
+  readonly before: readonly DesktopTimelineSong[];
+  readonly after: readonly DesktopTimelineSong[];
+  /** Only populated when a collaboration member list can verify this account's display name. */
+  readonly authorName: string | null;
+}
+
+export interface DesktopTimelineVersion extends Omit<StoredTimelineVersion, "songs"> {
+  readonly songs: readonly DesktopTimelineSong[];
+}
 
 export type PlaylistCreateTarget = SongTarget | CollectionTarget;
 
@@ -71,6 +87,45 @@ export interface PlaylistListView {
 }
 
 export interface PlaylistContract {
+  readonly "playlists.timeline": {
+    readonly args: readonly [playlistId: number, viewerId: string | null];
+    readonly result: { readonly records: readonly DesktopTimelineRecord[] };
+  };
+  readonly "playlists.timelineVersion": {
+    readonly args: readonly [playlistId: number, actionId: string, side: "before" | "after"];
+    readonly result: DesktopTimelineVersion | null;
+  };
+  readonly "playlists.timelinePlay": {
+    readonly args: readonly [playlistId: number, actionId: string, side: "before" | "after"];
+    readonly result: PlayStart;
+  };
+  readonly "playlists.timelineCopy": {
+    readonly args: readonly [
+      playlistId: number,
+      actionId: string,
+      side: "before" | "after",
+      name: string,
+    ];
+    readonly result: { readonly id: number; readonly name: string; readonly added: number };
+  };
+  readonly "playlists.timelineRecover": {
+    readonly args: readonly [
+      playlistId: number,
+      actionId: string,
+      side: "before" | "after",
+      selected: readonly string[],
+      current: readonly string[],
+    ];
+    readonly result: boolean;
+  };
+  readonly "playlists.timelineHide": {
+    readonly args: readonly [playlistId: number, actionId: string];
+    readonly result: void;
+  };
+  readonly "playlists.timelineUnhide": {
+    readonly args: readonly [playlistId: number, actionId: string];
+    readonly result: void;
+  };
   /** Whether [name] can name a playlist (the one named [playlistId] keeps its own). */
   readonly "playlists.checkName": {
     readonly args: readonly [name: string, playlistId?: number];
@@ -184,6 +239,13 @@ export interface PlaylistContract {
 }
 
 export const PLAYLIST_CALLS = [
+  "playlists.timeline",
+  "playlists.timelineVersion",
+  "playlists.timelinePlay",
+  "playlists.timelineCopy",
+  "playlists.timelineRecover",
+  "playlists.timelineHide",
+  "playlists.timelineUnhide",
   "playlists.checkName",
   "playlists.newName",
   "playlists.create",
@@ -217,6 +279,13 @@ type Call<C extends keyof PlaylistContract> = (
 
 /** `window.wave.playlists`. */
 export interface PlaylistBridge {
+  readonly timeline: Call<"playlists.timeline">;
+  readonly timelineVersion: Call<"playlists.timelineVersion">;
+  readonly timelinePlay: Call<"playlists.timelinePlay">;
+  readonly timelineCopy: Call<"playlists.timelineCopy">;
+  readonly timelineRecover: Call<"playlists.timelineRecover">;
+  readonly timelineHide: Call<"playlists.timelineHide">;
+  readonly timelineUnhide: Call<"playlists.timelineUnhide">;
   readonly checkName: Call<"playlists.checkName">;
   readonly newName: Call<"playlists.newName">;
   readonly create: Call<"playlists.create">;
@@ -245,6 +314,18 @@ export interface PlaylistBridge {
 }
 
 export const playlistBridge = (invoke: Invoke): PlaylistBridge => ({
+  timeline: (playlistId, viewerId) => invoke("playlists.timeline", playlistId, viewerId),
+  timelineVersion: (playlistId, actionId, side) =>
+    invoke("playlists.timelineVersion", playlistId, actionId, side),
+  timelinePlay: (playlistId, actionId, side) =>
+    invoke("playlists.timelinePlay", playlistId, actionId, side),
+  timelineCopy: (playlistId, actionId, side, name) =>
+    invoke("playlists.timelineCopy", playlistId, actionId, side, name),
+  timelineRecover: (playlistId, actionId, side, selected, current) =>
+    invoke("playlists.timelineRecover", playlistId, actionId, side, selected, current),
+  timelineHide: (playlistId, actionId) => invoke("playlists.timelineHide", playlistId, actionId),
+  timelineUnhide: (playlistId, actionId) =>
+    invoke("playlists.timelineUnhide", playlistId, actionId),
   checkName: (name, playlistId) => invoke("playlists.checkName", name, playlistId),
   newName: () => invoke("playlists.newName"),
   create: (name, target) => invoke("playlists.create", name, target),
