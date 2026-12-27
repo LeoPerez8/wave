@@ -448,6 +448,19 @@ describe("a Jam's first song", () => {
     });
   });
 
+  test("a Library song keeps its video scores when breaking a tie", () => {
+    const songs = [
+      ["yt:v-key-b", 100],
+      ["key-a", 50],
+    ] as const;
+    const marina = account("Marina", { orbit: orbitOf("m", ["key-a", "key-b"]), songs });
+    assert.deepEqual(first([marina, account("Caio", { songs })])?.seed, {
+      from: "library",
+      trackId: 2,
+      title: "Song key-b",
+    });
+  });
+
   test("a tie goes to the song with the higher blended score", () => {
     const songs = [
       ["key-c", 10],
@@ -460,6 +473,21 @@ describe("a Jam's first song", () => {
       trackId: 3,
       title: "Song key-c",
     });
+  });
+
+  test("the owner's live taste counts a strong match beyond the 300 shared scores", () => {
+    const songs = new Map<string, number>();
+    for (let id = 4; id < 304; id++) songs.set(String(id), 100);
+    songs.set("2", 50);
+    const marina = account("Marina", { songs: [["key-b", 5]] });
+    assert.deepEqual(
+      first([OWNER_TASTE_MEMBER, marina], { ownTaste: { ...NO_TASTE, songs } })?.seed,
+      {
+        from: "library",
+        trackId: 2,
+        title: "",
+      },
+    );
   });
 
   test("the owner needs a strong song score even for In your orbit", () => {
