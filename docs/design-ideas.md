@@ -329,9 +329,11 @@ The owner opened 2.44.0 and couldn't find the new pages, four rows at the very e
 ## Round 9 (2026-12-26, a shorter Home)
 
 Home has 17 configurable sections. The first question for each is what the listener
-can do here that they cannot do just above it. The owner wants Community playlists removed from Home because it serves no purpose there. The owner approved 13 ideas, including H14 with the Related carousel, and rejected seven.
+can do here that they cannot do just above it. The owner wants Community playlists removed from Home because it serves no purpose there. The owner approved 13 ideas, including H14 revised to keep the 3?3 grid, and rejected seven.
 Some are alternatives. Keep existing arrangements until the owner opts in, including
 hidden sections and the order of people. Keep music playable in place.
+
+The follow-up mock proposes a scrollable profile strip and a searchable list for H03, and a cover mosaic for H14. These visual treatments await review.
 
 ### Fewer sections
 
@@ -360,7 +362,7 @@ hidden sections and the order of people. Keep music playable in place.
 | ID  | Idea                          | What changes                                                                                                                               | Verdict  |
 | --- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
 | H13 | Six recent shortcuts          | Replace the mixed carousel with two columns of three compact covers and names. Swipe for the next six.                                     | Accepted |
-| H14 | Magic Queue like Related      | Reuse the Related song carousel with compact rows, page indicators beside the heading and a glimpse of the next page.                      | Accepted |
+| H14 | Magic Queue in a 3?3 grid     | Keep nine songs per page. The owner superseded the Related layout. The mock places captions over the artwork.                              | Accepted |
 | H15 | One Stats highlight           | Replace six totals with this week's listening time and a seven-day bar chart. Tap the title for Stats.                                     | Accepted |
 | H16 | Lead with the next show       | Show the nearest ticket in full with the number of later shows on its stub. Swipe for the rest.                                            | Accepted |
 | H17 | Give smart playlists a reason | Use the caption for the rule behind each playlist, such as “Added this week”, using its actual criteria. Keep counts on the playlist page. | Accepted |
