@@ -8,6 +8,7 @@
  */
 
 import { brazilianFunkSql, fileBrazilianFunk } from "./brazilianFunkMigration.ts";
+import { timelineSnapshotRows } from "./playlistTimelineSnapshot.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { mKeptPlayTotals, mQuietKeptTriggers } from "./keptTotalsMigration.ts";
 import { mPlayRemovals } from "./playRemovalsMigration.ts";
@@ -2031,25 +2032,8 @@ SELECT 'baseline:' || p.sync_id, p.id, 0, p.created_at, 'baseline', NULL, 1
 FROM playlists p WHERE p.deleted = 0;
 --> statement-breakpoint
 INSERT INTO playlist_timeline_items (action_id, side, position, entry_sync_id, song_json)
-SELECT 'baseline:' || p.sync_id, 'after',
-  row_number() OVER (PARTITION BY p.id ORDER BY pi.order_key, pi.sync_id) - 1,
-  pi.sync_id,
-  CASE WHEN pi.yt_song IS NOT NULL THEN json_object(
-    'id', pi.sync_id, 'songKey', coalesce(json_extract(pi.yt_song, '$.videoId'), json_extract(pi.yt_song, '$.title') || ':' || json_extract(pi.yt_song, '$.artists')),
-    'title', coalesce(json_extract(pi.yt_song, '$.title'), ''),
-    'artists', json(coalesce(json_extract(pi.yt_song, '$.artists'), '[]')),
-    'album', json_extract(pi.yt_song, '$.album'),
-    'source', CASE WHEN json_extract(pi.yt_song, '$.unsearched') = 1 THEN 'unsearched'
-      WHEN json_extract(pi.yt_song, '$.unavailable') IS NOT NULL THEN 'unavailable' ELSE 'stream' END
-  ) ELSE json_object(
-    'id', pi.sync_id, 'songKey', coalesce(t.recording_key, pi.sync_id), 'title', coalesce(t.title, ''),
-    'artists', json_array(coalesce(t.artist_credit, '')), 'album', coalesce(al.title, ''), 'source', 'library'
-  ) END
-FROM playlists p
-JOIN playlist_items pi ON pi.playlist_id = p.id AND pi.deleted = 0
-LEFT JOIN tracks t ON t.id = pi.track_id
-LEFT JOIN albums al ON al.id = t.album_id
-WHERE p.deleted = 0;
+SELECT 'baseline:' || playlist_sync_id, 'after', position, entry_id, song_json
+FROM (${timelineSnapshotRows});
 --> statement-breakpoint
 INSERT INTO playlist_timeline_actions (id, playlist_id, sequence, at, kind, author_id, complete)
 SELECT 'legacy:' || pi.sync_id, pi.playlist_id,

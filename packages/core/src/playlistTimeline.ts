@@ -124,13 +124,14 @@ export const searchTimelineAction = <T extends TimelineSong>(
   });
 };
 
+const identity = (song: TimelineSong) => song.songKey ?? song.id;
+
 /** One current removal per absent song, with the newest removal retained. */
 export const latestMissingTimelineRemovals = <T extends TimelineSong>(
   actions: readonly TimelineAction<T>[],
   current: readonly T[],
   hiddenActionIds: ReadonlySet<string> = new Set(),
 ): { actionId: string; at: number; song: T }[] => {
-  const identity = (song: TimelineSong) => song.songKey ?? song.id;
   const held = new Set(current.map(identity));
   const latest = new Map<
     string,
@@ -176,8 +177,10 @@ export const recoverTimelineSongs = <T extends TimelineSong>(
   const selected = new Set(selectedIds);
   const result = [...current];
   const known = new Set(result.map((song) => song.id));
-  const additions = historical.filter((song) => selected.has(song.id) && !known.has(song.id));
-  for (const song of additions) {
+  const recordings = new Set(current.map(identity));
+  for (const song of historical) {
+    if (!selected.has(song.id) || known.has(song.id) || recordings.has(identity(song))) continue;
+    recordings.add(identity(song));
     const at = historical.findIndex((candidate) => candidate.id === song.id);
     const left = historical
       .slice(0, at)
