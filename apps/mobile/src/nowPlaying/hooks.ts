@@ -28,7 +28,7 @@ import {
   type QueueTrack,
 } from "@/playback/queueTracks";
 import { savedYtQueueTracks } from "@/playback/savedYtTracks";
-import { usePageGradient } from "@/settings/pageGradient";
+import { useNowPlayingColours } from "@/settings/pageGradient";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { useFollowWhileShown } from "./closedFollow";
 import { usePlayingSongAnswer, usePlayingSongTarget } from "./playingSong";
@@ -191,14 +191,14 @@ export const useThemedGround = (
  * top-left corner and its second in the top-right (Core's `cornerGround`), text
  * kept readable from the title down. [textEverywhere] (Lyrics, the Queue)
  * keeps today's vertical fade, main colour through second into the theme's
- * ground, readable all the way down. With Colour at the Top of Pages off it's
- * the plain ground, as on every other page.
+ * ground, readable all the way down. With cover colours off all three views
+ * use the plain ground, regardless of the page tint.
  */
 export const useNowPlayingGround = (
   palette: ArtworkPalette | null,
   textEverywhere: boolean,
 ): Ground => {
-  const tinted = usePageGradient() !== "off";
+  const tinted = useNowPlayingColours();
   const { theme, ground } = useGroundTheme();
   const shown = tinted ? palette : null;
   return useMemo(

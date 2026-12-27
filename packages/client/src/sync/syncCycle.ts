@@ -37,6 +37,7 @@ import { syncMissingSongsSteps } from "../db/missingSongs.ts";
 import { linkPlaylistItemSongsSteps } from "../db/playlistItemSongs.ts";
 import { keepReceivedInvites } from "../db/receivedInvites.ts";
 import { settleSongList, songListDue } from "../db/songListRevision.ts";
+import { playerColourStamp, stampInheritedPlayerColours } from "../db/sync.ts";
 import { linkSongsSteps } from "../db/songs.ts";
 import {
   applyPendingSteps,
@@ -69,6 +70,12 @@ export interface SyncTransport {
 
 /** The synced preferences' values, which live outside the store (the key-value store). */
 export interface SyncPreferences {
+  /** Only on phones whose Now Playing background still comes from the old page tint. */
+  readonly inheritedPlayerColours?: {
+    readonly cursor: () => string | null;
+    readonly advance: (cursor: string) => void;
+    readonly finish: () => void;
+  };
   /** What the key-value store holds for [key] (null: nothing, its default). */
   readonly value: (key: string) => string | null;
   /** Applies a value from the account: stored and shown at once, not stamped as a change made here. */
@@ -545,6 +552,17 @@ export const syncCycle = (input: SyncCycleInput): Promise<SyncCycleResult> =>
 const cycle = async (input: SyncCycleInput, seen: Seen): Promise<SyncCycleResult> => {
   // Not joined yet: no account to check after this turn.
   await input.turn?.();
+  const inherited = input.preferences.inheritedPlayerColours;
+  if (
+    inherited &&
+    inherited.cursor() !== null &&
+    stampInheritedPlayerColours(
+      input.db,
+      input.preferences.value,
+      selectJoinedAccount(input.db) === input.account,
+    )
+  )
+    inherited.finish();
   const joined = joinAccount(input.db, input.account);
   const { pulled, takesPlayRemovals } = await pullAll(input, seen);
   await settle(input, seen, {
@@ -570,7 +588,53 @@ const cycle = async (input: SyncCycleInput, seen: Seen): Promise<SyncCycleResult
     if (copied) pushed += await pushAll(input, takesPlayRemovals);
     if (input.receivedInvites !== false) await pullInvites(input, input.collaboration, seen);
   }
+  if (inherited && inherited.cursor() !== null) await recoverPlayerColours(input, seen);
   return { pulled: seen, pushed };
+};
+
+/**
+ * A Wave without the switch kept its stamp and advanced the cursor but
+ * discarded the unknown value. Read only until that row turns up, without
+ * applying other rows or moving the normal cursor. A failed read can wait
+ * for the next sync. A setting changed while we waited always wins.
+ */
+const recoverPlayerColours = async (input: SyncCycleInput, seen: Seen): Promise<void> => {
+  const inherited = input.preferences.inheritedPlayerColours;
+  const stamp = playerColourStamp(input.db);
+  if (!inherited || !stamp?.pushed) return;
+  // Bound this extra work on accounts with a long history and resume next time.
+  for (let round = 0; round < 8; round++) {
+    const since = inherited.cursor();
+    if (since === null) return;
+    const response = await input.transport
+      .request("GET", `/v1/pull?since=${encodeURIComponent(since)}`, null)
+      .catch(() => null);
+    if (
+      response?.status !== 200 ||
+      inherited.cursor() !== since ||
+      selectJoinedAccount(input.db) !== input.account
+    )
+      return;
+    const page = readPullPage(response.body);
+    if (!page) return;
+    const row = page.preferences.find((item) => item.id === stamp.key);
+    if (row) {
+      const current = playerColourStamp(input.db);
+      if (
+        current?.changedAt !== row.changedAt ||
+        current.phoneId !== row.phoneId ||
+        !current.pushed
+      )
+        return;
+      const value = row.deleted ? null : row.value;
+      input.preferences.apply(stamp.key, value);
+      seen.preferences.push({ key: stamp.key, value });
+      inherited.finish();
+      return;
+    }
+    if (!page.more || page.cursor === since) return;
+    inherited.advance(page.cursor);
+  }
 };
 
 /**

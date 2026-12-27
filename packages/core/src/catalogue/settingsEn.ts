@@ -561,8 +561,9 @@ export const settingsEn = {
     "Song rows don't swipe. Every action is still in a song's long-press menu.",
   colourAtTheTopOfPages: "Colour at the Top of Pages",
   pageGradientModes: { off: "No colour", cover: "Album colour", custom: "Custom colour" },
+  useAlbumColours: "Use cover colours for the background",
   aSubtleTintFadesInAtTheTop:
-    "A subtle tint fades in at the top of every page. With No colour, Now Playing drops its cover's colours too. With Album colour, an album, playlist or artist takes its cover's colours and other pages take the playing song's. With Custom colour, pages without a cover of their own take the colour you pick for each mode.",
+    "A subtle tint fades in at the top of every page. With Album colour, an album, playlist or artist takes its cover's colours and other pages take the playing song's. With Custom colour, pages without a cover of their own take the colour you pick for each mode.",
   /** The rows under Custom colour, by the mode each colours. */
   pageTopRows: { topLight: "Light mode", topDark: "Dark mode" },
   /** The colour picker's heading for a row under Custom colour. */

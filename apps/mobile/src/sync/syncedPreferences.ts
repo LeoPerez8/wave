@@ -23,7 +23,7 @@ import "@/settings/followedArtists";
 import "@/settings/genius";
 import "@/settings/glass";
 import "@/settings/keepFindVisible";
-import "@/settings/pageGradient";
+import { inheritedPlayerColours } from "@/settings/pageGradient";
 import "@/settings/publicProfile";
 import "@/settings/longPressDelay";
 import "@/settings/normalizeVolume";
@@ -51,6 +51,7 @@ for (const key of ["settings.bestQuality", "settings.bestQuality.pulled"]) {
 
 export const syncedPreferences: SyncPreferences = {
   value: syncedSettingValue,
+  inheritedPlayerColours,
   apply: (key, value) => {
     // A preference a newer Wave syncs is left alone.
     applySyncedSetting(key, value);

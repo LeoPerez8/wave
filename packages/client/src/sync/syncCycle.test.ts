@@ -316,13 +316,17 @@ const phone = async (service: TestSyncService, songs: readonly Song[] = OK_COMPU
         readonly release?: string;
         /** False for a Wave that keeps no Looks (the desktop). */
         readonly looks?: boolean;
+        readonly inheritedPlayerColours?: SyncPreferences["inheritedPlayerColours"];
       } = {},
     ) =>
       syncCycle({
         db,
         splits,
         transport: options.to ?? service,
-        preferences,
+        preferences:
+          options.inheritedPlayerColours === undefined
+            ? preferences
+            : { ...preferences, inheritedPlayerColours: options.inheritedPlayerColours },
         ...(options.looks === false ? {} : { looks: lookSync }),
         account: options.account ?? "ana@example.com",
         now,
@@ -600,6 +604,98 @@ describe("syncCycle", () => {
     assert.deepEqual(result.pulled.preferences, []);
     assert.equal(result.pushed, 0);
     assert.equal((await a.sync()).pushed, 0);
+  });
+
+  const inheritedColours = () => {
+    let cursor: string | null = "0";
+    return {
+      cursor: () => cursor,
+      advance: (next: string) => {
+        cursor = next;
+      },
+      finish: () => {
+        cursor = null;
+      },
+    };
+  };
+
+  test("an upgraded phone uploads its inherited player colours once and accepts a newer choice", async () => {
+    const service = testSyncService();
+    const a = await phone(service, []);
+    const b = await phone(service, []);
+    const player = "settings.nowPlayingColours";
+    a.setPreference("settings.pageGradient", "primary");
+    await a.sync();
+    await b.sync(); // Both cursors are already past the old page preference.
+    a.stored.set(player, "on");
+    const inheritedPlayerColours = inheritedColours();
+    assert.equal((await a.sync({ inheritedPlayerColours })).pushed, 1);
+    assert.equal(inheritedPlayerColours.cursor(), null);
+    await b.sync();
+    assert.equal(b.stored.get(player), "on");
+    assert.equal((await a.sync({ inheritedPlayerColours })).pushed, 0);
+
+    b.setPreference(player, "off");
+    await b.sync();
+    const c = await phone(service, []);
+    c.setPreference("settings.pageGradient", "on");
+    c.stored.set(player, "on");
+    await c.sync({ inheritedPlayerColours: inheritedColours() });
+    assert.equal(c.stored.get(player), "off");
+    await a.sync();
+    assert.equal(a.stored.get(player), "off");
+  });
+
+  test("an older Wave already pulled the player stamp but skipped its unknown value", async () => {
+    const service = testSyncService({ pageSize: 1 });
+    const a = await phone(service, []);
+    const b = await phone(service, []);
+    const key = "settings.nowPlayingColours";
+    a.setPreference("settings.pageGradient", "on");
+    await a.sync();
+    a.setPreference(key, "off");
+    await a.sync();
+    await b.sync();
+    // The old phone kept the stamp and cursor, but only recognised the page tint.
+    b.stored.set(key, "on");
+    const inheritedPlayerColours = inheritedColours();
+    service.offline = true;
+    await assert.rejects(b.sync({ inheritedPlayerColours }));
+    assert.equal(b.stored.get(key), "on");
+    assert.equal(inheritedPlayerColours.cursor(), "0");
+    service.offline = false;
+    // The main sync succeeds even if recovery stops part way through.
+    const to: SyncTransport = {
+      request: (method, path, body) =>
+        path === "/v1/pull?since=1"
+          ? Promise.reject(new Error("offline"))
+          : service.request(method, path, body),
+    };
+    assert.equal((await b.sync({ inheritedPlayerColours, to })).pushed, 0);
+    assert.equal(inheritedPlayerColours.cursor(), "1");
+    assert.equal(b.stored.get(key), "on");
+    const restored = await b.sync({ inheritedPlayerColours });
+    assert.equal(b.stored.get(key), "off");
+    assert.equal(inheritedPlayerColours.cursor(), null);
+    assert.deepEqual(restored.pulled.preferences, [{ key, value: "off" }]);
+    assert.equal(restored.pushed, 0);
+    const requests = service.requests.length;
+    await b.sync({ inheritedPlayerColours });
+    assert.equal(service.requests.length - requests, 1);
+  });
+
+  test("rejoining lets the full pull restore a value the old phone never saved", async () => {
+    const service = testSyncService();
+    const a = await phone(service, []);
+    const b = await phone(service, []);
+    const key = "settings.nowPlayingColours";
+    a.setPreference(key, "on");
+    await a.sync();
+    await b.sync();
+    b.signOut();
+    b.stored.set(key, "off");
+    await b.sync({ inheritedPlayerColours: inheritedColours() });
+    assert.equal(b.stored.get(key), "on");
   });
 
   test("a preference picked on one phone applies on the other at its next pull", async () => {

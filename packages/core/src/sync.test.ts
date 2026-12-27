@@ -65,6 +65,7 @@ describe("desktopUsesPreference", () => {
       "settings.swipeActions",
       "settings.longPressDelayMs",
       "settings.glass",
+      "settings.nowPlayingColours",
       "settings.nowPlayingRow",
       "settings.nowPlayingSlots",
       "settings.bounceAmount",

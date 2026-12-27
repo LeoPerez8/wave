@@ -260,6 +260,7 @@ const seededLook = (
     appearance: null,
     theme: JSON.stringify(chooseCustomInk(DEFAULT_THEME_CHOICE, "primary", primary)),
     pageGradient,
+    nowPlayingColours: "off",
     glass: writeGlassSettings(glass),
     icon: null,
   });
