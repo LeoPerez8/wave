@@ -36,7 +36,7 @@ const [{ HomeArrangementPreview }, { recordHomeHeight }, { HomeEditorCard }] = a
   },
 );
 const original: HomeArrangement = {
-  sections: ["most-played", "recently-played"],
+  sections: ["most-played", "recently-added"],
   discoverRows: [],
 };
 const preset: HomeArrangement = { sections: ["dj", "magic-queue"], discoverRows: ["magic-queue"] };
@@ -118,16 +118,17 @@ test("the editor previews a drag, commits the shorter preset only at Done and ca
   });
   const editor = () => tree.root.findByType("editor" as never).props;
   const press = (label: string) => act(() => tree.root.findByProps({ label }).props.onPress());
+  assert.ok(!editor().hidden.includes("recently-played"));
   const before = editor().shown;
   await act(() => editor().onPreviewMove({ from: 0, to: 1 }));
   assert.deepEqual(editor().shown, before);
   await act(() => editor().onPreviewMove(null));
   await act(() => editor().edit({ remove: "most-played" }));
   await press("Preview shorter Home");
-  assert.deepEqual(editor().shown, ["recently-played"]);
+  assert.deepEqual(editor().shown, ["recently-added"]);
   await press("Apply");
   assert.deepEqual(editor().shown, [
-    "recently-played",
+    "artist-mixes",
     "dj",
     "magic-queue",
     "new-releases",
@@ -138,6 +139,6 @@ test("the editor previews a drag, commits the shorter preset only at Done and ca
   assert.equal(changes.length, 0);
   await press("Undo");
   await act(() => editor().onDone());
-  assert.deepEqual(changes[0]?.sections, ["recently-played"]);
+  assert.deepEqual(changes[0]?.sections, ["recently-added"]);
   await act(() => tree.unmount());
 });

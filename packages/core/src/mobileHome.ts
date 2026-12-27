@@ -25,9 +25,8 @@ const group = (id: HomeSectionId): HomeSectionId => {
       return id;
   }
 };
-const grouped = (ids: readonly HomeSectionId[]) => [
-  ...new Set(ids.filter((id) => id !== "community-playlists").map(group)),
-];
+const onPhone = (id: HomeSectionId) => id !== "recently-played" && id !== "community-playlists";
+const grouped = (ids: readonly HomeSectionId[]) => [...new Set(ids.filter(onPhone).map(group))];
 const catalogue = grouped(HOME_SECTIONS.map(({ id }) => id));
 
 export interface MobileHome extends HomeArrangement {
@@ -80,16 +79,19 @@ export function parseMobileHome(stored: string | null): MobileHome {
 /** Keep newly offered sections absent from the stored ids until the user chooses them. */
 export function storedMobileHome(home: MobileHome): string {
   return JSON.stringify({
-    shown: home.sections.map(
-      (id) =>
-        home.firstSources?.find((source) => group(source) === id) ??
-        (id === "made-for-you" ? "from-your-library" : id),
-    ),
+    shown: home.sections
+      .filter(onPhone)
+      .map(
+        (id) =>
+          home.firstSources?.find((source) => group(source) === id) ??
+          (id === "made-for-you" ? "from-your-library" : id),
+      ),
     hidden: mobileHomeHidden(home).filter((id) => !home.newSections?.includes(id)),
   });
 }
 
 export function editMobileHome(home: MobileHome, edit: HomeArrangementEdit): MobileHome {
+  if ("add" in edit && !onPhone(edit.add)) return home;
   const change =
     "add" in edit
       ? { add: group(edit.add) }
@@ -105,7 +107,7 @@ export function editMobileHome(home: MobileHome, edit: HomeArrangementEdit): Mob
 
 export const shortHomeArrangement = (home: MobileHome): MobileHome => {
   const sections: HomeSectionId[] = [
-    "recently-played",
+    "artist-mixes",
     "dj",
     "magic-queue",
     "new-releases",

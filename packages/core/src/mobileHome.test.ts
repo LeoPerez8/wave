@@ -61,7 +61,7 @@ test("the shorter preset opts into seven groups without overwriting the original
   const preset = shortHomeArrangement(old);
   assert.ok(preset.firstSources?.includes("most-played-albums"));
   assert.deepEqual(preset.sections, [
-    "recently-played",
+    "artist-mixes",
     "dj",
     "magic-queue",
     "new-releases",
@@ -85,7 +85,6 @@ test("a fresh install shows one shelf per group and a removed group stays remove
     "in-your-orbit",
     "made-for-you",
     "recently-added",
-    "recently-played",
     "most-played",
     "stats",
   ]);
@@ -146,4 +145,31 @@ test("a hidden ranking group has one editor entry and desktop keeps its separate
   const desktop = parseHomeArrangement(null);
   assert.ok(desktop.sections.includes("favorites"));
   assert.ok(desktop.sections.includes("most-played"));
+});
+
+test("a saved Artist mixes keeps its own place when Recently played leaves the phone", () => {
+  const saved = JSON.stringify({ shown: ["recently-played", "dj", "artist-mixes", "stats"] });
+  const home = parseMobileHome(saved);
+  assert.deepEqual(home.sections, ["dj", "artist-mixes", "stats"]);
+  assert.ok(!mobileHomeHidden(home).includes("recently-played"));
+  assert.doesNotMatch(storedMobileHome(home), /recently-played/);
+  assert.deepEqual(parseMobileHome(storedMobileHome(home)), home);
+  assert.deepEqual(editMobileHome(home, { add: "recently-played" }), home);
+  assert.ok(parseHomeArrangement(saved).sections.includes("recently-played"));
+});
+
+test("neither a hidden mix shelf nor a hidden history shelf returns after saving the phone layout", () => {
+  for (const shown of [["dj", "recently-played"], ["dj"]]) {
+    const home = parseMobileHome(
+      JSON.stringify({
+        shown,
+        hidden: shown.length === 1 ? ["artist-mixes", "recently-played"] : ["artist-mixes"],
+      }),
+    );
+    assert.deepEqual(home.sections, ["dj"]);
+    assert.ok(mobileHomeHidden(home).includes("artist-mixes"));
+    assert.ok(!mobileHomeHidden(home).includes("recently-played"));
+    assert.ok(!home.newSections?.includes("artist-mixes"));
+    assert.deepEqual(parseMobileHome(storedMobileHome(home)), home);
+  }
 });
