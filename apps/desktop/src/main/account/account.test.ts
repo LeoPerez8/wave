@@ -375,7 +375,7 @@ test("a build with no sync service has no Sign In, and sends nothing", async () 
   await assert.rejects(account.request("GET", PULL, null), { code: "ERR_WAVE_SIGNED_OUT" });
 });
 
-test("only pushes and pulls go out with the session", async () => {
+test("account sync rejects unknown routes and invalid Timeline queries", async () => {
   const app = await desktop();
   const account = app.open();
   await account.signIn();
@@ -383,6 +383,10 @@ test("only pushes and pulls go out with the session", async () => {
     ["GET", "/v1/soulseek"],
     ["POST", "/v1/pull"],
     ["GET", "/v1/pull?since=../x"],
+    ["GET", "/v1/timeline?playlist=abc&since=0&extra=yes"],
+    ["GET", "/v1/timeline?playlist=abc&since=-1"],
+    ["POST", "/v1/timeline?playlist=abc"],
+    ["PUT", "/v1/timeline?playlist=abc"],
   ] as const)
     await assert.rejects(account.request(method, path, null), {
       code: "ERR_WAVE_FORBIDDEN_REQUEST",

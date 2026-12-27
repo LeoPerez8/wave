@@ -1,3 +1,4 @@
+import { SelectionActions, useSelectionMenu } from "./SelectionActions.tsx";
 /**
  * Albums, artists, genres and playlists checked together, or with songs: what is checked, and
  * the bar that acts on every song the checked items hold (`window.wave.collections`).
@@ -10,13 +11,12 @@ import {
   type CollectionKind,
   type TableSelection,
 } from "@wave/core";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { BrowseScope } from "../../shared/browse.ts";
 import type { SongTarget } from "../../shared/songActions.ts";
 import type {
   CollectionPick,
   CollectionTarget,
-  SelectionMenu,
   SelectionRunAction,
   SelectionTarget,
 } from "../../shared/collectionActions.ts";
@@ -129,23 +129,7 @@ export function MixedSelectionBar({
         : selectionTarget(JSON.parse(scope) as BrowseScope, checked);
     return { ...(listed ? { songs: listed } : {}), collections: picked(picks, find) };
   }, [picks, find, scope, checked]);
-  const [about, setAbout] = useState<{
-    readonly target: SelectionTarget;
-    readonly menu: SelectionMenu;
-  }>();
-  useEffect(() => {
-    let current = true;
-    void window.wave.collections
-      .selectionActions(target)
-      .then((menu) => {
-        if (current) setAbout({ target, menu });
-      })
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
-  }, [target, revision]);
-  const menu = about?.target === target ? about.menu : undefined;
+  const menu = useSelectionMenu(target, revision, readSelection);
   const known =
     (checked && !checked.all ? checked.ids.size : 0) +
     KINDS.reduce((sum, kind) => sum + (picks[kind]?.all ? 0 : (picks[kind]?.ids.size ?? 0)), 0);
@@ -196,41 +180,16 @@ export function MixedSelectionBar({
     5,
   );
   return (
-    <div className="selection-bar" role="toolbar" aria-label={text.library.selectionActions}>
-      <span className="selection-count" role="status">
-        {text.library.selected(count)}
-      </span>
-      <div className="selection-actions">
-        {bar.map(({ item }) => (
-          <button
-            key={item.key}
-            onClick={(event) =>
-              item.open
-                ? actions.openItems(item.label, item.open(), event.currentTarget)
-                : item.run?.()
-            }
-          >
-            {item.label}
-          </button>
-        ))}
-        {more.length > 0 && (
-          <button
-            aria-haspopup="menu"
-            onClick={(event) =>
-              actions.openItems(
-                text.library.more,
-                more.map(({ item }) => item),
-                event.currentTarget,
-              )
-            }
-          >
-            {text.library.more}
-          </button>
-        )}
-      </div>
-      <button className="accent" onClick={done}>
-        {text.library.done}
-      </button>
-    </div>
+    <SelectionActions
+      bar={bar}
+      more={more}
+      openItems={actions.openItems}
+      count={count}
+      done={done}
+    ></SelectionActions>
   );
+}
+
+function readSelection(target: SelectionTarget) {
+  return window.wave.collections.selectionActions(target);
 }

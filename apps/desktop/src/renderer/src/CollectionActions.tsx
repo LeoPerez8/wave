@@ -1,3 +1,4 @@
+import { SelectionActions } from "./SelectionActions.tsx";
 import {
   actionBarLabel,
   splitActionBar,
@@ -238,41 +239,12 @@ export function CollectionSelectionBar({
     5,
   );
   return (
-    <div className="selection-bar" role="toolbar" aria-label={text.library.selectionActions}>
-      <span className="selection-count" role="status">
-        {text.library.selected(1)}
-      </span>
-      <div className="selection-actions">
-        {bar.map(({ item }) => (
-          <button
-            key={item.key}
-            onClick={(event) =>
-              item.open
-                ? openItems(item.submenu ?? item.label, item.open(), event.currentTarget)
-                : item.run?.()
-            }
-          >
-            {item.label}
-          </button>
-        ))}
-        {more.length > 0 && (
-          <button
-            aria-haspopup="menu"
-            onClick={(event) =>
-              openItems(
-                text.library.more,
-                more.map(({ item }) => item),
-                event.currentTarget,
-              )
-            }
-          >
-            {text.library.more}
-          </button>
-        )}
-      </div>
-      <button className="accent" onClick={done}>
-        {text.library.done}
-      </button>
-    </div>
+    <SelectionActions
+      bar={bar}
+      more={more}
+      openItems={openItems}
+      count={1}
+      done={done}
+    ></SelectionActions>
   );
 }

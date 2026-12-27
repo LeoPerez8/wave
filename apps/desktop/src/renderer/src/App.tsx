@@ -934,6 +934,18 @@ export function App() {
   );
   /** With Online, the album's whole tracklist, its release's other songs among the Library's. */
   const albumTracklist = albumSection.view?.toggle === "online" ? albumSection.view.tracks : null;
+  const playButtons = (
+    <>
+      <button onClick={() => playList(false)}>
+        <Icon name="play" size={16} />
+        {labels.play}
+      </button>
+      <button onClick={() => playList(true)} {...shuffleMenu}>
+        <Icon name="shuffle" size={16} />
+        {labels.shuffle}
+      </button>
+    </>
+  );
   /** The album's release, once read with Online: its Download in the hero. */
   const albumRelease = albumTracklist === null ? null : (albumSection.view?.release ?? null);
   /** An artist's songs table, inside their page's shelves and YouTube Music section. */
@@ -1280,14 +1292,7 @@ export function App() {
                   .join(" · ")}
               </p>
               <div className="hero-actions">
-                <button onClick={() => playList(false)}>
-                  <Icon name="play" size={16} />
-                  {labels.play}
-                </button>
-                <button onClick={() => playList(true)} {...shuffleMenu}>
-                  <Icon name="shuffle" size={16} />
-                  {labels.shuffle}
-                </button>
+                {playButtons}
                 {route.kind === "artist" && <ArtistToggle section={artistSection} />}
                 {route.kind === "album" && <ArtistToggle section={albumSection} />}
                 {route.kind === "artist" && (
@@ -1349,14 +1354,7 @@ export function App() {
                     text.library.countedHeading(text.library.songs, artistSection.songs.total)}
                 </p>
                 <div className="hero-actions">
-                  <button onClick={() => playList(false)}>
-                    <Icon name="play" size={16} />
-                    {labels.play}
-                  </button>
-                  <button onClick={() => playList(true)} {...shuffleMenu}>
-                    <Icon name="shuffle" size={16} />
-                    {labels.shuffle}
-                  </button>
+                  {playButtons}
                   <ArtistToggle section={artistSection} />
                 </div>
               </>
@@ -1368,16 +1366,7 @@ export function App() {
             )}
             {/* Main plays the list as its table is sorted and found (browseTrackIds). */}
             {(route.kind === "songs" || route.kind === "favorites") && (songCount ?? 0) > 0 && (
-              <div className="hero-actions">
-                <button onClick={() => playList(false)}>
-                  <Icon name="play" size={16} />
-                  {labels.play}
-                </button>
-                <button onClick={() => playList(true)} {...shuffleMenu}>
-                  <Icon name="shuffle" size={16} />
-                  {labels.shuffle}
-                </button>
-              </div>
+              <div className="hero-actions">{playButtons}</div>
             )}
             {route.kind === "genres" && listed?.genres?.genres !== 0 && (
               <p

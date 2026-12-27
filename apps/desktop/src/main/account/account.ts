@@ -51,14 +51,14 @@ export interface DesktopAccountView {
 }
 
 /** Why a request with the session didn't go: its code is the native module's. */
-export type WaveAccountErrorCode =
+type WaveAccountErrorCode =
   | "ERR_WAVE_SIGNED_OUT"
   | "ERR_WAVE_SESSION_ENDED"
   | "ERR_WAVE_OFFLINE"
   | "ERR_WAVE_UNREACHABLE"
   | "ERR_WAVE_FORBIDDEN_REQUEST";
 
-export class WaveAccountError extends Error {
+class WaveAccountError extends Error {
   readonly code: WaveAccountErrorCode;
   constructor(code: WaveAccountErrorCode) {
     super(`Wave account: ${code}`);
@@ -394,6 +394,10 @@ export const createWaveAccount = (deps: WaveAccountDeps): WaveAccountService => 
         (method === "POST" && path === "/v1/push") ||
         (method === "GET" &&
           (PULL.test(path) || ticketmaster(path) || (body === null && genius(path)))) ||
+        (method === "GET" &&
+          body === null &&
+          /^\/v1\/timeline\?playlist=[\w.~-]+&since=\d{1,15}$/.test(path)) ||
+        (method === "PUT" && body !== null && /^\/v1\/timeline\?playlist=[\w.~-]+$/.test(path)) ||
         isCollaborationRequest(method, path);
       if (!allowed) throw new WaveAccountError("ERR_WAVE_FORBIDDEN_REQUEST");
       const response = await send(method, path, body, signal);

@@ -1,6 +1,7 @@
 /** Local storage and public read API for ordered playlist history. Sync owns the wire format later. */
 import {
   playlistSongKey,
+  searchTimelineAction,
   playlistTimelineKind,
   recoverTimelineSongs,
   timelineRecoveryIsCurrent,
@@ -374,6 +375,99 @@ export interface StoredTimelineVersion {
   readonly authorId: string | null;
   readonly songs: readonly StoredTimelineSong[];
 }
+
+/** Newest first, with a stable tie breaker even for actions from different devices. */
+export const selectPlaylistTimelineHeaders = (
+  db: LibraryDatabase,
+  playlistId: number,
+  offset: number,
+  limit: number,
+) => {
+  const a = schema.playlistTimelineActions;
+  if (
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > 200
+  )
+    throw new RangeError("Invalid timeline page");
+  return db
+    .select()
+    .from(a)
+    .where(
+      and(
+        eq(a.playlistId, playlistId),
+        sql`${a.kind} <> 'baseline' AND (${a.complete}=1 OR ${a.kind}='legacy')`,
+      ),
+    )
+    .orderBy(desc(a.at), desc(a.sequence), desc(a.id))
+    .limit(limit)
+    .offset(offset)
+    .all();
+};
+
+// Compare ordered entry identities in Core. Only decode payloads for changed entries.
+const changedSongs = (db: LibraryDatabase, actionId: string, kind: TimelineAction["kind"]) => {
+  const items = schema.playlistTimelineItems;
+  const side = (value: "before" | "after") =>
+    db
+      .select({ rowId: items.id, id: items.entrySyncId })
+      .from(items)
+      .where(and(eq(items.actionId, actionId), eq(items.side, value)))
+      .orderBy(asc(items.position))
+      .all()
+      .map((row) => ({ ...row, title: "", artists: [] }));
+  const rows = searchTimelineAction(
+    { id: actionId, kind, at: 0, authorId: null, before: side("before"), after: side("after") },
+    "",
+  );
+  if (!rows.length) return [];
+  return db
+    .select({ songJson: items.songJson })
+    .from(items)
+    .where(
+      sql`${items.id} IN (SELECT value FROM json_each(${JSON.stringify(rows.map((row) => row.rowId))}))`,
+    )
+    .orderBy(asc(items.position))
+    .all()
+    .flatMap(({ songJson }) => readSnapshot(songJson));
+};
+
+export const selectPlaylistTimelinePage = (
+  db: LibraryDatabase,
+  playlistId: number,
+  offset: number,
+  limit: number,
+) =>
+  selectPlaylistTimelineHeaders(db, playlistId, offset, limit).map((row) => {
+    const kind = row.kind as TimelineAction["kind"] | "legacy";
+    return { ...row, kind, songs: kind === "legacy" ? [] : changedSongs(db, row.id, kind) };
+  });
+
+export const selectPlaylistTimelineVersion = (
+  db: LibraryDatabase,
+  playlistId: number,
+  actionId: string,
+  side: "before" | "after",
+): StoredTimelineVersion | undefined => {
+  const a = schema.playlistTimelineActions;
+  const row = db
+    .select()
+    .from(a)
+    .where(and(eq(a.playlistId, playlistId), eq(a.id, actionId), eq(a.complete, true)))
+    .get();
+  if (!row || row.kind === "legacy" || (row.kind === "baseline" && side === "before"))
+    return undefined;
+  return {
+    actionId,
+    side,
+    at: row.at,
+    kind: row.kind as TimelineKind,
+    authorId: row.authorId,
+    songs: sideSongs(db, actionId, side),
+  };
+};
 
 export const selectPlaylistTimelineVersions = (
   db: LibraryDatabase,

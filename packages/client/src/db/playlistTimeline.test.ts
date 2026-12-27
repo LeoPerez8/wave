@@ -25,6 +25,8 @@ import {
   selectPlaylistTimeline,
   selectCurrentPlaylistTimelineSongs,
   selectPlaylistTimelineRecords,
+  selectPlaylistTimelinePage,
+  selectPlaylistTimelineVersion,
   selectPlaylistTimelineVersions,
   unhidePlaylistTimelineAction,
 } from "./playlistTimeline.ts";
@@ -248,6 +250,59 @@ test("manual batches save complete ordered actions and reversible viewer-only hi
       ),
       afterRecovery,
     );
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("pages split simultaneous actions without loading other versions", async () => {
+  const db = await openTestDatabase();
+  try {
+    const { playlistId } = createPlaylist(
+      db,
+      "Pages",
+      ["a", "b", "c"].map((id) => ({ source: "stream" as const, song: song(id) })),
+      100,
+    );
+    for (const entry of selectPlaylistEntries(db, playlistId))
+      removePlaylistItems(db, playlistId, [entry.itemId], 200);
+    const first = selectPlaylistTimelinePage(db, playlistId, 0, 2);
+    const next = selectPlaylistTimelinePage(db, playlistId, 2, 2);
+    assert.equal(first.length, 2);
+    assert.equal(next.length, 1);
+    assert.deepEqual(
+      [...first, ...next].map((row) => row.songs[0]?.title),
+      ["Song c", "Song b", "Song a"],
+    );
+    const id = next[0]!.id;
+    assert.equal(selectPlaylistTimelineVersion(db, playlistId + 1, id, "before"), undefined);
+    db.run(
+      sql`UPDATE playlist_timeline_items SET song_json='broken' WHERE action_id=${id} AND side='after'`,
+    );
+    assert.equal(selectPlaylistTimelinePage(db, playlistId, 0, 2).length, 2);
+    assert.equal(selectPlaylistTimelinePage(db, playlistId, 2, 2)[0]?.songs[0]?.title, "Song a");
+    assert.equal(selectPlaylistTimelineVersion(db, playlistId, id, "before")?.songs.length, 3);
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("paged append changes decode stored stream entries on every page", async () => {
+  const db = await openTestDatabase();
+  try {
+    const { playlistId } = createPlaylist(db, "Append", [], 1);
+    for (const key of ["first", "last"])
+      addToPlaylist(db, playlistId, [{ source: "stream", song: song(key) }], 2);
+    for (const [offset, key] of ["last", "first"].entries()) {
+      const row = selectPlaylistTimelinePage(db, playlistId, offset, 1)[0]!;
+      assert.equal(row.songs[0]?.title, `Song ${key}`);
+      assert.equal(row.songs[0]?.songKey, `yt:${key}`);
+      assert.deepEqual(row.songs[0]?.artists, ["Artist"]);
+      assert.deepEqual(
+        selectPlaylistTimelineVersion(db, playlistId, row.id, "after")?.songs.at(-1),
+        row.songs[0],
+      );
+    }
   } finally {
     closeTestDatabase(db);
   }

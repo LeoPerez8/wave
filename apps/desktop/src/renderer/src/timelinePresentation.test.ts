@@ -7,7 +7,12 @@ import {
   type TimelineAction,
   type TimelineSong,
 } from "@wave/core";
-import { desktopTimelineDays, timelineDayEnd } from "./timelinePresentation.ts";
+import {
+  desktopTimelineDays,
+  timelineDayEnd,
+  missingFromPlaylist,
+  readLegacyPages,
+} from "./timelinePresentation.ts";
 
 const song = (id: string): TimelineSong => ({ id, title: id, artists: ["Wave"] });
 const action = (
@@ -88,4 +93,21 @@ test("a Removed row opens the Before side of its latest removal", () => {
     { ...action("latest", 3, "remove", ["entry-b"], []), before: [removedSong] },
   ];
   assert.equal(latestMissingTimelineRemovals(actions, [])[0]?.actionId, "latest");
+});
+
+test("a recording re-added with a new entry ID is no longer recoverable", () => {
+  const held = new Set(["recording"]);
+  assert.equal(missingFromPlaylist({ ...song("old"), songKey: "recording" }, held), false);
+  assert.equal(missingFromPlaylist(song("absent"), held), true);
+});
+
+test("legacy paging reaches older records even if a page contains only modern removals", async () => {
+  const rows = await readLegacyPages(
+    async (offset) => ({
+      total: 201,
+      items: offset === 0 ? [{ timelineActionId: "" }] : [{ timelineActionId: "legacy:old" }],
+    }),
+    () => true,
+  );
+  assert.deepEqual(rows, [{ timelineActionId: "legacy:old" }]);
 });
