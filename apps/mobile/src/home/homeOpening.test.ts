@@ -14,7 +14,7 @@ import {
   homeSectionWaiting,
   homePlaceholderHeight,
   sameHomeSection,
-  magicQueueGrid,
+  homeSongGrid,
 } from "./homeOpening.ts";
 import type { HomeContent } from "./homeOpening.ts";
 import type { HomePlays, HomeSections } from "@wave/client/db/playHistory";
@@ -289,7 +289,7 @@ test("Home reserves matching shelf, list and adaptive Magic Queue dimensions at 
     // In your orbit's 3×3 grid reserves the Magic Queue grid's height, columns dropping at large text.
     assert.equal(
       homePlaceholderHeight("in-your-orbit", scale, 312),
-      magicQueueGrid(312, scale).height,
+      homeSongGrid(312, scale).height,
     );
     // Made for you's cards are From your library's.
     assert.equal(
@@ -303,32 +303,32 @@ test("Home reserves matching shelf, list and adaptive Magic Queue dimensions at 
     );
     assert.equal(Math.round(homePlaceholderHeight("stats", scale, 312)!), scale === 1 ? 288 : 439);
   }
-  assert.equal(magicQueueGrid(312, 1).columns, 3);
-  assert.equal(magicQueueGrid(312, Math.fround(1.3)).columns, 2);
-  assert.equal(magicQueueGrid(312, 2).columns, 1);
+  assert.equal(homeSongGrid(312, 1).columns, 3);
+  assert.equal(homeSongGrid(312, Math.fround(1.3)).columns, 2);
+  assert.equal(homeSongGrid(312, 2).columns, 1);
 });
 
 test("the Magic Queue reserves all nine tile places before its saved picks answer", () => {
-  assert.equal(Math.round(magicQueueGrid(312, 1).height), 456);
-  assert.equal(Math.round(magicQueueGrid(312, Math.fround(1.3)).height), 1092);
+  assert.equal(Math.round(homeSongGrid(312, 1).height), 312);
+  assert.equal(Math.round(homeSongGrid(312, Math.fround(1.3)).height), 786);
 });
 
 test("In your orbit holds the height of the tiles it has while they mount", () => {
   // Nine tiles take three rows of three; four take two, five as many as six.
-  assert.equal(magicQueueGrid(312, 1, 9).height, magicQueueGrid(312, 1).height);
-  assert.equal(Math.round(magicQueueGrid(312, 1, 4).height), 301);
-  assert.equal(magicQueueGrid(312, 1, 5).height, magicQueueGrid(312, 1, 6).height);
+  assert.equal(homeSongGrid(312, 1, 9).height, homeSongGrid(312, 1).height);
+  assert.equal(Math.round(homeSongGrid(312, 1, 4).height), 207);
+  assert.equal(homeSongGrid(312, 1, 5).height, homeSongGrid(312, 1, 6).height);
 });
 
 test("Magic Queue tiles fit their row at fractional Android widths", () => {
   const f = Math.fround;
   for (const width of [1080 / 2.625 - 48, 360.7272644042969, 312, 410.6666564941406]) {
     for (const scale of [1, 1.5, 2]) {
-      const { columns, size } = magicQueueGrid(width, scale);
+      const { columns, size } = homeSongGrid(width, scale);
       assert.equal(columns, scale === 1 ? 3 : scale === 1.5 ? 2 : 1);
       // Yoga adds each tile and its preceding gap in single precision before wrapping.
       let used = f(size);
-      for (let i = 1; i < columns; i++) used = f(used + f(f(size) + 8));
+      for (let i = 1; i < columns; i++) used = f(used + f(f(size) + 4));
       assert.ok(used <= f(width), `${used} exceeds ${f(width)}`);
       assert.ok(f(width) - used < 0.01);
     }

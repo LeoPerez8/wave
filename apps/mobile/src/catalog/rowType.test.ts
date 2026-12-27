@@ -19,7 +19,6 @@ const NOT_LIST_ROWS: Readonly<Record<string, string>> = {
   "collaboration/InvitePreviewScreen.tsx": "the invite's own status line",
   "collaboration/PersonLine.tsx": "a person in a collaboration",
   "components/CompactTitle.tsx": "a page's title beside Back",
-  "home/OtherOrbits.tsx": "the head over a person's songs",
   "library/ArtistAwards.tsx": "an award",
   "library/PlaylistSheets.tsx": "a sheet's heading: what is being added",
   "nowPlaying/RelatedCarousel.tsx": "a section's heading",

@@ -7,7 +7,7 @@ import {
   SECTION_GAP,
   homeItemEstimate,
   homeSectionsViewport,
-  magicQueueGrid,
+  homeSongGrid,
 } from "./homeOpening.ts";
 
 /** A small phone: 411 dp wide, 800 dp tall under a 24 dp status bar, at the default text size. */
@@ -30,13 +30,18 @@ test("Home's sections start under the status bar and the large title's 80 dp, a 
   assert.equal(homeSectionsViewport(HEIGHT, STATUS_BAR), 800 - 24 - (16 + 48 + 16 + 8 - 40));
 });
 
-test("Home's first frame mounts the sections that start on screen: DJ and Magic Queue", () => {
+test("Home's first frame mounts the sections that start on screen: DJ, Magic Queue and Artist mixes", () => {
   const items = homeItems(parseHomeArrangement(null), { nothingPlayed: false });
   const [first, ...later] = firstFrame(items);
   // New releases and Upcoming shows often draw nothing, so they are counted as no height.
-  // Under Home's title, DJ's card and Magic Queue's grid fill a small phone, so Artist mixes
-  // follows a frame later.
-  assert.deepEqual(named(items, first!), ["new-releases", "upcoming-shows", "dj", "magic-queue"]);
+  // Captions now sit within covers, leaving room for the next shelf.
+  assert.deepEqual(named(items, first!), [
+    "new-releases",
+    "upcoming-shows",
+    "dj",
+    "magic-queue",
+    "artist-mixes",
+  ]);
   assert.equal(later.at(-1), items.length);
 });
 
@@ -52,8 +57,11 @@ test("DJ's estimate is its gap above the card, and no height with YT Music off",
 });
 
 test("Magic Queue's estimate follows the 40dp lead-in, title line and gap over its grid", () => {
-  const tiles = magicQueueGrid(WIDTH - 2 * catalogGrid.margin, 1).height;
-  assert.equal(homeItemEstimate({ section: "magic-queue" }, 1, WIDTH, true), 40 + 26 + 12 + tiles);
+  const tiles = homeSongGrid(WIDTH - 2 * catalogGrid.margin, 1).height;
+  assert.equal(
+    homeItemEstimate({ section: "magic-queue" }, 1, WIDTH, true),
+    40 + 26 + 12 + tiles + 48,
+  );
 });
 
 test("mix sections with no YouTube Music take no room in Home's first frame", () => {
