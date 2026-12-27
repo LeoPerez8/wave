@@ -616,9 +616,13 @@ askKnownVideosOf(() =>
   discoverMixesNewVideos(Object.values(SECTIONS).map((section) => section.saved.get())),
 );
 
+/** The exact saved pool a tap resolves against the Library. A rebuild replaces it. */
+export const savedMixById = (id: string) =>
+  SECTIONS[mixSectionOfId(id)].saved.get()?.mixes.find((mix) => mix.id === id);
+
 /** The saved mix behind a queue's persisted Discover context, if it still exists. */
 export const savedDiscoverMixForContinuation = (id: string) => {
-  const mix = SECTIONS[mixSectionOfId(id)].saved.get()?.mixes.find((mix) => mix.id === id);
+  const mix = savedMixById(id);
   return mix === undefined
     ? null
     : {

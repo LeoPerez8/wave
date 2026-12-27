@@ -166,6 +166,7 @@ const markLabels = (
 export function PlaylistCard({
   shortcut,
   playBadge = false,
+  unavailable,
   name,
   nameMiddle = false,
   label,
@@ -184,13 +185,19 @@ export function PlaylistCard({
   collaborative = false,
   pinned = false,
   changed = false,
-}: Props & { size: number; nameInset?: number | undefined; playBadge?: boolean }) {
+}: Props & {
+  size: number;
+  nameInset?: number | undefined;
+  playBadge?: boolean;
+  unavailable?: boolean;
+}) {
   const { strings } = useLocalisation();
   const said = label ?? strings.library.playlistLabel(name, detail);
   const marks = markLabels({ pinned, changed }, strings);
   return (
     <CardTile
       shortcut={shortcut ? name : undefined}
+      unavailable={unavailable}
       verbatim
       width={size}
       label={marks === undefined ? said : `${said}, ${marks}`}

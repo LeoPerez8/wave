@@ -11,6 +11,8 @@ export const homeEn = {
   /** Each section's title, in sentence case as Home heads it (the followed artists' sections and Community playlists have their own). */
   orbits: "Orbits",
   playlists: "Playlists",
+  followedArtistsMix: "Followed artists mix",
+  newReleasesMix: "New releases mix",
   artistMixes: "Made for you",
   yourPlaylists: "Your playlists",
   newSection: "New",

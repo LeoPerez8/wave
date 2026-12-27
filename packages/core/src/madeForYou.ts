@@ -804,8 +804,11 @@ const releaseDay = (date: string): number | null => {
  * under the newer, and a Library song or a video on two releases under the
  * first. A played song stays; a disliked one doesn't.
  */
-const releasesForYou = <S extends MadeForYouSong, Y extends MadeForYouStream>(
-  inputs: MadeForYouInputs<S, Y>,
+export const releasesForYouPlaylist = <S extends MadeForYouSong, Y extends MadeForYouStream>(
+  inputs: Pick<
+    MadeForYouInputs<S, Y>,
+    "now" | "releases" | "ytMusic" | "disliked" | "dislikedStream"
+  >,
 ): MadeForYouPlaylist<S, Y> => {
   if (inputs.releases === null) return { id: "releases-for-you", status: "loading", songs: [] };
   const from = localDayStart(inputs.now, RELEASE_DAYS);
@@ -888,7 +891,7 @@ const fixedPlaylists = <S extends MadeForYouSong, Y extends MadeForYouStream>(
   inputs: MadeForYouInputs<S, Y>,
 ): MadeForYouPlaylist<S, Y>[] => [
   ...throwbacks<S, Y>(inputs),
-  releasesForYou(inputs),
+  releasesForYouPlaylist(inputs),
   globalTop(inputs),
   {
     id: "forgotten-favorites",

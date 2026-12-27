@@ -3,6 +3,7 @@ import { withSmartSongTags, type SmartSongTags } from "@wave/client/db/smartRule
 import {
   localDay,
   madeForYouHomeCards,
+  releasesForYouPlaylist,
   playlistMosaic,
   type MadeForYouEntry,
   type MadeForYouId,
@@ -15,6 +16,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { shareReleaseCandidates } from "../playback/releaseCandidates";
 import { snapshotSection, useSnapshotted } from "@/home/homeSnapshot";
+import { useReadEachRender } from "@/lib/readEachRender";
 import { useLastDefined } from "@/home/useLocalDay";
 import { dislikesReadNow, useDislikedSongs } from "@/library/dislikes";
 import { typedReleaseDates } from "@/library/typedReleaseDates";
@@ -39,6 +41,7 @@ import {
   NO_LISTENING,
   onMadeForYouDay,
   readMadeForYouAdded,
+  releasePlaylistInputs,
   readMadeForYouListening,
   readMadeForYouThrowbacks,
   readSmartPlaylistFacts,
@@ -263,6 +266,49 @@ const usePickedRows = (
 /** Every reader's moment of today (`madeForYouMoment`), moving just after local midnight. */
 const useMadeForYouMoment = (): number => useSyncExternalStore(onMadeForYouDay, madeForYouMoment);
 
+function useReleaseAlbums() {
+  const now = useMadeForYouMoment();
+  const day = localDay(now);
+  const releases = useKeptReleasesForYou();
+  const albumIds = albumIdsNow({ releases });
+  const query = useMemo(() => madeForYouQuery(day, albumIds), [day, albumIds]);
+  const added = useLastDefined(useLibraryQuery<MadeForYouAdded | undefined>(query, undefined));
+  return { now, day, releases, added };
+}
+
+function useShareReleases(
+  list: SmartPlaylist | undefined,
+  releases: MadeForYouSources["releases"],
+  day: string,
+) {
+  useEffect(() => {
+    if (!list) return;
+    shareReleaseCandidates(
+      list.songs.flatMap((entry) => (entry.source === "stream" ? [entry.song] : [])),
+      () => releases === keptReleasesForYouNow() && day === localDay(Date.now()),
+    );
+  }, [list, releases, day]);
+}
+
+/** Home needs one smart playlist, without the chart, listening history or custom rule reads. */
+export function useReleasesForYouPlaylist(): SmartPlaylist | undefined {
+  const { now, day, releases, added } = useReleaseAlbums();
+  const ytMusic = useYtMusicEnabled();
+  const dislikedSongs = useDislikedSongs();
+  const ready = useReadEachRender(dislikesReadNow);
+  const list = useMemo(
+    () =>
+      !ready || !added || !releases
+        ? undefined
+        : releasesForYouPlaylist(
+            releasePlaylistInputs({ now, releases, ytMusic, dislikedSongs }, added.albums),
+          ),
+    [ready, added, now, releases, ytMusic, dislikedSongs],
+  );
+  useShareReleases(list, releases, day);
+  return list;
+}
+
 /** Today's smart playlists, worked out once per change of what they're made from, for every screen. */
 const playlistsNow = sharedLast((input: MadeForYouSources & MadeForYouLibrary) =>
   madeForYouPlaylistsOf(input, input),
@@ -284,12 +330,7 @@ const playlistsNow = sharedLast((input: MadeForYouSources & MadeForYouLibrary) =
  * worked out.
  */
 export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
-  const now = useMadeForYouMoment();
-  const day = localDay(now);
-  const releases = useKeptReleasesForYou();
-  const albumIds = albumIdsNow({ releases });
-  const query = useMemo(() => madeForYouQuery(day, albumIds), [day, albumIds]);
-  const added = useLastDefined(useLibraryQuery<MadeForYouAdded | undefined>(query, undefined));
+  const { now, day, releases, added } = useReleaseAlbums();
   const smartRules = useSmartRules();
   // Not read while Forgotten favorites and Never played both follow the owner's rules.
   const needsListening = needsMadeForYouListening({ smartRules });
@@ -355,14 +396,11 @@ export const useMadeForYou = (): readonly SmartPlaylist[] | undefined => {
           chartCopies,
           smartSongs: needsSmartSongs ? smartSongs : undefined,
         });
-  useEffect(() => {
-    if (playlists === undefined) return;
-    const list = playlists.find((playlist) => playlist.id === "releases-for-you");
-    shareReleaseCandidates(
-      list?.songs.flatMap((entry) => (entry.source === "stream" ? [entry.song] : [])) ?? [],
-      () => releases === keptReleasesForYouNow() && day === localDay(Date.now()),
-    );
-  }, [playlists, releases, day]);
+  useShareReleases(
+    playlists?.find((list) => list.id === "releases-for-you"),
+    releases,
+    day,
+  );
   return useLastDefined(playlists);
 };
 

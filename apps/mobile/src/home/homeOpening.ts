@@ -212,7 +212,7 @@ export const homeItemEstimate = (
   fontScale: number,
   width: number,
   ytMusic: boolean,
-  playlists?: { shared: boolean; personal: number | undefined; smart: number | undefined },
+  personal = 0,
 ): number => {
   if (typeof item === "string") return 0;
   const { section } = item;
@@ -223,17 +223,11 @@ export const homeItemEstimate = (
     return ytMusic ? DISCOVER_TOP + homeSongGrid(available, fontScale).height + QUEUE_FOOTER : 0;
   // With both sources, the 48dp switch replaces the title. The initial mix page
   // has one row of controls below it. The editor uses measured heights after mount.
-  if (section === "artist-mixes" && ytMusic && playlists?.personal)
+  if (section === "artist-mixes" && ytMusic && personal)
     return SECTION_GAP + CELL * 6 + CELL + shortcutHeight(fontScale, 6) + CELL * 6;
   if (section === "artist-mixes" && !ytMusic) {
-    const shortcuts = shortcutHeight(fontScale, playlists?.personal ?? 0);
+    const shortcuts = shortcutHeight(fontScale, personal);
     return shortcuts ? SECTION_HEADING + shortcuts : 0;
-  }
-  if (section === "made-for-you" && playlists) {
-    const shortcuts = playlists.shared ? 0 : shortcutHeight(fontScale, playlists.personal ?? 0);
-    const cards = playlists.smart === 0 ? 0 : homePlaceholderHeight(section, fontScale, available);
-    if (!shortcuts && !cards) return 0;
-    return SECTION_HEADING + shortcuts + (shortcuts && cards ? CELL * 1.5 : 0) + cards;
   }
   return SECTION_HEADING + homePlaceholderHeight(section, fontScale, available);
 };

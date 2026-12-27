@@ -126,8 +126,8 @@ export type HomeItem = { readonly section: HomeSectionId } | "play-hint" | "no-s
  * empty state and, under it, only the sections that need no Library (when
  * arranged): DJ, Discover, whose Artist mixes can grow from YouTube Music's
  * chart, the followed artists' New releases and Upcoming Shows, and the
- * account's Community playlists on desktop. On phones, Orbits and the
- * fallback for personal playlists can also show without a local album.
+ * account's Community playlists on desktop. On phones, Orbits and Made for
+ * you can also show without a local album.
  * Genre mixes has no Home section while it is hidden.
  */
 export const homeItems = (
@@ -150,7 +150,6 @@ export const homeItems = (
         (id) =>
           NEEDS_NO_LIBRARY.has(id) ||
           (mobile && id === "in-your-orbit") ||
-          (mobile && id === "made-for-you" && !arrangement.includes("artist-mixes")) ||
           (rankedFavorites && id === "most-played"),
       ),
       -1,

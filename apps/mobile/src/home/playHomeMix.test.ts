@@ -12,24 +12,46 @@ const pressed = (id: string) =>
 const file = { id: 1, title: "Library" };
 const downloaded = { id: 2, title: "Downloaded" };
 const tracks = new Map([[1, file]]);
-const find = Object.assign(
-  (song: { title: string }) => (song.title === downloaded.title ? downloaded : null),
-  { tracks: () => tracks },
-);
+const video = { id: 4, title: "Exact video" };
+const saved = {
+  songs: [
+    { videoId: "matched", title: "Downloaded" },
+    { videoId: "online", title: "Online" },
+  ],
+  familiar: [
+    { source: "library", track: { id: 1 } },
+    { source: "library", track: { id: 3 } },
+    { source: "stream", song: { videoId: "exact", title: "Exact video" } },
+  ],
+};
 const model = {
   queue: {},
   enabled: true,
-  read: () => Promise.resolve(find),
+  ids: [] as number[][],
+  matches: [] as string[][],
+  saved: saved as typeof saved | undefined,
+  read: (ids: number[]) => {
+    model.ids.push(ids);
+    return Promise.resolve([file]);
+  },
+  copies: (songs: { videoId: string }[]) => {
+    model.matches.push(songs.map((song) => song.videoId));
+    return Promise.resolve({
+      byVideo: new Map([["exact", video]]),
+      byRecording: new Map([["matched", downloaded]]),
+    });
+  },
   current: (id: string, rows: typeof tracks) => {
-    assert.equal(rows, tracks);
+    assert.deepEqual(rows, tracks);
     if (id === "excluded") return null;
     return {
       ...pressed(id),
       songs: [
         { source: "library", track: { id: 1 } },
         { source: "library", track: { id: 3 } },
-        { source: "stream", song: { title: "Downloaded" } },
-        { source: "stream", song: { title: "Online" } },
+        { source: "stream", song: saved.songs[0] },
+        saved.familiar[2],
+        { source: "stream", song: saved.songs[1] },
       ],
     };
   },
@@ -37,6 +59,7 @@ const model = {
   errors: [] as unknown[],
 };
 Object.assign(globalThis, { __playHomeMix: model });
+const effect = JSON.stringify(import.meta.resolve("effect/Effect"));
 const state = "globalThis.__playHomeMix";
 const [{ playHomeMix }] = await loadWithStubs<[typeof import("./playHomeMix.ts")]>(
   [import.meta.resolve("./playHomeMix.ts")],
@@ -50,9 +73,17 @@ const [{ playHomeMix }] = await loadWithStubs<[typeof import("./playHomeMix.ts")
     ),
     "@/playback/Queue": stubModule(`export const queueState={get:()=>${state}.queue};`),
     "@/settings/ytMusic": stubModule(`export const ytMusicEnabled=()=>${state}.enabled;`),
-    "@/ytmusic/libraryFinder": stubModule(`export const currentLibraryFinder=()=>${state}.read();`),
+    "@/library/LibraryStore": stubModule(
+      `import * as Effect from ${effect}; export const LibraryStore=Effect.succeed({songsByIds:ids=>Effect.promise(()=>${state}.read(ids))});`,
+    ),
+    "@/library/runtime": stubModule(
+      `import * as Effect from ${effect}; export const appRuntime={runPromise:Effect.runPromise};`,
+    ),
+    "@/madeForYou/globalChart": stubModule(
+      `import * as Effect from ${effect}; export const readChartCopies=songs=>Effect.promise(()=>${state}.copies(songs));`,
+    ),
     "./discoverMixes": stubModule(
-      `export const currentDiscoverMix=(...args)=>${state}.current(...args);`,
+      `export const savedMixById=()=>${state}.saved; export const currentDiscoverMix=(...args)=>${state}.current(...args);`,
     ),
   },
 );
@@ -60,12 +91,15 @@ const [{ playHomeMix }] = await loadWithStubs<[typeof import("./playHomeMix.ts")
 test("a Home mix plays the current blend with files before streams and no removed files", async () => {
   model.played = [];
   await playHomeMix(pressed("a"));
+  assert.deepEqual(model.ids, [[1, 3]]);
+  assert.deepEqual(model.matches, [["matched", "online", "exact"]]);
   assert.deepEqual(model.played, [
     [
       [
         { source: "library", track: file },
         { source: "library", track: downloaded },
-        { source: "stream", song: { title: "Online" } },
+        { source: "library", track: video },
+        { source: "stream", song: saved.songs[1] },
       ],
       undefined,
       { kind: "discoverMix", id: "a" },
@@ -102,11 +136,23 @@ test("only the latest failed read reports a playback error", async (t) => {
   model.read = () => Promise.reject(reason);
   await Promise.all([playHomeMix(pressed("a")), playHomeMix(pressed("b"))]);
   assert.deepEqual(model.played, []);
-  assert.deepEqual(model.errors, [reason]);
+  assert.equal(model.errors.length, 1);
+  assert.match(String(model.errors[0]), /Library unavailable/);
 });
 
 test("a mix that no longer survives current exclusions never plays the stale shortcut", async () => {
   model.played = [];
   await playHomeMix(pressed("excluded"));
+  assert.deepEqual(model.played, []);
+});
+
+test("a replacement during the targeted reads invalidates the previous pool", async (t) => {
+  t.after(() => {
+    model.saved = saved;
+  });
+  model.played = [];
+  const pending = playHomeMix(pressed("refresh"));
+  model.saved = { ...saved };
+  await pending;
   assert.deepEqual(model.played, []);
 });

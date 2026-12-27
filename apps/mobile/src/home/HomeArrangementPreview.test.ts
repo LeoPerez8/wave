@@ -32,9 +32,7 @@ const [{ HomeArrangementPreview }, { recordHomeHeight }, { HomeEditorCard }] = a
     "@/settings/ytMusic": stubModule(
       "export const useYtMusicEnabled = () => !globalThis.__offlinePreview;",
     ),
-    "@/home/homeSnapshot": stubModule(
-      "export const useHomePlaylistCounts = shared => ({shared, personal: 3,smart: 0});",
-    ),
+    "@/home/homeSnapshot": stubModule("export const usePersonalPlaylistCount = () => 3;"),
     "@/library/hooks": stubModule(
       "export const useHomeContent = () => ({favorites: globalThis.__previewFavorites ?? [], mostPlayed: [], recentlyPlayed:[1]});",
     ),
@@ -125,6 +123,9 @@ test("the editor previews a drag, commits the shorter preset only at Done and ca
   const press = (label: string) => act(() => tree.root.findByProps({ label }).props.onPress());
   assert.ok(!editor().hidden.includes("recently-played"));
   assert.ok(!editor().hidden.includes("recently-added"));
+  assert.ok(!editor().hidden.includes("new-releases"));
+  assert.ok(!editor().hidden.includes("made-for-you"));
+  assert.ok(!editor().hidden.includes("from-your-library"));
   const before = editor().shown;
   await act(() => editor().onPreviewMove({ from: 0, to: 1 }));
   assert.deepEqual(editor().shown, before);
@@ -137,8 +138,6 @@ test("the editor previews a drag, commits the shorter preset only at Done and ca
     "artist-mixes",
     "dj",
     "magic-queue",
-    "new-releases",
-    "made-for-you",
     "in-your-orbit",
     "most-played",
   ]);
@@ -149,7 +148,7 @@ test("the editor previews a drag, commits the shorter preset only at Done and ca
   await act(() => tree.unmount());
 });
 
-test("offline editor moves personal shortcuts between headings without reusing a stale height", async () => {
+test("offline editor lists personal shortcuts once and hides them with Made for you", async () => {
   const state = globalThis as { __offlinePreview?: boolean };
   state.__offlinePreview = true;
   let tree!: ReactTestRenderer;
@@ -163,13 +162,13 @@ test("offline editor moves personal shortcuts between headings without reusing a
   const summary = () =>
     tree.root.findByProps({ accessibilityLiveRegion: "polite" }).props.accessibilityLabel;
   try {
-    recordHomeHeight("made-for-you", 0);
+    recordHomeHeight("stats", 120);
     await act(() => {
-      tree = create(screen(["artist-mixes", "made-for-you"]));
+      tree = create(screen(["artist-mixes", "stats"]));
     });
-    assert.equal(summary(), "Above the mini player, artist-mixes");
-    await act(() => tree.update(screen(["made-for-you"])));
-    assert.equal(summary(), "Above the mini player, made-for-you");
+    assert.equal(summary(), "Above the mini player, artist-mixes, stats");
+    await act(() => tree.update(screen(["stats"])));
+    assert.equal(summary(), "Above the mini player, stats");
   } finally {
     await act(() => tree?.unmount());
     delete state.__offlinePreview;

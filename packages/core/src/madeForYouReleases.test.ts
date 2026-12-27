@@ -9,6 +9,7 @@ import {
   madeForYouLoading,
   madeForYouName,
   madeForYouPlaylists,
+  releasesForYouPlaylist,
   madeForYouReleaseLine,
   madeForYouSummary,
   parseKeptReleasesForYou,
@@ -99,6 +100,20 @@ const listed = (
   releasesForYou(releases, over).songs.map((entry) =>
     entry.source === "library" ? entry.track.id : entry.song.videoId,
   );
+
+test("the Home shortcut needs only the release inputs of the same smart playlist", () => {
+  const releases = [
+    release("a", "2026-12-15", { ytMusic: streamed("a", "A") }),
+    release("b", "2026-12-12", { library: filed(1, "B") }),
+  ];
+  for (const ytMusic of [true, false]) {
+    const { now, disliked, dislikedStream, releases: kept } = inputs(releases);
+    assert.deepEqual(
+      releasesForYouPlaylist({ now, disliked, dislikedStream, ytMusic, releases: kept }),
+      releasesForYou(releases, { ytMusic }),
+    );
+  }
+});
 
 test("releases are newest first (tie: the key), each one's songs in album order", () => {
   const releases = [

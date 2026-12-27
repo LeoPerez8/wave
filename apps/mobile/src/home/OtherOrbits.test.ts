@@ -64,6 +64,7 @@ Object.assign(globalThis, {
 });
 
 interface Harness {
+  held?: boolean;
   overlay?: { render: (close: () => void) => React.ReactElement };
   flows: unknown[];
   shown: unknown;
@@ -102,6 +103,18 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
   [import.meta.resolve("./OtherOrbits.tsx")],
   {
     ...nativeStubs(),
+    "react-native-gesture-handler": stubModule(`
+       import { createElement } from ${reactModule};
+       export const GestureDetector = props => createElement("gesture", props);
+       export const usePanGesture = config => config;
+    `),
+    "react-native-worklets": stubModule(
+      "export const scheduleOnRN = (fn, ...args) => fn(...args);",
+    ),
+    "@/motion/heldTouchFree": stubModule(
+      `export const heldTouchFree = {get: () => !${shared}.held};`,
+    ),
+    "@/lib/interactionCounts": stubModule("export const countInteraction = () => {};"),
     "react-native": stubModule(
       `export const View = "view";
        export const useWindowDimensions = () => ({ fontScale: 2, width: 400, height: 800 });`,
@@ -607,4 +620,79 @@ test("the initial shared orbit follows its person when the strip reorders", asyn
     act(() => home?.unmount());
     harness.shown = original;
   }
+});
+
+test("a grid swipe follows the photo order, includes Mine and keeps a single grid active", async (t) => {
+  const original = harness.shown;
+  const luz = {
+    ...eva,
+    accountId: "luz",
+    name: "Luz",
+    summary: { ...eva.summary, orbit: [song("light", "Luz song")] },
+  };
+  harness.shown = {
+    carousels: [eva, luz].map((orbit) => ({ orbit, line: null })),
+    edit: [],
+    invitation: false,
+  };
+  harness.queues = [];
+  let tree!: ReturnType<typeof create>;
+  t.after(() => {
+    act(() => tree?.unmount());
+    harness.shown = original;
+  });
+  const section = (selecting: boolean) =>
+    createElement(OtherOrbitsSection, {
+      title: "Orbits",
+      selection: homeSelection(selecting).selection as never,
+      ownGrid: createElement("own-grid"),
+    });
+  await act(async () => {
+    tree = create(section(false));
+  });
+  const detector = () => tree.root.findByType("gesture" as never);
+  const pan = () => detector().props.gesture;
+  const swipe = (translationX: number, velocityX = 0, canceled = false) =>
+    act(() => pan().onDeactivate({ translationX, velocityX, canceled }));
+  const selected = () =>
+    tree.root
+      .findAllByType("Press" as never)
+      .filter((p) => p.props.accessibilityState?.selected)
+      .map((p) => p.props.accessibilityLabel);
+  assert.equal(detector().findAllByType("HeldScrollView" as never).length, 0);
+  assert.deepEqual(pan().activeOffsetX, [-24, 24]);
+  assert.deepEqual(pan().failOffsetY, [-12, 12]);
+  assert.equal(pan().enabled.get(), true);
+  assert.deepEqual(selected(), ["Mine"]);
+  swipe(200);
+  swipe(-30);
+  swipe(-200, 0, true);
+  harness.held = true;
+  swipe(-200);
+  delete harness.held;
+  assert.deepEqual(selected(), ["Mine"]);
+  swipe(-200);
+  assert.deepEqual(selected(), ["Eva"]);
+  assert.equal(songCards(tree).length, 9);
+  assert.equal(tree.root.findAllByType("own-grid" as never).length, 0);
+  swipe(-32, -700);
+  assert.deepEqual(selected(), ["Luz"]);
+  assert.deepEqual(
+    songCards(tree).map((card) => card.props.title),
+    ["Luz song"],
+  );
+  swipe(-200);
+  assert.deepEqual(selected(), ["Luz"]);
+  swipe(200);
+  assert.deepEqual(selected(), ["Eva"]);
+  await act(async () => tree.update(section(true)));
+  assert.equal(pan().enabled, false);
+  swipe(200);
+  assert.deepEqual(selected(), ["Eva"]);
+  await act(async () => tree.update(section(false)));
+  swipe(200);
+  assert.deepEqual(selected(), ["Mine"]);
+  assert.equal(tree.root.findAllByType("own-grid" as never).length, 1);
+  assert.equal(songCards(tree).length, 0);
+  assert.deepEqual(harness.queues, []);
 });

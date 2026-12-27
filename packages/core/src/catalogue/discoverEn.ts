@@ -1,6 +1,6 @@
 import { plural } from "../plural.ts";
 import { formatNumber } from "../formatting.ts";
-import type { DiscoverRowId, MixRowId } from "../homeSections.ts";
+import type { DiscoverRowId } from "../homeSections.ts";
 import type { MixSliderStep } from "../mixSliders.ts";
 import type { DiscoverMixLevel } from "../discoverMixLevels.ts";
 import type { DiscoverMixAction } from "../discoverMixActions.ts";
@@ -16,8 +16,7 @@ export const discoverEn = {
   /** A row's refresh button as TalkBack hears it, for new mixes. */
   refresh: {
     "artist-mixes": "Get new artist mixes",
-    "genre-mixes": "Get new genre mixes",
-  } satisfies Record<MixRowId, string>,
+  },
   /** A carousel page as TalkBack hears it: the row's name and the page's place. */
   pageOf: (name: string, page: number, pages: number) =>
     `${name}, page ${formatNumber("en", page)} of ${formatNumber("en", pages)}`,

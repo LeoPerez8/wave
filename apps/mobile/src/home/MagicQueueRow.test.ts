@@ -67,6 +67,10 @@ interface Harness {
   openedPlaylist?: number;
   playlistMenu?: { id: number; onSelect: () => void };
   smart?: unknown;
+  followed?: unknown[];
+  releaseList?: { id: string; songs: unknown[]; paths: string[] };
+  playedFollowed?: unknown[];
+  playedRelease?: unknown[];
   ranking?: unknown;
   firstSources?: string[];
   route?: string;
@@ -179,9 +183,15 @@ const homeStubs = {
   "react-native-worklets": stubModule(`export const scheduleOnRN = (fn, ...args) => fn(...args);`),
   "@/lib/renderCost": stubModule(`export const RenderCost = ({ children }) => children;`),
   "./useHomeFollow": stubModule(
-    `export const HomeFollowProvider = ({ children }) => children; export const useHomeFollowPresence = () => true;`,
+    `export const HomeFollowProvider = ({ children }) => children; export const useHomeFollowPresence = () => true; export const useHomeFollow = () => ({releaseCards:${shared}.followed ?? []});`,
   ),
   "./NewReleases": noop("NewReleases"),
+  "./playNewReleases": stubModule(
+    `export const playNewReleases = async(cards)=>{${shared}.playedFollowed=cards;return true};`,
+  ),
+  "@/playback/actions": stubModule(
+    `export const playDiscoverSongs = async(...args)=>{${shared}.playedRelease=args};`,
+  ),
   "./UpcomingShows": noop("UpcomingShows"),
   "@/localisation/localisation": stubModule(`
     const localisation = {
@@ -190,7 +200,7 @@ const homeStubs = {
         madeForYou:{ names:{justArrived:"Just arrived"} },
         downloads: { downloaded: "Downloaded" },
         playbackText: { communityPlaylists: "Community playlists" },
-        home: { yourPlaylists:"Your playlists", playlists:"Playlists", artistMixes:"Made for you", seeAll: "See all", recentlyPlayed:{mixes:{mix:"Mix"}}, sections: { favorites:"Favorites", "most-played":"Most played", "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" } },
+        newReleases:{playSection:name=>"Play "+name}, home: { followedArtistsMix:"Followed artists mix",newReleasesMix:"New releases mix",yourPlaylists:"Your playlists", playlists:"Playlists", artistMixes:"Made for you", seeAll: "See all", recentlyPlayed:{mixes:{mix:"Mix"}}, sections: { favorites:"Favorites", "most-played":"Most played", "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" } },
         discover: {
           mixTitle: name => name + " mix", songs: n => String(n), rows: { "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" },
           saved: name => "Saved " + name,
@@ -279,7 +289,7 @@ const homeStubs = {
   `),
   "@/catalog/Artwork": host("Artwork"),
   "@/motion/pressedRect": noop("pressedRect"),
-  "@/overlay/alert": noop("showError"),
+  "@/overlay/alert": noop("showError", "showMessage"),
   "@/overlay/toast": stubModule(
     `export const showToast = text => ${shared}.community.toast(text);`,
   ),
@@ -346,7 +356,9 @@ const homeStubs = {
       ${shared}.redrawPlaylists = redraw;
       return ${shared}.playlists;
     };`),
-  "@/madeForYou/madeForYou": stubModule(`export const useMadeForYouCards = () => ${shared}.smart;`),
+  "@/madeForYou/madeForYou": stubModule(
+    `export const useMadeForYouCards = () => ${shared}.smart; export const useReleasesForYouPlaylist = () => ${shared}.releaseList; export const cardMosaic = list => list.paths;`,
+  ),
   "@/madeForYou/smartRules": stubModule('export const useSmartCaption=()=>()=>"Added this week";'),
   "@/madeForYou/releasesForYou": stubModule(`export const useReleasesForYouRefresh = () => {};`),
   "@/madeForYou/routes": noop("openSmartPlaylist"),
@@ -756,7 +768,9 @@ test("a playlist shelf with the same songs does not register its selection tiles
   let renderer: ReactTestRenderer | undefined;
   try {
     act(() => {
-      renderer = create(createElement(HomeSection, { id: "from-your-library", home }));
+      renderer = create(
+        createElement(HomeSection, { id: "from-your-library", home, compact: true }),
+      );
     });
     assert.equal(harness.homeTilesCalls, 1);
     act(() => harness.redrawPlaylists!());
@@ -979,7 +993,7 @@ test("the Artists ranking links only to mixes built for its artists", () => {
   }
 });
 
-test("Made for you switches one grid between artists and personal playlists, leaving smart cards in Playlists", (t) => {
+test("Made for you switches one grid between artists and personal playlists, without a standalone Playlists shelf", (t) => {
   const clock = frameClock();
   const previous = harness.artistMixes;
   let tree!: ReactTestRenderer;
@@ -1093,9 +1107,7 @@ test("Made for you switches one grid between artists and personal playlists, lea
   assert.ok(harness.offered.has("artist-mixes"));
   act(() => control().onSelect("playlists"));
   clock.drain();
-  const smart = tree.root.findByType("CoverRow" as never).findByType("PlaylistCard" as never);
-  assert.equal(smart.props.detail, "Added this week");
-  assert.match(smart.props.label, /Added this week/);
+  assert.equal(tree.root.findAllByType("CoverRow" as never).length, 0);
   act(() => playlists()[1]!.props.onPress());
   assert.equal(harness.openedPlaylist, 1);
   act(() => playlists()[1]!.props.onLongPress());
@@ -1139,36 +1151,123 @@ test("personal shortcuts stay visible with YouTube Music disabled or artist mixe
   assert.equal(card().name, "Playlist 0");
 });
 
-test("hiding Made for you moves personal shortcuts to a six-place pager in Playlists", (t) => {
-  const clock = frameClock();
+test("release mixes lead the existing grid, play their separate sources and disappear independently", async (t) => {
+  const previous = harness.artistMixes;
   let tree!: ReactTestRenderer;
+  const clock = frameClock();
   t.after(() => {
     act(() => tree?.unmount());
     clock.restore();
-    harness.playlists = [];
-    delete harness.smart;
-    harness.sections = ["artist-mixes", "made-for-you"];
+    harness.artistMixes = previous;
+    delete harness.followed;
+    delete harness.playedFollowed;
+    delete harness.playedRelease;
+    delete harness.releaseList;
   });
-  harness.sections = ["made-for-you", "most-played"];
-  harness.playlists = personalPlaylists(7);
-  harness.smart = [{ id: "just-arrived", paths: [], count: 4 }];
+  harness.followed = Array.from({ length: 4 }, (_, i) => ({ artworkUrl: "art" + i }));
+  const songs = [
+    { source: "library", track: { id: 1 } },
+    { source: "stream", song: streamSong("video", "New") },
+  ];
+  harness.releaseList = { id: "releases-for-you", songs, paths: ["top"] };
+  harness.artistMixes = {
+    kind: "mixes",
+    mixes: [{ id: "mix", seed: { name: "Alice", kind: "artist" }, songs: [] }],
+    updating: false,
+    failed: false,
+  };
+  const redraw = () => act(() => tree.update(renderDiscoverRow("artist-mixes")));
   act(() => {
-    tree = create(createElement(HomeSection, { id: "made-for-you", home }));
+    tree = create(renderDiscoverRow("artist-mixes"));
   });
   clock.drain();
-  const cards = tree.root
-    .findAllByType("PlaylistCard" as never)
-    .filter((card) => card.props.shortcut);
-  assert.equal(cards.length, 7);
-  assert.equal(
-    tree.root.findByType("CoverRow" as never).findByType("PlaylistCard" as never).props.detail,
-    "Added this week",
+  const cards = () => tree.root.findAllByType("PlaylistCard" as never).map((card) => card.props);
+  assert.deepEqual(
+    cards().map((c) => c.name),
+    ["Followed artists mix", "New releases mix", "Alice mix"],
   );
-  assert.ok(cards.every((card) => card.props.shortcut && card.props.size === 48));
-  assert.equal(
-    tree.root.findByProps({ accessibilityRole: "adjustable" }).props.accessibilityValue.max,
-    2,
+  assert.deepEqual(cards()[0]!.paths, ["art0", "art1", "art2", "art3"]);
+  assert.deepEqual(cards()[1]!.paths, ["top"]);
+  assert.ok(cards().every((c) => c.shortcut && c.playBadge));
+  await act(async () => {
+    cards()[0]!.onPress();
+  });
+  assert.equal(harness.playedFollowed, harness.followed);
+  await act(async () => {
+    cards()[1]!.onPress();
+  });
+  assert.deepEqual(harness.playedRelease, [
+    songs,
+    undefined,
+    { kind: "smart", id: "releases-for-you" },
+    { shuffle: false },
+  ]);
+  delete harness.playedFollowed;
+  delete harness.playedRelease;
+  const selecting = {
+    home,
+    children: createElement(HomeSection, {
+      id: "artist-mixes",
+      home,
+      selection: { selecting: true, isChecked: () => false } as never,
+    }),
+  };
+  act(() => tree.update(createElement(HomeDiscoverRowsProvider, selecting)));
+  assert.ok(
+    cards()
+      .slice(0, 2)
+      .every((c) => c.unavailable && !c.playBadge && !c.onLongPress),
   );
+  act(() => {
+    cards()[0]!.onPress();
+    cards()[1]!.onPress();
+  });
+  assert.equal(harness.playedRelease, undefined);
+  assert.equal(harness.playedFollowed, undefined);
+  harness.followed = [];
+  harness.artistMixes = { kind: "hidden", failed: false };
+  redraw();
+  assert.deepEqual(
+    cards().map((c) => c.name),
+    ["New releases mix"],
+  );
+  assert.equal(harness.offered.has("artist-mixes"), false);
+  delete harness.releaseList;
+  harness.artistMixes = { kind: "empty", failed: true };
+  harness.followed = [{ artworkUrl: "only" }];
+  redraw();
+  assert.deepEqual(
+    cards().map((c) => c.name),
+    ["Followed artists mix"],
+  );
+  harness.followed = [];
+  harness.artistMixes = { kind: "hidden", failed: false };
+  redraw();
+  assert.equal(cards().length, 0);
+});
+
+test("a migrated Playlists shelf opens the personal tab and does not repeat elsewhere on Home", (t) => {
+  const previous = harness.artistMixes;
+  let tree!: ReactTestRenderer;
+  t.after(() => {
+    act(() => tree?.unmount());
+    harness.artistMixes = previous;
+    harness.playlists = [];
+    delete harness.firstSources;
+    delete harness.followed;
+  });
+  harness.firstSources = ["from-your-library"];
+  harness.playlists = personalPlaylists(1);
+  harness.followed = [{ artworkUrl: "first" }];
+  harness.artistMixes = { kind: "hidden", failed: false };
+  act(() => {
+    tree = create(renderDiscoverRow("artist-mixes"));
+  });
+  const control = () => tree.root.findByType("SegmentedControl" as never).props;
+  assert.equal(control().selected, "playlists");
+  assert.equal(tree.root.findByType("PlaylistCard" as never).props.name, "Playlist 0");
+  act(() => control().onSelect("artists"));
+  assert.equal(tree.root.findByType("PlaylistCard" as never).props.name, "Followed artists mix");
 });
 
 test("Library keeps its single cover row and migrated smart-first order", (t) => {
