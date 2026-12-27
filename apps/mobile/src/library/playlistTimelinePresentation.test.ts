@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  recoverableTimelineIds,
   timelineHighlights,
   timelineDaysForSearch,
   timelineBatchSongsForSearch,
@@ -81,7 +82,10 @@ test("only Removed hides the latest batch and can reveal it, even with identical
     storedRecord("first", 1, "remove", [a, b], [b]),
     storedRecord("last", 2, "remove", [b], []),
   ];
-  const entries = [{ syncId: "a" }, { syncId: "b" }];
+  const entries = [
+    { syncId: "a", ...song("a") },
+    { syncId: "b", ...song("b") },
+  ];
   const rows = timelineRemovals(entries, records, ["last"]);
   assert.deepEqual(
     rows.map((row) => [row.action?.id, row.hidden]),
@@ -96,7 +100,10 @@ test("only Removed hides the latest batch and can reveal it, even with identical
 
 test("legacy removals support reveal without offering a version", () => {
   const legacy = legacyRecord("legacy:a", 1);
-  assert.equal(timelineRemovals([{ syncId: "a" }], [legacy], [legacy.id])[0]?.hidden, true);
+  assert.equal(
+    timelineRemovals([{ syncId: "a", ...song("a") }], [legacy], [legacy.id])[0]?.hidden,
+    true,
+  );
   assert.deepEqual(timelineDaysForSearch([legacy], ""), []);
   assert.deepEqual(visibleLegacyPlaylistTimelineRecords([legacy]), [legacy]);
 });
@@ -114,4 +121,43 @@ test("highlight accented word prefixes without matching inside other words", () 
     { text: " e museu", match: false },
   ]);
   assert.deepEqual(timelineHighlights("Museu", "seu"), [{ text: "Museu", match: false }]);
+});
+
+test("Removed searches word prefixes across accented titles and artists, including legacy rows", () => {
+  const entries = [
+    { syncId: "a", title: "C\u00e9u", artists: ["Jo\u00e3o"] },
+    { syncId: "b", title: "Museu", artists: ["Joao"] },
+  ];
+  const records = [legacyRecord("legacy:a", 1), storedRecord("new", 2, "remove", [song("b")])];
+  assert.deepEqual(
+    timelineRemovals(entries, records, [], "jo ce").map((row) => row.entry.syncId),
+    ["a"],
+  );
+  assert.deepEqual(timelineRemovals(entries, records, [], "seu"), []);
+});
+
+test("a tied removal uses the last sequence even when the tombstone has an earlier entry ID", () => {
+  const a = { ...song("a"), songKey: "recording" };
+  const b = { ...a, id: "b" };
+  const records = [
+    { ...storedRecord("last", 1, "remove", [b]), sequence: 2 },
+    storedRecord("first", 1, "remove", [a]),
+  ];
+  const entries = [{ ...a, syncId: "a" }];
+  assert.equal(timelineRemovals(entries, records, ["last"])[0]?.hidden, true);
+  assert.equal(timelineRemovals(entries, records.toReversed(), [])[0]?.action?.id, "last");
+});
+
+test("a recording added back under a new entry ID cannot be recovered again", () => {
+  const old = { ...song("old"), songKey: "held" };
+  const current = [{ ...old, id: "new" }, song("same")];
+  assert.deepEqual(
+    [
+      ...recoverableTimelineIds(
+        [old, song("same"), song("missing"), { ...song("bad"), source: "unavailable" }],
+        current,
+      ),
+    ],
+    ["missing"],
+  );
 });
