@@ -63,8 +63,6 @@ const [
   ]
 >([import.meta.resolve("./DjCard.tsx"), runtime, remembered, starts, jamCard, routes, snapshot], {
   ...nativeStubs(),
-  "expo-image": stubModule(`export const Image="image";`),
-  "@/library/artistPhotos": stubModule(`export const useArtistPhoto=()=>null;`),
   "@/components/SegmentedControl": stubModule(`export const SegmentedControl="modes";`),
   ...iconStubs({
     IconPlus: "IconPlus",
@@ -94,7 +92,6 @@ const [
     `export const usePlayedArtist = (artist) => ({ image: artist });`,
   ),
   "@/motion/Press": stubModule(`export const Press = "cardPress";`),
-  "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#ffffff";`),
   "./recommendationSnapshot": snapshot,
 });
 
@@ -325,6 +322,17 @@ test("switching modes keeps the same header rows and single-line summary with ze
             renderer = create(createElement(DjCard));
           });
           const root = renderer!.root;
+          const surfaces = root
+            .findAllByType("view" as never)
+            .filter((view) => view.props.className?.split(" ").includes("bg-surface"));
+          assert.equal(
+            surfaces.length,
+            count + 1,
+            "the card and each photo ring share the theme surface",
+          );
+          assert.equal(root.findByProps({ variant: "title2" }).props.tone, "foreground");
+          assert.equal(root.findByProps({ variant: "footnote" }).props.tone, "foreground");
+          assert.equal(root.findByType("modes" as never).props.neutral, true);
           for (const view of root.findAllByType("view" as never)) {
             assert.equal(view.props.style?.backgroundImage, undefined);
             assert.equal(view.props.style?.experimental_backgroundImage, undefined);

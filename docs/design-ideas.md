@@ -400,3 +400,9 @@ large. Bring the next heading closer while keeping the footer easy to tap. Left-
 tab labels and let a thin accent underline follow a swipe across the grid. Tapping a tab also
 switches lists. Keep each list's page and the section's height so returning to a list preserves
 the listener's place.
+
+## DJ on Home (2026-12-27, #3017)
+
+**Accepted.** Use the theme surface in Artists and Jam so the photos carry the colour.
+Keep the overlapping portraits, a neutral switch and the white Play button. The background
+stays the same when the first artist or the mode changes.

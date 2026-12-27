@@ -35,3 +35,8 @@ test("the selected segment is a teal pill with on-accent ink; the rest graphite 
   assert.deepEqual(segmentLook(true), { pill: 1, ink: "on-accent", tone: "onAccent" });
   assert.deepEqual(segmentLook(false), { pill: 0, ink: "secondary", tone: "secondary" });
 });
+
+test("the neutral DJ switch keeps theme ink on the selected translucent pill", () => {
+  assert.deepEqual(segmentLook(true, true), { pill: 0.2, ink: "foreground", tone: "foreground" });
+  assert.deepEqual(segmentLook(false, true), { pill: 0, ink: "secondary", tone: "secondary" });
+});

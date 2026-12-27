@@ -50,8 +50,8 @@ type Props<Id extends string> = {
   iconsOnly?: boolean;
   /** The control spans its row, the segments sharing it by their labels' widths. */
   fill?: boolean;
-  /** A translucent track and light labels over a dark artwork background. */
-  onArtwork?: boolean;
+  /** A compact, neutral switch on a themed surface, as on Home's DJ card. */
+  neutral?: boolean;
   disabled?: boolean;
   /** Pressed again, the selected segment still calls [onSelect]. */
   repeat?: boolean;
@@ -73,7 +73,7 @@ export function SegmentedControl<Id extends string>({
   role = "radio",
   iconsOnly = false,
   fill = false,
-  onArtwork = false,
+  neutral = false,
   disabled = false,
   repeat = false,
   onLongPress,
@@ -94,12 +94,13 @@ export function SegmentedControl<Id extends string>({
       <View
         ref={track}
         collapsable={false}
-        className="absolute left-0 right-0 bg-fill"
+        className={
+          neutral ? "absolute left-0 right-0 bg-background" : "absolute left-0 right-0 bg-fill"
+        }
         style={{
           top: SLOP,
           bottom: SLOP,
           borderRadius: RADIUS,
-          ...(onArtwork ? { backgroundColor: "#00000055" } : {}),
         }}
       />
       {segments.map((segment) => {
@@ -139,14 +140,17 @@ export function SegmentedControl<Id extends string>({
                   it on the tap lost the radius. */}
               <View
                 pointerEvents="none"
-                className="absolute bottom-0 left-0 right-0 top-0 bg-accent"
+                className={
+                  neutral
+                    ? "absolute bottom-0 left-0 right-0 top-0 bg-foreground"
+                    : "absolute bottom-0 left-0 right-0 top-0 bg-accent"
+                }
                 style={{
                   borderRadius: SEGMENT_RADIUS,
-                  opacity: segmentLook(on).pill,
-                  ...(onArtwork ? { backgroundColor: "#ffffff30" } : {}),
+                  opacity: segmentLook(on, neutral).pill,
                 }}
               />
-              <SegmentFace onArtwork={onArtwork} segment={segment} on={on} iconsOnly={iconsOnly} />
+              <SegmentFace neutral={neutral} segment={segment} on={on} iconsOnly={iconsOnly} />
             </View>
           </Press>
         );
@@ -157,16 +161,16 @@ export function SegmentedControl<Id extends string>({
 
 function SegmentFace<Id extends string>({
   segment: { label, icon: Icon },
-  onArtwork,
+  neutral,
   on,
   iconsOnly,
 }: {
   segment: Segment<Id>;
-  onArtwork: boolean;
+  neutral: boolean;
   on: boolean;
   iconsOnly: boolean;
 }) {
-  const look = segmentLook(on);
+  const look = segmentLook(on, neutral);
   const ink = useThemeColor(look.ink);
   return (
     <>
@@ -174,10 +178,9 @@ function SegmentFace<Id extends string>({
       {!(iconsOnly && Icon !== undefined) && (
         // A row too narrow for every label sets them smaller rather than cutting one short.
         <Text
-          variant={onArtwork ? "footnote" : "subheadline"}
+          variant={neutral ? "footnote" : "subheadline"}
           weight={500}
-          tone={onArtwork ? "none" : look.tone}
-          style={onArtwork ? { color: on ? "#ffffff" : "#e2dbd3" } : undefined}
+          tone={look.tone}
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.8}
