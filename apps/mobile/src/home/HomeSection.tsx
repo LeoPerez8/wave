@@ -984,7 +984,6 @@ function OrbitTile({
  * is. Its tiles mount a row a frame (#1440), in a grid held as tall as all of them meanwhile.
  */
 function InYourOrbit({ title, selection }: SectionProps) {
-  const { firstSources } = useHomeArrangement();
   const songs = useInYourOrbit();
   const ytMusic = useYtMusicEnabled();
   const { width, fontScale } = useWindowDimensions();
@@ -1020,14 +1019,7 @@ function InYourOrbit({ title, selection }: SectionProps) {
         </HomeSongGrid>
       </View>
     );
-  return (
-    <OtherOrbitsSection
-      title={title}
-      selection={selection}
-      ownGrid={ownGrid}
-      preferOthers={firstSources?.includes("other-orbits") ?? false}
-    />
-  );
+  return <OtherOrbitsSection title={title} selection={selection} ownGrid={ownGrid} />;
 }
 
 /** Hide the switch while selecting so the checked list stays in sight. */
