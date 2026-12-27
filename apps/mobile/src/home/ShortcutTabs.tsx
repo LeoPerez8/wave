@@ -1,3 +1,4 @@
+import { fullRadius } from "@wave/core";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -62,6 +63,7 @@ export function ShortcutTabs({
   const tab = (list: List) => (
     <Press
       accessibilityRole="tab"
+      haptic="selection"
       accessibilityLabel={labels[list]}
       accessibilityState={{ selected: list === selected }}
       onPress={() => onSelect(list)}
@@ -99,7 +101,7 @@ export function ShortcutTabs({
           <Animated.View
             pointerEvents="none"
             className="absolute bg-accent"
-            style={[{ bottom: CELL, height: 3, borderRadius: 1.5, left: 0 }, underline]}
+            style={[{ bottom: CELL, height: 3, borderRadius: fullRadius(3), left: 0 }, underline]}
           />
         </View>
       )}

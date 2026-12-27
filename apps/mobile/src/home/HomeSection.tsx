@@ -276,10 +276,12 @@ function RefreshButton({ refresh }: { refresh: DiscoverRefresh }) {
 function DiscoverRowLabel({
   children,
   status,
+  reserveStatus = false,
   refresh,
   busy,
 }: {
   children: string;
+  reserveStatus?: boolean;
   status?: string | undefined;
   refresh?: DiscoverRefresh | undefined;
   busy?: boolean | undefined;
@@ -300,7 +302,9 @@ function DiscoverRowLabel({
       </Text>
       {status !== undefined && (
         <Text
-          accessibilityLiveRegion="polite"
+          accessibilityLiveRegion={reserveStatus ? "none" : "polite"}
+          importantForAccessibility={reserveStatus ? "no-hide-descendants" : "auto"}
+          style={reserveStatus ? { opacity: 0 } : undefined}
           variant="footnote"
           tone="secondary"
           className="max-w-full"
@@ -341,7 +345,12 @@ function DiscoverRow({
       >
         <View className="flex-row items-center" style={{ flexShrink: 1, gap: CELL * 1.5 }}>
           <View style={{ flexShrink: 1 }}>
-            <DiscoverRowLabel status={status} refresh={refresh} busy={busy}>
+            <DiscoverRowLabel
+              status={status}
+              reserveStatus={Boolean(reserveRefresh)}
+              refresh={refresh}
+              busy={busy}
+            >
               {label}
             </DiscoverRowLabel>
           </View>
@@ -436,24 +445,27 @@ function MixRow({
   const action = canRefresh
     ? { label: strings.discover.refresh[id], run: refresh, enabled: !updating }
     : undefined;
+  const includeMixMessages = !showPlaylists || (both && !selection.selecting);
   const status =
-    !showPlaylists && section.kind === "mixes" && section.updating
+    includeMixMessages && section.kind === "mixes" && section.updating
       ? strings.discover.updating
       : undefined;
-  const failure = !showPlaylists && section.failed && <RecommendationsFailed onRetry={refresh} />;
+  const failure = includeMixMessages && section.failed && (
+    <RecommendationsFailed onRetry={refresh} reserveOnly={showPlaylists} />
+  );
   const longest = Math.max(mixCount, personal?.length ?? 0);
   const frame = (content: ReactNode, dots?: ReactNode) =>
     both ? (
-      <View
-        style={{
-          minHeight: shortcutHeight(fontScale, longest) + (longest > 6 ? SHORTCUT_DOTS : 0),
-        }}
-      >
-        {content}
-        {dots && (
+      <View>
+        <View style={{ minHeight: shortcutHeight(fontScale, longest) }}>{content}</View>
+        {longest > 6 && (
           // Keep the full 44dp adjustable area while sharing the next section's margin.
           <View
-            style={{ alignItems: "center", marginBottom: failure ? 0 : SHORTCUT_DOTS - CELL * 5.5 }}
+            style={{
+              alignItems: "center",
+              minHeight: CELL * 5.5,
+              marginBottom: failure ? 0 : SHORTCUT_DOTS - CELL * 5.5,
+            }}
           >
             {dots}
           </View>
