@@ -7,7 +7,7 @@ import {
   type TimelineKind,
   type TimelineSong,
 } from "@wave/core";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
@@ -201,10 +201,12 @@ export const selectPlaylistTimeline = (
 
 export interface StoredTimelineRecord {
   readonly id: string;
+  readonly sequence: number;
   readonly at: number;
   readonly kind: TimelineKind | "legacy";
   readonly authorId: string | null;
   readonly complete: boolean;
+  readonly pushed: boolean;
   readonly before: readonly StoredTimelineSong[];
   readonly after: readonly StoredTimelineSong[];
 }
@@ -222,13 +224,77 @@ export const selectPlaylistTimelineRecords = (
     .all()
     .map((row) => ({
       id: row.id,
+      sequence: row.sequence,
       at: row.at,
       kind: row.kind as TimelineKind | "legacy",
       authorId: row.authorId,
       complete: row.complete,
+      pushed: row.pushed,
       before: row.complete ? sideSongs(db, row.id, "before") : [],
       after: row.complete ? sideSongs(db, row.id, "after") : [],
     }));
+
+/** Keeps an immutable action received from the account, once its playlist is present locally. */
+export const keepPulledPlaylistTimelineRecord = (
+  db: LibraryDatabase,
+  playlistSyncId: string,
+  record: StoredTimelineRecord,
+): boolean => {
+  const playlist = db
+    .select({ id: schema.playlists.id })
+    .from(schema.playlists)
+    .where(eq(schema.playlists.syncId, playlistSyncId))
+    .get();
+  if (playlist === undefined) return false;
+  const found = db
+    .select({ id: schema.playlistTimelineActions.id })
+    .from(schema.playlistTimelineActions)
+    .where(eq(schema.playlistTimelineActions.id, record.id))
+    .get();
+  if (found !== undefined) return false;
+  const sequence =
+    (db
+      .select({ sequence: schema.playlistTimelineActions.sequence })
+      .from(schema.playlistTimelineActions)
+      .where(eq(schema.playlistTimelineActions.playlistId, playlist.id))
+      .orderBy(desc(schema.playlistTimelineActions.sequence))
+      .limit(1)
+      .get()?.sequence ?? -1) + 1;
+  db.insert(schema.playlistTimelineActions)
+    .values({
+      id: record.id,
+      playlistId: playlist.id,
+      sequence: Number.isSafeInteger(record.sequence) ? record.sequence : sequence,
+      at: record.at,
+      kind: record.kind,
+      authorId: record.authorId,
+      complete: record.complete,
+      pushed: true,
+    })
+    .run();
+  if (record.complete) {
+    writeSide(db, record.id, "before", record.before);
+    writeSide(db, record.id, "after", record.after);
+  }
+  return true;
+};
+
+/** Marks an action after the service accepted it; retries remain safe by action id. */
+export const markPlaylistTimelineActionPushed = (
+  db: LibraryDatabase,
+  actionId: string,
+  authorId?: string | null,
+  sequence?: number,
+): void => {
+  db.update(schema.playlistTimelineActions)
+    .set({
+      pushed: true,
+      ...(authorId === undefined ? {} : { authorId }),
+      ...(sequence === undefined ? {} : { sequence }),
+    })
+    .where(eq(schema.playlistTimelineActions.id, actionId))
+    .run();
+};
 
 export interface StoredTimelineVersion {
   readonly actionId: string;
@@ -305,6 +371,7 @@ export const selectHiddenPlaylistTimelineActions = (
       and(
         eq(schema.playlistTimelineHidden.playlistSyncId, playlistSyncId),
         eq(schema.playlistTimelineHidden.accountId, accountId),
+        eq(schema.playlistTimelineHidden.hidden, true),
       ),
     )
     .all()
@@ -332,8 +399,31 @@ export const hidePlaylistTimelineAction = (
   if (belongs === undefined || accountId.length === 0)
     throw new Error("Timeline action or viewer is invalid");
   db.insert(schema.playlistTimelineHidden)
-    .values({ playlistSyncId, actionId, accountId, hiddenAt: at })
-    .onConflictDoNothing()
+    .values({
+      playlistSyncId,
+      actionId,
+      accountId,
+      hiddenAt: at,
+      hidden: true,
+      changedAt: at,
+      phoneId: db.get<{ phone_id: string }>("SELECT phone_id FROM phone")?.phone_id ?? "unknown",
+      pushed: false,
+    })
+    .onConflictDoUpdate({
+      target: [
+        schema.playlistTimelineHidden.playlistSyncId,
+        schema.playlistTimelineHidden.actionId,
+        schema.playlistTimelineHidden.accountId,
+      ],
+      set: {
+        hiddenAt: at,
+        hidden: true,
+        changedAt: at,
+        phoneId: sql`excluded.phone_id`,
+        pushed: false,
+      },
+      setWhere: sql`excluded.changed_at > ${schema.playlistTimelineHidden.changedAt} OR (excluded.changed_at = ${schema.playlistTimelineHidden.changedAt} AND excluded.phone_id > ${schema.playlistTimelineHidden.phoneId})`,
+    })
     .run();
 };
 
@@ -342,8 +432,15 @@ export const unhidePlaylistTimelineAction = (
   playlistSyncId: string,
   actionId: string,
   accountId: string,
+  at = Date.now(),
 ): void => {
-  db.delete(schema.playlistTimelineHidden)
+  db.update(schema.playlistTimelineHidden)
+    .set({
+      hidden: false,
+      changedAt: at,
+      phoneId: db.get<{ phone_id: string }>("SELECT phone_id FROM phone")?.phone_id ?? "unknown",
+      pushed: false,
+    })
     .where(
       and(
         eq(schema.playlistTimelineHidden.playlistSyncId, playlistSyncId),
@@ -351,5 +448,125 @@ export const unhidePlaylistTimelineAction = (
         eq(schema.playlistTimelineHidden.accountId, accountId),
       ),
     )
+    .run();
+};
+
+export interface StoredTimelineHidden {
+  readonly actionId: string;
+  readonly hidden: boolean;
+  readonly changedAt: number;
+  readonly phoneId: string;
+  readonly pushed: boolean;
+}
+
+export const selectPlaylistTimelineHidden = (
+  db: LibraryDatabase,
+  playlistSyncId: string,
+  accountId: string,
+): StoredTimelineHidden[] =>
+  db
+    .select({
+      actionId: schema.playlistTimelineHidden.actionId,
+      hidden: schema.playlistTimelineHidden.hidden,
+      changedAt: schema.playlistTimelineHidden.changedAt,
+      phoneId: schema.playlistTimelineHidden.phoneId,
+      pushed: schema.playlistTimelineHidden.pushed,
+    })
+    .from(schema.playlistTimelineHidden)
+    .where(
+      and(
+        eq(schema.playlistTimelineHidden.playlistSyncId, playlistSyncId),
+        eq(schema.playlistTimelineHidden.accountId, accountId),
+      ),
+    )
+    .all();
+
+export const keepPulledPlaylistTimelineHidden = (
+  db: LibraryDatabase,
+  playlistSyncId: string,
+  accountId: string,
+  state: Omit<StoredTimelineHidden, "pushed">,
+): void => {
+  const current = db
+    .select({
+      changedAt: schema.playlistTimelineHidden.changedAt,
+      phoneId: schema.playlistTimelineHidden.phoneId,
+    })
+    .from(schema.playlistTimelineHidden)
+    .where(
+      and(
+        eq(schema.playlistTimelineHidden.playlistSyncId, playlistSyncId),
+        eq(schema.playlistTimelineHidden.actionId, state.actionId),
+        eq(schema.playlistTimelineHidden.accountId, accountId),
+      ),
+    )
+    .get();
+  if (
+    current !== undefined &&
+    (current.changedAt > state.changedAt ||
+      (current.changedAt === state.changedAt && current.phoneId >= state.phoneId))
+  )
+    return;
+  db.insert(schema.playlistTimelineHidden)
+    .values({
+      playlistSyncId,
+      actionId: state.actionId,
+      accountId,
+      hidden: state.hidden,
+      hiddenAt: state.changedAt,
+      changedAt: state.changedAt,
+      phoneId: state.phoneId,
+      pushed: true,
+    })
+    .onConflictDoUpdate({
+      target: [
+        schema.playlistTimelineHidden.playlistSyncId,
+        schema.playlistTimelineHidden.actionId,
+        schema.playlistTimelineHidden.accountId,
+      ],
+      set: {
+        hidden: state.hidden,
+        hiddenAt: state.changedAt,
+        changedAt: state.changedAt,
+        phoneId: state.phoneId,
+        pushed: true,
+      },
+    })
+    .run();
+};
+
+export const markPlaylistTimelineHiddenPushed = (
+  db: LibraryDatabase,
+  playlistSyncId: string,
+  actionId: string,
+  accountId: string,
+): void => {
+  db.update(schema.playlistTimelineHidden)
+    .set({ pushed: true })
+    .where(
+      and(
+        eq(schema.playlistTimelineHidden.playlistSyncId, playlistSyncId),
+        eq(schema.playlistTimelineHidden.actionId, actionId),
+        eq(schema.playlistTimelineHidden.accountId, accountId),
+      ),
+    )
+    .run();
+};
+
+export const selectPlaylistTimelineCursor = (db: LibraryDatabase, playlistSyncId: string): string =>
+  db
+    .select({ cursor: schema.playlistTimelineCursors.cursor })
+    .from(schema.playlistTimelineCursors)
+    .where(eq(schema.playlistTimelineCursors.playlistSyncId, playlistSyncId))
+    .get()?.cursor ?? "0";
+
+export const keepPlaylistTimelineCursor = (
+  db: LibraryDatabase,
+  playlistSyncId: string,
+  cursor: string,
+): void => {
+  db.insert(schema.playlistTimelineCursors)
+    .values({ playlistSyncId, cursor })
+    .onConflictDoUpdate({ target: schema.playlistTimelineCursors.playlistSyncId, set: { cursor } })
     .run();
 };

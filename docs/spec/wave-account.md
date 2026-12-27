@@ -34,6 +34,13 @@ Part of [Wave's spec](../spec.md), which has the glossary and the map of section
 - **What syncs.**
   - Songs: the recording key, title, credit, album, album artist, disc and track number, length, year, original release date (with year, month or day precision), genre, the YouTube video id when the song was downloaded from YouTube Music, and when it was added.
   - Playlists and their entries, including YT Music entries.
+  - Playlist Timeline actions (#3023): the complete baseline and immutable ordered before/after
+    snapshots, addressed by playlist sync id so members of a collaborative playlist share one
+    history. The service checks playlist access on every read and write. A viewer's hidden and
+    revealed removals are separate account-scoped changes, synced to that account's devices only.
+    Timeline requests use their own routes, so clients predating Timeline keep the existing
+    account push and pull wire unchanged; a new client skips Timeline when an older Worker returns
+    404 and retries at its next sync.
   - Favorites.
   - Play events, including streamed and imported BlackPlayer plays, each with the song's recording key, when and how long it was heard, how it ended, whether it counted, and its playback context (a playlist's also by the playlist's sync id, see From your library), source and import origin. Each also carries its display snapshot (title, artist credit, album and cover references) and, for a streamed play, its YouTube video id. Cover references are HTTP(S) URLs only; device paths are left out and artwork files never sync. Older clients may omit the snapshot and the video id. Plays already pushed are not sent again to fill their snapshots: stored plays are immutable. Deploy service support before an app sends new fields.
   - Removed plays (#2632): the play's id, nothing else. Undo is a tombstone, so it brings the play back on every phone, and the later change wins as in any other table. The play itself is never deleted, on a phone or on the service, and its removal can arrive first. Signed out, removals stay on the phone, and the next sign-in sends them. A Wave from before them keeps showing the play and loses nothing. Its update pulls the account from the start once, as Dislikes tells below, so the removals it read past arrive. A service from before them is recognised by its pull, which doesn't name the table: the removals wait on the phone and everything else syncs.

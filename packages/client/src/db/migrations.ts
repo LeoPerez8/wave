@@ -2074,6 +2074,19 @@ CREATE TABLE genre_artist_answers (
   PRIMARY KEY (catalogue, artist_id, source)
 );`;
 
+// Timeline actions are immutable, so an accepted marker avoids uploading each snapshot on every cycle.
+const m0116 = `ALTER TABLE playlist_timeline_actions ADD COLUMN pushed integer NOT NULL DEFAULT 0;`;
+const m0117 = `ALTER TABLE playlist_timeline_hidden ADD COLUMN hidden integer NOT NULL DEFAULT 1;
+--> statement-breakpoint
+ALTER TABLE playlist_timeline_hidden ADD COLUMN changed_at integer NOT NULL DEFAULT 0;
+--> statement-breakpoint
+ALTER TABLE playlist_timeline_hidden ADD COLUMN phone_id text NOT NULL DEFAULT '';`;
+const m0118 = `ALTER TABLE playlist_timeline_hidden ADD COLUMN pushed integer NOT NULL DEFAULT 0;`;
+const m0119 = `CREATE TABLE playlist_timeline_cursors (
+  playlist_sync_id text PRIMARY KEY NOT NULL,
+  cursor text NOT NULL DEFAULT '0'
+);`;
+
 // #2812: the genre each Library song has beside its own, confirmed or probable, and the one
 // Library Health offers in its place.
 const m0108 = `CREATE TABLE track_genre_decisions (
@@ -2501,6 +2514,10 @@ export default {
       { idx: 113, when: 1_801_569_600_000, tag: "0113_fix_attempts", breakpoints: true },
       { idx: 114, when: 1_801_656_000_000, tag: "0114_genre_changes", breakpoints: true },
       { idx: 115, when: 1_801_742_400_000, tag: "0115_playlist_timeline", breakpoints: true },
+      { idx: 116, when: 1_801_828_800_000, tag: "0116_timeline_sync", breakpoints: true },
+      { idx: 117, when: 1_801_915_200_000, tag: "0117_timeline_hidden_state", breakpoints: true },
+      { idx: 118, when: 1_802_001_600_000, tag: "0118_timeline_hidden_push", breakpoints: true },
+      { idx: 119, when: 1_802_088_000_000, tag: "0119_timeline_cursor", breakpoints: true },
     ],
   },
   migrations: {
@@ -2620,5 +2637,9 @@ export default {
     m0113,
     m0114,
     m0115,
+    m0116,
+    m0117,
+    m0118,
+    m0119,
   },
 };

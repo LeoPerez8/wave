@@ -989,6 +989,15 @@ export const deleteAccount = (db: Client, accountId: string): Promise<void> =>
       await tx.execute(passCollaboration(playlistId, heir));
     }
     await tx.batch([
+      // A collaboration passed to its heir has already changed playlist owner and keeps its
+      // history. Private playlists (and collaborations with no heir) lose their history with
+      // the playlist; the account's hidden/revealed choices go even for another owner's list.
+      {
+        sql: `DELETE FROM playlist_timeline_actions WHERE playlist_id IN
+              (SELECT id FROM playlists WHERE account_id = ?)`,
+        args: [accountId],
+      },
+      { sql: "DELETE FROM playlist_timeline_hidden WHERE account_id = ?", args: [accountId] },
       ...SYNC_TABLES.map((table) => ({
         sql: `DELETE FROM ${table.sqlName} WHERE account_id = ?`,
         args: [accountId],
