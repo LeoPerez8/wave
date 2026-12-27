@@ -104,5 +104,7 @@ export const refreshKnownVideos = (): void => {
 };
 
 /** The videos the owner knew at the last re-blend (`refreshKnownVideos`), or null before it. */
+export const knownVideosNow = knownVideos.get;
+
 export const useKnownVideos = (): ReadonlySet<string> | null =>
   useSyncExternalStore(knownVideos.subscribe, knownVideos.get);

@@ -55,7 +55,7 @@ import { recommendationTurnEffect as recommendationTurn } from "@/lib/recommenda
 import { makeExternalStore, type ExternalStore } from "@wave/client/externalStore";
 import { withNetworkLog } from "@/lib/networkMeter";
 import { persistedSetting, type PersistedSetting } from "@/lib/persistedSetting";
-import { currentDislikedSongs, useDislikedSongs } from "@/library/dislikes";
+import { currentDislikedSongs, dislikedSongsNow, useDislikedSongs } from "@/library/dislikes";
 import { libraryListQueries } from "@/library/hooks";
 import { LibraryStore } from "@/library/LibraryStore";
 import { type SongRow } from "@wave/client";
@@ -63,7 +63,7 @@ import { appRuntime } from "@/library/runtime";
 import { useLibraryQuery } from "@/library/sharedQueries";
 import { showToast } from "@/overlay/toast";
 import { latestTasteProfile, tasteProfileForRecommendation } from "@/playback/TasteProfile";
-import { useDontPlayExplicit } from "@/settings/dontPlayExplicit";
+import { dontPlayExplicit, useDontPlayExplicit } from "@/settings/dontPlayExplicit";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import { currentHomeArrangement, useHomeArrangement } from "./homeArrangementSetting";
@@ -80,7 +80,7 @@ import {
 import { homeRecommendationSnapshot as recommendationSnapshot } from "./recommendationSnapshot";
 import { homeTurnOf } from "./homeWork";
 import { buildHomeMixes } from "./homeMixBuild";
-import { askKnownVideosOf, refreshKnownVideos, useKnownVideos } from "./mixKnown";
+import { askKnownVideosOf, knownVideosNow, refreshKnownVideos, useKnownVideos } from "./mixKnown";
 import { noteMixesShown } from "./mixPreDownload";
 import { similarOffline, withSimilar } from "./similarArtists";
 import { chartArtists } from "./ytChart";
@@ -881,6 +881,20 @@ export const useDiscoverMix = (
     () => (enabled ? savedDiscoverMix(mixes, id, blend) : null),
     [enabled, mixes, id, blend],
   );
+};
+
+/** Re-blend at tap time without subscribing Home to the full Library. */
+export const currentDiscoverMix = (id: string, tracks: ReadonlyMap<number, SongRow>) => {
+  const knownVideos = knownVideosNow();
+  return savedDiscoverMix(SECTIONS[mixSectionOfId(id)].saved.get(), id, {
+    level: discoverLevelNow(),
+    keep: discoverMixKeep({
+      dontPlayExplicit: dontPlayExplicit(),
+      library: tracks,
+      disliked: dislikedSongsNow(),
+      ...(knownVideos === null ? {} : { knownVideos }),
+    }),
+  });
 };
 
 /** The mix [id]'s title as its page says it, whatever its level; null when none has that id, or with YT Music off. */
