@@ -20,6 +20,7 @@ import {
   queuePlaylistPlace,
   ytPlaylistMenuDownloads,
   type PlayingSongCardVersion,
+  type SongShortcut,
   type TakeOutPlace,
 } from "@wave/core";
 import { toggleShuffle, cycleRepeat } from "./actions";
@@ -659,6 +660,8 @@ function SongActionsMenu({
 }) {
   const { strings } = useLocalisation();
   const song = target.kind === "track" ? target.items[0] : undefined;
+  // A sync must not move shortcuts between taps on the same open menu.
+  const [songShortcuts] = useState(getSongShortcuts);
   const actions = useSongRemovalLines(useMenuMarks(opened, song), song);
   const subscribe = playing ? queueState.subscribe : skipQueue;
   const shuffle = useSyncExternalStore(subscribe, () => queueState.get().shuffle);
@@ -736,6 +739,7 @@ function SongActionsMenu({
   return (
     <ItemMenuCard
       target={target}
+      songShortcuts={songShortcuts}
       actions={actions}
       extraEntries={closing(extraEntries, close)}
       lastEntries={closing(lastEntries, close)}
@@ -817,6 +821,7 @@ function ActionsMenu({
  */
 function ItemMenuCard({
   target,
+  songShortcuts,
   actions,
   downloads = NO_DOWNLOADS,
   extraEntries = NO_DOWNLOADS,
@@ -825,6 +830,7 @@ function ItemMenuCard({
 }: {
   target: ActionItems;
   actions: readonly MenuChoice[];
+  songShortcuts?: readonly SongShortcut[];
   /** A playlist's download entries; none for other targets. */
   downloads?: readonly MenuChoice[];
   extraEntries?: readonly MenuChoice[];
@@ -842,7 +848,7 @@ function ItemMenuCard({
     {
       play: { run: play, shuffleLabel: strings.itemActions.playLabels.shuffle },
       last: lastEntries,
-      songShortcuts: target.kind === "track" ? getSongShortcuts() : undefined,
+      songShortcuts,
     },
   );
 
