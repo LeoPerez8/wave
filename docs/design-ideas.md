@@ -335,7 +335,7 @@ hidden sections and the order of people. Keep music playable in place.
 
 The owner chose the same 3×3 grid with captions inside the artwork for both sections. DJ needs its own component. The owner found an icon too small for the feature and removed the Edit button. Tapping the card opens the selection, apart from Play. DJ handles editing through its existing screen. Refreshing a page belongs by its page indicators below the grid. Beside DJ it looked like it changed the DJ, and sliders suggested settings. The profile strip opens a searchable list through All. Choosing a person changes the grid and a separate play button names the selected orbit.
 
-**DJ follow-up.** Three Canvas variants use Recap artwork with hues from the selected artists' album covers instead of a record. A has a diagonal band, B is a compact strip with a round play button and C has a panoramic crest. The choice is pending.
+**DJ follow-up.** Three Canvas variants use Recap artwork with hues from the selected artists' album covers instead of a record. A has a diagonal band, B is a compact strip with a round play button and C has a panoramic crest. D blends the first artist’s portrait into the Recap artwork and samples all three hues from that same photo. The choice is pending.
 
 ### Fewer sections
 
