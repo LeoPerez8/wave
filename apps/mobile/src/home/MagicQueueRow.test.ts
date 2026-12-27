@@ -167,6 +167,8 @@ const homeStubs = {
   `),
   "react-native-reanimated": stubModule(`
     import { useMemo, useRef, useState } from ${reactModule};
+    export default { View:"AnimatedView" };
+    export const useAnimatedStyle = (style) => style();
     export const useAnimatedRef = () => useRef({ scrollTo: () => {} });
     export const useSharedValue = (initial) =>
       useState(() => {
@@ -243,6 +245,7 @@ const homeStubs = {
     `import { createElement } from ${reactModule}; export const TitledSection = props => createElement("TitledSection", props, !props.selecting && props.control, props.children);`,
   ),
   "@/components/Text": host("Text"),
+  "@/motion/Press": host("Press"),
   "@/components/SegmentedControl": host("SegmentedControl"),
   "@/components/TextButton": host("TextButton"),
   "@/components/RecommendationsFailed": host("RecommendationsFailed"),
@@ -993,7 +996,7 @@ test("the Artists ranking links only to mixes built for its artists", () => {
   }
 });
 
-test("Made for you switches one grid between artists and personal playlists, without a standalone Playlists shelf", (t) => {
+test("Home swipes across the two shortcut lists and restores each page on a tab press", (t) => {
   const clock = frameClock();
   const previous = harness.artistMixes;
   let tree!: ReactTestRenderer;
@@ -1040,7 +1043,12 @@ test("Made for you switches one grid between artists and personal playlists, wit
     tree = create(render(false));
   });
   clock.drain();
-  const control = () => tree.root.findByType("SegmentedControl" as never).props;
+  const tabs = () =>
+    tree.root
+      .findAllByType("Press" as never)
+      .filter((tab) => tab.props.accessibilityRole === "tab");
+  const swipe = (index: number) =>
+    act(() => harness.lastScrollHandler!({ contentOffset: { x: index * harness.width } }));
   const pager = () => tree.root.findByProps({ accessibilityRole: "adjustable" }).props;
   const shortcuts = () =>
     tree.root.findAllByType("PlaylistCard" as never).filter((card) => card.props.shortcut);
@@ -1056,23 +1064,15 @@ test("Made for you switches one grid between artists and personal playlists, wit
     tree.root.findByType("TextButton" as never).props.accessibilityLabel,
     "Refresh artist mixes",
   );
-  const controls = tree.root.findAll(
-    (item) => item.type === ("TextButton" as never) || item.type === ("SegmentedControl" as never),
-  );
+  assert.equal(tabs()[0]?.props.accessibilityState.selected, true);
   assert.deepEqual(
-    controls.map((item) => item.type),
-    ["TextButton", "SegmentedControl"],
-  );
-  assert.equal(control().selected, "artists");
-  assert.deepEqual(
-    control().segments.map((segment: { label: string }) => segment.label),
+    tabs().map((tab) => tab.props.accessibilityLabel),
     ["Made for you", "Your playlists"],
   );
   assert.deepEqual(
     artists().map((card) => card.props.name),
     Array.from({ length: 7 }, (_, i) => "Artist " + i + " mix"),
   );
-  assert.equal(playlists().length, 0);
   act(() => artists()[0]!.props.onLongPress());
   assert.equal(harness.mixMenu?.id, "0");
   act(() => harness.mixMenu!.onSelect());
@@ -1098,12 +1098,11 @@ test("Made for you switches one grid between artists and personal playlists, wit
   assert.equal(pager().accessibilityValue.max, 2);
   nextPage();
   assert.equal(pager().accessibilityValue.now, 2);
-  act(() => control().onSelect("playlists"));
+  swipe(2);
   clock.drain();
   assert.equal(heading().props.children, "Mixes and playlists");
   assert.equal(tree.root.findAllByType("TextButton" as never).length, 0);
-  assert.equal(control().selected, "playlists");
-  assert.equal(artists().length, 0);
+  assert.equal(tabs()[1]?.props.accessibilityState.selected, true);
   assert.deepEqual(
     playlists().map((card) => card.props.name),
     harness.playlists.map((p) => p.name),
@@ -1118,19 +1117,21 @@ test("Made for you switches one grid between artists and personal playlists, wit
   assert.equal(pager().accessibilityValue.now, 1);
   nextPage();
   assert.equal(pager().accessibilityValue.now, 2);
-  act(() => control().onSelect("artists"));
-  assert.equal(pager().accessibilityValue.now, 1);
+  act(() => tabs()[0]!.props.onPress());
+  assert.equal(pager().accessibilityValue.now, 2);
   assert.ok(harness.offered.has("artist-mixes"));
-  act(() => control().onSelect("playlists"));
+  act(() => tabs()[1]!.props.onPress());
+  assert.equal(pager().accessibilityValue.now, 2);
   clock.drain();
   assert.equal(tree.root.findAllByType("CoverRow" as never).length, 0);
+  swipe(2);
   act(() => playlists()[1]!.props.onPress());
   assert.equal(harness.openedPlaylist, 1);
   act(() => playlists()[1]!.props.onLongPress());
   assert.equal(harness.playlistMenu?.id, 1);
   act(() => harness.playlistMenu!.onSelect());
   act(() => tree.update(render(true)));
-  assert.equal(tree.root.findAllByType("SegmentedControl" as never).length, 0);
+  assert.equal(tabs().length, 0);
   assert.equal(playlists()[1]!.props.checked, true);
   assert.equal(playlists()[1]!.props.onLongPress, undefined);
   act(() => playlists()[2]!.props.onPress());
@@ -1267,10 +1268,12 @@ test("release mixes lead the existing grid, play their separate sources and disa
 });
 
 test("a migrated Playlists shelf opens the personal tab and does not repeat elsewhere on Home", (t) => {
+  const clock = frameClock();
   const previous = harness.artistMixes;
   let tree!: ReactTestRenderer;
   t.after(() => {
     act(() => tree?.unmount());
+    clock.restore();
     harness.artistMixes = previous;
     harness.playlists = [];
     delete harness.firstSources;
@@ -1283,11 +1286,12 @@ test("a migrated Playlists shelf opens the personal tab and does not repeat else
   act(() => {
     tree = create(renderDiscoverRow("artist-mixes"));
   });
-  const control = () => tree.root.findByType("SegmentedControl" as never).props;
-  assert.equal(control().selected, "playlists");
-  assert.equal(tree.root.findByType("PlaylistCard" as never).props.name, "Playlist 0");
-  act(() => control().onSelect("artists"));
-  assert.equal(tree.root.findByType("PlaylistCard" as never).props.name, "Followed artists mix");
+  const visibleCard = () =>
+    tree.root.findByProps({ importantForAccessibility: "auto" }).findByType("PlaylistCard" as never)
+      .props.name;
+  assert.equal(visibleCard(), "Playlist 0");
+  act(() => harness.lastScrollHandler!({ contentOffset: { x: 0 } }));
+  assert.equal(visibleCard(), "Followed artists mix");
 });
 
 test("Library keeps its single cover row and migrated smart-first order", (t) => {

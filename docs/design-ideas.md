@@ -386,3 +386,11 @@ The owner chose the same 3×3 grid with captions inside the artwork for both sec
 | H18 | Home preset with a standalone DJ | Offer Recently played, DJ, Magic Queue, releases from followed artists, Playlists, Orbit and Most played in that order. Preview before applying and allow undo. | Accepted |
 | H19 | Leave new sections in the editor | Once someone customizes Home, put future additions under Not on Home with a New label until they choose them.                                                   | Accepted |
 | H20 | Show the cost of each section    | In Edit Home, show a scaled preview using actual visible content and the mini player as the fold. Drag a section to see what fits before scrolling.             | Accepted |
+
+## Mixes and playlists (2026-12-27, #3010)
+
+**Accepted.** The owner found the filled pill too prominent and the gap below Magic Queue too
+large. Bring the next heading closer while keeping the footer easy to tap. Left-align the two
+tab labels and let a thin accent underline follow a swipe across the grid. Tapping a tab also
+switches lists. Keep each list's page and the section's height so returning to a list preserves
+the listener's place.
