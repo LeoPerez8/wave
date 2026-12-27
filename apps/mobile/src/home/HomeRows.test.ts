@@ -43,7 +43,7 @@ const [{ default: Home }] = await loadWithStubs<[typeof import("../app/(tabs)/in
     };`),
     "@/home/useHomeFollow": parent("HomeFollowProvider"),
     "@/home/homeArrangement":
-      stubModule(`const arrangement = { sections: ["recently-added", "recently-played", "most-played", "favorites", "other-orbits"] };
+      stubModule(`const arrangement = { sections: ["recently-added", "recently-played", "most-played", "other-orbits"] };
       export const useHomeArrangement = () => arrangement;
       export const homeTitleLongPress = () => {};`),
     "@/home/homeTitleHint": noop("useHomeTitleFlow"),
@@ -51,7 +51,7 @@ const [{ default: Home }] = await loadWithStubs<[typeof import("../app/(tabs)/in
       export const HomeDiscoverRowsProvider = ({ children }) => children;
       export const HomeSection = ({ id, home }) => {
         globalThis.__homeRows.rendered.push(id);
-        return id === "favorites" ? String(home.favorites[0]) : null;
+        return id === "most-played" ? String(home.favorites[0]) : null;
       };`),
     "@/home/HomeNativeSection": noop("HomeNativeSection"),
     "@/home/HomeRefreshControl": noop("HomeRefreshControl"),
@@ -81,12 +81,12 @@ test("changing Favorites bypasses staging and every sibling, but clearing play h
     act(() => {
       renderer = create(createElement(Home));
     });
-    assert.equal(changes.rendered.length, 5);
+    assert.equal(changes.rendered.length, 4);
     changes.rendered = [];
     changes.home = { ...changes.home, favorites: [5] };
     act(() => renderer!.update(createElement(Home)));
     assert.equal(changes.stages, 1);
-    assert.deepEqual(changes.rendered, ["favorites"]);
+    assert.deepEqual(changes.rendered, ["most-played"]);
     assert.ok(JSON.stringify(renderer!.toJSON()).includes('"5"'));
     changes.home = { ...changes.home, mostPlayed: [], recentlyPlayed: [] };
     act(() => renderer!.update(createElement(Home)));

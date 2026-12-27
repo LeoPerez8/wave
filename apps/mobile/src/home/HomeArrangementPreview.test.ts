@@ -31,11 +31,14 @@ const [{ HomeArrangementPreview }, { recordHomeHeight }, { HomeEditorCard }] = a
     ),
     "@/settings/ytMusic": stubModule("export const useYtMusicEnabled = () => true;"),
     "@/library/hooks": stubModule(
-      "export const useHomeContent = () => ({favorites: [], recentlyPlayed:[1]});",
+      "export const useHomeContent = () => ({favorites: globalThis.__previewFavorites ?? [], mostPlayed: [], recentlyPlayed:[1]});",
     ),
   },
 );
-const original: HomeArrangement = { sections: ["favorites", "recently-played"], discoverRows: [] };
+const original: HomeArrangement = {
+  sections: ["most-played", "recently-played"],
+  discoverRows: [],
+};
 const preset: HomeArrangement = { sections: ["dj", "magic-queue"], discoverRows: ["magic-queue"] };
 test("preview leaves the draft alone, Apply replaces it and Undo restores even hidden rows", async () => {
   const changes: HomeArrangement[] = [];
@@ -79,11 +82,21 @@ test("empty sections cost nothing and dragging changes which section crosses the
   recordHomeHeight("magic-queue", 450);
   recordHomeHeight("dj", 180);
   await act(() => {
-    tree = create(screen(["favorites", "dj", "magic-queue"]));
+    tree = create(screen(["most-played", "dj", "magic-queue"]));
   });
   const summary = () =>
     tree.root.findByProps({ accessibilityLiveRegion: "polite" }).props.accessibilityLabel;
   assert.equal(summary(), "Above the mini player, dj, magic-queue (Partly visible)");
+  const globals = globalThis as { __previewFavorites?: number[] };
+  try {
+    globals.__previewFavorites = [1];
+    await act(() => {
+      tree.update(screen(["most-played", "dj", "magic-queue"]));
+    });
+    assert.match(summary(), /^Above the mini player, most-played/);
+  } finally {
+    delete globals.__previewFavorites;
+  }
   await act(() => {
     tree.update(screen(["magic-queue", "dj"]));
   });
@@ -109,7 +122,7 @@ test("the editor previews a drag, commits the shorter preset only at Done and ca
   await act(() => editor().onPreviewMove({ from: 0, to: 1 }));
   assert.deepEqual(editor().shown, before);
   await act(() => editor().onPreviewMove(null));
-  await act(() => editor().edit({ remove: "favorites" }));
+  await act(() => editor().edit({ remove: "most-played" }));
   await press("Preview shorter Home");
   assert.deepEqual(editor().shown, ["recently-played"]);
   await press("Apply");

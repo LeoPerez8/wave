@@ -140,7 +140,7 @@ function HomeContent({
   const selection = useHomeSelection();
   const endSelection = selection.end;
   useFocusEffect(useCallback(() => () => endSelection(), [endSelection]));
-  const { nothingPlayed, ready } = homeOpeningState(home);
+  const { nothingPlayed, rankedFavorites, ready } = homeOpeningState(home);
   useScreenContent(ready);
   useHomeContentDrawn(ready, onDrawn);
   const arrangement = useHomeArrangement();
@@ -155,19 +155,23 @@ function HomeContent({
               message={strings.home.emptyMessage}
             />
             {/* Discover's Artist mixes grow from YouTube Music's chart while the Library is empty. */}
-            {homeItems(arrangement, { nothingPlayed, empty: true, unifiedOrbit: true }).map(
-              (item) =>
-                typeof item === "string" ? null : HomeNativeSection &&
-                  item.section === "upcoming-shows" ? (
-                  <HomeNativeSection key={item.section} id={item.section} />
-                ) : (
-                  <HomeSection
-                    key={item.section}
-                    id={item.section}
-                    home={home}
-                    selection={selection}
-                  />
-                ),
+            {homeItems(arrangement, {
+              nothingPlayed,
+              rankedFavorites,
+              empty: true,
+              unifiedOrbit: true,
+            }).map((item) =>
+              typeof item === "string" ? null : HomeNativeSection &&
+                item.section === "upcoming-shows" ? (
+                <HomeNativeSection key={item.section} id={item.section} />
+              ) : (
+                <HomeSection
+                  key={item.section}
+                  id={item.section}
+                  home={home}
+                  selection={selection}
+                />
+              ),
             )}
           </>
         }
@@ -182,6 +186,7 @@ function HomeContent({
                   <HomeRows
                     arrangement={arrangement}
                     nothingPlayed={nothingPlayed}
+                    rankedFavorites={nothingPlayed && rankedFavorites}
                     drawn={drawn}
                     selection={selection}
                   />
@@ -236,7 +241,8 @@ function StagedShelf({ id, selection }: { id: HomeSectionId; selection: HomeSele
     }
     case "most-played": {
       const mostPlayed = use(Most);
-      if (mostPlayed !== undefined) home = { mostPlayed };
+      const favorites = use(Favorites);
+      home = { ...(mostPlayed && { mostPlayed }), ...(favorites && { favorites }) };
       break;
     }
     case "favorites": {
@@ -251,11 +257,13 @@ function StagedShelf({ id, selection }: { id: HomeSectionId; selection: HomeSele
 const HomeRows = memo(function HomeRows({
   arrangement,
   nothingPlayed,
+  rankedFavorites,
   drawn,
   selection,
 }: {
   arrangement: ReturnType<typeof useHomeArrangement>;
   nothingPlayed: boolean;
+  rankedFavorites: boolean;
   drawn: boolean;
   selection: HomeSelection;
 }) {
@@ -265,7 +273,7 @@ const HomeRows = memo(function HomeRows({
   const ytMusic = useYtMusicEnabled();
   // The first frame mounts the sections that start on screen; once they're drawn, each one
   // below takes a frame of its own, into room kept for it (#1380, #1487).
-  const shown = homeItems(arrangement, { nothingPlayed });
+  const shown = homeItems(arrangement, { nothingPlayed, rankedFavorites });
 
   return (
     <StagedSections

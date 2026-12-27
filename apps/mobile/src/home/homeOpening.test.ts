@@ -156,6 +156,8 @@ test("Favorites and plays draw from their own reads even while Recently added ha
       10,
     );
     assert.equal(first.favorites?.length, 10);
+    assert.equal(homeSectionWaiting("most-played", { favorites: first.favorites }), false);
+    assert.equal(homeSectionWaiting("most-played", { favorites: [] }), true);
     assert.equal(homeSectionWaiting("favorites", first), false);
     assert.equal(homeSectionWaiting("recently-added", first), true);
     assert.equal(homeSectionWaiting("recently-played", first), true);
@@ -200,6 +202,7 @@ test("a Home section redraws only when the slice of Home it reads changes", () =
   );
   const played = { ...before, recentlyPlayed: [...before.recentlyPlayed!] };
   assert.equal(sameHomeSection("favorites", before, played), true);
+  assert.equal(sameHomeSection("most-played", before, { ...before, favorites: [] }), false);
   assert.equal(sameHomeSection("recently-played", before, played), false);
   assert.equal(
     sameHomeSection("in-your-orbit", before, homeContent(undefined, undefined, undefined)),

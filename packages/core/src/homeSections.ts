@@ -135,19 +135,32 @@ export const homeItems = (
     nothingPlayed,
     empty = false,
     unifiedOrbit = false,
-  }: { readonly nothingPlayed: boolean; readonly empty?: boolean; readonly unifiedOrbit?: boolean },
+    rankedFavorites = false,
+  }: {
+    readonly nothingPlayed: boolean;
+    readonly empty?: boolean;
+    readonly unifiedOrbit?: boolean;
+    /** The mobile ranking already has favorite songs to show. */ readonly rankedFavorites?: boolean;
+  },
 ): readonly HomeItem[] => {
   if (empty)
     return listed(
       arrangement.filter(
-        (id) => NEEDS_NO_LIBRARY.has(id) || (unifiedOrbit && id === "in-your-orbit"),
+        (id) =>
+          NEEDS_NO_LIBRARY.has(id) ||
+          (unifiedOrbit && id === "in-your-orbit") ||
+          (rankedFavorites && id === "most-played"),
       ),
       -1,
     );
   if (arrangement.length === 0) return ["no-sections"];
   return listed(
     arrangement,
-    nothingPlayed ? arrangement.findIndex((id) => sectionOf(id)?.fromPlays) : -1,
+    nothingPlayed
+      ? arrangement.findIndex(
+          (id) => sectionOf(id)?.fromPlays && !(rankedFavorites && id === "most-played"),
+        )
+      : -1,
   );
 };
 

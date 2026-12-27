@@ -54,6 +54,8 @@ const makePage = (pageIndex: number, prefix = "p"): readonly MagicQueueSeed<Play
 interface Harness {
   smart?: unknown;
   ranking?: unknown;
+  firstSources?: string[];
+  route?: string;
   openedMix?: string;
   community?: {
     read: (target: unknown) => unknown[];
@@ -127,6 +129,10 @@ await loadWithStubs(
 
 const homeStubs = {
   ...nativeStubs(),
+  "@tabler/icons-react-native/IconDisc": stubModule("export default () => null"),
+  "@tabler/icons-react-native/IconMusic": stubModule("export default () => null"),
+  "@tabler/icons-react-native/IconStar": stubModule("export default () => null"),
+  "@tabler/icons-react-native/IconUser": stubModule("export default () => null"),
   "@tabler/icons-react-native/IconRefresh": stubModule("export default () => null"),
   "react-native": stubModule(`
     export const View = "view";
@@ -162,7 +168,7 @@ const homeStubs = {
         madeForYou:{ names:{justArrived:"Just arrived"} },
         downloads: { downloaded: "Downloaded" },
         playbackText: { communityPlaylists: "Community playlists" },
-        home: { seeAll: "See all", recentlyPlayed:{mixes:{mix:"Mix"}}, sections: { "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" } },
+        home: { seeAll: "See all", recentlyPlayed:{mixes:{mix:"Mix"}}, sections: { favorites:"Favorites", "most-played":"Most played", "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" } },
         discover: {
           mixTitle: name => name + " mix", songs: n => String(n), rows: { "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" },
           saved: name => "Saved " + name,
@@ -180,7 +186,7 @@ const homeStubs = {
     };
     export const useLocalisation = () => localisation;
   `),
-  "@/lib/timingRouter": stubModule(`export const router = { push: () => {} };`),
+  "@/lib/timingRouter": stubModule(`export const router = { push: path => ${shared}.route=path };`),
   "@wave/client/artworkUri": stubModule(`export const artworkUri = () => undefined;`),
   "@/catalog/CoverRow": stubModule(
     `export const COVER_ROW_TILE = 120, COMPACT_SHELF = {}; export const CoverRow = ({ children }) => children;`,
@@ -314,7 +320,7 @@ const homeStubs = {
   "@/madeForYou/routes": noop("openSmartPlaylist"),
   "@/madeForYou/SmartPlaylistCards": noop("openSmartPlaylistActions"),
   "./homeArrangement": stubModule(
-    `export const useHomeArrangement = () => ({ discoverRows: ["magic-queue"] });`,
+    `export const useHomeArrangement = () => ({ firstSources: ${shared}.firstSources, discoverRows: ["magic-queue"] });`,
   ),
   "./inYourOrbit": stubModule(`
     import { useReducer } from ${reactModule};
@@ -330,7 +336,7 @@ const homeStubs = {
     `export const useMostPlayedOfAllTime = () => ${shared}.ranking;`,
   ),
   "./HomeSections": stubModule(
-    `import { createElement } from ${reactModule}; export const AlbumShelf = () => null, MixedSongRows=()=>null,MostPlayedRows=()=>null; export const ArtistShelf = ({artists, below}) => createElement("artist-shelf",null, ...artists.map(below));`,
+    `import { createElement } from ${reactModule}; export const AlbumShelf = () => null, MixedSongRows="mixed-songs",MostPlayedRows=()=>null; export const ArtistShelf = ({artists, below}) => createElement("artist-shelf",null, ...artists.map(below));`,
   ),
   "./HomeStats": noop("HomeStats"),
   "./RecentlyPlayedShelf": noop("RecentlyPlayedShelf"),
@@ -767,6 +773,61 @@ test("Home omits the retired community shelf and combines library playlists with
   assert.equal(tree.root.findByType("PlaylistCard" as never).props.name, "Mix");
   assert.equal(tree.root.findAllByType("SegmentedControl" as never).length, 0);
   act(() => tree.unmount());
+});
+
+test("Most played shows Favorites before history arrives and retains the migrated choice", () => {
+  const width = harness.width;
+  harness.width = 300;
+  harness.firstSources = ["favorites"];
+  const favorites = [{ source: "stream" as const, song: streamSong("x", "Favorite") }];
+  let tree!: ReactTestRenderer;
+  try {
+    act(() => {
+      tree = create(createElement(HomeSection, { id: "most-played", home: { favorites } }));
+    });
+    const rows = () => tree.root.findByType("mixed-songs" as never).props;
+    assert.equal(rows().rows, favorites);
+    assert.deepEqual(rows().context, { kind: "home", id: "favorites" });
+    assert.equal(tree.root.findByType("TitledSection" as never).props.title, "Favorites");
+    const selection = rows().selection;
+    harness.ranking = {
+      albums: [{ item: { name: "Album" } }],
+      artists: [{ item: { name: "Artist" } }],
+    };
+    const home = { favorites, mostPlayed: [{} as never] };
+    act(() => tree.update(createElement(HomeSection, { id: "most-played", home })));
+    const control = () => tree.root.findByType("SegmentedControl" as never).props;
+    assert.equal(control().selected, "favorites");
+    assert.equal(control().iconsOnly, true);
+    assert.ok(control().segments.every((segment: { icon: unknown }) => segment.icon));
+    assert.deepEqual(
+      control().segments.map((s: { label: string }) => s.label),
+      ["Songs", "Albums", "Artists", "Favorites"],
+    );
+    act(() => control().onSelect("songs"));
+    assert.equal(tree.root.findAllByType("mixed-songs" as never).length, 0);
+    act(() => control().onSelect("favorites"));
+    assert.equal(rows().selection, selection);
+    act(() => tree.root.findByType("TitledSection" as never).props.action.onPress());
+    assert.equal(harness.route, "/library/favorites");
+    act(() =>
+      tree.update(
+        createElement(HomeSection, {
+          id: "most-played",
+          home,
+          selection: { ...selection, selecting: true },
+        }),
+      ),
+    );
+    assert.equal(rows().selection.selecting, true);
+    assert.equal(tree.root.findAllByType("SegmentedControl" as never).length, 0);
+  } finally {
+    act(() => tree?.unmount());
+    harness.width = width;
+    delete harness.firstSources;
+    delete harness.ranking;
+    delete harness.route;
+  }
 });
 
 test("the Artists ranking links only to mixes built for its artists", () => {

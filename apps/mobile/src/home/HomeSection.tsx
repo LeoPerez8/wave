@@ -1,3 +1,7 @@
+import IconDisc from "@tabler/icons-react-native/IconDisc";
+import IconMusic from "@tabler/icons-react-native/IconMusic";
+import IconStar from "@tabler/icons-react-native/IconStar";
+import IconUser from "@tabler/icons-react-native/IconUser";
 import IconRefresh from "@tabler/icons-react-native/IconRefresh";
 import { useSmartCaption } from "@/madeForYou/smartRules";
 import { useMadeForYouCards } from "@/madeForYou/madeForYou";
@@ -931,10 +935,12 @@ function HomeSwitch<Id extends string>({
   segments,
   selected,
   onSelect,
+  iconsOnly = false,
 }: {
   title: string;
   selection: HomeSelection;
   segments: readonly { id: Id; label: string }[];
+  iconsOnly?: boolean;
   selected: Id;
   onSelect: (id: Id) => void;
 }) {
@@ -943,6 +949,7 @@ function HomeSwitch<Id extends string>({
     <View style={{ paddingVertical: CELL, marginBottom: CELL }}>
       <SegmentedControl
         fill
+        iconsOnly={iconsOnly}
         label={title}
         segments={segments}
         selected={selected}
@@ -1046,34 +1053,62 @@ function HomePlaylists({ title, selection }: SectionProps) {
   );
 }
 
-function MostPlayed({ title, selection, home }: SectionProps) {
+const rankingIcons = { songs: IconMusic, albums: IconDisc, artists: IconUser, favorites: IconStar };
+
+function MostPlayed({ title, selection, home, compact }: SectionProps) {
   const { strings } = useLocalisation();
   const ranking = useMostPlayedOfAllTime();
   const { firstSources } = useHomeArrangement();
   const mixes = useContext(ArtistMixesContext);
-  const [choice, choose] = useState<"songs" | "albums" | "artists">(
-    firstSources?.includes("most-played-albums")
-      ? "albums"
-      : firstSources?.includes("most-played-artists")
-        ? "artists"
-        : "songs",
+  const { width, fontScale } = useWindowDimensions();
+  const [choice, choose] = useState<keyof typeof rankingIcons>(
+    !compact && firstSources?.includes("favorites")
+      ? "favorites"
+      : firstSources?.includes("most-played-albums")
+        ? "albums"
+        : firstSources?.includes("most-played-artists")
+          ? "artists"
+          : "songs",
   );
   const albums = useMemo(() => withPlays(ranking?.albums), [ranking?.albums]);
   const artists = useMemo(
     () => ranking?.artists.map((entry) => entry.item) ?? [],
     [ranking?.artists],
   );
-  const lists = { songs: home.mostPlayed ?? [], albums, artists };
-  const segments = (["songs", "albums", "artists"] as const)
-    .filter((id) => lists[id].length > 0)
-    .map((id) => ({ id, label: strings.stats.facts[id] }));
+  const lists = {
+    songs: home.mostPlayed ?? [],
+    albums,
+    artists,
+    favorites: compact ? [] : (home.favorites ?? []),
+  };
+  const visible = (["songs", "albums", "artists", "favorites"] as const).filter(
+    (id) => lists[id].length > 0,
+  );
+  // Keep a full accessible label even when the four names would be squeezed.
+  const iconsOnly = width - grid.margin * 2 < visible.length * CELL * 9 * fontScale;
+  const segments = visible.map((id) => ({
+    id,
+    label: id === "favorites" ? strings.home.sections.favorites : strings.stats.facts[id],
+    ...(iconsOnly && { icon: rankingIcons[id] }),
+  }));
   const selected = segments.find(({ id }) => id === choice)?.id ?? segments[0]?.id;
-  if (!selected) return ranking === undefined ? <HomeSectionSpace id="most-played" /> : null;
+  if (!selected)
+    return ranking === undefined || (!compact && home.favorites === undefined) ? (
+      <HomeSectionSpace id="most-played" />
+    ) : null;
+  if (selected === "favorites" && segments.length === 1)
+    return <Favorites title={strings.home.sections.favorites} home={home} selection={selection} />;
   return (
     <TitledSection
       title={title}
       selecting={selection.selecting}
-      action={{ label: strings.home.seeAll, onPress: () => openStatsSeeAll(selected, "all") }}
+      action={{
+        label: strings.home.seeAll,
+        onPress: () =>
+          selected === "favorites"
+            ? router.push("/library/favorites")
+            : openStatsSeeAll(selected, "all"),
+      }}
     >
       <HomeSwitch
         title={title}
@@ -1081,8 +1116,11 @@ function MostPlayed({ title, selection, home }: SectionProps) {
         segments={segments}
         selected={selected}
         onSelect={choose}
+        iconsOnly={iconsOnly}
       />
-      {selected === "songs" ? (
+      {selected === "favorites" ? (
+        <MixedSongRows rows={lists.favorites} context={FAVORITES_CONTEXT} selection={selection} />
+      ) : selected === "songs" ? (
         <MostPlayedRows rows={lists.songs} context={MOST_PLAYED_CONTEXT} selection={selection} />
       ) : selected === "albums" ? (
         <AlbumShelf
