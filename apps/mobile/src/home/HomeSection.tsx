@@ -103,6 +103,7 @@ import { ArtistMixesContext, MagicQueueContext } from "./homeDiscoverRowsContext
 
 import { AlbumShelf, ArtistShelf, MixedSongRows, MostPlayedRows } from "./HomeSections";
 import { HomeStats } from "./HomeStats";
+import { ShortcutPages } from "./ShortcutPages";
 import { RecentlyPlayedShelf } from "./RecentlyPlayedShelf";
 import { HomeSongGrid } from "./HomeSongGrid";
 import { StreamedTile } from "./StreamedTile";
@@ -330,12 +331,14 @@ function DiscoverRowLabel({
  * label's right while [refresh] is given (not while Home's items are selected).
  */
 function DiscoverRow({
+  control,
   label,
   status,
   refresh,
   busy,
   children,
 }: {
+  control?: ReactNode;
   label: string;
   status?: string | undefined;
   refresh?: DiscoverRefresh | undefined;
@@ -354,6 +357,7 @@ function DiscoverRow({
               {label}
             </DiscoverRowLabel>
           </View>
+          {control}
         </View>
         {refresh !== undefined && <RefreshButton refresh={refresh} />}
       </View>
@@ -389,9 +393,10 @@ function MixRow({
       : { run: () => refreshMixes(id, false), busy: updating },
   );
   if (section.kind === "hidden") return null;
-  const label = discoverRowTitle(id, strings);
-  return (
+  const label = onHome ? strings.home.artistMixes : discoverRowTitle(id, strings);
+  const frame = (content: ReactNode, dots?: ReactNode) => (
     <DiscoverRow
+      control={dots}
       label={label}
       status={section.kind === "mixes" && section.updating ? strings.discover.updating : undefined}
       busy={updating}
@@ -401,13 +406,20 @@ function MixRow({
           : { label: strings.discover.refresh[id], run: refresh, enabled: !updating }
       }
     >
-      {section.kind === "skeleton" ? (
-        <DiscoverMixesSkeleton />
-      ) : section.kind === "mixes" ? (
-        <DiscoverMixRow mixes={section.mixes} selection={selection} />
-      ) : null}
+      {content}
       {section.failed && <RecommendationsFailed onRetry={refresh} />}
     </DiscoverRow>
+  );
+  if (section.kind !== "mixes")
+    return frame(section.kind === "skeleton" ? <DiscoverMixesSkeleton shortcuts={onHome} /> : null);
+  return (
+    <DiscoverMixRow
+      mixes={section.mixes}
+      selection={selection}
+      title={label}
+      shortcuts={onHome}
+      frame={frame}
+    />
   );
 }
 
@@ -419,47 +431,55 @@ function MixRow({
  * old one tile by tile.
  */
 function DiscoverMixRow({
+  frame,
+  title,
+  shortcuts,
   mixes,
   selection,
 }: {
+  frame: (content: ReactNode, dots?: ReactNode) => ReactNode;
+  title: string;
+  shortcuts: boolean;
   mixes: readonly BlendedDiscoverMix[];
   selection: HomeSelection;
 }) {
   const { strings } = useLocalisation();
   const items = useMemo(() => mixes.map(discoverMixItem), [mixes]);
   useHomeTiles(selection, items);
-  return (
-    <CrossfadeCoverRow>
-      {mixes.map((mix, place) => {
-        const caption = discoverMixCaption(mix, strings);
-        const shows = [mix.id, caption.artworkUrl, caption.title, caption.artists, caption.line];
-        const item = items[place]!;
-        return (
-          // A place crossfades from the mix it had to the one it has now.
-          <Crossfade key={place} swapKey={shows.join("\n")}>
-            <PlaylistCard
-              name={caption.title}
-              label={[caption.title, caption.artists, caption.line].filter(Boolean).join(", ")}
-              detail={caption.line}
-              paths={caption.artworkUrl === null ? [] : [caption.artworkUrl]}
-              size={COVER_ROW_TILE}
-              checked={selection.selecting ? selection.isChecked(item) : undefined}
-              onPress={() =>
-                selection.selecting ? selection.toggle(item) : openDiscoverMix(mix.id)
-              }
-              onLongPress={
-                selection.selecting || !selection.enabled
-                  ? undefined
-                  : () =>
-                      openDiscoverMixActions(mix, {
-                        onSelect: selection.enabled ? () => selection.start(item) : undefined,
-                      })
-              }
-            />
-          </Crossfade>
-        );
-      })}
-    </CrossfadeCoverRow>
+  const cards = mixes.map((mix, place) => {
+    const caption = discoverMixCaption(mix, strings);
+    const shows = [mix.id, caption.artworkUrl, caption.title, caption.artists, caption.line];
+    const item = items[place]!;
+    return (
+      // A place crossfades from the mix it had to the one it has now.
+      <Crossfade key={place} swapKey={shows.join("\n")}>
+        <PlaylistCard
+          shortcut={shortcuts}
+          name={shortcuts ? mix.seed.name : caption.title}
+          label={[caption.title, caption.artists, caption.line].filter(Boolean).join(", ")}
+          detail={caption.line}
+          paths={caption.artworkUrl === null ? [] : [caption.artworkUrl]}
+          size={shortcuts ? grid.rowCover : COVER_ROW_TILE}
+          checked={selection.selecting ? selection.isChecked(item) : undefined}
+          onPress={() => (selection.selecting ? selection.toggle(item) : openDiscoverMix(mix.id))}
+          onLongPress={
+            selection.selecting || !selection.enabled
+              ? undefined
+              : () =>
+                  openDiscoverMixActions(mix, {
+                    onSelect: selection.enabled ? () => selection.start(item) : undefined,
+                  })
+          }
+        />
+      </Crossfade>
+    );
+  });
+  return shortcuts ? (
+    <ShortcutPages title={title} shortcuts={cards}>
+      {frame}
+    </ShortcutPages>
+  ) : (
+    frame(<CrossfadeCoverRow>{cards}</CrossfadeCoverRow>)
   );
 }
 

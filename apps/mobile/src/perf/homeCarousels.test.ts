@@ -37,10 +37,12 @@ test("Home's carousels mount only the tiles on screen and a little ahead (#1556)
   }
 });
 
-test("Recently played uses the staged pager for six shortcuts at a time", () => {
-  const recent = source("home/RecentlyPlayedShelf.tsx");
+test("Library history and Home artist mixes share the staged pager for six shortcuts at a time", () => {
+  assert.match(source("home/RecentlyPlayedShelf.tsx"), /<ShortcutPages/);
+  assert.match(source("home/HomeSection.tsx"), /<ShortcutPages/);
+  const recent = source("home/ShortcutPages.tsx");
   assert.match(recent, /<MagicQueueCarousel pages=\{pages\}/);
-  assert.match(recent, /shortcuts\.slice\(place \* 6, place \* 6 \+ 6\)/);
+  assert.match(recent, /const PER_PAGE = 6/);
   assert.doesNotMatch(recent, /<ScrollView[^>]*\bhorizontal\b/);
 });
 

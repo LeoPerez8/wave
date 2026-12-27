@@ -1,10 +1,19 @@
+import { RADIUS } from "@wave/core";
+import { CELL, grid } from "@/catalog/grid";
+import { ShortcutGrid } from "./ShortcutPages";
 import { useLocalisation } from "@/localisation/localisation";
 import { View, useWindowDimensions } from "react-native";
 
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { SLEEVE_ROOM } from "@/catalog/cards/PlaylistCard";
 import { TILE_SLEEVES } from "@/catalog/cards/sleeves";
-import { AlbumCardSkeleton, SKELETON_TILES, SkeletonGroup } from "@/catalog/Skeletons";
+import {
+  HiddenSkeletonBox,
+  HiddenSkeletonLine,
+  AlbumCardSkeleton,
+  SKELETON_TILES,
+  SkeletonGroup,
+} from "@/catalog/Skeletons";
 
 /**
  * The Discover mixes row while the first mixes build (Core's
@@ -13,9 +22,34 @@ import { AlbumCardSkeleton, SKELETON_TILES, SkeletonGroup } from "@/catalog/Skel
  * every frame (issue #93), and stillness is what reduce motion asks for anyway.
  * Home's From your library waits in the same tiles, under its own [label].
  */
-export function DiscoverMixesSkeleton({ label }: { label?: string }) {
+export function DiscoverMixesSkeleton({
+  label,
+  shortcuts,
+}: {
+  label?: string;
+  shortcuts?: boolean;
+}) {
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
+  if (shortcuts)
+    return (
+      <SkeletonGroup label={label ?? strings.discover.buildingMixes}>
+        <ShortcutGrid
+          shortcuts={Array.from({ length: 6 }, (_, index) => (
+            <View key={index} className="flex-row items-center" style={{ gap: CELL }}>
+              <HiddenSkeletonBox
+                width={grid.rowCover}
+                height={grid.rowCover}
+                radius={RADIUS.tile}
+              />
+              <View className="flex-1">
+                <HiddenSkeletonLine lineHeight={CELL * 2 * fontScale} width="75%" />
+              </View>
+            </View>
+          ))}
+        />
+      </SkeletonGroup>
+    );
   return (
     <SkeletonGroup label={label ?? strings.discover.buildingMixes}>
       <CoverRow>

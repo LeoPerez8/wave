@@ -168,7 +168,7 @@ const homeStubs = {
         madeForYou:{ names:{justArrived:"Just arrived"} },
         downloads: { downloaded: "Downloaded" },
         playbackText: { communityPlaylists: "Community playlists" },
-        home: { seeAll: "See all", recentlyPlayed:{mixes:{mix:"Mix"}}, sections: { favorites:"Favorites", "most-played":"Most played", "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" } },
+        home: { artistMixes:"Made for you", seeAll: "See all", recentlyPlayed:{mixes:{mix:"Mix"}}, sections: { favorites:"Favorites", "most-played":"Most played", "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" } },
         discover: {
           mixTitle: name => name + " mix", songs: n => String(n), rows: { "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" },
           saved: name => "Saved " + name,
@@ -202,7 +202,7 @@ const homeStubs = {
     };
   `),
   "@/catalog/grid": stubModule(
-    `export const CELL = 8; export const grid = { margin: 16, gutter: 12, row: 56 };`,
+    `export const CELL = 8; export const grid = { margin: 16, gutter: 12, row: 56, rowCover: 48 };`,
   ),
   "@/catalog/Skeletons": stubModule(
     `export const SkeletonGroup = ({ children }) => children; export const SongCardSkeleton = () => null;`,
@@ -623,6 +623,62 @@ test("a new In your orbit list crossfades each place, mounting no new Crossfade 
     act(() => renderer?.unmount());
     clock.restore();
     harness.orbit = [];
+  }
+});
+
+test("Artist mixes keep two columns at fractional widths, open the artist mix, and clamp the page after refresh", () => {
+  const clock = frameClock();
+  const previous = harness.artistMixes;
+  const mixes = Array.from({ length: 7 }, (_, i) => ({
+    id: String(i),
+    seed: { id: String(i), kind: "artist" as const, from: "plays" as const, name: "Artist " + i },
+    songs: [],
+  }));
+  let renderer!: ReactTestRenderer;
+  try {
+    harness.artistMixes = { kind: "mixes", failed: false, updating: false, mixes };
+    act(() => {
+      renderer = create(renderDiscoverRow("artist-mixes"));
+    });
+    clock.drain();
+    const rows = renderer.root.findAll(
+      (node) =>
+        node.type === "view" &&
+        node.props.style?.flexDirection === "row" &&
+        node.findAllByType("PlaylistCard" as never).length > 0,
+    );
+    assert.deepEqual(
+      rows.map((row) => row.findAllByType("PlaylistCard" as never).length),
+      [2, 2, 2, 1],
+    );
+    const cards = () => renderer.root.findAllByType("PlaylistCard" as never);
+    assert.ok(cards().every((card) => card.props.shortcut && card.props.size === 48));
+    assert.equal(cards()[6]!.props.name, "Artist 6");
+    act(() => cards()[6]!.props.onPress());
+    assert.equal(harness.openedMix, "6");
+    const dots = () =>
+      renderer.root.findByProps({
+        accessibilityRole: "adjustable",
+        accessibilityLabel: "Made for you",
+      }).props;
+    assert.equal(dots().accessibilityValue.max, 2);
+    act(() => dots().onAccessibilityAction({ nativeEvent: { actionName: "increment" } }));
+    assert.equal(dots().accessibilityValue.now, 2);
+    harness.artistMixes = {
+      kind: "mixes",
+      failed: false,
+      updating: false,
+      mixes: mixes.slice(0, 3),
+    };
+    act(() => renderer.update(renderDiscoverRow("artist-mixes")));
+    assert.equal(cards().length, 3);
+    assert.equal(renderer.root.findAllByProps({ accessibilityRole: "adjustable" }).length, 0);
+    assert.ok(harness.offered.has("artist-mixes"));
+  } finally {
+    act(() => renderer?.unmount());
+    harness.artistMixes = previous;
+    delete harness.openedMix;
+    clock.restore();
   }
 });
 
