@@ -5,6 +5,7 @@ import {
   fullRadius,
   foldAccentsAndCase,
   orbitSongCover,
+  resolveSkipSwipe,
   type ListeningLine,
   type OrbitCoverFound,
   type OtherOrbitsEditEntry,
@@ -14,6 +15,7 @@ import {
   memo,
   type ReactNode,
   useRef,
+  useLayoutEffect,
   useCallback,
   useEffect,
   useMemo,
@@ -30,6 +32,11 @@ import {
   withTiming,
 } from "react-native-reanimated";
 
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import { scheduleOnRN } from "react-native-worklets";
+
+import { countInteraction } from "@/lib/interactionCounts";
+import { heldTouchFree } from "@/motion/heldTouchFree";
 import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { useOwnAccount } from "@/sync/ownAccount";
 import { textStyle } from "@/components/textVariants";
@@ -576,6 +583,62 @@ function PersonStrip({
   );
 }
 
+/** Only the visible grid mounts. A horizontal drag selects the neighboring portrait on release. */
+function OrbitSwipe({
+  people,
+  current,
+  pick,
+  selecting,
+  children,
+}: {
+  people: readonly Person[];
+  current: string | null;
+  pick: (id: string | null) => void;
+  selecting: boolean;
+  children: ReactNode;
+}) {
+  const { width } = useWindowDimensions();
+  const available = useRef(width - 2 * grid.margin);
+  const latest = useRef({ people, current, pick, selecting });
+  useLayoutEffect(() => {
+    latest.current = { people, current, pick, selecting };
+  });
+  const settle = useCallback((translationX: number, velocityX: number) => {
+    const { people, current, pick, selecting } = latest.current;
+    if (selecting || available.current <= 0) return;
+    const turn = resolveSkipSwipe({ translationX, velocityX, width: available.current });
+    if (!turn) return;
+    const index = people.findIndex((person) => person.id === current);
+    const target = people[index + (turn === "next" ? 1 : -1)];
+    if (index < 0 || !target) return;
+    countInteraction("swipe");
+    pick(target.id);
+  }, []);
+  const pan = usePanGesture({
+    enabled: !selecting && people.length > 1 ? heldTouchFree : false,
+    // As on artist tabs, leave vertical drags to the list and taps to the songs.
+    activeOffsetX: [-24, 24],
+    failOffsetY: [-12, 12],
+    onDeactivate: (event) => {
+      "worklet";
+      if (!event.canceled && heldTouchFree.get())
+        scheduleOnRN(settle, event.translationX, event.velocityX);
+    },
+  });
+  return (
+    <GestureDetector gesture={pan}>
+      <View
+        collapsable={false}
+        onLayout={(event) => {
+          available.current = event.nativeEvent.layout.width;
+        }}
+      >
+        {children}
+      </View>
+    </GestureDetector>
+  );
+}
+
 /** One grid at a time. Selecting a person never replaces the queue. */
 export function OtherOrbitsSection({
   title,
@@ -636,19 +699,19 @@ export function OtherOrbitsSection({
             disabled={selection.selecting}
           />
         )}
-        {selected ? (
-          <>
-            {selected.line && <ListeningLineRow orbit={selected.orbit} line={selected.line} />}
+        {selected?.line && <ListeningLineRow orbit={selected.orbit} line={selected.line} />}
+        <OrbitSwipe people={people} current={current} pick={pick} selecting={selection.selecting}>
+          {selected ? (
             <OrbitSongs
               key={selected.orbit.accountId}
               orbit={selected.orbit}
               covers={covers}
               selection={selection}
             />
-          </>
-        ) : (
-          (ownGrid ?? <Invitation edit={shown.edit} />)
-        )}
+          ) : (
+            (ownGrid ?? <Invitation edit={shown.edit} />)
+          )}
+        </OrbitSwipe>
       </View>
     </TitledSection>
   );
