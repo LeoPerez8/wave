@@ -31,7 +31,7 @@ import {
 import { useHomeContentDrawn } from "@/home/homeContentDrawn";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useNothingToShow } from "@/library/nothingToShow";
-import { startSavingHomeSnapshot } from "@/home/homeSnapshot";
+import { startSavingHomeSnapshot, useHomePlaylistCounts } from "@/home/homeSnapshot";
 import { useHomeWorkSight } from "@/home/useHomeWorkSight";
 
 import { type HomeSelection, useHomeSelection } from "@/selection/useHomeSelection";
@@ -159,7 +159,7 @@ function HomeContent({
               nothingPlayed,
               rankedFavorites,
               empty: true,
-              unifiedOrbit: true,
+              mobile: true,
             }).map((item) =>
               typeof item === "string" ? null : HomeNativeSection &&
                 item.section === "upcoming-shows" ? (
@@ -271,6 +271,7 @@ const HomeRows = memo(function HomeRows({
   const { fontScale, width, height } = useWindowDimensions();
   const statusBar = useSafeAreaInsets().top;
   const ytMusic = useYtMusicEnabled();
+  const playlists = useHomePlaylistCounts(arrangement.sections.includes("artist-mixes"));
   // The first frame mounts the sections that start on screen; once they're drawn, each one
   // below takes a frame of its own, into room kept for it (#1380, #1487).
   const shown = homeItems(arrangement, { nothingPlayed, rankedFavorites });
@@ -278,7 +279,7 @@ const HomeRows = memo(function HomeRows({
   return (
     <StagedSections
       name="HomeSections"
-      estimate={(index) => homeItemEstimate(shown[index]!, fontScale, width, ytMusic)}
+      estimate={(index) => homeItemEstimate(shown[index]!, fontScale, width, ytMusic, playlists)}
       viewport={homeSectionsViewport(height, statusBar)}
       topDown
       waitFor={drawn}

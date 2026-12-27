@@ -29,14 +29,19 @@ const [{ HomeArrangementPreview }, { recordHomeHeight }, { HomeEditorCard }] = a
     "react-native-safe-area-context": stubModule(
       "export const useSafeAreaInsets = () => ({ top: 24, bottom: 16 });",
     ),
-    "@/settings/ytMusic": stubModule("export const useYtMusicEnabled = () => true;"),
+    "@/settings/ytMusic": stubModule(
+      "export const useYtMusicEnabled = () => !globalThis.__offlinePreview;",
+    ),
+    "@/home/homeSnapshot": stubModule(
+      "export const useHomePlaylistCounts = shared => ({shared, personal: 3,smart: 0});",
+    ),
     "@/library/hooks": stubModule(
       "export const useHomeContent = () => ({favorites: globalThis.__previewFavorites ?? [], mostPlayed: [], recentlyPlayed:[1]});",
     ),
   },
 );
 const original: HomeArrangement = {
-  sections: ["most-played", "recently-added"],
+  sections: ["most-played", "stats"],
   discoverRows: [],
 };
 const preset: HomeArrangement = { sections: ["dj", "magic-queue"], discoverRows: ["magic-queue"] };
@@ -119,13 +124,14 @@ test("the editor previews a drag, commits the shorter preset only at Done and ca
   const editor = () => tree.root.findByType("editor" as never).props;
   const press = (label: string) => act(() => tree.root.findByProps({ label }).props.onPress());
   assert.ok(!editor().hidden.includes("recently-played"));
+  assert.ok(!editor().hidden.includes("recently-added"));
   const before = editor().shown;
   await act(() => editor().onPreviewMove({ from: 0, to: 1 }));
   assert.deepEqual(editor().shown, before);
   await act(() => editor().onPreviewMove(null));
   await act(() => editor().edit({ remove: "most-played" }));
   await press("Preview shorter Home");
-  assert.deepEqual(editor().shown, ["recently-added"]);
+  assert.deepEqual(editor().shown, ["stats"]);
   await press("Apply");
   assert.deepEqual(editor().shown, [
     "artist-mixes",
@@ -139,6 +145,33 @@ test("the editor previews a drag, commits the shorter preset only at Done and ca
   assert.equal(changes.length, 0);
   await press("Undo");
   await act(() => editor().onDone());
-  assert.deepEqual(changes[0]?.sections, ["recently-added"]);
+  assert.deepEqual(changes[0]?.sections, ["stats"]);
   await act(() => tree.unmount());
+});
+
+test("offline editor moves personal shortcuts between headings without reusing a stale height", async () => {
+  const state = globalThis as { __offlinePreview?: boolean };
+  state.__offlinePreview = true;
+  let tree!: ReactTestRenderer;
+  const screen = (sections: HomeArrangement["sections"]) =>
+    createElement(HomeArrangementPreview, {
+      arrangement: { ...original, sections },
+      preset,
+      title: (id) => id,
+      replace: () => {},
+    });
+  const summary = () =>
+    tree.root.findByProps({ accessibilityLiveRegion: "polite" }).props.accessibilityLabel;
+  try {
+    recordHomeHeight("made-for-you", 0);
+    await act(() => {
+      tree = create(screen(["artist-mixes", "made-for-you"]));
+    });
+    assert.equal(summary(), "Above the mini player, artist-mixes");
+    await act(() => tree.update(screen(["made-for-you"])));
+    assert.equal(summary(), "Above the mini player, made-for-you");
+  } finally {
+    await act(() => tree?.unmount());
+    delete state.__offlinePreview;
+  }
 });

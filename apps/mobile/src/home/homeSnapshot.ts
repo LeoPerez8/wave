@@ -154,6 +154,15 @@ export const snapshotSection = <K extends keyof HomeSnapshotSections>(
 ): HomeSnapshotSections[K] | undefined =>
   live[name] === undefined ? coldStart()?.sections[name] : undefined;
 
+/** Estimate the draft layout from Home's existing lists without running playlist queries in the editor. */
+export function useHomePlaylistCounts(shared: boolean) {
+  const personal = useReadEachRender(
+    () => (live.fromYourLibrary ?? snapshotSection("fromYourLibrary"))?.length,
+  );
+  const smart = useReadEachRender(() => (live.madeForYou ?? snapshotSection("madeForYou"))?.length);
+  return { shared, personal, smart };
+}
+
 const unheld = (): (() => void) => () => {};
 const notDown = (): boolean => false;
 

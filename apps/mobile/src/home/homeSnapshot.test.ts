@@ -161,6 +161,23 @@ for (const [build, snapshot] of Object.entries(builds)) {
     }
   });
 
+  test(`${build}: staging can count personal playlists from a live answer and smart cards from startup`, () => {
+    const personal = draw(snapshot, "fromYourLibrary");
+    personal.answer([{ id: 2, name: "Test", trackCount: 4, thumbPaths: [] }] as never);
+    let counts: ReturnType<typeof snapshot.useHomePlaylistCounts> | undefined;
+    function Preview() {
+      counts = snapshot.useHomePlaylistCounts(true);
+      return null;
+    }
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = create(createElement(Preview));
+    });
+    assert.deepEqual(counts, { shared: true, personal: 1, smart: forYou.length });
+    act(() => tree.unmount());
+    personal.close();
+  });
+
   // A touch goes down and lifts on every tap and scroll: a section whose
   // finger hold changes nothing it draws isn't drawn again for it (#1439).
   test(`${build}: a finger going down or lifting redraws no section it can't change`, () => {

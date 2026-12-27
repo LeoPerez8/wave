@@ -32,7 +32,7 @@ const nothing: FindInLibrary = () => null;
 const preparations = new WeakMap<FindInLibrary, () => Generator<void, void>>();
 
 /** Core's `libraryFinder` over [songs], built on its first use: a list may never ask. */
-const finderOver = (songs: readonly SongRow[]): FindInLibrary => {
+const finderOver = (songs: readonly SongRow[]) => {
   let built: FindInLibrary | null = null;
   const find: FindInLibrary = (song) => (built ??= libraryFinder(songs))(song);
   preparations.set(find, function* () {
@@ -40,7 +40,11 @@ const finderOver = (songs: readonly SongRow[]): FindInLibrary => {
     const stepped = yield* libraryFinderSteps(songs);
     built ??= stepped;
   });
-  return find;
+  // A direct mix play needs ids and metadata from the same Library revision.
+  let tracks: ReadonlyMap<number, SongRow> | undefined;
+  return Object.assign(find, {
+    tracks: () => (tracks ??= new Map(songs.map((song) => [song.id, song]))),
+  });
 };
 
 const songsQuery = libraryListQueries.songs;
@@ -50,7 +54,7 @@ const songsQuery = libraryListQueries.songs;
  * query read (the Songs tab's and Search's read): one read and one finder for
  * all of them, re-read as that query is.
  */
-const finders = makeFinderCache<SongRow, FindInLibrary>({
+const finders = makeFinderCache<SongRow, ReturnType<typeof finderOver>>({
   version: libraryVersion.get,
   read: () => appRuntime.runPromise(songsQuery.read),
   build: finderOver,
@@ -68,7 +72,7 @@ export const libraryFinderForRows = (songs: readonly SongRow[]): FindInLibrary =
 export const libraryFinderOver = (songs: readonly SongRow[]): FindInLibrary => finders.over(songs);
 
 /** A finder current with the Library: at once when one was read at this Library version, else after a read. */
-export const currentLibraryFinder = (): Promise<FindInLibrary> => finders.current();
+export const currentLibraryFinder = () => finders.current();
 
 /**
  * `currentLibraryFinder` for background work (#1453): the finder is built in slices on [name]'s

@@ -1,3 +1,4 @@
+import { useHomePlaylistCounts } from "@/home/homeSnapshot";
 import {
   homeItems,
   sameOrder,
@@ -38,20 +39,24 @@ function AbovePlayer({
   );
   const measured = useHomeHeights();
   const yt = useYtMusicEnabled();
+  const playlists = useHomePlaylistCounts(arrangement.sections.includes("artist-mixes"));
   const content = useHomeContent();
   const local: Partial<Record<HomeSectionId, readonly unknown[] | undefined>> = {
     favorites: content.favorites,
-    "recently-added": content.recentlyAdded,
     "most-played": content.mostPlayed?.length === 0 ? content.favorites : content.mostPlayed,
   };
   const rows = [];
   let remaining = room;
-  for (const item of homeItems(arrangement, { ...homeOpeningState(content), unifiedOrbit: true })) {
+  for (const item of homeItems(arrangement, { ...homeOpeningState(content), mobile: true })) {
     if (typeof item === "string") continue;
     const id = item.section;
     if (local[id]?.length === 0) continue;
     // A newly enabled shelf may never have mounted. Use Home's staging estimate until it does.
-    const size = measured[id] ?? homeItemEstimate(item, fontScale, width, yt);
+    const estimate = homeItemEstimate(item, fontScale, width, yt, playlists);
+    // A draft can move the same shortcuts under another heading without remounting Home.
+    const moved =
+      (id === "made-for-you" && Boolean(playlists.personal)) || (id === "artist-mixes" && !yt);
+    const size = moved ? estimate : (measured[id] ?? estimate);
     if (!size) continue;
     rows.push({
       id,

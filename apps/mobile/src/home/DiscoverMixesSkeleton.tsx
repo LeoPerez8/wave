@@ -1,4 +1,4 @@
-import { fullRadius } from "@wave/core";
+import { RADIUS } from "@wave/core";
 import { CELL, grid } from "@/catalog/grid";
 import { ShortcutGrid } from "./ShortcutPages";
 import { useLocalisation } from "@/localisation/localisation";
@@ -40,7 +40,7 @@ export function DiscoverMixesSkeleton({
               <HiddenSkeletonBox
                 width={grid.rowCover}
                 height={grid.rowCover}
-                radius={fullRadius(grid.rowCover)}
+                radius={RADIUS.tile}
               />
               <View className="flex-1">
                 <HiddenSkeletonLine lineHeight={CELL * 2 * fontScale} width="75%" />

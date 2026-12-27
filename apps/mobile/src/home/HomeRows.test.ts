@@ -43,7 +43,7 @@ const [{ default: Home }] = await loadWithStubs<[typeof import("../app/(tabs)/in
     };`),
     "@/home/useHomeFollow": parent("HomeFollowProvider"),
     "@/home/homeArrangement":
-      stubModule(`const arrangement = { sections: ["recently-added", "recently-played", "most-played", "other-orbits"] };
+      stubModule(`const arrangement = { sections: ["artist-mixes", "stats", "most-played", "in-your-orbit"] };
       export const useHomeArrangement = () => arrangement;
       export const homeTitleLongPress = () => {};`),
     "@/home/homeTitleHint": noop("useHomeTitleFlow"),
@@ -63,7 +63,9 @@ const [{ default: Home }] = await loadWithStubs<[typeof import("../app/(tabs)/in
     "@/library/nothingToShow": stubModule(
       "export const useNothingToShow = () => globalThis.__homeRows.nothing;",
     ),
-    "@/home/homeSnapshot": noop("startSavingHomeSnapshot"),
+    "@/home/homeSnapshot": stubModule(
+      "export const startSavingHomeSnapshot=()=>{}, useHomePlaylistCounts=shared=>({shared});",
+    ),
     "@/home/useHomeWorkSight": noop("useHomeWorkSight"),
     "@/selection/useHomeSelection": stubModule(
       "const selection = { end: () => {} }; export const useHomeSelection = () => selection;",

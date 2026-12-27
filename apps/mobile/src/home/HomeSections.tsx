@@ -1,7 +1,13 @@
 import { View } from "react-native";
 import { usePositions } from "@/lib/usePositions";
 import type { PlayedAlbum, PlayedArtist } from "@wave/client/db/playedEntities";
-import { PlayedAlbumCard, PlayedArtistCard } from "@/stats/PlayedEntityViews";
+import {
+  PlayedAlbumCard,
+  PlayedArtistCard,
+  PlayedAlbumRow,
+  PlayedArtistRow,
+  type PlayedRowSelection,
+} from "@/stats/PlayedEntityViews";
 import { discoverTrackId, homeCardsShown, type QueueContext } from "@wave/core";
 import { useCallback, useMemo, type ReactNode } from "react";
 
@@ -43,17 +49,30 @@ import { menuLongPress } from "@/motion/menuLongPress";
  * shows as that song (`AlbumSongCard`), in its place. `compact` draws the
  * Library's denser shelf (`COMPACT_SHELF`).
  */
-export function AlbumShelf<A extends PlayedAlbum>({
-  albums,
-  detail,
-  selection,
-  compact = false,
-}: {
+export function AlbumShelf<A extends PlayedAlbum>(props: AlbumShelfProps<A>) {
+  return <PlayedAlbums {...props} rows={false} />;
+}
+
+type AlbumShelfProps<A extends PlayedAlbum> = {
   albums: readonly A[];
   detail?: (album: A) => string;
   selection?: HomeSelection;
   compact?: boolean;
-}) {
+};
+
+export function MostPlayedAlbumRows<A extends PlayedAlbum>(
+  props: AlbumShelfProps<A> & { detail: (album: A) => string },
+) {
+  return <PlayedAlbums {...props} rows />;
+}
+
+function PlayedAlbums<A extends PlayedAlbum>({
+  rows,
+  albums,
+  detail,
+  selection,
+  compact = false,
+}: AlbumShelfProps<A> & { rows: boolean }) {
   const size = compact ? COMPACT_SHELF.tile : COVER_ROW_TILE;
   const captionTop = compact ? COMPACT_SHELF.captionTop : undefined;
   const activeSelection = selection?.enabled ? selection : undefined;
@@ -74,50 +93,57 @@ export function AlbumShelf<A extends PlayedAlbum>({
     [shown],
   );
   useHomeTiles(activeSelection, items);
-  return (
+  const entries = shown.map((entry, place) => {
+    const album = entry.card;
+    if (entry.kind === "song")
+      return (
+        <AlbumSongCard
+          key={album.id}
+          row={rows}
+          song={entry.song}
+          detail={detail?.(album)}
+          size={size}
+          captionTop={captionTop}
+          selection={activeSelection}
+        />
+      );
+    const item = items[place]!;
+    const actions: PlayedRowSelection = {
+      selecting: activeSelection?.selecting ?? false,
+      checked: activeSelection?.selecting ? activeSelection.isChecked(item) : undefined,
+      onPress: activeSelection?.selecting ? () => activeSelection.toggle(item) : undefined,
+      onLongPress:
+        activeSelection === undefined || activeSelection.selecting
+          ? undefined
+          : menuLongPress(() => {
+              const onSelect = () => activeSelection.start(item);
+              if ("online" in album) openOnlineAlbumActions(album, { onSelect });
+              else openAlbumActions(album, { onSelect });
+            }),
+    };
+    return rows ? (
+      <PlayedAlbumRow
+        key={album.id}
+        album={album}
+        detail={detail?.(album) ?? ""}
+        selection={actions}
+      />
+    ) : (
+      <PlayedAlbumCard
+        key={album.id}
+        album={album}
+        detail={detail?.(album)}
+        size={size}
+        captionTop={captionTop}
+        {...actions}
+      />
+    );
+  });
+  return rows ? (
+    <View>{entries}</View>
+  ) : (
     <CoverRow recycled {...(compact ? { tile: COMPACT_SHELF.tile, gap: COMPACT_SHELF.gap } : {})}>
-      {shown.map((entry, place) => {
-        const album = entry.card;
-        if (entry.kind === "song")
-          return (
-            <AlbumSongCard
-              key={album.id}
-              song={entry.song}
-              detail={detail?.(album)}
-              size={size}
-              captionTop={captionTop}
-              selection={activeSelection}
-            />
-          );
-        return (
-          <PlayedAlbumCard
-            key={album.id}
-            album={album}
-            detail={detail?.(album)}
-            size={size}
-            captionTop={captionTop}
-            selecting={activeSelection?.selecting ?? false}
-            checked={
-              activeSelection?.selecting ? activeSelection.isChecked(items[place]!) : undefined
-            }
-            onPress={
-              activeSelection === undefined || !activeSelection.selecting
-                ? undefined
-                : () => activeSelection.toggle(items[place]!)
-            }
-            onLongPress={
-              activeSelection === undefined || activeSelection.selecting
-                ? undefined
-                : menuLongPress(() => {
-                    const item = items[place]!;
-                    const onSelect = () => activeSelection.start(item);
-                    if ("online" in album) openOnlineAlbumActions(album, { onSelect });
-                    else openAlbumActions(album, { onSelect });
-                  })
-            }
-          />
-        );
-      })}
+      {entries}
     </CoverRow>
   );
 }
@@ -162,14 +188,19 @@ export function MixedSongRows<R extends HomeFavoriteRow>({
   context,
   plays,
   selection,
+  immediate = false,
+  limit,
 }: {
   rows: readonly R[];
+  immediate?: boolean;
+  limit?: number;
   context: QueueContext;
   plays?: (row: R) => number;
   selection?: HomeSelection;
 }) {
+  const shown = useMemo(() => (limit === undefined ? rows : rows.slice(0, limit)), [rows, limit]);
   const places = usePositions(rows);
-  const items = useMemo(() => rows.flatMap((row) => checkedRowItem(row) ?? []), [rows]);
+  const items = useMemo(() => shown.flatMap((row) => checkedRowItem(row) ?? []), [shown]);
   useHomeTiles(selection?.enabled ? selection : undefined, items);
   const entry = useCallback(
     (row: R) =>
@@ -184,6 +215,8 @@ export function MixedSongRows<R extends HomeFavoriteRow>({
   return (
     <SongPreview
       {...songProps}
+      data={shown}
+      immediate={immediate}
       // The shared Home selection passes Select through this menu too.
       selection={
         selection === undefined || !selection.enabled
@@ -194,7 +227,7 @@ export function MixedSongRows<R extends HomeFavoriteRow>({
   );
 }
 
-const countedPlays = (row: MostPlayedRow): number => row.playCount;
+export const countedPlays = (row: MostPlayedRow): number => row.playCount;
 
 /** Most played as `MixedSongRows`, each with its counted plays in place of its length. */
 export function MostPlayedRows({
@@ -215,14 +248,31 @@ export function MostPlayedRows({
  * under it. Tapping one opens it; long-press opens its menu, which offers
  * Select for a Library artist (a streamed-only artist has no menu).
  */
-export function ArtistShelf<A extends PlayedArtist>({
+export function ArtistShelf<A extends PlayedArtist>(props: ArtistProps<A>) {
+  return <PlayedArtists artists={props.artists} selection={props.selection} below={props.below} />;
+}
+
+type ArtistProps<A extends PlayedArtist> = {
+  artists: readonly A[];
+  below?: ((artist: A) => ReactNode) | undefined;
+  selection?: HomeSelection | undefined;
+};
+
+export function MostPlayedArtistRows<A extends PlayedArtist>(
+  props: ArtistProps<A> & {
+    detail: (artist: A) => string;
+  },
+) {
+  return <PlayedArtists {...props} />;
+}
+
+function PlayedArtists<A extends PlayedArtist>({
   artists,
   selection,
+  detail,
   below,
-}: {
-  artists: readonly A[];
-  below?: (artist: A) => ReactNode;
-  selection?: HomeSelection;
+}: ArtistProps<A> & {
+  detail?: (artist: A) => string;
 }) {
   const activeSelection = selection?.enabled ? selection : undefined;
   // Kept across renders so the shared selection isn't handed new tiles on every one.
@@ -236,38 +286,40 @@ export function ArtistShelf<A extends PlayedArtist>({
   );
   useHomeTiles(activeSelection, tiles);
   const selecting = selection?.selecting ?? false;
-  return (
-    <CoverRow recycled>
-      {artists.map((artist, index) => {
-        const item = items[index];
-        const selectable =
-          activeSelection !== undefined && item !== undefined && !("online" in artist);
-        const card = (
-          <PlayedArtistCard
-            key={artist.id}
-            artist={artist}
-            size={COVER_ROW_TILE}
-            selecting={selecting}
-            checked={selectable && selecting ? activeSelection.isChecked(item) : undefined}
-            onPress={selectable && selecting ? () => activeSelection.toggle(item) : undefined}
-            onLongPress={
-              selectable
-                ? menuLongPress(() =>
-                    openArtistActions(artist, { onSelect: () => activeSelection.start(item) }),
-                  )
-                : undefined
-            }
-          />
-        );
-        return below ? (
-          <View key={artist.id} style={{ width: COVER_ROW_TILE }}>
-            {card}
-            {below(artist)}
-          </View>
-        ) : (
-          card
-        );
-      })}
-    </CoverRow>
-  );
+  const entries = artists.map((artist, index) => {
+    const item = items[index];
+    const selectable = activeSelection !== undefined && item !== undefined && !("online" in artist);
+    const actions: PlayedRowSelection = {
+      selecting,
+      checked: selectable && selecting ? activeSelection.isChecked(item) : undefined,
+      onPress: selectable && selecting ? () => activeSelection.toggle(item) : undefined,
+      onLongPress: selectable
+        ? menuLongPress(() =>
+            openArtistActions(artist, { onSelect: () => activeSelection.start(item) }),
+          )
+        : undefined,
+    };
+    if (!detail) {
+      const card = (
+        <PlayedArtistCard key={artist.id} artist={artist} size={COVER_ROW_TILE} {...actions} />
+      );
+      return below ? (
+        <View key={artist.id} style={{ width: COVER_ROW_TILE }}>
+          {card}
+          {below(artist)}
+        </View>
+      ) : (
+        card
+      );
+    }
+    return (
+      <View key={artist.id} className="flex-row items-center">
+        <View className="flex-1">
+          <PlayedArtistRow artist={artist} detail={detail(artist)} selection={actions} />
+        </View>
+        {!selecting && below?.(artist)}
+      </View>
+    );
+  });
+  return detail ? <View>{entries}</View> : <CoverRow recycled>{entries}</CoverRow>;
 }

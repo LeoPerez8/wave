@@ -100,6 +100,13 @@ export const sameHomeSection = (
 /** The room a playlist card's sleeves take above its cover (`SLEEVE_ROOM` in `PlaylistCard`). */
 const PLAYLIST_SLEEVE_ROOM = 10;
 
+export const MOST_PLAYED_PREVIEW = 5;
+
+export const shortcutHeight = (fontScale: number, count: number) => {
+  const rows = Math.min(3, Math.ceil(count / 2));
+  return rows ? rows * Math.max(grid.rowCover, 36 * fontScale) + (rows - 1) * CELL : 0;
+};
+
 /**
  * The room a local section holds before its first read answers with no
  * snapshot to draw (`HomeSectionSpace`); answered sections use their
@@ -114,6 +121,7 @@ export const homePlaceholderHeight = (
 ): number => {
   switch (id) {
     case "most-played":
+      return twoLineRowHeight(fontScale) * MOST_PLAYED_PREVIEW;
     case "favorites":
       return twoLineRowHeight(fontScale) * 10;
     case "recently-added":
@@ -121,7 +129,7 @@ export const homePlaceholderHeight = (
       return CELL * 19 + CELL + 40 * Math.max(1, fontScale);
     case "artist-mixes":
     case "recently-played":
-      return 3 * Math.max(grid.rowCover, 36 * fontScale) + 2 * CELL;
+      return shortcutHeight(fontScale, 6);
     case "from-your-library":
     case "made-for-you":
       return PLAYLIST_SLEEVE_ROOM + CELL * 19 + CELL + 40 * Math.max(1, fontScale);
@@ -204,6 +212,7 @@ export const homeItemEstimate = (
   fontScale: number,
   width: number,
   ytMusic: boolean,
+  playlists?: { shared: boolean; personal: number | undefined; smart: number | undefined },
 ): number => {
   if (typeof item === "string") return 0;
   const { section } = item;
@@ -212,7 +221,20 @@ export const homeItemEstimate = (
   if (section === "dj") return ytMusic ? SECTION_GAP + DJ_CARD : 0;
   if (section === "magic-queue")
     return ytMusic ? DISCOVER_TOP + homeSongGrid(available, fontScale).height + QUEUE_FOOTER : 0;
-  if (section === "artist-mixes" && !ytMusic) return 0;
+  // With both sources, the 48dp switch replaces the title. The initial mix page
+  // has one row of controls below it. The editor uses measured heights after mount.
+  if (section === "artist-mixes" && ytMusic && playlists?.personal)
+    return SECTION_GAP + CELL * 6 + CELL + shortcutHeight(fontScale, 6) + CELL * 6;
+  if (section === "artist-mixes" && !ytMusic) {
+    const shortcuts = shortcutHeight(fontScale, playlists?.personal ?? 0);
+    return shortcuts ? SECTION_HEADING + shortcuts : 0;
+  }
+  if (section === "made-for-you" && playlists) {
+    const shortcuts = playlists.shared ? 0 : shortcutHeight(fontScale, playlists.personal ?? 0);
+    const cards = playlists.smart === 0 ? 0 : homePlaceholderHeight(section, fontScale, available);
+    if (!shortcuts && !cards) return 0;
+    return SECTION_HEADING + shortcuts + (shortcuts && cards ? CELL * 1.5 : 0) + cards;
+  }
   return SECTION_HEADING + homePlaceholderHeight(section, fontScale, available);
 };
 

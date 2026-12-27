@@ -46,17 +46,18 @@ import {
   useMemo,
   useState,
   type ComponentType,
+  type ReactElement,
   type ReactNode,
 } from "react";
 import { AccessibilityInfo, View, useWindowDimensions } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
 import { COMPACT_SHELF, COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
-import { ArtistCard } from "@/catalog/cards/ArtistCard";
+import { playHomeMix } from "./playHomeMix";
 import { PlaylistCard } from "@/catalog/cards/PlaylistCard";
 import { CrossfadeCoverRow } from "@/catalog/CrossfadeCoverRow";
 import { SongCard } from "@/catalog/cards/SongCard";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { SkeletonGroup, SongCardSkeleton } from "@/catalog/Skeletons";
 import { TitledSection } from "@/catalog/TitledSection";
 import { Text } from "@/components/Text";
@@ -64,7 +65,7 @@ import { TextButton } from "@/components/TextButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { openPlaylist, openStatsSeeAll } from "@/library/routes";
 import { songCount } from "@/library/TrackList";
-import type { PlayableSongRow } from "@wave/client";
+import type { PlayableSongRow, PlaylistRow } from "@wave/client";
 import { Crossfade } from "@/motion/Crossfade";
 import { menuLongPress } from "@/motion/menuLongPress";
 import { openPlaylistActions, openTrackActions } from "@/playback/ActionsMenu";
@@ -75,12 +76,7 @@ import { openYtSongActions } from "@/ytmusic/YtSongActions";
 import { discoverMixItem, playlistItem, trackItem, ytTrackItem } from "@/playback/mixedItems";
 import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
 
-import {
-  refreshMixes,
-  useDiscoverMixes,
-  useDiscoverMixesFocus,
-  type MixSectionId,
-} from "./discoverMixes";
+import { refreshMixes, useDiscoverMixes, useDiscoverMixesFocus } from "./discoverMixes";
 import { openDiscoverMixActions } from "./DiscoverMixActions";
 import { DiscoverMixesSkeleton } from "./DiscoverMixesSkeleton";
 import { DjCard } from "./DjCard";
@@ -101,7 +97,15 @@ import { OtherOrbitsSection } from "./OtherOrbits";
 import { useMostPlayedOfAllTime } from "./mostPlayedOfAllTime";
 import { ArtistMixesContext, MagicQueueContext } from "./homeDiscoverRowsContext";
 
-import { AlbumShelf, ArtistShelf, MixedSongRows, MostPlayedRows } from "./HomeSections";
+import {
+  AlbumShelf,
+  ArtistShelf,
+  MixedSongRows,
+  MostPlayedRows,
+  MostPlayedAlbumRows,
+  MostPlayedArtistRows,
+  countedPlays,
+} from "./HomeSections";
 import { HomeStats } from "./HomeStats";
 import { ShortcutPages } from "./ShortcutPages";
 import { RecentlyPlayedShelf } from "./RecentlyPlayedShelf";
@@ -110,6 +114,8 @@ import { StreamedTile } from "./StreamedTile";
 import { HomeSectionSpace } from "./HomeSectionSpace";
 import { noteCarouselPage, snapshotCarouselPage } from "./homeSnapshot";
 import {
+  MOST_PLAYED_PREVIEW,
+  shortcutHeight,
   homeOpeningState,
   homeSectionWaiting,
   sameHomeSection,
@@ -176,16 +182,7 @@ export function HomeDiscoverRowsProvider({
   );
 }
 
-/**
- * Home's Magic Queue or Artist mixes section, with its existing row label and
- * refresh button. A section with nothing to show isn't drawn: Artist mixes
- * shows placeholder tiles
- * while its first mixes build and is gone with YT Music off (Core's
- * `discoverMixesSection`), the Magic Queue row is gone while it has nothing
- * to show (Core's `magicQueueRow`: before its pages are first read, or with
- * an empty pool and no chart mix to take songs from). The section
- * is gone when every arranged row is gone and YT Music is off.
- */
+/** Home shares its Discover reads. A standalone Library shelf runs its own. */
 function MagicQueueHomeSection(props: SectionProps) {
   const section = useContext(MagicQueueContext);
   return section === null ? (
@@ -200,7 +197,7 @@ function ArtistMixesHomeSection(props: SectionProps) {
   return section === null ? (
     <StandaloneDiscoverRowSection {...props} row="artist-mixes" />
   ) : (
-    <ArtistMixShelf section={section} selection={props.selection} />
+    <HomeShortcuts section={section} selection={props.selection} />
   );
 }
 
@@ -228,7 +225,7 @@ function StandaloneDiscoverRowSection({
   return row === "magic-queue" ? (
     <QueueShelf section={magicQueue} selection={selection} />
   ) : (
-    <ArtistMixShelf section={artistMixes} selection={selection} />
+    <MixRow section={artistMixes} selection={selection} />
   );
 }
 
@@ -242,20 +239,6 @@ function QueueShelf({
   return section.shown.kind === "hidden" ? null : (
     <View style={{ marginTop: SECTION_GAP }}>
       <MagicQueueRow section={section} selection={selection} />
-    </View>
-  );
-}
-
-function ArtistMixShelf({
-  section,
-  selection,
-}: {
-  section: DiscoverMixesSection;
-  selection: HomeSelection;
-}) {
-  return section.kind === "hidden" ? null : (
-    <View style={{ marginTop: SECTION_GAP }}>
-      <MixRow id="artist-mixes" section={section} selection={selection} />
     </View>
   );
 }
@@ -366,60 +349,140 @@ function DiscoverRow({
   );
 }
 
-/**
- * A mix row of Discover (Artist mixes or Genre mixes) as playlist cards, each
- * opening its mix's page; placeholder tiles while the first ones build;
- * nothing while [section] is hidden (YT Music off). Its label says
- * "Updating…" while a rebuild runs.
- */
-function MixRow({
-  id,
+/** Home reads both lists, but only the visible source mounts cards and registers selection. */
+function HomeShortcuts({
   section,
   selection,
 }: {
-  id: MixSectionId;
   section: DiscoverMixesSection;
   selection: HomeSelection;
 }) {
+  const personal = useFromYourLibrary();
+  return <MixRow section={section} selection={selection} personal={personal ?? []} />;
+}
+
+function MixRow({
+  section,
+  selection,
+  personal,
+}: {
+  section: DiscoverMixesSection;
+  selection: HomeSelection;
+  /** Absent on the Library's standalone shelf. */
+  personal?: readonly PlaylistRow[];
+}) {
   const { strings } = useLocalisation();
+  const { fontScale } = useWindowDimensions();
+  const [choice, choose] = useState<"artists" | "playlists">("artists");
+  const onHome = personal !== undefined;
+  const artists = section.kind === "mixes" && section.mixes.length > 0;
+  const both = artists && Boolean(personal?.length);
+  const showPlaylists = Boolean(personal?.length) && (!artists || choice === "playlists");
+  const id = "artist-mixes";
   const refresh = () => refreshMixes(id);
   const updating = section.kind === "skeleton" || (section.kind === "mixes" && section.updating);
-  // Standalone Library shelves have their own buttons and must leave the Home pull alone.
-  const onHome = useContext(ArtistMixesContext) !== null;
+  const canRefresh = !showPlaylists && section.kind !== "hidden" && !selection.selecting;
   useHomeRefresh(
     id,
-    !onHome || section.kind === "hidden" || selection.selecting
-      ? undefined
-      : { run: () => refreshMixes(id, false), busy: updating },
+    onHome && canRefresh ? { run: () => refreshMixes(id, false), busy: updating } : undefined,
   );
-  if (section.kind === "hidden") return null;
-  const label = onHome ? strings.home.artistMixes : discoverRowTitle(id, strings);
-  const frame = (content: ReactNode, dots?: ReactNode) => (
-    <DiscoverRow
-      control={dots}
-      label={label}
-      status={section.kind === "mixes" && section.updating ? strings.discover.updating : undefined}
-      busy={updating}
-      refresh={
-        selection.selecting
-          ? undefined
-          : { label: strings.discover.refresh[id], run: refresh, enabled: !updating }
-      }
-    >
-      {content}
-      {section.failed && <RecommendationsFailed onRetry={refresh} />}
-    </DiscoverRow>
-  );
-  if (section.kind !== "mixes")
-    return frame(section.kind === "skeleton" ? <DiscoverMixesSkeleton shortcuts={onHome} /> : null);
+  if (section.kind === "hidden" && !showPlaylists) return null;
+  const label = showPlaylists
+    ? strings.home.yourPlaylists
+    : onHome
+      ? strings.home.artistMixes
+      : discoverRowTitle(id, strings);
+  const action = canRefresh
+    ? { label: strings.discover.refresh[id], run: refresh, enabled: !updating }
+    : undefined;
+  const status =
+    !showPlaylists && section.kind === "mixes" && section.updating
+      ? strings.discover.updating
+      : undefined;
+  const failure = !showPlaylists && section.failed && <RecommendationsFailed onRetry={refresh} />;
+  const frame = (content: ReactNode, dots?: ReactNode) =>
+    both ? (
+      // Keep the same space for either grid, including its controls, at the scroll limit.
+      <View
+        style={{
+          minHeight:
+            shortcutHeight(fontScale, Math.max(section.mixes.length, personal?.length ?? 0)) +
+            CELL * 6,
+        }}
+      >
+        {content}
+        {(dots || action || status) && (
+          <View
+            className="flex-row items-center justify-between"
+            style={{ minHeight: CELL * 6, gap: CELL }}
+          >
+            <View className="flex-row items-center" style={{ gap: CELL, flexShrink: 1 }}>
+              {dots}
+              {status && (
+                <Text
+                  accessibilityLiveRegion="polite"
+                  variant="footnote"
+                  tone="secondary"
+                  className="shrink"
+                >
+                  {status}
+                </Text>
+              )}
+            </View>
+            {action && <RefreshButton refresh={action} />}
+          </View>
+        )}
+        {failure}
+      </View>
+    ) : (
+      <DiscoverRow
+        control={dots}
+        label={label}
+        status={status}
+        busy={!showPlaylists && updating}
+        refresh={action}
+      >
+        {content}
+        {failure}
+      </DiscoverRow>
+    );
   return (
-    <DiscoverMixRow
-      mixes={section.mixes}
-      selection={selection}
-      title={label}
-      shortcuts={onHome}
-      frame={frame}
-    />
+    <View style={{ marginTop: SECTION_GAP }}>
+      {both &&
+        (selection.selecting ? (
+          <DiscoverRowLabel>{label}</DiscoverRowLabel>
+        ) : (
+          <HomeSwitch
+            title={strings.home.artistMixes}
+            selection={selection}
+            segments={[
+              { id: "artists", label: strings.home.artistMixes },
+              { id: "playlists", label: strings.home.yourPlaylists },
+            ]}
+            selected={choice}
+            onSelect={choose}
+          />
+        ))}
+      {showPlaylists ? (
+        <PersonalCards playlists={personal} selection={selection} shortcut>
+          {(cards) => (
+            <ShortcutPages title={label} shortcuts={cards ?? []}>
+              {frame}
+            </ShortcutPages>
+          )}
+        </PersonalCards>
+      ) : section.kind === "mixes" ? (
+        <DiscoverMixRow
+          mixes={section.mixes}
+          selection={selection}
+          title={label}
+          shortcuts={onHome}
+          frame={frame}
+        />
+      ) : (
+        frame(section.kind === "skeleton" ? <DiscoverMixesSkeleton shortcuts={onHome} /> : null)
+      )}
+    </View>
   );
 }
 
@@ -453,7 +516,11 @@ function DiscoverMixRow({
     const actions = {
       label: [caption.title, caption.artists, caption.line].filter(Boolean).join(", "),
       checked: selection.selecting ? selection.isChecked(item) : undefined,
-      onPress: () => (selection.selecting ? selection.toggle(item) : openDiscoverMix(mix.id)),
+      onPress: () => {
+        if (selection.selecting) selection.toggle(item);
+        else if (shortcuts) void playHomeMix(mix);
+        else openDiscoverMix(mix.id);
+      },
       onLongPress:
         selection.selecting || !selection.enabled
           ? undefined
@@ -461,28 +528,15 @@ function DiscoverMixRow({
     };
     return (
       <Crossfade key={place} swapKey={shows.join("\n")}>
-        {shortcuts ? (
-          <ArtistCard
-            {...actions}
-            shortcut
-            name={mix.seed.name}
-            artist={{
-              name: mix.seed.name,
-              thumbPath: null,
-              artworkPath: null,
-              imageUrl: caption.artworkUrl,
-            }}
-            size={grid.rowCover}
-          />
-        ) : (
-          <PlaylistCard
-            {...actions}
-            name={caption.title}
-            detail={caption.line}
-            paths={caption.artworkUrl === null ? [] : [caption.artworkUrl]}
-            size={COVER_ROW_TILE}
-          />
-        )}
+        <PlaylistCard
+          {...actions}
+          shortcut={shortcuts}
+          playBadge={shortcuts && !selection.selecting}
+          name={caption.title}
+          detail={caption.line}
+          paths={caption.artworkUrl === null ? [] : [caption.artworkUrl]}
+          size={shortcuts ? grid.rowCover : COVER_ROW_TILE}
+        />
       </Crossfade>
     );
   });
@@ -984,21 +1038,28 @@ function HomeSwitch<Id extends string>({
   );
 }
 
-function HomePlaylists({ title, selection }: SectionProps) {
-  const { strings } = useLocalisation();
-  const { firstSources } = useHomeArrangement();
+/** Read and register the ranked playlists only in the section that displays them. */
+type PersonalCardProps = {
+  selection: HomeSelection;
+  shortcut: boolean;
+  children: (cards: ReactElement[] | undefined) => ReactNode;
+};
+
+function PersonalPlaylists(props: PersonalCardProps) {
   const playlists = useFromYourLibrary();
-  useReleasesForYouRefresh();
-  const cards = useMadeForYouCards();
-  const caption = useSmartCaption();
+  return <PersonalCards {...props} playlists={playlists} />;
+}
+
+function PersonalCards({
+  selection,
+  shortcut,
+  children,
+  playlists,
+}: PersonalCardProps & { playlists: readonly PlaylistRow[] | undefined }) {
+  const { strings } = useLocalisation();
   const items = useMemo(() => (playlists ?? []).map(playlistItem), [playlists]);
   useHomeTiles(selection, items);
-  if (!playlists?.length && !cards?.length)
-    return cards === undefined || playlists === undefined ? (
-      <HomeSectionSpace id="made-for-you" />
-    ) : null;
-
-  const library = (playlists ?? []).map((playlist, place) => {
+  const library = playlists?.map((playlist, place) => {
     const item = items[place]!;
     return (
       <PlaylistCard
@@ -1006,7 +1067,8 @@ function HomePlaylists({ title, selection }: SectionProps) {
         name={playlist.name}
         detail={songCount(playlist.trackCount, strings)}
         paths={playlist.thumbPaths}
-        size={COVER_ROW_TILE}
+        shortcut={shortcut}
+        size={shortcut ? grid.rowCover : COVER_ROW_TILE}
         checked={selection.selecting ? selection.isChecked(item) : undefined}
         onPress={() =>
           selection.selecting ? selection.toggle(item) : openPlaylist(playlist.id, playlist)
@@ -1023,6 +1085,15 @@ function HomePlaylists({ title, selection }: SectionProps) {
       />
     );
   });
+  return children(library);
+}
+
+function HomePlaylists({ title, selection, compact }: SectionProps) {
+  const { strings } = useLocalisation();
+  const { firstSources, sections } = useHomeArrangement();
+  useReleasesForYouRefresh();
+  const cards = useMadeForYouCards();
+  const caption = useSmartCaption();
   const smart = (cards ?? []).map((card) => {
     const { title } = madeForYouCardName(card.id, strings);
     const detail = caption(card.id);
@@ -1043,13 +1114,42 @@ function HomePlaylists({ title, selection }: SectionProps) {
       />
     );
   });
-  const tiles = firstSources?.includes("made-for-you")
-    ? smart.concat(library)
-    : library.concat(smart);
-  return (
-    <TitledSection title={title} selecting={selection.selecting}>
-      <CoverRow recycled>{tiles}</CoverRow>
+
+  const frame = (content?: ReactNode, dots?: ReactNode) => (
+    <TitledSection title={title} selecting={selection.selecting} control={dots}>
+      {content}
+      {smart.length > 0 && <CoverRow recycled>{smart}</CoverRow>}
     </TitledSection>
+  );
+  const smartOnly = () =>
+    smart.length ? frame() : cards === undefined ? <HomeSectionSpace id="made-for-you" /> : null;
+  if (!compact && sections.includes("artist-mixes")) return smartOnly();
+  return (
+    <PersonalPlaylists selection={selection} shortcut={!compact}>
+      {(library) => {
+        if (!library?.length)
+          return library === undefined && !smart.length ? (
+            <HomeSectionSpace id="made-for-you" />
+          ) : (
+            smartOnly()
+          );
+        if (!compact)
+          return (
+            <ShortcutPages title={title} shortcuts={library}>
+              {frame}
+            </ShortcutPages>
+          );
+        // Library retains its single cover row and migrated source ordering.
+        const tiles = firstSources?.includes("made-for-you")
+          ? smart.concat(library)
+          : library.concat(smart);
+        return (
+          <TitledSection title={title} selecting={selection.selecting}>
+            <CoverRow recycled>{tiles}</CoverRow>
+          </TitledSection>
+        );
+      }}
+    </PersonalPlaylists>
   );
 }
 
@@ -1061,19 +1161,22 @@ function MostPlayed({ title, selection, home, compact }: SectionProps) {
   const { firstSources } = useHomeArrangement();
   const mixes = useContext(ArtistMixesContext);
   const { width, fontScale } = useWindowDimensions();
-  const [choice, choose] = useState<keyof typeof rankingIcons>(
+  const [choice, choose] = useState<keyof typeof rankingIcons>();
+  const initial =
     !compact && firstSources?.includes("favorites")
       ? "favorites"
       : firstSources?.includes("most-played-albums")
         ? "albums"
         : firstSources?.includes("most-played-artists")
           ? "artists"
-          : "songs",
+          : "songs";
+  const albums = useMemo(
+    () => withPlays(compact ? ranking?.albums : ranking?.albums.slice(0, MOST_PLAYED_PREVIEW)),
+    [ranking?.albums, compact],
   );
-  const albums = useMemo(() => withPlays(ranking?.albums), [ranking?.albums]);
   const artists = useMemo(
-    () => ranking?.artists.map((entry) => entry.item) ?? [],
-    [ranking?.artists],
+    () => withPlays(compact ? ranking?.artists : ranking?.artists.slice(0, MOST_PLAYED_PREVIEW)),
+    [ranking?.artists, compact],
   );
   const lists = {
     songs: home.mostPlayed ?? [],
@@ -1091,16 +1194,24 @@ function MostPlayed({ title, selection, home, compact }: SectionProps) {
     label: id === "favorites" ? strings.home.sections.favorites : strings.stats.facts[id],
     ...(iconsOnly && { icon: rankingIcons[id] }),
   }));
-  const selected = segments.find(({ id }) => id === choice)?.id ?? segments[0]?.id;
+  const selected = segments.find(({ id }) => id === (choice ?? initial))?.id ?? segments[0]?.id;
   if (!selected)
     return ranking === undefined || (!compact && home.favorites === undefined) ? (
       <HomeSectionSpace id="most-played" />
     ) : null;
-  if (selected === "favorites" && segments.length === 1)
-    return <Favorites title={strings.home.sections.favorites} home={home} selection={selection} />;
+  const heading =
+    selected === "favorites" && segments.length === 1 ? strings.home.sections.favorites : title;
+  const immediate = choice !== undefined;
+  // Android clamps the scroll offset as soon as the last section shrinks, even for one frame.
+  const rowCount = Math.min(
+    MOST_PLAYED_PREVIEW,
+    Math.max(...visible.map((id) => lists[id].length)),
+  );
+  const AlbumRows = compact ? AlbumShelf : MostPlayedAlbumRows;
+  const ArtistRows = compact ? ArtistShelf : MostPlayedArtistRows;
   return (
     <TitledSection
-      title={title}
+      title={heading}
       selecting={selection.selecting}
       action={{
         label: strings.home.seeAll,
@@ -1118,38 +1229,62 @@ function MostPlayed({ title, selection, home, compact }: SectionProps) {
         onSelect={choose}
         iconsOnly={iconsOnly}
       />
-      {selected === "favorites" ? (
-        <MixedSongRows rows={lists.favorites} context={FAVORITES_CONTEXT} selection={selection} />
-      ) : selected === "songs" ? (
-        <MostPlayedRows rows={lists.songs} context={MOST_PLAYED_CONTEXT} selection={selection} />
-      ) : selected === "albums" ? (
-        <AlbumShelf
-          albums={albums}
-          detail={(album) => strings.stats.plays(album.countedPlays)}
-          selection={selection}
-        />
-      ) : (
-        <ArtistShelf
-          artists={artists}
-          selection={selection}
-          below={(artist) => {
-            const mix =
-              mixes?.kind === "mixes"
-                ? mixes.mixes.find(
-                    (m) => artistPhotoName(m.seed.name) === artistPhotoName(artist.name),
-                  )
-                : undefined;
-            if (!mix || selection.selecting) return null;
-            return (
-              <TextButton
-                label={strings.home.recentlyPlayed.mixes.mix!}
-                accessibilityLabel={strings.discover.mixTitle(mix.seed.name)}
-                onPress={() => openDiscoverMix(mix.id)}
-              />
-            );
-          }}
-        />
-      )}
+      <View style={compact ? undefined : { minHeight: rowCount * twoLineRowHeight(fontScale) }}>
+        {selected === "favorites" ? (
+          <MixedSongRows
+            rows={lists.favorites}
+            context={FAVORITES_CONTEXT}
+            selection={selection}
+            limit={MOST_PLAYED_PREVIEW}
+            immediate={immediate}
+          />
+        ) : selected === "songs" ? (
+          compact ? (
+            <MostPlayedRows
+              rows={lists.songs}
+              context={MOST_PLAYED_CONTEXT}
+              selection={selection}
+            />
+          ) : (
+            <MixedSongRows
+              rows={lists.songs}
+              context={MOST_PLAYED_CONTEXT}
+              plays={countedPlays}
+              selection={selection}
+              limit={MOST_PLAYED_PREVIEW}
+              immediate={immediate}
+            />
+          )
+        ) : selected === "albums" ? (
+          <AlbumRows
+            albums={albums}
+            detail={(album) => strings.stats.plays(album.countedPlays)}
+            selection={selection}
+          />
+        ) : (
+          <ArtistRows
+            artists={artists}
+            detail={(artist: (typeof artists)[number]) => strings.stats.plays(artist.countedPlays)}
+            selection={selection}
+            below={(artist) => {
+              const mix =
+                mixes?.kind === "mixes"
+                  ? mixes.mixes.find(
+                      (m) => artistPhotoName(m.seed.name) === artistPhotoName(artist.name),
+                    )
+                  : undefined;
+              if (!mix || selection.selecting) return null;
+              return (
+                <TextButton
+                  label={strings.home.recentlyPlayed.mixes.mix!}
+                  accessibilityLabel={strings.discover.mixTitle(mix.seed.name)}
+                  onPress={() => openDiscoverMix(mix.id)}
+                />
+              );
+            }}
+          />
+        )}
+      </View>
     </TitledSection>
   );
 }

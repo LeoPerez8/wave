@@ -1,4 +1,5 @@
-import { RADIUS } from "@wave/core";
+import { fullRadius, RADIUS } from "@wave/core";
+import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
 import IconPin from "@tabler/icons-react-native/IconPin";
 import IconUsers from "@tabler/icons-react-native/IconUsers";
 import { ICON, type Catalogue, type ImportRing } from "@wave/core";
@@ -17,6 +18,7 @@ import { coverTop, ROW_SLEEVES, TILE_SLEEVES } from "./sleeves";
 
 /** The playlist's mosaic in a row: 48dp. */
 const THUMB = grid.rowCover;
+const PLAY_DISC = CELL * 2.5;
 
 /** The room a tile's sleeves take above its cover: two bars, each with its gap. */
 export const SLEEVE_ROOM = coverTop({ sleeves: true });
@@ -33,6 +35,7 @@ function StackedMosaic({
   size,
   radius,
   small = false,
+  playBadge = false,
   sleeves,
   checked,
   ring,
@@ -41,6 +44,7 @@ function StackedMosaic({
   size: number;
   radius: number;
   small?: boolean;
+  playBadge?: boolean;
   sleeves: boolean;
   checked?: boolean | undefined;
   ring?: ImportRing | null | undefined;
@@ -70,6 +74,21 @@ function StackedMosaic({
       {sleeves && sleeve(size * 0.88, edge + gap, false)}
       <View>
         <Mosaic paths={paths} size={size} radius={radius} />
+        {playBadge && checked === undefined && (
+          <View
+            pointerEvents="none"
+            className="absolute items-center justify-center bg-black/75"
+            style={{
+              right: CELL / 2,
+              bottom: CELL / 2,
+              width: PLAY_DISC,
+              height: PLAY_DISC,
+              borderRadius: fullRadius(PLAY_DISC),
+            }}
+          >
+            <IconPlayerPlayFilled color="#ffffff" size={ICON.caption.size} />
+          </View>
+        )}
         {checked !== undefined && <TileCheck checked={checked} />}
         {ring != null && <CoverRing ring={ring} cover={size} />}
       </View>
@@ -146,6 +165,7 @@ const markLabels = (
  */
 export function PlaylistCard({
   shortcut,
+  playBadge = false,
   name,
   nameMiddle = false,
   label,
@@ -164,7 +184,7 @@ export function PlaylistCard({
   collaborative = false,
   pinned = false,
   changed = false,
-}: Props & { size: number; nameInset?: number | undefined }) {
+}: Props & { size: number; nameInset?: number | undefined; playBadge?: boolean }) {
   const { strings } = useLocalisation();
   const said = label ?? strings.library.playlistLabel(name, detail);
   const marks = markLabels({ pinned, changed }, strings);
@@ -186,6 +206,7 @@ export function PlaylistCard({
         size={size}
         radius={RADIUS.tile}
         sleeves={!shortcut && sleeves}
+        playBadge={playBadge}
         checked={checked}
         ring={ring}
       />
