@@ -4,6 +4,8 @@ import {
   searchTimelineAction,
   playlistTimelineKind,
   recoverTimelineSongs,
+  timelineRecoveryIsCurrent,
+  readPlaylistEntrySong,
   type TimelineAction,
   type TimelineKind,
   type TimelineSong,
@@ -12,7 +14,8 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
-import { selectPlaylistEntries } from "./playlists.ts";
+import type { PlaylistEntry } from "./playlists.ts";
+import { timelineSnapshotRows } from "./playlistTimelineSnapshot.ts";
 
 export interface StoredTimelineSong extends TimelineSong {
   readonly album?: string | null;
@@ -22,11 +25,37 @@ export interface StoredTimelineSong extends TimelineSong {
   readonly storedSong?: unknown;
 }
 
+const readSnapshot = (songJson: string): StoredTimelineSong[] => {
+  const row = JSON.parse(songJson) as StoredTimelineSong | { id: string; entryText: string };
+  if (!("entryText" in row)) return [row];
+  const entry = readPlaylistEntrySong(row.entryText);
+  if (entry === null) return [];
+  const { title, artists, album, artworkUrl } = entry.song;
+  return [
+    {
+      id: row.id,
+      songKey: playlistSongKey(entry),
+      title,
+      artists,
+      album,
+      artworkUri: artworkUrl,
+      source: entry.source,
+      storedSong: entry.song,
+    },
+  ];
+};
+
 export const snapshotPlaylistTimeline = (
   db: LibraryDatabase,
   playlistId: number,
-  entries = selectPlaylistEntries(db, playlistId),
+  entries?: readonly PlaylistEntry[],
 ): StoredTimelineSong[] => {
+  if (entries === undefined)
+    return db
+      .all<{ song_json: string }>(
+        sql`${sql.raw(timelineSnapshotRows)} AND p.id = ${playlistId} ORDER BY position`,
+      )
+      .flatMap(({ song_json }) => readSnapshot(song_json));
   const entryIds = new Map(
     db
       .select({
@@ -83,7 +112,7 @@ const sideSongs = (
     )
     .orderBy(asc(schema.playlistTimelineItems.position))
     .all()
-    .map(({ songJson }) => JSON.parse(songJson) as StoredTimelineSong);
+    .flatMap(({ songJson }) => readSnapshot(songJson));
 
 const writeSide = (
   db: LibraryDatabase,
@@ -126,7 +155,6 @@ export const ensurePlaylistTimelineBaseline = (
     .limit(1)
     .get();
   if (existing !== undefined) return;
-  const songs = before ?? snapshotPlaylistTimeline(db, playlistId);
   const action = db
     .insert(schema.playlistTimelineActions)
     .values({ playlistId, sequence: 0, at, kind: "baseline", complete: true })
@@ -138,7 +166,52 @@ export const ensurePlaylistTimelineBaseline = (
     .where(eq(schema.playlists.id, playlistId))
     .get()?.syncId;
   if (playlistSyncId !== undefined) resetPlaylistTimelineCursor(db, playlistSyncId);
-  writeSide(db, action.id, "after", songs);
+  if (before !== undefined) writeSide(db, action.id, "after", before);
+  else writeLiveSide(db, playlistId, action.id);
+};
+
+const insertAction = (
+  db: LibraryDatabase,
+  playlistId: number,
+  at: number,
+  kind: Exclude<TimelineKind, "baseline" | "legacy">,
+  authorId: string | null,
+) => {
+  const { playlistTimelineActions } = schema;
+  const sequence =
+    (db
+      .select({ sequence: playlistTimelineActions.sequence })
+      .from(playlistTimelineActions)
+      .where(eq(playlistTimelineActions.playlistId, playlistId))
+      .orderBy(desc(playlistTimelineActions.sequence))
+      .limit(1)
+      .get()?.sequence ?? -1) + 1;
+  return db
+    .insert(playlistTimelineActions)
+    .values({ playlistId, sequence, at, kind, authorId, complete: true })
+    .returning({ id: playlistTimelineActions.id })
+    .get();
+};
+
+const writeLiveSide = (db: LibraryDatabase, playlistId: number, actionId: string): void => {
+  db.run(sql`INSERT INTO playlist_timeline_items (action_id, side, position, entry_sync_id, song_json)
+    SELECT ${actionId}, 'after', position, entry_id, song_json
+    FROM (${sql.raw(timelineSnapshotRows)} AND p.id = ${playlistId})`);
+};
+
+/** Appending preserves the entire old order. Copy that prefix inside SQLite. */
+export const recordPlaylistAppend = (
+  db: LibraryDatabase,
+  playlistId: number,
+  at: number,
+  itemIds: readonly number[],
+): void => {
+  const action = insertAction(db, playlistId, at, "add", null);
+  writeLiveSide(db, playlistId, action.id);
+  db.run(sql`INSERT INTO playlist_timeline_items (action_id, side, position, entry_sync_id, song_json)
+    SELECT action_id, 'before', position, entry_sync_id, song_json FROM playlist_timeline_items
+    WHERE action_id = ${action.id} AND side = 'after' AND entry_sync_id NOT IN
+      (SELECT sync_id FROM playlist_items WHERE id IN (SELECT value FROM json_each(${JSON.stringify(itemIds)})))`);
 };
 
 /** Saves one immutable before/after action for a committed manual batch. */
@@ -150,25 +223,12 @@ export const recordPlaylistTimelineAction = (
   requestedKind?: Exclude<TimelineKind, "baseline" | "legacy">,
   authorId: string | null = null,
 ): string | null => {
-  const { playlistTimelineActions } = schema;
   const after = snapshotPlaylistTimeline(db, playlistId);
   const detected = playlistTimelineKind(before, after);
   if (detected === null) return null;
   ensurePlaylistTimelineBaseline(db, playlistId, at, before);
   const kind = requestedKind ?? detected;
-  const sequence =
-    (db
-      .select({ sequence: playlistTimelineActions.sequence })
-      .from(playlistTimelineActions)
-      .where(eq(playlistTimelineActions.playlistId, playlistId))
-      .orderBy(desc(playlistTimelineActions.sequence))
-      .limit(1)
-      .get()?.sequence ?? -1) + 1;
-  const action = db
-    .insert(playlistTimelineActions)
-    .values({ playlistId, sequence, at, kind, authorId, complete: true })
-    .returning({ id: playlistTimelineActions.id })
-    .get();
+  const action = insertAction(db, playlistId, at, kind, authorId);
   writeSide(db, action.id, "before", before);
   writeSide(db, action.id, "after", after);
   return action.id;
@@ -371,7 +431,7 @@ const changedSongs = (db: LibraryDatabase, actionId: string, kind: TimelineActio
     )
     .orderBy(asc(items.position))
     .all()
-    .map((row) => JSON.parse(row.songJson) as StoredTimelineSong);
+    .flatMap(({ songJson }) => readSnapshot(songJson));
 };
 
 export const selectPlaylistTimelinePage = (
@@ -448,18 +508,15 @@ export const planPlaylistTimelineRecovery = (
   expectedCurrentEntryIds: readonly string[],
 ): StoredTimelineSong[] | null => {
   if (
-    current.length !== expectedCurrentEntryIds.length ||
-    current.some((song, i) => song.id !== expectedCurrentEntryIds[i])
-  )
-    return null;
-  if (
-    selectedEntryIds.some(
-      (id) =>
-        !version.songs.some((song) => song.id === id) || current.some((song) => song.id === id),
+    !timelineRecoveryIsCurrent(
+      expectedCurrentEntryIds,
+      current.map((song) => song.id),
     )
   )
     return null;
-  return recoverTimelineSongs(current, version.songs, selectedEntryIds);
+  const desired = recoverTimelineSongs(current, version.songs, selectedEntryIds);
+  // Reject the whole selection if any entry disappeared or its recording was re-added.
+  return desired.length === current.length + selectedEntryIds.length ? desired : null;
 };
 
 /** A viewer's hidden action IDs; the account key lets sync carry the same private choice to their devices. */

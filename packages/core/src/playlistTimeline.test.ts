@@ -133,3 +133,9 @@ test("copy detaches song identities and recovery validates the selected version"
   assert.equal(timelineRecoveryIsCurrent(["a", "b"], ["b", "a"]), false);
   assert.deepEqual(recoverTimelineSongs([song("a")], [song("a"), song("b")], ["a"]), [song("a")]);
 });
+
+test("recovery skips the same recording across different entry ids", () => {
+  const original = { ...song("old"), songKey: "same" };
+  const current = { ...song("new"), songKey: "same" };
+  assert.deepEqual(recoverTimelineSongs([current], [original], ["old"]), [current]);
+});
