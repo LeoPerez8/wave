@@ -11,7 +11,7 @@ import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const OFF = "YT Music is off";
-const phone = { ytMusic: true, toasts: [] as string[], mixSongs: [] as unknown[] };
+const phone = { createElement, ytMusic: true, toasts: [] as string[], mixSongs: [] as unknown[] };
 Object.assign(globalThis, { __recentlyPlayed: phone });
 const shared = "globalThis.__recentlyPlayed";
 
@@ -19,10 +19,19 @@ const MODULES = [import.meta.resolve("./RecentlyPlayedShelf.tsx")];
 const FAKES = {
   "react-native": {
     View: `"view"`,
-    ScrollView: `"pages"`,
+
     useWindowDimensions: `()=>({width:392,fontScale:1})`,
   },
   "@wave/client/artworkUri": { artworkUri: `() => "file://cover"` },
+  "@/catalog/TitledSection": {
+    TitledSection:
+      '({control,children})=>globalThis.__recentlyPlayed.createElement("section",{},control,children)',
+  },
+  "./MagicQueueCarousel": {
+    CarouselPageDots: '"dots"',
+    MagicQueueCarousel:
+      '(props)=>globalThis.__recentlyPlayed.createElement("pages",props,props.pages.map(page=>page.content))',
+  },
   "@/catalog/grid": { CELL: "8", grid: "{margin:16,rowCover:48}" },
   "@/catalog/cards/PlaylistCard": { PlaylistCard: `"playlist"` },
   "@/catalog/cards/SongCard": { SongCard: `"song"` },
@@ -74,7 +83,7 @@ const cardOf = async (kind: "song" | "mix", song: object, ytMusic: boolean) => {
   const entries = [{ kind, song, context: { kind: kind === "mix" ? "mix" : "song", id: "1" } }];
   let tree: ReactTestRenderer | undefined;
   await act(async () => {
-    tree = create(createElement(RecentlyPlayedShelf, { entries } as never));
+    tree = create(createElement(RecentlyPlayedShelf, { title: "Recent", entries } as never));
   });
   const { props } = tree!.root.findByType("song" as never);
   await act(async () => props.onPress());
@@ -112,11 +121,17 @@ test("seven recent places keep their order across a full page of six and a last 
   }));
   let tree: ReactTestRenderer | undefined;
   await act(async () => {
-    tree = create(createElement(RecentlyPlayedShelf, { entries } as never));
+    tree = create(createElement(RecentlyPlayedShelf, { title: "Recent", entries } as never));
   });
   try {
     const pages = tree!.root.findByType("pages" as never);
-    assert.equal(pages.props.pagingEnabled, true);
+    const dots = () => tree!.root.findByType("dots" as never).props;
+    assert.equal(dots().count, 2);
+    assert.equal(dots().index, 0);
+    await act(async () => pages.props.onIndex(1));
+    assert.equal(dots().index, 1);
+    await act(async () => dots().onIndex(0));
+    assert.equal(pages.props.index, 0);
     assert.deepEqual(
       pages
         .findAllByType("view" as never)
@@ -133,9 +148,10 @@ test("a recent smart shortcut describes its rule instead of reading out a count"
   const entries = [{ kind: "smart", context: { kind: "smart", id: "just-arrived" } }];
   let tree: ReactTestRenderer | undefined;
   await act(async () => {
-    tree = create(createElement(RecentlyPlayedShelf, { entries } as never));
+    tree = create(createElement(RecentlyPlayedShelf, { title: "Recent", entries } as never));
   });
   try {
+    assert.equal(tree!.root.findAllByType("dots" as never).length, 0);
     assert.equal(tree!.root.findByType("playlist" as never).props.detail, "Favorite");
   } finally {
     await act(async () => tree!.unmount());

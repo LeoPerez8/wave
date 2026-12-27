@@ -1,6 +1,6 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Effect } from "effect";
-import { ScrollView, View, useWindowDimensions } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import {
   homeCardsShown,
   isMadeForYouId,
@@ -16,6 +16,8 @@ import {
 import { artworkUri } from "@wave/client/artworkUri";
 import type { RecentlyPlayedEntry, RecentSong } from "@wave/client/db/recentlyPlayed";
 
+import { TitledSection } from "@/catalog/TitledSection";
+import { CarouselPageDots, MagicQueueCarousel } from "./MagicQueueCarousel";
 import { CELL, grid } from "@/catalog/grid";
 import { PlaylistCard } from "@/catalog/cards/PlaylistCard";
 import { SongCard } from "@/catalog/cards/SongCard";
@@ -188,9 +190,11 @@ function SmartPlaylistRecentCard({ id, selecting }: { id: MadeForYouId; selectin
  * a tap that plays nothing says why.
  */
 export function RecentlyPlayedShelf({
+  title,
   entries,
   selection,
 }: {
+  title: string;
   entries: readonly RecentlyPlayedEntry[];
   selection?: HomeSelection | undefined;
 }) {
@@ -393,27 +397,41 @@ export function RecentlyPlayedShelf({
       }
     }
   });
+  const [page, setPage] = useState(0);
+  const pages = Array.from({ length: Math.ceil(shortcuts.length / 6) }, (_, place) => ({
+    key: String(place),
+    content: (
+      <View
+        key={place}
+        className="flex-row flex-wrap content-start"
+        style={{ width: pageWidth, gap: CELL }}
+      >
+        {shortcuts.slice(place * 6, place * 6 + 6).map((child) => (
+          <View key={child?.key} style={{ width: (pageWidth - CELL) / 2 }}>
+            {child}
+          </View>
+        ))}
+      </View>
+    ),
+  }));
+  if (!pages.length) return null;
+  const index = Math.min(page, pages.length - 1);
+  if (page !== index) setPage(index);
   return (
-    <ScrollView
-      key={pageWidth}
-      horizontal
-      pagingEnabled
-      showsHorizontalScrollIndicator={false}
-      scrollEnabled={shortcuts.length > 6}
+    <TitledSection
+      title={title}
+      selecting={selecting}
+      control={
+        pages.length > 1 ? (
+          <CarouselPageDots count={pages.length} index={index} label={title} onIndex={setPage} />
+        ) : null
+      }
     >
-      {Array.from({ length: Math.ceil(shortcuts.length / 6) }, (_, page) => (
-        <View
-          key={page}
-          className="flex-row flex-wrap content-start"
-          style={{ width: pageWidth, gap: CELL }}
-        >
-          {shortcuts.slice(page * 6, page * 6 + 6).map((child) => (
-            <View key={child?.key} style={{ width: (pageWidth - CELL) / 2 }}>
-              {child}
-            </View>
-          ))}
-        </View>
-      ))}
-    </ScrollView>
+      {pages.length === 1 ? (
+        pages[0]!.content
+      ) : (
+        <MagicQueueCarousel pages={pages} index={index} onIndex={setPage} width={pageWidth} />
+      )}
+    </TitledSection>
   );
 }
