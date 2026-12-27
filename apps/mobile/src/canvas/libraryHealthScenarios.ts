@@ -485,7 +485,7 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
   scenario(
     "library-health-duplicates",
     `${PAGE}/duplicates`,
-    "Duplicates: each pair's copies with format, size, plays, star and playlists, Stays and Goes.",
+    "Duplicates: each copy has a column with aligned format, quality, size, plays, favorite and playlist details, and clear Keep or Remove states.",
     async () => {
       await withDuplicates();
       await holdCount();
@@ -494,7 +494,7 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
   scenario(
     "library-health-duplicates-swapped",
     `${PAGE}/duplicates`,
-    "Duplicates after a tap on Goes: that copy stays instead, and the button keeps the chosen copies.",
+    "Duplicates after choosing Remove on a copy: it changes to Keep without moving its column, and confirmation keeps the chosen copies.",
     async () => {
       await withDuplicates();
       const { healthCountStore, keepCopy } = await healthStores();
@@ -520,7 +520,7 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
   scenario(
     "library-health-videos-row",
     PAGE,
-    "Library Health with Music Videos after Duplicates: its count, Swap for the original and See.",
+    "Library Health separates Automatic fixes from Manual decisions and collapses categories at zero into expandable summaries.",
     async () => void (await withVideos()),
   ),
   scenario(
