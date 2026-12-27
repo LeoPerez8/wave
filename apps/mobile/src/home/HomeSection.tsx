@@ -46,6 +46,7 @@ import {
   useMemo,
   useState,
   type ComponentType,
+  type ReactElement,
   type ReactNode,
 } from "react";
 import { AccessibilityInfo, View, useWindowDimensions } from "react-native";
@@ -75,12 +76,7 @@ import { openYtSongActions } from "@/ytmusic/YtSongActions";
 import { discoverMixItem, playlistItem, trackItem, ytTrackItem } from "@/playback/mixedItems";
 import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
 
-import {
-  refreshMixes,
-  useDiscoverMixes,
-  useDiscoverMixesFocus,
-  type MixSectionId,
-} from "./discoverMixes";
+import { refreshMixes, useDiscoverMixes, useDiscoverMixesFocus } from "./discoverMixes";
 import { openDiscoverMixActions } from "./DiscoverMixActions";
 import { DiscoverMixesSkeleton } from "./DiscoverMixesSkeleton";
 import { DjCard } from "./DjCard";
@@ -176,16 +172,7 @@ export function HomeDiscoverRowsProvider({
   );
 }
 
-/**
- * Home's Magic Queue or Artist mixes section, with its existing row label and
- * refresh button. A section with nothing to show isn't drawn: Artist mixes
- * shows placeholder tiles
- * while its first mixes build and is gone with YT Music off (Core's
- * `discoverMixesSection`), the Magic Queue row is gone while it has nothing
- * to show (Core's `magicQueueRow`: before its pages are first read, or with
- * an empty pool and no chart mix to take songs from). The section
- * is gone when every arranged row is gone and YT Music is off.
- */
+/** Home shares its Discover reads. A standalone Library shelf runs its own. */
 function MagicQueueHomeSection(props: SectionProps) {
   const section = useContext(MagicQueueContext);
   return section === null ? (
@@ -200,7 +187,9 @@ function ArtistMixesHomeSection(props: SectionProps) {
   return section === null ? (
     <StandaloneDiscoverRowSection {...props} row="artist-mixes" />
   ) : (
-    <ArtistMixShelf section={section} selection={props.selection} />
+    <PersonalPlaylists selection={props.selection} shortcut>
+      {(cards) => <MixRow section={section} selection={props.selection} personal={cards ?? []} />}
+    </PersonalPlaylists>
   );
 }
 
@@ -228,7 +217,7 @@ function StandaloneDiscoverRowSection({
   return row === "magic-queue" ? (
     <QueueShelf section={magicQueue} selection={selection} />
   ) : (
-    <ArtistMixShelf section={artistMixes} selection={selection} />
+    <MixRow section={artistMixes} selection={selection} />
   );
 }
 
@@ -242,20 +231,6 @@ function QueueShelf({
   return section.shown.kind === "hidden" ? null : (
     <View style={{ marginTop: SECTION_GAP }}>
       <MagicQueueRow section={section} selection={selection} />
-    </View>
-  );
-}
-
-function ArtistMixShelf({
-  section,
-  selection,
-}: {
-  section: DiscoverMixesSection;
-  selection: HomeSelection;
-}) {
-  return section.kind === "hidden" ? null : (
-    <View style={{ marginTop: SECTION_GAP }}>
-      <MixRow id="artist-mixes" section={section} selection={selection} />
     </View>
   );
 }
@@ -366,61 +341,75 @@ function DiscoverRow({
   );
 }
 
-/**
- * A mix row of Discover (Artist mixes or Genre mixes) as playlist cards, each
- * opening its mix's page; placeholder tiles while the first ones build;
- * nothing while [section] is hidden (YT Music off). Its label says
- * "Updating…" while a rebuild runs.
- */
+/** Home pairs artist mixes with local shortcuts. Library keeps its full mix covers. */
 function MixRow({
-  id,
   section,
   selection,
+  personal,
 }: {
-  id: MixSectionId;
   section: DiscoverMixesSection;
   selection: HomeSelection;
+  personal?: readonly ReactElement[];
 }) {
   const { strings } = useLocalisation();
+  const id = "artist-mixes";
   const refresh = () => refreshMixes(id);
   const updating = section.kind === "skeleton" || (section.kind === "mixes" && section.updating);
   // Standalone Library shelves have their own buttons and must leave the Home pull alone.
-  const onHome = useContext(ArtistMixesContext) !== null;
+  const onHome = personal !== undefined;
   useHomeRefresh(
     id,
     !onHome || section.kind === "hidden" || selection.selecting
       ? undefined
       : { run: () => refreshMixes(id, false), busy: updating },
   );
-  if (section.kind === "hidden") return null;
+  if (section.kind === "hidden" && !personal?.length) return null;
   const label = onHome ? strings.home.artistMixes : discoverRowTitle(id, strings);
   const frame = (content: ReactNode, dots?: ReactNode) => (
-    <DiscoverRow
-      control={dots}
-      label={label}
-      status={section.kind === "mixes" && section.updating ? strings.discover.updating : undefined}
-      busy={updating}
-      refresh={
-        selection.selecting
-          ? undefined
-          : { label: strings.discover.refresh[id], run: refresh, enabled: !updating }
-      }
-    >
-      {content}
-      {section.failed && <RecommendationsFailed onRetry={refresh} />}
-    </DiscoverRow>
+    <View style={{ marginTop: SECTION_GAP }}>
+      <DiscoverRow
+        control={dots}
+        label={label}
+        status={
+          section.kind === "mixes" && section.updating ? strings.discover.updating : undefined
+        }
+        busy={updating}
+        refresh={
+          selection.selecting || section.kind === "hidden"
+            ? undefined
+            : { label: strings.discover.refresh[id], run: refresh, enabled: !updating }
+        }
+      >
+        {content}
+        {section.failed && <RecommendationsFailed onRetry={refresh} />}
+      </DiscoverRow>
+    </View>
   );
-  if (section.kind !== "mixes")
+  if (section.kind !== "mixes" && !personal?.length)
     return frame(section.kind === "skeleton" ? <DiscoverMixesSkeleton shortcuts={onHome} /> : null);
   return (
     <DiscoverMixRow
-      mixes={section.mixes}
+      mixes={section.kind === "mixes" ? section.mixes : NO_MIXES}
       selection={selection}
       title={label}
-      shortcuts={onHome}
+      personal={personal}
       frame={frame}
     />
   );
+}
+
+const NO_MIXES: readonly BlendedDiscoverMix[] = [];
+
+/** Keep both rankings intact and put both kinds on page one even when one list is short. */
+function pairedShortcuts(artists: readonly ReactElement[], playlists: readonly ReactElement[]) {
+  const shortcuts: ReactElement[] = [];
+  for (let i = 0; i < Math.max(artists.length, playlists.length); i++) {
+    const artist = artists[i];
+    const playlist = playlists[i];
+    if (artist) shortcuts.push(artist);
+    if (playlist) shortcuts.push(playlist);
+  }
+  return shortcuts;
 }
 
 /**
@@ -433,13 +422,13 @@ function MixRow({
 function DiscoverMixRow({
   frame,
   title,
-  shortcuts,
+  personal,
   mixes,
   selection,
 }: {
   frame: (content: ReactNode, dots?: ReactNode) => ReactNode;
   title: string;
-  shortcuts: boolean;
+  personal: readonly ReactElement[] | undefined;
   mixes: readonly BlendedDiscoverMix[];
   selection: HomeSelection;
 }) {
@@ -461,7 +450,7 @@ function DiscoverMixRow({
     };
     return (
       <Crossfade key={place} swapKey={shows.join("\n")}>
-        {shortcuts ? (
+        {personal !== undefined ? (
           <ArtistCard
             {...actions}
             shortcut
@@ -486,8 +475,8 @@ function DiscoverMixRow({
       </Crossfade>
     );
   });
-  return shortcuts ? (
-    <ShortcutPages title={title} shortcuts={cards}>
+  return personal !== undefined ? (
+    <ShortcutPages title={title} shortcuts={pairedShortcuts(cards, personal)}>
       {frame}
     </ShortcutPages>
   ) : (
@@ -984,21 +973,21 @@ function HomeSwitch<Id extends string>({
   );
 }
 
-function HomePlaylists({ title, selection }: SectionProps) {
+/** Read and register the ranked playlists only in the section that displays them. */
+function PersonalPlaylists({
+  selection,
+  shortcut,
+  children,
+}: {
+  selection: HomeSelection;
+  shortcut: boolean;
+  children: (cards: ReactElement[] | undefined) => ReactNode;
+}) {
   const { strings } = useLocalisation();
-  const { firstSources } = useHomeArrangement();
   const playlists = useFromYourLibrary();
-  useReleasesForYouRefresh();
-  const cards = useMadeForYouCards();
-  const caption = useSmartCaption();
   const items = useMemo(() => (playlists ?? []).map(playlistItem), [playlists]);
   useHomeTiles(selection, items);
-  if (!playlists?.length && !cards?.length)
-    return cards === undefined || playlists === undefined ? (
-      <HomeSectionSpace id="made-for-you" />
-    ) : null;
-
-  const library = (playlists ?? []).map((playlist, place) => {
+  const library = playlists?.map((playlist, place) => {
     const item = items[place]!;
     return (
       <PlaylistCard
@@ -1006,7 +995,8 @@ function HomePlaylists({ title, selection }: SectionProps) {
         name={playlist.name}
         detail={songCount(playlist.trackCount, strings)}
         paths={playlist.thumbPaths}
-        size={COVER_ROW_TILE}
+        shortcut={shortcut}
+        size={shortcut ? grid.rowCover : COVER_ROW_TILE}
         checked={selection.selecting ? selection.isChecked(item) : undefined}
         onPress={() =>
           selection.selecting ? selection.toggle(item) : openPlaylist(playlist.id, playlist)
@@ -1023,6 +1013,15 @@ function HomePlaylists({ title, selection }: SectionProps) {
       />
     );
   });
+  return children(library);
+}
+
+function HomePlaylists({ title, selection, compact }: SectionProps) {
+  const { strings } = useLocalisation();
+  const { firstSources, sections } = useHomeArrangement();
+  useReleasesForYouRefresh();
+  const cards = useMadeForYouCards();
+  const caption = useSmartCaption();
   const smart = (cards ?? []).map((card) => {
     const { title } = madeForYouCardName(card.id, strings);
     const detail = caption(card.id);
@@ -1043,13 +1042,42 @@ function HomePlaylists({ title, selection }: SectionProps) {
       />
     );
   });
-  const tiles = firstSources?.includes("made-for-you")
-    ? smart.concat(library)
-    : library.concat(smart);
-  return (
-    <TitledSection title={title} selecting={selection.selecting}>
-      <CoverRow recycled>{tiles}</CoverRow>
+
+  const frame = (content?: ReactNode, dots?: ReactNode) => (
+    <TitledSection title={title} selecting={selection.selecting} control={dots}>
+      {content}
+      {smart.length > 0 && <CoverRow recycled>{smart}</CoverRow>}
     </TitledSection>
+  );
+  const smartOnly = () =>
+    smart.length ? frame() : cards === undefined ? <HomeSectionSpace id="made-for-you" /> : null;
+  if (!compact && sections.includes("artist-mixes")) return smartOnly();
+  return (
+    <PersonalPlaylists selection={selection} shortcut={!compact}>
+      {(library) => {
+        if (!library?.length)
+          return library === undefined && !smart.length ? (
+            <HomeSectionSpace id="made-for-you" />
+          ) : (
+            smartOnly()
+          );
+        if (!compact)
+          return (
+            <ShortcutPages title={title} shortcuts={library}>
+              {frame}
+            </ShortcutPages>
+          );
+        // Library retains its single cover row and migrated source ordering.
+        const tiles = firstSources?.includes("made-for-you")
+          ? smart.concat(library)
+          : library.concat(smart);
+        return (
+          <TitledSection title={title} selecting={selection.selecting}>
+            <CoverRow recycled>{tiles}</CoverRow>
+          </TitledSection>
+        );
+      }}
+    </PersonalPlaylists>
   );
 }
 
