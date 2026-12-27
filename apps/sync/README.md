@@ -765,16 +765,17 @@ nothing counts it.
 
 ### Listening now
 
-Other orbits shows what each account is playing right now (spec #2134). While a phone's Public
+Orbits shows each public account’s latest shared song (spec #2134). While a phone's Public
 profile is on, each song that starts on it goes up the moment it starts, and the service keeps
-the last one per account, stamped with its own clock, and serves it to the other accounts for an
-hour. The phone decides everything else (Core's `listeningStart`, `sendsListeningStarts`); it
-never retries a start that failed. Both routes need a session and count toward
+one start per account, stamped with its own clock, until replaced or cleared. The phone decides
+when to send it using Core’s `listeningStart` and `sendsListeningStarts`. A failed start is never
+retried. Both routes need a session and count toward
 `maxRequestsPerMinute`.
 
 Migration `0028_listening` adds `listening`: one row per account (its id, the start as JSON, when
-it reached the service), indexed by `started_at`. `DELETE /v1/orbit` and deleting the account
-delete the row.
+it reached the service), indexed by `started_at`. Making the profile private clears its row in the same
+transaction as the accepted preference. Returning to public clears any start left from a private
+profile by an older Worker. `DELETE /v1/orbit` and deleting the account also clear the row.
 
 #### `POST /v1/listening`
 
@@ -796,14 +797,13 @@ Keys (`recordingKey`, `videoId`) are up to 1000 characters and text up to 200, t
 summary's limits; `videoId`, `album` and `durationMs` may be null. A body that isn't JSON or that
 the check refuses answers `400 { "error": "bad_request" }`. While the account's synced Public
 profile switch (the `settings.publicProfile` preference) is off, it answers
-`403 { "error": "private" }`. Either way the start kept stays. It is one statement.
+`403 { "error": "private" }`. A rejected request writes nothing. A valid start takes one statement.
 
 #### `GET /v1/listening`
 
-Every other account's start from the last hour (Core's `listeningWindowStart`), by the
-service's clock, while that account's Public profile is on; never the session's own account.
+The latest shared start of each other public account, in account ID order, with no age cutoff.
 `now` is the service's time, which the phone counts the time since a start from, so a phone's
-wrong clock changes nothing. One query on `started_at`'s index; the answer is `no-store`.
+wrong clock changes nothing. One query returns at most one row per other account. The answer is `no-store`.
 
 ```json
 {

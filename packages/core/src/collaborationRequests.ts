@@ -425,7 +425,7 @@ export const listeningStartCall = (start: ListeningStart): CollaborationCall<nul
   call("POST", "/v1/listening", start, nothing);
 
 /**
- * `GET /v1/listening`: the other public accounts' starts from the last hour and the service's
+ * `GET /v1/listening`: each other public account's latest shared start and the service's
  * time (Listening now); a row that isn't a start is dropped.
  */
 export const listeningCall = (): CollaborationCall<ServedListening> =>

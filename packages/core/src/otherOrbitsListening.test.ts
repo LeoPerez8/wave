@@ -100,10 +100,22 @@ describe("the line under a person's name in Other orbits", () => {
     assert.deepEqual(lines(shown(["a"], kept([row("a", 59 * MINUTE)]))), [["a", "listened", 59]]);
   });
 
-  test("is gone an hour after the start", () => {
-    assert.deepEqual(lines(shown(["a"], kept([row("a", 60 * MINUTE)]))), [["a", null]]);
-    assert.deepEqual(lines(shown(["a"], kept([row("a", 60 * MINUTE - 1)]))), [
-      ["a", "listened", 59],
+  test("the latest song stays after an hour and disappears when the service clears it", () => {
+    assert.deepEqual(lines(shown(["a"], kept([row("a", 60 * MINUTE)]))), [["a", "listened", 60]]);
+    assert.deepEqual(lines(shown(["a"], kept([row("a", 31 * DAY)]))), [
+      ["a", "listened", 31 * 24 * 60],
+    ]);
+    assert.deepEqual(lines(shown(["a"], kept([]))), [["a", null]]);
+    assert.deepEqual(lines(shown(["a"], kept([row("a", DAY)]), { orbits: [] })), []);
+  });
+
+  test("a long recording is live until its duration passes, even beyond an hour", () => {
+    const concert = { ...SONG, durationMs: 90 * MINUTE };
+    assert.deepEqual(lines(shown(["a"], kept([row("a", 70 * MINUTE, concert)]))), [
+      ["a", "listening"],
+    ]);
+    assert.deepEqual(lines(shown(["a"], kept([row("a", 90 * MINUTE, concert)]))), [
+      ["a", "listened", 90],
     ]);
   });
 
@@ -144,11 +156,11 @@ describe("the line under a person's name in Other orbits", () => {
 });
 
 describe("the order of Other orbits with Listening now", () => {
-  test("the listening first, then those who listened in the last hour, then the rest as chosen", () => {
+  test("the listening first, then those with a previous song, then the rest as chosen", () => {
     const result = shown(
       ["marina", "caio", "teo", "bia", "ana"],
       kept([
-        row("caio", 23 * MINUTE),
+        row("caio", 2 * DAY),
         row("teo", MINUTE),
         row("ana", 2 * MINUTE),
         row("bia", 61 * MINUTE),
@@ -157,9 +169,9 @@ describe("the order of Other orbits with Listening now", () => {
     assert.deepEqual(lines(result), [
       ["teo", "listening"],
       ["ana", "listening"],
-      ["caio", "listened", 23],
+      ["caio", "listened", 2880],
+      ["bia", "listened", 61],
       ["marina", null],
-      ["bia", null],
     ]);
   });
 });

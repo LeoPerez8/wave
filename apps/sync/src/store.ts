@@ -8,6 +8,7 @@
 
 import type { Client, InStatement, InValue, ResultSet, Row, Transaction } from "./turso.ts";
 import {
+  PUBLIC_PROFILE_SETTING,
   collaborativeRow,
   memberPlaylistFields,
   mergePlays,
@@ -24,6 +25,7 @@ import {
   readMembership,
 } from "./collaborations.ts";
 import type { SyncLimitName, SyncLimits } from "./limits.ts";
+import { clearPrivateListening } from "./listening.ts";
 import { forgetLookAppliesStatements } from "./looksGallery.ts";
 import {
   type IncomingRow,
@@ -573,7 +575,11 @@ const mergeAndStore = async (
     },
   ];
   for (const [table, rows] of accepted) {
-    for (const row of rows) writes.push(upsert(table, accountId, row, ++changeNo, writerId));
+    for (const row of rows) {
+      if (table.name === "preferences" && row.id === PUBLIC_PROFILE_SETTING)
+        writes.push(clearPrivateListening(accountId, rowFields(table, row).value));
+      writes.push(upsert(table, accountId, row, ++changeNo, writerId));
+    }
   }
   for (const playlistId of ending)
     writes.push(...endOwnedCollaboration(playlistId, accountId, now));

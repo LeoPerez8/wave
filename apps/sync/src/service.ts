@@ -1208,7 +1208,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     return new Response(null, { status: 204 });
   });
 
-  /** `GET /v1/listening`: the other public accounts' starts from the last hour, and the time. */
+  /** `GET /v1/listening`: each other public account's latest shared song and the time. */
   const listListening = withSession(
     async (_context, session) =>
       new Response(await servedListening(db, session.accountId, now()), {

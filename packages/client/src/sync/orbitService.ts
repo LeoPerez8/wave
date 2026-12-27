@@ -25,7 +25,7 @@ export interface OrbitService {
   readonly remove: () => Promise<CollaborationResult<null>>;
   /** The other accounts' orbits built in the last 14 days, with who each is. */
   readonly list: () => Promise<CollaborationResult<readonly ServedOrbit[]>>;
-  /** The other public accounts' last starts from the last hour, with the service's time. */
+  /** Each other public account's latest shared start, with the service's time. */
   readonly listening: () => Promise<CollaborationResult<ServedListening>>;
 }
 

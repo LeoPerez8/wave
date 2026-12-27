@@ -1,7 +1,7 @@
 /**
  * Listening now (spec #2134): while a signed-in account's Public profile is on, each song that
  * starts on its phone goes to the sync service (`POST /v1/listening`), which keeps the last one
- * per account, stamped with its own clock, and serves it to the other accounts for an hour.
+ * per account, stamped with its own clock, and shares it until replaced or cleared.
  * The phone decides whether it sends (`sendsListeningStarts`) and what (`listeningStart`); the
  * service checks the start with `parseListeningStart`, against the orbit summary's limits.
  */
@@ -9,9 +9,6 @@
 import { isKey, isLength, isText, orbitSong, type OrbitSong } from "./orbitSummary.ts";
 import { orbitSource, type PublicOrbitSeed, type PublicOrbitTrack } from "./publicOrbit.ts";
 import { isFiniteNumber, isRecord } from "./storedJson.ts";
-
-/** How long after it started a song is served to the other accounts. */
-export const LISTENING_SHOWN_MS = 3_600_000;
 
 /** A song that started on an account's phone, as any other phone can find it. */
 export interface ListeningStart {
@@ -82,9 +79,6 @@ export const parseListeningStart = (value: unknown): ListeningStart | null => {
   if (!isLength(durationMs)) return null;
   return { recordingKey, videoId, title, credit, album, durationMs };
 };
-
-/** The earliest start the service serves at [now]: one from the last hour. */
-export const listeningWindowStart = (now: number): number => now - LISTENING_SHOWN_MS;
 
 /** An account's last start as `GET /v1/listening` serves it, stamped with the service's clock. */
 export interface ListeningRow {
@@ -160,7 +154,7 @@ export const LISTENING_UNKNOWN_LENGTH_MS = 4 * 60_000;
 export type ListeningLine =
   /** The song is playing: from its start until its length has passed. */
   | { readonly kind: "listening"; readonly song: OrbitSong }
-  /** The song played [minutes] ago (whole minutes since its start), until an hour after it. */
+  /** The song played [minutes] ago (whole minutes since its start). */
   | { readonly kind: "listened"; readonly song: OrbitSong; readonly minutes: number };
 
 /** The service's time now: its time at the read, gone on by the phone's wait since (never back). */
@@ -169,7 +163,7 @@ const serviceNow = (kept: KeptListening, now: number): number =>
 
 /**
  * Each account's line from [kept] at the phone's [now], by account id: an account served more
- * than once goes by its latest start, and one whose start is an hour old has none.
+ * than once goes by its latest start. Only the current response supplies lines.
  */
 export const listeningLines = (
   kept: KeptListening | null,
@@ -185,7 +179,6 @@ export const listeningLines = (
   }
   for (const [accountId, { song, startedAt }] of latest) {
     const since = Math.max(0, at - startedAt);
-    if (since >= LISTENING_SHOWN_MS) continue;
     const shown: OrbitSong = { ...song, albumArtist: song.credit };
     const length = song.durationMs ?? LISTENING_UNKNOWN_LENGTH_MS;
     lines.set(

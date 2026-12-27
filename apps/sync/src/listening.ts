@@ -1,6 +1,6 @@
 /**
  * Listening now (spec #2134): the song that last started on one of an account's phones, kept
- * one per account and served to the other accounts for an hour. The phone decides when to send
+ * one per account and served until replaced or cleared. The phone decides when to send
  * a start and what it holds (`@wave/core`'s `listeningStart`); the service checks it with Core's
  * `parseListeningStart`, stamps it with its own clock and serves it as kept. It computes nothing.
  *
@@ -9,12 +9,7 @@
  */
 
 import type { Client, InValue } from "./turso.ts";
-import {
-  type ListeningStart,
-  listeningWindowStart,
-  PUBLIC_PROFILE_SETTING,
-  writePublicProfile,
-} from "@wave/core";
+import { type ListeningStart, PUBLIC_PROFILE_SETTING, writePublicProfile } from "@wave/core";
 
 /** The `preferences` value (JSON-encoded, `tables.ts`) that says the profile is private. */
 const PRIVATE = JSON.stringify(writePublicProfile(false));
@@ -53,10 +48,21 @@ export const removeListening = (accountId: string) => ({
 });
 
 /**
- * `GET /v1/listening`'s body for [accountId] at [now]: every other public account's start from
- * the last hour (Core's `listeningWindowStart`) by the service's clock, with the account's id,
- * plus [now], which the phone counts the time since a start from. A start goes out as the JSON
- * it was kept as, so the Worker never parses one. One query, on `started_at`'s index.
+ * Run before an accepted profile setting in its write transaction. Going private clears
+ * the start even if DELETE /orbit never arrives. A legacy private profile might still have
+ * a hidden start, so discard that before making it public again.
+ */
+export const clearPrivateListening = (accountId: string, nextValue: unknown) =>
+  nextValue === PRIVATE
+    ? removeListening(accountId)
+    : {
+        sql: `DELETE FROM listening WHERE account_id = ? AND ${isPrivate("?")}`,
+        args: [accountId, accountId, ...PRIVATE_ARGS],
+      };
+
+/**
+ * One row at most per other public account, in account key order. Keep the stored song
+ * JSON intact and send the service's clock for the phone to judge whether it is playing.
  */
 export const servedListening = async (
   db: Client,
@@ -65,9 +71,9 @@ export const servedListening = async (
 ): Promise<string> => {
   const result = await db.execute({
     sql: `SELECT l.account_id, l.song, l.started_at FROM listening l
-          WHERE l.started_at > ? AND l.account_id <> ? AND NOT ${isPrivate("l.account_id")}
+          WHERE l.account_id <> ? AND NOT ${isPrivate("l.account_id")}
           ORDER BY l.account_id`,
-    args: [listeningWindowStart(now), accountId, ...PRIVATE_ARGS],
+    args: [accountId, ...PRIVATE_ARGS],
   });
   const rows = result.rows.map(
     (row) =>

@@ -103,15 +103,77 @@ describe("Listening now", () => {
     assert.deepEqual((await seenBy(service, anasOtherPhone)).listening, []);
   });
 
-  test("a start is served for an hour after it reached the service", async () => {
+  test("the latest start keeps its timestamp across hours and days until replaced", async () => {
+    const service = await harness();
+    const ana = await service.signIn(ANA);
+    const bo = await service.signIn(BO);
+    const startedAt = service.now;
+    await send(service, bo, start());
+    for (const age of [HOUR, 3 * 24 * HOUR]) {
+      service.now = startedAt + age;
+      assert.deepEqual((await seenBy(service, ana)).listening, [
+        { accountId: await accountId(service, BO.sub), song: start(), startedAt },
+      ]);
+    }
+    await send(service, bo, start("Angel"));
+    assert.deepEqual(
+      (await seenBy(service, ana)).listening.map((row) => row.song),
+      [start("Angel")],
+    );
+  });
+
+  test("a missed orbit deletion cannot restore a song when the profile goes public again", async () => {
     const service = await harness();
     const ana = await service.signIn(ANA);
     const bo = await service.signIn(BO);
     await send(service, bo, start());
-    service.now += HOUR - 1;
-    assert.equal((await seenBy(service, ana)).listening.length, 1);
-    service.now += 1;
-    assert.deepEqual(await seenBy(service, ana), { now: service.now, listening: [] });
+    await setPublicProfile(service, bo, false, 1);
+    assert.equal((await service.db.execute("SELECT count(*) AS n FROM listening")).rows[0]?.n, 0);
+    // An older Worker could leave a private account's last start in the table.
+    await service.db.execute({
+      sql: "INSERT INTO listening (account_id,song,started_at) VALUES (?,?,?)",
+      args: [await accountId(service, BO.sub), JSON.stringify(start()), service.now],
+    });
+    assert.deepEqual((await seenBy(service, ana)).listening, []);
+    await setPublicProfile(service, bo, true, 2);
+    assert.deepEqual((await seenBy(service, ana)).listening, []);
+  });
+
+  test("unrelated edits, repeated public settings and losing private writes keep the shared song", async () => {
+    const service = await harness();
+    const ana = await service.signIn(ANA);
+    const bo = await service.signIn(BO);
+    await setPublicProfile(service, bo, true, 2);
+    await send(service, bo, start());
+    await setPublicProfile(service, bo, false, 1);
+    await setPublicProfile(service, bo, true, 3);
+    await push(service, bo, {
+      preferences: [
+        {
+          id: "settings.otherOrbits",
+          changedAt: 4,
+          phoneId: "phone-a",
+          deleted: false,
+          value: "off",
+        },
+      ],
+    });
+    assert.deepEqual(
+      (await seenBy(service, ana)).listening.map((row) => row.song),
+      [start()],
+    );
+  });
+
+  test("a refused push cannot clear a still-public account's song", async () => {
+    const service = await harness({ limits: { maxPreferences: 0 } });
+    const ana = await service.signIn(ANA);
+    const bo = await service.signIn(BO);
+    await send(service, bo, start());
+    await assert.rejects(setPublicProfile(service, bo, false, 1), /maxPreferences/);
+    assert.deepEqual(
+      (await seenBy(service, ana)).listening.map((row) => row.song),
+      [start()],
+    );
   });
 
   test("a private profile's start is refused, and what it had is no longer served", async () => {
@@ -133,9 +195,13 @@ describe("Listening now", () => {
 
     // Turned public again, its next start goes out.
     await setPublicProfile(service, bo, true, 2);
+    assert.deepEqual(
+      (await seenBy(service, ana)).listening.map((row) => row.accountId),
+      [await accountId(service, CAI.sub)],
+    );
     assert.equal((await send(service, bo, start("Angel"))).status, 204);
     assert.deepEqual(
-      (await seenBy(service, ana)).listening.map((row) => row.accountId).toSorted(),
+      (await seenBy(service, ana)).listening.map((row) => row.accountId),
       [await accountId(service, BO.sub), await accountId(service, CAI.sub)].toSorted(),
     );
   });

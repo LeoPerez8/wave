@@ -4973,11 +4973,9 @@ export type {
 } from "./publicOrbit.ts";
 export {
   LISTENING_READ_MS,
-  LISTENING_SHOWN_MS,
   LISTENING_UNKNOWN_LENGTH_MS,
   listeningReadDue,
   listeningStart,
-  listeningWindowStart,
   parseListeningStart,
   parseServedListening,
   sendsListeningStarts,
