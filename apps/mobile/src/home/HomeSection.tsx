@@ -53,7 +53,7 @@ import { AccessibilityInfo, View, useWindowDimensions } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
 import { COMPACT_SHELF, COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
-import { ArtistCard } from "@/catalog/cards/ArtistCard";
+import { playHomeMix } from "./playHomeMix";
 import { PlaylistCard } from "@/catalog/cards/PlaylistCard";
 import { CrossfadeCoverRow } from "@/catalog/CrossfadeCoverRow";
 import { SongCard } from "@/catalog/cards/SongCard";
@@ -516,7 +516,11 @@ function DiscoverMixRow({
     const actions = {
       label: [caption.title, caption.artists, caption.line].filter(Boolean).join(", "),
       checked: selection.selecting ? selection.isChecked(item) : undefined,
-      onPress: () => (selection.selecting ? selection.toggle(item) : openDiscoverMix(mix.id)),
+      onPress: () => {
+        if (selection.selecting) selection.toggle(item);
+        else if (shortcuts) void playHomeMix(mix);
+        else openDiscoverMix(mix.id);
+      },
       onLongPress:
         selection.selecting || !selection.enabled
           ? undefined
@@ -524,28 +528,15 @@ function DiscoverMixRow({
     };
     return (
       <Crossfade key={place} swapKey={shows.join("\n")}>
-        {shortcuts ? (
-          <ArtistCard
-            {...actions}
-            shortcut
-            name={mix.seed.name}
-            artist={{
-              name: mix.seed.name,
-              thumbPath: null,
-              artworkPath: null,
-              imageUrl: caption.artworkUrl,
-            }}
-            size={grid.rowCover}
-          />
-        ) : (
-          <PlaylistCard
-            {...actions}
-            name={caption.title}
-            detail={caption.line}
-            paths={caption.artworkUrl === null ? [] : [caption.artworkUrl]}
-            size={COVER_ROW_TILE}
-          />
-        )}
+        <PlaylistCard
+          {...actions}
+          shortcut={shortcuts}
+          playBadge={shortcuts && !selection.selecting}
+          name={caption.title}
+          detail={caption.line}
+          paths={caption.artworkUrl === null ? [] : [caption.artworkUrl]}
+          size={shortcuts ? grid.rowCover : COVER_ROW_TILE}
+        />
       </Crossfade>
     );
   });
