@@ -47,12 +47,18 @@ const layout = (sections: readonly HomeSectionId[], current: MobileHome): Mobile
 export const mobileHomeHidden = (home: HomeArrangement) =>
   catalogue.filter((id) => !home.sections.includes(id));
 
-export const mobileHomeSectionTitle = (id: HomeSectionId, strings: Catalogue = en) =>
-  id === "in-your-orbit"
-    ? strings.home.orbits
-    : id === "made-for-you"
-      ? strings.home.playlists
-      : homeSectionTitle(id, strings);
+export function mobileHomeSectionTitle(id: HomeSectionId, strings: Catalogue = en) {
+  switch (id) {
+    case "artist-mixes":
+      return strings.home.artistMixes;
+    case "in-your-orbit":
+      return strings.home.orbits;
+    case "made-for-you":
+      return strings.home.playlists;
+    default:
+      return homeSectionTitle(id, strings);
+  }
+}
 
 /** Preserve Discover's migration rules without silently showing newer sections. */
 export function parseMobileHome(stored: string | null): MobileHome {
