@@ -26,19 +26,24 @@ type Props = {
  */
 export function ArtistCard({
   shortcut,
+  label,
   name,
   artist,
   size,
   onPress,
   onLongPress,
   checked,
-}: Props & { size: number; checked?: boolean | undefined }) {
+}: Props & {
+  size: number;
+  checked?: boolean | undefined;
+  /** A portrait that opens a mix announces the mix instead of the artist page. */ label?: string;
+}) {
   const { strings } = useLocalisation();
   return (
     <CardTile
       shortcut={shortcut ? name : undefined}
       width={size}
-      label={strings.library.artistLabel(name)}
+      label={label ?? strings.library.artistLabel(name)}
       onPress={onPress}
       onLongPress={onLongPress}
       checked={checked}

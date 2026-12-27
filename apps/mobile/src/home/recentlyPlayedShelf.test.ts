@@ -65,7 +65,11 @@ const FAKES = {
 
 const [{ RecentlyPlayedShelf }] = await loadWithStubs<[typeof import("./RecentlyPlayedShelf.tsx")]>(
   MODULES as never,
-  stubImports(MODULES, /^(?:react|effect|@wave\/core)$/, FAKES),
+  stubImports(
+    [...MODULES, import.meta.resolve("./ShortcutPages.tsx")],
+    /^(?:react|effect|@wave\/core|\.\/ShortcutPages)$/,
+    FAKES,
+  ),
   { compiled: true },
 );
 

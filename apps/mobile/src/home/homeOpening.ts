@@ -119,6 +119,7 @@ export const homePlaceholderHeight = (
     case "recently-added":
     case "most-played-albums":
       return CELL * 19 + CELL + 40 * Math.max(1, fontScale);
+    case "artist-mixes":
     case "recently-played":
       return 3 * Math.max(grid.rowCover, 36 * fontScale) + 2 * CELL;
     case "from-your-library":
@@ -211,8 +212,7 @@ export const homeItemEstimate = (
   if (section === "dj") return ytMusic ? SECTION_GAP + DJ_CARD : 0;
   if (section === "magic-queue")
     return ytMusic ? DISCOVER_TOP + homeSongGrid(available, fontScale).height + QUEUE_FOOTER : 0;
-  if (section === "artist-mixes")
-    return ytMusic ? SECTION_HEADING + CELL * 19 + CELL + 40 * Math.max(1, fontScale) : 0;
+  if (section === "artist-mixes" && !ytMusic) return 0;
   return SECTION_HEADING + homePlaceholderHeight(section, fontScale, available);
 };
 

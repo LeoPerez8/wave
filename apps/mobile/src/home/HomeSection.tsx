@@ -52,6 +52,7 @@ import { AccessibilityInfo, View, useWindowDimensions } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
 import { COMPACT_SHELF, COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
+import { ArtistCard } from "@/catalog/cards/ArtistCard";
 import { PlaylistCard } from "@/catalog/cards/PlaylistCard";
 import { CrossfadeCoverRow } from "@/catalog/CrossfadeCoverRow";
 import { SongCard } from "@/catalog/cards/SongCard";
@@ -91,7 +92,6 @@ import {
   type MagicQueueSection,
 } from "./magicQueueSection";
 import { useHomeDiscoverRows } from "./homeDiscoverRows";
-import { persistedSetting } from "@/lib/persistedSetting";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { useFromYourLibrary } from "./fromYourLibrary";
 import { CarouselPageDots, MagicQueueCarousel } from "./MagicQueueCarousel";
@@ -103,6 +103,7 @@ import { ArtistMixesContext, MagicQueueContext } from "./homeDiscoverRowsContext
 
 import { AlbumShelf, ArtistShelf, MixedSongRows, MostPlayedRows } from "./HomeSections";
 import { HomeStats } from "./HomeStats";
+import { ShortcutPages } from "./ShortcutPages";
 import { RecentlyPlayedShelf } from "./RecentlyPlayedShelf";
 import { HomeSongGrid } from "./HomeSongGrid";
 import { StreamedTile } from "./StreamedTile";
@@ -330,12 +331,14 @@ function DiscoverRowLabel({
  * label's right while [refresh] is given (not while Home's items are selected).
  */
 function DiscoverRow({
+  control,
   label,
   status,
   refresh,
   busy,
   children,
 }: {
+  control?: ReactNode;
   label: string;
   status?: string | undefined;
   refresh?: DiscoverRefresh | undefined;
@@ -354,6 +357,7 @@ function DiscoverRow({
               {label}
             </DiscoverRowLabel>
           </View>
+          {control}
         </View>
         {refresh !== undefined && <RefreshButton refresh={refresh} />}
       </View>
@@ -389,9 +393,10 @@ function MixRow({
       : { run: () => refreshMixes(id, false), busy: updating },
   );
   if (section.kind === "hidden") return null;
-  const label = discoverRowTitle(id, strings);
-  return (
+  const label = onHome ? strings.home.artistMixes : discoverRowTitle(id, strings);
+  const frame = (content: ReactNode, dots?: ReactNode) => (
     <DiscoverRow
+      control={dots}
       label={label}
       status={section.kind === "mixes" && section.updating ? strings.discover.updating : undefined}
       busy={updating}
@@ -401,13 +406,20 @@ function MixRow({
           : { label: strings.discover.refresh[id], run: refresh, enabled: !updating }
       }
     >
-      {section.kind === "skeleton" ? (
-        <DiscoverMixesSkeleton />
-      ) : section.kind === "mixes" ? (
-        <DiscoverMixRow mixes={section.mixes} selection={selection} />
-      ) : null}
+      {content}
       {section.failed && <RecommendationsFailed onRetry={refresh} />}
     </DiscoverRow>
+  );
+  if (section.kind !== "mixes")
+    return frame(section.kind === "skeleton" ? <DiscoverMixesSkeleton shortcuts={onHome} /> : null);
+  return (
+    <DiscoverMixRow
+      mixes={section.mixes}
+      selection={selection}
+      title={label}
+      shortcuts={onHome}
+      frame={frame}
+    />
   );
 }
 
@@ -419,47 +431,67 @@ function MixRow({
  * old one tile by tile.
  */
 function DiscoverMixRow({
+  frame,
+  title,
+  shortcuts,
   mixes,
   selection,
 }: {
+  frame: (content: ReactNode, dots?: ReactNode) => ReactNode;
+  title: string;
+  shortcuts: boolean;
   mixes: readonly BlendedDiscoverMix[];
   selection: HomeSelection;
 }) {
   const { strings } = useLocalisation();
   const items = useMemo(() => mixes.map(discoverMixItem), [mixes]);
   useHomeTiles(selection, items);
-  return (
-    <CrossfadeCoverRow>
-      {mixes.map((mix, place) => {
-        const caption = discoverMixCaption(mix, strings);
-        const shows = [mix.id, caption.artworkUrl, caption.title, caption.artists, caption.line];
-        const item = items[place]!;
-        return (
-          // A place crossfades from the mix it had to the one it has now.
-          <Crossfade key={place} swapKey={shows.join("\n")}>
-            <PlaylistCard
-              name={caption.title}
-              label={[caption.title, caption.artists, caption.line].filter(Boolean).join(", ")}
-              detail={caption.line}
-              paths={caption.artworkUrl === null ? [] : [caption.artworkUrl]}
-              size={COVER_ROW_TILE}
-              checked={selection.selecting ? selection.isChecked(item) : undefined}
-              onPress={() =>
-                selection.selecting ? selection.toggle(item) : openDiscoverMix(mix.id)
-              }
-              onLongPress={
-                selection.selecting || !selection.enabled
-                  ? undefined
-                  : () =>
-                      openDiscoverMixActions(mix, {
-                        onSelect: selection.enabled ? () => selection.start(item) : undefined,
-                      })
-              }
-            />
-          </Crossfade>
-        );
-      })}
-    </CrossfadeCoverRow>
+  const cards = mixes.map((mix, place) => {
+    const caption = discoverMixCaption(mix, strings);
+    const shows = [mix.id, caption.artworkUrl, caption.title, caption.artists, caption.line];
+    const item = items[place]!;
+    const actions = {
+      label: [caption.title, caption.artists, caption.line].filter(Boolean).join(", "),
+      checked: selection.selecting ? selection.isChecked(item) : undefined,
+      onPress: () => (selection.selecting ? selection.toggle(item) : openDiscoverMix(mix.id)),
+      onLongPress:
+        selection.selecting || !selection.enabled
+          ? undefined
+          : () => openDiscoverMixActions(mix, { onSelect: () => selection.start(item) }),
+    };
+    return (
+      <Crossfade key={place} swapKey={shows.join("\n")}>
+        {shortcuts ? (
+          <ArtistCard
+            {...actions}
+            shortcut
+            name={mix.seed.name}
+            artist={{
+              name: mix.seed.name,
+              thumbPath: null,
+              artworkPath: null,
+              imageUrl: caption.artworkUrl,
+            }}
+            size={grid.rowCover}
+          />
+        ) : (
+          <PlaylistCard
+            {...actions}
+            name={caption.title}
+            detail={caption.line}
+            paths={caption.artworkUrl === null ? [] : [caption.artworkUrl]}
+            size={COVER_ROW_TILE}
+          />
+        )}
+      </Crossfade>
+    );
+  });
+  return shortcuts ? (
+    <ShortcutPages title={title} shortcuts={cards}>
+      {frame}
+    </ShortcutPages>
+  ) : (
+    frame(<CrossfadeCoverRow>{cards}</CrossfadeCoverRow>)
   );
 }
 
@@ -921,13 +953,6 @@ function InYourOrbit({ title, selection }: SectionProps) {
   );
 }
 
-type PlaylistSource = "from-your-library" | "made-for-you";
-const playlistChoice = persistedSetting<PlaylistSource | null>({
-  key: "home.playlistSource",
-  read: (stored) => (stored === "from-your-library" || stored === "made-for-you" ? stored : null),
-  write: (value) => value,
-});
-
 /** Hide the switch while selecting so the checked list stays in sight. */
 function HomeSwitch<Id extends string>({
   title,
@@ -966,89 +991,64 @@ function HomePlaylists({ title, selection }: SectionProps) {
   useReleasesForYouRefresh();
   const cards = useMadeForYouCards();
   const caption = useSmartCaption();
-  const choice =
-    playlistChoice.useValue() ??
-    (firstSources?.includes("made-for-you") ? "made-for-you" : "from-your-library");
-  const segments = (["from-your-library", "made-for-you"] as const)
-    .filter((id) => (id === "from-your-library" ? playlists?.length : cards?.length))
-    .map((id) => ({ id, label: strings.home.sections[id] }));
-  const selected = segments.find(({ id }) => id === choice)?.id ?? segments[0]?.id;
-  const items = useMemo(
-    () => (selected === "from-your-library" ? (playlists ?? []).map(playlistItem) : []),
-    [playlists, selected],
-  );
+  const items = useMemo(() => (playlists ?? []).map(playlistItem), [playlists]);
   useHomeTiles(selection, items);
-  if (!selected)
+  if (!playlists?.length && !cards?.length)
     return cards === undefined || playlists === undefined ? (
       <HomeSectionSpace id="made-for-you" />
     ) : null;
+
+  const library = (playlists ?? []).map((playlist, place) => {
+    const item = items[place]!;
+    return (
+      <PlaylistCard
+        key={`playlist:${playlist.id}`}
+        name={playlist.name}
+        detail={songCount(playlist.trackCount, strings)}
+        paths={playlist.thumbPaths}
+        size={COVER_ROW_TILE}
+        checked={selection.selecting ? selection.isChecked(item) : undefined}
+        onPress={() =>
+          selection.selecting ? selection.toggle(item) : openPlaylist(playlist.id, playlist)
+        }
+        onLongPress={
+          selection.selecting
+            ? undefined
+            : menuLongPress(() =>
+                openPlaylistActions(playlist, {
+                  onSelect: selection.enabled ? () => selection.start(item) : undefined,
+                }),
+              )
+        }
+      />
+    );
+  });
+  const smart = (cards ?? []).map((card) => {
+    const { title } = madeForYouCardName(card.id, strings);
+    const detail = caption(card.id);
+    return (
+      <PlaylistCard
+        key={`smart:${card.id}`}
+        name={title}
+        label={strings.library.playlistLabel(madeForYouName(card.id, strings), detail)}
+        detail={detail}
+        paths={card.paths}
+        size={COVER_ROW_TILE}
+        onPress={() => {
+          if (!selection.selecting) openSmartPlaylist(card.id);
+        }}
+        onLongPress={
+          selection.selecting ? undefined : menuLongPress(() => openSmartPlaylistActions(card.id))
+        }
+      />
+    );
+  });
+  const tiles = firstSources?.includes("made-for-you")
+    ? smart.concat(library)
+    : library.concat(smart);
   return (
     <TitledSection title={title} selecting={selection.selecting}>
-      <HomeSwitch
-        title={title}
-        selection={selection}
-        segments={segments}
-        selected={selected}
-        onSelect={playlistChoice.set}
-      />
-      {selected === "from-your-library" && playlists ? (
-        <CoverRow recycled>
-          {playlists.map((playlist, place) =>
-            (() => {
-              const item = items[place]!;
-              return (
-                <PlaylistCard
-                  key={playlist.id}
-                  name={playlist.name}
-                  detail={songCount(playlist.trackCount, strings)}
-                  paths={playlist.thumbPaths}
-                  size={COVER_ROW_TILE}
-                  checked={selection.selecting ? selection.isChecked(item) : undefined}
-                  onPress={() =>
-                    selection.selecting
-                      ? selection.toggle(item)
-                      : openPlaylist(playlist.id, playlist)
-                  }
-                  onLongPress={
-                    selection.selecting
-                      ? undefined
-                      : menuLongPress(() =>
-                          openPlaylistActions(playlist, {
-                            onSelect: selection.enabled ? () => selection.start(item) : undefined,
-                          }),
-                        )
-                  }
-                />
-              );
-            })(),
-          )}
-        </CoverRow>
-      ) : cards ? (
-        <CoverRow recycled>
-          {cards.map((card) => {
-            const { title } = madeForYouCardName(card.id, strings);
-            const detail = caption(card.id);
-            return (
-              <PlaylistCard
-                key={card.id}
-                name={title}
-                label={strings.library.playlistLabel(madeForYouName(card.id, strings), detail)}
-                detail={detail}
-                paths={card.paths}
-                size={COVER_ROW_TILE}
-                onPress={() => {
-                  if (!selection.selecting) openSmartPlaylist(card.id);
-                }}
-                onLongPress={
-                  selection.selecting
-                    ? undefined
-                    : menuLongPress(() => openSmartPlaylistActions(card.id))
-                }
-              />
-            );
-          })}
-        </CoverRow>
-      ) : null}
+      <CoverRow recycled>{tiles}</CoverRow>
     </TitledSection>
   );
 }

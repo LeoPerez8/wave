@@ -9,6 +9,7 @@ export const homePtBr: typeof homeEn = {
   savePlaylistFailed: "Não foi possível salvar a playlist",
   orbits: "Órbitas",
   playlists: "Playlists",
+  artistMixes: "Feitos para você",
   newSection: "Nova",
   sections: {
     dj: "DJ",
@@ -43,7 +44,7 @@ export const homePtBr: typeof homeEn = {
   seeAll: "Ver tudo",
   emptyTitle: "Nada por aqui ainda",
   emptyMessage:
-    "O Início mostra a Fila Mágica e as novidades dos artistas que você segue. Adicione músicas, e o que você ouvir se junta a eles: as tocadas recentemente, as mais tocadas e as Favoritas.",
+    "Explore a Fila Mágica e as novidades dos artistas que você segue. Adicione músicas para ver suas favoritas e as mais tocadas aqui.",
   noSections: "Mantenha Início pressionado para adicionar as seções de volta.",
   playHint: "Reproduza algo, e o que você ouvir aparece aqui.",
   edit: "Editar Início",

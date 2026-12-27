@@ -64,6 +64,14 @@ test("Magic Queue's estimate follows the 40dp lead-in, title line and gap over i
   );
 });
 
+test("Artist mixes reserve the same three shortcut rows as Library history", () => {
+  for (const scale of [1, 1.5])
+    assert.equal(
+      homeItemEstimate({ section: "artist-mixes" }, scale, WIDTH, true),
+      homeItemEstimate({ section: "recently-played" }, scale, WIDTH, true),
+    );
+});
+
 test("mix sections with no YouTube Music take no room in Home's first frame", () => {
   assert.equal(homeItemEstimate({ section: "magic-queue" }, 1, WIDTH, false), 0);
   assert.equal(homeItemEstimate({ section: "artist-mixes" }, 1, WIDTH, false), 0);

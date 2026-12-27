@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Effect } from "effect";
-import { View, useWindowDimensions } from "react-native";
+import { View } from "react-native";
 import {
   homeCardsShown,
   isMadeForYouId,
@@ -17,8 +17,8 @@ import { artworkUri } from "@wave/client/artworkUri";
 import type { RecentlyPlayedEntry, RecentSong } from "@wave/client/db/recentlyPlayed";
 
 import { TitledSection } from "@/catalog/TitledSection";
-import { CarouselPageDots, MagicQueueCarousel } from "./MagicQueueCarousel";
-import { CELL, grid } from "@/catalog/grid";
+import { ShortcutPages } from "./ShortcutPages";
+import { grid } from "@/catalog/grid";
 import { PlaylistCard } from "@/catalog/cards/PlaylistCard";
 import { SongCard } from "@/catalog/cards/SongCard";
 import { LibraryStore } from "@/library/LibraryStore";
@@ -229,8 +229,6 @@ export function RecentlyPlayedShelf({
   };
   const select = (item: MixedItem | undefined): (() => void) | undefined =>
     active === undefined || item === undefined ? undefined : () => active.start(item);
-  const { width } = useWindowDimensions();
-  const pageWidth = width - grid.margin * 2;
   const shortcuts = shown.map((card, place) => {
     const entry = card.card;
     const item = items[place];
@@ -397,41 +395,13 @@ export function RecentlyPlayedShelf({
       }
     }
   });
-  const [page, setPage] = useState(0);
-  const pages = Array.from({ length: Math.ceil(shortcuts.length / 6) }, (_, place) => ({
-    key: String(place),
-    content: (
-      <View
-        key={place}
-        className="flex-row flex-wrap content-start"
-        style={{ width: pageWidth, gap: CELL }}
-      >
-        {shortcuts.slice(place * 6, place * 6 + 6).map((child) => (
-          <View key={child?.key} style={{ width: (pageWidth - CELL) / 2 }}>
-            {child}
-          </View>
-        ))}
-      </View>
-    ),
-  }));
-  if (!pages.length) return null;
-  const index = Math.min(page, pages.length - 1);
-  if (page !== index) setPage(index);
   return (
-    <TitledSection
-      title={title}
-      selecting={selecting}
-      control={
-        pages.length > 1 ? (
-          <CarouselPageDots count={pages.length} index={index} label={title} onIndex={setPage} />
-        ) : null
-      }
-    >
-      {pages.length === 1 ? (
-        pages[0]!.content
-      ) : (
-        <MagicQueueCarousel pages={pages} index={index} onIndex={setPage} width={pageWidth} />
+    <ShortcutPages title={title} shortcuts={shortcuts}>
+      {(content, dots) => (
+        <TitledSection title={title} selecting={selecting} control={dots}>
+          {content}
+        </TitledSection>
       )}
-    </TitledSection>
+    </ShortcutPages>
   );
 }

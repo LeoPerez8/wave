@@ -42,7 +42,6 @@ function AbovePlayer({
   const local: Partial<Record<HomeSectionId, readonly unknown[] | undefined>> = {
     favorites: content.favorites,
     "recently-added": content.recentlyAdded,
-    "recently-played": content.recentlyPlayed,
     "most-played": content.mostPlayed?.length === 0 ? content.favorites : content.mostPlayed,
   };
   const rows = [];

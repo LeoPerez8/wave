@@ -11,6 +11,7 @@ export const homeEn = {
   /** Each section's title, in sentence case as Home heads it (the followed artists' sections and Community playlists have their own). */
   orbits: "Orbits",
   playlists: "Playlists",
+  artistMixes: "Made for you",
   newSection: "New",
   sections: {
     dj: "DJ",
@@ -56,7 +57,7 @@ export const homeEn = {
   seeAll: "See all",
   emptyTitle: "Nothing here yet",
   emptyMessage:
-    "Home shows Magic Queue and news from artists you follow. Add music, and what you play joins them: recently played, most played and Favorites.",
+    "Explore Magic Queue and news from artists you follow. Add music to see your favorites and most played songs here.",
   noSections: "Long-press Home to add sections back.",
   playHint: "Play something, and what you listen to will show up here.",
   edit: "Edit Home",

@@ -168,7 +168,7 @@ const homeStubs = {
         madeForYou:{ names:{justArrived:"Just arrived"} },
         downloads: { downloaded: "Downloaded" },
         playbackText: { communityPlaylists: "Community playlists" },
-        home: { seeAll: "See all", recentlyPlayed:{mixes:{mix:"Mix"}}, sections: { favorites:"Favorites", "most-played":"Most played", "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" } },
+        home: { artistMixes:"Made for you", seeAll: "See all", recentlyPlayed:{mixes:{mix:"Mix"}}, sections: { favorites:"Favorites", "most-played":"Most played", "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" } },
         discover: {
           mixTitle: name => name + " mix", songs: n => String(n), rows: { "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" },
           saved: name => "Saved " + name,
@@ -189,8 +189,11 @@ const homeStubs = {
   "@/lib/timingRouter": stubModule(`export const router = { push: path => ${shared}.route=path };`),
   "@wave/client/artworkUri": stubModule(`export const artworkUri = () => undefined;`),
   "@/catalog/CoverRow": stubModule(
-    `export const COVER_ROW_TILE = 120, COMPACT_SHELF = {}; export const CoverRow = ({ children }) => children;`,
+    `export const COVER_ROW_TILE = 120, COMPACT_SHELF = {}; import { createElement } from ${reactModule}; export const CoverRow = (props) => createElement("CoverRow", props);`,
   ),
+  "../ArtistImage": host("ArtistImage"),
+  "../CheckCell": noop("TileCheck"),
+  "./CardParts": stubModule('export const CardTile="mix-card", CardRow="row", CardTitle="title";'),
   "@/catalog/cards/PlaylistCard": host("PlaylistCard"),
   "@/catalog/CrossfadeCoverRow": host("CrossfadeCoverRow"),
   "@/catalog/cards/SongCard": stubModule(`
@@ -202,7 +205,7 @@ const homeStubs = {
     };
   `),
   "@/catalog/grid": stubModule(
-    `export const CELL = 8; export const grid = { margin: 16, gutter: 12, row: 56 };`,
+    `export const CELL = 8; export const grid = { margin: 16, gutter: 12, row: 56, rowCover: 48 };`,
   ),
   "@/catalog/Skeletons": stubModule(
     `export const SkeletonGroup = ({ children }) => children; export const SongCardSkeleton = () => null;`,
@@ -210,15 +213,6 @@ const homeStubs = {
   "@/catalog/TitledSection": host("TitledSection"),
   "@/components/Text": host("Text"),
   "@/components/SegmentedControl": host("SegmentedControl"),
-  "@/lib/persistedSetting": stubModule(
-    `import {useSyncExternalStore} from ${reactModule};
-    export function persistedSetting({read}) {
-      let current=read(null);
-      const listeners=new Set();
-      const subscribe=fn=>{listeners.add(fn);return ()=>listeners.delete(fn)};
-      return {useValue:()=>useSyncExternalStore(subscribe,()=>current),set:id=>{current=id;for(const cb of listeners)cb()}};
-    }`,
-  ),
   "@/components/TextButton": host("TextButton"),
   "@/components/RecommendationsFailed": host("RecommendationsFailed"),
   "@/library/routes": noop("currentPath", "openPlaylist", "openStatsSeeAll", "prefetchPlaylist"),
@@ -626,6 +620,72 @@ test("a new In your orbit list crossfades each place, mounting no new Crossfade 
   }
 });
 
+test("Artist mixes keep two columns at fractional widths, open the artist mix, and clamp the page after refresh", () => {
+  const clock = frameClock();
+  const previous = harness.artistMixes;
+  const mixes = Array.from({ length: 7 }, (_, i) => ({
+    id: String(i),
+    seed: { id: String(i), kind: "artist" as const, from: "plays" as const, name: "Artist " + i },
+    songs: [
+      {
+        source: "stream" as const,
+        song: { ...streamSong(String(i), "Song"), artworkUrl: "https://example.org/" + i },
+      },
+    ],
+  }));
+  let renderer!: ReactTestRenderer;
+  try {
+    harness.artistMixes = { kind: "mixes", failed: false, updating: false, mixes };
+    act(() => {
+      renderer = create(renderDiscoverRow("artist-mixes"));
+    });
+    clock.drain();
+    const rows = renderer.root.findAll(
+      (node) =>
+        node.type === "view" &&
+        node.props.style?.flexDirection === "row" &&
+        node.findAllByType("mix-card" as never).length > 0,
+    );
+    assert.deepEqual(
+      rows.map((row) => row.findAllByType("mix-card" as never).length),
+      [2, 2, 2, 1],
+    );
+    const cards = () => renderer.root.findAllByType("mix-card" as never);
+    assert.ok(cards().every((card) => card.props.shortcut && card.props.width === 48));
+    assert.equal(cards()[6]!.props.shortcut, "Artist 6");
+    assert.match(cards()[6]!.props.label, /^Artist 6 mix,/);
+    const photo = cards()[6]!.findByType("ArtistImage" as never).props;
+    assert.equal(photo.artist.name, "Artist 6");
+    assert.equal(photo.artist.imageUrl, "https://example.org/6");
+    assert.equal(photo.size, 48);
+    act(() => cards()[6]!.props.onPress());
+    assert.equal(harness.openedMix, "6");
+    const dots = () =>
+      renderer.root.findByProps({
+        accessibilityRole: "adjustable",
+        accessibilityLabel: "Made for you",
+      }).props;
+    assert.equal(dots().accessibilityValue.max, 2);
+    act(() => dots().onAccessibilityAction({ nativeEvent: { actionName: "increment" } }));
+    assert.equal(dots().accessibilityValue.now, 2);
+    harness.artistMixes = {
+      kind: "mixes",
+      failed: false,
+      updating: false,
+      mixes: mixes.slice(0, 3),
+    };
+    act(() => renderer.update(renderDiscoverRow("artist-mixes")));
+    assert.equal(cards().length, 3);
+    assert.equal(renderer.root.findAllByProps({ accessibilityRole: "adjustable" }).length, 0);
+    assert.ok(harness.offered.has("artist-mixes"));
+  } finally {
+    act(() => renderer?.unmount());
+    harness.artistMixes = previous;
+    delete harness.openedMix;
+    clock.restore();
+  }
+});
+
 test("a new Magic Queue page does not redraw the Artist mixes row", () => {
   harness.artistMixes = { kind: "skeleton", failed: false };
   harness.artistRenders = 0;
@@ -869,36 +929,34 @@ test("the Artists ranking links only to mixes built for its artists", () => {
   }
 });
 
-test("Playlists remembers the chosen source, uses rule captions and falls back when a source is empty", () => {
+test("Playlists shares one row without a switch and keeps smart captions and migrated order", () => {
   let tree!: ReactTestRenderer;
   const open = () => {
     tree = create(createElement(HomeSection, { id: "made-for-you", home }));
   };
-  const card = () => tree.root.findByType("PlaylistCard" as never).props;
-  const control = () => tree.root.findByType("SegmentedControl" as never).props;
-  const smart = [{ id: "just-arrived", paths: [], count: 4 }];
+  const cards = () =>
+    tree.root.findByType("CoverRow" as never).findAllByType("PlaylistCard" as never);
   try {
-    harness.smart = smart;
+    harness.smart = [{ id: "just-arrived", paths: [], count: 4 }];
     act(open);
-    assert.equal(control().selected, "from-your-library");
-    act(() => {
-      control().onSelect("made-for-you");
-    });
-    assert.equal(card().detail, "Added this week");
-    assert.match(card().label, /Added this week/);
+    assert.equal(tree.root.findAllByType("SegmentedControl" as never).length, 0);
+    assert.equal(cards().length, 2);
+    assert.equal(cards()[0]!.props.name, "Mix");
+    assert.equal(cards()[1]!.props.detail, "Added this week");
+    assert.match(cards()[1]!.props.label, /Added this week/);
+    act(() => tree.unmount());
+    harness.firstSources = ["made-for-you"];
+    act(open);
+    assert.equal(cards()[0]!.props.detail, "Added this week");
+    assert.equal(cards()[1]!.props.name, "Mix");
     act(() => tree.unmount());
     harness.smart = [];
     act(open);
-    assert.equal(card().name, "Mix");
-    act(() => tree.unmount());
-    harness.smart = smart;
-    act(open);
-    assert.equal(control().selected, "made-for-you");
-    act(() => {
-      control().onSelect("from-your-library");
-    });
+    assert.equal(cards().length, 1);
+    assert.equal(cards()[0]!.props.name, "Mix");
   } finally {
     act(() => tree?.unmount());
+    delete harness.firstSources;
     delete harness.smart;
   }
 });
