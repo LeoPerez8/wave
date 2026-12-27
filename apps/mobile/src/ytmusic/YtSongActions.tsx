@@ -1,5 +1,6 @@
-import { RADIUS } from "@wave/core";
 import { beginTiming } from "@/lib/timing";
+import { useRemovalPlaylistName } from "@/playback/songRemovalLines";
+import { useMenuMarks } from "@/playback/useMenuMarks";
 import { currentLocalisation } from "@/localisation/localisation";
 import {
   streamedArtistLink,
@@ -21,8 +22,7 @@ import {
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 
-import { Artwork } from "@/catalog/Artwork";
-import { CELL } from "@/catalog/grid";
+import { MenuArtwork } from "@/overlay/MenuArtwork";
 import { followStreamedArtistLink } from "@/library/ArtistChoice";
 import { ytSongStarredNow } from "@/library/favorites";
 import { dislikeFailed, dislikeSongs, ytSongDislikedNow } from "@/library/dislikeSongs";
@@ -43,8 +43,9 @@ import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { ytSongDestination } from "@/playback/menuDestinations";
 import { menuSheet } from "@/overlay/menuSheet";
+import { getSongShortcuts } from "@/settings/songShortcuts";
 import { followUp, openOverlay } from "@/overlay/overlay";
-import { entriesOnce } from "@/playback/menuOnce";
+import { entriesOnce, type MenuMark } from "@/playback/menuOnce";
 import { addYtToQueue, playYtNext } from "@/playback/actions";
 import { startMagicQueueFromStream } from "@/playback/magicQueueStart";
 import type { MenuOptions } from "@/playback/ActionsMenu";
@@ -258,7 +259,8 @@ export const ytSongMenuInputsNow = (
 
 /** A YT Music song's menu, planned once as it opens: its entries in order, and their taps. */
 interface YtSongMenu {
-  readonly entries: readonly MenuChoice[];
+  readonly playlistId: number | undefined;
+  readonly entries: readonly (MenuChoice & MenuMark)[];
   /** YT Music on as it opened: the artwork is YouTube's only then. */
   readonly ytMusic: boolean;
 }
@@ -310,16 +312,17 @@ const ytSongMenuOnce = (
       void showError(currentLocalisation().strings.playbackText.couldntLoadTheSong, error),
   });
   const { strings } = currentLocalisation();
-  const press = (entry: Entry) => once.find((one) => one.entry === entry)?.press ?? nothing;
   // The sheet lays them out as cards, list and More (`menuSheet`).
   return {
-    entries: planned.map((entry): MenuChoice => {
+    playlistId: playlistItem?.playlistId,
+    entries: once.map(({ entry, press, reverse }): MenuChoice & MenuMark => {
       // Go to Album and Go to Artist say where they lead (#2377).
       const destination = ytSongDestination(entry, song);
       return {
         action: entry.action,
         label: strings.itemActions.labels[entry.action],
-        onPress: press(entry),
+        onPress: press,
+        reverse,
         ...(destination === undefined ? {} : { destination }),
       };
     }),
@@ -441,7 +444,7 @@ const run = (
 
 /**
  * The menu's sheet: the song as its row shows it, then its entries, like a Library song's menu. Its [menu] was worked out as it opened
- * (`ytSongMenuOnce`): it reads nothing and follows nothing while it shows.
+ * (`ytSongMenuOnce`): only the star and dislike can change in place.
  */
 function YtSongActionsMenu({
   song,
@@ -454,27 +457,34 @@ function YtSongActionsMenu({
   extraEntries?: readonly MenuChoice[] | undefined;
   close: () => void;
 }) {
+  const playlist = useRemovalPlaylistName(menu.playlistId);
+  const entries = useMenuMarks(menu.entries, { ytSong: song }).map((entry) =>
+    entry.action === "removeFromPlaylist" ? { ...entry, line: playlist } : entry,
+  );
   return (
     <>
       <CardHeading>
-        <Artwork
+        <MenuArtwork
+          title={song.title}
           uri={menu.ytMusic ? (song.artworkUrl ?? undefined) : undefined}
-          size={CELL * 5}
-          radius={RADIUS.row}
         />
         <CardHeadingLines verbatim title={song.title} subtitle={ytSongCredit(song)} />
       </CardHeading>
       <MenuChoices
-        {...menuSheet("ytSong", [
-          ...menu.entries,
-          ...extraEntries.map((entry) => ({
-            ...entry,
-            onPress: () => {
-              close();
-              entry.onPress();
-            },
-          })),
-        ])}
+        {...menuSheet(
+          "ytSong",
+          [
+            ...entries,
+            ...extraEntries.map((entry) => ({
+              ...entry,
+              onPress: () => {
+                close();
+                entry.onPress();
+              },
+            })),
+          ],
+          { songShortcuts: getSongShortcuts() },
+        )}
       />
     </>
   );

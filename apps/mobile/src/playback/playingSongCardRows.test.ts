@@ -49,6 +49,16 @@ const allRows = (options: Parameters<typeof playingSongCardRows>[0]) => {
   return [...entries, ...more];
 };
 
+test("the playing song retains the playlist name and file size on removal actions", () => {
+  const entries = actions(["removeFromPlaylist", "delete"]).map((entry, i) => ({
+    ...entry,
+    line: i === 0 ? "Evening" : "8.4 MB",
+  }));
+  const rows = allRows(rowOptions({ actions: entries }));
+  assert.equal(rows.find((row) => row.action === "removeFromPlaylist")?.line, "Evening");
+  assert.equal(rows.find((row) => row.action === "delete")?.line, "8.4 MB");
+});
+
 test("both languages show the party subtitle after Share and a separate End while running", () => {
   for (const language of ["en", "pt-BR"] as const) {
     const party = catalogueOf(language).party;

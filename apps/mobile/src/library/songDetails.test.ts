@@ -60,69 +60,73 @@ globalThis.fetch = () => {
   throw new Error("Song Details asked something online");
 };
 
-const [{ openSongDetails }, { listedDetails, prepareSongDetails }] = await loadWithStubs<
-  [typeof import("./SongDetails.tsx"), typeof import("./songDetailsAhead.ts")]
->([import.meta.resolve("./SongDetails.tsx"), import.meta.resolve("./songDetailsAhead.ts")], {
-  ...nativeStubs(),
-  "@/localisation/localisation": stubModule(
-    `export const currentLocalisation = () => globalThis.__details.localisation();
+const [{ openSongDetails }, { listedDetails, prepareSongDetails, preparedFileSize }] =
+  await loadWithStubs<[typeof import("./SongDetails.tsx"), typeof import("./songDetailsAhead.ts")]>(
+    [import.meta.resolve("./SongDetails.tsx"), import.meta.resolve("./songDetailsAhead.ts")],
+    {
+      ...nativeStubs(),
+      "@/localisation/localisation": stubModule(
+        `export const currentLocalisation = () => globalThis.__details.localisation();
      export const useLocalisation = currentLocalisation;`,
-  ),
-  "@/overlay/overlay": stubModule(
-    `export const openOverlay = options => globalThis.__details.open(options);
+      ),
+      "@/overlay/overlay": stubModule(
+        `export const openOverlay = options => globalThis.__details.open(options);
      export const cardsSoFar = () => globalThis.__details.cards();
      export const followUp = work => work();`,
-  ),
-  "@/log/appLog": stubModule(
-    `export const appLog = (...line) => globalThis.__details.log(...line);`,
-  ),
-  "@/nowPlaying/pageInSight": stubModule(
-    `export const pathInSight = () => globalThis.__details.page();`,
-  ),
-  "@/nowPlaying/panelsTurned": stubModule(
-    `export const panelsSoFar = () => globalThis.__details.panels();`,
-  ),
-  "@/overlay/MenuRow": stubModule(`
+      ),
+      "@/log/appLog": stubModule(
+        `export const appLog = (...line) => globalThis.__details.log(...line);`,
+      ),
+      "@/nowPlaying/pageInSight": stubModule(
+        `export const pathInSight = () => globalThis.__details.page();`,
+      ),
+      "@/nowPlaying/panelsTurned": stubModule(
+        `export const panelsSoFar = () => globalThis.__details.panels();`,
+      ),
+      "@/overlay/MenuRow": stubModule(`
     import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
     export const MenuRow = props => createElement("menuRow", props);
   `),
-  "@/catalog/CatalogLine": stubModule(`export const CatalogLine = () => null;`),
-  "@/catalog/grid": stubModule(`export const CELL = 8, grid = { row: 56 };`),
-  "@/catalog/Hairline": stubModule(`export const Hairline = () => null;`),
-  "@/motion/pressedRect": stubModule(`export const pressedRect = () => undefined;`),
-  "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#888";`),
-  "@/lib/interactionCounts": stubModule(`export const countInteraction = () => {};`),
-  "@/lib/backgroundWork": stubModule(`export const freeTurn = () => globalThis.__details.turn();`),
-  "@/home/artistGenres": stubModule(`export const lookedUpProfileOf = () => undefined;`),
-  "@/nowPlaying/leaveNowPlaying": stubModule(
-    `export const leaveNowPlayingFor = open => { globalThis.__details.event("leave"); open(); };`,
-  ),
-  "expo-haptics": stubModule(`export const selectionAsync = async () => {};`),
-  "@tabler/icons-react-native/IconChartBar": stubModule(`export default () => null;`),
-  "@tabler/icons-react-native/IconChevronRight": stubModule(`
+      "@/catalog/CatalogLine": stubModule(`export const CatalogLine = () => null;`),
+      "@/catalog/grid": stubModule(`export const CELL = 8, grid = { row: 56 };`),
+      "@/catalog/Hairline": stubModule(`export const Hairline = () => null;`),
+      "@/motion/pressedRect": stubModule(`export const pressedRect = () => undefined;`),
+      "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#888";`),
+      "@/lib/interactionCounts": stubModule(`export const countInteraction = () => {};`),
+      "@/lib/backgroundWork": stubModule(
+        `export const freeTurn = () => globalThis.__details.turn();`,
+      ),
+      "@/home/artistGenres": stubModule(`export const lookedUpProfileOf = () => undefined;`),
+      "@/nowPlaying/leaveNowPlaying": stubModule(
+        `export const leaveNowPlayingFor = open => { globalThis.__details.event("leave"); open(); };`,
+      ),
+      "expo-haptics": stubModule(`export const selectionAsync = async () => {};`),
+      "@tabler/icons-react-native/IconChartBar": stubModule(`export default () => null;`),
+      "@tabler/icons-react-native/IconChevronRight": stubModule(`
     import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
     export default () => createElement("chevron");
   `),
-  "@/components/Text": stubModule(`
+      "@/components/Text": stubModule(`
     import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
     export const Text = ({ children }) => createElement("words", null, children);
   `),
-  "./LibraryStore": stubModule(
-    `export const LibraryStore = { use: run => run(globalThis.__details.store) };`,
-  ),
-  "./releaseAnswers": stubModule(
-    `export const releaseAnswers = { warm: async keys => { globalThis.__details.warmed.push(...keys); return true; } };`,
-  ),
-  "./runtime": stubModule(`export const appRuntime = { runPromise: read => read };`),
-  "./routes": stubModule(`
+      "./LibraryStore": stubModule(
+        `export const LibraryStore = { use: run => run(globalThis.__details.store) };`,
+      ),
+      "./releaseAnswers": stubModule(
+        `export const releaseAnswers = { warm: async keys => { globalThis.__details.warmed.push(...keys); return true; } };`,
+      ),
+      "./runtime": stubModule(`export const appRuntime = { runPromise: read => read };`),
+      "./routes": stubModule(`
     export const openGenre = id => globalThis.__details.event("genre", id);
     export const openSongStats = song => globalThis.__details.event("stats", song);
   `),
-  "./ReleaseDateSheet": stubModule(`
+      "./ReleaseDateSheet": stubModule(`
     export const openReleaseDate = song => globalThis.__details.event("date", song);
     export const shownReleaseDate = () => globalThis.__details.date();
   `),
-});
+    },
+  );
 
 const settle = () => act(async () => {});
 /** Gives the free turns, those asked for and those to come, until [work] is done. */
@@ -225,6 +229,18 @@ beforeEach(async () => {
   await settle();
   reads = [];
   answer = () => Promise.resolve(READ);
+});
+
+test("Delete shares the pending details read and never borrows another song's file size", async () => {
+  const give = slowRead();
+  void prepareSongDetails({ trackId: 7 });
+  const size = preparedFileSize(7);
+  assert.equal(await preparedFileSize(8), undefined);
+  give(READ);
+  assert.equal(await size, 32_400_000);
+  cardOf({ trackId: 7 });
+  await settle();
+  assert.deepEqual(reads, [{ trackId: 7 }]);
 });
 
 test("the menu's opening starts the reads, and a tap then opens the whole card at once", async () => {

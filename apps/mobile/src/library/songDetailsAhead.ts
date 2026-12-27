@@ -43,6 +43,12 @@ const LONGEST_WAIT_MS = 100;
 /** The song whose menu opened last. */
 let latest: Ahead | null = null;
 
+/** Share the menu's pending read without taking it away from Song Details. */
+export const preparedFileSize = async (trackId: number): Promise<number | undefined> => {
+  if (latest?.key !== keyOf({ trackId })) return undefined;
+  return (await latest.read)?.file?.sizeBytes;
+};
+
 /** The song [listed] without a file, with the Library's [track] it is by now. */
 export const listedDetails = (
   listed: ListedSong,

@@ -406,3 +406,20 @@ the listener's place.
 **Accepted.** Use the theme surface in Artists and Jam so the photos carry the colour.
 Keep the overlapping portraits, a neutral switch and the white Play button. The background
 stays the same when the first artist or the mode changes.
+
+## Long-press menu (2026-12-27, #3028)
+
+The owner approved the revised mock with the compact heading at both heights.
+
+| Idea                                                          | Verdict      |
+| ------------------------------------------------------------- | ------------ |
+| 1. Tint the heading from artwork                              | Accepted     |
+| 2. Tap the cover to enlarge it                                | Accepted     |
+| 3. Keep a 44 dp cover beside title and artist at both heights | Accepted     |
+| 4. Separate action groups without titles                      | Accepted     |
+| 5. Choose and order song shortcuts                            | Accepted     |
+| 6. Hold, slide and release to choose                          | Not selected |
+| 7. Toggle favorite, dislike, shuffle mode and repeat in place | Accepted     |
+| 8. Return from pickers to the same place                      | Not selected |
+| 9. Show queue position and copies                             | Not selected |
+| 10. Name the playlist and show the file size for deletion     | Accepted     |
