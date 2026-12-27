@@ -100,6 +100,7 @@ import { ArtistMixesContext, MagicQueueContext } from "./homeDiscoverRowsContext
 import { AlbumShelf, ArtistShelf, MixedSongRows, MostPlayedRows } from "./HomeSections";
 import { HomeStats } from "./HomeStats";
 import { RecentlyPlayedShelf } from "./RecentlyPlayedShelf";
+import { HomeSongGrid } from "./HomeSongGrid";
 import { StreamedTile } from "./StreamedTile";
 import { HomeSectionSpace } from "./HomeSectionSpace";
 import { noteCarouselPage, snapshotCarouselPage } from "./homeSnapshot";
@@ -109,7 +110,6 @@ import {
   sameHomeSection,
   DISCOVER_ROW_HEAD,
   homeSongGrid,
-  SONG_GRID_GAP,
   QUEUE_FOOTER,
   SECTION_GAP,
   type HomeContent,
@@ -533,22 +533,22 @@ const MagicQueuePage = memo(function MagicQueuePage({
   if (skeleton)
     return (
       <SkeletonGroup label={strings.discover.findingSongs}>
-        <MagicQueueGrid width={width}>
+        <HomeSongGrid columns={columns} width={width}>
           {Array.from({ length: MAGIC_QUEUE_PICKS }, (_, place) => (
             <SongCardSkeleton key={place} size={size} />
           ))}
-        </MagicQueueGrid>
+        </HomeSongGrid>
       </SkeletonGroup>
     );
   return (
-    <MagicQueueGrid width={width} minHeight={mounted < count ? height : undefined}>
+    <HomeSongGrid columns={columns} width={width} minHeight={mounted < count ? height : undefined}>
       {tiles.slice(0, mounted).map(({ key, tile }, place) => (
         // A place crossfades between its previous and next song.
         <Crossfade key={place} swapKey={key}>
           {tile}
         </Crossfade>
       ))}
-    </MagicQueueGrid>
+    </HomeSongGrid>
   );
 });
 
@@ -706,23 +706,6 @@ const MagicQueueRow = memo(function MagicQueueRow({
     </View>
   );
 });
-
-/** The Magic Queue row's wrapping grid, [width] wide and at least [minHeight] tall. */
-function MagicQueueGrid({
-  width,
-  minHeight,
-  children,
-}: {
-  width: number;
-  minHeight?: number;
-  children: ReactNode;
-}) {
-  return (
-    <View style={{ width, minHeight, flexDirection: "row", flexWrap: "wrap", gap: SONG_GRID_GAP }}>
-      {children}
-    </View>
-  );
-}
 
 /** A Library song as a song card in its grid column; a tap starts the Magic Queue from it. */
 const NativeSongTarget =
@@ -900,7 +883,11 @@ function InYourOrbit({ title, selection }: SectionProps) {
   const ownGrid =
     songs.length === 0 ? null : (
       <View onLayout={(event) => setAvailable(event.nativeEvent.layout.width)}>
-        <MagicQueueGrid width={available} minHeight={shown < count ? height : undefined}>
+        <HomeSongGrid
+          columns={columns}
+          width={available}
+          minHeight={shown < count ? height : undefined}
+        >
           {songs.slice(0, shown).map((seed, place) => {
             const key =
               seed.source === "library" ? String(seed.song.id) : ytTrackId(seed.song.videoId);
@@ -917,7 +904,7 @@ function InYourOrbit({ title, selection }: SectionProps) {
               </Crossfade>
             );
           })}
-        </MagicQueueGrid>
+        </HomeSongGrid>
       </View>
     );
   return (

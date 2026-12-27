@@ -394,6 +394,43 @@ const renderDiscoverRow = (id: "magic-queue" | "artist-mixes") => {
   return createElement(HomeDiscoverRowsProvider, props);
 };
 
+test("fractional Android widths keep three songs per row, including a short final row", () => {
+  const clock = frameClock();
+  const original = harness.magicQueue;
+  const beforeWidth = harness.width;
+  const beforeScale = harness.fontScale;
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    harness.width = 392.72727272727275;
+    harness.fontScale = 1;
+    harness.magicQueue = {
+      shown: { kind: "pages", pages: [makePage(0), makePage(1).slice(0, 7)] },
+      refresh: () => {},
+    };
+    act(() => {
+      renderer = create(renderDiscoverRow("magic-queue"));
+    });
+    clock.drain();
+    const rows = renderer!.root.findAll(
+      (node) =>
+        node.type === "view" &&
+        node.props.style?.flexDirection === "row" &&
+        node.findAllByType("SongCard" as never).length > 0,
+    );
+    assert.deepEqual(
+      rows.map((row) => row.findAllByType("SongCard" as never).length),
+      [3, 3, 3, 3, 3, 1],
+    );
+    assert.ok(rows.every((row) => row.props.style.flexWrap !== "wrap"));
+  } finally {
+    act(() => renderer?.unmount());
+    harness.magicQueue = original;
+    harness.width = beforeWidth;
+    harness.fontScale = beforeScale;
+    clock.restore();
+  }
+});
+
 test("MagicQueueRow stages first-frame tiles, ignores subpixel onLayout rounding, and keeps pages memoized across swipes, page refresh, and Artist mixes updates", () => {
   const clock = frameClock();
   const pages = [makePage(0), makePage(1), makePage(2)];
