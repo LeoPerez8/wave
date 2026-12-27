@@ -134,3 +134,17 @@ test("an empty collection needs no way to play it: its sheet has no play cards a
   );
   assert.deepEqual(sheet.more, []);
 });
+
+test("custom shortcuts run their own actions and omitted queue cards still run as rows", () => {
+  const sheet = menuSheet("track", [choice("playNext"), choice("addToQueue"), choice("share")], {
+    songShortcuts: ["share"],
+  });
+  assert.deepEqual(
+    sheet.cards.map((card) => run(card.onPress)),
+    ["share"],
+  );
+  assert.deepEqual(
+    sheet.entries.map((entry) => run(entry.onPress)),
+    ["playNext", "addToQueue"],
+  );
+});

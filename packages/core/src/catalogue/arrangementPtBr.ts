@@ -11,6 +11,10 @@ export const arrangementPtBr: typeof arrangementEn = {
   discover: { from: "de Descobrir", to: "a Descobrir" },
   library: { from: "da tela da Biblioteca", to: "à tela da Biblioteca" },
   tabBar: { from: "da barra de abas", to: "à barra de abas" },
+  songMenu: { from: "dos atalhos", to: "aos atalhos" },
+  otherActions: "Outras ações",
+  songMenuNote:
+    "Escolha até cinco atalhos para o topo do menu da música. Arraste para reordenar. As outras ações continuam na lista.",
   editTabBar: "Editar barra de abas",
   notInTabBar: "Fora da barra de abas",
   tabBarNote:

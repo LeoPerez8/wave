@@ -9,6 +9,8 @@ import {
   LONG_PRESS_SAMPLE_MENU,
   MENU_CARD_LABELS,
   menuLayout,
+  editSongShortcuts,
+  readSongShortcuts,
   PLAY_ACTION_LABELS,
   unavailableEntryActions,
   ytAlbumDownloadView,
@@ -41,6 +43,39 @@ const menu = (
 const entries = (...actions: string[]) => actions.map((action) => ({ action }));
 
 describe("menuLayout", () => {
+  test("song shortcuts follow the saved order and leave other offers in the list once", () => {
+    for (const subject of ["track", "ytSong"] as const) {
+      const offered = entries(
+        "playNext",
+        "addToQueue",
+        "magicQueue",
+        "unfavorite",
+        "share",
+        "delete",
+      );
+      const layout = menuLayout(subject, offered, {
+        songShortcuts: ["share", "favorite", "addToPlaylist", "magicQueue"],
+      });
+      assert.deepEqual(layout.cards, ["share", "unfavorite", "magicQueue"]);
+      assert.deepEqual(names(layout.list), ["playNext", "addToQueue", "delete"]);
+      assert.deepEqual(layout.more, []);
+    }
+  });
+
+  test("the editor keeps one to five distinct shortcuts and restores their order", () => {
+    const saved = readSongShortcuts(
+      "share,share,unknown,playNext,addToQueue,favorite,magicQueue,addToPlaylist",
+    );
+    assert.deepEqual(saved, ["share", "playNext", "addToQueue", "favorite", "magicQueue"]);
+    assert.deepEqual(editSongShortcuts(saved, { add: "addToPlaylist" }), saved);
+    const one = readSongShortcuts("share");
+    assert.deepEqual(editSongShortcuts(one, { remove: "share" }), one);
+    const two = editSongShortcuts(one, { add: "playNext" });
+    assert.deepEqual(editSongShortcuts(two, { move: { from: 1, to: 0 } }), ["playNext", "share"]);
+    assert.deepEqual(editSongShortcuts(two, { remove: "playNext" }), one);
+    assert.deepEqual(readSongShortcuts("unknown"), readSongShortcuts(null));
+  });
+
   test("a Library song: Next, Queue, Playlist and Favorite cards, then its common entries, Share and the rest behind More", () => {
     const layout = menuLayout("track", menu("track", { albumId: 1, artistIds: [3] }));
     assert.deepEqual(layout.cards, ["playNext", "addToQueue", "addToPlaylist", "favorite"]);
@@ -189,7 +224,7 @@ describe("menuLayout", () => {
     assert.deepEqual(names(artist.list), ["shuffle"]);
   });
 
-  test("a song's menu never has a Play card nor Shuffle, and Play Next and Add to Queue are never rows", () => {
+  test("the default song menu keeps Play Next and Add to Queue on cards and leaves out Play and Shuffle", () => {
     const unsearched = menuLayout(
       "track",
       menu("track", { streamed: true, unsearched: true, artistNames: ["Björk"], inPlaylist: true }),
@@ -244,6 +279,8 @@ describe("menuLayout", () => {
       addToPlaylist: "Playlist",
       favorite: "Favorite",
       unfavorite: "Unfavorite",
+      share: "Share",
+      magicQueue: "Magic",
     });
     assert.deepEqual(spelled(catalogueOf("pt-BR").itemActions.cardLabels), {
       play: "Reproduzir",
@@ -252,6 +289,8 @@ describe("menuLayout", () => {
       addToPlaylist: "Playlist",
       favorite: "Favoritar",
       unfavorite: "Desfavoritar",
+      share: "Enviar",
+      magicQueue: "Mágica",
     });
   });
 });

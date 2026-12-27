@@ -1238,7 +1238,7 @@ export {
   type SongDetailOpens,
   type SongDetailValue,
 } from "./songDetails.ts";
-export { songFileLines, type SongFile, type SongFileLines } from "./songFile.ts";
+export { songFileSize, songFileLines, type SongFile, type SongFileLines } from "./songFile.ts";
 export { groupSongs } from "./groupSongs.ts";
 export {
   confirmedRemoval,
@@ -3104,6 +3104,13 @@ export { applyJournalChanges } from "./journalChanges.ts";
 export type { JournalChanges } from "./journalChanges.ts";
 export { goToDestination } from "./goToDestination.ts";
 export type { GoToDestination, GoToEntry, GoToLookups, GoToSong } from "./goToDestination.ts";
+export {
+  editSongShortcuts,
+  readSongShortcuts,
+  SONG_SHORTCUTS,
+  MAX_MENU_CARDS,
+  type SongShortcut,
+} from "./songShortcuts.ts";
 export { MENU_CARD_LABELS, PLAY_ACTION_LABELS, isPlayCard, menuLayout } from "./menuLayout.ts";
 export type {
   CollectionSubject,
