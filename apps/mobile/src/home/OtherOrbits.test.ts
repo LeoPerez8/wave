@@ -68,7 +68,7 @@ interface Harness {
     listening?: { listenedMs: number };
   };
   history?: unknown;
-  ownPlay?: string;
+  ownPlay?: unknown;
   ownMenu?: string;
   shown: unknown;
   covers: Map<string, { library: string }>;
@@ -129,10 +129,10 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
     ),
     "@/playback/Player": stubModule(`export const playbackState = {get:()=>${shared}.playback};`),
     "@/playback/Queue": stubModule(
-      `export const queueState = {get:()=>({index:0,entries:[{key:"entry",trackId:"71"}]})};`,
+      `export const queueState = {get:()=>({context:{kind:"magicQueue",id:"active"},index:0,entries:[{key:"entry",trackId:"71"}]})};`,
     ),
     "@/playback/actions": stubModule(
-      `export const playListedNow=item=>{${shared}.ownPlay=item;}; export const playQueueEntry = id=>{${shared}.ownPlay=id;};`,
+      `export const playTrackIds=(...args)=>{${shared}.ownPlay=args;};export const playDiscoverSongs=(...args)=>{${shared}.ownPlay=args;};`,
     ),
     "@/playback/ActionsMenu": stubModule(
       `export const openQueuedSongActions = id=>{${shared}.ownMenu=id;};`,
@@ -159,7 +159,7 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
     "@/components/Text": host("Text"),
     "@/components/TextButton": host("TextButton"),
     "@/localisation/localisation": stubModule(
-      `const localisation = { strings: { home: { otherOrbits: {
+      `const localisation = { strings: { playbackText: {unknownArtist:"Unknown artist"},home: { otherOrbits: {liveName:name=>name+" (live)",
          edit: "Edit", mine:"Mine",all:n=>"All ("+n+")",play: (name) => "Play " + name,
          startFrom: (title, credit, name) => title + ", " + credit + ", " + name,
          line: (line) => line.kind === "listening"
@@ -468,7 +468,7 @@ test("each live portrait has the native underline sized by its own name, even wh
   const space = () =>
     tree.root.findAll((node) => node.type === "view" && node.props.style?.minHeight === 36).length;
   assert.equal(space(), 1);
-  act(() => tree.root.findByProps({ accessibilityLabel: "Luz" }).props.onPress());
+  act(() => tree.root.findByProps({ accessibilityLabel: "Luz (live)" }).props.onPress());
   assert.equal(space(), 1);
   assert.equal(lineButton(tree)!.findByType("Text" as never).props.tone, "accent");
   assert.equal(lineButton(tree)!.findAllByType("NativeWaveUnderline" as never).length, 0);
@@ -524,11 +524,22 @@ test("Mine follows real playback and never reports a queued but unheard song", a
   assert.equal(tree.root.findAllByType("NativeWaveUnderline" as never).length, 1);
   act(() => lineButton(tree)!.props.onPress());
   act(() => lineButton(tree)!.props.onLongPress());
-  assert.equal(harness.ownPlay, "entry");
+  assert.deepEqual(harness.ownPlay, [[71], new Set(), 0, { kind: "listeningNow", id: null }]);
+  assert.ok(tree.root.findByProps({ accessibilityLabel: "Mine (live)" }));
   assert.equal(harness.ownMenu, "71");
+  harness.history = {
+    snapshot: { title: "Older", artist: "Older artist" },
+    song: null,
+    streamedSong: null,
+  };
+  harness.playback = { item: { ...item, artist: "" }, isPlaying: true };
+  act(() => tree.update(section()));
+  assert.match(lineButton(tree)!.findByType("Text" as never).props.children, /Unknown artist/);
   harness.playback = { item: { ...item, id: "other" }, isPlaying: true };
   act(() => tree.update(section()));
   assert.equal(lineButton(tree), undefined);
+  assert.equal(tree.root.findAllByType("NativeWaveUnderline" as never).length, 0);
+  delete harness.history;
   harness.playback = { item, isPlaying: false, listening: { listenedMs: 1500 } };
   act(() => tree.update(section()));
   assert.equal(lineButton(tree)!.props.accessibilityLabel, "You last listened to Song");
@@ -541,8 +552,25 @@ test("Mine follows real playback and never reports a queued but unheard song", a
   assert.equal(lineButton(tree)!.props.accessibilityLabel, "You last listened to Earlier");
   act(() => lineButton(tree)!.props.onPress());
   act(() => lineButton(tree)!.props.onLongPress());
-  assert.deepEqual(harness.ownPlay, { source: "library", track: song });
+  assert.deepEqual(harness.ownPlay, [
+    [{ source: "library", track: song }],
+    0,
+    { kind: "listeningNow", id: null },
+  ]);
   assert.deepEqual(harness.ownMenu, { source: "library", track: song });
+  harness.history = {
+    snapshot: song,
+    song: null,
+    streamedSong: null,
+    recordingKey: "removed",
+    videoId: null,
+    durationMs: 200000,
+  };
+  act(() => tree.update(section()));
+  act(() => lineButton(tree)!.props.onPress());
+  act(() => lineButton(tree)!.props.onLongPress());
+  assert.equal(harness.played.at(-1)?.recordingKey, "removed");
+  assert.deepEqual(harness.songMenus.at(-1), harness.played.at(-1));
   assert.equal(tree.root.findAllByType("NativeWaveUnderline" as never).length, 0);
 });
 

@@ -7,6 +7,9 @@ import {
   fullRadius,
   foldAccentsAndCase,
   orbitSongCover,
+  parseTrackId,
+  recordingKey,
+  type OrbitSong,
   resolveSkipSwipe,
   type ListeningLine,
   type OrbitCoverFound,
@@ -54,7 +57,7 @@ import { openOverlay } from "@/overlay/overlay";
 import { LibraryStore } from "@/library/LibraryStore";
 import { libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
 import { openMixedSongActions, type ListedSong } from "@/songs/mixedSongs";
-import { playListedNow, playQueueEntry } from "@/playback/actions";
+import { playDiscoverSongs, playTrackIds } from "@/playback/actions";
 import { openQueuedSongActions } from "@/playback/ActionsMenu";
 import { playbackState, type PlaybackState } from "@/playback/Player";
 import { queueState } from "@/playback/Queue";
@@ -136,11 +139,43 @@ function LiveUnderline() {
   );
 }
 
-const playingHere = (state: PlaybackState) => state.isPlaying && !!state.item?.title;
+/** A restored or buffering queue entry alone is no evidence that the owner heard it. */
+const heardHere = (state: PlaybackState) =>
+  state.isPlaying || (state.listening?.listenedMs ?? 0) > 0 ? state.item : null;
 
-function OwnUnderline() {
-  return useSightedSelector(playbackState, playingHere) ? <LiveUnderline /> : null;
-}
+/** One activity snapshot drives the owner's wave, TalkBack label and selected line. */
+const useOwnActivity = () => {
+  const item = useSightedSelector(playbackState, heardHere);
+  const playing = useSightedSelector(playbackState, (state) => state.isPlaying);
+  const entry = useSightedSelector(queueState, currentEntry);
+  if (!item?.title || !entry || entry.key !== item.id) {
+    // Wait for native playback and the queue to agree before showing a live song.
+    return playing ? ({ kind: "pending" } as const) : ({ kind: "history" } as const);
+  }
+  return { kind: playing ? "listening" : "listened", item, title: item.title, entry } as const;
+};
+type OwnActivity = ReturnType<typeof useOwnActivity>;
+
+const listeningContext = { kind: "listeningNow", id: null } as const;
+
+/** A stream or removed recording can still use the same video/search and menu as a friend's song. */
+const orbitRecording = (
+  title: string,
+  credit: string,
+  album: string | null,
+  videoId: string | null,
+  key: string | null = null,
+  durationMs: number | null = null,
+): OrbitSong => ({
+  title,
+  credit,
+  album,
+  albumArtist: credit,
+  videoId,
+  durationMs,
+  recordingKey:
+    key ?? recordingKey({ title, album, albumArtist: credit, discNumber: null, trackNumber: null }),
+});
 
 function ListeningLineRow({
   name,
@@ -176,10 +211,6 @@ function ListeningLineRow({
   );
 }
 
-/** A restored or buffering queue entry alone is no evidence that the owner heard it. */
-const heardHere = (state: PlaybackState) =>
-  state.isPlaying || (state.listening?.listenedMs ?? 0) > 0 ? state.item : null;
-
 const lastHeard = libraryQuery(
   "home:orbit:lastHeard",
   { plays: true, tracks: true },
@@ -194,42 +225,65 @@ function LastHeardLine() {
   if (!play || play.snapshot.title === UNKNOWN_SONG_TITLE) return null;
   const line = {
     kind: "listened",
-    song: { title: play.snapshot.title, credit: play.snapshot.artist },
+    song: {
+      title: play.snapshot.title,
+      credit: play.snapshot.artist || strings.playbackText.unknownArtist,
+    },
   } as const;
-  const song: ListedSong | null = play.song
-    ? { source: "library", track: play.song }
-    : play.streamedSong
-      ? { source: "stream", song: play.streamedSong }
-      : null;
-  if (!song)
-    return (
-      <Text variant="footnote" tone="secondary" numberOfLines={1}>
-        {strings.home.otherOrbits.line(line)}
-      </Text>
+  const song: ListedSong | null =
+    play.song && play.song.path !== null
+      ? { source: "library", track: play.song }
+      : play.streamedSong
+        ? { source: "stream", song: play.streamedSong }
+        : null;
+  if (!song) {
+    const removed = orbitRecording(
+      line.song.title,
+      play.snapshot.artist,
+      play.snapshot.album,
+      play.videoId,
+      play.recordingKey,
+      play.durationMs,
     );
+    return (
+      <ListeningLineRow
+        name={null}
+        line={line}
+        onPress={() => void playOrbitSong(removed)}
+        onLongPress={() => openOrbitSongMenu(removed)}
+      />
+    );
+  }
   return (
     <ListeningLineRow
       name={null}
       line={line}
-      onPress={() => void playListedNow(song)}
+      onPress={() => void playDiscoverSongs([song], 0, listeningContext)}
       onLongPress={() => openMixedSongActions(song)}
     />
   );
 }
 
-function OwnActivityLine() {
-  const item = useSightedSelector(playbackState, heardHere);
-  const live = useSightedSelector(playbackState, playingHere);
-  const entry = useSightedSelector(queueState, currentEntry);
-  if (!item?.title || !item.artist || entry?.key !== item.id) return <LastHeardLine />;
+function OwnActivityLine({ activity }: { activity: OwnActivity }) {
+  const { strings } = useLocalisation();
+  if (activity.kind === "pending") return null;
+  if (activity.kind === "history") return <LastHeardLine />;
+  const { item, title, entry } = activity;
+  const play = () => {
+    const ref = parseTrackId(entry.trackId);
+    if (ref?.kind === "library") return void playTrackIds([ref.id], new Set(), 0, listeningContext);
+    void playOrbitSong(
+      orbitRecording(title, item.artist ?? "", item.album ?? null, ref?.videoId ?? null),
+    );
+  };
   return (
     <ListeningLineRow
       name={null}
       line={{
-        kind: live ? "listening" : "listened",
-        song: { title: item.title, credit: item.artist },
+        kind: activity.kind,
+        song: { title, credit: item.artist || strings.playbackText.unknownArtist },
       }}
-      onPress={() => void playQueueEntry(entry.key)}
+      onPress={play}
       onLongPress={() => openQueuedSongActions(entry.trackId)}
     />
   );
@@ -237,7 +291,9 @@ function OwnActivityLine() {
 
 function ListeningSlot({
   selected,
+  activity,
 }: {
+  activity: OwnActivity;
   selected: { orbit: ServedOrbit; line: ListeningLine | null } | undefined;
 }) {
   const { fontScale } = useWindowDimensions();
@@ -245,7 +301,7 @@ function ListeningSlot({
   return (
     <View style={{ minHeight: Math.ceil(FOOTNOTE_LINE * Math.max(1, fontScale)) }}>
       {selected === undefined ? (
-        <OwnActivityLine />
+        <OwnActivityLine activity={activity} />
       ) : (
         line && (
           <ListeningLineRow
@@ -549,7 +605,7 @@ function OrbitPicker({
         <Press
           key={person.id ?? "mine"}
           accessibilityRole="button"
-          accessibilityLabel={person.name}
+          accessibilityLabel={person.live ? text.liveName(person.name) : person.name}
           accessibilityState={{ selected: person.id === selected }}
           onPress={() => {
             pick(person.id);
@@ -591,6 +647,7 @@ function PersonStrip({
   const { fontScale } = useWindowDimensions();
   const tile = FACE_WIDTH * Math.max(1, fontScale);
   const step = tile + CELL;
+  const text = useLocalisation().strings.home.otherOrbits;
   useEffect(() => {
     if (width > 0 && index >= 0)
       strip.current?.scrollTo({
@@ -612,7 +669,7 @@ function PersonStrip({
           <Press
             key={person.id ?? "mine"}
             accessibilityRole="button"
-            accessibilityLabel={person.name}
+            accessibilityLabel={person.live ? text.liveName(person.name) : person.name}
             accessibilityState={{ selected: active, disabled }}
             disabled={disabled}
             onPress={() => pick(person.id)}
@@ -634,7 +691,7 @@ function PersonStrip({
               >
                 {person.name}
               </Text>
-              {person.id === null ? <OwnUnderline /> : person.live && <LiveUnderline />}
+              {person.live && <LiveUnderline />}
             </View>
           </Press>
         );
@@ -724,9 +781,15 @@ export function OtherOrbitsSection({
     photo: orbit.photo,
     live: line?.kind === "listening",
   }));
+  const activity = useOwnActivity();
   const owner = useOwnAccount(hasOwn && others.length > 0);
   if (hasOwn)
-    people.unshift({ id: null, name: text.mine, photo: owner?.photoUrl ?? null, live: false });
+    people.unshift({
+      id: null,
+      name: text.mine,
+      photo: owner?.photoUrl ?? null,
+      live: activity.kind === "listening",
+    });
   const selected =
     others.find(({ orbit }) => orbit.accountId === chosen) ??
     (!hasOwn || chosen === undefined ? others[0] : undefined);
@@ -761,7 +824,7 @@ export function OtherOrbitsSection({
             disabled={selection.selecting}
           />
         )}
-        {(selected || hasOwn) && <ListeningSlot selected={selected} />}
+        {(selected || hasOwn) && <ListeningSlot selected={selected} activity={activity} />}
         <OrbitSwipe people={people} current={current} pick={pick} selecting={selection.selecting}>
           {selected ? (
             <OrbitSongs
