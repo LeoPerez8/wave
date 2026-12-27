@@ -45,9 +45,14 @@ const ownOrbit = (store: LibraryStore["Service"]) =>
     const tiles = inYourOrbitSongs(
       yield* readMostListenedRecently(store, Date.now(), dontPlayExplicit()),
     );
-    return tiles.map((tile): OrbitQueueSeed =>
+    return tiles.map((tile): OrbitQueueSeed & { readonly credit?: string } =>
       tile.source === "library"
-        ? { from: "library", trackId: tile.song.id, title: tile.song.title }
+        ? {
+            from: "library",
+            trackId: tile.song.id,
+            title: tile.song.title,
+            credit: tile.song.artist,
+          }
         : { from: "stream", song: tile.song },
     );
   }).pipe(Effect.orElseSucceed((): readonly OrbitQueueSeed[] => []));
