@@ -9,6 +9,7 @@ import {
   type WaveAccount,
   type WaveAccountView,
 } from "@wave/core";
+import { useState } from "react";
 import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -17,6 +18,7 @@ import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
+import { DisclosureSection } from "@/components/DisclosureSection";
 import { runMissingSongsDownloadAction, useMissingSongsDownload } from "@/ytmusic/YtDownloads";
 
 import { AccountPhoto } from "./AccountPhoto";
@@ -173,40 +175,54 @@ export function WaveAccountSettingsSection() {
   const { strings } = useLocalisation();
   const account = useWaveAccount();
   const view = waveAccountView(account.state, waveAccountAvailable);
+  const [expanded, setExpanded] = useState(false);
 
   return (
-    <View>
-      <SettingsSectionHeading>{strings.settings.waveAccount}</SettingsSectionHeading>
-      {view.kind === "account" ? (
-        <>
-          <AccountRow
-            account={view.account}
-            busy={view.busy}
-            note={view.note}
-            onSignOut={account.signOut}
-            onSignOutEverywhere={account.signOutEverywhere}
-            onDelete={account.deleteAccount}
-          />
-          <PublicProfileSwitch />
-          <MissingSongsDownloadRows />
-        </>
-      ) : view.kind === "signedOut" ? (
-        <>
-          <View className="items-start justify-center" style={{ minHeight: grid.row }}>
-            <TextButton
-              label={waveSignInLabels(strings)[view.action]}
-              disabled={view.action === "signingIn"}
-              onPress={account.signIn}
+    <DisclosureSection
+      title={strings.settings.waveAccount}
+      detail={strings.settings.accountPurposeWave}
+      value={
+        view.kind === "account"
+          ? strings.settings.connected
+          : waveAccountAvailable
+            ? strings.settings.notConnected
+            : strings.settings.unavailable
+      }
+      expanded={expanded}
+      onToggle={() => setExpanded((open) => !open)}
+    >
+      <View>
+        {view.kind === "account" ? (
+          <>
+            <AccountRow
+              account={view.account}
+              busy={view.busy}
+              note={view.note}
+              onSignOut={account.signOut}
+              onSignOutEverywhere={account.signOutEverywhere}
+              onDelete={account.deleteAccount}
             />
-          </View>
-          <Hairline />
-          <SettingsNote accessibilityLiveRegion="polite">
-            {waveAccountNotes(strings)[view.note]}
-          </SettingsNote>
-        </>
-      ) : (
-        <SettingsNote>{strings.settings.waveAccountsArentSetUpOnThis}</SettingsNote>
-      )}
-    </View>
+            <PublicProfileSwitch />
+            <MissingSongsDownloadRows />
+          </>
+        ) : view.kind === "signedOut" ? (
+          <>
+            <View className="items-start justify-center" style={{ minHeight: grid.row }}>
+              <TextButton
+                label={waveSignInLabels(strings)[view.action]}
+                disabled={view.action === "signingIn"}
+                onPress={account.signIn}
+              />
+            </View>
+            <Hairline />
+            <SettingsNote accessibilityLiveRegion="polite">
+              {waveAccountNotes(strings)[view.note]}
+            </SettingsNote>
+          </>
+        ) : (
+          <SettingsNote>{strings.settings.waveAccountsArentSetUpOnThis}</SettingsNote>
+        )}
+      </View>
+    </DisclosureSection>
   );
 }

@@ -366,6 +366,19 @@ export const settingsPtBr: typeof settingsEn = {
   addsThePlaysInBlackPlayersTrackStats:
     "Adiciona as reproduções dos arquivos de estatísticas do BlackPlayer ao seu histórico. Escolha todos os registros que tiver: compará-los permite datar as reproduções. Importar novamente só adiciona reproduções novas.",
   musicFolders: "Pastas de música",
+  otherMusicLocations: "Outros locais",
+  included: "Incluída",
+  excluded: "Excluída",
+  excludedFolderCount: (count: number): string =>
+    count === 1 ? "1 subpasta excluída" : `${formatNumber("pt-BR", count)} subpastas excluídas`,
+  connected: "Conectada",
+  notConnected: "Desconectada",
+  unavailable: "Indisponível",
+  accountPurposeWave: "Sincroniza playlists, favoritas e histórico de reprodução",
+  accountPurposeYtMusic: "Busca, mixes e reprodução por streaming",
+  accountPurposeSpotify: "Importa playlists",
+  accountPurposeSongLinks: "Abre links de música no Wave",
+  songLinksStatus: { all: "Todos os links", some: "Alguns links", none: "Nenhum link" },
   theFoldersOnYourPhoneThatWave:
     "As pastas do telefone cujas músicas o Wave mostra, e as pastas dentro delas que ele ignora.",
   rescanLibrary: "Verificar Biblioteca de novo",

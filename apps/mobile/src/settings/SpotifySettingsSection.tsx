@@ -1,4 +1,3 @@
-import { SettingsSectionHeading } from "@/settings/SettingsPage";
 import {
   spotifyAccountView,
   spotifySignInFailureLines,
@@ -7,12 +6,14 @@ import {
   type SpotifyAccountNote,
 } from "@wave/core";
 import { View } from "react-native";
+import { useState } from "react";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
+import { DisclosureSection } from "@/components/DisclosureSection";
 
 import { AccountPhoto } from "./AccountPhoto";
 import { SignInRows } from "./SignInRows";
@@ -56,10 +57,16 @@ export function SpotifySettingsSection() {
   const { strings } = useLocalisation();
   const account = useSpotifyAccount();
   const view = spotifyAccountView(account.state);
+  const [expanded, setExpanded] = useState(false);
 
   return (
-    <View>
-      <SettingsSectionHeading>Spotify</SettingsSectionHeading>
+    <DisclosureSection
+      title="Spotify"
+      detail={strings.settings.accountPurposeSpotify}
+      value={view.kind === "account" ? strings.settings.connected : strings.settings.notConnected}
+      expanded={expanded}
+      onToggle={() => setExpanded((open) => !open)}
+    >
       {view.kind === "account" ? (
         <AccountRow account={view.account} onSignOut={account.signOut} />
       ) : (
@@ -69,6 +76,6 @@ export function SpotifySettingsSection() {
           onSignIn={account.signIn}
         />
       )}
-    </View>
+    </DisclosureSection>
   );
 }

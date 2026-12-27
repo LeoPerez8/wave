@@ -393,6 +393,19 @@ export const settingsEn = {
   addsThePlaysInBlackPlayersTrackStats:
     "Adds the plays in BlackPlayer's track stats files to your listening history. Pick every snapshot you have: comparing them dates the plays. Importing again only adds new plays.",
   musicFolders: "Music folders",
+  otherMusicLocations: "Other locations",
+  included: "Included",
+  excluded: "Excluded",
+  excludedFolderCount: (count: number): string =>
+    count === 1 ? "1 excluded subfolder" : `${formatNumber("en", count)} excluded subfolders`,
+  connected: "Connected",
+  notConnected: "Not connected",
+  unavailable: "Unavailable",
+  accountPurposeWave: "Sync playlists, favourites and listening history",
+  accountPurposeYtMusic: "Search, mixes and streaming",
+  accountPurposeSpotify: "Import playlists",
+  accountPurposeSongLinks: "Open music links in Wave",
+  songLinksStatus: { all: "All links", some: "Some links", none: "No links" },
   theFoldersOnYourPhoneThatWave:
     "The folders on your phone that Wave shows songs from, and the folders inside them it ignores.",
   rescanLibrary: "Rescan library",
