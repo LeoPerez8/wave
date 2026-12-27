@@ -64,7 +64,7 @@ function NativeShowsSection() {
     });
   }, [showCards, follows]);
   const [first, setFirst] = useState(0);
-  const cardWidth = Math.max(1, Math.floor(showCardWidth(width, fontScale)));
+  const cardWidth = Math.max(1, Math.floor(showCardWidth(width)));
   const stubWidth = showStubWidth(fontScale);
   const { start, end } = showWindow(rows.length, first);
   const windowRows = useMemo(() => rows.slice(start, end), [rows, start, end]);
@@ -77,7 +77,8 @@ function NativeShowsSection() {
   const { section, menus, presses } = useMemo(() => {
     const nextMenus = new Map<string, HomeCardMenu>();
     const nextPresses = new Map<string, () => void>();
-    const cards = windowRows.map(({ show, artist }): HomeViewportCard => {
+    const cards = windowRows.map(({ show, artist }, index): HomeViewportCard => {
+      const remaining = rows.length - start - index - 1;
       const date = showCardDate(language, show.startsAt);
       const cardId = `show:${show.id}`;
       const { openTickets, entries } = showActions(show, artist, strings.upcomingShows);
@@ -101,12 +102,13 @@ function NativeShowsSection() {
           month: date.month,
           weekday: date.weekday,
           time: date.time,
+          more: remaining ? `+${remaining}` : null,
           city: show.city,
           venue: show.venue,
           cardWidth,
           stubWidth,
         },
-        accessibilityLabel: `${artist.name}, ${date.spoken}, ${show.city}, ${show.venue}`,
+        accessibilityLabel: `${artist.name}, ${date.spoken}, ${show.city}, ${show.venue}${remaining ? ", " + strings.upcomingShows.more(remaining) : ""}`,
         pressLabel: strings.upcomingShows.opensTickets,
         menuLabel: strings.settings.moreActions,
       };

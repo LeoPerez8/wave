@@ -7,7 +7,7 @@ import { Press } from "@/motion/Press";
 import type { RestIntent } from "@/motion/restIntent";
 
 import { CheckCell } from "../CheckCell";
-import { CELL, twoLineRowHeight } from "../grid";
+import { CELL, grid, twoLineRowHeight } from "../grid";
 
 /** Space between a card's cover and its caption. */
 export const CAPTION_TOP = CELL * 1.5;
@@ -181,6 +181,7 @@ export function CardRow({
  * its own check over the cover.
  */
 export function CardTile({
+  shortcut,
   width,
   label,
   onPress,
@@ -193,6 +194,7 @@ export function CardTile({
   verbatim,
   children,
 }: {
+  shortcut?: string | undefined;
   width: number;
   label: string;
   /** [label] is said as given: it has a playlist's name. */
@@ -222,9 +224,20 @@ export function CardTile({
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}
       depth={0.02}
-      style={{ width, opacity: unavailable ? 0.4 : 1 }}
+      style={{ width: shortcut === undefined ? width : "100%", opacity: unavailable ? 0.4 : 1 }}
     >
-      {children}
+      {shortcut === undefined ? (
+        children
+      ) : (
+        <View className="flex-row items-center" style={{ gap: CELL, minHeight: grid.rowCover }}>
+          <View>{children}</View>
+          <View className="flex-1">
+            <Text variant="footnote" weight={500} numberOfLines={2} verbatim={verbatim}>
+              {shortcut}
+            </Text>
+          </View>
+        </View>
+      )}
     </Press>
   );
 }

@@ -273,11 +273,7 @@ test("Home reserves matching shelf, list and adaptive Magic Queue dimensions at 
     assert.equal(homePlaceholderHeight("most-played", scale, 312), scale === 1 ? 560 : 700);
     assert.equal(homePlaceholderHeight("favorites", scale, 312), scale === 1 ? 560 : 700);
     assert.equal(homePlaceholderHeight("recently-added", scale, 312), scale === 1 ? 200 : 212);
-    // Recently played's playlist cards have their sleeves, as From your library's do.
-    assert.equal(
-      homePlaceholderHeight("recently-played", scale, 312),
-      homePlaceholderHeight("from-your-library", scale, 312),
-    );
+    assert.equal(homePlaceholderHeight("recently-played", scale, 312), 160);
     assert.equal(
       homePlaceholderHeight("most-played-albums", scale, 312),
       homePlaceholderHeight("recently-added", scale, 312),
@@ -301,7 +297,7 @@ test("Home reserves matching shelf, list and adaptive Magic Queue dimensions at 
       homePlaceholderHeight("from-your-library", scale, 312),
       homePlaceholderHeight("recently-added", scale, 312) + 10,
     );
-    assert.equal(Math.round(homePlaceholderHeight("stats", scale, 312)!), scale === 1 ? 288 : 439);
+    assert.equal(Math.round(homePlaceholderHeight("stats", scale, 312)!), scale === 1 ? 64 : 83);
   }
   assert.equal(magicQueueGrid(312, 1).columns, 3);
   assert.equal(magicQueueGrid(312, Math.fround(1.3)).columns, 2);

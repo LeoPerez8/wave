@@ -1,5 +1,5 @@
 import type { HomePlays, HomeSections } from "@wave/client/db/playHistory";
-import { STATS_FACT_LABELS, type HomeItem, type HomeSectionId } from "@wave/core";
+import { type HomeItem, type HomeSectionId } from "@wave/core";
 import { CELL, grid, twoLineRowHeight } from "../catalog/grid.ts";
 
 /** Unanswered slices stay undefined; an answered empty slice is content too. */
@@ -118,8 +118,8 @@ export const homePlaceholderHeight = (
     case "recently-added":
     case "most-played-albums":
       return CELL * 19 + CELL + 40 * Math.max(1, fontScale);
-    // Recently played's and Made for you's playlist cards have their sleeves.
     case "recently-played":
+      return 3 * Math.max(grid.rowCover, 36 * fontScale) + 2 * CELL;
     case "from-your-library":
     case "made-for-you":
       return PLAYLIST_SLEEVE_ROOM + CELL * 19 + CELL + 40 * Math.max(1, fontScale);
@@ -128,7 +128,7 @@ export const homePlaceholderHeight = (
     case "in-your-orbit":
       return magicQueueGrid(available, fontScale).height;
     case "stats":
-      return homeStatsRowLayout(fontScale).minHeight * STATS_FACT_LABELS.length;
+      return CELL * 8 * Math.max(1, fontScale);
     default:
       return 0;
   }
@@ -213,16 +213,6 @@ export const homeItemEstimate = (
   if (section === "artist-mixes")
     return ytMusic ? SECTION_HEADING + CELL * 19 + CELL + 40 * Math.max(1, fontScale) : 0;
   return SECTION_HEADING + homePlaceholderHeight(section, fontScale, available);
-};
-
-/** Stats values move below their labels at large system text sizes. */
-export const homeStatsRowLayout = (fontScale: number) => {
-  // React Native reports Android fontScale as a 32-bit float (1.3 becomes 1.29999995).
-  const stacked = fontScale >= Math.fround(1.3);
-  return {
-    stacked,
-    minHeight: Math.max(CELL * 6, (stacked ? 44 : 22) * Math.max(1, fontScale) + CELL * 2),
-  };
 };
 
 /**

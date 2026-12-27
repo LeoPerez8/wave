@@ -17,10 +17,14 @@ const shared = "globalThis.__recentlyPlayed";
 
 const MODULES = [import.meta.resolve("./RecentlyPlayedShelf.tsx")];
 const FAKES = {
-  "react-native": { View: `"view"` },
+  "react-native": {
+    View: `"view"`,
+    ScrollView: `"pages"`,
+    useWindowDimensions: `()=>({width:392,fontScale:1})`,
+  },
   "@wave/client/artworkUri": { artworkUri: `() => "file://cover"` },
-  "@/catalog/CoverRow": { CoverRow: `"row"`, COVER_ROW_TILE: "104" },
-  "@/catalog/cards/PlaylistCard": { SLEEVE_ROOM: "8" },
+  "@/catalog/grid": { CELL: "8", grid: "{margin:16,rowCover:48}" },
+  "@/catalog/cards/PlaylistCard": { PlaylistCard: `"playlist"` },
   "@/catalog/cards/SongCard": { SongCard: `"song"` },
   "@/library/runtime": {
     appRuntime: `{ runPromise: () => Promise.resolve(${shared}.mixSongs) }`,
@@ -28,10 +32,13 @@ const FAKES = {
   "@/localisation/localisation": {
     useLocalisation: `(() => {
       const recentlyPlayed = { mixes: { mix: "Mix" }, playAgain: (name) => name };
-      const localisation = { strings: { home: { recentlyPlayed } } };
+      const localisation = { strings: { home: { recentlyPlayed },madeForYou:{names:{justArrived:"Just arrived"}} } };
       return () => localisation;
     })()`,
   },
+  "@/madeForYou/smartRules": { useSmartCaption: '()=>()=>"Favorite"' },
+  "@/madeForYou/madeForYou": { useSmartPlaylistCard: "()=>({count:22,paths:[]})" },
+  "@/motion/menuLongPress": { menuLongPress: "fn=>fn" },
   "@/overlay/toast": { showToast: `(text) => { ${shared}.toasts.push(text); }` },
   "@/playback/actions": {
     // As playPlaylist answers: nothing when a song plays, else why none does.
@@ -96,3 +103,41 @@ for (const kind of ["song", "mix"] as const) {
     });
   });
 }
+
+test("seven recent places keep their order across a full page of six and a last shortcut", async () => {
+  const entries = Array.from({ length: 7 }, (_, id) => ({
+    kind: "song",
+    song: { ...librarySong, id, title: String(id) },
+    context: { kind: "song", id: String(id) },
+  }));
+  let tree: ReactTestRenderer | undefined;
+  await act(async () => {
+    tree = create(createElement(RecentlyPlayedShelf, { entries } as never));
+  });
+  try {
+    const pages = tree!.root.findByType("pages" as never);
+    assert.equal(pages.props.pagingEnabled, true);
+    assert.deepEqual(
+      pages
+        .findAllByType("view" as never)
+        .filter((v) => v.props.style?.width === 360)
+        .map((page) => page.findAllByType("song" as never).map((song) => song.props.title)),
+      [["0", "1", "2", "3", "4", "5"], ["6"]],
+    );
+  } finally {
+    await act(async () => tree!.unmount());
+  }
+});
+
+test("a recent smart shortcut describes its rule instead of reading out a count", async () => {
+  const entries = [{ kind: "smart", context: { kind: "smart", id: "just-arrived" } }];
+  let tree: ReactTestRenderer | undefined;
+  await act(async () => {
+    tree = create(createElement(RecentlyPlayedShelf, { entries } as never));
+  });
+  try {
+    assert.equal(tree!.root.findByType("playlist" as never).props.detail, "Favorite");
+  } finally {
+    await act(async () => tree!.unmount());
+  }
+});

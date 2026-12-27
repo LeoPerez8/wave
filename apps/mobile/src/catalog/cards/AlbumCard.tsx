@@ -13,6 +13,7 @@ import { CAPTION_TOP, CardDetail, CardRow, CardTile, CardTitle } from "./CardPar
 const THUMB = grid.rowCover;
 
 type Props = {
+  shortcut?: boolean | undefined;
   title: string;
   /** The album's artist, the line under the title. */
   artist: string;
@@ -30,6 +31,7 @@ type Props = {
 
 /** An album on a shelf or in a grid: a square cover at [size], 6dp corners, the title and artist under it. */
 export function AlbumCard({
+  shortcut,
   title,
   artist,
   line,
@@ -48,6 +50,7 @@ export function AlbumCard({
   const { strings } = useLocalisation();
   return (
     <CardTile
+      shortcut={shortcut ? title : undefined}
       width={size}
       label={[strings.library.albumLabel(title, artist), line].filter(Boolean).join(", ")}
       onPress={onPress}
@@ -64,10 +67,12 @@ export function AlbumCard({
         />
         {checked !== undefined && <TileCheck checked={checked} />}
       </View>
-      <View style={{ paddingTop: captionTop }}>
-        <CardTitle>{title}</CardTitle>
-        <CardDetail>{line ?? artist}</CardDetail>
-      </View>
+      {!shortcut && (
+        <View style={{ paddingTop: captionTop }}>
+          <CardTitle>{title}</CardTitle>
+          <CardDetail>{line ?? artist}</CardDetail>
+        </View>
+      )}
     </CardTile>
   );
 }

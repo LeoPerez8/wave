@@ -36,6 +36,7 @@ export interface HomeViewportCard {
     readonly day: string;
     readonly month: string;
     readonly weekday: string;
+    readonly more?: string | null;
     readonly time: string | null;
     readonly city: string;
     readonly venue: string;
@@ -123,6 +124,7 @@ const validCard = (card: HomeViewportCard, section: HomeViewportSection): boolea
     [ticket.day, ticket.month, ticket.weekday, ticket.city, ticket.venue].every(
       (value) => value.length <= 512,
     ) &&
+    (ticket.more == null || ticket.more.length <= 128) &&
     (ticket.time === null || ticket.time.length <= 128)
   );
 };

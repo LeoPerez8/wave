@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Effect } from "effect";
-import { View } from "react-native";
+import { ScrollView, View, useWindowDimensions } from "react-native";
 import {
   homeCardsShown,
   isMadeForYouId,
@@ -16,14 +16,15 @@ import {
 import { artworkUri } from "@wave/client/artworkUri";
 import type { RecentlyPlayedEntry, RecentSong } from "@wave/client/db/recentlyPlayed";
 
-import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
-import { PlaylistCard, SLEEVE_ROOM } from "@/catalog/cards/PlaylistCard";
+import { CELL, grid } from "@/catalog/grid";
+import { PlaylistCard } from "@/catalog/cards/PlaylistCard";
 import { SongCard } from "@/catalog/cards/SongCard";
 import { LibraryStore } from "@/library/LibraryStore";
 import { openPlaylist } from "@/library/routes";
 import { appRuntime } from "@/library/runtime";
 import { songCount } from "@/library/TrackList";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { useSmartCaption } from "@/madeForYou/smartRules";
 import { useSmartPlaylistCard } from "@/madeForYou/madeForYou";
 import { openSmartPlaylist } from "@/madeForYou/routes";
 import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
@@ -153,7 +154,7 @@ const entryKey = (entry: RecentlyPlayedEntry): string =>
 
 /**
  * A smart playlist played from: its full name (`madeForYouName`) and today's
- * mosaic and count, from the smart playlists worked out for every screen
+ * mosaic and rule summary, from the smart playlists worked out for every screen
  * (`useSmartPlaylistCard`; Home's snapshot's at a cold start), Home card or not. One with no songs today has no mosaic, and
  * opens the page that says it isn't here today. A tap opens its page, a long
  * press its menu; while selecting, it can't be picked, like a mix.
@@ -161,13 +162,14 @@ const entryKey = (entry: RecentlyPlayedEntry): string =>
 function SmartPlaylistRecentCard({ id, selecting }: { id: MadeForYouId; selecting: boolean }) {
   const { strings } = useLocalisation();
   const today = useSmartPlaylistCard(id);
-  const { mark, kind } = strings.madeForYou;
+  const caption = useSmartCaption();
   return (
     <PlaylistCard
       name={madeForYouName(id, strings)}
-      detail={`${mark} ${today === undefined ? kind : songCount(today.count, strings)}`}
+      detail={caption(id)}
       paths={today?.paths ?? NO_COVERS}
-      size={COVER_ROW_TILE}
+      size={grid.rowCover}
+      shortcut
       onPress={() => {
         if (!selecting) openSmartPlaylist(id);
       }}
@@ -178,7 +180,7 @@ function SmartPlaylistRecentCard({ id, selecting }: { id: MadeForYouId; selectin
 
 /**
  * Recently played: one card per place played from, the latest first (Core's
- * `recentlyPlayedContexts`), in a row that scrolls sideways. A playlist,
+ * `recentlyPlayedContexts`), six shortcuts per page. A playlist,
  * album, artist or smart playlist card opens its page; a song's card plays
  * the song; a mix's plays it again. Each long-press opens the menu its kind has elsewhere. A
  * Library or YT Music album holding one song shows as that song, once (Core's `homeCardsShown`).
@@ -223,168 +225,195 @@ export function RecentlyPlayedShelf({
   };
   const select = (item: MixedItem | undefined): (() => void) | undefined =>
     active === undefined || item === undefined ? undefined : () => active.start(item);
+  const { width } = useWindowDimensions();
+  const pageWidth = width - grid.margin * 2;
+  const shortcuts = shown.map((card, place) => {
+    const entry = card.card;
+    const item = items[place];
+    const key = entryKey(entry);
+    if (card.kind === "song")
+      return (
+        <View key={key}>
+          <AlbumSongCard shortcut size={grid.rowCover} song={card.song} selection={active} />
+        </View>
+      );
+    switch (entry.kind) {
+      case "playlist": {
+        const { playlist } = entry;
+        return (
+          <PlaylistCard
+            key={key}
+            name={playlist.name}
+            detail={songCount(playlist.trackCount, strings)}
+            paths={playlist.thumbPaths}
+            size={grid.rowCover}
+            shortcut
+            checked={checked(item)}
+            onPress={press(item, () => openPlaylist(playlist.id, playlist))}
+            onLongPress={
+              selecting
+                ? undefined
+                : menuLongPress(() => openPlaylistActions(playlist, { onSelect: select(item) }))
+            }
+          />
+        );
+      }
+      case "ytPlaylist": {
+        const id = entry.context.id ?? "";
+        const head = ytPlaylistHead(id, entry.song, words.playlist);
+        const onSelect = select(item);
+        return (
+          <PlaylistCard
+            key={key}
+            name={head.title}
+            detail={head.line}
+            label={head.line === "" ? head.title : undefined}
+            paths={head.artworkUrl === null ? NO_COVERS : [head.artworkUrl]}
+            size={grid.rowCover}
+            shortcut
+            checked={checked(item)}
+            onPress={press(item, () => openYtPlaylist(id, head, { read: false }))}
+            onLongPress={
+              selecting || onSelect === undefined
+                ? undefined
+                : menuLongPress(() =>
+                    openSelectOnlyMenu(head.title, strings.itemActions.labels.select, onSelect),
+                  )
+            }
+          />
+        );
+      }
+      case "album": {
+        const { album } = entry;
+        const onSelect = select(item);
+        return (
+          <View key={key}>
+            <PlayedAlbumCard
+              album={album}
+              size={grid.rowCover}
+              shortcut
+              selecting={selecting}
+              checked={checked(item)}
+              onPress={selecting ? press(item, () => undefined) : undefined}
+              onLongPress={
+                selecting
+                  ? undefined
+                  : menuLongPress(() =>
+                      "online" in album
+                        ? openOnlineAlbumActions(album, { onSelect })
+                        : openAlbumActions(album, { onSelect }),
+                    )
+              }
+            />
+          </View>
+        );
+      }
+      case "artist": {
+        const { artist } = entry;
+        const onSelect = select(item);
+        return (
+          <View key={key}>
+            <PlayedArtistCard
+              artist={artist}
+              size={grid.rowCover}
+              shortcut
+              selecting={selecting}
+              checked={checked(item)}
+              onPress={selecting ? press(item, () => undefined) : undefined}
+              onLongPress={
+                selecting || "online" in artist || onSelect === undefined
+                  ? undefined
+                  : menuLongPress(() => openArtistActions(artist, { onSelect }))
+              }
+            />
+          </View>
+        );
+      }
+      case "song": {
+        const { song } = entry;
+        const unavailable = unplayable(song, ytMusic);
+        const context = { kind: RECENT_SONG_PLAY_CONTEXT, id: entry.context.id } as const;
+        return (
+          <View key={key}>
+            <SongCard
+              title={song.title}
+              artist={songArtist(song)}
+              identity={
+                streamed(song)
+                  ? {
+                      title: song.title,
+                      artist: songArtist(song),
+                      videoId: song.videoId,
+                      album: song.album,
+                    }
+                  : song
+              }
+              artworkUri={unavailable ? undefined : songCover(song)}
+              size={grid.rowCover}
+              shortcut
+              unavailable={unavailable}
+              checked={checked(item)}
+              onPress={press(item, () => void playRecent([song], context))}
+              onLongPress={
+                selecting
+                  ? undefined
+                  : streamed(song)
+                    ? () => openYtSongActions(song as NativeYtSong, { onSelect: select(item) })
+                    : () => openTrackActions(song, { onSelect: select(item) })
+              }
+            />
+          </View>
+        );
+      }
+      case "smart": {
+        const id = entry.context.id ?? "";
+        return isMadeForYouId(id) ? (
+          <SmartPlaylistRecentCard key={key} id={id} selecting={selecting} />
+        ) : null;
+      }
+      case "mix": {
+        const unavailable = unplayable(entry.song, ytMusic);
+        const name = words.mixes[entry.context.kind] ?? words.mixes.mix!;
+        return (
+          <View key={key}>
+            <SongCard
+              title={name}
+              artist={entry.song === null ? "" : entry.song.title}
+              artworkUri={unavailable ? undefined : songCover(entry.song)}
+              size={grid.rowCover}
+              shortcut
+              label={words.playAgain(name)}
+              unavailable={selecting || unavailable}
+              onPress={() => {
+                if (!selecting) void playMixAgain(entry.context);
+              }}
+            />
+          </View>
+        );
+      }
+    }
+  });
   return (
-    <CoverRow recycled>
-      {shown.map((card, place) => {
-        const entry = card.card;
-        const item = items[place];
-        const key = entryKey(entry);
-        if (card.kind === "song")
-          return (
-            <View key={key} style={{ paddingTop: SLEEVE_ROOM }}>
-              <AlbumSongCard song={card.song} selection={active} />
+    <ScrollView
+      key={pageWidth}
+      horizontal
+      pagingEnabled
+      showsHorizontalScrollIndicator={false}
+      scrollEnabled={shortcuts.length > 6}
+    >
+      {Array.from({ length: Math.ceil(shortcuts.length / 6) }, (_, page) => (
+        <View
+          key={page}
+          className="flex-row flex-wrap content-start"
+          style={{ width: pageWidth, gap: CELL }}
+        >
+          {shortcuts.slice(page * 6, page * 6 + 6).map((child) => (
+            <View key={child?.key} style={{ width: (pageWidth - CELL) / 2 }}>
+              {child}
             </View>
-          );
-        switch (entry.kind) {
-          case "playlist": {
-            const { playlist } = entry;
-            return (
-              <PlaylistCard
-                key={key}
-                name={playlist.name}
-                detail={songCount(playlist.trackCount, strings)}
-                paths={playlist.thumbPaths}
-                size={COVER_ROW_TILE}
-                checked={checked(item)}
-                onPress={press(item, () => openPlaylist(playlist.id, playlist))}
-                onLongPress={
-                  selecting
-                    ? undefined
-                    : menuLongPress(() => openPlaylistActions(playlist, { onSelect: select(item) }))
-                }
-              />
-            );
-          }
-          case "ytPlaylist": {
-            const id = entry.context.id ?? "";
-            const head = ytPlaylistHead(id, entry.song, words.playlist);
-            const onSelect = select(item);
-            return (
-              <PlaylistCard
-                key={key}
-                name={head.title}
-                detail={head.line}
-                label={head.line === "" ? head.title : undefined}
-                paths={head.artworkUrl === null ? NO_COVERS : [head.artworkUrl]}
-                size={COVER_ROW_TILE}
-                checked={checked(item)}
-                onPress={press(item, () => openYtPlaylist(id, head, { read: false }))}
-                onLongPress={
-                  selecting || onSelect === undefined
-                    ? undefined
-                    : menuLongPress(() =>
-                        openSelectOnlyMenu(head.title, strings.itemActions.labels.select, onSelect),
-                      )
-                }
-              />
-            );
-          }
-          case "album": {
-            const { album } = entry;
-            const onSelect = select(item);
-            return (
-              <View key={key} style={{ paddingTop: SLEEVE_ROOM }}>
-                <PlayedAlbumCard
-                  album={album}
-                  size={COVER_ROW_TILE}
-                  selecting={selecting}
-                  checked={checked(item)}
-                  onPress={selecting ? press(item, () => undefined) : undefined}
-                  onLongPress={
-                    selecting
-                      ? undefined
-                      : menuLongPress(() =>
-                          "online" in album
-                            ? openOnlineAlbumActions(album, { onSelect })
-                            : openAlbumActions(album, { onSelect }),
-                        )
-                  }
-                />
-              </View>
-            );
-          }
-          case "artist": {
-            const { artist } = entry;
-            const onSelect = select(item);
-            return (
-              <View key={key} style={{ paddingTop: SLEEVE_ROOM }}>
-                <PlayedArtistCard
-                  artist={artist}
-                  size={COVER_ROW_TILE}
-                  selecting={selecting}
-                  checked={checked(item)}
-                  onPress={selecting ? press(item, () => undefined) : undefined}
-                  onLongPress={
-                    selecting || "online" in artist || onSelect === undefined
-                      ? undefined
-                      : menuLongPress(() => openArtistActions(artist, { onSelect }))
-                  }
-                />
-              </View>
-            );
-          }
-          case "song": {
-            const { song } = entry;
-            const unavailable = unplayable(song, ytMusic);
-            const context = { kind: RECENT_SONG_PLAY_CONTEXT, id: entry.context.id } as const;
-            return (
-              <View key={key} style={{ paddingTop: SLEEVE_ROOM }}>
-                <SongCard
-                  title={song.title}
-                  artist={songArtist(song)}
-                  identity={
-                    streamed(song)
-                      ? {
-                          title: song.title,
-                          artist: songArtist(song),
-                          videoId: song.videoId,
-                          album: song.album,
-                        }
-                      : song
-                  }
-                  artworkUri={unavailable ? undefined : songCover(song)}
-                  size={COVER_ROW_TILE}
-                  unavailable={unavailable}
-                  checked={checked(item)}
-                  onPress={press(item, () => void playRecent([song], context))}
-                  onLongPress={
-                    selecting
-                      ? undefined
-                      : streamed(song)
-                        ? () => openYtSongActions(song as NativeYtSong, { onSelect: select(item) })
-                        : () => openTrackActions(song, { onSelect: select(item) })
-                  }
-                />
-              </View>
-            );
-          }
-          case "smart": {
-            const id = entry.context.id ?? "";
-            return isMadeForYouId(id) ? (
-              <SmartPlaylistRecentCard key={key} id={id} selecting={selecting} />
-            ) : null;
-          }
-          case "mix": {
-            const unavailable = unplayable(entry.song, ytMusic);
-            const name = words.mixes[entry.context.kind] ?? words.mixes.mix!;
-            return (
-              <View key={key} style={{ paddingTop: SLEEVE_ROOM }}>
-                <SongCard
-                  title={name}
-                  artist={entry.song === null ? "" : entry.song.title}
-                  artworkUri={unavailable ? undefined : songCover(entry.song)}
-                  size={COVER_ROW_TILE}
-                  label={words.playAgain(name)}
-                  unavailable={selecting || unavailable}
-                  onPress={() => {
-                    if (!selecting) void playMixAgain(entry.context);
-                  }}
-                />
-              </View>
-            );
-          }
-        }
-      })}
-    </CoverRow>
+          ))}
+        </View>
+      ))}
+    </ScrollView>
   );
 }

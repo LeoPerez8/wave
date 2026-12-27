@@ -61,6 +61,7 @@ function SongCover({
 const TILE = { size: CELL * 13, disc: CELL * 3.5, inset: CELL } as const;
 
 type Props = {
+  shortcut?: boolean | undefined;
   title: string;
   /** The line under the title, the artist credit unless the caller says otherwise. */
   artist: string;
@@ -82,6 +83,7 @@ type Props = {
 
 /** A song on a shelf or in a grid: its play-disc cover, the title and artist under it. */
 export function SongCard({
+  shortcut,
   title,
   artist,
   artworkUri,
@@ -98,6 +100,7 @@ export function SongCard({
   const scale = size / TILE.size;
   return (
     <CardTile
+      shortcut={shortcut ? title : undefined}
       width={size}
       unavailable={unavailable}
       label={label ?? strings.library.songLabel(title, artist)}
@@ -114,10 +117,12 @@ export function SongCard({
         radius={RADIUS.tile}
       />
       {checked !== undefined && <TileCheck checked={checked} />}
-      <View style={{ paddingTop: captionTop }}>
-        <CardTitle verbatim>{title}</CardTitle>
-        <CardDetail>{artist}</CardDetail>
-      </View>
+      {!shortcut && (
+        <View style={{ paddingTop: captionTop }}>
+          <CardTitle verbatim>{title}</CardTitle>
+          <CardDetail>{artist}</CardDetail>
+        </View>
+      )}
     </CardTile>
   );
 }

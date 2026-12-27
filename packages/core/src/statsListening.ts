@@ -255,3 +255,23 @@ export const statsTimeListened = (
     most: most.map(({ name, time, openLabel, playId }) => ({ name, time, openLabel, playId })),
   };
 };
+
+/** Home uses the same local days as Stats and keeps silent days on the axis. */
+export const homeListeningWeek = (
+  { listenedMs, spans }: Pick<StatsListeningInput, "listenedMs" | "spans">,
+  language: AppLanguage,
+) => {
+  const time = lengths(language);
+  const peak = Math.max(1, ...spans.map((day) => day.listenedMs));
+  const axis = axisOf("week", spans, language);
+  return {
+    time: time.shown(listenedMs),
+    spoken: time.spoken(listenedMs),
+    days: spans.map((day, index) => ({
+      start: day.start,
+      label: axis[index],
+      ratio: day.listenedMs / peak,
+      spoken: spanName("week", day.start, language) + ", " + time.spoken(day.listenedMs),
+    })),
+  };
+};
