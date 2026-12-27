@@ -19,9 +19,11 @@ const settle = () => new Promise((resolve) => setTimeout(resolve));
 /** A runner over a stored seen version and a scripted service, standing for one launch of Wave. */
 const launch = ({
   seen,
+  runningVersion = "0.47.0",
   answer = Effect.succeed([release]),
 }: {
   seen: { value: string | null };
+  runningVersion?: string;
   answer?: Effect.Effect<readonly PublishedRelease[], unknown>;
 }) => {
   const asked: string[] = [];
@@ -33,13 +35,14 @@ const launch = ({
     nowPlayingShown: false,
     cardOpen: false,
     wanted: true,
+    channel: "main",
   };
   let now = 1_000_000_000;
   let finished = 0;
   let released = 0;
   let current = answer;
   const runner = createWhatsNewRunner({
-    runningVersion: "0.47.0",
+    runningVersion,
     seenVersion: {
       get: () => seen.value,
       set: (version) => {
@@ -87,6 +90,21 @@ const launch = ({
 };
 
 describe("What's New", () => {
+  it("skips ti notes with Beta tester off, including when switched off during a fetch", async () => {
+    for (const startOnBeta of [false, true]) {
+      const seen = { value: "0.46.2" };
+      const app = launch({ seen, runningVersion: "0.47.0-ti" });
+      app.surroundings.channel = startOnBeta ? "ti" : "main";
+      app.runner.reconsider();
+      app.surroundings.channel = "main";
+      app.runner.reconsider();
+      await settle();
+      assert.equal(app.asked.length, startOnBeta ? 1 : 0);
+      assert.equal(app.cards.length, 0);
+      assert.equal(seen.value, "0.47.0-ti");
+    }
+  });
+
   it("shows nothing on a fresh install, and remembers the version", async () => {
     const seen = { value: null };
     const app = launch({ seen });

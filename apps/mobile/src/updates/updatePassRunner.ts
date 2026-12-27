@@ -123,7 +123,7 @@ export const createUpdatePassRunner = ({
 
   const withExpoHeaders = async <T>(request: () => Promise<T>): Promise<T> => {
     const headers = expoHeaders(passesAccepted ? pass : null);
-    if (headers === null) return request();
+    if (headers === null) throw new Error("Unknown update channel");
     // Probe with the placeholder so an older APK never receives the pass in an invalid override.
     canOverride ??= setOverride({ ...headers, [UPDATE_PASS_HEADER]: UPDATE_PASS_PLACEHOLDER });
     if (!canOverride || !setOverride(headers)) {

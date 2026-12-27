@@ -46,6 +46,17 @@ export const goesBackAcrossChannels = ({
   return running !== null && offered !== null && offered < running;
 };
 
+/** Check the release itself too. A stale Expo response can name the channel the phone left. */
+export const acceptsUpdate = (offer: {
+  readonly runningVersion: string | null;
+  readonly channel: string | null;
+  readonly offeredVersion: string | null;
+}): boolean =>
+  offer.offeredVersion !== null &&
+  versionOrder(offer.offeredVersion) !== null &&
+  releaseChannelOf(offer.offeredVersion) === offer.channel &&
+  !goesBackAcrossChannels(offer);
+
 /** The channel's newest APK, or null when this phone may not go to it, so it's never downloaded. */
 export const apkForChannel = ({
   latest,
@@ -57,6 +68,7 @@ export const apkForChannel = ({
   readonly channel: string | null;
 }): LatestApk | null =>
   latest !== null &&
-  goesBackAcrossChannels({ runningVersion, channel, offeredVersion: latest.version })
-    ? null
-    : latest;
+  latest.channel === channel &&
+  acceptsUpdate({ runningVersion, channel, offeredVersion: latest.version })
+    ? latest
+    : null;
