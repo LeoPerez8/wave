@@ -117,6 +117,7 @@ import { noteCarouselPage, snapshotCarouselPage } from "./homeSnapshot";
 import {
   MOST_PLAYED_PREVIEW,
   shortcutHeight,
+  SHORTCUT_DOTS,
   homeOpeningState,
   homeSectionWaiting,
   sameHomeSection,
@@ -423,35 +424,21 @@ function MixRow({
       ? strings.discover.updating
       : undefined;
   const failure = !showPlaylists && section.failed && <RecommendationsFailed onRetry={refresh} />;
+  const longest = Math.max(mixCount, personal?.length ?? 0);
   const frame = (content: ReactNode, dots?: ReactNode) =>
     both ? (
-      // Keep the same space for either grid, including its controls, at the scroll limit.
       <View
         style={{
-          minHeight:
-            shortcutHeight(fontScale, Math.max(mixCount, personal?.length ?? 0)) + CELL * 6,
+          minHeight: shortcutHeight(fontScale, longest) + (longest > 6 ? SHORTCUT_DOTS : 0),
         }}
       >
         {content}
-        {(dots || action || status) && (
+        {dots && (
+          // Keep the full 44dp adjustable area while sharing the next section's margin.
           <View
-            className="flex-row items-center justify-between"
-            style={{ minHeight: CELL * 6, gap: CELL }}
+            style={{ alignItems: "center", marginBottom: failure ? 0 : SHORTCUT_DOTS - CELL * 5.5 }}
           >
-            <View className="flex-row items-center" style={{ gap: CELL, flexShrink: 1 }}>
-              {dots}
-              {status && (
-                <Text
-                  accessibilityLiveRegion="polite"
-                  variant="footnote"
-                  tone="secondary"
-                  className="shrink"
-                >
-                  {status}
-                </Text>
-              )}
-            </View>
-            {action && <RefreshButton refresh={action} />}
+            {dots}
           </View>
         )}
         {failure}
@@ -468,42 +455,51 @@ function MixRow({
         {failure}
       </DiscoverRow>
     );
+  const grid = showPlaylists ? (
+    <PersonalCards playlists={personal} selection={selection} shortcut>
+      {(cards) => (
+        <ShortcutPages title={label} shortcuts={cards ?? []}>
+          {frame}
+        </ShortcutPages>
+      )}
+    </PersonalCards>
+  ) : mixCount ? (
+    <DiscoverMixRow
+      releases={releases}
+      mixes={mixes}
+      selection={selection}
+      title={label}
+      shortcuts={onHome}
+      frame={frame}
+    />
+  ) : (
+    frame(section.kind === "skeleton" ? <DiscoverMixesSkeleton shortcuts={onHome} /> : null)
+  );
   return (
     <View style={{ marginTop: SECTION_GAP }}>
-      {both &&
-        (selection.selecting ? (
-          <DiscoverRowLabel>{label}</DiscoverRowLabel>
-        ) : (
-          <HomeSwitch
-            title={strings.home.artistMixes}
-            selection={selection}
-            segments={[
-              { id: "artists", label: strings.home.artistMixes },
-              { id: "playlists", label: strings.home.yourPlaylists },
-            ]}
-            selected={choice}
-            onSelect={choose}
-          />
-        ))}
-      {showPlaylists ? (
-        <PersonalCards playlists={personal} selection={selection} shortcut>
-          {(cards) => (
-            <ShortcutPages title={label} shortcuts={cards ?? []}>
-              {frame}
-            </ShortcutPages>
+      {both ? (
+        <DiscoverRow
+          label={selection.selecting ? label : strings.home.mixesAndPlaylists}
+          status={status}
+          busy={!showPlaylists && updating}
+          refresh={action}
+        >
+          {!selection.selecting && (
+            <SegmentedControl
+              fill
+              label={strings.home.mixesAndPlaylists}
+              segments={[
+                { id: "artists", label: strings.home.artistMixes },
+                { id: "playlists", label: strings.home.yourPlaylists },
+              ]}
+              selected={choice}
+              onSelect={(id: "artists" | "playlists") => choose(id)}
+            />
           )}
-        </PersonalCards>
-      ) : mixCount ? (
-        <DiscoverMixRow
-          releases={releases}
-          mixes={mixes}
-          selection={selection}
-          title={label}
-          shortcuts={onHome}
-          frame={frame}
-        />
+          {grid}
+        </DiscoverRow>
       ) : (
-        frame(section.kind === "skeleton" ? <DiscoverMixesSkeleton shortcuts={onHome} /> : null)
+        grid
       )}
     </View>
   );

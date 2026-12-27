@@ -10,6 +10,7 @@ export const homePtBr: typeof homeEn = {
   playlists: "Playlists",
   followedArtistsMix: "Mix de artistas seguidos",
   newReleasesMix: "Mix de novidades",
+  mixesAndPlaylists: "Mixes e playlists",
   artistMixes: "Feitos pra você",
   yourPlaylists: "Suas playlists",
   newSection: "Nova",

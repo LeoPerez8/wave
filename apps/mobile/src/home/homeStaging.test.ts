@@ -105,12 +105,13 @@ test("offline playlist shortcuts reserve at most three rows, once under the acti
   assert.equal(estimate(1), 78 + catalogGrid.rowCover);
 });
 
-test("the two-source switch replaces the heading and reserves only the active grid and controls", () => {
+test("the two-source heading includes the switch and reserves compact paging only when needed", () => {
   for (const scale of [1, 1.5]) {
     const estimate = (personal: number) =>
       homeItemEstimate({ section: "artist-mixes" }, scale, WIDTH, true, personal);
     const rows = 3 * Math.max(catalogGrid.rowCover, 36 * scale) + 2 * CELL;
     assert.equal(estimate(0), 40 + 26 + 12 + rows);
-    assert.equal(estimate(8), 40 + 48 + 8 + rows + 48);
+    assert.equal(estimate(2), 40 + 26 + 12 + 32 + 12 + rows);
+    assert.equal(estimate(8), estimate(2) + 24);
   }
 });

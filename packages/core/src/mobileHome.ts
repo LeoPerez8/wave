@@ -54,7 +54,7 @@ export const mobileHomeHidden = (home: HomeArrangement) =>
 export function mobileHomeSectionTitle(id: HomeSectionId, strings: Catalogue = en) {
   switch (id) {
     case "artist-mixes":
-      return strings.home.artistMixes;
+      return strings.home.mixesAndPlaylists;
     case "in-your-orbit":
       return strings.home.orbits;
     case "made-for-you":
