@@ -147,8 +147,8 @@ export function collectionActions({
           items.push({ ...base, run: () => select(target) });
           break;
         case "share": {
-          const graveyard = edits.find((item) => item.key === "graveyard");
-          if (graveyard) items.push(graveyard);
+          const timeline = edits.find((item) => item.key === "timeline");
+          if (timeline) items.push(timeline);
           const copy = edits.find((item) => item.key === action);
           if (copy) items.push(copy);
           const spotify = edits.find((item) => item.key === "shareToSpotify");

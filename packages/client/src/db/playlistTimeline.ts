@@ -405,7 +405,8 @@ export const hidePlaylistTimelineAction = (
     .where(
       and(
         eq(schema.playlistTimelineActions.id, actionId),
-        eq(schema.playlistTimelineActions.complete, true),
+        sql`(${schema.playlistTimelineActions.complete} = 1 OR ${schema.playlistTimelineActions.kind} = 'legacy')`,
+        sql`${schema.playlistTimelineActions.kind} <> 'baseline'`,
         eq(schema.playlists.syncId, playlistSyncId),
       ),
     )

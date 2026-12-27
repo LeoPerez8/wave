@@ -57,6 +57,14 @@ test("upgrade keeps legacy removals as incomplete records and makes no historica
       selectPlaylistTimelineVersions(db, 1).map(({ kind, songs }) => [kind, songs.length]),
       [["baseline", 0]],
     );
+    hidePlaylistTimelineAction(db, "old-playlist", "legacy:old-entry", "viewer", 300);
+    assert.deepEqual(selectHiddenPlaylistTimelineActions(db, "old-playlist", "viewer"), [
+      "legacy:old-entry",
+    ]);
+    assert.deepEqual(
+      selectPlaylistTimelineVersions(db, 1).map(({ actionId }) => actionId),
+      ["baseline:old-playlist"],
+    );
   } finally {
     closeTestDatabase(db);
   }

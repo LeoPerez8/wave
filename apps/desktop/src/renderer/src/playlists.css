@@ -102,6 +102,148 @@
 .graveyard-copy .secondary {
   font-size: 12px;
 }
+.playlist-timeline {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  gap: 12px;
+}
+.timeline-head,
+.timeline-tools,
+.timeline-side-buttons,
+.timeline-version-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.timeline-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--color-fill);
+}
+.timeline-head {
+  justify-content: space-between;
+}
+.timeline-head h2,
+.timeline-day h3,
+.timeline-version h3 {
+  margin: 0;
+}
+.timeline-tools > input {
+  flex: 1;
+  min-width: 100px;
+}
+.timeline-tools [role="tablist"] {
+  display: flex;
+  gap: 4px;
+}
+.timeline-tools [role="tab"] {
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+.timeline-columns {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.9fr) minmax(320px, 1.1fr);
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--color-separator);
+}
+.timeline-history,
+.timeline-version {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 16px 24px 0;
+}
+.timeline-version {
+  border-left: 1px solid var(--color-separator);
+  padding: 14px 0 24px 18px;
+}
+.timeline-day + .timeline-day {
+  margin-top: 20px;
+}
+.timeline-day h3 {
+  display: inline-block;
+  text-transform: capitalize;
+}
+.timeline-end {
+  float: right;
+}
+.timeline-action {
+  padding: 10px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-separator) 45%, transparent);
+}
+.timeline-action > small,
+.timeline-version li small,
+.timeline-song small {
+  display: block;
+  color: var(--color-secondary);
+  font-size: 12px;
+}
+.timeline-song {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+}
+.timeline-cover {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 4px;
+  background: var(--color-fill);
+  object-fit: cover;
+}
+.timeline-side-buttons {
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+.timeline-version header p {
+  color: var(--color-secondary);
+  font-size: 12px;
+}
+.timeline-version-actions {
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.timeline-version-actions input {
+  min-width: 130px;
+  flex: 1;
+}
+.timeline-version ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.timeline-version li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-separator) 45%, transparent);
+}
+.timeline-version li > .artwork {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+}
+.timeline-version li > span:nth-last-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.timeline-unavailable {
+  opacity: 0.55;
+}
+@media (max-width: 780px) {
+  .timeline-columns {
+    grid-template-columns: minmax(250px, 1fr) minmax(280px, 1fr);
+  }
+}
 .spotify-import {
   width: min(480px, calc(100vw - 32px));
   overflow: hidden;
