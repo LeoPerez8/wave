@@ -78,6 +78,23 @@ export const stampPreference = (db: LibraryDatabase, key: string, now: number): 
 };
 
 /**
+ * An upgrade can leave Now Playing coloured without a change of its own to
+ * upload. Seed only that non-default value, older than any explicit choice
+ * on another phone. A local change or an earlier pull already has its stamp.
+ */
+export const stampInheritedPlayerColours = (
+  db: LibraryDatabase,
+  preferenceValue: (key: string) => string | null,
+): void => {
+  const key = "settings.nowPlayingColours";
+  if (preferenceValue(key) !== "on") return;
+  db.insert(schema.preferenceChanges)
+    .values({ key, changedAt: 1, pushed: false })
+    .onConflictDoNothing()
+    .run();
+};
+
+/**
  * Records that this phone saved, renamed, updated ([deleted] false) or deleted the Look [id] at
  * [now]. The Look itself stays in the key-value store.
  */

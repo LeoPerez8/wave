@@ -41,7 +41,12 @@ import { removePlays, restorePlays } from "../db/playRemovals.ts";
 import { listeningHistory } from "../db/listeningHistory.ts";
 import { deletePlaylists, undoPlaylistsDeletion } from "../db/playlistDeletion.ts";
 import { removeDislikes, restoreDislikes, selectDislikes, setDislikes } from "../db/dislikes.ts";
-import { stampLook, stampLooksKept, stampPreference } from "../db/sync.ts";
+import {
+  stampLook,
+  stampLooksKept,
+  stampPreference,
+  stampInheritedPlayerColours,
+} from "../db/sync.ts";
 import {
   countFollows,
   removeFollow,
@@ -600,6 +605,34 @@ describe("syncCycle", () => {
     assert.deepEqual(result.pulled.preferences, []);
     assert.equal(result.pushed, 0);
     assert.equal((await a.sync()).pushed, 0);
+  });
+
+  test("an upgraded phone uploads its inherited player colours once and accepts a newer choice", async () => {
+    const service = testSyncService();
+    const a = await phone(service, []);
+    const b = await phone(service, []);
+    const player = "settings.nowPlayingColours";
+    a.setPreference("settings.pageGradient", "primary");
+    await a.sync();
+    await b.sync(); // Both cursors are already past the old page preference.
+    a.stored.set(player, "on");
+    stampInheritedPlayerColours(a.db, (key) => a.stored.get(key) ?? null);
+    assert.equal((await a.sync()).pushed, 1);
+    await b.sync();
+    assert.equal(b.stored.get(player), "on");
+    stampInheritedPlayerColours(a.db, (key) => a.stored.get(key) ?? null);
+    assert.equal((await a.sync()).pushed, 0);
+
+    b.setPreference(player, "off");
+    await b.sync();
+    const c = await phone(service, []);
+    c.setPreference("settings.pageGradient", "on");
+    c.stored.set(player, "on");
+    stampInheritedPlayerColours(c.db, (key) => c.stored.get(key) ?? null);
+    await c.sync();
+    assert.equal(c.stored.get(player), "off");
+    await a.sync();
+    assert.equal(a.stored.get(player), "off");
   });
 
   test("a preference picked on one phone applies on the other at its next pull", async () => {
