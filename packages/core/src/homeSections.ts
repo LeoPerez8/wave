@@ -131,11 +131,17 @@ export type HomeItem = { readonly section: HomeSectionId } | "play-hint" | "no-s
  */
 export const homeItems = (
   { sections: arrangement }: HomeArrangement,
-  { nothingPlayed, empty = false }: { readonly nothingPlayed: boolean; readonly empty?: boolean },
+  {
+    nothingPlayed,
+    empty = false,
+    unifiedOrbit = false,
+  }: { readonly nothingPlayed: boolean; readonly empty?: boolean; readonly unifiedOrbit?: boolean },
 ): readonly HomeItem[] => {
   if (empty)
     return listed(
-      arrangement.filter((id) => NEEDS_NO_LIBRARY.has(id)),
+      arrangement.filter(
+        (id) => NEEDS_NO_LIBRARY.has(id) || (unifiedOrbit && id === "in-your-orbit"),
+      ),
       -1,
     );
   if (arrangement.length === 0) return ["no-sections"];

@@ -7,6 +7,9 @@ export const homePtBr: typeof homeEn = {
   title: "Wave",
   saveToLibrary: "Salvar na Biblioteca",
   savePlaylistFailed: "Não foi possível salvar a playlist",
+  orbits: "Órbitas",
+  playlists: "Playlists",
+  newSection: "Nova",
   sections: {
     dj: "DJ",
     discover: "Descobrir",

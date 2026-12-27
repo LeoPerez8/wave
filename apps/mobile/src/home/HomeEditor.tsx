@@ -1,9 +1,9 @@
 import { useLocalisation } from "@/localisation/localisation";
 import {
-  editHomeArrangement,
-  hiddenHomeSections,
-  homeSectionTitle,
-  type HomeArrangement,
+  editMobileHome,
+  mobileHomeHidden,
+  mobileHomeSectionTitle,
+  type MobileHome,
   type HomeArrangementEdit,
 } from "@wave/core";
 import { useCallback, useState } from "react";
@@ -22,7 +22,7 @@ function HomeEditor({
   edit,
   onDone,
 }: {
-  arrangement: HomeArrangement;
+  arrangement: MobileHome;
   edit: (change: HomeArrangementEdit) => void;
   onDone?: (() => void) | undefined;
 }) {
@@ -30,8 +30,9 @@ function HomeEditor({
   return (
     <ArrangementEditor
       shown={arrangement.sections}
-      hidden={hiddenHomeSections(arrangement)}
-      title={(id) => homeSectionTitle(id, strings)}
+      hidden={mobileHomeHidden(arrangement)}
+      title={(id) => mobileHomeSectionTitle(id, strings)}
+      detail={(id) => (arrangement.newSections?.includes(id) ? strings.home.newSection : null)}
       place={strings.arrangement.home}
       hiddenHeading={strings.home.notOnHome}
       edit={edit}
@@ -49,13 +50,12 @@ export function HomeEditorCard({
   initial,
   done,
 }: {
-  initial: HomeArrangement;
-  done: (arrangement: HomeArrangement) => void;
+  initial: MobileHome;
+  done: (arrangement: MobileHome) => void;
 }) {
   const [arrangement, setArrangement] = useState(initial);
   const edit = useCallback(
-    (change: HomeArrangementEdit) =>
-      setArrangement((current) => editHomeArrangement(current, change)),
+    (change: HomeArrangementEdit) => setArrangement((current) => editMobileHome(current, change)),
     [],
   );
   return <HomeEditor arrangement={arrangement} edit={edit} onDone={() => done(arrangement)} />;

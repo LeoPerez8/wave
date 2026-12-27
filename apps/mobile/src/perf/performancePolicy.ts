@@ -1506,7 +1506,6 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
   "library/LibraryScan.ts": { turns: "lib/backgroundWork" },
   "library/runtime.ts": { turns: "lib/backgroundWork" },
   "sync/waveSyncLive.ts": { turns: "lib/backgroundWork" },
-  "home/communityPlaylists.ts": { turns: "lib/backgroundWork" },
   "home/followReleases.ts": { turns: "lib/backgroundWork" },
   "home/playNewReleases.ts": { turns: "lib/backgroundWork" },
   "home/magicQueueSection.ts": { turns: "lib/backgroundWork" },

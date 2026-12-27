@@ -122,7 +122,7 @@ export const settingsEn = {
     message:
       "Wave stops sending requests to YouTube. You lose:\n" +
       "• Online search and streamed songs\n" +
-      "• DJ, Discover and Community playlists on Home\n" +
+      "• DJ, Magic Queue and Artist mixes on Home\n" +
       "• Magic Queue and playlist suggestions\n" +
       "• Downloads, imports and Export through YT Music\n" +
       "Downloaded songs keep playing and nothing is deleted.",
