@@ -69,10 +69,12 @@ type Dragging<Id> = {
 export const useRowReorder = <Id,>({
   ids,
   rowHeight: assumed = grid.row,
+  onPreviewMove,
   move,
 }: {
   ids: readonly Id[];
   rowHeight?: number;
+  onPreviewMove?: ((move: { from: number; to: number } | null) => void) | undefined;
   move: (from: number, to: number) => void;
 }): RowReorder<Id> => {
   const [dragging, setDragging] = useState(false);
@@ -83,9 +85,9 @@ export const useRowReorder = <Id,>({
   const rowHeights = useSharedValue<readonly number[]>([]);
   const told = useSharedValue(-1);
   const dragNow = useRef<Dragging<Id> | null>(null);
-  const latest = useRef({ ids, move, assumed });
+  const latest = useRef({ ids, move, assumed, onPreviewMove });
   useLayoutEffect(() => {
-    latest.current = { ids, move, assumed };
+    latest.current = { ids, move, assumed, onPreviewMove };
   });
   // Each row's laid-out height, by row: large text makes rows taller, and unequal.
   const heights = useRef(new Map<Id, number>());
@@ -129,6 +131,7 @@ export const useRowReorder = <Id,>({
       void Haptics.selectionAsync();
       dragNow.current = { ...current, to: next, over: rows[next] ?? current.over };
       to.set(next);
+      latest.current.onPreviewMove?.({ from: current.from, to: next });
     },
     [to, heightOf],
   );
@@ -138,6 +141,7 @@ export const useRowReorder = <Id,>({
       dragNow.current = null;
       resetAfterRender();
       setDragging(false);
+      latest.current.onPreviewMove?.(null);
       if (current === null || canceled || current.over === current.id) return;
       const { ids: rows, move: moveNow } = latest.current;
       const start = rows.indexOf(current.id);

@@ -55,6 +55,12 @@ export const homePtBr: typeof homeEn = {
         : `Jam com ${names.join(", ")}${more > 0 ? ` e mais ${more}` : ""}`,
   },
   adjustRecommendations: "Ajustar recomendações",
+  previewShorter: "Ver Início mais curto",
+  applyPreview: "Aplicar",
+  cancelPreview: "Cancelar",
+  undoPreview: "Desfazer",
+  abovePlayer: "Acima do miniplayer",
+  partialSection: "Parcialmente visível",
   notOnHome: "Fora do Início",
   otherOrbits: {
     edit: "Editar",
