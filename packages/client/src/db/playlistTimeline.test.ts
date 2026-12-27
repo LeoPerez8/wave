@@ -14,6 +14,7 @@ import {
   removePlaylistItems,
   restorePlaylistItems,
   selectPlaylistEntries,
+  selectPlaylistTimelinePlaybackEntries,
 } from "./playlists.ts";
 import { closeTestDatabase, migrateTestDatabase, openTestDatabase } from "./testDatabase.ts";
 import { playlists } from "./schema.ts";
@@ -21,6 +22,7 @@ import {
   hidePlaylistTimelineAction,
   selectHiddenPlaylistTimelineActions,
   selectPlaylistTimeline,
+  selectCurrentPlaylistTimelineSongs,
   selectPlaylistTimelineRecords,
   selectPlaylistTimelineVersions,
   unhidePlaylistTimelineAction,
@@ -64,6 +66,39 @@ test("upgrade keeps legacy removals as incomplete records and makes no historica
     assert.deepEqual(
       selectPlaylistTimelineVersions(db, 1).map(({ actionId }) => actionId),
       ["baseline:old-playlist"],
+    );
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("current playlist identities follow its live entries", async () => {
+  const db = await openTestDatabase();
+  try {
+    const created = createPlaylist(
+      db,
+      "Live",
+      [
+        { source: "stream", song: song("live-a") },
+        { source: "stream", song: song("live-b") },
+      ],
+      100,
+    );
+    const first = selectCurrentPlaylistTimelineSongs(db, created.playlistId);
+    assert.deepEqual(
+      first.map(({ title }) => title),
+      ["Song live-a", "Song live-b"],
+    );
+    const removed = selectPlaylistEntries(db, created.playlistId)[0]!;
+    removePlaylistItems(db, created.playlistId, [removed.itemId], 200);
+    const current = selectCurrentPlaylistTimelineSongs(db, created.playlistId);
+    assert.deepEqual(
+      current.map(({ title }) => title),
+      ["Song live-b"],
+    );
+    assert.notDeepEqual(
+      current.map(({ id }) => id),
+      first.map(({ id }) => id),
     );
   } finally {
     closeTestDatabase(db);
@@ -145,6 +180,12 @@ test("manual batches save complete ordered actions and reversible viewer-only hi
     const before = selectPlaylistTimelineVersions(db, created.playlistId).find(
       (version) => version.actionId === removed.id && version.side === "before",
     )!;
+    assert.deepEqual(
+      selectPlaylistTimelinePlaybackEntries(db, created.playlistId, before.songs).map((entry) =>
+        entry.source === "library" ? entry.track.title : entry.song.title,
+      ),
+      ["Song b", "Song a", "Song c", "Song d"],
+    );
     const copy = createPlaylistFromTimelineVersion(
       db,
       created.playlistId,

@@ -146,6 +146,38 @@ export const createPlaylist = (
   songs: readonly PlaylistSong[] = [],
 ): Promise<PlaylistAddResult> => edit((store) => store.createPlaylist(name, songs));
 
+export const hidePlaylistTimelineAction = (
+  playlistId: number,
+  actionId: string,
+  accountId: string,
+): Promise<void> =>
+  edit((store) => store.hidePlaylistTimelineAction(playlistId, actionId, accountId), playlistId);
+export const unhidePlaylistTimelineAction = (
+  playlistId: number,
+  actionId: string,
+  accountId: string,
+): Promise<void> =>
+  edit((store) => store.unhidePlaylistTimelineAction(playlistId, actionId, accountId), playlistId);
+export const recoverPlaylistTimeline = (
+  playlistId: number,
+  actionId: string,
+  side: "before" | "after",
+  selectedIds: readonly string[],
+  expectedIds: readonly string[],
+): Promise<boolean> =>
+  edit(
+    (store) =>
+      store.recoverPlaylistTimelineSongs(playlistId, actionId, side, selectedIds, expectedIds),
+    playlistId,
+  );
+export const savePlaylistTimelineCopy = (
+  playlistId: number,
+  actionId: string,
+  side: "before" | "after",
+  name: string,
+): Promise<PlaylistAddResult> =>
+  edit((store) => store.createPlaylistFromTimelineVersion(playlistId, actionId, side, name));
+
 /** A playlist just created empty, as Library › Playlists will list it: for its screen's first frame. */
 export const emptyPlaylistRow = (id: number, name: string): PlaylistRow => ({
   id,

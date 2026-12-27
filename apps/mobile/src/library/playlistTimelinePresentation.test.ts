@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  timelineHighlights,
+  timelineDaysForSearch,
+  timelineBatchSongsForSearch,
+  timelineRemovals,
+  visibleLegacyPlaylistTimelineRecords,
+  reliableTimelineAuthorName,
+} from "./playlistTimelinePresentation.ts";
+import type { StoredTimelineRecord, StoredTimelineSong } from "@wave/client";
+import type { TimelineAction } from "@wave/core";
+
+const song = (id: string, title = id): StoredTimelineSong => ({
+  id,
+  title,
+  artists: ["Artist"],
+  source: "library",
+});
+const record = (
+  id: string,
+  at: number,
+  kind: TimelineAction["kind"],
+  before: readonly StoredTimelineSong[] = [],
+  after: readonly StoredTimelineSong[] = [],
+): TimelineAction<StoredTimelineSong> => ({ id, at, kind, authorId: null, before, after });
+
+const legacyRecord = (id: string, at: number): StoredTimelineRecord => ({
+  id,
+  at,
+  kind: "legacy",
+  authorId: null,
+  complete: false,
+  sequence: 1,
+  pushed: false,
+  before: [],
+  after: [],
+});
+const storedRecord = (
+  id: string,
+  at: number,
+  kind: StoredTimelineRecord["kind"],
+  before: readonly StoredTimelineSong[] = [],
+  after: readonly StoredTimelineSong[] = [],
+): StoredTimelineRecord => ({
+  id,
+  at,
+  kind,
+  authorId: null,
+  complete: kind !== "legacy",
+  sequence: at,
+  pushed: false,
+  before,
+  after,
+});
+
+test("a search finds the early batch but opens the final action of that day", () => {
+  const first = storedRecord("first", 1, "add", [], [song("alpha")]);
+  const last = storedRecord("last", 2, "remove", [song("alpha"), song("b")], [song("alpha")]);
+  const days = timelineDaysForSearch([last, first, legacyRecord("old", 3)], "alpha");
+  assert.deepEqual(
+    days.map((d) => [d.endId, d.actions.map((a) => a.id)]),
+    [["last", ["first"]]],
+  );
+});
+
+test("search retains every song in a matching batch so its context stays visible", () => {
+  const action = record("batch", 1, "remove", [song("a", "Match me"), song("b", "Context")], []);
+  assert.deepEqual(
+    timelineBatchSongsForSearch(action, "match").map(({ id }) => [id]),
+    [["a"], ["b"]],
+  );
+  assert.deepEqual(timelineBatchSongsForSearch(action, "absent"), []);
+});
+
+test("only Removed hides the latest batch and can reveal it, even with identical titles", () => {
+  const a = song("a", "Same"),
+    b = song("b", "Same");
+  const records = [
+    storedRecord("first", 1, "remove", [a, b], [b]),
+    storedRecord("last", 2, "remove", [b], []),
+  ];
+  const entries = [{ syncId: "a" }, { syncId: "b" }];
+  const rows = timelineRemovals(entries, records, ["last"]);
+  assert.deepEqual(
+    rows.map((row) => [row.action?.id, row.hidden]),
+    [
+      ["first", false],
+      ["last", true],
+    ],
+  );
+  assert.equal(timelineDaysForSearch(records, "")[0]?.endId, "last");
+  assert.equal(timelineRemovals(entries, records, [])[1]?.hidden, false);
+});
+
+test("legacy removals support reveal without offering a version", () => {
+  const legacy = legacyRecord("legacy:a", 1);
+  assert.equal(timelineRemovals([{ syncId: "a" }], [legacy], [legacy.id])[0]?.hidden, true);
+  assert.deepEqual(timelineDaysForSearch([legacy], ""), []);
+  assert.deepEqual(visibleLegacyPlaylistTimelineRecords([legacy]), [legacy]);
+});
+
+test("only known collaborative members receive a timeline author credit", () => {
+  const members = [{ accountId: "member-1", name: "Marina" }];
+  assert.equal(reliableTimelineAuthorName("member-1", members), "Marina");
+  assert.equal(reliableTimelineAuthorName("removed-member", members), null);
+  assert.equal(reliableTimelineAuthorName(null, members), null);
+});
+
+test("highlight accented word prefixes without matching inside other words", () => {
+  assert.deepEqual(timelineHighlights("Céu e museu", "ceu"), [
+    { text: "Céu", match: true },
+    { text: " e museu", match: false },
+  ]);
+  assert.deepEqual(timelineHighlights("Museu", "seu"), [{ text: "Museu", match: false }]);
+});

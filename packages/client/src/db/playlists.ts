@@ -2284,7 +2284,7 @@ export const addToPlaylist = (
 const removedEntries = (
   db: LibraryDatabase,
   playlistId: number,
-): (PlaylistEntry & { readonly removedAt: number })[] => {
+): (PlaylistEntry & { readonly removedAt: number; readonly syncId: string })[] => {
   const { playlistItems } = schema;
   const rows = db
     .select()
@@ -2308,23 +2308,27 @@ const removedEntries = (
       true,
     ).map(({ itemId, ...track }) => [itemId, track]),
   );
-  return rows.flatMap((row): (PlaylistEntry & { readonly removedAt: number })[] => {
-    if (row.removedAt === null) return [];
-    const { removedAt } = row;
-    if (row.ytSong !== null) {
-      const song = readPlaylistEntrySong(row.ytSong);
-      return song === null ? [] : [{ ...song, itemId: row.id, removedAt }];
-    }
-    const track = tracks.get(row.id);
-    return track === undefined ? [] : [{ source: "library", track, itemId: row.id, removedAt }];
-  });
+  return rows.flatMap(
+    (row): (PlaylistEntry & { readonly removedAt: number; readonly syncId: string })[] => {
+      if (row.removedAt === null) return [];
+      const { removedAt } = row;
+      if (row.ytSong !== null) {
+        const song = readPlaylistEntrySong(row.ytSong);
+        return song === null ? [] : [{ ...song, itemId: row.id, syncId: row.syncId, removedAt }];
+      }
+      const track = tracks.get(row.id);
+      return track === undefined
+        ? []
+        : [{ source: "library", track, itemId: row.id, syncId: row.syncId, removedAt }];
+    },
+  );
 };
 
 /** Manually removed songs still absent from this playlist, newest removal first (Core's `graveyardSongs`). */
 export const selectPlaylistGraveyard = (
   db: LibraryDatabase,
   playlistId: number,
-): (PlaylistEntry & { readonly removedAt: number })[] => {
+): (PlaylistEntry & { readonly removedAt: number; readonly syncId: string })[] => {
   const removed = removedEntries(db, playlistId);
   return removed.length === 0 ? [] : graveyardSongs(selectPlaylistEntries(db, playlistId), removed);
 };
@@ -2823,3 +2827,63 @@ export const selectPlaylistPresence = (
   }
   return playlistPresence(songs.map(playlistSongKey), held, counted);
 };
+
+/** Resolves a historical version to playable playlist entries, including retained removed tracks. */
+export const selectPlaylistTimelinePlaybackEntries = (
+  db: LibraryDatabase,
+  playlistId: number,
+  songs: readonly {
+    readonly id: string;
+    readonly title: string;
+    readonly artists: readonly string[];
+    readonly album?: string | null;
+    readonly artworkUri?: string | null;
+    readonly source?: string;
+    readonly storedSong?: unknown;
+  }[],
+): PlaylistEntry[] =>
+  songs.flatMap((song): PlaylistEntry[] => {
+    const item = db
+      .select({
+        id: schema.playlistItems.id,
+        deleted: schema.playlistItems.deleted,
+        trackId: schema.playlistItems.trackId,
+        ytSong: schema.playlistItems.ytSong,
+      })
+      .from(schema.playlistItems)
+      .where(
+        and(
+          eq(schema.playlistItems.playlistId, playlistId),
+          eq(schema.playlistItems.syncId, song.id),
+        ),
+      )
+      .get();
+    if (item?.trackId !== null && item?.trackId !== undefined) {
+      const track = playlistTracks(db, playlistId, [item.id], "library", item.deleted)[0];
+      if (track !== undefined) {
+        const { itemId, ...row } = track;
+        return [{ source: "library", itemId, track: row }];
+      }
+    }
+    const stored =
+      item?.ytSong === null || item?.ytSong === undefined
+        ? song.storedSong === undefined
+          ? null
+          : readPlaylistEntrySong(JSON.stringify(song.storedSong))
+        : decode(playlistId, item.ytSong);
+    if (stored !== null && stored !== undefined) return [{ ...stored, itemId: item?.id ?? -1 }];
+    return [
+      {
+        source: "unavailable",
+        itemId: item?.id ?? -1,
+        song: {
+          title: song.title,
+          artists: [...song.artists],
+          album: song.album ?? null,
+          durationMs: null,
+          artworkUrl: song.artworkUri ?? null,
+          reason: "notFound",
+        },
+      },
+    ];
+  });

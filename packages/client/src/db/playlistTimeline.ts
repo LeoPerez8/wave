@@ -60,6 +60,12 @@ export const snapshotPlaylistTimeline = (
   });
 };
 
+/** Current ordered song identities, used to validate selected recovery against the live playlist. */
+export const selectCurrentPlaylistTimelineSongs = (
+  db: LibraryDatabase,
+  playlistId: number,
+): StoredTimelineSong[] => snapshotPlaylistTimeline(db, playlistId);
+
 const sideSongs = (
   db: LibraryDatabase,
   actionId: string,

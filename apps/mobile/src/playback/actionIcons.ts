@@ -104,6 +104,7 @@ export type MenuAction =
   | "searchInWave"
   | "addedBy"
   | "playlistStatus"
+  | "playlistTimeline"
   | "lyrics"
   | "editRules"
   | "restoreOriginal"
@@ -132,6 +133,7 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   unpublishLook: IconWorldOff,
   saveLookCopy: IconCopy,
   playlistStatus: IconInfoCircle,
+  playlistTimeline: IconCalendarEvent,
   restoreGraveyard: IconArrowForwardUp,
   forgetGraveyard: IconTrashX,
   emptyGraveyard: IconTrash,
