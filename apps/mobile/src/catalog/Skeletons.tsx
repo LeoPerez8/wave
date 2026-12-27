@@ -245,30 +245,10 @@ export function AlbumCardSkeleton({ size, fontScale = 1 }: { size: number; fontS
   );
 }
 
-/** A song tile's cover, play-disc space and two caption lines, as `SongCard` draws them. */
-export function SongCardSkeleton({ size, fontScale }: { size: number; fontScale: number }) {
-  const disc = size * (28 / 104);
-  const inset = size * (8 / 104);
+/** Magic Queue's placeholder follows the square it replaces. */
+export function SongCardSkeleton({ size }: { size: number }) {
   return (
-    <View style={{ width: size }}>
-      <View className="bg-fill" style={{ width: size, height: size, borderRadius: CELL / 2 }}>
-        <View
-          className="bg-background"
-          style={{
-            position: "absolute",
-            width: disc,
-            height: disc,
-            borderRadius: disc / 2,
-            right: inset,
-            bottom: inset,
-          }}
-        />
-      </View>
-      <View style={{ paddingTop: CELL * 1.5 }}>
-        <Line lineHeight={22 * Math.max(1, fontScale)} width="85%" />
-        <Line lineHeight={18 * Math.max(1, fontScale)} width="50%" />
-      </View>
-    </View>
+    <View className="bg-fill" style={{ width: size, height: size, borderRadius: RADIUS.tile }} />
   );
 }
 

@@ -72,6 +72,11 @@ export const homeEn = {
   notOnHome: "Not on Home",
   /** Other orbits (#1965): other accounts' orbits, one carousel per person chosen. */
   otherOrbits: {
+    mine: "Mine",
+    all: (count: number) => `All (${count})`,
+    search: "Search people",
+    empty: "No people found.",
+
     edit: "Edit",
     /** A carousel's head, as a screen reader says it: a tap plays all 9 songs. */
     play: (name: string) => `Play ${name}'s orbit as a Magic Queue`,
