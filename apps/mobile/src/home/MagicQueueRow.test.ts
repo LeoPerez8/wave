@@ -191,6 +191,9 @@ const homeStubs = {
   "@/catalog/CoverRow": stubModule(
     `export const COVER_ROW_TILE = 120, COMPACT_SHELF = {}; import { createElement } from ${reactModule}; export const CoverRow = (props) => createElement("CoverRow", props);`,
   ),
+  "../ArtistImage": host("ArtistImage"),
+  "../CheckCell": noop("TileCheck"),
+  "./CardParts": stubModule('export const CardTile="mix-card", CardRow="row", CardTitle="title";'),
   "@/catalog/cards/PlaylistCard": host("PlaylistCard"),
   "@/catalog/CrossfadeCoverRow": host("CrossfadeCoverRow"),
   "@/catalog/cards/SongCard": stubModule(`
@@ -623,7 +626,12 @@ test("Artist mixes keep two columns at fractional widths, open the artist mix, a
   const mixes = Array.from({ length: 7 }, (_, i) => ({
     id: String(i),
     seed: { id: String(i), kind: "artist" as const, from: "plays" as const, name: "Artist " + i },
-    songs: [],
+    songs: [
+      {
+        source: "stream" as const,
+        song: { ...streamSong(String(i), "Song"), artworkUrl: "https://example.org/" + i },
+      },
+    ],
   }));
   let renderer!: ReactTestRenderer;
   try {
@@ -636,15 +644,20 @@ test("Artist mixes keep two columns at fractional widths, open the artist mix, a
       (node) =>
         node.type === "view" &&
         node.props.style?.flexDirection === "row" &&
-        node.findAllByType("PlaylistCard" as never).length > 0,
+        node.findAllByType("mix-card" as never).length > 0,
     );
     assert.deepEqual(
-      rows.map((row) => row.findAllByType("PlaylistCard" as never).length),
+      rows.map((row) => row.findAllByType("mix-card" as never).length),
       [2, 2, 2, 1],
     );
-    const cards = () => renderer.root.findAllByType("PlaylistCard" as never);
-    assert.ok(cards().every((card) => card.props.shortcut && card.props.size === 48));
-    assert.equal(cards()[6]!.props.name, "Artist 6");
+    const cards = () => renderer.root.findAllByType("mix-card" as never);
+    assert.ok(cards().every((card) => card.props.shortcut && card.props.width === 48));
+    assert.equal(cards()[6]!.props.shortcut, "Artist 6");
+    assert.match(cards()[6]!.props.label, /^Artist 6 mix,/);
+    const photo = cards()[6]!.findByType("ArtistImage" as never).props;
+    assert.equal(photo.artist.name, "Artist 6");
+    assert.equal(photo.artist.imageUrl, "https://example.org/6");
+    assert.equal(photo.size, 48);
     act(() => cards()[6]!.props.onPress());
     assert.equal(harness.openedMix, "6");
     const dots = () =>
