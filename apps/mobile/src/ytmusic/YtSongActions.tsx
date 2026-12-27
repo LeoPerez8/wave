@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { beginTiming } from "@/lib/timing";
-import { useRemovalPlaylistName } from "@/playback/songRemovalLines";
+import { useSongRemovalLines } from "@/playback/songRemovalLines";
 import { useMenuMarks } from "@/playback/useMenuMarks";
 import { currentLocalisation } from "@/localisation/localisation";
 import {
@@ -259,7 +260,7 @@ export const ytSongMenuInputsNow = (
 
 /** A YT Music song's menu, planned once as it opens: its entries in order, and their taps. */
 interface YtSongMenu {
-  readonly playlistId: number | undefined;
+  readonly playlistItem: PlaylistPlace | undefined;
   readonly entries: readonly (MenuChoice & MenuMark)[];
   /** YT Music on as it opened: the artwork is YouTube's only then. */
   readonly ytMusic: boolean;
@@ -268,8 +269,8 @@ interface YtSongMenu {
 const nothing = (): void => undefined;
 
 /**
- * [song]'s menu worked out once, from what's in memory as it opens (#1643): nothing it shows
- * follows a store, so no entry joins, leaves or moves after its first frame. Until the Library
+ * [song]'s menu worked out once, from what's in memory as it opens (#1643). The star, dislike and
+ * removal detail can update without changing the order of the entries. Until the Library
  * is first read a streamed song is none of its songs, and taken as in it, so Download never
  * shows only to go away. Each tap plans the menu again from the state then, with the Library
  * read, and runs its own entry as planned then (`entriesOnce`).
@@ -314,7 +315,7 @@ const ytSongMenuOnce = (
   const { strings } = currentLocalisation();
   // The sheet lays them out as cards, list and More (`menuSheet`).
   return {
-    playlistId: playlistItem?.playlistId,
+    playlistItem,
     entries: once.map(({ entry, press, reverse }): MenuChoice & MenuMark => {
       // Go to Album and Go to Artist say where they lead (#2377).
       const destination = ytSongDestination(entry, song);
@@ -457,10 +458,9 @@ function YtSongActionsMenu({
   extraEntries?: readonly MenuChoice[] | undefined;
   close: () => void;
 }) {
-  const playlist = useRemovalPlaylistName(menu.playlistId);
-  const entries = useMenuMarks(menu.entries, { ytSong: song }).map((entry) =>
-    entry.action === "removeFromPlaylist" ? { ...entry, line: playlist } : entry,
-  );
+  const [songShortcuts] = useState(getSongShortcuts);
+  const item = { ytSong: song, playlistItem: menu.playlistItem };
+  const entries = useSongRemovalLines(useMenuMarks(menu.entries, item), item);
   return (
     <>
       <CardHeading>
@@ -483,7 +483,7 @@ function YtSongActionsMenu({
               },
             })),
           ],
-          { songShortcuts: getSongShortcuts() },
+          { songShortcuts },
         )}
       />
     </>

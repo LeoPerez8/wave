@@ -99,6 +99,22 @@ const RARE: ReadonlySet<string> = new Set([
   "makeCollaborative",
 ]);
 
+/** Within a song menu, removal from the current list comes just before permanent removal. */
+const removalOrder = (action: string): number => {
+  switch (action) {
+    case "removeFromPlaylist":
+    case "takeOut":
+    case "removeFromQueue":
+    case "removeFromHistory":
+      return 1;
+    case "delete":
+    case "removeFromLibrary":
+      return 2;
+    default:
+      return 0;
+  }
+};
+
 const collectionCards = (
   playable: boolean,
   entries: readonly { readonly action: string }[],
@@ -126,7 +142,7 @@ const isQuickEntry = (entry: { readonly action: string }): boolean =>
  * skip unavailable actions. Unpinned actions keep their planner order.
  *
  * Share and the rare entries (`RARE`) go behind More when there are two or more; a
- * single one stays in the list. The list and More keep the planner's order.
+ * single one stays in the list. Songs group removal last, preserving order within each group.
  *
  * Entries asked to come [last] (Library Health's Leave as Is) end the list, after every
  * entry in it (a lone rare entry included), and never go behind More: they stay in view
@@ -152,7 +168,10 @@ export const menuLayout = <E extends { readonly action: string }>(
     ? songCards(songShortcuts, offered)
     : collectionCards(collection, offered);
   const rest = offered.filter((entry) => !(cards as readonly string[]).includes(entry.action));
-  const rare = rest.filter((entry) => RARE.has(entry.action));
+  if (song) rest.sort((a, b) => removalOrder(a.action) - removalOrder(b.action));
+  const rare = rest.filter(
+    (entry) => RARE.has(entry.action) || (song && removalOrder(entry.action) > 0),
+  );
   const more = rare.length >= 2 ? rare : [];
   const common = rest.filter((entry) => !more.includes(entry));
   // On collections, a quick entry that did not fit leads the list.

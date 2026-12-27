@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { currentPlaylists, knownPlaylists } from "@/library/playlists";
 import { preparedFileSize } from "@/library/songDetailsAhead";
 import { useLocalisation } from "@/localisation/localisation";
-import type { ActionEntry } from "./itemActions";
 import type { TrackItem } from "./actionTargets";
 
 /** A queue entry may know only the playlist id. Read the name without delaying the menu. */
@@ -28,7 +27,10 @@ export function useRemovalPlaylistName(id: number | undefined) {
 }
 
 /** Song Details already reads this file as the sheet opens. Keep deletion independent of that read. */
-export function useSongRemovalLines(entries: readonly ActionEntry[], item: TrackItem | undefined) {
+export function useSongRemovalLines<E extends { readonly action: string }>(
+  entries: readonly E[],
+  item: TrackItem | undefined,
+) {
   const { language, strings } = useLocalisation();
   const playlist = useRemovalPlaylistName(item?.playlistItem?.playlistId);
   const id =

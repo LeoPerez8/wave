@@ -62,6 +62,29 @@ describe("menuLayout", () => {
     }
   });
 
+  test("playlist removal follows tools and precedes file deletion, even with unpinned shortcuts", () => {
+    for (const subject of ["track", "ytSong"] as const) {
+      const deletion = subject === "track" ? ["delete"] : [];
+      const offered = entries(
+        "playNext",
+        "addToQueue",
+        "magicQueue",
+        "removeFromPlaylist",
+        "goToAlbum",
+        "editSong",
+        "share",
+        ...deletion,
+      );
+      const layout = menuLayout(subject, offered, { songShortcuts: ["share"] });
+      assert.deepEqual(layout.cards, ["share"]);
+      assert.deepEqual(names(layout.list), ["playNext", "addToQueue", "magicQueue", "goToAlbum"]);
+      assert.deepEqual(names(layout.more), ["editSong", "removeFromPlaylist", ...deletion]);
+      const lone = menuLayout(subject, entries("removeFromPlaylist", "goToAlbum"));
+      assert.deepEqual(names(lone.list), ["goToAlbum", "removeFromPlaylist"]);
+      assert.deepEqual(lone.more, []);
+    }
+  });
+
   test("the editor keeps one to five distinct shortcuts and restores their order", () => {
     const saved = readSongShortcuts(
       "share,share,unknown,playNext,addToQueue,favorite,magicQueue,addToPlaylist",
@@ -198,10 +221,11 @@ describe("menuLayout", () => {
       "leavePlaylist",
       "makeCollaborative",
     ];
-    const common = ["magicQueue", "collaboration", "removeFromPlaylist", "follow", "download"];
+    const common = ["magicQueue", "collaboration", "follow", "download"];
     const layout = menuLayout("track", entries(...common, ...[...rare].reverse()));
     assert.deepEqual(names(layout.list), common);
-    assert.deepEqual(names(layout.more), [...rare].reverse());
+    const tools = rare.filter((action) => action !== "delete" && action !== "removeFromLibrary");
+    assert.deepEqual(names(layout.more), [...tools.reverse(), "removeFromLibrary", "delete"]);
   });
 
   test("a Discover mix, a YT Music album or a YT Music artist: the play cards, then Shuffle and their own entries", () => {
