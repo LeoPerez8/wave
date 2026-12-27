@@ -796,25 +796,30 @@ test("the app's glass, held on Appearance, follows a preview at once and goes ba
 
 test("a Look previews the player switch live and older Looks leave it alone", async () => {
   const { looks, colours, look } = await savedTunedLook();
-  const displayed: boolean[] = [];
+  let displayed: boolean | undefined;
   const Player = () => {
-    displayed.push(colours.useNowPlayingColours());
+    displayed = colours.useNowPlayingColours();
     return null;
   };
   let shown: ReactTestRenderer | undefined;
   act(() => {
     shown = create(createElement(Player));
   });
+  assert.equal(displayed, false);
   act(() => looks.previewLook(look));
+  assert.equal(displayed, true);
   act(() => looks.cancelLookPreview());
+  assert.equal(displayed, false);
   act(() => colours.setNowPlayingColours(true));
+  assert.equal(displayed, true);
   const older = { ...look, id: "older", snapshot: JSON.stringify({ pageGradient: "off" }) };
   act(() => looks.previewLook(older));
+  assert.equal(displayed, true);
   await act(async () => {
     await looks.applyLook(unexpected);
   });
+  assert.equal(displayed, true);
   act(() => shown?.unmount());
-  assert.deepEqual(displayed, [false, true, false, true]);
 });
 
 test("TalkBack hears a preview start and a swap", async () => {
