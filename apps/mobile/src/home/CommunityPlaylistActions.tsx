@@ -1,7 +1,6 @@
-import { RADIUS, toPlaylistSongs } from "@wave/core";
+import { toPlaylistSongs } from "@wave/core";
 
-import { Artwork } from "@/catalog/Artwork";
-import { CELL } from "@/catalog/grid";
+import { MenuArtwork } from "@/overlay/MenuArtwork";
 import { offerImportUndo, saveImportedPlaylist } from "@/library/importPlaylists";
 import { currentPath } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
@@ -93,7 +92,7 @@ function CommunityPlaylistActions({
   return (
     <>
       <CardHeading>
-        <Artwork uri={artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
+        <MenuArtwork title={title} uri={artworkUrl ?? undefined} />
         <CardHeadingLines verbatim title={title} subtitle={author} />
       </CardHeading>
       <MenuChoices

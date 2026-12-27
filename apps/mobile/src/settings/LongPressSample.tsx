@@ -1,4 +1,3 @@
-import { RADIUS } from "@wave/core";
 import { currentLocalisation } from "@/localisation/localisation";
 import { useLocalisation } from "@/localisation/localisation";
 import {
@@ -23,8 +22,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-import { Artwork } from "@/catalog/Artwork";
-import { CELL } from "@/catalog/grid";
+import { MenuArtwork } from "@/overlay/MenuArtwork";
 import { pressedRect } from "@/motion/pressedRect";
 import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices } from "@/overlay/MenuChoices";
@@ -48,7 +46,7 @@ function SampleMenu({ close }: { close: () => void }) {
   return (
     <>
       <CardHeading>
-        <Artwork uri={undefined} size={CELL * 5} radius={RADIUS.row} />
+        <MenuArtwork title={strings.settings.sampleSong} uri={undefined} />
         <CardHeadingLines title={strings.settings.sampleSong} subtitle="Wave" />
       </CardHeading>
       <MenuChoices

@@ -102,6 +102,8 @@ export const itemActionsEn = {
    * word may break, when its card has no room for it whole (`fitMenuCards`).
    */
   cardLabels: {
+    share: "Share",
+    magicQueue: "Magic",
     play: "Play",
     playNext: "Next",
     addToQueue: "Queue",
@@ -117,6 +119,7 @@ export const itemActionsEn = {
   remove: "Remove",
   /** Song Details' head over the file's details (`songFileLines`). */
   file: "File",
+  deleteFromDevice: "Delete from Device",
   /** The Song Details card's lines (`songDetailLines`). */
   songDetails: {
     genre: "Genre",

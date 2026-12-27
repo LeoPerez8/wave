@@ -1246,6 +1246,50 @@ const menu = () =>
     more: [{ action: "delete", label: "Delete", onPress: () => {} }],
   });
 
+test("a sheet rules off groups, leaving related actions together", async () => {
+  const host = await mount();
+  const entry = (
+    action: "magicQueue" | "goToAlbum" | "goToArtist" | "share" | "editSong" | "delete",
+  ) => ({
+    action,
+    label: action,
+    onPress: () => {},
+  });
+  await openSheetFrom(ROW, () =>
+    createElement(MenuChoices, {
+      cards: [],
+      entries: [entry("magicQueue"), entry("goToAlbum"), entry("goToArtist")],
+      more: [entry("share"), entry("editSong"), entry("delete")],
+    }),
+  );
+  const rows = host.root.findAll((node) => (node.type as unknown) === "menu-row");
+  assert.deepEqual(
+    rows.map((row) => row.props.divider),
+    [true, false, true, false, true, false],
+  );
+});
+
+test("a cover preview leaves the expanded menu mounted underneath it", async () => {
+  const host = await mount();
+  await openSheetFrom(ROW, menu);
+  const handle = () => host.root.findByProps({ testID: "menu-expansion" });
+  await act(() => handle().props.onPress());
+  const expanded = handle();
+  await act(() => {
+    overlay.openOverlay({
+      label: "Cover",
+      fills: true,
+      render: () => createElement("text", null, "cover"),
+    });
+  });
+  assert.equal(handle(), expanded);
+  const cover = overlay.hostCards().entries.at(-1)!;
+  assert.equal(cover.request.fills, true);
+  await act(() => overlay.removeOverlay(cover.id));
+  assert.equal(handle(), expanded);
+  assert.equal(handle().props.accessibilityState.expanded, true);
+});
+
 test("pulling up reveals the sheet's extra actions, then one downward fling closes it", async () => {
   const host = await mount();
   await openSheetFrom(ROW, menu);

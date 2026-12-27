@@ -1,4 +1,4 @@
-import { RADIUS, nowPlayingDownload } from "@wave/core";
+import { nowPlayingDownload } from "@wave/core";
 import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 import { readMenuSound } from "@/library/findLyricsAndGenre";
 import { LibraryStore } from "@/library/LibraryStore";
@@ -20,14 +20,23 @@ import {
   queuePlaylistPlace,
   ytPlaylistMenuDownloads,
   type PlayingSongCardVersion,
+  type SongShortcut,
   type TakeOutPlace,
 } from "@wave/core";
 import { toggleShuffle, cycleRepeat } from "./actions";
-import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useSongRemovalLines } from "./songRemovalLines";
+import { useMenuMarks } from "./useMenuMarks";
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
-import { ArtistImage } from "@/catalog/ArtistImage";
-import { CELL } from "@/catalog/grid";
-import { Mosaic } from "@/catalog/Mosaic";
+import { MenuArtistPortrait } from "@/overlay/MenuArtwork";
+import { MenuMosaic } from "@/overlay/MenuMosaic";
 import { playlistQuery, readCollectionSongs } from "@/library/hooks";
 import type { AlbumRow, ArtistRow, PlaylistEntryRow, PlaylistRow, SongRow } from "@wave/client";
 import { removeListDownloads, useRemoveDownloadsLine } from "@/library/removeListDownloads";
@@ -39,6 +48,7 @@ import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice, type MenuCardChoice } from "@/overlay/MenuChoices";
 import { menuSheet } from "@/overlay/menuSheet";
+import { getSongShortcuts } from "@/settings/songShortcuts";
 import { afterCardDrawn } from "@/overlay/afterCardDrawn";
 import { followUp, openOverlay, OverlayId } from "@/overlay/overlay";
 import { openYtSongActions } from "@/ytmusic/YtSongActions";
@@ -180,7 +190,7 @@ const notOpenYet = (): void => undefined;
 
 /**
  * Opens one song's menu with its entries worked out here, once, from what's in memory
- * (`songMenuActions`): the card follows no store while it shows, so nothing joins or moves
+ * (`songMenuActions`): only reversible controls update, so nothing joins or moves
  * after its first frame, and each tap reads the state as it is then (#1643). With the stars
  * or dislikes not read yet, it reads them first.
  */
@@ -623,13 +633,12 @@ const withRemovalLine = <E extends MenuChoice>(entries: readonly E[], line: stri
 /** A waiting row's tap: it does nothing until its slot settles. */
 const waiting = (): void => undefined;
 
-/**
- * One song's menu card, its [actions] worked out as it opened (`openSongActions`): it reads
- * nothing and follows nothing while it shows.
- */
+const skipQueue = () => () => {};
+
+/** One song's menu keeps its opening layout while its reversible controls update. */
 function SongActionsMenu({
   target,
-  actions,
+  actions: opened,
   extraEntries = NO_DOWNLOADS,
   lastEntries = NO_DOWNLOADS,
   playing = false,
@@ -649,6 +658,14 @@ function SongActionsMenu({
   close: () => void;
 }) {
   const { strings } = useLocalisation();
+  const song = target.kind === "track" ? target.items[0] : undefined;
+  // A sync must not move shortcuts or change which rows the open menu leaves to the slots.
+  const [songShortcuts] = useState(getSongShortcuts);
+  const [slots] = useState(() => (playing ? savedNowPlayingButtons() : []));
+  const actions = useSongRemovalLines(useMenuMarks(opened, song), song);
+  const subscribe = playing ? queueState.subscribe : skipQueue;
+  const shuffle = useSyncExternalStore(subscribe, () => queueState.get().shuffle);
+  const repeat = useSyncExternalStore(subscribe, () => queueState.get().repeat);
   const answer = usePlayingSongAnswer(playing ? playingTarget : null);
   const track = answer?.track ?? null;
   const missingId = track !== null && !songHasFile(track) ? track.id : null;
@@ -658,19 +675,18 @@ function SongActionsMenu({
     hasFile: track !== null && songHasFile(track),
   });
   if (playing) {
-    const state = queueState.get();
     const sheet = playingSongCardRows({
       actions,
       card: playingCard,
-      slots: savedNowPlayingButtons(),
+      slots,
       downloadKind: download.kind,
-      shuffle: state.shuffle,
-      repeat: state.repeat,
+      shuffle,
+      repeat,
       labels: {
         party: strings.party,
         lyrics: strings.playbackText.lyrics,
-        shuffle: strings.playbackText.playingCardShuffle(state.shuffle ? "on" : "off"),
-        repeat: strings.playbackText.playingCardRepeat(state.repeat),
+        shuffle: strings.playbackText.playingCardShuffle(shuffle ? "on" : "off"),
+        repeat: strings.playbackText.playingCardRepeat(repeat),
         download: strings.playbackText.download,
       },
       endParty:
@@ -685,11 +701,9 @@ function SongActionsMenu({
         openPlayingLyrics();
       },
       toggleShuffle: () => {
-        close();
         void toggleShuffle();
       },
       cycleRepeat: () => {
-        close();
         void cycleRepeat();
       },
       download: () => {
@@ -716,7 +730,7 @@ function SongActionsMenu({
     return (
       <MenuCard
         heading={targetHeading(target)}
-        cover={streamed && <StreamedCover track={streamed} size={COVER} />}
+        cover={streamed && <StreamedCover track={streamed} />}
         cards={[]}
         {...sheet}
       />
@@ -725,6 +739,7 @@ function SongActionsMenu({
   return (
     <ItemMenuCard
       target={target}
+      songShortcuts={songShortcuts}
       actions={actions}
       extraEntries={closing(extraEntries, close)}
       lastEntries={closing(lastEntries, close)}
@@ -806,6 +821,7 @@ function ActionsMenu({
  */
 function ItemMenuCard({
   target,
+  songShortcuts,
   actions,
   downloads = NO_DOWNLOADS,
   extraEntries = NO_DOWNLOADS,
@@ -814,6 +830,7 @@ function ItemMenuCard({
 }: {
   target: ActionItems;
   actions: readonly MenuChoice[];
+  songShortcuts?: readonly SongShortcut[];
   /** A playlist's download entries; none for other targets. */
   downloads?: readonly MenuChoice[];
   extraEntries?: readonly MenuChoice[];
@@ -831,14 +848,12 @@ function ItemMenuCard({
     {
       play: { run: play, shuffleLabel: strings.itemActions.playLabels.shuffle },
       last: lastEntries,
+      songShortcuts,
     },
   );
 
   return <MenuCard heading={targetHeading(target)} {...sheet} />;
 }
-
-/** A menu heading's picture. */
-const COVER = CELL * 5;
 
 /**
  * What a menu's sheet draws: its heading (always, as the sheet may cover the
@@ -864,9 +879,9 @@ function MenuCard({
         <CardHeading>
           {cover ??
             (head.covers !== undefined && (
-              <Mosaic paths={head.covers} size={COVER} radius={RADIUS.badge} />
+              <MenuMosaic title={head.title} paths={head.covers} path={head.artworkPath} />
             ))}
-          {head.artist !== undefined && <ArtistImage artist={head.artist} size={CELL * 5} />}
+          {head.artist !== undefined && <MenuArtistPortrait artist={head.artist} />}
           <CardHeadingLines title={head.title} subtitle={head.subtitle} verbatim={head.verbatim} />
         </CardHeading>
       )}

@@ -422,7 +422,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     howOften:
       "Once per explicit song menu open (#1643); finder reads are shared per Library version.",
     reason:
-      "A song's menu works out its entries once when it opens and follows nothing while shown; each entry re-checks at tap time.",
+      "A song's menu plans its entries once when it opens. Reversible controls update in place and each entry re-checks at tap time.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
   "playback/itemActions.ts#resolveSelectionTarget": {
@@ -694,7 +694,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     howOften:
       "Once per explicit YT Music song menu open (#1643); finder reads are shared per Library version.",
     reason:
-      "A streamed song's menu works out its entries once when it opens and follows nothing while shown; each entry re-checks at tap time.",
+      "A streamed song's menu plans its entries once when it opens. Reversible controls update in place and each entry re-checks at tap time.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
   "ytmusic/YtSongList.tsx#useYtAlbumDownloadButton": {
@@ -1439,6 +1439,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "overlay/OverlayHost.tsx#OverlayCard": {
     reason: "The backdrop around an overlay card dismisses it.",
   },
+  "overlay/MenuArtwork.tsx#MenuArtwork": {
+    reason: "The heading artwork itself opens its full-screen preview.",
+  },
   "overlay/MenuRow.tsx#MenuRow": {
     reason:
       "A long-press menu's list row (icon, label, hairline), light so a menu opens fast; the list's one highlight shows the entry under a sliding finger (#1646).",
@@ -1657,10 +1660,10 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "pageGradient/PageGradient.tsx#loading": {
     bound: "playing songs whose colours are being read, removed as each read settles",
   },
-  "pageGradient/PageGradient.tsx#coverPalettes": {
+  "pageGradient/coverPalette.ts#coverPalettes": {
     bound: "the colours of the last 32 covers opened (KEPT_COVERS), the oldest dropped",
   },
-  "pageGradient/PageGradient.tsx#coversLoading": {
+  "pageGradient/coverPalette.ts#coversLoading": {
     bound: "covers whose colours are being read, removed as each read settles",
   },
   "lib/radioDeadline.ts#checks": { bound: "radio deadlines running now, removed as each settles" },

@@ -1,11 +1,12 @@
 /**
  * How a long-press menu lays out what it offers, compact enough that a
- * song's sheet is about half the screen: one row of cards (the play actions,
- * then the quick ones), its common entries as its list, and its rare ones
+ * song's sheet is about half the screen: one row of shortcuts,
+ * its common entries as its list, and its rare ones
  * behind More. Each menu's entries come from its own planner (`itemActions`,
  * `ytSongActions`, `discoverMixActions`…); this decides where each goes.
  */
 
+import { MAX_MENU_CARDS, readSongShortcuts, type SongShortcut } from "./songShortcuts.ts";
 import { en } from "./catalogueEn.ts";
 import type { ItemKind } from "./itemActions.ts";
 
@@ -19,8 +20,8 @@ export const isPlayCard = (card: MenuCard): card is PlayCard =>
 /** An entry a menu draws as a card after its play cards, when there's room: in this order. */
 export type QuickCard = "addToPlaylist" | "favorite" | "unfavorite";
 
-/** One of a menu's cards: a play card, or a quick one. */
-export type MenuCard = PlayCard | QuickCard;
+/** A collection's play or quick card, or a song shortcut. */
+export type MenuCard = PlayCard | QuickCard | SongShortcut;
 
 /** What a menu's Shuffle row does: plays the collection shuffled, as its page's Shuffle does. */
 export type PlayAction = PlayCard | "shuffle";
@@ -68,8 +69,17 @@ const QUEUE_CARDS = ["playNext", "addToQueue"] as const;
 /** The quick cards, in the order they join the play cards. */
 const QUICK_CARDS: readonly QuickCard[] = ["addToPlaylist", "favorite", "unfavorite"];
 
-/** The most cards a menu's row holds. */
-const MAX_CARDS = 5;
+/** Resolve the saved order against this song's actual offers, including the current star state. */
+const songCards = (
+  shortcuts: readonly SongShortcut[],
+  entries: readonly { readonly action: string }[],
+): MenuCard[] => {
+  const offered = new Set(entries.map((entry) => entry.action));
+  return [...new Set(shortcuts)]
+    .map((id) => (id === "favorite" && offered.has("unfavorite") ? ("unfavorite" as const) : id))
+    .filter((id) => offered.has(id))
+    .slice(0, MAX_MENU_CARDS);
+};
 
 /** Share, and editing, maintenance and destructive entries: they wait behind More. */
 const RARE: ReadonlySet<string> = new Set([
@@ -89,6 +99,37 @@ const RARE: ReadonlySet<string> = new Set([
   "makeCollaborative",
 ]);
 
+/** Within a song menu, removal from the current list comes just before permanent removal. */
+const removalOrder = (action: string): number => {
+  switch (action) {
+    case "removeFromPlaylist":
+    case "takeOut":
+    case "removeFromQueue":
+    case "removeFromHistory":
+      return 1;
+    case "delete":
+    case "removeFromLibrary":
+      return 2;
+    default:
+      return 0;
+  }
+};
+
+/** The same song actions move to the end of the sheet and share a divider group. */
+export const isSongRemoval = (action: string): boolean => removalOrder(action) > 0;
+
+const collectionCards = (
+  playable: boolean,
+  entries: readonly { readonly action: string }[],
+): MenuCard[] => {
+  const cards: MenuCard[] = playable ? ["play", ...QUEUE_CARDS] : [];
+  for (const card of QUICK_CARDS) {
+    if (cards.length < MAX_MENU_CARDS && entries.some((entry) => entry.action === card))
+      cards.push(card);
+  }
+  return cards;
+};
+
 const isQueueEntry = (entry: { readonly action: string }): boolean =>
   entry.action === "playNext" || entry.action === "addToQueue";
 
@@ -99,15 +140,12 @@ const isQuickEntry = (entry: { readonly action: string }): boolean =>
  * Lays out [subject]'s menu from its [entries].
  *
  * Cards: a collection has Play, Play Next and Add to Queue, and Shuffle
- * first in its list, unless it's [empty] (no songs to play, as a YT Music
- * artist's page can be): then neither. A song (a tap already plays it) has
- * no Play card, and only the queue cards its entries offer (none for a
- * missing song, or an unavailable entry). The quick entries (Add to
- * Playlist, Favorite or Unfavorite) follow as cards, up to five cards in
- * all; one that doesn't fit leads the list, after Shuffle.
+ * first in its list, unless it's [empty]. Its quick actions follow until
+ * the row is full. Songs use the chosen [songShortcuts] in order and
+ * skip unavailable actions. Unpinned actions keep their planner order.
  *
  * Share and the rare entries (`RARE`) go behind More when there are two or more; a
- * single one stays in the list. The list and More keep the planner's order.
+ * single one stays in the list. Songs group removal last, preserving order within each group.
  *
  * Entries asked to come [last] (Library Health's Leave as Is) end the list, after every
  * entry in it (a lone rare entry included), and never go behind More: they stay in view
@@ -116,28 +154,36 @@ const isQuickEntry = (entry: { readonly action: string }): boolean =>
 export const menuLayout = <E extends { readonly action: string }>(
   subject: MenuSubject,
   entries: readonly E[],
-  { empty = false, last = [] }: { readonly empty?: boolean; readonly last?: readonly E[] } = {},
+  {
+    empty = false,
+    last = [],
+    songShortcuts = readSongShortcuts(null),
+  }: {
+    readonly empty?: boolean;
+    readonly last?: readonly E[];
+    readonly songShortcuts?: readonly SongShortcut[] | undefined;
+  } = {},
 ): MenuLayout<E> => {
   const collection = COLLECTIONS.has(subject) && !empty;
-  const playCards: readonly PlayCard[] = empty
-    ? []
-    : collection
-      ? ["play", ...QUEUE_CARDS]
-      : QUEUE_CARDS.filter((card) => entries.some((entry) => entry.action === card));
-  const offered = entries.filter((entry) => !isQueueEntry(entry));
-  const carded = QUICK_CARDS.filter((card) => offered.some((entry) => entry.action === card)).slice(
-    0,
-    Math.max(0, MAX_CARDS - playCards.length),
+  const song = subject === "track" || subject === "ytSong";
+  const offered = song && !empty ? entries : entries.filter((entry) => !isQueueEntry(entry));
+  const cards: MenuCard[] = song
+    ? songCards(songShortcuts, offered)
+    : collectionCards(collection, offered);
+  const rest = offered.filter((entry) => !(cards as readonly string[]).includes(entry.action));
+  if (song) rest.sort((a, b) => removalOrder(a.action) - removalOrder(b.action));
+  const rare = rest.filter(
+    (entry) => RARE.has(entry.action) || (song && isSongRemoval(entry.action)),
   );
-  const rest = offered.filter((entry) => !(carded as readonly string[]).includes(entry.action));
-  const rare = rest.filter((entry) => RARE.has(entry.action));
   const more = rare.length >= 2 ? rare : [];
   const common = rest.filter((entry) => !more.includes(entry));
-  // A quick entry that didn't fit leads the list.
-  const list = [...common.filter(isQuickEntry), ...common.filter((entry) => !isQuickEntry(entry))];
+  // On collections, a quick entry that did not fit leads the list.
+  const list = song
+    ? common
+    : [...common.filter(isQuickEntry), ...common.filter((entry) => !isQuickEntry(entry))];
   const listed = [...list, ...last];
   return {
-    cards: [...playCards, ...carded],
+    cards,
     list: collection ? [{ action: "shuffle" }, ...listed] : listed,
     more,
   };

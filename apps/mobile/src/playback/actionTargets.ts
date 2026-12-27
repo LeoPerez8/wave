@@ -170,6 +170,8 @@ export interface Heading {
   readonly subtitle: string;
   /** Artwork beside the title; undefined for a text-only heading. */
   readonly covers: readonly string[] | undefined;
+  /** Original path for a song or album cover and its saved palette. */
+  readonly artworkPath?: string | null;
   /** An artist's heading shows their image (a circle) instead of covers. */
   readonly artist?: ArtistImageSource;
 }
@@ -228,7 +230,12 @@ const KIND_TRACK: KindInfo<TrackItem> = {
   heading: (item) => ({
     verbatim: true,
     ...(isLibraryTrack(item)
-      ? { title: item.song.title, subtitle: item.song.artist, covers: cover(item.song.thumbPath) }
+      ? {
+          title: item.song.title,
+          subtitle: item.song.artist,
+          covers: cover(item.song.thumbPath),
+          artworkPath: item.song.artworkPath,
+        }
       : isUnsearchedTrack(item)
         ? {
             title: item.unsearched.title,
@@ -268,6 +275,7 @@ const KIND_ALBUM: KindInfo<AlbumRow> = {
     title: album.title,
     subtitle: album.albumArtist,
     covers: cover(album.thumbPath),
+    artworkPath: album.artworkPath,
   }),
   facts: (album) => ({ artistIds: album.albumArtistIds }),
   count: (count) => library().kindCounts.album(count),

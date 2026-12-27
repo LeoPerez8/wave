@@ -35,6 +35,11 @@ describe("Search in Settings", () => {
     }
   });
 
+  test("the song shortcut editor is findable in Layout", () => {
+    assert.deepEqual(first("song shortcuts"), ["Song menu", "Layout"]);
+    assert.deepEqual(first("atalhos musica", "pt-BR"), ["Menu da música", "Layout"]);
+  });
+
   test("case and accents don't matter", () => {
     assert.deepEqual(first("DURACAO DO TOQUE", "pt-BR"), [
       "Duração do toque longo",

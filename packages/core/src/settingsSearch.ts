@@ -141,6 +141,10 @@ const PAGE_SETTINGS: Readonly<
       { name: (c) => c.settings.layoutPages.playlists, words: "sections order secoes ordem" },
       { name: (c) => c.settings.layoutPages.tabBar, words: "buttons order botoes ordem" },
       { name: (c) => c.settings.layoutPages.nowPlaying, words: "buttons player botoes" },
+      {
+        name: (c) => c.settings.layoutPages.songMenu,
+        words: "shortcuts long press atalhos toque longo",
+      },
       { name: (c) => c.playbackText.shuffle, words: "random real smart even mix" },
       { name: (c) => c.settings.keepFindFieldVisible, words: "search pesquisa" },
     ],

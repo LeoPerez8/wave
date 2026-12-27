@@ -1,5 +1,7 @@
-import { RADIUS } from "@wave/core";
+import { useState } from "react";
 import { beginTiming } from "@/lib/timing";
+import { useSongRemovalLines } from "@/playback/songRemovalLines";
+import { useMenuMarks } from "@/playback/useMenuMarks";
 import { currentLocalisation } from "@/localisation/localisation";
 import {
   streamedArtistLink,
@@ -21,8 +23,7 @@ import {
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 
-import { Artwork } from "@/catalog/Artwork";
-import { CELL } from "@/catalog/grid";
+import { StreamedMenuCover } from "@/playback/StreamedCover";
 import { followStreamedArtistLink } from "@/library/ArtistChoice";
 import { ytSongStarredNow } from "@/library/favorites";
 import { dislikeFailed, dislikeSongs, ytSongDislikedNow } from "@/library/dislikeSongs";
@@ -43,8 +44,9 @@ import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { ytSongDestination } from "@/playback/menuDestinations";
 import { menuSheet } from "@/overlay/menuSheet";
+import { getSongShortcuts } from "@/settings/songShortcuts";
 import { followUp, openOverlay } from "@/overlay/overlay";
-import { entriesOnce } from "@/playback/menuOnce";
+import { entriesOnce, type MenuMark } from "@/playback/menuOnce";
 import { addYtToQueue, playYtNext } from "@/playback/actions";
 import { startMagicQueueFromStream } from "@/playback/magicQueueStart";
 import type { MenuOptions } from "@/playback/ActionsMenu";
@@ -258,7 +260,9 @@ export const ytSongMenuInputsNow = (
 
 /** A YT Music song's menu, planned once as it opens: its entries in order, and their taps. */
 interface YtSongMenu {
-  readonly entries: readonly MenuChoice[];
+  readonly libraryPath: string | null;
+  readonly playlistItem: PlaylistPlace | undefined;
+  readonly entries: readonly (MenuChoice & MenuMark)[];
   /** YT Music on as it opened: the artwork is YouTube's only then. */
   readonly ytMusic: boolean;
 }
@@ -266,8 +270,8 @@ interface YtSongMenu {
 const nothing = (): void => undefined;
 
 /**
- * [song]'s menu worked out once, from what's in memory as it opens (#1643): nothing it shows
- * follows a store, so no entry joins, leaves or moves after its first frame. Until the Library
+ * [song]'s menu worked out once, from what's in memory as it opens (#1643). The star, dislike and
+ * removal detail can update without changing the order of the entries. Until the Library
  * is first read a streamed song is none of its songs, and taken as in it, so Download never
  * shows only to go away. Each tap plans the menu again from the state then, with the Library
  * read, and runs its own entry as planned then (`entriesOnce`).
@@ -295,7 +299,8 @@ const ytSongMenuOnce = (
   const known = knownLibraryFinder();
   if (known === null) void currentLibraryFinder().catch(() => {});
   const openFind: FindInLibrary = known ?? (() => null);
-  const inLibrary = known === null || known(song) !== null;
+  const matched = known?.(song);
+  const inLibrary = matched !== null;
   const planned = ytSongPlanNow(song, plan(artists), openFind, pathInSight(), inLibrary);
   const once = entriesOnce<Entry>({
     open: () => planned,
@@ -310,16 +315,18 @@ const ytSongMenuOnce = (
       void showError(currentLocalisation().strings.playbackText.couldntLoadTheSong, error),
   });
   const { strings } = currentLocalisation();
-  const press = (entry: Entry) => once.find((one) => one.entry === entry)?.press ?? nothing;
   // The sheet lays them out as cards, list and More (`menuSheet`).
   return {
-    entries: planned.map((entry): MenuChoice => {
+    playlistItem,
+    libraryPath: matched?.artworkPath ?? null,
+    entries: once.map(({ entry, press, reverse }): MenuChoice & MenuMark => {
       // Go to Album and Go to Artist say where they lead (#2377).
       const destination = ytSongDestination(entry, song);
       return {
         action: entry.action,
         label: strings.itemActions.labels[entry.action],
-        onPress: press(entry),
+        onPress: press,
+        reverse,
         ...(destination === undefined ? {} : { destination }),
       };
     }),
@@ -441,7 +448,7 @@ const run = (
 
 /**
  * The menu's sheet: the song as its row shows it, then its entries, like a Library song's menu. Its [menu] was worked out as it opened
- * (`ytSongMenuOnce`): it reads nothing and follows nothing while it shows.
+ * (`ytSongMenuOnce`): only the star and dislike can change in place.
  */
 function YtSongActionsMenu({
   song,
@@ -454,27 +461,35 @@ function YtSongActionsMenu({
   extraEntries?: readonly MenuChoice[] | undefined;
   close: () => void;
 }) {
+  const [songShortcuts] = useState(getSongShortcuts);
+  const item = { ytSong: song, playlistItem: menu.playlistItem };
+  const entries = useSongRemovalLines(useMenuMarks(menu.entries, item), item);
   return (
     <>
       <CardHeading>
-        <Artwork
+        <StreamedMenuCover
+          title={song.title}
+          videoId={song.videoId}
+          libraryPath={menu.libraryPath}
           uri={menu.ytMusic ? (song.artworkUrl ?? undefined) : undefined}
-          size={CELL * 5}
-          radius={RADIUS.row}
         />
         <CardHeadingLines verbatim title={song.title} subtitle={ytSongCredit(song)} />
       </CardHeading>
       <MenuChoices
-        {...menuSheet("ytSong", [
-          ...menu.entries,
-          ...extraEntries.map((entry) => ({
-            ...entry,
-            onPress: () => {
-              close();
-              entry.onPress();
-            },
-          })),
-        ])}
+        {...menuSheet(
+          "ytSong",
+          [
+            ...entries,
+            ...extraEntries.map((entry) => ({
+              ...entry,
+              onPress: () => {
+                close();
+                entry.onPress();
+              },
+            })),
+          ],
+          { songShortcuts },
+        )}
       />
     </>
   );

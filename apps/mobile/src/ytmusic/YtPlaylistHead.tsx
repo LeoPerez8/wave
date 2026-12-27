@@ -2,14 +2,12 @@ import {
   downloadGroupKey,
   playlistMenu,
   ytPlaylistMenuDownloads,
-  RADIUS,
   type DownloadOrigin,
   type MixedSong,
 } from "@wave/core";
 import { useMemo } from "react";
 
-import { Artwork } from "@/catalog/Artwork";
-import { CELL } from "@/catalog/grid";
+import { MenuArtwork } from "@/overlay/MenuArtwork";
 import { PlaylistHead } from "@/catalog/PlaylistHead";
 import type { SongRow } from "@wave/client";
 import { songCount } from "@/library/TrackList";
@@ -190,7 +188,7 @@ function YtPlaylistActionsMenu({
   return (
     <>
       <CardHeading>
-        <Artwork uri={head.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
+        <MenuArtwork title={head.title} uri={head.artworkUrl ?? undefined} />
         <CardHeadingLines
           verbatim
           title={head.title}

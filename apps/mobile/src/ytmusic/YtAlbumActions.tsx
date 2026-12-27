@@ -1,4 +1,3 @@
-import { RADIUS } from "@wave/core";
 import { currentLocalisation } from "@/localisation/localisation";
 import {
   albumMenu,
@@ -13,8 +12,7 @@ import * as Result from "effect/Result";
 import { useMemo } from "react";
 
 import { followStreamedArtistLink } from "@/library/ArtistChoice";
-import { Artwork } from "@/catalog/Artwork";
-import { CELL } from "@/catalog/grid";
+import { MenuArtwork } from "@/overlay/MenuArtwork";
 import type { ArtistRow } from "@wave/client";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import type { NativeYtSong } from "@/native/waveYtMusic";
@@ -124,7 +122,7 @@ export const openFoundYtAlbumActions = (
 function YtAlbumHeading({ album }: { album: YtAlbumTarget }) {
   return (
     <CardHeading>
-      <Artwork uri={album.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
+      <MenuArtwork title={album.title} uri={album.artworkUrl ?? undefined} />
       <CardHeadingLines title={album.title} subtitle={album.line === "" ? undefined : album.line} />
     </CardHeading>
   );

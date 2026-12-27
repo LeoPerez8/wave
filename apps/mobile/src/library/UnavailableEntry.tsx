@@ -15,7 +15,7 @@ import { useMemo } from "react";
 import { View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
-import { CELL } from "@/catalog/grid";
+import { MENU_COVER, MenuArtwork } from "@/overlay/MenuArtwork";
 import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { pressedRect } from "@/motion/pressedRect";
@@ -31,6 +31,7 @@ import { useTabBar } from "@/settings/tabBar";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import type { PlaylistEntryRow } from "@wave/client";
+import { useRemovalPlaylistName } from "@/playback/songRemovalLines";
 import { removePlaylistEntry } from "./playlists";
 import { tryAgainUnavailable, useTryingAgain } from "./tryAgainUnavailable";
 
@@ -95,6 +96,7 @@ function UnavailableEntryMenu({
   const ytMusic = useYtMusicEnabled();
   const { language } = useLocalisation();
   const search = useTabBar().includes("search");
+  const playlist = useRemovalPlaylistName(playlistItem?.playlistId);
   const entries = unavailableEntryActions({ search }).filter(
     (action) => playlistItem !== undefined || action !== "removeFromPlaylist",
   );
@@ -108,14 +110,16 @@ function UnavailableEntryMenu({
   return (
     <>
       <CardHeading>
-        <View className="opacity-45">
-          <Artwork
-            identity={{ title: song.title, artist: song.artists.join(", "), album: song.album }}
-            uri={ytMusic ? (song.artworkUrl ?? undefined) : undefined}
-            size={CELL * 5}
-            radius={RADIUS.row}
-          />
-        </View>
+        <MenuArtwork title={song.title} uri={ytMusic ? (song.artworkUrl ?? undefined) : undefined}>
+          <View className="opacity-45">
+            <Artwork
+              identity={{ title: song.title, artist: song.artists.join(", "), album: song.album }}
+              uri={ytMusic ? (song.artworkUrl ?? undefined) : undefined}
+              size={MENU_COVER}
+              radius={RADIUS.row}
+            />
+          </View>
+        </MenuArtwork>
         <CardHeadingLines
           title={song.title}
           subtitle={joinArtists(song.artists) || unavailableEntryView(song, language).line}
@@ -127,6 +131,7 @@ function UnavailableEntryMenu({
             key={action}
             action={action}
             label={unavailableEntryActionLabel(action, language)}
+            line={action === "removeFromPlaylist" ? playlist : undefined}
             onPress={() => choose(index)}
             divider={entryDivider(index, entries.length, flow)}
           />

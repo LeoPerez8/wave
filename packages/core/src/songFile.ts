@@ -20,7 +20,7 @@ export interface SongFileLines {
 }
 
 /** One file's size, to a tenth: a song's file is a few MB, where a whole one says too little. */
-const fileSize = (bytes: number, language: AppLanguage): string => {
+export const songFileSize = (bytes: number, language: AppLanguage): string => {
   const { megabytes, gigabytes } = catalogueOf(language).downloads;
   const tenths = (value: number) => Math.max(0.1, Math.round(value * 10) / 10);
   const mb = tenths(bytes / 1e6);
@@ -39,7 +39,7 @@ export const songFileLines = (
     facts: catalogue.libraryHealth.copyLine(
       copyFormat({ path }),
       bitrateKbps ? bitrateKbps : null,
-      sizeBytes === undefined ? "" : fileSize(sizeBytes, language),
+      sizeBytes === undefined ? "" : songFileSize(sizeBytes, language),
     ),
     folder: relativePath || storage || path,
   };

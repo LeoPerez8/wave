@@ -14,6 +14,10 @@ export const arrangementEn = {
   discover: { from: "from Discover", to: "to Discover" },
   library: { from: "from the Library screen", to: "to the Library screen" },
   tabBar: { from: "from the tab bar", to: "to the tab bar" },
+  songMenu: { from: "from shortcuts", to: "to shortcuts" },
+  otherActions: "Other actions",
+  songMenuNote:
+    "Choose up to five shortcuts for the top of the song menu. Drag to reorder. Other actions stay in the list.",
   editTabBar: "Edit tab bar",
   notInTabBar: "Not in the tab bar",
   tabBarNote: "Home stays first, and Search keeps its own pill at the end. Up to five tabs fit.",

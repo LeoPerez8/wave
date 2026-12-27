@@ -80,6 +80,8 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     shuffle: "Aleatório",
   },
   cardLabels: {
+    share: "Enviar",
+    magicQueue: "Mágica",
     play: "Re\u00adpro\u00addu\u00adzir",
     playNext: "A seguir",
     addToQueue: "Fila",
@@ -87,6 +89,7 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     favorite: "Fa\u00advo\u00adri\u00adtar",
     unfavorite: "Des\u00adfa\u00advo\u00adri\u00adtar",
   },
+  deleteFromDevice: "Excluir do dispositivo",
   expandMenu: "Expandir menu",
   collapseMenu: "Recolher menu",
   moreHint: "Mostra mais ações",

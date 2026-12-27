@@ -183,7 +183,7 @@ export const settingsGroups = (catalogue: Catalogue = en): readonly SettingsGrou
 /**
  * What Settings › Layout opens, by id: a screen and its existing editor.
  */
-export type LayoutPage = "home" | "library" | "playlists" | "tabBar" | "nowPlaying";
+export type LayoutPage = "home" | "library" | "playlists" | "tabBar" | "nowPlaying" | "songMenu";
 
 export interface LayoutPageEntry {
   readonly page: LayoutPage;
@@ -198,6 +198,7 @@ export const LAYOUT_PAGES = [
   { page: "playlists", title: en.settings.layoutPages.playlists },
   { page: "tabBar", title: en.settings.layoutPages.tabBar },
   { page: "nowPlaying", title: en.settings.layoutPages.nowPlaying },
+  { page: "songMenu", title: en.settings.layoutPages.songMenu },
 ] as const satisfies readonly LayoutPageEntry[];
 
 /**

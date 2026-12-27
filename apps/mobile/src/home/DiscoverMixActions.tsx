@@ -1,4 +1,3 @@
-import { RADIUS } from "@wave/core";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import {
   discoverMixActions,
@@ -11,8 +10,7 @@ import {
 } from "@wave/core";
 import { useMemo } from "react";
 
-import { Artwork } from "@/catalog/Artwork";
-import { CELL } from "@/catalog/grid";
+import { MenuArtwork } from "@/overlay/MenuArtwork";
 import { offerImportUndo, saveImportedPlaylist } from "@/library/importPlaylists";
 import { pressedRect } from "@/motion/pressedRect";
 import { showError } from "@/overlay/alert";
@@ -137,7 +135,7 @@ function DiscoverMixActionsMenu({
   return (
     <>
       <CardHeading>
-        <Artwork uri={caption.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
+        <MenuArtwork title={caption.title} uri={caption.artworkUrl ?? undefined} />
         <CardHeadingLines title={caption.title} subtitle={caption.artists} />
       </CardHeading>
       <MenuChoices {...sheet} />

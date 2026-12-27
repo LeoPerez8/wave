@@ -1,9 +1,7 @@
-import { RADIUS } from "@wave/core";
 import type { GeniusLyricsHit, RecognizeResult } from "@wave/core";
 import { Linking } from "react-native";
 
-import { Artwork } from "@/catalog/Artwork";
-import { CELL } from "@/catalog/grid";
+import { MenuArtwork } from "@/overlay/MenuArtwork";
 import { libraryListQueries } from "@/library/hooks";
 import type { SongRow } from "@wave/client";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
@@ -138,7 +136,7 @@ function GeniusHitActionsMenu({
   return (
     <>
       <CardHeading>
-        <Artwork uri={hit.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
+        <MenuArtwork title={hit.title} uri={hit.artworkUrl ?? undefined} />
         <CardHeadingLines verbatim title={hit.title} subtitle={hit.artist} />
       </CardHeading>
       <MenuChoices cards={[]} entries={entries} />
