@@ -55,6 +55,8 @@ export const playlistsPtBr: typeof playlistsEn = {
   timelineNoChanges: "Nenhuma alteração na playlist",
   timelineSearch: "Buscar alterações",
   timelineCalendar: "Ir para um dia",
+  timelineAllDays: "Todos os dias",
+  timelineLegacy: "Remoção antiga · sem versões salvas",
   timelineUnavailable: "Indisponível",
   timelineHidden: "Alteração ocultada",
   timelineKinds: {

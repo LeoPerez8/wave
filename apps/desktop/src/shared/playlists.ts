@@ -50,6 +50,7 @@ export interface GraveyardRow extends BrowseRow {
   /** The playlist entry, which Restore and Remove from Graveyard name. */
   readonly itemId: number;
   readonly removedAt: number;
+  readonly timelineActionId: string;
 }
 
 /** The files an import picked: their names, and the playlist each one's name clashes with. */
@@ -89,7 +90,12 @@ export interface PlaylistListView {
 export interface PlaylistContract {
   readonly "playlists.timeline": {
     readonly args: readonly [playlistId: number, viewerId: string | null];
-    readonly result: { readonly records: readonly DesktopTimelineRecord[] };
+    readonly result: {
+      readonly records: readonly DesktopTimelineRecord[];
+      readonly hiddenIds: readonly string[];
+      readonly currentIds: readonly string[];
+      readonly canRecover: boolean;
+    };
   };
   readonly "playlists.timelineVersion": {
     readonly args: readonly [playlistId: number, actionId: string, side: "before" | "after"];

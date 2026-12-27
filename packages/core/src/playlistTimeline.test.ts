@@ -28,13 +28,13 @@ const action = (
   after: after.map((x) => song(x)),
 });
 
-test("timeline groups only changed days and keeps actions ordered within a day", () => {
+test("timeline groups only changed days and sorts days and actions newest first", () => {
   assert.deepEqual(
     playlistTimelineDays(
       [action("b", 86_400_001, "add", [], ["b"]), action("a", 86_400_000, "remove", ["a"], [])],
       "UTC",
     ).map((d) => [d.day, d.actions.map((a) => a.id)]),
-    [["1970-01-02", ["a", "b"]]],
+    [["1970-01-02", ["b", "a"]]],
   );
 });
 
@@ -100,6 +100,7 @@ test("removed list uses the latest removal and excludes songs present now", () =
     { ...action("second", 9, "remove", ["a"], []), before: [song("a", "Latest")], sequence: 2 },
   ];
   assert.equal(latestMissingTimelineSongs(sameMillisecond, [])[0]?.title, "Latest");
+  assert.deepEqual(latestMissingTimelineSongs(sameMillisecond, [], new Set(["second"])), []);
 });
 
 test("recovery follows a surviving historical neighbour and appends when neither survives", () => {

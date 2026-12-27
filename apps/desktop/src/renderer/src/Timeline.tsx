@@ -4,7 +4,7 @@ import {
   searchTimelineAction,
   formatDate,
 } from "@wave/core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type {
   DesktopTimelineRecord,
   DesktopTimelineVersion,
@@ -45,6 +45,9 @@ export function Timeline({
     report.current = failed;
   });
   const [records, setRecords] = useState<readonly DesktopTimelineRecord[]>([]);
+  const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set());
+  const [currentIds, setCurrentIds] = useState<readonly string[]>([]);
+  const [canRecover, setCanRecover] = useState(false);
   const [authorNames, setAuthorNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [legacy, setLegacy] = useState<readonly GraveyardRow[]>([]);
   const [query, setQuery] = useState("");
@@ -62,6 +65,9 @@ export function Timeline({
       .then((next) => {
         if (!active) return;
         setRecords(next.records);
+        setHiddenIds(new Set(next.hiddenIds));
+        setCurrentIds(next.currentIds);
+        setCanRecover(next.canRecover);
         setAuthorNames(
           new Map(
             next.records.flatMap((record) =>
@@ -76,10 +82,6 @@ export function Timeline({
         );
         const last = actions.at(-1);
         if (last !== undefined) {
-          const latestDate = new Date(last.at);
-          setDay(
-            `${latestDate.getFullYear()}-${String(latestDate.getMonth() + 1).padStart(2, "0")}-${String(latestDate.getDate()).padStart(2, "0")}`,
-          );
           setChosen((old) => old ?? { actionId: last.id, side: "after" });
         }
       })
@@ -134,6 +136,17 @@ export function Timeline({
       ),
     [actions],
   );
+  const visibleDays = useMemo(
+    () =>
+      days.flatMap((group) => {
+        if (day !== null && group.day !== day) return [];
+        const visible = group.actions.filter(
+          (action) => !hiddenIds.has(action.id) && searchTimelineAction(action, query).length > 0,
+        );
+        return visible.length === 0 ? [] : [{ ...group, actions: visible }];
+      }),
+    [days, day, hiddenIds, query],
+  );
   const current = actions.at(-1)?.after ?? NO_TIMELINE_SONGS;
   const removed = useMemo(
     () =>
@@ -143,13 +156,39 @@ export function Timeline({
           kind: action.kind as "add" | "remove" | "recover" | "move",
         })),
         current,
+        hiddenIds,
       ),
-    [actions, current],
+    [actions, current, hiddenIds],
   );
-  const choose = (actionId: string, side: "before" | "after") => setChosen({ actionId, side });
+  const latestRemoval = (song: DesktopTimelineRecord["before"][number]) => {
+    const identity = song.songKey ?? song.id;
+    return actions.findLast(
+      (action) =>
+        action.kind === "remove" &&
+        action.before.some((candidate) => (candidate.songKey ?? candidate.id) === identity) &&
+        !action.after.some((candidate) => (candidate.songKey ?? candidate.id) === identity),
+    );
+  };
+  const matchesQuery = (song: DesktopTimelineRecord["before"][number]) =>
+    query.trim() === "" ||
+    searchTimelineAction(
+      {
+        id: "removed-search",
+        at: 0,
+        kind: "remove",
+        authorId: null,
+        before: [song],
+        after: [],
+      },
+      query,
+    ).length > 0;
+  const choose = (actionId: string, side: "before" | "after") => {
+    setSelected(new Set());
+    setChosen({ actionId, side });
+  };
   const jumpToDay = (value: string) => {
     setDay(value || null);
-    const last = days.find((group) => group.day === value)?.actions.at(-1);
+    const last = days.find((group) => group.day === value)?.actions[0];
     if (last !== undefined) choose(last.id, "after");
   };
   const copy = async () => {
@@ -174,7 +213,7 @@ export function Timeline({
         chosen.actionId,
         chosen.side,
         [...selected],
-        current.map((song) => song.id),
+        currentIds,
       );
       if (!ok) failed();
       else {
@@ -188,6 +227,7 @@ export function Timeline({
   const hide = async (actionId: string) => {
     try {
       await window.wave.playlists.timelineHide(playlistId, actionId);
+      setHiddenIds((old) => new Set(old).add(actionId));
       setHiddenUndo(actionId);
       changed();
     } catch {
@@ -198,6 +238,11 @@ export function Timeline({
     if (hiddenUndo === null) return;
     try {
       await window.wave.playlists.timelineUnhide(playlistId, hiddenUndo);
+      setHiddenIds((old) => {
+        const next = new Set(old);
+        next.delete(hiddenUndo);
+        return next;
+      });
       setHiddenUndo(null);
       changed();
     } catch {
@@ -205,25 +250,30 @@ export function Timeline({
     }
   };
   const title = (value: string) => {
-    const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.some((word) => value.toLocaleLowerCase().includes(word))) return value;
-    const pattern = new RegExp(
-      `(${words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`,
-      "ig",
-    );
-    return (
-      <>
-        {value
-          .split(pattern)
-          .map((part, index) =>
-            words.some((word) => part.toLocaleLowerCase().includes(word)) ? (
-              <mark key={index}>{part}</mark>
-            ) : (
-              part
-            ),
-          )}
-      </>
-    );
+    const fold = (text: string) =>
+      text
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLocaleLowerCase();
+    const words = fold(query).match(/[\p{L}\p{N}]+/gu) ?? [];
+    if (words.length === 0) return value;
+    const parts: ReactNode[] = [];
+    let cursor = 0;
+    for (const match of value.matchAll(/[\p{L}\p{N}]+/gu)) {
+      const start = match.index ?? 0;
+      const token = match[0];
+      if (start > cursor) parts.push(value.slice(cursor, start));
+      parts.push(
+        words.some((word) => fold(token).startsWith(word)) ? (
+          <mark key={start}>{token}</mark>
+        ) : (
+          token
+        ),
+      );
+      cursor = start + token.length;
+    }
+    if (cursor < value.length) parts.push(value.slice(cursor));
+    return <>{parts}</>;
   };
   const labels = text.playlists;
   const shownVersion =
@@ -234,12 +284,18 @@ export function Timeline({
     <section className="playlist-timeline" aria-label={labels.timeline}>
       <header className="timeline-head">
         <h2>{labels.timeline}</h2>
-        <input
+        <select
           aria-label={labels.timelineCalendar}
-          type="date"
           value={day ?? ""}
           onChange={(event) => jumpToDay(event.target.value)}
-        />
+        >
+          <option value="">{labels.timelineAllDays}</option>
+          {days.map((group) => (
+            <option key={group.day} value={group.day}>
+              {dayLabel(group.day)}
+            </option>
+          ))}
+        </select>
       </header>
       <div className="timeline-tools">
         <input
@@ -267,25 +323,43 @@ export function Timeline({
         <div className="timeline-history" aria-label={labels.timelineChanges}>
           {view === "removed" ? (
             <>
-              {removed.map((song) => (
+              {removed.filter(matchesQuery).map((song) => (
                 <div className="timeline-song" key={song.id}>
                   {song.artworkUri ? (
                     <img className="timeline-cover" src={song.artworkUri} alt="" />
                   ) : (
-                    <span className="timeline-cover" />
+                    <Artwork hash={song.artworkHash} />
                   )}
                   <span>
                     {title(song.title)}
                     <small>{artistName(song.artists.join(", "))}</small>
                   </span>
+                  {viewerId !== null && latestRemoval(song) && (
+                    <button onClick={() => void hide(latestRemoval(song)!.id)}>
+                      {labels.timelineHide}
+                    </button>
+                  )}
                 </div>
               ))}
               {legacy
                 .filter(
                   (row) =>
-                    !removed.some(
-                      (song) => song.title === row.title && song.artists.join(", ") === row.artist,
-                    ),
+                    !hiddenIds.has(row.timelineActionId) &&
+                    !removed.some((song) => latestRemoval(song)?.id === row.timelineActionId) &&
+                    (query.trim() === "" ||
+                      searchTimelineAction(
+                        {
+                          id: "legacy-search",
+                          at: row.removedAt,
+                          kind: "remove",
+                          authorId: null,
+                          before: [
+                            { id: row.timelineActionId, title: row.title, artists: [row.artist] },
+                          ],
+                          after: [],
+                        },
+                        query,
+                      ).length > 0),
                 )
                 .map((row) => (
                   <div className="timeline-song" key={`legacy:${row.itemId}`}>
@@ -293,73 +367,118 @@ export function Timeline({
                     <span>
                       {title(row.title)}
                       <small>{artistName(row.artist)}</small>
+                      <small>{labels.timelineLegacy}</small>
                     </span>
+                    {viewerId !== null && row.timelineActionId !== "" && (
+                      <button onClick={() => void hide(row.timelineActionId)}>
+                        {labels.timelineHide}
+                      </button>
+                    )}
                   </div>
                 ))}
+              {[...hiddenIds].map((actionId) => {
+                const record = records.find((item) => item.id === actionId);
+                if (record === undefined) return null;
+                const legacySong = legacy.find((row) => row.timelineActionId === actionId);
+                const affected =
+                  record.kind === "legacy"
+                    ? (legacySong?.title ?? labels.timelineLegacy)
+                    : record.kind === "baseline"
+                      ? labels.timelineLegacy
+                      : searchTimelineAction(
+                          { ...record, kind: record.kind as "add" | "remove" | "recover" | "move" },
+                          "",
+                        )
+                          .map((song) => song.title)
+                          .join(", ");
+                return (
+                  <article
+                    className="timeline-action timeline-hidden-action"
+                    key={`hidden:${actionId}`}
+                  >
+                    <small>{labels.timelineHidden}</small>
+                    <span>
+                      {record.kind === "legacy" || record.kind === "baseline"
+                        ? labels.timelineLegacy
+                        : `${labels.timelineKinds[record.kind]} · ${affected}`}
+                    </span>
+                    <button
+                      onClick={() =>
+                        void window.wave.playlists
+                          .timelineUnhide(playlistId, actionId)
+                          .then(() => {
+                            setHiddenIds((old) => {
+                              const next = new Set(old);
+                              next.delete(actionId);
+                              return next;
+                            });
+                            changed();
+                          })
+                          .catch(() => failed())
+                      }
+                    >
+                      {labels.timelineUnhide}
+                    </button>
+                  </article>
+                );
+              })}
             </>
           ) : (
-            days
-              .filter((group) => day === null || group.day === day)
-              .map((group) => (
-                <section className="timeline-day" key={group.day}>
-                  <h3>{dayLabel(group.day)}</h3>
-                  <button
-                    className="timeline-end"
-                    onClick={() => {
-                      const last = group.actions.at(-1);
-                      if (last) choose(last.id, "after");
-                    }}
-                  >
-                    {labels.timelineEndOfDay}
-                  </button>
-                  {group.actions.map((action) => {
-                    const rows = searchTimelineAction(action, query);
-                    if (query && rows.length === 0) return null;
-                    return (
-                      <article className="timeline-action" key={action.id}>
-                        <small>
-                          {labels.timelineKinds[action.kind]} · {rows.length} ·{" "}
-                          {new Intl.DateTimeFormat(language, {
-                            hour: "numeric",
-                            minute: "2-digit",
-                          }).format(action.at)}
-                          {authorNames.get(action.authorId ?? "")
-                            ? ` · ${authorNames.get(action.authorId ?? "")}`
-                            : ""}
-                        </small>
-                        {rows.map((song) => (
-                          <div className="timeline-song" key={song.id}>
-                            {song.artworkUri ? (
-                              <img className="timeline-cover" src={song.artworkUri} alt="" />
-                            ) : (
-                              <Artwork hash={song.artworkHash} />
-                            )}
-                            <span>
-                              {title(song.title)}
-                              <small>{title(artistName(song.artists.join(", ")))}</small>
-                            </span>
-                          </div>
-                        ))}
-                        <div className="timeline-side-buttons">
-                          <button onClick={() => choose(action.id, "before")}>
-                            {labels.timelineBefore}
-                          </button>
-                          <button onClick={() => choose(action.id, "after")}>
-                            {labels.timelineAfter}
-                          </button>
-                          {viewerId !== null && (
-                            <button onClick={() => void hide(action.id)}>
-                              {labels.timelineHide}
-                            </button>
+            visibleDays.map((group) => (
+              <section className="timeline-day" key={group.day}>
+                <h3>{dayLabel(group.day)}</h3>
+                <button
+                  className="timeline-end"
+                  onClick={() => {
+                    const last = group.actions[0];
+                    if (last) choose(last.id, "after");
+                  }}
+                >
+                  {labels.timelineEndOfDay}
+                </button>
+                {group.actions.map((action) => {
+                  const rows = searchTimelineAction(action, query);
+                  const allRows = searchTimelineAction(action, "");
+                  return (
+                    <article className="timeline-action" key={action.id}>
+                      <small>
+                        {labels.timelineKinds[action.kind]} · {allRows.length} ·{" "}
+                        {new Intl.DateTimeFormat(language, {
+                          hour: "numeric",
+                          minute: "2-digit",
+                        }).format(action.at)}
+                        {authorNames.get(action.authorId ?? "")
+                          ? ` · ${authorNames.get(action.authorId ?? "")}`
+                          : ""}
+                      </small>
+                      {rows.map((song) => (
+                        <div className="timeline-song" key={song.id}>
+                          {song.artworkUri ? (
+                            <img className="timeline-cover" src={song.artworkUri} alt="" />
+                          ) : (
+                            <Artwork hash={song.artworkHash} />
                           )}
+                          <span>
+                            {title(song.title)}
+                            <small>{title(artistName(song.artists.join(", ")))}</small>
+                          </span>
                         </div>
-                      </article>
-                    );
-                  })}
-                </section>
-              ))
+                      ))}
+                      <div className="timeline-side-buttons">
+                        <button onClick={() => choose(action.id, "before")}>
+                          {labels.timelineBefore}
+                        </button>
+                        <button onClick={() => choose(action.id, "after")}>
+                          {labels.timelineAfter}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </section>
+            ))
           )}
-          {view === "changes" && days.length === 0 && <p>{labels.timelineNoChanges}</p>}
+          {view === "changes" && visibleDays.length === 0 && <p>{labels.timelineNoChanges}</p>}
         </div>
         <div className="timeline-version" aria-label={labels.timeline}>
           {shownVersion && (
@@ -372,6 +491,7 @@ export function Timeline({
                   }).format(shownVersion.at)}
                 </h3>
                 <p>
+                  {shownVersion.side === "before" ? labels.timelineBefore : labels.timelineAfter}:{" "}
                   {labels.timelineKinds[shownVersion.kind as "add" | "remove" | "recover" | "move"]}{" "}
                   · {shownVersion.songs.length}
                 </p>
@@ -417,8 +537,9 @@ export function Timeline({
                         {song.source === "unavailable" ? ` · ${labels.timelineUnavailable}` : ""}
                       </small>
                     </span>
-                    {song.source !== "unavailable" &&
-                      current.every((held) => held.id !== song.id) && (
+                    {canRecover &&
+                      song.source !== "unavailable" &&
+                      !currentIds.includes(song.id) && (
                         <input
                           type="checkbox"
                           aria-label={song.title}
@@ -436,7 +557,7 @@ export function Timeline({
                   </li>
                 ))}
               </ol>
-              {selected.size > 0 && (
+              {canRecover && selected.size > 0 && (
                 <button onClick={() => void recover()}>{labels.timelineRecoverSelected}</button>
               )}
             </>

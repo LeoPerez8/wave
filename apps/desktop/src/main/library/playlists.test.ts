@@ -166,8 +166,9 @@ test("Timeline exposes complete versions, plays and copies historical order, and
     assert.ok(syncId);
     db.run(sql`UPDATE playlist_timeline_actions SET author_id='member-1' WHERE id=${removal.id}`);
     db.run(
-      sql`INSERT INTO collaborations (playlist_sync_id, owned, members) VALUES (${syncId}, 1, ${JSON.stringify([{ accountId: "member-1", name: "Ana Lima" }])})`,
+      sql`INSERT INTO collaborations (playlist_sync_id, owned, members) VALUES (${syncId}, 1, ${JSON.stringify([{ accountId: "member-1", name: "Ana Lima", self: true }])})`,
     );
+    assert.equal(playlists.timeline(playlist.id, "member-1").canRecover, true);
     assert.equal(
       playlists.timeline(playlist.id, "member-1").records.find((record) => record.id === removal.id)
         ?.authorName,
@@ -179,20 +180,20 @@ test("Timeline exposes complete versions, plays and copies historical order, and
       playlists.timelineRecover(playlist.id, removal.id, "before", [recoveredId], current),
       true,
     );
+    db.run(
+      sql`UPDATE collaborations SET members=${JSON.stringify([{ accountId: "member-1", name: "Ana Lima", self: false }])} WHERE playlist_sync_id=${syncId}`,
+    );
+    assert.equal(playlists.timeline(playlist.id, "member-2").canRecover, false);
     assert.deepEqual(pageTitles(db, playlist.id), ["Parasite", "Pink Moon", "Road"]);
     playlists.timelineHide(playlist.id, removal.id, "member-1");
-    assert.equal(
+    assert.ok(
       playlists
         .timeline(playlist.id, "member-1")
         .records.some((record) => record.id === removal.id),
-      false,
     );
-    assert.equal(
-      playlists
-        .timeline(playlist.id, "member-2")
-        .records.some((record) => record.id === removal.id),
-      true,
-    );
+    assert.deepEqual(playlists.timeline(playlist.id, "member-1").hiddenIds, [removal.id]);
+    assert.equal(playlists.timeline(playlist.id, "member-2").hiddenIds.includes(removal.id), false);
+    assert.deepEqual(playlists.timeline(playlist.id, null).hiddenIds, []);
     playlists.timelineUnhide(playlist.id, removal.id, "member-1");
     assert.equal(
       playlists

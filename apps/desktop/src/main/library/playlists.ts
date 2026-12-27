@@ -54,6 +54,7 @@ import {
   CENTRE_FRAMING,
   checkPlaylistName,
   framingSquare,
+  playlistAbilities,
   framingText,
   importNameClash,
   isM3uFileName,
@@ -103,6 +104,40 @@ import { YtMusic } from "../yt/ytMusic.ts";
 import type { PlaylistSong } from "./browse.ts";
 import { browseSongs } from "./browseListing.ts";
 import { isCollaborative, refuseCollaborative } from "./collaborativePlaylists.ts";
+
+const timelineViewerAccountId = (
+  db: LibraryDatabase,
+  playlistId: number,
+  fallback: string | null,
+): string | null => {
+  const syncId = db.get<{ syncId: string }>(
+    sql`SELECT sync_id AS syncId FROM playlists WHERE id=${playlistId} AND deleted=0`,
+  )?.syncId;
+  if (syncId === undefined) return fallback;
+  const row = db.get<{ members: string }>(
+    sql`SELECT members FROM collaborations WHERE playlist_sync_id=${syncId}`,
+  );
+  if (row == null) return fallback;
+  try {
+    const members: unknown = JSON.parse(row.members);
+    if (Array.isArray(members)) {
+      const self = members.find(
+        (member) =>
+          typeof member === "object" &&
+          member !== null &&
+          "self" in member &&
+          member.self === true &&
+          "accountId" in member &&
+          typeof member.accountId === "string",
+      );
+      if (self !== undefined && "accountId" in self && typeof self.accountId === "string")
+        return self.accountId;
+    }
+  } catch {
+    /* keep the signed-in account identity when collaboration data is unreadable */
+  }
+  return fallback;
+};
 import { targetEntries, targetPlaylistEntries } from "./songActions.ts";
 import { collectionSongs } from "./collectionActions.ts";
 
@@ -281,6 +316,28 @@ export const createPlaylists = (options: PlaylistOptions) => {
           : db.get<{ members: string }>(
               sql`SELECT members FROM collaborations WHERE playlist_sync_id=${syncId}`,
             );
+      const members: unknown[] = (() => {
+        if (collaboration == null) return [];
+        try {
+          const parsed: unknown = JSON.parse(collaboration.members);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      })();
+      const self = members.find(
+        (member) =>
+          typeof member === "object" &&
+          member !== null &&
+          "self" in member &&
+          member.self === true &&
+          "accountId" in member &&
+          typeof member.accountId === "string",
+      );
+      const resolvedViewerId = timelineViewerAccountId(db, playlistId, viewerId);
+      const canRecover = playlistAbilities(
+        collaboration == null ? "owned" : self !== undefined ? "collaborative" : "notOwned",
+      ).remove;
       let names = new Map<string, string>();
       if (collaboration != null) {
         try {
@@ -302,13 +359,17 @@ export const createPlaylists = (options: PlaylistOptions) => {
           names = new Map();
         }
       }
-      const decorate = (song: StoredTimelineSong): DesktopTimelineSong => {
-        const artworkHash =
-          db.get<{ artworkHash: string | null }>(
-            sql`SELECT tracks.artwork_hash AS artworkHash FROM playlist_items LEFT JOIN tracks ON tracks.id=playlist_items.track_id WHERE playlist_items.playlist_id=${playlistId} AND playlist_items.sync_id=${song.id} LIMIT 1`,
-          )?.artworkHash ?? null;
-        return { ...song, artworkHash };
-      };
+      const artworkByEntry = new Map(
+        db
+          .all<{ syncId: string; artworkHash: string | null }>(
+            sql`SELECT playlist_items.sync_id AS syncId, tracks.artwork_hash AS artworkHash FROM playlist_items LEFT JOIN tracks ON tracks.id=playlist_items.track_id WHERE playlist_items.playlist_id=${playlistId}`,
+          )
+          .map((row) => [row.syncId, row.artworkHash]),
+      );
+      const decorate = (song: StoredTimelineSong): DesktopTimelineSong => ({
+        ...song,
+        artworkHash: artworkByEntry.get(song.id) ?? null,
+      });
       const records: DesktopTimelineRecord[] = selectPlaylistTimelineRecords(db, playlistId).map(
         (record) => ({
           ...record,
@@ -318,17 +379,28 @@ export const createPlaylists = (options: PlaylistOptions) => {
         }),
       );
       const hidden =
-        syncId === undefined || viewerId === null
+        syncId === undefined || resolvedViewerId === null
           ? new Set<string>()
-          : new Set(selectHiddenPlaylistTimelineActions(db, syncId, viewerId));
-      return { records: records.filter((record) => !hidden.has(record.id)) };
+          : new Set(selectHiddenPlaylistTimelineActions(db, syncId, resolvedViewerId));
+      const currentIds = db
+        .all<{ syncId: string }>(
+          sql`SELECT sync_id AS syncId FROM playlist_items WHERE playlist_id=${playlistId} AND deleted=0 ORDER BY order_key, sync_id`,
+        )
+        .map((row) => row.syncId);
+      return { records, hiddenIds: [...hidden], currentIds, canRecover };
     },
     timelineHide: (playlistId: number, actionId: string, viewerId: string): void => {
       const syncId = db.get<{ syncId: string }>(
         sql`SELECT sync_id AS syncId FROM playlists WHERE id=${playlistId} AND deleted=0`,
       )?.syncId;
       if (syncId === undefined) throw new Error("Playlist is no longer available");
-      hidePlaylistTimelineAction(db, syncId, actionId, viewerId, now());
+      hidePlaylistTimelineAction(
+        db,
+        syncId,
+        actionId,
+        timelineViewerAccountId(db, playlistId, viewerId)!,
+        now(),
+      );
       changed();
     },
     timelineUnhide: (playlistId: number, actionId: string, viewerId: string): void => {
@@ -336,7 +408,12 @@ export const createPlaylists = (options: PlaylistOptions) => {
         sql`SELECT sync_id AS syncId FROM playlists WHERE id=${playlistId} AND deleted=0`,
       )?.syncId;
       if (syncId === undefined) throw new Error("Playlist is no longer available");
-      unhidePlaylistTimelineAction(db, syncId, actionId, viewerId);
+      unhidePlaylistTimelineAction(
+        db,
+        syncId,
+        actionId,
+        timelineViewerAccountId(db, playlistId, viewerId)!,
+      );
       changed();
     },
     timelineVersion: (
@@ -348,14 +425,18 @@ export const createPlaylists = (options: PlaylistOptions) => {
         (version) => version.actionId === actionId && version.side === side,
       );
       if (version === undefined) return null;
+      const artworkByEntry = new Map(
+        db
+          .all<{ syncId: string; artworkHash: string | null }>(
+            sql`SELECT playlist_items.sync_id AS syncId, tracks.artwork_hash AS artworkHash FROM playlist_items LEFT JOIN tracks ON tracks.id=playlist_items.track_id WHERE playlist_items.playlist_id=${playlistId}`,
+          )
+          .map((row) => [row.syncId, row.artworkHash]),
+      );
       return {
         ...version,
         songs: version.songs.map((song) => ({
           ...song,
-          artworkHash:
-            db.get<{ artworkHash: string | null }>(
-              sql`SELECT tracks.artwork_hash AS artworkHash FROM playlist_items LEFT JOIN tracks ON tracks.id=playlist_items.track_id WHERE playlist_items.playlist_id=${playlistId} AND playlist_items.sync_id=${song.id} LIMIT 1`,
-            )?.artworkHash ?? null,
+          artworkHash: artworkByEntry.get(song.id) ?? null,
         })),
       };
     },
@@ -396,6 +477,34 @@ export const createPlaylists = (options: PlaylistOptions) => {
       selected: readonly string[],
       current: readonly string[],
     ) => {
+      const syncId = db.get<{ syncId: string }>(
+        sql`SELECT sync_id AS syncId FROM playlists WHERE id=${playlistId} AND deleted=0`,
+      )?.syncId;
+      const collaboration =
+        syncId === undefined
+          ? undefined
+          : db.get<{ members: string }>(
+              sql`SELECT members FROM collaborations WHERE playlist_sync_id=${syncId}`,
+            );
+      if (collaboration != null) {
+        let canEdit = false;
+        try {
+          const members: unknown = JSON.parse(collaboration.members);
+          canEdit ||=
+            Array.isArray(members) &&
+            members.some(
+              (member) =>
+                typeof member === "object" &&
+                member !== null &&
+                "self" in member &&
+                member.self === true &&
+                playlistAbilities("collaborative").remove,
+            );
+        } catch {
+          /* invalid collaboration data grants no member access */
+        }
+        if (!canEdit) return false;
+      }
       const recovered = recoverPlaylistTimelineSongs(
         db,
         playlistId,
@@ -489,6 +598,26 @@ export const createPlaylists = (options: PlaylistOptions) => {
           entries.flatMap((entry) => ("trackId" in entry ? [entry.trackId] : [])),
         ).map((row) => [row.id, row]),
       );
+      const actionIds = new Map(
+        db
+          .all<{ itemId: number; syncId: string }>(
+            sql`SELECT id AS itemId, sync_id AS syncId FROM playlist_items WHERE playlist_id=${playlistId}`,
+          )
+          .map((row) => [row.itemId, `legacy:${row.syncId}`]),
+      );
+      const removalActions = new Map<string, string>();
+      for (const row of db.all<{ actionId: string; entrySyncId: string }>(sql`
+        SELECT a.id AS actionId, i.entry_sync_id AS entrySyncId
+        FROM playlist_timeline_actions a JOIN playlist_timeline_items i ON i.action_id=a.id
+        WHERE a.playlist_id=${playlistId} AND i.side='before'
+          AND (a.kind='legacy' OR (a.kind='remove' AND NOT EXISTS (
+            SELECT 1 FROM playlist_timeline_items after_item
+            WHERE after_item.action_id=a.id AND after_item.side='after'
+              AND after_item.entry_sync_id=i.entry_sync_id
+          )))
+        ORDER BY a.at DESC, a.sequence DESC
+      `))
+        if (!removalActions.has(row.entrySyncId)) removalActions.set(row.entrySyncId, row.actionId);
       options.keepStreams?.(entries.flatMap((entry) => ("song" in entry ? [entry.song] : [])));
       return {
         items: entries.flatMap((entry) => {
@@ -499,7 +628,19 @@ export const createPlaylists = (options: PlaylistOptions) => {
               : { ...ytRow(entry.song), id: -entry.itemId };
           return row === undefined
             ? []
-            : [{ ...row, itemId: entry.itemId, removedAt: entry.removedAt }];
+            : [
+                {
+                  ...row,
+                  itemId: entry.itemId,
+                  removedAt: entry.removedAt,
+                  timelineActionId:
+                    removalActions.get(
+                      actionIds.get(entry.itemId)?.slice("legacy:".length) ?? "",
+                    ) ??
+                    actionIds.get(entry.itemId) ??
+                    "",
+                },
+              ];
         }),
         offset,
         total: all.length,

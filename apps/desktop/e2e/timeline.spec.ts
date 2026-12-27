@@ -5,6 +5,7 @@ import { _electron as electron, expect, test } from "@playwright/test";
 import { Database } from "@wave/client";
 import type { LibraryDatabase } from "@wave/client/db/database";
 import {
+  addToPlaylist,
   createPlaylist,
   removePlaylistItems,
   selectPlaylistEntries,
@@ -14,6 +15,7 @@ import * as Effect from "effect/Effect";
 import { libraryLayer } from "../src/main/database.ts";
 
 const appFolder = join(import.meta.dirname, "..");
+const removalAt = Date.parse("2026-06-07T12:00:00Z");
 const seed = (data: string) =>
   Effect.runPromise(
     Effect.gen(function* () {
@@ -30,10 +32,27 @@ const seed = (data: string) =>
         db,
         "Evening",
         ids.map((trackId) => ({ source: "library" as const, trackId: trackId! })),
-        0,
+        removalAt,
       );
       const entries = selectPlaylistEntries(db, playlistId);
-      removePlaylistItems(db, playlistId, [entries[1]!.itemId, entries[2]!.itemId], 1_000);
+      removePlaylistItems(
+        db,
+        playlistId,
+        [entries[1]!.itemId, entries[2]!.itemId],
+        removalAt + 1_000,
+      );
+      const delta = addTrack(db as unknown as TestDatabase, {
+        title: "Delta",
+        artist: "Wave",
+        album: "Songs",
+        trackNumber: 4,
+      });
+      addToPlaylist(
+        db,
+        playlistId,
+        [{ source: "library", trackId: delta! }],
+        removalAt + 86_401_000,
+      );
       return playlistId;
     }).pipe(Effect.provide(libraryLayer(join(data, "wave.db")))),
   );
@@ -60,9 +79,22 @@ test("Timeline searches batch changes and opens both ordered sides on the select
     await expect(page.locator(".timeline-columns > .timeline-history")).toBeVisible();
     await expect(page.locator(".timeline-columns > .timeline-version")).toBeVisible();
 
-    const calendar = page.locator('.timeline-head input[type="date"]');
-    await calendar.fill("1969-12-31");
-    await expect(page.getByRole("heading", { name: "Wednesday, December 31" })).toBeVisible();
+    const calendar = page.locator(".timeline-head select");
+    await expect(calendar.locator("option")).toHaveCount(3);
+    await expect(calendar).toHaveValue("");
+    await expect(page.locator(".timeline-version li")).toHaveCount(2);
+    await calendar.selectOption({ index: 2 });
+    const selectedDay = await calendar.inputValue();
+    const dayParts = selectedDay.split("-").map(Number);
+    await expect(
+      page.getByRole("heading", {
+        name: new Intl.DateTimeFormat("en-US", {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+        }).format(new Date(dayParts[0]!, dayParts[1]! - 1, dayParts[2]!)),
+      }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "End of day" }).click();
     await expect(page.locator(".timeline-version li")).toHaveCount(1);
 
@@ -72,6 +104,9 @@ test("Timeline searches batch changes and opens both ordered sides on the select
     await expect(page.locator(".timeline-version li")).toHaveCount(3);
     await page.getByRole("button", { name: "After" }).click();
     await expect(page.locator(".timeline-version li")).toHaveCount(1);
+    await expect(page.locator(".timeline-action > small")).toContainText("2");
+    await calendar.selectOption("");
+    await expect(calendar).toHaveValue("");
     expect(playlistId).toBeGreaterThan(0);
     await page.screenshot({ path: test.info().outputPath("timeline-desktop.png") });
   } finally {

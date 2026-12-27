@@ -48,6 +48,8 @@ export const playlistsEn = {
   timelineNoChanges: "No playlist changes",
   timelineSearch: "Search changes",
   timelineCalendar: "Jump to a day",
+  timelineAllDays: "All days",
+  timelineLegacy: "Older removal · no saved versions",
   timelineUnavailable: "Unavailable",
   timelineHidden: "Action hidden",
   timelineKinds: { add: "Added", remove: "Removed", recover: "Recovered", move: "Moved" },
