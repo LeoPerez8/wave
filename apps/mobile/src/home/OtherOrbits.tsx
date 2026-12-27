@@ -1,3 +1,4 @@
+import { makeExternalStore, type ExternalStore } from "@wave/client/externalStore";
 import {
   UNDERLINE_WAVE,
   UNKNOWN_SONG_TITLE,
@@ -551,17 +552,18 @@ type Person = { id: string | null; name: string; photo: string | null; live: boo
 const FACE_WIDTH = CELL * 7;
 const SEARCH_CLASS = `bg-fill ${textStyle("body").className}`;
 
+type PickerState = { people: readonly Person[]; selected: string | null };
+
 function OrbitPicker({
-  people,
-  selected,
+  source,
   pick,
   close,
 }: {
-  people: readonly Person[];
-  selected: string | null;
+  source: ExternalStore<PickerState>;
   pick: (id: string | null) => void;
   close: () => void;
 }) {
+  const { people, selected } = useSyncExternalStore(source.subscribe, source.get);
   const { strings } = useLocalisation();
   const text = strings.home.otherOrbits;
   const { fontScale } = useWindowDimensions();
@@ -794,6 +796,9 @@ export function OtherOrbitsSection({
     others.find(({ orbit }) => orbit.accountId === chosen) ??
     (!hasOwn || chosen === undefined ? others[0] : undefined);
   const current = selected?.orbit.accountId ?? null;
+  // The overlay outlives its opening render. Share Home's updates without a second listening poll.
+  const [picker] = useState(() => makeExternalStore<PickerState>({ people, selected: current }));
+  useLayoutEffect(() => picker.set({ people, selected: current }), [picker, people, current]);
   // Keep the initially visible person when the next refresh changes the order.
   if (selected && current !== chosen) pick(current);
   const invitation = signedIn !== false && shown.invitation;
@@ -803,9 +808,7 @@ export function OtherOrbitsSection({
       label: title,
       anchor: pressedRect(),
       align: "top",
-      render: (close) => (
-        <OrbitPicker people={people} selected={current} close={close} pick={pick} />
-      ),
+      render: (close) => <OrbitPicker source={picker} close={close} pick={pick} />,
     });
   const action =
     others.length > 0

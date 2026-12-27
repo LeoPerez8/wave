@@ -574,6 +574,55 @@ test("Mine follows real playback and never reports a queued but unheard song", a
   assert.equal(tree.root.findAllByType("NativeWaveUnderline" as never).length, 0);
 });
 
+test("an open picker follows starts and pauses for Mine and friends without resetting search", async (t) => {
+  const original = harness.shown;
+  const selection = homeSelection(false).selection;
+  const renderHome = () =>
+    createElement(OtherOrbitsSection, {
+      title: "Orbits",
+      selection: selection as never,
+      ownGrid: createElement("own-grid"),
+    });
+  let home!: ReturnType<typeof create>;
+  let list!: ReturnType<typeof create>;
+  const update = (live: boolean) => {
+    harness.playback = { item: { id: "entry", title: "Song", artist: "Artist" }, isPlaying: live };
+    harness.shown = {
+      carousels: [{ orbit: eva, line: live ? { kind: "listening", song: playing } : null }],
+      invitation: false,
+      edit: [],
+    };
+  };
+  update(false);
+  t.after(() => {
+    act(() => {
+      list?.unmount();
+      home?.unmount();
+    });
+    harness.shown = original;
+    harness.playback = { item: null, isPlaying: false };
+  });
+  await act(async () => {
+    home = create(renderHome());
+  });
+  act(() => home.root.findByType("TitledSection" as never).props.action.onPress());
+  act(() => {
+    list = create(harness.overlay!.render(() => {}));
+  });
+  const names = () =>
+    list.root.findAllByType("Press" as never).map((row) => row.props.accessibilityLabel);
+  assert.deepEqual(names(), ["Mine", "Eva"]);
+  update(true);
+  act(() => home.update(renderHome()));
+  assert.deepEqual(names(), ["Mine (live)", "Eva (live)"]);
+  act(() => list.root.findByType("TextField" as never).props.onChangeText("ev"));
+  update(false);
+  act(() => home.update(renderHome()));
+  assert.deepEqual(names(), ["Eva"]);
+  act(() => list.root.findByType("TextField" as never).props.onChangeText(""));
+  assert.deepEqual(names(), ["Mine", "Eva"]);
+});
+
 test("All finds a chosen person across accents and opens their grid without starting playback", async () => {
   const original = harness.shown;
   const luz = {
