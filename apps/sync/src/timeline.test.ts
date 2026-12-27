@@ -1,0 +1,197 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { addMember } from "./collaborations.ts";
+import { harness, push } from "./testing.ts";
+
+const row = (id: string) => ({
+  id,
+  at: 1_700_000_000_000,
+  sequence: 0,
+  kind: "baseline",
+  authorId: null,
+  complete: true,
+  before: [],
+  after: [{ id: "entry-1", songKey: "r:one", title: "One", artists: ["A"], source: "library" }],
+});
+
+test("playlist timeline is idempotent, visible to members, and hidden state stays private", async () => {
+  const service = await harness();
+  const owner = await service.signIn();
+  await push(service, owner, {
+    playlists: [
+      { id: "list-1", changedAt: 1, phoneId: "p", deleted: false, name: "List", createdAt: 1 },
+    ],
+  });
+  const record = row("action-1");
+  assert.equal(
+    (
+      await service.request("PUT", "/v1/timeline?playlist=list-1", {
+        session: owner,
+        json: { action: record },
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await service.request("PUT", "/v1/timeline?playlist=list-1", {
+        session: owner,
+        json: { action: record },
+      })
+    ).status,
+    200,
+  );
+  const firstHide = await service.request("PUT", "/v1/timeline?playlist=list-1", {
+    session: owner,
+    json: { actionId: "action-1", hidden: true, changedAt: 20, phoneId: "p1" },
+  });
+  assert.equal(firstHide.status, 204);
+  const answer = await service.request("GET", "/v1/timeline?playlist=list-1", { session: owner });
+  assert.deepEqual(await answer.json(), {
+    actions: [
+      {
+        ...record,
+        sequence: 1,
+        authorId: (await service.db.execute("SELECT id FROM accounts")).rows[0]?.id,
+      },
+    ],
+    cursor: "1",
+    more: false,
+    hidden: [{ actionId: "action-1", hidden: true, changedAt: 20, phoneId: "p1" }],
+  });
+});
+
+test("timeline routes refuse a playlist the account cannot see", async () => {
+  const service = await harness();
+  const owner = await service.signIn();
+  const stranger = await service.signIn({ sub: "google-sub-2", email: "bo@example.com" });
+  await push(service, owner, {
+    playlists: [
+      { id: "list-1", changedAt: 1, phoneId: "p", deleted: false, name: "List", createdAt: 1 },
+    ],
+  });
+  assert.equal(
+    (await service.request("GET", "/v1/timeline?playlist=list-1", { session: stranger })).status,
+    404,
+  );
+  assert.equal(
+    (
+      await service.request("PUT", "/v1/timeline?playlist=list-1", {
+        session: stranger,
+        json: { action: row("a") },
+      })
+    ).status,
+    404,
+  );
+});
+
+test("viewer hide and reveal changes converge by stamp and are shared only with that account", async () => {
+  const service = await harness();
+  const owner = await service.signIn();
+  const sameAccountOtherDevice = await service.signIn();
+  const stranger = await service.signIn({ sub: "google-sub-2", email: "bo@example.com" });
+  await push(service, owner, {
+    playlists: [
+      { id: "list-1", changedAt: 1, phoneId: "p", deleted: false, name: "List", createdAt: 1 },
+    ],
+  });
+  await service.request("PUT", "/v1/timeline?playlist=list-1", {
+    session: owner,
+    json: { action: row("action-1") },
+  });
+  const state = (hidden: boolean, changedAt: number, phoneId: string) => ({
+    actionId: "action-1",
+    hidden,
+    changedAt,
+    phoneId,
+  });
+  await service.request("PUT", "/v1/timeline?playlist=list-1", {
+    session: owner,
+    json: state(true, 20, "p1"),
+  });
+  await service.request("PUT", "/v1/timeline?playlist=list-1", {
+    session: sameAccountOtherDevice,
+    json: state(false, 10, "p2"),
+  });
+  const kept = (await (
+    await service.request("GET", "/v1/timeline?playlist=list-1", {
+      session: sameAccountOtherDevice,
+    })
+  ).json()) as { hidden: unknown[] };
+  assert.deepEqual(kept.hidden, [state(true, 20, "p1")]);
+  await service.request("PUT", "/v1/timeline?playlist=list-1", {
+    session: sameAccountOtherDevice,
+    json: state(false, 30, "p2"),
+  });
+  const revealed = (await (
+    await service.request("GET", "/v1/timeline?playlist=list-1", { session: owner })
+  ).json()) as { hidden: unknown[] };
+  assert.deepEqual(revealed.hidden, [state(false, 30, "p2")]);
+  assert.equal(
+    (await service.request("GET", "/v1/timeline?playlist=list-1", { session: stranger })).status,
+    404,
+  );
+});
+
+test("collaboration members can read and append the shared history", async () => {
+  const service = await harness();
+  const owner = await service.signIn();
+  const member = await service.signIn({ sub: "google-sub-2", email: "bo@example.com" });
+  await push(service, owner, {
+    playlists: [
+      { id: "list-1", changedAt: 1, phoneId: "p", deleted: false, name: "List", createdAt: 1 },
+    ],
+  });
+  assert.equal(
+    (
+      await service.request("POST", "/v1/collaboration", {
+        session: owner,
+        json: { playlistId: "list-1" },
+      })
+    ).status,
+    200,
+  );
+  const ids = await service.db.execute("SELECT id, email FROM accounts");
+  const memberId = String(ids.rows.find((entry) => entry.email === "bo@example.com")?.id);
+  assert.equal(await addMember(service.db, "list-1", memberId, service.now), true);
+  assert.equal(
+    (
+      await service.request("PUT", "/v1/timeline?playlist=list-1", {
+        session: owner,
+        json: { action: row("owner-action") },
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await service.request("PUT", "/v1/timeline?playlist=list-1", {
+        session: member,
+        json: { action: row("member-action") },
+      })
+    ).status,
+    200,
+  );
+  const answer = await service.request("GET", "/v1/timeline?playlist=list-1&since=0", {
+    session: member,
+  });
+  assert.equal(answer.status, 200);
+  const first = (await answer.json()) as {
+    actions: { id: string }[];
+    cursor: string;
+    more: boolean;
+  };
+  assert.equal(first.actions.length, 1);
+  assert.equal(first.more, true);
+  const nextResponse = await service.request(
+    "GET",
+    `/v1/timeline?playlist=list-1&since=${first.cursor}`,
+    { session: member },
+  );
+  const next = (await nextResponse.json()) as { actions: { id: string }[]; more: boolean };
+  assert.equal(next.more, false);
+  assert.deepEqual([...first.actions, ...next.actions].map(({ id }) => id).toSorted(), [
+    "member-action",
+    "owner-action",
+  ]);
+});
