@@ -95,6 +95,10 @@ const newerThan = (cursor: ListeningHistoryCursor) =>
   sql`(${playEvents.startedAt}, ${playEvents.id}) > (${cursor.startedAt}, ${cursor.id})`;
 const cursorOf = ({ id, startedAt }: Play): ListeningHistoryCursor => ({ id, startedAt });
 
+/** The latest visible history entry, without loading the other 49 rows of a page. */
+export const latestListeningHistory = (db: LibraryDatabase): ListeningHistoryRow | null =>
+  hydrate(db, readPlays(db, undefined, "newest", 1))[0] ?? null;
+
 /** Counted plays, including streamed and removed songs and a current play once counted. */
 export const listeningHistory = (
   db: LibraryDatabase,

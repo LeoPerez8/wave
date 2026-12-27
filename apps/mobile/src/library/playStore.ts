@@ -22,6 +22,7 @@ import {
 } from "@wave/client/db/playHistory";
 import { removedPlaysAmong, removePlays, restorePlays } from "@wave/client/db/playRemovals";
 import {
+  latestListeningHistory,
   listeningHistory,
   listeningHistoryAround,
   listeningHistoryMonths,
@@ -119,6 +120,7 @@ export interface PlayStore {
   ) => Effect.Effect<readonly number[], LibraryStoreError>;
   /** The play recorded last, to pick back up when JS restarts while the player kept going. */
   readonly latestPlay: Effect.Effect<RecordedPlay | null, LibraryStoreError>;
+  readonly latestListeningHistory: Effect.Effect<ListeningHistoryRow | null, LibraryStoreError>;
   /** Counted plays with saved display metadata, newest first, 50 per page. */
   readonly listeningHistory: (
     before?: ListeningHistoryCursor,
@@ -307,6 +309,9 @@ export const playStore = (
       ).pipe(Effect.tap(() => Effect.sync(countedPlaysChanged))),
     removedPlaysAmong: (ids) =>
       attempt("read which plays are removed", (db) => removedPlaysAmong(db, ids)),
+    latestListeningHistory: attempt("read the latest history song", (db) =>
+      latestListeningHistory(db),
+    ),
     latestPlay: attempt("read the latest play", (db) => latestPlay(db)),
     listeningHistory: (before, query) =>
       attempt("read listening history", (db) => listeningHistory(db, before, query)),

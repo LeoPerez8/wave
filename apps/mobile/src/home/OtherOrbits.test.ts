@@ -3,14 +3,12 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 
-import type { OrbitSong, ServedOrbit } from "@wave/core";
+import { UNDERLINE_WAVE, type OrbitSong, type ServedOrbit } from "@wave/core";
 
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: true,
-  requestAnimationFrame: (run: () => void) => (run(), 0),
-  cancelAnimationFrame: () => {},
 });
 
 const HARNESS = "__otherOrbitsTest";
@@ -53,9 +51,7 @@ Object.assign(globalThis, {
     owners: [] as unknown[],
     shownTiles: [] as unknown[],
     reduceMotion: false,
-    repeats: [] as unknown[],
-    flows: [] as unknown[],
-    cancels: 0,
+    playback: { item: null, isPlaying: false },
     played: [] as unknown[],
     songMenus: [] as unknown[],
     visible: true,
@@ -66,7 +62,14 @@ Object.assign(globalThis, {
 interface Harness {
   held?: boolean;
   overlay?: { render: (close: () => void) => React.ReactElement };
-  flows: unknown[];
+  playback: {
+    item: { id: string; title: string; artist: string } | null;
+    isPlaying: boolean;
+    listening?: { listenedMs: number };
+  };
+  history?: unknown;
+  ownPlay?: string;
+  ownMenu?: string;
   shown: unknown;
   covers: Map<string, { library: string }>;
   cards: string[];
@@ -74,16 +77,10 @@ interface Harness {
   queues: [string, number | "all"][];
   owners: { summary: { orbit: OrbitSong[] } }[];
   reduceMotion: boolean;
-  cancels: number;
   played: OrbitSong[];
   songMenus: OrbitSong[];
   visible: boolean;
   sightListeners: Set<(visible: boolean) => void>;
-  repeats: {
-    animation: { to: number; options: { duration: number; easing: unknown } };
-    times: number;
-    reverse: boolean;
-  }[];
   shownTiles: unknown[];
 }
 const harness = (globalThis as unknown as Record<string, Harness>)[HARNESS]!;
@@ -120,20 +117,29 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
        export const useWindowDimensions = () => ({ fontScale: 2, width: 400, height: 800 });`,
     ),
     "react-native-reanimated": stubModule(
-      `export const Easing = { linear: "linear" };
-       export const useReducedMotion = () => ${shared}.reduceMotion;
-       export const useSharedValue = (initial) => ({ value: initial, get() { return this.value; }, set(next) { this.value = next; } });
-       export const withTiming = (to, options) => ({ to, options });
-       export const withRepeat = (animation, times, reverse) => { ${shared}.repeats.push({ animation, times, reverse }); return 0; };
-       export const cancelAnimation = () => { ${shared}.cancels += 1; };`,
+      `export const useReducedMotion = () => ${shared}.reduceMotion;`,
+    ),
+    "@/glass/waveGlass": host("NativeWaveUnderline"),
+    "@/library/sharedQueries": stubModule(
+      `export const libraryQuery=key=>key; export const useLibraryQuery=(query)=>query?${shared}.history ?? null:null;`,
+    ),
+    "@/library/LibraryStore": stubModule("export const LibraryStore={};"),
+    "@/songs/mixedSongs": stubModule(
+      `export const openMixedSongActions=item=>{${shared}.ownMenu=item;};`,
+    ),
+    "@/playback/Player": stubModule(`export const playbackState = {get:()=>${shared}.playback};`),
+    "@/playback/Queue": stubModule(
+      `export const queueState = {get:()=>({index:0,entries:[{key:"entry",trackId:"71"}]})};`,
+    ),
+    "@/playback/actions": stubModule(
+      `export const playListedNow=item=>{${shared}.ownPlay=item;}; export const playQueueEntry = id=>{${shared}.ownPlay=id;};`,
+    ),
+    "@/playback/ActionsMenu": stubModule(
+      `export const openQueuedSongActions = id=>{${shared}.ownMenu=id;};`,
     ),
     "@/sync/ownAccount": stubModule("export const useOwnAccount=()=>null;"),
     "@/motion/HeldScrollLock": host("HeldScrollView"),
     "@/components/TextField": host("TextField"),
-    "@/components/WaveMark": stubModule(
-      `import { createElement } from ${reactModule};
-       export const WaveMark = (props) => { ${shared}.flows.push(props.flow?.running); return createElement("WaveMark", props); };`,
-    ),
     "@/theme/useThemeColor": stubModule(`export const useThemeColor = (name) => "colour:" + name;`),
     "@/catalog/CoverRow": stubModule(
       `import { createElement } from ${reactModule};
@@ -145,7 +151,7 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
        export const SongCard = props => { ${shared}.cards.push(props.label); return createElement("SongCard", props); };`,
     ),
     "@/catalog/grid": stubModule(
-      `export const CELL = 8; export const grid={margin:24};export const twoLineRowHeight = () => 56;`,
+      `export const CELL = 8, FOOTNOTE_LINE=18; export const grid={margin:24};export const twoLineRowHeight = () => 56;`,
     ),
     "@/catalog/TitledSection": host("TitledSection"),
     "@/components/ArrangementEditor": host("ArrangementEditor"),
@@ -157,11 +163,11 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
          edit: "Edit", mine:"Mine",all:n=>"All ("+n+")",play: (name) => "Play " + name,
          startFrom: (title, credit, name) => title + ", " + credit + ", " + name,
          line: (line) => line.kind === "listening"
-           ? "Listening · " + line.song.title + " — " + line.song.credit
-           : "Listened " + line.minutes + " min ago · " + line.song.title + " — " + line.song.credit,
+           ? "Listening now · " + line.song.title + " — " + line.song.credit
+           : "Last played · " + line.song.title + " — " + line.song.credit,
          lineLabel: (name, line) => line.kind === "listening"
-           ? name + " is listening to " + line.song.title
-           : name + " listened to " + line.song.title + " " + line.minutes,
+           ? (name === null ? "You are" : name + " is") + " listening to " + line.song.title
+           : (name ?? "You") + " last listened to " + line.song.title,
        }, sections: { "other-orbits": "Other orbits" } } } };
        export const useLocalisation = () => localisation;
        export const currentLocalisation = () => localisation;`,
@@ -189,7 +195,7 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
            return () => ${shared}.sightListeners.delete(listener);
          },
        };
-       export const useScreenSight = () => sight;`,
+       export const useSightedSelector = (store,select)=>select(store.get()); export const useScreenSight = () => sight;`,
     ),
     "@/selection/useHomeSelection": stubModule(
       `export const useHomeTiles = (selection, items) => { ${shared}.shownTiles = items; };`,
@@ -391,7 +397,7 @@ test("a person listening has the line under their name, and a tap plays that son
   const line = lineButton(renderer)!;
   assert.equal(line.props.accessibilityLabel, "Eva is listening to Civil War");
   const texts = line.findAllByType("Text" as never).map((text) => text.props.children);
-  assert.deepEqual(texts, ["Listening · Civil War — Guns N' Roses"]);
+  assert.deepEqual(texts, ["Listening now · Civil War — Guns N' Roses"]);
 
   act(() => line.props.onPress());
   assert.deepEqual(harness.played, [playing], "the line's song, played");
@@ -403,10 +409,10 @@ test("a long press on the line opens the song's own menu", async () => {
   Object.assign(harness, { played: [], songMenus: [] });
   const renderer = await renderWithLine({ kind: "listened", song: playing, minutes: 23 });
   const line = lineButton(renderer)!;
-  assert.equal(line.props.accessibilityLabel, "Eva listened to Civil War 23");
+  assert.equal(line.props.accessibilityLabel, "Eva last listened to Civil War");
   assert.deepEqual(
     line.findAllByType("Text" as never).map((text) => text.props.children),
-    ["Listened 23 min ago · Civil War — Guns N' Roses"],
+    ["Last played · Civil War — Guns N' Roses"],
   );
 
   act(() => line.props.onLongPress());
@@ -422,61 +428,122 @@ test("without a line, the head has no line button", async () => {
   await act(async () => renderer.unmount());
 });
 
-test("the listening line flows Wave's waves at its text size in the accent colour, on repeat", async () => {
-  Object.assign(harness, { reduceMotion: false, repeats: [], flows: [] });
-  const renderer = await renderWithLine({ kind: "listening", song: playing });
-  assert.deepEqual(harness.flows, [false, true], "still first: its frames are drawn after (#2705)");
-  const [mark] = renderer.root.findAllByType("WaveMark" as never);
-  assert.equal(mark!.props.size, 13 * 2, "the footnote's size at the font scale");
-  assert.equal(mark!.props.colour, "colour:accent");
-  assert.equal(mark!.props.flow.running, true);
-  const [repeat] = harness.repeats;
-  assert.deepEqual([repeat!.animation.to, repeat!.times, repeat!.reverse], [1, -1, false]);
-  assert.equal(repeat!.animation.options.easing, "linear");
-  await act(async () => renderer.unmount());
+test("each live portrait has the native underline sized by its own name, even when unselected", async (t) => {
+  const original = harness.shown;
+  const live = { kind: "listening", song: playing };
+  harness.shown = {
+    carousels: [
+      { orbit: eva, line: null },
+      { orbit: { ...eva, accountId: "luz", name: "Luz" }, line: live },
+      { orbit: { ...eva, accountId: "jo", name: "Jo" }, line: live },
+    ],
+    invitation: false,
+    edit: [],
+  };
+  const tree = await renderSection(homeSelection(false).selection);
+  t.after(() => {
+    act(() => tree.unmount());
+    harness.shown = original;
+  });
+  const wave = () => tree.root.findAllByType("NativeWaveUnderline" as never);
+  assert.equal(wave().length, 2);
+  for (const mark of wave()) {
+    assert.equal(mark.props.color, "colour:accent");
+    assert.equal(mark.props.animating, true);
+    assert.equal(mark.props.style.height, UNDERLINE_WAVE.amplitude * 2 + UNDERLINE_WAVE.stroke);
+    assert.equal(mark.props.style.left, 0);
+    assert.equal(mark.props.style.right, 0);
+    assert.equal(mark.props.pointerEvents, "none");
+    const nameBox = tree.root.find(
+      (node) =>
+        node.type === "view" &&
+        node.props.style?.maxWidth === "100%" &&
+        node.findAllByType("NativeWaveUnderline" as never).includes(mark),
+    );
+    assert.equal(nameBox.props.style.width, undefined);
+    assert.equal(nameBox.props.style.maxWidth, "100%");
+    assert.equal(nameBox.findByType("Text" as never).props.numberOfLines, 1);
+  }
+  assert.equal(lineButton(tree), undefined);
+  const space = () =>
+    tree.root.findAll((node) => node.type === "view" && node.props.style?.minHeight === 36).length;
+  assert.equal(space(), 1);
+  act(() => tree.root.findByProps({ accessibilityLabel: "Luz" }).props.onPress());
+  assert.equal(space(), 1);
+  assert.equal(lineButton(tree)!.findByType("Text" as never).props.tone, "accent");
+  assert.equal(lineButton(tree)!.findAllByType("NativeWaveUnderline" as never).length, 0);
 });
 
-test("the waves stand still while Home is out of sight, and flow again once it's back", async () => {
-  Object.assign(harness, { reduceMotion: false, repeats: [], cancels: 0, visible: false });
-  const renderer = await renderWithLine({ kind: "listening", song: playing });
-  const mark = () => renderer.root.findAllByType("WaveMark" as never)[0]!;
-  assert.equal(mark().props.flow, undefined, "drawn out of sight: the still mark");
-  assert.deepEqual(harness.repeats, []);
-
-  await act(async () => {
+test("the live underline pauses offscreen and under Reduce motion, and disappears after playback", async () => {
+  harness.visible = false;
+  const tree = await renderWithLine({ kind: "listening", song: playing });
+  const mark = () => tree.root.findByType("NativeWaveUnderline" as never).props;
+  assert.equal(mark().animating, false);
+  act(() => {
     harness.visible = true;
     for (const listener of harness.sightListeners) listener(true);
   });
-  assert.equal(mark().props.flow.running, true);
-  assert.equal(harness.repeats.length, 1);
-
-  await act(async () => {
-    harness.visible = false;
-    for (const listener of harness.sightListeners) listener(false);
-  });
-  assert.equal(mark().props.flow, undefined, "a pushed screen, Now Playing, a tab, the background");
-  assert.equal(harness.cancels, 1, "the repeat is cancelled");
-
-  await act(async () => {
-    harness.visible = true;
-    for (const listener of harness.sightListeners) listener(true);
-  });
-  assert.equal(mark().props.flow.running, true);
-  assert.equal(harness.repeats.length, 2, "it flows again");
-  await act(async () => renderer.unmount());
-});
-
-test("under Reduce motion the waves stand still, and a listened line has none", async () => {
-  Object.assign(harness, { reduceMotion: true, repeats: [] });
+  assert.equal(mark().animating, true);
+  act(() => tree.unmount());
+  harness.reduceMotion = true;
   const still = await renderWithLine({ kind: "listening", song: playing });
-  const [mark] = still.root.findAllByType("WaveMark" as never);
-  assert.equal(mark!.props.flow, undefined);
-  assert.deepEqual(harness.repeats, []);
-  await act(async () => still.unmount());
+  assert.equal(still.root.findByType("NativeWaveUnderline" as never).props.animating, false);
+  act(() => still.unmount());
   harness.reduceMotion = false;
-  const listened = await renderWithLine({ kind: "listened", song: playing, minutes: 5 });
-  assert.deepEqual(listened.root.findAllByType("WaveMark" as never), []);
-  await act(async () => listened.unmount());
+  const last = await renderWithLine({ kind: "listened", song: playing, minutes: 3000 });
+  assert.equal(last.root.findAllByType("NativeWaveUnderline" as never).length, 0);
+  assert.equal(lineButton(last)!.findByType("Text" as never).props.tone, "secondary");
+  act(() => last.unmount());
+});
+
+test("Mine follows real playback and never reports a queued but unheard song", async (t) => {
+  const original = harness.shown;
+  harness.shown = { carousels: [{ orbit: eva, line: null }], invitation: false, edit: [] };
+  const item = { id: "entry", title: "Song", artist: "Credit" };
+  harness.playback = { item, isPlaying: false };
+  const section = () =>
+    createElement(OtherOrbitsSection, {
+      title: "Orbits",
+      selection: homeSelection(false).selection as never,
+      ownGrid: createElement("own-grid"),
+    });
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(section());
+  });
+  t.after(() => {
+    act(() => tree.unmount());
+    harness.shown = original;
+    harness.playback = { item: null, isPlaying: false };
+    delete harness.history;
+  });
+  assert.equal(lineButton(tree), undefined);
+  harness.playback = { item, isPlaying: true };
+  act(() => tree.update(section()));
+  assert.equal(lineButton(tree)!.props.accessibilityLabel, "You are listening to Song");
+  assert.equal(tree.root.findAllByType("NativeWaveUnderline" as never).length, 1);
+  act(() => lineButton(tree)!.props.onPress());
+  act(() => lineButton(tree)!.props.onLongPress());
+  assert.equal(harness.ownPlay, "entry");
+  assert.equal(harness.ownMenu, "71");
+  harness.playback = { item: { ...item, id: "other" }, isPlaying: true };
+  act(() => tree.update(section()));
+  assert.equal(lineButton(tree), undefined);
+  harness.playback = { item, isPlaying: false, listening: { listenedMs: 1500 } };
+  act(() => tree.update(section()));
+  assert.equal(lineButton(tree)!.props.accessibilityLabel, "You last listened to Song");
+  harness.playback = { item: null, isPlaying: false };
+  act(() => tree.update(section()));
+  assert.equal(lineButton(tree), undefined);
+  const song = { id: 42, title: "Earlier", artist: "Artist" };
+  harness.history = { snapshot: song, song, streamedSong: null };
+  act(() => tree.update(section()));
+  assert.equal(lineButton(tree)!.props.accessibilityLabel, "You last listened to Earlier");
+  act(() => lineButton(tree)!.props.onPress());
+  act(() => lineButton(tree)!.props.onLongPress());
+  assert.deepEqual(harness.ownPlay, { source: "library", track: song });
+  assert.deepEqual(harness.ownMenu, { source: "library", track: song });
+  assert.equal(tree.root.findAllByType("NativeWaveUnderline" as never).length, 0);
 });
 
 test("All finds a chosen person across accents and opens their grid without starting playback", async () => {
