@@ -4,6 +4,7 @@ import { useCallback } from "react";
 import { WaveNative } from "@/native/waveNative";
 
 import type { SignedIn } from "./accountsSummary";
+import { useSmartCrossfade } from "./smartCrossfade";
 import { waveAccountAvailable } from "./waveAccount";
 import { useYtMusicEnabled } from "./ytMusic";
 
@@ -12,10 +13,13 @@ import { useYtMusicEnabled } from "./ytMusic";
  * `settingsIndex`). It reads nothing of its own: the accounts are those Settings already shows.
  */
 export const useSettingNeeds = ({ yt, wave }: SignedIn): ((need: SettingNeed) => boolean) => {
+  const smartCrossfade = useSmartCrossfade();
   const ytMusic = useYtMusicEnabled();
   return useCallback(
     (need) => {
       switch (need) {
+        case "smartCrossfade":
+          return smartCrossfade;
         case "ytMusic":
           return ytMusic;
         case "ytAccount":
@@ -30,6 +34,6 @@ export const useSettingNeeds = ({ yt, wave }: SignedIn): ((need: SettingNeed) =>
           return WaveNative.readClipHint !== undefined;
       }
     },
-    [ytMusic, yt, wave],
+    [smartCrossfade, ytMusic, yt, wave],
   );
 };

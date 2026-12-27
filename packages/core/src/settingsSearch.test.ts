@@ -23,14 +23,16 @@ const first = (query: string, language: AppLanguage = "en") => found(query, lang
 
 describe("Search in Settings", () => {
   test("a setting is found by the start of its words, with the page it is on", () => {
-    assert.deepEqual(found("cross"), [
-      ["Crossfade", "Playback"],
-      ["Smart Crossfade", "Playback"],
-    ]);
-    assert.deepEqual(found("cross", "pt-BR"), [
-      ["Crossfade", "Reprodução"],
-      ["Crossfade inteligente", "Reprodução"],
-    ]);
+    for (const query of [
+      "cross",
+      "crossfade",
+      "smart crossfade",
+      "crossfade inteligente",
+      "gapless",
+    ]) {
+      assert.deepEqual(found(query), [["Crossfade", "Playback"]]);
+      assert.deepEqual(found(query, "pt-BR"), [["Crossfade", "Reprodução"]]);
+    }
   });
 
   test("case and accents don't matter", () => {
@@ -90,8 +92,9 @@ describe("Search in Settings", () => {
     assert.deepEqual(hidden(...SETTING_NEEDS.filter((need) => need !== "copiedLinks")), [
       "Offer copied links",
     ]);
-    // Either Crossfade shows by which is on: both are found.
-    assert.ok(titles().has("Crossfade") && titles().has("Smart Crossfade"));
+    assert.deepEqual(hidden(...SETTING_NEEDS.filter((need) => need !== "smartCrossfade")), [
+      "Next Song Enters",
+    ]);
   });
 
   test("a page is found by its own name, with no second line, and opens itself", () => {
