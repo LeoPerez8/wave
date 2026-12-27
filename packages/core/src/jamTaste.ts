@@ -13,9 +13,9 @@ export const JAM_SHARED_BONUS = 0.5;
 
 type Scores = ReadonlyMap<string, number>;
 
-const strongestScore = (scores: Scores, magnitude = false): number => {
+const strongestScore = (scores: Iterable<readonly [string, number]>, magnitude = false): number => {
   let strongest = 0;
-  for (const score of scores.values())
+  for (const [, score] of scores)
     strongest = Math.max(strongest, magnitude ? Math.abs(score) : score);
   return Number.isFinite(strongest) ? strongest : 0;
 };
@@ -27,13 +27,16 @@ const normalized = (scores: Scores): Scores => {
   return new Map([...scores].map(([key, score]) => [key, score / strongest]));
 };
 
+/** The same threshold for a shared opener and a turn in a batch. */
+export const jamMinimum = (scores: Iterable<readonly [string, number]>): number =>
+  strongestScore(scores) / 2 || Infinity;
+
 /** Only a preference at least half as strong as the member's best can spend a turn. */
 export const jamTurnMatch = (taste: TasteProfile | null): ((song: MagicSong) => boolean) => {
   if (taste === null) return () => false;
-  const minimum = (scores: Scores) => strongestScore(scores) / 2 || Infinity;
-  const songMin = minimum(taste.songs);
-  const artistMin = minimum(taste.artists);
-  const genreMin = minimum(taste.genres);
+  const songMin = jamMinimum(taste.songs);
+  const artistMin = jamMinimum(taste.artists);
+  const genreMin = jamMinimum(taste.genres);
   return (song) =>
     ((taste.songs.get(song.trackId) ?? 0) >= songMin ||
       song.artists.some((artist) => (taste.artists.get(artist) ?? 0) >= artistMin) ||
@@ -67,6 +70,20 @@ export const blendedTaste = (profiles: readonly TasteProfile[]): TasteProfile =>
   artists: blended(profiles.map((profile) => profile.artists)),
   genres: blended(profiles.map((profile) => profile.genres)),
 });
+
+/** Score an artist by the least enthusiastic member, relative to each member's favorite. */
+export const jamArtistScore = (profiles: readonly TasteProfile[]) => {
+  const maxima = profiles.map(({ artists }) => strongestScore(artists));
+  return (artist: string): number => {
+    let shared = 1;
+    for (const [index, profile] of profiles.entries()) {
+      const score = profile.artists.get(artist) ?? 0;
+      if (score <= 0 || !maxima[index]) return 0;
+      shared = Math.min(shared, score / maxima[index]!);
+    }
+    return shared;
+  };
+};
 
 /** How many of each member's top artists a Jam's artists take (`jamSessionArtists`). */
 export const JAM_TOP_ARTISTS = 3;

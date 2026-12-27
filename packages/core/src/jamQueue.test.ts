@@ -222,6 +222,7 @@ describe("a Jam's queue", () => {
   test("its seeds are every member's orbit, the owner's In your orbit for the owner, each once", () => {
     const shared = orbitSong("key-a", "shared");
     const marina = account("Marina", {
+      songs: [["key-a", 5]],
       orbit: [
         orbitSong("m1"),
         shared,
@@ -229,6 +230,7 @@ describe("a Jam's queue", () => {
       ],
     });
     const caio = account("Caio", {
+      songs: [["key-a", 5]],
       orbit: [shared, ...Array.from({ length: 8 }, (_, n) => orbitSong(`c${n + 1}`))],
     });
     const ownOrbit = [{ from: "library" as const, trackId: 99, title: "Mine" }];
@@ -378,20 +380,91 @@ describe("a Jam's first song", () => {
       ...options,
     });
 
+  test("a strong pair beats three weak matches, even when the weak song is in an orbit", () => {
+    const marina = account("Marina", {
+      orbit: orbitOf("m", ["key-a", "key-b"]),
+      songs: [
+        ["key-a", 29.6],
+        ["key-b", 50],
+        ["m-top", 100],
+      ],
+    });
+    const caio = account("Caio", {
+      songs: [
+        ["key-a", 24.5],
+        ["c-top", 100],
+      ],
+    });
+    const ownTaste: TasteProfile = {
+      ...NO_TASTE,
+      songs: new Map([
+        ["1", 20.8],
+        ["2", 75],
+        ["3", 100],
+      ]),
+    };
+    assert.deepEqual(first([OWNER_TASTE_MEMBER, marina, caio], { ownTaste }), {
+      seed: { from: "library", trackId: 2, title: "Song key-b" },
+      members: [OWNER_MEMBER_ID, "acc-marina"],
+    });
+  });
+
+  test("a Library opener joins the orbit video and recording scores only once per person", () => {
+    const marina = account("Marina", {
+      orbit: orbitOf("m", ["m-top", "key-b"]),
+      songs: [["yt:v-key-b", 3]],
+    });
+    const caio = account("Caio", {
+      songs: [
+        ["key-b", 2],
+        ["yt:v-key-b", 1],
+      ],
+    });
+    assert.deepEqual(first([marina, caio]), {
+      seed: { from: "library", trackId: 2, title: "Song key-b" },
+      members: ["acc-marina", "acc-caio"],
+    });
+  });
+
   test("the song the most members share opens it, from their orbits and top taste", () => {
-    const marina = account("Marina", { orbit: orbitOf("m", ["m-top", "key-a", "key-b"]) });
-    const caio = account("Caio", { orbit: orbitOf("c", ["key-a"]), songs: [["key-b", 4]] });
-    const dani = account("Dani", { orbit: orbitOf("d", ["key-b"]) });
+    const marina = account("Marina", {
+      orbit: orbitOf("m", ["m-top", "key-a", "key-b"]),
+      songs: [
+        ["key-a", 5],
+        ["key-b", 3],
+      ],
+    });
+    const caio = account("Caio", {
+      orbit: orbitOf("c", ["key-a"]),
+      songs: [
+        ["key-a", 5],
+        ["key-b", 4],
+      ],
+    });
+    const dani = account("Dani", { orbit: orbitOf("d", ["key-b"]), songs: [["key-b", 5]] });
     assert.deepEqual(first([marina, caio, dani]), {
       seed: { from: "library", trackId: 2, title: "Song key-b" },
       members: ["acc-marina", "acc-caio", "acc-dani"],
     });
   });
 
+  test("a Library song keeps its video scores when breaking a tie", () => {
+    const songs = [
+      ["yt:v-key-b", 100],
+      ["key-a", 50],
+    ] as const;
+    const marina = account("Marina", { orbit: orbitOf("m", ["key-a", "key-b"]), songs });
+    assert.deepEqual(first([marina, account("Caio", { songs })])?.seed, {
+      from: "library",
+      trackId: 2,
+      title: "Song key-b",
+    });
+  });
+
   test("a tie goes to the song with the higher blended score", () => {
     const songs = [
       ["key-c", 10],
-      ["key-a", 1],
+      ["key-a", 6],
     ] as const;
     const marina = account("Marina", { orbit: orbitOf("m", ["key-a", "key-c"]), songs });
     const caio = account("Caio", { orbit: orbitOf("c", ["key-a", "key-c"]), songs });
@@ -402,8 +475,26 @@ describe("a Jam's first song", () => {
     });
   });
 
-  test("the owner's top taste and In your orbit count as theirs", () => {
-    const marina = account("Marina", { orbit: orbitOf("m", ["m-top", "key-b"]) });
+  test("the owner's live taste counts a strong match beyond the 300 shared scores", () => {
+    const songs = new Map<string, number>();
+    for (let id = 4; id < 304; id++) songs.set(String(id), 100);
+    songs.set("2", 50);
+    const marina = account("Marina", { songs: [["key-b", 5]] });
+    assert.deepEqual(
+      first([OWNER_TASTE_MEMBER, marina], { ownTaste: { ...NO_TASTE, songs } })?.seed,
+      {
+        from: "library",
+        trackId: 2,
+        title: "",
+      },
+    );
+  });
+
+  test("the owner needs a strong song score even for In your orbit", () => {
+    const marina = account("Marina", {
+      orbit: orbitOf("m", ["m-top", "key-b"]),
+      songs: [["key-b", 3]],
+    });
     const ownTaste: TasteProfile = { ...NO_TASTE, songs: new Map([["2", 5]]) };
     assert.deepEqual(first([OWNER_TASTE_MEMBER, marina], { ownTaste })?.members, [
       OWNER_MEMBER_ID,
@@ -418,13 +509,86 @@ describe("a Jam's first song", () => {
         ownOrbit,
       },
     );
-    assert.deepEqual(withOrbit?.members, [OWNER_MEMBER_ID, "acc-caio"]);
+    assert.deepEqual(withOrbit?.members, [OWNER_MEMBER_ID]);
   });
 
   test("a song two members like only in their taste opens from the Library", () => {
     const marina = account("Marina", { songs: [["key-c", 3]] });
     const caio = account("Caio", { songs: [["key-c", 1]] });
     assert.deepEqual(first([marina, caio])?.seed, { from: "library", trackId: 3, title: "" });
+  });
+
+  test("without a strong song, maximize the least enthusiastic member's artist score", () => {
+    const marina = account("Marina", {
+      orbit: [
+        { ...orbitSong("key-a"), credit: "Outlier" },
+        { ...orbitSong("key-b"), credit: "Runner" },
+      ],
+      artists: [
+        ["outlier", 100],
+        ["runner", 11],
+        ["shared", 53],
+      ],
+    });
+    const caio = account("Caio", {
+      artists: [
+        ["outlier", 4],
+        ["runner", 9],
+        ["shared", 28],
+        ["solo", 100],
+      ],
+    });
+    const shared = { from: "library", trackId: 3, title: "Ours", credit: "Shared" } as const;
+    const members = [marina, caio, OWNER_TASTE_MEMBER];
+    const options = {
+      playableId: () => libraryId,
+      ytMusic: true,
+      ownOrbit: [{ from: "library", trackId: 4, title: "Mine" }, shared],
+      ownTaste: {
+        ...NO_TASTE,
+        artists: new Map([
+          ["outlier", 10],
+          ["runner", 2.9],
+          ["shared", 1.7],
+        ]),
+      },
+    } as const;
+    assert.deepEqual(jamFirstSong(members, options), { seed: shared, members: [OWNER_MEMBER_ID] });
+    assert.deepEqual(jamFirstSong(members, { ...options, disliked: new Set(["3"]) }), {
+      seed: { from: "library", trackId: 2, title: "Song key-b" },
+      members: ["acc-marina"],
+    });
+  });
+
+  test("weak overlap falls back to the owner's first playable orbit song when participating", () => {
+    const guest = account("Marina", {
+      orbit: orbitOf("m", ["key-a", "key-b"]),
+      songs: [
+        ["key-a", 10],
+        ["key-b", 4],
+      ],
+    });
+    const options = {
+      playableId: () => libraryId,
+      ytMusic: true,
+      ownOrbit: [
+        { from: "library", trackId: 4, title: "Disliked" },
+        { from: "library", trackId: 3, title: "Mine" },
+      ],
+      ownTaste: {
+        ...NO_TASTE,
+        songs: new Map([
+          ["2", 5],
+          ["3", 10],
+        ]),
+      },
+      disliked: new Set(["4"]),
+    } as const;
+    assert.deepEqual(jamFirstSong([guest, OWNER_TASTE_MEMBER], options), {
+      seed: options.ownOrbit[1],
+      members: [OWNER_MEMBER_ID],
+    });
+    assert.deepEqual(jamFirstSong([guest], options)?.members, ["acc-marina"]);
   });
 
   test("with nothing shared, the first picked member who isn't the owner's top orbit song opens it", () => {
@@ -449,8 +613,14 @@ describe("a Jam's first song", () => {
   });
 
   test("a disliked song never opens it, shared or not", () => {
-    const marina = account("Marina", { orbit: orbitOf("m", ["key-a", "key-b"]) });
-    const caio = account("Caio", { orbit: orbitOf("c", ["key-a", "key-c"]) });
+    const marina = account("Marina", {
+      orbit: orbitOf("m", ["key-a", "key-b"]),
+      songs: [["key-a", 5]],
+    });
+    const caio = account("Caio", {
+      orbit: orbitOf("c", ["key-a", "key-c"]),
+      songs: [["key-a", 5]],
+    });
     const disliked = new Set(["1"]);
     assert.deepEqual(first([marina, caio], { disliked }), {
       seed: { from: "library", trackId: 2, title: "Song key-b" },
@@ -463,8 +633,14 @@ describe("a Jam's first song", () => {
   });
 
   test("its seeds start with it", () => {
-    const marina = account("Marina", { orbit: orbitOf("m", ["m-top", "key-b"]) });
-    const caio = account("Caio", { orbit: orbitOf("c", ["c-top", "key-b"]) });
+    const marina = account("Marina", {
+      orbit: orbitOf("m", ["m-top", "key-b"]),
+      songs: [["key-b", 3]],
+    });
+    const caio = account("Caio", {
+      orbit: orbitOf("c", ["c-top", "key-b"]),
+      songs: [["key-b", 3]],
+    });
     const seeds = jamQueueSeeds([marina, caio], {
       playableId: () => libraryId,
       ytMusic: true,
