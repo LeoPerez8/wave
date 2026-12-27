@@ -619,6 +619,17 @@ const MIGRATIONS: readonly Migration[] = [
       "CREATE INDEX playlist_timeline_change_idx ON playlist_timeline_actions (playlist_id, change_no)",
     ],
   },
+  {
+    id: "0034_playlist_timeline_parts",
+    statements: [
+      `CREATE TABLE playlist_timeline_parts (
+        playlist_id TEXT NOT NULL, action_id TEXT NOT NULL, account_id TEXT NOT NULL,
+        part INTEGER NOT NULL, upload TEXT NOT NULL, header TEXT NOT NULL,
+        before_count INTEGER NOT NULL, after_count INTEGER NOT NULL, songs TEXT NOT NULL,
+        PRIMARY KEY (playlist_id, action_id, account_id, part)
+      )`,
+    ],
+  },
 ];
 
 /**

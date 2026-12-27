@@ -760,7 +760,12 @@ describe("removed plays", () => {
       `INSERT INTO favorites (account_id, id, change_no, changed_at, phone_id, deleted, added_at)
        VALUES ('a', 'song-1', 1, 1, 'phone-a', 0, 1)`,
     );
-    assert.deepEqual(await migrate(db), ["0031_play_removals"]);
+    assert.deepEqual(await migrate(db), [
+      "0031_play_removals",
+      "0032_playlist_timeline",
+      "0033_playlist_timeline_cursor",
+      "0034_playlist_timeline_parts",
+    ]);
     const service = await harness({ limits: { maxPlayRemovals: 1 } }, db);
     const session = await service.signIn();
     const held = await pull(service, session);

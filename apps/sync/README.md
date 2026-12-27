@@ -526,13 +526,24 @@ idempotent, so a dropped response or offline retry cannot duplicate it.
 - `PUT /v1/timeline?playlist=<id>` accepts `{ "action": <record> }`, or a viewer state with
   `actionId`, `hidden`, `changedAt` and `phoneId`. Action records are insert-only. Viewer states
   merge by changed time and then phone id, in the same order on every device.
+- For large records, PUT sends ordered slices of the same record as `fragment`, with zero-based
+  `part` and total `parts`. The client packs at most 480 KiB of UTF-8 song JSON per request.
+  The first 202 returns an `upload` token to repeat on every subsequent part. Restarting at
+  zero replaces only that uploader's unfinished copy. The final PUT atomically publishes the
+  parts and a single action with one cursor. Any retry of a published action returns 200.
+  A page with `parts` instead of song arrays requires GET on the same playlist with
+  `&sequence=<n>&part=<index>` for each pair of arrays. Apply the version and advance the
+  cursor only after every part arrives. A Worker without fragment support cannot mistake
+  a slice for a whole action.
 - Access is checked against the live playlist or its collaboration membership for every request.
   Anyone who can see the playlist reads its history; members can add actions. A stranger gets
   the same 404 for a read and a write. Hide and reveal rows are keyed by the authenticated
   account, never by the playlist owner.
 
-Migrations `0032_playlist_timeline` and `0033_playlist_timeline_cursor` add the history,
-private viewer-state and per-playlist cursor tables. Deploy
+Migrations `0032_playlist_timeline`, `0033_playlist_timeline_cursor` and
+`0034_playlist_timeline_parts` add history, private viewer state, cursors and bounded song
+rows. A staged row belongs to its uploader. Published rows use the empty account key and
+follow the playlist through owner transfers and deletion. Deploy
 `@wave/sync` before releasing a client with Timeline sync. Older clients continue using the
 unchanged account push and pull routes; newer clients treat a 404 on the optional Timeline route
 as an older Worker and retry on their next sync.
@@ -1303,7 +1314,7 @@ ones.
 Deploy play snapshot and video id support before releasing an app that sends those
 fields. Existing clients can keep pushing and pulling while the new service runs.
 
-For Playlist Timeline (#3026), deploy migration `0032_playlist_timeline` and these routes before
+For Playlist Timeline (#3026), deploy migrations through `0034_playlist_timeline_parts` and these routes before
 the app release. Verify a personal playlist and a collaborative playlist with synthetic accounts:
 push/retry an action, read it from another authorized member, reject a stranger, and confirm one
 account's hide/reveal does not appear in another account's response. The previous Worker remains

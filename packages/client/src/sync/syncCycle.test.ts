@@ -516,6 +516,100 @@ describe("syncCycle", () => {
       [],
     );
   });
+  test("a large timeline retries without committing a partial version or starving later playlists", async () => {
+    const service = testSyncService();
+    const songs = Array.from({ length: 240 }, (_, i) => ({
+      ...OK_COMPUTER[0]!,
+      title: i + "\u754c".repeat(3100),
+    }));
+    const a = await phone(service, songs);
+    const large = createPlaylist(
+      a.db,
+      "Large",
+      songs.map((song) => ({ source: "library", trackId: a.track(song.title) })),
+      a.now(),
+    );
+    createPlaylist(
+      a.db,
+      "Later",
+      [{ source: "library", trackId: a.track(songs[0]!.title) }],
+      a.now(),
+    );
+    const account = service.asAccount("ana@example.com");
+    const pieces: string[] = [];
+    let later = false,
+      interrupted = true;
+    const to: SyncTransport = {
+      request: async (method, path, body) => {
+        if (method === "PUT" && path.startsWith("/v1/timeline") && body) {
+          assert.ok(Buffer.byteLength(body) < 524288);
+          const payload = JSON.parse(body);
+          if (payload.fragment) {
+            if (payload.part === 1 && interrupted) return { status: 413, body: "" };
+            pieces[payload.part] = body;
+            if (payload.part + 1 < payload.parts)
+              return { status: 202, body: '{"upload":"token"}' };
+            return {
+              status: 200,
+              body: JSON.stringify({ action: { authorId: "ana", sequence: 1 } }),
+            };
+          }
+          if (payload.action?.after.length === 1) later = true;
+        }
+        return account.request(method, path, body);
+      },
+    };
+    await a.sync({ to });
+    assert.ok(later);
+    assert.equal(pieces.length, 1);
+    interrupted = false;
+    await a.sync({ to });
+    assert.ok(pieces.reduce((sum, s) => sum + Buffer.byteLength(s), 0) > 2 ** 21);
+    assert.deepEqual(
+      pieces.flatMap((s) => JSON.parse(s).fragment.after.map((song: Song) => song.title)),
+      songs.map((s) => s.title),
+    );
+    const playlist = selectPlaylists(a.db).find((row) => row.id === large.playlistId)!;
+    assert.ok(playlist.syncId);
+    const path = `/v1/timeline?playlist=${encodeURIComponent(playlist.syncId)}`;
+    const b = await phone(service, []);
+    const { fragment } = JSON.parse(pieces[0]!);
+    const manifest = {
+      ...fragment,
+      before: undefined,
+      after: undefined,
+      parts: pieces.length,
+      sequence: 1,
+      authorId: "ana",
+    };
+    let unavailable = true;
+    const reader: SyncTransport = {
+      request: async (method, url, body) => {
+        if (method === "GET" && url.startsWith(path + "&sequence=1&part=")) {
+          const part = Number(url.split("part=")[1]);
+          if (part === 1 && unavailable) return { status: 404, body: "" };
+          return { status: 200, body: JSON.stringify(JSON.parse(pieces[part]!).fragment) };
+        }
+        if (method === "GET" && url === path + "&since=0")
+          return {
+            status: 200,
+            body: JSON.stringify({ actions: [manifest], hidden: [], cursor: "1", more: false }),
+          };
+        return account.request(method, url, body);
+      },
+    };
+    await b.sync({ to: reader });
+    const id = selectPlaylists(b.db).find((row) => row.syncId === playlist.syncId)!.id;
+    assert.deepEqual(selectPlaylistTimelineVersions(b.db, id), []);
+    unavailable = false;
+    await b.sync({ to: reader });
+    assert.deepEqual(
+      selectPlaylistTimelineVersions(b.db, id)
+        .at(-1)
+        ?.songs.map((song) => song.title),
+      songs.map((song) => song.title),
+    );
+  });
   test("a missing timeline route for one playlist does not starve later playlists", async () => {
     const service = testSyncService();
     const a = await phone(service);

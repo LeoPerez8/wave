@@ -56,6 +56,7 @@ import { keepOrbit, removeOrbit, servedOrbits } from "./orbits.ts";
 import { SESSION_UNUSED_MS } from "./sessions.ts";
 import {
   type PushBatch,
+  inWriteTransaction,
   deleteAccount,
   pullPlaylistRows,
   pullRows,
@@ -686,6 +687,20 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
   const readTimeline = withSession(async ({ url }, session) => {
     const playlistId = timelinePlaylist(url);
     if (!(await timelineAccess(playlistId, session.accountId))) throw failure(404, "not_found");
+    if (url.searchParams.has("part")) {
+      const sequence = url.searchParams.get("sequence") ?? "";
+      const part = url.searchParams.get("part") ?? "";
+      if (!/^\d{1,15}$/.test(sequence) || !/^\d{1,5}$/.test(part))
+        throw failure(400, "bad_request");
+      const result = await db.execute({
+        sql: `SELECT p.songs FROM playlist_timeline_actions a JOIN playlist_timeline_parts p
+              ON p.playlist_id=a.playlist_id AND p.action_id=a.id
+              WHERE a.playlist_id=? AND a.change_no=? AND p.account_id='' AND p.part=?`,
+        args: [playlistId, Number(sequence), Number(part)],
+      });
+      if (!result.rows[0]) throw failure(404, "not_found");
+      return json(JSON.parse(String(result.rows[0].songs)), 200, { "cache-control": "no-store" });
+    }
     const sinceText = url.searchParams.get("since") ?? "0";
     if (!/^\d{1,15}$/.test(sinceText)) throw failure(400, "bad_request");
     const since = Number(sinceText);
@@ -731,7 +746,8 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     const body = await readJson(request);
     if (typeof body !== "object" || body === null || Array.isArray(body))
       throw failure(400, "bad_request");
-    const action = (body as Record<string, unknown>).action;
+    const envelope = body as Record<string, unknown>;
+    const action = envelope.fragment ?? envelope.action;
     if (typeof action === "object" && action !== null && !Array.isArray(action)) {
       const row = action as Record<string, unknown>;
       if (
@@ -758,38 +774,111 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
             throw failure(400, "bad_request");
         }
       }
-      const canonical = { ...row, authorId: session.accountId };
-      const already = await db.execute({
-        sql: "SELECT action FROM playlist_timeline_actions WHERE playlist_id = ? AND id = ?",
-        args: [playlistId, row.id],
+      const accountId = session.accountId;
+      const id = row.id;
+      const before = row.before,
+        after = row.after;
+      const header = {
+        id,
+        at: row.at,
+        kind: String(row.kind),
+        complete: row.complete,
+        authorId: accountId,
+      };
+      return inWriteTransaction(db, async (tx) => {
+        const stored = await tx.execute({
+          sql: "SELECT action, change_no FROM playlist_timeline_actions WHERE playlist_id = ? AND id = ?",
+          args: [playlistId, id],
+        });
+        const existing = stored.rows[0];
+        if (existing)
+          return json({
+            action: {
+              ...JSON.parse(String(existing.action)),
+              sequence: Number(existing.change_no),
+            },
+          });
+        let canonical: string;
+        if (envelope.fragment !== undefined) {
+          const part = Number(envelope.part),
+            parts = Number(envelope.parts);
+          if (
+            part !== envelope.part ||
+            parts !== envelope.parts ||
+            !Number.isInteger(part) ||
+            !Number.isInteger(parts) ||
+            parts < 2 ||
+            parts > 20000 ||
+            part < 0 ||
+            part >= parts ||
+            before.length + after.length === 0
+          )
+            throw failure(400, "bad_request");
+          const songs = JSON.stringify({ before, after });
+          if (new TextEncoder().encode(songs).length > 524288) throw failure(413, "too_large");
+          canonical = JSON.stringify({ ...header, parts });
+          const key = [playlistId, id, accountId];
+          const upload = part === 0 ? crypto.randomUUID() : envelope.upload;
+          if (typeof upload !== "string") throw failure(400, "bad_request");
+          let beforeCount = before.length,
+            afterCount = after.length;
+          if (part === 0) {
+            await tx.execute({
+              sql: "DELETE FROM playlist_timeline_parts WHERE playlist_id=? AND action_id=? AND account_id=?",
+              args: key,
+            });
+          } else {
+            const previous = await tx.execute({
+              sql: `SELECT before_count,after_count FROM playlist_timeline_parts
+                   WHERE playlist_id=? AND action_id=? AND account_id=? AND part=? AND upload=? AND header=?`,
+              args: [...key, part - 1, upload, canonical],
+            });
+            const counts = previous.rows[0];
+            if (!counts) throw failure(400, "bad_request");
+            beforeCount += Number(counts.before_count);
+            afterCount += Number(counts.after_count);
+            if (beforeCount > 10000 || afterCount > 10000) throw failure(400, "bad_request");
+          }
+          // Each row carries cumulative counts so validating a later part reads only its predecessor.
+          await tx.execute({
+            sql: `INSERT INTO playlist_timeline_parts
+                 (playlist_id,action_id,account_id,part,upload,header,before_count,after_count,songs)
+                 VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT (playlist_id,action_id,account_id,part) DO NOTHING`,
+            args: [...key, part, upload, canonical, beforeCount, afterCount, songs],
+          });
+          if (part + 1 < parts) return json({ upload }, 202);
+          // Only the winning upload becomes readable, atomically with its cursor and manifest.
+          await tx.execute({
+            sql: "UPDATE playlist_timeline_parts SET account_id='' WHERE playlist_id=? AND action_id=? AND account_id=?",
+            args: key,
+          });
+        } else {
+          canonical = JSON.stringify({ ...header, before, after });
+        }
+        await tx.batch([
+          {
+            sql: "DELETE FROM playlist_timeline_parts WHERE playlist_id=? AND action_id=? AND account_id<>''",
+            args: [playlistId, id],
+          },
+          {
+            sql: `INSERT INTO playlist_timeline_sequences (playlist_id,change_no) VALUES (?,1)
+                ON CONFLICT (playlist_id) DO UPDATE SET change_no=change_no+1`,
+            args: [playlistId],
+          },
+          {
+            sql: `INSERT INTO playlist_timeline_actions (playlist_id,id,action,change_no)
+                SELECT ?,?,?,change_no FROM playlist_timeline_sequences WHERE playlist_id=?`,
+            args: [playlistId, id, canonical, playlistId],
+          },
+        ]);
+        const result = await tx.execute({
+          sql: "SELECT change_no FROM playlist_timeline_sequences WHERE playlist_id=?",
+          args: [playlistId],
+        });
+        return json({
+          action: { ...JSON.parse(canonical), sequence: Number(result.rows[0]?.change_no) },
+        });
       });
-      if (already.rows.length === 0) {
-        await db.batch(
-          [
-            {
-              sql: "INSERT INTO playlist_timeline_sequences (playlist_id, change_no) VALUES (?, 0) ON CONFLICT (playlist_id) DO NOTHING",
-              args: [playlistId],
-            },
-            {
-              sql: "UPDATE playlist_timeline_sequences SET change_no = change_no + 1 WHERE playlist_id = ?",
-              args: [playlistId],
-            },
-            {
-              sql: `INSERT INTO playlist_timeline_actions (playlist_id, id, action, change_no)
-                    SELECT ?, ?, ?, change_no FROM playlist_timeline_sequences WHERE playlist_id = ?
-                    ON CONFLICT (playlist_id, id) DO NOTHING`,
-              args: [playlistId, row.id, JSON.stringify(canonical), playlistId],
-            },
-          ],
-          "write",
-        );
-      }
-      const stored = await db.execute({
-        sql: "SELECT action, change_no FROM playlist_timeline_actions WHERE playlist_id = ? AND id = ?",
-        args: [playlistId, row.id],
-      });
-      const storedAction = JSON.parse(String(stored.rows[0]?.action)) as Record<string, unknown>;
-      return json({ action: { ...storedAction, sequence: Number(stored.rows[0]?.change_no) } });
     }
     const hidden = (body as Record<string, unknown>).hidden;
     const actionId = (body as Record<string, unknown>).actionId;

@@ -336,6 +336,49 @@ describe("DELETE /v1/account", () => {
       });
       assert.equal(uploaded.status, 204);
     }
+    for (const [session, id] of [
+      [ana, "ana-private"],
+      [bo, "bo-private"],
+    ] as const) {
+      await push(service, session, {
+        playlists: [
+          { id, changedAt: 1, phoneId: "p", deleted: false, name: "Private", createdAt: 1 },
+        ],
+      });
+      const path = `/v1/timeline?playlist=${id}`;
+      const action = {
+        id: "a",
+        kind: "move",
+        complete: true,
+        at: 1,
+        before: [{ id: "1" }],
+        after: [{ id: "2" }],
+      };
+      const first = await service.request("PUT", path, {
+        session,
+        json: { fragment: action, part: 0, parts: 2 },
+      });
+      assert.equal(first.status, 202);
+      const { upload } = (await first.json()) as { upload: string };
+      assert.equal(
+        (
+          await service.request("PUT", path, {
+            session,
+            json: { fragment: action, part: 1, parts: 2, upload },
+          })
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await service.request("PUT", path, {
+            session,
+            json: { actionId: "a", hidden: true, changedAt: 2, phoneId: "p" },
+          })
+        ).status,
+        204,
+      );
+    }
     const deleted = await requestAccountDeletion(service, ana);
     assert.equal(deleted.status, 204);
 
@@ -352,6 +395,9 @@ describe("DELETE /v1/account", () => {
     );
     // Whose each table's rows are: a sign-in window's key is `sub:` and the Google subject.
     const owners: Readonly<Record<string, string>> = {
+      playlist_timeline_actions: "playlist_id",
+      playlist_timeline_sequences: "playlist_id",
+      playlist_timeline_parts: "playlist_id",
       accounts: "google_sub",
       collaborations: "owner_id",
       collaboration_invites: "owner_id",
@@ -364,7 +410,7 @@ describe("DELETE /v1/account", () => {
       assert.ok(rows.rows.length > 0, `${String(name)} kept Bo's rows`);
       for (const row of rows.rows) {
         assert.ok(
-          row.owner !== "google-sub-1" && row.owner !== anaId,
+          row.owner !== "google-sub-1" && row.owner !== anaId && row.owner !== "ana-private",
           `${String(name)} kept Ana's account`,
         );
       }
