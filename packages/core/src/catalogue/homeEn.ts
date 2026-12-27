@@ -2,6 +2,11 @@ import type { HomeSectionId } from "../homeSections.ts";
 import type { ListeningLine } from "../listeningNow.ts";
 import { plural } from "../plural.ts";
 
+interface OrbitLine {
+  readonly kind: ListeningLine["kind"];
+  readonly song: Pick<ListeningLine["song"], "title" | "credit">;
+}
+
 /** Home: its title's button, section titles, empty states and edit mode. */
 export const homeEn = {
   /** Home's large title, after the two waves: Wave's name, the same in every language. */
@@ -86,7 +91,7 @@ export const homeEn = {
   notOnHome: "Not on Home",
   /** Other orbits (#1965): other accounts' orbits, one carousel per person chosen. */
   otherOrbits: {
-    mine: "Mine",
+    mine: "You",
     all: (count: number) => `All (${count})`,
     search: "Search people",
     empty: "No people found.",
@@ -107,18 +112,15 @@ export const homeEn = {
     notServed: "No longer public",
     editNote:
       "Only public profiles with an orbit are listed. Someone unavailable comes back on their own.",
-    /**
-     * A head's line under the name (#2134): the song the person is playing now, or, once its
-     * length has passed, for up to 1 hour after its start, how long ago it started.
-     */
-    line: (line: ListeningLine) =>
+    /** The current or last shared song under the selected name. */
+    line: (line: OrbitLine) =>
       line.kind === "listening"
-        ? `Listening · ${line.song.title} — ${line.song.credit}`
-        : `Listened ${line.minutes} min ago · ${line.song.title} — ${line.song.credit}`,
-    /** The line as a screen reader says it: a tap plays the song. */
-    lineLabel: (name: string, line: ListeningLine) =>
+        ? `Listening now · ${line.song.title} — ${line.song.credit}`
+        : `Last played · ${line.song.title} — ${line.song.credit}`,
+    /** A null name means the listener's own orbit. */
+    lineLabel: (name: string | null, line: OrbitLine) =>
       line.kind === "listening"
-        ? `${name} is listening to ${line.song.title} by ${line.song.credit}. Plays the song`
-        : `${name} listened to ${line.song.title} by ${line.song.credit} ${line.minutes} ${line.minutes === 1 ? "minute" : "minutes"} ago. Plays the song`,
+        ? `${name === null ? "You are" : name + " is"} listening to ${line.song.title} by ${line.song.credit}. Plays the song`
+        : `${name ?? "You"} last listened to ${line.song.title} by ${line.song.credit}. Plays the song`,
   },
 };

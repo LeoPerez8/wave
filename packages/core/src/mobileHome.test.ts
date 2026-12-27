@@ -173,7 +173,7 @@ test("neither a hidden mix shelf nor a hidden history shelf returns after saving
 test("only mobile Home and its editor call artist mixes Made for you", () => {
   for (const [language, title, playlists, original, retired] of [
     ["en", "Made for you", "Your playlists", "Artist mixes", /recently played/i],
-    ["pt-BR", "Feitos pra você", "Playlists suas", "Mixes de artistas", /tocadas recentemente/i],
+    ["pt-BR", "Feitos pra você", "Suas playlists", "Mixes de artistas", /tocadas recentemente/i],
   ] as const) {
     const strings = catalogueOf(language);
     assert.equal(mobileHomeSectionTitle("artist-mixes", strings), title);
@@ -231,5 +231,43 @@ test("Recently added leaves mobile Home and its editor without disturbing the su
     assert.equal(editMobileHome(home, { add: "recently-added" }), home);
     assert.doesNotMatch(storedMobileHome(home), /recently-added/);
     assert.equal(parseHomeArrangement(stored).sections.includes("recently-added"), !hidden);
+  }
+});
+
+test("Orbit names the current or last song without elapsed time in both languages", () => {
+  const playing = { kind: "listening", song: { title: "Porcelain", credit: "Faouzia" } } as const;
+  const last = { kind: "listened", song: { title: "Dreams", credit: "Bazzi" } } as const;
+  for (const [language, mine, now, previous, spoken, disclosure] of [
+    [
+      "en",
+      "You",
+      "Listening now",
+      "Last played",
+      "Ana last listened to Dreams by Bazzi. Plays the song",
+      "last song you shared",
+    ],
+    [
+      "pt-BR",
+      "Você",
+      "Ouvindo agora",
+      "Última ouvida",
+      "A última música que Ana ouviu foi Dreams, de Bazzi. Toca a música",
+      "última música que você compartilhou",
+    ],
+  ] as const) {
+    const strings = catalogueOf(language);
+    const orbit = strings.home.otherOrbits;
+    assert.equal(orbit.mine, mine);
+    assert.equal(orbit.line(playing), now + " · Porcelain — Faouzia");
+    assert.equal(orbit.line(last), previous + " · Dreams — Bazzi");
+    assert.equal(orbit.lineLabel("Ana", last), spoken);
+    assert.ok(
+      orbit
+        .lineLabel(null, playing)
+        .startsWith(language === "en" ? "You are listening" : "Você está ouvindo"),
+    );
+    const profile = strings.settings.publicProfile;
+    assert.ok(profile.line.includes(disclosure));
+    assert.ok(profile.orbit.includes(disclosure));
   }
 });

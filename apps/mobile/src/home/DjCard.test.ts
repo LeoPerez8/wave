@@ -325,6 +325,10 @@ test("switching modes keeps the same header rows and single-line summary with ze
             renderer = create(createElement(DjCard));
           });
           const root = renderer!.root;
+          for (const view of root.findAllByType("view" as never)) {
+            assert.equal(view.props.style?.backgroundImage, undefined);
+            assert.equal(view.props.style?.experimental_backgroundImage, undefined);
+          }
           const summary = root.findByProps({ variant: "footnote" });
           const rows = root
             .findAllByType("view" as never)

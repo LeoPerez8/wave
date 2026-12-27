@@ -19,7 +19,7 @@ import {
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Platform, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, View, useWindowDimensions } from "react-native";
 
 import { Image } from "expo-image";
 import { artworkUri } from "@wave/client/artworkUri";
@@ -210,11 +210,6 @@ function ModePicker({ mode, loading }: { mode: DjMode; loading: boolean }) {
   );
 }
 
-const ARTIST_SHADE =
-  "linear-gradient(112deg, rgba(51,23,12,0.18) 0%, rgba(29,20,18,0.72) 53%, #141615 100%)";
-const JAM_SHADE =
-  "linear-gradient(112deg, rgba(13,11,9,0.66) 0%, rgba(17,14,11,0.85) 53%, #181714 100%)";
-
 /** The panel opens the existing DJ screen. Mode and Play are sibling touch
  * targets above it, so neither action also navigates. */
 export function DjCard() {
@@ -237,7 +232,6 @@ export function DjCard() {
   const { width, fontScale } = useWindowDimensions();
   const highlight = useThemeColor("highlight");
   const isJam = mode === "jam";
-  const shade = isJam ? JAM_SHADE : ARTIST_SHADE;
   const faceCount = isJam ? (jam?.faces.length ?? 0) : faces.length;
   const portraitWidth = faceCount === 0 ? 0 : CELL * 16;
   // The switch must stay on the same row when one mode has more photos.
@@ -296,9 +290,7 @@ export function DjCard() {
         <View
           style={{
             ...absoluteFill,
-            ...(Platform.OS === "web"
-              ? { backgroundImage: shade }
-              : { experimental_backgroundImage: shade }),
+            backgroundColor: isJam ? "rgba(17,14,11,0.85)" : "rgba(29,20,18,0.72)",
           }}
         />
       </View>
