@@ -42,6 +42,7 @@ import {
   selectPlaylistTimelineHidden,
   selectPlaylistTimelineRecords,
   type StoredTimelineRecord,
+  type StoredTimelineSong,
 } from "../db/playlistTimeline.ts";
 import * as dbSchema from "../db/schema.ts";
 import { joinMovedStars } from "../db/duplicateSongs.ts";
@@ -606,6 +607,97 @@ const cycle = async (input: SyncCycleInput, seen: Seen): Promise<SyncCycleResult
   return { pulled: seen, pushed };
 };
 
+// Leave room for the action header and upload token inside a 512 KiB part.
+// Split only between songs, preserving each side's order even across a boundary.
+const timelinePieces = (record: StoredTimelineRecord) => {
+  const pieces: { before: StoredTimelineSong[]; after: StoredTimelineSong[] }[] = [];
+  const encoder = new TextEncoder();
+  let bytes = 0;
+  let piece: { before: StoredTimelineSong[]; after: StoredTimelineSong[] } = {
+    before: [],
+    after: [],
+  };
+  for (const side of ["before", "after"] as const) {
+    for (const song of record[side]) {
+      const size = encoder.encode(JSON.stringify(song)).length + 1;
+      if (bytes && bytes + size > 480 * 1024) {
+        pieces.push(piece);
+        piece = { before: [], after: [] };
+        bytes = 0;
+      }
+      piece[side].push(song);
+      bytes += size;
+    }
+  }
+  pieces.push(piece);
+  return pieces;
+};
+
+const pushTimelineRecord = async (
+  input: SyncCycleInput,
+  path: string,
+  record: StoredTimelineRecord,
+) => {
+  const pieces = timelinePieces(record);
+  let upload: string | undefined;
+  for (const [part, piece] of pieces.entries()) {
+    const payload =
+      pieces.length === 1
+        ? { action: record }
+        : {
+            fragment: { ...record, ...piece },
+            part,
+            parts: pieces.length,
+            upload,
+          };
+    const response = await input.transport.request("PUT", path, JSON.stringify(payload));
+    if (selectJoinedAccount(input.db) !== input.account) throw new SyncSignedOut();
+    if (response.status !== 202) return response;
+    const answer = JSON.parse(response.body) as { upload?: unknown };
+    if (typeof answer.upload !== "string") throw new Error("Missing timeline upload token");
+    upload = answer.upload;
+  }
+  throw new Error("Timeline upload was not committed");
+};
+
+const readTimelineRecord = async (
+  input: SyncCycleInput,
+  path: string,
+  record: StoredTimelineRecord & { parts?: number },
+) => {
+  if (record.parts === undefined) return record;
+  if (
+    !Number.isSafeInteger(record.parts) ||
+    record.parts < 2 ||
+    record.parts > 20000 ||
+    !Number.isSafeInteger(record.sequence)
+  )
+    throw new Error("Invalid timeline manifest");
+  const before: StoredTimelineSong[] = [],
+    after: StoredTimelineSong[] = [];
+  for (let part = 0; part < record.parts; part++) {
+    const response = await input.transport.request(
+      "GET",
+      `${path}&sequence=${record.sequence}&part=${part}`,
+      null,
+    );
+    if (selectJoinedAccount(input.db) !== input.account) throw new SyncSignedOut();
+    if (response.status === 404) return null;
+    if (response.status !== 200) throw new SyncRequestFailed(response.status, response.body);
+    const piece = JSON.parse(response.body) as { before: unknown; after: unknown };
+    if (
+      !Array.isArray(piece.before) ||
+      !Array.isArray(piece.after) ||
+      before.length + piece.before.length > 10000 ||
+      after.length + piece.after.length > 10000
+    )
+      throw new Error("Invalid timeline part");
+    before.push(...piece.before);
+    after.push(...piece.after);
+  }
+  return { ...record, before, after };
+};
+
 /** Syncs immutable action records by playlist after ordinary membership has settled. */
 const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
   const { db } = input;
@@ -617,13 +709,14 @@ const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
   const ids = new Set(local.map((row) => row.syncId));
   // A member record can arrive before its local playlist. Keep no cursor for it until the
   // playlist is present, so its first history page cannot be consumed and discarded.
-  for (const playlistId of ids) {
+  playlists: for (const playlistId of ids) {
+    const path = `/v1/timeline?playlist=${encodeURIComponent(playlistId)}`;
     let cursor = selectPlaylistTimelineCursor(db, playlistId);
     for (;;) {
       const previousCursor = cursor;
       const response = await input.transport.request(
         "GET",
-        `/v1/timeline?playlist=${encodeURIComponent(playlistId)}&since=${encodeURIComponent(cursor)}`,
+        `${path}&since=${encodeURIComponent(cursor)}`,
         null,
       );
       // A Worker from before #3026 has no route; normal account sync remains compatible.
@@ -647,7 +740,8 @@ const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
         throw new Error("The sync service returned an invalid playlist timeline");
       for (const value of remote.actions) {
         if (typeof value !== "object" || value === null || Array.isArray(value)) continue;
-        const record = value as StoredTimelineRecord;
+        const record = await readTimelineRecord(input, path, value as StoredTimelineRecord);
+        if (record === null) continue playlists;
         if (
           typeof record.id !== "string" ||
           !Number.isSafeInteger(record.at) ||
@@ -657,7 +751,7 @@ const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
           !Array.isArray(record.after)
         )
           continue;
-        keepPulledPlaylistTimelineRecord(db, playlistId, record);
+        db.transaction((tx) => keepPulledPlaylistTimelineRecord(tx, playlistId, record));
       }
       for (const value of remote.hidden) {
         if (typeof value !== "object" || value === null || Array.isArray(value)) continue;
@@ -690,12 +784,9 @@ const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
     const playlist = local.find((row) => row.syncId === playlistId);
     if (playlist === undefined) continue;
     for (const record of selectPlaylistTimelineRecords(db, playlist.id, true)) {
-      const accepted = await input.transport.request(
-        "PUT",
-        `/v1/timeline?playlist=${encodeURIComponent(playlistId)}`,
-        JSON.stringify({ action: record }),
-      );
-      if (accepted.status === 404) break;
+      const accepted = await pushTimelineRecord(input, path, record);
+      // Older Workers reject the fragment envelope. Leave it pending, including on a size refusal.
+      if ([400, 404, 413].includes(accepted.status)) continue playlists;
       if (accepted.status !== 200) throw new SyncRequestFailed(accepted.status, accepted.body);
       let authorId: string | null | undefined;
       let sequence: number | undefined;
@@ -716,7 +807,7 @@ const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
       if (state.pushed) continue;
       const accepted = await input.transport.request(
         "PUT",
-        `/v1/timeline?playlist=${encodeURIComponent(playlistId)}`,
+        path,
         JSON.stringify({
           actionId: state.actionId,
           hidden: state.hidden,

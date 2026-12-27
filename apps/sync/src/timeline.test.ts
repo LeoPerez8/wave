@@ -195,3 +195,73 @@ test("collaboration members can read and append the shared history", async () =>
     "owner-action",
   ]);
 });
+test("a multi-megabyte version is published once, only after every part arrives", async () => {
+  const service = await harness();
+  const session = await service.signIn();
+  const stranger = await service.signIn({ sub: "other", email: "other@example.com" });
+  await push(service, session, {
+    playlists: [
+      { id: "large", changedAt: 1, phoneId: "p", deleted: false, name: "Large", createdAt: 1 },
+    ],
+  });
+  const path = "/v1/timeline?playlist=large";
+  const songs = Array.from({ length: 1200 }, (_, i) => ({
+    ...row("a").after[0],
+    id: String(i),
+    title: "界".repeat(350),
+  }));
+  const action = { ...row("big"), kind: "move", before: songs, after: songs.toReversed() };
+  const put = (json: unknown) => service.request("PUT", path, { session, json });
+  assert.ok(Buffer.byteLength(JSON.stringify(action)) > 2 ** 21);
+  assert.equal((await put({ action })).status, 413);
+  const payload = (part: number, upload?: string) => ({
+    part,
+    parts: 6,
+    upload,
+    fragment: {
+      ...action,
+      before: action.before.slice(part * 200, part * 200 + 200),
+      after: action.after.slice(part * 200, part * 200 + 200),
+    },
+  });
+  const first = await put(payload(0));
+  assert.equal(first.status, 202);
+  const stale = (await first.json()) as { upload: string };
+  const restart = await put(payload(0));
+  const { upload } = (await restart.json()) as { upload: string };
+  assert.equal((await put(payload(1, stale.upload))).status, 400);
+  assert.equal(
+    (await service.request("PUT", path, { session: stranger, json: payload(1, upload) })).status,
+    404,
+  );
+  assert.equal((await put(payload(5, upload))).status, 400);
+  assert.equal(
+    (await service.request("GET", path + "&sequence=1&part=0", { session })).status,
+    404,
+  );
+  const read = async () =>
+    (await service.request("GET", path, { session })).json() as Promise<{
+      actions: { parts: number; sequence: number }[];
+      cursor: string;
+    }>;
+  assert.equal((await read()).cursor, "0");
+  for (let i = 1; i < 6; i++)
+    assert.equal((await put(payload(i, upload))).status, i === 5 ? 200 : 202);
+  assert.equal((await put(payload(5, upload))).status, 200);
+  assert.equal((await put(payload(0))).status, 200);
+  const page = await read();
+  assert.equal(page.actions.length, 1);
+  assert.equal(page.actions[0]?.sequence, 1);
+  assert.equal(page.actions[0]?.parts, 6);
+  const partPath = path + "&sequence=1&part=";
+  assert.equal((await service.request("GET", partPath + "0", { session: stranger })).status, 404);
+  const before: unknown[] = [],
+    after: unknown[] = [];
+  for (let i = 0; i < 6; i++) {
+    const response = await service.request("GET", partPath + i, { session });
+    const data = (await response.json()) as { before: unknown[]; after: unknown[] };
+    before.push(...data.before);
+    after.push(...data.after);
+  }
+  assert.deepEqual({ before, after }, { before: action.before, after: action.after });
+});

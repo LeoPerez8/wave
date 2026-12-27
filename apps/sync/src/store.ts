@@ -260,7 +260,7 @@ const isBusy = (error: unknown): boolean =>
   );
 
 /** Runs [work] in a write transaction, again when another writer held the database. */
-const inWriteTransaction = async <T>(
+export const inWriteTransaction = async <T>(
   db: Client,
   work: (tx: Transaction) => Promise<T>,
 ): Promise<T> => {
@@ -992,6 +992,16 @@ export const deleteAccount = (db: Client, accountId: string): Promise<void> =>
       // A collaboration passed to its heir has already changed playlist owner and keeps its
       // history. Private playlists (and collaborations with no heir) lose their history with
       // the playlist; the account's hidden/revealed choices go even for another owner's list.
+      {
+        sql: `DELETE FROM playlist_timeline_parts WHERE account_id = ? OR playlist_id IN
+              (SELECT id FROM playlists WHERE account_id = ?)`,
+        args: [accountId, accountId],
+      },
+      {
+        sql: `DELETE FROM playlist_timeline_sequences WHERE playlist_id IN
+              (SELECT id FROM playlists WHERE account_id = ?)`,
+        args: [accountId],
+      },
       {
         sql: `DELETE FROM playlist_timeline_actions WHERE playlist_id IN
               (SELECT id FROM playlists WHERE account_id = ?)`,
