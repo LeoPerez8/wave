@@ -32,7 +32,7 @@ internal object HomeViewportJson {
       menu, card.text("menuLabel"), card.optBoolean("selected"), card.optBoolean("selecting"), card.optInt("width", 104),
       card.optJSONObject("ticket")?.let { ticket -> HomeViewportTicket(
         ticket.getString("day"), ticket.getString("month"), ticket.getString("weekday"), ticket.text("time"),
-        ticket.getString("city"), ticket.getString("venue"), ticket.getInt("cardWidth"), ticket.getInt("stubWidth"),
+        ticket.getString("city"), ticket.getString("venue"), ticket.getInt("cardWidth"), ticket.getInt("stubWidth"), ticket.text("more"),
       ) }, card.text("artworkRevision"))
   }
 

@@ -1,4 +1,7 @@
 import {
+  isSmartRulesId,
+  madeForYouLine,
+  type MadeForYouId,
   ownSmartRules,
   parseSmartRules,
   sameStoredSmartRules,
@@ -11,6 +14,7 @@ import {
 } from "@wave/core";
 import { useSyncExternalStore } from "react";
 
+import { useLocalisation } from "@/localisation/localisation";
 import { persistedSetting } from "@/lib/persistedSetting";
 
 /** The owner's rules of every editable smart playlist, by id (null: its original rules). */
@@ -77,3 +81,11 @@ export const saveSmartRules = (id: SmartRulesId, rules: SmartRules): void =>
 
 /** Restore Original: [id] follows Wave's own rules again. */
 export const restoreSmartRules = (id: SmartRulesId): void => settings[id].set(null);
+
+/** Each Home card describes the same criteria as the opened playlist, including edits. */
+export function useSmartCaption() {
+  const rules = useSmartRules();
+  const { strings } = useLocalisation();
+  return (id: MadeForYouId) =>
+    madeForYouLine(id, strings, Date.now(), isSmartRulesId(id) ? rules[id] : null);
+}

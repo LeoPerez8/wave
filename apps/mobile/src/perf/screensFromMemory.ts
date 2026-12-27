@@ -165,13 +165,10 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   "madeForYou/madeForYou.ts#useMadeForYou": { kind: "kept", name: "madeForYouQuery" },
   // The owner's smart playlist rules: synced settings, read from storage in the first frame.
   "madeForYou/smartRules.ts#useSmartRules": { kind: "store" },
-  "library/hooks.ts#useStatsFacts": { kind: "snapshot", name: "readListeningSums" },
   // Its pages for a cold start are stored by the start before (`openingPages`).
   "home/magicQueueSection.ts#useMagicQueueSection": { kind: "session", name: "keptPages" },
   // Kept on the phone as last built or read, and read from storage in the first frame.
   "home/discoverMixes.ts#useDiscoverMixes": { kind: "store" },
-  "home/communityPlaylists.ts#useCommunityPlaylists": { kind: "store" },
-  "home/communityPlaylists.ts#useKeptCommunityPlaylists": { kind: "store" },
   "home/useHomeFollow.ts#useHomeFollow": { kind: "store" },
 };
 
@@ -217,11 +214,10 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
       "home/inYourOrbit.ts#useInYourOrbit",
       "home/fromYourLibrary.ts#useFromYourLibrary",
       "madeForYou/madeForYou.ts#useMadeForYouCards",
-      "library/hooks.ts#useStatsFacts",
+      "stats/hooks.ts#useStatsListening",
       "library/nothingToShow.ts#useNothingToShow",
       "home/magicQueueSection.ts#useMagicQueueSection",
       "home/discoverMixes.ts#useDiscoverMixes",
-      "home/communityPlaylists.ts#useCommunityPlaylists",
       "home/useHomeFollow.ts#useHomeFollow",
     ],
   },

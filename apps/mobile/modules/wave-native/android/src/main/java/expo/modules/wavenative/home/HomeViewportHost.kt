@@ -29,7 +29,7 @@ data class HomeViewportSection(val id: String, val presentation: String, val car
   }
 }
 
-data class HomeViewportTicket(val day: String, val month: String, val weekday: String, val time: String?, val city: String, val venue: String, val cardWidth: Int, val stubWidth: Int)
+data class HomeViewportTicket(val day: String, val month: String, val weekday: String, val time: String?, val city: String, val venue: String, val cardWidth: Int, val stubWidth: Int, val more: String? = null)
 
 /**
  * A card. [artworkRevision] keys its cached cover with [artwork]. [pressLabel] names its tap for TalkBack. [menu] is Core's whole long-press plan, published

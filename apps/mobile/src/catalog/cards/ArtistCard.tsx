@@ -11,6 +11,7 @@ import { CardRow, CardTile, CardTitle } from "./CardParts";
 const THUMB = grid.rowCover;
 
 type Props = {
+  shortcut?: boolean | undefined;
   /** The artist's name: the title under the circle, or beside it in a row. */
   name: string;
   /** The artist's image: a downloaded photo, else album artwork, else the initial. */
@@ -24,6 +25,7 @@ type Props = {
  * In selection mode ([checked] given) a check sits on the circle.
  */
 export function ArtistCard({
+  shortcut,
   name,
   artist,
   size,
@@ -34,6 +36,7 @@ export function ArtistCard({
   const { strings } = useLocalisation();
   return (
     <CardTile
+      shortcut={shortcut ? name : undefined}
       width={size}
       label={strings.library.artistLabel(name)}
       onPress={onPress}
@@ -44,9 +47,11 @@ export function ArtistCard({
         <ArtistImage artist={artist} size={size} large />
         {checked !== undefined && <TileCheck checked={checked} />}
       </View>
-      <View style={{ paddingTop: CELL * 1.5 }}>
-        <CardTitle centred>{name}</CardTitle>
-      </View>
+      {!shortcut && (
+        <View style={{ paddingTop: CELL * 1.5 }}>
+          <CardTitle centred>{name}</CardTitle>
+        </View>
+      )}
     </CardTile>
   );
 }

@@ -212,6 +212,7 @@ export function PlayedArtistRow({
 }
 
 export function PlayedAlbumCard({
+  shortcut,
   album,
   detail,
   size,
@@ -223,6 +224,7 @@ export function PlayedAlbumCard({
 }: {
   album: PlayedAlbum;
   detail?: string | undefined;
+  shortcut?: boolean;
   size: number;
   /** Space between the cover and the caption: the card's own unless given. */
   captionTop?: number | undefined;
@@ -239,6 +241,7 @@ export function PlayedAlbumCard({
       accessibilityState={{ disabled: row.unavailable }}
     >
       <AlbumCard
+        shortcut={shortcut}
         title={album.title}
         artist={[album.albumArtist, detail].filter(Boolean).join(" · ")}
         artworkUri={row.artworkUri}
@@ -254,6 +257,7 @@ export function PlayedAlbumCard({
 }
 
 export function PlayedArtistCard({
+  shortcut,
   artist,
   size,
   selecting = false,
@@ -262,6 +266,7 @@ export function PlayedArtistCard({
   onLongPress,
 }: {
   artist: PlayedArtist;
+  shortcut?: boolean;
   size: number;
   selecting?: boolean;
   checked?: boolean | undefined;
@@ -276,6 +281,7 @@ export function PlayedArtistCard({
       accessibilityState={{ disabled: row.unavailable }}
     >
       <ArtistCard
+        shortcut={shortcut}
         name={artist.name}
         artist={row.image}
         size={size}

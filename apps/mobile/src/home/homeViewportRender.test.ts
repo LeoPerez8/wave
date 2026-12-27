@@ -46,6 +46,7 @@ const section = (title: string): HomeViewportSection => ({
         month: "Dec",
         weekday: "Mon",
         time: null,
+        more: "+2",
         city: "City",
         venue: "Venue",
         cardWidth: 272,
@@ -87,6 +88,7 @@ test("an unchanged shelf republishes nothing, a changed one once, without a seco
     const first = native().props.snapshot as string;
     const published = JSON.parse(first);
     assert.equal(published.revision, 1);
+    assert.equal(published.section.cards[0].ticket.more, "+2");
     assert.equal(published.section.cards[0].menu.rows.length, 2);
     assert.equal(shelf.renders, 1);
     // Each publish says what it serialized: the whole snapshot, once.

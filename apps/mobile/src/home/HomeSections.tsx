@@ -1,8 +1,9 @@
+import { View } from "react-native";
 import { usePositions } from "@/lib/usePositions";
 import type { PlayedAlbum, PlayedArtist } from "@wave/client/db/playedEntities";
 import { PlayedAlbumCard, PlayedArtistCard } from "@/stats/PlayedEntityViews";
 import { discoverTrackId, homeCardsShown, type QueueContext } from "@wave/core";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 
 import { COMPACT_SHELF, COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import type { HomeFavoriteRow, MostPlayedRow } from "@wave/client/db/playHistory";
@@ -217,8 +218,10 @@ export function MostPlayedRows({
 export function ArtistShelf<A extends PlayedArtist>({
   artists,
   selection,
+  below,
 }: {
   artists: readonly A[];
+  below?: (artist: A) => ReactNode;
   selection?: HomeSelection;
 }) {
   const activeSelection = selection?.enabled ? selection : undefined;
@@ -237,28 +240,32 @@ export function ArtistShelf<A extends PlayedArtist>({
     <CoverRow recycled>
       {artists.map((artist, index) => {
         const item = items[index];
-        if (activeSelection === undefined || item === undefined || "online" in artist) {
-          return (
-            <PlayedArtistCard
-              key={artist.id}
-              artist={artist}
-              size={COVER_ROW_TILE}
-              selecting={selecting}
-            />
-          );
-        }
-        return (
+        const selectable =
+          activeSelection !== undefined && item !== undefined && !("online" in artist);
+        const card = (
           <PlayedArtistCard
             key={artist.id}
             artist={artist}
             size={COVER_ROW_TILE}
             selecting={selecting}
-            checked={selecting ? activeSelection.isChecked(item) : undefined}
-            onPress={selecting ? () => activeSelection.toggle(item) : undefined}
-            onLongPress={menuLongPress(() =>
-              openArtistActions(artist, { onSelect: () => activeSelection.start(item) }),
-            )}
+            checked={selectable && selecting ? activeSelection.isChecked(item) : undefined}
+            onPress={selectable && selecting ? () => activeSelection.toggle(item) : undefined}
+            onLongPress={
+              selectable
+                ? menuLongPress(() =>
+                    openArtistActions(artist, { onSelect: () => activeSelection.start(item) }),
+                  )
+                : undefined
+            }
           />
+        );
+        return below ? (
+          <View key={artist.id} style={{ width: COVER_ROW_TILE }}>
+            {card}
+            {below(artist)}
+          </View>
+        ) : (
+          card
         );
       })}
     </CoverRow>

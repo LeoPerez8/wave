@@ -9,6 +9,9 @@ export const homeEn = {
   saveToLibrary: "Save to Library",
   savePlaylistFailed: "Couldn't save the playlist",
   /** Each section's title, in sentence case as Home heads it (the followed artists' sections and Community playlists have their own). */
+  orbits: "Orbits",
+  playlists: "Playlists",
+  newSection: "New",
   sections: {
     dj: "DJ",
     discover: "Discover",
@@ -49,6 +52,7 @@ export const homeEn = {
     /** A mix's card tapped, and its songs couldn't be read. */
     playAgainFailed: "Couldn't play the mix again",
   },
+  opensStats: "Opens Stats",
   seeAll: "See all",
   emptyTitle: "Nothing here yet",
   emptyMessage:
@@ -69,9 +73,20 @@ export const homeEn = {
   },
   /** Discover's sliders, from a tap on Home's title (#1696). */
   adjustRecommendations: "Adjust recommendations",
+  previewShorter: "Preview shorter Home",
+  applyPreview: "Apply",
+  cancelPreview: "Cancel",
+  undoPreview: "Undo",
+  abovePlayer: "Above the mini player",
+  partialSection: "Partly visible",
   notOnHome: "Not on Home",
   /** Other orbits (#1965): other accounts' orbits, one carousel per person chosen. */
   otherOrbits: {
+    mine: "Mine",
+    all: (count: number) => `All (${count})`,
+    search: "Search people",
+    empty: "No people found.",
+
     edit: "Edit",
     /** A carousel's head, as a screen reader says it: a tap plays all 9 songs. */
     play: (name: string) => `Play ${name}'s orbit as a Magic Queue`,

@@ -204,6 +204,7 @@ internal class TicketCardView(context: Context, owner: HomeCardOwner) : HomeCard
   val month = line(12f, 1).apply { letterSpacing = .08f }
   val weekday = line(13f, 1)
   val time = line(13f, 1, MEDIUM)
+  private val more = line(13f, 1, MEDIUM)
   private val perforation = TicketPerforation(context)
   private val avatarGround = GradientDrawable().apply { shape = GradientDrawable.OVAL }
   val cover = Cover(context)
@@ -225,6 +226,7 @@ internal class TicketCardView(context: Context, owner: HomeCardOwner) : HomeCard
       addView(month)
       addView(weekday)
       addView(time)
+      addView(more)
     }
     addView(stub, LayoutParams(dp(78), LayoutParams.MATCH_PARENT))
     addView(perforation, LayoutParams(dp(16), LayoutParams.MATCH_PARENT).apply { setMargins(-dp(8), 0, -dp(8), 0) })
@@ -257,6 +259,9 @@ internal class TicketCardView(context: Context, owner: HomeCardOwner) : HomeCard
     time.text = ticket.time.orEmpty()
     time.setTextColor(colors.foreground)
     time.visibility = if (ticket.time == null) GONE else VISIBLE
+    more.text = ticket.more.orEmpty()
+    more.setTextColor(colors.foreground)
+    more.visibility = if (ticket.more == null) GONE else VISIBLE
     if (stubWidth != ticket.stubWidth) {
       stubWidth = ticket.stubWidth
       (stub.layoutParams as LayoutParams).width = dp(ticket.stubWidth)

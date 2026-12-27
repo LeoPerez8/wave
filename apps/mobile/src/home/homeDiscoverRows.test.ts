@@ -45,7 +45,7 @@ const hooks = registerHooks({
     if (specifier === "./homeArrangementSetting.ts")
       return {
         url: stub(
-          `const h = ${harness}; export const useHomeArrangement = () => ({ sections: h.sections, discoverRows: ["magic-queue", "artist-mixes"].filter((id) => h.sections.includes(id)) });`,
+          `const h = ${harness}; export const useHomeArrangement = () => ({ sections: h.sections, discoverRows: ["magic-queue", "artist-mixes"].filter((id) => h.sections.includes(id) || (id === "artist-mixes" && h.sections.includes("most-played"))) });`,
         ),
         shortCircuit: true,
       };
@@ -114,5 +114,12 @@ test("with neither row on Home, nothing focuses or builds", () => {
   renderHome(["recently-added"]);
   assert.equal(h.focus[0]?.[0], false);
   assert.deepEqual(h.mixes[0]?.slice(2), [false, false]);
+  assert.equal(h.queue[0]?.[0], false);
+});
+
+test("Most played offers artist mixes without prefetching the hidden shelf", () => {
+  renderHome(["most-played"]);
+  assert.equal(h.focus[0]?.[0], true);
+  assert.deepEqual(h.mixes[0]?.slice(2), [true, false]);
   assert.equal(h.queue[0]?.[0], false);
 });

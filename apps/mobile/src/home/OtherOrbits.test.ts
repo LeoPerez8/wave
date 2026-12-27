@@ -64,6 +64,7 @@ Object.assign(globalThis, {
 });
 
 interface Harness {
+  overlay?: { render: (close: () => void) => React.ReactElement };
   flows: unknown[];
   shown: unknown;
   covers: Map<string, { library: string }>;
@@ -113,6 +114,9 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
        export const withRepeat = (animation, times, reverse) => { ${shared}.repeats.push({ animation, times, reverse }); return 0; };
        export const cancelAnimation = () => { ${shared}.cancels += 1; };`,
     ),
+    "@/sync/ownAccount": stubModule("export const useOwnAccount=()=>null;"),
+    "@/motion/HeldScrollLock": host("HeldScrollView"),
+    "@/components/TextField": host("TextField"),
     "@/components/WaveMark": stubModule(
       `import { createElement } from ${reactModule};
        export const WaveMark = (props) => { ${shared}.flows.push(props.flow?.running); return createElement("WaveMark", props); };`,
@@ -127,7 +131,9 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
       `import { createElement } from ${reactModule};
        export const SongCard = props => { ${shared}.cards.push(props.label); return createElement("SongCard", props); };`,
     ),
-    "@/catalog/grid": stubModule(`export const CELL = 8;`),
+    "@/catalog/grid": stubModule(
+      `export const CELL = 8; export const grid={margin:24};export const twoLineRowHeight = () => 56;`,
+    ),
     "@/catalog/TitledSection": host("TitledSection"),
     "@/components/ArrangementEditor": host("ArrangementEditor"),
     "@/components/IconButton": host("IconButton"),
@@ -135,7 +141,7 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
     "@/components/TextButton": host("TextButton"),
     "@/localisation/localisation": stubModule(
       `const localisation = { strings: { home: { otherOrbits: {
-         edit: "Edit", play: (name) => "Play " + name,
+         edit: "Edit", mine:"Mine",all:n=>"All ("+n+")",play: (name) => "Play " + name,
          startFrom: (title, credit, name) => title + ", " + credit + ", " + name,
          line: (line) => line.kind === "listening"
            ? "Listening · " + line.song.title + " — " + line.song.credit
@@ -149,7 +155,9 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
     ),
     "@/motion/Press": host("Press"),
     "@/motion/pressedRect": stubModule(`export const pressedRect = () => null;`),
-    "@/overlay/overlay": stubModule(`export const openOverlay = () => {};`),
+    "@/overlay/overlay": stubModule(
+      `export const openOverlay = request => { ${shared}.overlay=request; };`,
+    ),
     "@/playback/magicQueueStart": stubModule(`export const runMagicQueueStart = () => {};`),
     "@/playback/orbitMagicQueue": stubModule(
       `export const startOrbitMagicQueue = (owner, which) => { ${shared}.queues.push([owner.accountId, which]); ${shared}.owners.push(owner); return null; };`,
@@ -184,7 +192,7 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
   },
 );
 
-test("a carousel draws each song of the orbit, even two of the same recording", () => {
+test("an orbit draws each song of the orbit, even two of the same recording", () => {
   const warnings: string[] = [];
   const error = console.error;
   console.error = (...args: unknown[]) => warnings.push(args.map(String).join(" "));
@@ -316,6 +324,15 @@ test("listening and cover updates leave other people's song cards mounted and id
     assert.deepEqual(harness.cards, []);
     harness.covers = new Map([["luz", { library: "file:///new.jpg" }]]);
     update();
+    assert.deepEqual(
+      harness.cards,
+      [],
+      "a cover change in a hidden orbit never redraws the visible grid",
+    );
+    const luz = renderer.root
+      .findAllByType("Press" as never)
+      .find((press) => press.props.accessibilityLabel === "Luz");
+    act(() => luz!.props.onPress());
     assert.deepEqual(harness.cards, ["Track, Artist, Luz"]);
     assert.equal(songCards(renderer).at(-1)!.props.artworkUri, "file:///new.jpg");
   } finally {
@@ -341,18 +358,17 @@ const lineButton = (renderer: ReturnType<typeof create>) =>
     .findAllByType("Press" as never)
     .find((press) => /listen/.test(String(press.props.accessibilityLabel)));
 
-test("the photo and name play the whole orbit without a separate Play button", async () => {
+test("choosing an orbit only changes the grid; the song starts the queue", async () => {
   const renderer = await renderWithLine(null);
-  const presses = renderer.root.findAllByType("Press" as never);
-  const photo = presses.find((press) => press.findAllByType("AccountPhoto" as never).length);
-  const name = presses.find((press) => press.props.accessibilityLabel === "Play Eva");
-  act(() => photo!.props.onPress());
-  act(() => name!.props.onPress());
-  assert.deepEqual(harness.queues, [
-    ["eva", "all"],
-    ["eva", "all"],
-  ]);
-  assert.equal(renderer.root.findAllByType("IconButton" as never).length, 0);
+  const evaButton = renderer.root
+    .findAllByType("Press" as never)
+    .find((p) => p.props.accessibilityLabel === "Eva");
+  act(() => evaButton!.props.onPress());
+  assert.deepEqual(harness.queues, []);
+  const cards = songCards(renderer);
+  assert.equal(cards[0]!.props.overlay, true);
+  act(() => cards[2]!.props.onPress());
+  assert.deepEqual(harness.queues, [["eva", 2]]);
   await act(async () => renderer.unmount());
 });
 
@@ -448,4 +464,97 @@ test("under Reduce motion the waves stand still, and a listened line has none", 
   const listened = await renderWithLine({ kind: "listened", song: playing, minutes: 5 });
   assert.deepEqual(listened.root.findAllByType("WaveMark" as never), []);
   await act(async () => listened.unmount());
+});
+
+test("All finds a chosen person across accents and opens their grid without starting playback", async () => {
+  const original = harness.shown;
+  const luz = {
+    ...eva,
+    name: "Lúz",
+    accountId: "luz",
+    summary: { ...eva.summary, orbit: [song("luz", "Luz song")] },
+  };
+  harness.shown = {
+    carousels: [
+      { orbit: eva, line: null },
+      { orbit: luz, line: null },
+    ],
+    edit: [],
+    invitation: false,
+  };
+  harness.queues = [];
+  const selection = homeSelection(false).selection;
+  let home: ReturnType<typeof create> | undefined;
+  let list: ReturnType<typeof create> | undefined;
+  let closed = false;
+  try {
+    await act(async () => {
+      home = create(
+        createElement(OtherOrbitsSection, {
+          title: "Orbits",
+          selection: selection as never,
+          ownGrid: createElement("own-grid"),
+        }),
+      );
+    });
+    assert.equal(songCards(home!).length, 0);
+    const action = home!.root.findByType("TitledSection" as never).props.action;
+    assert.equal(action.label, "All (3)");
+    act(() => action.onPress());
+    act(() => {
+      list = create(
+        harness.overlay!.render(() => {
+          closed = true;
+        }),
+      );
+    });
+    act(() => list!.root.findByType("TextField" as never).props.onChangeText("lUz"));
+    const matches = list!.root.findAllByType("Press" as never);
+    assert.equal(matches.length, 1);
+    act(() => matches[0]!.props.onPress());
+    assert.equal(closed, true);
+    assert.equal(songCards(home!)[0]!.props.title, "Luz song");
+    assert.deepEqual(harness.queues, []);
+    act(() =>
+      home!.root
+        .findAllByType("Press" as never)
+        .find((p) => p.props.accessibilityLabel === "Mine")!
+        .props.onPress(),
+    );
+    assert.equal(songCards(home!).length, 0);
+    assert.deepEqual(harness.queues, []);
+  } finally {
+    act(() => {
+      home?.unmount();
+      list?.unmount();
+    });
+    harness.shown = original;
+  }
+});
+
+test("a layout that showed other people first still lets me return to my own orbit", async () => {
+  const selection = homeSelection(false).selection;
+  let home!: ReturnType<typeof create>;
+  await act(async () => {
+    home = create(
+      createElement(OtherOrbitsSection, {
+        title: "Orbits",
+        selection: selection as never,
+        ownGrid: createElement("own-grid"),
+        preferOthers: true,
+      }),
+    );
+  });
+  try {
+    assert.equal(songCards(home)[0]?.props.title, "First");
+    act(() =>
+      home.root
+        .findAllByType("Press" as never)
+        .find((p) => p.props.accessibilityLabel === "Mine")!
+        .props.onPress(),
+    );
+    assert.equal(songCards(home).length, 0);
+  } finally {
+    act(() => home.unmount());
+  }
 });

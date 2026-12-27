@@ -1,7 +1,8 @@
 import { fullRadius, ICON, RADIUS } from "@wave/core";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 
+import { Text } from "@/components/Text";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import type { CoverIdentity } from "../songArtwork";
@@ -61,6 +62,9 @@ function SongCover({
 const TILE = { size: CELL * 13, disc: CELL * 3.5, inset: CELL } as const;
 
 type Props = {
+  shortcut?: boolean | undefined;
+  /** Home grid: place both lines inside the cover. */
+  overlay?: boolean;
   title: string;
   /** The line under the title, the artist credit unless the caller says otherwise. */
   artist: string;
@@ -82,12 +86,14 @@ type Props = {
 
 /** A song on a shelf or in a grid: its play-disc cover, the title and artist under it. */
 export function SongCard({
+  shortcut,
   title,
   artist,
   artworkUri,
   identity,
   size = TILE.size,
   captionTop = CAPTION_TOP,
+  overlay = false,
   label,
   unavailable,
   onPress,
@@ -98,6 +104,7 @@ export function SongCard({
   const scale = size / TILE.size;
   return (
     <CardTile
+      shortcut={shortcut ? title : undefined}
       width={size}
       unavailable={unavailable}
       label={label ?? strings.library.songLabel(title, artist)}
@@ -105,19 +112,88 @@ export function SongCard({
       onLongPress={onLongPress}
       checked={checked}
     >
-      <SongCover
+      {overlay ? (
+        <GridCover
+          size={size}
+          title={title}
+          artist={artist}
+          artworkUri={artworkUri}
+          identity={identity}
+        />
+      ) : (
+        <SongCover
+          identity={identity ?? { title, artist }}
+          uri={artworkUri}
+          size={size}
+          disc={TILE.disc * scale}
+          inset={TILE.inset * scale}
+          radius={RADIUS.tile}
+        />
+      )}
+      {checked !== undefined && <TileCheck checked={checked} />}
+      {!overlay && !shortcut && (
+        <View style={{ paddingTop: captionTop }}>
+          <CardTitle verbatim>{title}</CardTitle>
+          <CardDetail>{artist}</CardDetail>
+        </View>
+      )}
+    </CardTile>
+  );
+}
+
+const shade =
+  "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.72) 40%, rgba(0,0,0,0.94) 100%)";
+const scrim =
+  Platform.OS === "web" ? { backgroundImage: shade } : { experimental_backgroundImage: shade };
+
+/** A full-width scrim follows the caption when text size or title length grows. */
+function GridCover({
+  size,
+  title,
+  artist,
+  artworkUri,
+  identity,
+}: Pick<Props, "title" | "artist" | "artworkUri" | "identity"> & { size: number }) {
+  return (
+    <View style={{ width: size, height: size, borderRadius: RADIUS.tile, overflow: "hidden" }}>
+      <Artwork
         identity={identity ?? { title, artist }}
         uri={artworkUri}
         size={size}
-        disc={TILE.disc * scale}
-        inset={TILE.inset * scale}
         radius={RADIUS.tile}
       />
-      {checked !== undefined && <TileCheck checked={checked} />}
-      <View style={{ paddingTop: captionTop }}>
-        <CardTitle verbatim>{title}</CardTitle>
-        <CardDetail>{artist}</CardDetail>
+      <View
+        style={{
+          ...scrim,
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          paddingHorizontal: 6,
+          paddingBottom: 6,
+          paddingTop: CELL * 3,
+        }}
+      >
+        <Text
+          variant="caption"
+          tone="none"
+          weight={600}
+          numberOfLines={2}
+          verbatim
+          style={{ color: "#fff" }}
+        >
+          {title}
+        </Text>
+        <Text
+          variant="caption"
+          tone="none"
+          numberOfLines={1}
+          weight={500}
+          style={{ color: "#ddd" }}
+        >
+          {artist}
+        </Text>
       </View>
-    </CardTile>
+    </View>
   );
 }

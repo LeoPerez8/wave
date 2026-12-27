@@ -1,15 +1,10 @@
-import { useLocalisation } from "@/localisation/localisation";
 import {
   longListBurstPace,
-  statsFacts,
-  summedListeningTotals,
   type CollectionKind,
   type FavoriteEntry,
   type FavoritePlays,
   type LibraryQueryTraits,
   type LibraryReads,
-  type StatsFacts,
-  type ListeningSums,
   type MissingTrack,
   type MenuSoundGaps,
 } from "@wave/core";
@@ -20,7 +15,6 @@ import { AppState } from "react-native";
 
 import { WaveNative } from "@/native/waveNative";
 import { homeContent, type HomeContent } from "@/home/homeOpening";
-import { useSnapshotted } from "@/home/homeSnapshot";
 import { useSightedSelector, useSightedStore } from "@/lib/screenSight";
 import { librarySongsOf } from "@/playback/playlistMenuReads";
 import { createAllFilesAccess, type AllFilesAccessState } from "./allFilesAccess";
@@ -627,36 +621,6 @@ export const readListeningSums = storeQuery(
   (store) => store.listeningSums,
   KEEPS_SAME,
 );
-
-/**
- * Home's Stats facts (library and all-time listening totals), or
- * undefined while loading. The library totals are Library's counts; the
- * listening totals one row of the all-time play totals, re-read after plays
- * (at most every 1.5 s while Home is in sight, else when it comes back) and
- * scan batches. Kept ready from startup (`readListeningSums`, and Library's counts).
- */
-export const useStatsFacts = (): StatsFacts | undefined => {
-  const { language } = useLocalisation();
-  const counts = useLibraryCounts();
-  const sums = useLibraryQuery<ListeningSums | undefined>(readListeningSums, undefined);
-  const read = useMemo(
-    () =>
-      counts === undefined || sums === undefined
-        ? undefined
-        : {
-            library: { songs: counts.songs, albums: counts.albums, artists: counts.artists },
-            listening: summedListeningTotals(sums),
-          },
-    [counts, sums],
-  );
-  // At a cold start, Home's snapshot's totals until both reads answer (#1353), drawn in the
-  // language of the moment: a language changed since the save still reads right.
-  const totals = useSnapshotted("stats", read);
-  return useMemo(
-    () => totals && statsFacts(totals.library, totals.listening, language),
-    [totals, language],
-  );
-};
 
 export const usePlaylistGraveyard = (id: number) => {
   const query = useMemo(

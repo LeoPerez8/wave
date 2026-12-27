@@ -5400,7 +5400,12 @@ export { chartAxis, chartBarAt, chartShade } from "./barChart.ts";
 export type { ChartAxisLabel } from "./barChart.ts";
 export { songStats, songStatsYear } from "./songStats.ts";
 export type { SongPlay, SongStats, SongStatsChart, SongStatsInput } from "./songStats.ts";
-export { listeningSpans, statsListening, statsTimeListened } from "./statsListening.ts";
+export {
+  homeListeningWeek,
+  listeningSpans,
+  statsListening,
+  statsTimeListened,
+} from "./statsListening.ts";
 export type {
   ListeningSpan,
   SpanListening,
@@ -5412,3 +5417,12 @@ export type {
   StatsMostListened,
   StatsTimeListened,
 } from "./statsListening.ts";
+export {
+  type MobileHome,
+  editMobileHome,
+  parseMobileHome,
+  storedMobileHome,
+  mobileHomeHidden,
+  mobileHomeSectionTitle,
+  shortHomeArrangement,
+} from "./mobileHome.ts";

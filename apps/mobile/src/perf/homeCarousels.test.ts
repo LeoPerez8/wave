@@ -16,7 +16,6 @@ const HOME_CAROUSELS = [
   "home/HomeSection.tsx",
   "home/HomeSections.tsx",
   "home/NewReleases.tsx",
-  "home/RecentlyPlayedShelf.tsx",
   "home/UpcomingShows.tsx",
 ];
 
@@ -36,6 +35,13 @@ test("Home's carousels mount only the tiles on screen and a little ahead (#1556)
     assert.doesNotMatch(page, /<CoverRow(?: staged)?>/, `${file} has a row that mounts every tile`);
     assert.doesNotMatch(page, /<ScrollView[^>]*\bhorizontal\b/, `${file} has its own sideways row`);
   }
+});
+
+test("Recently played uses the staged pager for six shortcuts at a time", () => {
+  const recent = source("home/RecentlyPlayedShelf.tsx");
+  assert.match(recent, /<MagicQueueCarousel pages=\{pages\}/);
+  assert.match(recent, /shortcuts\.slice\(place \* 6, place \* 6 \+ 6\)/);
+  assert.doesNotMatch(recent, /<ScrollView[^>]*\bhorizontal\b/);
 });
 
 test("a release tile registers nothing a recycled cell would lose (#1556)", () => {

@@ -7,6 +7,9 @@ export const homePtBr: typeof homeEn = {
   title: "Wave",
   saveToLibrary: "Salvar na Biblioteca",
   savePlaylistFailed: "Não foi possível salvar a playlist",
+  orbits: "Órbitas",
+  playlists: "Playlists",
+  newSection: "Nova",
   sections: {
     dj: "DJ",
     discover: "Descobrir",
@@ -36,6 +39,7 @@ export const homePtBr: typeof homeEn = {
     playAgain: (mix: string) => `Tocar ${mix} de novo`,
     playAgainFailed: "Não foi possível tocar o mix de novo",
   },
+  opensStats: "Abre as estatísticas",
   seeAll: "Ver tudo",
   emptyTitle: "Nada por aqui ainda",
   emptyMessage:
@@ -54,8 +58,19 @@ export const homePtBr: typeof homeEn = {
         : `Jam com ${names.join(", ")}${more > 0 ? ` e mais ${more}` : ""}`,
   },
   adjustRecommendations: "Ajustar recomendações",
+  previewShorter: "Ver Início mais curto",
+  applyPreview: "Aplicar",
+  cancelPreview: "Cancelar",
+  undoPreview: "Desfazer",
+  abovePlayer: "Acima do miniplayer",
+  partialSection: "Parcialmente visível",
   notOnHome: "Fora do Início",
   otherOrbits: {
+    mine: "Minha",
+    all: (count: number) => `Todas (${count})`,
+    search: "Buscar pessoa",
+    empty: "Nenhuma pessoa encontrada.",
+
     edit: "Editar",
     play: (name: string) => `Tocar a órbita de ${name} como Fila Mágica`,
     startFrom: (title: string, artist: string, name: string) =>

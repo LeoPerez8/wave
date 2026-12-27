@@ -1,3 +1,4 @@
+import { recordHomeHeight } from "@/home/homeHeights";
 import { useRenderCost } from "@/lib/renderCost";
 import { HomeFollowProvider } from "@/home/useHomeFollow";
 import { useLocalisation } from "@/localisation/localisation";
@@ -154,18 +155,19 @@ function HomeContent({
               message={strings.home.emptyMessage}
             />
             {/* Discover's Artist mixes grow from YouTube Music's chart while the Library is empty. */}
-            {homeItems(arrangement, { nothingPlayed, empty: true }).map((item) =>
-              typeof item === "string" ? null : HomeNativeSection &&
-                item.section === "upcoming-shows" ? (
-                <HomeNativeSection key={item.section} id={item.section} />
-              ) : (
-                <HomeSection
-                  key={item.section}
-                  id={item.section}
-                  home={home}
-                  selection={selection}
-                />
-              ),
+            {homeItems(arrangement, { nothingPlayed, empty: true, unifiedOrbit: true }).map(
+              (item) =>
+                typeof item === "string" ? null : HomeNativeSection &&
+                  item.section === "upcoming-shows" ? (
+                  <HomeNativeSection key={item.section} id={item.section} />
+                ) : (
+                  <HomeSection
+                    key={item.section}
+                    id={item.section}
+                    home={home}
+                    selection={selection}
+                  />
+                ),
             )}
           </>
         }
@@ -283,7 +285,12 @@ const HomeRows = memo(function HomeRows({
             {strings.home.playHint}
           </HomeLine>
         ) : (
-          <StagedShelf key={item.section} id={item.section} selection={selection} />
+          <View
+            key={item.section}
+            onLayout={(event) => recordHomeHeight(item.section, event.nativeEvent.layout.height)}
+          >
+            <StagedShelf id={item.section} selection={selection} />
+          </View>
         ),
       )}
     </StagedSections>

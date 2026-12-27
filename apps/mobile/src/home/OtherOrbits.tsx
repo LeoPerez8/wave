@@ -3,14 +3,24 @@ import {
   RADIUS,
   editOtherOrbitsChoice,
   fullRadius,
+  foldAccentsAndCase,
   orbitSongCover,
   type ListeningLine,
   type OrbitCoverFound,
   type OtherOrbitsEditEntry,
   type ServedOrbit,
 } from "@wave/core";
-import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { useWindowDimensions, View } from "react-native";
+import {
+  memo,
+  type ReactNode,
+  useRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { type ScrollViewInstance, useWindowDimensions, View } from "react-native";
 import {
   cancelAnimation,
   Easing,
@@ -20,9 +30,13 @@ import {
   withTiming,
 } from "react-native-reanimated";
 
-import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
+import { HeldScrollView } from "@/motion/HeldScrollLock";
+import { useOwnAccount } from "@/sync/ownAccount";
+import { textStyle } from "@/components/textVariants";
+import { TextField } from "@/components/TextField";
+import { homeSongGrid, SONG_GRID_GAP } from "./homeOpening";
 import { SongCard } from "@/catalog/cards/SongCard";
-import { CELL } from "@/catalog/grid";
+import { CELL, grid } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
 import { ArrangementEditor } from "@/components/ArrangementEditor";
 import { Text } from "@/components/Text";
@@ -57,8 +71,6 @@ import {
 
 /** A carousel head's photo: a size under a row's, beside the name. */
 const HEAD_PHOTO = CELL * 4;
-/** The space between one person's carousel and the next person's head. */
-const CAROUSEL_GAP = CELL * 4;
 /** The invitation's faces, overlapping, each in a ring of the card's ground. */
 const FACE = CELL * 5;
 const RING = CELL / 4;
@@ -75,8 +87,8 @@ const orbitOwner = (orbit: ServedOrbit) => ({
   summary: orbit.summary,
 });
 
-/** Starts a Magic Queue guided by [orbit]'s taste, from its song at [which] or all 9. */
-const startOrbitQueue = (orbit: ServedOrbit, which: number | "all"): void =>
+/** Starts a queue from the tapped song, guided by the selected person. */
+const startOrbitQueue = (orbit: ServedOrbit, which: number): void =>
   runMagicQueueStart(startOrbitMagicQueue(orbitOwner(orbit), which));
 
 const NO_TILES: readonly OrbitTile[] = [];
@@ -216,66 +228,6 @@ function useOrbitTiles(orbit: ServedOrbit, selection: HomeSelection) {
   };
 }
 
-/**
- * One person's carousel: their photo and name (with their Listening now line
- * under it) over the 9 songs of their orbit. A tap on a song starts a
- * Magic Queue from it; a long press opens its menu, whose Magic Queue starts
- * the same one, and which offers Select. While Home selects, a tap checks the song.
- */
-const OrbitCarousel = memo(
-  function OrbitCarousel({
-    orbit,
-    line,
-    covers,
-    selection,
-  }: {
-    orbit: ServedOrbit;
-    line: ListeningLine | null;
-    covers: ReadonlyMap<string, OrbitCoverFound>;
-    selection: HomeSelection;
-  }) {
-    const { strings } = useLocalisation();
-    const text = strings.home.otherOrbits;
-    return (
-      <View style={{ gap: CELL * 1.5 }}>
-        {/* The photo and the name each play the orbit; the line under the name is its own button. */}
-        <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
-          <Press
-            accessible={false}
-            importantForAccessibility="no-hide-descendants"
-            onPress={() => startOrbitQueue(orbit, "all")}
-            depth={0.02}
-          >
-            <AccountPhoto name={orbit.name} photoUrl={orbit.photo} size={HEAD_PHOTO} />
-          </Press>
-          <View className="shrink">
-            <Press
-              accessibilityRole="button"
-              accessibilityLabel={text.play(orbit.name)}
-              onPress={() => startOrbitQueue(orbit, "all")}
-              depth={0.02}
-            >
-              <Text variant="body" weight={600} numberOfLines={1}>
-                {orbit.name}
-              </Text>
-            </Press>
-            {line === null ? null : <ListeningLineRow orbit={orbit} line={line} />}
-          </View>
-        </View>
-        <OrbitSongs orbit={orbit} covers={covers} selection={selection} />
-      </View>
-    );
-  },
-  (before, after) =>
-    before.orbit === after.orbit &&
-    before.selection === after.selection &&
-    before.line?.song === after.line?.song &&
-    before.line?.kind === after.line?.kind &&
-    (before.line?.kind !== "listened" ||
-      (after.line?.kind === "listened" && before.line.minutes === after.line.minutes)) &&
-    sameCovers(before.orbit, before.covers, after.covers),
-);
-
 type Covers = ReadonlyMap<string, OrbitCoverFound>;
 
 /** A cover lookup can replace the whole map. Only the nine displayed covers matter. */
@@ -302,8 +254,15 @@ const OrbitSongs = memo(
     const text = strings.home.otherOrbits;
     const { tiles, select } = useOrbitTiles(orbit, selection);
     const { selecting } = selection;
+    const { width, fontScale } = useWindowDimensions();
+    const [available, setAvailable] = useState(width - 2 * grid.margin);
+    const { size } = homeSongGrid(available, fontScale);
     return (
-      <CoverRow recycled>
+      <View
+        onLayout={(event) => setAvailable(event.nativeEvent.layout.width)}
+        className="flex-row flex-wrap"
+        style={{ gap: SONG_GRID_GAP }}
+      >
         {orbit.summary.orbit.map((song, index) => {
           const tile = tiles?.[index] ?? null;
           return (
@@ -313,7 +272,8 @@ const OrbitSongs = memo(
               title={song.title}
               artist={song.credit}
               artworkUri={orbitSongCover(song, covers.get(song.recordingKey) ?? {})}
-              size={COVER_ROW_TILE}
+              size={size}
+              overlay
               label={text.startFrom(song.title, song.credit, orbit.name)}
               checked={selecting ? tile !== null && selection.isChecked(tile) : undefined}
               onPress={() => {
@@ -334,7 +294,7 @@ const OrbitSongs = memo(
             />
           );
         })}
-      </CoverRow>
+      </View>
     );
   },
   (before, after) =>
@@ -433,7 +393,7 @@ function OtherOrbitsEditorCard({ done }: { done: (chosen: readonly string[]) => 
     <>
       <View style={{ paddingTop: CELL, paddingBottom: CELL * 2 }}>
         <Text accessibilityRole="header" variant="title2">
-          {strings.home.sections["other-orbits"]}
+          {strings.home.sections["in-your-orbit"]}
         </Text>
       </View>
       <ArrangementEditor
@@ -455,7 +415,7 @@ function OtherOrbitsEditorCard({ done }: { done: (chosen: readonly string[]) => 
 /** Edit and Choose People: Edit's card; Done saves the choice, Back leaves it. */
 export const openOtherOrbitsEditor = (): void => {
   openOverlay({
-    label: currentLocalisation().strings.home.sections["other-orbits"],
+    label: currentLocalisation().strings.home.sections["in-your-orbit"],
     anchor: pressedRect(),
     render: (close) => (
       <OtherOrbitsEditorCard
@@ -468,49 +428,224 @@ export const openOtherOrbitsEditor = (): void => {
   });
 };
 
-/**
- * Other orbits (spec #1965): a carousel per person chosen who shows, in the
- * owner's order after those listening now (#2134), or the invitation while none does and someone could; nothing
- * signed out or with no public profile to choose. It draws what's kept on the
- * phone and never waits on the network.
- */
+type Person = { id: string | null; name: string; photo: string | null };
+const FACE_WIDTH = CELL * 7;
+
+function OrbitPicker({
+  people,
+  selected,
+  pick,
+  close,
+}: {
+  people: readonly Person[];
+  selected: string | null;
+  pick: (id: string | null) => void;
+  close: () => void;
+}) {
+  const { strings } = useLocalisation();
+  const text = strings.home.otherOrbits;
+  const [query, search] = useState("");
+  const term = foldAccentsAndCase(query);
+  const matches = people.filter((person) => foldAccentsAndCase(person.name).includes(term));
+  return (
+    <>
+      <View className="flex-row items-center justify-between">
+        <Text variant="title2" accessibilityRole="header">
+          {strings.home.sections["in-your-orbit"]}
+        </Text>
+        <TextButton
+          label={text.edit}
+          onPress={() => {
+            close();
+            openOtherOrbitsEditor();
+          }}
+        />
+      </View>
+      <TextField
+        accessibilityLabel={text.search}
+        placeholder={text.search}
+        value={query}
+        onChangeText={search}
+        autoCorrect={false}
+        className={`bg-fill ${textStyle("body").className}`}
+        style={{
+          minHeight: 48,
+          borderRadius: RADIUS.tile,
+          paddingHorizontal: CELL * 1.5,
+          marginVertical: CELL,
+        }}
+      />
+      {matches.length === 0 && (
+        <Text variant="footnote" tone="secondary">
+          {text.empty}
+        </Text>
+      )}
+      {matches.map((person) => (
+        <Press
+          key={person.id ?? "mine"}
+          accessibilityRole="button"
+          accessibilityLabel={person.name}
+          accessibilityState={{ selected: person.id === selected }}
+          onPress={() => {
+            pick(person.id);
+            close();
+          }}
+          className="flex-row items-center"
+          style={{ gap: CELL * 1.5, minHeight: CELL * 7 }}
+        >
+          <AccountPhoto name={person.name} photoUrl={person.photo} size={HEAD_PHOTO} />
+          <Text
+            variant="subheadline"
+            weight={500}
+            tone={person.id === selected ? "accent" : "foreground"}
+            className="shrink"
+          >
+            {person.name}
+          </Text>
+        </Press>
+      ))}
+    </>
+  );
+}
+
+/** Keep the selected person on screen when All picks someone beyond the fold or listening reorders the strip. */
+function PersonStrip({
+  people,
+  selected,
+  pick,
+  disabled,
+}: {
+  people: readonly Person[];
+  selected: string | null;
+  pick: (id: string | null) => void;
+  disabled: boolean;
+}) {
+  const strip = useRef<ScrollViewInstance>(null);
+  const [width, setWidth] = useState(0);
+  const index = people.findIndex((person) => person.id === selected);
+  const { fontScale } = useWindowDimensions();
+  const tile = FACE_WIDTH * Math.max(1, fontScale);
+  const step = tile + CELL;
+  useEffect(() => {
+    if (width > 0 && index >= 0)
+      strip.current?.scrollTo({
+        x: Math.max(0, index * step - (width - tile) / 2),
+        animated: false,
+      });
+  }, [index, width, step, tile]);
+  return (
+    <HeldScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      contentContainerStyle={{ gap: CELL }}
+    >
+      {people.map((person) => {
+        const active = person.id === selected;
+        return (
+          <Press
+            key={person.id ?? "mine"}
+            accessibilityRole="button"
+            accessibilityLabel={person.name}
+            accessibilityState={{ selected: active, disabled }}
+            disabled={disabled}
+            onPress={() => pick(person.id)}
+            className="items-center"
+            style={{ width: tile, gap: CELL / 2 }}
+          >
+            <View
+              className={active ? "border-foreground" : "border-transparent"}
+              style={{ padding: 2, borderWidth: 2, borderRadius: fullRadius(48) }}
+            >
+              <AccountPhoto name={person.name} photoUrl={person.photo} size={40} />
+            </View>
+            <Text
+              variant="caption"
+              numberOfLines={1}
+              weight={active ? 600 : 500}
+              tone={active ? "foreground" : "secondary"}
+            >
+              {person.name}
+            </Text>
+          </Press>
+        );
+      })}
+    </HeldScrollView>
+  );
+}
+
+/** One grid at a time. Selecting a person never replaces the queue. */
 export function OtherOrbitsSection({
   title,
   selection,
+  ownGrid,
+  preferOthers = false,
 }: {
   title: string;
   selection: HomeSelection;
+  ownGrid?: ReactNode;
+  preferOthers?: boolean;
 }) {
   const { strings } = useLocalisation();
+  const text = strings.home.otherOrbits;
   const signedIn = useWaveSignedIn();
   const { shown, covers } = useOtherOrbits();
-  const { carousels, invitation, edit } = shown;
-  if (signedIn === false || (carousels.length === 0 && !invitation)) return null;
+  const [chosen, pick] = useState<string | null | undefined>(preferOthers ? undefined : null);
+  const others = signedIn === false ? [] : shown.carousels;
+  const hasOwn = ownGrid != null;
+  const people: Person[] = others.map(({ orbit }) => ({
+    id: orbit.accountId,
+    name: orbit.name,
+    photo: orbit.photo,
+  }));
+  const owner = useOwnAccount(hasOwn && others.length > 0);
+  if (hasOwn) people.unshift({ id: null, name: text.mine, photo: owner?.photoUrl ?? null });
+  const selected =
+    others.find(({ orbit }) => orbit.accountId === chosen) ??
+    (!hasOwn || chosen === undefined ? others[0] : undefined);
+  const current = selected?.orbit.accountId ?? null;
+  const invitation = signedIn !== false && shown.invitation;
+  if (!hasOwn && !selected && !invitation) return null;
+  const openPicker = () =>
+    openOverlay({
+      label: title,
+      anchor: pressedRect(),
+      align: "top",
+      render: (close) => (
+        <OrbitPicker people={people} selected={current} close={close} pick={pick} />
+      ),
+    });
+  const action =
+    others.length > 0
+      ? { label: text.all(people.length), onPress: openPicker }
+      : hasOwn && invitation
+        ? { label: text.choosePeople, onPress: openOtherOrbitsEditor }
+        : undefined;
   return (
-    <TitledSection
-      title={title}
-      action={
-        invitation
-          ? undefined
-          : { label: strings.home.otherOrbits.edit, onPress: openOtherOrbitsEditor }
-      }
-      selecting={selection.selecting}
-    >
-      {invitation ? (
-        <Invitation edit={edit} />
-      ) : (
-        <View style={{ gap: CAROUSEL_GAP }}>
-          {carousels.map(({ orbit, line }) => (
-            <OrbitCarousel
-              key={orbit.accountId}
-              orbit={orbit}
-              line={line}
+    <TitledSection title={title} action={action} selecting={selection.selecting}>
+      <View style={{ gap: CELL * 1.5 }}>
+        {others.length > 0 && (
+          <PersonStrip
+            people={people}
+            selected={current}
+            pick={pick}
+            disabled={selection.selecting}
+          />
+        )}
+        {selected ? (
+          <>
+            {selected.line && <ListeningLineRow orbit={selected.orbit} line={selected.line} />}
+            <OrbitSongs
+              key={selected.orbit.accountId}
+              orbit={selected.orbit}
               covers={covers}
               selection={selection}
             />
-          ))}
-        </View>
-      )}
+          </>
+        ) : (
+          (ownGrid ?? <Invitation edit={shown.edit} />)
+        )}
+      </View>
     </TitledSection>
   );
 }
