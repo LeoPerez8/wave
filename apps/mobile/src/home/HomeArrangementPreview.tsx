@@ -1,4 +1,11 @@
-import { homeItems, type HomeArrangement, type HomeSectionId } from "@wave/core";
+import {
+  homeItems,
+  sameOrder,
+  fullRadius,
+  RADIUS,
+  type HomeArrangement,
+  type HomeSectionId,
+} from "@wave/core";
 import { useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { Text } from "@/components/Text";
@@ -40,7 +47,7 @@ function AbovePlayer({
   };
   const rows = [];
   let remaining = room;
-  for (const item of homeItems(arrangement, homeOpeningState(content))) {
+  for (const item of homeItems(arrangement, { ...homeOpeningState(content), unifiedOrbit: true })) {
     if (typeof item === "string") continue;
     const id = item.section;
     if (local[id]?.length === 0) continue;
@@ -69,13 +76,16 @@ function AbovePlayer({
           {rows.map(({ id, size }, index) => (
             <View key={id} style={{ height: size * scale, paddingBottom: 2 }}>
               <View
-                className="flex-1 rounded bg-accent"
-                style={{ opacity: index % 2 ? 0.35 : 0.75 }}
+                className="flex-1 bg-accent"
+                style={{ borderRadius: RADIUS.row, opacity: index % 2 ? 0.35 : 0.75 }}
               />
             </View>
           ))}
         </View>
-        <View className="rounded-full bg-secondary" style={{ height: player * scale }} />
+        <View
+          className="bg-secondary"
+          style={{ borderRadius: fullRadius(player * scale), height: player * scale }}
+        />
       </View>
       <View className="flex-1">
         <Text variant="footnote" tone="secondary">
@@ -103,7 +113,7 @@ export function HomeArrangementPreview({
   } = useLocalisation();
   const [preview, setPreview] = useState<HomeArrangement | null>(null);
   const [previous, setPrevious] = useState<HomeArrangement | null>(null);
-  const comparing = preview === arrangement;
+  const comparing = preview !== null && sameOrder(preview.sections, arrangement.sections);
   return (
     <View>
       <AbovePlayer arrangement={comparing ? preset : arrangement} title={title} />
@@ -121,7 +131,7 @@ export function HomeArrangementPreview({
               }}
             />
           </>
-        ) : previous && arrangement === preset ? (
+        ) : previous && sameOrder(arrangement.sections, preset.sections) ? (
           <TextButton
             label={home.undoPreview}
             onPress={() => {

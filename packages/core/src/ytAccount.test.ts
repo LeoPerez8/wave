@@ -196,7 +196,7 @@ describe("confirmYtMusicOff", () => {
   const lost = [
     "Wave stops sending requests to YouTube. You lose:",
     "• Online search and streamed songs",
-    "• DJ, Discover and Community playlists on Home",
+    "• DJ, Magic Queue and Artist mixes on Home",
     "• Magic Queue and playlist suggestions",
     "• Downloads, imports and Export through YT Music",
     "Downloaded songs keep playing and nothing is deleted.",
@@ -227,7 +227,7 @@ describe("confirmYtMusicOff", () => {
     const perdas = [
       "O Wave para de fazer pedidos ao YouTube. Você perde:",
       "• Busca online e músicas por streaming",
-      "• DJ, Descobrir e playlists da comunidade no Início",
+      "• DJ, Fila Mágica e mixes de artistas no Início",
       "• Fila Mágica e sugestões nas playlists",
       "• Downloads, importações e exportar pelo YT Music",
       "As músicas baixadas continuam tocando e nada é apagado.",

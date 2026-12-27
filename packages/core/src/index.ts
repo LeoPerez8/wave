@@ -5417,3 +5417,12 @@ export type {
   StatsMostListened,
   StatsTimeListened,
 } from "./statsListening.ts";
+export {
+  type MobileHome,
+  editMobileHome,
+  parseMobileHome,
+  storedMobileHome,
+  mobileHomeHidden,
+  mobileHomeSectionTitle,
+  shortHomeArrangement,
+} from "./mobileHome.ts";

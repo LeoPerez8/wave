@@ -169,8 +169,6 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   "home/magicQueueSection.ts#useMagicQueueSection": { kind: "session", name: "keptPages" },
   // Kept on the phone as last built or read, and read from storage in the first frame.
   "home/discoverMixes.ts#useDiscoverMixes": { kind: "store" },
-  "home/communityPlaylists.ts#useCommunityPlaylists": { kind: "store" },
-  "home/communityPlaylists.ts#useKeptCommunityPlaylists": { kind: "store" },
   "home/useHomeFollow.ts#useHomeFollow": { kind: "store" },
 };
 
@@ -220,7 +218,6 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
       "library/nothingToShow.ts#useNothingToShow",
       "home/magicQueueSection.ts#useMagicQueueSection",
       "home/discoverMixes.ts#useDiscoverMixes",
-      "home/communityPlaylists.ts#useCommunityPlaylists",
       "home/useHomeFollow.ts#useHomeFollow",
     ],
   },

@@ -9,6 +9,9 @@ export const homeEn = {
   saveToLibrary: "Save to Library",
   savePlaylistFailed: "Couldn't save the playlist",
   /** Each section's title, in sentence case as Home heads it (the followed artists' sections and Community playlists have their own). */
+  orbits: "Orbits",
+  playlists: "Playlists",
+  newSection: "New",
   sections: {
     dj: "DJ",
     discover: "Discover",

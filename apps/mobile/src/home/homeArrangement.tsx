@@ -1,5 +1,5 @@
 import {
-  editHomeArrangement,
+  editMobileHome,
   homeTitlePresses,
   type Catalogue,
   type HomeArrangementEdit,
@@ -20,7 +20,7 @@ export { useHomeArrangement } from "./homeArrangementSetting";
 
 /** Applies [change] to Home's arrangement and saves it at once (Settings › Layout › Home). */
 export const editSavedHomeArrangement = (change: HomeArrangementEdit): void =>
-  setHomeArrangement(editHomeArrangement(currentHomeArrangement(), change));
+  setHomeArrangement(editMobileHome(currentHomeArrangement(), change));
 
 /**
  * Home's editor, a card at [anchor]. Done saves the arrangement; Back or a tap

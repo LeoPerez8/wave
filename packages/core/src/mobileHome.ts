@@ -1,0 +1,114 @@
+import { en, type Catalogue } from "./catalogueEn.ts";
+import {
+  HOME_SECTIONS,
+  editHomeArrangement,
+  homeSectionTitle,
+  parseHomeArrangement,
+  type HomeArrangement,
+  type HomeArrangementEdit,
+  type HomeSectionId,
+} from "./homeSections.ts";
+import { readStoredRecord } from "./storedJson.ts";
+
+/** The Library and desktop can still draw individual album and artist shelves. */
+const group = (id: HomeSectionId): HomeSectionId => {
+  switch (id) {
+    case "most-played-albums":
+    case "most-played-artists":
+      return "most-played";
+    case "other-orbits":
+      return "in-your-orbit";
+    case "from-your-library":
+      return "made-for-you";
+    default:
+      return id;
+  }
+};
+const grouped = (ids: readonly HomeSectionId[]) => [
+  ...new Set(ids.filter((id) => id !== "community-playlists").map(group)),
+];
+const catalogue = grouped(HOME_SECTIONS.map(({ id }) => id));
+
+export interface MobileHome extends HomeArrangement {
+  /** Sections added since this particular Home was arranged, until explicitly added. */
+  readonly newSections?: readonly HomeSectionId[];
+  /** The first previously visible shelf supplies the initial tab on upgrade. */
+  readonly firstSources?: readonly HomeSectionId[];
+}
+
+const layout = (sections: readonly HomeSectionId[], current: MobileHome): MobileHome => ({
+  ...current,
+  sections,
+  discoverRows: (["magic-queue", "artist-mixes"] as const).filter(
+    (id) => sections.includes(id) || (id === "artist-mixes" && sections.includes("most-played")),
+  ),
+});
+
+export const mobileHomeHidden = (home: HomeArrangement) =>
+  catalogue.filter((id) => !home.sections.includes(id));
+
+export const mobileHomeSectionTitle = (id: HomeSectionId, strings: Catalogue = en) =>
+  id === "in-your-orbit"
+    ? strings.home.orbits
+    : id === "made-for-you"
+      ? strings.home.playlists
+      : homeSectionTitle(id, strings);
+
+/** Preserve Discover's migration rules without silently showing newer sections. */
+export function parseMobileHome(stored: string | null): MobileHome {
+  const record = readStoredRecord(stored);
+  if (!Array.isArray(record.shown)) return layout(catalogue, parseHomeArrangement(null));
+  const known = new Set([...record.shown, ...(Array.isArray(record.hidden) ? record.hidden : [])]);
+  if (known.has("discover")) {
+    known.add("magic-queue");
+    known.add("artist-mixes");
+  }
+  if (known.has("listening-overview")) known.add("stats");
+  const previous = parseHomeArrangement(stored).sections.filter((id) => known.has(id));
+  const sections = grouped(previous);
+  const firstSources = sections.flatMap((id) => {
+    const first = previous.find((source) => group(source) === id);
+    return first && (first !== id || first === "made-for-you") ? [first] : [];
+  });
+  const unseen = catalogue.filter(
+    (id) => !HOME_SECTIONS.some((section) => group(section.id) === id && known.has(section.id)),
+  );
+  return layout(sections, { sections, discoverRows: [], newSections: unseen, firstSources });
+}
+
+/** Keep newly offered sections absent from the stored ids until the user chooses them. */
+export function storedMobileHome(home: MobileHome): string {
+  return JSON.stringify({
+    shown: home.sections.map(
+      (id) =>
+        home.firstSources?.find((source) => group(source) === id) ??
+        (id === "made-for-you" ? "from-your-library" : id),
+    ),
+    hidden: mobileHomeHidden(home).filter((id) => !home.newSections?.includes(id)),
+  });
+}
+
+export function editMobileHome(home: MobileHome, edit: HomeArrangementEdit): MobileHome {
+  const { sections } = editHomeArrangement(home, edit);
+  return layout(sections, {
+    ...home,
+    newSections: (home.newSections ?? []).filter((id) => !sections.includes(id)),
+  });
+}
+
+export const shortHomeArrangement = (home: MobileHome): MobileHome => {
+  const sections: HomeSectionId[] = [
+    "recently-played",
+    "dj",
+    "magic-queue",
+    "new-releases",
+    "made-for-you",
+    "in-your-orbit",
+    "most-played",
+  ];
+  return layout(sections, {
+    ...home,
+    firstSources: ["from-your-library"],
+    newSections: (home.newSections ?? []).filter((id) => !sections.includes(id)),
+  });
+};

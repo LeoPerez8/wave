@@ -1,4 +1,5 @@
 import IconRefresh from "@tabler/icons-react-native/IconRefresh";
+import { useSmartCaption } from "@/madeForYou/smartRules";
 import { useMadeForYouCards } from "@/madeForYou/madeForYou";
 import { useReleasesForYouRefresh } from "@/madeForYou/releasesForYou";
 import { openSmartPlaylist } from "@/madeForYou/routes";
@@ -13,7 +14,8 @@ import {
   discoverMixCaption,
   discoverMixRowsToBuild,
   discoverRowTitle,
-  homeSectionTitle,
+  mobileHomeSectionTitle,
+  artistPhotoName,
   inYourOrbitTileUnavailable,
   listMounts,
   MAGIC_QUEUE_PICKS,
@@ -63,7 +65,7 @@ import { menuLongPress } from "@/motion/menuLongPress";
 import { openPlaylistActions, openTrackActions } from "@/playback/ActionsMenu";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import type { Ranked } from "@/stats/Stats";
-import { openDiscoverMix, openYtPlaylist } from "@/ytmusic/routes";
+import { openDiscoverMix } from "@/ytmusic/routes";
 import { openYtSongActions } from "@/ytmusic/YtSongActions";
 import { discoverMixItem, playlistItem, trackItem, ytTrackItem } from "@/playback/mixedItems";
 import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
@@ -85,8 +87,8 @@ import {
   type MagicQueueSection,
 } from "./magicQueueSection";
 import { useHomeDiscoverRows } from "./homeDiscoverRows";
-import { openCommunityPlaylistActions } from "./CommunityPlaylistActions";
-import { useCommunityPlaylists } from "./communityPlaylists";
+import { persistedSetting } from "@/lib/persistedSetting";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { useFromYourLibrary } from "./fromYourLibrary";
 import { CarouselPageDots, MagicQueueCarousel } from "./MagicQueueCarousel";
 import { useHomeArrangement } from "./homeArrangement";
@@ -886,6 +888,7 @@ function OrbitTile({
  * is. Its tiles mount a row a frame (#1440), in a grid held as tall as all of them meanwhile.
  */
 function InYourOrbit({ title, selection }: SectionProps) {
+  const { firstSources } = useHomeArrangement();
   const songs = useInYourOrbit();
   const ytMusic = useYtMusicEnabled();
   const { width, fontScale } = useWindowDimensions();
@@ -917,177 +920,215 @@ function InYourOrbit({ title, selection }: SectionProps) {
         </MagicQueueGrid>
       </View>
     );
-  return <OtherOrbitsSection title={title} selection={selection} ownGrid={ownGrid} />;
+  return (
+    <OtherOrbitsSection
+      title={title}
+      selection={selection}
+      ownGrid={ownGrid}
+      preferOthers={firstSources?.includes("other-orbits") ?? false}
+    />
+  );
 }
 
-/**
- * From your library: the owner's most played playlists as cards in one row,
- * those played in the last 14 days first (Core's `fromYourLibrary`). A tap
- * opens the playlist, a long press its menu.
- */
-function FromYourLibrary({ title, selection }: SectionProps) {
+type PlaylistSource = "from-your-library" | "made-for-you";
+const playlistChoice = persistedSetting<PlaylistSource | null>({
+  key: "home.playlistSource",
+  read: (stored) => (stored === "from-your-library" || stored === "made-for-you" ? stored : null),
+  write: (value) => value,
+});
+
+/** Hide the switch while selecting so the checked list stays in sight. */
+function HomeSwitch<Id extends string>({
+  title,
+  selection,
+  segments,
+  selected,
+  onSelect,
+}: {
+  title: string;
+  selection: HomeSelection;
+  segments: readonly { id: Id; label: string }[];
+  selected: Id;
+  onSelect: (id: Id) => void;
+}) {
+  if (selection.selecting || segments.length < 2) return null;
+  return (
+    <View style={{ paddingVertical: CELL, marginBottom: CELL }}>
+      <SegmentedControl
+        fill
+        label={title}
+        segments={segments}
+        selected={selected}
+        onSelect={onSelect}
+      />
+    </View>
+  );
+}
+
+function HomePlaylists({ title, selection }: SectionProps) {
   const { strings } = useLocalisation();
+  const { firstSources } = useHomeArrangement();
   const playlists = useFromYourLibrary();
-  const items = useMemo(() => (playlists ?? []).map(playlistItem), [playlists]);
+  useReleasesForYouRefresh();
+  const cards = useMadeForYouCards();
+  const caption = useSmartCaption();
+  const choice =
+    playlistChoice.useValue() ??
+    (firstSources?.includes("made-for-you") ? "made-for-you" : "from-your-library");
+  const segments = (["from-your-library", "made-for-you"] as const)
+    .filter((id) => (id === "from-your-library" ? playlists?.length : cards?.length))
+    .map((id) => ({ id, label: strings.home.sections[id] }));
+  const selected = segments.find(({ id }) => id === choice)?.id ?? segments[0]?.id;
+  const items = useMemo(
+    () => (selected === "from-your-library" ? (playlists ?? []).map(playlistItem) : []),
+    [playlists, selected],
+  );
   useHomeTiles(selection, items);
-  if (playlists === undefined) return <HomeSectionSpace id="from-your-library" />;
-  if (playlists.length === 0) return null;
+  if (!selected)
+    return cards === undefined || playlists === undefined ? (
+      <HomeSectionSpace id="made-for-you" />
+    ) : null;
   return (
     <TitledSection title={title} selecting={selection.selecting}>
-      <CoverRow recycled>
-        {playlists.map((playlist, place) =>
-          (() => {
-            const item = items[place]!;
+      <HomeSwitch
+        title={title}
+        selection={selection}
+        segments={segments}
+        selected={selected}
+        onSelect={playlistChoice.set}
+      />
+      {selected === "from-your-library" && playlists ? (
+        <CoverRow recycled>
+          {playlists.map((playlist, place) =>
+            (() => {
+              const item = items[place]!;
+              return (
+                <PlaylistCard
+                  key={playlist.id}
+                  name={playlist.name}
+                  detail={songCount(playlist.trackCount, strings)}
+                  paths={playlist.thumbPaths}
+                  size={COVER_ROW_TILE}
+                  checked={selection.selecting ? selection.isChecked(item) : undefined}
+                  onPress={() =>
+                    selection.selecting
+                      ? selection.toggle(item)
+                      : openPlaylist(playlist.id, playlist)
+                  }
+                  onLongPress={
+                    selection.selecting
+                      ? undefined
+                      : menuLongPress(() =>
+                          openPlaylistActions(playlist, {
+                            onSelect: selection.enabled ? () => selection.start(item) : undefined,
+                          }),
+                        )
+                  }
+                />
+              );
+            })(),
+          )}
+        </CoverRow>
+      ) : cards ? (
+        <CoverRow recycled>
+          {cards.map((card) => {
+            const { title } = madeForYouCardName(card.id, strings);
+            const detail = caption(card.id);
             return (
               <PlaylistCard
-                key={playlist.id}
-                name={playlist.name}
-                detail={songCount(playlist.trackCount, strings)}
-                paths={playlist.thumbPaths}
+                key={card.id}
+                name={title}
+                label={strings.library.playlistLabel(madeForYouName(card.id, strings), detail)}
+                detail={detail}
+                paths={card.paths}
                 size={COVER_ROW_TILE}
-                checked={selection.selecting ? selection.isChecked(item) : undefined}
-                onPress={() =>
-                  selection.selecting ? selection.toggle(item) : openPlaylist(playlist.id, playlist)
-                }
+                onPress={() => {
+                  if (!selection.selecting) openSmartPlaylist(card.id);
+                }}
                 onLongPress={
                   selection.selecting
                     ? undefined
-                    : menuLongPress(() =>
-                        openPlaylistActions(playlist, {
-                          onSelect: selection.enabled ? () => selection.start(item) : undefined,
-                        }),
-                      )
+                    : menuLongPress(() => openSmartPlaylistActions(card.id))
                 }
               />
             );
-          })(),
-        )}
-      </CoverRow>
+          })}
+        </CoverRow>
+      ) : null}
     </TitledSection>
   );
 }
 
-/**
- * Made for you: a card per smart playlist with songs, in one row, in Core's
- * order (`madeForYouHomeCards`), each the playlist card From your library
- * draws (mosaic, name, count); a Throwbacks step's is titled with its step
- * ("1 year ago") over "Throwbacks", in place of its count. A tap opens its page, a long press its menu
- * (Play Next, Add to Queue, Show in Playlists). No See All, no refresh;
- * gone when none has songs. Blank space the first time, the last visit's cards
- * from Home's snapshot at a cold start. Each focus runs New releases for you's
- * lookup when due; its card joins the row when the first one answers.
- */
-function MadeForYou({ title, selection }: SectionProps) {
-  useReleasesForYouRefresh();
-  const cards = useMadeForYouCards();
+function MostPlayed({ title, selection, home }: SectionProps) {
   const { strings } = useLocalisation();
-  if (cards === undefined) return <HomeSectionSpace id="made-for-you" />;
-  if (cards.length === 0) return null;
+  const ranking = useMostPlayedOfAllTime();
+  const { firstSources } = useHomeArrangement();
+  const mixes = useContext(ArtistMixesContext);
+  const [choice, choose] = useState<"songs" | "albums" | "artists">(
+    firstSources?.includes("most-played-albums")
+      ? "albums"
+      : firstSources?.includes("most-played-artists")
+        ? "artists"
+        : "songs",
+  );
+  const albums = useMemo(() => withPlays(ranking?.albums), [ranking?.albums]);
+  const artists = useMemo(
+    () => ranking?.artists.map((entry) => entry.item) ?? [],
+    [ranking?.artists],
+  );
+  const lists = { songs: home.mostPlayed ?? [], albums, artists };
+  const segments = (["songs", "albums", "artists"] as const)
+    .filter((id) => lists[id].length > 0)
+    .map((id) => ({ id, label: strings.stats.facts[id] }));
+  const selected = segments.find(({ id }) => id === choice)?.id ?? segments[0]?.id;
+  if (!selected) return ranking === undefined ? <HomeSectionSpace id="most-played" /> : null;
   return (
-    <TitledSection title={title} selecting={selection.selecting}>
-      <CoverRow recycled>
-        {cards.map((card) => {
-          // A Throwbacks step's card is titled with its step, "Throwbacks" under it.
-          const { title, line } = madeForYouCardName(card.id, strings);
-          const count = songCount(card.count, strings);
-          return (
-            <PlaylistCard
-              key={card.id}
-              name={title}
-              label={strings.library.playlistLabel(madeForYouName(card.id, strings), count)}
-              detail={line ?? count}
-              paths={card.paths}
-              size={COVER_ROW_TILE}
-              onPress={() => {
-                if (!selection.selecting) openSmartPlaylist(card.id);
-              }}
-              onLongPress={
-                selection.selecting
-                  ? undefined
-                  : menuLongPress(() => openSmartPlaylistActions(card.id))
-              }
-            />
-          );
-        })}
-      </CoverRow>
+    <TitledSection
+      title={title}
+      selecting={selection.selecting}
+      action={{ label: strings.home.seeAll, onPress: () => openStatsSeeAll(selected, "all") }}
+    >
+      <HomeSwitch
+        title={title}
+        selection={selection}
+        segments={segments}
+        selected={selected}
+        onSelect={choose}
+      />
+      {selected === "songs" ? (
+        <MostPlayedRows rows={lists.songs} context={MOST_PLAYED_CONTEXT} selection={selection} />
+      ) : selected === "albums" ? (
+        <AlbumShelf
+          albums={albums}
+          detail={(album) => strings.stats.plays(album.countedPlays)}
+          selection={selection}
+        />
+      ) : (
+        <ArtistShelf
+          artists={artists}
+          selection={selection}
+          below={(artist) => {
+            const mix =
+              mixes?.kind === "mixes"
+                ? mixes.mixes.find(
+                    (m) => artistPhotoName(m.seed.name) === artistPhotoName(artist.name),
+                  )
+                : undefined;
+            if (!mix || selection.selecting) return null;
+            return (
+              <TextButton
+                label={strings.home.recentlyPlayed.mixes.mix!}
+                accessibilityLabel={strings.discover.mixTitle(mix.seed.name)}
+                onPress={() => openDiscoverMix(mix.id)}
+              />
+            );
+          }}
+        />
+      )}
     </TitledSection>
   );
 }
 
-/** A community playlist YouTube Music lists no cover for. */
-const NO_COVERS: readonly string[] = [];
-
-/**
- * Community playlists: the playlists of the shelves YouTube Music shows on
- * the connected account's home, as playlist cards in one row (Core's
- * `homeCommunityPlaylistsShown`), each with its author under its title. A tap
- * opens the playlist's page. Left out signed out and with nothing kept; the
- * kept list shows at once, so there is no skeleton.
- */
-function CommunityPlaylists({ title, selection }: SectionProps) {
-  const playlists = useCommunityPlaylists();
-  const items = useMemo(
-    () =>
-      playlists.map((playlist) => ({
-        kind: "ytPlaylist" as const,
-        item: {
-          playlistId: playlist.playlistId,
-          title: playlist.title,
-          author: playlist.author ?? "",
-          artworkUrl: playlist.artworkUrl,
-        },
-      })),
-    [playlists],
-  );
-  useHomeTiles(selection, items);
-  if (playlists.length === 0) return null;
-  return (
-    <TitledSection title={title} selecting={selection.selecting}>
-      <CoverRow recycled>
-        {playlists.map((playlist, place) => {
-          const author = playlist.author ?? "";
-          const item = items[place]!;
-          return (
-            <PlaylistCard
-              key={playlist.playlistId}
-              name={playlist.title}
-              detail={author}
-              label={author === "" ? playlist.title : undefined}
-              paths={playlist.artworkUrl === null ? NO_COVERS : [playlist.artworkUrl]}
-              size={COVER_ROW_TILE}
-              checked={selection.selecting ? selection.isChecked(item) : undefined}
-              onPress={() =>
-                selection.selecting
-                  ? selection.toggle(item)
-                  : openYtPlaylist(playlist.playlistId, {
-                      title: playlist.title,
-                      line: author,
-                      artworkUrl: playlist.artworkUrl,
-                    })
-              }
-              onLongPress={
-                selection.selecting
-                  ? undefined
-                  : menuLongPress(() =>
-                      openCommunityPlaylistActions(
-                        item,
-                        selection.enabled ? () => selection.start(item) : undefined,
-                      ),
-                    )
-              }
-            />
-          );
-        })}
-      </CoverRow>
-    </TitledSection>
-  );
-}
-
-/**
- * How each section of Core's catalogue (`HOME_SECTIONS`) is drawn: nothing
- * when it has nothing to show. A section added to the catalogue needs its
- * entry here (the type insists).
- */
 /**
  * DJ has its own place in Home's arrangement and is unavailable with YT Music
  * off. Like every section it leaves `SECTION_GAP` above itself.
@@ -1108,10 +1149,10 @@ const SECTIONS: Record<HomeSectionId, ComponentType<SectionProps>> = {
   "magic-queue": MagicQueueHomeSection,
   "artist-mixes": ArtistMixesHomeSection,
   "in-your-orbit": InYourOrbit,
-  "made-for-you": MadeForYou,
+  "made-for-you": HomePlaylists,
   "other-orbits": OtherOrbitsSection,
-  "from-your-library": FromYourLibrary,
-  "community-playlists": CommunityPlaylists,
+  "from-your-library": HomePlaylists,
+  "community-playlists": () => null,
   "new-releases": NewReleases,
   "upcoming-shows": UpcomingShows,
   "recently-added": ({ home, title, selection, compact }) =>
@@ -1130,17 +1171,7 @@ const SECTIONS: Record<HomeSectionId, ComponentType<SectionProps>> = {
     home.recentlyPlayed.length > 0 && (
       <RecentlyPlayedShelf title={title} entries={home.recentlyPlayed} selection={selection} />
     ),
-  "most-played": ({ home, title, selection }) =>
-    home.mostPlayed !== undefined &&
-    home.mostPlayed.length > 0 && (
-      <TitledSection title={title} selecting={selection.selecting}>
-        <MostPlayedRows
-          rows={home.mostPlayed}
-          context={MOST_PLAYED_CONTEXT}
-          selection={selection}
-        />
-      </TitledSection>
-    ),
+  "most-played": MostPlayed,
   "most-played-albums": MostPlayedAlbums,
   "most-played-artists": MostPlayedArtists,
   favorites: Favorites,
@@ -1194,7 +1225,7 @@ function HomeSectionShown({
     <RenderCost name={`HomeSection(${id})`}>
       <Section
         home={home}
-        title={homeSectionTitle(id, strings)}
+        title={mobileHomeSectionTitle(id, strings)}
         selection={selection}
         compact={compact}
       />

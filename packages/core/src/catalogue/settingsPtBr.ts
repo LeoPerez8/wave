@@ -107,7 +107,7 @@ export const settingsPtBr: typeof settingsEn = {
     message:
       "O Wave para de fazer pedidos ao YouTube. Você perde:\n" +
       "• Busca online e músicas por streaming\n" +
-      "• DJ, Descobrir e playlists da comunidade no Início\n" +
+      "• DJ, Fila Mágica e mixes de artistas no Início\n" +
       "• Fila Mágica e sugestões nas playlists\n" +
       "• Downloads, importações e exportar pelo YT Music\n" +
       "As músicas baixadas continuam tocando e nada é apagado.",
