@@ -508,7 +508,9 @@ test("All finds a chosen person across accents and opens their grid without star
         }),
       );
     });
-    act(() => list!.root.findByType("TextField" as never).props.onChangeText("lUz"));
+    const field = list!.root.findByType("TextField" as never);
+    assert.ok(field.props.style.minHeight > 48, "the search field grows with larger text");
+    act(() => field.props.onChangeText("lUz"));
     const matches = list!.root.findAllByType("Press" as never);
     assert.equal(matches.length, 1);
     act(() => matches[0]!.props.onPress());
@@ -556,5 +558,53 @@ test("a layout that showed other people first still lets me return to my own orb
     assert.equal(songCards(home).length, 0);
   } finally {
     act(() => home.unmount());
+  }
+});
+
+test("the initial shared orbit follows its person when the strip reorders", async () => {
+  const original = harness.shown;
+  const luz = {
+    ...eva,
+    accountId: "luz",
+    name: "Luz",
+    summary: { ...eva.summary, orbit: [song("luz", "Luz song")] },
+  };
+  const show = (people: ServedOrbit[]) => {
+    harness.shown = {
+      carousels: people.map((orbit) => ({ orbit, line: null })),
+      edit: [],
+      invitation: false,
+    };
+  };
+  const offsets: number[] = [];
+  const selection = homeSelection(false).selection;
+  const section = () =>
+    createElement(OtherOrbitsSection, { title: "Orbits", selection: selection as never });
+  let home!: ReturnType<typeof create>;
+  try {
+    show([eva, luz]);
+    await act(async () => {
+      home = create(section(), {
+        createNodeMock: ({ type }) =>
+          type === "HeldScrollView"
+            ? { scrollTo: ({ x }: { x: number }) => offsets.push(x) }
+            : null,
+      });
+    });
+    act(() =>
+      home.root
+        .findByType("HeldScrollView" as never)
+        .props.onLayout({ nativeEvent: { layout: { width: 160 } } }),
+    );
+    show([luz, eva]);
+    act(() => home.update(section()));
+    assert.equal(songCards(home)[0]?.props.title, "First");
+    assert.ok((offsets.at(-1) ?? 0) > 0);
+    show([luz]);
+    act(() => home.update(section()));
+    assert.equal(songCards(home)[0]?.props.title, "Luz song");
+  } finally {
+    act(() => home?.unmount());
+    harness.shown = original;
   }
 });

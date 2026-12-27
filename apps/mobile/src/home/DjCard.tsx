@@ -29,7 +29,6 @@ import { ArtistImage } from "@/catalog/ArtistImage";
 import { CELL, grid } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
-import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { djDone, type DjDone, type DjDoneRunner } from "@/dj/djDone";
 import { useDjCardJam, useDjMode, setDjMode } from "@/dj/djJam";
 import { djRemembered } from "@/dj/djRemembered";
@@ -240,15 +239,23 @@ export function DjCard() {
   const isJam = mode === "jam";
   const shade = isJam ? JAM_SHADE : ARTIST_SHADE;
   const faceCount = isJam ? (jam?.faces.length ?? 0) : faces.length;
-  const portraitWidth = faceCount === 0 ? 0 : faceCount === 4 ? CELL * 16 : CELL * 13.5;
-  const stacked = width - grid.margin * 2 - portraitWidth - 2 * PADDING < 166 * fontScale;
+  const portraitWidth = faceCount === 0 ? 0 : CELL * 16;
+  // The switch must stay on the same row when one mode has more photos.
+  const stacked = width - grid.margin * 2 - CELL * 16 - 2 * PADDING < 166 * fontScale;
   const personFace = (person: JamPerson | undefined, rank: (typeof ORDER)[number]) => {
     if (!person) return null;
     const { name, photo } = look(person);
     return <PersonFace key={person.id} name={name} photo={photo} slot={SLOTS[rank]} />;
   };
   const picker = switchable ? <ModePicker mode={mode} loading={loading} /> : null;
-  const retry = done === "failed" || done === "empty";
+  const failure =
+    done === "failed"
+      ? strings.playbackText.couldntLoadRecommendations
+      : done === "empty"
+        ? strings.dj.noSongsFound
+        : null;
+  const pickPeople = isJam && !hasSelection;
+  const label = pickPeople ? strings.dj.jamPickPeople : playLabel;
   return (
     <View
       className="overflow-hidden"
@@ -335,78 +342,55 @@ export function DjCard() {
             variant="footnote"
             weight={500}
             tone="none"
-            numberOfLines={hasSelection ? 1 : undefined}
+            numberOfLines={1}
             style={{ color: "#ffffff" }}
           >
-            {namesLine}
+            {failure ?? namesLine}
           </Text>
         </View>
-        {retry ? (
-          <View
-            className="bg-fill"
-            style={{ borderRadius: RADIUS.choice, paddingHorizontal: CELL }}
-          >
-            <RecommendationsFailed
-              onRetry={play}
-              {...(done === "empty" ? { message: strings.dj.noSongsFound } : {})}
-            />
-          </View>
-        ) : hasSelection ? (
-          <TextButton
-            label={playLabel}
-            variant="pill"
-            ink="#000000"
-            style={{ backgroundColor: "#ffffff" }}
-            hitSlop={6}
-            accessibilityLabel={loading ? strings.dj.starting : playLabel}
-            accessibilityState={{ busy: loading }}
-            disabled={loading}
-            onPress={play}
-          >
-            <View className="flex-row items-center justify-center" style={{ gap: CELL / 2 }}>
-              {loading ? (
-                <ActivityIndicator size="small" color="#000000" />
-              ) : (
-                <IconPlayerPlay
-                  size={ICON.button.size}
-                  color="#000000"
-                  fill="#000000"
-                  strokeWidth={ICON.button.stroke}
-                />
-              )}
-              <Text
-                variant="body"
-                weight={600}
-                tone="none"
-                style={{ color: "#000000", flexShrink: 1 }}
-              >
-                {playLabel}
-              </Text>
-            </View>
-          </TextButton>
-        ) : (
-          <View
-            pointerEvents="none"
-            importantForAccessibility="no-hide-descendants"
-            accessibilityElementsHidden
-            className="flex-row items-center"
-            style={{ gap: CELL * 0.75, minHeight: CELL * 6 }}
-          >
-            <IconPlus
-              size={ICON.settings.size}
-              color="#ffffff"
-              strokeWidth={ICON.settings.stroke}
-            />
+        <TextButton
+          label={label}
+          variant="pill"
+          ink="#000000"
+          style={{ backgroundColor: "#ffffff" }}
+          hitSlop={6}
+          accessibilityLabel={
+            loading
+              ? strings.dj.starting
+              : failure
+                ? failure + ". " + strings.playbackText.tryAgain
+                : label
+          }
+          accessibilityLiveRegion={failure ? "polite" : "none"}
+          accessibilityState={{ busy: loading }}
+          disabled={loading}
+          onPress={hasSelection ? play : openDj}
+        >
+          <View className="flex-row items-center justify-center" style={{ gap: CELL / 2 }}>
+            {loading ? (
+              <ActivityIndicator size="small" color="#000000" />
+            ) : pickPeople ? (
+              <IconPlus color="#000000" size={ICON.button.size} strokeWidth={ICON.button.stroke} />
+            ) : (
+              <IconPlayerPlay
+                size={ICON.button.size}
+                color="#000000"
+                fill="#000000"
+                strokeWidth={ICON.button.stroke}
+              />
+            )}
             <Text
-              variant="subheadline"
-              weight={500}
+              variant="body"
+              weight={600}
               tone="none"
-              style={{ color: "#ffffff", flexShrink: 1 }}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={{ color: "#000000", flexShrink: 1 }}
             >
-              {isJam ? strings.dj.jamPickPeople : strings.dj.cardAction}
+              {label}
             </Text>
           </View>
-        )}
+        </TextButton>
       </View>
     </View>
   );
@@ -420,14 +404,29 @@ function useDjPresentation() {
   const { mode, switchable } = useDjMode();
   const jam = useDjCardJam();
   const look = usePersonLook(jam !== null);
+  const library = useSnapshotLibrary();
+  const faces = useMemo(
+    () =>
+      djCardArtists({
+        remembered,
+        played: library?.topArtists ?? [],
+        artists: library?.artists ?? [],
+      }),
+    [remembered, library],
+  );
+  const artists = useMemo(
+    () => new Map((library?.artists ?? []).map((artist) => [artist.id, artist])),
+    [library],
+  );
+  const seed = remembered.length > 0 ? remembered : faces;
   const selectionKey = (
     mode === "dj"
-      ? remembered.map((tile) => tile.key)
+      ? seed.map((tile) => tile.key)
       : ["jam", ...(jam?.people ?? []).map((person) => person.id)]
   ).join("\u0000");
-  const selection = useMemo(() => djCardSelection(remembered), [remembered]);
+  const selection = useMemo(() => djCardSelection(seed), [seed]);
   const playLabel = strings.dj.play;
-  const hasSelection = mode === "jam" ? jam !== null : remembered.length > 0;
+  const hasSelection = mode === "jam" ? jam !== null : seed.length > 0;
   const [done, setDone] = useState<DjDone>("idle");
   const loading = done === "loading";
   // A failure is for what its start was asked with: other artists, people, settings or another
@@ -444,20 +443,6 @@ function useDjPresentation() {
       runner.current = null;
     };
   }, []);
-  const library = useSnapshotLibrary();
-  const faces = useMemo(
-    () =>
-      djCardArtists({
-        remembered,
-        played: library?.topArtists ?? [],
-        artists: library?.artists ?? [],
-      }),
-    [remembered, library],
-  );
-  const artists = useMemo(
-    () => new Map((library?.artists ?? []).map((artist) => [artist.id, artist])),
-    [library],
-  );
   const namesLine =
     mode === "jam"
       ? jam === null
@@ -476,7 +461,7 @@ function useDjPresentation() {
     setAskedKey(startKey);
     void runner.current?.run((signal) =>
       jam === null
-        ? startDj(remembered, settings, signal)
+        ? startDj(seed, settings, signal, { remember: false })
         : startJam(jam.members, settings, signal),
     );
   };

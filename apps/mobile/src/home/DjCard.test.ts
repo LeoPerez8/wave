@@ -19,7 +19,8 @@ const runtime = stubModule(`
   export const appRuntime = { runPromise: (effect) => { ran.push(effect); return new Promise(() => {}); } };
 `);
 const snapshot = stubModule(`
-  const part = (name) => ({ library: name, peek: () => ({ library: null }) });
+  export const state={library:null};
+  const part = (name) => ({ library: name, peek: () => state });
   export const homeRecommendationSnapshot = part("Home's turns");
   export const recommendationSnapshot = part("off Home, opening Home's gate");
 `);
@@ -34,6 +35,7 @@ const starts = stubModule(`
   export const startDj = (...args) => { calls.push(args); return Promise.resolve(outcome.next); };
   export const startJam = (...args) => { jamCalls.push(args); return Promise.resolve("started"); };
 `);
+const routes = stubModule(`export const calls=[];export const openDj=()=>{calls.push("open")};`);
 const jamCard = stubModule(`
   export const state = { card: null, mode: "dj", switchable: false };
   export const useDjMode = () => ({mode: state.card ? "jam" : state.mode, switchable: state.switchable});
@@ -41,15 +43,25 @@ const jamCard = stubModule(`
   export const useDjCardJam = () => state.card;
 `);
 
-const [{ DjCard }, { ran }, rememberedModule, startsModule, jamModule] = await loadWithStubs<
+const [
+  { DjCard },
+  { ran },
+  rememberedModule,
+  startsModule,
+  jamModule,
+  routesModule,
+  snapshotModule,
+] = await loadWithStubs<
   [
     typeof import("./DjCard.tsx"),
     { ran: unknown[] },
     { state: { tiles: unknown[]; settings: unknown } },
     { calls: unknown[][]; jamCalls: unknown[][]; outcome: { next: string } },
     { state: { card: unknown; mode: string; switchable: boolean } },
+    { calls: string[] },
+    { state: { library: unknown } },
   ]
->([import.meta.resolve("./DjCard.tsx"), runtime, remembered, starts, jamCard], {
+>([import.meta.resolve("./DjCard.tsx"), runtime, remembered, starts, jamCard, routes, snapshot], {
   ...nativeStubs(),
   "expo-image": stubModule(`export const Image="image";`),
   "@/library/artistPhotos": stubModule(`export const useArtistPhoto=()=>null;`),
@@ -63,9 +75,6 @@ const [{ DjCard }, { ran }, rememberedModule, startsModule, jamModule] = await l
   "@/components/TextButton": stubModule(
     `import { createElement } from ${reactModule}; export const TextButton = (props) => createElement("textButton", props, typeof props.children === "function" ? props.children("#fff") : props.children);`,
   ),
-  "@/components/RecommendationsFailed": stubModule(
-    `export const RecommendationsFailed = "failed";`,
-  ),
   "@/dj/djDone": stubModule(
     `export const djDone = (set, close) => ({ run: async (start) => { set("loading"); const result = await start(new AbortController().signal); set(result === "started" ? "idle" : result); if (result === "started") close(); }, cancel: () => {} });`,
   ),
@@ -75,11 +84,11 @@ const [{ DjCard }, { ran }, rememberedModule, startsModule, jamModule] = await l
     `export const usePersonLook = () => (person) => person.owner ? { name: "You", photo: "own.jpg" } : { name: person.orbit.name, photo: person.orbit.photo };`,
   ),
   "@/settings/AccountPhoto": stubModule(`export const AccountPhoto = "accountPhoto";`),
-  "@/dj/routes": stubModule(`export const openDj = () => {};`),
+  "@/dj/routes": routes,
   "@/dj/startDj": starts,
   "@/library/runtime": runtime,
   "@/localisation/localisation": stubModule(
-    `export const useLocalisation = () => ({ strings: { dj: { title: "DJ", jamPickPeople:"Pick 2 to 6 people", jamDetail:"Mix your tastes",searchPlaceholder:"Artists",modeJam:"Jam",modes:"DJ or Jam", cardDetail: "A queue made from the artists you pick", cardAction: "Pick artists", play: "Play", playCount: (count) => "Play · " + count, starting: "Starting your queue", noSongsFound: "No songs found" }, home: { djCard: { selection: (names, more) => names.join(", ") + (more > 0 ? " and " + more + " more" : ""), jam: (names, more) => "Jam with " + names.join(", ") + (more > 0 ? " and " + more + " more" : "") } }, playbackText: { jamYou: "you" } } });`,
+    `export const useLocalisation = () => ({ strings: { dj: { title: "DJ", jamPickPeople:"Pick 2 to 6 people", jamDetail:"Mix your tastes",searchPlaceholder:"Artists",modeJam:"Jam",modes:"DJ or Jam", cardDetail: "A queue made from the artists you pick", play: "Play", playCount: (count) => "Play · " + count, starting: "Starting your queue", noSongsFound: "No songs found" }, home: { djCard: { selection: (names, more) => names.join(", ") + (more > 0 ? " and " + more + " more" : ""), jam: (names, more) => "Jam with " + names.join(", ") + (more > 0 ? " and " + more + " more" : "") } }, playbackText: { couldntLoadRecommendations:"Could not load",tryAgain:"Try again",jamYou: "you" } } });`,
   ),
   "@/stats/PlayedEntityViews": stubModule(
     `export const usePlayedArtist = (artist) => ({ image: artist });`,
@@ -100,7 +109,13 @@ test("the DJ card reads its Library through Home's turns, opening no gate as it 
     0,
     "no Jam switch for guests",
   );
-  assert.deepEqual(renderer!.root.findAllByType("textButton" as never), []);
+  const button = renderer!.root.findByType("textButton" as never);
+  assert.equal(button.props.label, "Play");
+  act(() => {
+    button.props.onPress();
+  });
+  assert.equal(routesModule.calls.length, 1);
+  assert.equal(startsModule.calls.length, 0);
   act(() => renderer!.unmount());
 });
 
@@ -142,7 +157,8 @@ test("a failed start's line goes when the settings, the artists or the mode chan
   const tiles = ["Deftones", "Linkin Park"].map((name) => djArtistTile(name));
   const remembered = rememberedModule.state;
   let renderer: ReturnType<typeof create> | undefined;
-  const failed = () => renderer!.root.findAllByType("failed" as never).length > 0;
+  const failed = () =>
+    renderer!.root.findByProps({ variant: "footnote" }).props.children === "Could not load";
   /** Play fails with DJ as it's now; then [change] and a redraw. */
   const failThen = async (change: () => void) => {
     remembered.tiles = [tiles[0]];
@@ -156,6 +172,10 @@ test("a failed start's line goes when the settings, the artists or the mode chan
       await renderer!.root.findByType("textButton" as never).props.onPress();
     });
     assert.equal(failed(), true);
+    const retry = renderer!.root.findByType("textButton" as never);
+    assert.equal(retry.props.label, "Play");
+    assert.equal(retry.props.accessibilityLabel, "Could not load. Try again");
+    assert.equal(retry.props.accessibilityLiveRegion, "polite");
     change();
     act(() => renderer!.update(createElement(DjCard, { key: "card" })));
     assert.equal(failed(), false);
@@ -247,7 +267,11 @@ test("the Home switch keeps an unready Jam separate from a playable artist selec
     assert.equal(jamModule.state.mode, "jam");
     assert.equal(mode().props.selected, "jam");
     assert.equal(renderer!.root.findAllByType("artistImage" as never).length, 0);
-    assert.equal(renderer!.root.findAllByType("textButton" as never).length, 0);
+    const before = routesModule.calls.length;
+    act(() => {
+      renderer!.root.findByType("textButton" as never).props.onPress();
+    });
+    assert.equal(routesModule.calls.length, before + 1);
     assert.match(
       renderer!.root.findByType("cardPress" as never).props.accessibilityLabel,
       /Pick 2 to 6 people/,
@@ -265,5 +289,104 @@ test("the Home switch keeps an unready Jam separate from a playable artist selec
     jamModule.state.mode = "dj";
     jamModule.state.switchable = false;
     rememberedModule.state.tiles = [];
+  }
+});
+
+test("switching modes keeps the same header rows and single-line summary with zero to four faces", async () => {
+  const { djArtistTile } = await import("@wave/core");
+  const screen = globalThis as typeof globalThis & {
+    waveWindowWidth?: number;
+    waveFontScale?: number;
+  };
+  const users = ["Bia", "Caio", "Jo", "Ana"].map((name) => ({
+    id: name,
+    owner: false,
+    orbit: { accountId: name, name, photo: null },
+  }));
+  jamModule.state.switchable = true;
+  let renderer: ReturnType<typeof create> | undefined;
+  try {
+    for (const [width, fontScale] of [
+      [364, 1],
+      [400, 1.6],
+      [400, 1],
+    ] as const) {
+      screen.waveWindowWidth = width;
+      screen.waveFontScale = fontScale;
+      const layouts = [];
+      for (const mode of ["dj", "jam"]) {
+        for (const count of [0, 2, 4]) {
+          const people = users.slice(0, count);
+          jamModule.state.mode = mode;
+          jamModule.state.card =
+            mode === "jam" && count ? { people, faces: people, members: [] } : null;
+          rememberedModule.state.tiles = users.slice(0, count).map((p) => djArtistTile(p.id));
+          act(() => {
+            renderer = create(createElement(DjCard));
+          });
+          const root = renderer!.root;
+          const summary = root.findByProps({ variant: "footnote" });
+          const rows = root
+            .findAllByType("view" as never)
+            .filter(
+              (v) =>
+                v.props.pointerEvents === "box-none" && v.props.className?.includes("flex-row"),
+            );
+          const button = root.findByType("textButton" as never);
+          assert.equal(
+            button.props.label,
+            mode === "jam" && count === 0 ? "Pick 2 to 6 people" : "Play",
+          );
+          layouts.push([
+            rows.length,
+            summary.props.numberOfLines,
+            button.props.style.backgroundColor,
+          ]);
+          act(() => renderer!.unmount());
+        }
+      }
+      assert.deepEqual(
+        layouts,
+        layouts.map(() => [width === 400 && fontScale === 1 ? 1 : 2, 1, "#ffffff"]),
+      );
+    }
+  } finally {
+    delete screen.waveWindowWidth;
+    delete screen.waveFontScale;
+    jamModule.state.mode = "dj";
+    jamModule.state.switchable = false;
+    jamModule.state.card = null;
+    rememberedModule.state.tiles = [];
+  }
+});
+
+test("Home plays the visible artist fallback without saving it as a DJ choice", async () => {
+  const artists = ["Bia", "Caio", "Marina"].map((name, id) => ({
+    id: id + 1,
+    name,
+    thumbPath: null,
+    artworkPath: null,
+  }));
+  snapshotModule.state.library = { topArtists: artists, artists };
+  let renderer: ReturnType<typeof create> | undefined;
+  try {
+    act(() => {
+      renderer = create(createElement(DjCard));
+    });
+    const root = renderer!.root;
+    assert.equal(root.findByProps({ variant: "footnote" }).props.children, "Bia, Caio and 1 more");
+    await act(async () => {
+      await root.findByType("textButton" as never).props.onPress();
+    });
+    const call = startsModule.calls.at(-1)!;
+    assert.deepEqual(
+      (call[0] as { name: string }[]).map((t) => t.name),
+      artists.map((a) => a.name),
+    );
+    assert.deepEqual(call[3], { remember: false });
+    assert.deepEqual(rememberedModule.state.tiles, []);
+  } finally {
+    snapshotModule.state.library = null;
+    act(() => renderer!.unmount());
   }
 });
