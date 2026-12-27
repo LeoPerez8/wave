@@ -1,3 +1,4 @@
+import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { SettingsSectionHeading, SettingsNote } from "@/settings/SettingsPage";
 import { useLocalisation } from "@/localisation/localisation";
 import { APPEARANCES, PAGE_GRADIENT_MODES, pageTopSwatchRows, type PageTopGroup } from "@wave/core";
@@ -5,7 +6,12 @@ import { View } from "react-native";
 
 import { setAppearance, useAppearance } from "./appearance";
 import { ChoiceRow } from "./ChoiceRow";
-import { setPageGradient, usePageGradient } from "./pageGradient";
+import {
+  setNowPlayingColours,
+  setPageGradient,
+  useNowPlayingColours,
+  usePageGradient,
+} from "./pageGradient";
 import { useThemeChoice } from "./theme";
 import { ColourRow } from "./ThemeSettingsSection";
 
@@ -19,6 +25,7 @@ export function AppearanceSettingsSection() {
   const { strings } = useLocalisation();
   const appearance = useAppearance();
   const pageGradient = usePageGradient();
+  const albumColour = useNowPlayingColours();
   return (
     <View>
       <SettingsSectionHeading>{strings.settings.appearanceModeHead}</SettingsSectionHeading>
@@ -50,6 +57,14 @@ export function AppearanceSettingsSection() {
         </View>
         {pageGradient === "custom" ? <PageTopColourRows /> : null}
         <SettingsNote>{strings.settings.aSubtleTintFadesInAtTheTop}</SettingsNote>
+      </View>
+      <View className="mt-10">
+        <SettingsSectionHeading>{strings.settings.layoutPages.nowPlaying}</SettingsSectionHeading>
+        <SettingsSwitch
+          label={strings.settings.useAlbumColours}
+          value={albumColour}
+          onValueChange={setNowPlayingColours}
+        />
       </View>
     </View>
   );

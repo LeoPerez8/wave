@@ -38,6 +38,8 @@ export interface StoredAppearance {
   readonly theme: string | null;
   /** `settings.pageGradient`: Colour at the Top of Pages. */
   readonly pageGradient: string | null;
+  /** `settings.nowPlayingColours`: the player background, independent of page tops. */
+  readonly nowPlayingColours: string | null;
   /** `settings.glass`. */
   readonly glass: string | null;
   /** This phone's launcher icon id (`settings.launcherIcon`). */
@@ -56,6 +58,7 @@ export const lookSnapshot = (current: StoredAppearance): LookSnapshot => {
     // The stored record as it is; nothing stored is the default choice.
     theme: Object.keys(theme).length > 0 ? theme : { ...readThemeChoice(null) },
     pageGradient: snapshotPageGradient(readPageGradient(current.pageGradient)),
+    nowPlayingColours: current.nowPlayingColours === "on",
     glass: readStoredRecord(writeGlassSettings(glass)),
     ...(current.icon === null ? {} : { icon: current.icon }),
   };
@@ -99,6 +102,8 @@ export const lookStoredSettings = (
     stored.theme = JSON.stringify(lookThemeRecord(snapshot.theme, readThemeChoice(currentTheme)));
   const gradient = readSnapshotPageGradient(snapshot.pageGradient);
   if (gradient !== undefined) stored.pageGradient = storedPageGradient(gradient);
+  if (typeof snapshot.nowPlayingColours === "boolean")
+    stored.nowPlayingColours = snapshot.nowPlayingColours ? "on" : "off";
   if (isRecord(snapshot.glass))
     stored.glass = writeGlassSettings(readGlassSettings(JSON.stringify(snapshot.glass)));
   const icon = launcherIconById(snapshot.icon);
@@ -111,12 +116,19 @@ const sameGlass = (a: GlassSettings, b: GlassSettings): boolean =>
 
 /**
  * A group of Appearance options a Look holds, as the Changed notice names it: Mode, Theme,
- * Colour at the Top, Glass and Icon, in that order (`LOOK_GROUPS`).
+ * Colour at the Top, Now Playing, Glass and Icon, in that order (`LOOK_GROUPS`).
  */
-export type LookGroup = "mode" | "theme" | "pageGradient" | "glass" | "icon";
+export type LookGroup = "mode" | "theme" | "pageGradient" | "nowPlayingColours" | "glass" | "icon";
 
 /** The groups in the order the Changed notice names them. */
-export const LOOK_GROUPS: readonly LookGroup[] = ["mode", "theme", "pageGradient", "glass", "icon"];
+export const LOOK_GROUPS: readonly LookGroup[] = [
+  "mode",
+  "theme",
+  "pageGradient",
+  "nowPlayingColours",
+  "glass",
+  "icon",
+];
 
 /** The groups the Look holds that the Appearance [current] holds differently, in `LOOK_GROUPS` order. */
 const differingGroups = (snapshot: LookSnapshot, current: StoredAppearance): LookGroup[] => {
@@ -133,6 +145,9 @@ const differingGroups = (snapshot: LookSnapshot, current: StoredAppearance): Loo
       (look.pageGradient !== undefined &&
         readPageGradient(look.pageGradient) !== readPageGradient(current.pageGradient)) ||
       (shown !== null && !samePageTopColours(shown, theme)),
+    nowPlayingColours:
+      look.nowPlayingColours !== undefined &&
+      (look.nowPlayingColours === "on") !== (current.nowPlayingColours === "on"),
     glass:
       look.glass !== undefined &&
       !sameGlass(readGlassSettings(look.glass), readGlassSettings(current.glass)),
@@ -158,6 +173,7 @@ export const lookDifferences = (saved: LookSnapshot, now: LookSnapshot): readonl
     appearance: stored.appearance ?? null,
     theme: stored.theme ?? null,
     pageGradient: stored.pageGradient ?? null,
+    nowPlayingColours: stored.nowPlayingColours ?? null,
     glass: stored.glass ?? null,
     icon: stored.icon ?? null,
   });

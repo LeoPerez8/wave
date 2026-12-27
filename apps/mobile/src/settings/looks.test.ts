@@ -125,7 +125,10 @@ const loadLooks = async (
     const appearance = (await import(
       `./appearance.ts?fixture=${id}`
     )) as typeof import("./appearance.ts");
-    return { looks, onLookChange, settings, device, Storage, toast, glass, appearance };
+    const colours = (await import(
+      `./pageGradient.ts?fixture=${id}`
+    )) as typeof import("./pageGradient.ts");
+    return { looks, onLookChange, colours, settings, device, Storage, toast, glass, appearance };
   } finally {
     hooks.deregister();
   }
@@ -155,10 +158,51 @@ const TUNED = {
     chooseCustomInk(chooseThemeSwatch(DEFAULT_THEME_CHOICE, "dark", "slate"), "primary", "#f08cb0"),
   ),
   "settings.pageGradient": "primary",
+  "settings.nowPlayingColours": "on",
   "settings.glass": JSON.stringify({ blur: 48, refraction: 0, tint: 50, rim: true, rimLevel: 200 }),
 };
 
 const KEYS = Object.keys(TUNED) as (keyof typeof TUNED)[];
+
+test("the player keeps its old background once, even when the page tint changes before playback", async () => {
+  for (const [page, expected] of [
+    ["off", "off"],
+    ["on", "on"],
+    ["primary", "on"],
+  ] as const) {
+    const phone = await loadLooks(page === "off" ? {} : { "settings.pageGradient": page });
+    phone.colours.setPageGradient(page === "off" ? "cover" : "off");
+    assert.equal(phone.Storage.getItemSync("settings.nowPlayingColours"), expected);
+    const reopened = await loadLooks({
+      "settings.pageGradient": page === "off" ? "on" : "off",
+      "settings.nowPlayingColours": expected,
+    });
+    assert.equal(reopened.settings.syncedSettingValue("settings.nowPlayingColours"), expected);
+  }
+});
+
+test("Now Playing cover colours and all three page tints change and sync independently", async () => {
+  const { colours, settings, Storage } = await loadLooks();
+  const stamped: string[] = [];
+  settings.onSyncedSettingChange((key) => stamped.push(key));
+  for (const [mode, stored] of [
+    ["off", null],
+    ["cover", "on"],
+    ["custom", "primary"],
+  ] as const) {
+    colours.setPageGradient(mode);
+    assert.equal(settings.syncedSettingValue("settings.nowPlayingColours"), "off");
+    stamped.length = 0;
+    colours.setNowPlayingColours(true);
+    assert.deepEqual(stamped, ["settings.nowPlayingColours"]);
+    assert.equal(Storage.getItemSync("settings.nowPlayingColours"), "on");
+    assert.equal(settings.syncedSettingValue("settings.pageGradient"), stored);
+    settings.applySyncedSetting("settings.nowPlayingColours", "off");
+    assert.equal(Storage.getItemSync("settings.nowPlayingColours"), "off");
+    assert.equal(settings.syncedSettingValue("settings.pageGradient"), stored);
+    assert.deepEqual(stamped, ["settings.nowPlayingColours"]);
+  }
+});
 
 const unexpected = async (): Promise<never> => {
   throw new Error("The icon is the same: Apply must not ask");
@@ -748,6 +792,29 @@ test("the app's glass, held on Appearance, follows a preview at once and goes ba
   looks.cancelLookPreview();
   assert.equal(appliedGlass(glass).blur, before);
   release();
+});
+
+test("a Look previews the player switch live and older Looks leave it alone", async () => {
+  const { looks, colours, look } = await savedTunedLook();
+  const displayed: boolean[] = [];
+  const Player = () => {
+    displayed.push(colours.useNowPlayingColours());
+    return null;
+  };
+  let shown: ReactTestRenderer | undefined;
+  act(() => {
+    shown = create(createElement(Player));
+  });
+  act(() => looks.previewLook(look));
+  act(() => looks.cancelLookPreview());
+  act(() => colours.setNowPlayingColours(true));
+  const older = { ...look, id: "older", snapshot: JSON.stringify({ pageGradient: "off" }) };
+  act(() => looks.previewLook(older));
+  await act(async () => {
+    await looks.applyLook(unexpected);
+  });
+  act(() => shown?.unmount());
+  assert.deepEqual(displayed, [false, true, false, true]);
 });
 
 test("TalkBack hears a preview start and a swap", async () => {

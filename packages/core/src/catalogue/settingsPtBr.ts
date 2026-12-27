@@ -527,8 +527,9 @@ export const settingsPtBr: typeof settingsEn = {
     "As linhas de músicas não deslizam. Todas as ações continuam no menu de toque longo.",
   colourAtTheTopOfPages: "Cor no topo das páginas",
   pageGradientModes: { off: "Nenhuma cor", cover: "Cor do álbum", custom: "Cor personalizada" },
+  useAlbumColours: "Usar cores da capa no fundo",
   aSubtleTintFadesInAtTheTop:
-    "Um leve tom de cor aparece no topo de cada página. Sem cor no topo, o Tocando agora também deixa de usar as cores da capa. Com a cor do álbum, álbum, playlist e artista usam as cores da capa, e as outras páginas usam as da música que está tocando. Com uma cor personalizada, as páginas sem capa própria usam a cor que você escolher para cada modo.",
+    "Um leve tom de cor aparece no topo de cada página. Com a cor do álbum, álbum, playlist e artista usam as cores da capa, e as outras páginas usam as da música que está tocando. Com uma cor personalizada, as páginas sem capa própria usam a cor que você escolher para cada modo.",
   pageTopRows: { topLight: "Modo claro", topDark: "Modo escuro" },
   pageTopPickerTitles: {
     topLight: "Cor do topo no modo claro",

@@ -41,6 +41,7 @@ export const looksEn = {
     mode: "Mode",
     theme: "Theme",
     pageGradient: "Colour at the Top",
+    nowPlayingColours: "Now Playing",
     glass: "Glass",
     icon: "Icon",
   },

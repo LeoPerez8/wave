@@ -53,7 +53,7 @@ import {
 // Each setting a Look holds registers itself on import; applying a Look writes through them.
 import { useAppearance } from "./appearance";
 import { retakeAppliedGlass, useGlassSettings } from "./glass";
-import { usePageGradient } from "./pageGradient";
+import { useNowPlayingColours, usePageGradient } from "./pageGradient";
 import { getLauncherIcon, LAUNCHER, setLauncherIcon } from "./launcherIcon";
 import { LOOKS_KEY, lookChanged } from "./lookChanges";
 import { showThemeIcon, useThemeState, type Confirm } from "./theme";
@@ -63,6 +63,7 @@ const KEYS = {
   appearance: "settings.appearance",
   theme: "settings.theme",
   pageGradient: "settings.pageGradient",
+  nowPlayingColours: "settings.nowPlayingColours",
   glass: "settings.glass",
 } as const satisfies Record<Exclude<keyof StoredAppearance, "icon">, string>;
 
@@ -78,6 +79,7 @@ const currentAppearance = (): StoredAppearance => {
     appearance: syncedSettingValue(KEYS.appearance),
     theme,
     pageGradient: syncedSettingValue(KEYS.pageGradient),
+    nowPlayingColours: syncedSettingValue(KEYS.nowPlayingColours),
     glass: syncedSettingValue(KEYS.glass),
     icon: getLauncherIcon(readThemeChoice(theme)).id,
   };
@@ -213,6 +215,7 @@ const useLookStates = (): void => {
   useAppearance();
   useThemeState();
   usePageGradient();
+  useNowPlayingColours();
   useGlassSettings();
 };
 

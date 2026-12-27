@@ -29,6 +29,7 @@ const sample = (
         appearance,
         theme: JSON.stringify(theme),
         pageGradient: "primary",
+        nowPlayingColours: "on",
         glass: writeGlassSettings(glass),
         icon: null,
       }),
