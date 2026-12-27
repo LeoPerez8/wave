@@ -27,6 +27,16 @@ export function ShortcutGrid({ shortcuts }: { shortcuts: Shortcuts }) {
   );
 }
 
+export const shortcutPages = (shortcuts: Shortcuts, pageWidth: number, prefix: string) =>
+  Array.from({ length: Math.ceil(shortcuts.length / PER_PAGE) }, (_, place) => ({
+    key: prefix + place,
+    content: (
+      <View style={{ width: pageWidth }}>
+        <ShortcutGrid shortcuts={shortcuts.slice(place * PER_PAGE, (place + 1) * PER_PAGE)} />
+      </View>
+    ),
+  }));
+
 /** The shelf owns its heading and places the pager beside the title. */
 export function ShortcutPages({
   title,
@@ -40,14 +50,7 @@ export function ShortcutPages({
   const { width } = useWindowDimensions();
   const pageWidth = width - grid.margin * 2;
   const [page, setPage] = useState(0);
-  const pages = Array.from({ length: Math.ceil(shortcuts.length / PER_PAGE) }, (_, place) => ({
-    key: String(place),
-    content: (
-      <View key={place} style={{ width: pageWidth }}>
-        <ShortcutGrid shortcuts={shortcuts.slice(place * PER_PAGE, (place + 1) * PER_PAGE)} />
-      </View>
-    ),
-  }));
+  const pages = shortcutPages(shortcuts, pageWidth, "");
   if (!pages.length) return null;
   const index = Math.min(page, pages.length - 1);
   if (page !== index) setPage(index);

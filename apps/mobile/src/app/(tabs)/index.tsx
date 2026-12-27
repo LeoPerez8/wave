@@ -20,12 +20,14 @@ import { Text } from "@/components/Text";
 import { useHomeArrangement, homeTitleLongPress } from "@/home/homeArrangement";
 import { useHomeTitleFlow } from "@/home/homeTitleHint";
 import { HomeDiscoverRowsProvider, HomeSection } from "@/home/HomeSection";
+import { MagicQueueContext } from "@/home/homeDiscoverRowsContext";
 import { HomeRefreshControl } from "@/home/HomeRefreshControl";
 import { useHomeScreenContent } from "@/home/homeContent";
 import {
   homeItemEstimate,
   homeOpeningState,
   homeSectionsViewport,
+  QUEUE_OVERLAP,
   SECTION_GAP,
 } from "@/home/homeOpening";
 import { useHomeContentDrawn } from "@/home/homeContentDrawn";
@@ -225,10 +227,23 @@ const HomeNativeSection =
         .HomeNativeSection
     : null;
 
-function StagedShelf({ id, selection }: { id: HomeSectionId; selection: HomeSelection }) {
-  if (HomeNativeSection && id === "upcoming-shows") return <HomeNativeSection id={id} />;
+function StagedShelf({
+  id,
+  selection,
+  followed,
+}: {
+  id: HomeSectionId;
+  selection: HomeSelection;
+  followed: boolean;
+}) {
   let home = NONE;
+  let overlap = 0;
   switch (id) {
+    case "magic-queue": {
+      const queue = use(MagicQueueContext);
+      if (followed && queue && queue.shown.kind !== "hidden") overlap = QUEUE_OVERLAP;
+      break;
+    }
     case "recently-added": {
       const recentlyAdded = use(Added);
       if (recentlyAdded !== undefined) home = { recentlyAdded };
@@ -251,7 +266,21 @@ function StagedShelf({ id, selection }: { id: HomeSectionId; selection: HomeSele
       break;
     }
   }
-  return <HomeSection id={id} home={home} selection={selection} />;
+  // Share the next shelf's empty lead-in outside the measured box, so the
+  // entire footer stays inside its parent's touch bounds.
+  return (
+    <View
+      pointerEvents="box-none"
+      style={{ marginBottom: -overlap }}
+      onLayout={(event) => recordHomeHeight(id, event.nativeEvent.layout.height - overlap)}
+    >
+      {HomeNativeSection && id === "upcoming-shows" ? (
+        <HomeNativeSection id={id} />
+      ) : (
+        <HomeSection id={id} home={home} selection={selection} />
+      )}
+    </View>
+  );
 }
 
 const HomeRows = memo(function HomeRows({
@@ -294,12 +323,12 @@ const HomeRows = memo(function HomeRows({
             {strings.home.playHint}
           </HomeLine>
         ) : (
-          <View
+          <StagedShelf
             key={item.section}
-            onLayout={(event) => recordHomeHeight(item.section, event.nativeEvent.layout.height)}
-          >
-            <StagedShelf id={item.section} selection={selection} />
-          </View>
+            id={item.section}
+            selection={selection}
+            followed={index + 1 < shown.length}
+          />
         ),
       )}
     </StagedSections>

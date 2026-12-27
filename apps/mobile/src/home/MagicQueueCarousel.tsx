@@ -4,6 +4,7 @@ import Animated, {
   useAnimatedRef,
   useAnimatedScrollHandler,
   useSharedValue,
+  type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
@@ -43,11 +44,14 @@ export function MagicQueueCarousel({
   index,
   onIndex,
   width,
+  position,
 }: {
   pages: readonly CarouselPage[];
   index: number;
   onIndex: (index: number) => void;
   width: number;
+  /** Fractional page for an indicator that follows the finger on the UI thread. */
+  position?: SharedValue<number>;
 }) {
   const pageWidth = width + grid.margin * 2;
   const now: MagicQueueCarouselRow = {
@@ -73,6 +77,7 @@ export function MagicQueueCarousel({
         index={index}
         onIndex={onIndex}
         pageWidth={stablePageWidth}
+        position={position}
       />
     </View>
   );
@@ -83,11 +88,13 @@ function CarouselScrollView({
   index,
   onIndex,
   pageWidth,
+  position,
 }: {
   pages: readonly CarouselPage[];
   index: number;
   onIndex: (index: number) => void;
   pageWidth: number;
+  position: SharedValue<number> | undefined;
 }) {
   const row = useAnimatedRef<Animated.ScrollView>();
   // Where the row starts, fixed at mount: Android scrolls to a changed `contentOffset`, which
@@ -99,21 +106,28 @@ function CarouselScrollView({
   const mounted = new Set(order.slice(0, useStagedCount(counts)));
   // The page the row itself last scrolled to: a swipe needs no move back to where it already is.
   const at = useSharedValue(index);
+  // A changed page set (e.g. entering selection) can remount at a different offset.
+  useEffect(() => {
+    position?.set(first);
+  }, [position, first]);
   const count = pages.length;
   const onScroll = useAnimatedScrollHandler(
     (event) => {
-      const now = Math.round(event.contentOffset.x / pageWidth);
+      const page = event.contentOffset.x / pageWidth;
+      position?.set(page);
+      const now = Math.round(page);
       if (now === at.get() || now < 0 || now >= count) return;
       at.set(now);
       scheduleOnRN(onIndex, now);
     },
-    [pageWidth, count, onIndex],
+    [pageWidth, count, onIndex, position],
   );
   useEffect(() => {
     if (at.get() === index) return;
+    position?.set(index);
     at.set(index);
     row.current?.scrollTo({ x: index * pageWidth, animated: false });
-  }, [at, row, index, pageWidth]);
+  }, [at, row, index, pageWidth, position]);
   return (
     <HeldAnimatedScrollView
       ref={row}
