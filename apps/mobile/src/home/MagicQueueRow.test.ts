@@ -88,6 +88,7 @@ interface Harness {
   scrollViewsMounted: number;
   scrollViewsUnmounted: number;
   homeTilesCalls: number;
+  registered: Set<readonly { kind: string; id: number | string }[]>;
   crossfadesMounted: number;
   orbit: readonly MagicQueueSeed<PlayableSongRow>[];
   artistRenders: number;
@@ -116,6 +117,7 @@ const harness: Harness = {
   scrollViewsMounted: 0,
   scrollViewsUnmounted: 0,
   homeTilesCalls: 0,
+  registered: new Set(),
   crossfadesMounted: 0,
   orbit: [],
   artistRenders: 0,
@@ -184,7 +186,7 @@ const homeStubs = {
         madeForYou:{ names:{justArrived:"Just arrived"} },
         downloads: { downloaded: "Downloaded" },
         playbackText: { communityPlaylists: "Community playlists" },
-        home: { playlists:"Playlists", artistMixes:"Made for you", seeAll: "See all", recentlyPlayed:{mixes:{mix:"Mix"}}, sections: { favorites:"Favorites", "most-played":"Most played", "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" } },
+        home: { yourPlaylists:"Your playlists", playlists:"Playlists", artistMixes:"Made for you", seeAll: "See all", recentlyPlayed:{mixes:{mix:"Mix"}}, sections: { favorites:"Favorites", "most-played":"Most played", "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" } },
         discover: {
           mixTitle: name => name + " mix", songs: n => String(n), rows: { "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" },
           saved: name => "Saved " + name,
@@ -298,6 +300,8 @@ const homeStubs = {
     export const useHomeTiles = (selection, items) => {
       useLayoutEffect(() => {
         ${shared}.homeTilesCalls += 1;
+        ${shared}.registered.add(items);
+        return () => { ${shared}.registered.delete(items); };
       }, [selection, items]);
     };
   `),
@@ -308,7 +312,14 @@ const homeStubs = {
   ),
   "./DjCard": noop("DjCard"),
   "./HomeRefreshControl": stubModule(
-    `export const useHomeRefresh = (id, refresh) => { if (refresh) ${shared}.offered.set(id, refresh); };`,
+    `import { useLayoutEffect } from ${reactModule};
+    export const useHomeRefresh = (id, refresh) => {
+      useLayoutEffect(() => {
+        if (!refresh) return;
+        ${shared}.offered.set(id, refresh);
+        return () => { ${shared}.offered.delete(id); };
+      }, [id, refresh]);
+    };`,
   ),
   "./discoverRefresh": stubModule(`export const discoverRefreshAccessibility = () => ({});`),
   "./magicQueueSection": stubModule(`
@@ -675,6 +686,7 @@ test("Artist mixes keep two columns at fractional widths, open the artist mix, a
       [2, 2, 2, 1],
     );
     const cards = () => renderer.root.findAllByType("mix-card" as never);
+    assert.equal(renderer.root.findAllByType("SegmentedControl" as never).length, 0);
     assert.ok(cards().every((card) => card.props.shortcut && card.props.width === 48));
     assert.equal(cards()[6]!.props.shortcut, "Artist 6");
     assert.match(cards()[6]!.props.label, /^Artist 6 mix,/);
@@ -957,7 +969,7 @@ test("the Artists ranking links only to mixes built for its artists", () => {
   }
 });
 
-test("Made for you interleaves personal playlists and artists in one pager and leaves smart cards in Playlists", (t) => {
+test("Made for you switches one grid between artists and personal playlists, leaving smart cards in Playlists", (t) => {
   const clock = frameClock();
   const previous = harness.artistMixes;
   let tree!: ReactTestRenderer;
@@ -970,9 +982,9 @@ test("Made for you interleaves personal playlists and artists in one pager and l
     delete harness.openedPlaylist;
     delete harness.playlistMenu;
   });
-  harness.playlists = personalPlaylists(3);
+  harness.playlists = personalPlaylists(8);
   harness.smart = [{ id: "just-arrived", paths: [], count: 4 }];
-  harness.artistMixes = { kind: "mixes", failed: false, updating: false, mixes: artistMixes(4) };
+  harness.artistMixes = { kind: "mixes", failed: false, updating: false, mixes: artistMixes(7) };
   const selected: unknown[] = [];
   const render = (selecting: boolean) => {
     const selection = {
@@ -1004,38 +1016,72 @@ test("Made for you interleaves personal playlists and artists in one pager and l
     tree = create(render(false));
   });
   clock.drain();
-  const shortcuts = () =>
-    tree.root.findAll(
-      (node) =>
-        node.type === ("mix-card" as never) ||
-        (node.type === ("PlaylistCard" as never) && node.props.shortcut),
-    );
+  const control = () => tree.root.findByType("SegmentedControl" as never).props;
+  const pager = () => tree.root.findByProps({ accessibilityRole: "adjustable" }).props;
+  const playlists = () =>
+    tree.root.findAllByType("PlaylistCard" as never).filter((card) => card.props.shortcut);
+  const artists = () => tree.root.findAllByType("mix-card" as never);
+  const registered = () => Array.from(harness.registered).flat();
+  const nextPage = () =>
+    act(() => pager().onAccessibilityAction({ nativeEvent: { actionName: "increment" } }));
+  assert.equal(control().selected, "artists");
   assert.deepEqual(
-    shortcuts().map((node) => node.props.name ?? node.props.shortcut),
-    ["Artist 0", "Playlist 0", "Artist 1", "Playlist 1", "Artist 2", "Playlist 2", "Artist 3"],
+    control().segments.map((segment: { label: string }) => segment.label),
+    ["Made for you", "Your playlists"],
   );
-  const pager = tree.root.findByProps({ accessibilityRole: "adjustable" });
-  assert.equal(pager.props.accessibilityLabel, "Made for you");
-  assert.equal(pager.props.accessibilityValue.max, 2);
-  assert.equal(tree.root.findAllByType("PlaylistCard" as never).length, 4);
+  assert.deepEqual(
+    artists().map((card) => card.props.shortcut),
+    Array.from({ length: 7 }, (_, i) => "Artist " + i),
+  );
+  assert.equal(playlists().length, 0);
+  assert.deepEqual(
+    registered(),
+    Array.from({ length: 7 }, (_, i) => ({ kind: "mix", id: String(i) })),
+  );
+  assert.ok(harness.offered.has("artist-mixes"));
+  assert.equal(pager().accessibilityLabel, "Made for you");
+  assert.equal(pager().accessibilityValue.max, 2);
+  nextPage();
+  assert.equal(pager().accessibilityValue.now, 2);
+  act(() => control().onSelect("playlists"));
+  clock.drain();
+  assert.equal(control().selected, "playlists");
+  assert.equal(artists().length, 0);
+  assert.deepEqual(
+    playlists().map((card) => card.props.name),
+    harness.playlists.map((p) => p.name),
+  );
+  assert.deepEqual(
+    registered(),
+    harness.playlists.map(({ id }) => ({ kind: "playlist", id })),
+  );
+  assert.equal(harness.offered.has("artist-mixes"), false);
+  assert.equal(pager().accessibilityLabel, "Your playlists");
+  assert.equal(pager().accessibilityValue.max, 2);
+  assert.equal(pager().accessibilityValue.now, 1);
+  nextPage();
+  assert.equal(pager().accessibilityValue.now, 2);
+  act(() => control().onSelect("artists"));
+  assert.equal(pager().accessibilityValue.now, 1);
+  assert.ok(harness.offered.has("artist-mixes"));
+  act(() => control().onSelect("playlists"));
+  clock.drain();
   const smart = tree.root.findByType("CoverRow" as never).findByType("PlaylistCard" as never);
   assert.equal(smart.props.detail, "Added this week");
   assert.match(smart.props.label, /Added this week/);
-  assert.equal(tree.root.findAllByType("SegmentedControl" as never).length, 0);
-  act(() => shortcuts()[3]!.props.onPress());
+  act(() => playlists()[1]!.props.onPress());
   assert.equal(harness.openedPlaylist, 1);
-  act(() => shortcuts()[3]!.props.onLongPress());
+  act(() => playlists()[1]!.props.onLongPress());
   assert.equal(harness.playlistMenu?.id, 1);
   act(() => harness.playlistMenu!.onSelect());
   act(() => tree.update(render(true)));
-  assert.equal(shortcuts()[3]!.props.checked, true);
-  assert.equal(shortcuts()[3]!.props.onLongPress, undefined);
-  act(() => shortcuts()[5]!.props.onPress());
-  act(() => shortcuts()[0]!.props.onPress());
+  assert.equal(tree.root.findAllByType("SegmentedControl" as never).length, 0);
+  assert.equal(playlists()[1]!.props.checked, true);
+  assert.equal(playlists()[1]!.props.onLongPress, undefined);
+  act(() => playlists()[2]!.props.onPress());
   assert.deepEqual(selected, [
     { kind: "playlist", id: 1 },
     { kind: "playlist", id: 2 },
-    { kind: "mix", id: "0" },
   ]);
   assert.equal(harness.openedPlaylist, 1);
 });
@@ -1058,6 +1104,8 @@ test("personal shortcuts stay visible with YouTube Music disabled or artist mixe
   const card = () => tree.root.findByType("PlaylistCard" as never).props;
   assert.equal(card().name, "Playlist 0");
   assert.equal(card().shortcut, true);
+  assert.equal(tree.root.findAllByType("SegmentedControl" as never).length, 0);
+  assert.equal(harness.offered.has("artist-mixes"), false);
   harness.ytMusic = true;
   harness.artistMixes = { kind: "skeleton", failed: false };
   act(() => tree.update(renderDiscoverRow("artist-mixes")));
