@@ -6,6 +6,8 @@ import {
   catalogueOf,
   formatTime,
   hasFindQuery,
+  historyMonthOf,
+  historyMonthTitle,
   listeningHistoryDays,
   listeningHistoryRowState,
   snapshotSongVideoId,
@@ -16,7 +18,9 @@ import {
 } from "@wave/core";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import IconClockPin from "@tabler/icons-react-native/IconClockPin";
-import { useLocalSearchParams } from "expo-router";
+import IconChevronLeft from "@tabler/icons-react-native/IconChevronLeft";
+import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
   cloneElement,
   useCallback,
@@ -34,14 +38,17 @@ import { grid, CELL } from "@/catalog/grid";
 import { BACKDROP, useChromeInset } from "@/chrome/chrome";
 import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
-import type { ListeningHistoryRow } from "@wave/client/db/listeningHistory";
+import type { ListeningHistoryMonth, ListeningHistoryRow } from "@wave/client/db/listeningHistory";
 import { FindFrame, FindHead, useFindInLegendList } from "@/library/FindInPlaylist";
 import { HistoryDayHead } from "@/library/HistoryDayHead";
 import { useDragSelectPreview } from "@/library/dragSelectPreview";
 import { historyArtwork } from "@/library/historyArtwork";
 import { removePlaysWithUndo } from "@/library/removedPlays";
-import { openHistoryAt } from "@/library/routes";
+import { openHistoryMonthAt, openHistoryAt } from "@/library/routes";
 import { useListeningHistory } from "@/library/useListeningHistory";
+import { onLibraryChange } from "@/library/libraryChanges";
+import { LibraryStore } from "@/library/LibraryStore";
+import { appRuntime } from "@/library/runtime";
 import { useSightedStore } from "@/lib/screenSight";
 import { useScreenContent } from "@/lib/screenTiming";
 import { openTrackActions } from "@/playback/ActionsMenu";
@@ -191,6 +198,31 @@ const historyEntry = (
 export default function ListeningHistoryScreen() {
   const { language, strings } = useLocalisation();
   const { at } = useLocalSearchParams<{ at?: string }>();
+  const [months, setMonths] = useState<readonly ListeningHistoryMonth[]>([]);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      const readMonths = () => {
+        void appRuntime
+          .runPromise(
+            // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service.
+            LibraryStore.use((store) => store.listeningHistoryMonths),
+          )
+          .then((result) => {
+            if (active) setMonths(result);
+          })
+          .catch(() => {});
+      };
+      readMonths();
+      const stop = onLibraryChange(({ kind }) => {
+        if (kind === "plays") readMonths();
+      });
+      return () => {
+        active = false;
+        stop();
+      };
+    }, []),
+  );
   const around = at === undefined || !/^\d+$/.test(at) ? undefined : Number(at);
   const list = useRef<LegendListRef>(null);
   const find = useFindInLegendList(list, NO_LOCAL_ROWS, noLocalText, true);
@@ -219,7 +251,7 @@ export default function ListeningHistoryScreen() {
     listeningHistoryRowState(searchedPlay(play), ytMusic, refused, true);
   const rows = useMemo(
     () =>
-      listeningHistoryDays(plays, undefined, language).flatMap<Row>((day) => [
+      listeningHistoryDays(plays, undefined, language, searching).flatMap<Row>((day) => [
         {
           kind: "day",
           key: `day:${day.key}`,
@@ -228,7 +260,7 @@ export default function ListeningHistoryScreen() {
         },
         ...day.plays.map((play): Row => ({ kind: "play", key: `play:${play.id}`, play })),
       ]),
-    [plays, language],
+    [plays, language, searching],
   );
   // Selecting checks plays: the same song played twice is two rows, and the bar acts on it once.
   const checkableRows = useMemo(() => rows.filter(checkable), [rows]);
@@ -335,17 +367,25 @@ export default function ListeningHistoryScreen() {
                   keepsPlace || (around !== undefined && !searching) ? KEEP_PLACE : undefined
                 }
                 ListHeaderComponent={
-                  <FindHead
-                    find={find}
-                    of="history"
-                    header={null}
-                    allRead={false}
-                    lead={
-                      newer && !searching ? (
-                        <ActivityIndicator style={{ paddingVertical: CELL * 2 }} />
-                      ) : null
-                    }
-                  />
+                  <>
+                    <FindHead
+                      find={find}
+                      of="history"
+                      header={null}
+                      allRead={false}
+                      lead={
+                        newer && !searching ? (
+                          <ActivityIndicator style={{ paddingVertical: CELL * 2 }} />
+                        ) : null
+                      }
+                    />
+                    {!searching && plays.length > 0 && months.length > 0 && (
+                      <HistoryMonthSelector
+                        months={months}
+                        shown={historyMonthOf(plays[0]!.startedAt).start}
+                      />
+                    )}
+                  </>
                 }
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
@@ -365,13 +405,7 @@ export default function ListeningHistoryScreen() {
                 onRowAction={(row) => void removeRow(row)}
                 renderSlot={({ item, index }) =>
                   item.kind === "day" ? (
-                    <HistoryDayHead
-                      title={item.title}
-                      time={item.time}
-                      first={index === 0}
-                      selecting={selecting}
-                      goTo={goToPlay}
-                    />
+                    <HistoryDayHead title={item.title} first={index === 0} />
                   ) : null
                 }
                 slotType={slotType}
@@ -434,6 +468,49 @@ export default function ListeningHistoryScreen() {
         </SettingsEditorScreen>
       </View>
       {selecting && <SelectionChrome backdropId={BACKDROP.settings} />}
+    </View>
+  );
+}
+
+function HistoryMonthSelector({
+  months,
+  shown,
+}: {
+  months: readonly ListeningHistoryMonth[];
+  shown: number;
+}) {
+  const { language, strings } = useLocalisation();
+  const index = Math.max(
+    0,
+    months.findIndex((month) => month.start === shown),
+  );
+  const month = months[index];
+  if (month === undefined) return null;
+  return (
+    <View className="flex-row items-center justify-between" style={{ paddingVertical: CELL }}>
+      <IconButton
+        icon={IconChevronLeft}
+        size={CELL * 5}
+        label={strings.listeningHistory.previousMonth}
+        disabled={index >= months.length - 1}
+        onPress={() => {
+          const previous = months[index + 1];
+          if (previous) openHistoryMonthAt(previous.latestPlayId);
+        }}
+      />
+      <Text variant="title3" accessibilityRole="header">
+        {historyMonthTitle(month.start, language)}
+      </Text>
+      <IconButton
+        icon={IconChevronRight}
+        size={CELL * 5}
+        label={strings.listeningHistory.nextMonth}
+        disabled={index === 0}
+        onPress={() => {
+          const next = months[index - 1];
+          if (next) openHistoryMonthAt(next.latestPlayId);
+        }}
+      />
     </View>
   );
 }

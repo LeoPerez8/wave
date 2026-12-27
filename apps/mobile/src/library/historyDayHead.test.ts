@@ -22,7 +22,9 @@ const phone = {
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, historyDayHeadTest: phone });
 
 const url = import.meta.resolve("./HistoryDayHead.tsx");
-const [{ HistoryDayHead }] = await loadWithStubs<[typeof import("./HistoryDayHead.tsx")]>(
+const [{ HistoryDayHead, openHistoryMonths }] = await loadWithStubs<
+  [typeof import("./HistoryDayHead.tsx")]
+>(
   [url],
   stubImports([url], /^(react$|@wave\/)/, {
     "react-native": { View: '"view"' },
@@ -67,33 +69,28 @@ const draw = async (element: ReactElement): Promise<ReactTestRenderer> => {
   return screen;
 };
 const all = (screen: ReactTestRenderer, type: string) => screen.root.findAllByType(type as never);
-const head = (selecting: boolean, goTo: (id: number) => void = () => {}) =>
+const head = (_selecting: boolean) =>
   draw(
     createElement(HistoryDayHead, {
       title: "December 14",
-      time: new Date(2026, 11, 14, 20).getTime(),
       first: true,
-      selecting,
-      goTo,
     }),
   );
 
 test("a tap reads the months then, and the one chosen goes to its latest play", async () => {
   phone.months = [month(2026, 12, 90), month(2026, 10, 40), month(2025, 12, 7)];
   const gone: number[] = [];
-  const screen = await head(false, (id) => gone.push(id));
-  const [press] = all(screen, "press");
-  assert.equal(press!.props["accessibilityLabel"], "December 14, go to a month");
-  // A heading to move between, which its label and tap still open: Android marks a pressable
-  // header as both, so the day is one stop.
-  assert.equal(press!.props["accessibilityRole"], "header");
-  assert.equal(all(screen, "line")[0]!.props["header"], undefined);
-  assert.equal(phone.reads, 0, "drawing the heading reads nothing");
+  const screen = await head(false);
+  assert.equal(all(screen, "press").length, 0);
+  assert.equal(all(screen, "line")[0]!.props["header"], true);
+  assert.equal(phone.reads, 0, "drawing a day heading reads nothing");
 
-  await act(async () => press!.props["onPress"]());
+  await act(async () =>
+    openHistoryMonths(new Date(2026, 11, 14, 20).getTime(), (id) => gone.push(id), undefined),
+  );
   assert.equal(phone.reads, 1);
   const card = phone.cards.pop()!;
-  assert.deepEqual([card.label, card.anchor], ["Go to", "the title"]);
+  assert.deepEqual([card.label, card.anchor], ["Go to", undefined]);
   let closed = 0;
   const shown = await draw(card.render(() => closed++));
   assert.deepEqual(
@@ -108,7 +105,7 @@ test("a tap reads the months then, and the one chosen goes to its latest play", 
   assert.deepEqual([gone, closed], [[40], 1]);
 });
 
-test("while plays are being checked, a day is a plain heading that opens nothing", async () => {
+test("a day is a plain heading regardless of selection", async () => {
   const screen = await head(true);
   assert.equal(all(screen, "press").length, 0);
   assert.equal(all(screen, "line")[0]!.props["header"], true);
@@ -116,7 +113,8 @@ test("while plays are being checked, a day is a plain heading that opens nothing
 
 test("with no play left to go to, no card opens", async () => {
   phone.months = [];
-  const screen = await head(false);
-  await act(async () => all(screen, "press")[0]!.props["onPress"]());
+  await act(async () =>
+    openHistoryMonths(new Date(2026, 11, 14, 20).getTime(), () => {}, undefined),
+  );
   assert.equal(phone.cards.length, 0);
 });

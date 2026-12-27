@@ -22,6 +22,8 @@ export const discoverEn = {
     `${name}, page ${formatNumber("en", page)} of ${formatNumber("en", pages)}`,
   refreshPage: "Refresh this page",
   otherSongs: "Get other songs",
+  participatingArtists: "Artists",
+  hideParticipatingArtists: "Hide artists",
   updating: "Updating…",
   buildingMixes: "Building your mixes",
   findingSongs: "Finding songs",

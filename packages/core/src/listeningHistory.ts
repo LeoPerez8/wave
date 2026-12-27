@@ -25,6 +25,7 @@ export const listeningHistoryDays = <T extends { readonly startedAt: number }>(
   plays: readonly T[],
   now = Date.now(),
   language: AppLanguage = "en",
+  monthInTitle = true,
 ): readonly ListeningHistoryDay<T>[] =>
   localDays(
     [...plays].sort((a, b) => b.startedAt - a.startedAt),
@@ -32,6 +33,7 @@ export const listeningHistoryDays = <T extends { readonly startedAt: number }>(
     now,
     language,
     true,
+    monthInTitle,
   ).map(({ key, title, items }) => ({ key, title, plays: items }));
 
 /** Search matching over saved metadata; plays retain their supplied chronological order. */
