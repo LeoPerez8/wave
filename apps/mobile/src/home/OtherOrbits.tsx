@@ -34,7 +34,8 @@ import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { useOwnAccount } from "@/sync/ownAccount";
 import { textStyle } from "@/components/textVariants";
 import { TextField } from "@/components/TextField";
-import { homeSongGrid, SONG_GRID_GAP } from "./homeOpening";
+import { homeSongGrid } from "./homeOpening";
+import { HomeSongGrid } from "./HomeSongGrid";
 import { SongCard } from "@/catalog/cards/SongCard";
 import { CELL, grid } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
@@ -256,44 +257,42 @@ const OrbitSongs = memo(
     const { selecting } = selection;
     const { width, fontScale } = useWindowDimensions();
     const [available, setAvailable] = useState(width - 2 * grid.margin);
-    const { size } = homeSongGrid(available, fontScale);
+    const { size, columns } = homeSongGrid(available, fontScale);
     return (
-      <View
-        onLayout={(event) => setAvailable(event.nativeEvent.layout.width)}
-        className="flex-row flex-wrap"
-        style={{ gap: SONG_GRID_GAP }}
-      >
-        {orbit.summary.orbit.map((song, index) => {
-          const tile = tiles?.[index] ?? null;
-          return (
-            <SongCard
-              // A summary can name one recording twice.
-              key={`${index}:${song.recordingKey}`}
-              title={song.title}
-              artist={song.credit}
-              artworkUri={orbitSongCover(song, covers.get(song.recordingKey) ?? {})}
-              size={size}
-              overlay
-              label={text.startFrom(song.title, song.credit, orbit.name)}
-              checked={selecting ? tile !== null && selection.isChecked(tile) : undefined}
-              onPress={() => {
-                if (!selecting) startOrbitQueue(orbit, index);
-                else if (tile !== null) selection.toggle(tile);
-              }}
-              onLongPress={
-                selecting
-                  ? undefined
-                  : () =>
-                      openOrbitSongActions(
-                        orbitOwner(orbit),
-                        index,
-                        () => startOrbitQueue(orbit, index),
-                        selection.enabled ? select : undefined,
-                      )
-              }
-            />
-          );
-        })}
+      <View onLayout={(event) => setAvailable(event.nativeEvent.layout.width)}>
+        <HomeSongGrid columns={columns} width={available}>
+          {orbit.summary.orbit.map((song, index) => {
+            const tile = tiles?.[index] ?? null;
+            return (
+              <SongCard
+                // A summary can name one recording twice.
+                key={`${index}:${song.recordingKey}`}
+                title={song.title}
+                artist={song.credit}
+                artworkUri={orbitSongCover(song, covers.get(song.recordingKey) ?? {})}
+                size={size}
+                overlay
+                label={text.startFrom(song.title, song.credit, orbit.name)}
+                checked={selecting ? tile !== null && selection.isChecked(tile) : undefined}
+                onPress={() => {
+                  if (!selecting) startOrbitQueue(orbit, index);
+                  else if (tile !== null) selection.toggle(tile);
+                }}
+                onLongPress={
+                  selecting
+                    ? undefined
+                    : () =>
+                        openOrbitSongActions(
+                          orbitOwner(orbit),
+                          index,
+                          () => startOrbitQueue(orbit, index),
+                          selection.enabled ? select : undefined,
+                        )
+                }
+              />
+            );
+          })}
+        </HomeSongGrid>
       </View>
     );
   },
@@ -430,6 +429,7 @@ export const openOtherOrbitsEditor = (): void => {
 
 type Person = { id: string | null; name: string; photo: string | null };
 const FACE_WIDTH = CELL * 7;
+const SEARCH_CLASS = `bg-fill ${textStyle("body").className}`;
 
 function OrbitPicker({
   people,
@@ -444,6 +444,7 @@ function OrbitPicker({
 }) {
   const { strings } = useLocalisation();
   const text = strings.home.otherOrbits;
+  const { fontScale } = useWindowDimensions();
   const [query, search] = useState("");
   const term = foldAccentsAndCase(query);
   const matches = people.filter((person) => foldAccentsAndCase(person.name).includes(term));
@@ -467,9 +468,9 @@ function OrbitPicker({
         value={query}
         onChangeText={search}
         autoCorrect={false}
-        className={`bg-fill ${textStyle("body").className}`}
+        className={SEARCH_CLASS}
         style={{
-          minHeight: 48,
+          minHeight: Math.max(CELL * 6, CELL * 3 * fontScale + CELL * 2),
           borderRadius: RADIUS.tile,
           paddingHorizontal: CELL * 1.5,
           marginVertical: CELL,
@@ -535,6 +536,7 @@ function PersonStrip({
   }, [index, width, step, tile]);
   return (
     <HeldScrollView
+      ref={strip}
       horizontal
       showsHorizontalScrollIndicator={false}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
@@ -604,6 +606,8 @@ export function OtherOrbitsSection({
     others.find(({ orbit }) => orbit.accountId === chosen) ??
     (!hasOwn || chosen === undefined ? others[0] : undefined);
   const current = selected?.orbit.accountId ?? null;
+  // Keep the initially visible person when the next refresh changes the order.
+  if (selected && current !== chosen) pick(current);
   const invitation = signedIn !== false && shown.invitation;
   if (!hasOwn && !selected && !invitation) return null;
   const openPicker = () =>
