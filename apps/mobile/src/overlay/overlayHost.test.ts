@@ -1269,6 +1269,27 @@ test("a sheet rules off groups, leaving related actions together", async () => {
   );
 });
 
+test("a cover preview leaves the expanded menu mounted underneath it", async () => {
+  const host = await mount();
+  await openSheetFrom(ROW, menu);
+  const handle = () => host.root.findByProps({ testID: "menu-expansion" });
+  await act(() => handle().props.onPress());
+  const expanded = handle();
+  await act(() => {
+    overlay.openOverlay({
+      label: "Cover",
+      fills: true,
+      render: () => createElement("text", null, "cover"),
+    });
+  });
+  assert.equal(handle(), expanded);
+  const cover = overlay.hostCards().entries.at(-1)!;
+  assert.equal(cover.request.fills, true);
+  await act(() => overlay.removeOverlay(cover.id));
+  assert.equal(handle(), expanded);
+  assert.equal(handle().props.accessibilityState.expanded, true);
+});
+
 test("pulling up reveals the sheet's extra actions, then one downward fling closes it", async () => {
   const host = await mount();
   await openSheetFrom(ROW, menu);

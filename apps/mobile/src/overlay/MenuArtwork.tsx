@@ -1,7 +1,10 @@
+import { artworkUri } from "@wave/client/artworkUri";
 import { RADIUS, type ArtworkPalette } from "@wave/core";
 import type { ReactNode } from "react";
 import { Platform, Pressable, View } from "react-native";
 
+import { ArtistImage, type ArtistImageSource } from "@/catalog/ArtistImage";
+import { useArtistPhoto } from "@/library/artistPhotos";
 import { Artwork } from "@/catalog/Artwork";
 import { openCoverViewer } from "@/catalog/CoverViewer";
 import { CELL } from "@/catalog/grid";
@@ -42,6 +45,21 @@ function CoverWash({ path, palette }: { path: string | null; palette: ArtworkPal
           : { experimental_backgroundImage: gradient }),
       }}
     />
+  );
+}
+
+/** Match the portrait's image priority, leaving an artist's initials inert. */
+export function MenuArtistPortrait({ artist }: { artist: ArtistImageSource }) {
+  const photo = useArtistPhoto(artist.name);
+  const uri = artist.placeholder ? undefined : artworkUri({ ...artist, photo }, "original");
+  return (
+    <MenuArtwork
+      title={artist.name}
+      uri={uri}
+      path={artist.placeholder ? null : (photo?.path ?? artist.artworkPath)}
+    >
+      <ArtistImage artist={artist} size={MENU_COVER} />
+    </MenuArtwork>
   );
 }
 

@@ -1439,6 +1439,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "overlay/OverlayHost.tsx#OverlayCard": {
     reason: "The backdrop around an overlay card dismisses it.",
   },
+  "overlay/MenuArtwork.tsx#MenuArtwork": {
+    reason: "The heading artwork itself opens its full-screen preview.",
+  },
   "overlay/MenuRow.tsx#MenuRow": {
     reason:
       "A long-press menu's list row (icon, label, hairline), light so a menu opens fast; the list's one highlight shows the entry under a sliding finger (#1646).",
@@ -1657,10 +1660,10 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "pageGradient/PageGradient.tsx#loading": {
     bound: "playing songs whose colours are being read, removed as each read settles",
   },
-  "pageGradient/PageGradient.tsx#coverPalettes": {
+  "pageGradient/coverPalette.ts#coverPalettes": {
     bound: "the colours of the last 32 covers opened (KEPT_COVERS), the oldest dropped",
   },
-  "pageGradient/PageGradient.tsx#coversLoading": {
+  "pageGradient/coverPalette.ts#coversLoading": {
     bound: "covers whose colours are being read, removed as each read settles",
   },
   "lib/radioDeadline.ts#checks": { bound: "radio deadlines running now, removed as each settles" },

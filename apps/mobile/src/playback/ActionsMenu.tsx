@@ -35,8 +35,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { ArtistImage } from "@/catalog/ArtistImage";
-import { MENU_COVER } from "@/overlay/MenuArtwork";
+import { MenuArtistPortrait } from "@/overlay/MenuArtwork";
 import { MenuMosaic } from "@/overlay/MenuMosaic";
 import { playlistQuery, readCollectionSongs } from "@/library/hooks";
 import type { AlbumRow, ArtistRow, PlaylistEntryRow, PlaylistRow, SongRow } from "@wave/client";
@@ -881,7 +880,7 @@ function MenuCard({
             (head.covers !== undefined && (
               <MenuMosaic title={head.title} paths={head.covers} path={head.artworkPath} />
             ))}
-          {head.artist !== undefined && <ArtistImage artist={head.artist} size={MENU_COVER} />}
+          {head.artist !== undefined && <MenuArtistPortrait artist={head.artist} />}
           <CardHeadingLines title={head.title} subtitle={head.subtitle} verbatim={head.verbatim} />
         </CardHeading>
       )}
