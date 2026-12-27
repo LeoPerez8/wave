@@ -11,7 +11,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const url = import.meta.resolve("./SongList.tsx");
 const react = JSON.stringify(import.meta.resolve("react"));
-const [{ SongList }] = await loadWithStubs<[typeof import("./SongList.tsx")]>([url], {
+const [{ SongList, SongPreview }] = await loadWithStubs<[typeof import("./SongList.tsx")]>([url], {
   ...nativeStubs(),
   ...stubImports(
     [url],
@@ -26,6 +26,7 @@ const [{ SongList }] = await loadWithStubs<[typeof import("./SongList.tsx")]>([u
       "@/components/Text": { Text: '"text"' },
       "@/motion/Press": { Press: '"press"' },
       "@/library/SpineHead": { SpineRow: "({ children }) => children" },
+      "@/lib/stagedCount": { useStagedCount: "(plan) => plan[0]" },
       "./stagedRows": { useStagedRows: "(data) => data" },
       "./useSongRows": {
         useSongRows: `({ selection, decorateRow }) => ({
@@ -114,6 +115,28 @@ test("a new text size draws every mounted row again, with what its list wraps it
     assert.equal(heights()[1], 100);
   } finally {
     delete phone.waveFontScale;
+    await act(() => tree.unmount());
+  }
+});
+
+test("song previews stage their first frame but fill switched filters immediately", async () => {
+  const preview = (immediate: boolean) =>
+    createElement(SongPreview<string>, {
+      ...list(false).props,
+      data: ["one", "two", "three", "four", "five"],
+      immediate,
+      decorateRow: () => createElement("box"),
+    });
+  let tree!: ReactTestRenderer;
+  await act(() => {
+    tree = create(preview(false));
+  });
+  try {
+    const count = () => tree.root.findAllByType("box" as never).length;
+    assert.equal(count(), 3);
+    await act(() => tree.update(preview(true)));
+    assert.equal(count(), 5);
+  } finally {
     await act(() => tree.unmount());
   }
 });

@@ -367,11 +367,18 @@ const SONG_PREVIEW_PER_FRAME = 3;
  * `SONG_PREVIEW_PER_FRAME` a frame (#1440), so a screen's first frame doesn't
  * pay for every row of every preview at once.
  */
-export function SongPreview<T>(props: SongRowsOptions<T>) {
+export function SongPreview<T>(
+  props: SongRowsOptions<T> & {
+    /** A filter switched on an already visible screen should fill its reserved rows at once. */
+    immediate?: boolean | undefined;
+  },
+) {
   const { render } = useSongRows(props);
   const count = props.data.length;
   const shown = useStagedCount(
-    listMounts({ count, perFrame: SONG_PREVIEW_PER_FRAME, screen: count }),
+    props.immediate
+      ? [count]
+      : listMounts({ count, perFrame: SONG_PREVIEW_PER_FRAME, screen: count }),
   );
   return (
     <View>
