@@ -531,3 +531,30 @@ test("All finds a chosen person across accents and opens their grid without star
     harness.shown = original;
   }
 });
+
+test("a layout that showed other people first still lets me return to my own orbit", async () => {
+  const selection = homeSelection(false).selection;
+  let home!: ReturnType<typeof create>;
+  await act(async () => {
+    home = create(
+      createElement(OtherOrbitsSection, {
+        title: "Orbits",
+        selection: selection as never,
+        ownGrid: createElement("own-grid"),
+        preferOthers: true,
+      }),
+    );
+  });
+  try {
+    assert.equal(songCards(home)[0]?.props.title, "First");
+    act(() =>
+      home.root
+        .findAllByType("Press" as never)
+        .find((p) => p.props.accessibilityLabel === "Mine")!
+        .props.onPress(),
+    );
+    assert.equal(songCards(home).length, 0);
+  } finally {
+    act(() => home.unmount());
+  }
+});

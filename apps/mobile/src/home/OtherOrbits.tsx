@@ -579,16 +579,18 @@ export function OtherOrbitsSection({
   title,
   selection,
   ownGrid,
+  preferOthers = false,
 }: {
   title: string;
   selection: HomeSelection;
   ownGrid?: ReactNode;
+  preferOthers?: boolean;
 }) {
   const { strings } = useLocalisation();
   const text = strings.home.otherOrbits;
   const signedIn = useWaveSignedIn();
   const { shown, covers } = useOtherOrbits();
-  const [chosen, pick] = useState<string | null>(null);
+  const [chosen, pick] = useState<string | null | undefined>(preferOthers ? undefined : null);
   const others = signedIn === false ? [] : shown.carousels;
   const hasOwn = ownGrid != null;
   const people: Person[] = others.map(({ orbit }) => ({
@@ -599,7 +601,8 @@ export function OtherOrbitsSection({
   const owner = useOwnAccount(hasOwn && others.length > 0);
   if (hasOwn) people.unshift({ id: null, name: text.mine, photo: owner?.photoUrl ?? null });
   const selected =
-    others.find(({ orbit }) => orbit.accountId === chosen) ?? (hasOwn ? undefined : others[0]);
+    others.find(({ orbit }) => orbit.accountId === chosen) ??
+    (!hasOwn || chosen === undefined ? others[0] : undefined);
   const current = selected?.orbit.accountId ?? null;
   const invitation = signedIn !== false && shown.invitation;
   if (!hasOwn && !selected && !invitation) return null;
