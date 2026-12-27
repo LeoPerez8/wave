@@ -287,7 +287,7 @@ export function DjCard() {
           label={label}
           variant="pill"
           ink="#000000"
-          className="border border-black/25"
+          className="border border-separator"
           style={{ backgroundColor: "#ffffff" }}
           hitSlop={6}
           accessibilityLabel={
