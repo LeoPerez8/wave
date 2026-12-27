@@ -115,6 +115,9 @@ const removalOrder = (action: string): number => {
   }
 };
 
+/** The same song actions move to the end of the sheet and share a divider group. */
+export const isSongRemoval = (action: string): boolean => removalOrder(action) > 0;
+
 const collectionCards = (
   playable: boolean,
   entries: readonly { readonly action: string }[],
@@ -170,7 +173,7 @@ export const menuLayout = <E extends { readonly action: string }>(
   const rest = offered.filter((entry) => !(cards as readonly string[]).includes(entry.action));
   if (song) rest.sort((a, b) => removalOrder(a.action) - removalOrder(b.action));
   const rare = rest.filter(
-    (entry) => RARE.has(entry.action) || (song && removalOrder(entry.action) > 0),
+    (entry) => RARE.has(entry.action) || (song && isSongRemoval(entry.action)),
   );
   const more = rare.length >= 2 ? rare : [];
   const common = rest.filter((entry) => !more.includes(entry));

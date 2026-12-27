@@ -3111,7 +3111,13 @@ export {
   MAX_MENU_CARDS,
   type SongShortcut,
 } from "./songShortcuts.ts";
-export { MENU_CARD_LABELS, PLAY_ACTION_LABELS, isPlayCard, menuLayout } from "./menuLayout.ts";
+export {
+  MENU_CARD_LABELS,
+  PLAY_ACTION_LABELS,
+  isPlayCard,
+  isSongRemoval,
+  menuLayout,
+} from "./menuLayout.ts";
 export type {
   CollectionSubject,
   MenuCard,

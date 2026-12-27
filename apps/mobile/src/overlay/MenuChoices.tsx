@@ -4,6 +4,7 @@ import {
   entryDivider,
   fitMenuCards,
   isPlayCard,
+  isSongRemoval,
   type MenuCard,
   RADIUS,
   ICON,
@@ -53,7 +54,7 @@ export interface MenuChoice {
 
 /** Separate adjacent groups without adding rows or disturbing the sheet's measured height. */
 function group({ action, destructive }: MenuChoice) {
-  if (destructive) return "removal";
+  if (destructive || isSongRemoval(action)) return "removal";
   switch (action) {
     case "play":
     case "playNext":
@@ -68,13 +69,7 @@ function group({ action, destructive }: MenuChoice) {
     case "showInPlaylists":
     case "related":
       return "navigation";
-    case "removeFromPlaylist":
     case "removeFromPlaylists":
-    case "removeFromQueue":
-    case "removeFromHistory":
-    case "removeFromLibrary":
-    case "takeOut":
-    case "delete":
     case "deletePlaylist":
     case "leavePlaylist":
       return "removal";
