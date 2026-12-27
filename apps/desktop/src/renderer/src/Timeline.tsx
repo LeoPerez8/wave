@@ -3,19 +3,28 @@ import {
   playlistTimelineDays,
   searchTimelineAction,
   formatDate,
+  type TimelineAction,
 } from "@wave/core";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type {
   DesktopTimelineRecord,
+  DesktopTimelineSong,
   DesktopTimelineVersion,
   GraveyardRow,
 } from "../../shared/playlists.ts";
 import { language, text, artistName } from "./text.ts";
 import "./playlists.css";
 import { Artwork } from "./VirtualTable.tsx";
-import { desktopTimelineDays, timelineDayEnd } from "./timelinePresentation.ts";
+import {
+  desktopTimelineDays,
+  timelineDayEnd,
+  readLegacyPages,
+  missingFromPlaylist,
+} from "./timelinePresentation.ts";
 
-const NO_TIMELINE_SONGS: DesktopTimelineRecord["after"] = [];
+// Main has already extracted the changed rows, including moves. Match those rows verbatim.
+const matchingRows = (record: DesktopTimelineRecord, query: string) =>
+  searchTimelineAction({ ...record, kind: "remove", before: record.songs, after: [] }, query);
 
 const dayLabel = (day: string) => {
   const [year, month, date] = day.split("-").map(Number);
@@ -49,7 +58,11 @@ export function Timeline({
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set());
   const [currentIds, setCurrentIds] = useState<readonly string[]>([]);
   const [canRecover, setCanRecover] = useState(false);
-  const [authorNames, setAuthorNames] = useState<ReadonlyMap<string, string>>(new Map());
+  const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
+  const [days, setDays] = useState<ReturnType<typeof playlistTimelineDays>>([]);
+  const [more, setMore] = useState(false);
+  const sentinel = useRef<HTMLDivElement>(null);
+  const [nearEnd, setNearEnd] = useState(false);
   const [legacy, setLegacy] = useState<readonly GraveyardRow[]>([]);
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"changes" | "removed">("changes");
@@ -61,30 +74,38 @@ export function Timeline({
   const [hiddenUndo, setHiddenUndo] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
+    const loadCalendar = async () => {
+      const headers: TimelineAction[] = [];
+      for (let offset = 0; active; offset += 200) {
+        const { items: page } = await window.wave.playlists.timelineCalendar(playlistId, offset);
+        for (const row of page) {
+          if (
+            row.kind === "add" ||
+            row.kind === "recover" ||
+            row.kind === "move" ||
+            row.kind === "remove"
+          )
+            headers.push({ ...row, kind: row.kind, authorId: null, before: [], after: [] });
+        }
+        if (page.length < 200) break;
+      }
+      if (!active) return;
+      const groups = playlistTimelineDays(headers);
+      setDays(groups);
+      const last = timelineDayEnd(groups[0]);
+      if (last) setChosen((old) => old ?? { actionId: last.id, side: "after" });
+    };
+    void loadCalendar().catch(() => report.current());
     void window.wave.playlists
-      .timeline(playlistId, viewerId)
+      .timeline(playlistId, 0, 25)
       .then((next) => {
         if (!active) return;
         setRecords(next.records);
+        setMore(next.records.length === 25);
         setHiddenIds(new Set(next.hiddenIds));
         setCurrentIds(next.currentIds);
+        setHeld(new Set(next.currentKeys));
         setCanRecover(next.canRecover);
-        setAuthorNames(
-          new Map(
-            next.records.flatMap((record) =>
-              record.authorId !== null && record.authorName !== null
-                ? [[record.authorId, record.authorName] as const]
-                : [],
-            ),
-          ),
-        );
-        const actions = next.records.filter(
-          (record) => record.complete && record.kind !== "baseline" && record.kind !== "legacy",
-        );
-        const last = actions.at(-1);
-        if (last !== undefined) {
-          setChosen((old) => old ?? { actionId: last.id, side: "after" });
-        }
       })
       .catch(() => report.current());
     return () => {
@@ -92,12 +113,40 @@ export function Timeline({
     };
   }, [playlistId, revision, viewerId]);
   useEffect(() => {
-    if (view !== "removed") return;
+    const end = sentinel.current;
+    if (!end || !more) return;
+    const observer = new IntersectionObserver((entries) =>
+      setNearEnd(entries.some((entry) => entry.isIntersecting)),
+    );
+    observer.observe(end);
+    return () => observer.disconnect();
+  }, [more]);
+  const scanAll = view === "removed" || query.trim() !== "" || day !== null;
+  useEffect(() => {
+    if (!more || (!scanAll && !nearEnd)) return;
     let active = true;
     void window.wave.playlists
-      .graveyard(playlistId, 0, 200)
-      .then((page) => {
-        if (active) setLegacy(page.items);
+      .timeline(playlistId, records.length, 25)
+      .then((next) => {
+        if (!active) return;
+        setRecords((old) => [...old, ...next.records]);
+        setHiddenIds((old) => new Set([...old, ...next.hiddenIds]));
+        setMore(next.records.length === 25);
+      })
+      .catch(() => report.current());
+    return () => {
+      active = false;
+    };
+  }, [playlistId, records, more, nearEnd, scanAll]);
+  useEffect(() => {
+    if (view !== "removed") return;
+    let active = true;
+    void readLegacyPages(
+      (offset, limit) => window.wave.playlists.graveyard(playlistId, offset, limit),
+      () => active,
+    )
+      .then((rows) => {
+        if (active) setLegacy(rows);
       })
       .catch(() => report.current());
     return () => {
@@ -120,42 +169,36 @@ export function Timeline({
       active = false;
     };
   }, [chosen, playlistId]);
-  const actions = useMemo(
+  const byId = useMemo(() => new Map(records.map((row) => [row.id, row])), [records]);
+  const visibleDays = useMemo(
     () =>
-      records.filter(
-        (record) => record.complete && record.kind !== "baseline" && record.kind !== "legacy",
-      ),
-    [records],
+      desktopTimelineDays(days, day, query, (action) => {
+        const row = byId.get(action.id);
+        return row !== undefined && matchingRows(row, query).length > 0;
+      }),
+    [days, day, query, byId],
   );
-  const days = useMemo(
-    () =>
-      playlistTimelineDays(
-        actions.map((action) => ({
-          ...action,
-          kind: action.kind as "add" | "remove" | "recover" | "move",
-        })),
-      ),
-    [actions],
-  );
-  const visibleDays = useMemo(() => desktopTimelineDays(days, day, query), [days, day, query]);
-  const current = actions.at(-1)?.after ?? NO_TIMELINE_SONGS;
   const removed = useMemo(
     () =>
-      latestMissingTimelineRemovals(
-        actions.map((action) => ({
-          ...action,
-          kind: action.kind as "add" | "remove" | "recover" | "move",
-        })),
-        current,
+      latestMissingTimelineRemovals<DesktopTimelineSong>(
+        records.flatMap((record) =>
+          record.kind === "remove"
+            ? [
+                {
+                  ...record,
+                  kind: "remove" as const,
+                  before: record.songs.filter((song) => missingFromPlaylist(song, held)),
+                  after: [],
+                },
+              ]
+            : [],
+        ),
+        [],
         hiddenIds,
       ),
-    [actions, current, hiddenIds],
+    [records, held, hiddenIds],
   );
-  const completeRemovalIds = useMemo(
-    () => new Set(actions.filter((action) => action.kind === "remove").map((action) => action.id)),
-    [actions],
-  );
-  const matchesQuery = (song: DesktopTimelineRecord["before"][number]) =>
+  const matchesQuery = (song: DesktopTimelineSong) =>
     query.trim() === "" ||
     searchTimelineAction(
       {
@@ -340,8 +383,8 @@ export function Timeline({
               {legacy
                 .filter(
                   (row) =>
+                    byId.has(row.timelineActionId) &&
                     !hiddenIds.has(row.timelineActionId) &&
-                    !completeRemovalIds.has(row.timelineActionId) &&
                     (query.trim() === "" ||
                       searchTimelineAction(
                         {
@@ -387,20 +430,9 @@ export function Timeline({
                   </div>
                 ))}
               {[...hiddenIds].map((actionId) => {
-                const record = records.find((item) => item.id === actionId);
+                const record = byId.get(actionId);
                 if (record === undefined) return null;
-                const legacySong = legacy.find((row) => row.timelineActionId === actionId);
-                const affected =
-                  record.kind === "legacy"
-                    ? (legacySong?.title ?? labels.timelineLegacy)
-                    : record.kind === "baseline"
-                      ? labels.timelineLegacy
-                      : searchTimelineAction(
-                          { ...record, kind: record.kind as "add" | "remove" | "recover" | "move" },
-                          "",
-                        )
-                          .map((song) => song.title)
-                          .join(", ");
+                const affected = record.songs.map((song) => song.title).join(", ");
                 return (
                   <article
                     className="timeline-action timeline-hidden-action"
@@ -441,8 +473,9 @@ export function Timeline({
                   {labels.timelineEndOfDay}
                 </button>
                 {group.actions.map((action) => {
-                  const rows = searchTimelineAction(action, query);
-                  const allRows = searchTimelineAction(action, "");
+                  const record = byId.get(action.id)!;
+                  const rows = matchingRows(record, query);
+                  const allRows = record.songs;
                   return (
                     <article className="timeline-action" key={action.id}>
                       <small>
@@ -451,9 +484,7 @@ export function Timeline({
                           hour: "numeric",
                           minute: "2-digit",
                         }).format(action.at)}
-                        {authorNames.get(action.authorId ?? "")
-                          ? ` · ${authorNames.get(action.authorId ?? "")}`
-                          : ""}
+                        {record.authorName ? ` · ${record.authorName}` : ""}
                       </small>
                       {rows.map((song) => (
                         <div className="timeline-song" key={song.id}>
@@ -482,7 +513,10 @@ export function Timeline({
               </section>
             ))
           )}
-          {view === "changes" && visibleDays.length === 0 && <p>{labels.timelineNoChanges}</p>}
+          {more && <div ref={sentinel} />}
+          {view === "changes" && !more && visibleDays.length === 0 && (
+            <p>{labels.timelineNoChanges}</p>
+          )}
         </div>
         <div className="timeline-version" aria-label={labels.timeline}>
           {shownVersion && (
@@ -543,6 +577,7 @@ export function Timeline({
                     </span>
                     {canRecover &&
                       song.source !== "unavailable" &&
+                      missingFromPlaylist(song, held) &&
                       !currentIds.includes(song.id) && (
                         <input
                           type="checkbox"

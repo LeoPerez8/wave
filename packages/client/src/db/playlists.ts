@@ -82,7 +82,7 @@ import {
   ensurePlaylistTimelineBaseline,
   planPlaylistTimelineRecovery,
   recordPlaylistTimelineAction,
-  selectPlaylistTimelineVersions,
+  selectPlaylistTimelineVersion,
   snapshotPlaylistTimeline,
 } from "./playlistTimeline.ts";
 
@@ -2528,9 +2528,7 @@ export const recoverPlaylistTimelineSongs = (
 ): boolean =>
   db.transaction((tx) => {
     const { playlistItems, playlists } = schema;
-    const version = selectPlaylistTimelineVersions(tx, playlistId).find(
-      (candidate) => candidate.actionId === actionId && candidate.side === side,
-    );
+    const version = selectPlaylistTimelineVersion(tx, playlistId, actionId, side);
     if (version === undefined || selectedEntryIds.length === 0) return false;
     const current = selectPlaylistEntries(tx, playlistId);
     const currentSnapshot = snapshotPlaylistTimeline(tx, playlistId, current);
@@ -2617,9 +2615,7 @@ export const createPlaylistFromTimelineVersion = (
   now: number,
 ): PlaylistAddResult =>
   db.transaction((tx) => {
-    const version = selectPlaylistTimelineVersions(tx, sourcePlaylistId).find(
-      (candidate) => candidate.actionId === actionId && candidate.side === side,
-    );
+    const version = selectPlaylistTimelineVersion(tx, sourcePlaylistId, actionId, side);
     if (version === undefined) throw new Error("That playlist version is no longer available");
     const songs: PlaylistSong[] = version.songs.flatMap((song): PlaylistSong[] => {
       const row = tx

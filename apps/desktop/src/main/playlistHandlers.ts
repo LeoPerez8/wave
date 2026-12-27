@@ -66,9 +66,15 @@ const viewerId = (): Effect.Effect<string | null, unknown, Account> =>
 export const playlistHandlers = (
   validTarget: (value: unknown) => value is SongTarget,
 ): PlaylistHandlers => ({
-  "playlists.timeline": ([playlistId]) =>
-    id(playlistId)
-      ? Effect.flatMap(viewerId(), (viewer) => playlistsCall((p) => p.timeline(playlistId, viewer)))
+  "playlists.timelineCalendar": ([playlistId, offset]) =>
+    id(playlistId) && (offset === 0 || id(offset))
+      ? playlistsCall((p) => p.timelineCalendar(playlistId, offset))
+      : refuse("playlists.timelineCalendar", "invalid page"),
+  "playlists.timeline": ([playlistId, offset, limit]) =>
+    id(playlistId) && (offset === 0 || id(offset)) && id(limit) && limit <= 200
+      ? Effect.flatMap(viewerId(), (viewer) =>
+          playlistsCall((p) => p.timeline(playlistId, viewer, offset, limit)),
+        )
       : refuse("playlists.timeline", "invalid playlist"),
   "playlists.timelineVersion": ([playlistId, actionId, side]) =>
     id(playlistId) &&

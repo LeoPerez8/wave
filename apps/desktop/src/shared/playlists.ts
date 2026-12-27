@@ -21,9 +21,11 @@ export interface DesktopTimelineSong extends StoredTimelineSong {
   readonly artworkHash: string | null;
 }
 
-export interface DesktopTimelineRecord extends Omit<StoredTimelineRecord, "before" | "after"> {
-  readonly before: readonly DesktopTimelineSong[];
-  readonly after: readonly DesktopTimelineSong[];
+export interface DesktopTimelineRecord extends Omit<
+  StoredTimelineRecord,
+  "before" | "after" | "pushed"
+> {
+  readonly songs: readonly DesktopTimelineSong[];
   /** Only populated when a collaboration member list can verify this account's display name. */
   readonly authorName: string | null;
 }
@@ -88,11 +90,19 @@ export interface PlaylistListView {
 }
 
 export interface PlaylistContract {
+  readonly "playlists.timelineCalendar": {
+    readonly args: readonly [playlistId: number, offset: number];
+    readonly result: {
+      readonly offset: number;
+      readonly items: readonly { id: string; at: number; sequence: number; kind: string }[];
+    };
+  };
   readonly "playlists.timeline": {
-    readonly args: readonly [playlistId: number, viewerId: string | null];
+    readonly args: readonly [playlistId: number, offset: number, limit: number];
     readonly result: {
       readonly records: readonly DesktopTimelineRecord[];
       readonly hiddenIds: readonly string[];
+      readonly currentKeys: readonly string[];
       readonly currentIds: readonly string[];
       readonly canRecover: boolean;
     };
@@ -245,6 +255,7 @@ export interface PlaylistContract {
 }
 
 export const PLAYLIST_CALLS = [
+  "playlists.timelineCalendar",
   "playlists.timeline",
   "playlists.timelineVersion",
   "playlists.timelinePlay",
@@ -285,6 +296,7 @@ type Call<C extends keyof PlaylistContract> = (
 
 /** `window.wave.playlists`. */
 export interface PlaylistBridge {
+  readonly timelineCalendar: Call<"playlists.timelineCalendar">;
   readonly timeline: Call<"playlists.timeline">;
   readonly timelineVersion: Call<"playlists.timelineVersion">;
   readonly timelinePlay: Call<"playlists.timelinePlay">;
@@ -320,7 +332,9 @@ export interface PlaylistBridge {
 }
 
 export const playlistBridge = (invoke: Invoke): PlaylistBridge => ({
-  timeline: (playlistId, viewerId) => invoke("playlists.timeline", playlistId, viewerId),
+  timelineCalendar: (playlistId, offset) =>
+    invoke("playlists.timelineCalendar", playlistId, offset),
+  timeline: (playlistId, offset, limit) => invoke("playlists.timeline", playlistId, offset, limit),
   timelineVersion: (playlistId, actionId, side) =>
     invoke("playlists.timelineVersion", playlistId, actionId, side),
   timelinePlay: (playlistId, actionId, side) =>

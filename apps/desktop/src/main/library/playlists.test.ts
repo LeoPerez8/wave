@@ -137,14 +137,15 @@ test("Timeline exposes complete versions, plays and copies historical order, and
     const removal = records.find((record) => record.kind === "remove");
     assert.ok(removal?.complete);
     assert.deepEqual(
-      removal.before.map((song) => song.title),
-      ["Parasite", "Pink Moon", "Road"],
+      removal.songs.map((song) => song.title),
+      ["Pink Moon"],
     );
+    assert.ok(!("before" in removal) && !("after" in removal));
+    const after = playlists.timelineVersion(playlist.id, removal.id, "after");
     assert.deepEqual(
-      removal.after.map((song) => song.title),
+      after?.songs.map((song) => song.title),
       ["Parasite", "Road"],
     );
-
     const before = playlists.timelineVersion(playlist.id, removal.id, "before");
     assert.deepEqual(
       before?.songs.map((song) => song.title),
@@ -159,7 +160,7 @@ test("Timeline exposes complete versions, plays and copies historical order, and
     assert.deepEqual(pageTitles(db, copy.id), ["Parasite", "Pink Moon", "Road"]);
     assert.deepEqual(pageTitles(db, playlist.id), ["Parasite", "Road"]);
 
-    const current = removal.after.map((song) => song.id);
+    const current = after!.songs.map((song) => song.id);
     const syncId = db.get<{ syncId: string }>(
       sql`SELECT sync_id AS syncId FROM playlists WHERE id=${playlist.id}`,
     )?.syncId;
@@ -174,6 +175,11 @@ test("Timeline exposes complete versions, plays and copies historical order, and
         ?.authorName,
       "Ana Lima",
     );
+    playlists.timelineHide(playlist.id, removal.id, "ana@example.org");
+    assert.deepEqual(playlists.timeline(playlist.id, "ana@example.org").hiddenIds, [removal.id]);
+    assert.deepEqual(playlists.timeline(playlist.id, "member-1").hiddenIds, []);
+    playlists.timelineUnhide(playlist.id, removal.id, "ana@example.org");
+    assert.deepEqual(playlists.timeline(playlist.id, "ana@example.org").hiddenIds, []);
     const recoveredId = before?.songs[1]?.id;
     assert.ok(recoveredId);
     assert.equal(
@@ -625,5 +631,43 @@ test("a Graveyard lists its streamed songs too, and plays from the song chosen w
     assert.deepEqual(pageTitles(db, id), ["Pink Moon"]);
     assert.equal(playlists.graveyard(id, 0, 50).total, 2);
     await assert.rejects(playlists.playGraveyard(id, 999_999));
+  });
+});
+
+test("Timeline pages keep live recording identities when a synced re-add has no action yet", async () => {
+  await setUp(async ({ db, playlists }) => {
+    const [road, pink] = songs(db, "Road", "Pink Moon");
+    const { id } = playlists.create("Live", { scope: { kind: "songs" }, ids: [road!, pink!] });
+    playlists.removeSongs(id, [road!]);
+    playlists.removeSongs(id, [pink!]);
+    const first = playlists.timeline(id, null, 0, 1);
+    const second = playlists.timeline(id, null, 1, 1);
+    assert.deepEqual(
+      [first.records[0]?.songs[0]?.title, second.records[0]?.songs[0]?.title],
+      ["Pink Moon", "Road"],
+    );
+    assert.deepEqual(
+      playlists
+        .timelineCalendar(id, 0)
+        .items.slice(0, 2)
+        .map((row) => row.id),
+      [first.records[0]!.id, second.records[0]!.id],
+    );
+    const historical = second.records[0]!.songs[0]!;
+    db.run(sql`INSERT INTO playlist_items (sync_id,playlist_id,track_id,order_key,added_at,changed_at,phone_id,deleted)
+      VALUES ('new-entry',${id},${road!},'a',400,400,'phone',0)`);
+    const live = playlists.timeline(id, null, 0, 1);
+    assert.deepEqual(live.currentIds, ["new-entry"]);
+    assert.deepEqual(live.currentKeys, [historical.songKey]);
+    assert.equal(
+      playlists.timelineRecover(
+        id,
+        second.records[0]!.id,
+        "before",
+        [historical.id],
+        live.currentIds,
+      ),
+      false,
+    );
   });
 });

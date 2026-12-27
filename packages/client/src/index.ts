@@ -11,6 +11,9 @@ export {
   selectCurrentPlaylistTimelineSongs,
   selectPlaylistTimeline,
   selectPlaylistTimelineRecords,
+  selectPlaylistTimelineHeaders,
+  selectPlaylistTimelinePage,
+  selectPlaylistTimelineVersion,
   selectPlaylistTimelineVersions,
   unhidePlaylistTimelineAction,
 } from "./db/playlistTimeline.ts";
