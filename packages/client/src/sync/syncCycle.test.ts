@@ -11,6 +11,7 @@ import {
   normalizeTrack,
   recordingKey,
   replacementDuplicateFix,
+  searchTimelineAction,
   ytFavoriteWithoutFile,
   type PlayEvent,
   type SyncSongFields,
@@ -116,6 +117,7 @@ import {
 import {
   hidePlaylistTimelineAction,
   selectPlaylistTimeline,
+  selectPlaylistTimelineVersions,
   selectHiddenPlaylistTimelineActions,
   unhidePlaylistTimelineAction,
 } from "../db/playlistTimeline.ts";
@@ -635,6 +637,54 @@ describe("syncCycle", () => {
     }
   });
 
+  test("a playlist received without a timeline baseline keeps its first local batch", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    createPlaylist(a.db, "Drive", [{ source: "library", trackId: a.track("Lucky") }], a.now());
+    await a.sync();
+    const account = service.asAccount("ana@example.com");
+    await b.sync({
+      to: {
+        request: (method, path, body) =>
+          path.startsWith("/v1/timeline")
+            ? Promise.resolve({ status: 404, body: '{"error":"not_found"}' })
+            : account.request(method, path, body),
+      },
+    });
+    const playlistId = selectPlaylists(b.db)[0]!.id;
+    assert.deepEqual(selectPlaylistTimelineVersions(b.db, playlistId), []);
+    addToPlaylist(
+      b.db,
+      playlistId,
+      [
+        { source: "library", trackId: b.track("Airbag") },
+        { source: "library", trackId: b.track("Paranoid Android") },
+      ],
+      b.now(),
+    );
+    const actions = selectPlaylistTimeline(b.db, playlistId);
+    assert.equal(actions.length, 1);
+    const action = actions[0]!;
+    assert.equal(action.kind, "add");
+    assert.deepEqual(
+      action.before.map((song) => song.title),
+      ["Lucky"],
+    );
+    assert.deepEqual(
+      action.after.map((song) => song.title),
+      ["Lucky", "Airbag", "Paranoid Android"],
+    );
+    assert.deepEqual(
+      searchTimelineAction(action, "").map((song) => song.title),
+      ["Airbag", "Paranoid Android"],
+    );
+    const baseline = selectPlaylistTimelineVersions(b.db, playlistId).find(
+      (v) => v.kind === "baseline",
+    );
+    assert.deepEqual(baseline?.songs, action.before);
+  });
+
   test("two phones editing one playlist offline keep both edits", async () => {
     const service = testSyncService();
     const a = await phone(service);
@@ -669,6 +719,23 @@ describe("syncCycle", () => {
     const both = [{ name: "Road", songs: ["Lucky", "Paranoid Android"] }];
     assert.deepEqual(playlistTitles(a.db), both);
     assert.deepEqual(playlistTitles(b.db), both);
+
+    const lucky = selectPlaylist(a.db, playlistId)!.items[0]!.itemId;
+    removePlaylistItems(a.db, playlistId, [lucky], a.now());
+    const action = selectPlaylistTimeline(a.db, playlistId).at(-1)!;
+    assert.equal(action.kind, "remove");
+    assert.deepEqual(
+      action.before.map((song) => song.title),
+      ["Lucky", "Paranoid Android"],
+    );
+    assert.deepEqual(
+      action.after.map((song) => song.title),
+      ["Paranoid Android"],
+    );
+    assert.deepEqual(
+      searchTimelineAction(action, "").map((song) => song.title),
+      ["Lucky"],
+    );
   });
 
   test("plays go up once each, a play going on once it ends, and the stats agree", async () => {

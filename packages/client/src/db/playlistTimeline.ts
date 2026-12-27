@@ -21,7 +21,11 @@ export interface StoredTimelineSong extends TimelineSong {
   readonly storedSong?: unknown;
 }
 
-const snapshot = (db: LibraryDatabase, playlistId: number): StoredTimelineSong[] => {
+export const snapshotPlaylistTimeline = (
+  db: LibraryDatabase,
+  playlistId: number,
+  entries = selectPlaylistEntries(db, playlistId),
+): StoredTimelineSong[] => {
   const entryIds = new Map(
     db
       .select({
@@ -35,7 +39,7 @@ const snapshot = (db: LibraryDatabase, playlistId: number): StoredTimelineSong[]
       .all()
       .map(({ id, syncId, recordingKey }) => [id, { syncId, recordingKey }]),
   );
-  return selectPlaylistEntries(db, playlistId).map((entry) => {
+  return entries.map((entry) => {
     const library = entry.source === "library";
     const title = library ? entry.track.title : entry.song.title;
     const artists = library ? [entry.track.artist] : entry.song.artists;
@@ -96,11 +100,12 @@ const writeSide = (
   }
 };
 
-/** Current complete baseline for a newly created playlist; existing legacy state is never inferred. */
+/** Start history at creation or just before the first edit of a playlist received without history. */
 export const ensurePlaylistTimelineBaseline = (
   db: LibraryDatabase,
   playlistId: number,
   at: number,
+  before?: readonly StoredTimelineSong[],
 ): void => {
   const existing = db
     .select({ id: schema.playlistTimelineActions.id })
@@ -114,7 +119,7 @@ export const ensurePlaylistTimelineBaseline = (
     .limit(1)
     .get();
   if (existing !== undefined) return;
-  const songs = snapshot(db, playlistId);
+  const songs = before ?? snapshotPlaylistTimeline(db, playlistId);
   const action = db
     .insert(schema.playlistTimelineActions)
     .values({ playlistId, sequence: 0, at, kind: "baseline", complete: true })
@@ -134,30 +139,15 @@ export const recordPlaylistTimelineAction = (
   db: LibraryDatabase,
   playlistId: number,
   at: number,
+  before: readonly StoredTimelineSong[],
   requestedKind?: Exclude<TimelineKind, "baseline" | "legacy">,
   authorId: string | null = null,
 ): string | null => {
   const { playlistTimelineActions } = schema;
-  const latest = db
-    .select({ id: playlistTimelineActions.id, kind: playlistTimelineActions.kind })
-    .from(playlistTimelineActions)
-    .where(
-      and(
-        eq(playlistTimelineActions.playlistId, playlistId),
-        eq(playlistTimelineActions.complete, true),
-      ),
-    )
-    .orderBy(desc(playlistTimelineActions.sequence))
-    .limit(1)
-    .get();
-  if (latest === undefined) {
-    ensurePlaylistTimelineBaseline(db, playlistId, at);
-    return null;
-  }
-  const before = sideSongs(db, latest.id, "after");
-  const after = snapshot(db, playlistId);
+  const after = snapshotPlaylistTimeline(db, playlistId);
   const detected = playlistTimelineKind(before, after);
   if (detected === null) return null;
+  ensurePlaylistTimelineBaseline(db, playlistId, at, before);
   const kind = requestedKind ?? detected;
   const sequence =
     (db
