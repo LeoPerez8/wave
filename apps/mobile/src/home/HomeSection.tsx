@@ -1,4 +1,5 @@
 import IconRefresh from "@tabler/icons-react-native/IconRefresh";
+import { useSmartCaption } from "@/madeForYou/smartRules";
 import { useMadeForYouCards } from "@/madeForYou/madeForYou";
 import { useReleasesForYouRefresh } from "@/madeForYou/releasesForYou";
 import { openSmartPlaylist } from "@/madeForYou/routes";
@@ -962,6 +963,7 @@ function HomePlaylists({ title, selection }: SectionProps) {
   const playlists = useFromYourLibrary();
   useReleasesForYouRefresh();
   const cards = useMadeForYouCards();
+  const caption = useSmartCaption();
   const choice =
     playlistChoice.useValue() ??
     (firstSources?.includes("made-for-you") ? "made-for-you" : "from-your-library");
@@ -1022,15 +1024,14 @@ function HomePlaylists({ title, selection }: SectionProps) {
       ) : cards ? (
         <CoverRow recycled>
           {cards.map((card) => {
-            // A Throwbacks step's card is titled with its step, "Throwbacks" under it.
-            const { title, line } = madeForYouCardName(card.id, strings);
-            const count = songCount(card.count, strings);
+            const { title } = madeForYouCardName(card.id, strings);
+            const detail = caption(card.id);
             return (
               <PlaylistCard
                 key={card.id}
                 name={title}
-                label={strings.library.playlistLabel(madeForYouName(card.id, strings), count)}
-                detail={line ?? count}
+                label={strings.library.playlistLabel(madeForYouName(card.id, strings), detail)}
+                detail={detail}
                 paths={card.paths}
                 size={COVER_ROW_TILE}
                 onPress={() => {

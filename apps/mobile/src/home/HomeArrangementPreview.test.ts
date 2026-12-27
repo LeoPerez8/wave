@@ -57,7 +57,7 @@ test("preview leaves the draft alone, Apply replaces it and Undo restores even h
     tree = create(screen(original));
   });
   await press("Preview shorter Home");
-  assert.deepEqual(changes, []);
+  assert.equal(changes.length, 0);
   await press("Apply");
   assert.deepEqual(changes, [preset]);
   await act(() => {
@@ -122,7 +122,7 @@ test("the editor previews a drag, commits the shorter preset only at Done and ca
     "in-your-orbit",
     "most-played",
   ]);
-  assert.deepEqual(changes, []);
+  assert.equal(changes.length, 0);
   await press("Undo");
   await act(() => editor().onDone());
   assert.deepEqual(changes[0]?.sections, ["recently-played"]);

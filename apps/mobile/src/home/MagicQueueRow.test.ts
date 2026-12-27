@@ -52,6 +52,7 @@ const makePage = (pageIndex: number, prefix = "p"): readonly MagicQueueSeed<Play
   );
 
 interface Harness {
+  smart?: unknown;
   ranking?: unknown;
   openedMix?: string;
   community?: {
@@ -157,7 +158,8 @@ const homeStubs = {
   "@/localisation/localisation": stubModule(`
     const localisation = {
       strings: {
-        library: { noSongs: "No songs" },
+        library: { noSongs: "No songs",playlistLabel:(title,detail)=> title + ", " + detail },
+        madeForYou:{ names:{justArrived:"Just arrived"} },
         downloads: { downloaded: "Downloaded" },
         playbackText: { communityPlaylists: "Community playlists" },
         home: { seeAll: "See all", recentlyPlayed:{mixes:{mix:"Mix"}}, sections: { "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" } },
@@ -203,7 +205,13 @@ const homeStubs = {
   "@/components/Text": host("Text"),
   "@/components/SegmentedControl": host("SegmentedControl"),
   "@/lib/persistedSetting": stubModule(
-    "export const persistedSetting = () => ({useValue:()=>null,set:()=>{}});",
+    `import {useSyncExternalStore} from ${reactModule};
+    export function persistedSetting({read}) {
+      let current=read(null);
+      const listeners=new Set();
+      const subscribe=fn=>{listeners.add(fn);return ()=>listeners.delete(fn)};
+      return {useValue:()=>useSyncExternalStore(subscribe,()=>current),set:id=>{current=id;for(const cb of listeners)cb()}};
+    }`,
   ),
   "@/components/TextButton": host("TextButton"),
   "@/components/RecommendationsFailed": host("RecommendationsFailed"),
@@ -300,7 +308,8 @@ const homeStubs = {
       ${shared}.redrawPlaylists = redraw;
       return playlists;
     };`),
-  "@/madeForYou/madeForYou": stubModule(`export const useMadeForYouCards = () => undefined;`),
+  "@/madeForYou/madeForYou": stubModule(`export const useMadeForYouCards = () => ${shared}.smart;`),
+  "@/madeForYou/smartRules": stubModule('export const useSmartCaption=()=>()=>"Added this week";'),
   "@/madeForYou/releasesForYou": stubModule(`export const useReleasesForYouRefresh = () => {};`),
   "@/madeForYou/routes": noop("openSmartPlaylist"),
   "@/madeForYou/SmartPlaylistCards": noop("openSmartPlaylistActions"),
@@ -759,5 +768,39 @@ test("the Artists ranking links only to mixes built for its artists", () => {
     act(() => renderer?.unmount());
     harness.artistMixes = previous;
     delete harness.ranking;
+  }
+});
+
+test("Playlists remembers the chosen source, uses rule captions and falls back when a source is empty", () => {
+  let tree!: ReactTestRenderer;
+  const open = () => {
+    tree = create(createElement(HomeSection, { id: "made-for-you", home }));
+  };
+  const card = () => tree.root.findByType("PlaylistCard" as never).props;
+  const control = () => tree.root.findByType("SegmentedControl" as never).props;
+  const smart = [{ id: "just-arrived", paths: [], count: 4 }];
+  try {
+    harness.smart = smart;
+    act(open);
+    assert.equal(control().selected, "from-your-library");
+    act(() => {
+      control().onSelect("made-for-you");
+    });
+    assert.equal(card().detail, "Added this week");
+    assert.match(card().label, /Added this week/);
+    act(() => tree.unmount());
+    harness.smart = [];
+    act(open);
+    assert.equal(card().name, "Mix");
+    act(() => tree.unmount());
+    harness.smart = smart;
+    act(open);
+    assert.equal(control().selected, "made-for-you");
+    act(() => {
+      control().onSelect("from-your-library");
+    });
+  } finally {
+    act(() => tree?.unmount());
+    delete harness.smart;
   }
 });
