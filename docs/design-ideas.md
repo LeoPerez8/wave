@@ -334,6 +334,12 @@ The owner opened 2.44.0 and couldn't find the new pages, four rows at the very e
   (2026-12-25): the row's own button still refreshes only the page in sight.
 - Improve how Magic Queue identifies genres and subgenres and uses them to recommend songs.
 
+## Orbits (2026-12-27, #3011)
+
+**Accepted.** Use the playing song’s highlight colour for live names and the entire Listening
+now line. Fit the wave directly under each live name, as it sits under a playing song title.
+The owner chose one wave per person and rejected repeating it under the song title.
+
 ## Round 9 (2026-12-26, a shorter Home)
 
 Home has 17 configurable sections. The first question for each is what the listener
