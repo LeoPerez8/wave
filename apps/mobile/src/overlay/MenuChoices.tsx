@@ -51,6 +51,38 @@ export interface MenuChoice {
   readonly destination?: MenuDestination | undefined;
 }
 
+/** Separate adjacent groups without adding rows or disturbing the sheet's measured height. */
+function group({ action, destructive }: MenuChoice) {
+  if (destructive) return "removal";
+  switch (action) {
+    case "play":
+    case "playNext":
+    case "addToQueue":
+    case "magicQueue":
+    case "shuffle":
+    case "repeat":
+    case "lyrics":
+      return "playback";
+    case "goToAlbum":
+    case "goToArtist":
+    case "showInPlaylists":
+    case "related":
+      return "navigation";
+    case "removeFromPlaylist":
+    case "removeFromPlaylists":
+    case "removeFromQueue":
+    case "removeFromHistory":
+    case "removeFromLibrary":
+    case "takeOut":
+    case "delete":
+    case "deletePlaylist":
+    case "leavePlaylist":
+      return "removal";
+    default:
+      return "tools";
+  }
+}
+
 const NO_MORE: readonly MenuChoice[] = [];
 
 /** How faded a waiting row is drawn. */
@@ -188,6 +220,12 @@ export function MenuChoices({
   const entries = expanded || expandable ? [...common, ...more] : common;
   const rows = entries.length + (showsMore ? 1 : 0);
 
+  const divider = (entry: MenuChoice, index: number) => {
+    if (!sheet) return entryDivider(index, rows, flow);
+    const next = entries[index + 1];
+    return next !== undefined && group(entry) !== group(next);
+  };
+
   const items = entries.map((entry, index) => (
     <View
       // A waiting row may stand for the entry the row above settled to.
@@ -200,7 +238,7 @@ export function MenuChoices({
           action={entry.action}
           label={entry.label.includes(" · ") ? entry.label : undefined}
           onPress={entry.onPress}
-          divider={entryDivider(index, rows, flow)}
+          divider={divider(entry, index)}
           accessibilityHint={accessibilityHint}
         />
       ) : (
@@ -208,7 +246,7 @@ export function MenuChoices({
           action={entry.action}
           label={entry.label}
           onPress={entry.onPress}
-          divider={entryDivider(index, rows, flow)}
+          divider={divider(entry, index)}
           destructive={entry.destructive === true}
           detail={entry.detail}
           line={entry.line}

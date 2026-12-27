@@ -15,7 +15,7 @@ const [{ StreamedCover }] = await loadWithStubs<[typeof import("./StreamedCover.
   [import.meta.resolve("./StreamedCover.tsx")],
   {
     ...nativeStubs(),
-    "@/catalog/Artwork": stubModule(`export const Artwork = "artwork";`),
+    "@/overlay/MenuArtwork": stubModule(`export const MenuArtwork = "artwork";`),
     "@/catalog/songArtwork": stubModule(
       `export const useSongArtwork = (cover) => globalThis.__albumCover ?? cover;`,
     ),
@@ -35,7 +35,7 @@ const track = (thumbPath?: string) =>
 const shown = (of: QueueTrack): string => {
   let tree: ReactTestRenderer | undefined;
   act(() => {
-    tree = create(createElement(StreamedCover, { track: of, size: 40 }));
+    tree = create(createElement(StreamedCover, { track: of }));
   });
   const { uri } = tree!.root.find((node) => (node.type as unknown) === "artwork").props;
   act(() => tree!.unmount());

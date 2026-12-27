@@ -1,5 +1,4 @@
 import {
-  RADIUS,
   isSmartRulesId,
   entryDivider,
   formatNumber,
@@ -16,7 +15,7 @@ import type { SongRow } from "@wave/client";
 import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
-import { Mosaic } from "@/catalog/Mosaic";
+import { MenuMosaic } from "@/overlay/MenuMosaic";
 import { Text } from "@/components/Text";
 import { songCount } from "@/library/TrackList";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
@@ -81,10 +80,9 @@ function SmartPlaylistMenu({
   return (
     <>
       <CardHeading>
-        <Mosaic
+        <MenuMosaic
+          title={madeForYouName(id, strings)}
           paths={playlist === undefined ? [] : cardMosaic(playlist)}
-          size={CELL * 5}
-          radius={RADIUS.badge}
         />
         <CardHeadingLines
           title={madeForYouName(id, strings)}

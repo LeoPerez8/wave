@@ -1,0 +1,90 @@
+import { RADIUS, type ArtworkPalette } from "@wave/core";
+import type { ReactNode } from "react";
+import { Platform, Pressable, View } from "react-native";
+
+import { Artwork } from "@/catalog/Artwork";
+import { openCoverViewer } from "@/catalog/CoverViewer";
+import { CELL } from "@/catalog/grid";
+import { useLocalisation } from "@/localisation/localisation";
+import { useCoverPalette } from "@/pageGradient/coverPalette";
+import { useThemeColor } from "@/theme/useThemeColor";
+
+/** The heading keeps the same footprint as the sheet expands. */
+export const MENU_COVER = 44;
+
+/** A wash behind the grabber and heading that fades out before the list. */
+function CoverWash({ path, palette }: { path: string | null; palette: ArtworkPalette | null }) {
+  const kept = useCoverPalette(path);
+  const fallback = useThemeColor("accent");
+  const colors = palette ?? kept;
+  const tint =
+    colors?.vibrant ??
+    colors?.dominant ??
+    colors?.muted ??
+    colors?.darkVibrant ??
+    colors?.lightVibrant ??
+    colors?.darkMuted ??
+    colors?.lightMuted ??
+    fallback;
+  const gradient = `linear-gradient(to bottom, ${tint} 0%, transparent 100%)`;
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        top: -CELL * 6,
+        left: -CELL * 3,
+        right: -CELL * 3,
+        height: CELL * 20,
+        opacity: 0.19,
+        ...(Platform.OS === "web"
+          ? { backgroundImage: gradient }
+          : { experimental_backgroundImage: gradient }),
+      }}
+    />
+  );
+}
+
+/** The full-screen viewer stacks above the sheet, preserving its height and scroll position. */
+export function MenuArtwork({
+  title,
+  uri,
+  path,
+  palette,
+  children,
+}: {
+  title: string;
+  uri: string | undefined;
+  /** The original artwork path indexes its saved colours. */
+  path?: string | null | undefined;
+  palette?: ArtworkPalette | null | undefined;
+  children?: ReactNode;
+}) {
+  const { library } = useLocalisation().strings;
+  const cover = children ?? <Artwork uri={uri} size={MENU_COVER} radius={RADIUS.row} />;
+  return (
+    <>
+      <CoverWash path={path ?? null} palette={palette ?? null} />
+      {uri === undefined ? (
+        cover
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={library.viewCover(title)}
+          hitSlop={2}
+          onPress={({ currentTarget }) =>
+            openCoverViewer({
+              title,
+              uri,
+              pageSide: MENU_COVER,
+              tapToClose: true,
+              from: typeof currentTarget === "number" ? null : currentTarget,
+            })
+          }
+        >
+          {cover}
+        </Pressable>
+      )}
+    </>
+  );
+}

@@ -26,6 +26,7 @@ import {
   usePanGesture,
   usePinchGesture,
   useSimultaneousGestures,
+  useTapGesture,
 } from "react-native-gesture-handler";
 import Animated, {
   Easing,
@@ -60,6 +61,8 @@ const SHARPER = 2;
 const EASE = Easing.out(Easing.exp);
 
 interface ViewedCover {
+  /** A tap on a menu preview returns to the menu. */
+  readonly tapToClose?: boolean;
   readonly title: string;
   /** The page's cover, and the side it draws it at. */
   readonly uri: string;
@@ -138,7 +141,14 @@ function CoverViewer({ cover, close }: { cover: ViewedCover; close: () => void }
       drop.set(0);
     },
   });
-  const gestures = useSimultaneousGestures(pan, pinch);
+  const tap = useTapGesture({
+    enabled: cover.tapToClose === true,
+    onActivate: () => {
+      "worklet";
+      scheduleOnRN(close);
+    },
+  });
+  const gestures = useSimultaneousGestures(pan, pinch, tap);
   const zoom = (action: "zoomIn" | "zoomOut"): void =>
     touch.set({
       ...COVER_AT_REST,

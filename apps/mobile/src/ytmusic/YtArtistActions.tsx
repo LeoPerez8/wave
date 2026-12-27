@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
-import { CELL } from "@/catalog/grid";
+import { MENU_COVER } from "@/overlay/MenuArtwork";
 import type { SongRow } from "@wave/client";
 import { appRuntime } from "@/library/runtime";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
@@ -115,7 +115,7 @@ function YtArtistActionsMenu({
             artworkPath: null,
             imageUrl: artist.artworkUrl,
           }}
-          size={CELL * 5}
+          size={MENU_COVER}
         />
         <CardHeadingLines title={artist.name} subtitle="YouTube Music" />
       </CardHeading>
