@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import { catalogueOf } from "./localisation.ts";
 import {
+  blendedTaste,
   DEFAULT_DJ_SETTINGS,
   jamFirstSong,
   jamOpeners,
@@ -86,6 +87,23 @@ const ranked = (scores: ReadonlyMap<string, number>): string[] =>
   [...scores].sort(([, a], [, b]) => b - a).map(([key]) => key);
 
 describe("a Jam's taste", () => {
+  test("a Jam favors strong mutual taste even across different listening volumes", () => {
+    const profile = (scores: Record<string, number>): TasteProfile => ({
+      at: NOW,
+      songs: new Map(Object.entries(scores)),
+      artists: new Map(),
+      genres: new Map(),
+    });
+    const { songs } = blendedTaste([
+      profile({ favorite: 100, balanced: 70, split: 90, solo: 100 }),
+      profile({ favorite: 0.5, balanced: 7.5, split: 4, own: 10 }),
+    ]);
+    assert.equal(songs.get("solo"), 1);
+    assert.equal(songs.get("favorite"), 1.075);
+    assert.equal(songs.get("split"), 1.5);
+    assert.ok(Math.abs(songs.get("balanced")! - 1.8) < 1e-10);
+  });
+
   test("every member counts the same: a heavy listener doesn't drown out a light one", () => {
     const heavy = account("Heavy", { artists: [["metal band", 900]], genres: [["metal", 400]] });
     const light = account("Light", { artists: [["folk duo", 3]], genres: [["folk", 1]] });
@@ -94,7 +112,7 @@ describe("a Jam's taste", () => {
     assert.equal(taste.genres.get("metal"), taste.genres.get("folk"));
   });
 
-  test("an artist, song or genre two members share ranks above one member's favourite", () => {
+  test("two weak preferences together no longer outrank a favorite", () => {
     const marina = account("Marina", {
       songs: [
         ["key-a", 10],
@@ -124,9 +142,9 @@ describe("a Jam's taste", () => {
       ],
     });
     const taste = magicSessionTaste(jam([marina, caio]), NO_TASTE, libraryId);
-    assert.equal(ranked(taste.artists)[0], "shared band");
-    assert.equal(ranked(taste.genres)[0], "rock");
-    assert.equal(ranked(taste.songs)[0], "2");
+    assert.equal(ranked(taste.artists).at(-1), "shared band");
+    assert.equal(ranked(taste.genres).at(-1), "rock");
+    assert.equal(ranked(taste.songs).at(-1), "2");
   });
 
   test("the more members share one, the higher it ranks", () => {
