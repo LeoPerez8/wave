@@ -173,11 +173,17 @@ test("the player keeps its old background once, even when the page tint changes 
     const phone = await loadLooks(page === "off" ? {} : { "settings.pageGradient": page });
     phone.colours.setPageGradient(page === "off" ? "cover" : "off");
     assert.equal(phone.Storage.getItemSync("settings.nowPlayingColours"), expected);
+    assert.equal(phone.colours.inheritedPlayerColours.cursor(), "0");
+    phone.colours.inheritedPlayerColours.advance("45");
     const reopened = await loadLooks({
       "settings.pageGradient": page === "off" ? "on" : "off",
       "settings.nowPlayingColours": expected,
+      "settings.nowPlayingColours.inherited": phone.colours.inheritedPlayerColours.cursor()!,
     });
     assert.equal(reopened.settings.syncedSettingValue("settings.nowPlayingColours"), expected);
+    assert.equal(reopened.colours.inheritedPlayerColours.cursor(), "45");
+    reopened.settings.applySyncedSetting("settings.nowPlayingColours", expected);
+    assert.equal(reopened.colours.inheritedPlayerColours.cursor(), null);
   }
 });
 
@@ -194,6 +200,7 @@ test("Now Playing cover colours and all three page tints change and sync indepen
     assert.equal(settings.syncedSettingValue("settings.nowPlayingColours"), "off");
     stamped.length = 0;
     colours.setNowPlayingColours(true);
+    assert.equal(colours.inheritedPlayerColours.cursor(), null);
     assert.deepEqual(stamped, ["settings.nowPlayingColours"]);
     assert.equal(Storage.getItemSync("settings.nowPlayingColours"), "on");
     assert.equal(settings.syncedSettingValue("settings.pageGradient"), stored);
