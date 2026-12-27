@@ -91,7 +91,6 @@ import {
   type MagicQueueSection,
 } from "./magicQueueSection";
 import { useHomeDiscoverRows } from "./homeDiscoverRows";
-import { persistedSetting } from "@/lib/persistedSetting";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { useFromYourLibrary } from "./fromYourLibrary";
 import { CarouselPageDots, MagicQueueCarousel } from "./MagicQueueCarousel";
@@ -941,13 +940,6 @@ function InYourOrbit({ title, selection }: SectionProps) {
   );
 }
 
-type PlaylistSource = "from-your-library" | "made-for-you";
-const playlistChoice = persistedSetting<PlaylistSource | null>({
-  key: "home.playlistSource",
-  read: (stored) => (stored === "from-your-library" || stored === "made-for-you" ? stored : null),
-  write: (value) => value,
-});
-
 /** Hide the switch while selecting so the checked list stays in sight. */
 function HomeSwitch<Id extends string>({
   title,
@@ -986,89 +978,64 @@ function HomePlaylists({ title, selection }: SectionProps) {
   useReleasesForYouRefresh();
   const cards = useMadeForYouCards();
   const caption = useSmartCaption();
-  const choice =
-    playlistChoice.useValue() ??
-    (firstSources?.includes("made-for-you") ? "made-for-you" : "from-your-library");
-  const segments = (["from-your-library", "made-for-you"] as const)
-    .filter((id) => (id === "from-your-library" ? playlists?.length : cards?.length))
-    .map((id) => ({ id, label: strings.home.sections[id] }));
-  const selected = segments.find(({ id }) => id === choice)?.id ?? segments[0]?.id;
-  const items = useMemo(
-    () => (selected === "from-your-library" ? (playlists ?? []).map(playlistItem) : []),
-    [playlists, selected],
-  );
+  const items = useMemo(() => (playlists ?? []).map(playlistItem), [playlists]);
   useHomeTiles(selection, items);
-  if (!selected)
+  if (!playlists?.length && !cards?.length)
     return cards === undefined || playlists === undefined ? (
       <HomeSectionSpace id="made-for-you" />
     ) : null;
+
+  const library = (playlists ?? []).map((playlist, place) => {
+    const item = items[place]!;
+    return (
+      <PlaylistCard
+        key={`playlist:${playlist.id}`}
+        name={playlist.name}
+        detail={songCount(playlist.trackCount, strings)}
+        paths={playlist.thumbPaths}
+        size={COVER_ROW_TILE}
+        checked={selection.selecting ? selection.isChecked(item) : undefined}
+        onPress={() =>
+          selection.selecting ? selection.toggle(item) : openPlaylist(playlist.id, playlist)
+        }
+        onLongPress={
+          selection.selecting
+            ? undefined
+            : menuLongPress(() =>
+                openPlaylistActions(playlist, {
+                  onSelect: selection.enabled ? () => selection.start(item) : undefined,
+                }),
+              )
+        }
+      />
+    );
+  });
+  const smart = (cards ?? []).map((card) => {
+    const { title } = madeForYouCardName(card.id, strings);
+    const detail = caption(card.id);
+    return (
+      <PlaylistCard
+        key={`smart:${card.id}`}
+        name={title}
+        label={strings.library.playlistLabel(madeForYouName(card.id, strings), detail)}
+        detail={detail}
+        paths={card.paths}
+        size={COVER_ROW_TILE}
+        onPress={() => {
+          if (!selection.selecting) openSmartPlaylist(card.id);
+        }}
+        onLongPress={
+          selection.selecting ? undefined : menuLongPress(() => openSmartPlaylistActions(card.id))
+        }
+      />
+    );
+  });
+  const tiles = firstSources?.includes("made-for-you")
+    ? smart.concat(library)
+    : library.concat(smart);
   return (
     <TitledSection title={title} selecting={selection.selecting}>
-      <HomeSwitch
-        title={title}
-        selection={selection}
-        segments={segments}
-        selected={selected}
-        onSelect={playlistChoice.set}
-      />
-      {selected === "from-your-library" && playlists ? (
-        <CoverRow recycled>
-          {playlists.map((playlist, place) =>
-            (() => {
-              const item = items[place]!;
-              return (
-                <PlaylistCard
-                  key={playlist.id}
-                  name={playlist.name}
-                  detail={songCount(playlist.trackCount, strings)}
-                  paths={playlist.thumbPaths}
-                  size={COVER_ROW_TILE}
-                  checked={selection.selecting ? selection.isChecked(item) : undefined}
-                  onPress={() =>
-                    selection.selecting
-                      ? selection.toggle(item)
-                      : openPlaylist(playlist.id, playlist)
-                  }
-                  onLongPress={
-                    selection.selecting
-                      ? undefined
-                      : menuLongPress(() =>
-                          openPlaylistActions(playlist, {
-                            onSelect: selection.enabled ? () => selection.start(item) : undefined,
-                          }),
-                        )
-                  }
-                />
-              );
-            })(),
-          )}
-        </CoverRow>
-      ) : cards ? (
-        <CoverRow recycled>
-          {cards.map((card) => {
-            const { title } = madeForYouCardName(card.id, strings);
-            const detail = caption(card.id);
-            return (
-              <PlaylistCard
-                key={card.id}
-                name={title}
-                label={strings.library.playlistLabel(madeForYouName(card.id, strings), detail)}
-                detail={detail}
-                paths={card.paths}
-                size={COVER_ROW_TILE}
-                onPress={() => {
-                  if (!selection.selecting) openSmartPlaylist(card.id);
-                }}
-                onLongPress={
-                  selection.selecting
-                    ? undefined
-                    : menuLongPress(() => openSmartPlaylistActions(card.id))
-                }
-              />
-            );
-          })}
-        </CoverRow>
-      ) : null}
+      <CoverRow recycled>{tiles}</CoverRow>
     </TitledSection>
   );
 }

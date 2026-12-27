@@ -189,7 +189,7 @@ const homeStubs = {
   "@/lib/timingRouter": stubModule(`export const router = { push: path => ${shared}.route=path };`),
   "@wave/client/artworkUri": stubModule(`export const artworkUri = () => undefined;`),
   "@/catalog/CoverRow": stubModule(
-    `export const COVER_ROW_TILE = 120, COMPACT_SHELF = {}; export const CoverRow = ({ children }) => children;`,
+    `export const COVER_ROW_TILE = 120, COMPACT_SHELF = {}; import { createElement } from ${reactModule}; export const CoverRow = (props) => createElement("CoverRow", props);`,
   ),
   "@/catalog/cards/PlaylistCard": host("PlaylistCard"),
   "@/catalog/CrossfadeCoverRow": host("CrossfadeCoverRow"),
@@ -210,15 +210,6 @@ const homeStubs = {
   "@/catalog/TitledSection": host("TitledSection"),
   "@/components/Text": host("Text"),
   "@/components/SegmentedControl": host("SegmentedControl"),
-  "@/lib/persistedSetting": stubModule(
-    `import {useSyncExternalStore} from ${reactModule};
-    export function persistedSetting({read}) {
-      let current=read(null);
-      const listeners=new Set();
-      const subscribe=fn=>{listeners.add(fn);return ()=>listeners.delete(fn)};
-      return {useValue:()=>useSyncExternalStore(subscribe,()=>current),set:id=>{current=id;for(const cb of listeners)cb()}};
-    }`,
-  ),
   "@/components/TextButton": host("TextButton"),
   "@/components/RecommendationsFailed": host("RecommendationsFailed"),
   "@/library/routes": noop("currentPath", "openPlaylist", "openStatsSeeAll", "prefetchPlaylist"),
@@ -925,36 +916,34 @@ test("the Artists ranking links only to mixes built for its artists", () => {
   }
 });
 
-test("Playlists remembers the chosen source, uses rule captions and falls back when a source is empty", () => {
+test("Playlists shares one row without a switch and keeps smart captions and migrated order", () => {
   let tree!: ReactTestRenderer;
   const open = () => {
     tree = create(createElement(HomeSection, { id: "made-for-you", home }));
   };
-  const card = () => tree.root.findByType("PlaylistCard" as never).props;
-  const control = () => tree.root.findByType("SegmentedControl" as never).props;
-  const smart = [{ id: "just-arrived", paths: [], count: 4 }];
+  const cards = () =>
+    tree.root.findByType("CoverRow" as never).findAllByType("PlaylistCard" as never);
   try {
-    harness.smart = smart;
+    harness.smart = [{ id: "just-arrived", paths: [], count: 4 }];
     act(open);
-    assert.equal(control().selected, "from-your-library");
-    act(() => {
-      control().onSelect("made-for-you");
-    });
-    assert.equal(card().detail, "Added this week");
-    assert.match(card().label, /Added this week/);
+    assert.equal(tree.root.findAllByType("SegmentedControl" as never).length, 0);
+    assert.equal(cards().length, 2);
+    assert.equal(cards()[0]!.props.name, "Mix");
+    assert.equal(cards()[1]!.props.detail, "Added this week");
+    assert.match(cards()[1]!.props.label, /Added this week/);
+    act(() => tree.unmount());
+    harness.firstSources = ["made-for-you"];
+    act(open);
+    assert.equal(cards()[0]!.props.detail, "Added this week");
+    assert.equal(cards()[1]!.props.name, "Mix");
     act(() => tree.unmount());
     harness.smart = [];
     act(open);
-    assert.equal(card().name, "Mix");
-    act(() => tree.unmount());
-    harness.smart = smart;
-    act(open);
-    assert.equal(control().selected, "made-for-you");
-    act(() => {
-      control().onSelect("from-your-library");
-    });
+    assert.equal(cards().length, 1);
+    assert.equal(cards()[0]!.props.name, "Mix");
   } finally {
     act(() => tree?.unmount());
+    delete harness.firstSources;
     delete harness.smart;
   }
 });
