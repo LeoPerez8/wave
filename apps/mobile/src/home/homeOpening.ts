@@ -126,7 +126,7 @@ export const homePlaceholderHeight = (
     case "most-played-artists":
       return CELL * 19 + CELL + 22 * Math.max(1, fontScale);
     case "in-your-orbit":
-      return magicQueueGrid(available, fontScale).height;
+      return homeSongGrid(available, fontScale).height;
     case "stats":
       return homeStatsRowLayout(fontScale).minHeight * STATS_FACT_LABELS.length;
     default:
@@ -209,7 +209,7 @@ export const homeItemEstimate = (
   const available = width - grid.margin * 2;
   if (section === "dj") return ytMusic ? SECTION_GAP + DJ_CARD : 0;
   if (section === "magic-queue")
-    return ytMusic ? DISCOVER_TOP + magicQueueGrid(available, fontScale).height : 0;
+    return ytMusic ? DISCOVER_TOP + homeSongGrid(available, fontScale).height + QUEUE_FOOTER : 0;
   if (section === "artist-mixes")
     return ytMusic ? SECTION_HEADING + CELL * 19 + CELL + 40 * Math.max(1, fontScale) : 0;
   return SECTION_HEADING + homePlaceholderHeight(section, fontScale, available);
@@ -229,23 +229,40 @@ export const homeStatsRowLayout = (fontScale: number) => {
  * Shared by the Magic Queue's tiles and placeholders, including large-text breakpoints.
  * [height] is that of [count] tiles, nine unless given.
  */
-export const magicQueueGrid = (available: number, fontScale: number, count = 9) => {
+const tileGrid = (
+  available: number,
+  fontScale: number,
+  count: number,
+  gap: number,
+  caption: number,
+) => {
   const columns = Math.max(
     1,
     Math.min(
       fontScale >= 2 ? 1 : fontScale >= Math.fround(1.3) ? 2 : 3,
-      Math.floor((available + CELL) / (CELL * 7)),
+      Math.floor((available + gap) / (CELL * 6 + gap)),
     ),
   );
   // Yoga sums widths in float32. Round down to a binary fraction of a dp so
   // three tiles and their gaps cannot exceed the row by a rounding error.
-  const tile = (available - CELL * (columns - 1)) / columns;
+  const tile = (available - gap * (columns - 1)) / columns;
   const size = Math.max(CELL * 6, Math.floor(tile * 1024) / 1024);
   const rows = Math.ceil(count / columns);
   return {
     available,
     columns,
     size,
-    height: rows * (size + CELL + 40 * Math.max(1, fontScale)) + (rows - 1) * CELL,
+    height: rows * (size + caption) + Math.max(0, rows - 1) * gap,
   };
 };
+
+/** DJ selection and the experimental native page still draw captions below artwork. */
+export const magicQueueGrid = (available: number, fontScale: number, count = 9) =>
+  tileGrid(available, fontScale, count, CELL, CELL + 40 * Math.max(1, fontScale));
+
+export const SONG_GRID_GAP = CELL / 2;
+export const QUEUE_FOOTER = CELL * 6;
+
+/** The two Home grids put the title and credit inside square covers. */
+export const homeSongGrid = (available: number, fontScale: number, count = 9) =>
+  tileGrid(available, fontScale, count, SONG_GRID_GAP, 0);

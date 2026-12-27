@@ -62,6 +62,11 @@ export const homePtBr: typeof homeEn = {
   partialSection: "Parcialmente visível",
   notOnHome: "Fora do Início",
   otherOrbits: {
+    mine: "Minha",
+    all: (count: number) => `Todas (${count})`,
+    search: "Buscar pessoa",
+    empty: "Nenhuma pessoa encontrada.",
+
     edit: "Editar",
     play: (name: string) => `Tocar a órbita de ${name} como Fila Mágica`,
     startFrom: (title: string, artist: string, name: string) =>
