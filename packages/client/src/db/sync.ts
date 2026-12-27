@@ -77,21 +77,38 @@ export const stampPreference = (db: LibraryDatabase, key: string, now: number): 
     .run();
 };
 
+export const playerColourStamp = (db: LibraryDatabase) =>
+  db
+    .select()
+    .from(schema.preferenceChanges)
+    .where(eq(schema.preferenceChanges.key, "settings.nowPlayingColours"))
+    .get();
+
 /**
  * An upgrade can leave Now Playing coloured without a change of its own to
  * upload. Seed only that non-default value, older than any explicit choice
- * on another phone. A local change or an earlier pull already has its stamp.
+ * on another phone. False when a previous pull kept the stamp without
+ * its value and the same account can still tell us what it was.
  */
 export const stampInheritedPlayerColours = (
   db: LibraryDatabase,
   preferenceValue: (key: string) => string | null,
-): void => {
+  sameAccount: boolean,
+): boolean => {
   const key = "settings.nowPlayingColours";
-  if (preferenceValue(key) !== "on") return;
+  const stamp = playerColourStamp(db);
+  if (stamp?.pushed) {
+    if (sameAccount) return false;
+    // Rejoining pulls from the start. The stamp alone can't supply a value
+    // to push into another account, or block its own copy on the first pull.
+    db.delete(schema.preferenceChanges).where(eq(schema.preferenceChanges.key, key)).run();
+  }
+  if (preferenceValue(key) !== "on") return true;
   db.insert(schema.preferenceChanges)
     .values({ key, changedAt: 1, pushed: false })
     .onConflictDoNothing()
     .run();
+  return true;
 };
 
 /**

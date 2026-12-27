@@ -21,12 +21,7 @@ import {
 } from "@wave/client/db/receivedInvites";
 import { selectJoinedAccount } from "@wave/client/db/syncRows";
 import type { CreditSplits } from "@wave/client/db/credits";
-import {
-  stampInheritedPlayerColours,
-  stampLook,
-  stampLooksKept,
-  stampPreference,
-} from "@wave/client/db/sync";
+import { stampLook, stampLooksKept, stampPreference } from "@wave/client/db/sync";
 import { signOut } from "@wave/client/db/missingSongs";
 import { type LibraryStoreAccess, LibraryStoreError } from "./libraryStoreAccess.ts";
 import type { PlayChanges } from "./playStore.ts";
@@ -96,7 +91,6 @@ export const accountStore = (
     historyChanged,
   }: { readonly splits: CreditSplits; readonly historyChanged: PlayChanges["historyChanged"] },
 ): AccountStore => {
-  let checkedPlayerColours = false;
   return {
     stampPreference: (key) =>
       writeAttempt("record a preference change", () => stampPreference(db, key, Date.now())),
@@ -109,13 +103,7 @@ export const accountStore = (
 
     syncWithAccount: (input) =>
       Effect.tryPromise({
-        try: () => {
-          if (!checkedPlayerColours) {
-            stampInheritedPlayerColours(db, input.preferences.value);
-            checkedPlayerColours = true;
-          }
-          return syncCycle({ ...input, db, splits, historyChanged: () => historyChanged() });
-        },
+        try: () => syncCycle({ ...input, db, splits, historyChanged: () => historyChanged() }),
         catch: (cause) => new LibraryStoreError({ operation: "sync with the Wave account", cause }),
       }),
 
