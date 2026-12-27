@@ -100,7 +100,9 @@ export const sameHomeSection = (
 /** The room a playlist card's sleeves take above its cover (`SLEEVE_ROOM` in `PlaylistCard`). */
 const PLAYLIST_SLEEVE_ROOM = 10;
 
-const shortcutHeight = (fontScale: number, count: number) => {
+export const MOST_PLAYED_PREVIEW = 5;
+
+export const shortcutHeight = (fontScale: number, count: number) => {
   const rows = Math.min(3, Math.ceil(count / 2));
   return rows ? rows * Math.max(grid.rowCover, 36 * fontScale) + (rows - 1) * CELL : 0;
 };
@@ -119,6 +121,7 @@ export const homePlaceholderHeight = (
 ): number => {
   switch (id) {
     case "most-played":
+      return twoLineRowHeight(fontScale) * MOST_PLAYED_PREVIEW;
     case "favorites":
       return twoLineRowHeight(fontScale) * 10;
     case "recently-added":

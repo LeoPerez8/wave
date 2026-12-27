@@ -273,7 +273,7 @@ test("leaving Home before either frame cancels its read-backed mount", () => {
 
 test("Home reserves matching shelf, list and adaptive Magic Queue dimensions at both text sizes", () => {
   for (const scale of [1, 1.3]) {
-    assert.equal(homePlaceholderHeight("most-played", scale, 312), scale === 1 ? 560 : 700);
+    assert.equal(homePlaceholderHeight("most-played", scale, 312), scale === 1 ? 280 : 350);
     assert.equal(homePlaceholderHeight("favorites", scale, 312), scale === 1 ? 560 : 700);
     assert.equal(homePlaceholderHeight("recently-added", scale, 312), scale === 1 ? 200 : 212);
     assert.equal(homePlaceholderHeight("recently-played", scale, 312), 160);

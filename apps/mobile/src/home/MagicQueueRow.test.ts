@@ -7,6 +7,7 @@ import type { DiscoverMixesSection, MagicQueueSeed, YtAlbumSong } from "@wave/co
 import type { PlayableSongRow } from "@wave/client";
 
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import { twoLineRowHeight } from "../catalog/grid.ts";
 import { itemActionStubs } from "../perf/itemActionStubs.ts";
 import type { MagicQueueSection } from "./magicQueueSection.ts";
 
@@ -69,6 +70,7 @@ interface Harness {
   ranking?: unknown;
   firstSources?: string[];
   route?: string;
+  stats?: [string, string];
   openedMix?: string;
   community?: {
     read: (target: unknown) => unknown[];
@@ -223,7 +225,7 @@ const homeStubs = {
     };
   `),
   "@/catalog/grid": stubModule(
-    `export const CELL = 8; export const grid = { margin: 16, gutter: 12, row: 56, rowCover: 48 };`,
+    `export {twoLineRowHeight} from ${JSON.stringify(import.meta.resolve("../catalog/grid.ts"))}; export const CELL = 8; export const grid = { margin: 16, gutter: 12, row: 56, rowCover: 48 };`,
   ),
   "@/catalog/Skeletons": stubModule(
     `export const SkeletonGroup = ({ children }) => children; export const SongCardSkeleton = () => null;`,
@@ -236,7 +238,7 @@ const homeStubs = {
   "@/components/TextButton": host("TextButton"),
   "@/components/RecommendationsFailed": host("RecommendationsFailed"),
   "@/library/routes": stubModule(
-    `export const currentPath = () => null, openStatsSeeAll = () => null, prefetchPlaylist = () => null; export const openPlaylist = id => { ${shared}.openedPlaylist = id; };`,
+    `export const currentPath = () => null, openStatsSeeAll = (...args) => { ${shared}.stats = args; }, prefetchPlaylist = () => null; export const openPlaylist = id => { ${shared}.openedPlaylist = id; };`,
   ),
   "@/library/TrackList": stubModule(`export const songCount = () => "";`),
   "@/motion/Crossfade": stubModule(`
@@ -362,7 +364,9 @@ const homeStubs = {
     `export const useMostPlayedOfAllTime = () => ${shared}.ranking;`,
   ),
   "./HomeSections": stubModule(
-    `import { createElement } from ${reactModule}; export const AlbumShelf = () => null, MixedSongRows="mixed-songs",MostPlayedRows=()=>null; export const ArtistShelf = ({artists, below}) => createElement("artist-shelf",null, ...artists.map(below));`,
+    `import { createElement } from ${reactModule}; export const AlbumShelf = "album-shelf", ArtistShelf = "artist-shelf", MixedSongRows="mixed-songs",MostPlayedRows="ranked-songs";
+      export const countedPlays = row => row.playCount, MostPlayedAlbumRows = "album-rows";
+      export const MostPlayedArtistRows = props => createElement("artist-rows",props, ...props.artists.map(props.below));`,
   ),
   "./HomeStats": noop("HomeStats"),
   "./RecentlyPlayedShelf": noop("RecentlyPlayedShelf"),
@@ -905,7 +909,7 @@ test("Most played shows Favorites before history arrives and retains the migrate
       ["Songs", "Albums", "Artists", "Favorites"],
     );
     act(() => control().onSelect("songs"));
-    assert.equal(tree.root.findAllByType("mixed-songs" as never).length, 0);
+    assert.equal(tree.root.findByType("mixed-songs" as never).props.context.id, "most-played");
     act(() => control().onSelect("favorites"));
     assert.equal(rows().selection, selection);
     act(() => tree.root.findByType("TitledSection" as never).props.action.onPress());
@@ -1163,4 +1167,93 @@ test("Library keeps its single cover row and migrated smart-first order", (t) =>
   assert.equal(cards[0]!.props.detail, "Added this week");
   assert.equal(cards[1]!.props.name, "Playlist 0");
   assert.ok(cards.every((card) => !card.props.shortcut));
+});
+
+test("Most played switches vertical lists without moving the next shelf or redrawing the queue", () => {
+  const clock = frameClock();
+  const scale = harness.fontScale;
+  const before = harness.magicQueue;
+  harness.fontScale = 1.5;
+  harness.magicQueue = { shown: { kind: "pages", pages: initialPages }, refresh: () => {} };
+  harness.ranking = {
+    albums: Array.from({ length: 7 }, (_, id) => ({
+      item: { id, name: "Album " + id },
+      countedPlays: 12 - id,
+    })),
+    artists: [{ item: { id: 1, name: "Alice" }, countedPlays: 17 }],
+  };
+  const data = {
+    mostPlayed: [{} as never, {} as never],
+    favorites: [{ source: "stream" as const, song: streamSong("x", "Favorite") }],
+  };
+  let tree!: ReactTestRenderer;
+  try {
+    act(() => {
+      const props = {
+        home: data,
+        children: [
+          createElement(HomeSection, { id: "most-played", key: "ranking", home: data }),
+          createElement(HomeSection, { id: "magic-queue", key: "queue", home: data }),
+        ],
+      };
+      tree = create(createElement(HomeDiscoverRowsProvider, props));
+    });
+    clock.drain();
+    const control = () => tree.root.findByType("SegmentedControl" as never);
+    const initial = control();
+    const queueRenders = totalRenders();
+    const mounted = harness.scrollViewsMounted;
+    const titled = () =>
+      tree.root
+        .findAllByType("TitledSection" as never)
+        .find((node) => node.props.title === "Most played")!;
+    const heading = titled();
+    assert.ok(queueRenders > 0);
+    const selection = heading.findByType("mixed-songs" as never).props.selection;
+    for (const [tab, type] of [
+      ["albums", "album-rows"],
+      ["artists", "artist-rows"],
+      ["favorites", "mixed-songs"],
+      ["songs", "mixed-songs"],
+    ] as const) {
+      act(() => control().props.onSelect(tab));
+      assert.equal(control(), initial);
+      assert.equal(titled(), heading);
+      assert.equal(control().props.selected, tab);
+      const row = heading.findByType(type as never);
+      assert.equal(row.props.selection, selection);
+      assert.equal(heading.findAllByType("album-shelf" as never).length, 0);
+      assert.equal(heading.findAllByType("artist-shelf" as never).length, 0);
+      assert.ok(
+        heading
+          .findAllByType("view" as never)
+          .some((view) => view.props.style?.minHeight === 5 * twoLineRowHeight(harness.fontScale)),
+      );
+      if (tab === "albums") {
+        assert.equal(row.props.albums.length, 5);
+        assert.equal(row.props.detail(row.props.albums[0]), "12");
+      }
+      if (tab === "artists") assert.equal(row.props.detail(row.props.artists[0]), "17");
+      if (tab === "songs" || tab === "favorites") {
+        assert.equal(row.props.limit, 5);
+        assert.equal(row.props.immediate, true);
+        assert.equal(row.props.context.id, tab === "songs" ? "most-played" : "favorites");
+        assert.equal(row.props.plays?.({ playCount: 42 }), tab === "songs" ? 42 : undefined);
+      }
+      act(() => heading.props.action.onPress());
+      if (tab === "favorites") assert.equal(harness.route, "/library/favorites");
+      else assert.deepEqual(harness.stats, [tab, "all"]);
+      clock.drain();
+      assert.equal(totalRenders(), queueRenders);
+      assert.equal(harness.scrollViewsMounted, mounted);
+    }
+  } finally {
+    act(() => tree?.unmount());
+    clock.restore();
+    harness.magicQueue = before;
+    harness.fontScale = scale;
+    delete harness.ranking;
+    delete harness.route;
+    delete harness.stats;
+  }
 });
