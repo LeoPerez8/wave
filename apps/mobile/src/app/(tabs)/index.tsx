@@ -1,3 +1,4 @@
+import { recordHomeHeight } from "@/home/homeHeights";
 import { useRenderCost } from "@/lib/renderCost";
 import { HomeFollowProvider } from "@/home/useHomeFollow";
 import { useLocalisation } from "@/localisation/localisation";
@@ -283,7 +284,12 @@ const HomeRows = memo(function HomeRows({
             {strings.home.playHint}
           </HomeLine>
         ) : (
-          <StagedShelf key={item.section} id={item.section} selection={selection} />
+          <View
+            key={item.section}
+            onLayout={(event) => recordHomeHeight(item.section, event.nativeEvent.layout.height)}
+          >
+            <StagedShelf id={item.section} selection={selection} />
+          </View>
         ),
       )}
     </StagedSections>
