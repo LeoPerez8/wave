@@ -448,11 +448,12 @@ test("each live portrait has the native underline sized by its own name, even wh
   const wave = () => tree.root.findAllByType("NativeWaveUnderline" as never);
   assert.equal(wave().length, 2);
   for (const mark of wave()) {
-    assert.equal(mark.props.color, "colour:accent");
+    assert.equal(mark.props.color, "colour:highlight");
     assert.equal(mark.props.animating, true);
     assert.equal(mark.props.style.height, UNDERLINE_WAVE.amplitude * 2 + UNDERLINE_WAVE.stroke);
     assert.equal(mark.props.style.left, 0);
     assert.equal(mark.props.style.right, 0);
+    assert.equal(mark.props.style.bottom, -1);
     assert.equal(mark.props.pointerEvents, "none");
     const nameBox = tree.root.find(
       (node) =>
@@ -461,6 +462,8 @@ test("each live portrait has the native underline sized by its own name, even wh
         node.findAllByType("NativeWaveUnderline" as never).includes(mark),
     );
     assert.equal(nameBox.props.style.width, undefined);
+    assert.equal(nameBox.props.style.paddingBottom ?? 0, 0);
+    assert.equal(nameBox.findByType("Text" as never).props.tone, "highlight");
     assert.equal(nameBox.props.style.maxWidth, "100%");
     assert.equal(nameBox.findByType("Text" as never).props.numberOfLines, 1);
   }
@@ -470,7 +473,8 @@ test("each live portrait has the native underline sized by its own name, even wh
   assert.equal(space(), 1);
   act(() => tree.root.findByProps({ accessibilityLabel: "Luz (live)" }).props.onPress());
   assert.equal(space(), 1);
-  assert.equal(lineButton(tree)!.findByType("Text" as never).props.tone, "accent");
+  assert.equal(tree.root.findByProps({ children: "Luz" }).props.tone, "highlight");
+  assert.equal(lineButton(tree)!.findByType("Text" as never).props.tone, "highlight");
   assert.equal(lineButton(tree)!.findAllByType("NativeWaveUnderline" as never).length, 0);
 });
 
