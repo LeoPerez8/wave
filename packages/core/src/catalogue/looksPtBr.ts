@@ -34,6 +34,7 @@ export const looksPtBr: typeof looksEn = {
     mode: "modo",
     theme: "tema",
     pageGradient: "cor no topo",
+    nowPlayingColours: "fundo do Tocando agora",
     glass: "vidro",
     icon: "ícone",
   },

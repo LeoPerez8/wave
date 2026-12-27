@@ -69,6 +69,7 @@ const tunedPhone: StoredAppearance = {
   appearance: "dark",
   theme: JSON.stringify(tuned),
   pageGradient: "primary",
+  nowPlayingColours: "on",
   glass: writeGlassSettings({ blur: 48, refraction: 0, tint: 50, rim: 200 }),
   icon: LAUNCHER_ICONS[3]!.id,
 };
@@ -78,6 +79,7 @@ const shippedPhone: StoredAppearance = {
   appearance: null,
   theme: null,
   pageGradient: null,
+  nowPlayingColours: "off",
   glass: null,
   icon: LAUNCHER_ICONS[0]!.id,
 };
@@ -89,6 +91,7 @@ describe("a Look's snapshot", () => {
     assert.equal(readAppearance(stored.appearance ?? null), "dark");
     assert.ok(sameThemeChoice(readThemeChoice(stored.theme ?? null), tuned));
     assert.equal(readPageGradient(stored.pageGradient ?? null), "custom");
+    assert.equal(stored.nowPlayingColours, "on");
     assert.deepEqual(readGlassSettings(stored.glass ?? null), {
       blur: 48,
       refraction: 0,
@@ -104,6 +107,7 @@ describe("a Look's snapshot", () => {
     assert.equal(stored.appearance, null);
     assert.ok(sameThemeChoice(readThemeChoice(stored.theme ?? null), DEFAULT_THEME_CHOICE));
     assert.equal(stored.pageGradient, null);
+    assert.equal(stored.nowPlayingColours, "off");
     assert.ok(lookMatches(lookSnapshot(shippedPhone), shippedPhone));
     assert.ok(!lookMatches(lookSnapshot(shippedPhone), tunedPhone));
   });
@@ -642,7 +646,7 @@ describe("what differs from a saved Look", () => {
     assert.deepEqual(lookDifferences(saved, now({})), []);
   });
 
-  test("names each group that changed: Mode, Theme, Colour at the Top, Glass, then Icon", () => {
+  test("names each group that changed: Mode, Theme, Colour at the Top, Now Playing, Glass, then Icon", () => {
     assert.deepEqual(
       lookDifferences(
         saved,
@@ -650,11 +654,12 @@ describe("what differs from a saved Look", () => {
           icon: LAUNCHER_ICONS[0]!.id,
           glass: writeGlassSettings({ blur: 12, refraction: 0, tint: 50, rim: 200 }),
           pageGradient: "off",
+          nowPlayingColours: "off",
           theme: null,
           appearance: "light",
         }),
       ),
-      ["mode", "theme", "pageGradient", "glass", "icon"],
+      ["mode", "theme", "pageGradient", "nowPlayingColours", "glass", "icon"],
     );
     assert.deepEqual(
       lookDifferences(

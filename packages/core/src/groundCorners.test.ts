@@ -161,7 +161,7 @@ describe("cornerGround: Now Playing's open view", () => {
     }
   });
 
-  test("no artwork (or Colour at the Top off) leaves the plain ground, with no corners", () => {
+  test("no artwork (or Now Playing cover colours off) leaves the plain ground, with no corners", () => {
     for (const theme of [dark, light]) {
       const ground = cornerGround(null, theme);
       assert.equal(ground.corners.length, 0);
