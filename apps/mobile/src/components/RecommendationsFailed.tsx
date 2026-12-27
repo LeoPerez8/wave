@@ -19,10 +19,13 @@ export function RecommendationsFailed({
   onRetry,
   style,
   message,
+  reserveOnly = false,
 }: {
   onRetry: () => void;
   style?: StyleProp<ViewStyle>;
   message?: string;
+  /** Keep the same line wrapping on an adjacent page without offering Retry. */
+  reserveOnly?: boolean;
 }) {
   const { strings } = useLocalisation();
   const sizes = useDrawnTextSizes();
@@ -31,16 +34,21 @@ export function RecommendationsFailed({
   // ignores the basis of a row's only child that both grows and shrinks, so the row never wrapped.
   const longest = Math.max(...text.split(" ").map(textEm)) * drawnTextSize(sizes, SUBHEADLINE_SIZE);
   return (
-    <View className="flex-row flex-wrap items-center" style={[{ columnGap: CELL }, style]}>
+    <View
+      className="flex-row flex-wrap items-center"
+      style={[{ columnGap: CELL }, style, reserveOnly && { opacity: 0 }]}
+      importantForAccessibility={reserveOnly ? "no-hide-descendants" : "auto"}
+      pointerEvents={reserveOnly ? "none" : "auto"}
+    >
       <Text
-        accessibilityLiveRegion="polite"
+        accessibilityLiveRegion={reserveOnly ? "none" : "polite"}
         variant="subheadline"
         tone="secondary"
         style={{ flexGrow: 1, flexBasis: longest, maxWidth: "100%" }}
       >
         {text}
       </Text>
-      <TextButton label={strings.playbackText.tryAgain} onPress={onRetry} />
+      <TextButton disabled={reserveOnly} label={strings.playbackText.tryAgain} onPress={onRetry} />
     </View>
   );
 }

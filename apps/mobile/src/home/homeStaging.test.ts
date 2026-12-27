@@ -54,7 +54,7 @@ test("Magic Queue's estimate follows the 40dp lead-in, title line and gap over i
   const tiles = homeSongGrid(WIDTH - 2 * catalogGrid.margin, 1).height;
   assert.equal(
     homeItemEstimate({ section: "magic-queue" }, 1, WIDTH, true),
-    40 + 26 + 12 + tiles + 48,
+    40 + 26 + 12 + tiles + 24,
   );
 });
 

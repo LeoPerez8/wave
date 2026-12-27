@@ -223,8 +223,10 @@ export const homeItemEstimate = (
   const available = width - grid.margin * 2;
   if (section === "dj") return ytMusic ? SECTION_GAP + DJ_CARD : 0;
   if (section === "magic-queue")
-    return ytMusic ? DISCOVER_TOP + homeSongGrid(available, fontScale).height + QUEUE_FOOTER : 0;
-  // A 32dp track sits between the standard heading and the active grid.
+    return ytMusic
+      ? DISCOVER_TOP + homeSongGrid(available, fontScale).height + QUEUE_FOOTER - QUEUE_OVERLAP
+      : 0;
+  // The 48dp tabs share 8dp with the gap on either side.
   if (section === "artist-mixes" && ytMusic && personal)
     return (
       SECTION_HEADING +
@@ -277,6 +279,8 @@ export const magicQueueGrid = (available: number, fontScale: number, count = 9) 
 
 export const SONG_GRID_GAP = CELL / 2;
 export const QUEUE_FOOTER = CELL * 6;
+/** Share the lower half of the touch area with the following heading's lead-in. */
+export const QUEUE_OVERLAP = QUEUE_FOOTER / 2;
 
 /** The two Home grids put the title and credit inside square covers. */
 export const homeSongGrid = (available: number, fontScale: number, count = 9) =>
