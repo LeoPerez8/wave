@@ -30,13 +30,9 @@ export interface SettingEntry {
   readonly text: PlaylistFindText;
 }
 
-/**
- * What a setting's row needs to be on its page: YT Music on, its account or the Wave account signed
- * in, a build with Wave's service, an APK that can say which song links open Wave, and one that
- * can tell a link was copied. A row that only gives way to another as a switch changes (either
- * Crossfade) needs nothing: its page says how to bring it back.
- */
+/** Conditions that make a setting visible on its page and in search. */
 export const SETTING_NEEDS = [
+  "smartCrossfade",
   "ytMusic",
   "ytAccount",
   "waveAccount",
@@ -63,9 +59,15 @@ const PAGE_SETTINGS: Readonly<
   playback: {
     words: "audio sound som reproducao",
     settings: [
-      { name: (c) => c.settings.crossfade, words: "gapless transition fade transicao" },
-      { name: (c) => c.settings.smartCrossfade, words: "gapless beat transition batida transicao" },
-      { name: (c) => c.settings.nextSongEnters, words: "beat batida" },
+      {
+        name: (c) => c.settings.crossfade,
+        words: [
+          en.settings.smartCrossfade,
+          ptBR.settings.smartCrossfade,
+          "gapless transition fade transicao beat batida",
+        ].join(" "),
+      },
+      { name: (c) => c.settings.nextSongEnters, words: "beat batida", needs: ["smartCrossfade"] },
       { name: (c) => c.settings.dontPlayExplicit, words: "clean filter filtro palavrao" },
       { name: (c) => c.settings.normalizeVolume, words: "loudness lufs altura" },
       { name: (c) => c.settings.continueWithMagicQueue, words: "autoplay radio automatica" },

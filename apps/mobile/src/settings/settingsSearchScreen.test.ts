@@ -88,10 +88,9 @@ test("a query leaves the settings it finds, each with its page, and a tap opens 
   assert.ok(pages > 10);
   assert.equal(screen.field().props["placeholder"], "Buscar nos Ajustes");
   await screen.type("cross");
-  assert.deepEqual(screen.rows(), [
-    ["Crossfade", "Reprodução"],
-    ["Crossfade inteligente", "Reprodução"],
-  ]);
+  assert.deepEqual(screen.rows(), [["Crossfade", "Reprodução"]]);
+  await screen.type("smart crossfade");
+  assert.deepEqual(screen.rows(), [["Crossfade", "Reprodução"]]);
   screen.row(0).props["onPress"]();
   assert.deepEqual(pushed.splice(0), ["/settings/playback"]);
   await screen.type("zeppelin");
