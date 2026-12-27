@@ -422,7 +422,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     howOften:
       "Once per explicit song menu open (#1643); finder reads are shared per Library version.",
     reason:
-      "A song's menu works out its entries once when it opens and follows nothing while shown; each entry re-checks at tap time.",
+      "A song's menu plans its entries once when it opens. Reversible controls update in place and each entry re-checks at tap time.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
   "playback/itemActions.ts#resolveSelectionTarget": {
@@ -694,7 +694,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     howOften:
       "Once per explicit YT Music song menu open (#1643); finder reads are shared per Library version.",
     reason:
-      "A streamed song's menu works out its entries once when it opens and follows nothing while shown; each entry re-checks at tap time.",
+      "A streamed song's menu plans its entries once when it opens. Reversible controls update in place and each entry re-checks at tap time.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
   "ytmusic/YtSongList.tsx#useYtAlbumDownloadButton": {

@@ -30,6 +30,19 @@ const menu = (opened: readonly Entry[], atTap: readonly Entry[] | Error) => {
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
+test("a changed star offers the reverse tap in the same slot without replanning the menu", async () => {
+  const current = [{ action: "favorite" }];
+  const { entries, log, plans } = menu(current, current);
+  entries[0]?.press();
+  await settle();
+  current[0] = { action: "unfavorite" };
+  assert.equal(entries[0]?.reverse?.action, "unfavorite");
+  entries[0]?.reverse?.onPress();
+  await settle();
+  assert.equal(plans(), 1);
+  assert.deepEqual(log, ["read now", "run favorite", "read now", "run unfavorite"]);
+});
+
 test("a song menu plans its entries once, as it opens, and a tap doesn't plan them again", async () => {
   const { entries, log, plans } = menu(
     [{ action: "playNext" }, { action: "favorite" }],
@@ -55,7 +68,16 @@ test("a tap runs its entry as the menu stands at the tap", async () => {
   assert.deepEqual(log, ["close", "read now", "run goToAlbum2"]);
 });
 
-test("a song favorited elsewhere since the menu opened: its Favorite closes the menu and stars nothing again", async () => {
+test("marking a song in either direction leaves the menu open", async () => {
+  for (const action of ["favorite", "unfavorite", "dislike", "removeDislike"]) {
+    const { entries, log } = menu([{ action }], [{ action }]);
+    entries[0]?.press();
+    await settle();
+    assert.deepEqual(log, ["read now", "run " + action]);
+  }
+});
+
+test("a song favorited elsewhere since the menu opened: its Favorite stars nothing again", async () => {
   const { entries, log } = menu(
     [{ action: "favorite" }, { action: "download" }],
     [{ action: "unfavorite" }, { action: "cancelDownload" }],
@@ -63,7 +85,7 @@ test("a song favorited elsewhere since the menu opened: its Favorite closes the 
   entries[0]?.press();
   entries[1]?.press();
   await settle();
-  assert.deepEqual(log, ["close", "read now", "close", "read now"]);
+  assert.deepEqual(log, ["read now", "close", "read now"]);
 });
 
 test("a tap whose read fails says so and runs nothing", async () => {
