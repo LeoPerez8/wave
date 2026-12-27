@@ -91,6 +91,7 @@ import { useHomeDiscoverRows } from "./homeDiscoverRows";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { useFromYourLibrary } from "./fromYourLibrary";
 import { CarouselPageDots, MagicQueueCarousel } from "./MagicQueueCarousel";
+import { useReleaseMixes } from "./useReleaseMixes";
 import { useHomeArrangement } from "./homeArrangement";
 import { tapInYourOrbit, useInYourOrbit } from "./inYourOrbit";
 import { OtherOrbitsSection } from "./OtherOrbits";
@@ -358,10 +359,26 @@ function HomeShortcuts({
   selection: HomeSelection;
 }) {
   const personal = useFromYourLibrary();
-  return <MixRow section={section} selection={selection} personal={personal ?? []} />;
+  const releases = useReleaseMixes(selection.selecting);
+  const { firstSources } = useHomeArrangement();
+  const personalFirst =
+    firstSources?.includes("made-for-you") || firstSources?.includes("from-your-library");
+  return (
+    <MixRow
+      section={section}
+      selection={selection}
+      personal={personal ?? []}
+      releases={releases}
+      personalFirst={personalFirst ?? false}
+    />
+  );
 }
 
+const NO_ARTIST_MIXES: readonly BlendedDiscoverMix[] = [];
+
 function MixRow({
+  releases = [],
+  personalFirst = false,
   section,
   selection,
   personal,
@@ -370,12 +387,18 @@ function MixRow({
   selection: HomeSelection;
   /** Absent on the Library's standalone shelf. */
   personal?: readonly PlaylistRow[];
+  releases?: readonly ReactElement[];
+  personalFirst?: boolean;
 }) {
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
-  const [choice, choose] = useState<"artists" | "playlists">("artists");
+  const [choice, choose] = useState<"artists" | "playlists">(
+    personalFirst ? "playlists" : "artists",
+  );
   const onHome = personal !== undefined;
-  const artists = section.kind === "mixes" && section.mixes.length > 0;
+  const mixes = section.kind === "mixes" ? section.mixes : NO_ARTIST_MIXES;
+  const mixCount = mixes.length + releases.length;
+  const artists = mixCount > 0;
   const both = artists && Boolean(personal?.length);
   const showPlaylists = Boolean(personal?.length) && (!artists || choice === "playlists");
   const id = "artist-mixes";
@@ -386,7 +409,7 @@ function MixRow({
     id,
     onHome && canRefresh ? { run: () => refreshMixes(id, false), busy: updating } : undefined,
   );
-  if (section.kind === "hidden" && !showPlaylists) return null;
+  if (section.kind === "hidden" && !showPlaylists && !mixCount) return null;
   const label = showPlaylists
     ? strings.home.yourPlaylists
     : onHome
@@ -406,8 +429,7 @@ function MixRow({
       <View
         style={{
           minHeight:
-            shortcutHeight(fontScale, Math.max(section.mixes.length, personal?.length ?? 0)) +
-            CELL * 6,
+            shortcutHeight(fontScale, Math.max(mixCount, personal?.length ?? 0)) + CELL * 6,
         }}
       >
         {content}
@@ -471,9 +493,10 @@ function MixRow({
             </ShortcutPages>
           )}
         </PersonalCards>
-      ) : section.kind === "mixes" ? (
+      ) : mixCount ? (
         <DiscoverMixRow
-          mixes={section.mixes}
+          releases={releases}
+          mixes={mixes}
           selection={selection}
           title={label}
           shortcuts={onHome}
@@ -494,12 +517,14 @@ function MixRow({
  * old one tile by tile.
  */
 function DiscoverMixRow({
+  releases,
   frame,
   title,
   shortcuts,
   mixes,
   selection,
 }: {
+  releases: readonly ReactElement[];
   frame: (content: ReactNode, dots?: ReactNode) => ReactNode;
   title: string;
   shortcuts: boolean;
@@ -541,7 +566,7 @@ function DiscoverMixRow({
     );
   });
   return shortcuts ? (
-    <ShortcutPages title={title} shortcuts={cards}>
+    <ShortcutPages title={title} shortcuts={[...releases, ...cards]}>
       {frame}
     </ShortcutPages>
   ) : (
@@ -1088,9 +1113,9 @@ function PersonalCards({
   return children(library);
 }
 
-function HomePlaylists({ title, selection, compact }: SectionProps) {
+function LibraryPlaylists({ title, selection }: SectionProps) {
   const { strings } = useLocalisation();
-  const { firstSources, sections } = useHomeArrangement();
+  const { firstSources } = useHomeArrangement();
   useReleasesForYouRefresh();
   const cards = useMadeForYouCards();
   const caption = useSmartCaption();
@@ -1115,30 +1140,14 @@ function HomePlaylists({ title, selection, compact }: SectionProps) {
     );
   });
 
-  const frame = (content?: ReactNode, dots?: ReactNode) => (
-    <TitledSection title={title} selecting={selection.selecting} control={dots}>
-      {content}
-      {smart.length > 0 && <CoverRow recycled>{smart}</CoverRow>}
-    </TitledSection>
-  );
-  const smartOnly = () =>
-    smart.length ? frame() : cards === undefined ? <HomeSectionSpace id="made-for-you" /> : null;
-  if (!compact && sections.includes("artist-mixes")) return smartOnly();
   return (
-    <PersonalPlaylists selection={selection} shortcut={!compact}>
-      {(library) => {
-        if (!library?.length)
-          return library === undefined && !smart.length ? (
+    <PersonalPlaylists selection={selection} shortcut={false}>
+      {(personal) => {
+        if (!personal?.length && !smart.length)
+          return personal === undefined || cards === undefined ? (
             <HomeSectionSpace id="made-for-you" />
-          ) : (
-            smartOnly()
-          );
-        if (!compact)
-          return (
-            <ShortcutPages title={title} shortcuts={library}>
-              {frame}
-            </ShortcutPages>
-          );
+          ) : null;
+        const library = personal ?? [];
         // Library retains its single cover row and migrated source ordering.
         const tiles = firstSources?.includes("made-for-you")
           ? smart.concat(library)
@@ -1303,17 +1312,20 @@ function Dj() {
 
 const DJ_SECTION = { marginTop: SECTION_GAP } as const;
 
+const libraryPlaylists = (props: SectionProps) =>
+  props.compact ? <LibraryPlaylists {...props} /> : null;
+
 const SECTIONS: Record<HomeSectionId, ComponentType<SectionProps>> = {
   dj: Dj,
   discover: () => null,
   "magic-queue": MagicQueueHomeSection,
   "artist-mixes": ArtistMixesHomeSection,
   "in-your-orbit": InYourOrbit,
-  "made-for-you": HomePlaylists,
+  "made-for-you": libraryPlaylists,
   "other-orbits": OtherOrbitsSection,
-  "from-your-library": HomePlaylists,
+  "from-your-library": libraryPlaylists,
   "community-playlists": () => null,
-  "new-releases": NewReleases,
+  "new-releases": (props) => (props.compact ? <NewReleases {...props} /> : null),
   "upcoming-shows": UpcomingShows,
   "recently-added": ({ home, title, selection, compact }) =>
     home.recentlyAdded !== undefined &&

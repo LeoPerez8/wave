@@ -40,7 +40,7 @@ import { openOverlay } from "@/overlay/overlay";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { openYtAlbumActions } from "@/ytmusic/YtAlbumActions";
 import { hideRelease } from "./followReleases";
-import { playNewReleases } from "./playNewReleases";
+import { usePlayNewReleases } from "./usePlayNewReleases";
 import { withReleaseLibraryAlbum } from "./releaseLibraryAlbum";
 import { useHomeFollow } from "./useHomeFollow";
 import { useLocalDay } from "./useLocalDay";
@@ -256,24 +256,7 @@ function ReleaseTile({
  */
 function PlayReleases({ title, cards }: { title: string; cards: readonly FollowRelease[] }) {
   const { strings } = useLocalisation();
-  const [busy, setBusy] = useState(false);
-  const play = () => {
-    if (busy) return;
-    setBusy(true);
-    let shown = false;
-    const done = () => {
-      if (shown) return;
-      shown = true;
-      setBusy(false);
-    };
-    // The button frees once this play's first release plays; the rest keep joining the queue.
-    void playNewReleases(cards, done)
-      .then((played) => {
-        if (!played) void showMessage(title, strings.newReleases.noAnswer);
-      })
-      .catch(() => showMessage(title, strings.newReleases.noAnswer))
-      .finally(done);
-  };
+  const { busy, play } = usePlayNewReleases(title, cards);
   return (
     <IconButton
       icon={IconPlayerPlay}

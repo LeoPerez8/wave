@@ -337,21 +337,29 @@ const releasesInput = (
         hidden: kept.hidden,
       };
 
+/** The same release lookup and exclusions for the Home shortcut and the full smart list. */
+export const releasePlaylistInputs = (
+  sources: Pick<MadeForYouSources, "now" | "releases" | "ytMusic" | "dislikedSongs">,
+  albums: MadeForYouLibrary["albums"],
+) => ({
+  now: sources.now,
+  disliked: dislikedBy(sources.dislikedSongs),
+  dislikedStream: (song: NativeYtSong) => sources.dislikedSongs.has(ytTrackId(song.videoId)),
+  ytMusic: sources.ytMusic,
+  releases: releasesInput(sources.releases, albums),
+});
+
 /** Core's inputs from [sources] and [library]. */
 const madeForYouInputs = (
   sources: MadeForYouSources,
   library: MadeForYouLibrary,
 ): MadeForYouInputs<SongRow, NativeYtSong> => ({
-  now: sources.now,
+  ...releasePlaylistInputs(sources, library.albums),
   arrived: library.arrived,
   listening: library.listening,
   throwbacks: library.throwbacks,
   shown: sources.shown,
   rows: library.rows,
-  disliked: dislikedBy(sources.dislikedSongs),
-  dislikedStream: (song) => sources.dislikedSongs.has(ytTrackId(song.videoId)),
-  ytMusic: sources.ytMusic,
-  releases: releasesInput(sources.releases, library.albums),
   chart: sources.chart?.entries ?? null,
   chartCopies: library.chartCopies,
   takenOut: { lists: sources.takenOut, arrivedKeys: library.arrivedKeys },

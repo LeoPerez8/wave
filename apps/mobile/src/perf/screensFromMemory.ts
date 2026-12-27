@@ -160,7 +160,7 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
     kind: "snapshot",
     name: "fromYourLibraryQuery",
   },
-  "madeForYou/madeForYou.ts#useMadeForYouCards": { kind: "snapshot", name: "madeForYouQuery" },
+  "madeForYou/madeForYou.ts#useReleasesForYouPlaylist": { kind: "kept", name: "madeForYouQuery" },
   // Home's Made for you read, kept from startup with Home's own (`homeReady.ts`).
   "madeForYou/madeForYou.ts#useMadeForYou": { kind: "kept", name: "madeForYouQuery" },
   // The owner's smart playlist rules: synced settings, read from storage in the first frame.
@@ -207,13 +207,13 @@ const SETTINGS_ONLY: ScreenFromMemory = { draws: [] };
 
 export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
   "app/(tabs)/index.tsx": {
-    via: ["home/HomeSection.tsx", "home/HomeStats.tsx", "home/NewReleases.tsx"],
+    via: ["home/HomeSection.tsx", "home/HomeStats.tsx", "home/useReleaseMixes.tsx"],
     draws: [
       "home/homeContent.ts#useHomeScreenContent",
       "home/mostPlayedOfAllTime.ts#useMostPlayedOfAllTime",
       "home/inYourOrbit.ts#useInYourOrbit",
       "home/fromYourLibrary.ts#useFromYourLibrary",
-      "madeForYou/madeForYou.ts#useMadeForYouCards",
+      "madeForYou/madeForYou.ts#useReleasesForYouPlaylist",
       "stats/hooks.ts#useStatsListening",
       "library/nothingToShow.ts#useNothingToShow",
       "home/magicQueueSection.ts#useMagicQueueSection",
