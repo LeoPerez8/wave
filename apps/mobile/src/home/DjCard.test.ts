@@ -35,7 +35,9 @@ const starts = stubModule(`
   export const startJam = (...args) => { jamCalls.push(args); return Promise.resolve("started"); };
 `);
 const jamCard = stubModule(`
-  export const state = { card: null };
+  export const state = { card: null, mode: "dj", switchable: false };
+  export const useDjMode = () => ({mode: state.card ? "jam" : state.mode, switchable: state.switchable});
+  export const setDjMode = mode => {state.mode=mode};
   export const useDjCardJam = () => state.card;
 `);
 
@@ -45,16 +47,19 @@ const [{ DjCard }, { ran }, rememberedModule, startsModule, jamModule] = await l
     { ran: unknown[] },
     { state: { tiles: unknown[]; settings: unknown } },
     { calls: unknown[][]; jamCalls: unknown[][]; outcome: { next: string } },
-    { state: { card: unknown } },
+    { state: { card: unknown; mode: string; switchable: boolean } },
   ]
 >([import.meta.resolve("./DjCard.tsx"), runtime, remembered, starts, jamCard], {
   ...nativeStubs(),
+  "expo-image": stubModule(`export const Image="image";`),
+  "@/library/artistPhotos": stubModule(`export const useArtistPhoto=()=>null;`),
+  "@/components/SegmentedControl": stubModule(`export const SegmentedControl="modes";`),
   ...iconStubs({
     IconPlus: "IconPlus",
     IconPlayerPlay: "IconPlayerPlay",
   }),
   "@/catalog/ArtistImage": stubModule(`export const ArtistImage = "artistImage";`),
-  "@/catalog/grid": stubModule(`export const CELL = 8;`),
+  "@/catalog/grid": stubModule(`export const CELL = 8;export const grid={margin:24};`),
   "@/components/TextButton": stubModule(
     `import { createElement } from ${reactModule}; export const TextButton = (props) => createElement("textButton", props, typeof props.children === "function" ? props.children("#fff") : props.children);`,
   ),
@@ -74,7 +79,7 @@ const [{ DjCard }, { ran }, rememberedModule, startsModule, jamModule] = await l
   "@/dj/startDj": starts,
   "@/library/runtime": runtime,
   "@/localisation/localisation": stubModule(
-    `export const useLocalisation = () => ({ strings: { dj: { title: "DJ", cardDetail: "A queue made from the artists you pick", cardAction: "Pick artists", play: "Play", playCount: (count) => "Play · " + count, starting: "Starting your queue", noSongsFound: "No songs found" }, home: { djCard: { selection: (names, more) => names.join(", ") + (more > 0 ? " and " + more + " more" : ""), jam: (names, more) => "Jam with " + names.join(", ") + (more > 0 ? " and " + more + " more" : "") } }, playbackText: { jamYou: "you" } } });`,
+    `export const useLocalisation = () => ({ strings: { dj: { title: "DJ", jamPickPeople:"Pick 2 to 6 people", jamDetail:"Mix your tastes",searchPlaceholder:"Artists",modeJam:"Jam",modes:"DJ or Jam", cardDetail: "A queue made from the artists you pick", cardAction: "Pick artists", play: "Play", playCount: (count) => "Play · " + count, starting: "Starting your queue", noSongsFound: "No songs found" }, home: { djCard: { selection: (names, more) => names.join(", ") + (more > 0 ? " and " + more + " more" : ""), jam: (names, more) => "Jam with " + names.join(", ") + (more > 0 ? " and " + more + " more" : "") } }, playbackText: { jamYou: "you" } } });`,
   ),
   "@/stats/PlayedEntityViews": stubModule(
     `export const usePlayedArtist = (artist) => ({ image: artist });`,
@@ -90,6 +95,11 @@ test("the DJ card reads its Library through Home's turns, opening no gate as it 
     renderer = create(createElement(DjCard));
   });
   assert.deepEqual(ran, ["Home's turns"]);
+  assert.equal(
+    renderer!.root.findAllByType("modes" as never).length,
+    0,
+    "no Jam switch for guests",
+  );
   assert.deepEqual(renderer!.root.findAllByType("textButton" as never), []);
   act(() => renderer!.unmount());
 });
@@ -211,6 +221,49 @@ test("left in Jam, the card shows the people picked and its Play starts their Ja
   });
   assert.deepEqual(startsModule.jamCalls[0]?.slice(0, 2), [members, { newMusic: 0.2 }]);
   assert.equal(startsModule.calls.length, 0);
+  assert.equal(buttons[0]!.props.style.backgroundColor, "#ffffff");
+  assert.equal(buttons[0]!.props.ink, "#000000");
   act(() => renderer!.unmount());
   jamModule.state.card = null;
+});
+
+test("the Home switch keeps an unready Jam separate from a playable artist selection", async () => {
+  const { djArtistTile } = await import("@wave/core");
+  rememberedModule.state.tiles = [djArtistTile("Deftones")];
+  jamModule.state.switchable = true;
+  let renderer: ReturnType<typeof create> | undefined;
+  act(() => {
+    renderer = create(createElement(DjCard));
+  });
+  try {
+    const mode = () => renderer!.root.findByType("modes" as never);
+    const change = (id: string) =>
+      act(() => {
+        mode().props.onSelect(id);
+        renderer!.update(createElement(DjCard));
+      });
+    assert.equal(mode().props.selected, "dj");
+    change("jam");
+    assert.equal(jamModule.state.mode, "jam");
+    assert.equal(mode().props.selected, "jam");
+    assert.equal(renderer!.root.findAllByType("artistImage" as never).length, 0);
+    assert.equal(renderer!.root.findAllByType("textButton" as never).length, 0);
+    assert.match(
+      renderer!.root.findByType("cardPress" as never).props.accessibilityLabel,
+      /Pick 2 to 6 people/,
+    );
+    change("dj");
+    const button = renderer!.root.findByType("textButton" as never);
+    assert.equal(button.props.style.backgroundColor, "#ffffff");
+    assert.equal(button.props.ink, "#000000");
+    assert.equal(
+      renderer!.root.findByType("cardPress" as never).props.accessibilityLabel,
+      "DJ, Deftones",
+    );
+  } finally {
+    act(() => renderer!.unmount());
+    jamModule.state.mode = "dj";
+    jamModule.state.switchable = false;
+    rememberedModule.state.tiles = [];
+  }
 });
