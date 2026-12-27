@@ -36,12 +36,16 @@ export function segmentSelects({
   return pressed !== selected || repeat;
 }
 
-/** The selected segment's teal pill shows (its opacity) under on-accent ink; the rest are graphite. */
-export function segmentLook(on: boolean): {
-  pill: 0 | 1;
+/** The neutral switch uses a translucent foreground pill under the foreground label. */
+export function segmentLook(
+  on: boolean,
+  neutral = false,
+): {
+  pill: 0 | 0.2 | 1;
   ink: ThemeColor;
   tone: TextTone;
 } {
+  if (neutral && on) return { pill: 0.2, ink: "foreground", tone: "foreground" };
   return on
     ? { pill: 1, ink: "on-accent", tone: "onAccent" }
     : { pill: 0, ink: "secondary", tone: "secondary" };

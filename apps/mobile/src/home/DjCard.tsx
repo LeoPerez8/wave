@@ -21,9 +21,6 @@ import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, View, useWindowDimensions } from "react-native";
 
-import { Image } from "expo-image";
-import { artworkUri } from "@wave/client/artworkUri";
-import { useArtistPhoto } from "@/library/artistPhotos";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { CELL, grid } from "@/catalog/grid";
@@ -40,10 +37,8 @@ import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { AccountPhoto } from "@/settings/AccountPhoto";
 import { usePlayedArtist } from "@/stats/PlayedEntityViews";
-import { useThemeColor } from "@/theme/useThemeColor";
 import type { ArtistRow } from "@wave/client";
 
-import { portraitColour } from "./djPortraitColour";
 import type { MixIndexes } from "./mixKnown";
 import { homeRecommendationSnapshot } from "./recommendationSnapshot";
 
@@ -99,10 +94,10 @@ function Ring({ slot, children }: { slot: (typeof SLOTS)[number]; children: Reac
   const outer = slot.size + RING * 2;
   return (
     <View
+      className="bg-surface"
       style={{
         position: "absolute",
         zIndex: 1,
-        backgroundColor: "#28201e",
         left: slot.left - RING,
         top: slot.top - RING,
         width: outer,
@@ -121,9 +116,7 @@ function Face({
   tile,
   artist,
   slot,
-  primary,
 }: {
-  primary: boolean;
   tile: DjArtistTile;
   artist: ArtistRow | undefined;
   slot: (typeof SLOTS)[number];
@@ -132,12 +125,9 @@ function Face({
     artist ?? { id: tile.key, online: true, name: tile.name, thumbPath: null, artworkPath: null },
   );
   return (
-    <>
-      {primary && <ArtistGround artist={image} />}
-      <Ring slot={slot}>
-        <ArtistImage artist={image} size={slot.size} large />
-      </Ring>
-    </>
+    <Ring slot={slot}>
+      <ArtistImage artist={image} size={slot.size} large />
+    </Ring>
   );
 }
 
@@ -158,38 +148,6 @@ function PersonFace({
   );
 }
 
-/** Decode only a thumbnail and use its mean colour, never another visible portrait. */
-async function samplePortrait(uri: string) {
-  const image = await Image.loadAsync(uri, { maxWidth: 24, maxHeight: 24 });
-  try {
-    return portraitColour(await Image.generateBlurhashAsync(image, [1, 1]));
-  } finally {
-    image.release();
-  }
-}
-
-function ArtistGround({ artist }: { artist: React.ComponentProps<typeof ArtistImage>["artist"] }) {
-  const photo = useArtistPhoto(artist.name);
-  const uri = artist.placeholder ? undefined : artworkUri({ ...artist, photo });
-  const [sample, setSample] = useState<{ uri: string; colour: string } | null>(null);
-  useEffect(() => {
-    if (!uri) return;
-    let current = true;
-    void samplePortrait(uri)
-      .then((colour) => {
-        if (current && colour) setSample({ uri, colour });
-      })
-      .catch(() => {
-        /* Keep the warm fallback on a failed photo read. */
-      });
-    return () => {
-      current = false;
-    };
-  }, [uri, photo?.revision]);
-  if (!sample || sample.uri !== uri) return null;
-  return <View style={{ ...absoluteFill, backgroundColor: sample.colour, opacity: 0.38 }} />;
-}
-
 function ModePicker({ mode, loading }: { mode: DjMode; loading: boolean }) {
   const { strings } = useLocalisation();
   return (
@@ -200,7 +158,7 @@ function ModePicker({ mode, loading }: { mode: DjMode; loading: boolean }) {
         onSelect={setDjMode}
         fill
         disabled={loading}
-        onArtwork
+        neutral
         segments={[
           { id: "dj", label: strings.dj.searchPlaceholder },
           { id: "jam", label: strings.dj.modeJam },
@@ -230,7 +188,6 @@ export function DjCard() {
     namesLine,
   } = useDjPresentation();
   const { width, fontScale } = useWindowDimensions();
-  const highlight = useThemeColor("highlight");
   const isJam = mode === "jam";
   const faceCount = isJam ? (jam?.faces.length ?? 0) : faces.length;
   const portraitWidth = faceCount === 0 ? 0 : CELL * 16;
@@ -252,11 +209,10 @@ export function DjCard() {
   const label = pickPeople ? strings.dj.jamPickPeople : playLabel;
   return (
     <View
-      className="overflow-hidden"
+      className="overflow-hidden bg-surface"
       style={{
         minHeight: CELL * 21,
         borderRadius: RADIUS.recap,
-        backgroundColor: isJam ? highlight : "#452b22",
       }}
     >
       <Press
@@ -283,16 +239,9 @@ export function DjCard() {
               tile={tile}
               artist={tile.libraryId === null ? undefined : artists.get(tile.libraryId)}
               slot={SLOTS[rank]}
-              primary={rank === 0}
             />
           );
         })}
-        <View
-          style={{
-            ...absoluteFill,
-            backgroundColor: isJam ? "rgba(17,14,11,0.85)" : "rgba(29,20,18,0.72)",
-          }}
-        />
       </View>
       <View
         pointerEvents="box-none"
@@ -313,7 +262,7 @@ export function DjCard() {
             importantForAccessibility="no-hide-descendants"
             accessibilityElementsHidden
           >
-            <Text variant="title2" weight={500} tone="none" style={{ color: "#ffffff" }}>
+            <Text variant="title2" weight={500} tone="foreground">
               {strings.dj.title}
             </Text>
           </View>
@@ -330,13 +279,7 @@ export function DjCard() {
           accessibilityElementsHidden
           style={{ flexGrow: 1, justifyContent: "center", paddingBottom: CELL }}
         >
-          <Text
-            variant="footnote"
-            weight={500}
-            tone="none"
-            numberOfLines={1}
-            style={{ color: "#ffffff" }}
-          >
+          <Text variant="footnote" weight={500} tone="foreground" numberOfLines={1}>
             {failure ?? namesLine}
           </Text>
         </View>
@@ -344,6 +287,7 @@ export function DjCard() {
           label={label}
           variant="pill"
           ink="#000000"
+          className="border border-black/25"
           style={{ backgroundColor: "#ffffff" }}
           hitSlop={6}
           accessibilityLabel={
