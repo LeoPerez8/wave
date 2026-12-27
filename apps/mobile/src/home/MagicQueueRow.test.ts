@@ -72,6 +72,8 @@ interface Harness {
   route?: string;
   stats?: [string, string];
   openedMix?: string;
+  playedMix?: unknown;
+  mixMenu?: { id: string; onSelect: () => void };
   community?: {
     read: (target: unknown) => unknown[];
     save: (name: string, songs: unknown[]) => { name: string };
@@ -211,9 +213,6 @@ const homeStubs = {
   "@/catalog/CoverRow": stubModule(
     `export const COVER_ROW_TILE = 120, COMPACT_SHELF = {}; import { createElement } from ${reactModule}; export const CoverRow = (props) => createElement("CoverRow", props);`,
   ),
-  "../ArtistImage": host("ArtistImage"),
-  "../CheckCell": noop("TileCheck"),
-  "./CardParts": stubModule('export const CardTile="mix-card", CardRow="row", CardTitle="title";'),
   "@/catalog/cards/PlaylistCard": host("PlaylistCard"),
   "@/catalog/CrossfadeCoverRow": host("CrossfadeCoverRow"),
   "@/catalog/cards/SongCard": stubModule(`
@@ -307,8 +306,13 @@ const homeStubs = {
       }, [selection, items]);
     };
   `),
-  "./discoverMixes": noop("refreshMixes", "useDiscoverMixes", "useDiscoverMixesFocus"),
-  "./DiscoverMixActions": noop("openDiscoverMixActions"),
+  "./discoverMixes": stubModule(
+    `export const refreshMixes = () => {}, useDiscoverMixes = () => ${shared}.artistMixes, useDiscoverMixesFocus = () => {};`,
+  ),
+  "./playHomeMix": stubModule(`export const playHomeMix = mix => { ${shared}.playedMix = mix; };`),
+  "./DiscoverMixActions": stubModule(
+    `export const openDiscoverMixActions = (mix,{onSelect}) => { ${shared}.mixMenu={id:mix.id,onSelect}; };`,
+  ),
   "./DiscoverMixesSkeleton": stubModule(
     `export const DiscoverMixesSkeleton = () => { ${shared}.artistRenders++; return null; };`,
   ),
@@ -668,7 +672,7 @@ const artistMixes = (length: number) =>
     ],
   }));
 
-test("Artist mixes keep two columns at fractional widths, open the artist mix, and clamp the page after refresh", () => {
+test("Artist mixes keep two columns at fractional widths, play the artist mix directly, and clamp the page after refresh", () => {
   const clock = frameClock();
   const previous = harness.artistMixes;
   const mixes = artistMixes(7);
@@ -683,23 +687,25 @@ test("Artist mixes keep two columns at fractional widths, open the artist mix, a
       (node) =>
         node.type === "view" &&
         node.props.style?.flexDirection === "row" &&
-        node.findAllByType("mix-card" as never).length > 0,
+        node.findAllByType("PlaylistCard" as never).length > 0,
     );
     assert.deepEqual(
-      rows.map((row) => row.findAllByType("mix-card" as never).length),
+      rows.map((row) => row.findAllByType("PlaylistCard" as never).length),
       [2, 2, 2, 1],
     );
-    const cards = () => renderer.root.findAllByType("mix-card" as never);
+    const cards = () => renderer.root.findAllByType("PlaylistCard" as never);
     assert.equal(renderer.root.findAllByType("SegmentedControl" as never).length, 0);
-    assert.ok(cards().every((card) => card.props.shortcut && card.props.width === 48));
-    assert.equal(cards()[6]!.props.shortcut, "Artist 6");
+    assert.ok(
+      cards().every(
+        (card) => card.props.shortcut && card.props.size === 48 && card.props.playBadge,
+      ),
+    );
+    assert.equal(cards()[6]!.props.name, "Artist 6 mix");
     assert.match(cards()[6]!.props.label, /^Artist 6 mix,/);
-    const photo = cards()[6]!.findByType("ArtistImage" as never).props;
-    assert.equal(photo.artist.name, "Artist 6");
-    assert.equal(photo.artist.imageUrl, "https://example.org/6");
-    assert.equal(photo.size, 48);
+    assert.deepEqual(cards()[6]!.props.paths, ["https://example.org/6"]);
     act(() => cards()[6]!.props.onPress());
-    assert.equal(harness.openedMix, "6");
+    assert.equal(harness.playedMix, mixes[6]);
+    assert.equal(harness.openedMix, undefined);
     const dots = () =>
       renderer.root.findByProps({
         accessibilityRole: "adjustable",
@@ -721,7 +727,7 @@ test("Artist mixes keep two columns at fractional widths, open the artist mix, a
   } finally {
     act(() => renderer?.unmount());
     harness.artistMixes = previous;
-    delete harness.openedMix;
+    delete harness.playedMix;
     clock.restore();
   }
 });
@@ -1022,9 +1028,10 @@ test("Made for you switches one grid between artists and personal playlists, lea
   clock.drain();
   const control = () => tree.root.findByType("SegmentedControl" as never).props;
   const pager = () => tree.root.findByProps({ accessibilityRole: "adjustable" }).props;
-  const playlists = () =>
+  const shortcuts = () =>
     tree.root.findAllByType("PlaylistCard" as never).filter((card) => card.props.shortcut);
-  const artists = () => tree.root.findAllByType("mix-card" as never);
+  const playlists = () => shortcuts().filter((card) => !card.props.playBadge);
+  const artists = () => shortcuts().filter((card) => card.props.playBadge);
   const registered = () => Array.from(harness.registered).flat();
   const nextPage = () =>
     act(() => pager().onAccessibilityAction({ nativeEvent: { actionName: "increment" } }));
@@ -1034,10 +1041,26 @@ test("Made for you switches one grid between artists and personal playlists, lea
     ["Made for you", "Your playlists"],
   );
   assert.deepEqual(
-    artists().map((card) => card.props.shortcut),
-    Array.from({ length: 7 }, (_, i) => "Artist " + i),
+    artists().map((card) => card.props.name),
+    Array.from({ length: 7 }, (_, i) => "Artist " + i + " mix"),
   );
   assert.equal(playlists().length, 0);
+  act(() => artists()[0]!.props.onLongPress());
+  assert.equal(harness.mixMenu?.id, "0");
+  act(() => harness.mixMenu!.onSelect());
+  act(() => tree.update(render(true)));
+  assert.equal(shortcuts()[1]!.props.checked, true);
+  assert.equal(shortcuts()[1]!.props.playBadge, false);
+  assert.equal(shortcuts()[1]!.props.onLongPress, undefined);
+  act(() => shortcuts()[1]!.props.onPress());
+  assert.equal(harness.playedMix, undefined);
+  assert.deepEqual(selected.splice(0), [
+    { kind: "mix", id: "0" },
+    { kind: "mix", id: "1" },
+  ]);
+  delete harness.mixMenu;
+  act(() => tree.update(render(false)));
+  clock.drain();
   assert.deepEqual(
     registered(),
     Array.from({ length: 7 }, (_, i) => ({ kind: "mix", id: String(i) })),
@@ -1255,5 +1278,27 @@ test("Most played switches vertical lists without moving the next shelf or redra
     delete harness.ranking;
     delete harness.route;
     delete harness.stats;
+  }
+});
+
+test("Library artist mixes still open the mix page without starting playback", () => {
+  const previous = harness.artistMixes;
+  const mixes = artistMixes(1);
+  let tree!: ReactTestRenderer;
+  try {
+    harness.artistMixes = { kind: "mixes", failed: false, updating: false, mixes };
+    act(() => {
+      tree = create(createElement(HomeSection, { id: "artist-mixes", home, compact: true }));
+    });
+    const card = tree.root.findByType("PlaylistCard" as never);
+    assert.equal(card.props.shortcut, false);
+    assert.equal(card.props.playBadge, false);
+    act(() => card.props.onPress());
+    assert.equal(harness.openedMix, mixes[0]!.id);
+    assert.equal(harness.playedMix, undefined);
+  } finally {
+    act(() => tree?.unmount());
+    delete harness.openedMix;
+    harness.artistMixes = previous;
   }
 });
