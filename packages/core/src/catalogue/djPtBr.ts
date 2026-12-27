@@ -4,7 +4,6 @@ import { artistPtBr, namePtBr } from "./untaggedPtBr.ts";
 export const djPtBr: typeof djEn = {
   title: "DJ",
   cardDetail: "Uma fila feita dos artistas que você escolher",
-  cardAction: "Escolher artistas",
   play: "Reproduzir",
   playCount: (count: number) => `Reproduzir · ${count}`,
   clear: "Limpar",

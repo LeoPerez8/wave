@@ -72,7 +72,6 @@ export const homePtBr: typeof homeEn = {
     empty: "Nenhuma pessoa encontrada.",
 
     edit: "Editar",
-    play: (name: string) => `Tocar a órbita de ${name} como Fila Mágica`,
     startFrom: (title: string, artist: string, name: string) =>
       `${title}, ${artistPtBr(artist)}. Começa uma Fila Mágica guiada pelo gosto de ${name}`,
     invitationTitle: "Ouça pelo gosto de alguém",

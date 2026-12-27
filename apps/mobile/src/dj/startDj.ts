@@ -10,11 +10,12 @@ export const startDj = async (
   tiles: readonly DjTile[],
   settings: DjSettings,
   signal: AbortSignal,
+  { remember = true }: { remember?: boolean } = {},
 ) => {
   const outcome = await appRuntime.runPromise(startDjMagicQueue(tiles, settings, signal), {
     signal,
   });
-  if (outcome === "started") djRemembered.set({ tiles, settings });
+  if (remember && outcome === "started") djRemembered.set({ tiles, settings });
   return outcome;
 };
 

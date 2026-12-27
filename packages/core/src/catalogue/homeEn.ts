@@ -88,8 +88,6 @@ export const homeEn = {
     empty: "No people found.",
 
     edit: "Edit",
-    /** A carousel's head, as a screen reader says it: a tap plays all 9 songs. */
-    play: (name: string) => `Play ${name}'s orbit as a Magic Queue`,
     /** A song card's label: a tap starts a Magic Queue from it, guided by [name]'s taste. */
     startFrom: (title: string, artist: string, name: string) =>
       `${title}, ${artist}. Starts a Magic Queue guided by ${name}'s taste`,
