@@ -1992,6 +1992,71 @@ const m0106 = `CREATE TABLE removed_playlist_images (
   image_framing text
 );`;
 
+// #3024: immutable ordered Playlist Timeline snapshots, complete baselines, and private hiding.
+const m0115 = `CREATE TABLE playlist_timeline_actions (
+  id text PRIMARY KEY NOT NULL,
+  playlist_id integer NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+  sequence integer NOT NULL,
+  at integer NOT NULL,
+  kind text NOT NULL,
+  author_id text,
+  complete integer NOT NULL DEFAULT 1
+);
+--> statement-breakpoint
+CREATE INDEX playlist_timeline_actions_playlist_at_idx ON playlist_timeline_actions (playlist_id, at);
+--> statement-breakpoint
+CREATE INDEX playlist_timeline_actions_sequence_idx ON playlist_timeline_actions (playlist_id, sequence);
+--> statement-breakpoint
+CREATE TABLE playlist_timeline_items (
+  id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+  action_id text NOT NULL REFERENCES playlist_timeline_actions(id) ON DELETE CASCADE,
+  side text NOT NULL,
+  position integer NOT NULL,
+  entry_sync_id text NOT NULL,
+  song_json text NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX playlist_timeline_items_action_side_idx ON playlist_timeline_items (action_id, side, position);
+--> statement-breakpoint
+CREATE TABLE playlist_timeline_hidden (
+  playlist_sync_id text NOT NULL,
+  action_id text NOT NULL REFERENCES playlist_timeline_actions(id) ON DELETE CASCADE,
+  account_id text NOT NULL,
+  hidden_at integer NOT NULL,
+  PRIMARY KEY (playlist_sync_id, action_id, account_id)
+);
+--> statement-breakpoint
+INSERT INTO playlist_timeline_actions (id, playlist_id, sequence, at, kind, author_id, complete)
+SELECT 'baseline:' || p.sync_id, p.id, 0, p.created_at, 'baseline', NULL, 1
+FROM playlists p WHERE p.deleted = 0;
+--> statement-breakpoint
+INSERT INTO playlist_timeline_items (action_id, side, position, entry_sync_id, song_json)
+SELECT 'baseline:' || p.sync_id, 'after',
+  row_number() OVER (PARTITION BY p.id ORDER BY pi.order_key, pi.sync_id) - 1,
+  pi.sync_id,
+  CASE WHEN pi.yt_song IS NOT NULL THEN json_object(
+    'id', pi.sync_id, 'songKey', coalesce(json_extract(pi.yt_song, '$.videoId'), json_extract(pi.yt_song, '$.title') || ':' || json_extract(pi.yt_song, '$.artists')),
+    'title', coalesce(json_extract(pi.yt_song, '$.title'), ''),
+    'artists', json(coalesce(json_extract(pi.yt_song, '$.artists'), '[]')),
+    'album', json_extract(pi.yt_song, '$.album'),
+    'source', CASE WHEN json_extract(pi.yt_song, '$.unsearched') = 1 THEN 'unsearched'
+      WHEN json_extract(pi.yt_song, '$.unavailable') IS NOT NULL THEN 'unavailable' ELSE 'stream' END
+  ) ELSE json_object(
+    'id', pi.sync_id, 'songKey', coalesce(t.recording_key, pi.sync_id), 'title', coalesce(t.title, ''),
+    'artists', json_array(coalesce(t.artist_credit, '')), 'album', coalesce(al.title, ''), 'source', 'library'
+  ) END
+FROM playlists p
+JOIN playlist_items pi ON pi.playlist_id = p.id AND pi.deleted = 0
+LEFT JOIN tracks t ON t.id = pi.track_id
+LEFT JOIN albums al ON al.id = t.album_id
+WHERE p.deleted = 0;
+--> statement-breakpoint
+INSERT INTO playlist_timeline_actions (id, playlist_id, sequence, at, kind, author_id, complete)
+SELECT 'legacy:' || pi.sync_id, pi.playlist_id,
+  row_number() OVER (PARTITION BY pi.playlist_id ORDER BY pi.removed_at, pi.sync_id),
+  pi.removed_at, 'legacy', NULL, 0
+FROM playlist_items pi WHERE pi.deleted = 1 AND pi.removed_at IS NOT NULL;`;
+
 // #2809: Wikidata's answer per artist, and the artist of each recording's answers and decision.
 const m0107 = `ALTER TABLE genre_source_answers ADD artist text;
 --> statement-breakpoint
@@ -2435,6 +2500,7 @@ export default {
       { idx: 112, when: 1_801_483_200_000, tag: "0112_split_artist_lists", breakpoints: true },
       { idx: 113, when: 1_801_569_600_000, tag: "0113_fix_attempts", breakpoints: true },
       { idx: 114, when: 1_801_656_000_000, tag: "0114_genre_changes", breakpoints: true },
+      { idx: 115, when: 1_801_742_400_000, tag: "0115_playlist_timeline", breakpoints: true },
     ],
   },
   migrations: {
@@ -2553,5 +2619,6 @@ export default {
     m0112,
     m0113,
     m0114,
+    m0115,
   },
 };

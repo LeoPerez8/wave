@@ -1,0 +1,204 @@
+/// <reference types="node" />
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { YtAlbumSong } from "@wave/core";
+import { eq, sql } from "drizzle-orm";
+
+import {
+  addToPlaylist,
+  createPlaylist,
+  createPlaylistFromTimelineVersion,
+  movePlaylistItem,
+  recoverPlaylistTimelineSongs,
+  removePlaylistItems,
+  restorePlaylistItems,
+  selectPlaylistEntries,
+} from "./playlists.ts";
+import { closeTestDatabase, migrateTestDatabase, openTestDatabase } from "./testDatabase.ts";
+import { playlists } from "./schema.ts";
+import {
+  hidePlaylistTimelineAction,
+  selectHiddenPlaylistTimelineActions,
+  selectPlaylistTimeline,
+  selectPlaylistTimelineRecords,
+  selectPlaylistTimelineVersions,
+  unhidePlaylistTimelineAction,
+} from "./playlistTimeline.ts";
+
+const song = (id: string): YtAlbumSong => ({
+  videoId: id,
+  title: `Song ${id}`,
+  artists: ["Artist"],
+  album: "Record",
+  albumId: null,
+  durationMs: 180_000,
+  artworkUrl: null,
+  explicit: false,
+});
+
+test("upgrade keeps legacy removals as incomplete records and makes no historical versions", async () => {
+  const db = await openTestDatabase({ through: "0114_genre_changes" });
+  try {
+    db.run(sql`INSERT INTO playlists (id, sync_id, name, created_at, updated_at, changed_at, phone_id)
+      VALUES (1, 'old-playlist', 'Old', 100, 100, 100, 'old-phone')`);
+    db.run(sql`INSERT INTO playlist_items (sync_id, playlist_id, yt_song, order_key, added_at, changed_at, phone_id, deleted, removed_at)
+      VALUES ('old-entry', 1, '{"videoId":"v-old","title":"Old song","artists":["Artist"],"album":"Album","durationMs":1000,"artworkUrl":null,"explicit":false}', 'a', 150, 200, 'old-phone', 1, 200)`);
+    await migrateTestDatabase(db);
+    const records = selectPlaylistTimelineRecords(db, 1);
+    assert.deepEqual(
+      records.map(({ kind, complete }) => [kind, complete]),
+      [
+        ["baseline", true],
+        ["legacy", false],
+      ],
+    );
+    assert.deepEqual(
+      selectPlaylistTimelineVersions(db, 1).map(({ kind, songs }) => [kind, songs.length]),
+      [["baseline", 0]],
+    );
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("undoing a manual removal is recorded as one recovery action", async () => {
+  const db = await openTestDatabase();
+  try {
+    const created = createPlaylist(db, "Undo", [{ source: "stream", song: song("undo") }], 10);
+    const entry = selectPlaylistEntries(db, created.playlistId)[0]!;
+    const removal = removePlaylistItems(db, created.playlistId, [entry.itemId], 20);
+    restorePlaylistItems(db, removal, 30);
+    assert.deepEqual(
+      selectPlaylistTimeline(db, created.playlistId).map(({ kind }) => kind),
+      ["remove", "recover"],
+    );
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("manual batches save complete ordered actions and reversible viewer-only hiding", async () => {
+  const db = await openTestDatabase();
+  try {
+    const created = createPlaylist(
+      db,
+      "Timeline",
+      [
+        { source: "stream", song: song("a") },
+        { source: "stream", song: song("b") },
+      ],
+      100,
+    );
+    const [a, b] = selectPlaylistEntries(db, created.playlistId);
+    addToPlaylist(
+      db,
+      created.playlistId,
+      [
+        { source: "stream", song: song("c") },
+        { source: "stream", song: song("d") },
+      ],
+      200,
+    );
+    movePlaylistItem(db, created.playlistId, b!.itemId, 0, 300);
+    const d = selectPlaylistEntries(db, created.playlistId).find(
+      (entry) => entry.source !== "library" && entry.song.title === "Song d",
+    )!;
+    removePlaylistItems(db, created.playlistId, [a!.itemId, d.itemId], 400);
+
+    const actions = selectPlaylistTimeline(db, created.playlistId);
+    assert.deepEqual(
+      actions.map(({ kind }) => kind),
+      ["add", "move", "remove"],
+    );
+    assert.deepEqual(
+      actions[0]!.before.map(({ title }) => title),
+      ["Song a", "Song b"],
+    );
+    assert.deepEqual(
+      actions[0]!.after.map(({ title }) => title),
+      ["Song a", "Song b", "Song c", "Song d"],
+    );
+    const actionId = actions[1]!.id;
+    const playlistSyncId = db
+      .select({ syncId: playlists.syncId })
+      .from(playlists)
+      .where(eq(playlists.id, created.playlistId))
+      .get()!.syncId;
+    hidePlaylistTimelineAction(db, playlistSyncId, actionId, "viewer-a", 500);
+    assert.deepEqual(selectHiddenPlaylistTimelineActions(db, playlistSyncId, "viewer-a"), [
+      actionId,
+    ]);
+    assert.deepEqual(selectHiddenPlaylistTimelineActions(db, playlistSyncId, "viewer-b"), []);
+    unhidePlaylistTimelineAction(db, playlistSyncId, actionId, "viewer-a");
+    assert.deepEqual(selectHiddenPlaylistTimelineActions(db, playlistSyncId, "viewer-a"), []);
+
+    const removed = actions[2]!;
+    const before = selectPlaylistTimelineVersions(db, created.playlistId).find(
+      (version) => version.actionId === removed.id && version.side === "before",
+    )!;
+    const copy = createPlaylistFromTimelineVersion(
+      db,
+      created.playlistId,
+      before.actionId,
+      before.side,
+      "Snapshot",
+      450,
+    );
+    assert.deepEqual(
+      selectPlaylistEntries(db, copy.playlistId).map((entry) =>
+        entry.source === "library" ? entry.track.title : entry.song.title,
+      ),
+      ["Song b", "Song a", "Song c", "Song d"],
+    );
+    addToPlaylist(db, copy.playlistId, [{ source: "stream", song: song("d") }], 475);
+    assert.deepEqual(
+      selectPlaylistEntries(db, created.playlistId).map((entry) =>
+        entry.source === "library" ? entry.track.title : entry.song.title,
+      ),
+      ["Song b", "Song c"],
+    );
+    const missing = before.songs.find((song) => !removed.after.some(({ id }) => id === song.id))!;
+    assert.equal(
+      recoverPlaylistTimelineSongs(
+        db,
+        created.playlistId,
+        before.actionId,
+        before.side,
+        [missing.id],
+        removed.after.map(({ id }) => id),
+        500,
+      ),
+      true,
+    );
+    assert.deepEqual(
+      selectPlaylistEntries(db, created.playlistId).map((entry) =>
+        entry.source === "library" ? entry.track.title : entry.song.title,
+      ),
+      ["Song b", "Song a", "Song c"],
+    );
+    const afterRecovery = selectPlaylistEntries(db, created.playlistId).map((entry) =>
+      entry.source === "library" ? entry.track.title : entry.song.title,
+    );
+    assert.equal(
+      recoverPlaylistTimelineSongs(
+        db,
+        created.playlistId,
+        before.actionId,
+        before.side,
+        [before.songs[3]!.id],
+        removed.after.map(({ id }) => id),
+        600,
+      ),
+      false,
+    );
+    assert.deepEqual(
+      selectPlaylistEntries(db, created.playlistId).map((entry) =>
+        entry.source === "library" ? entry.track.title : entry.song.title,
+      ),
+      afterRecovery,
+    );
+  } finally {
+    closeTestDatabase(db);
+  }
+});

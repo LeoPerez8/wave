@@ -78,6 +78,13 @@ import * as schema from "./schema.ts";
 import { stamped, stampedOnItsOwn, stillStamped } from "./sync.ts";
 import { filePath, hasFile, inScope, songColumns, type TrackScope } from "./tracks.ts";
 import { uniqueVideosSteps, VIDEO_PAGE_ROWS, videoIdsOf, type VideoPage } from "./videoPages.ts";
+import {
+  ensurePlaylistTimelineBaseline,
+  planPlaylistTimelineRecovery,
+  recordPlaylistTimelineAction,
+  selectPlaylistTimelineVersions,
+  type StoredTimelineSong,
+} from "./playlistTimeline.ts";
 
 /** Playlist order: by order key, then by entry id for entries two phones gave one key (Core's `compareOrderKeys`). */
 const IN_ORDER = [asc(schema.playlistItems.orderKey), asc(schema.playlistItems.syncId)] as const;
@@ -599,6 +606,7 @@ export const replacePlaylistSongs = (
     const entries = tombstoneEntries(tx, playlistId, undefined, now);
     const added = placeSongs(tx, playlistId, [], 0, songs, now);
     tx.update(playlists).set({ updatedAt: now }).where(eq(playlists.id, playlistId)).run();
+    recordPlaylistTimelineAction(tx, playlistId, now);
     return { playlistId, entries, added };
   });
 
@@ -633,8 +641,9 @@ export const undoPlaylistReplacements = (
       if (kept === undefined) continue;
       tombstoneEntries(tx, playlistId, added, now);
       const since = orderedEntries(tx, playlistId).map(({ itemId }) => itemId);
-      restorePlaylistItems(tx, { playlistId, retainedItemIds: [], entries }, now);
-      movePlaylistItems(tx, playlistId, since, null, now);
+      restorePlaylistItems(tx, { playlistId, retainedItemIds: [], entries }, now, false);
+      movePlaylistItems(tx, playlistId, since, null, now, false);
+      recordPlaylistTimelineAction(tx, playlistId, now, "recover");
     }
   });
 
@@ -678,6 +687,7 @@ export const removePlaylistItems = (
     }
     if (entries.length > 0)
       tx.update(playlists).set({ updatedAt: now }).where(eq(playlists.id, playlistId)).run();
+    if (entries.length > 0) recordPlaylistTimelineAction(tx, playlistId, now, "remove");
     const retainedItemIds = tx
       .select({ id: playlistItems.id })
       .from(playlistItems)
@@ -692,6 +702,7 @@ export const restorePlaylistItems = (
   db: LibraryDatabase,
   removal: PlaylistRemoval,
   now: number,
+  recordTimeline = true,
 ): void => {
   db.transaction((tx) => {
     const { playlistItems } = schema;
@@ -711,6 +722,7 @@ export const restorePlaylistItems = (
     // The restore's time is the change's own: what lets it win over the removal (Core's merge).
     const stampedNow = stamped(playlistItems, now);
     const restoreStamp = { ...stampedNow, restoredAt: stampedNow.changedAt };
+    let restored = 0;
     for (const { itemId, changedAt } of removal.entries) {
       const row = tx
         .select()
@@ -736,6 +748,7 @@ export const restorePlaylistItems = (
         .set({ deleted: false, removedAt: null, ...restoreStamp })
         .where(eq(playlistItems.id, itemId))
         .run();
+      restored++;
     }
     // A streamed entry may have downloaded while the toast was showing.
     linkPlaylistEntries(tx, now);
@@ -743,6 +756,8 @@ export const restorePlaylistItems = (
       .set({ updatedAt: now })
       .where(eq(schema.playlists.id, playlistId))
       .run();
+    if (recordTimeline && restored > 0)
+      recordPlaylistTimelineAction(tx, playlistId, now, "recover");
   });
 };
 
@@ -770,6 +785,7 @@ export const movePlaylistItem = (
       .where(eq(playlistItems.id, itemId))
       .run();
     tx.update(playlists).set({ updatedAt: now }).where(eq(playlists.id, playlistId)).run();
+    recordPlaylistTimelineAction(tx, playlistId, now, "move");
   });
 
 /**
@@ -784,6 +800,7 @@ export const movePlaylistItems = (
   itemIds: readonly number[],
   beforeItemId: number | null,
   now: number,
+  recordTimeline = true,
 ): void =>
   db.transaction((tx) => {
     const { playlists, playlistItems } = schema;
@@ -803,6 +820,7 @@ export const movePlaylistItems = (
         .run(),
     );
     tx.update(playlists).set({ updatedAt: now }).where(eq(playlists.id, playlistId)).run();
+    if (recordTimeline) recordPlaylistTimelineAction(tx, playlistId, now, "move");
   });
 
 /** Track ids per query, well under SQLite's limit on bound values. */
@@ -2195,10 +2213,12 @@ export const createPlaylist = (
       .values({ name: stored, createdAt: now, updatedAt: now, changedAt: now })
       .returning({ id: playlists.id })
       .get();
+    const result = appendPlaylistSongs(tx, created.id, songs, now);
+    ensurePlaylistTimelineBaseline(tx, created.id, now);
     return {
       playlistId: created.id,
       name: stored,
-      ...appendPlaylistSongs(tx, created.id, songs, now),
+      ...result,
     };
   });
 
@@ -2249,6 +2269,7 @@ export const addToPlaylist = (
     const result = appendPlaylistSongs(tx, id, songs, now);
     if (result.added > 0)
       tx.update(playlists).set({ updatedAt: now }).where(eq(playlists.id, id)).run();
+    if (result.added > 0) recordPlaylistTimelineAction(tx, id, now, "add");
     return { playlistId: id, name: playlist.name, ...result };
   });
 
@@ -2478,7 +2499,186 @@ export const restoreGraveyardItem = (
       tx,
       { playlistId, retainedItemIds: [], entries: [{ itemId, changedAt: row.changedAt }] },
       now,
+      false,
     );
+    recordPlaylistTimelineAction(tx, playlistId, now, "recover");
+  });
+
+/** Recovers a checked selection from one saved version while preserving surviving neighbour order. */
+export const recoverPlaylistTimelineSongs = (
+  db: LibraryDatabase,
+  playlistId: number,
+  actionId: string,
+  side: "before" | "after",
+  selectedEntryIds: readonly string[],
+  expectedCurrentEntryIds: readonly string[],
+  now: number,
+): boolean =>
+  db.transaction((tx) => {
+    const { playlistItems, playlists } = schema;
+    const version = selectPlaylistTimelineVersions(tx, playlistId).find(
+      (candidate) => candidate.actionId === actionId && candidate.side === side,
+    );
+    if (version === undefined || selectedEntryIds.length === 0) return false;
+    const current = selectPlaylistEntries(tx, playlistId);
+    const syncIds = new Map(
+      tx
+        .select({
+          id: playlistItems.id,
+          syncId: playlistItems.syncId,
+          recordingKey: schema.tracks.recordingKey,
+        })
+        .from(playlistItems)
+        .leftJoin(schema.tracks, eq(playlistItems.trackId, schema.tracks.id))
+        .where(eq(playlistItems.playlistId, playlistId))
+        .all()
+        .map((row) => [row.id, row]),
+    );
+    const currentSnapshot: StoredTimelineSong[] = current.map((entry) => {
+      const library = entry.source === "library";
+      return {
+        id: syncIds.get(entry.itemId)?.syncId ?? String(entry.itemId),
+        songKey: library
+          ? (syncIds.get(entry.itemId)?.recordingKey ??
+            playlistSongKey({ source: "library", trackId: entry.track.id }))
+          : playlistSongKey(entry),
+        title: library ? entry.track.title : entry.song.title,
+        artists: library ? [entry.track.artist] : entry.song.artists,
+        album: library ? entry.track.album : entry.song.album,
+        artworkUri: library ? null : entry.song.artworkUrl,
+        source: entry.source,
+        ...(library ? {} : { storedSong: entry.song }),
+      };
+    });
+    const desired = planPlaylistTimelineRecovery(
+      currentSnapshot,
+      version,
+      selectedEntryIds,
+      expectedCurrentEntryIds,
+    );
+    if (desired === null) return false;
+    const rows = selectedEntryIds.map((syncId) =>
+      tx
+        .select({
+          id: playlistItems.id,
+          changedAt: playlistItems.changedAt,
+          trackId: playlistItems.trackId,
+          ytSong: playlistItems.ytSong,
+        })
+        .from(playlistItems)
+        .where(
+          and(
+            eq(playlistItems.playlistId, playlistId),
+            eq(playlistItems.syncId, syncId),
+            eq(playlistItems.deleted, true),
+            isNotNull(playlistItems.removedAt),
+          ),
+        )
+        .get(),
+    );
+    if (rows.some((row) => row === undefined)) return false;
+    const held: PlaylistSong[] = current.map((entry) =>
+      entry.source === "library" ? { source: "library", trackId: entry.track.id } : entry,
+    );
+    for (const row of rows) {
+      const song: PlaylistSong | null =
+        row!.trackId !== null
+          ? { source: "library", trackId: row!.trackId }
+          : row!.ytSong === null
+            ? null
+            : decode(playlistId, row!.ytSong);
+      if (song === null || planPlaylistSongs(held, [song]).add.length === 0) return false;
+      held.push(song);
+    }
+    restorePlaylistItems(
+      tx,
+      {
+        playlistId,
+        retainedItemIds: [],
+        entries: rows.map((row) => ({ itemId: row!.id, changedAt: row!.changedAt })),
+      },
+      now,
+      false,
+    );
+    const liveIds = new Map(
+      tx
+        .select({ id: playlistItems.id, syncId: playlistItems.syncId })
+        .from(playlistItems)
+        .where(and(eq(playlistItems.playlistId, playlistId), live))
+        .all()
+        .map((row) => [row.syncId, row.id]),
+    );
+    if (selectedEntryIds.some((id) => !liveIds.has(id))) return false;
+    const { keys } = placeEntries([], 0, desired.length);
+    desired.forEach((song, index) => {
+      const id = liveIds.get(song.id);
+      if (id !== undefined)
+        tx.update(playlistItems)
+          .set({ orderKey: keys[index] ?? "", ...stamped(playlistItems, now) })
+          .where(eq(playlistItems.id, id))
+          .run();
+    });
+    tx.update(playlists).set({ updatedAt: now }).where(eq(playlists.id, playlistId)).run();
+    recordPlaylistTimelineAction(tx, playlistId, now, "recover");
+    return true;
+  });
+
+/** Creates a new editable playlist from one complete historical version; it never writes to the source. */
+export const createPlaylistFromTimelineVersion = (
+  db: LibraryDatabase,
+  sourcePlaylistId: number,
+  actionId: string,
+  side: "before" | "after",
+  name: string,
+  now: number,
+): PlaylistAddResult =>
+  db.transaction((tx) => {
+    const version = selectPlaylistTimelineVersions(tx, sourcePlaylistId).find(
+      (candidate) => candidate.actionId === actionId && candidate.side === side,
+    );
+    if (version === undefined) throw new Error("That playlist version is no longer available");
+    const songs: PlaylistSong[] = version.songs.flatMap((song): PlaylistSong[] => {
+      const row = tx
+        .select({ trackId: schema.playlistItems.trackId, ytSong: schema.playlistItems.ytSong })
+        .from(schema.playlistItems)
+        .where(
+          and(
+            eq(schema.playlistItems.playlistId, sourcePlaylistId),
+            eq(schema.playlistItems.syncId, song.id),
+          ),
+        )
+        .get();
+      if (row?.trackId !== null && row?.trackId !== undefined)
+        return [{ source: "library", trackId: row.trackId }];
+      if (row?.ytSong !== null && row?.ytSong !== undefined) {
+        const stored = decode(sourcePlaylistId, row.ytSong);
+        return stored === null ? [] : [stored];
+      }
+      if (song.source === "unsearched" && song.storedSong !== undefined)
+        return [
+          {
+            source: "unsearched",
+            song: song.storedSong as Extract<
+              PlaylistSong,
+              { readonly source: "unsearched" }
+            >["song"],
+          },
+        ];
+      if (song.source === "unavailable" && song.storedSong !== undefined)
+        return [
+          {
+            source: "unavailable",
+            song: song.storedSong as Extract<
+              PlaylistSong,
+              { readonly source: "unavailable" }
+            >["song"],
+          },
+        ];
+      return [];
+    });
+    if (songs.length !== version.songs.length)
+      throw new Error("Some songs in that playlist version are no longer available to copy");
+    return createPlaylist(tx, name, songs, now);
   });
 
 /** What forgetting Graveyard songs did, kept only for its toast's lifetime. */

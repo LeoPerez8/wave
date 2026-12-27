@@ -111,6 +111,22 @@ export type {
 export { trackRowTrailing } from "./trackRowTrailing.ts";
 export type { TrackRowTrailingInput } from "./trackRowTrailing.ts";
 export { trackRowDownloaded } from "./trackRowDownloaded.ts";
+export {
+  latestMissingTimelineSongs,
+  playlistTimelineDays,
+  playlistTimelineKind,
+  recoverTimelineSongs,
+  searchTimelineAction,
+  timelineCopySongs,
+  timelineRecoveryIsCurrent,
+} from "./playlistTimeline.ts";
+export type {
+  TimelineAction,
+  TimelineDay,
+  TimelineKind,
+  TimelineSong,
+  TimelineVersion,
+} from "./playlistTimeline.ts";
 export type { TrackRowDownloadedInput } from "./trackRowDownloaded.ts";
 export { songRowShape, songRowTrackId, songRowView } from "./songRowView.ts";
 export { songRowSwipeDirections } from "./songRowSwipeDirections.ts";
