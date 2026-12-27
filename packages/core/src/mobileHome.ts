@@ -25,7 +25,8 @@ const group = (id: HomeSectionId): HomeSectionId => {
       return id;
   }
 };
-const onPhone = (id: HomeSectionId) => id !== "recently-played" && id !== "community-playlists";
+const onPhone = (id: HomeSectionId) =>
+  id !== "recently-added" && id !== "recently-played" && id !== "community-playlists";
 const grouped = (ids: readonly HomeSectionId[]) => [...new Set(ids.filter(onPhone).map(group))];
 const catalogue = grouped(HOME_SECTIONS.map(({ id }) => id));
 

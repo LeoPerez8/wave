@@ -85,7 +85,6 @@ test("a fresh install shows one shelf per group and a removed group stays remove
     "artist-mixes",
     "in-your-orbit",
     "made-for-you",
-    "recently-added",
     "most-played",
     "stats",
   ]);
@@ -98,7 +97,7 @@ test("empty phone still offers other peoples orbits in the single joined section
     homeItems(parseMobileHome(JSON.stringify({ shown: ["other-orbits", "most-played"] })), {
       empty: true,
       nothingPlayed: true,
-      unifiedOrbit: true,
+      mobile: true,
     }),
     [{ section: "in-your-orbit" }],
   );
@@ -185,5 +184,32 @@ test("only mobile Home and its editor call artist mixes Made for you", () => {
     assert.equal(homeSectionTitle("artist-mixes", strings), original);
     assert.equal(mobileHomeSectionTitle("made-for-you", strings), "Playlists");
     assert.doesNotMatch(strings.home.emptyMessage, retired);
+  }
+});
+
+test("streamed playlists remain reachable with an empty Library and hidden mixes on mobile only", () => {
+  const fallback = parseMobileHome(
+    JSON.stringify({ shown: ["made-for-you"], hidden: ["artist-mixes"] }),
+  );
+  const empty = { empty: true, nothingPlayed: true };
+  assert.deepEqual(homeItems(fallback, { ...empty, mobile: true }), [{ section: "made-for-you" }]);
+  assert.deepEqual(homeItems(fallback, empty), []);
+  const shared = editMobileHome(fallback, { add: "artist-mixes" });
+  assert.deepEqual(homeItems(shared, { ...empty, mobile: true }), [{ section: "artist-mixes" }]);
+});
+
+test("Recently added leaves mobile Home and its editor without disturbing the surrounding shelves", () => {
+  for (const hidden of [false, true]) {
+    const stored = JSON.stringify({
+      shown: hidden ? ["stats", "dj"] : ["stats", "recently-added", "dj"],
+      hidden: hidden ? ["recently-added"] : [],
+    });
+    const home = parseMobileHome(stored);
+    assert.deepEqual(home.sections, ["stats", "dj"]);
+    assert.ok(!mobileHomeHidden(home).includes("recently-added"));
+    assert.ok(!home.newSections?.includes("recently-added"));
+    assert.equal(editMobileHome(home, { add: "recently-added" }), home);
+    assert.doesNotMatch(storedMobileHome(home), /recently-added/);
+    assert.equal(parseHomeArrangement(stored).sections.includes("recently-added"), !hidden);
   }
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { homeItems, parseHomeArrangement, stagedMounts, type HomeItem } from "@wave/core";
+import { homeItems, parseMobileHome, stagedMounts, type HomeItem } from "@wave/core";
 
 import { CELL, grid as catalogGrid } from "../catalog/grid.ts";
 import {
@@ -31,7 +31,7 @@ test("Home's sections start under the status bar and the large title's 80 dp, a 
 });
 
 test("Home's first frame mounts the sections that start on screen: DJ, Magic Queue and Artist mixes", () => {
-  const items = homeItems(parseHomeArrangement(null), { nothingPlayed: false });
+  const items = homeItems(parseMobileHome(null), { nothingPlayed: false });
   const [first, ...later] = firstFrame(items);
   // New releases and Upcoming shows often draw nothing, so they are counted as no height.
   // Captions now sit within covers, leaving room for the next shelf.
@@ -46,7 +46,7 @@ test("Home's first frame mounts the sections that start on screen: DJ, Magic Que
 });
 
 test("with YT Music off DJ draws nothing, so In your orbit mounts in the first frame again", () => {
-  const items = homeItems(parseHomeArrangement(null), { nothingPlayed: false });
+  const items = homeItems(parseMobileHome(null), { nothingPlayed: false });
   const [first] = firstFrame(items, 1, false);
   assert.ok(named(items, first!).includes("in-your-orbit"));
 });
@@ -72,7 +72,7 @@ test("Artist mixes reserve the same three shortcut rows as Library history", () 
     );
 });
 
-test("mix sections with no YouTube Music take no room in Home's first frame", () => {
+test("without YouTube Music or personal playlists, shortcuts and Magic Queue take no room", () => {
   assert.equal(homeItemEstimate({ section: "magic-queue" }, 1, WIDTH, false), 0);
   assert.equal(homeItemEstimate({ section: "artist-mixes" }, 1, WIDTH, false), 0);
 });
@@ -96,9 +96,24 @@ test("a Home shelf estimate follows the 40dp lead-in, 26dp title and 12dp group 
 });
 
 test("at a large text size fewer sections fit, and each later frame mounts about a screen more", () => {
-  const items = homeItems(parseHomeArrangement(null), { nothingPlayed: false });
+  const items = homeItems(parseMobileHome(null), { nothingPlayed: false });
   const plan = firstFrame(items, 2);
   assert.ok(plan[0]! <= 4);
   assert.ok(plan.length > 2);
   assert.equal(plan.at(-1), items.length);
+});
+
+test("offline playlist shortcuts reserve at most three rows, once under the active heading", () => {
+  const estimate = (
+    section: "artist-mixes" | "made-for-you",
+    personal: number,
+    shared: boolean,
+    smart = 0,
+  ) => homeItemEstimate({ section }, 1, WIDTH, false, { personal, shared, smart });
+  const full = homeItemEstimate({ section: "recently-played" }, 1, WIDTH, false);
+  assert.equal(estimate("artist-mixes", 8, true), full);
+  assert.equal(estimate("artist-mixes", 1, true), 78 + catalogGrid.rowCover);
+  assert.equal(estimate("made-for-you", 6, true), 0);
+  assert.equal(estimate("made-for-you", 6, false), full);
+  assert.ok(estimate("made-for-you", 6, false, 2) > estimate("made-for-you", 6, true, 2));
 });
