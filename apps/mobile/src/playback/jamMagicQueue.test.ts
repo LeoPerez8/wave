@@ -116,7 +116,16 @@ const person = (name: string, orbit: readonly OrbitSong[]): MagicTasteAccount =>
   accountId: `acc-${name.toLowerCase()}`,
   name,
   photo: null,
-  summary: { at: built++, orbit, taste: { songs: [], artists: [], genres: [] }, disliked: [] },
+  summary: {
+    at: built++,
+    orbit,
+    taste: {
+      songs: orbit.map(({ recordingKey }) => [recordingKey, 1] as const),
+      artists: [],
+      genres: [],
+    },
+    disliked: [],
+  },
 });
 
 /** Marina's orbit opens on a streamed song, and holds one the Library has, which Caio has too. */
