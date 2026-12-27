@@ -20,6 +20,7 @@ import { closeTestDatabase, migrateTestDatabase, openTestDatabase } from "./test
 import { playlists } from "./schema.ts";
 import {
   hidePlaylistTimelineAction,
+  planPlaylistTimelineRecovery,
   selectHiddenPlaylistTimelineActions,
   selectPlaylistTimeline,
   selectCurrentPlaylistTimelineSongs,
@@ -247,6 +248,39 @@ test("manual batches save complete ordered actions and reversible viewer-only hi
       ),
       afterRecovery,
     );
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("recovery refuses a recording re-added under a different entry id", async () => {
+  const db = await openTestDatabase();
+  try {
+    const songs = [{ source: "stream" as const, song: song("again") }];
+    const { playlistId, itemIds } = createPlaylist(db, "Again", songs, 1);
+    removePlaylistItems(db, playlistId, itemIds, 2);
+    addToPlaylist(db, playlistId, songs, 3);
+    const current = selectCurrentPlaylistTimelineSongs(db, playlistId);
+    const baseline = selectPlaylistTimelineVersions(db, playlistId)[0]!;
+    const selected = [baseline.songs[0]!.id];
+    assert.notEqual(selected[0], current[0]!.id);
+    assert.equal(planPlaylistTimelineRecovery(current, baseline, selected, [current[0]!.id]), null);
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("upgrade snapshots match live recording identities and tolerate unreadable entries", async () => {
+  const db = await openTestDatabase({ through: "0114_genre_changes" });
+  try {
+    const { playlistId } = createPlaylist(db, "Old", [{ source: "stream", song: song("old") }], 1);
+    db.run(sql`INSERT INTO playlist_items (sync_id, playlist_id, yt_song, order_key, added_at, changed_at, phone_id)
+      VALUES ('broken', ${playlistId}, '{', 'z', 2, 2, 'old')`);
+    await migrateTestDatabase(db);
+    const versions = selectPlaylistTimelineVersions(db, playlistId);
+    assert.equal(versions.length, 1);
+    assert.deepEqual(versions[0]!.songs, selectCurrentPlaylistTimelineSongs(db, playlistId));
+    assert.equal(versions[0]!.songs[0]!.songKey, "yt:old");
   } finally {
     closeTestDatabase(db);
   }

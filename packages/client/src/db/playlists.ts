@@ -82,6 +82,7 @@ import {
   ensurePlaylistTimelineBaseline,
   planPlaylistTimelineRecovery,
   recordPlaylistTimelineAction,
+  recordPlaylistAppend,
   selectPlaylistTimelineVersions,
   snapshotPlaylistTimeline,
 } from "./playlistTimeline.ts";
@@ -156,6 +157,16 @@ export type PlaylistEntry<T = PlaylistTrack> = PlaylistItem<YtAlbumSong, T> & {
   /** In a collaborative playlist, the account that added it (Core's `entryAdder` names it). */
   readonly addedBy?: string;
 };
+
+const removedSong = (
+  playlistId: number,
+  row: { readonly trackId: number | null; readonly ytSong: string | null },
+): PlaylistSong | null =>
+  row.trackId !== null
+    ? { source: "library", trackId: row.trackId }
+    : row.ytSong === null
+      ? null
+      : decode(playlistId, row.ytSong);
 
 /** A stored song as decoded, and the entry's stamp when it was. */
 interface DecodedSong {
@@ -741,12 +752,7 @@ export const restorePlaylistItems = (
         )
         .get();
       if (row === undefined) continue;
-      const song: PlaylistSong | null =
-        row.trackId !== null
-          ? { source: "library", trackId: row.trackId }
-          : row.ytSong === null
-            ? null
-            : decode(playlistId, row.ytSong);
+      const song = removedSong(playlistId, row);
       if (song === null || planPlaylistSongs(held, [song]).add.length === 0) continue;
       tx.update(playlistItems)
         .set({ deleted: false, removedAt: null, ...restoreStamp })
@@ -2272,11 +2278,11 @@ export const addToPlaylist = (
       .where(and(eq(playlists.id, id), livePlaylist))
       .get();
     if (playlist === undefined) throw new Error("The playlist no longer exists");
-    const before = snapshotPlaylistTimeline(tx, id);
+    ensurePlaylistTimelineBaseline(tx, id, now);
     const result = appendPlaylistSongs(tx, id, songs, now);
     if (result.added > 0)
       tx.update(playlists).set({ updatedAt: now }).where(eq(playlists.id, id)).run();
-    if (result.added > 0) recordPlaylistTimelineAction(tx, id, now, before, "add");
+    if (result.added > 0) recordPlaylistAppend(tx, id, now, result.itemIds);
     return { playlistId: id, name: playlist.name, ...result };
   });
 
@@ -2565,12 +2571,7 @@ export const recoverPlaylistTimelineSongs = (
       entry.source === "library" ? { source: "library", trackId: entry.track.id } : entry,
     );
     for (const row of rows) {
-      const song: PlaylistSong | null =
-        row!.trackId !== null
-          ? { source: "library", trackId: row!.trackId }
-          : row!.ytSong === null
-            ? null
-            : decode(playlistId, row!.ytSong);
+      const song = removedSong(playlistId, row!);
       if (song === null || planPlaylistSongs(held, [song]).add.length === 0) return false;
       held.push(song);
     }
