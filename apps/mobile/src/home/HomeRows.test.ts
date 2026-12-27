@@ -64,7 +64,7 @@ const [{ default: Home }] = await loadWithStubs<[typeof import("../app/(tabs)/in
       "export const useNothingToShow = () => globalThis.__homeRows.nothing;",
     ),
     "@/home/homeSnapshot": stubModule(
-      "export const startSavingHomeSnapshot=()=>{}, useHomePlaylistCounts=shared=>({shared});",
+      "export const startSavingHomeSnapshot=()=>{}, usePersonalPlaylistCount=()=>0;",
     ),
     "@/home/useHomeWorkSight": noop("useHomeWorkSight"),
     "@/selection/useHomeSelection": stubModule(

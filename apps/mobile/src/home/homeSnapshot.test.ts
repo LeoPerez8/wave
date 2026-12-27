@@ -161,19 +161,19 @@ for (const [build, snapshot] of Object.entries(builds)) {
     }
   });
 
-  test(`${build}: staging can count personal playlists from a live answer and smart cards from startup`, () => {
+  test(`${build}: staging can count personal playlists from a live answer`, () => {
     const personal = draw(snapshot, "fromYourLibrary");
     personal.answer([{ id: 2, name: "Test", trackCount: 4, thumbPaths: [] }] as never);
-    let counts: ReturnType<typeof snapshot.useHomePlaylistCounts> | undefined;
+    let counts: ReturnType<typeof snapshot.usePersonalPlaylistCount> | undefined;
     function Preview() {
-      counts = snapshot.useHomePlaylistCounts(true);
+      counts = snapshot.usePersonalPlaylistCount();
       return null;
     }
     let tree!: ReactTestRenderer;
     act(() => {
       tree = create(createElement(Preview));
     });
-    assert.deepEqual(counts, { shared: true, personal: 1, smart: forYou.length });
+    assert.equal(counts, 1);
     act(() => tree.unmount());
     personal.close();
   });

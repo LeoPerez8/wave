@@ -19,8 +19,10 @@ const group = (id: HomeSectionId): HomeSectionId => {
       return "most-played";
     case "other-orbits":
       return "in-your-orbit";
+    case "new-releases":
+    case "made-for-you":
     case "from-your-library":
-      return "made-for-you";
+      return "artist-mixes";
     default:
       return id;
   }
@@ -28,7 +30,8 @@ const group = (id: HomeSectionId): HomeSectionId => {
 const onPhone = (id: HomeSectionId) =>
   id !== "recently-added" && id !== "recently-played" && id !== "community-playlists";
 const grouped = (ids: readonly HomeSectionId[]) => [...new Set(ids.filter(onPhone).map(group))];
-const catalogue = grouped(HOME_SECTIONS.map(({ id }) => id));
+// Fresh installs keep the mixes below Magic Queue. Saved layouts use the first visible source.
+const catalogue = HOME_SECTIONS.map(({ id }) => id).filter((id) => onPhone(id) && group(id) === id);
 
 export interface MobileHome extends HomeArrangement {
   /** Sections added since this particular Home was arranged, until explicitly added. */
@@ -75,7 +78,7 @@ export function parseMobileHome(stored: string | null): MobileHome {
   const sections = grouped(previous);
   const firstSources = sections.flatMap((id) => {
     const first = previous.find((source) => group(source) === id);
-    return first && (first !== id || first === "made-for-you") ? [first] : [];
+    return first && first !== id ? [first] : [];
   });
   const unseen = catalogue.filter(
     (id) => !HOME_SECTIONS.some((section) => group(section.id) === id && known.has(section.id)),
@@ -88,11 +91,7 @@ export function storedMobileHome(home: MobileHome): string {
   return JSON.stringify({
     shown: home.sections
       .filter(onPhone)
-      .map(
-        (id) =>
-          home.firstSources?.find((source) => group(source) === id) ??
-          (id === "made-for-you" ? "from-your-library" : id),
-      ),
+      .map((id) => home.firstSources?.find((source) => group(source) === id) ?? id),
     hidden: mobileHomeHidden(home).filter((id) => !home.newSections?.includes(id)),
   });
 }
@@ -117,17 +116,14 @@ export const shortHomeArrangement = (home: MobileHome): MobileHome => {
     "artist-mixes",
     "dj",
     "magic-queue",
-    "new-releases",
-    "made-for-you",
     "in-your-orbit",
     "most-played",
   ];
   return layout(sections, {
     ...home,
-    firstSources: [
-      "from-your-library",
-      ...(home.firstSources ?? []).filter((id) => group(id) === "most-played"),
-    ],
+    firstSources: sections.flatMap(
+      (id) => home.firstSources?.filter((source) => group(source) === id) ?? [],
+    ),
     newSections: (home.newSections ?? []).filter((id) => !sections.includes(id)),
   });
 };

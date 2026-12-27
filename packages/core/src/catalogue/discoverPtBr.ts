@@ -11,7 +11,6 @@ export const discoverPtBr: typeof discoverEn = {
   },
   refresh: {
     "artist-mixes": "Gerar novos mixes de artistas",
-    "genre-mixes": "Gerar novos mixes de gêneros",
   },
   pageOf: (name: string, page: number, pages: number) =>
     `${name}, página ${formatNumber("pt-BR", page)} de ${formatNumber("pt-BR", pages)}`,

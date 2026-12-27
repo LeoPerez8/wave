@@ -9,6 +9,8 @@ export const homePtBr: typeof homeEn = {
   savePlaylistFailed: "Não foi possível salvar a playlist",
   orbits: "Órbitas",
   playlists: "Playlists",
+  followedArtistsMix: "Mix de artistas seguidos",
+  newReleasesMix: "Mix de novidades",
   artistMixes: "Feitos pra você",
   yourPlaylists: "Playlists suas",
   newSection: "Nova",

@@ -28,7 +28,7 @@ test("phone combines each group at its first shown position and retires Communit
       hidden: ["in-your-orbit", "most-played-albums", "stats"],
     }),
   );
-  assert.deepEqual(home.sections, ["most-played", "in-your-orbit", "made-for-you"]);
+  assert.deepEqual(home.sections, ["most-played", "in-your-orbit", "artist-mixes"]);
   assert.equal(mobileHomeHidden(home).includes("community-playlists"), false);
   assert.equal(mobileHomeHidden(home).includes("other-orbits"), false);
   assert.equal(home.newSections?.includes("stats"), false);
@@ -56,7 +56,7 @@ test("new groups stay off customized Homes, including after unrelated edits, unt
   );
 });
 
-test("the shorter preset opts into seven groups without overwriting the original", () => {
+test("the shorter preset opts into five groups without overwriting the original", () => {
   const old = parseMobileHome(JSON.stringify({ shown: ["most-played-albums", "favorites"] }));
   assert.deepEqual(old.firstSources, ["most-played-albums"]);
   const preset = shortHomeArrangement(old);
@@ -65,8 +65,6 @@ test("the shorter preset opts into seven groups without overwriting the original
     "artist-mixes",
     "dj",
     "magic-queue",
-    "new-releases",
-    "made-for-you",
     "in-your-orbit",
     "most-played",
   ]);
@@ -78,18 +76,16 @@ test("the shorter preset opts into seven groups without overwriting the original
 test("a fresh install shows one shelf per group and a removed group stays removed", () => {
   const fresh = parseMobileHome(null);
   assert.deepEqual(fresh.sections, [
-    "new-releases",
     "upcoming-shows",
     "dj",
     "magic-queue",
     "artist-mixes",
     "in-your-orbit",
-    "made-for-you",
     "most-played",
     "stats",
   ]);
-  const without = editMobileHome(fresh, { remove: "made-for-you" });
-  assert.ok(!parseMobileHome(storedMobileHome(without)).sections.includes("made-for-you"));
+  const without = editMobileHome(fresh, { remove: "artist-mixes" });
+  assert.ok(!parseMobileHome(storedMobileHome(without)).sections.includes("artist-mixes"));
 });
 
 test("empty phone still offers other peoples orbits in the single joined section", () => {
@@ -188,15 +184,38 @@ test("only mobile Home and its editor call artist mixes Made for you", () => {
   }
 });
 
-test("streamed playlists remain reachable with an empty Library and hidden mixes on mobile only", () => {
-  const fallback = parseMobileHome(
-    JSON.stringify({ shown: ["made-for-you"], hidden: ["artist-mixes"] }),
+test("saved playlists and releases join Made for you once at the first visible source", () => {
+  const sources = ["new-releases", "made-for-you", "from-your-library", "artist-mixes"] as const;
+  for (const first of sources) {
+    for (const showOthers of [false, true]) {
+      const rest = sources.filter((id) => id !== first);
+      const stored = JSON.stringify({
+        shown: ["stats", first, "dj", ...(showOthers ? rest : [])],
+        hidden: showOthers ? [] : rest,
+      });
+      const home = parseMobileHome(stored);
+      assert.deepEqual(home.sections, ["stats", "artist-mixes", "dj"]);
+      assert.deepEqual(home.firstSources, first === "artist-mixes" ? [] : [first]);
+      assert.deepEqual(parseMobileHome(storedMobileHome(home)), home);
+      assert.deepEqual(homeItems(home, { empty: true, nothingPlayed: true, mobile: true }), [
+        { section: "artist-mixes" },
+        { section: "dj" },
+      ]);
+      const preset = shortHomeArrangement(home);
+      assert.deepEqual(parseMobileHome(storedMobileHome(preset)), preset);
+      assert.equal(preset.firstSources?.includes(first), first !== "artist-mixes");
+    }
+  }
+  const hidden = parseMobileHome(JSON.stringify({ shown: ["stats"], hidden: sources }));
+  assert.deepEqual(hidden.sections, ["stats"]);
+  assert.deepEqual(
+    mobileHomeHidden(hidden).filter((id) => sources.some((source) => source === id)),
+    ["artist-mixes"],
   );
-  const empty = { empty: true, nothingPlayed: true };
-  assert.deepEqual(homeItems(fallback, { ...empty, mobile: true }), [{ section: "made-for-you" }]);
-  assert.deepEqual(homeItems(fallback, empty), []);
-  const shared = editMobileHome(fallback, { add: "artist-mixes" });
-  assert.deepEqual(homeItems(shared, { ...empty, mobile: true }), [{ section: "artist-mixes" }]);
+  assert.ok(!hidden.newSections?.includes("artist-mixes"));
+  assert.deepEqual(parseMobileHome(storedMobileHome(hidden)), hidden);
+  assert.ok(parseHomeArrangement(null).sections.includes("new-releases"));
+  assert.ok(parseHomeArrangement(null).sections.includes("made-for-you"));
 });
 
 test("Recently added leaves mobile Home and its editor without disturbing the surrounding shelves", () => {

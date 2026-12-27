@@ -33,15 +33,9 @@ test("Home's sections start under the status bar and the large title's 80 dp, a 
 test("Home's first frame mounts the sections that start on screen: DJ, Magic Queue and Artist mixes", () => {
   const items = homeItems(parseMobileHome(null), { nothingPlayed: false });
   const [first, ...later] = firstFrame(items);
-  // New releases and Upcoming shows often draw nothing, so they are counted as no height.
+  // Upcoming shows can draw nothing, so it counts as no height.
   // Captions now sit within covers, leaving room for the next shelf.
-  assert.deepEqual(named(items, first!), [
-    "new-releases",
-    "upcoming-shows",
-    "dj",
-    "magic-queue",
-    "artist-mixes",
-  ]);
+  assert.deepEqual(named(items, first!), ["upcoming-shows", "dj", "magic-queue", "artist-mixes"]);
   assert.equal(later.at(-1), items.length);
 });
 
@@ -104,28 +98,17 @@ test("at a large text size fewer sections fit, and each later frame mounts about
 });
 
 test("offline playlist shortcuts reserve at most three rows, once under the active heading", () => {
-  const estimate = (
-    section: "artist-mixes" | "made-for-you",
-    personal: number,
-    shared: boolean,
-    smart = 0,
-  ) => homeItemEstimate({ section }, 1, WIDTH, false, { personal, shared, smart });
+  const estimate = (personal: number) =>
+    homeItemEstimate({ section: "artist-mixes" }, 1, WIDTH, false, personal);
   const full = homeItemEstimate({ section: "recently-played" }, 1, WIDTH, false);
-  assert.equal(estimate("artist-mixes", 8, true), full);
-  assert.equal(estimate("artist-mixes", 1, true), 78 + catalogGrid.rowCover);
-  assert.equal(estimate("made-for-you", 6, true), 0);
-  assert.equal(estimate("made-for-you", 6, false), full);
-  assert.ok(estimate("made-for-you", 6, false, 2) > estimate("made-for-you", 6, true, 2));
+  assert.equal(estimate(8), full);
+  assert.equal(estimate(1), 78 + catalogGrid.rowCover);
 });
 
 test("the two-source switch replaces the heading and reserves only the active grid and controls", () => {
   for (const scale of [1, 1.5]) {
     const estimate = (personal: number) =>
-      homeItemEstimate({ section: "artist-mixes" }, scale, WIDTH, true, {
-        shared: true,
-        personal,
-        smart: 0,
-      });
+      homeItemEstimate({ section: "artist-mixes" }, scale, WIDTH, true, personal);
     const rows = 3 * Math.max(catalogGrid.rowCover, 36 * scale) + 2 * CELL;
     assert.equal(estimate(0), 40 + 26 + 12 + rows);
     assert.equal(estimate(8), 40 + 48 + 8 + rows + 48);

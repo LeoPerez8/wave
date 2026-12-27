@@ -31,7 +31,7 @@ import {
 import { useHomeContentDrawn } from "@/home/homeContentDrawn";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useNothingToShow } from "@/library/nothingToShow";
-import { startSavingHomeSnapshot, useHomePlaylistCounts } from "@/home/homeSnapshot";
+import { startSavingHomeSnapshot, usePersonalPlaylistCount } from "@/home/homeSnapshot";
 import { useHomeWorkSight } from "@/home/useHomeWorkSight";
 
 import { type HomeSelection, useHomeSelection } from "@/selection/useHomeSelection";
@@ -271,7 +271,7 @@ const HomeRows = memo(function HomeRows({
   const { fontScale, width, height } = useWindowDimensions();
   const statusBar = useSafeAreaInsets().top;
   const ytMusic = useYtMusicEnabled();
-  const playlists = useHomePlaylistCounts(arrangement.sections.includes("artist-mixes"));
+  const playlists = usePersonalPlaylistCount();
   // The first frame mounts the sections that start on screen; once they're drawn, each one
   // below takes a frame of its own, into room kept for it (#1380, #1487).
   const shown = homeItems(arrangement, { nothingPlayed, rankedFavorites });
