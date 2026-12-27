@@ -333,7 +333,7 @@ can do here that they cannot do just above it. The owner wants Community playlis
 Some are alternatives. Keep existing arrangements until the owner opts in, including
 hidden sections and the order of people. Keep music playable in place.
 
-The owner chose the same 3×3 grid with captions inside the artwork for both sections. In Canvas the DJ uses a vinyl record and a chevron. Refreshing a page belongs by its page indicators below the grid. Beside DJ it looked like it changed the DJ, and sliders suggested settings. The profile strip opens a searchable list through All. Choosing a person changes the grid and a separate play button names the selected orbit.
+The owner chose the same 3×3 grid with captions inside the artwork for both sections. DJ needs its own component. The owner found an icon too small for the feature and removed the Edit button. Tapping the card opens the selection, apart from Play and the mode selector. Refreshing a page belongs by its page indicators below the grid. Beside DJ it looked like it changed the DJ, and sliders suggested settings. The profile strip opens a searchable list through All. Choosing a person changes the grid and a separate play button names the selected orbit.
 
 ### Fewer sections
 
@@ -343,7 +343,7 @@ The owner chose the same 3×3 grid with captions inside the artwork for both sec
 | H02 | One Playlists shelf               | Switch between From your library and Made for you. Remove Community playlists from Home and its editor. Omit empty sources and remember the last choice. | Accepted |
 | H03 | One orbit at a time               | Pick yourself or another person by photo above nine songs. Name whose taste will guide playback and keep Play orbit separate.                            | Accepted |
 | H04 | One place for new albums          | Switch between releases by followed artists and recent Library additions. Keep release dates distinct from dates added.                                  | Rejected |
-| H05 | DJ beside Magic Queue             | Put a compact DJ launcher in the queue header. Keep the current DJ setup one tap away, even when the queue has no picks.                                 | Accepted |
+| H05 | Standalone DJ                     | The owner replaced the compact launcher. Show the selection on a dedicated card with a vinyl record. The Canvas study separates Artists and Jam.         | Accepted |
 | H06 | Artist mixes beside their artists | Offer the mix under its artist in Most played artists. Keep the standalone shelf available for mixes outside that ranking.                               | Accepted |
 
 ### Less repeated music
@@ -369,11 +369,11 @@ The owner chose the same 3×3 grid with captions inside the artwork for both sec
 
 ### Keep Home short over time
 
-| ID  | Idea                             | What changes                                                                                                                                                        | Verdict  |
-| --- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| H18 | A six-section preset             | Offer Recently played, Magic Queue with DJ, releases from followed artists, Playlists, Orbit and Most played in that order. Preview before applying and allow undo. | Accepted |
-| H19 | Leave new sections in the editor | Once someone customizes Home, put future additions under Not on Home with a New label until they choose them.                                                       | Accepted |
-| H20 | Show the cost of each section    | In Edit Home, show a scaled preview using actual visible content and the mini player as the fold. Drag a section to see what fits before scrolling.                 | Accepted |
+| ID  | Idea                             | What changes                                                                                                                                                    | Verdict  |
+| --- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| H18 | Home preset with a standalone DJ | Offer Recently played, DJ, Magic Queue, releases from followed artists, Playlists, Orbit and Most played in that order. Preview before applying and allow undo. | Accepted |
+| H19 | Leave new sections in the editor | Once someone customizes Home, put future additions under Not on Home with a New label until they choose them.                                                   | Accepted |
+| H20 | Show the cost of each section    | In Edit Home, show a scaled preview using actual visible content and the mini player as the fold. Drag a section to see what fits before scrolling.             | Accepted |
 
 ## Ideas from @LeoPerez8 (2026-12-20, pending evaluation)
 
