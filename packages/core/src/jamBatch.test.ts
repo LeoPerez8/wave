@@ -120,6 +120,23 @@ describe("a Jam's batch gives everyone a turn", () => {
     );
   });
 
+  test("a slight liking for the leading artist leaves the owner's turns for their favorite", () => {
+    const session = jam([MARINA, OWNER_TASTE_MEMBER]);
+    const own: TasteProfile = {
+      at: NOW,
+      songs: new Map(),
+      artists: new Map([
+        [magicArtistKey("Marina's"), 0.01],
+        [magicArtistKey("Mine"), 1],
+        [magicArtistKey("Avoid"), -20],
+      ]),
+      genres: new Map(),
+    };
+    const ranked = [...songsBy("m", "Marina's", 10), ...songsBy("o", "Mine", 10)];
+    const batch = completeMagicRadioBatch(session, ranked, [], undefined, tastesOf(session, own));
+    assert.deepEqual(countBy(batch, ["Marina's", "Mine"]), [5, 5]);
+  });
+
   test("a shared song fills each sharer's share at once", () => {
     const session = jam([MARINA, CAIO]);
     const shared = song("shared", "Marina's", "Caio's");

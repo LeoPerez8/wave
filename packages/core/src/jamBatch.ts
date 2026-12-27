@@ -5,6 +5,7 @@
  * attribution, the members whose taste scored it, which Up Next draws in the
  * adder cell collaborative playlists use.
  */
+import { jamTurnMatch } from "./jamTaste.ts";
 import { initialOf, type EntryAdder } from "./collaborativePage.ts";
 import {
   magicSessionIsJam,
@@ -65,13 +66,13 @@ export interface JamNewMusic<S> {
 
 /**
  * A Jam batch's songs by shares, a step per candidate: [ranked] walked in
- * order, a song taken while any member whose taste scores it
- * (`jamSongMembers`) still has places in their share ([size] shared by
+ * order, a song taken while any member with a strong match
+ * still has places in their share ([size] shared by
  * `shares`), and counted for each of them, so a shared song fills several
  * shares at once. With [newMusic], new songs take no more than its places
  * and the others no more than the rest, so the shares keep New music's share.
  * The songs in [lastResort] come after them, only for the members whose taste
- * scores none of [ranked], taken or not. What's left of the shares is left for
+ * strongly matches none of [ranked], taken or not. What's left of the shares is left for
  * the ranking to fill.
  */
 export function* jamSharedBatchSteps<S extends MagicSong>(
@@ -83,10 +84,10 @@ export function* jamSharedBatchSteps<S extends MagicSong>(
   newMusic?: JamNewMusic<S>,
 ): Generator<void, S[]> {
   const left = shares(tastes.length, size, batch);
-  const at = new Map(tastes.map(({ member }, index) => [member, index]));
+  const matches = tastes.map(({ taste }) => jamTurnMatch(taste));
   const picked: S[] = [];
   const seen = new Set<string>();
-  // The members whose taste scores a song of [ranked].
+  // The members with a strong match in [ranked].
   const served = new Set<number>();
   // Places left for new songs and for the others.
   const room = { new: newMusic?.places ?? size, other: size - (newMusic?.places ?? 0) };
@@ -96,7 +97,7 @@ export function* jamSharedBatchSteps<S extends MagicSong>(
       if (picked.length >= size || left.every((places) => places <= 0)) return;
       if (seen.has(song.trackId)) continue;
       seen.add(song.trackId);
-      const members = jamSongMembers(song, tastes).map((member) => at.get(member)!);
+      const members = matches.flatMap((match, index) => (match(song) ? [index] : []));
       if (!last) for (const index of members) served.add(index);
       const kind = newMusic === undefined || newMusic.isNew(song) ? "new" : "other";
       if (newMusic !== undefined && room[kind] <= 0) continue;
