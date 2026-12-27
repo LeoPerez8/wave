@@ -659,8 +659,9 @@ function SongActionsMenu({
 }) {
   const { strings } = useLocalisation();
   const song = target.kind === "track" ? target.items[0] : undefined;
-  // A sync must not move shortcuts between taps on the same open menu.
+  // A sync must not move shortcuts or change which rows the open menu leaves to the slots.
   const [songShortcuts] = useState(getSongShortcuts);
+  const [slots] = useState(() => (playing ? savedNowPlayingButtons() : []));
   const actions = useSongRemovalLines(useMenuMarks(opened, song), song);
   const subscribe = playing ? queueState.subscribe : skipQueue;
   const shuffle = useSyncExternalStore(subscribe, () => queueState.get().shuffle);
@@ -677,7 +678,7 @@ function SongActionsMenu({
     const sheet = playingSongCardRows({
       actions,
       card: playingCard,
-      slots: savedNowPlayingButtons(),
+      slots,
       downloadKind: download.kind,
       shuffle,
       repeat,
