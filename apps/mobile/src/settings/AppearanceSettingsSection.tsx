@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { SettingsSectionHeading, SettingsNote } from "@/settings/SettingsPage";
 import { useLocalisation } from "@/localisation/localisation";
 import { APPEARANCES, PAGE_GRADIENT_MODES, pageTopSwatchRows, type PageTopGroup } from "@wave/core";
@@ -19,6 +21,7 @@ export function AppearanceSettingsSection() {
   const { strings } = useLocalisation();
   const appearance = useAppearance();
   const pageGradient = usePageGradient();
+  const [albumColour, setAlbumColour] = useState(pageGradient !== "off");
   return (
     <View>
       <SettingsSectionHeading>{strings.settings.appearanceModeHead}</SettingsSectionHeading>
@@ -50,6 +53,14 @@ export function AppearanceSettingsSection() {
         </View>
         {pageGradient === "custom" ? <PageTopColourRows /> : null}
         <SettingsNote>{strings.settings.aSubtleTintFadesInAtTheTop}</SettingsNote>
+      </View>
+      <View className="mt-10">
+        <SettingsSectionHeading>{strings.settings.layoutPages.nowPlaying}</SettingsSectionHeading>
+        <SettingsSwitch
+          label={strings.settings.useAlbumColours}
+          value={albumColour}
+          onValueChange={setAlbumColour}
+        />
       </View>
     </View>
   );
