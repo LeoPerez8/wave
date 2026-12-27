@@ -333,3 +333,54 @@ The owner opened 2.44.0 and couldn't find the new pages, four rows at the very e
 - Refresh all three Magic Queue pages when the user pulls down to refresh Home. Accepted
   (2026-12-25): the row's own button still refreshes only the page in sight.
 - Improve how Magic Queue identifies genres and subgenres and uses them to recommend songs.
+
+## Round 9 (2026-12-26, a shorter Home)
+
+Home has 17 configurable sections. The first question for each is what the listener
+can do here that they cannot do just above it. The owner wants Community playlists removed from Home because it serves no purpose there. The owner approved 13 ideas, including H14 revised to keep the 3×3 grid, and rejected seven.
+Some are alternatives. Keep existing arrangements until the owner opts in, including
+hidden sections and the order of people. Keep music playable in place.
+
+The owner chose the same 3×3 grid with captions inside the artwork for both sections. DJ needs its own component. The owner found an icon too small for the feature and removed the Edit button. Tapping the card opens the selection, apart from Play. DJ handles editing through its existing screen. Refreshing a page belongs by its page indicators below the grid. Beside DJ it looked like it changed the DJ, and sliders suggested settings. The profile strip opens a searchable list through All. Choosing a person changes the grid. Play from a tile. The owner removed the separate Play orbit button.
+
+**DJ follow-up.** Three Canvas variants use Recap artwork with hues from the selected artists' album covers instead of a record. A has a diagonal band, B is a compact strip with a round play button and C has a panoramic crest. D blends the first artist’s portrait into the Recap artwork and samples all three hues from that same photo. The owner rejected blending the face into the artwork and asked for a separate circular photo over the waves. The owner preferred the circle but found the crossing waves too prominent. The owner preferred the softer single wave but felt the portrait got lost. The next study enlarges the portrait from 108 to 136 px, aligns its margins with the text and adds a fine rim sampled from the photo. A follow-up study keeps the portrait proportion while reducing card height to 144 px, fitting names on one line and softening the outline to avoid suggesting a separate action. The owner flagged the reach to Play with the right thumb. The revised mock moves the portrait left and gives Play the lower right, with a 48 px button and 6 px of extra hit area. The next study replaces the diagonal wave with subtle ripples centered on the portrait, interleaving fine vinyl grooves and wider rings that fade toward the text. The owner approved the concentric direction and requested more amplitude and subtle motion. The animated mock expands the rings outward over 6.5 seconds with a stationary portrait and fine grooves. It starts paused with reduced motion enabled. The owner then requested a continuous spiral to evoke a record groove. The new mock rotates a logarithmic spiral clockwise once every 6.5 seconds while the portrait stays still. The owner rejected the two-color groove and asked for a subtler single color. After reviewing the softer spiral, the owner preferred the last static design. The full Home study restores the concentric waves and fine grooves with no motion. The owner rejected both a single circular frame and intersecting ripples for Jam. The owner approved FDM-style contours following the combined silhouette at successive offsets without crossing, and requested overlapping avatars. The next mock overlaps adjacent faces by 12 px at the reference size. The study shows two people diagonally, three in an overlapping triangle with the lower avatar in front, and four in a grid for a six-person Jam. The owner requested the same wave scale as the artist card. Jam now uses the same five bands, outward spacing, fine grooves and fade measured from the overlapping silhouette. A color study uses the listener’s primary for Play in both modes, the artist portrait palette for DJ and the listener’s secondary for the Jam background and contours. The owner chose white Play in both modes, retaining the portrait palette for DJ and secondary contours for Jam.
+
+### Fewer sections
+
+| ID  | Idea                              | What changes                                                                                                                                             | Verdict  |
+| --- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| H01 | One Most played                   | Switch between Songs, Albums and Artists in place, as in Stats. Keep each ranking intact.                                                                | Accepted |
+| H02 | One Playlists shelf               | Switch between From your library and Made for you. Remove Community playlists from Home and its editor. Omit empty sources and remember the last choice. | Accepted |
+| H03 | One orbit at a time               | Pick yourself or another person by photo above nine songs. Keep the selected person clear. Start playback from the grid.                                 | Accepted |
+| H04 | One place for new albums          | Switch between releases by followed artists and recent Library additions. Keep release dates distinct from dates added.                                  | Rejected |
+| H05 | Standalone DJ                     | The owner replaced the compact launcher. Show the selection on a dedicated card. The owner dropped the extra selection sheets.                           | Accepted |
+| H06 | Artist mixes beside their artists | Offer the mix under its artist in Most played artists. Keep the standalone shelf available for mixes outside that ranking.                               | Accepted |
+
+### Less repeated music
+
+| ID  | Idea                                      | What changes                                                                                                                              | Verdict  |
+| --- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| H07 | Favorites as a filter                     | Filter Recently played to starred songs from listening history. Keep the full Favorites collection in Library.                            | Rejected |
+| H08 | Give Orbit a time frame                   | Show “Last 14 days” by the grid and “All time” by Most played so the same song in both has an explanation.                                | Rejected |
+| H09 | Different covers on the first swipe       | In flexible suggestions, move albums or playlists already visible above behind unseen ones. Keep history and rankings in order.           | Rejected |
+| H10 | One tile per release                      | When a followed release also appears in recent additions, show it once with its Library status in a combined feed. Alternative to H04.    | Rejected |
+| H11 | Collapse near-identical mixes             | When two artist mixes share eight of their first ten songs, put both names on one card with a choice of mix.                              | Rejected |
+| H12 | Leave the current song to the mini player | Omit a standalone current song from the Home history preview while it plays. Keep its source album, playlist or mix and the full history. | Rejected |
+
+### Make sections easier to tell apart
+
+| ID  | Idea                          | What changes                                                                                                                               | Verdict  |
+| --- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| H13 | Six recent shortcuts          | Replace the mixed carousel with two columns of three compact covers and names. Swipe for the next six.                                     | Accepted |
+| H14 | Magic Queue in a 3×3 grid     | Keep nine songs per page. The owner superseded the Related layout. The mock places captions over the artwork.                              | Accepted |
+| H15 | One Stats highlight           | Replace six totals with this week's listening time and a seven-day bar chart. Tap the title for Stats.                                     | Accepted |
+| H16 | Lead with the next show       | Show the nearest ticket in full with the number of later shows on its stub. Swipe for the rest.                                            | Accepted |
+| H17 | Give smart playlists a reason | Use the caption for the rule behind each playlist, such as “Added this week”, using its actual criteria. Keep counts on the playlist page. | Accepted |
+
+### Keep Home short over time
+
+| ID  | Idea                             | What changes                                                                                                                                                    | Verdict  |
+| --- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| H18 | Home preset with a standalone DJ | Offer Recently played, DJ, Magic Queue, releases from followed artists, Playlists, Orbit and Most played in that order. Preview before applying and allow undo. | Accepted |
+| H19 | Leave new sections in the editor | Once someone customizes Home, put future additions under Not on Home with a New label until they choose them.                                                   | Accepted |
+| H20 | Show the cost of each section    | In Edit Home, show a scaled preview using actual visible content and the mini player as the fold. Drag a section to see what fits before scrolling.             | Accepted |
