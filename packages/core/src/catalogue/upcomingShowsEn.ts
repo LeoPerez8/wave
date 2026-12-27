@@ -4,6 +4,7 @@ export const upcomingShowsEn = {
   goToArtist: "Go to Artist",
   openTickets: "Open Tickets",
   /** TalkBack's hint on a show card: what a tap does. */
+  more: (n: number) => (n === 1 ? "1 more show" : `${n} more shows`),
   opensTickets: "Opens the ticket page",
   openFailed: "Couldn't open the ticket page.",
 };

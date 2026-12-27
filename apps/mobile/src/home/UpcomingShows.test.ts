@@ -109,7 +109,7 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
         language: "en",
         strings: {
           upcomingShows: {
-            openFailed: "Could not open tickets",
+            more: (n) => n + " more shows", openFailed: "Could not open tickets",
             goToArtist: "Go to Artist",
             openTickets: "Open Tickets",
             opensTickets: "Opens ticket page",
@@ -154,6 +154,12 @@ test("each Upcoming Shows ticket keeps its stub, notches, dashed tear line and a
     });
     const cards = renderer!.root.findAllByType("Press" as never);
     assert.equal(cards.length, SHOWS.length);
+    assert.equal(renderer!.root.findByType("CoverRow" as never).props.tile, 379);
+    assert.match(cards[0]!.props.accessibilityLabel, /2 more shows/);
+    assert.ok(
+      cards[0]!.findAllByType("Text" as never).some((node) => node.props.children === "+2"),
+    );
+    assert.doesNotMatch(cards[2]!.props.accessibilityLabel, /more shows/);
 
     for (const card of cards) {
       const views = card.findAllByType("view" as never);

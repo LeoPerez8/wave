@@ -78,6 +78,7 @@ function StackedMosaic({
 }
 
 type Props = {
+  shortcut?: boolean | undefined;
   name: string;
   /** The name cut in the middle, its end kept (`CardTitle`'s `middle`). */
   nameMiddle?: boolean | undefined;
@@ -144,6 +145,7 @@ const markLabels = (
  * sits over its end (a drag handle).
  */
 export function PlaylistCard({
+  shortcut,
   name,
   nameMiddle = false,
   label,
@@ -168,6 +170,7 @@ export function PlaylistCard({
   const marks = markLabels({ pinned, changed }, strings);
   return (
     <CardTile
+      shortcut={shortcut ? name : undefined}
       verbatim
       width={size}
       label={marks === undefined ? said : `${said}, ${marks}`}
@@ -182,29 +185,31 @@ export function PlaylistCard({
         paths={paths}
         size={size}
         radius={RADIUS.tile}
-        sleeves={sleeves}
+        sleeves={!shortcut && sleeves}
         checked={checked}
         ring={ring}
       />
-      <View style={{ paddingTop: CAPTION_TOP, paddingRight: nameInset }}>
-        <View className="flex-row items-center" style={{ gap: CELL }}>
-          <View className="flex-1">
-            <CardTitle verbatim middle={nameMiddle}>
-              {name}
-            </CardTitle>
+      {!shortcut && (
+        <View style={{ paddingTop: CAPTION_TOP, paddingRight: nameInset }}>
+          <View className="flex-row items-center" style={{ gap: CELL }}>
+            <View className="flex-1">
+              <CardTitle verbatim middle={nameMiddle}>
+                {name}
+              </CardTitle>
+            </View>
+            {changed && <ChangedDot />}
           </View>
-          {changed && <ChangedDot />}
+          <CardDetail
+            lead={
+              pinned || collaborative ? (
+                <DetailGlyphs pinned={pinned} collaborative={collaborative} />
+              ) : undefined
+            }
+          >
+            {detail}
+          </CardDetail>
         </View>
-        <CardDetail
-          lead={
-            pinned || collaborative ? (
-              <DetailGlyphs pinned={pinned} collaborative={collaborative} />
-            ) : undefined
-          }
-        >
-          {detail}
-        </CardDetail>
-      </View>
+      )}
     </CardTile>
   );
 }

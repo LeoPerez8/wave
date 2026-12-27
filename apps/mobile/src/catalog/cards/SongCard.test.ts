@@ -58,3 +58,29 @@ test("square grid cards give the title two lines and the credit one while preser
     act(() => view?.unmount());
   }
 });
+
+test("recent shortcuts leave the title beside the cover and ordinary shelves keep one caption below", () => {
+  for (const shortcut of [true, false]) {
+    let view: ReturnType<typeof create> | undefined;
+    act(() => {
+      view = create(
+        createElement(SongCard, {
+          title: "Song",
+          artist: "Artist",
+          shortcut,
+          onPress: () => {},
+        }),
+      );
+    });
+    try {
+      const tile = view!.root.findByType("CardTile" as never);
+      assert.equal(tile.props.shortcut, shortcut ? "Song" : undefined);
+      assert.equal(tile.props.label, "Song, Artist");
+      assert.equal(tile.findAllByType("CardTitle" as never).length, shortcut ? 0 : 1);
+      assert.equal(tile.findAllByType("CardDetail" as never).length, shortcut ? 0 : 1);
+      assert.equal(tile.findAllByType("IconPlay" as never).length, 1);
+    } finally {
+      act(() => view?.unmount());
+    }
+  }
+});

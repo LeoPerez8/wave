@@ -49,6 +49,7 @@ export const homeEn = {
     /** A mix's card tapped, and its songs couldn't be read. */
     playAgainFailed: "Couldn't play the mix again",
   },
+  opensStats: "Opens Stats",
   seeAll: "See all",
   emptyTitle: "Nothing here yet",
   emptyMessage:

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  homeListeningWeek,
   listeningSpans,
   statsListening,
   statsTimeListened,
@@ -283,5 +284,29 @@ describe("the chart's days", () => {
         if (i > 0) assert.equal(span.start, spans[i - 1]!.end);
       });
     }),
+  );
+});
+
+test("Home keeps all seven days, including silent ones, and speaks each day's time", () => {
+  const spans = listeningSpans("week", NOW, null).map((span, i) => ({
+    ...span,
+    listenedMs: i === 6 ? 90 * MINUTE : 0,
+    latestPlayId: i === 6 ? 3 : null,
+  }));
+  const week = homeListeningWeek({ listenedMs: 90 * MINUTE, spans }, "en");
+  assert.equal(week.time, "1 h 30 min");
+  assert.deepEqual(
+    week.days.map((day) => day.ratio),
+    [0, 0, 0, 0, 0, 0, 1],
+  );
+  assert.match(week.days[6]!.spoken, /December 25/);
+  const empty = homeListeningWeek(
+    { listenedMs: 0, spans: spans.map((day) => ({ ...day, listenedMs: 0 })) },
+    "pt-BR",
+  );
+  assert.equal(empty.time, "0 min");
+  assert.deepEqual(
+    empty.days.map((day) => day.ratio),
+    [0, 0, 0, 0, 0, 0, 0],
   );
 });

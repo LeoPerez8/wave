@@ -1,36 +1,63 @@
+import { homeListeningWeek } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
-import { Fragment } from "react";
 import { View } from "react-native";
-
-import { Hairline } from "@/catalog/Hairline";
+import { CELL } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
 import { Text } from "@/components/Text";
-import { useStatsFacts } from "@/library/hooks";
+import { useStatsListening } from "@/stats/hooks";
 import { HomeSectionSpace } from "./HomeSectionSpace";
-import { StatsFactRow } from "./StatsFactRow";
-import { statsSeeAllAction } from "./statsSeeAllAction";
+import { useSnapshotted } from "./homeSnapshot";
+import { statsTitleAction } from "./statsTitleAction";
 
-/** Listening and library facts; only See all opens Library's Stats. */
 export function HomeStats() {
-  const { strings } = useLocalisation();
-  const facts = useStatsFacts();
-  if (facts === undefined) return <HomeSectionSpace id="stats" />;
+  const { strings, language } = useLocalisation();
+  const input = useSnapshotted("stats", useStatsListening("week"));
+  if (input === undefined) return <HomeSectionSpace id="stats" />;
+  const week = homeListeningWeek(input, language);
   return (
-    <TitledSection title={strings.home.sections.stats} action={statsSeeAllAction(strings)}>
-      <View>
-        {facts.map(({ label, value }, index) => (
-          <Fragment key={label}>
-            {index > 0 && <Hairline />}
-            <StatsFactRow>
-              <Text variant="body" className="max-w-full shrink">
-                {label}
+    <TitledSection title={strings.home.sections.stats} open={statsTitleAction(strings)}>
+      <View className="flex-row flex-wrap items-center justify-between" style={{ gap: CELL * 2 }}>
+        <View
+          accessible
+          accessibilityLabel={[
+            strings.stats.facts.timeListened,
+            strings.stats.periods.week.label,
+            week.spoken,
+          ].join(", ")}
+        >
+          <Text variant="title2" weight={500} tabular>
+            {week.time}
+          </Text>
+          <Text variant="footnote" tone="secondary">
+            {strings.stats.periods.week.label}
+          </Text>
+        </View>
+        <View
+          className="flex-row items-end"
+          style={{ gap: CELL / 2, flexGrow: 1, minWidth: CELL * 19 }}
+        >
+          {week.days.map((day) => (
+            <View
+              key={day.start}
+              accessible
+              accessibilityLabel={day.spoken}
+              className="flex-1 items-center"
+              style={{ gap: CELL / 2 }}
+            >
+              <View
+                className={day.ratio === 0 ? "bg-fill" : "bg-accent"}
+                style={{
+                  width: CELL * 1.5,
+                  height: Math.max(2, day.ratio * CELL * 5),
+                  borderRadius: CELL / 2,
+                }}
+              />
+              <Text variant="footnote" tone="secondary">
+                {day.label}
               </Text>
-              <Text variant="body" tone="secondary" tabular className="max-w-full shrink">
-                {value}
-              </Text>
-            </StatsFactRow>
-          </Fragment>
-        ))}
+            </View>
+          ))}
+        </View>
       </View>
     </TitledSection>
   );

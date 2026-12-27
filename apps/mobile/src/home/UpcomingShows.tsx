@@ -20,8 +20,6 @@ import { useHomeFollow } from "./useHomeFollow";
 
 /** A stub's width at the standard font size; it grows with the text. */
 const STUB = CELL * 10;
-/** The card at the standard font size: a stub and a body, the next card peeking in. */
-const CARD = CELL * 34;
 /** The notches cut where the stub tears off. */
 const NOTCH = CELL * 2;
 const PERFORATION_WIDTH = 2;
@@ -75,11 +73,13 @@ function Perforation({ at }: { at: number }) {
  * a long press offers Go to Artist and Open Tickets.
  */
 const ShowCard = memo(function ShowCard({
+  remaining,
   show,
   artist,
   cardWidth,
   stubWidth,
 }: {
+  remaining: number;
   show: FollowShow;
   artist: FollowedArtist;
   cardWidth: number;
@@ -96,7 +96,7 @@ const ShowCard = memo(function ShowCard({
   return (
     <Press
       accessibilityRole="link"
-      accessibilityLabel={`${artist.name}, ${date.spoken}, ${show.city}, ${show.venue}`}
+      accessibilityLabel={`${artist.name}, ${date.spoken}, ${show.city}, ${show.venue}${remaining ? ", " + copy.more(remaining) : ""}`}
       accessibilityHint={copy.opensTickets}
       onPress={openTickets}
       onLongPress={menu}
@@ -125,6 +125,7 @@ const ShowCard = memo(function ShowCard({
               {date.time}
             </Text>
           )}
+          {remaining > 0 && <Text variant="footnote" weight={500} tabular>{`+${remaining}`}</Text>}
         </View>
         <View className="flex-1" style={{ padding: CELL * 2, gap: CELL }}>
           <ArtistImage artist={artistImage} size={CELL * 5} />
@@ -146,9 +147,8 @@ const ShowCard = memo(function ShowCard({
   );
 });
 
-/** A card's width in a window [width] wide, at [fontScale]: it grows with the text. */
-export const showCardWidth = (width: number, fontScale: number): number =>
-  Math.min(CARD * Math.max(1, fontScale), width - grid.margin * 2 - CELL * 3);
+/** The nearest ticket fills the shelf between the page margins. */
+export const showCardWidth = (width: number): number => width - grid.margin * 2;
 
 /**
  * Home's Upcoming Shows: absent until a shows-level artist has a show coming
@@ -158,7 +158,7 @@ export const showCardWidth = (width: number, fontScale: number): number =>
 export function UpcomingShows({ title }: { title: string }) {
   const { showCards: cards, follows } = useHomeFollow();
   const { width, fontScale } = useWindowDimensions();
-  const cardWidth = showCardWidth(width, fontScale);
+  const cardWidth = showCardWidth(width);
   const stubWidth = showStubWidth(fontScale);
   const followsByKey = useMemo(
     () => new Map(follows.map((follow) => [follow.key, follow])),
@@ -166,23 +166,24 @@ export function UpcomingShows({ title }: { title: string }) {
   );
   const items = useMemo(
     () =>
-      cards.flatMap((show) => {
-        const artist = followsByKey.get(show.artistKey);
-        return artist === undefined
-          ? []
-          : [
-              <ShowCard
-                key={show.id}
-                show={show}
-                artist={artist}
-                cardWidth={cardWidth}
-                stubWidth={stubWidth}
-              />,
-            ];
-      }),
+      cards
+        .filter((show) => followsByKey.has(show.artistKey))
+        .map((show, index, rows) => {
+          const artist = followsByKey.get(show.artistKey);
+          return (
+            <ShowCard
+              remaining={rows.length - index - 1}
+              key={show.id}
+              show={show}
+              artist={artist!}
+              cardWidth={cardWidth}
+              stubWidth={stubWidth}
+            />
+          );
+        }),
     [cards, followsByKey, cardWidth, stubWidth],
   );
-  if (cards.length === 0) return null;
+  if (items.length === 0) return null;
   return (
     <TitledSection title={title}>
       <CoverRow recycled tile={cardWidth}>
