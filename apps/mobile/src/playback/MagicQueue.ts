@@ -126,7 +126,7 @@ import { Storage } from "expo-sqlite/kv-store";
 
 import { createMagicDiscoveries } from "./magicDiscoveries";
 import { magicOpeningStatus } from "./magicOpeningStatus";
-import { runMagicOpening } from "./magicOpeningPass";
+import { openingNeedsRefill, runMagicOpening } from "./magicOpeningPass";
 import { radioGenreWork } from "@/library/radioGenreWork";
 import { logMagicGenres } from "./magicGenreLog";
 import { createMagicPlayLog } from "./magicPlayLog";
@@ -267,7 +267,7 @@ const openingUrgent = Effect.callback<void>((resume) => {
     const state = queueState.get();
     const pos = positionState.get();
     if (
-      (activeMagicSession(state)?.batches === 1 && state.entries.length - state.index <= 2) ||
+      (activeMagicSession(state)?.batches === 1 && openingNeedsRefill(state)) ||
       (state.index === state.entries.length - 1 &&
         pos.item?.id === state.entries[state.index]?.key &&
         (playbackState.get().status === "ended" ||
