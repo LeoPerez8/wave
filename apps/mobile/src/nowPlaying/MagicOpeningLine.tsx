@@ -17,7 +17,7 @@ import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import type { MagicOpeningStatus } from "@/playback/magicOpeningStatus";
 import { magicSession } from "@/playback/magicSessionStore";
-import { createMagicLines } from "./magicLines";
+import { createMagicLines, needsMagicDots } from "./magicLines";
 
 const book = createMagicLines(() => Math.random());
 
@@ -77,7 +77,7 @@ function ChangingLine({
       <Text variant="footnote" tone="accent" weight={500} className="shrink" numberOfLines={lines}>
         {line}
       </Text>
-      {!/[.!?]$/.test(line) && (
+      {needsMagicDots(line) && (
         <View className="flex-row" style={{ gap: 2, marginLeft: 3, paddingTop: CELL }}>
           {[0, 1, 2].map((i) => (
             <Pulse key={i} time={time} index={i} dot />

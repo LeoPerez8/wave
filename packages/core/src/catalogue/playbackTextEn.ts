@@ -271,7 +271,12 @@ export const playbackTextEn = {
   magicBanter: magicBanterEn,
   magicFollows: (artist: string) => `Trying to find out who ${artist} follows`,
   magicSearchLines: {
-    song: (title: string) => (title ? `Catching the mood of ${title}` : "Catching the mood"),
+    song: [
+      (title: string) => `Catching the mood of ${title}`,
+      (title: string) => `Checking the guest list for ${title}`,
+      (title: string) => `Trying not to sing along to ${title}`,
+    ],
+    noTitle: "Catching the mood",
     act: (artist: string) =>
       artist ? `Asking ${artist} who would fit in here` : "Seeing who belongs on the bill",
     generic: [
@@ -281,7 +286,12 @@ export const playbackTextEn = {
     ],
   },
   magicRefineLines: {
-    song: (title: string) => (title ? `Finding company for ${title}` : "Finding a good mix"),
+    song: [
+      (title: string) => `Finding company for ${title}`,
+      (title: string) => `Picking an encore for ${title}`,
+      (title: string) => `Saving a front-row seat for ${title}`,
+    ],
+    noTitle: "Finding a good mix",
     act: (artist: string) =>
       artist ? `Wondering who should go on tour with ${artist}` : "Putting the lineup together",
     generic: [
