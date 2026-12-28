@@ -15,8 +15,6 @@ export const listeningHistoryEn = {
   goTo: "Go to",
   previousMonth: "Previous month",
   nextMonth: "Next month",
-  /** A day's heading to a screen reader: the day, then what a tap does. */
-  goToMonth: (day: string): string => `${day}, go to a month`,
   /** The desktop table's column for when each play started. */
   timeColumn: "Time",
   /** The toast after [count] plays were removed, offering Undo. */

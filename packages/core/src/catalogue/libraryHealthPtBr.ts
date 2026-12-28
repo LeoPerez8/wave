@@ -81,8 +81,6 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
     "Escolha a cópia que fica. Depois da confirmação, ela leva as reproduções, a favorita e as playlists das outras; os outros arquivos vão para a lixeira do Android.",
   keepBestInAll: "Manter a melhor em todas",
   keepChosen: "Manter estas cópias",
-  stays: "Fica",
-  goes: "Sai",
   keepCopy: "Manter",
   removeCopy: "Remover",
   formatLabel: "Formato",
@@ -102,7 +100,6 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
       ? "Nenhuma reprodução"
       : `${count(n)} ${plural("pt-BR", n, { one: "reprodução", other: "reproduções" })}`,
   inPlaylist: (name) => `em ${name}`,
-  keepThisInstead: "Mantém esta cópia no lugar",
   resolved: (n, size) =>
     `${count(n)} ${plural("pt-BR", n, { one: "duplicada resolvida", other: "duplicadas resolvidas" })} · ${size} liberados`,
   nothingDeleted: "Nenhum arquivo foi apagado",

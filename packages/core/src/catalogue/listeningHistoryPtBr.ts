@@ -12,7 +12,6 @@ export const listeningHistoryPtBr: typeof listeningHistoryEn = {
   goTo: "Ir para",
   previousMonth: "Mês anterior",
   nextMonth: "Próximo mês",
-  goToMonth: (day) => `${day}, ir para um mês`,
   timeColumn: "Hora",
   playsRemoved: (count) =>
     count === 1 ? "Reprodução removida" : `${formatNumber("pt-BR", count)} reproduções removidas`,

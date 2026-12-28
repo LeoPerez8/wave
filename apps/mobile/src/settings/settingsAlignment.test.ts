@@ -91,7 +91,7 @@ const [{ DownloadsSettingsSection }] = await loadWithStubs<
     "@/catalog/Hairline": { Hairline: `"hairline"` },
     "@/components/SettingsSwitch": { SettingsSwitch: `"wifi-switch"` },
     "@/localisation/localisation": {
-      useLocalisation: `() => ({strings:{settings:{couldntFreeSpace:"error",downloadNetworkHead:"Network",downloadOnlyOnWifi:"Download only on Wi-Fi",downloadOnlyOnWifiCompact:"Wi-Fi only",downloadOnlyOnWifiOn:"On",downloadOnlyOnWifiOff:"Off",downloadOnlyOnWifiFootnote:"Downloads wait on metered networks."}}})`,
+      useLocalisation: `() => ({strings:{settings:{couldntFreeSpace:"error",downloadOnlyOnWifi:"Download only on Wi-Fi",downloadOnlyOnWifiCompact:"Wi-Fi only",downloadOnlyOnWifiOn:"On",downloadOnlyOnWifiOff:"Off",downloadOnlyOnWifiFootnote:"Downloads wait on metered networks."}}})`,
     },
     "./downloadWifiOnly": {
       setDownloadWifiOnly: `() => {}`,

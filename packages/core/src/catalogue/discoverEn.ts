@@ -23,7 +23,6 @@ export const discoverEn = {
   refreshPage: "Refresh this page",
   otherSongs: "Get other songs",
   participatingArtists: "Artists",
-  hideParticipatingArtists: "Hide artists",
   artistsNamesOnly: "Names only",
   artistsShowPortraits: "Show portraits",
   updating: "Updating…",

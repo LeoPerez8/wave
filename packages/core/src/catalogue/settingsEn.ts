@@ -61,7 +61,6 @@ export const settingsEn = {
   playbackVolumeHead: "Volume",
   playbackQueueHead: "Queue",
   playbackRecommendationsHead: "Recommendations",
-  downloadNetworkHead: "Network",
   /** Settings › Appearance › Appearance, by `Appearance` id. */
   appearances: { system: "System", light: "Light", dark: "Dark" },
   /** The theme swatches' names, by swatch id (`white` is Default, the white or text-colour ink). */
@@ -519,7 +518,6 @@ export const settingsEn = {
   itsSongsLeaveYourLibraryTheFiles: "Its songs leave your library. The files stay on your phone.",
   couldntRemoveTheFolder: "Couldn't remove the folder",
   loadingMusicFolders: "Loading music folders",
-  waveShowsSongsFrom: "Wave shows songs from",
   addFolder: "Add folder",
   everyFolderInsideTheseIsIncludedWave:
     "Every folder inside these is included. Wave keeps at least one folder, and folders can't change while a scan runs.",
