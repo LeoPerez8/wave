@@ -5,6 +5,7 @@ import {
   type MagicSession,
   type QueueState,
   type YtAlbumSong,
+  type StreamGenres,
 } from "@wave/core";
 import type { RadioGenreOptions, RadioGenreProgress } from "@wave/client/genreClassifier";
 import * as Effect from "effect/Effect";
@@ -16,6 +17,28 @@ const CHECKPOINTS = [10, 25];
 /** Refill while there is still one song ahead, or hand off if that refill cannot help. */
 export const openingNeedsRefill = (state: QueueState): boolean =>
   state.entries.length - state.index <= 2;
+
+/** One read for both radio groups and both faithfulness levels. A missing row stays
+ * unknown for this whole checkpoint, even when classification finishes mid-rank. */
+export const openingGenreSnapshot = <P extends { readonly audio: readonly YtAlbumSong[] }>(
+  seed: readonly P[],
+  liked: readonly P[],
+  streamId: string | undefined,
+  read: (ids: readonly string[]) => Effect.Effect<ReadonlyMap<string, StreamGenres>, unknown>,
+) =>
+  Effect.gen(function* () {
+    const ids = new Set<string>();
+    if (streamId) ids.add(streamId);
+    for (const group of [seed, liked])
+      for (const radio of group) for (const song of radio.audio) ids.add(song.videoId);
+    const genres = yield* read([...ids]).pipe(
+      Effect.orElseSucceed(() => new Map<string, StreamGenres>()),
+    );
+    const knownVideos = new Set<string>();
+    for (const [id, evidence] of genres)
+      if (evidence.genres?.length || evidence.genreHints?.length) knownVideos.add(id);
+    return { seed, liked, genres, knownVideos };
+  });
 
 type Steps = ReturnType<typeof magicOpeningSteps>;
 type Update = NonNullable<Steps extends Generator<void, infer Result> ? Result : never>;
