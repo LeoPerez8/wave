@@ -7,7 +7,6 @@ import {
   formatTime,
   hasFindQuery,
   historyMonthOf,
-  historyMonthTitle,
   listeningHistoryDays,
   listeningHistoryRowState,
   snapshotSongVideoId,
@@ -18,8 +17,6 @@ import {
 } from "@wave/core";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import IconClockPin from "@tabler/icons-react-native/IconClockPin";
-import IconChevronLeft from "@tabler/icons-react-native/IconChevronLeft";
-import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
   cloneElement,
@@ -38,13 +35,14 @@ import { grid, CELL } from "@/catalog/grid";
 import { BACKDROP, useChromeInset } from "@/chrome/chrome";
 import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
+import { HistoryMonthSelector } from "@/library/HistoryMonthSelector";
 import type { ListeningHistoryMonth, ListeningHistoryRow } from "@wave/client/db/listeningHistory";
 import { FindFrame, FindHead, useFindInLegendList } from "@/library/FindInPlaylist";
 import { HistoryDayHead } from "@/library/HistoryDayHead";
 import { useDragSelectPreview } from "@/library/dragSelectPreview";
 import { historyArtwork } from "@/library/historyArtwork";
 import { removePlaysWithUndo } from "@/library/removedPlays";
-import { openHistoryMonthAt, openHistoryAt } from "@/library/routes";
+import { openHistoryAt } from "@/library/routes";
 import { useListeningHistory } from "@/library/useListeningHistory";
 import { onLibraryChange } from "@/library/libraryChanges";
 import { LibraryStore } from "@/library/LibraryStore";
@@ -468,49 +466,6 @@ export default function ListeningHistoryScreen() {
         </SettingsEditorScreen>
       </View>
       {selecting && <SelectionChrome backdropId={BACKDROP.settings} />}
-    </View>
-  );
-}
-
-function HistoryMonthSelector({
-  months,
-  shown,
-}: {
-  months: readonly ListeningHistoryMonth[];
-  shown: number;
-}) {
-  const { language, strings } = useLocalisation();
-  const index = Math.max(
-    0,
-    months.findIndex((month) => month.start === shown),
-  );
-  const month = months[index];
-  if (month === undefined) return null;
-  return (
-    <View className="flex-row items-center justify-between" style={{ paddingVertical: CELL }}>
-      <IconButton
-        icon={IconChevronLeft}
-        size={CELL * 5}
-        label={strings.listeningHistory.previousMonth}
-        disabled={index >= months.length - 1}
-        onPress={() => {
-          const previous = months[index + 1];
-          if (previous) openHistoryMonthAt(previous.latestPlayId);
-        }}
-      />
-      <Text variant="title3" accessibilityRole="header">
-        {historyMonthTitle(month.start, language)}
-      </Text>
-      <IconButton
-        icon={IconChevronRight}
-        size={CELL * 5}
-        label={strings.listeningHistory.nextMonth}
-        disabled={index === 0}
-        onPress={() => {
-          const next = months[index - 1];
-          if (next) openHistoryMonthAt(next.latestPlayId);
-        }}
-      />
     </View>
   );
 }
