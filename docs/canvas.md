@@ -114,7 +114,7 @@ Use `db=empty` so no owner snapshot is read. For example, open
 `/library?db=empty&device=xiaomi&lang=pt-BR&theme=dark&state=approved-library-six-categories`.
 Repeat with `theme=light`. Each new page starts with its own in-memory Library.
 
-The 18 approved screens have 22 states. The registry in `src/canvas/scenarios.tsx` gives each
+The 18 approved screens have 25 states. The registry in `src/canvas/scenarios.tsx` gives each
 state's starting route. The scenario opens the final screen and selects the requested tab itself.
 
 - On Home, `home-most-played-{songs,albums,artists,favorites}` selects one of four tabs in the
@@ -122,7 +122,12 @@ state's starting route. The scenario opens the final screen and selects the requ
   `approved-dj-jam` starts on DJ.
 - `approved-library-six-categories` shows all six counts. `approved-playlists` uses the Playlists
   tab with an invitation and personal playlists. `approved-search-results`, `approved-artist-detail`
-  and `approved-album-detail` show indexed songs.
+  and `approved-album-detail` show indexed songs. Combine Songs and Artists on Search (try “Harbor”).
+  On Playlists, choose Smart, then use the title menu’s Smart playlists switches to show
+  Forgotten favorites, Just arrived and Never played. Close the card to see the rows.
+- `approved-library-recently-played` keeps the default entry order with a populated Recently
+  played shelf. `approved-artist-discography` opens Discography with both albums and singles.
+  `approved-album-long-title` exercises the centred layout with the title below the cover.
 - `approved-smart-playlist` opens Forgotten favorites. `approved-discover-mix` seeds a saved mix
   before the app reads its settings, then opens its 14-song page.
 - `history-plays` and `public-profile-switch` supply History and Accounts. The other states are
