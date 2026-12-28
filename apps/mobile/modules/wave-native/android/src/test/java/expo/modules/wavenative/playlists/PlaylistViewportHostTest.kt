@@ -166,6 +166,26 @@ class PlaylistViewportHostTest {
     assertEquals("Song 39", (rowView(39) as ViewGroup).findTitle())
   }
 
+  @Test fun resolvingARecordingKeepsItsHolderAndItsNeighboursAndReversesInPlace() {
+    rows(20)
+    val missing = row(2).copy(dimmed = true, checkable = false)
+    publish(update(upserts = listOf(missing)))
+    val entry = rowView(2) as ViewGroup
+    val body = entry.getChildAt(1)
+    val neighbour = rowView(3)
+    val top = neighbour.top
+    assertEquals(0.45f, body.alpha, 0.01f)
+    binds.clear()
+    publish(update(upserts = listOf(row(2))))
+    assertSame(entry, rowView(2))
+    assertSame(neighbour, rowView(3))
+    assertEquals(top, neighbour.top)
+    assertEquals(listOf(2L), binds.map { it.first })
+    publish(update(upserts = listOf(missing)))
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+    assertEquals(0.45f, body.alpha, 0.01f)
+  }
+
   @Test fun aDownloadTickBindsOnlyTheRowsProgress() {
     rows(20)
     binds.clear()

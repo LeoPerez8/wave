@@ -239,3 +239,13 @@ test("every action that lacked Undo has a state with its toast (#80)", () => {
   for (const [name, route] of Object.entries(routes))
     assert.equal(canvasScenario(name)?.route, route, name);
 });
+
+test("download verification and playlist import states open on their own pages", () => {
+  assert.equal(canvasScenario("download-verifying")?.route, "/settings/downloads");
+  for (const name of [
+    "playlist-import-offline",
+    "playlist-import-matching",
+    "playlist-import-retry",
+  ])
+    assert.equal(canvasScenario(name)?.route, "/library/playlists");
+});

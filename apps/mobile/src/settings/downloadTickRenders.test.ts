@@ -5,7 +5,13 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import type { NativeDownloadJob } from "@/native/waveDownloads";
 
-import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import {
+  loadWithStubs,
+  nativeStubs,
+  stubModule,
+  resetTimedAnimations,
+  timedAnimations,
+} from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -42,11 +48,11 @@ const [{ DownloadsList }, { journal }] = await loadWithStubs<
     export const useLocalisation = () => localisation;
     export const currentLocalisation = () => localisation;
   `),
-    "@legendapp/list/react-native": stubModule(`
+    "@legendapp/list/reanimated": stubModule(`
     import { createElement, Fragment } from ${react};
     const counts = (globalThis.${COUNTS_KEY} ??= { list: 0, rows: [] });
     // Every row drawn, as Legend List draws the ones on screen: each item through renderItem.
-    export const LegendList = ({ data, keyExtractor, renderItem, ListHeaderComponent }) => {
+    export const AnimatedLegendList = ({ data, keyExtractor, renderItem, ListHeaderComponent }) => {
       counts.list++;
       return createElement("view", null, ListHeaderComponent,
         data.map(item => createElement(Fragment, { key: keyExtractor(item) }, renderItem({ item }))));
@@ -189,4 +195,38 @@ test("a progress tick re-renders only the row whose progress changed (#1441)", a
     journal.set([]);
   }
   assert.equal(journal.listenerCount(), 1, "only the timing background still follows the journal");
+});
+
+test("the last job closes the run header without replacing the list, even when a new run interrupts it", async () => {
+  journal.set([job("a", "transferring")]);
+  let tree!: ReactTestRenderer;
+  await act(() => {
+    tree = create(createElement(DownloadsList, { header: createElement("header") }));
+  });
+  try {
+    const header = () => tree.root.find((n) => (n.type as unknown) === "header");
+    const original = header();
+    const measure = (height: number) =>
+      tree.root
+        .find(
+          (n) =>
+            typeof n.type === "string" &&
+            n.props.onLayout != null &&
+            n.props.className !== "flex-1",
+        )
+        .props.onLayout({ nativeEvent: { layout: { height } } });
+    resetTimedAnimations();
+    measure(144);
+    await act(() => journal.set([]));
+    measure(0);
+    assert.equal(timedAnimations(), 1);
+    assert.equal(header(), original);
+    await act(() => journal.set([job("b", "queued")]));
+    measure(144);
+    assert.equal(timedAnimations(), 2);
+    assert.equal(header(), original);
+  } finally {
+    await act(() => tree.unmount());
+    journal.set([]);
+  }
 });

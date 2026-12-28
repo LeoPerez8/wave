@@ -78,6 +78,7 @@ export const countingReanimated = stubModule(`
   const counts = (globalThis.${COUNTS_KEY} ??= { sharedValues: 0, animatedStyles: 0 });
   export const createAnimatedComponent = component => component;
   export const Easing = { out: value => value, exp: value => value };
+  export const LayoutAnimationConfig = ({ children }) => children;
   export const useReducedMotion = () => false;
   export const makeMutable = initial => {
     counts.sharedValues++;
