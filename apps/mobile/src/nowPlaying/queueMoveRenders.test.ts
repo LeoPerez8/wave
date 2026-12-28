@@ -24,6 +24,8 @@ const reanimated = JSON.stringify(countingReanimated);
  * props Up Next last gave Legend List.
  */
 interface Scope {
+  reduced?: boolean;
+  opening?: { sessionId: string; phase: "search" | "refining" } | null;
   rows: string[];
   listRenders?: number;
   /** Each song row's last props, by row key. */
@@ -83,6 +85,7 @@ const [
 >(queueModules, {
   ...nativeStubs(),
   "react-native": stubModule(`
+      export const AppState = { currentState: "active", addEventListener: () => ({ remove() {} }) };
       export const Text = "text", View = "view", Pressable = "pressable";
       export const StyleSheet = { hairlineWidth: 1, absoluteFill: {}, create: styles => styles };
       const window = { width: 400, height: 800 }, large = { ...window, fontScale: 2 };
@@ -92,6 +95,9 @@ const [
       export * from ${reanimated};
       import Animated from ${reanimated};
       export default Animated;
+      export const useReducedMotion = () => scope.reduced ?? false;
+      export const FadeInDown = {duration: () => ({})};
+      export const cancelAnimation = () => {}, withRepeat = value => value;
       export const useAnimatedReaction = () => {};
       export const useFrameCallback = (frame) => { scope.frame = frame; return { setActive() {} }; };
       // An animation ends at once, so a drop lands.
@@ -168,6 +174,12 @@ const [
       const localisation = { language: "en", strings: catalogueOf("en") };
       export const useLocalisation = () => localisation;
     `),
+  "@/playback/magicOpeningStatus": stubModule(
+    `export const magicOpeningStatus = { subscribe: () => () => {}, get: () => ${shared}.opening ?? null };`,
+  ),
+  "@/playback/magicSessionStore": stubModule(
+    `const session = { id: "session", seed: { title: "Caramel" }, radioSeed: { artists: ["Sleep Token"] } }; export const magicSession = { subscribe: () => () => {}, get: () => session };`,
+  ),
   "@/playback/MagicQueue": stubModule(`
       export const retryMagicBatch = () => {};
       export const useMagicBatchEmptySeed = () => null;
@@ -238,7 +250,7 @@ const [
       export const SECTION_HEAD = 64;
     `),
   "@/catalog/Hairline": stubModule(nothing("Hairline")),
-  "@/catalog/Skeletons": stubModule(nothing("TrackSkeletons")),
+  "@/catalog/Skeletons": stubModule('export const TrackSkeletons = "skeletons";'),
   "@/components/RecommendationsFailed": stubModule(nothing("RecommendationsFailed")),
   "@/components/IconButton": stubModule(nothing("IconButton")),
   "@/components/TextButton": stubModule(`
@@ -1179,6 +1191,79 @@ test("the sticky heading moves in the frame a drag scrolls the list", async () =
     }
     await act(() => drag.move(0));
   } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("Magic Queue checks five, refines above the songs, then drops the status without another loader", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const state = (count: number): QueueState => ({
+    ...queueAt(
+      0,
+      Array.from({ length: count + 1 }, (_, i) => "k" + i),
+    ),
+    context: { kind: "magic", id: "session" },
+  });
+  scope().opening = { sessionId: "session", phase: "search" };
+  const renderer = await drawQueue(state(0));
+  try {
+    const skeletons = () => renderer.root.findAllByType("skeletons" as never);
+    const status = () =>
+      renderer.root.findAll(
+        (node) => node.props.accessibilityState?.busy === true && node.props.accessible === true,
+      );
+    assert.equal(skeletons()[0]?.props.count, 5);
+    assert.equal(status()[0]?.props.accessibilityLabel, "Choosing the first five songs");
+    const before = JSON.stringify(renderer.toJSON());
+    await act(() => t.mock.timers.tick(3600));
+    assert.notEqual(JSON.stringify(renderer.toJSON()), before);
+    scope().opening = { sessionId: "session", phase: "refining" };
+    await act(() => show(state(5)));
+    await drawAll();
+    assert.equal(skeletons().length, 0);
+    assert.equal(status()[0]?.props.accessibilityLabel, "Refining your Magic Queue");
+    assert.equal(listRows(), 7);
+    await act(() => show(queueAt(0)));
+    await drawAll();
+    assert.equal(status().length, 0, "a different context cannot show the previous pass");
+    scope().opening = null;
+    await act(() => show(state(9)));
+    await drawAll();
+    assert.equal(listRows(), 10);
+    assert.equal(status().length, 0);
+    assert.equal(skeletons().length, 0);
+  } finally {
+    scope().opening = null;
+    await act(() => renderer.unmount());
+  }
+});
+
+test("the opening line stays by the Magic Queue heading after manual additions and stops rotating off screen", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  scope().opening = { sessionId: "session", phase: "search" };
+  const renderer = await drawQueue({
+    ...withAdded(2, 0),
+    context: { kind: "magic", id: "session" },
+  });
+  try {
+    assert.deepEqual(heads(), [
+      ["added", 2, 2],
+      ["bar", 0, 5],
+    ]);
+    assert.equal((scope().list!.data as Head[])[6]?.kind, "opening");
+    const props = { bottomInset: 0, ground: {} as never, paneTop: 0 };
+    await act(() => renderer.update(createElement(UpNextList, { ...props, visible: false })));
+    const still = JSON.stringify(renderer.toJSON());
+    await act(() => t.mock.timers.tick(3600));
+    assert.equal(JSON.stringify(renderer.toJSON()), still);
+    scope().reduced = true;
+    await act(() => renderer.update(createElement(UpNextList, { ...props, visible: true })));
+    const reduced = JSON.stringify(renderer.toJSON());
+    await act(() => t.mock.timers.tick(3600));
+    assert.equal(JSON.stringify(renderer.toJSON()), reduced);
+  } finally {
+    scope().opening = null;
+    scope().reduced = false;
     await act(() => renderer.unmount());
   }
 });
