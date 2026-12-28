@@ -1123,8 +1123,8 @@ test("Home swipes across the two shortcut lists and restores each page on a tab 
   nextPage();
   assert.equal(pager().accessibilityValue.now, 2);
   act(() => {
-    tabs()[0]!.props.onLayout({ nativeEvent: { layout: { x: 0, width: 100 } } });
-    tabs()[1]!.props.onLayout({ nativeEvent: { layout: { x: 124, width: 120 } } });
+    tabs()[0]!.props.onLayout({ nativeEvent: { layout: { x: 0, width: 112 } } });
+    tabs()[1]!.props.onLayout({ nativeEvent: { layout: { x: 112, width: 132 } } });
   });
   swipe(1.5);
   const indicator = tree.root.findByType("TabStrip" as never).findByType("AnimatedView" as never);
@@ -1429,9 +1429,10 @@ test("Most played switches vertical lists without moving the next shelf or redra
     const control = () => tree.root.findByType(UnderlinedTabs);
     const initial = control();
     const strip = initial.findByType("TabStrip" as never);
-    assert.equal(strip.props.contentContainerStyle.gap, 24);
+    const targets = strip.findAllByType("Press" as never);
+    assert.equal(targets[0]!.props.style.paddingRight + targets[1]!.props.style.paddingLeft, 24);
     assert.equal(strip.props.accessibilityLabel, "Most played");
-    assert.equal(strip.findAllByType("Press" as never).length, 4);
+    assert.equal(targets.length, 4);
     const queueRenders = totalRenders();
     const mounted = harness.scrollViewsMounted;
     const titled = () =>

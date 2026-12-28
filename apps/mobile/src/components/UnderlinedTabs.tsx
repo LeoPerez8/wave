@@ -11,6 +11,8 @@ import { Press } from "@/motion/Press";
 // the motion slot so clipping its contents never cuts into the touch targets.
 export const sectionTabMargins = { marginTop: -CELL, marginBottom: -CELL * 1.5 };
 
+// Adjacent targets share the 24dp between labels. The outside edges stay flush.
+const inset = CELL * 1.5;
 const marker = { bottom: CELL, height: 3, borderRadius: fullRadius(3), left: 0 };
 
 type Bounds = { x: number; width: number };
@@ -72,7 +74,6 @@ export function UnderlinedTabs<Id extends string>({
       showsHorizontalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
       style={{ flexGrow: 0, marginBottom: CELL / 2 }}
-      contentContainerStyle={{ gap: CELL * 3 }}
       onContentSizeChange={(width) => {
         content.current = width;
         reveal();
@@ -84,6 +85,8 @@ export function UnderlinedTabs<Id extends string>({
     >
       {segments.map(({ id, label: name }, index) => {
         const on = selected === id;
+        const paddingLeft = index === 0 ? 0 : inset;
+        const paddingRight = index === segments.length - 1 ? 0 : inset;
         return (
           <Press
             key={id}
@@ -97,7 +100,7 @@ export function UnderlinedTabs<Id extends string>({
                 const { x, width } = nativeEvent.layout;
                 measure((previous) => {
                   const next = [...previous];
-                  next[index] = { x, width };
+                  next[index] = { x: x + paddingLeft, width: width - paddingLeft - paddingRight };
                   return next;
                 });
               }
@@ -106,19 +109,33 @@ export function UnderlinedTabs<Id extends string>({
             onPress={() => {
               if (!on) onSelect(id);
             }}
-            style={{ minHeight: CELL * 6, paddingVertical: CELL * 1.5, justifyContent: "center" }}
+            style={{
+              minHeight: CELL * 6,
+              minWidth: CELL * 6,
+              paddingLeft,
+              paddingRight,
+            }}
           >
-            <Text
-              variant="subheadline"
-              weight={500}
-              tone={on ? "foreground" : "secondary"}
-              numberOfLines={1}
+            <View
+              style={{
+                alignSelf: "flex-start",
+                flexGrow: 1,
+                justifyContent: "center",
+                paddingVertical: inset,
+              }}
             >
-              {name}
-            </Text>
-            {on && !swipe && (
-              <View pointerEvents="none" className="absolute right-0 bg-accent" style={marker} />
-            )}
+              <Text
+                variant="subheadline"
+                weight={500}
+                tone={on ? "foreground" : "secondary"}
+                numberOfLines={1}
+              >
+                {name}
+              </Text>
+              {on && !swipe && (
+                <View pointerEvents="none" className="absolute right-0 bg-accent" style={marker} />
+              )}
+            </View>
           </Press>
         );
       })}
