@@ -390,6 +390,8 @@ test("Timeline forwards pages, parts and JSON writes with the playlist sync id",
   const path = "/v1/timeline?playlist=5f0c1a2b3c4d5e6f708192a3b4c5d6e7";
   const requests = [
     ["GET", "/v1/timeline?playlist=mix%3A..%20caf%C3%A9&since=0", null],
+    ["GET", path + "&since=123456789012345&hiddenSince=0", null],
+    ["GET", path + "&since=0&hiddenSince=123456789012345", null],
     ["GET", path + "&sequence=123456789012345&part=99999", null],
     ["PUT", path, '{"part":0,"before":[],"after":[]}'],
   ] as const;
@@ -397,6 +399,14 @@ test("Timeline forwards pages, parts and JSON writes with the playlist sync id",
   for (const [method, route, body] of [
     ["GET", path, null],
     ["GET", path + "&since=0", "{}"],
+    ["GET", path + "&hiddenSince=1", null],
+    ["GET", path + "&since=0&hiddenSince=", null],
+    ["GET", path + "&since=0&hiddenSince=-1", null],
+    ["GET", path + "&since=0&hiddenSince=1234567890123456", null],
+    ["GET", path + "&since=0&hiddenSince=1&extra=x", null],
+    ["GET", path + "&sequence=1&part=0&hiddenSince=1", null],
+    ["GET", path + "&since=0&hiddenSince=1", "{}"],
+    ["PUT", path + "&since=0&hiddenSince=1", "{}"],
     ["GET", path + "&since=1234567890123456", null],
     ["GET", path + "&sequence=1234567890123456&part=0", null],
     ["GET", path + "&sequence=1&part=100000", null],
