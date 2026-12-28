@@ -691,7 +691,7 @@ A 40dp line icon in pewter, a Title 3 title in ink, a Subheadline message in gra
 - **Don't** replace the chosen theme ground with plain white. True black is the default dark ground.
 - **Don't** frame or shadow artwork, wrap it in a box, or invent a corner radius. Use its cover role; artists remain circles.
 - **Don't** use bold large titles outside Recap; screen titles are weight 300.
-- **Don't** add icons or chevrons to Library entry rows, or chevrons to settings rows; a row that opens something says what's there on its second line. The exception is a genre family in Library › Genres, whose chevron says that it unfolds in place (#2854).
+- **Don't** add navigation chevrons to Library entry rows or Settings rows. Library entry rows keep their approved thin category icons (#2609); their tap opens the category. A chevron is reserved for inline expansion, such as a multi-genre family in Library › Genres (#2854), and never signals navigation to another screen. Settings rows that open a page describe it on their second line.
 - **Don't** set settings, menu or card rows in Title 3; Title 3 rows are the Library's entries.
 - **Don't** enlarge a section head to fix a hierarchy; quiet the rows under it.
 - **Don't** set text in `tertiary`.

@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createElement } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import type { ListeningHistoryMonth } from "@wave/client/db/listeningHistory";
+
+import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
+
+const phone = { picked: [] as number[], opened: [] as number[] };
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+Object.assign(globalThis, { historyMonthSelectorTest: phone });
+
+const url = import.meta.resolve("./HistoryMonthSelector.tsx");
+const [{ HistoryMonthSelector }] = await loadWithStubs<
+  [typeof import("./HistoryMonthSelector.tsx")]
+>(
+  [url],
+  stubImports([url], /^(react$|@wave\/)/, {
+    "react-native": { View: '"view"' },
+    "@/components/Text": { Text: '"text"' },
+    "@/components/IconButton": { IconButton: '"icon-button"' },
+    "@/motion/Press": { Press: '"press"' },
+    "@/catalog/grid": { CELL: "8" },
+    "@/localisation/localisation": {
+      useLocalisation:
+        '() => ({ language: "en", strings: { listeningHistory: { previousMonth: "Previous month", nextMonth: "Next month" } } })',
+    },
+    "./routes": {
+      openHistoryMonthAt: "(id) => globalThis.historyMonthSelectorTest.picked.push(id)",
+    },
+  }),
+);
+
+const month = (year: number, at: number, latestPlayId: number): ListeningHistoryMonth => ({
+  start: new Date(year, at - 1, 1).getTime(),
+  latestPlayId,
+});
+
+const draw = async (): Promise<ReactTestRenderer> => {
+  let screen!: ReactTestRenderer;
+  await act(() => {
+    screen = create(
+      createElement(HistoryMonthSelector, {
+        months: [month(2026, 12, 90), month(2026, 10, 40), month(2025, 12, 7)],
+        shown: new Date(2026, 9, 1).getTime(),
+        onOpenMonthPicker: (time: number) => phone.opened.push(time),
+      }),
+    );
+  });
+  return screen;
+};
+
+test("the month title opens the month picker at the visible month", async () => {
+  phone.opened = [];
+  const screen = await draw();
+  const title = screen.root.findByType("press" as never);
+  assert.equal(title.props.accessibilityRole, "button");
+  await act(() => title.props.onPress());
+  assert.deepEqual(phone.opened, [new Date(2026, 9, 1).getTime()]);
+});
+
+test("visible arrows continue to open the adjacent month at its latest play", async () => {
+  phone.picked = [];
+  const screen = await draw();
+  const arrows = screen.root.findAllByType("icon-button" as never);
+  await act(() => arrows[0]!.props.onPress());
+  await act(() => arrows[1]!.props.onPress());
+  assert.deepEqual(phone.picked, [7, 90]);
+});
