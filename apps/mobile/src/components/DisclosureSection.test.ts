@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement, useState } from "react";
+import { createElement, useState, type ComponentProps } from "react";
 import { act, create } from "react-test-renderer";
 
 import { iconStubs, loadWithStubs, nativeStubs, stubImports } from "../perf/renderHarness.ts";
@@ -38,7 +38,7 @@ test("a disclosure starts closed and opens its details from the row", async () =
         value: "Connected",
         expanded,
         onToggle: () => setExpanded((open) => !open),
-      },
+      } as ComponentProps<typeof DisclosureSection>,
       createElement("details-content", null, "Account actions"),
     );
   }
