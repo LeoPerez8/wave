@@ -1,7 +1,7 @@
 import type { PlaySource } from "@wave/core";
 
 import { setCanvasOnline } from "./canvasConnectivity";
-import { madeUpSongsChanged, saveMadeUpSongs } from "./madeUpSongs";
+import { madeUpSongPath, madeUpSongsChanged, saveMadeUpSongs } from "./madeUpSongs";
 
 /** A whole play of a made-up song, by its place among them. */
 export interface SongPlay {
@@ -38,7 +38,7 @@ export const replaceWithSongPlays = async (
   const ids = JSON.parse(String(saved?.ids)) as Record<string, number>;
   for (const { song, startedAt, listenedMs = 180_000, source = "phone" } of plays)
     recordPlay(db, {
-      trackId: String(ids[`/storage/emulated/0/Music/${folder}/${song}.m4a`]),
+      trackId: String(ids[madeUpSongPath(folder, song)]),
       context: null,
       startedAt,
       listenedMs,

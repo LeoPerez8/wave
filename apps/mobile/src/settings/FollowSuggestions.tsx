@@ -23,8 +23,9 @@ import { showToast } from "@/overlay/toast";
 import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
 import { CELL } from "@/catalog/grid";
+import { setArtistFollow } from "@/library/follows";
 import { usePlayedArtist } from "@/stats/PlayedEntityViews";
-import { SECTION_GAP, SettingsSectionHeading } from "@/settings/SettingsPage";
+import { Text } from "@/components/Text";
 
 import { FollowArtistRow } from "./FollowLevelIcons";
 
@@ -54,14 +55,26 @@ function SuggestedArtistRow({ suggestion }: { suggestion: FollowSuggestion<Playe
       follow={null}
       line={suggestion.line}
       onOpen={open}
+      actions={false}
       trailing={
-        <IconButton
-          icon={IconX}
-          iconSize={24}
-          tone="secondary"
-          label={strings.shows.dismissSuggestion(suggestion.name)}
-          onPress={() => dismissWithUndo(suggestion.key)}
-        />
+        <View className="flex-row items-center">
+          <TextButton
+            label={strings.library.follow}
+            accessibilityLabel={`${strings.library.follow} ${suggestion.name}`}
+            onPress={() =>
+              void setArtistFollow({ name: suggestion.name }, "releases").catch((error) =>
+                showError(strings.library.couldntFollow, error),
+              )
+            }
+          />
+          <IconButton
+            icon={IconX}
+            iconSize={24}
+            tone="secondary"
+            label={strings.shows.dismissSuggestion(suggestion.name)}
+            onPress={() => dismissWithUndo(suggestion.key)}
+          />
+        </View>
       }
     />
   );
@@ -74,8 +87,7 @@ function SuggestedArtistRow({ suggestion }: { suggestion: FollowSuggestion<Playe
  * next one fills its place; dismissed artists are never suggested again.
  * [follows] are the screen's followed artists. Plays are read while [enabled];
  * nothing shows while it's false, while [hidden] (a search on the page, which
- * keeps the read and the count) or when there's nothing to suggest. The count
- * starts over at 5 each time the page opens.
+ * keeps the read and the count). An empty tab explains that there are no suggestions yet.
  */
 export function FollowSuggestions({
   enabled,
@@ -108,10 +120,14 @@ export function FollowSuggestions({
   );
   if (!enabled || hidden || ranked === null || !followsRead) return null;
   const { suggestions, more } = ranked;
-  if (suggestions.length === 0) return null;
+  if (suggestions.length === 0)
+    return (
+      <Text variant="subheadline" tone="secondary" className="py-3">
+        {strings.settings.noFollowSuggestions}
+      </Text>
+    );
   return (
-    <View style={{ marginTop: SECTION_GAP, paddingBottom: CELL * 1.5 }}>
-      <SettingsSectionHeading>{strings.settings.followSuggestionsHead}</SettingsSectionHeading>
+    <View style={{ paddingBottom: CELL * 1.5 }}>
       {suggestions.map((suggestion) => (
         <SuggestedArtistRow key={suggestion.key} suggestion={suggestion} />
       ))}

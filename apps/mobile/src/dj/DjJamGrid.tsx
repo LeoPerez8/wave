@@ -8,13 +8,12 @@ import { fullRadius, type JamView } from "@wave/core";
 import { ScrollView, View } from "react-native";
 
 import { CardTile, CardTitle } from "@/catalog/cards/CardParts";
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { AccountPhoto } from "@/settings/AccountPhoto";
 
-import { DjTilePicture, SELECTION_MARK, SelectionMark } from "./DjSelection";
+import { DjTilePicture, SELECTION_MARK, SelectionHeading, SelectionMark } from "./DjSelection";
 import { usePersonLook } from "./jamPersonLook";
 
 /** A dimmed tile's opacity, at 6 people picked. */
@@ -25,18 +24,18 @@ export function JamSelectionRow({
   view,
   disabled,
   onToggle,
+  onClear,
 }: {
   view: JamView;
   disabled: boolean;
   onToggle: (id: string) => void;
+  onClear: () => void;
 }) {
   const { strings } = useLocalisation();
   const look = usePersonLook();
   return (
     <View style={{ marginHorizontal: -grid.margin }}>
-      <View style={{ paddingHorizontal: grid.margin }}>
-        <CatalogLine header>{strings.dj.selection(view.selection.length)}</CatalogLine>
-      </View>
+      <SelectionHeading count={view.selection.length} disabled={disabled} onClear={onClear} />
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}

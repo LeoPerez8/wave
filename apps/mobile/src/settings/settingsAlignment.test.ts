@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
@@ -10,10 +10,18 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const phone: {
   enabled: boolean;
   wifi: boolean;
-  disclosure?: { title: string; value: string; expanded: boolean; onToggle: () => void };
+  offset?: number;
+  disclosure?: {
+    accountHeader?: boolean;
+    title: string;
+    value: string;
+    expanded: boolean;
+    onToggle: () => void;
+  };
 } = { enabled: true, wifi: true };
 Object.assign(globalThis, { __settingsAlignment: phone });
 
+const react = `await import(${JSON.stringify(import.meta.resolve("react"))})`;
 const followModules = [import.meta.resolve("../app/settings/followed-artists.tsx")];
 const [{ default: FollowedArtistsScreen }] = await loadWithStubs<
   [typeof import("../app/settings/followed-artists.tsx")]
@@ -27,25 +35,32 @@ const [{ default: FollowedArtistsScreen }] = await loadWithStubs<
     "@tabler/icons-react-native/IconChevronDown": { default: `"chevron-down"` },
     "@tabler/icons-react-native/IconChevronUp": { default: `"chevron-up"` },
     "@legendapp/list/reanimated": {
-      AnimatedLegendList:
-        "({ListHeaderComponent,data,renderItem,ListFooterComponent}) => [ListHeaderComponent,...data.map(item=>renderItem({item})),ListFooterComponent]",
+      AnimatedLegendList: `(({createElement, cloneElement}) => ({ListHeaderComponent,data,renderItem,ListFooterComponent}) =>
+          createElement("list",null,ListHeaderComponent,data.map(item=>cloneElement(renderItem({item}),{key:item.key})),ListFooterComponent))(${react})`,
     },
-    "react-native": { View: `"view"`, useWindowDimensions: `() => ({height: 1000})` },
+    "react-native": {
+      View: `"view"`,
+      useWindowDimensions: `() => ({height: 1000, width: 320, fontScale: 1})`,
+    },
     "@/components/Text": { Text: `"text"` },
     "@/components/TextButton": { TextButton: `"button"` },
+    "@/components/titleMenu": { TITLE_CONTROL_OUTDENT: "15" },
+    "@/components/SegmentedControl": { SegmentedControl: `"tabs"` },
     "@/components/SettingsSwitch": { SettingsSwitch: `"switch"` },
     "@/catalog/Hairline": { Hairline: `"hairline"` },
     "@/localisation/localisation": {
-      useLocalisation: `() => ({strings:{settings:{preferences:"Preferences",followSettingsHead:"Follow settings",followedArtists:"Followed artists",followedArtistsListHead:"Following",youArentFollowingAnyArtistsYet:"No follows"},followArtistSearch:{placeholder:"Find artists"},shows:{newReleases:"New releases",newReleasesAndShowsIn:country=>"New releases and shows in "+country,phoneRegion:"your country"}}})`,
+      useLocalisation: `() => ({strings:{settings:{preferences:"Preferences",close:"Close",followedArtists:"Followed artists",followedArtistsListHead:"Following",youArentFollowingAnyArtistsYet:"No follows"},followArtistSearch:{placeholder:"Find artists"}}})`,
       currentLocalisation: `() => ({strings:{library:{couldntOpenArtist:"error"}}})`,
     },
-    "@/lib/legendListRef": { useLegendListRef: `() => null` },
+    "@/lib/legendListRef": {
+      useLegendListRef: `() => ({current:{scrollToOffset:({offset})=>{globalThis.__settingsAlignment.offset=offset}}})`,
+    },
     "@/lib/useListScroll": { useListScroll: `() => ({legendProps:{}})` },
-    "@/catalog/grid": { grid: `{margin:0,row:50}` },
+    "@/catalog/grid": { CELL: `8`, grid: `{margin:0,row:50}` },
     "@/chrome/previewBarRoom": { usePreviewBarRoom: `() => 0` },
     "@/motion/HeldScrollLock": { heldAnimatedListScroll: `"scroll"` },
     "@/library/followArtistSearch": {
-      useFollowArtistSearch: `() => ({results:[],failed:false,pending:false})`,
+      useFollowArtistSearch: `() => ({results:[{key:"b",name:"Boreal"},{key:"c",name:"Cora"}],failed:false,pending:false})`,
     },
     "@/library/follows": {
       useFollows: `() => [{key:"a",name:"Aster",level:"releases"},{key:"b",name:"Boreal",level:"shows"}]`,
@@ -63,14 +78,13 @@ const [{ default: FollowedArtistsScreen }] = await loadWithStubs<
     "@/settings/FollowSuggestions": {
       FollowSuggestions: `"suggestions"`,
     },
-    "@/settings/followCountry": { useFollowCountryName: `() => "Brazil"` },
     "@/settings/followedArtists": {
       useFollowedArtistsEnabled: `() => globalThis.__settingsAlignment.enabled`,
       setFollowedArtistsEnabled: `() => {}`,
     },
     "@/settings/SettingsPage": {
       SECTION_GAP: `8`,
-      SettingsEditorScreen: `({children}) => children`,
+      SettingsEditorScreen: `(({createElement}) => ({children,actions}) => createElement("page",null,actions,children))(${react})`,
       SettingsPageRow: `"network-row"`,
       SettingsSectionHeading: `"heading"`,
     },
@@ -114,29 +128,64 @@ const [{ DownloadsSettingsSection }] = await loadWithStubs<
   { compiled: true },
 );
 
-test("followed artists show level details and the Aâ€“Z list before suggestions; preferences expand on demand", () => {
+test("followed artists switch between underlined tabs and expand preferences in place", () => {
   let tree: ReactTestRenderer;
   act(() => {
     tree = create(createElement(FollowedArtistsScreen));
   });
   const root = tree!.root;
   const rows = root.findAllByType("follow-row" as never);
+  const boreal = rows[1]!.props.follow;
   assert.deepEqual(
-    rows.map((row) => row.props.line),
-    ["New releases", "New releases and shows in Brazil"],
+    rows.map((row) => row.props.follow.level),
+    ["releases", "shows"],
   );
   assert.deepEqual(
     root
       .findAll((node) => String(node.type) === "follow-row" || String(node.type) === "suggestions")
       .map((node) => String(node.type)),
-    ["follow-row", "follow-row", "suggestions"],
+    ["follow-row", "follow-row"],
+  );
+  const tabs = root.findByType("tabs" as never);
+  assert.equal(tabs.props.underline, true);
+  assert.deepEqual(
+    tabs.props.segments.map((segment: { id: string }) => segment.id),
+    ["following", "suggestions"],
   );
   assert.equal(root.findAllByType("country" as never).length, 0);
-  act(() => root.findByType("network-row" as never).props.onPress());
+  assert.equal(root.findByType("button" as never).props.label, "Preferences");
+  act(() => root.findByType("button" as never).props.onPress());
   assert.equal(root.findAllByType("country" as never).length, 1);
-  act(() => root.findByType("network-row" as never).props.onPress());
+  assert.equal(root.findByType("button" as never).props.label, "Close");
+  assert.equal(phone.offset, 0);
+  act(() => root.findByType("button" as never).props.onPress());
   assert.equal(root.findAllByType("country" as never).length, 0);
+  act(() => tabs.props.onSelect("suggestions"));
+  assert.deepEqual(
+    root
+      .findAll((node) => String(node.type) === "follow-row" || String(node.type) === "suggestions")
+      .map((node) => String(node.type)),
+    ["suggestions"],
+  );
+  const search = root.findByType("search" as never);
+  act(() => search.props.onChange("a"));
+  assert.equal(root.findAllByType("tabs" as never).length, 0);
+  const results = root.findAllByType("follow-row" as never);
+  assert.deepEqual(
+    results.map((row) => row.props.follow),
+    [boreal, null],
+  );
+  act(() => search.props.onChange(""));
+  assert.equal(root.findByType("tabs" as never).props.selected, "suggestions");
   act(() => tree!.unmount());
+  phone.enabled = false;
+  act(() => {
+    tree = create(createElement(FollowedArtistsScreen));
+  });
+  assert.equal(tree!.root.findAllByType("tabs" as never).length, 0);
+  assert.equal(tree!.root.findAllByType("follow-row" as never).length, 2);
+  act(() => tree!.unmount());
+  phone.enabled = true;
 });
 
 test("download network preferences show the Wi-Fi setting state and explain it on expansion", () => {
@@ -152,6 +201,7 @@ test("download network preferences show the Wi-Fi setting state and explain it o
     const root = tree!.root;
     assert.equal(root.findAllByType("wifi-switch" as never).length, 0);
     assert.equal(phone.disclosure?.title, "Wi-Fi only");
+    assert.equal(phone.disclosure?.accountHeader, true);
     assert.equal(phone.disclosure?.value, value);
     assert.equal(phone.disclosure?.expanded, false);
     act(() => phone.disclosure?.onToggle());

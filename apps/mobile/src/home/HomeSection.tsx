@@ -1,7 +1,3 @@
-import IconDisc from "@tabler/icons-react-native/IconDisc";
-import IconMusic from "@tabler/icons-react-native/IconMusic";
-import IconStar from "@tabler/icons-react-native/IconStar";
-import IconUser from "@tabler/icons-react-native/IconUser";
 import IconRefresh from "@tabler/icons-react-native/IconRefresh";
 import { useSmartCaption } from "@/madeForYou/smartRules";
 import { useMadeForYouCards } from "@/madeForYou/madeForYou";
@@ -1029,23 +1025,21 @@ function HomeSwitch<Id extends string>({
   segments,
   selected,
   onSelect,
-  iconsOnly = false,
 }: {
   title: string;
   selection: HomeSelection;
   segments: readonly { id: Id; label: string }[];
-  iconsOnly?: boolean;
   selected: Id;
   onSelect: (id: Id) => void;
 }) {
   if (selection.selecting || segments.length < 2) return null;
   return (
-    // Keep the full 48dp touch target. Let TitledSection supply the gap below the track.
-    <View style={{ paddingVertical: CELL, marginBottom: -CELL }}>
+    // The 40dp label sits inside a 48dp target. Count its lower 4dp toward the section gap.
+    <View style={{ marginHorizontal: -CELL, marginBottom: -CELL / 2 }}>
       <SegmentedControl
         fill
         underline
-        iconsOnly={iconsOnly}
+        role="tab"
         label={title}
         segments={segments}
         selected={selected}
@@ -1154,15 +1148,15 @@ function LibraryPlaylists({ title, selection }: SectionProps) {
   );
 }
 
-const rankingIcons = { songs: IconMusic, albums: IconDisc, artists: IconUser, favorites: IconStar };
+const rankings = ["songs", "albums", "artists", "favorites"] as const;
 
 function MostPlayed({ title, selection, home, compact }: SectionProps) {
   const { strings } = useLocalisation();
   const ranking = useMostPlayedOfAllTime();
   const { firstSources } = useHomeArrangement();
   const mixes = useContext(ArtistMixesContext);
-  const { width, fontScale } = useWindowDimensions();
-  const [choice, choose] = useState<keyof typeof rankingIcons>();
+  const { fontScale } = useWindowDimensions();
+  const [choice, choose] = useState<(typeof rankings)[number]>();
   const initial =
     !compact && firstSources?.includes("favorites")
       ? "favorites"
@@ -1185,15 +1179,10 @@ function MostPlayed({ title, selection, home, compact }: SectionProps) {
     artists,
     favorites: compact ? [] : (home.favorites ?? []),
   };
-  const visible = (["songs", "albums", "artists", "favorites"] as const).filter(
-    (id) => lists[id].length > 0,
-  );
-  // Keep a full accessible label even when the four names would be squeezed.
-  const iconsOnly = width - grid.margin * 2 < visible.length * CELL * 9 * fontScale;
+  const visible = rankings.filter((id) => lists[id].length > 0);
   const segments = visible.map((id) => ({
     id,
     label: id === "favorites" ? strings.home.sections.favorites : strings.stats.facts[id],
-    ...(iconsOnly && { icon: rankingIcons[id] }),
   }));
   const selected = segments.find(({ id }) => id === (choice ?? initial))?.id ?? segments[0]?.id;
   if (!selected)
@@ -1228,7 +1217,6 @@ function MostPlayed({ title, selection, home, compact }: SectionProps) {
         segments={segments}
         selected={selected}
         onSelect={choose}
-        iconsOnly={iconsOnly}
       />
       <View style={compact ? undefined : { minHeight: rowCount * twoLineRowHeight(fontScale) }}>
         {selected === "favorites" ? (

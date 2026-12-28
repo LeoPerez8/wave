@@ -391,8 +391,19 @@ describe("failed downloads in Portuguese", () => {
       failed.map((each) => each.line),
       ["O download falhou: offline", "O download falhou"],
     );
-    assert.deepEqual(failedDownloadRows(failed, { expanded: false }, catalogueOf("pt-BR")), [
-      { kind: "failedHeader", key: "failed", line: "2 músicas falharam", expanded: false },
-    ]);
+    const single = failedDownloadRows(
+      failed.slice(0, 1),
+      { expanded: true, compact: true },
+      catalogueOf("pt-BR"),
+    );
+    assert.deepEqual(
+      single.map((row) => row.kind),
+      ["failedHeader", "failedSong"],
+    );
+    assert.equal(single[0]?.kind === "failedHeader" && single[0].line, "1 falha");
+    assert.deepEqual(
+      failedDownloadRows(failed, { expanded: false, compact: true }, catalogueOf("pt-BR")),
+      [{ kind: "failedHeader", key: "failed", line: "2 falhas", expanded: false }],
+    );
   });
 });

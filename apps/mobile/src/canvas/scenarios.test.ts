@@ -69,6 +69,38 @@ test("Search's field has its filled and focused states too", () => {
   assert.ok(names.includes("search-field-focused"));
 });
 
+test("approved Canvas screens have deterministic populated states (#3060)", () => {
+  const routes = {
+    "home-most-played-songs": "/",
+    "home-most-played-albums": "/",
+    "home-most-played-artists": "/",
+    "home-most-played-favorites": "/",
+    "approved-downloads": "/settings/downloads",
+    "downloads-single-failure": "/settings/downloads",
+    "approved-music-folders": "/music-folders",
+    "public-profile-switch": "/settings/accounts",
+    "history-months": "/settings/history",
+    "approved-dj-jam": "/dj",
+    "approved-all-orbits-picker": "/",
+    "approved-discover-mix": "/",
+    "approved-library-recently-played": "/library",
+    "approved-artist-discography": "/library/artists",
+    "approved-album-long-title": "/library/albums",
+    "approved-library-six-categories": "/library",
+    "approved-artist-detail": "/library/artists",
+    "approved-album-detail": "/library/albums",
+    "approved-search-results": "/search",
+    "approved-followed-artists": "/settings/followed-artists",
+    "approved-playlists": "/playlists",
+    "approved-smart-playlist": "/",
+    "approved-collaboration": "/library/playlists",
+    "approved-library-health": "/settings/library-health",
+    "approved-duplicates": "/settings/library-health/duplicates",
+  };
+  for (const [name, route] of Object.entries(routes))
+    assert.equal(canvasScenario(name)?.route, route, name);
+});
+
 test("the main screens and every Settings route have named scenarios", () => {
   const routes = {
     home: "/",

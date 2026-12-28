@@ -6,6 +6,7 @@ import {
   blendDiscoverMix,
   discoverMix,
   discoverMixCaption,
+  catalogueOf,
   discoverMixesDue,
   discoverMixesBuilt,
   parseDiscoverMixes,
@@ -14,6 +15,7 @@ import {
   libraryCanSeedArtistMixes,
   playedFinder,
   recordingKey,
+  UNKNOWN_ARTIST,
 } from "./index.ts";
 
 const yt = (
@@ -255,6 +257,39 @@ describe("A mix", () => {
       songs(12).map((song, n) => ({ ...song, artists: [leads[n] ?? "Goldfrapp", "Guest"] })),
     );
     assert.equal(mix && captionOf(mix).artists, "Massive Attack, Tricky, Björk");
+    assert.ok(mix);
+    const page = blendDiscoverMix(mix, { level: 5 });
+    const caption = discoverMixCaption(page, catalogueOf("pt-BR"), "page");
+    assert.deepEqual(caption.artistNames, [
+      "Massive Attack",
+      "Tricky",
+      "Björk",
+      "Moloko",
+      "Goldfrapp",
+      "Guest",
+    ]);
+    assert.equal(caption.artists, "Massive Attack, Tricky, Björk e outros");
+    assert.equal(
+      discoverMixCaption(page, catalogueOf("en"), "page").artists,
+      "Massive Attack, Tricky, Björk and others",
+    );
+  });
+
+  test("translates only the untagged artist in captions and keeps the portrait names", () => {
+    const names = ["Air", UNKNOWN_ARTIST, "Unknown Artist Live", "Guest"];
+    const mix = discoverMix(
+      portishead,
+      songs(12).map((song, n) => ({ ...song, artists: [names[n % names.length]!] })),
+    );
+    assert.ok(mix);
+    const blended = blendDiscoverMix(mix, { level: 5 });
+    const pt = catalogueOf("pt-BR");
+    const line = "Air, Artista desconhecido, Unknown Artist Live";
+    assert.equal(discoverMixCaption(blended, pt).artists, line);
+    const page = discoverMixCaption(blended, pt, "page");
+    assert.equal(page.artists, `${line} e outros`);
+    assert.deepEqual(page.artistNames, names);
+    assert.equal(captionOf(mix).artists, "Air, Unknown Artist, Unknown Artist Live");
   });
 
   test("keeps its songs without telling videos apart", () => {

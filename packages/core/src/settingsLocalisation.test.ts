@@ -32,6 +32,24 @@ const LAUNCHER_ICONS = launcherIcons();
 const pt = catalogueOf("pt-BR");
 const en = catalogueOf("en");
 
+test("Accounts describes what Wave syncs and what YT Music does", () => {
+  assert.equal(pt.settings.accountPurposeWave, "Sincroniza playlists e histórico");
+  assert.equal(en.settings.accountPurposeWave, "Sync playlists and history");
+  assert.equal(pt.settings.accountPurposeYtMusic, "Busca, mixes e reprodução");
+  assert.equal(en.settings.accountPurposeYtMusic, "Search, mixes and playback");
+});
+
+test("the duplicate action names the selected copy for one song and all songs for a batch", () => {
+  for (const chosen of [false, true]) {
+    assert.equal(pt.libraryHealth.keepCopies(1, chosen), "Manter a cópia escolhida");
+    assert.equal(en.libraryHealth.keepCopies(1, chosen), "Keep the Selected Copy");
+  }
+  assert.equal(pt.libraryHealth.keepCopies(2, false), "Manter a melhor em todas");
+  assert.equal(en.libraryHealth.keepCopies(2, false), "Keep the Best in All");
+  assert.equal(pt.libraryHealth.keepCopies(2, true), "Manter as escolhas em todas");
+  assert.equal(en.libraryHealth.keepCopies(2, true), "Keep Selections in All");
+});
+
 test("Settings' pages and Layout's pages read in Portuguese", () => {
   assert.deepEqual(
     visibleSettingsPages(pt).map(({ title }) => title),
@@ -100,7 +118,7 @@ test("Settings' pages and Layout's pages read in Portuguese", () => {
       "Filtros de músicas",
       "Volume",
       "Fila",
-      "Só no Wi-Fi",
+      "Baixar só no Wi-Fi",
     ],
   );
   assert.deepEqual(

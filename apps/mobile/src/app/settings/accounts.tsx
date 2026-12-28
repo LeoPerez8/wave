@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useScreenContent } from "@/lib/screenTiming";
 import { SettingsPageScreen } from "@/settings/SettingsPage";
 import { SongLinksSettingsSection } from "@/settings/SongLinksSettingsSection";
@@ -11,12 +12,17 @@ import { YtMusicSettingsSection } from "@/settings/YtMusicSettingsSection";
  */
 export default function AccountsSettingsScreen() {
   useScreenContent(true);
+  const [open, setOpen] = useState<string | null>(null);
+  const disclosure = (service: string) => ({
+    expanded: open === service,
+    onToggle: () => setOpen((current) => (current === service ? null : service)),
+  });
   return (
-    <SettingsPageScreen page="accounts">
-      <WaveAccountSettingsSection />
-      <YtMusicSettingsSection />
-      <SpotifySettingsSection />
-      <SongLinksSettingsSection />
+    <SettingsPageScreen page="accounts" contiguousRows>
+      <WaveAccountSettingsSection {...disclosure("WaveAccount")} />
+      <YtMusicSettingsSection {...disclosure("YtMusic")} />
+      <SpotifySettingsSection {...disclosure("Spotify")} />
+      <SongLinksSettingsSection {...disclosure("SongLinks")} />
     </SettingsPageScreen>
   );
 }

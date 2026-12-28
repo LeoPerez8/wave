@@ -53,7 +53,7 @@ const members = (self: string): CollaborationMember[] =>
  * The playlist [playlist] made collaborative in this page's database, owned by Leo; [self] is the
  * account signed in. Its songs go to the members by [SHARE]; two invites wait, one from Ana.
  */
-const seedCollaboration = async (playlist: PlaylistRow, self = "leo"): Promise<string> => {
+export const seedCollaboration = async (playlist: PlaylistRow, self = "leo"): Promise<string> => {
   // Loaded on use: the registry's test reads the scenarios without the canvas's database.
   const { canvasDatabase } = await import("./canvasDatabase");
   const { exec, row } = canvasDatabase();
@@ -91,7 +91,7 @@ const seedCollaboration = async (playlist: PlaylistRow, self = "leo"): Promise<s
 };
 
 /** An invite from Ana to the playlist with the most songs after [except]: its real songs. */
-const seedReceivedInvite = async (except: number): Promise<string> => {
+export const seedReceivedInvite = async (except: number): Promise<string> => {
   const playlists = (await read((store) => store.listPlaylists))
     .filter((each) => each.id !== except && each.trackCount > 0)
     .sort((a, b) => b.trackCount - a.trackCount);

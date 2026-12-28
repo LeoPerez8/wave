@@ -99,7 +99,7 @@ import { DjJamGrid, JamSelectionRow } from "./DjJamGrid";
 import { createDjCandidateReader } from "./djCandidateRead";
 import { djDone, type DjDone, type DjDoneRunner } from "./djDone";
 import { djRemembered } from "./djRemembered";
-import { djSelectionCleared } from "./djSelectionCleared";
+import { djSelectionCleared, jamSelectionCleared } from "./djSelectionCleared";
 import { startDj, startJam } from "./startDj";
 import { djGridMemory } from "./djGridMemory";
 import { DjSelectionRow, DjTilePicture } from "./DjSelection";
@@ -724,7 +724,8 @@ export function DjScreen() {
                   <SegmentedControl<DjMode>
                     label={strings.dj.modes}
                     fill
-                    neutral
+                    neutral="screen"
+                    disabled={loading}
                     selected={mode}
                     onSelect={(next) => {
                       // The mode can't change while a start is loading.
@@ -778,7 +779,16 @@ export function DjScreen() {
           >
             {jamMode && (
               <View style={{ paddingBottom: CELL * 3 }}>
-                <JamSelectionRow view={jam.view} disabled={loading} onToggle={onJamToggle} />
+                <JamSelectionRow
+                  view={jam.view}
+                  disabled={loading}
+                  onToggle={onJamToggle}
+                  onClear={() => {
+                    if (loading) return;
+                    setDone("idle");
+                    jamSelectionCleared(jam.grid.picked);
+                  }}
+                />
               </View>
             )}
             {!jamMode && state !== undefined && (

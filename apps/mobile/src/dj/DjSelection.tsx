@@ -145,6 +145,40 @@ export function SelectionMark({
   );
 }
 
+/** Artists and Jam both show Clear only when their own selection has entries. */
+export function SelectionHeading({
+  count,
+  disabled,
+  onClear,
+}: {
+  count: number;
+  disabled: boolean;
+  onClear: () => void;
+}) {
+  const { strings } = useLocalisation();
+  const { fontScale } = useWindowDimensions();
+  return (
+    <View
+      className="flex-row flex-wrap items-end justify-between"
+      style={{ paddingHorizontal: grid.margin }}
+    >
+      <CatalogLine header>{strings.dj.selection(count)}</CatalogLine>
+      {count > 0 && (
+        <TextButton
+          label={strings.dj.clear}
+          tone="accent"
+          variant="text"
+          labelVariant={{ variant: "footnote", weight: 500 }}
+          disabled={disabled}
+          onPress={onClear}
+          style={{ minHeight: 0 }}
+          hitSlop={headActionSlop(FOOTNOTE_LINE, fontScale)}
+        />
+      )}
+    </View>
+  );
+}
+
 /**
  * DJ's Your selection row, under its title: a catalog line counting the
  * selected artists, then their circular marks in selection order, each with
@@ -167,28 +201,9 @@ export function DjSelectionRow({
   onClear: () => void;
 }) {
   const { strings } = useLocalisation();
-  const { fontScale } = useWindowDimensions();
   return (
     <View style={{ marginHorizontal: -grid.margin }}>
-      {/* Clear shares the line's bottom edge and keeps a 48dp target through slop over its footnote line, so the row is as tall with or without it. */}
-      <View
-        className="flex-row items-end justify-between"
-        style={{ paddingHorizontal: grid.margin }}
-      >
-        <CatalogLine header>{strings.dj.selection(tiles.length)}</CatalogLine>
-        {tiles.length > 0 && (
-          <TextButton
-            label={strings.dj.clear}
-            tone="secondary"
-            variant="text"
-            labelVariant={{ variant: "footnote", weight: 500 }}
-            disabled={disabled}
-            onPress={onClear}
-            style={{ minHeight: 0 }}
-            hitSlop={headActionSlop(FOOTNOTE_LINE, fontScale)}
-          />
-        )}
-      </View>
+      <SelectionHeading count={tiles.length} disabled={disabled} onClear={onClear} />
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}

@@ -20,12 +20,13 @@ test("every label head on these screens is a heading to TalkBack", () => {
   assert.match(read("songs/SongList.tsx"), /accessibilityRole="header"/);
 });
 
-test("Clear beside Recent searches and beside Your selection is in the secondary tone", () => {
+test("Recent searches keeps its quiet Clear action and DJ highlights Clear in both modes", () => {
   assert.match(
     read("search/RecentSearchList.tsx"),
     /label=\{strings\.playbackText\.clear\}\s+tone="secondary"/,
   );
-  assert.match(read("dj/DjSelection.tsx"), /label=\{strings\.dj\.clear\}\s+tone="secondary"/);
+  assert.match(read("dj/DjSelection.tsx"), /label=\{strings\.dj\.clear\}\s+tone="accent"/);
+  assert.match(read("dj/DjJamGrid.tsx"), /<SelectionHeading/);
 });
 
 test("a search result head is its 40dp lead-in (32dp under the lead song), its 16dp line and 8dp over its group", () => {
@@ -70,13 +71,15 @@ test("Save and See All beside the Looks heads are secondary, on the label's line
 
 test("Failed downloads' actions are secondary and each reason's head is a label", () => {
   const failed = read("settings/FailedDownloadsSection.tsx");
-  assert.match(failed, /label=\{strings\.settings\.retryAll\}\s+tone="secondary"/);
-  assert.match(failed, /label=\{strings\.settings\.clearAll\}\s+tone="secondary"/);
-  // Retry and Remove beside each reason share their props.
-  assert.match(failed, /const GROUP_ACTION = \{\s*tone: "secondary",/);
-  assert.equal(failed.match(/\{\.\.\.GROUP_ACTION\}/g)?.length, 2);
-  assert.match(failed, /tone="secondary"\s+label=\{row\.expanded \?/);
-  assert.match(failed, /<CatalogLine header className="flex-1">\s*\{row\.line\}/);
+  // Retry and Remove share the secondary tone for the list and each reason.
+  assert.match(failed, /const tone = scope === "song" \? "accent" : "secondary"/);
+  assert.equal(failed.match(/tone=\{tone\}/g)?.length, 2);
+  assert.match(failed, /<FailureActions scope="all"/);
+  assert.match(failed, /<FailureActions scope="group"/);
+  assert.match(
+    failed,
+    /<Text variant="footnote" tone="secondary" accessibilityRole="header">\s*\{row\.line\}/,
+  );
   assert.match(failed, /marginTop: first \? CELL \* 3 : SECTION_GAP/);
 });
 

@@ -3,7 +3,6 @@ package expo.modules.wavenative
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -14,6 +13,7 @@ import android.view.ViewConfiguration
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.PathParser
 import com.facebook.react.common.assets.ReactFontManager
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
@@ -45,7 +45,7 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
     if (json == snapshot) return
     val data = json?.let { JSONObject(it) } ?: return
     val rows = data.getJSONArray("rows")
-    if (rows.length() !in 1..16) return
+    if (rows.length() !in 0..16) return
     snapshot = json
     revision++
     for (i in 0 until rows.length()) {
@@ -54,7 +54,7 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
       val existing = column.getChildAt(i) as? Entry
       val row = if (existing?.slug == id) existing else {
         if (existing != null) column.removeViewAt(i)
-        Entry(id).also { column.addView(it, i) }
+        Entry(id, item.getString("iconPath")).also { column.addView(it, i) }
       }
       row.bind(item, data)
     }
@@ -74,10 +74,10 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
     }
   }
 
-  private inner class Entry(val slug: String) : LinearLayout(this@LibraryViewportView.context) {
+  private inner class Entry(val slug: String, iconPath: String) : LinearLayout(this@LibraryViewportView.context) {
     private val label = text(20)
     private val count = text(15).apply { fontFeatureSettings = "tnum" }
-    private val glyph = EntryGlyph(context)
+    private val glyph = EntryGlyph(context, iconPath)
     private val dot = View(context)
     private val dotDrawable = GradientDrawable().apply { shape = GradientDrawable.OVAL }
     private val line = View(context)
@@ -120,10 +120,9 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
       body.minimumHeight = dp(data.getInt("row")) - 1
       contentDescription = item.getString("description")
       label.text = item.getString("label")
-      glyph.kind = item.getString("icon")
       count.text = item.getString("detail")
       label.setTextColor(data.getInt("ink"))
-      glyph.ink = data.getInt("ink")
+      glyph.ink = data.getInt("accent")
       count.setTextColor(data.getInt("secondary"))
       line.setBackgroundColor(data.getInt("divider"))
       dot.visibility = if (item.getBoolean("changed")) VISIBLE else GONE
@@ -169,10 +168,9 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
     }
   }
 
-  /** A thin 24dp category glyph; its fixed slot does not affect the entry row's height. */
-  private inner class EntryGlyph(context: Context) : View(context) {
-    var kind: String = "songs"
-      set(value) { field = value; invalidate() }
+  /** The Expo row's 24-unit SVG, parsed once per entry. */
+  private inner class EntryGlyph(context: Context, iconPath: String) : View(context) {
+    private val path = requireNotNull(PathParser.createPathFromPathData(iconPath))
     var ink: Int = 0
       set(value) { field = value; invalidate() }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -189,46 +187,8 @@ class LibraryViewportView(context: Context, appContext: AppContext) : ExpoView(c
       canvas.save()
       canvas.translate((width - 24 * scale) / 2f, (height - 24 * scale) / 2f)
       canvas.scale(scale, scale)
-      when (kind) {
-        "songs" -> {
-          line(canvas, 9f, 17f, 9f, 5f); line(canvas, 9f, 5f, 20f, 3f); line(canvas, 20f, 3f, 20f, 15f)
-          circle(canvas, 6f, 18f, 3f); circle(canvas, 17f, 16f, 3f)
-        }
-        "playlists" -> {
-          line(canvas, 3f, 6f, 14f, 6f); line(canvas, 3f, 11f, 14f, 11f); line(canvas, 3f, 16f, 10f, 16f)
-          line(canvas, 18f, 9f, 18f, 17f); line(canvas, 18f, 9f, 22f, 10f); circle(canvas, 16f, 18f, 2f)
-        }
-        "albums" -> {
-          canvas.drawCircle(12f, 12f, 10f, paint); canvas.drawCircle(12f, 12f, 3f, paint)
-        }
-        "artists" -> {
-          canvas.drawCircle(12f, 7f, 4f, paint)
-          val path = Path().apply { moveTo(4f, 21f); lineTo(4f, 19f); cubicTo(4f, 14f, 20f, 14f, 20f, 19f); lineTo(20f, 21f) }
-          canvas.drawPath(path, paint)
-        }
-        "genres" -> {
-          line(canvas, 3f, 10f, 3f, 14f); line(canvas, 7f, 5f, 7f, 19f); line(canvas, 11f, 3f, 11f, 21f)
-          line(canvas, 15f, 7f, 15f, 17f); line(canvas, 19f, 10f, 19f, 14f)
-        }
-        "favorites" -> {
-          val path = Path().apply {
-            moveTo(12f, 2.5f); lineTo(14.9f, 8.5f); lineTo(21.5f, 9.4f); lineTo(16.7f, 14f)
-            lineTo(17.8f, 20.7f); lineTo(12f, 17.5f); lineTo(6.2f, 20.7f); lineTo(7.3f, 14f)
-            lineTo(2.5f, 9.4f); lineTo(9.1f, 8.5f); close()
-          }
-          canvas.drawPath(path, paint)
-        }
-        else -> {
-          line(canvas, 3f, 10f, 3f, 14f); line(canvas, 7f, 5f, 7f, 19f); line(canvas, 11f, 3f, 11f, 21f)
-          line(canvas, 15f, 7f, 15f, 17f); line(canvas, 19f, 10f, 19f, 14f)
-        }
-      }
+      canvas.drawPath(path, paint)
       canvas.restore()
     }
-
-    private fun line(canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float) =
-      canvas.drawLine(x1, y1, x2, y2, paint)
-    private fun circle(canvas: Canvas, x: Float, y: Float, radius: Float) =
-      canvas.drawCircle(x, y, radius, paint)
   }
 }

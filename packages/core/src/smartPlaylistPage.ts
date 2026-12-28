@@ -7,16 +7,33 @@
  */
 
 import type { Catalogue } from "./catalogueEn.ts";
-import { madeForYouLoading, type MadeForYouId, type MadeForYouPlaylist } from "./madeForYou.ts";
+import {
+  madeForYouLoading,
+  madeForYouSummary,
+  type MadeForYouId,
+  type MadeForYouPlaylist,
+} from "./madeForYou.ts";
 import {
   isSmartRulesId,
   ownSmartRules,
   sameStoredSmartRules,
+  smartRulesDescription,
   type SmartRulesId,
   type StoredSmartRules,
 } from "./smartRules.ts";
 import { takenOutSongs, type TakenOutList } from "./smartTakenOut.ts";
 import { listDuration } from "./time.ts";
+
+/** The page has room to explain the original rules. Cards keep their short summary. */
+export const smartPlaylistReason = (
+  id: MadeForYouId,
+  strings: Catalogue,
+  now: number,
+  stored?: StoredSmartRules | null,
+): string =>
+  isSmartRulesId(id)
+    ? (smartRulesDescription(id, stored, strings) ?? strings.madeForYou.reason[id])
+    : madeForYouSummary(id, strings, now);
 
 /** One entry of a smart playlist's menu after Play Next and Add to Queue (`smartPlaylistChoices`). */
 export type SmartPlaylistMenuEntry =

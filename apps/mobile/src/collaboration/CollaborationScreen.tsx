@@ -1,3 +1,4 @@
+import IconDots from "@tabler/icons-react-native/IconDots";
 import Animated from "react-native-reanimated";
 import { useListScroll } from "@/lib/useListScroll";
 /**
@@ -25,6 +26,7 @@ import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { useChromeInset } from "@/chrome/chrome";
+import { IconButton } from "@/components/IconButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
@@ -43,6 +45,8 @@ import { openMemberCard } from "./memberCard";
 import { PersonLine } from "./PersonLine";
 import { leaveCollaboration, openInviteSearch } from "./routes";
 import { DisclosureSection } from "@/components/DisclosureSection";
+import { Mosaic } from "@/catalog/Mosaic";
+import { RADIUS } from "@wave/core";
 
 const NO_ENTRIES: readonly PlaylistEntryRow[] = [];
 
@@ -84,7 +88,7 @@ export function CollaborationScreen({
     () => pendingInviteRows(invites, members, language),
     [invites, members, language],
   );
-  const [pendingOpen, setPendingOpen] = useState(false);
+  const [pendingOpen, setPendingOpen] = useState(true);
   const target = { id: playlist.id, name: playlist.name, syncId };
   // Read again each time it opens or comes back into view: invites sent from the Invite screen,
   // or answered and cancelled elsewhere, and the members as the service lists them.
@@ -102,6 +106,26 @@ export function CollaborationScreen({
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom + CELL * 3 }}
       >
+        <View
+          className="flex-row items-center"
+          style={{ minHeight: grid.row, gap: CELL * 2, marginBottom: CELL * 2 }}
+        >
+          <Mosaic paths={playlist.artworkPaths} size={grid.rowCover} radius={RADIUS.row} />
+          <View className="flex-1">
+            <Text variant="subheadline" weight={500}>
+              {playlist.name}
+            </Text>
+            <Text variant="footnote" tone="secondary" tabular>
+              {strings.library.songCount(playlist.trackCount)}
+            </Text>
+          </View>
+          <TextButton
+            label={t.invite}
+            accessibilityLabel={t.invitePeople}
+            onPress={() => openInviteSearch(playlist.id)}
+            style={{ marginRight: -CELL * 1.5, paddingHorizontal: CELL * 1.5 }}
+          />
+        </View>
         <CatalogLine header>{t.members(rows.length)}</CatalogLine>
         <View style={{ marginTop: CELL }}>
           {rows.map((row) => (
@@ -119,17 +143,6 @@ export function CollaborationScreen({
             </Fragment>
           ))}
         </View>
-        <Press
-          accessibilityRole="button"
-          haptic="selection"
-          onPress={() => openInviteSearch(playlist.id)}
-        >
-          <View className="justify-center" style={{ minHeight: grid.row }}>
-            <Text variant="body" weight={500} tone="accent">
-              {t.invitePeople}
-            </Text>
-          </View>
-        </Press>
         {pending.length > 0 && (
           <View style={{ marginTop: CELL * 4 }}>
             <DisclosureSection
@@ -170,7 +183,7 @@ export function CollaborationScreen({
   );
 }
 
-/** One member: their photo (else initial), name, Owner or You, and their minutes at the end. */
+/** One member: their photo (else initial), name and role, with their minutes at the end. */
 function MemberRow({
   row,
   onRemove,
@@ -180,15 +193,10 @@ function MemberRow({
   onRemove: (() => void) | undefined;
 }) {
   const { strings } = useLocalisation();
-  const remove = strings.collaborativeMenu.remove;
   return (
     <Press
-      accessible
+      accessible={!row.removable}
       accessibilityLabel={row.detail === null ? row.label : `${row.label}, ${row.detail}`}
-      accessibilityActions={
-        onRemove === undefined ? undefined : [{ name: "remove", label: remove }]
-      }
-      onAccessibilityAction={onRemove === undefined ? undefined : () => onRemove()}
       onLongPress={onRemove}
       disabled={onRemove === undefined}
       depth={0.015}
@@ -199,9 +207,22 @@ function MemberRow({
         name={row.name}
         line={row.detail}
         end={
-          <Text variant="footnote" tone="secondary" tabular>
-            {row.minutes}
-          </Text>
+          <View className="flex-row items-center" style={{ gap: CELL }}>
+            <Text variant="footnote" tone="secondary" tabular>
+              {row.minutes}
+            </Text>
+            {onRemove !== undefined && (
+              <IconButton
+                icon={IconDots}
+                label={strings.collaborativeMenu.memberActions}
+                accessibilityRole="button"
+                opensMenu
+                onPress={onRemove}
+                size={48}
+                style={{ marginRight: -CELL * 1.5 }}
+              />
+            )}
+          </View>
         }
       />
     </Press>
@@ -217,7 +238,7 @@ function InvitedRow({ row, onCancel }: { row: PendingInviteRow; onCancel: () => 
       initial={row.initial}
       photoUrl={row.photoUrl}
       name={row.name}
-      line={row.line}
+      line={t.awaitingResponse(row.line)}
       end={
         row.cancellable ? (
           <TextButton

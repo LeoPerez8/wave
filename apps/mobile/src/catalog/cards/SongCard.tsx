@@ -104,7 +104,7 @@ export function SongCard({
   const scale = size / TILE.size;
   return (
     <CardTile
-      shortcut={shortcut ? title : undefined}
+      shortcut={shortcut ? { title, detail: artist } : undefined}
       width={size}
       unavailable={unavailable}
       label={label ?? strings.library.songLabel(title, artist)}

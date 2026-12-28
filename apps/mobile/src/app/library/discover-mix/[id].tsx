@@ -37,11 +37,10 @@ function DiscoverMixScreen({ mixId }: { readonly mixId: string }) {
   const find = useLibraryFinder();
   const shown = useMemo(() => {
     if (mix === null) return null;
-    const caption = discoverMixCaption(mix, strings);
+    const caption = discoverMixCaption(mix, strings, "page");
     return {
-      head: { title: caption.title, line: "", artworkUrl: caption.artworkUrl },
+      head: { title: caption.title, line: caption.artists, artworkUrl: caption.artworkUrl },
       artists: caption.artistNames,
-      compactMix: true,
       songs: newSongsOf(mix),
       listed: placeDiscoverMixSongs(mix, {
         find,

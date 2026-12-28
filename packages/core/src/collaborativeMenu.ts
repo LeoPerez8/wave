@@ -112,8 +112,8 @@ export interface CollaborativeMemberRow extends AccountRowFace {
 
 /**
  * Members as the list shows them, in the service's order (the owner first): a photo (else an
- * initial) and the Google account name, the owner and the account signed in marked, and Remove on the
- * others while that account [owned] the playlist.
+ * initial) and the Google account name, the member's role (including both roles for the signed-in
+ * member), and Remove on the others while that account [owned] the playlist.
  */
 export const collaborativeMemberRows = (
   members: readonly CollaborationMember[],
@@ -129,7 +129,7 @@ export const collaborativeMemberRows = (
         : member.owner
           ? t.owner
           : member.self
-            ? t.you
+            ? `${t.collaborator} · ${language === "pt-BR" ? t.you.toLocaleLowerCase(language) : t.you}`
             : t.collaborator,
     removable: owned && !member.owner && !member.self,
   }));

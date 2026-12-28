@@ -1,11 +1,22 @@
-import { copyFormat, duplicateGroupKey, formatStorageSize, type DuplicateChoice } from "@wave/core";
-import { useEffect, useMemo } from "react";
+import {
+  ICON,
+  RADIUS,
+  formatNumber,
+  copyFormat,
+  duplicateGroupKey,
+  formatStorageSize,
+  type DuplicateChoice,
+} from "@wave/core";
+import IconCheck from "@tabler/icons-react-native/IconCheck";
+import { Fragment, useEffect, useMemo } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 
+import { Artwork } from "@/catalog/Artwork";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import { useThemeColor } from "@/theme/useThemeColor";
 import { router } from "@/lib/timingRouter";
 import { useScreenContent } from "@/lib/screenTiming";
 import {
@@ -28,8 +39,8 @@ type Group = ReturnType<typeof duplicateChoices>[number];
 /**
  * A copy column keeps its choice and comparison values together; extra copies scroll sideways.
  */
-const COPY_COLUMN = 176;
-const LABEL_COLUMN = 80;
+const LABEL_COLUMN = CELL * 12;
+const COLUMN_GAP = CELL / 2;
 
 /**
  * Duplicates: each recording the Library holds twice, its copies with format, quality, size,
@@ -58,7 +69,7 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
         g.choice.keep.id === group ||
         g.choice.drop.some((d) => d.copy.id === group),
     ) ?? [];
-  const chosen = group !== null || shown.some((g) => view.kept.has(groupKey(g.choice)));
+  const chosen = shown.some((g) => view.kept.has(groupKey(g.choice)));
   const resolve = async () => {
     await resolveDuplicates(shown.map((g) => g.choice));
     if (group !== null) router.back();
@@ -96,9 +107,9 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
       {shown.length > 0 && (
         <BottomAction>
           <TextButton
-            variant="pill"
+            variant="primary"
             className="items-center"
-            label={chosen ? h.keepChosen : h.keepBestInAll}
+            label={h.keepCopies(shown.length, chosen)}
             disabled={resolving}
             onPress={() => void resolve()}
           />
@@ -130,25 +141,41 @@ function DuplicateGroupRows({
   const { strings } = useLocalisation();
   const { width } = useWindowDimensions();
   const h = strings.libraryHealth;
+  const accent = useThemeColor("accent");
   const key = groupKey(group.choice);
   const copies = [group.choice.keep, ...group.choice.drop.map((d) => d.copy)].sort(
     (a, b) => a.id - b.id,
   );
-  const copyWidth =
-    copies.length <= 2
-      ? Math.max(
-          112,
-          Math.floor((width - grid.margin * 2 - LABEL_COLUMN - CELL * 3) / copies.length),
-        )
-      : COPY_COLUMN;
+  // Fit a pair on compact phones and leave room to hint at the next column.
+  const extra = copies.length > 2;
+  const available = width - grid.margin * 2;
+  const copyWidth = (available - LABEL_COLUMN - COLUMN_GAP * 2 - (extra ? CELL * 2 : 0)) / 2;
+  const tableWidth = LABEL_COLUMN + copies.length * (copyWidth + COLUMN_GAP);
+  const quality = (copy: HealthCopy) =>
+    copy.bitrateKbps === null ? h.unknown : `${copy.bitrateKbps} kbps`;
+  const size = (copy: HealthCopy) => formatStorageSize(copy.sizeBytes, language);
+  const facts: readonly [string, (copy: HealthCopy) => string][] = [
+    [h.formatLabel, copyFormat],
+    [h.qualityLabel, quality],
+    [h.sizeLabel, size],
+    [h.playsLabel, (copy) => formatNumber(language, copy.plays)],
+    [h.favoriteLabel, (copy) => (copy.favorite ? h.favorite : h.notFavorite)],
+    [h.playlistsLabel, (copy) => copy.playlistNames.join(", ") || h.noPlaylists],
+  ];
   const head = (
-    <View style={{ paddingVertical: CELL * 1.5 }}>
-      <Text variant="subheadline" weight={500} numberOfLines={1}>
-        {group.title}
-      </Text>
-      <Text variant="footnote" tone="secondary" numberOfLines={1}>
-        {[group.artist, group.album].filter(Boolean).join(" · ")}
-      </Text>
+    <View
+      className="flex-row items-center"
+      style={{ paddingVertical: CELL * 1.5, gap: CELL * 1.5 }}
+    >
+      <Artwork uri={group.thumbPath ?? undefined} size={grid.rowCover} radius={RADIUS.row} />
+      <View className="flex-1">
+        <Text variant="subheadline" weight={500} numberOfLines={1}>
+          {group.title}
+        </Text>
+        <Text variant="footnote" tone="secondary" numberOfLines={1}>
+          {[group.artist, group.album].filter(Boolean).join(" · ")}
+        </Text>
+      </View>
     </View>
   );
   return (
@@ -166,65 +193,90 @@ function DuplicateGroupRows({
           {head}
         </Press>
       )}
+      {extra && (
+        <Text variant="footnote" tone="secondary">
+          {h.compareCopies}
+        </Text>
+      )}
       <ScrollView
         horizontal
-        showsHorizontalScrollIndicator={copies.length > 2}
-        contentContainerStyle={{ minWidth: Math.max(0, width - grid.margin * 2) }}
+        scrollEnabled={extra}
+        showsHorizontalScrollIndicator={extra}
+        contentContainerStyle={{ width: tableWidth }}
       >
-        <View
-          style={{
-            minWidth: LABEL_COLUMN + copyWidth * copies.length + CELL * (copies.length + 1),
-          }}
-        >
-          <View className="flex-row" style={{ gap: CELL, paddingBottom: CELL }}>
-            <View style={{ width: LABEL_COLUMN }} />
-            {copies.map((copy) => {
+        <View style={{ width: tableWidth }}>
+          <View className="flex-row items-center" style={{ gap: COLUMN_GAP }}>
+            <Text variant="footnote" tone="secondary" style={{ width: LABEL_COLUMN }}>
+              {h.copyLabel}
+            </Text>
+            {copies.map((copy, index) => {
               const stays = copy.id === group.choice.keep.id;
+              const label = [
+                h.selectCopyToKeep(group.title, copyFormat(copy)),
+                `${h.copyLabel} ${index + 1}`,
+                quality(copy),
+                size(copy),
+                h.plays(copy.plays),
+                `${h.favoriteLabel}: ${copy.favorite ? h.favorite : h.notFavorite}`,
+                ...copy.playlistNames.map((name) => h.inPlaylist(name)),
+              ].join(", ");
               return (
-                <View key={copy.id} style={{ width: copyWidth }}>
-                  <TextButton
-                    label={stays ? h.keepCopy : h.removeCopy}
-                    disabled={stays || resolving}
-                    onPress={() => keepCopy(key, copy.id)}
-                  />
-                </View>
+                <TextButton
+                  key={copy.id}
+                  style={{ width: copyWidth }}
+                  label={label}
+                  accessibilityLabel={label}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: stays }}
+                  accessibilityHint={stays ? h.copyAlreadySelected : h.copyWillBeKept}
+                  disabled={resolving}
+                  onPress={() => {
+                    if (!stays) keepCopy(key, copy.id);
+                  }}
+                >
+                  <View className="flex-row items-center justify-center" style={{ gap: CELL / 2 }}>
+                    {stays && (
+                      <IconCheck
+                        size={ICON.small.size}
+                        strokeWidth={ICON.small.stroke}
+                        color={accent}
+                      />
+                    )}
+                    <Text
+                      variant="footnote"
+                      className="shrink text-center"
+                      weight={500}
+                      tone={stays ? "accent" : "secondary"}
+                    >
+                      {stays ? h.stays : h.goes}
+                    </Text>
+                  </View>
+                </TextButton>
               );
             })}
           </View>
-          {(
-            [
-              [h.formatLabel, (copy: HealthCopy) => copyFormat(copy)],
-              [
-                h.qualityLabel,
-                (copy: HealthCopy) =>
-                  copy.bitrateKbps === null ? h.unknown : `${copy.bitrateKbps} kbps`,
-              ],
-              [h.sizeLabel, (copy: HealthCopy) => formatStorageSize(copy.sizeBytes, language)],
-              [h.playsLabel, (copy: HealthCopy) => h.plays(copy.plays)],
-              [h.favoriteLabel, (copy: HealthCopy) => (copy.favorite ? h.favorite : h.notFavorite)],
-              [
-                h.playlistsLabel,
-                (copy: HealthCopy) =>
-                  copy.playlistNames.length
-                    ? copy.playlistNames.map((name) => h.inPlaylist(name)).join(", ")
-                    : h.noPlaylists,
-              ],
-            ] as const
-          ).map(([label, value]) => (
-            <View key={label} className="flex-row" style={{ gap: CELL, paddingVertical: CELL }}>
-              <View style={{ width: LABEL_COLUMN, justifyContent: "center" }}>
-                <Text variant="footnote" tone="secondary">
+          {facts.map(([label, value]) => (
+            <Fragment key={label}>
+              <Hairline />
+              <View
+                className="flex-row items-center"
+                style={{ gap: COLUMN_GAP, paddingVertical: CELL }}
+              >
+                <Text variant="footnote" tone="secondary" style={{ width: LABEL_COLUMN }}>
                   {label}
                 </Text>
-              </View>
-              {copies.map((copy) => (
-                <View key={`${label}-${copy.id}`} style={{ width: copyWidth }}>
-                  <Text variant="footnote" tone="secondary">
+                {copies.map((copy) => (
+                  <Text
+                    key={copy.id}
+                    variant="footnote"
+                    className="text-center"
+                    style={{ width: copyWidth }}
+                  >
                     {value(copy)}
                   </Text>
-                </View>
-              ))}
-            </View>
+                ))}
+              </View>
+            </Fragment>
           ))}
         </View>
       </ScrollView>

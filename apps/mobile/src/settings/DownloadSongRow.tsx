@@ -45,6 +45,7 @@ export function DownloadSongRow({
   detail = null,
   accessibilityActions,
   onAccessibilityAction,
+  actionsBelow = false,
   children,
 }: {
   song: NativeYtSong;
@@ -55,6 +56,7 @@ export function DownloadSongRow({
   /** What screen readers can do with the song besides its buttons: Move up / Move down. */
   accessibilityActions?: readonly AccessibilityActionInfo[];
   onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
+  actionsBelow?: boolean;
   children?: ReactNode;
 }) {
   const artist = ytSongArtist(song);
@@ -84,8 +86,9 @@ export function DownloadSongRow({
             </Text>
           )}
         </View>
-        {children}
+        {!actionsBelow && children}
       </View>
+      {actionsBelow && children}
       <Hairline />
     </View>
   );

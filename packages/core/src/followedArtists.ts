@@ -104,13 +104,14 @@ export const followLevelIcons = (
     action: entry.action,
     filled: entry.action === level,
     accessibilityLabel: strings.shows.iconFor(
-      iconLabel(entry.action, strings, options.country),
+      followLevelLabel(entry.action, strings, options.country),
       options.artist,
     ),
   }));
 };
-const iconLabel = (
-  action: FollowLevelIcon["action"],
+/** A Followed Artists row or menu choice, naming the country only when known. */
+export const followLevelLabel = (
+  action: FollowLevelEntry["action"],
   strings: Catalogue,
   country: string | undefined,
 ): string =>
@@ -141,7 +142,10 @@ export const followIconLegend = (
     ...(offersShows(options.followsAtShows ? "shows" : null, options) ? ["shows" as const] : []),
     "unfollow",
   ];
-  return actions.map((action) => ({ action, label: iconLabel(action, strings, options.country) }));
+  return actions.map((action) => ({
+    action,
+    label: followLevelLabel(action, strings, options.country),
+  }));
 };
 
 export type ReleaseType = "single" | "ep" | "album";
