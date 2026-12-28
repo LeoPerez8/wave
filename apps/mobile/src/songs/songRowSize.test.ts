@@ -3,7 +3,15 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { iconStubs, loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import {
+  countingReanimated,
+  resetTimedAnimations,
+  timedAnimations,
+  iconStubs,
+  loadWithStubs,
+  nativeStubs,
+  stubModule,
+} from "../perf/renderHarness.ts";
 
 // A song row's box and its length's cell grow with the font size (#2637).
 
@@ -23,6 +31,9 @@ const [{ SongRow }, { createSongListModel }, { RowInsetContext }] = await loadWi
   ],
   {
     ...nativeStubs(),
+    "react-native-reanimated": stubModule(
+      `export * from "${countingReanimated}"; export { default } from "${countingReanimated}"; export const useReducedMotion = () => !!globalThis.waveReduced;`,
+    ),
     ...iconStubs({
       IconCircle: "i",
       IconCircleArrowDownFilled: "i",
@@ -260,4 +271,120 @@ test("a title's name keeps its floor and the note gives way by its length (#2741
   );
   assert.ok(long.flexShrink! > whole.flexShrink! * 100);
   assert.ok(long.minWidth! > 0);
+});
+
+test("a one-line download keeps its bar through ticks and fades to the title mark in the same row", () => {
+  const props = createSongListModel().row(song, {}, "song");
+  const row = (progress: number | null) =>
+    createElement(SongRow, {
+      ...props,
+      oneLine: true,
+      secondLine: "",
+      progress,
+      downloadedMark: progress === null ? "title" : null,
+      onPress: () => {},
+    });
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(row(0.4));
+  });
+  const moving = (key: string) =>
+    tree.root.findAll(
+      (node) => typeof node.type === "string" && typeof node.props[key] === "function",
+    );
+  try {
+    const bar = moving("exiting");
+    assert.ok(bar.length > 0);
+    act(() => tree.update(row(0.8)));
+    assert.deepEqual(moving("exiting"), bar);
+    act(() => tree.update(row(null)));
+    assert.ok(
+      moving("entering").some(
+        (node) => node.findAll((child) => child.props.size !== undefined).length > 0,
+      ),
+    );
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
+test("only the cell that showed an unavailable entry reveals its matching recording", () => {
+  const shown = createSongListModel().row(song, {}, "same");
+  const row = (rowKey: string, missing: boolean) =>
+    createElement(SongRow, {
+      ...shown,
+      rowKey,
+      recycleType: missing ? "unavailableEntry" : "ytSong",
+      dimmed: missing,
+      onPress: () => {},
+    });
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(row("same", true));
+  });
+  const arrivals = () =>
+    tree.root.findAll(
+      (node) => typeof node.type === "string" && typeof node.props.entering === "function",
+    );
+  try {
+    assert.equal(arrivals().length, 0);
+    act(() => tree.update(row("same", false)));
+    assert.equal(arrivals().length, 1);
+    act(() => tree.update(row("same", true)));
+    act(() => tree.update(row("other", false)));
+    assert.equal(arrivals().length, 0);
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
+test("a swipeable song keeps its duration and makes room for checks only on visible mode changes", () => {
+  const screen = globalThis as { waveReduced?: boolean; waveFontScale?: number };
+  const props = createSongListModel().row(song, {}, "song");
+  const row = (selecting: boolean, checked = false, rowKey = "song") =>
+    createElement(SongRow, {
+      ...props,
+      rowKey,
+      selecting,
+      checked,
+      title: "Comfortably Awake (Live In Lisbon)",
+      onPress: () => {},
+      onSwipe: () => {},
+      swipeLeft: "addToQueue",
+    });
+  let tree!: ReactTestRenderer;
+  for (const reduced of [false, true]) {
+    screen.waveReduced = reduced;
+    screen.waveFontScale = 2;
+    let y = 50;
+    resetTimedAnimations();
+    act(() => {
+      tree = create(row(false), {
+        createNodeMock: () => ({
+          measureInWindow: (done: (...args: number[]) => void) => done(12, y, 24, 24),
+        }),
+      });
+    });
+    try {
+      const length = textNode(tree.root, "4:09");
+      assert.equal(timedAnimations(), 0);
+      act(() => tree.update(row(true)));
+      assert.equal(textNode(tree.root, "4:09") === length, true);
+      assert.equal(timedAnimations(), reduced ? 0 : 1);
+      act(() => tree.update(row(true, true)));
+      assert.equal(timedAnimations(), reduced ? 0 : 1);
+      act(() => tree.update(row(false)));
+      assert.equal(textNode(tree.root, "4:09") === length, true);
+      assert.equal(timedAnimations(), reduced ? 0 : 2);
+      y = -500;
+      act(() => tree.update(row(true)));
+      y = 50;
+      act(() => tree.update(row(false, false, "new")));
+      assert.equal(timedAnimations(), reduced ? 0 : 2);
+    } finally {
+      act(() => tree.unmount());
+      delete screen.waveReduced;
+      delete screen.waveFontScale;
+    }
+  }
 });

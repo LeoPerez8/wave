@@ -1,3 +1,4 @@
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { countInteraction } from "@/lib/interactionCounts";
 import { useOwnRenderCost } from "@/lib/renderCost";
 import { networkSignalHoldsUp, playerNotice, MOTION_MS } from "@wave/core";
@@ -13,10 +14,12 @@ import {
   RETURN_SPRINGS,
   type SkipDirection,
 } from "@wave/core";
+import { useIsFocused } from "expo-router";
 import * as Haptics from "expo-haptics";
 import {
   memo,
   useEffect,
+  useLayoutEffect,
   useRef,
   useSyncExternalStore,
   type ComponentRef,
@@ -26,9 +29,9 @@ import { View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   Easing,
+  LayoutAnimationConfig,
   type SharedValue,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withSequence,
   withSpring,
@@ -46,9 +49,11 @@ import { Glass } from "@/glass/Glass";
 import { NativeWaveGhost } from "@/glass/waveGlass";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { useBounceSpring } from "@/motion/bounce";
+import { MotionSlot, enterContent, leaveContent } from "@/motion/MotionSlot";
 import { Press } from "@/motion/Press";
 import { menuTouchOwnership, observeMenuTouchOwnership } from "@/motion/heldTouch";
 import {
+  useNowPlayingShown,
   beginNowPlayingDrag,
   beginNowPlayingDragOnUi,
   endNowPlayingDrag,
@@ -90,7 +95,7 @@ const DRAG_SLOP = CELL * 1.5;
 const EASE_OUT = Easing.out(Easing.exp);
 
 /** The thumbnail while the network holds the song up (Ghost wave, #1498). */
-const HELD_UP_THUMB = { filter: [{ saturate: 0.25 }] };
+const HELD_UP_SATURATION = 0.25;
 
 const skip = (direction: SkipDirection): Promise<void> =>
   direction === "next" ? skipToNext() : skipToPrevious();
@@ -138,6 +143,26 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
   const spring = useBounceSpring(RETURN_SPRINGS.miniPlayer);
   // The pill, which the song's card (on a long press) floats beside and highlights.
   const pill = useRef<ComponentRef<typeof View>>(null);
+
+  const focused = useIsFocused();
+  const covered = useNowPlayingShown();
+  const active = focused && !covered && !reduceMotion;
+  const reveal = useSharedValue(shown ? 1 : 0);
+  const previous = useRef({ shown, active });
+  useLayoutEffect(() => {
+    reveal.set(
+      shown && !previous.current.shown && previous.current.active && active
+        ? withTiming(1, { ...timingConfig(motionDuration(MOTION_MS.skipIn)), easing: EASE_OUT })
+        : shown
+          ? 1
+          : 0,
+    );
+    previous.current = { shown, active };
+  }, [shown, active, reveal]);
+  const arrival = useAnimatedStyle(() => ({
+    opacity: reveal.get(),
+    transform: [{ translateY: (1 - reveal.get()) * height }],
+  }));
 
   const width = useSharedValue(1);
   const widthRef = useRef(1);
@@ -259,11 +284,11 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
     <>
       <OnFloatingChrome value>
         <GestureDetector gesture={openPan}>
-          <View
+          <Animated.View
             pointerEvents="box-none"
             className="absolute"
             ref={pill}
-            style={{ left: grid.margin, right: grid.margin, bottom, height }}
+            style={[{ left: grid.margin, right: grid.margin, bottom, height }, arrival]}
             onLayout={(event) => {
               const measured = Math.max(1, event.nativeEvent.layout.width);
               widthRef.current = measured;
@@ -279,30 +304,40 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
                     pill={pill}
                     radius={radius}
                     heldUp={heldUp}
+                    active={active}
                     tapEnabled={pansEnabled}
                   />
                 </Animated.View>
               </GestureDetector>
-              {heldUp && (
-                // Inside the pill and on the RenderThread: nothing animates behind the glass (#93).
-                <NativeWaveGhost
-                  pointerEvents="none"
-                  importantForAccessibility="no-hide-descendants"
-                  accessibilityElementsHidden
-                  color={accent}
-                  period={signal}
-                  animating={!reduceMotion}
-                  style={{
-                    position: "absolute",
-                    left: 0,
-                    right: 0,
-                    bottom: GHOST_INSET,
-                    height: GHOST_HEIGHT,
-                  }}
-                />
-              )}
+              <LayoutAnimationConfig skipEntering>
+                {heldUp && (
+                  <Animated.View
+                    pointerEvents="none"
+                    className="absolute inset-0"
+                    entering={active ? enterContent : undefined}
+                    exiting={active ? leaveContent : undefined}
+                  >
+                    {/* Inside the pill and on the RenderThread, clear of the glass (#93). */}
+                    <NativeWaveGhost
+                      pointerEvents="none"
+                      importantForAccessibility="no-hide-descendants"
+                      accessibilityElementsHidden
+                      color={accent}
+                      period={signal}
+                      animating={active}
+                      style={{
+                        position: "absolute",
+                        left: 0,
+                        right: 0,
+                        bottom: GHOST_INSET,
+                        height: GHOST_HEIGHT,
+                      }}
+                    />
+                  </Animated.View>
+                )}
+              </LayoutAnimationConfig>
             </View>
-          </View>
+          </Animated.View>
         </GestureDetector>
       </OnFloatingChrome>
       {renderEnd}
@@ -319,6 +354,7 @@ type SongProps = {
   radius: number;
   /** Whether the network holds the song up: its thumbnail loses its colour. */
   heldUp: boolean;
+  active: boolean;
   /** Off while a long-press menu owns the touch. */
   tapEnabled: SharedValue<boolean>;
 };
@@ -339,6 +375,7 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
   pill,
   radius,
   heldUp,
+  active,
   tapEnabled,
 }: SongProps) {
   const { strings } = useLocalisation();
@@ -354,6 +391,20 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
   const notice = useSyncExternalStore(playbackState.subscribe, () =>
     playerNotice(playerTrouble(playbackState.get()), strings),
   );
+  const saturation = useSharedValue(heldUp ? HELD_UP_SATURATION : 1);
+  const previous = useRef(heldUp);
+  useLayoutEffect(() => {
+    const target = heldUp ? HELD_UP_SATURATION : 1;
+    saturation.set(
+      active && heldUp !== previous.current
+        ? withTiming(target, timingConfig(motionDuration(MOTION_MS.tabSwitch)))
+        : target,
+    );
+    previous.current = heldUp;
+  }, [active, heldUp, saturation]);
+  const thumbnail = useAnimatedStyle(() => ({
+    filter: saturation.get() === 1 ? [] : [{ saturate: saturation.get() }],
+  }));
   if (item === null) return null;
   const title = item.title ?? strings.playbackText.unknownTitle;
   const subtitle = notice ?? item.artist ?? strings.playbackText.unknownArtist;
@@ -383,16 +434,18 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
           style={{ gap: CELL * 1.5, paddingLeft: ART_INSET }}
         >
           {/* Held up by the network, the thumbnail loses its colour, at its full size. */}
-          <View style={heldUp ? HELD_UP_THUMB : undefined}>
+          <Animated.View style={thumbnail}>
             <Artwork uri={item.artworkUri ?? undefined} size={ART} radius={ART_RADIUS} />
-          </View>
+          </Animated.View>
           <View className="flex-1">
             <Text verbatim numberOfLines={1} variant="body" weight={500}>
               {title}
             </Text>
-            <Text numberOfLines={1} variant="body" tone="secondary">
-              {subtitle}
-            </Text>
+            <MotionSlot active={active} swapKey={notice ?? "artist"}>
+              <Text numberOfLines={1} variant="body" tone="secondary">
+                {subtitle}
+              </Text>
+            </MotionSlot>
           </View>
         </Press>
       </GestureDetector>

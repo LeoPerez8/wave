@@ -2,6 +2,7 @@ import { madeUpPicture } from "./madeUpPicture";
 import { replacePlays } from "./madeUpPlays";
 import { releaseNoticeSaid } from "./screenScenarios";
 import type { UntargetedScenario } from "./scenarios";
+import { typeInto } from "./typeInto";
 import { waitForControl } from "./waitFor";
 
 const HOUR = 60 * 60 * 1000;
@@ -91,6 +92,27 @@ const history = (
   },
 });
 
+const searchHistory = async (empty: boolean) => {
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  const { findPlaceholder } = await import("@wave/core");
+  const { language, strings } = currentLocalisation();
+  const label = findPlaceholder("history", language);
+  const field = await waitForControl(
+    () => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`),
+    "history-search",
+  );
+  typeInto(field, empty ? "Mars" : SONGS[0]![0]);
+  await waitForControl(
+    () =>
+      empty
+        ? document.body.textContent?.includes(strings.library.noMatch.history)
+          ? true
+          : null
+        : document.querySelector(`[aria-label="${strings.listeningHistory.goToMoment}"]`),
+    "history-search results",
+  );
+};
+
 /** Follows the visible month selector back twice and forward to the starting month. */
 const followMonthSelector = async (): Promise<void> => {
   const { currentLocalisation } = await import("@/localisation/localisation");
@@ -152,6 +174,12 @@ const remove = async (ids: readonly number[]): Promise<void> => {
 /** Listening History: removing plays (#2673) and its visible month selector (#3032). */
 export const HISTORY_SCENARIOS: readonly UntargetedScenario[] = [
   history("history-plays", "Listening History's plays, ready for a pointer to swipe a row."),
+  history("history-search", "A single matching play with Go to this moment.", () =>
+    searchHistory(false),
+  ),
+  history("history-no-results", "Find in Listening History with no matching plays.", () =>
+    searchHistory(true),
+  ),
   history("history-play-removed", "A play just removed: the toast with Undo.", (ids) =>
     remove(ids.slice(2, 3)),
   ),

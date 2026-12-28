@@ -1,3 +1,7 @@
+import { useReducedMotion } from "@/motion/motionDuration";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { rowTransition } from "@/motion/rowTransition";
 import IconX from "@tabler/icons-react-native/IconX";
 import {
   FOLLOW_SUGGESTIONS_PAGE,
@@ -100,6 +104,7 @@ export function FollowSuggestions({
 }) {
   useRenderCost("FollowSuggestions");
   const { strings } = useLocalisation();
+  const reduced = useReducedMotion();
   const [shown, setShown] = useState(FOLLOW_SUGGESTIONS_PAGE);
   const played = useFollowSuggestionPlayed(enabled);
   const followsRead = useFollowsRead();
@@ -126,18 +131,27 @@ export function FollowSuggestions({
         {strings.settings.noFollowSuggestions}
       </Text>
     );
+  const motion = reduced
+    ? {}
+    : { entering: enterContent, exiting: leaveContent, layout: rowTransition };
   return (
     <View style={{ paddingBottom: CELL * 1.5 }}>
-      {suggestions.map((suggestion) => (
-        <SuggestedArtistRow key={suggestion.key} suggestion={suggestion} />
-      ))}
-      {more && (
-        <TextButton
-          label={strings.shows.showMore}
-          className="self-start py-2"
-          onPress={() => setShown((count) => count + FOLLOW_SUGGESTIONS_PAGE)}
-        />
-      )}
+      <LayoutAnimationConfig skipEntering>
+        {suggestions.map((suggestion) => (
+          <Animated.View key={suggestion.key} {...motion}>
+            <SuggestedArtistRow suggestion={suggestion} />
+          </Animated.View>
+        ))}
+        {more && (
+          <Animated.View {...motion}>
+            <TextButton
+              label={strings.shows.showMore}
+              className="self-start py-2"
+              onPress={() => setShown((count) => count + FOLLOW_SUGGESTIONS_PAGE)}
+            />
+          </Animated.View>
+        )}
+      </LayoutAnimationConfig>
     </View>
   );
 }

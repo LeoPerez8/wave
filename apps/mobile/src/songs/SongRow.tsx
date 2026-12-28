@@ -1,4 +1,13 @@
-import { RADIUS } from "@wave/core";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
+import Animated, {
+  LayoutAnimationConfig,
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+} from "react-native-reanimated";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { measureRectNow } from "@/motion/measureRect";
+import { MOTION_MS, RADIUS } from "@wave/core";
 import IconCircle from "@tabler/icons-react-native/IconCircle";
 import IconCircleArrowDownFilled from "@tabler/icons-react-native/IconCircleArrowDownFilled";
 import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
@@ -17,7 +26,16 @@ import {
   leadTitle,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
-import { memo, useCallback, useMemo, type ReactNode } from "react";
+import {
+  memo,
+  useLayoutEffect,
+  useRef,
+  useCallback,
+  useMemo,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from "react";
 import {
   useWindowDimensions,
   View,
@@ -113,6 +131,7 @@ const FILE_MARK = 18;
 /** The downloaded and starred marks, sized to sit on the artist line's type. */
 const STATE_MARK = 14;
 
+const NO_SWIPE = { left: null, right: null };
 const NO_ACTIONS: readonly AccessibilityActionInfo[] = [];
 /**
  * The trailing column: the length's width, which grows with its text; a ranking's compact plays ("5×") from that width,
@@ -176,6 +195,57 @@ const titleRoom = (
   return width - taken;
 };
 
+/** Own the gap too, so the title gives way while the length stays at the far edge. */
+function SelectionCheck({
+  visible,
+  initial,
+  gap,
+  children,
+}: {
+  visible: boolean;
+  initial: boolean;
+  gap: number;
+  children: ReactNode;
+}) {
+  const reduced = useReducedMotion();
+  const { height, width } = useWindowDimensions();
+  const glyph = useRef<ComponentRef<typeof View>>(null);
+  const progress = useSharedValue((reduced ? visible : initial) ? 1 : 0);
+  const previous = useRef(initial);
+  useLayoutEffect(() => {
+    const changed = previous.current !== visible;
+    previous.current = visible;
+    if (!changed && !reduced) return;
+    const rect = reduced ? undefined : measureRectNow(glyph.current);
+    const target = visible ? 1 : 0;
+    progress.set(
+      rect && rect.bottom > 0 && rect.top < height && rect.right > 0 && rect.left < width
+        ? withTiming(target, timingConfig(motionDuration(MOTION_MS.tabSwitch)))
+        : target,
+    );
+  }, [visible, reduced, progress, height, width]);
+  const space = useAnimatedStyle(() => ({
+    width: progress.get() * (grid.stateCell + gap),
+    opacity: progress.get(),
+  }));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      importantForAccessibility="no-hide-descendants"
+      style={[{ overflow: "hidden", marginRight: -gap }, space]}
+    >
+      <View
+        ref={glyph}
+        collapsable={false}
+        className="items-center"
+        style={{ width: grid.stateCell }}
+      >
+        {children}
+      </View>
+    </Animated.View>
+  );
+}
+
 /** One memoized song leaf. Its list owns all changing stores and menu planning. */
 const coverIdentity = (props: SongRowPresentation) =>
   props.coverArtist
@@ -201,8 +271,20 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const { rowKey, onPress, onLongPress, onSwipe, swipeRight, swipeLeft, removes } = props;
   const { extraActions = NO_ACTIONS, onExtraAction } = props;
   const { language } = useLocalisation();
+  const reduced = useReducedMotion();
+  // Only a cell that actually displayed this unavailable entry can reveal its recording.
+  const [unresolved, setUnresolved] = useState<string | null>(null);
+  const missing = props.recycleType === "unavailableEntry";
+  if (missing && unresolved !== rowKey) setUnresolved(rowKey);
+  else if (!missing && unresolved !== null && unresolved !== rowKey) setUnresolved(null);
+  const reveal = !reduced && !missing && unresolved === rowKey;
+  const Details = reveal ? Animated.View : View;
   // Its list's selection as it is now, so a check flipping renders this row alone (#2488).
   const checked = useRowChecked(rowKey, props.checked);
+  // Allocate a check only once this cell selects. A recycled cell starts at its new song's state.
+  const [mode, setMode] = useState({ rowKey, initial: props.selecting, changed: false });
+  if (mode.rowKey !== rowKey) setMode({ rowKey, initial: props.selecting, changed: false });
+  else if (!mode.changed && mode.initial !== props.selecting) setMode({ ...mode, changed: true });
   const press = useCallback(() => onPress(rowKey), [onPress, rowKey]);
   const preparesMenu = props.preparesMenu ?? true;
   // A menu prepared during the hold (#1611) gets its haptic from `Press`; any other at the delay.
@@ -215,7 +297,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
     [onExtraAction, rowKey],
   );
   const swipe = useMemo(() => {
-    if (props.selecting || onSwipe === undefined) return undefined;
+    if (onSwipe === undefined) return undefined;
     const side = (
       action: RowMenuAction | null | undefined,
       direction: RowSwipeSide,
@@ -235,9 +317,9 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
     const right = side(swipeRight, "right");
     const left = side(swipeLeft, "left");
     return right === null && left === null ? undefined : { right, left };
-  }, [rowKey, onSwipe, swipeRight, swipeLeft, removes, props.selecting, language]);
+  }, [rowKey, onSwipe, swipeRight, swipeLeft, removes, language]);
   const actions =
-    swipe === undefined
+    swipe === undefined || props.selecting
       ? extraActions.length === 0
         ? {}
         : { accessibilityActions: [...extraActions], onAccessibilityAction: extra }
@@ -260,14 +342,19 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const fileIcon = (
     <IconFileOff size={FILE_MARK} color={tertiary} strokeWidth={ICON.button.stroke} />
   );
-  const check = props.selecting && (
-    <View className="items-center" style={{ width: grid.stateCell }}>
+  const check = (props.selecting || mode.changed) && (
+    <SelectionCheck
+      key={rowKey}
+      initial={mode.initial}
+      visible={props.selecting}
+      gap={props.leading === "lead" ? LEAD_GAP : ROW_GAP}
+    >
       {checked ? (
         <IconCircleCheckFilled size={ICON.button.size} color={accent} />
       ) : (
         <IconCircle size={ICON.button.size} color={tertiary} strokeWidth={ICON.button.stroke} />
       )}
-    </View>
+    </SelectionCheck>
   );
   // At large text the row's end goes on the second line, the title over all of it (#2741).
   const under = props.trailing && lengthUnderTitle(fontScale);
@@ -303,6 +390,44 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
     props.leading === "lead" ? (
       <LeadSong {...props} check={check} star={glyph(highlight)} downloadedColor={glyph(accent)} />
     ) : null;
+  const details = content === null && (
+    <Details className="flex-1" {...(reveal ? { entering: enterContent } : {})}>
+      <SongTitle
+        {...props}
+        line={{ fontScale, room: titleRoom(props, width, fontScale) }}
+        // A one-line row with no second line keeps its downloaded mark beside the title.
+        mark={
+          props.downloadedMark === "title" && (
+            <Animated.View entering={reduced ? undefined : enterContent}>
+              <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
+            </Animated.View>
+          )
+        }
+      />
+      {/* A one-line row's second line shows only a download, a missing file or, at large text, its length. */}
+      {props.secondLine !== "" || !props.oneLine || under ? (
+        <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
+          {props.downloadedMark === "secondLine" && (
+            <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
+          )}
+          {(props.starUnder || under) && star}
+          <Text variant="footnote" tone="secondary" numberOfLines={1} className="flex-1">
+            {props.secondLine}
+          </Text>
+          {under && adder}
+          {under && length}
+        </View>
+      ) : null}
+      {props.progress !== null &&
+        (props.oneLine && !reduced ? (
+          <Animated.View exiting={leaveContent}>
+            <ProgressBar progress={props.progress} flush={rowHeight === grid.lineRow} />
+          </Animated.View>
+        ) : (
+          <ProgressBar progress={props.progress} flush={rowHeight === grid.lineRow} />
+        ))}
+    </Details>
+  );
   const row = (
     <Press
       accessibilityRole={props.accessibilityRole}
@@ -359,36 +484,13 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
               {props.fileNotFound && fileIcon}
             </View>
           )}
-          <View className="flex-1">
-            <SongTitle
-              {...props}
-              line={{ fontScale, room: titleRoom(props, width, fontScale) }}
-              // A one-line row with no second line keeps its downloaded mark beside the title.
-              mark={
-                props.downloadedMark === "title" && (
-                  <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
-                )
-              }
-            />
-            {/* A one-line row's second line shows only a download, a missing file or, at large text, its length. */}
-            {props.secondLine !== "" || !props.oneLine || under ? (
-              <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-                {props.downloadedMark === "secondLine" && (
-                  <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
-                )}
-                {(props.starUnder || under) && star}
-                <Text variant="footnote" tone="secondary" numberOfLines={1} className="flex-1">
-                  {props.secondLine}
-                </Text>
-                {under && adder}
-                {under && length}
-              </View>
-            ) : null}
-            {props.progress !== null && (
-              // Two lines and the bar fit a one-line row's 48dp without the gap.
-              <ProgressBar progress={props.progress} flush={rowHeight === grid.lineRow} />
-            )}
-          </View>
+          {props.oneLine ? (
+            <LayoutAnimationConfig key={props.coverVideo ?? rowKey} skipEntering skipExiting>
+              {details}
+            </LayoutAnimationConfig>
+          ) : (
+            details
+          )}
           {props.fileNotFoundIcon === "trailing" && (
             <View className="items-center" style={{ width: CELL * 3 }}>
               {fileIcon}
@@ -441,7 +543,12 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   return swipe === undefined ? (
     full
   ) : (
-    <SwipeableRow swipe={swipe} rowKey={rowKey} handleWidth={props.handleWidth}>
+    <SwipeableRow
+      enabled={!props.selecting}
+      swipe={props.selecting ? NO_SWIPE : swipe}
+      rowKey={rowKey}
+      handleWidth={props.handleWidth}
+    >
       {full}
     </SwipeableRow>
   );

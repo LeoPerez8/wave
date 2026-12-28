@@ -101,7 +101,7 @@ const [
       import Animated from ${reanimated};
       export default Animated;
       export const useReducedMotion = () => scope.reduced ?? false;
-      export const FadeInDown = {duration: () => ({})};
+      export const LayoutAnimationConfig = ({ children }) => children;
       export const cancelAnimation = () => {}, withRepeat = value => value;
       export const useAnimatedReaction = () => {};
       export const useFrameCallback = (frame) => { scope.frame = frame; return { setActive() {} }; };
@@ -1335,6 +1335,73 @@ test("a backstage joke spans search and refinement at the original cadence and n
     assert.doesNotMatch(rendered(), /Zooming in on the logo|I give up/);
     await act(() => t.mock.timers.tick(3400));
     assert.doesNotMatch(rendered(), /I give up/);
+  } finally {
+    scope().opening = null;
+    await act(() => renderer.unmount());
+  }
+});
+
+test("visible queue rows close a removed entry's space without animating recycled or hidden rows", async () => {
+  const renderer = await drawQueue(queueAt(0));
+  try {
+    const shift = () =>
+      scope().list?.itemLayoutAnimation as (bounds: Record<string, number>) => {
+        initialValues: { originY?: number };
+        animations: { originY?: number };
+      };
+    const bounds = {
+      currentOriginY: 120,
+      targetOriginY: 64,
+      currentGlobalOriginY: 320,
+      targetGlobalOriginY: 264,
+      windowHeight: 800,
+      currentHeight: 56,
+      targetHeight: 56,
+    };
+    await act(() => show(queueAt(0, ["k0", "k2", "k3"])));
+    assert.equal(shift()(bounds).initialValues.originY, 120);
+    assert.equal(shift()(bounds).animations.originY, 64);
+    assert.notEqual(shift()({ ...bounds, currentOriginY: -1e7 }).initialValues.originY, -1e7);
+    await act(() =>
+      renderer.update(
+        createElement(UpNextList, {
+          bottomInset: 0,
+          ground: {} as never,
+          paneTop: 0,
+          visible: false,
+        }),
+      ),
+    );
+    assert.notEqual(shift()(bounds).initialValues.originY, 120);
+    scope().reduced = true;
+    await act(() =>
+      renderer.update(
+        createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0 }),
+      ),
+    );
+    assert.notEqual(shift()(bounds).initialValues.originY, 120);
+  } finally {
+    scope().reduced = false;
+    await act(() => renderer.unmount());
+  }
+});
+
+test("finishing a Magic Queue above the sticky heading keeps the song under the finger", async () => {
+  scope().opening = { sessionId: "session", phase: "refining" };
+  const state = {
+    ...queueAt(
+      0,
+      Array.from({ length: 40 }, (_, i) => "k" + i),
+    ),
+    context: { kind: "magic", id: "session" } as const,
+  };
+  const renderer = await drawQueue(state);
+  try {
+    scope().scroll!.set(320);
+    scope().scrolledTo = undefined;
+    scope().opening = null;
+    await act(() => show({ ...state, entries: state.entries.slice() }));
+    assert.equal(scope().scrolledTo, 268);
   } finally {
     scope().opening = null;
     await act(() => renderer.unmount());

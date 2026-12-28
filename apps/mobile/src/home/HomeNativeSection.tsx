@@ -1,3 +1,4 @@
+import { ShelfSlot } from "./ShelfSlot";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { PixelRatio, useWindowDimensions } from "react-native";
 import {
@@ -123,17 +124,20 @@ function NativeShowsSection() {
     return { section: shelf, menus: nextMenus, presses: nextPresses };
   }, [windowRows, language, strings, photos, cardWidth, stubWidth, start, rows.length]);
   const onPress = useCallback((cardId: string) => presses.get(cardId)?.(), [presses]);
-  if (rows.length === 0) return null;
   return (
-    <TitledSection title={homeSectionTitle("upcoming-shows", strings)}>
-      <HomeViewport
-        section={section}
-        menus={menus}
-        onPress={onPress}
-        onFirst={setFirst}
-        style={{ height: showTicketRowHeight(fontScale), marginHorizontal: -grid.margin }}
-      />
-    </TitledSection>
+    <ShelfSlot>
+      {rows.length > 0 && (
+        <TitledSection title={homeSectionTitle("upcoming-shows", strings)}>
+          <HomeViewport
+            section={section}
+            menus={menus}
+            onPress={onPress}
+            onFirst={setFirst}
+            style={{ height: showTicketRowHeight(fontScale), marginHorizontal: -grid.margin }}
+          />
+        </TitledSection>
+      )}
+    </ShelfSlot>
   );
 }
 

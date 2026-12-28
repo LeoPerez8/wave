@@ -1,3 +1,4 @@
+import { MotionSlot } from "@/motion/MotionSlot";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { TextButton } from "@/components/TextButton";
 import { TITLE_CONTROL_OUTDENT } from "@/components/titleMenu";
@@ -132,20 +133,23 @@ export default function FollowedArtistsSettingsScreen() {
   useScreenContent(true);
   const followed = searching ? new Map(follows.map((follow) => [follow.key, follow])) : null;
   const suggestions = enabled && section === "suggestions";
+  const preferencesLabel = preferencesOpen ? strings.settings.close : strings.settings.preferences;
   const header = (
     <View style={{ gap: CELL }}>
-      {preferencesOpen && (
-        <View>
-          <SettingsSwitch
-            label={strings.settings.followedArtists}
-            value={enabled}
-            onValueChange={setFollowedArtistsEnabled}
-          />
-          <Hairline />
-          <FollowCountryRow />
-        </View>
-      )}
       <View>
+        <MotionSlot>
+          {preferencesOpen && (
+            <View style={{ paddingBottom: CELL }}>
+              <SettingsSwitch
+                label={strings.settings.followedArtists}
+                value={enabled}
+                onValueChange={setFollowedArtistsEnabled}
+              />
+              <Hairline />
+              <FollowCountryRow />
+            </View>
+          )}
+        </MotionSlot>
         <SearchField
           value={query}
           onChange={setQuery}
@@ -201,7 +205,8 @@ export default function FollowedArtistsSettingsScreen() {
       page="followedArtists"
       actions={
         <TextButton
-          label={preferencesOpen ? strings.settings.close : strings.settings.preferences}
+          label={preferencesLabel}
+          accessibilityLabel={preferencesLabel}
           accessibilityState={{ expanded: preferencesOpen }}
           style={{ marginLeft: CELL, marginRight: TITLE_CONTROL_OUTDENT }}
           labelVariant={{

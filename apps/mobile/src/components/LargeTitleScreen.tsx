@@ -38,6 +38,8 @@ import {
 } from "./titleMenu";
 
 type Props = {
+  /** The scroll view anchors the first visible section. Sections supply their own margins. */
+  anchorSections?: boolean;
   title: string;
   /** Draws Wave's two waves before the title (Home's). */
   waves?: boolean | undefined;
@@ -217,6 +219,7 @@ export const useLargeTitleTop = (): number => useSafeAreaInsets().top + 16;
  * while it is current scrolls back to the top.
  */
 export function LargeTitleScreen({
+  anchorSections = false,
   title,
   waves,
   wavesFlow,
@@ -237,6 +240,7 @@ export function LargeTitleScreen({
       contentContainerStyle={{ paddingTop: top, paddingBottom: bottom }}
       contentInsetAdjustmentBehavior="never"
       refreshControl={refreshControl}
+      maintainVisibleContentPosition={anchorSections ? { minIndexForVisible: 0 } : undefined}
     >
       <PageTopGradient inScroll />
       <LargeTitle
@@ -246,7 +250,11 @@ export function LargeTitleScreen({
         action={action}
         titleLongPress={titleLongPress}
       />
-      <View style={{ paddingHorizontal: grid.margin }}>{children}</View>
+      {anchorSections ? (
+        children
+      ) : (
+        <View style={{ paddingHorizontal: grid.margin }}>{children}</View>
+      )}
     </HeldScrollView>
   );
 }

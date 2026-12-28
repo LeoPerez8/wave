@@ -161,7 +161,7 @@ afterEach(() => {
 
 /** The recent searches shown: a text's words, an opened artist's name. */
 const recentShown = async (): Promise<string[]> =>
-  (await shown(searches.useRecentSearches)).map((entry) =>
+  (await shown(searches.useRecentSearches))!.map((entry) =>
     entry.kind === "text"
       ? entry.query
       : `opened ${entry.result.kind === "artist" ? entry.result.name : entry.result.kind}`,
@@ -191,7 +191,7 @@ test("cleared recent searches come back in order, opened results too; clearing n
 
   // × takes one row off at once, and says nothing.
   toast.currentToast.set(null);
-  const [, opened, text] = await shown(searches.useRecentSearches);
+  const [, opened, text] = (await shown(searches.useRecentSearches))!;
   searches.removeRecentSearch(opened!);
   searches.removeRecentSearch(text!);
   assert.deepEqual(await recentShown(), ["harbor lights"]);

@@ -38,6 +38,8 @@ const stubs: Record<string, string> = {
   `),
   "react-native-reanimated": stubModule(`
     import { useState } from ${react};
+    export default { View: "div" };
+    export const LayoutAnimationConfig = ({ children }) => children;
     export const createAnimatedComponent = component => component;
     export const Easing = { out: value => value, exp: value => value };
     export const useReducedMotion = () => true;

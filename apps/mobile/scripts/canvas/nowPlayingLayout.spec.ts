@@ -149,3 +149,29 @@ for (const device of ["s24plus", "xiaomi"] as const) {
     }
   }
 }
+
+test(
+  "translation stays failed until Try Again restores the verses",
+  { skip: !baseURL },
+  async () => {
+    const context = await browser.newContext({ viewport: canvasDevice("s24plus") });
+    try {
+      const page = await context.newPage();
+      const url = new URL("/?state=now-playing-translation-failed&lang=pt-BR&db=snapshot", baseURL);
+      await page.goto(url.href, { waitUntil: "domcontentloaded" });
+      await page.waitForFunction(() => document.documentElement.dataset.canvasReady === "true");
+      // Let the player finish opening and any repeated translation requests settle.
+      await page.waitForTimeout(1350);
+      const { playbackText } = catalogueOf("pt-BR");
+      const failure = page.getByText(playbackText.couldntTranslateTheLyrics, { exact: true });
+      const translated = page.getByText("Maré baixa no meu bolso", { exact: true });
+      assert.ok(await failure.isVisible());
+      assert.ok(!(await translated.isVisible()));
+      await page.getByRole("button", { name: playbackText.tryAgain, exact: true }).click();
+      await translated.waitFor();
+      await failure.waitFor({ state: "hidden" });
+    } finally {
+      await context.close();
+    }
+  },
+);

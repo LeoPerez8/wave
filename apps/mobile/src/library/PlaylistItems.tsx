@@ -1,3 +1,4 @@
+import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import type { PlaylistDates } from "./usePlaylistDates";
 import { entryReleaseSong, releaseSongDate } from "./releaseSong";
 import {
@@ -13,6 +14,7 @@ import IconPlus from "@tabler/icons-react-native/IconPlus";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import {
   ICON,
+  MOTION_MS,
   entryAdder,
   goToSuggestionsScroll,
   moveItem,
@@ -50,9 +52,11 @@ import { useWindowDimensions, View, type AccessibilityActionInfo } from "react-n
 import { Text } from "@/components/Text";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
+  type EntryExitAnimationFunction,
+  type ExitAnimationsValues,
+  type LayoutAnimationFunction,
   useAnimatedReaction,
   useDerivedValue,
-  useReducedMotion,
   useSharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -99,6 +103,9 @@ import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPla
 import { PlaylistPill } from "./PlaylistPill";
 import { movePlaylistItem, removePlaylistItems } from "./playlists";
 import { useSpineEntries } from "./useSpine";
+import { rowTransition } from "@/motion/rowTransition";
+import { useScreenSight } from "@/lib/screenSight";
+import { MotionSlot, leaveContent } from "@/motion/MotionSlot";
 import { Press } from "@/motion/Press";
 
 /** What the list holds besides the entries: the empty note, then the recommendations. */
@@ -276,6 +283,7 @@ function AddSongsTile({ playlistId, from }: { playlistId: number; from: string }
 const DraggableEntry = memo(function DraggableEntry({
   row,
   rowKey,
+  exiting,
   index,
   drag,
   lifted,
@@ -283,6 +291,7 @@ const DraggableEntry = memo(function DraggableEntry({
 }: {
   row: ReactElement<SongRowActions>;
   rowKey: string;
+  exiting: EntryExitAnimationFunction;
   index: number;
   drag: DragRows;
   lifted: boolean;
@@ -300,7 +309,10 @@ const DraggableEntry = memo(function DraggableEntry({
     [pan, grip, secondary, drag.rowHeight],
   );
   return (
-    <Animated.View style={[{ height: drag.rowHeight, opacity: lifted ? 0 : 1 }, style]}>
+    <Animated.View
+      exiting={exiting}
+      style={[{ height: drag.rowHeight, opacity: lifted ? 0 : 1 }, style]}
+    >
       {cloneElement(row, { accessory, ...GRIP_ROOM, handleWidth: grip ? GRIP_WIDTH : 0 })}
     </Animated.View>
   );
@@ -713,6 +725,36 @@ export function PlaylistItems({
     sectionMeasured.current = true;
   }, []);
   const reduceMotion = useReducedMotion();
+  // Legend keeps the position component for the lifetime of a recycled cell. Let it
+  // move only for Find, never for a drag or an anchored insertion above suggestions.
+  const screen = useScreenSight();
+  const filtering = useSharedValue(false);
+  const previousMatches = useRef(found);
+  useLayoutEffect(() => {
+    const changed = previousMatches.current !== found;
+    previousMatches.current = found;
+    const duration = motionDuration(MOTION_MS.skipIn);
+    const moving =
+      duration > 0 && changed && !reduceMotion && !nativeRows && drag === null && screen.visible();
+    filtering.set(moving);
+    if (!moving) return;
+    const timer = setTimeout(() => filtering.set(false), duration);
+    return () => clearTimeout(timer);
+  }, [found, filtering, reduceMotion, nativeRows, drag, screen]);
+  const exitMatch = useCallback(
+    (frame: ExitAnimationsValues) => {
+      "worklet";
+      return filtering.get() ? leaveContent(frame) : { initialValues: {}, animations: {} };
+    },
+    [filtering],
+  );
+  const moveMatch = useCallback<LayoutAnimationFunction>(
+    (frame) => {
+      "worklet";
+      return filtering.get() ? rowTransition(frame) : { initialValues: {}, animations: {} };
+    },
+    [filtering],
+  );
   const goToSuggestions = () => {
     const handle = list.current;
     if (handle === null) return;
@@ -883,10 +925,12 @@ export function PlaylistItems({
       }
       // No grip, nor its room, in a playlist whose songs can't be moved, or beside the date
       // spine: a sorted playlist can't be dragged, and the spine takes that room.
-      if (!abilities.reorder || spine.show) return row;
+      if (!abilities.reorder || spine.show)
+        return <Animated.View exiting={exitMatch}>{row}</Animated.View>;
       return (
         <DraggableEntry
           row={row as ReactElement<SongRowActions>}
+          exiting={exitMatch}
           rowKey={key}
           index={index}
           drag={rowDrag}
@@ -895,7 +939,18 @@ export function PlaylistItems({
         />
       );
     },
-    [abilities.reorder, spine.show, rowDrag, drag, selecting, reorderable, dates, typed, adderOf],
+    [
+      abilities.reorder,
+      spine.show,
+      rowDrag,
+      drag,
+      selecting,
+      reorderable,
+      dates,
+      typed,
+      adderOf,
+      exitMatch,
+    ],
   );
   const renderSlot = useCallback(
     ({ item }: { item: Item }) =>
@@ -909,11 +964,20 @@ export function PlaylistItems({
               items={keptRows(read) ?? NO_ITEMS}
               visit={suggestions}
               selection={recommendationSelection}
+              sectionSight={sectionSight}
             />
           </View>
         )
       ) : null,
-    [abilities.addSongs, onSectionLayout, playlistId, read, suggestions, recommendationSelection],
+    [
+      abilities.addSongs,
+      onSectionLayout,
+      playlistId,
+      read,
+      suggestions,
+      recommendationSelection,
+      sectionSight,
+    ],
   );
 
   const swipe = useCallback(
@@ -1016,8 +1080,10 @@ export function PlaylistItems({
           allRead={skeletons === null}
           of="playlist"
         />
-        {abilities.addSongs && playlistId !== null && found === null && !selecting && (
-          <AddSongsTile playlistId={playlistId} from={path} />
+        {abilities.addSongs && playlistId !== null && found === null && (
+          <MotionSlot>
+            {!selecting && <AddSongsTile playlistId={playlistId} from={path} />}
+          </MotionSlot>
         )}
       </CompactTitleHead>
     ),
@@ -1087,6 +1153,7 @@ export function PlaylistItems({
                     items={keptRows(read) ?? NO_ITEMS}
                     visit={suggestions}
                     selection={recommendationSelection}
+                    sectionSight={sectionSight}
                   />
                 )}
               </View>
@@ -1129,6 +1196,7 @@ export function PlaylistItems({
       >
         <SongList
           animated
+          itemLayoutAnimation={moveMatch}
           ref={list}
           refScrollView={scrollRef}
           keyboardShouldPersistTaps="handled"

@@ -396,7 +396,7 @@ export function RecentlyPlayedShelf({
     }
   });
   return (
-    <ShortcutPages title={title} shortcuts={shortcuts} compact>
+    <ShortcutPages recent title={title} shortcuts={shortcuts} compact>
       {(content, dots) => (
         <TitledSection title={title} selecting={selecting} control={dots} top={18}>
           {content}

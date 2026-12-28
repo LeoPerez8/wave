@@ -2,6 +2,7 @@ import { statsListening, type StatsListeningInput } from "@wave/core";
 import { useMemo } from "react";
 import { useWindowDimensions, View } from "react-native";
 
+import { MotionSlot } from "@/motion/MotionSlot";
 import { CELL } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
 import { openHistoryAt, openStatsTimeListened } from "@/library/routes";
@@ -11,8 +12,9 @@ import { BarChart } from "./BarChart";
 import { StatFacts } from "./StatFacts";
 
 /** The block's text at font scale 1 (Title 2, Footnote, the section's title, Caption) and the rest of it. */
-const TEXT_HEIGHT = 28 + 18 + 26 + 16;
-const FIXED_HEIGHT = CELL * 2 + CELL * 5 + CELL * 1.5 + 112 + CELL / 2;
+const FACTS_TEXT = 28 + 18;
+const CHART_TEXT = 26 + 16;
+const CHART_HEIGHT = CELL * 5 + CELL * 1.5 + 112 + CELL / 2;
 
 /**
  * Stats' opening: the chosen period's time listened and plays, then its bars of time listened. A
@@ -26,32 +28,46 @@ export function StatsTotal({ listening }: { listening: StatsListeningInput | und
     () => (listening === undefined ? null : statsListening(listening, language)),
     [listening, language],
   );
-  if (listening === undefined)
-    return <View style={{ height: FIXED_HEIGHT + TEXT_HEIGHT * fontScale }} />;
-  if (shown === null) return null;
-  const { facts, chart } = shown;
+  const chart = shown?.chart;
   return (
-    <View style={{ marginTop: CELL * 2 }}>
-      <StatFacts facts={facts} />
-      {chart !== null && (
-        <TitledSection
-          title={strings.statsListening.title}
-          open={{
-            hint: strings.stats.opens(strings.statsListening.title),
-            onPress: () => openStatsTimeListened(listening.period),
-          }}
-        >
-          <BarChart
-            bars={chart.bars}
-            axis={chart.axis}
-            summary={chart.summary}
-            onOpen={(index) => {
-              const id = chart.bars[index]?.playId;
-              if (id != null) openHistoryAt(id);
-            }}
-          />
-        </TitledSection>
-      )}
-    </View>
+    <>
+      <MotionSlot swapKey={listening?.period}>
+        {listening === undefined ? (
+          <View style={{ height: CELL * 2 + FACTS_TEXT * fontScale }} />
+        ) : (
+          shown && (
+            <View style={{ marginTop: CELL * 2 }}>
+              <StatFacts facts={shown.facts} />
+            </View>
+          )
+        )}
+      </MotionSlot>
+      <MotionSlot>
+        {listening === undefined ? (
+          <View style={{ height: CHART_HEIGHT + CHART_TEXT * fontScale }} />
+        ) : (
+          chart && (
+            <TitledSection
+              title={strings.statsListening.title}
+              open={{
+                hint: strings.stats.opens(strings.statsListening.title),
+                onPress: () => openStatsTimeListened(listening.period),
+              }}
+            >
+              <BarChart
+                period={listening.period}
+                bars={chart.bars}
+                axis={chart.axis}
+                summary={chart.summary}
+                onOpen={(index) => {
+                  const id = chart.bars[index]?.playId;
+                  if (id != null) openHistoryAt(id);
+                }}
+              />
+            </TitledSection>
+          )
+        )}
+      </MotionSlot>
+    </>
   );
 }

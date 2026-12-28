@@ -16,6 +16,8 @@ import { NavigatorStateContext } from "expo-router/build/react-navigation/core/u
 import { makeExternalStore } from "@wave/client/externalStore";
 import {
   countingReanimated,
+  resetTimedAnimations,
+  timedAnimations,
   loadWithStubs,
   nativeStubs,
   stubModule,
@@ -104,12 +106,12 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         export { default } from ${JSON.stringify(countingReanimated)};
         export const useDerivedValue=()=>null,useAnimatedReaction=()=>{},useScrollOffset=()=>{};
         export const useAnimatedRef=()=>({current:null}),useFrameCallback=()=>({setActive:()=>{}});
-        export const measure=()=>null,scrollTo=()=>{};
+        export const LayoutAnimationConfig=({children})=>children; export const useReducedMotion=()=>!!globalThis.playlistRenderTest.reduce; export const measure=()=>null,scrollTo=()=>{};
       `),
       "@/motion/handleHold": stubModule("export const handleHold={}"),
       "react-native-worklets": stubModule("export const scheduleOnRN=()=>null"),
       "@/components/CompactTitle": stubModule(
-        "export const CompactTitleHead=()=>null,useCompactTitleList=()=>null",
+        "export const CompactTitleHead=({children})=>children,useCompactTitleList=()=>null",
       ),
       "@/lib/timingRouter": stubModule("export const router=()=>null"),
       "@/components/FloatingPill": stubModule("export const FLOATING_PILL_ROOM=()=>null"),
@@ -135,7 +137,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       ),
       "@/playback/rowSwipe": stubModule("export const runTrackSwipe=()=>null"),
       "@/selection/useListSelection": stubModule(
-        "export const selection={selecting:false,end:()=>{}},useListSelection=()=>selection",
+        "export const selection={get selecting(){return !!globalThis.playlistRenderTest.selecting},end:()=>{}},useListSelection=()=>selection",
       ),
       "@/selection/useDragSelect": stubModule("export const useDragSelect=()=>({})"),
       "@/settings/ytMusic": stubModule("export const useYtMusicEnabled=()=>null"),
@@ -155,7 +157,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         "export const explainUnavailable=()=>null,openUnavailableEntryActions=()=>null",
       ),
       "./FindInPlaylist": stubModule(
-        `import {createElement, Fragment} from ${JSON.stringify(import.meta.resolve("react"))}; export const FindFrame="frame",FindHead=props=>createElement(Fragment,null,props.lead,props.header),entryText=()=>null,useFindInList=shown=>({shown,found:null}),useFindInLegendList=(_,shown)=>useFindInList(shown)`,
+        `import {createElement, Fragment} from ${JSON.stringify(import.meta.resolve("react"))}; export const FindFrame="frame",FindHead=props=>createElement(Fragment,null,props.lead,props.header),entryText=()=>null,useFindInList=shown=>globalThis.playlistRenderTest.filter ? {shown:shown.slice(1),found:[1]} : ({shown,found:null}),useFindInLegendList=(_,shown)=>useFindInList(shown)`,
       ),
       "./playlists": stubModule(
         "export const emptyPlaylistRow=()=>{},movePlaylistItem=()=>{},removePlaylistItems=()=>{}",
@@ -332,7 +334,8 @@ test("the sort picks the native list, never how many songs the date index has pl
 test("a playlist Wave doesn't own keeps selection and leaves no edit behind", async () => {
   const list = await listOf(playlistAbilities("notOwned"), { playlistId: null, entries: listed });
   const row = createElement("row");
-  assert.equal(list.decorateRow(row, list.data[0], 0), row, "no grip, nor its room");
+  const plain = list.decorateRow(row, list.data[0], 0) as ReactElement<{ children: ReactNode }>;
+  assert.equal(plain.props.children, row, "no grip, nor its room");
   assert.deepEqual(list.rowActions(list.data[0], 0), []);
   assert.equal(list.song(list.data[0]).facts?.inPlaylist, false);
   assert.equal(list.onSongRemove, undefined);
@@ -680,6 +683,113 @@ test("the Smart tab leaves room for the floating chrome", async () => {
     );
   } finally {
     await act(() => tree?.unmount());
+  }
+});
+
+test("filtering moves a surviving song in the viewport without animating parked cells", async () => {
+  const shared = (
+    globalThis as unknown as {
+      playlistRenderTest: {
+        filter?: boolean;
+        reduce?: boolean;
+        list: ListProps & {
+          itemLayoutAnimation: (bounds: Record<string, number>) => {
+            animations: { originY?: number };
+          };
+        };
+      };
+    }
+  ).playlistRenderTest;
+  const bounds = {
+    currentOriginY: 96,
+    targetOriginY: 48,
+    currentGlobalOriginY: 220,
+    targetGlobalOriginY: 172,
+    windowHeight: 800,
+    currentHeight: 48,
+    targetHeight: 48,
+  };
+  const page = () =>
+    createElement(PlaylistItems, {
+      ...songs,
+      abilities: playlistAbilities("owned"),
+      entries: kept,
+    });
+  let tree!: ReactTestRenderer;
+  await act(() => {
+    tree = create(page());
+  });
+  try {
+    const move = shared.list.itemLayoutAnimation;
+    const first = shared.list.decorateRow(
+      createElement("row"),
+      shared.list.data[0],
+      0,
+    ) as ReactElement<{
+      exiting: (bounds: Record<string, number>) => { animations: { opacity?: number } };
+    }>;
+    const exit = first.props.exiting;
+    assert.equal(exit(bounds).animations.opacity, undefined);
+    assert.equal(move(bounds).animations.originY, undefined);
+    shared.filter = true;
+    await act(() => tree.update(page()));
+    assert.equal(shared.list.keyExtractor(shared.list.data[0]), "2");
+    assert.equal(
+      addsSongs(shared.list),
+      false,
+      "Find leaves no Add Songs space to animate during scroll restoration",
+    );
+    assert.equal(move(bounds).animations.originY, 48);
+    assert.equal(exit(bounds).animations.opacity, 0);
+    assert.equal(exit({ ...bounds, currentGlobalOriginY: 820 }).animations.opacity, undefined);
+    assert.equal(move({ ...bounds, currentGlobalOriginY: -120 }).animations.originY, undefined);
+    shared.filter = false;
+    await act(() => tree.update(page()));
+    assert.equal(move({ ...bounds, targetOriginY: 144 }).animations.originY, 144);
+    shared.reduce = true;
+    shared.filter = true;
+    await act(() => tree.update(page()));
+    assert.equal(move(bounds).animations.originY, undefined);
+  } finally {
+    delete shared.filter;
+    delete shared.reduce;
+    await act(() => tree.unmount());
+  }
+});
+
+test("selection closes Add Songs and restores it without replacing the playlist head", async () => {
+  const shared = (globalThis as unknown as { playlistRenderTest: { selecting?: boolean } })
+    .playlistRenderTest;
+  const header = async () =>
+    (await listOf(playlistAbilities("owned"), { entries: kept })).ListHeaderComponent;
+  const initial = await header();
+  let tree!: ReactTestRenderer;
+  await act(() => {
+    tree = create(initial);
+  });
+  try {
+    const title = tree.root.findByType("header" as never);
+    const measure = (height: number) =>
+      tree.root
+        .find((node) => typeof node.type === "string" && typeof node.props.onLayout === "function")
+        .props.onLayout({ nativeEvent: { layout: { height } } });
+    resetTimedAnimations();
+    measure(72);
+    assert.equal(timedAnimations(), 0);
+    shared.selecting = true;
+    const selecting = await header();
+    await act(() => tree.update(selecting));
+    measure(0);
+    assert.equal(tree.root.findAllByType("press" as never).length, 0);
+    assert.equal(timedAnimations(), 1);
+    await act(() => tree.update(initial));
+    measure(72);
+    assert.equal(tree.root.findAllByType("press" as never).length, 1);
+    assert.equal(timedAnimations(), 2);
+    assert.equal(tree.root.findByType("header" as never), title);
+  } finally {
+    delete shared.selecting;
+    await act(() => tree.unmount());
   }
 });
 

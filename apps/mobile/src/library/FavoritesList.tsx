@@ -40,6 +40,7 @@ import { openYtSongActions, runYtSongSwipe } from "@/ytmusic/YtSongActions";
 import { listDownloadAction, useFavoritesDownloadButton } from "@/ytmusic/YtSongList";
 
 import { useDragSelectPreview } from "./dragSelectPreview.ts";
+import { FavoritesBody } from "./FavoritesBody";
 import { FavoritesExportLine } from "./FavoritesExportLine";
 import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
 import { SpineHead } from "./SpineHead";
@@ -193,13 +194,15 @@ export function FavoritesList({ empty }: { empty: string }) {
 
   if (entries.length === 0) {
     return (
-      <View style={{ paddingHorizontal: grid.margin }}>
-        <EmptyState icon={IconStar} title={strings.library.noFavorites} message={empty} />
-      </View>
+      <FavoritesBody empty>
+        <View style={{ paddingHorizontal: grid.margin }}>
+          <EmptyState icon={IconStar} title={strings.library.noFavorites} message={empty} />
+        </View>
+      </FavoritesBody>
     );
   }
 
-  return (
+  const rows = (
     <FavoriteRows
       entries={entries}
       lastPlayed={lastPlayed}
@@ -219,6 +222,7 @@ export function FavoritesList({ empty }: { empty: string }) {
       }
     />
   );
+  return <FavoritesBody empty={false}>{rows}</FavoritesBody>;
 }
 
 /**

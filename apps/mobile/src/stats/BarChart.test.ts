@@ -1,51 +1,35 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { createRequire, registerHooks } from "node:module";
+import {
+  countingReanimated,
+  loadWithStubs,
+  resetTimedAnimations,
+  stubModule,
+  timedAnimations,
+} from "../perf/renderHarness.ts";
 import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-// Use the same TSX transform shipped by Expo, without changing app dependencies.
-const expoRequire = createRequire(import.meta.resolve("expo"));
-const babel = expoRequire("@babel/core");
-
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-// 30 bars over 336 dp, inside margins of 24.
-const boundary = `data:text/javascript,${encodeURIComponent(`
+const motion = { reduced: false };
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, chartMotion: motion });
+const boundary = stubModule(`
   export const View = "View", Text = "Text", Press = "Press", CELL = 8, grid = { margin: 24 };
   export const useWindowDimensions = () => ({ width: 384, fontScale: 1 });
   export const useThemeColor = () => ["#ffffff", "#000000"];
-`)}`;
-const hooks = registerHooks({
-  resolve(specifier, context, next) {
-    if (specifier === "react-native" || specifier.startsWith("@/"))
-      return { url: boundary, shortCircuit: true };
-    if (specifier === "./ChartParts") return next("./ChartParts.tsx", context);
-    return next(specifier, context);
+`);
+const [{ BarChart }] = await loadWithStubs<[typeof import("./BarChart.tsx")]>(
+  [import.meta.resolve("./BarChart.tsx")],
+  {
+    "react-native": boundary,
+    "@/catalog/grid": boundary,
+    "@/components/Text": boundary,
+    "@/motion/Press": boundary,
+    "@/theme/useThemeColor": boundary,
+    "react-native-reanimated": stubModule(
+      `export * from "${countingReanimated}"; export { default } from "${countingReanimated}"; export const useReducedMotion=()=>globalThis.chartMotion.reduced;`,
+    ),
   },
-  load(url, context, next) {
-    if (url.endsWith("/BarChart.tsx") || url.endsWith("/ChartParts.tsx"))
-      return {
-        format: "module",
-        shortCircuit: true,
-        source: babel.transformSync(readFileSync(new URL(url), "utf8"), {
-          filename: new URL(url).pathname,
-          configFile: false,
-          babelrc: false,
-          presets: [
-            [
-              expoRequire.resolve("babel-preset-expo"),
-              { disableImportExportTransform: true, enableBabelRuntime: false },
-            ],
-          ],
-        }).code,
-      };
-    return next(url, context);
-  },
-});
-const { BarChart } = await import("./BarChart.tsx");
-hooks.deregister();
-
+);
 const DAYS = Array.from({ length: 30 }, (_, day) =>
   day === 20 ? { value: 0 } : { value: 10 + day, openLabel: `Open day ${day}` },
 );
@@ -101,4 +85,38 @@ test("a chart that opens nothing is one image with no controls", () => {
   assert.equal(chart.root.findAllByType("Press" as never).length, 0);
   assert.equal(chart.root.findByProps({ accessible: true }).props.accessibilityLabel, "30 days");
   act(() => chart.unmount());
+});
+
+test("listening bars move on a period switch, stay still on rereads and follow the latest scale", () => {
+  resetTimedAnimations();
+  const chart = render({ period: "month" });
+  try {
+    const change = (period: "month" | "week") =>
+      act(() =>
+        chart.update(
+          createElement(BarChart, {
+            period,
+            bars: period === "week" ? DAYS.slice(-7) : DAYS,
+            axis: ["a"],
+            summary: period,
+          }),
+        ),
+      );
+    assert.equal(timedAnimations(), 0);
+    change("week");
+    assert.ok(timedAnimations() > 0);
+    const moved = timedAnimations();
+    change("week");
+    assert.equal(timedAnimations(), moved);
+    change("month");
+    assert.ok(timedAnimations() > moved);
+    motion.reduced = true;
+    resetTimedAnimations();
+    change("week");
+    assert.equal(timedAnimations(), 0);
+    assert.equal(chart.root.findByProps({ accessible: true }).props.accessibilityLabel, "week");
+  } finally {
+    act(() => chart.unmount());
+    motion.reduced = false;
+  }
 });

@@ -1,5 +1,12 @@
+import { layoutDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
+import { MOTION_MS } from "@wave/core";
+import Animated, {
+  Easing,
+  withTiming,
+  type LayoutAnimationFunction,
+} from "react-native-reanimated";
 import { CELL, grid } from "@/catalog/grid";
 import { CarouselPageDots, MagicQueueCarousel } from "./MagicQueueCarousel";
 
@@ -34,20 +41,84 @@ export function ShortcutGrid({
   );
 }
 
+const moveShortcut: LayoutAnimationFunction = (frame) => {
+  "worklet";
+  const { currentOriginX: x, currentOriginY: y, targetOriginX, targetOriginY } = frame;
+  const duration = layoutDuration(MOTION_MS.skipIn);
+  if (
+    !duration ||
+    (x === targetOriginX && y === targetOriginY) ||
+    frame.currentGlobalOriginY >= frame.windowHeight ||
+    frame.currentGlobalOriginY + frame.currentHeight <= 0 ||
+    frame.targetGlobalOriginY >= frame.windowHeight ||
+    frame.targetGlobalOriginY + frame.targetHeight <= 0 ||
+    frame.currentWidth !== frame.targetWidth
+  )
+    return { initialValues: {}, animations: {} };
+  const timing = { ...timingConfig(duration), easing: Easing.out(Easing.exp) };
+  return {
+    initialValues: { originX: x, originY: y },
+    animations: {
+      originX: withTiming(targetOriginX, timing),
+      originY: withTiming(targetOriginY, timing),
+    },
+  };
+};
+
+/** Keep one parent across rows. Round down as in the song grid so two cards always fit. */
+function RecentGrid({
+  shortcuts,
+  width,
+  compact,
+  visible,
+}: {
+  shortcuts: Shortcuts;
+  width: number;
+  compact: boolean;
+  visible: boolean;
+}) {
+  const reduced = useReducedMotion();
+  const gap = compact ? 6 : CELL;
+  const cardWidth = Math.floor((width - gap) * 512) / 1024;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
+      {shortcuts.map((child) => (
+        <Animated.View
+          key={child?.key}
+          layout={visible && !reduced ? moveShortcut : undefined}
+          style={{ width: cardWidth, justifyContent: "center" }}
+        >
+          {child}
+        </Animated.View>
+      ))}
+    </View>
+  );
+}
+
 export const shortcutPages = (
   shortcuts: Shortcuts,
   pageWidth: number,
   prefix: string,
   compact = false,
+  recentPage?: number,
 ) =>
   Array.from({ length: Math.ceil(shortcuts.length / PER_PAGE) }, (_, place) => ({
     key: prefix + place,
     content: (
       <View style={{ width: pageWidth }}>
-        <ShortcutGrid
-          compact={compact}
-          shortcuts={shortcuts.slice(place * PER_PAGE, (place + 1) * PER_PAGE)}
-        />
+        {recentPage === undefined ? (
+          <ShortcutGrid
+            compact={compact}
+            shortcuts={shortcuts.slice(place * PER_PAGE, (place + 1) * PER_PAGE)}
+          />
+        ) : (
+          <RecentGrid
+            compact={compact}
+            width={pageWidth}
+            visible={place === recentPage}
+            shortcuts={shortcuts.slice(place * PER_PAGE, (place + 1) * PER_PAGE)}
+          />
+        )}
       </View>
     ),
   }));
@@ -57,29 +128,33 @@ export function ShortcutPages({
   title,
   shortcuts,
   compact = false,
+  recent = false,
   children,
 }: {
   title: string;
   shortcuts: Shortcuts;
   compact?: boolean;
+  recent?: boolean;
   children: (content: ReactNode, dots?: ReactNode) => ReactNode;
 }) {
   const { width } = useWindowDimensions();
   const pageWidth = width - grid.margin * 2;
   const [page, setPage] = useState(0);
-  const pages = shortcutPages(shortcuts, pageWidth, "", compact);
+  const pages = shortcutPages(shortcuts, pageWidth, "", compact, recent ? page : undefined);
   if (!pages.length) return null;
   const index = Math.min(page, pages.length - 1);
   if (page !== index) setPage(index);
-  if (pages.length === 1) return children(pages[0]!.content);
+  if (!recent && pages.length === 1) return children(pages[0]!.content);
   return children(
     <MagicQueueCarousel pages={pages} index={index} onIndex={setPage} width={pageWidth} />,
-    <CarouselPageDots
-      inline={compact}
-      count={pages.length}
-      index={index}
-      label={title}
-      onIndex={setPage}
-    />,
+    pages.length > 1 && (
+      <CarouselPageDots
+        inline={compact}
+        count={pages.length}
+        index={index}
+        label={title}
+        onIndex={setPage}
+      />
+    ),
   );
 }

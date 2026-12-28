@@ -2,7 +2,7 @@ import { createElement, type ReactNode } from "react";
 import { View } from "react-native";
 import { canvasWaveSession, onCanvasWaveSession } from "./canvasAccount";
 import { canvasConnectivity, onCanvasConnectivity } from "./canvasConnectivity";
-import { canvasLanguage } from "./params";
+import { canvasLanguage, getCanvasParams } from "./params";
 import { createPlayer } from "./player";
 import { canvasDatabase } from "./canvasDatabase";
 import { canvasTextSizes } from "./textScale";
@@ -25,6 +25,17 @@ const answers: Record<string, (...args: never[]) => unknown> = {
   "WaveNative.hasAllFilesAccess": () => true,
   "WaveNative.getDefaultMusicFolder": () => "/Music",
   "WaveNative.startScan": async (scanId: number) => {
+    // Leave the launch scan partway through reading for the Library banner.
+    if (getCanvasParams().state === "library-scanning") {
+      emit("WaveNative", "onScanProgress", {
+        scanId,
+        phase: "reading",
+        filesFound: 420,
+        filesRead: 270,
+        filesUnchanged: 0,
+      });
+      return;
+    }
     emit("WaveNative", "onScanComplete", {
       scanId,
       filesFound: 0,

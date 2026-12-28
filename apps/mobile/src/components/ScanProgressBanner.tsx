@@ -1,3 +1,4 @@
+import { MotionSlot } from "@/motion/MotionSlot";
 import { formatNumber } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import { View } from "react-native";
@@ -14,15 +15,30 @@ import { startRescan } from "@/library/runtime";
  * Scan progress (files found, then indexed) while a scan runs, or the error if
  * it failed. Incremental rescans stay quiet unless there are files to read.
  */
-export function ScanProgressBanner() {
-  const { language, strings } = useLocalisation();
+export function ScanProgressBanner({ gapAfter = 0 }: { gapAfter?: number } = {}) {
   const scan = useScanProgress();
+  return (
+    <MotionSlot swapKey={scan?.status}>
+      {scan?.status === "scanning" || scan?.status === "failed" ? (
+        <ScanLine scan={scan} gapAfter={gapAfter} />
+      ) : null}
+    </MotionSlot>
+  );
+}
+
+function ScanLine({
+  scan,
+  gapAfter,
+}: {
+  scan: NonNullable<ReturnType<typeof useScanProgress>>;
+  gapAfter: number;
+}) {
+  const { language, strings } = useLocalisation();
   const count = (value: number) => formatNumber(language, value);
 
-  if (scan === null) return null;
   if (scan.status === "failed") {
     return (
-      <View style={{ gap: CELL, paddingBottom: CELL * 2 }}>
+      <View style={{ gap: CELL, paddingBottom: CELL * 2, marginBottom: gapAfter }}>
         {/* Announced as it appears, and whole: the cause is what tells a retry from a fix.
             Try again stays its own stop after it. */}
         <View accessibilityLiveRegion="polite" style={{ gap: CELL }}>
@@ -66,7 +82,7 @@ export function ScanProgressBanner() {
           ? { min: 0, max: toRead, now: Math.min(scan.filesRead, toRead), text: detail }
           : { text: detail }
       }
-      style={{ gap: CELL, paddingBottom: CELL * 3 }}
+      style={{ gap: CELL, paddingBottom: CELL * 3, marginBottom: gapAfter }}
     >
       <CatalogLine tone="accent">{title}</CatalogLine>
       <Text variant="footnote" tone="secondary" tabular>

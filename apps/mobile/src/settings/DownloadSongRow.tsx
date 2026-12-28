@@ -1,3 +1,7 @@
+import { useReducedMotion } from "@/motion/motionDuration";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { useLocalisation } from "@/localisation/localisation";
 import { ytSongArtist } from "@wave/core";
 import { Image } from "expo-image";
 import type { ReactNode } from "react";
@@ -35,8 +39,7 @@ function DownloadCover({ uri }: { uri: string | undefined }) {
 /**
  * A song in Settings › Downloads, queued or failed: its artwork, title and artists, the line
  * that says where it stands, what went wrong when there's [detail], then its buttons
- * ([children], plain `TextButton`s), over a hairline. Nothing in it draws an SVG or carries an
- * animated style of its own.
+ * ([children], plain `TextButton`s), over a hairline. Only a phase change replaces the status text.
  */
 export function DownloadSongRow({
   song,
@@ -60,6 +63,17 @@ export function DownloadSongRow({
   children?: ReactNode;
 }) {
   const artist = ytSongArtist(song);
+  const {
+    strings: { downloadStatus },
+  } = useLocalisation();
+  const reduced = useReducedMotion();
+  // All percentages share one phase. The row subscribes only to the displayed line.
+  const phase =
+    line === downloadStatus.validating ||
+    line === downloadStatus.saving ||
+    line === downloadStatus.queued
+      ? line
+      : "transfer";
   return (
     <View>
       <View className="flex-row items-center py-2" style={{ minHeight: grid.row, gap: CELL * 1.5 }}>
@@ -77,9 +91,17 @@ export function DownloadSongRow({
           <Text numberOfLines={1} variant="footnote" tone="secondary">
             {artist}
           </Text>
-          <Text variant="footnote" tone="secondary">
-            {line}
-          </Text>
+          <LayoutAnimationConfig key={song.videoId} skipEntering skipExiting>
+            <Animated.View
+              key={phase}
+              entering={reduced ? undefined : enterContent}
+              exiting={reduced ? undefined : leaveContent}
+            >
+              <Text variant="footnote" tone="secondary">
+                {line}
+              </Text>
+            </Animated.View>
+          </LayoutAnimationConfig>
           {detail !== null && (
             <Text numberOfLines={3} variant="footnote" tone="secondary">
               {detail}

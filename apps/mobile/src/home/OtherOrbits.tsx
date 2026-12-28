@@ -1,3 +1,4 @@
+import { useReducedMotion } from "@/motion/motionDuration";
 import { makeExternalStore, type ExternalStore } from "@wave/client/externalStore";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import {
@@ -33,7 +34,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import { type ScrollViewInstance, useWindowDimensions, View } from "react-native";
-import { useReducedMotion } from "react-native-reanimated";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
@@ -194,6 +196,8 @@ function ListeningLineRow({
 }) {
   const { strings } = useLocalisation();
   const text = strings.home.otherOrbits;
+  const reduced = useReducedMotion();
+  const visible = useHomeSeen();
   const live = line.kind === "listening";
   return (
     <Press
@@ -203,14 +207,20 @@ function ListeningLineRow({
       onLongPress={onLongPress}
       depth={0.02}
     >
-      <Text
-        variant="footnote"
-        tone={live ? "highlight" : "secondary"}
-        weight={live ? 500 : 400}
-        numberOfLines={1}
+      <Animated.View
+        key={text.line(line)}
+        entering={visible && !reduced ? enterContent : undefined}
+        exiting={visible && !reduced ? leaveContent : undefined}
       >
-        {text.line(line)}
-      </Text>
+        <Text
+          variant="footnote"
+          tone={live ? "highlight" : "secondary"}
+          weight={live ? 500 : 400}
+          numberOfLines={1}
+        >
+          {text.line(line)}
+        </Text>
+      </Animated.View>
     </Press>
   );
 }
@@ -304,18 +314,20 @@ function ListeningSlot({
   const line = selected?.line;
   return (
     <View style={{ minHeight: Math.ceil(FOOTNOTE_LINE * Math.max(1, fontScale)) }}>
-      {selected === undefined ? (
-        <OwnActivityLine activity={activity} />
-      ) : (
-        line && (
-          <ListeningLineRow
-            name={selected.orbit.name}
-            line={line}
-            onPress={() => void playOrbitSong(line.song)}
-            onLongPress={() => openOrbitSongMenu(line.song)}
-          />
-        )
-      )}
+      <LayoutAnimationConfig skipEntering>
+        {selected === undefined ? (
+          <OwnActivityLine activity={activity} />
+        ) : (
+          line && (
+            <ListeningLineRow
+              name={selected.orbit.name}
+              line={line}
+              onPress={() => void playOrbitSong(line.song)}
+              onLongPress={() => openOrbitSongMenu(line.song)}
+            />
+          )
+        )}
+      </LayoutAnimationConfig>
     </View>
   );
 }

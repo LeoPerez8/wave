@@ -35,6 +35,7 @@ import {
 import { GeniusLyricResultRow, LyricResultRow } from "./LyricResultRows";
 import { playFromLyricLine } from "./playFromLyricLine";
 import { openedOf, songOf, tapResultRow, ytAlbumHead } from "./resultTap";
+import { useResultMotion } from "./useResultMotion";
 import type { ResultRow } from "./rows";
 import type { SearchHit } from "./searchIndex";
 import type { ListSelection } from "@/selection/useListSelection";
@@ -109,6 +110,7 @@ const songItem = (row: ResultRow): TrackItem | null => {
 };
 
 type Props = {
+  query: string | null;
   rows: readonly ResultRow[];
   /** Called when a result opens, to keep it among the recent searches (`ResultTapContext`). */
   onOpen: (opened: OpenedResult | null) => void;
@@ -399,6 +401,7 @@ const swipe: NonNullable<SongListProps<ResultRow>["onSongSwipe"]> = (row, side) 
  * results and "Show all". Scrolling or tapping a row lets the keyboard go.
  */
 export const SearchResultsList = memo(function SearchResultsList({
+  query,
   rows,
   onOpen: remember,
   onShowAll,
@@ -411,6 +414,7 @@ export const SearchResultsList = memo(function SearchResultsList({
 }: Props) {
   const { language } = useLocalisation();
   const bottomInset = useChromeInset();
+  const { decorate, listMotion } = useResultMotion(query, rows);
   const { fontScale } = useWindowDimensions();
   const slotSize = useCallback((row: ResultRow) => itemSize(row, fontScale), [fontScale]);
   const { selecting, isChecked, toggle } = selection;
@@ -431,15 +435,17 @@ export const SearchResultsList = memo(function SearchResultsList({
   );
   const play = useCallback((row: ResultRow) => tapResultRow(row, actions), [actions]);
   const renderSlot = useCallback(
-    ({ item }: { item: ResultRow }) => (
-      <ResultSlot
-        item={item}
-        selecting={selecting}
-        pending={item.type === "geniusLyric" && pendingGeniusHit === item.hit.id}
-        actions={actions}
-      />
-    ),
-    [actions, selecting, pendingGeniusHit],
+    ({ item }: { item: ResultRow }) =>
+      decorate(
+        <ResultSlot
+          item={item}
+          selecting={selecting}
+          pending={item.type === "geniusLyric" && pendingGeniusHit === item.hit.id}
+          actions={actions}
+        />,
+        item,
+      ),
+    [actions, selecting, pendingGeniusHit, decorate],
   );
   const contentStyle = useMemo(
     () => ({ paddingHorizontal: grid.margin, paddingBottom: bottomInset }),
@@ -450,6 +456,8 @@ export const SearchResultsList = memo(function SearchResultsList({
     <View className="flex-1">
       <SongList
         className="flex-1"
+        {...listMotion}
+        decorateRow={decorate}
         data={rows}
         keyExtractor={keyExtractor}
         song={songEntry}

@@ -1,3 +1,11 @@
+import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
+import type { StatsGenrePage } from "@wave/client/db/statsGenreQuery";
+import Animated, {
+  useSharedValue,
+  type EntryAnimationsValues,
+  type ExitAnimationsValues,
+} from "react-native-reanimated";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { useLegendListRef } from "@/lib/legendListRef";
 import { useListScroll } from "@/lib/useListScroll";
@@ -9,6 +17,7 @@ import { PlayedAlbumRow, PlayedArtistRow, type PlayedRowSelection } from "./Play
 import IconChartBar from "@tabler/icons-react-native/IconChartBar";
 
 import {
+  MOTION_MS,
   statsPeriods,
   discoverTrackId,
   type QueueContext,
@@ -16,7 +25,7 @@ import {
   type StatsPeriod,
   type StatsRanking,
 } from "@wave/core";
-import { useCallback, useMemo, type ReactElement } from "react";
+import { useCallback, useLayoutEffect, useRef, useMemo, type ReactElement } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
@@ -174,15 +183,19 @@ const useRankedSongRows = (
 export function RankedSongs({
   ranking,
   queued,
+  immediate,
   context,
 }: {
   ranking: readonly Ranked<StatsSong>[];
   /** The longer ranking a tap queues, when [ranking] is only its top. */
   queued?: readonly Ranked<StatsSong>[];
+  immediate?: boolean;
   /** What tapping a song plays: the ranking, from the song (see `statsSongsContext`). */
   context: QueueContext;
 }) {
-  return <SongPreview {...useRankedSongRows(ranking, context, true, queued)} />;
+  return (
+    <SongPreview immediate={immediate} {...useRankedSongRows(ranking, context, true, queued)} />
+  );
 }
 
 type AlbumSelection = ListSelection<Ranked<PlayedAlbum>>;
@@ -439,6 +452,85 @@ export function NothingPlayed({ period }: { period: StatsPeriod }) {
       title={strings.stats.noPlays[period]}
       // Core's counted-play rule (`isCountedPlay`).
       message={strings.stats.countedHint}
+    />
+  );
+}
+
+/** Both rankings share one scroll view so the tab under the finger never unmounts.
+ * Artists use non-song slots, with their own menus, keys and selection. */
+export function GenreRanking({
+  tab,
+  page,
+  context,
+  header,
+}: {
+  tab: "songs" | "artists";
+  page: StatsGenrePage | undefined;
+  context: QueueContext;
+  header: ReactElement;
+}) {
+  const songs = useRankedSongRows(page?.songs ?? [], context);
+  const artists = useRankedArtistSelection(page?.artists ?? []);
+  const { listProps } = useListScroll(0);
+  const bottom = useChromeInset();
+  const reduced = useReducedMotion();
+  const until = useSharedValue(0);
+  const previous = useRef(tab);
+  const endSongs = songs.selection.end;
+  const endArtists = artists.end;
+  useLayoutEffect(() => {
+    if (previous.current !== tab) {
+      previous.current = tab;
+      if (tab === "artists") endSongs();
+      else endArtists();
+      until.set(reduced ? 0 : Date.now() + motionDuration(MOTION_MS.tabSwitch));
+    }
+  }, [tab, endSongs, endArtists, until, reduced]);
+  // Parked cells and later recycling never replay a tab switch.
+  const decorate = useCallback(
+    (child: ReactElement) => {
+      if (reduced) return child;
+      const enter = (frame: EntryAnimationsValues) => {
+        "worklet";
+        return Date.now() < until.get()
+          ? enterContent(frame)
+          : { initialValues: {}, animations: {} };
+      };
+      const leave = (frame: ExitAnimationsValues) => {
+        "worklet";
+        return Date.now() < until.get()
+          ? leaveContent(frame)
+          : { initialValues: {}, animations: {} };
+      };
+      return (
+        <Animated.View key={tab} entering={enter} exiting={leave}>
+          {child}
+        </Animated.View>
+      );
+    },
+    [tab, reduced, until],
+  );
+  const common = {
+    ...listProps,
+    className: "flex-1",
+    contentContainerStyle: { paddingHorizontal: grid.margin, paddingBottom: bottom },
+    ListHeaderComponent: header,
+  };
+  return tab === "songs" ? (
+    <SongList {...common} {...songs} decorateRow={decorate} />
+  ) : (
+    <SongList
+      {...common}
+      data={page?.artists ?? []}
+      keyExtractor={(entry) => "artist:" + entry.item.id}
+      context={context}
+      song={() => null}
+      onPlay={() => {}}
+      onMenu={() => {}}
+      extraData={artists.selection}
+      renderSlot={({ item, index }) =>
+        decorate(<RankedArtistRow entry={item} index={index} selection={artists} />)
+      }
     />
   );
 }

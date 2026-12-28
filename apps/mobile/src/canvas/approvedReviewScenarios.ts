@@ -210,7 +210,11 @@ const homeMostPlayed = (
       const tabs = group?.querySelectorAll<HTMLElement>('[role="tab"]');
       if (tabs?.length !== 4) return null;
       const tab = [...tabs].find((element) => element.getAttribute("aria-label") === label);
-      return tab && { tab, preview: group?.parentElement?.nextElementSibling };
+      // The switch sits in a measured motion slot. Its next sibling outside
+      // the single-child wrappers is the ranking, regardless of slot depth.
+      let wrapper = group?.parentElement;
+      while (wrapper && !wrapper.nextElementSibling) wrapper = wrapper.parentElement;
+      return tab && { tab, preview: wrapper?.nextElementSibling };
     };
     (await waitForControl(mostPlayed, name)).tab.click();
     const expected = {

@@ -14,6 +14,7 @@ import { Hairline } from "@/catalog/Hairline";
 import { Mosaic } from "@/catalog/Mosaic";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { Press } from "@/motion/Press";
 
 import { sendInviteAnswer, type InviteAnswer } from "./answerInvite";
@@ -27,17 +28,20 @@ const THUMB = grid.rowCover;
 export function LibraryInvites() {
   const { strings } = useLocalisation();
   const invites = useReceivedInvites();
-  if (invites.length === 0) return null;
   return (
-    <View style={{ paddingBottom: CELL }}>
-      <CatalogLine header>{strings.collaboration.invites(invites.length)}</CatalogLine>
-      {invites.map((invite) => (
-        <Fragment key={invite.id}>
-          <InviteRow invite={invite} />
-          <Hairline />
-        </Fragment>
-      ))}
-    </View>
+    <MotionSlot>
+      {invites.length > 0 && (
+        <View style={{ paddingBottom: CELL }}>
+          <CatalogLine header>{strings.collaboration.invites(invites.length)}</CatalogLine>
+          {invites.map((invite) => (
+            <Fragment key={invite.id}>
+              <InviteRow invite={invite} />
+              <Hairline />
+            </Fragment>
+          ))}
+        </View>
+      )}
+    </MotionSlot>
   );
 }
 

@@ -1,3 +1,5 @@
+import { MotionSlot } from "@/motion/MotionSlot";
+import { useIsFocused } from "expo-router";
 import { SECTION_GAP, SettingsSectionHeading, SettingsNote } from "@/settings/SettingsPage";
 import {
   missingSongsDownloadActionLabels,
@@ -172,6 +174,7 @@ function MissingSongsDownloadRows() {
  */
 export function WaveAccountSettingsSection(toggle: AccountToggle) {
   const { strings } = useLocalisation();
+  const focused = useIsFocused();
   const account = useWaveAccount();
   const view = waveAccountView(account.state, waveAccountAvailable);
 
@@ -189,7 +192,7 @@ export function WaveAccountSettingsSection(toggle: AccountToggle) {
             : strings.settings.unavailable
       }
     >
-      <View>
+      <MotionSlot active={focused} swapKey={view.kind}>
         {view.kind === "account" ? (
           <>
             <AccountRow
@@ -220,7 +223,7 @@ export function WaveAccountSettingsSection(toggle: AccountToggle) {
         ) : (
           <SettingsNote>{strings.settings.waveAccountsArentSetUpOnThis}</SettingsNote>
         )}
-      </View>
+      </MotionSlot>
     </AccountDisclosure>
   );
 }

@@ -62,6 +62,7 @@ import { SONG_DETAILS_SCENARIOS } from "./songDetailsScenarios";
 import { SONG_STATS_SCENARIOS } from "./songStatsScenarios";
 import { STATS_MAIN_SCENARIOS } from "./statsMainScenarios";
 import { STATS_TOTAL_SCENARIOS } from "./statsTotalScenarios";
+import { PROGRESS_SCENARIOS } from "./progressScenarios";
 import { UNDO_SCENARIOS } from "./undoScenarios";
 import { typeInto } from "./typeInto";
 import { waitForControl } from "./waitFor";
@@ -133,6 +134,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...STATS_TOTAL_SCENARIOS,
   ...STATS_MAIN_SCENARIOS,
   ...STATS_GENRE_SCENARIOS,
+  ...PROGRESS_SCENARIOS,
   ...UNDO_SCENARIOS,
   ...removeDownloadsScenarios((album) => openAlbumMenu(album)),
   {

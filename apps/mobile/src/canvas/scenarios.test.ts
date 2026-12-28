@@ -105,6 +105,8 @@ test("the main screens and every Settings route have named scenarios", () => {
   const routes = {
     home: "/",
     "home-title-hint": "/",
+    "dj-artists": "/dj",
+    "dj-artist-search": "/dj",
     "now-playing": "/",
     "mini-player-menu": "/",
     "now-playing-menu": "/",
@@ -112,6 +114,10 @@ test("the main screens and every Settings route have named scenarios", () => {
     "mini-player-menu-streamed": "/",
     "yt-song-menu": "/search",
     "now-playing-lyrics": "/",
+    "now-playing-translated": "/",
+    "now-playing-translation-failed": "/",
+    "mini-player-notice": "/",
+    "now-playing-notice": "/",
     "up-next": "/",
     "up-next-magic-search": "/",
     "up-next-magic-refining": "/",
@@ -133,6 +139,7 @@ test("the main screens and every Settings route have named scenarios", () => {
     "up-next-removed": "/",
     "up-next-removed-several": "/",
     library: "/library",
+    "library-scanning": "/library",
     "library-songs": "/library/songs",
     "library-albums": "/library/albums",
     "library-artists": "/library/artists",
@@ -153,6 +160,8 @@ test("the main screens and every Settings route have named scenarios", () => {
     "playlist-deleted-several": "/playlists",
     "recent-searches": "/search",
     "recent-searches-cleared": "/search",
+    "recognize-listening": "/search",
+    "recognize-match": "/search",
     "recognized-removed": "/library/recognized",
     "recognized-cleared": "/library/recognized",
     "recognized-selecting": "/library/recognized",
@@ -160,6 +169,8 @@ test("the main screens and every Settings route have named scenarios", () => {
     "dislike-removed": "/settings/disliked-songs",
     "dislikes-listed": "/settings/disliked-songs",
     "history-plays": "/settings/history",
+    "history-search": "/settings/history",
+    "history-no-results": "/settings/history",
     "history-play-removed": "/settings/history",
     "history-plays-removed": "/settings/history",
     "history-selecting": "/settings/history",
@@ -270,4 +281,25 @@ test("every action that lacked Undo has a state with its toast (#80)", () => {
   };
   for (const [name, route] of Object.entries(routes))
     assert.equal(canvasScenario(name)?.route, route, name);
+});
+
+test("playlist motion includes a focused filter and selected Timeline recovery", () => {
+  for (const name of [
+    "playlist-filtered",
+    "playlist-suggestions",
+    "playlist-suggestions-offline",
+    "playlist-timeline-recover",
+  ]) {
+    assert.equal(canvasScenario(name)?.target, null);
+  }
+});
+
+test("download verification and playlist import states open on their own pages", () => {
+  assert.equal(canvasScenario("download-verifying")?.route, "/settings/downloads");
+  for (const name of [
+    "playlist-import-offline",
+    "playlist-import-matching",
+    "playlist-import-retry",
+  ])
+    assert.equal(canvasScenario(name)?.route, "/library/playlists");
 });

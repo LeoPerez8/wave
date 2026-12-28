@@ -1,3 +1,5 @@
+import { Crossfade } from "@/motion/Crossfade";
+import type { ReactNode } from "react";
 import { artistInitial, displayTag, fullRadius } from "@wave/core";
 import IconUser from "@tabler/icons-react-native/IconUser";
 import { Image } from "expo-image";
@@ -35,6 +37,7 @@ type Props = {
   shareScale?: boolean;
   /** Square, edge to edge: the artist page's hero photo. */
   square?: boolean;
+  loadingPicture?: ReactNode;
 };
 
 /**
@@ -48,6 +51,7 @@ export function ArtistImage({
   large = false,
   shareScale = false,
   square = false,
+  loadingPicture,
 }: Props) {
   const fill = useThemeColor("fill");
   const photo = useArtistPhoto(artist.name);
@@ -72,8 +76,8 @@ export function ArtistImage({
       />
     );
   }
-  if (uri !== undefined) {
-    return (
+  const picture =
+    uri !== undefined ? (
       <Image
         source={{ uri }}
         // Medium URIs fall back to originals while the one-time migration is pending.
@@ -86,9 +90,13 @@ export function ArtistImage({
         contentFit="cover"
         accessibilityIgnoresInvertColors
       />
+    ) : (
+      (loadingPicture ?? (
+        <ArtistMonogram name={artist.name} size={size} shareScale={shareScale} square={square} />
+      ))
     );
-  }
-  return <ArtistMonogram name={artist.name} size={size} shareScale={shareScale} square={square} />;
+  if (!large || !square || inCapture) return picture;
+  return <Crossfade swapKey={uri ?? (loadingPicture ? "loading" : "initial")}>{picture}</Crossfade>;
 }
 
 /** The person glyph's stroke on an empty circle: decorative art, finer than any icon role. */

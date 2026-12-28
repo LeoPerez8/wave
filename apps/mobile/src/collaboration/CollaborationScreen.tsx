@@ -31,6 +31,7 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { Press } from "@/motion/Press";
 
 import {
@@ -143,22 +144,27 @@ export function CollaborationScreen({
             </Fragment>
           ))}
         </View>
-        {pending.length > 0 && (
-          <View style={{ marginTop: CELL * 4 }}>
-            <DisclosureSection
-              title={t.invited(pending.length)}
-              expanded={pendingOpen}
-              onToggle={() => setPendingOpen((open) => !open)}
-            >
-              {pending.map((row) => (
-                <Fragment key={row.accountId}>
-                  <InvitedRow row={row} onCancel={() => cancelInviteFlow(target, row.accountId)} />
-                  <Hairline />
-                </Fragment>
-              ))}
-            </DisclosureSection>
-          </View>
-        )}
+        <MotionSlot>
+          {pending.length > 0 && (
+            <View style={{ marginTop: CELL * 4 }}>
+              <DisclosureSection
+                title={t.invited(pending.length)}
+                expanded={pendingOpen}
+                onToggle={() => setPendingOpen((open) => !open)}
+              >
+                {pending.map((row) => (
+                  <Fragment key={row.accountId}>
+                    <InvitedRow
+                      row={row}
+                      onCancel={() => cancelInviteFlow(target, row.accountId)}
+                    />
+                    <Hairline />
+                  </Fragment>
+                ))}
+              </DisclosureSection>
+            </View>
+          )}
+        </MotionSlot>
         <View style={{ marginTop: CELL * 6 }}>
           <Hairline />
           <Press

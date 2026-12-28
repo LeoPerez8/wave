@@ -22,6 +22,12 @@ export const replaceWithSongPlays = async (
   plays: readonly SongPlay[],
 ): Promise<void> => {
   setCanvasOnline(false);
+  // A scan finishing after the fixture is saved starts photo downloads independently
+  // of the phone's connectivity. Stop any in-flight scan's lookup too.
+  const { setArtistPhotosEnabled } = await import("@/settings/artistPhotos");
+  const { stopArtistPhotoDownloads } = await import("@/library/runtime");
+  setArtistPhotosEnabled(false);
+  stopArtistPhotoDownloads();
   const { setLyricsAndGenreLookupsEnabled } = await import("@/settings/lyricsAndGenre");
   setLyricsAndGenreLookupsEnabled(false);
   await saveMadeUpSongs(folder, songs);

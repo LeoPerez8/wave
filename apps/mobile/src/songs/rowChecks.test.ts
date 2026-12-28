@@ -5,6 +5,7 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import type { AccessibilityActionInfo } from "react-native";
 
 import {
+  countingReanimated,
   iconStubs,
   loadWithStubs,
   nativeStubs,
@@ -136,6 +137,11 @@ const [{ SongList }, { useDragSelect }, { useListSelection }, { AccessibilityInf
         "@/catalog/Artwork": { Artwork: '"artwork"' },
       },
     ),
+    "@/motion/motionDuration": import.meta.resolve("../motion/motionDuration.ts"),
+    "react-native-reanimated": stubModule(
+      `export * from "${countingReanimated}"; export { default } from "${countingReanimated}"; export const scrollTo = () => {}, useFrameCallback = () => ({ setActive() {} });`,
+    ),
+    "./miniPlayerClearance": stubModule("export const useMiniPlayerClearance = () => ({})"),
     "@legendapp/list/react-native": stubModule(`
     import { createElement, Fragment } from ${JSON.stringify(import.meta.resolve("react"))};
     export const LegendList = ({ data, renderItem }) =>

@@ -5,7 +5,12 @@ import { act, create } from "react-test-renderer";
 
 import { UNDERLINE_WAVE, type OrbitSong, type ServedOrbit } from "@wave/core";
 
-import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import {
+  countingReanimated,
+  loadWithStubs,
+  nativeStubs,
+  stubModule,
+} from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: true,
@@ -124,7 +129,9 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
        export const useWindowDimensions = () => ({ fontScale: 2, width: 400, height: 800 });`,
     ),
     "react-native-reanimated": stubModule(
-      `export const useReducedMotion = () => ${shared}.reduceMotion;`,
+      `export * from "${countingReanimated}";
+      export {default} from "${countingReanimated}";
+      export const useReducedMotion = () => ${shared}.reduceMotion;`,
     ),
     "@/glass/waveGlass": host("NativeWaveUnderline"),
     "@/library/sharedQueries": stubModule(
@@ -347,6 +354,10 @@ test("listening and cover updates leave other people's song cards mounted and id
     show({ kind: "listening", song: playing });
     update();
     assert.equal(lineButton(renderer)?.props.accessibilityLabel, "Eva is listening to Civil War");
+    const entering = renderer.root.find(
+      (node) => node.type === ("view" as never) && typeof node.props.entering === "function",
+    );
+    assert.equal(entering.props.entering().initialValues.opacity, 0);
     assert.deepEqual(harness.cards, []);
     harness.covers = new Map([["luz", { library: "file:///new.jpg" }]]);
     update();

@@ -3,15 +3,29 @@ import { test } from "node:test";
 import { createElement, useEffect } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
+import { catalogueOf } from "@wave/core";
+import {
+  countingReanimated,
+  stubModule,
+  loadWithStubs,
+  stubImports,
+} from "../perf/renderHarness.ts";
 
 /** Each mount of the lyrics' scroll view, which starts at its top; one kept keeps its offset. */
-const scroll = { mounts: 0, useEffect };
+const scroll = {
+  mounts: 0,
+  useEffect,
+  strings: catalogueOf("en"),
+  searching: false,
+  translation: null as unknown,
+  genius: null as unknown,
+};
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __plainLyrics: scroll });
 const url = import.meta.resolve("./LyricsView.tsx");
-const [{ LyricsView }] = await loadWithStubs<[typeof import("./LyricsView.tsx")]>(
-  [url],
-  stubImports([url], /^(@wave\/core|react)$/, {
+const [{ LyricsView }] = await loadWithStubs<[typeof import("./LyricsView.tsx")]>([url], {
+  ...stubImports([url], /^(@wave\/core|react|@\/motion\/(MotionSlot|motionDuration))$/, {
+    "@/localisation/localisation": { useLocalisation: "() => globalThis.__plainLyrics" },
+    "@/catalog/SkeletonLine": { SkeletonLine: '"skeleton"' },
     "react-native": { View: `"view"`, ActivityIndicator: `"spinner"` },
     "@/catalog/grid": { CELL: "8", grid: "{ margin: 16 }" },
     "@/components/Text": { Text: `"text"` },
@@ -24,6 +38,7 @@ const [{ LyricsView }] = await loadWithStubs<[typeof import("./LyricsView.tsx")]
     "@/settings/lyricsTranslation": { useLyricsTranslationOn: "() => false" },
     "@/overlay/back": { addScreenBackHandler: "() => () => {}" },
     "@/share/lyricCard": { closeLyricCard: "() => {}" },
+    "./KaraokeScreenOn": { KaraokeScreenOn: "() => null" },
     "./DismissArea": { DismissArea: `"dismiss"` },
     "./GeniusAbout": { GeniusAbout: `"about"` },
     "./GeniusAnnotations": {
@@ -33,38 +48,52 @@ const [{ LyricsView }] = await loadWithStubs<[typeof import("./LyricsView.tsx")]
       lineAnnotations: "() => ({})",
     },
     "./LyricsPinch": {
-      PinchableLyrics: `() => {
+      PinchableLyrics: `({children}) => {
         const scroll = globalThis.__plainLyrics;
         scroll.useEffect(() => { scroll.mounts++; }, []);
-        return null;
+        return children;
       }`,
       useLyricsScaleStyles: "() => ({})",
       useLyricsScaleValue: "() => ({ get: () => 1 })",
     },
     "./ScreenPages": { RelatedRiseArea: `"rise"` },
     "./TrackHeader": { TrackHeader: `"header"` },
-    "./useGenius": { useGenius: "() => null", geniusAboutKey: `() => "none"` },
+    "./useGenius": {
+      useGenius: "() => globalThis.__plainLyrics.genius",
+      geniusAboutKey: `() => "none"`,
+    },
     "./useLibraryLyrics": {
       useLibraryLyrics: `(id) => ({
-        shown: { kind: "unsynced", lines: ["Words of " + id] }, retry() {},
+        shown: globalThis.__plainLyrics.searching ? {kind:"searching"} : { kind: "unsynced", lines: ["Words of " + id] }, retry() {},
       })`,
     },
-    "./useLyricsTranslation": { useLyricsTranslation: "() => ({ shown: null, retry() {} })" },
+    "./useLyricsTranslation": {
+      useLyricsTranslation: "() => ({ shown: globalThis.__plainLyrics.translation, retry() {} })",
+    },
     "./useNonDLyrics": { useNonDLyrics: "() => ({ shown: null, retry() {} })" },
   }),
-);
+  "react-native-reanimated": stubModule(`
+    export * from "${countingReanimated}";
+    export { default } from "${countingReanimated}";
+    export const LayoutAnimationConfig = ({children}) => children;
+    export const useAnimatedRef = () => ({});
+    export const useAnimatedReaction = () => {};
+    export const interpolateColor = () => "";
+  `),
+});
 
+const view = (id: number) =>
+  createElement(LyricsView, {
+    file: { id, path: `${id}.mp3` },
+    inSight: true,
+    nonDTrackId: null,
+    item: { title: "Song", artist: "Artist" },
+    palette: null,
+    gradient: [],
+    onShowPlayer: () => {},
+  } as unknown as Parameters<typeof LyricsView>[0]);
 test("each song's plain lyrics open in a scroll of their own, at its top", () => {
   let tree: ReactTestRenderer | undefined;
-  const view = (id: number) =>
-    createElement(LyricsView, {
-      file: { id, path: `${id}.mp3` },
-      nonDTrackId: null,
-      item: { title: "Song", artist: "Artist" },
-      palette: null,
-      gradient: [],
-      onShowPlayer: () => {},
-    } as unknown as Parameters<typeof LyricsView>[0]);
   const show = (id: number): number => {
     act(() => {
       if (tree === undefined) tree = create(view(id));
@@ -76,4 +105,50 @@ test("each song's plain lyrics open in a scroll of their own, at its top", () =>
   assert.equal(show(2), 2);
   assert.equal(show(2), 2);
   act(() => tree?.unmount());
+});
+
+test("lyrics, translation retries and Genius keep the same words and scroll in sight", () => {
+  let tree!: ReactTestRenderer;
+  scroll.searching = true;
+  act(() => {
+    tree = create(view(3));
+  });
+  const refresh = () => act(() => tree.update(view(3)));
+  try {
+    const header = tree.root.findByType("header" as never);
+    scroll.searching = false;
+    scroll.translation = { kind: "loading" };
+    scroll.genius = { state: "loading", showNote: true };
+    refresh();
+    const words = tree.root.findByType("line" as never);
+    assert.equal(tree.root.findByType("header" as never), header);
+    const mounts = scroll.mounts;
+    assert.ok(
+      tree.root.findAll((node) => typeof node.type === "string" && !!node.props.entering).length >
+        0,
+    );
+    scroll.translation = { kind: "failed" };
+    refresh();
+    assert.ok(tree.root.findAllByProps({ label: scroll.strings.playbackText.tryAgain }).length > 0);
+    scroll.translation = { kind: "loading" };
+    refresh();
+    scroll.genius = {
+      state: "settled",
+      about: { shown: "An insight", original: "An insight" },
+      referents: null,
+    };
+    scroll.translation = { kind: "translated", lines: ["Palavras"] };
+    refresh();
+    const translated = tree.root.findByProps({ children: "Palavras" });
+    const enter = translated.parent!.props.entering;
+    const frame = { targetGlobalOriginY: 120, targetHeight: 40, windowHeight: 750 };
+    assert.equal(enter(frame).initialValues.opacity, 0);
+    assert.deepEqual(enter({ ...frame, targetGlobalOriginY: 800 }).animations, {});
+    assert.deepEqual(enter({ ...frame, targetGlobalOriginY: -80 }).animations, {});
+    assert.equal(tree.root.findByType("about" as never).props.about.shown, "An insight");
+    assert.equal(tree.root.findByType("line" as never), words);
+    assert.equal(scroll.mounts, mounts);
+  } finally {
+    act(() => tree.unmount());
+  }
 });

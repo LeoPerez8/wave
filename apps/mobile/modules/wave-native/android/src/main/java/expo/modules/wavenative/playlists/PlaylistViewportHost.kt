@@ -1,7 +1,12 @@
 package expo.modules.wavenative.playlists
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Picture
 import android.graphics.Rect
+import android.graphics.drawable.PictureDrawable
+import android.os.Build
 import android.os.SystemClock
 import android.text.TextUtils
 import android.view.DragEvent
@@ -96,12 +101,14 @@ class PlaylistViewportHost(
     }
     list.layoutManager = manager
     list.adapter = adapter
+    // Only Find moves surviving songs. Generic item animations also run on sorts and edits.
     list.itemAnimator = null
+    list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> settleFindRows() }
     list.isNestedScrollingEnabled = false
     list.setOnDragListener { _, event -> routeDrag(event) }
     list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
       override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-        if (newState == RecyclerView.SCROLL_STATE_IDLE) settled()
+        if (newState == RecyclerView.SCROLL_STATE_IDLE) settled() else clearFindRows()
         events.scrollState(
           when (newState) {
             RecyclerView.SCROLL_STATE_DRAGGING -> "dragging"
@@ -233,8 +240,16 @@ class PlaylistViewportHost(
   private fun take(next: PlaylistViewportState, diff: DiffUtil.DiffResult?, whole: Boolean, checkChanged: Set<Long>,
     anchor: PlaylistAnchor?, modeChanged: Boolean) {
     val old = state
+    val filtering = old.mode.menuPrefix == "song" && next.mode.menuPrefix == "song" &&
+      (old.mode.finding != next.mode.finding || next.mode.finding && old.mode.query != next.mode.query)
+    if (next.mode.finding && !old.mode.finding) beforeFind = anchorNow()
+    if (filtering) captureFindRows(next)
+    else if (whole) clearFindRows()
+    else if (departing.isNotEmpty()) cancelReturningImages(next)
     state = next
     when {
+      // Stable IDs let RecyclerView keep the same views even above the diff limit.
+      filtering && whole -> adapter.notifyDataSetChanged()
       whole -> {
         // A new list (or one taken whole): every row shown is a new row.
         if (old.rows.isNotEmpty()) adapter.notifyItemRangeRemoved(rowStart, old.rows.size)
@@ -252,6 +267,104 @@ class PlaylistViewportHost(
     if (filling(old) && filling(state)) adapter.notifyItemChanged(adapter.itemCount - 1)
     followMenu()
     place()
+  }
+
+  private fun canMoveRows() = hasWindowFocus() && isShown && moving == null &&
+    Build.VERSION.SDK_INT >= 26 && ValueAnimator.areAnimatorsEnabled()
+
+  private data class FindPosition(val y: Float, val alpha: Float)
+  private var findRows: Map<Long, FindPosition>? = null
+  private val departing = mutableMapOf<Long, ImageView>()
+
+  // A drawing has no gesture, menu, accessibility node or reference to a recycled holder.
+  private fun fadeOut(id: Long, view: View, from: FindPosition) {
+    val picture = Picture()
+    view.draw(picture.beginRecording(view.width, view.height))
+    picture.endRecording()
+    val image = ImageView(context).apply {
+      importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+      setImageDrawable(PictureDrawable(picture))
+      translationY = from.y
+      alpha = from.alpha
+    }
+    departing[id] = image
+    addView(image, LayoutParams(view.width, view.height))
+    image.animate().alpha(0f).setDuration(CONTROL_MS).withEndAction {
+      departing.remove(id)
+      removeView(image)
+    }.start()
+  }
+
+  private fun clearFindRows() {
+    findRows = null
+    for (image in departing.values) {
+      image.animate().cancel()
+      removeView(image)
+    }
+    departing.clear()
+  }
+
+  // Another keystroke can bring back one song while earlier departures keep fading.
+  private fun cancelReturningImages(next: PlaylistViewportState, positions: MutableMap<Long, FindPosition>? = null) {
+    val images = departing.iterator()
+    while (images.hasNext()) {
+      val (id, image) = images.next()
+      if (next.positionOf(id) < 0) continue
+      positions?.put(id, FindPosition(image.y, image.alpha))
+      images.remove()
+      image.animate().cancel()
+      removeView(image)
+    }
+  }
+
+  private fun captureFindRows(next: PlaylistViewportState) {
+    val positions = mutableMapOf<Long, FindPosition>()
+    val animate = canMoveRows()
+    val pending = findRows
+    if (animate) cancelReturningImages(next, positions) else clearFindRows()
+    for (i in 0 until list.childCount) {
+      val holder = list.getChildViewHolder(list.getChildAt(i)) as? RowHolder ?: continue
+      val view = holder.view
+      val id = holder.rowId
+      if (animate && id !in departing && view.getLocalVisibleRect(Rect())) {
+        // RecyclerView may still hold the previous rows if two queries land before layout.
+        val from = positions[id] ?: pending?.get(id) ?: FindPosition(view.y, view.alpha)
+        positions[id] = from
+        if (next.positionOf(id) < 0) fadeOut(id, view, from)
+      }
+      holder.stopFindMotion()
+    }
+    // An empty result is also a starting point for returning matches.
+    if (animate) findRows = positions
+  }
+
+  private fun settleFindRows() {
+    val positions = findRows ?: return
+    findRows = null
+    if (!canMoveRows()) {
+      clearFindRows()
+      return
+    }
+    for (i in 0 until list.childCount) {
+      val holder = list.getChildViewHolder(list.getChildAt(i)) as? RowHolder ?: continue
+      val view = holder.view
+      if (!view.getLocalVisibleRect(Rect())) continue
+      val from = positions[holder.rowId]
+      if (from != null && from.y != view.top.toFloat()) {
+        view.translationY = from.y - view.top
+        holder.slide = ObjectAnimator.ofFloat(view, View.TRANSLATION_Y, 0f).apply {
+          duration = FILTER_MS
+          start()
+        }
+      }
+      if (from?.alpha != 1f) {
+        view.alpha = from?.alpha ?: 0f
+        holder.fade = ObjectAnimator.ofFloat(view, View.ALPHA, 1f).apply {
+          duration = CONTROL_MS
+          start()
+        }
+      }
+    }
   }
 
   private class Offset(val by: Int) : ListUpdateCallback {
@@ -272,7 +385,6 @@ class PlaylistViewportHost(
       if (filling(state)) adapter.notifyItemInserted(adapter.itemCount - 1) else adapter.notifyItemRemoved(adapter.itemCount)
     }
     if (mode.finding && !old.mode.finding) {
-      beforeFind = anchorNow()
       top()
     } else if (mode.finding && mode.query != old.mode.query) top()
     else if (!mode.finding && old.mode.finding) {
@@ -282,7 +394,7 @@ class PlaylistViewportHost(
     // Rows on screen follow at once; rows cached off screen as they come back (attach).
     for (i in 0 until list.childCount) {
       val holder = list.getChildViewHolder(list.getChildAt(i)) as? RowHolder ?: continue
-      bindMode(holder)
+      bindMode(holder, old.selecting != state.selecting && mode.menuPrefix == "song")
     }
     if (old.selecting != state.selecting) needed = null
   }
@@ -494,21 +606,22 @@ class PlaylistViewportHost(
     stopEdge()
     menuOrigin?.let { NativeMenus.hostOf(this)?.dismiss(it) }
     menuOrigin = null
+    clearFindRows()
     super.onDetachedFromWindow()
   }
 
   // Rows.
 
-  private fun bindMode(holder: RowHolder) {
+  private fun bindMode(holder: RowHolder, animateSelection: Boolean = false) {
     holder.modeVersion = modeVersion
     val position = holder.bindingAdapterPosition - rowStart
     val row = state.rows.getOrNull(position)
     if (row == null || row.id != holder.rowId) return
-    bindRow(holder, row, PlaylistRowChange.ALL)
+    bindRow(holder, row, PlaylistRowChange.ALL, animateSelection)
   }
 
   /** Binds the subviews [bits] name, and the mode's (every bind follows the current mode). */
-  private fun bindRow(holder: RowHolder, row: PlaylistViewportRow, requested: Int) {
+  private fun bindRow(holder: RowHolder, row: PlaylistViewportRow, requested: Int, animateSelection: Boolean = false) {
     val mode = state.mode
     var bits = requested
     if (holder.rowId != row.id) {
@@ -516,6 +629,7 @@ class PlaylistViewportHost(
       holder.rowId = row.id
       bits = PlaylistRowChange.ALL
     }
+    val previous = holder.row
     holder.row = row
     binds?.invoke(row.id, bits)
     val grid = mode.grid
@@ -558,7 +672,17 @@ class PlaylistViewportHost(
       holder.progress.visibility = if (row.progress == null) View.GONE else View.VISIBLE
       holder.progress.progress = row.progress ?: 0
     }
-    if (bits and PlaylistRowChange.DIMMED != 0) holder.body.alpha = if (row.dimmed) 0.45f else 1f
+    if (bits and PlaylistRowChange.DIMMED != 0) {
+      val alpha = if (row.dimmed) 0.45f else 1f
+      holder.recordingFade?.cancel()
+      // Only an unavailable recording becoming playable in the same visible cell.
+      if (previous != null && previous.id == row.id && !previous.checkable && row.checkable &&
+        !row.dimmed && holder.view.hasWindowFocus() && holder.view.getLocalVisibleRect(Rect()) &&
+        Build.VERSION.SDK_INT >= 26 && ValueAnimator.areAnimatorsEnabled()) {
+        holder.recordingFade = holder.body.animate().alpha(alpha).setDuration(CONTROL_MS)
+        holder.recordingFade?.start()
+      } else holder.body.alpha = alpha
+    }
     if (bits and PlaylistRowChange.TARGET != 0) holder.view.bindTarget(row)
     // The mode's subviews: colours, check, grip, padding. Plain field writes when unchanged.
     holder.title.setTextColor(if (row.playing) mode.highlight else mode.ink)
@@ -566,12 +690,9 @@ class PlaylistViewportHost(
     holder.marks.setTextColor(mode.secondary)
     holder.grip.setColorFilter(mode.secondary)
     val selecting = state.selecting
-    holder.check.visibility = if (selecting && row.checkable) View.VISIBLE else View.GONE
     holder.check.isChecked = row.checkable && state.checked?.contains(row.id) == true
     holder.view.isSelected = if (!selecting) row.playing else holder.check.isChecked
-    holder.grip.visibility = if (state.movable) View.VISIBLE else View.GONE
-    val end = if (!selecting && !state.movable) 0 else dp(48)
-    if (holder.body.paddingEnd != end) holder.body.setPaddingRelative(0, 0, end, 0)
+    holder.controls(selecting && row.checkable, state.movable, selecting || state.movable, animateSelection)
     holder.view.isEnabled = row.enabled(selecting)
   }
 
@@ -587,6 +708,85 @@ class PlaylistViewportHost(
     lateinit var marks: TextView
     lateinit var progress: ProgressBar
     lateinit var reveal: TextView
+    var recordingFade: android.view.ViewPropertyAnimator? = null
+    private var controlsMotion: ValueAnimator? = null
+    private var showCheck = false
+    private var showGrip = false
+    private var targetEndPadding = 0
+    private var controlSpace = 0
+    var inlineCheck = false
+      private set
+
+    fun controls(checkedSlot: Boolean, movable: Boolean, reserveControlSpace: Boolean, animate: Boolean) {
+      val padding = if (reserveControlSpace) dp(48) else 0
+      val mode = state.mode
+      val inline = mode.menuPrefix == "song" && (!mode.reorderable || mode.finding)
+      if (controlsMotion != null && checkedSlot == showCheck && movable == showGrip && padding == targetEndPadding &&
+        inlineCheck == inline && canMoveRows()) return
+      controlsMotion?.cancel()
+      controlsMotion = null
+      showCheck = checkedSlot
+      showGrip = movable
+      targetEndPadding = padding
+      inlineCheck = inline
+      if (!animate || !canMoveRows() || !view.getLocalVisibleRect(Rect())) {
+        finishControls()
+        return
+      }
+      val fromCheck = check.alpha
+      val fromGrip = grip.alpha
+      val fromEnd = controlSpace
+      if (showCheck) check.visibility = View.VISIBLE
+      if (showGrip) grip.visibility = View.VISIBLE
+      controlsMotion = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = CONTROL_MS
+        addUpdateListener {
+          val progress = it.animatedFraction
+          check.alpha = fromCheck + ((if (showCheck) 1f else 0f) - fromCheck) * progress
+          grip.alpha = fromGrip + ((if (showGrip) 1f else 0f) - fromGrip) * progress
+          setEndPadding(fromEnd + ((targetEndPadding - fromEnd) * progress).toInt())
+          if (progress == 1f) {
+            controlsMotion = null
+            finishControls()
+          }
+        }
+      }
+      controlsMotion?.start()
+    }
+
+    fun finishControls() {
+      controlsMotion?.cancel()
+      controlsMotion = null
+      check.visibility = if (showCheck) View.VISIBLE else View.GONE
+      grip.visibility = if (showGrip) View.VISIBLE else View.GONE
+      check.alpha = if (showCheck) 1f else 0f
+      grip.alpha = if (showGrip) 1f else 0f
+      setEndPadding(targetEndPadding)
+    }
+
+    private fun setEndPadding(value: Int) {
+      controlSpace = value
+      // With no grip to replace, borrow space from the title alone, before the duration.
+      val bodyEnd = if (inlineCheck) 0 else value
+      if (body.paddingEnd != bodyEnd) body.setPaddingRelative(0, 0, bodyEnd, 0)
+      val columnEnd = dp(16) + if (inlineCheck) value else 0
+      if (column.paddingEnd != columnEnd) {
+        column.setPaddingRelative(dp(16), dp(16), columnEnd, dp(16))
+      }
+    }
+
+    var slide: ObjectAnimator? = null
+    var fade: ObjectAnimator? = null
+
+    fun stopFindMotion() {
+      fade?.cancel()
+      fade = null
+      view.alpha = 1f
+      slide?.cancel()
+      slide = null
+      view.translationY = 0f
+    }
+
     var rowId = -1L
     var row: PlaylistViewportRow? = null
     /** What the cover shows: unchanged, it is never bound again. */
@@ -622,6 +822,13 @@ class PlaylistViewportHost(
   }
 
   private inner class Rows : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+    init { setHasStableIds(true) }
+
+    override fun getItemId(position: Int): Long {
+      val type = getItemViewType(position)
+      return if (type == ROW) state.rows[position - rowStart].id else -1L - type
+    }
+
     override fun getItemCount() = rowStart + state.rows.size + (if (footer != null) 1 else 0) + (if (filling(state)) 1 else 0)
 
     override fun getItemViewType(position: Int): Int {
@@ -674,6 +881,18 @@ class PlaylistViewportHost(
       if (holder is RowHolder && holder.modeVersion != modeVersion) bindMode(holder)
     }
 
+    override fun onViewDetachedFromWindow(holder: RecyclerView.ViewHolder) {
+      if (holder is RowHolder) {
+        holder.stopFindMotion()
+        holder.finishControls()
+      }
+      if (holder is RowHolder && holder.recordingFade != null) {
+        holder.recordingFade?.cancel()
+        holder.recordingFade = null
+        holder.body.alpha = if (holder.row?.dimmed == true) 0.45f else 1f
+      }
+    }
+
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
       if (holder is SlotHolder) holder.cell.content = null
       if (holder !is RowHolder) return
@@ -710,6 +929,16 @@ class PlaylistViewportHost(
       importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
       setOnClickListener { send(holder, "open", NativeGestures.next()) }
       setOnLongClickListener { if (!state.selecting) showMenu(holder, SystemClock.uptimeMillis()) else false }
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+      super.onLayout(changed, left, top, right, bottom)
+      val check = holder.check
+      if (!holder.inlineCheck || check.visibility != VISIBLE) return
+      val column = holder.column
+      val space = (column.paddingEnd - dp(16)).coerceIn(0, column.width)
+      val start = if (layoutDirection == LAYOUT_DIRECTION_RTL) column.left else column.right - space
+      check.layout(start, check.top, start + space, check.bottom)
     }
 
     fun build(holder: RowHolder) {
@@ -772,8 +1001,9 @@ class PlaylistViewportHost(
       holder.progress = progress
       holder.reveal = reveal
       grip.setOnTouchListener { _, event ->
+        if (!state.movable) return@setOnTouchListener false
         val from = holder.bindingAdapterPosition - rowStart
-        if (event.actionMasked == MotionEvent.ACTION_DOWN && from >= 0 && state.movable &&
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && from >= 0 &&
           state.rows.getOrNull(from)?.id == holder.rowId) {
           val move = Move(state.mode.scope, holder.rowId, from)
           moving = move
@@ -785,6 +1015,8 @@ class PlaylistViewportHost(
 
     /** A new row: any gesture of the old one ends. */
     fun reset() {
+      holder.stopFindMotion()
+      holder.finishControls()
       cancelPendingInputEvents()
       isPressed = false
       clearGesture()
@@ -928,6 +1160,8 @@ class PlaylistViewportHost(
   }
 
   companion object {
+    private const val FILTER_MS = 240L // Core MOTION_MS.skipIn
+    private const val CONTROL_MS = 180L // Core MOTION_MS.tabSwitch
     const val HEAD = 1
     const val ROW = 2
     const val FOOT = 3

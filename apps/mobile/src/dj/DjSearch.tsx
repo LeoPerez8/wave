@@ -17,6 +17,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { TrackSkeletons } from "@/catalog/Skeletons";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { SearchField } from "@/search/SearchField";
 import { useSearchIndex } from "@/search/searchIndex";
 import { useYtMusicSection, type YtSearchScope } from "@/search/ytMusicSearch";
@@ -86,6 +87,34 @@ export function DjSearch({
     Keyboard.dismiss();
     onPick(tile);
   };
+  // The Library prefix stays mounted as the online tail replaces its skeletons.
+  const firstOnline = results.findIndex(
+    ({ tile }) => tile.kind === "artist" && tile.libraryId === null,
+  );
+  const local = firstOnline < 0 ? results.length : firstOnline;
+  const rows = results.map(({ tile, image }, at) => {
+    const enabled = addable(tile);
+    return (
+      <View key={tile.key}>
+        {at === 0 && (
+          <View className="justify-end" style={{ height: CELL * 6, paddingBottom: CELL }}>
+            <CatalogLine header>{strings.playbackText.artists}</CatalogLine>
+          </View>
+        )}
+        <View
+          style={{ opacity: enabled ? 1 : 0.4 }}
+          pointerEvents={enabled ? "auto" : "none"}
+          accessibilityState={{ disabled: !enabled }}
+        >
+          <ArtistCardRow
+            name={tile.name}
+            artist={image ?? { name: tile.name, thumbPath: null, artworkPath: null }}
+            onPress={() => pick(tile)}
+          />
+        </View>
+      </View>
+    );
+  });
   return (
     <View className="flex-1">
       <View style={{ paddingHorizontal: grid.margin }}>
@@ -123,37 +152,13 @@ export function DjSearch({
             {strings.playbackText.gettingYourLibraryReadyToSearch}
           </Text>
         )}
-        {results.map(({ tile, image }, at) => {
-          const enabled = addable(tile);
-          return (
-            <View key={tile.key}>
-              {at === 0 && (
-                <View className="justify-end" style={{ height: CELL * 6, paddingBottom: CELL }}>
-                  <CatalogLine header>{strings.playbackText.artists}</CatalogLine>
-                </View>
-              )}
-              <View
-                style={{ opacity: enabled ? 1 : 0.4 }}
-                pointerEvents={enabled ? "auto" : "none"}
-                accessibilityState={{ disabled: !enabled }}
-              >
-                <ArtistCardRow
-                  name={tile.name}
-                  artist={image ?? { name: tile.name, thumbPath: null, artworkPath: null }}
-                  onPress={() => pick(tile)}
-                />
-              </View>
-            </View>
-          );
-        })}
-        {loading && (
-          <TrackSkeletons label={strings.playbackText.loadingOnlineResults} leading="card" />
-        )}
-        {typed &&
-          library !== null &&
-          deferredQuery === query &&
-          results.length === 0 &&
-          !loading && (
+        {rows.slice(0, local)}
+        <MotionSlot swapKey={loading ? "loading" : "answer"}>
+          {loading ? (
+            <TrackSkeletons label={strings.playbackText.loadingOnlineResults} leading="card" />
+          ) : local < rows.length ? (
+            rows.slice(local)
+          ) : typed && library !== null && deferredQuery === query && results.length === 0 ? (
             <Text
               accessibilityLiveRegion="polite"
               variant="subheadline"
@@ -162,7 +167,8 @@ export function DjSearch({
             >
               {strings.dj.searchNoMatches}
             </Text>
-          )}
+          ) : null}
+        </MotionSlot>
       </ScrollView>
     </View>
   );

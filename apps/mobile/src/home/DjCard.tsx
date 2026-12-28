@@ -17,6 +17,7 @@ import {
   type DjMode,
 } from "@wave/core";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
+import { MotionSlot } from "@/motion/MotionSlot";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, View, useWindowDimensions } from "react-native";
@@ -303,18 +304,28 @@ export function DjCard() {
           onPress={hasSelection ? play : openDj}
         >
           <View className="flex-row items-center justify-center" style={{ gap: CELL / 2 }}>
-            {loading ? (
-              <ActivityIndicator size="small" color="#000000" />
-            ) : pickPeople ? (
-              <IconPlus color="#000000" size={ICON.button.size} strokeWidth={ICON.button.stroke} />
-            ) : (
-              <IconPlayerPlay
-                size={ICON.button.size}
-                color="#000000"
-                fill="#000000"
-                strokeWidth={ICON.button.stroke}
-              />
-            )}
+            <View style={{ width: ICON.button.size, height: ICON.button.size }}>
+              <MotionSlot swapKey={loading ? "loading" : "ready"}>
+                <View className="items-center justify-center" style={{ height: ICON.button.size }}>
+                  {loading ? (
+                    <ActivityIndicator size="small" color="#000000" />
+                  ) : pickPeople ? (
+                    <IconPlus
+                      color="#000000"
+                      size={ICON.button.size}
+                      strokeWidth={ICON.button.stroke}
+                    />
+                  ) : (
+                    <IconPlayerPlay
+                      size={ICON.button.size}
+                      color="#000000"
+                      fill="#000000"
+                      strokeWidth={ICON.button.stroke}
+                    />
+                  )}
+                </View>
+              </MotionSlot>
+            </View>
             <Text
               variant="body"
               weight={600}

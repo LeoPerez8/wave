@@ -1,3 +1,5 @@
+import { MotionSlot } from "@/motion/MotionSlot";
+import { useIsFocused } from "expo-router";
 import { versionHistoryEntries, type VersionHistoryEntry } from "@wave/core";
 import { useEffect } from "react";
 import { View } from "react-native";
@@ -14,6 +16,7 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import { WaveAppLog } from "@/native/waveAppLog";
 import { showToast } from "@/overlay/toast";
 import {
+  SECTION_GAP,
   SettingsNote,
   SettingsPageRow,
   SettingsPageScreen,
@@ -212,6 +215,7 @@ export default function VersionHistoryScreen() {
   const { status, releases } = useVersionHistory();
   const channel = useFollowedChannel();
   // Read as one value, so a download's percent redraws the strip alone.
+  const focused = useIsFocused();
   const stripShown = useUpdateUnderWay();
   useScreenContent(true);
   const settled = useSettledOnce("versionHistory");
@@ -232,8 +236,16 @@ export default function VersionHistoryScreen() {
 
   return (
     <SettingsPageScreen page="versionHistory" refreshControl={<UpdateCheckRefreshControl />}>
-      {stripShown && <VersionHistoryStrip />}
-      <UpdatesSection />
+      <View>
+        <MotionSlot active={focused}>
+          {stripShown && (
+            <View style={{ paddingBottom: SECTION_GAP }}>
+              <VersionHistoryStrip />
+            </View>
+          )}
+        </MotionSlot>
+        <UpdatesSection />
+      </View>
       <LogsSection />
       {failed ? (
         <View style={{ paddingTop: CELL * 3 }}>

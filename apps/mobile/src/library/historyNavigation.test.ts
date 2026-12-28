@@ -4,7 +4,13 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { catalogueOf } from "@wave/core";
-import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
+import {
+  countingReanimated,
+  loadWithStubs,
+  stubImports,
+  resetTimedAnimations,
+  timedAnimations,
+} from "../perf/renderHarness.ts";
 
 const months = [11, 9, 8].map((month, i) => ({
   start: new Date(2025, month, 1).getTime(),
@@ -22,7 +28,18 @@ const rows = months.flatMap(({ start, latestPlayId }) =>
 const phone = {
   params: {} as Record<string, string>,
   query: "",
-  page: { rows, months, newer: false, older: false, loading: false },
+  page: {
+    rows,
+    months,
+    newer: false,
+    older: false,
+    loading: false,
+    error: false,
+    refresh: () => {
+      phone.retries++;
+    },
+  },
+  retries: 0,
   strings: catalogueOf("en"),
   renders: 0,
 };
@@ -30,34 +47,42 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, historyNavigation: p
 const url = import.meta.resolve("../app/settings/history.tsx");
 const [{ default: History }] = await loadWithStubs<[typeof import("../app/settings/history.tsx")]>(
   [url],
-  stubImports(
-    [url, import.meta.resolve("./HistoryMonthSelector.tsx"), import.meta.resolve("./routes.ts")],
-    /^(react$|@wave\/|@\/library\/(HistoryMonthSelector|routes)$|\.\/routes$|@\/catalog\/grid$)/,
-    {
-      "react-native": { View: '"view"', useWindowDimensions: "() => ({ height: 780 })" },
-      "expo-router": { useLocalSearchParams: "() => globalThis.historyNavigation.params" },
-      "@/lib/timingRouter": {
-        router: "{ replace: ({ params }) => { globalThis.historyNavigation.params = params; } }",
+  {
+    ...stubImports(
+      [url, import.meta.resolve("./HistoryMonthSelector.tsx"), import.meta.resolve("./routes.ts")],
+      /^(react$|@\/motion\/MotionSlot$|@wave\/|@\/library\/(HistoryMonthSelector|routes)$|\.\/routes$|@\/catalog\/grid$)/,
+      {
+        "react-native": {
+          ActivityIndicator: '"spinner"',
+          View: '"view"',
+          useWindowDimensions: "() => ({ height: 780 })",
+        },
+        "expo-router": { useLocalSearchParams: "() => globalThis.historyNavigation.params" },
+        "@/lib/timingRouter": {
+          router: "{ replace: ({ params }) => { globalThis.historyNavigation.params = params; } }",
+        },
+        "@/settings/SettingsPage": { SettingsEditorScreen: '"settings"' },
+        "@/library/FindInPlaylist": {
+          FindFrame: '"frame"',
+          useFindInLegendList: "() => ({ query: globalThis.historyNavigation.query })",
+        },
+        "@/library/useListeningHistory": {
+          useListeningHistory: "() => globalThis.historyNavigation.page",
+        },
+        "@/songs/SongList": { SongList: '"list"' },
+        "@/components/Text": { Text: '"text"' },
+        "@/components/IconButton": { IconButton: '"button"' },
+        "@/components/TextButton": { TextButton: '"retry"' },
+        "@/motion/Press": { Press: '"press"' },
+        "@/selection/useListSelection": { useListSelection: "() => ({ selecting: false })" },
+        "@/localisation/localisation": {
+          useLocalisation:
+            '() => { globalThis.historyNavigation.renders++; return { language: "en", strings: globalThis.historyNavigation.strings }; }',
+        },
       },
-      "@/settings/SettingsPage": { SettingsEditorScreen: '"settings"' },
-      "@/library/FindInPlaylist": {
-        FindFrame: '"frame"',
-        useFindInLegendList: "() => ({ query: globalThis.historyNavigation.query })",
-      },
-      "@/library/useListeningHistory": {
-        useListeningHistory: "() => globalThis.historyNavigation.page",
-      },
-      "@/songs/SongList": { SongList: '"list"' },
-      "@/components/Text": { Text: '"text"' },
-      "@/components/IconButton": { IconButton: '"button"' },
-      "@/motion/Press": { Press: '"press"' },
-      "@/selection/useListSelection": { useListSelection: "() => ({ selecting: false })" },
-      "@/localisation/localisation": {
-        useLocalisation:
-          '() => { globalThis.historyNavigation.renders++; return { language: "en", strings: globalThis.historyNavigation.strings }; }',
-      },
-    },
-  ),
+    ),
+    "react-native-reanimated": countingReanimated,
+  },
 );
 
 const draw = async () => {
@@ -86,7 +111,14 @@ const draw = async () => {
     await visible(initialScrollIndex.index);
     return data[initialScrollIndex.index + 1].play.id;
   };
-  return { step, title, visible, list, close: () => act(() => screen.unmount()) };
+  return {
+    step,
+    title,
+    visible,
+    list,
+    update: () => act(() => screen.update(createElement(History))),
+    close: () => act(() => screen.unmount()),
+  };
 };
 
 test("Previous twice and Next open the selected day at the top, even at the end", async () => {
@@ -145,4 +177,47 @@ test("day headings total time heard only for complete days", async (t) => {
   await history.close();
   phone.page.newer = false;
   phone.page.older = false;
+});
+
+test("a short search replaces loading with one retry and eases the footer closed on success", async () => {
+  phone.params = {};
+  phone.query = "song";
+  const original = phone.page;
+  phone.page = { ...original, rows: [], loading: true };
+  const history = await draw();
+  let footer!: ReactTestRenderer;
+  try {
+    act(() => {
+      footer = create(history.list().ListFooterComponent);
+    });
+    const measure = (height: number) =>
+      footer.root
+        .find((node) => typeof node.type === "string" && typeof node.props.onLayout === "function")
+        .props.onLayout({ nativeEvent: { layout: { height } } });
+    const show = async (loading: boolean, error: boolean) => {
+      phone.page = { ...phone.page, loading, error };
+      await history.update();
+      act(() => footer.update(history.list().ListFooterComponent));
+    };
+    resetTimedAnimations();
+    assert.equal(footer.root.findAllByType("spinner" as never).length, 1);
+    measure(20);
+    assert.equal(timedAnimations(), 0);
+    await show(true, true);
+    assert.equal(footer.root.findAllByType("spinner" as never).length, 0);
+    footer.root.findByType("retry" as never).props.onPress();
+    assert.equal(phone.retries, 1);
+    measure(68);
+    await show(true, false);
+    assert.equal(footer.root.findAllByType("retry" as never).length, 0);
+    measure(20);
+    await show(false, false);
+    measure(0);
+    assert.equal(timedAnimations(), 3);
+  } finally {
+    act(() => footer?.unmount());
+    await history.close();
+    phone.query = "";
+    phone.page = original;
+  }
 });

@@ -139,18 +139,25 @@ type Shown = ReturnType<typeof useListeningHistory>;
 const openHistory = async (db: TestDatabase, query = "", at?: number) => {
   const store = await loadLibraryStore(ROOT, db);
   const asked: string[] = [];
+  let failNextPage = false;
   around.store = new Proxy(store, {
     get: (target, name) => {
       asked.push(String(name));
+      if (name === "listeningHistory" && failNextPage) {
+        failNextPage = false;
+        return () => Effect.fail(new Error("Failed history page"));
+      }
       return Reflect.get(target, name);
     },
   });
   around.toasts.length = 0;
   around.lines.length = 0;
   const view: { shown?: Shown; scrolled: boolean } = { scrolled: false };
+  const frames: Shown[] = [];
   const History = ({ find }: { find: string }) => {
     const shown = useListeningHistory(find, at, () => view.scrolled);
     useEffect(() => {
+      frames.push(shown);
       view.shown = shown;
     });
     return null;
@@ -162,12 +169,18 @@ const openHistory = async (db: TestDatabase, query = "", at?: number) => {
   await settle();
   return {
     view,
+    failNextPage: () => {
+      failNextPage = true;
+    },
+    frames,
     /** What was asked of the store since the last call. */
     asked: () => asked.splice(0),
     ids: () => view.shown!.rows.map(({ id }) => id),
     months: () => view.shown!.months,
     find: async (find: string) => {
+      frames.length = 0;
       await act(async () => screen.update(createElement(History, { find })));
+      return frames[0]!;
     },
     close: () => act(async () => screen.unmount()),
   };
@@ -553,4 +566,59 @@ test("in search, plays leave and return among the matches, and the full history 
   // At the top nothing moves the scroll, so a play back in the first row shows.
   assert.equal(history.view.shown!.keepsPlace, false);
   await history.close();
+});
+
+test("Find keeps matching plays on screen while reading and reports an empty search only once", async () => {
+  const db = await openTestDatabase();
+  const first = recordPlay(db, play(addTrack(db, { title: "Airbag" }), NOW));
+  recordPlay(db, play(addTrack(db, { title: "Lucky" }), NOW - 1000));
+  const history = await openHistory(db);
+  try {
+    const pending = await history.find("air");
+    assert.equal(pending.loading, true);
+    assert.deepEqual(
+      pending.rows.map((row) => row.id),
+      [first],
+    );
+    assert.equal((await history.find("mars")).noMatches, false);
+    await settle();
+    assert.equal(history.view.shown!.noMatches, true);
+    assert.equal((await history.find("marsx")).noMatches, true);
+    const cleared = await history.find("");
+    assert.equal(cleared.noMatches, false);
+    assert.equal(cleared.rows.length, 2);
+  } finally {
+    await history.close();
+  }
+});
+
+test("a failed new Find ends loading, then retry reads that query once", async () => {
+  const db = await openTestDatabase();
+  const id = recordPlay(db, play(addTrack(db, { title: "Airbag" }), NOW));
+  const history = await openHistory(db);
+  try {
+    history.failNextPage();
+    await history.find("air");
+    await settle();
+    const failed = history.view.shown!;
+    assert.equal(failed.error, true);
+    assert.equal(failed.loading, false);
+    assert.equal(failed.noMatches, false);
+    history.asked();
+    history.frames.length = 0;
+    await act(async () => failed.refresh());
+    await settle();
+    assert.equal(history.asked().filter((name) => name === "listeningHistory").length, 1);
+    assert.ok(history.frames.every((frame) => !(frame.loading && frame.error)));
+    assert.equal(history.view.shown!.error, false);
+    assert.equal(history.view.shown!.loading, false);
+    assert.deepEqual(history.ids(), [id]);
+    history.failNextPage();
+    await history.find("mars");
+    await settle();
+    assert.equal(history.view.shown!.error, true);
+    assert.equal((await history.find("lucky")).error, false);
+  } finally {
+    await history.close();
+  }
 });

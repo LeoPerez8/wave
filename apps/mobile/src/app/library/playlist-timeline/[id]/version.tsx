@@ -1,3 +1,4 @@
+import { MotionSlot } from "@/motion/MotionSlot";
 import { useCallback, useMemo, useState } from "react";
 import { HistoricalSongRow } from "@/songs/SongRow";
 import { FlatList, View } from "react-native";
@@ -163,18 +164,20 @@ export default function PlaylistTimelineVersionScreen() {
                 {strings.playlists.timelineNoSongs}
               </Text>
             )}
-            {editable && currentSongs !== undefined && recoverable.length > 0 && (
-              <TextButton
-                label={strings.playlists.timelineRecoverSelected}
-                ink={accentColor}
-                onPress={() =>
-                  run(
-                    recoverPlaylistTimeline(playlistId, actionId, side, recoverable, currentIds),
-                    () => setSelected([]),
-                  )
-                }
-              />
-            )}
+            <MotionSlot>
+              {editable && currentSongs !== undefined && recoverable.length > 0 && (
+                <TextButton
+                  label={strings.playlists.timelineRecoverSelected}
+                  ink={accentColor}
+                  onPress={() =>
+                    run(
+                      recoverPlaylistTimeline(playlistId, actionId, side, recoverable, currentIds),
+                      () => setSelected([]),
+                    )
+                  }
+                />
+              )}
+            </MotionSlot>
           </View>
         }
       />

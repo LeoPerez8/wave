@@ -1,11 +1,15 @@
+import { useReducedMotion } from "@/motion/motionDuration";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import IconX from "@tabler/icons-react-native/IconX";
 import { ICON, joinArtists, RADIUS, type OpenedResult } from "@wave/core";
 import type { RecentSearch } from "@wave/client/db/recentSearches";
 import { artworkUri } from "@wave/client/artworkUri";
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { rowTransition } from "@/motion/rowTransition";
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { Artwork } from "@/catalog/Artwork";
 import { CardRow } from "@/catalog/cards/CardParts";
@@ -15,6 +19,7 @@ import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
+import { useScreenSight } from "@/lib/screenSight";
 import { useLocalisation } from "@/localisation/localisation";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -118,53 +123,75 @@ export function RecentSearchList({ onPick }: { onPick: (query: string) => void }
   const { strings } = useLocalisation();
   const recent = useRecentSearches();
   const bottom = useChromeInset();
-  if (recent.length === 0) {
-    return (
-      <EmptyState
-        icon={IconSearch}
-        title={strings.playbackText.searchYourLibrary}
-        message={strings.playbackText.findSongsAlbumsArtistsGenresAndPlaylists}
-      />
-    );
-  }
+  const sight = useScreenSight();
+  const visible = useSyncExternalStore(sight.subscribe, sight.visible);
+  const reduced = useReducedMotion();
+  const motion = visible && !reduced;
+  if (recent === null) return null;
   return (
-    <ScrollView
-      className="flex-1"
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom }}
-    >
-      {/* The label sits 8dp over its first row; Clear shares its bottom edge and keeps a 48dp target through slop. */}
-      <View className="mb-2 flex-row items-end justify-between" style={{ paddingTop: CELL * 1.5 }}>
-        <CatalogLine header>{strings.playbackText.recentSearches}</CatalogLine>
-        <TextButton
-          label={strings.playbackText.clear}
-          tone="secondary"
-          onPress={() => void clearRecentSearches()}
-          style={{ minHeight: 0 }}
-          hitSlop={{ top: CELL * 3, bottom: CELL / 4 }}
-        />
-      </View>
-      {recent.map((entry) => {
-        const name = nameOf(entry);
-        return (
-          <RecentRow
-            key={entry.kind === "text" ? `text:${entry.query}` : `opened:${entry.id}`}
-            name={name}
-            entry={entry}
+    <LayoutAnimationConfig skipEntering skipExiting>
+      <Animated.View
+        key={recent.length === 0 ? "empty" : "history"}
+        style={{ flex: 1 }}
+        entering={motion ? enterContent : undefined}
+        exiting={motion ? leaveContent : undefined}
+      >
+        {recent.length === 0 ? (
+          <EmptyState
+            icon={IconSearch}
+            title={strings.playbackText.searchYourLibrary}
+            message={strings.playbackText.findSongsAlbumsArtistsGenresAndPlaylists}
+          />
+        ) : (
+          <ScrollView
+            className="flex-1"
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom }}
           >
-            {entry.kind === "text" ? (
-              <TextRow query={name} onPress={() => onPick(name)} />
-            ) : (
-              <OpenedRow
-                name={name}
-                result={entry.result}
-                onPress={() => void openRecentResult(entry)}
+            {/* The label sits 8dp over its first row; Clear shares its bottom edge and keeps a 48dp target through slop. */}
+            <View
+              className="mb-2 flex-row items-end justify-between"
+              style={{ paddingTop: CELL * 1.5 }}
+            >
+              <CatalogLine header>{strings.playbackText.recentSearches}</CatalogLine>
+              <TextButton
+                label={strings.playbackText.clear}
+                tone="secondary"
+                onPress={() => void clearRecentSearches()}
+                style={{ minHeight: 0 }}
+                hitSlop={{ top: CELL * 3, bottom: CELL / 4 }}
               />
-            )}
-          </RecentRow>
-        );
-      })}
-    </ScrollView>
+            </View>
+            <LayoutAnimationConfig skipExiting>
+              <View collapsable={false}>
+                {recent.map((entry) => {
+                  const name = nameOf(entry);
+                  return (
+                    <Animated.View
+                      layout={motion ? rowTransition : undefined}
+                      exiting={motion ? leaveContent : undefined}
+                      key={entry.kind === "text" ? `text:${entry.query}` : `opened:${entry.id}`}
+                    >
+                      <RecentRow name={name} entry={entry}>
+                        {entry.kind === "text" ? (
+                          <TextRow query={name} onPress={() => onPick(name)} />
+                        ) : (
+                          <OpenedRow
+                            name={name}
+                            result={entry.result}
+                            onPress={() => void openRecentResult(entry)}
+                          />
+                        )}
+                      </RecentRow>
+                    </Animated.View>
+                  );
+                })}
+              </View>
+            </LayoutAnimationConfig>
+          </ScrollView>
+        )}
+      </Animated.View>
+    </LayoutAnimationConfig>
   );
 }

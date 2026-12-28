@@ -2,6 +2,7 @@ import { disabledTone } from "@wave/core";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
+import { MotionSlot } from "@/motion/MotionSlot";
 import { grid } from "@/catalog/grid";
 
 import { Text } from "./Text";
@@ -11,6 +12,8 @@ type Props = {
   /** Under the label, in the secondary tone; it wraps unless `lineLines` caps it. */
   line?: string | null | undefined;
   lineLines?: number;
+  /** Keep the button and title in place while a reading replaces its placeholder. */
+  animateLine?: boolean;
   /** Kept from screen readers, for a row that reads its line another way (as a hint). */
   lineHidden?: boolean;
   /** Space between the label and its line. */
@@ -43,6 +46,7 @@ export function SettingsRow({
   label,
   line,
   lineLines,
+  animateLine = false,
   lineHidden = false,
   lineGap = 0,
   value,
@@ -68,6 +72,18 @@ export function SettingsRow({
       {label}
     </Text>
   );
+  const detail =
+    line == null ? null : (
+      <Text
+        variant="footnote"
+        tone="secondary"
+        numberOfLines={lineLines}
+        importantForAccessibility={lineHidden ? "no" : undefined}
+        style={lineGap === 0 ? undefined : { paddingTop: lineGap }}
+      >
+        {line}
+      </Text>
+    );
   return (
     <View
       className="flex-row items-center"
@@ -85,17 +101,7 @@ export function SettingsRow({
             </Text>
           </View>
         )}
-        {line != null && (
-          <Text
-            variant="footnote"
-            tone="secondary"
-            numberOfLines={lineLines}
-            importantForAccessibility={lineHidden ? "no" : undefined}
-            style={lineGap === 0 ? undefined : { paddingTop: lineGap }}
-          >
-            {line}
-          </Text>
-        )}
+        {animateLine ? <MotionSlot swapKey={line ?? undefined}>{detail}</MotionSlot> : detail}
       </View>
       {trailing}
     </View>

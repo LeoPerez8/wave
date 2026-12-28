@@ -5,7 +5,13 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import type { FollowShow, FollowedArtist } from "@wave/core";
 
-import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import {
+  resetTimedAnimations,
+  timedAnimations,
+  loadWithStubs,
+  nativeStubs,
+  stubModule,
+} from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -218,5 +224,37 @@ test("re-rendering UpcomingShows with unchanged shows and follows does not re-re
     );
   } finally {
     act(() => renderer?.unmount());
+  }
+});
+
+test("the last ticket closes the shelf once and a new show reverses it", () => {
+  let tree!: ReactTestRenderer;
+  const shelf = () => createElement(UpcomingShows, { title: "Upcoming shows" });
+  harness.showCards = SHOWS.slice(0, 1);
+  act(() => {
+    tree = create(shelf());
+  });
+  try {
+    const measure = (height: number) =>
+      tree.root
+        .find(
+          (node) => node.type === ("view" as never) && typeof node.props.onLayout === "function",
+        )
+        .props.onLayout({ nativeEvent: { layout: { height } } });
+    resetTimedAnimations();
+    measure(220);
+    assert.equal(timedAnimations(), 0);
+    harness.showCards = [];
+    act(() => tree.update(shelf()));
+    assert.equal(tree.root.findAllByType("Press" as never).length, 0);
+    measure(0);
+    measure(0);
+    assert.equal(timedAnimations(), 1);
+    harness.showCards = SHOWS;
+    act(() => tree.update(shelf()));
+    measure(220);
+    assert.equal(timedAnimations(), 2);
+  } finally {
+    act(() => tree.unmount());
   }
 });

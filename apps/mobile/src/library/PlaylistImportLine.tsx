@@ -1,3 +1,4 @@
+import { MotionSlot } from "@/motion/MotionSlot";
 import { playlistImportView, type ImportLeftOut, type PlaylistImportView } from "@wave/core";
 import { ScrollView, View } from "react-native";
 
@@ -28,26 +29,31 @@ export function PlaylistImportLine({ playlistId }: { playlistId: number }) {
   useRenderCount("PlaylistImportLine");
   const view = usePlaylistImportView(playlistId);
   const { strings } = useLocalisation();
-  if (view === null) return null;
-  const { leftOut } = view;
+  const leftOut = view?.leftOut ?? null;
   return (
-    <View>
-      <Text variant="footnote" tone="accent" tabular accessibilityLiveRegion="polite">
-        {view.line}
-      </Text>
-      <View className="flex-row items-center" style={{ gap: CELL * 3 }}>
-        {leftOut === null ? null : (
-          <TextButton
-            label={strings.imports.show}
-            opensMenu
-            onPress={() => void showLeftOut(leftOut)}
-          />
+    <View style={{ marginBottom: -CELL * 2 }}>
+      <MotionSlot>
+        {view !== null && (
+          <View style={{ paddingBottom: CELL * 2 }}>
+            <Text variant="footnote" tone="accent" tabular accessibilityLiveRegion="polite">
+              {view.line}
+            </Text>
+            <View className="flex-row items-center" style={{ gap: CELL * 3 }}>
+              {leftOut === null ? null : (
+                <TextButton
+                  label={strings.imports.show}
+                  opensMenu
+                  onPress={() => void showLeftOut(leftOut)}
+                />
+              )}
+              <TextButton
+                label={strings.imports.dismiss}
+                onPress={() => cancelPlaylistImport(playlistId)}
+              />
+            </View>
+          </View>
         )}
-        <TextButton
-          label={strings.imports.dismiss}
-          onPress={() => cancelPlaylistImport(playlistId)}
-        />
-      </View>
+      </MotionSlot>
     </View>
   );
 }

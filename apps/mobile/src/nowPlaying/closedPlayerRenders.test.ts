@@ -86,8 +86,15 @@ const [{ PlayerView }] = await loadWithStubs<[typeof import("./PlayerView.tsx")]
   [import.meta.resolve("./PlayerView.tsx")],
   {
     ...nativeStubs(),
+    "@/party/party": stubModule(`
+      import { createContext } from ${react};
+      export const PartyCoverScreen = createContext("player");
+      export const useParty = () => null;
+    `),
     "react-native-reanimated": stubModule(`
       import { useState, createElement } from ${react};
+      export const LayoutAnimationConfig = ({children}) => children;
+      export const Easing = { out: x => x, exp: x => x };
       export const ReduceMotion = { Never: "never" };
       export const useReducedMotion = () => false;
       export const useSharedValue = (initial) => useState(() => {
@@ -418,6 +425,15 @@ test("shown, the player shows why playback stopped in the album's place", async 
       emit(s.playback, { ...s.playback.state, status: "idle", error: "boom", errorCode: null });
     });
     assert.ok(typeof s.shown.notice === "string" && s.shown.notice.length > 0);
+    const image = renderer!.root.findByType("image" as never);
+    delete s.shown.line2;
+    await act(() => emit(s.playback, { ...s.playback.state, status: "ready", error: null }));
+    assert.equal(s.shown.line2, "Album a");
+    assert.equal(renderer!.root.findByType("image" as never), image);
+    assert.ok(
+      renderer!.root.findAll((node) => typeof node.type === "string" && !!node.props.entering)
+        .length > 0,
+    );
   } finally {
     await act(() => renderer?.unmount());
   }

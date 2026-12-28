@@ -138,9 +138,22 @@ test("a remembered selection gives Play the only action and starts the remembere
     renderer!.root.findByType("cardPress" as never).props.accessibilityLabel,
     "DJ, Deftones, Linkin Park",
   );
-  await act(async () => {
-    await buttons[0]!.props.onPress();
+  const iconFrame = () =>
+    buttons[0]!.find(
+      (node) => node.type === ("view" as never) && typeof node.props.entering === "function",
+    );
+  const play = iconFrame();
+  act(() => {
+    buttons[0]!.props.onPress();
   });
+  const spinner = iconFrame();
+  assert.notEqual(spinner, play);
+  assert.equal(spinner.props.entering().initialValues.opacity, 0);
+  assert.equal(buttons[0]!.props.disabled, true);
+  assert.equal(spinner.findAllByType("activityIndicator" as never).length, 1);
+  await act(async () => {});
+  assert.equal(buttons[0]!.props.disabled, false);
+  assert.notEqual(iconFrame(), spinner);
   assert.deepEqual(startsModule.calls[0]?.slice(0, 2), [
     rememberedState.tiles,
     rememberedState.settings,

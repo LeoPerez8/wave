@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { libraryHealth } from "@wave/core";
+import { libraryHealth, catalogueOf } from "@wave/core";
 import { createElement, type ComponentType } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { iconStubs, loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts";
+import { motionStubs, resize } from "./settingsMotionHarness.ts";
+import {
+  iconStubs,
+  loadWithStubs,
+  stubImports,
+  resetTimedAnimations,
+  timedAnimations,
+} from "../perf/renderHarness.ts";
 
 // The Look preview bar floats at the bottom of Library Health's pages and Music folders: their
 // last rows and fixed buttons stay clear of it (#2641).
@@ -135,8 +142,8 @@ const [page, duplicates, videos, list, playlists, folders] = await loadWithStubs
       /^(?:react|@\/components\/TextButton|\.\/textVariants|\.\/buttonAppearance|@wave\/core|\.\/LibraryHealthPage|\.\/BottomAction)$/,
       FAKES,
     ),
+    ...motionStubs,
     ...iconStubs({ IconCheck: "check", IconChevronUp: "up", IconChevronDown: "down" }),
-    "react-native-reanimated": stubModule(`export default { ScrollView: "scroll" };`),
   },
   { compiled: true },
 );
@@ -287,4 +294,55 @@ test("Duplicates compare two and three copies and selecting a copy only moves th
     );
     act(() => tree.unmount());
   }
+});
+
+test("counting resolves to the remaining repair, then the fixed action collapses", () => {
+  phone.swapping = false;
+  phone.count = COUNTING;
+  const song = {
+    id: 1,
+    path: "/1.mp3",
+    albumId: 1,
+    recordingKey: null,
+    durationMs: 100000,
+    genre: "Rock",
+    trackNumber: 1,
+    year: 2020,
+    explicit: "clean" as const,
+    thumbPath: "cover.jpg",
+    albumless: null,
+  };
+  let tree!: ReactTestRenderer;
+  const render = () => createElement(page.LibraryHealthPage);
+  act(() => {
+    tree = create(render());
+  });
+  const scroll = tree.root.findByType("scroll" as never);
+  const action = () => scroll.findAllByProps({ children: "Fix 1 song" })[0];
+  const count = (hasLyrics: boolean) => {
+    phone.count = { ...COUNTED, health: libraryHealth([{ ...song, hasLyrics }]) };
+    act(() => tree.update(render()));
+  };
+  assert.ok(scroll.findAllByType("skeletonLine" as never).length > 0);
+  count(false);
+  assert.equal(scroll.findAllByType("skeletonLine" as never).length, 0);
+  assert.ok(action());
+  const footer = scroll.find(
+    (node) =>
+      typeof node.props.onLayout === "function" &&
+      node.findAllByProps({ children: "Fix 1 song" }).length > 0,
+  );
+  assert.ok(footer && typeof footer !== "string");
+  resetTimedAnimations();
+  resize(footer, 96);
+  count(true);
+  resize(footer, 0);
+  assert.equal(timedAnimations(), 1);
+  assert.equal(action(), undefined);
+  assert.ok(
+    scroll
+      .findAllByType("words" as never)
+      .some((n) => n.props.children === catalogueOf("en").libraryHealth.allInOrderLine),
+  );
+  act(() => tree.unmount());
 });

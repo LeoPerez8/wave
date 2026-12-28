@@ -255,6 +255,8 @@ function ReleaseCell({
   );
 }
 
+const STATS_VISIBILITY = { itemVisiblePercentThreshold: 0 };
+
 /**
  * An artist page's list under its head (docs/spec.md › Artist page), the Library's and YouTube
  * Music's alike: [head], then the tab bar, then the open tab's items as Core's `artistTabItems`
@@ -337,7 +339,16 @@ export function ArtistTabsList<S extends ArtistPageSong>({
     () => artistTabItems({ ...tabInput, found, pageCount }),
     [tabInput, found, pageCount],
   );
-  const { items, tab, play } = view;
+  const { tab, play } = view;
+  // Keep the measured shows cell in About even while empty. Only the real
+  // result decides whether About itself belongs in the tab bar.
+  const items = useMemo(
+    () =>
+      tab === "about" && !tabInput.shows
+        ? artistTabItems({ ...tabInput, found, pageCount, shows: true }).items
+        : view.items,
+    [tab, tabInput, found, pageCount, view.items],
+  );
   // Songs key by id, a real duplicate by its occurrence, never by place.
   const songKeys = useMemo(() => occurrenceKeys(play, discoverTrackId), [play]);
   const itemKey = useCallback(
@@ -634,6 +645,7 @@ export function ArtistTabsList<S extends ArtistPageSong>({
           keyboardDismissMode="on-drag"
           ref={list}
           className="flex-1"
+          viewabilityConfig={tab === "about" && stats != null ? STATS_VISIBILITY : undefined}
           stagedRows
           data={items}
           keyExtractor={itemKey}

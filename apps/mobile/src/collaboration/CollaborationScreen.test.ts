@@ -37,6 +37,7 @@ const [{ CollaborationScreen }] = await loadWithStubs<[typeof import("./Collabor
         "@/components/IconButton": { IconButton: `"iconButton"` },
         "@tabler/icons-react-native/IconDots": { default: `"iconDots"` },
         "@/catalog/Hairline": { Hairline: `"hairline"` },
+        "@/motion/MotionSlot": { MotionSlot: "({children})=>children" },
         "@/motion/Press": { Press: `"press"` },
         "@/components/DisclosureSection": { DisclosureSection: `"disclosure"` },
         "@/catalog/MemberCircle": { MemberCircle: `"circle"` },

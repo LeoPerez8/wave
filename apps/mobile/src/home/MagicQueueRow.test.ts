@@ -168,6 +168,10 @@ const homeStubs = {
   "react-native-reanimated": stubModule(`
     import { useMemo, useRef, useState } from ${reactModule};
     export default { View:"AnimatedView" };
+    export const useReducedMotion = () => false;
+    export const LayoutAnimationConfig = ({children})=>children;
+    export const Easing = { out: value=>value };
+    export const withTiming = value=>value;
     export const useAnimatedStyle = (style) => style();
     export const useAnimatedRef = () => useRef({ scrollTo: () => {} });
     export const useSharedValue = (initial) =>
@@ -522,7 +526,10 @@ test("MagicQueueRow stages first-frame tiles, ignores subpixel onLayout rounding
     assert.equal(renderer!.root.findByType("TextButton" as never).props.label, "Refresh this page");
     // 2. Subpixel onLayout rounding (and 0-width collapse) must not remount the carousel or re-render tiles.
     const layoutView = renderer!.root.find(
-      (node) => node.type === "view" && typeof node.props.onLayout === "function",
+      (node) =>
+        node.type === "view" &&
+        typeof node.props.onLayout === "function" &&
+        node.props.collapsable !== false,
     );
     const rendersBeforeLayout = totalRenders();
     act(() => {
@@ -927,6 +934,11 @@ test("Most played shows Favorites before history arrives and retains the migrate
     const home = { favorites, mostPlayed: [{} as never] };
     act(() => tree.update(createElement(HomeSection, { id: "most-played", home })));
     const control = () => tree.root.findByType("SegmentedControl" as never).props;
+    const before = tree.root.findByType("mixed-songs" as never);
+    const switchFrame = tree.root.find(
+      (node) => node.type === ("AnimatedView" as never) && typeof node.props.exiting === "function",
+    );
+    assert.equal(switchFrame.props.exiting().animations.opacity, 0);
     assert.equal(control().selected, "favorites");
     assert.equal(control().role, "tab");
     assert.ok(!control().iconsOnly);
@@ -950,6 +962,7 @@ test("Most played shows Favorites before history arrives and retains the migrate
       ),
     );
     assert.equal(rows().selection.selecting, true);
+    assert.equal(tree.root.findByType("mixed-songs" as never), before);
     assert.equal(tree.root.findAllByType("SegmentedControl" as never).length, 0);
   } finally {
     act(() => tree?.unmount());
@@ -1483,5 +1496,64 @@ test("Library artist mixes still open the mix page without starting playback", (
     act(() => tree?.unmount());
     delete harness.openedMix;
     harness.artistMixes = previous;
+  }
+});
+
+test("adding and removing pages keeps Magic Queue's first grid and scroll view mounted", () => {
+  const clock = frameClock();
+  const previous = harness.magicQueue;
+  const pages = [makePage(0), makePage(1)];
+  const row = (count: number) => {
+    harness.magicQueue = { ...previous, shown: { kind: "pages", pages: pages.slice(0, count) } };
+    return renderDiscoverRow("magic-queue");
+  };
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(row(1));
+  });
+  try {
+    clock.drain();
+    const first = tree.root.findAllByType("SongCard" as never)[0]!;
+    const mounts = harness.scrollViewsMounted;
+    for (const count of [2, 1, 2]) {
+      act(() => tree.update(row(count)));
+      assert.equal(harness.scrollViewsMounted, mounts);
+      assert.equal(tree.root.findAllByType("SongCard" as never)[0], first);
+      assert.equal(tree.root.findAllByProps({ accessibilityRole: "adjustable" }).length, count - 1);
+    }
+  } finally {
+    act(() => tree.unmount());
+    harness.magicQueue = previous;
+    clock.restore();
+  }
+});
+
+test("empty mixes close only after both mixes and playlists are gone", () => {
+  const saved = harness.artistMixes;
+  const personal = harness.playlists;
+  let tree!: ReactTestRenderer;
+  const row = () => renderDiscoverRow("artist-mixes");
+  harness.playlists = personalPlaylists(1);
+  harness.artistMixes = { kind: "skeleton", failed: false };
+  act(() => {
+    tree = create(row());
+  });
+  try {
+    const contents = () =>
+      tree.root.findAll(
+        (node) =>
+          node.type === ("AnimatedView" as never) && typeof node.props.exiting === "function",
+      );
+    assert.equal(contents().length, 1);
+    harness.artistMixes = { kind: "hidden", failed: false };
+    act(() => tree.update(row()));
+    assert.equal(contents().length, 1);
+    harness.playlists = [];
+    act(() => harness.redrawPlaylists!());
+    assert.equal(contents().length, 0);
+  } finally {
+    act(() => tree.unmount());
+    harness.artistMixes = saved;
+    harness.playlists = personal;
   }
 });

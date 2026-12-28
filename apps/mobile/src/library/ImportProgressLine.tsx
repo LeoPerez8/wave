@@ -1,3 +1,4 @@
+import { Crossfade } from "@/motion/Crossfade";
 import { importProgressLine } from "@wave/core";
 
 import { Text } from "@/components/Text";
@@ -16,8 +17,10 @@ export function ImportProgressLine({ playlistId }: { playlistId: number }) {
   const { language } = useLocalisation();
   if (progress === null) return null;
   return (
-    <Text variant="footnote" tone="accent" tabular accessibilityLiveRegion="polite">
-      {importProgressLine(progress, language)}
-    </Text>
+    <Crossfade swapKey={progress.phase}>
+      <Text variant="footnote" tone="accent" tabular accessibilityLiveRegion="polite">
+        {importProgressLine(progress, language)}
+      </Text>
+    </Crossfade>
   );
 }

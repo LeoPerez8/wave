@@ -3,7 +3,13 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
+import { motionDevice, motionStubs, resize } from "./settingsMotionHarness.ts";
+import {
+  loadWithStubs,
+  stubImports,
+  resetTimedAnimations,
+  timedAnimations,
+} from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -27,68 +33,71 @@ const [{ default: FollowedArtistsScreen }] = await loadWithStubs<
   [typeof import("../app/settings/followed-artists.tsx")]
 >(
   followModules as never,
-  stubImports(followModules, /^(?:react|@wave\/core)$/, {
-    "@wave/core": {
-      followSearchLine: `() => null`,
-      listMounts: `({count}) => count`,
-    },
-    "@tabler/icons-react-native/IconChevronDown": { default: `"chevron-down"` },
-    "@tabler/icons-react-native/IconChevronUp": { default: `"chevron-up"` },
-    "@legendapp/list/reanimated": {
-      AnimatedLegendList: `(({createElement, cloneElement}) => ({ListHeaderComponent,data,renderItem,ListFooterComponent}) =>
+  {
+    ...stubImports(followModules, /^(?:react|@wave\/core)$/, {
+      "@wave/core": {
+        followSearchLine: `() => null`,
+        listMounts: `({count}) => count`,
+      },
+      "@tabler/icons-react-native/IconChevronDown": { default: `"chevron-down"` },
+      "@tabler/icons-react-native/IconChevronUp": { default: `"chevron-up"` },
+      "@legendapp/list/reanimated": {
+        AnimatedLegendList: `(({createElement, cloneElement}) => ({ListHeaderComponent,data,renderItem,ListFooterComponent}) =>
           createElement("list",null,ListHeaderComponent,data.map(item=>cloneElement(renderItem({item}),{key:item.key})),ListFooterComponent))(${react})`,
-    },
-    "react-native": {
-      View: `"view"`,
-      useWindowDimensions: `() => ({height: 1000, width: 320, fontScale: 1})`,
-    },
-    "@/components/Text": { Text: `"text"` },
-    "@/components/TextButton": { TextButton: `"button"` },
-    "@/components/titleMenu": { TITLE_CONTROL_OUTDENT: "15" },
-    "@/components/SegmentedControl": { SegmentedControl: `"tabs"` },
-    "@/components/SettingsSwitch": { SettingsSwitch: `"switch"` },
-    "@/catalog/Hairline": { Hairline: `"hairline"` },
-    "@/localisation/localisation": {
-      useLocalisation: `() => ({strings:{settings:{preferences:"Preferences",close:"Close",followedArtists:"Followed artists",followedArtistsListHead:"Following",youArentFollowingAnyArtistsYet:"No follows"},followArtistSearch:{placeholder:"Find artists"}}})`,
-      currentLocalisation: `() => ({strings:{library:{couldntOpenArtist:"error"}}})`,
-    },
-    "@/lib/legendListRef": {
-      useLegendListRef: `() => ({current:{scrollToOffset:({offset})=>{globalThis.__settingsAlignment.offset=offset}}})`,
-    },
-    "@/lib/useListScroll": { useListScroll: `() => ({legendProps:{}})` },
-    "@/catalog/grid": { CELL: `8`, grid: `{margin:0,row:50}` },
-    "@/chrome/previewBarRoom": { usePreviewBarRoom: `() => 0` },
-    "@/motion/HeldScrollLock": { heldAnimatedListScroll: `"scroll"` },
-    "@/library/followArtistSearch": {
-      useFollowArtistSearch: `() => ({results:[{key:"b",name:"Boreal"},{key:"c",name:"Cora"}],failed:false,pending:false})`,
-    },
-    "@/library/follows": {
-      useFollows: `() => [{key:"a",name:"Aster",level:"releases"},{key:"b",name:"Boreal",level:"shows"}]`,
-    },
-    "@/library/openFollowedArtist": { openFollowedArtist: `async () => {}` },
-    "@/lib/renderCost": { useRenderCost: `() => {}` },
-    "@/lib/screenTiming": { useScreenContent: `() => {}` },
-    "@/lib/stagedCount": { useStagedCount: `count => count` },
-    "@/overlay/alert": { showError: `() => {}` },
-    "@/search/SearchField": { SearchField: `"search"` },
-    "@/settings/FollowCountryRow": { FollowCountryRow: `"country"` },
-    "@/settings/FollowLevelIcons": {
-      FollowArtistRow: `"follow-row"`,
-    },
-    "@/settings/FollowSuggestions": {
-      FollowSuggestions: `"suggestions"`,
-    },
-    "@/settings/followedArtists": {
-      useFollowedArtistsEnabled: `() => globalThis.__settingsAlignment.enabled`,
-      setFollowedArtistsEnabled: `() => {}`,
-    },
-    "@/settings/SettingsPage": {
-      SECTION_GAP: `8`,
-      SettingsEditorScreen: `(({createElement}) => ({children,actions}) => createElement("page",null,actions,children))(${react})`,
-      SettingsPageRow: `"network-row"`,
-      SettingsSectionHeading: `"heading"`,
-    },
-  }),
+      },
+      "react-native": {
+        View: `"view"`,
+        useWindowDimensions: `() => ({height: 1000, width: 320, fontScale: 1})`,
+      },
+      "@/components/Text": { Text: `"text"` },
+      "@/components/TextButton": { TextButton: `"button"` },
+      "@/components/titleMenu": { TITLE_CONTROL_OUTDENT: "15" },
+      "@/components/SegmentedControl": { SegmentedControl: `"tabs"` },
+      "@/components/SettingsSwitch": { SettingsSwitch: `"switch"` },
+      "@/catalog/Hairline": { Hairline: `"hairline"` },
+      "@/localisation/localisation": {
+        useLocalisation: `() => ({strings:{settings:{preferences:"Preferences",close:"Close",followedArtists:"Followed artists",followedArtistsListHead:"Following",youArentFollowingAnyArtistsYet:"No follows"},followArtistSearch:{placeholder:"Find artists"}}})`,
+        currentLocalisation: `() => ({strings:{library:{couldntOpenArtist:"error"}}})`,
+      },
+      "@/lib/legendListRef": {
+        useLegendListRef: `() => ({current:{scrollToOffset:({offset})=>{globalThis.__settingsAlignment.offset=offset}}})`,
+      },
+      "@/lib/useListScroll": { useListScroll: `() => ({legendProps:{}})` },
+      "@/catalog/grid": { CELL: `8`, grid: `{margin:0,row:50}` },
+      "@/chrome/previewBarRoom": { usePreviewBarRoom: `() => 0` },
+      "@/motion/HeldScrollLock": { heldAnimatedListScroll: `"scroll"` },
+      "@/library/followArtistSearch": {
+        useFollowArtistSearch: `() => ({results:[{key:"b",name:"Boreal"},{key:"c",name:"Cora"}],failed:false,pending:false})`,
+      },
+      "@/library/follows": {
+        useFollows: `() => [{key:"a",name:"Aster",level:"releases"},{key:"b",name:"Boreal",level:"shows"}]`,
+      },
+      "@/library/openFollowedArtist": { openFollowedArtist: `async () => {}` },
+      "@/lib/renderCost": { useRenderCost: `() => {}` },
+      "@/lib/screenTiming": { useScreenContent: `() => {}` },
+      "@/lib/stagedCount": { useStagedCount: `count => count` },
+      "@/overlay/alert": { showError: `() => {}` },
+      "@/search/SearchField": { SearchField: `"search"` },
+      "@/settings/FollowCountryRow": { FollowCountryRow: `"country"` },
+      "@/settings/FollowLevelIcons": {
+        FollowArtistRow: `"follow-row"`,
+      },
+      "@/settings/FollowSuggestions": {
+        FollowSuggestions: `"suggestions"`,
+      },
+      "@/settings/followedArtists": {
+        useFollowedArtistsEnabled: `() => globalThis.__settingsAlignment.enabled`,
+        setFollowedArtistsEnabled: `() => {}`,
+      },
+      "@/settings/SettingsPage": {
+        SECTION_GAP: `8`,
+        SettingsEditorScreen: `(({createElement}) => ({children,actions}) => createElement("page",null,actions,children))(${react})`,
+        SettingsPageRow: `"network-row"`,
+        SettingsSectionHeading: `"heading"`,
+      },
+    }),
+    ...motionStubs,
+  },
   { compiled: true },
 );
 
@@ -154,9 +163,11 @@ test("followed artists switch between underlined tabs and expand preferences in 
   );
   assert.equal(root.findAllByType("country" as never).length, 0);
   assert.equal(root.findByType("button" as never).props.label, "Preferences");
+  assert.equal(root.findByType("button" as never).props.accessibilityLabel, "Preferences");
   act(() => root.findByType("button" as never).props.onPress());
   assert.equal(root.findAllByType("country" as never).length, 1);
   assert.equal(root.findByType("button" as never).props.label, "Close");
+  assert.equal(root.findByType("button" as never).props.accessibilityLabel, "Close");
   assert.equal(phone.offset, 0);
   act(() => root.findByType("button" as never).props.onPress());
   assert.equal(root.findAllByType("country" as never).length, 0);
@@ -212,5 +223,28 @@ test("download network preferences show the Wi-Fi setting state and explain it o
       "Downloads wait on metered networks.",
     );
     act(() => tree!.unmount());
+  }
+});
+
+test("opening and reversing preferences moves the list under the same search field", () => {
+  for (const reduced of [false, true]) {
+    motionDevice.reduced = reduced;
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = create(createElement(FollowedArtistsScreen));
+    });
+    const search = () => tree.root.findByType("search" as never);
+    const field = search();
+    const toggle = () => act(() => tree.root.findByType("button" as never).props.onPress());
+    resetTimedAnimations();
+    resize(tree.root, 0);
+    assert.equal(timedAnimations(), 0);
+    toggle();
+    resize(tree.root, 190);
+    toggle();
+    resize(tree.root, 0);
+    assert.equal(timedAnimations(), reduced ? 0 : 2);
+    assert.ok(field === search());
+    act(() => tree.unmount());
   }
 });

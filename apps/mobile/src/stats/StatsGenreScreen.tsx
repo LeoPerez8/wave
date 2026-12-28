@@ -10,13 +10,14 @@ import { EmptyState } from "@/components/EmptyState";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Text } from "@/components/Text";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { playRankedSongs } from "@/playback/snapshotSongs";
 
 import { useStatsGenre, useStatsGenres } from "./hooks";
-import { NothingPlayed, RankedArtistList, RankedSongList, statsGenreContext } from "./StatsViews";
+import { NothingPlayed, GenreRanking, statsGenreContext } from "./StatsViews";
 
 type Tab = "songs" | "artists";
 
@@ -70,15 +71,17 @@ function Genre({ family, period }: { family: string; period: StatsPeriod }) {
           ]}
         />
       </View>
-      {tab === "songs" && (
-        <View style={{ paddingBottom: CELL }}>
-          {page === undefined ? (
-            <PlayShuffleSkeleton />
-          ) : (
-            <PlayShuffle onPlay={() => play(false)} onShuffle={() => play(true)} />
-          )}
-        </View>
-      )}
+      <MotionSlot>
+        {tab === "songs" && (
+          <View style={{ paddingBottom: CELL }}>
+            {page === undefined ? (
+              <PlayShuffleSkeleton />
+            ) : (
+              <PlayShuffle onPlay={() => play(false)} onShuffle={() => play(true)} />
+            )}
+          </View>
+        )}
+      </MotionSlot>
     </View>
   );
   return (
@@ -90,10 +93,8 @@ function Genre({ family, period }: { family: string; period: StatsPeriod }) {
         <View style={{ paddingHorizontal: grid.margin }}>
           <NothingPlayed period={period} />
         </View>
-      ) : tab === "songs" ? (
-        <RankedSongList ranking={page?.songs ?? []} context={context} header={header} />
       ) : (
-        <RankedArtistList ranking={page?.artists ?? []} header={header} />
+        <GenreRanking page={page} tab={tab} context={context} header={header} />
       )}
     </>
   );

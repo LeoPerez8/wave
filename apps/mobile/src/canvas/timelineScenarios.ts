@@ -1,4 +1,4 @@
-import type { YtSong, PlaylistSong } from "@wave/core";
+import { findPlaceholder, type YtSong, type PlaylistSong } from "@wave/core";
 
 import { playlistsChanged } from "@/library/playlists";
 import { router } from "expo-router";
@@ -62,4 +62,63 @@ export async function openTimelineScenario(
     pathname: "/library/playlist-timeline/[id]",
     params: { id: String(playlistId), filter: screen },
   });
+}
+
+/** The same three songs before any edits, even on a canvas without a Library. */
+export async function openPlaylistScenario(
+  state: "filter" | "suggestions" | "offline",
+): Promise<void> {
+  const { openPlaylist } = await import("@/library/routes");
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  const { typeInto } = await import("./typeInto");
+  const { waitForControl } = await import("./waitFor");
+  const { playlistId } = await readLibrary((store) => store.createPlaylist("Evening Drive", songs));
+  playlistsChanged([playlistId]);
+  if (state !== "filter") {
+    const { writeSavedOffers } = await import("@wave/client/playlistSuggestionStorage");
+    const { phoneSuggestionStorage } = await import("@/library/playlistSuggestionStorage");
+    const { setYtMusicEnabled } = await import("@/settings/ytMusic");
+    setYtMusicEnabled(true);
+    const titles = ["Sandstone", "Moonrise", "Breeze", "Compass", "Clouds", "Low Tide"];
+    writeSavedOffers(
+      phoneSuggestionStorage,
+      playlistId,
+      titles.map((title, index) => {
+        const id = "canvas-offer-" + index;
+        return {
+          ...song(id, title, index),
+          source: "stream",
+          id,
+          artists: ["Band " + index],
+          albumId: null,
+        };
+      }),
+      () => undefined,
+    );
+    openPlaylist(playlistId);
+    const label = currentLocalisation().strings.playlists.dismissRecommendation("Sandstone");
+    const offer = await waitForControl(
+      () => document.querySelector<HTMLElement>(`[aria-label="${label}"]`),
+      "Saved suggestions",
+    );
+    offer.scrollIntoView({ block: "center" });
+    // The web radio has no answer. Offline a successful read can exhaust the slot
+    // without offering Retry, and a streamed spare cannot fill it.
+    if (state === "offline") {
+      const { setCanvasOnline } = await import("./canvasConnectivity");
+      setCanvasOnline(false);
+    }
+    return;
+  }
+  openPlaylist(playlistId);
+  const label = findPlaceholder("playlist", currentLocalisation().language);
+  const input = await waitForControl(
+    () => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`),
+    "Find in Playlist",
+  );
+  await waitForControl(
+    () => document.body.textContent?.includes("Paper Moons") || null,
+    "Playlist songs",
+  );
+  typeInto(input, "Paper");
 }
