@@ -1,9 +1,7 @@
-import { useCallback, useEffect, useRef, type ComponentRef, type ComponentType } from "react";
-import { type ScrollViewInstance, View } from "react-native";
+import { useRef, type ComponentRef, type ComponentType } from "react";
+import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
-import { TextButton } from "@/components/TextButton";
-import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -54,8 +52,6 @@ type Props<Id extends string> = {
   fill?: boolean;
   /** A neutral mode switch on DJ or its compact Home card. */
   neutral?: "screen" | "card";
-  /** Text tabs with a thin accent underline instead of a filled track and pill. */
-  underline?: boolean;
   disabled?: boolean;
   /** Pressed again, the selected segment still calls [onSelect]. */
   repeat?: boolean;
@@ -78,7 +74,6 @@ export function SegmentedControl<Id extends string>({
   iconsOnly = false,
   fill = false,
   neutral,
-  underline = false,
   disabled = false,
   repeat = false,
   onLongPress,
@@ -87,18 +82,6 @@ export function SegmentedControl<Id extends string>({
   // and anchors the card to it (the control is one control).
   const track = useRef<ComponentRef<typeof View>>(null);
   const { group } = segmentAccessibility(role, false);
-  if (underline)
-    return (
-      <UnderlinedTabs
-        segments={segments}
-        selected={selected}
-        onSelect={onSelect}
-        label={label}
-        fill={fill}
-        disabled={disabled}
-        repeat={repeat}
-      />
-    );
   const screen = neutral === "screen";
   const inset = screen ? 3 : INSET;
   const slop = screen ? (TARGET - HEIGHT - inset * 2) / 2 : SLOP;
@@ -215,93 +198,5 @@ function SegmentFace<Id extends string>({
         </Text>
       )}
     </>
-  );
-}
-
-/** Tab labels keep their natural widths. Only spare space goes to the touch targets.
- * A swipe on the page or a remembered choice can select a tab beyond the viewport. */
-function UnderlinedTabs<Id extends string>({
-  segments,
-  selected,
-  onSelect,
-  label,
-  fill,
-  disabled,
-  repeat = false,
-}: Props<Id>) {
-  const strip = useRef<ScrollViewInstance>(null);
-  const bounds = useRef(new Map<Id, { x: number; width: number }>());
-  const viewport = useRef(0);
-  const content = useRef(0);
-  const reveal = useCallback(() => {
-    const tab = selected === null ? undefined : bounds.current.get(selected);
-    const overflow = content.current - viewport.current;
-    if (tab && viewport.current > 0 && overflow > 0)
-      strip.current?.scrollTo({
-        x: Math.min(overflow, Math.max(0, tab.x + (tab.width - viewport.current) / 2)),
-        animated: false,
-      });
-  }, [selected]);
-  useEffect(reveal, [reveal]);
-  return (
-    <HeldScrollView
-      ref={strip}
-      horizontal
-      accessibilityRole="tablist"
-      accessibilityLabel={label}
-      showsHorizontalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      style={{ flexGrow: 0 }}
-      contentContainerStyle={{ flexGrow: 1, gap: fill ? CELL * 0.75 : CELL * 1.25 }}
-      onContentSizeChange={(width) => {
-        content.current = width;
-        reveal();
-      }}
-      onLayout={({ nativeEvent }) => {
-        viewport.current = nativeEvent.layout.width;
-        reveal();
-      }}
-    >
-      {segments.map(({ id, label: name, accessibilityLabel, hint }) => {
-        const on = selected === id;
-        return (
-          <TextButton
-            key={id}
-            label={name}
-            accessibilityRole="tab"
-            accessibilityLabel={accessibilityLabel ?? name}
-            accessibilityHint={hint}
-            accessibilityState={{ selected: on }}
-            disabled={disabled}
-            onLayout={({ nativeEvent }) => {
-              bounds.current.set(id, nativeEvent.layout);
-              if (on) reveal();
-            }}
-            onPress={() => {
-              if (segmentSelects({ pressed: id, selected, repeat })) onSelect(id);
-            }}
-            style={{ minHeight: TARGET, minWidth: TARGET, flexGrow: fill ? 1 : 0 }}
-          >
-            <View
-              className={
-                on
-                  ? "justify-center border-b-2 border-accent"
-                  : "justify-center border-b-2 border-transparent"
-              }
-              style={{ alignSelf: "center", minHeight: CELL * 5 }}
-            >
-              <Text
-                variant="footnote"
-                weight={500}
-                tone={on ? "foreground" : "secondary"}
-                numberOfLines={1}
-              >
-                {name}
-              </Text>
-            </View>
-          </TextButton>
-        );
-      })}
-    </HeldScrollView>
   );
 }

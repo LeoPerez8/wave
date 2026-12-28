@@ -252,7 +252,6 @@ const homeStubs = {
   ),
   "@/components/Text": host("Text"),
   "@/motion/Press": host("Press"),
-  "@/components/SegmentedControl": host("SegmentedControl"),
   "@/components/TextButton": host("TextButton"),
   "@/components/RecommendationsFailed": host("RecommendationsFailed"),
   "@/library/routes": stubModule(
@@ -268,6 +267,7 @@ const homeStubs = {
   `),
   "@/motion/HeldScrollLock": stubModule(`
     import { createElement, useEffect } from ${reactModule};
+    export const HeldScrollView = "TabStrip";
     export const HeldAnimatedScrollView = (props) => {
       useEffect(() => {
         ${shared}.scrollViewsMounted += 1;
@@ -401,16 +401,24 @@ const homeStubs = {
     `export const noteCarouselPage = () => {}; export const snapshotCarouselPage = () => 0;`,
   ),
 };
-const [{ HomeDiscoverRowsProvider, HomeSection }, { openCommunityPlaylistActions }] =
-  await loadWithStubs<
-    [typeof import("./HomeSection.tsx"), typeof import("./CommunityPlaylistActions.tsx")]
-  >(
-    [
-      import.meta.resolve("./HomeSection.tsx"),
-      import.meta.resolve("./CommunityPlaylistActions.tsx"),
-    ],
-    homeStubs,
-  );
+const [
+  { HomeDiscoverRowsProvider, HomeSection },
+  { openCommunityPlaylistActions },
+  { UnderlinedTabs },
+] = await loadWithStubs<
+  [
+    typeof import("./HomeSection.tsx"),
+    typeof import("./CommunityPlaylistActions.tsx"),
+    typeof import("../components/UnderlinedTabs.tsx"),
+  ]
+>(
+  [
+    import.meta.resolve("./HomeSection.tsx"),
+    import.meta.resolve("./CommunityPlaylistActions.tsx"),
+    import.meta.resolve("../components/UnderlinedTabs.tsx"),
+  ],
+  homeStubs,
+);
 
 const frameClock = () => {
   let waiting: FrameRequestCallback[] = [];
@@ -719,7 +727,7 @@ test("Artist mixes keep two columns at fractional widths, play the artist mix di
       [2, 2, 2, 1],
     );
     const cards = () => renderer.root.findAllByType("PlaylistCard" as never);
-    assert.equal(renderer.root.findAllByType("SegmentedControl" as never).length, 0);
+    assert.equal(renderer.root.findAllByType(UnderlinedTabs).length, 0);
     assert.ok(
       cards().every(
         (card) => card.props.shortcut && card.props.size === 48 && card.props.playBadge,
@@ -908,7 +916,7 @@ test("Home omits the retired community shelf and empty smart playlists", () => {
   assert.equal(tree.root.findAllByType("PlaylistCard" as never).length, 0);
   act(() => tree.update(createElement(HomeSection, { id: "made-for-you", home })));
   assert.equal(tree.root.findAllByType("PlaylistCard" as never).length, 0);
-  assert.equal(tree.root.findAllByType("SegmentedControl" as never).length, 0);
+  assert.equal(tree.root.findAllByType(UnderlinedTabs).length, 0);
   act(() => tree.unmount());
 });
 
@@ -933,15 +941,14 @@ test("Most played shows Favorites before history arrives and retains the migrate
     };
     const home = { favorites, mostPlayed: [{} as never] };
     act(() => tree.update(createElement(HomeSection, { id: "most-played", home })));
-    const control = () => tree.root.findByType("SegmentedControl" as never).props;
+    const control = () => tree.root.findByType(UnderlinedTabs).props;
     const before = tree.root.findByType("mixed-songs" as never);
     const switchFrame = tree.root.find(
       (node) => node.type === ("AnimatedView" as never) && typeof node.props.exiting === "function",
     );
     assert.equal(switchFrame.props.exiting().animations.opacity, 0);
     assert.equal(control().selected, "favorites");
-    assert.equal(control().role, "tab");
-    assert.ok(!control().iconsOnly);
+    assert.equal(tree.root.findByProps({ accessibilityRole: "tablist" }).props.horizontal, true);
     assert.deepEqual(
       control().segments.map((s: { label: string }) => s.label),
       ["Songs", "Albums", "Artists", "Favorites"],
@@ -963,7 +970,7 @@ test("Most played shows Favorites before history arrives and retains the migrate
     );
     assert.equal(rows().selection.selecting, true);
     assert.equal(tree.root.findByType("mixed-songs" as never), before);
-    assert.equal(tree.root.findAllByType("SegmentedControl" as never).length, 0);
+    assert.equal(tree.root.findAllByType(UnderlinedTabs).length, 0);
   } finally {
     act(() => tree?.unmount());
     harness.width = width;
@@ -995,7 +1002,7 @@ test("the Artists ranking links only to mixes built for its artists", () => {
       };
       renderer = create(createElement(HomeDiscoverRowsProvider, props));
     });
-    const control = renderer.root.findByType("SegmentedControl" as never);
+    const control = renderer.root.findByType(UnderlinedTabs);
     assert.deepEqual(
       control.props.segments.map((s: { id: string }) => s.id),
       ["albums", "artists"],
@@ -1115,6 +1122,17 @@ test("Home swipes across the two shortcut lists and restores each page on a tab 
   assert.equal(pager().accessibilityValue.max, 2);
   nextPage();
   assert.equal(pager().accessibilityValue.now, 2);
+  act(() => {
+    tabs()[0]!.props.onLayout({ nativeEvent: { layout: { x: 0, width: 100 } } });
+    tabs()[1]!.props.onLayout({ nativeEvent: { layout: { x: 124, width: 120 } } });
+  });
+  swipe(1.5);
+  const indicator = tree.root.findByType("TabStrip" as never).findByType("AnimatedView" as never);
+  const [line, progress] = indicator.props.style;
+  assert.equal(line.height, 3);
+  assert.equal(line.borderRadius, 1.5);
+  assert.equal(Math.round(progress.width), 110);
+  assert.equal(Math.round(progress.transform[0].translateX), 62);
   swipe(2);
   clock.drain();
   assert.equal(heading().props.children, "Mixes and playlists");
@@ -1225,7 +1243,7 @@ test("personal shortcuts stay visible with YouTube Music disabled or artist mixe
     "Your playlists",
   );
   assert.equal(card().shortcut, true);
-  assert.equal(tree.root.findAllByType("SegmentedControl" as never).length, 0);
+  assert.equal(tree.root.findAllByType(UnderlinedTabs).length, 0);
   assert.equal(harness.offered.has("artist-mixes"), false);
   harness.ytMusic = true;
   harness.artistMixes = { kind: "skeleton", failed: false };
@@ -1408,17 +1426,12 @@ test("Most played switches vertical lists without moving the next shelf or redra
       tree = create(createElement(HomeDiscoverRowsProvider, props));
     });
     clock.drain();
-    const control = () => tree.root.findByType("SegmentedControl" as never);
+    const control = () => tree.root.findByType(UnderlinedTabs);
     const initial = control();
-    assert.equal(initial.props.underline, true);
-    assert.ok(!initial.props.iconsOnly);
-    const wrapper = initial.parent?.parent?.props.style;
-    const inset = (48 - 40) / 2;
-    assert.equal(
-      inset + (wrapper?.paddingVertical ?? 0) + (wrapper?.marginBottom ?? 0),
-      0,
-      "the underline leaves exactly the section gap above the first row",
-    );
+    const strip = initial.findByType("TabStrip" as never);
+    assert.equal(strip.props.contentContainerStyle.gap, 24);
+    assert.equal(strip.props.accessibilityLabel, "Most played");
+    assert.equal(strip.findAllByType("Press" as never).length, 4);
     const queueRenders = totalRenders();
     const mounted = harness.scrollViewsMounted;
     const titled = () =>

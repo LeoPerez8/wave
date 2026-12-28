@@ -1462,9 +1462,9 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "The one segmented control (#1682): radio or tab roles, the track's long-press highlight.",
   },
-  "home/ShortcutTabs.tsx#ShortcutTabs": {
+  "components/UnderlinedTabs.tsx#UnderlinedTabs": {
     reason:
-      "Home tabs (#3010) measure each tab target so one underline follows the grid swipe between labels.",
+      "Underlined tabs (#3091) measure each target to reveal the selection and follow the Home grid swipe.",
   },
   "log/ErrorScreen.tsx#Action": {
     reason: "The error screen draws outside the app's providers, with React Native's views only.",
