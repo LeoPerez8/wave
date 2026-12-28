@@ -1,5 +1,6 @@
 import type { TimelineAction } from "@wave/core";
 import {
+  canRecoverTimelineSong,
   latestMissingTimelineRemovals,
   playlistTimelineDays,
   searchTimelineAction,
@@ -19,12 +20,28 @@ export const timelineDaysForSearch = (records: readonly StoredTimelineRecord[], 
   });
 };
 
-/** Keep a matching action's whole changed batch visible as search context. */
-export const timelineBatchSongsForSearch = <T extends TimelineAction<StoredTimelineSong>>(
-  action: T,
-  query: string,
-): readonly StoredTimelineSong[] =>
-  searchTimelineAction(action, query).length === 0 ? [] : searchTimelineAction(action, "");
+type ChangeDay = ReturnType<typeof timelineDaysForSearch>[number];
+type ChangeRow =
+  | { type: "day"; key: string; group: ChangeDay }
+  | { type: "action"; key: string; action: ChangeDay["actions"][number] }
+  | { type: "song"; key: string; song: StoredTimelineSong }
+  | { type: "versions"; key: string; actionId: string };
+
+/** Even one action can contain the entire playlist. Only mount its visible songs. */
+export function timelineChangeRows(days: readonly ChangeDay[]) {
+  const rows: ChangeRow[] = [];
+  for (const group of days) {
+    rows.push({ type: "day", key: "day:" + group.day, group });
+    for (const action of group.actions) {
+      rows.push({ type: "action", key: "action:" + action.id, action });
+      for (const song of searchTimelineAction(action, "")) {
+        rows.push({ type: "song", key: JSON.stringify([action.id, song.id]), song });
+      }
+      rows.push({ type: "versions", key: "versions:" + action.id, actionId: action.id });
+    }
+  }
+  return rows;
+}
 
 /** Search the displayed tombstones as one removal batch, including pre-Timeline songs. */
 export const timelineRemovals = <
@@ -67,6 +84,30 @@ export const timelineRemovals = <
 export const visibleLegacyPlaylistTimelineRecords = (records: readonly StoredTimelineRecord[]) =>
   records.filter((record) => record.kind === "legacy");
 
+export function legacyTimelineRows(
+  records: readonly StoredTimelineRecord[],
+  entries: readonly {
+    readonly syncId: string;
+    readonly title: string;
+    readonly artists: readonly string[];
+  }[],
+  query: string,
+) {
+  const songs = new Map(entries.map((entry) => ["legacy:" + entry.syncId, entry]));
+  const rows = visibleLegacyPlaylistTimelineRecords(records).map((record) => ({
+    record,
+    song: songs.get(record.id),
+  }));
+  if (!query.trim()) return rows;
+  const before = rows.flatMap(({ record, song }) => (song ? [{ ...song, id: record.id }] : []));
+  const matches = searchTimelineAction(
+    { id: "legacy", kind: "remove", at: 0, authorId: null, before, after: [] },
+    query,
+  );
+  const ids = new Set(matches.map((song) => song.id));
+  return rows.filter(({ record }) => ids.has(record.id));
+}
+
 /** A credit is shown only when its account still has a known collaborative membership name. */
 export const reliableTimelineAuthorName = (
   authorId: string | null,
@@ -108,11 +149,6 @@ export const recoverableTimelineIds = (
   const ids = new Set(current.map((song) => song.id));
   const held = new Set(current.map((song) => song.songKey ?? song.id));
   return new Set(
-    historical
-      .filter(
-        (song) =>
-          song.source !== "unavailable" && !ids.has(song.id) && !held.has(song.songKey ?? song.id),
-      )
-      .map((song) => song.id),
+    historical.filter((song) => canRecoverTimelineSong(song, ids, held)).map((song) => song.id),
   );
 };

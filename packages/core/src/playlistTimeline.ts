@@ -217,3 +217,16 @@ export const timelineRecoveryIsCurrent = (
 ): boolean =>
   checkedIds.length === currentIds.length &&
   checkedIds.every((id, index) => id === currentIds[index]);
+
+/** A historical entry may already be back under another entry id. */
+export function canRecoverTimelineSong(
+  song: { readonly id: string; readonly songKey?: string | undefined; readonly source: string },
+  currentIds: ReadonlySet<string>,
+  currentKeys: ReadonlySet<string>,
+): boolean {
+  return (
+    song.source !== "unavailable" &&
+    !currentIds.has(song.id) &&
+    !currentKeys.has(song.songKey ?? song.id)
+  );
+}
