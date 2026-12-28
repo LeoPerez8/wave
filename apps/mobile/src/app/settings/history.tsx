@@ -17,7 +17,7 @@ import {
 } from "@wave/core";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import IconClockPin from "@tabler/icons-react-native/IconClockPin";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import {
   cloneElement,
   useCallback,
@@ -36,7 +36,7 @@ import { BACKDROP, useChromeInset } from "@/chrome/chrome";
 import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
 import { HistoryMonthSelector } from "@/library/HistoryMonthSelector";
-import type { ListeningHistoryMonth, ListeningHistoryRow } from "@wave/client/db/listeningHistory";
+import type { ListeningHistoryRow } from "@wave/client/db/listeningHistory";
 import { FindFrame, FindHead, useFindInLegendList } from "@/library/FindInPlaylist";
 import { HistoryDayHead } from "@/library/HistoryDayHead";
 import { useDragSelectPreview } from "@/library/dragSelectPreview";
@@ -44,9 +44,6 @@ import { historyArtwork } from "@/library/historyArtwork";
 import { removePlaysWithUndo } from "@/library/removedPlays";
 import { openHistoryAt } from "@/library/routes";
 import { useListeningHistory } from "@/library/useListeningHistory";
-import { onLibraryChange } from "@/library/libraryChanges";
-import { LibraryStore } from "@/library/LibraryStore";
-import { appRuntime } from "@/library/runtime";
 import { useSightedStore } from "@/lib/screenSight";
 import { useScreenContent } from "@/lib/screenTiming";
 import { openTrackActions } from "@/playback/ActionsMenu";
@@ -196,31 +193,6 @@ const historyEntry = (
 export default function ListeningHistoryScreen() {
   const { language, strings } = useLocalisation();
   const { at } = useLocalSearchParams<{ at?: string }>();
-  const [months, setMonths] = useState<readonly ListeningHistoryMonth[]>([]);
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      const readMonths = () => {
-        void appRuntime
-          .runPromise(
-            // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service.
-            LibraryStore.use((store) => store.listeningHistoryMonths),
-          )
-          .then((result) => {
-            if (active) setMonths(result);
-          })
-          .catch(() => {});
-      };
-      readMonths();
-      const stop = onLibraryChange(({ kind }) => {
-        if (kind === "plays") readMonths();
-      });
-      return () => {
-        active = false;
-        stop();
-      };
-    }, []),
-  );
   const around = at === undefined || !/^\d+$/.test(at) ? undefined : Number(at);
   const list = useRef<LegendListRef>(null);
   const find = useFindInLegendList(list, NO_LOCAL_ROWS, noLocalText, true);
@@ -228,6 +200,7 @@ export default function ListeningHistoryScreen() {
   const searching = hasFindQuery(find.query);
   const {
     rows: plays,
+    months,
     newer,
     loading,
     error,

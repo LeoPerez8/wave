@@ -112,9 +112,9 @@ describe("a member's minutes", () => {
       rows.map(({ accountId, detail, removable }) => [accountId, detail, removable]),
       [
         ["leo", "Dono", false],
-        ["caio", null, false],
+        ["caio", "Colaborador", false],
         ["ana", "Você", false],
-        ["bia", null, false],
+        ["bia", "Colaborador", false],
       ],
     );
   });
@@ -136,8 +136,8 @@ describe("a member's minutes", () => {
       rows.map(({ name, detail, minutes, removable }) => [name, detail, minutes, removable]),
       [
         ["Leo Perez", "Owner · You", "0 min", false],
-        ["Ana Souza", null, "42 min", true],
-        ["Bia", null, "0 min", true],
+        ["Ana Souza", "Collaborator", "42 min", true],
+        ["Bia", "Collaborator", "0 min", true],
       ],
     );
     assert.equal(rows[1]?.label, "Ana Souza, 42 min added");

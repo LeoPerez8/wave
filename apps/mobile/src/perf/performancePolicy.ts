@@ -1230,12 +1230,19 @@ export const OWN_PRESS: Record<string, Exception> = {
   "components/TextButton.tsx#TextButton": {
     reason: "The shared text button itself, on Press like every variant (#1682).",
   },
+  "components/DisclosureSection.tsx#DisclosureSection": {
+    reason:
+      "Its own face: a settings row whose title, detail and chevron open or close its contents.",
+  },
   "songs/SongRow.tsx#SongRow": {
     reason: "The one song row: row press, long-press menu, selection and swipe.",
   },
   "settings/LibraryHealthPage.tsx#ProblemRowFrame": {
     reason:
       "Library Health's problem rows, the Library's and the Playlists': count, name and line open the list, beside the row's own button.",
+  },
+  "settings/LibraryHealthPage.tsx#ZeroCategories": {
+    reason: "Its own face: the clear category count expands or collapses the zero count rows.",
   },
   "settings/LibraryHealthDuplicates.tsx#DuplicateGroupRows": {
     reason:
@@ -1245,9 +1252,9 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "Its own face: an award's two-line row with a chevron that opens and closes its wins in place.",
   },
-  "library/HistoryDayHead.tsx#HistoryDayHead": {
+  "library/HistoryMonthSelector.tsx#HistoryMonthSelector": {
     reason:
-      "Its own face: a day's catalog line with a chevron, which opens the months to go to under it.",
+      "Its own face: the visible month title opens month selection beside previous and next controls.",
   },
   "library/PlaylistItems.tsx#AddSongsTile": {
     reason: "Its own face: a cover-sized square plus an Add Songs row label.",

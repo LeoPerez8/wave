@@ -2,6 +2,7 @@ import IconDots from "@tabler/icons-react-native/IconDots";
 import IconSparkles from "@tabler/icons-react-native/IconSparkles";
 import IconWifiOff from "@tabler/icons-react-native/IconWifiOff";
 import {
+  RADIUS,
   isSmartRulesId,
   isMadeForYouId,
   isTakenOutOf,
@@ -245,7 +246,7 @@ function SmartLine({ playlist, at }: { playlist: SmartPlaylist; at: number }) {
             labelVariant={{ variant: "footnote" }}
           />
           {expanded && (
-            <View className="rounded-2xl bg-fill px-4 py-3" style={{ gap: CELL }}>
+            <View className="bg-fill px-4 py-3" style={{ gap: CELL, borderRadius: RADIUS.overlay }}>
               <Text variant="footnote" tone="secondary">
                 {strings.smartRules.matchLead}{" "}
                 {strings.smartRules.match[details.match].toLowerCase()}

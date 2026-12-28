@@ -1,4 +1,4 @@
-import { historyMonthTitle } from "@wave/core";
+import { ICON, historyMonthTitle } from "@wave/core";
 import type { ListeningHistoryMonth } from "@wave/client/db/listeningHistory";
 import IconChevronLeft from "@tabler/icons-react-native/IconChevronLeft";
 import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
@@ -41,7 +41,7 @@ export function HistoryMonthSelector({
     <View className="flex-row items-center justify-between" style={{ paddingVertical: CELL }}>
       <IconButton
         icon={IconChevronLeft}
-        size={CELL * 5}
+        size={ICON.button.size * 2}
         label={strings.listeningHistory.previousMonth}
         disabled={index >= months.length - 1}
         onPress={() => {
@@ -63,7 +63,7 @@ export function HistoryMonthSelector({
       </View>
       <IconButton
         icon={IconChevronRight}
-        size={CELL * 5}
+        size={ICON.button.size * 2}
         label={strings.listeningHistory.nextMonth}
         disabled={index === 0}
         onPress={() => {

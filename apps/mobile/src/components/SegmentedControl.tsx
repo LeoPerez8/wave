@@ -1,6 +1,7 @@
 import { useRef, type ComponentRef, type ComponentType } from "react";
 import { View } from "react-native";
 
+import { fullRadius } from "@wave/core";
 import { CELL } from "@/catalog/grid";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -169,7 +170,7 @@ export function SegmentedControl<Id extends string>({
                 <View
                   pointerEvents="none"
                   className="absolute bottom-0 left-0 right-0 bg-accent"
-                  style={{ height: 3, borderRadius: 3 }}
+                  style={{ height: 3, borderRadius: fullRadius(3) }}
                 />
               )}
             </View>

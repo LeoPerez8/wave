@@ -30,7 +30,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ScrollView, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
@@ -93,6 +93,7 @@ import {
 } from "./YtDownloads";
 import type { YtMusic, YtMusicError } from "./YtMusic";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
+import { HeldScrollView } from "@/motion/HeldScrollLock";
 
 /** What a list page is: an album (with its year when known) or a playlist. */
 export type YtListKind =
@@ -568,7 +569,7 @@ function YtSongListPage({ id, head, songs, listed, artists, compactMix = false }
                           {artists.join(", ")}
                         </Text>
                       ) : (
-                        <ScrollView
+                        <HeldScrollView
                           horizontal
                           showsHorizontalScrollIndicator={false}
                           contentContainerStyle={{ gap: CELL, paddingTop: CELL / 2 }}
@@ -581,7 +582,7 @@ function YtSongListPage({ id, head, songs, listed, artists, compactMix = false }
                             >
                               <ArtistImage
                                 artist={{ name, thumbPath: null, artworkPath: null }}
-                                size={40}
+                                size={CELL * 5}
                               />
                               <Text
                                 variant="caption"
@@ -592,7 +593,7 @@ function YtSongListPage({ id, head, songs, listed, artists, compactMix = false }
                               </Text>
                             </View>
                           ))}
-                        </ScrollView>
+                        </HeldScrollView>
                       )}
                     </>
                   )}

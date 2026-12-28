@@ -1,4 +1,5 @@
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
+import { ICON } from "@wave/core";
 import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
 import IconChevronUp from "@tabler/icons-react-native/IconChevronUp";
 import { useLegendListRef } from "@/lib/legendListRef";
@@ -150,7 +151,13 @@ export default function FollowedArtistsSettingsScreen() {
       <SettingsPageRow
         title={strings.settings.preferences}
         summary={null}
-        trailing={preferencesOpen ? <IconChevronUp size={20} /> : <IconChevronDown size={20} />}
+        trailing={
+          preferencesOpen ? (
+            <IconChevronUp size={ICON.small.size} />
+          ) : (
+            <IconChevronDown size={ICON.small.size} />
+          )
+        }
         onPress={() => setPreferencesOpen((open) => !open)}
       />
       {preferencesOpen && (
