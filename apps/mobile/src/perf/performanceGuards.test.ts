@@ -517,3 +517,17 @@ test("planted offenders fail each shared-component guard, through the real APIs 
     "planted/Close.tsx#Link",
   ]);
 });
+
+test("Timeline windows the calendar, batches, removals and historical playlist (#3023)", () => {
+  for (const path of [
+    "app/library/playlist-timeline/[id].tsx",
+    "app/library/playlist-timeline/[id]/version.tsx",
+  ]) {
+    const page = sources[path] ?? "";
+    assert.ok(/<(?:FlatList|LegendList)\b/.test(page), path);
+    assert.doesNotMatch(
+      page.slice(page.indexOf("export default function")),
+      /<ScrollView|\.map\(\([^)]*\) => \(?\s*</,
+    );
+  }
+});

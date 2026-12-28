@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Image, ScrollView, View } from "react-native";
+import { Image, FlatList, View } from "react-native";
 import { router } from "@/lib/timingRouter";
 import { useLocalSearchParams } from "expo-router";
 import { Text } from "@/components/Text";
@@ -83,50 +83,60 @@ export default function PlaylistTimelineVersionScreen() {
     <View className="flex-1 bg-background">
       <PageTopGradient />
       <ScreenHeader title={detail?.playlist.name} />
-      <ScrollView contentContainerClassName="gap-3 px-4 pb-8">
-        <View className="flex-row items-baseline">
-          <Text variant="title2" style={{ color: accentColor }}>
-            {side === "before" ? strings.playlists.timelineBefore : strings.playlists.timelineAfter}
-          </Text>
-          <Text variant="title2">{` · ${strings.playlists.timelineVersion}`}</Text>
-        </View>
-        <Text variant="body" tone="secondary">
-          {timestamp}
-          {kind ? ` · ${kind}` : ""}
-          {author ? ` · ${author}` : ""} · {strings.playlists.songs(version?.songs.length ?? 0)}
-        </Text>
-        <View className="flex-row gap-2">
-          <TextButton
-            label={strings.playlists.timelinePlay}
-            ink={accentColor}
-            disabled={playbackEntries === undefined}
-            onPress={() =>
-              playPlaylistEntries(playbackEntries ?? [], undefined, {
-                kind: "playlist",
-                id: String(playlistId),
-              })
-            }
-          />
-          <TextButton
-            label={strings.playlists.timelineSaveCopy}
-            ink={accentColor}
-            onPress={() =>
-              version &&
-              run(savePlaylistTimelineCopy(playlistId, actionId, side, name), () => router.back())
-            }
-          />
-        </View>
-        <TextField
-          value={name}
-          onChangeText={setEditedName}
-          placeholder={strings.playlists.playlistName}
-          className={FIELD}
-        />
-        {version?.songs.map((song, index) => (
+      <FlatList
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
+        data={version?.songs ?? []}
+        keyExtractor={(song) => song.id}
+        ListHeaderComponent={
+          <View className="gap-3">
+            <View className="flex-row items-baseline">
+              <Text variant="title2" style={{ color: accentColor }}>
+                {side === "before"
+                  ? strings.playlists.timelineBefore
+                  : strings.playlists.timelineAfter}
+              </Text>
+              <Text variant="title2">{` · ${strings.playlists.timelineVersion}`}</Text>
+            </View>
+            <Text variant="body" tone="secondary">
+              {timestamp}
+              {kind ? ` · ${kind}` : ""}
+              {author ? ` · ${author}` : ""} · {strings.playlists.songs(version?.songs.length ?? 0)}
+            </Text>
+            <View className="flex-row gap-2">
+              <TextButton
+                label={strings.playlists.timelinePlay}
+                ink={accentColor}
+                disabled={playbackEntries === undefined}
+                onPress={() =>
+                  playPlaylistEntries(playbackEntries ?? [], undefined, {
+                    kind: "playlist",
+                    id: String(playlistId),
+                  })
+                }
+              />
+              <TextButton
+                label={strings.playlists.timelineSaveCopy}
+                ink={accentColor}
+                onPress={() =>
+                  version &&
+                  run(savePlaylistTimelineCopy(playlistId, actionId, side, name), () =>
+                    router.back(),
+                  )
+                }
+              />
+            </View>
+            <TextField
+              value={name}
+              onChangeText={setEditedName}
+              placeholder={strings.playlists.playlistName}
+              className={FIELD}
+            />
+          </View>
+        }
+        renderItem={({ item: song, index }) => (
           <View
-            key={`${song.id}:${index}`}
             style={{ borderRadius: RADIUS.choice }}
-            className="min-h-14 flex-row items-center gap-3 bg-elevated px-3"
+            className="mt-3 min-h-14 flex-row items-center gap-3 bg-elevated px-3"
           >
             <Text variant="footnote" tone="secondary" className="w-6">
               {index + 1}
@@ -161,25 +171,29 @@ export default function PlaylistTimelineVersionScreen() {
               />
             )}
           </View>
-        ))}
-        {version?.songs.length === 0 && (
-          <Text variant="body" tone="secondary" className="py-8 text-center">
-            {strings.playlists.timelineNoSongs}
-          </Text>
         )}
-        {editable && currentSongs !== undefined && recoverable.length > 0 && (
-          <TextButton
-            label={strings.playlists.timelineRecoverSelected}
-            ink={accentColor}
-            onPress={() =>
-              run(
-                recoverPlaylistTimeline(playlistId, actionId, side, recoverable, currentIds),
-                () => setSelected([]),
-              )
-            }
-          />
-        )}
-      </ScrollView>
+        ListFooterComponent={
+          <View className="mt-3">
+            {version?.songs.length === 0 && (
+              <Text variant="body" tone="secondary" className="py-8 text-center">
+                {strings.playlists.timelineNoSongs}
+              </Text>
+            )}
+            {editable && currentSongs !== undefined && recoverable.length > 0 && (
+              <TextButton
+                label={strings.playlists.timelineRecoverSelected}
+                ink={accentColor}
+                onPress={() =>
+                  run(
+                    recoverPlaylistTimeline(playlistId, actionId, side, recoverable, currentIds),
+                    () => setSelected([]),
+                  )
+                }
+              />
+            )}
+          </View>
+        }
+      />
     </View>
   );
 }
