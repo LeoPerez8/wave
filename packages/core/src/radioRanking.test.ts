@@ -386,3 +386,31 @@ test("ranking retains the original for Magic Queue even when a remaster ranks fi
     ["yt:a"],
   );
 });
+
+test("only the opening ranking reserves confirmed mismatches alongside Library files", () => {
+  const seed = { artists: ["Seed"], profile: new Map([["rock", 1]]) };
+  const sources = {
+    pages: [page],
+    streamGenresOf: (id: string) =>
+      id === "first"
+        ? { genres: ["Country"], genreHints: null }
+        : id === "second"
+          ? { genres: null, genreHints: ["Country"] }
+          : null,
+  };
+  const opening = rankRadioSongs(seed, sources, { reserveStreamMismatches: true });
+  assert.deepEqual(
+    opening.map((s) => [s.trackId, s.outOfGenre]),
+    [
+      ["yt:second", undefined],
+      ["yt:third", undefined],
+      ["yt:first", true],
+    ],
+  );
+  assert.ok(rankRadioSongs(seed, sources).every((s) => !s.outOfGenre));
+  assert.ok(
+    rankRadioSongs(seed, sources, { reserveStreamMismatches: true, faithfulness: 4 }).every(
+      (s) => !s.outOfGenre,
+    ),
+  );
+});
