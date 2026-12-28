@@ -18,6 +18,7 @@ export function DisclosureSection({
   children,
   indent = 0,
   action,
+  leading,
 }: {
   title: string;
   detail?: string;
@@ -27,6 +28,7 @@ export function DisclosureSection({
   children: ReactNode;
   indent?: number;
   action?: ReactNode;
+  leading?: ReactNode;
 }) {
   const secondary = useThemeColor("secondary");
   const Chevron = expanded ? IconChevronUp : IconChevronDown;
@@ -45,6 +47,7 @@ export function DisclosureSection({
             label={title}
             line={detail}
             value={value}
+            leading={leading}
             trailing={<Chevron size={20} color={secondary} strokeWidth={1.5} />}
           />
         </Press>

@@ -43,6 +43,8 @@ import { openMemberCard } from "./memberCard";
 import { PersonLine } from "./PersonLine";
 import { leaveCollaboration, openInviteSearch } from "./routes";
 import { DisclosureSection } from "@/components/DisclosureSection";
+import { Mosaic } from "@/catalog/Mosaic";
+import { RADIUS } from "@wave/core";
 
 const NO_ENTRIES: readonly PlaylistEntryRow[] = [];
 
@@ -84,7 +86,7 @@ export function CollaborationScreen({
     () => pendingInviteRows(invites, members, language),
     [invites, members, language],
   );
-  const [pendingOpen, setPendingOpen] = useState(false);
+  const [pendingOpen, setPendingOpen] = useState(true);
   const target = { id: playlist.id, name: playlist.name, syncId };
   // Read again each time it opens or comes back into view: invites sent from the Invite screen,
   // or answered and cancelled elsewhere, and the members as the service lists them.
@@ -102,6 +104,25 @@ export function CollaborationScreen({
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom + CELL * 3 }}
       >
+        <View
+          className="flex-row items-center"
+          style={{ minHeight: grid.row, gap: CELL * 2, marginBottom: CELL * 2 }}
+        >
+          <Mosaic paths={playlist.artworkPaths} size={grid.rowCover} radius={RADIUS.row} />
+          <View className="flex-1">
+            <Text variant="body" weight={500} numberOfLines={1}>
+              {playlist.name}
+            </Text>
+            <Text variant="footnote" tone="secondary" tabular>
+              {strings.library.songCount(playlist.trackCount)}
+            </Text>
+          </View>
+          <TextButton
+            label={t.invitePeople}
+            onPress={() => openInviteSearch(playlist.id)}
+            style={{ marginRight: -CELL * 1.5, paddingHorizontal: CELL * 1.5 }}
+          />
+        </View>
         <CatalogLine header>{t.members(rows.length)}</CatalogLine>
         <View style={{ marginTop: CELL }}>
           {rows.map((row) => (
@@ -119,17 +140,6 @@ export function CollaborationScreen({
             </Fragment>
           ))}
         </View>
-        <Press
-          accessibilityRole="button"
-          haptic="selection"
-          onPress={() => openInviteSearch(playlist.id)}
-        >
-          <View className="justify-center" style={{ minHeight: grid.row }}>
-            <Text variant="body" weight={500} tone="accent">
-              {t.invitePeople}
-            </Text>
-          </View>
-        </Press>
         {pending.length > 0 && (
           <View style={{ marginTop: CELL * 4 }}>
             <DisclosureSection
@@ -217,7 +227,7 @@ function InvitedRow({ row, onCancel }: { row: PendingInviteRow; onCancel: () => 
       initial={row.initial}
       photoUrl={row.photoUrl}
       name={row.name}
-      line={row.line}
+      line={t.awaitingResponse(row.line)}
       end={
         row.cancellable ? (
           <TextButton

@@ -13,6 +13,7 @@ export const collaborationPtBr: typeof collaborationEn = {
   invitePeople: "Convidar pessoas",
   invitedBy: (name) => `Convidado por ${name}`,
   invitedByYou: "Convidado por você",
+  awaitingResponse: (invitedBy) => `Aguardando resposta · ${invitedBy}`,
   cancel: "Cancelar",
   cancelLabel: (name) => `Cancelar o convite de ${name}`,
   minutesLabel: (name, length) => `${name}, ${length} adicionados`,

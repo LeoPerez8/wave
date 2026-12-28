@@ -1,13 +1,15 @@
 import Animated from "react-native-reanimated";
 import { useListScroll } from "@/lib/useListScroll";
-import { SettingsActionRow, SettingsSectionHeading } from "@/settings/SettingsPage";
+import { SettingsNote, SettingsSectionHeading } from "@/settings/SettingsPage";
 import { currentLocalisation } from "@/localisation/localisation";
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
-import { describeFolder } from "@wave/core";
+import { describeFolder, ICON } from "@wave/core";
 import IconMinus from "@tabler/icons-react-native/IconMinus";
+import IconFolder from "@tabler/icons-react-native/IconFolder";
 import { View } from "react-native";
 import { Text } from "@/components/Text";
+import { useThemeColor } from "@/theme/useThemeColor";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useState } from "react";
 
@@ -15,6 +17,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { IconButton } from "@/components/IconButton";
+import { TextButton } from "@/components/TextButton";
 import { ScanProgressBanner } from "@/components/ScanProgressBanner";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { useLoadedExcludedFolders, useLoadedScanRoots, useScanStatus } from "@/library/hooks";
@@ -45,19 +48,29 @@ type FolderRowProps = {
   path: string;
   /** A line under the location, such as the song count. */
   detail?: string;
+  value: string;
   removeLabel: string;
   removable: boolean;
   onRemove: () => void;
   indent?: number;
 };
 
-function FolderRow({ path, detail, removeLabel, removable, onRemove, indent = 0 }: FolderRowProps) {
+function FolderRow({
+  path,
+  detail,
+  value,
+  removeLabel,
+  removable,
+  onRemove,
+  indent = 0,
+}: FolderRowProps) {
   const { strings } = useLocalisation();
+  const secondary = useThemeColor("secondary");
   const label = describeFolder(path, strings);
   const parent = label.relativePath.includes("/")
     ? label.relativePath.slice(0, label.relativePath.lastIndexOf("/"))
     : null;
-  const where = [label.storage, parent].filter((part) => part !== null).join(" · ");
+  const where = parent === null ? null : strings.settings.folderPath(parent);
   // Name and location wrap: two folders can share a name, and only the full location tells
   // them apart. The count goes under them rather than squeezing them from the side.
   return (
@@ -71,19 +84,25 @@ function FolderRow({ path, detail, removeLabel, removable, onRemove, indent = 0 
           paddingLeft: indent,
         }}
       >
+        <IconFolder size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />
         <View className="flex-1">
           <Text variant="body" weight={400}>
             {label.name}
           </Text>
-          <Text variant="footnote" tone="secondary">
-            {where || path}
-          </Text>
+          {where !== null && (
+            <Text variant="footnote" tone="secondary">
+              {where}
+            </Text>
+          )}
           {detail !== undefined && (
             <Text variant="footnote" tone="secondary" tabular>
               {detail}
             </Text>
           )}
         </View>
+        <Text variant="footnote" tone="secondary" tabular>
+          {value}
+        </Text>
         <IconButton
           icon={IconMinus}
           label={`${removeLabel} ${label.name}`}
@@ -158,6 +177,7 @@ function FolderLists({
     sd: strings.settings.sdCard,
     other: strings.settings.otherMusicLocations,
   });
+  const secondary = useThemeColor("secondary");
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(
     () =>
       new Set(
@@ -187,7 +207,7 @@ function FolderLists({
             const summary = roots.find((candidate) => candidate.path === root.path);
             const detail =
               [
-                parent,
+                parent === null ? null : strings.settings.folderPath(parent),
                 summary?.lastScannedAt == null
                   ? null
                   : strings.library.songCount(summary.trackCount ?? 0),
@@ -198,10 +218,32 @@ function FolderLists({
                 .filter((part): part is string => part !== null)
                 .join(" · ") || undefined;
             const open = expanded.has(root.path);
-            return (
+            const removeRoot = () => void confirmRemove(root.path, label.name);
+            return root.exclusions.length === 0 ? (
+              <FolderRow
+                key={root.path}
+                path={root.path}
+                detail={
+                  summary?.lastScannedAt == null
+                    ? undefined
+                    : strings.library.songCount(summary.trackCount ?? 0)
+                }
+                value={strings.settings.included}
+                removeLabel={strings.settings.remove}
+                removable={roots.length > 1 && !scanning}
+                onRemove={removeRoot}
+              />
+            ) : (
               <DisclosureSection
                 key={root.path}
                 title={label.name}
+                leading={
+                  <IconFolder
+                    size={ICON.small.size}
+                    color={secondary}
+                    strokeWidth={ICON.small.stroke}
+                  />
+                }
                 detail={detail}
                 value={strings.settings.included}
                 expanded={open}
@@ -212,7 +254,7 @@ function FolderLists({
                     label={`${strings.settings.remove} ${label.name}`}
                     disabled={roots.length <= 1 || scanning}
                     opensMenu
-                    onPress={() => void confirmRemove(root.path, label.name)}
+                    onPress={removeRoot}
                   />
                 }
               >
@@ -220,7 +262,7 @@ function FolderLists({
                   <FolderRow
                     key={path}
                     path={path}
-                    detail={strings.settings.excluded}
+                    value={strings.settings.excluded}
                     removeLabel={strings.settings.stopExcluding}
                     removable={!scanning}
                     indent={CELL * 2}
@@ -234,23 +276,40 @@ function FolderLists({
               </DisclosureSection>
             );
           })}
+          {group.unassigned.map((path) => {
+            return (
+              <FolderRow
+                key={path}
+                path={path}
+                value={strings.settings.excluded}
+                removeLabel={strings.settings.stopExcluding}
+                removable={!scanning}
+                onRemove={() => {
+                  includeMusicFolder(path).catch(failed(strings.settings.couldntIncludeTheFolder));
+                }}
+              />
+            );
+          })}
         </View>
       ))}
-      <SettingsActionRow
-        label={strings.settings.addFolder}
-        disabled={scanning}
-        leadingHairline={false}
-        onPress={() => void promptForMusicFolder()}
-        note={strings.settings.everyFolderInsideTheseIsIncludedWave}
-      />
-
-      <SettingsActionRow
-        label={strings.settings.excludeFolder}
-        disabled={scanning}
-        leadingHairline={false}
-        onPress={() => void promptForExcludedFolder()}
-        note={strings.settings.songsInExcludedFoldersAndTheFolders}
-      />
+      <Hairline />
+      <View
+        className="flex-row flex-wrap items-center"
+        style={{ columnGap: CELL * 3, minHeight: grid.row }}
+      >
+        <TextButton
+          label={strings.settings.addFolder}
+          disabled={scanning}
+          onPress={() => void promptForMusicFolder()}
+        />
+        <TextButton
+          label={strings.settings.excludeFolder}
+          disabled={scanning}
+          onPress={() => void promptForExcludedFolder()}
+        />
+      </View>
+      <SettingsNote>{strings.settings.everyFolderInsideTheseIsIncludedWave}</SettingsNote>
+      <SettingsNote>{strings.settings.songsInExcludedFoldersAndTheFolders}</SettingsNote>
     </>
   );
 }
