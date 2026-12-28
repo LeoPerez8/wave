@@ -57,6 +57,7 @@ import {
   selectRecordingKeys,
   type SongGenres,
 } from "@wave/client/db/tracks";
+import { localStoragePage } from "@wave/client/db/localStorage";
 import { streamedSongsRead, streamedSongsSteps } from "@wave/client/db/streamedSongs";
 import {
   selectSongFindTexts,
@@ -129,6 +130,10 @@ export interface SongStore {
    * whether it has lyrics, for the whole-Library run.
    */
   readonly listLibraryLookupSongs: Effect.Effect<readonly LibraryLookupSong[], LibraryStoreError>;
+  readonly localStorageUsage: Effect.Effect<
+    NonNullable<ReturnType<typeof localStoragePage>>,
+    LibraryStoreError
+  >;
   /** Every Library file as Library health counts it (Core's `libraryHealth`). */
   readonly listLibraryHealthSongs: Effect.Effect<
     ReturnType<typeof selectLibraryHealthSongs>,
@@ -281,6 +286,17 @@ export const songStore = (
     songsWritten: (names) => attempt("read songs", (db) => selectSongsWritten(db, names)),
 
     listLibraryLookupSongs: attempt("list songs to look up", (db) => selectLibraryLookupSongs(db)),
+
+    // Only the writer owns the temporary counters. Replays use separate read connections.
+    localStorageUsage: Effect.gen(function* () {
+      const page = writeAttempt("measure local songs", () => localStoragePage(db));
+      let usage = yield* page;
+      while (usage === null) {
+        yield* Effect.sleep(1);
+        usage = yield* page;
+      }
+      return usage;
+    }),
 
     listLibraryHealthSongs: attempt("count Library health", (db) => selectLibraryHealthSongs(db)),
 

@@ -1,5 +1,6 @@
 import type {
   Appearance,
+  PhoneStorage,
   ClipHint,
   FramingSquare,
   GainTagText,
@@ -157,6 +158,7 @@ type WaveNativeEvents = {
 };
 
 declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
+  phoneStorage?(): Promise<PhoneStorage>;
   /**
    * A native Playlists list's delta (#2252), converted and applied off the UI thread to the
    * dataset [source] names; false when it was refused (malformed).

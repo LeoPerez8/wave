@@ -29,6 +29,20 @@ A song row swipes sideways to run an entry of its own long-press menu (#529), on
 
 ## Visual design (press, bounce, long press, drag handles)
 
+- **Visible state changes (#3065).** Across Wave, every transition that adds, removes, replaces
+  or repositions visible content animates smoothly, whether a gesture, playback, a background
+  update or a retry caused it. This includes loading, empty, error and recovery states in lists,
+  headers, controls and sheets. A press animation alone does not cover the resulting change.
+  - When content fits the same space, keep that space and crossfade only what changed. When
+    its size changes, ease the surrounding content into place as the old content fades out or
+    the new content appears. For example, when Magic Queue finishes refining, its message and
+    equalizer fade away while the songs close the gap together under the stationary heading.
+  - Keep the reader's place when changes happen above the viewport. Preserve focus and the
+    item under the finger. If another update arrives, continue from the current visual position
+    toward the latest state without flashing, replaying intermediate states or delaying input.
+  - Use Wave's shared timings and Android's animation scale. With Remove animations on, show
+    the final state immediately. Continuous feedback such as scrubbing follows its source
+    directly. Never restart a transition for each progress tick or animate offscreen rows.
 - Every tap animates through one press primitive at a fixed 140 ms and respects the system's reduce-motion setting. Toasts and cards entering and leaving, and the alphabet spine, keep the same fixed timing. The former setting for the duration is no longer read or synced.
 - **Bounce amount** (Settings › Touch and motion › Motion, #607) scales how elastic swipes are: a slider from 0% to 120%. There's no reset button: 100% is plainly the default, and it draws exactly what Wave always drew. The section's note is one line, what to try and the default ("Swipe the sample song to feel the bounce. The default is 100%."). A change applies at once to every row on screen and syncs.
   - **The sample row** sits directly under the slider: a fixed fake song, "Sample song" by Wave with plain artwork, drawn like a song row. It never touches the Library, so it works with an empty Library, and tapping it or letting it go runs nothing. It's on the real swipe gesture and uncovers what Settings › Swipe actions set for each side, every choice whatever a given song offers. With swipes off it still moves both ways but uncovers nothing. When the finger leaves the slider (not on TalkBack's steps) the row plays one demo swipe by itself at the new amount; it doesn't loop. Under reduce motion nothing replays, and a line over the note says Android's Remove animations is on. TalkBack reads it as one element, "Sample song row", never as a song to play.

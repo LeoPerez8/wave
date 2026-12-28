@@ -5452,3 +5452,4 @@ export {
   mobileHomeSectionTitle,
   shortHomeArrangement,
 } from "./mobileHome.ts";
+export { storageUsage, type PhoneStorage } from "./storage.ts";

@@ -23,6 +23,8 @@ const WRITES = new Set([
   "clearArtistPhotos",
   "leaveAccount",
   "keptTotalsSteps",
+  // Each page updates temporary counters and yields between pages (covered by storage.test.ts).
+  "localStorageUsage",
   // The startup job runs it once the first screen settles, before these reads (`app/_layout.tsx`).
   "startupUpkeep",
 ]);

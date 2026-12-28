@@ -6,6 +6,23 @@ import { albumPtBr, artistPtBr, namePtBr } from "./untaggedPtBr.ts";
 const n = (count: number): string => formatNumber("pt-BR", count);
 
 export const libraryPtBr: typeof libraryEn = {
+  storage: {
+    title: "Armazenamento",
+    app: "Aplicativo",
+    data: "Dados",
+    cache: "Cache",
+    free: "Livre",
+    capacity: "Capacidade",
+    wave: "Wave",
+    local: (count: number | null): string =>
+      count === null
+        ? "Músicas locais"
+        : plural("pt-BR", count, {
+            zero: "Nenhuma música local",
+            one: "1 música local",
+            other: `${n(count)} músicas locais`,
+          }),
+  },
   sectionEmpty: {
     playlists: "Crie uma playlist e adicione músicas, álbuns ou artistas a ela pelos menus deles.",
     artists: "Os artistas aparecem quando o Wave terminar de verificar suas músicas.",
