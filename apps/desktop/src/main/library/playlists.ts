@@ -198,6 +198,52 @@ export const createPlaylists = (options: PlaylistOptions) => {
   };
   const livePlaylists = () =>
     db.all<{ id: number; name: string }>(sql`SELECT id, name FROM playlists WHERE deleted=0`);
+  const timelineAccess = (playlistId: number) => {
+    const syncId = db.get<{ syncId: string }>(
+      sql`SELECT sync_id AS syncId FROM playlists WHERE id=${playlistId} AND deleted=0`,
+    )?.syncId;
+    const collaboration =
+      syncId === undefined
+        ? undefined
+        : db.get<{ members: string }>(
+            sql`SELECT members FROM collaborations WHERE playlist_sync_id=${syncId}`,
+          );
+    const members: unknown[] = (() => {
+      if (collaboration == null) return [];
+      try {
+        const parsed: unknown = JSON.parse(collaboration.members);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    })();
+    const self = members.find(
+      (member) =>
+        typeof member === "object" &&
+        member !== null &&
+        "self" in member &&
+        member.self === true &&
+        "accountId" in member &&
+        typeof member.accountId === "string",
+    );
+
+    const canRecover = playlistAbilities(
+      collaboration == null ? "owned" : self !== undefined ? "collaborative" : "notOwned",
+    ).remove;
+    const names = new Map(
+      members.flatMap((member) =>
+        typeof member === "object" &&
+        member !== null &&
+        "accountId" in member &&
+        "name" in member &&
+        typeof member.accountId === "string" &&
+        typeof member.name === "string"
+          ? [[member.accountId, member.name] as const]
+          : [],
+      ),
+    );
+    return { syncId, names, canRecover: syncId !== undefined && canRecover };
+  };
   const libraryEntries = (playlistId: number) =>
     selectPlaylistEntries(db, playlistId).flatMap((entry) =>
       entry.source === "library" ? [{ itemId: entry.itemId, trackId: entry.track.id }] : [],
@@ -281,51 +327,18 @@ export const createPlaylists = (options: PlaylistOptions) => {
         items: headers.map(({ id, at, kind, sequence }) => ({ id, at, kind, sequence })),
       };
     },
-    timeline: (playlistId: number, viewerId: string | null, offset = 0, limit = 25) => {
-      const syncId = db.get<{ syncId: string }>(
-        sql`SELECT sync_id AS syncId FROM playlists WHERE id=${playlistId} AND deleted=0`,
-      )?.syncId;
-      const collaboration =
-        syncId === undefined
-          ? undefined
-          : db.get<{ members: string }>(
-              sql`SELECT members FROM collaborations WHERE playlist_sync_id=${syncId}`,
-            );
-      const members: unknown[] = (() => {
-        if (collaboration == null) return [];
-        try {
-          const parsed: unknown = JSON.parse(collaboration.members);
-          return Array.isArray(parsed) ? parsed : [];
-        } catch {
-          return [];
-        }
-      })();
-      const self = members.find(
-        (member) =>
-          typeof member === "object" &&
-          member !== null &&
-          "self" in member &&
-          member.self === true &&
-          "accountId" in member &&
-          typeof member.accountId === "string",
-      );
-
-      const canRecover = playlistAbilities(
-        collaboration == null ? "owned" : self !== undefined ? "collaborative" : "notOwned",
-      ).remove;
-      const names = new Map(
-        members.flatMap((member) =>
-          typeof member === "object" &&
-          member !== null &&
-          "accountId" in member &&
-          "name" in member &&
-          typeof member.accountId === "string" &&
-          typeof member.name === "string"
-            ? [[member.accountId, member.name] as const]
-            : [],
-        ),
-      );
-      const page = selectPlaylistTimelinePage(db, playlistId, offset, limit);
+    timeline: (
+      playlistId: number,
+      viewerId: string | null,
+      offset = 0,
+      limit = 25,
+      songOffset = 0,
+    ) => {
+      const { syncId, names, canRecover } = timelineAccess(playlistId);
+      const page = selectPlaylistTimelinePage(db, playlistId, offset, limit, {
+        offset: songOffset,
+        limit: 200,
+      });
       const artworkByEntry = new Map(
         db
           .all<{ syncId: string; artworkHash: string | null }>(
@@ -367,13 +380,13 @@ export const createPlaylists = (options: PlaylistOptions) => {
           AND action_id IN (SELECT value FROM json_each(${JSON.stringify(page.map((row) => row.id))}))`,
               )
               .map((row) => row.id);
-      const current = offset === 0 ? selectCurrentPlaylistTimelineSongs(db, playlistId) : [];
+      return { records, hiddenIds, canRecover, moreSongs: page.at(-1)?.moreSongs ?? false };
+    },
+    timelineCurrent: (playlistId: number, offset: number) => {
+      const current = selectCurrentPlaylistTimelineSongs(db, playlistId, { offset, limit: 200 });
       return {
-        records,
-        hiddenIds,
         currentIds: current.map((song) => song.id),
         currentKeys: current.map((song) => song.songKey ?? song.id),
-        canRecover,
       };
     },
     timelineHide: (playlistId: number, actionId: string, viewerId: string): void => {
@@ -396,18 +409,26 @@ export const createPlaylists = (options: PlaylistOptions) => {
       playlistId: number,
       actionId: string,
       side: "before" | "after",
+      offset = 0,
+      limit = 200,
     ): DesktopTimelineVersion | null => {
-      const version = selectPlaylistTimelineVersion(db, playlistId, actionId, side);
+      const version = selectPlaylistTimelineVersion(db, playlistId, actionId, side, {
+        offset,
+        limit,
+      });
       if (version === undefined) return null;
       const artworkByEntry = new Map(
         db
           .all<{ syncId: string; artworkHash: string | null }>(
-            sql`SELECT playlist_items.sync_id AS syncId, tracks.artwork_hash AS artworkHash FROM playlist_items LEFT JOIN tracks ON tracks.id=playlist_items.track_id WHERE playlist_items.playlist_id=${playlistId}`,
+            sql`SELECT playlist_items.sync_id AS syncId, tracks.artwork_hash AS artworkHash FROM playlist_items LEFT JOIN tracks ON tracks.id=playlist_items.track_id WHERE playlist_items.playlist_id=${playlistId} AND playlist_items.sync_id IN (SELECT value FROM json_each(${JSON.stringify(version.songs.map((song) => song.id))}))`,
           )
           .map((row) => [row.syncId, row.artworkHash]),
       );
       return {
         ...version,
+        total: db.get<{ total: number }>(
+          sql`SELECT count(*) AS total FROM playlist_timeline_items WHERE action_id=${actionId} AND side=${side}`,
+        )!.total,
         songs: version.songs.map((song) => ({
           ...song,
           artworkHash: artworkByEntry.get(song.id) ?? null,
@@ -449,34 +470,7 @@ export const createPlaylists = (options: PlaylistOptions) => {
       selected: readonly string[],
       current: readonly string[],
     ) => {
-      const syncId = db.get<{ syncId: string }>(
-        sql`SELECT sync_id AS syncId FROM playlists WHERE id=${playlistId} AND deleted=0`,
-      )?.syncId;
-      const collaboration =
-        syncId === undefined
-          ? undefined
-          : db.get<{ members: string }>(
-              sql`SELECT members FROM collaborations WHERE playlist_sync_id=${syncId}`,
-            );
-      if (collaboration != null) {
-        let canEdit = false;
-        try {
-          const members: unknown = JSON.parse(collaboration.members);
-          canEdit ||=
-            Array.isArray(members) &&
-            members.some(
-              (member) =>
-                typeof member === "object" &&
-                member !== null &&
-                "self" in member &&
-                member.self === true &&
-                playlistAbilities("collaborative").remove,
-            );
-        } catch {
-          /* invalid collaboration data grants no member access */
-        }
-        if (!canEdit) return false;
-      }
+      if (!timelineAccess(playlistId).canRecover) return false;
       const recovered = recoverPlaylistTimelineSongs(
         db,
         playlistId,
@@ -619,7 +613,7 @@ export const createPlaylists = (options: PlaylistOptions) => {
       return options.play(songs, index, { kind: "playlist", id: String(playlistId) });
     },
     restore: (playlistId: number, itemId: number): void => {
-      refuseCollaborative(db, playlistId);
+      if (!timelineAccess(playlistId).canRecover) throw new Error("Playlist is not editable");
       restoreGraveyardItem(db, playlistId, itemId, now());
       changed();
     },
