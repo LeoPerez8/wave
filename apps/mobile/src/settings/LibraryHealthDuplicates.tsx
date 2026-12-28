@@ -1,4 +1,5 @@
 import { copyFormat, duplicateGroupKey, formatStorageSize, type DuplicateChoice } from "@wave/core";
+import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { useEffect, useMemo } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 
@@ -6,6 +7,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import { useThemeColor } from "@/theme/useThemeColor";
 import { router } from "@/lib/timingRouter";
 import { useScreenContent } from "@/lib/screenTiming";
 import {
@@ -130,6 +132,7 @@ function DuplicateGroupRows({
   const { strings } = useLocalisation();
   const { width } = useWindowDimensions();
   const h = strings.libraryHealth;
+  const accent = useThemeColor("accent");
   const key = groupKey(group.choice);
   const copies = [group.choice.keep, ...group.choice.drop.map((d) => d.copy)].sort(
     (a, b) => a.id - b.id,
@@ -183,10 +186,27 @@ function DuplicateGroupRows({
               return (
                 <View key={copy.id} style={{ width: copyWidth }}>
                   <TextButton
-                    label={stays ? h.keepCopy : h.removeCopy}
-                    disabled={stays || resolving}
-                    onPress={() => keepCopy(key, copy.id)}
-                  />
+                    label={h.selectCopyToKeep(group.title, copyFormat(copy))}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: stays }}
+                    accessibilityHint={stays ? h.copyAlreadySelected : h.copyWillBeKept}
+                    selected={stays}
+                    tone={stays ? "accent" : "secondary"}
+                    disabled={resolving}
+                    onPress={() => {
+                      if (!stays) keepCopy(key, copy.id);
+                    }}
+                  >
+                    <View
+                      className="flex-row items-center justify-center"
+                      style={{ gap: CELL / 2 }}
+                    >
+                      {stays && <IconCheck size={16} color={accent} />}
+                      <Text variant="footnote" weight={500} tone={stays ? "accent" : "secondary"}>
+                        {stays ? h.stays : h.goes}
+                      </Text>
+                    </View>
+                  </TextButton>
                 </View>
               );
             })}

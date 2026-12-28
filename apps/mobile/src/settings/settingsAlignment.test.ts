@@ -33,6 +33,7 @@ const [{ default: FollowedArtistsScreen }] = await loadWithStubs<
     "react-native": { View: `"view"`, useWindowDimensions: `() => ({height: 1000})` },
     "@/components/Text": { Text: `"text"` },
     "@/components/TextButton": { TextButton: `"button"` },
+    "@/components/SegmentedControl": { SegmentedControl: `"tabs"` },
     "@/components/SettingsSwitch": { SettingsSwitch: `"switch"` },
     "@/catalog/Hairline": { Hairline: `"hairline"` },
     "@/localisation/localisation": {
@@ -114,7 +115,7 @@ const [{ DownloadsSettingsSection }] = await loadWithStubs<
   { compiled: true },
 );
 
-test("followed artists show level details and the Aâ€“Z list before suggestions; preferences expand on demand", () => {
+test("followed artists switch between underlined tabs and expand preferences in place", () => {
   let tree: ReactTestRenderer;
   act(() => {
     tree = create(createElement(FollowedArtistsScreen));
@@ -129,13 +130,26 @@ test("followed artists show level details and the Aâ€“Z list before suggest
     root
       .findAll((node) => String(node.type) === "follow-row" || String(node.type) === "suggestions")
       .map((node) => String(node.type)),
-    ["follow-row", "follow-row", "suggestions"],
+    ["follow-row", "follow-row"],
+  );
+  const tabs = root.findByType("tabs" as never);
+  assert.equal(tabs.props.underline, true);
+  assert.deepEqual(
+    tabs.props.segments.map((segment: { id: string }) => segment.id),
+    ["following", "suggestions"],
   );
   assert.equal(root.findAllByType("country" as never).length, 0);
   act(() => root.findByType("network-row" as never).props.onPress());
   assert.equal(root.findAllByType("country" as never).length, 1);
   act(() => root.findByType("network-row" as never).props.onPress());
   assert.equal(root.findAllByType("country" as never).length, 0);
+  act(() => tabs.props.onSelect("suggestions"));
+  assert.deepEqual(
+    root
+      .findAll((node) => String(node.type) === "follow-row" || String(node.type) === "suggestions")
+      .map((node) => String(node.type)),
+    ["suggestions"],
+  );
   act(() => tree!.unmount());
 });
 

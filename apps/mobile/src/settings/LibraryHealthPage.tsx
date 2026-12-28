@@ -214,15 +214,6 @@ export function LibraryHealthPage() {
           </Text>
         )}
         <HealthProblemSection
-          kind="automatic"
-          problems={HEALTH_PROBLEMS.filter(
-            (problem) => problem !== "duplicates" && problem !== "videos",
-          )}
-          health={health}
-          context={context}
-          language={language}
-        />
-        <HealthProblemSection
           kind="manual"
           problems={HEALTH_PROBLEMS.filter(
             (problem) => problem === "duplicates" || problem === "videos",
@@ -231,6 +222,26 @@ export function LibraryHealthPage() {
           context={context}
           language={language}
         />
+        <HealthProblemSection
+          kind="automatic"
+          problems={HEALTH_PROBLEMS.filter(
+            (problem) => problem !== "duplicates" && problem !== "videos",
+          )}
+          health={health}
+          context={context}
+          language={language}
+        />
+        {!swapping && run === null && health !== null && lookupsOn && toFix.length > 0 && (
+          <View style={{ paddingVertical: CELL }}>
+            <TextButton
+              variant="pill"
+              className="items-center"
+              label={h.fixAll(toFix.length)}
+              disabled={!online}
+              onPress={() => context !== null && fixFromHealth(healthToFix(health, context))}
+            />
+          </View>
+        )}
         {health !== null && (
           <ZeroCategories
             health={health}
@@ -286,18 +297,13 @@ export function LibraryHealthPage() {
           />
         </BottomAction>
       )}
-      {!swapping && (run !== null || (health !== null && lookupsOn && toFix.length > 0)) && (
+      {!swapping && run !== null && (
         <BottomAction>
           <TextButton
             variant="pill"
             className="items-center"
-            label={run !== null ? h.cancel : h.fixAll(toFix.length)}
-            disabled={run === null && !online}
-            onPress={() =>
-              run !== null
-                ? cancelFixSongs()
-                : health !== null && context !== null && fixFromHealth(healthToFix(health, context))
-            }
+            label={h.cancel}
+            onPress={cancelFixSongs}
           />
         </BottomAction>
       )}

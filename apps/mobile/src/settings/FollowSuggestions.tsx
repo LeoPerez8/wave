@@ -23,6 +23,7 @@ import { showToast } from "@/overlay/toast";
 import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
 import { CELL } from "@/catalog/grid";
+import { setArtistFollow } from "@/library/follows";
 import { usePlayedArtist } from "@/stats/PlayedEntityViews";
 import { SECTION_GAP, SettingsSectionHeading } from "@/settings/SettingsPage";
 
@@ -54,14 +55,26 @@ function SuggestedArtistRow({ suggestion }: { suggestion: FollowSuggestion<Playe
       follow={null}
       line={suggestion.line}
       onOpen={open}
+      actions={false}
       trailing={
-        <IconButton
-          icon={IconX}
-          iconSize={24}
-          tone="secondary"
-          label={strings.shows.dismissSuggestion(suggestion.name)}
-          onPress={() => dismissWithUndo(suggestion.key)}
-        />
+        <View className="flex-row items-center">
+          <TextButton
+            label={strings.library.follow}
+            accessibilityLabel={`${strings.library.follow} ${suggestion.name}`}
+            onPress={() =>
+              void setArtistFollow({ name: suggestion.name }, "releases").catch((error) =>
+                showError(strings.library.couldntFollow, error),
+              )
+            }
+          />
+          <IconButton
+            icon={IconX}
+            iconSize={24}
+            tone="secondary"
+            label={strings.shows.dismissSuggestion(suggestion.name)}
+            onPress={() => dismissWithUndo(suggestion.key)}
+          />
+        </View>
       }
     />
   );
