@@ -684,6 +684,10 @@ test("All finds a chosen person across accents and opens their grid without star
       .find((row) => row.props.accessibilityState?.selected);
     assert.ok(selectedRow, "All marks the person whose orbit is open");
     assert.equal(selectedRow.findAllByType("IconCheck" as never).length, 1);
+    const name = selectedRow
+      .findAllByType("view" as never)
+      .find((view) => view.findAllByType("Text" as never).length > 0);
+    assert.equal(name?.props.style.flexShrink, 1, "the selected name yields space to its check");
     assert.equal(selectedRow.findByType("Text" as never).props.tone, "highlight");
     assert.equal(selectedRow.findAllByType("NativeWaveUnderline" as never).length, 1);
     act(() => field.props.onChangeText("lUz"));
