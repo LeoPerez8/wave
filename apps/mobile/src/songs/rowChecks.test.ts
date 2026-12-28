@@ -5,6 +5,7 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import type { AccessibilityActionInfo } from "react-native";
 
 import {
+  countingReanimated,
   iconStubs,
   loadWithStubs,
   nativeStubs,
@@ -119,10 +120,6 @@ const [{ SongList }, { useDragSelect }, { useListSelection }, { AccessibilityInf
           useWindowDimensions: "() => ({ width: 400, height: 800, fontScale: 1 })",
           AccessibilityInfo: "{ announceForAccessibility: () => {} }",
         },
-        "react-native-reanimated": {
-          useReducedMotion: "() => false",
-          LayoutAnimationConfig: "({children}) => children",
-        },
         "react-native-gesture-handler": { GestureDetector: "({ children }) => children" },
         "@/library/SpineHead": { SpineRow: "({ children }) => children" },
         "./stagedRows": { useStagedRows: "(data) => data" },
@@ -139,6 +136,9 @@ const [{ SongList }, { useDragSelect }, { useListSelection }, { AccessibilityInf
         "@/components/Text": { Text: '"text"' },
         "@/catalog/Artwork": { Artwork: '"artwork"' },
       },
+    ),
+    "react-native-reanimated": stubModule(
+      `export * from "${countingReanimated}"; export { default } from "${countingReanimated}"; export const scrollTo = () => {}, useFrameCallback = () => ({ setActive() {} });`,
     ),
     "./miniPlayerClearance": stubModule("export const useMiniPlayerClearance = () => ({})"),
     "@legendapp/list/react-native": stubModule(`

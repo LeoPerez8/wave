@@ -31,8 +31,7 @@ import { followTabForHomeTitleHint } from "@/home/homeTitleHint";
 import { openNowPlaying } from "@/nowPlaying/sheet";
 import { useRenderCount } from "@/perf/perf";
 import { MiniPlayer } from "@/playback/MiniPlayer";
-import { useIsSelecting } from "@/selection/selection";
-import { SelectionChrome } from "@/selection/SelectionChrome";
+import { SelectionLayer } from "@/selection/SelectionLayer";
 import { useTabBar } from "@/settings/tabBar";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { UpdatePill } from "@/updates/UpdatePill";
@@ -144,7 +143,6 @@ const TabsShown = memo(function TabsShown({
   const background = useThemeColor("background");
   const renderTabs = useMemo(() => renderTabScreens(kept, TAB_SCREENS, attached), [kept, attached]);
   useAttachedOnUi(attached);
-  const selecting = useIsSelecting();
   return (
     <ChromeProvider tabBar>
       <Tabs style={{ flex: 1, backgroundColor: background }}>
@@ -160,19 +158,15 @@ const TabsShown = memo(function TabsShown({
           ))}
         </TabList>
         {/* A list selecting swaps the mini player and tab bar for its selection bar. */}
-        {selecting ? (
-          <SelectionChrome backdropId={BACKDROP.tabs} />
-        ) : (
-          <>
-            <UpdatePill />
-            <PerfProfiler id="MiniPlayer">
-              <MiniPlayer backdropId={BACKDROP.tabs} onOpen={openNowPlaying} />
-            </PerfProfiler>
-            <PerfProfiler id="TabBar">
-              <TabBar onTabTap={onTabTap} />
-            </PerfProfiler>
-          </>
-        )}
+        <SelectionLayer backdropId={BACKDROP.tabs}>
+          <UpdatePill />
+          <PerfProfiler id="MiniPlayer">
+            <MiniPlayer backdropId={BACKDROP.tabs} onOpen={openNowPlaying} />
+          </PerfProfiler>
+          <PerfProfiler id="TabBar">
+            <TabBar onTabTap={onTabTap} />
+          </PerfProfiler>
+        </SelectionLayer>
       </Tabs>
     </ChromeProvider>
   );
