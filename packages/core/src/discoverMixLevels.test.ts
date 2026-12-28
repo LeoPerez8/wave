@@ -456,6 +456,7 @@ describe("A blended mix", () => {
   test("names the first three artists it plays, the Library's among them", () => {
     assert.deepEqual(discoverMixCaption(blendDiscoverMix(mix, { level: 1 })), {
       title: "Portishead mix",
+      artistNames: ["Beth Gibbons", "Massive Attack", "Tricky"],
       artists: "Beth Gibbons, Massive Attack, Tricky",
       line: "10 songs",
       artworkUrl: "https://lh3.googleusercontent.com/0",
