@@ -96,8 +96,6 @@ export const libraryHealthEn = {
     "Choose which copy to keep. After you confirm, it takes the others' plays, favorite and playlists; the other files go to Android's trash.",
   keepBestInAll: "Keep the Best in All",
   keepChosen: "Keep These Copies",
-  stays: "Stays",
-  goes: "Goes",
   keepCopy: "Keep",
   removeCopy: "Remove",
   formatLabel: "Format",
@@ -116,8 +114,6 @@ export const libraryHealthEn = {
   plays: (n: number) =>
     n === 0 ? "No plays" : `${count(n)} ${plural("en", n, { one: "play", other: "plays" })}`,
   inPlaylist: (name: string) => `in ${name}`,
-  /** A Goes label's screen-reader hint. */
-  keepThisInstead: "Keeps this copy instead",
   resolved: (n: number, size: string) =>
     `${count(n)} ${plural("en", n, { one: "duplicate", other: "duplicates" })} resolved · ${size} freed`,
   nothingDeleted: "No file was deleted",
