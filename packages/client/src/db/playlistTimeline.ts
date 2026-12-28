@@ -1,5 +1,6 @@
 /** Local storage and public read API for ordered playlist history. Sync owns the wire format later. */
 import {
+  privateCopyId,
   playlistSongKey,
   searchTimelineAction,
   playlistTimelineKind,
@@ -349,7 +350,7 @@ export const keepPulledPlaylistTimelineRecord = (
       sequence: Number.isSafeInteger(record.sequence) ? record.sequence : sequence,
       at: record.at,
       kind: record.kind,
-      authorId: record.authorId,
+      authorId: timelineAuthor(record.id, record.authorId),
       complete: record.complete,
       pushed: true,
     })
@@ -371,7 +372,7 @@ export const markPlaylistTimelineActionPushed = (
   db.update(schema.playlistTimelineActions)
     .set({
       pushed: true,
-      ...(authorId === undefined ? {} : { authorId }),
+      ...(authorId === undefined ? {} : { authorId: timelineAuthor(actionId, authorId) }),
       ...(sequence === undefined ? {} : { sequence }),
     })
     .where(eq(schema.playlistTimelineActions.id, actionId))
@@ -776,4 +777,53 @@ export const resetPlaylistTimelineCursor = (db: LibraryDatabase, playlistSyncId:
   db.delete(schema.playlistTimelineCursors)
     .where(eq(schema.playlistTimelineCursors.playlistSyncId, playlistSyncId))
     .run();
+};
+
+/** Both the compact entryText snapshot and a decoded song carry the entry id at the root. */
+const copyTimelineEntries = (tx: LibraryDatabase, playlistId: number): void => {
+  const entries = tx.all<{ id: string }>(sql`
+    SELECT DISTINCT entry_sync_id AS id FROM playlist_timeline_items
+    WHERE action_id IN (SELECT id FROM playlist_timeline_actions WHERE playlist_id = ${playlistId})`);
+  const ids = Object.fromEntries(entries.map(({ id }) => [id, privateCopyId(id)]));
+  tx.run(sql`
+    WITH copies AS MATERIALIZED (SELECT key, value FROM json_each(${JSON.stringify(ids)}))
+    UPDATE playlist_timeline_items AS item
+    SET entry_sync_id = copies.value, song_json = json_set(item.song_json, '$.id', copies.value)
+    FROM copies WHERE item.entry_sync_id = copies.key
+      AND item.action_id IN (SELECT id FROM playlist_timeline_actions WHERE playlist_id = ${playlistId})`);
+};
+
+// The service names the uploader. A copied edit or pre-Timeline removal has no reliable author.
+const timelineAuthor = (id: string, authorId: string | null) =>
+  id.startsWith("private:") || id.startsWith("legacy:") ? null : authorId;
+
+/** Move children before deleting the old action, keeping foreign keys valid throughout the copy. */
+export const copyPlaylistTimeline = (
+  tx: LibraryDatabase,
+  playlistId: number,
+  copyId: string,
+): void => {
+  const {
+    playlistTimelineActions: actions,
+    playlistTimelineItems: items,
+    playlistTimelineHidden: hidden,
+  } = schema;
+  resetPlaylistTimelineCursor(tx, copyId);
+  copyTimelineEntries(tx, playlistId);
+  const originals = tx.select().from(actions).where(eq(actions.playlistId, playlistId)).all();
+  for (const action of originals) {
+    const id =
+      action.kind === "legacy"
+        ? "legacy:" + privateCopyId(action.id.slice("legacy:".length))
+        : "private:" + privateCopyId(action.id);
+    tx.insert(actions)
+      .values({ ...action, id, authorId: null, pushed: false })
+      .run();
+    tx.update(items).set({ actionId: id }).where(eq(items.actionId, action.id)).run();
+    tx.update(hidden)
+      .set({ playlistSyncId: copyId, actionId: id, pushed: false })
+      .where(eq(hidden.actionId, action.id))
+      .run();
+    tx.delete(actions).where(eq(actions.id, action.id)).run();
+  }
 };
