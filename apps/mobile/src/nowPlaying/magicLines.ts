@@ -16,7 +16,7 @@ export function magicLines(
   const copy = phase === "search" ? text.magicSearchLines : text.magicRefineLines;
   const name = title.trim();
   const songs = name ? copy.song.map((line) => line(name)) : [copy.noTitle];
-  const lines = [...songs, copy.act(artist), ...copy.generic];
+  const lines = [...songs, copy.act(artist.trim()), ...copy.generic];
   let remaining: string[] = [];
   let last: string | undefined;
   return () => {
@@ -51,7 +51,7 @@ function openingLines(
   };
   const banter = text.magicBanter;
   const universal = [...banter.universal];
-  if (artist) universal.push(text.magicFollows(artist));
+  if (artist.trim()) universal.push(text.magicFollows(artist.trim()));
   function jokeLines() {
     const joke = opening.joke;
     return joke?.family ? banter.families[joke.family]!.jokes[joke.slot]! : banter.gatecrashers;
