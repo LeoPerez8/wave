@@ -1,7 +1,6 @@
-import { motionDuration } from "@/motion/motionDuration";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import Animated, {
   LayoutAnimationConfig,
-  useReducedMotion,
   useSharedValue,
   useAnimatedStyle,
   withTiming,
@@ -221,7 +220,7 @@ function SelectionCheck({
     const target = visible ? 1 : 0;
     progress.set(
       rect && rect.bottom > 0 && rect.top < height && rect.right > 0 && rect.left < width
-        ? withTiming(target, { duration: motionDuration(MOTION_MS.tabSwitch) })
+        ? withTiming(target, timingConfig(motionDuration(MOTION_MS.tabSwitch)))
         : target,
     );
   }, [visible, reduced, progress, height, width]);

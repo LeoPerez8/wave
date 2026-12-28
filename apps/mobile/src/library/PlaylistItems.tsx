@@ -1,4 +1,4 @@
-import { motionDuration } from "@/motion/motionDuration";
+import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import type { PlaylistDates } from "./usePlaylistDates";
 import { entryReleaseSong, releaseSongDate } from "./releaseSong";
 import {
@@ -57,7 +57,6 @@ import Animated, {
   type LayoutAnimationFunction,
   useAnimatedReaction,
   useDerivedValue,
-  useReducedMotion,
   useSharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";

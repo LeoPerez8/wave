@@ -2,8 +2,10 @@ package expo.modules.waveglass
 
 import android.animation.ValueAnimator
 import android.graphics.Color
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.provider.Settings
 import android.view.FrameMetrics
 import android.view.Window
 import expo.modules.kotlin.modules.Module
@@ -38,9 +40,16 @@ class WaveGlassModule : Module() {
       appContext.currentActivity?.intent?.getStringExtra(GLASS_PROBE_EXTRA)
     }
 
-    // Android's animator duration scale (Developer options), which Now Playing's scrolling
-    // lines follow as Android's own animations do: 0 with animations removed.
-    Function("animatorDurationScale") { ValueAnimator.getDurationScale() }
+    // Battery saver can disable animators independently of the user's duration scale.
+    Function("animatorDurationScale") {
+      when {
+        !ValueAnimator.areAnimatorsEnabled() -> 0f
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> ValueAnimator.getDurationScale()
+        else -> appContext.reactContext?.let {
+          Settings.Global.getFloat(it.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        } ?: 1f
+      }
+    }
 
     OnDestroy { stopFrameStats() }
 

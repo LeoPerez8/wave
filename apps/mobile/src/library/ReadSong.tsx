@@ -1,5 +1,6 @@
+import { useReducedMotion } from "@/motion/motionDuration";
 import { useState, type ReactNode } from "react";
-import Animated, { useReducedMotion } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { enterContent } from "@/motion/MotionSlot";
 
 /** A paged row can change under the same finger, or be reused for another song.

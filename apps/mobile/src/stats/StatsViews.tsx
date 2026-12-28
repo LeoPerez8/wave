@@ -1,7 +1,6 @@
-import { motionDuration } from "@/motion/motionDuration";
+import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import type { StatsGenrePage } from "@wave/client/db/statsGenreQuery";
 import Animated, {
-  useReducedMotion,
   useSharedValue,
   type EntryAnimationsValues,
   type ExitAnimationsValues,

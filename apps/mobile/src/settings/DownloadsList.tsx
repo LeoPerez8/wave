@@ -1,3 +1,4 @@
+import { useReducedMotion } from "@/motion/motionDuration";
 import { useLegendListRef } from "@/lib/legendListRef";
 import { Text } from "@/components/Text";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
@@ -35,7 +36,7 @@ import {
 } from "react";
 import { View, type AccessibilityActionEvent } from "react-native";
 import type { usePanGesture } from "react-native-gesture-handler";
-import Animated, { useAnimatedStyle, useReducedMotion } from "react-native-reanimated";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
 import { CELL, grid } from "@/catalog/grid";
 import { usePreviewBarRoom } from "@/chrome/previewBarRoom";

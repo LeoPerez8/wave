@@ -5,6 +5,7 @@ export const motionDevice = { reduced: false, focused: true };
 Object.assign(globalThis, { __settingsMotion: motionDevice });
 
 export const motionStubs = {
+  "@/motion/motionDuration": import.meta.resolve("../motion/motionDuration.ts"),
   "@/motion/MotionSlot": import.meta.resolve("../motion/MotionSlot.tsx"),
   "react-native-reanimated": stubModule(`
     export * from "${countingReanimated}";

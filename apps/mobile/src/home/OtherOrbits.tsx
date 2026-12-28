@@ -1,3 +1,4 @@
+import { useReducedMotion } from "@/motion/motionDuration";
 import { makeExternalStore, type ExternalStore } from "@wave/client/externalStore";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import {
@@ -34,7 +35,7 @@ import {
 } from "react";
 import { type ScrollViewInstance, useWindowDimensions, View } from "react-native";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
-import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";

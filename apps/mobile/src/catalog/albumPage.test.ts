@@ -4,7 +4,15 @@ import type { AlbumRow, AlbumTrackRow } from "@wave/client";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { iconStubs, loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import {
+  countingReanimated,
+  resetTimedAnimations,
+  timedAnimations,
+  iconStubs,
+  loadWithStubs,
+  nativeStubs,
+  stubModule,
+} from "../perf/renderHarness.ts";
 
 // A Library album opened from a list that knows it: what the list knew shows on the first frame,
 // and Play pressed before the tracks are read plays them once they are (#2577).
@@ -17,6 +25,7 @@ const core = JSON.stringify(import.meta.resolve("@wave/core"));
 /** What the stubs read and report: the album the list knew, its page once read, what played. */
 const page: {
   move?: (frame: Record<string, number>) => { initialValues: { originY?: number } };
+  reduced?: boolean;
   known: unknown;
   detail: unknown;
   played: unknown[];
@@ -36,6 +45,11 @@ const [{ AlbumPage }, { useLibraryAlbumPage }] = await loadWithStubs<
   [typeof import("./AlbumPage.tsx"), typeof import("../library/libraryAlbumPage.ts")]
 >([import.meta.resolve("./AlbumPage.tsx"), import.meta.resolve("../library/libraryAlbumPage.ts")], {
   ...nativeStubs(),
+  "react-native-reanimated": stubModule(`
+    export * from "${countingReanimated}";
+    export { default } from "${countingReanimated}";
+    export const useReducedMotion = () => !!globalThis.__albumPage.reduced;
+  `),
   ...iconStubs({ IconCloudOff: "cloud", IconStack2: "stack", IconWifiOff: "wifi" }),
   "@/localisation/localisation": stubModule(`
     import { catalogueOf } from ${core};
@@ -193,6 +207,12 @@ test("a known album shows its facts at once and keeps a Play pressed before its 
         (node) => typeof node.type === "string" && node.props.style?.opacity !== undefined,
       );
     assert.equal(moving().length, 2);
+    resetTimedAnimations();
+    for (const reduced of [true, false]) {
+      page.reduced = reduced;
+      await act(() => tree.update(createElement(AlbumScreen)));
+    }
+    assert.equal(timedAnimations(), 0, "restoring motion never replays an earlier read");
     await act(() => tree.update(createElement(AlbumScreen, { joined: true })));
     assert.equal(moving().length, 1, "existing tracks remain still");
     const frame = {

@@ -1,6 +1,7 @@
+import { useReducedMotion } from "@/motion/motionDuration";
 import { useIsFocused } from "expo-router";
 import type { ReactNode } from "react";
-import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
 import { useIsSelecting } from "@/selection/selection";
