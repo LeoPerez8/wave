@@ -18,7 +18,7 @@ import {
 import type { PlaylistEntryRow, PlaylistRow } from "@wave/client";
 import { playlistEntryDurationMs } from "@wave/client/db/playlists";
 import { router, useFocusEffect } from "expo-router";
-import { Fragment, useCallback, useMemo } from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -42,6 +42,7 @@ import { usePendingInvites } from "./invites";
 import { openMemberCard } from "./memberCard";
 import { PersonLine } from "./PersonLine";
 import { leaveCollaboration, openInviteSearch } from "./routes";
+import { DisclosureSection } from "@/components/DisclosureSection";
 
 const NO_ENTRIES: readonly PlaylistEntryRow[] = [];
 
@@ -83,6 +84,7 @@ export function CollaborationScreen({
     () => pendingInviteRows(invites, members, language),
     [invites, members, language],
   );
+  const [pendingOpen, setPendingOpen] = useState(false);
   const target = { id: playlist.id, name: playlist.name, syncId };
   // Read again each time it opens or comes back into view: invites sent from the Invite screen,
   // or answered and cancelled elsewhere, and the members as the service lists them.
@@ -130,15 +132,18 @@ export function CollaborationScreen({
         </Press>
         {pending.length > 0 && (
           <View style={{ marginTop: CELL * 4 }}>
-            <CatalogLine header>{t.invited(pending.length)}</CatalogLine>
-            <View style={{ marginTop: CELL }}>
+            <DisclosureSection
+              title={t.invited(pending.length)}
+              expanded={pendingOpen}
+              onToggle={() => setPendingOpen((open) => !open)}
+            >
               {pending.map((row) => (
                 <Fragment key={row.accountId}>
                   <InvitedRow row={row} onCancel={() => cancelInviteFlow(target, row.accountId)} />
                   <Hairline />
                 </Fragment>
               ))}
-            </View>
+            </DisclosureSection>
           </View>
         )}
         <View style={{ marginTop: CELL * 6 }}>

@@ -130,7 +130,7 @@ export const collaborativeMemberRows = (
           ? t.owner
           : member.self
             ? t.you
-            : null,
+            : t.collaborator,
     removable: owned && !member.owner && !member.self,
   }));
 };

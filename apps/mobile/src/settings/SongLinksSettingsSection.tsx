@@ -1,4 +1,5 @@
 import { useLocalisation } from "@/localisation/localisation";
+import { useState } from "react";
 import { View } from "react-native";
 
 import { SettingsSwitch } from "@/components/SettingsSwitch";
@@ -10,6 +11,7 @@ import {
   SettingsNote,
 } from "@/settings/SettingsPage";
 import { WaveNative } from "@/native/waveNative";
+import { DisclosureSection } from "@/components/DisclosureSection";
 import { setOfferCopiedLinks, useOfferCopiedLinksSetting } from "./offerCopiedLinks";
 import { openAppLinkSettings, useSongLinkSetup } from "./songLinkHandling";
 
@@ -23,27 +25,35 @@ import { openAppLinkSettings, useSongLinkSetup } from "./songLinkHandling";
 export function SongLinksSettingsSection() {
   const { strings } = useLocalisation();
   const setup = useSongLinkSetup();
+  const [expanded, setExpanded] = useState(false);
   if (setup === null) return null;
   return (
-    <View>
-      <SettingsSectionHeading>{strings.settings.songLinks}</SettingsSectionHeading>
-      {setup.turnOff.map((step) => (
+    <DisclosureSection
+      title={strings.settings.songLinks}
+      detail={strings.settings.accountPurposeSongLinks}
+      value={strings.settings.songLinksStatus[setup.handling]}
+      expanded={expanded}
+      onToggle={() => setExpanded((open) => !open)}
+    >
+      <View>
+        {setup.turnOff.map((step) => (
+          <SettingsPageRow
+            key={step.service}
+            title={step.button}
+            summary={step.step}
+            wrapSummary
+            onPress={() => openAppLinkSettings(step.packageName)}
+          />
+        ))}
         <SettingsPageRow
-          key={step.service}
-          title={step.button}
-          summary={step.step}
-          wrapSummary
-          onPress={() => openAppLinkSettings(step.packageName)}
+          title={strings.settings.openSongLinksInWave}
+          summary={null}
+          onPress={() => void WaveNative.openLinkSettings?.()}
         />
-      ))}
-      <SettingsPageRow
-        title={strings.settings.openSongLinksInWave}
-        summary={null}
-        onPress={() => void WaveNative.openLinkSettings?.()}
-      />
-      <SettingsNote>{setup.line}</SettingsNote>
-      <OfferCopiedLinks />
-    </View>
+        <SettingsNote>{setup.line}</SettingsNote>
+        <OfferCopiedLinks />
+      </View>
+    </DisclosureSection>
   );
 }
 
