@@ -128,7 +128,7 @@ const openCover = async (title: string): Promise<void> => {
 
 /** Waits for [tab] to be the one on, after it was pressed: its label is underlined. */
 const tabOn = (tab: HTMLElement): Promise<true> =>
-  waitFor(() => (tab.querySelector(".border-accent") === null ? null : true));
+  waitFor(() => (tab.querySelector(".bg-accent") === null ? null : true));
 
 /** The list [element] is in, once it's tall enough to scroll past its head. */
 export const scrollingList = (element: HTMLElement): Promise<HTMLElement> =>

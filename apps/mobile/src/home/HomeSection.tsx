@@ -86,7 +86,7 @@ import {
   type MagicQueueSection,
 } from "./magicQueueSection";
 import { useHomeDiscoverRows } from "./homeDiscoverRows";
-import { SegmentedControl } from "@/components/SegmentedControl";
+import { UnderlinedTabs, sectionTabMargins } from "@/components/UnderlinedTabs";
 import { useFromYourLibrary } from "./fromYourLibrary";
 import { CarouselPageDots, MagicQueueCarousel } from "./MagicQueueCarousel";
 import { useReleaseMixes } from "./useReleaseMixes";
@@ -1020,34 +1020,6 @@ function InYourOrbit({ title, selection }: SectionProps) {
   return <OtherOrbitsSection title={title} selection={selection} ownGrid={ownGrid} />;
 }
 
-/** Hide the switch while selecting so the checked list stays in sight. */
-function HomeSwitch<Id extends string>({
-  title,
-  segments,
-  selected,
-  onSelect,
-}: {
-  title: string;
-  segments: readonly { id: Id; label: string }[];
-  selected: Id;
-  onSelect: (id: Id) => void;
-}) {
-  return (
-    // The 40dp label sits inside a 48dp target. Count its lower 4dp toward the section gap.
-    <View style={{ marginHorizontal: -CELL, marginBottom: -CELL / 2 }}>
-      <SegmentedControl
-        fill
-        underline
-        role="tab"
-        label={title}
-        segments={segments}
-        selected={selected}
-        onSelect={onSelect}
-      />
-    </View>
-  );
-}
-
 /** Read and register the ranked playlists only in the section that displays them. */
 type PersonalCardProps = {
   selection: HomeSelection;
@@ -1196,6 +1168,7 @@ function MostPlayed({ title, selection, home, compact }: SectionProps) {
     MOST_PLAYED_PREVIEW,
     Math.max(...visible.map((id) => lists[id].length)),
   );
+  const showTabs = !selection.selecting && segments.length >= 2;
   const AlbumRows = compact ? AlbumShelf : MostPlayedAlbumRows;
   const ArtistRows = compact ? ArtistShelf : MostPlayedArtistRows;
   return (
@@ -1210,11 +1183,18 @@ function MostPlayed({ title, selection, home, compact }: SectionProps) {
             : openStatsSeeAll(selected, "all"),
       }}
     >
-      <MotionSlot>
-        {!selection.selecting && segments.length >= 2 && (
-          <HomeSwitch title={title} segments={segments} selected={selected} onSelect={choose} />
-        )}
-      </MotionSlot>
+      <View style={showTabs ? sectionTabMargins : undefined}>
+        <MotionSlot>
+          {showTabs && (
+            <UnderlinedTabs
+              label={title}
+              segments={segments}
+              selected={selected}
+              onSelect={choose}
+            />
+          )}
+        </MotionSlot>
+      </View>
       <View style={compact ? undefined : { minHeight: rowCount * twoLineRowHeight(fontScale) }}>
         {selected === "favorites" ? (
           <MixedSongRows

@@ -9,7 +9,7 @@ import { followSearchLine, listMounts, type FollowedArtist } from "@wave/core";
 import { memo, type ReactElement, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { Text } from "@/components/Text";
-import { SegmentedControl } from "@/components/SegmentedControl";
+import { UnderlinedTabs } from "@/components/UnderlinedTabs";
 
 import { CELL, grid } from "@/catalog/grid";
 import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
@@ -180,11 +180,8 @@ export default function FollowedArtistsSettingsScreen() {
         )}
       </View>
       {enabled && !searching && (
-        <SegmentedControl
+        <UnderlinedTabs
           label={strings.settings.followedArtistsListHead}
-          role="tab"
-          underline
-          fill
           selected={section}
           onSelect={setSection}
           segments={[

@@ -29,7 +29,7 @@ import {
 } from "@/catalog/Skeletons";
 import { CompactTitleMark } from "@/components/CompactTitle";
 import { FILTER_PILL_HEIGHT, FILTER_PILL_SLOP, FilterPill } from "@/components/FilterPill";
-import { SegmentedControl } from "@/components/SegmentedControl";
+import { UnderlinedTabs } from "@/components/UnderlinedTabs";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
@@ -162,9 +162,7 @@ export function ArtistTabBar({
   const { strings } = useLocalisation();
   return (
     <View onLayout={onLayout}>
-      <SegmentedControl
-        underline
-        role="tab"
+      <UnderlinedTabs
         label={strings.library.artistTabs}
         segments={tabs.map(({ tab, label }) => ({ id: tab, label: strings.library[label] }))}
         selected={current}

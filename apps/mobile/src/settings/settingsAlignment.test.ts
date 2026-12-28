@@ -52,7 +52,7 @@ const [{ default: FollowedArtistsScreen }] = await loadWithStubs<
       "@/components/Text": { Text: `"text"` },
       "@/components/TextButton": { TextButton: `"button"` },
       "@/components/titleMenu": { TITLE_CONTROL_OUTDENT: "15" },
-      "@/components/SegmentedControl": { SegmentedControl: `"tabs"` },
+      "@/components/UnderlinedTabs": { UnderlinedTabs: `"tabs"` },
       "@/components/SettingsSwitch": { SettingsSwitch: `"switch"` },
       "@/catalog/Hairline": { Hairline: `"hairline"` },
       "@/localisation/localisation": {
@@ -156,7 +156,6 @@ test("followed artists switch between underlined tabs and expand preferences in 
     ["follow-row", "follow-row"],
   );
   const tabs = root.findByType("tabs" as never);
-  assert.equal(tabs.props.underline, true);
   assert.deepEqual(
     tabs.props.segments.map((segment: { id: string }) => segment.id),
     ["following", "suggestions"],
