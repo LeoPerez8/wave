@@ -1029,7 +1029,7 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       await releaseNoticeSaid();
       const { currentLocalisation } = await import("@/localisation/localisation");
       const { typeInto } = await import("./typeInto");
-      const [artist] = await readLibrary((store) => store.listArtists);
+      const [artist] = await readLibrary((store) => store.listArtistsPage({ offset: 0, limit: 1 }));
       if (!artist) return;
       await press(currentLocalisation().strings.dj.search);
       typeInto(await waitFor(() => document.querySelector("input")), artist.name);
@@ -1495,20 +1495,9 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     ...screen("library-scanning", "/library", "The Library partway through indexing a new folder."),
     open: async () => {
       await releaseNoticeSaid();
-      const { scanState } = await import("@/library/LibraryScan");
-      const reading = {
-        status: "scanning",
-        kind: "full",
-        phase: "reading",
-        filesFound: 420,
-        filesRead: 270,
-        filesUnchanged: 0,
-      } as const;
-      scanState.set(reading);
-      // Keep the launch scan from clearing the fixture.
-      scanState.subscribe(() => {
-        if (scanState.get() !== reading) scanState.set(reading);
-      });
+      await waitFor(() =>
+        document.querySelector('[role="progressbar"]')?.textContent?.includes("270") ? true : null,
+      );
     },
   },
   ...["songs", "albums", "artists", "genres", "favorites"].map((section) =>

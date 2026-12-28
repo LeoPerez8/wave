@@ -616,7 +616,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "The card and tile share this adapter: resolution needs the Library before searching online, using the shared songs query. startRecognizeSession finishes capture once before resolving a match, so listening updates cannot trigger reads. resolveRecognition.test.ts covers one Library read per match and no online search for a Library match.",
     capabilities: ["library/hooks.ts#songs"],
   },
-  "recognize/RecognizeCard.tsx#RecognizeCard": {
+  "recognize/RecognizeCard.tsx#RecognizeCardContent": {
     howOften: "Once per shared Library version while a streamed result is visible.",
     reason:
       "The explicitly opened result card follows download membership only for a streamed result and rechecks identity before saving, so a completed download is not offered again or saved as a streamed duplicate.",
