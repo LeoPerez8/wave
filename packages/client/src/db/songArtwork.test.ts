@@ -65,7 +65,10 @@ test("an unplayed playlist song qualifies until removed", async () => {
   assert.equal(songArtwork(db, row).eligible, false);
 });
 
-import { artworkReferences } from "./artworkExpiry.ts";
+import { readArtwork, artworkSteps, forgetArtwork } from "./artworkExpiry.ts";
+import { finishSteps } from "@wave/core";
+const artworkReferences = (db: Parameters<typeof readArtwork>[0], since: number) =>
+  finishSteps(artworkSteps(readArtwork(db, since)));
 
 test("playlist and recent history protect covers, absent artists lose only old photos", async () => {
   const db = await openTestDatabase();
@@ -85,4 +88,22 @@ test("playlist and recent history protect covers, absent artists lose only old p
   );
   assert.ok(artworkReferences(db, 10).keys.has("v:video"));
   assert.equal(artworkReferences(db, 16).keys.has("v:video"), false);
+});
+
+test("a former Library song keeps its scanner image only while retained", async () => {
+  const db = await openTestDatabase();
+  const { candidate, credit } = streamCandidate(stream, null);
+  const { songId } = linkToSong(db, candidate, credit);
+  db.run(
+    sql`INSERT INTO artwork(hash,path,thumb_path,palette) VALUES ('abc','original','small','{}')`,
+  );
+  db.run(sql`UPDATE songs SET artwork_hash='abc' WHERE id=${songId}`);
+  db.run(
+    sql`INSERT INTO song_stars(song_id,added_at,changed_at,phone_id) VALUES (${songId},1,1,'test')`,
+  );
+  assert.ok(artworkReferences(db, 10).hashes.has("abc"));
+  db.run(sql`UPDATE song_stars SET deleted=1`);
+  assert.equal(artworkReferences(db, 10).hashes.has("abc"), false);
+  forgetArtwork(db, ["abc"], 10);
+  assert.equal(songArtwork(db, row).artworkUrl, null);
 });

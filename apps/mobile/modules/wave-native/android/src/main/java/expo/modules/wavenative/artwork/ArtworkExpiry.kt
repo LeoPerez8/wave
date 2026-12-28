@@ -17,7 +17,7 @@ class ArtworkExpiry(private val directory: File) {
 
   fun old(before: Long) = groups(directory).mapValues { newest(it.value) }.filterValues { it <= before }
 
-  fun prune(covers: List<String>, keptPhotos: List<String>, before: Long): Long {
+  fun prune(covers: List<String>, keptPhotos: List<String>, before: Long, photoBefore: Long): Long {
     val selected = covers.toSet()
     val kept = keptPhotos.map { File(it).name.take(40) }.toSet()
     var bytes = 0L
@@ -32,7 +32,7 @@ class ArtworkExpiry(private val directory: File) {
       if (hash in selected) synchronized(ArtworkStore.lockFor(hash)) { removeOld(files, before) }
     }
     for ((hash, files) in groups(File(directory, "artists"))) {
-      if (hash !in kept) removeOld(files, before - 23 * 86_400_000L)
+      if (hash !in kept) removeOld(files, photoBefore)
     }
     return bytes
   }

@@ -20,9 +20,9 @@ class ArtworkExpiryTest {
     dir.listFiles()!!.filter { it.isFile }.forEach { it.setLastModified(before - 1000) }
     assertEquals(setOf(info.hash), expiry.old(before).keys)
     store.store(image)
-    assertEquals(0L, expiry.prune(listOf(info.hash), emptyList(), before))
+    assertEquals(0L, expiry.prune(listOf(info.hash), emptyList(), before, before))
     File(info.path).setLastModified(before - 1000)
-    assertTrue(expiry.prune(listOf(info.hash), emptyList(), before) > 0)
+    assertTrue(expiry.prune(listOf(info.hash), emptyList(), before, before) > 0)
     assertTrue(!File(info.path).exists() && !File(info.thumbPath).exists())
     assertTrue(custom.exists())
     assertTrue(File(store.store(image)!!.path).exists())

@@ -95,6 +95,9 @@ export const coverCandidates = (source: string, pixels: number) =>
     size: coverPixels(address, pixels),
   }));
 
+export const cachedCoverHash = (path: string | null) =>
+  path?.match(/\/([a-f0-9]{40})(?:[.]\w+)?$/)?.[1];
+
 /** A file may have many aliases. Decide once for the whole group before dropping any. */
 export function expiredArtwork(
   now: number,
@@ -106,7 +109,7 @@ export function expiredArtwork(
   const aliases = new Map<string, string[]>();
   const protectedHashes = new Set(keptHashes);
   for (const [key, path] of saved) {
-    const hash = path.match(/\/([a-f0-9]{40})(?:\.\w+)?$/)?.[1];
+    const hash = cachedCoverHash(path);
     if (!hash) throw new Error("Unknown saved artwork path");
     if (keptKeys.has(key)) protectedHashes.add(hash);
     const list = aliases.get(hash) ?? [];

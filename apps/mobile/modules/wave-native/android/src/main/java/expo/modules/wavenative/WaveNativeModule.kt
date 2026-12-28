@@ -637,8 +637,8 @@ class WaveNativeModule : Module() {
     AsyncFunction("oldArtwork") { before: Double ->
       ArtworkExpiry(File(context.filesDir, "artwork")).old(before.toLong())
     }
-    AsyncFunction("pruneArtwork") { covers: List<String>, keptPhotos: List<String>, before: Double ->
-      ArtworkExpiry(File(context.filesDir, "artwork")).prune(covers, keptPhotos, before.toLong())
+    AsyncFunction("pruneArtwork") { covers: List<String>, keptPhotos: List<String>, before: Double, photoBefore: Double ->
+      ArtworkExpiry(File(context.filesDir, "artwork")).prune(covers, keptPhotos, before.toLong(), photoBefore.toLong())
     }
     AsyncFunction("backfillMediumCover") { mediumCovers.value.step() }
 

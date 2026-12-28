@@ -202,7 +202,12 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
   backfillMediumCover(): Promise<boolean>;
   /** Old image groups, by newest file timestamp, for the daily retention pass. */
   oldArtwork?(before: number): Promise<Record<string, number>>;
-  pruneArtwork?(covers: string[], photos: string[], before: number): Promise<number>;
+  pruneArtwork?(
+    covers: string[],
+    photos: string[],
+    before: number,
+    photoBefore: number,
+  ): Promise<number>;
   /** Whether Wave holds "All files access" (MANAGE_EXTERNAL_STORAGE). */
   hasAllFilesAccess(): boolean;
   /** Opens the system settings screen where the user grants all-files access. */

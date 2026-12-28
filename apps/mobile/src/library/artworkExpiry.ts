@@ -1,4 +1,4 @@
-import { expiredArtwork, type StoredCover } from "@wave/core";
+import { cachedCoverHash, expiredArtwork, type StoredCover } from "@wave/core";
 import { Storage } from "expo-sqlite/kv-store";
 import { freeTurn } from "@/lib/backgroundWork";
 import { appLog } from "@/log/appLog";
@@ -36,7 +36,7 @@ async function clean() {
   );
   const queue = queueTracks.get();
   const keep = (path: string | null) => {
-    const hash = path?.match(/\/([a-f0-9]{40})(?:[.]\w+)?$/)?.[1];
+    const hash = cachedCoverHash(path);
     if (hash) refs.hashes.add(hash);
   };
   refs.queue.forEach(keep);
@@ -54,11 +54,24 @@ async function clean() {
     }
   }
   if (changed()) return;
-  const bytes = await WaveNative.pruneArtwork(covers, refs.photos, before);
+  await appRuntime.runPromise(
+    // oxlint-disable-next-line react/rules-of-hooks -- Effect resolves the service.
+    LibraryStore.use((store) => store.forgetArtwork(covers, now - 30 * DAY)),
+  );
+  if (changed()) return;
+  const bytes = await WaveNative.pruneArtwork(covers, refs.photos, before, now - 30 * DAY);
   appLog("info", "Artwork", "Reclaimed " + bytes + " bytes");
   await Storage.setItem(LAST, String(now));
 }
 
+let scheduled = false;
 export function startArtworkExpiry() {
-  void clean().catch(() => appLog("warn", "Artwork", "Cleanup incomplete, retry on next launch"));
+  if (scheduled) return;
+  scheduled = true;
+  const run = () =>
+    void turn()
+      .then(clean)
+      .catch(() => appLog("warn", "Artwork", "Cleanup incomplete"))
+      .finally(() => setTimeout(run, DAY));
+  run();
 }
