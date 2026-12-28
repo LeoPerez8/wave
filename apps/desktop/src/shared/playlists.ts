@@ -17,7 +17,12 @@ import type { CollectionTarget } from "./collectionActions.ts";
 import type { PlayStart } from "./playerView.ts";
 import type { StoredTimelineRecord, StoredTimelineSong, StoredTimelineVersion } from "@wave/client";
 
+export type RemovedSongTarget = { readonly itemId: number } & (
+  { readonly trackId: number } | { readonly videoId: string }
+);
+
 export interface DesktopTimelineSong extends StoredTimelineSong {
+  readonly removedTarget?: RemovedSongTarget;
   readonly artworkHash: string | null;
 }
 
