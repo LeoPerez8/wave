@@ -450,7 +450,7 @@ const typeOf = (row: PageRow) => row.kind;
  * (the download settings) above, then the Downloading section (Core's `downloadingList`), the
  * songs downloading now first, then the waiting ones grouped by the playlist, album or mix
  * they were asked from, in queue order, under how many of each there are; then the failed
- * songs, collapsed to how many with Retry All until shown, then grouped by why they failed.
+ * songs, collapsed to a count until shown, then grouped by why they failed.
  * Groups and songs, waiting or failed, are rows of the list (Core's `downloadListRows`,
  * `failedDownloadRows`), so only the rows around the screen are mounted however long the
  * queue is or however many failed. Dragging a group's header
@@ -471,7 +471,7 @@ export function DownloadsList({ header }: { header: ReactElement }) {
   const covers = useYtMusicEnabled();
   const rows = useMemo(() => downloadListRows(list), [list]);
   const failedRows = useMemo(
-    () => failedDownloadRows(failed, { expanded: failedShown }, strings),
+    () => failedDownloadRows(failed, { expanded: failedShown, compact: true }, strings),
     [failed, failedShown, strings],
   );
   const pageRows = useMemo<readonly PageRow[]>(

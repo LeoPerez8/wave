@@ -31,6 +31,8 @@ export const downloadStatusPtBr: typeof downloadStatusEn = {
   waitingForWifi: "Aguardando Wi-Fi",
   waitingForWifiCount: (n) =>
     `Aguardando Wi-Fi · ${formatNumber("pt-BR", n)} ${plural("pt-BR", n, { one: "música", other: "músicas" })}`,
+  failureCount: (n: number) =>
+    `${formatNumber("pt-BR", n)} ${plural("pt-BR", n, { one: "falha", other: "falhas" })}`,
   failedSongs: (n) =>
     `${formatNumber("pt-BR", n)} ${plural("pt-BR", n, { one: "música falhou", other: "músicas falharam" })}`,
 };
