@@ -117,7 +117,7 @@ const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve
 
 type Shown = ReturnType<typeof useListeningHistory>;
 /** Opens Listening History over [db]; [scrolled] once its first row is out of sight. */
-const openHistory = async (db: TestDatabase, query = "") => {
+const openHistory = async (db: TestDatabase, query = "", at?: number) => {
   const store = await loadLibraryStore(ROOT, db);
   const asked: string[] = [];
   around.store = new Proxy(store, {
@@ -130,7 +130,7 @@ const openHistory = async (db: TestDatabase, query = "") => {
   around.lines.length = 0;
   const view: { shown?: Shown; scrolled: boolean } = { scrolled: false };
   const History = ({ find }: { find: string }) => {
-    const shown = useListeningHistory(find, undefined, () => view.scrolled);
+    const shown = useListeningHistory(find, at, () => view.scrolled);
     useEffect(() => {
       view.shown = shown;
     });
@@ -154,7 +154,28 @@ const openHistory = async (db: TestDatabase, query = "") => {
   };
 };
 
-test("local removal and Undo keep the month selector current without another store read", async () => {
+test("Undo on a replacement History route restores the missing month and its latest play", async () => {
+  const db = await openTestDatabase();
+  const track = addTrack(db, { title: "Airbag" });
+  const january = recordPlay(db, play(track, new Date(2025, 0, 24).getTime()));
+  const march = recordPlay(db, play(track, new Date(2025, 2, 4).getTime()));
+  const history = await openHistory(db);
+  await act(async () => void (await removePlaysWithUndo([march])));
+  await settle();
+  const { undo } = around.toasts[0]!;
+  await history.close();
+
+  const replacement = await openHistory(db, "", january);
+  const latest = () => replacement.months().map((month) => month.latestPlayId);
+  assert.deepEqual(latest(), [january]);
+  await act(async () => undo());
+  await settle();
+  assert.deepEqual(latest(), [march, january]);
+  assert.deepEqual(replacement.ids(), [march, january]);
+  await replacement.close();
+});
+
+test("local removal and Undo refresh the month index only when the latest play changes", async () => {
   const db = await openTestDatabase();
   const track = addTrack(db, { title: "Airbag" });
   const earlier = recordPlay(db, play(track, new Date(2025, 0, 10).getTime()));
@@ -342,8 +363,12 @@ test("a hundred plays removed from a long history leave at once with one Undo, a
 
 test("in search, plays leave and return among the matches, and the full history follows", async () => {
   const history = await openHistory(await longHistory(30));
+  history.asked();
+  await history.find("l");
+  await settle();
   await history.find("lucky");
   await settle();
+  assert.ok(!history.asked().includes("listeningHistoryMonths"));
   const matches = down(10, 1).map((i) => i * 3);
   assert.deepEqual(history.ids(), matches);
   await act(async () => void (await removePlaysWithUndo([27, 26])));

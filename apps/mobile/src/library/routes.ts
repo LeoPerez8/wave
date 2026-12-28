@@ -25,6 +25,7 @@ import { prefetchOnRest } from "@/lib/prefetchOnRest";
 import { revealNowPlayingLink } from "@/nowPlaying/sheet";
 
 import type { AlbumRow, ArtistRow, GenreRow, PlaylistRow } from "@wave/client";
+import type { ListeningHistoryMonth } from "@wave/client/db/listeningHistory";
 import type { DetailedSong } from "@wave/client/songDetails";
 
 /** The route showing: its path and its params (the global ones, every segment's). */
@@ -289,8 +290,11 @@ export const openHistoryAt = (id: number): void =>
   router.push({ pathname: "/settings/history", params: { at: String(id) } });
 
 /** Changes the visible History month without adding another History screen to Back's stack. */
-export const openHistoryMonthAt = (id: number): void =>
-  router.replace({ pathname: "/settings/history", params: { at: String(id) } });
+export const openHistoryMonthAt = ({ start, latestPlayId }: ListeningHistoryMonth): void =>
+  router.replace({
+    pathname: "/settings/history",
+    params: { at: String(latestPlayId), month: String(start) },
+  });
 
 /** A genre family's page, for the period selected on Stats (read back with Core's `statsGenreRoute`). */
 export const openStatsGenre = (family: string, period: StatsPeriod): void =>

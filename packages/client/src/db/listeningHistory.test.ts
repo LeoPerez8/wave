@@ -50,6 +50,7 @@ test("a missing song keeps its Library identity for the usual download and menu 
   recordPlay(db, play(track, 1000));
   const row = listeningHistory(db).rows[0]!;
   assert.equal(row.snapshot.title, "Missing song");
+  assert.equal(row.listenedMs, 20_000, "a partial play contributes only the time heard");
   assert.equal(row.song?.id, track);
   assert.equal(row.song?.path, null);
 });

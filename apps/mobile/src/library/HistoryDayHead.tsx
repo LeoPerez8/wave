@@ -1,4 +1,4 @@
-import { entryDivider, historyMonthOf, historyMonthTitle, type OverlayRect } from "@wave/core";
+import { entryDivider, historyMonthTitle, type OverlayRect } from "@wave/core";
 import type { ListeningHistoryMonth } from "@wave/client/db/listeningHistory";
 import { memo } from "react";
 import { View } from "react-native";
@@ -7,12 +7,9 @@ import { CardChoiceRow } from "@/catalog/CardChoiceRow";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import { showError } from "@/overlay/alert";
 import { CardEntries } from "@/overlay/CardEntries";
 import { useOverlayFlow } from "@/overlay/flow";
-import { followUp, openOverlay } from "@/overlay/overlay";
-import { LibraryStore } from "./LibraryStore";
-import { appRuntime } from "./runtime";
+import { openOverlay } from "@/overlay/overlay";
 
 function Months({
   months,
@@ -45,36 +42,27 @@ function Months({
   );
 }
 
-/** Existing canvas entry point for the month card; the screen now uses its visible month arrows. */
+/** The same index and selected month as the arrows that flank the title. */
 export const openHistoryMonths = (
-  time: number,
-  goTo: (playId: number) => void,
+  months: readonly ListeningHistoryMonth[],
+  shown: number,
+  goTo: (month: ListeningHistoryMonth) => void,
   anchor: OverlayRect | undefined,
 ): void => {
-  void followUp(async () => {
-    const { strings } = currentLocalisation();
-    try {
-      const months = await appRuntime.runPromise(
-        LibraryStore.use((store) => store.listeningHistoryMonths),
-      );
-      if (months.length === 0) return;
-      openOverlay({
-        label: strings.listeningHistory.goTo,
-        anchor,
-        render: (close) => (
-          <Months
-            months={months}
-            shown={historyMonthOf(time).start}
-            choose={({ latestPlayId }) => {
-              close();
-              goTo(latestPlayId);
-            }}
-          />
-        ),
-      });
-    } catch (error) {
-      void showError(strings.listeningHistory.failed, error);
-    }
+  if (months.length === 0) return;
+  openOverlay({
+    label: currentLocalisation().strings.listeningHistory.goTo,
+    anchor,
+    render: (close) => (
+      <Months
+        months={months}
+        shown={shown}
+        choose={(month) => {
+          close();
+          goTo(month);
+        }}
+      />
+    ),
   });
 };
 
