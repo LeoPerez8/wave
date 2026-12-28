@@ -21,11 +21,13 @@ async function clean() {
   if (last <= now && now - last < DAY) return;
   const before = now - 7 * DAY;
   const old = await WaveNative.oldArtwork(before);
-  const names = (await Storage.getAllKeys()).filter((key) => key.startsWith(PREFIX));
+  const names = await Storage.getAllKeys();
   const paths = new Map<string, string>();
   for (let i = 0; i < names.length; i += 64) {
     await turn();
-    for (const [key, value] of await Storage.multiGet(names.slice(i, i + 64))) {
+    const batch = names.slice(i, i + 64).filter((key) => key.startsWith(PREFIX));
+    if (!batch.length) continue;
+    for (const [key, value] of await Storage.multiGet(batch)) {
       if (value) paths.set(key.slice(PREFIX.length), (JSON.parse(value) as StoredCover).path);
     }
   }
