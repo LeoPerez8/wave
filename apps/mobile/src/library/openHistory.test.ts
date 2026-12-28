@@ -202,6 +202,32 @@ test("local removal and Undo keep the month selector current without another sto
   await history.close();
 });
 
+test("month index follows the last visible month play through removal and Undo", async () => {
+  const db = await openTestDatabase();
+  const track = addTrack(db, { title: "Airbag" });
+  const january = recordPlay(db, play(track, new Date(2025, 0, 31, 23).getTime()));
+  const february = recordPlay(db, play(track, new Date(2025, 1, 1).getTime()));
+  const history = await openHistory(db);
+
+  assert.deepEqual(
+    history.months().map(({ latestPlayId }) => latestPlayId),
+    [february, january],
+  );
+  await act(async () => void (await removePlaysWithUndo([february])));
+  await settle();
+  assert.deepEqual(
+    history.months().map(({ latestPlayId }) => latestPlayId),
+    [january],
+  );
+  await act(async () => around.toasts[0]!.undo());
+  await settle();
+  assert.deepEqual(
+    history.months().map(({ latestPlayId }) => latestPlayId),
+    [february, january],
+  );
+  await history.close();
+});
+
 test("bulk removal and Undo of plays below each month's latest do not reread the month index", async () => {
   const db = await openTestDatabase();
   const track = addTrack(db, { title: "Airbag" });

@@ -504,14 +504,18 @@ function YtSongListPage({ id, head, songs, listed, artists, compactMix = false }
           <CompactTitleHead>
             <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
               {compactMix ? (
-                <View className="flex-row items-start" style={{ gap: CELL * 2 }}>
+                <View className="items-center" style={{ gap: CELL }}>
                   <Artwork
                     uri={head.artworkUrl ?? undefined}
-                    size={grid.rowCover}
-                    radius={largeCoverRadius(grid.rowCover)}
+                    size={CELL * 14}
+                    radius={largeCoverRadius(CELL * 14)}
                   />
                   <CompactTitleMark>
-                    <Text variant="title2" accessibilityRole="header">
+                    <Text
+                      variant="title2"
+                      accessibilityRole="header"
+                      style={{ textAlign: "center" }}
+                    >
                       {head.title}
                     </Text>
                   </CompactTitleMark>
@@ -554,16 +558,6 @@ function YtSongListPage({ id, head, songs, listed, artists, compactMix = false }
                   )}
                   {artists !== undefined && artists.length > 0 && (
                     <>
-                      <TextButton
-                        label={
-                          namesOnly
-                            ? strings.discover.artistsShowPortraits
-                            : strings.discover.artistsNamesOnly
-                        }
-                        accessibilityState={{ expanded: !namesOnly }}
-                        onPress={() => setNamesOnly((only) => !only)}
-                        labelVariant={{ variant: "footnote" }}
-                      />
                       {namesOnly ? (
                         <Text variant="footnote" tone="secondary">
                           {artists.join(", ")}
@@ -598,7 +592,25 @@ function YtSongListPage({ id, head, songs, listed, artists, compactMix = false }
                     </>
                   )}
                   <LineWithActions
-                    actions={downloadAction && <HeadActionButton action={downloadAction} />}
+                    actions={
+                      (artists !== undefined && artists.length > 0) || downloadAction ? (
+                        <View className="flex-row items-center" style={{ gap: CELL }}>
+                          {artists !== undefined && artists.length > 0 && (
+                            <TextButton
+                              label={
+                                namesOnly
+                                  ? strings.discover.artistsShow
+                                  : strings.discover.artistsNamesOnly
+                              }
+                              accessibilityState={{ expanded: !namesOnly }}
+                              onPress={() => setNamesOnly((only) => !only)}
+                              labelVariant={{ variant: "footnote" }}
+                            />
+                          )}
+                          {downloadAction && <HeadActionButton action={downloadAction} />}
+                        </View>
+                      ) : undefined
+                    }
                   >
                     <Text variant="footnote" tone="secondary" tabular>
                       {furniture}
