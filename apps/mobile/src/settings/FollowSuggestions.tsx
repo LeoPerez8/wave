@@ -1,4 +1,5 @@
-import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-reanimated";
+import { useReducedMotion } from "@/motion/motionDuration";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
 import { rowTransition } from "@/motion/rowTransition";
 import IconX from "@tabler/icons-react-native/IconX";

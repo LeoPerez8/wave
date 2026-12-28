@@ -1,3 +1,4 @@
+import { useReducedMotion } from "@/motion/motionDuration";
 import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 
@@ -24,7 +25,7 @@ import {
 } from "react";
 import { useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 
-import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { rowTransition } from "@/motion/rowTransition";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
 import { ArtistImage } from "@/catalog/ArtistImage";

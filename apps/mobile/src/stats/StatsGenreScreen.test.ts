@@ -21,7 +21,7 @@ const [{ StatsGenreScreen }] = await loadWithStubs<[typeof import("./StatsGenreS
   {
     ...stubImports(
       [...MODULES, import.meta.resolve("./StatsViews.tsx")],
-      /^(?:react|react-native-reanimated|@wave\/core|@\/motion\/MotionSlot|\.\/StatsViews)$/,
+      /^(?:react|react-native-reanimated|@wave\/core|@\/motion\/motionDuration|@\/motion\/MotionSlot|\.\/StatsViews)$/,
       {
         "@/chrome/chrome": { useChromeInset: "()=>0" },
         "@/lib/useListScroll": { useListScroll: "()=>({listProps:{}})" },

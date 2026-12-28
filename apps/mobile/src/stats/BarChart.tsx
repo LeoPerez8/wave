@@ -1,9 +1,8 @@
-import { motionDuration } from "@/motion/motionDuration";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { chartBarAt, chartShade, MOTION_MS, type StatsPeriod } from "@wave/core";
 import Animated, {
   LayoutAnimationConfig,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
@@ -57,7 +56,7 @@ function ListeningBar({
     bounds.set(
       previous.current === period || reduced
         ? next
-        : withTiming(next, { duration: motionDuration(MOTION_MS.tabSwitch) }),
+        : withTiming(next, timingConfig(motionDuration(MOTION_MS.tabSwitch))),
     );
     previous.current = period;
   }, [bounds, period, left, width, height, reduced]);

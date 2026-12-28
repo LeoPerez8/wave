@@ -1,3 +1,4 @@
+import { useReducedMotion } from "@/motion/motionDuration";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import IconX from "@tabler/icons-react-native/IconX";
 import { ICON, joinArtists, RADIUS, type OpenedResult } from "@wave/core";
@@ -6,7 +7,7 @@ import { artworkUri } from "@wave/client/artworkUri";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 
-import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
 import { rowTransition } from "@/motion/rowTransition";
 import { ArtistImage } from "@/catalog/ArtistImage";

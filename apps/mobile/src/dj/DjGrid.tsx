@@ -1,6 +1,7 @@
+import { useReducedMotion } from "@/motion/motionDuration";
 import type { ReactElement } from "react";
 import { ActivityIndicator } from "react-native";
-import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { CELL } from "@/catalog/grid";
 import { StagedSections } from "@/components/StagedSections";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";

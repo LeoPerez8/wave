@@ -1,8 +1,7 @@
-import { motionDuration } from "@/motion/motionDuration";
+import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import { MOTION_MS } from "@wave/core";
 import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
 import Animated, {
-  useReducedMotion,
   useSharedValue,
   type EntryAnimationsValues,
   type ExitAnimationsValues,

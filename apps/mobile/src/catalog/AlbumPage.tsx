@@ -1,4 +1,4 @@
-import { motionDuration } from "@/motion/motionDuration";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import {
   MOTION_MS,
@@ -15,11 +15,10 @@ import type { SongRow } from "@wave/client";
 import { rowTransition } from "@/motion/rowTransition";
 import Animated, {
   type LayoutAnimationFunction,
-  useReducedMotion,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { useCallback, useMemo, useState, useLayoutEffect, type ReactElement } from "react";
+import { useCallback, useMemo, useState, useRef, useLayoutEffect, type ReactElement } from "react";
 import { View } from "react-native";
 
 import { AlbumBackCover, type BackCoverArtist } from "@/catalog/AlbumBackCover";
@@ -136,13 +135,16 @@ function useAlbumRows(items: readonly Item[]) {
       added: added.size === 0 && items.length === previous.size ? batch.added : added,
     });
   }
+  const previous = useRef(batch.added);
   useLayoutEffect(() => {
-    if (reduced || batch.added.size === 0) {
+    const changed = previous.current !== batch.added;
+    previous.current = batch.added;
+    if (!changed || reduced || batch.added.size === 0) {
       opacity.set(1);
       return;
     }
     opacity.set(0);
-    opacity.set(withTiming(1, { duration: motionDuration(MOTION_MS.tabSwitch) }));
+    opacity.set(withTiming(1, timingConfig(motionDuration(MOTION_MS.tabSwitch))));
   }, [batch.added, reduced, opacity]);
   // Legend owns the positions outside the song view. Keep its animated
   // container installed across reads, including when animations are removed.

@@ -1,3 +1,4 @@
+import { useReducedMotion } from "@/motion/motionDuration";
 import { useLocalisation } from "@/localisation/localisation";
 import IconLanguage from "@tabler/icons-react-native/IconLanguage";
 import IconMicrophone2 from "@tabler/icons-react-native/IconMicrophone2";
@@ -48,7 +49,6 @@ import Animated, {
   useAnimatedReaction,
   useAnimatedRef,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withTiming,
   type AnimatedRef,

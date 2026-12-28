@@ -1,5 +1,6 @@
+import { useReducedMotion } from "@/motion/motionDuration";
 import { useIsFocused } from "expo-router";
-import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { enterContent, MotionSlot } from "@/motion/MotionSlot";
 import { communityLookRow } from "@wave/core";
 import { useEffect } from "react";

@@ -68,7 +68,7 @@ const [{ RecentlyPlayedShelf }] = await loadWithStubs<[typeof import("./Recently
   {
     ...stubImports(
       [...MODULES, import.meta.resolve("./ShortcutPages.tsx")],
-      /^(?:react|effect|@wave\/core|\.\/ShortcutPages)$/,
+      /^(?:react|effect|@wave\/core|@\/motion\/motionDuration|\.\/ShortcutPages)$/,
       FAKES,
     ),
     "react-native-reanimated": countingReanimated,

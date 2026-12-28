@@ -1,4 +1,4 @@
-import { layoutDuration } from "@/motion/motionDuration";
+import { layoutDuration, timingConfig } from "@/motion/motionDuration";
 import { MOTION_MS } from "@wave/core";
 import { Easing, withTiming, type LayoutAnimationFunction } from "react-native-reanimated";
 
@@ -25,7 +25,7 @@ export const rowTransition: LayoutAnimationFunction = (frame) => {
     initialValues: { originY: currentOriginY },
     animations: {
       originY: withTiming(targetOriginY, {
-        duration,
+        ...timingConfig(duration),
         easing: Easing.out(Easing.exp),
       }),
     },

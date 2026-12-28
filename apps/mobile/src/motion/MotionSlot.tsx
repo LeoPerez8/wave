@@ -1,4 +1,9 @@
-import { layoutDuration, motionDuration } from "@/motion/motionDuration";
+import {
+  layoutDuration,
+  motionDuration,
+  timingConfig,
+  useReducedMotion,
+} from "@/motion/motionDuration";
 import { MOTION_MS } from "@wave/core";
 import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
@@ -8,7 +13,6 @@ import Animated, {
   type ExitAnimationsValues,
   LayoutAnimationConfig,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
@@ -37,7 +41,7 @@ export const enterContent = (frame?: Partial<EntryAnimationsValues>) => {
     return { initialValues: {}, animations: {} };
   return {
     initialValues: { opacity: 0 },
-    animations: { opacity: withTiming(1, { duration }) },
+    animations: { opacity: withTiming(1, timingConfig(duration)) },
   };
 };
 export const leaveContent = (frame?: Partial<ExitAnimationsValues>) => {
@@ -52,7 +56,7 @@ export const leaveContent = (frame?: Partial<ExitAnimationsValues>) => {
     return { initialValues: {}, animations: {} };
   return {
     initialValues: { opacity: 1 },
-    animations: { opacity: withTiming(0, { duration }) },
+    animations: { opacity: withTiming(0, timingConfig(duration)) },
   };
 };
 
@@ -85,7 +89,7 @@ export function MotionSlot({
       height.set(
         moving && previous !== undefined
           ? withTiming(next, {
-              duration: motionDuration(MOTION_MS.skipIn),
+              ...timingConfig(motionDuration(MOTION_MS.skipIn)),
               easing: Easing.out(Easing.exp),
             })
           : next,

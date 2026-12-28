@@ -5,13 +5,13 @@ import { AppState, View } from "react-native";
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withRepeat,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
 
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { CELL, FOOTNOTE_LINE } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
@@ -65,7 +65,7 @@ function ChangingLine({
 }) {
   const shown = useSharedValue(moving ? 0 : 1);
   useEffect(() => {
-    if (moving) shown.set(withTiming(1, { duration: MOTION_MS.tileCrossfade }));
+    if (moving) shown.set(withTiming(1, timingConfig(motionDuration(MOTION_MS.tileCrossfade))));
     else shown.set(1);
   }, [moving, shown]);
   const style = useAnimatedStyle(() => ({
@@ -120,7 +120,8 @@ export function MagicOpeningLine({
   useEffect(() => {
     if (!moving) return;
     time.set(0);
-    time.set(withRepeat(withTiming(Math.PI * 2, { duration: MOTION_MS.tileCrossfade * 4 }), -1));
+    const beat = timingConfig(motionDuration(MOTION_MS.tileCrossfade * 4));
+    time.set(withRepeat(withTiming(Math.PI * 2, beat), -1, false, undefined, beat.reduceMotion));
     const timer = setInterval(() => draw(), 3400);
     return () => {
       clearInterval(timer);

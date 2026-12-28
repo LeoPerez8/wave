@@ -1,5 +1,6 @@
+import { useReducedMotion } from "@/motion/motionDuration";
 import type { ReactNode } from "react";
-import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
 
 /** The empty message replaces the whole viewport under the title, including Find and Play. */

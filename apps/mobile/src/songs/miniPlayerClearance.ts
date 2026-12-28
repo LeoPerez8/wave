@@ -1,7 +1,7 @@
+import { useReducedMotion } from "@/motion/motionDuration";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import type { ScrollViewProps } from "react-native";
-import { useReducedMotion } from "react-native-reanimated";
 import { useScreenSight } from "@/lib/screenSight";
 import { playbackState } from "@/playback/Player";
 

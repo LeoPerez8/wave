@@ -1,3 +1,4 @@
+import { useReducedMotion } from "@/motion/motionDuration";
 import { useRenderCost } from "@/lib/renderCost";
 import {
   currentEntry,
@@ -39,7 +40,6 @@ import Animated, {
   LayoutAnimationConfig,
   ReduceMotion,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,

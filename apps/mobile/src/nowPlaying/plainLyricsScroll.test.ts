@@ -23,7 +23,7 @@ const scroll = {
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __plainLyrics: scroll });
 const url = import.meta.resolve("./LyricsView.tsx");
 const [{ LyricsView }] = await loadWithStubs<[typeof import("./LyricsView.tsx")]>([url], {
-  ...stubImports([url], /^(@wave\/core|react|@\/motion\/(MotionSlot|rowTransition))$/, {
+  ...stubImports([url], /^(@wave\/core|react|@\/motion\/(MotionSlot|motionDuration))$/, {
     "@/localisation/localisation": { useLocalisation: "() => globalThis.__plainLyrics" },
     "@/catalog/SkeletonLine": { SkeletonLine: '"skeleton"' },
     "react-native": { View: `"view"`, ActivityIndicator: `"spinner"` },

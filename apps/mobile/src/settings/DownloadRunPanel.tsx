@@ -1,11 +1,6 @@
-import { motionDuration } from "@/motion/motionDuration";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { useLayoutEffect, useRef } from "react";
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  useReducedMotion,
-  withTiming,
-} from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import {
   MOTION_MS,
   cancelAllDownloadsAlert,
@@ -36,7 +31,7 @@ export function RunBar({ fraction }: { fraction: number }) {
   useLayoutEffect(() => {
     if (reduced) fill.set(fraction);
     else if (previous.current !== fraction)
-      fill.set(withTiming(fraction, { duration: motionDuration(MOTION_MS.skipIn) }));
+      fill.set(withTiming(fraction, timingConfig(motionDuration(MOTION_MS.skipIn))));
     previous.current = fraction;
   }, [fill, fraction, reduced]);
   const style = useAnimatedStyle(() => ({

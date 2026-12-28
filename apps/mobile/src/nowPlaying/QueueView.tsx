@@ -1,4 +1,9 @@
-import { layoutDuration, motionDuration } from "@/motion/motionDuration";
+import {
+  layoutDuration,
+  motionDuration,
+  timingConfig,
+  useReducedMotion,
+} from "@/motion/motionDuration";
 import { countInteraction } from "@/lib/interactionCounts";
 import { useLegendListRef } from "@/lib/legendListRef";
 import { useRenderCost } from "@/lib/renderCost";
@@ -59,7 +64,6 @@ import Animated, {
   type LayoutAnimationFunction,
   useAnimatedReaction,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   type SharedValue,
 } from "react-native-reanimated";
@@ -1088,7 +1092,7 @@ export const UpNextList = memo(function UpNextList({
       travel.set(travel.get() + distance);
       travel.set(
         withTiming(0, {
-          duration: layoutDuration(MOTION_MS.skipIn),
+          ...timingConfig(layoutDuration(MOTION_MS.skipIn)),
           easing: Easing.out(Easing.exp),
         }),
       );

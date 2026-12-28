@@ -137,6 +137,7 @@ const [{ SongList }, { useDragSelect }, { useListSelection }, { AccessibilityInf
         "@/catalog/Artwork": { Artwork: '"artwork"' },
       },
     ),
+    "@/motion/motionDuration": import.meta.resolve("../motion/motionDuration.ts"),
     "react-native-reanimated": stubModule(
       `export * from "${countingReanimated}"; export { default } from "${countingReanimated}"; export const scrollTo = () => {}, useFrameCallback = () => ({ setActive() {} });`,
     ),

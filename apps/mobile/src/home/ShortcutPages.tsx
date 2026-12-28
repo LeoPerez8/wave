@@ -1,10 +1,9 @@
-import { layoutDuration } from "@/motion/motionDuration";
+import { layoutDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { MOTION_MS } from "@wave/core";
 import Animated, {
   Easing,
-  useReducedMotion,
   withTiming,
   type LayoutAnimationFunction,
 } from "react-native-reanimated";
@@ -49,7 +48,7 @@ const moveShortcut: LayoutAnimationFunction = (frame) => {
     frame.currentWidth !== frame.targetWidth
   )
     return { initialValues: {}, animations: {} };
-  const timing = { duration, easing: Easing.out(Easing.exp) };
+  const timing = { ...timingConfig(duration), easing: Easing.out(Easing.exp) };
   return {
     initialValues: { originX: x, originY: y },
     animations: {
