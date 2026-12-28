@@ -1034,8 +1034,8 @@ function HomeSwitch<Id extends string>({
 }) {
   if (selection.selecting || segments.length < 2) return null;
   return (
-    // The tabs already provide 48dp touch targets. Count their bottom inset toward the section gap.
-    <View style={{ marginHorizontal: -CELL, marginBottom: -CELL }}>
+    // The 40dp label sits inside a 48dp target. Count its lower 4dp toward the section gap.
+    <View style={{ marginHorizontal: -CELL, marginBottom: -CELL / 2 }}>
       <SegmentedControl
         fill
         underline
