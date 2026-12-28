@@ -244,7 +244,8 @@ class PlaylistViewportHost(
       (old.mode.finding != next.mode.finding || next.mode.finding && old.mode.query != next.mode.query)
     if (next.mode.finding && !old.mode.finding) beforeFind = anchorNow()
     if (filtering) captureFindRows(next)
-    else if (whole || departing.keys.any { next.positionOf(it) >= 0 }) clearFindRows()
+    else if (whole) clearFindRows()
+    else if (departing.isNotEmpty()) cancelReturningImages(next)
     state = next
     when {
       // Stable IDs let RecyclerView keep the same views even above the diff limit.
@@ -303,21 +304,31 @@ class PlaylistViewportHost(
     departing.clear()
   }
 
+  // Another keystroke can bring back one song while earlier departures keep fading.
+  private fun cancelReturningImages(next: PlaylistViewportState, positions: MutableMap<Long, FindPosition>? = null) {
+    val images = departing.iterator()
+    while (images.hasNext()) {
+      val (id, image) = images.next()
+      if (next.positionOf(id) < 0) continue
+      positions?.put(id, FindPosition(image.y, image.alpha))
+      images.remove()
+      image.animate().cancel()
+      removeView(image)
+    }
+  }
+
   private fun captureFindRows(next: PlaylistViewportState) {
     val positions = mutableMapOf<Long, FindPosition>()
     val animate = canMoveRows()
-    // A rapid reversal starts where the departing image was still visible.
-    for ((id, image) in departing) {
-      if (animate) positions[id] = FindPosition(image.y, image.alpha)
-    }
     val pending = findRows
-    clearFindRows()
+    if (animate) cancelReturningImages(next, positions) else clearFindRows()
     for (i in 0 until list.childCount) {
       val holder = list.getChildViewHolder(list.getChildAt(i)) as? RowHolder ?: continue
       val view = holder.view
       val id = holder.rowId
-      if (animate && view.getLocalVisibleRect(Rect())) {
-        val from = pending?.get(id) ?: FindPosition(view.y, view.alpha)
+      if (animate && id !in departing && view.getLocalVisibleRect(Rect())) {
+        // RecyclerView may still hold the previous rows if two queries land before layout.
+        val from = positions[id] ?: pending?.get(id) ?: FindPosition(view.y, view.alpha)
         positions[id] = from
         if (next.positionOf(id) < 0) fadeOut(id, view, from)
       }
