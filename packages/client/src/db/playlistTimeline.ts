@@ -1,6 +1,5 @@
 /** Local storage and public read API for ordered playlist history. Sync owns the wire format later. */
 import {
-  privateCopyId,
   playlistSongKey,
   searchTimelineAction,
   playlistTimelineKind,
@@ -783,11 +782,15 @@ export const resetPlaylistTimelineCursor = (db: LibraryDatabase, playlistSyncId:
 };
 
 /** Both the compact entryText snapshot and a decoded song carry the entry id at the root. */
-const copyTimelineEntries = (tx: LibraryDatabase, playlistId: number): void => {
+const copyTimelineEntries = (
+  tx: LibraryDatabase,
+  playlistId: number,
+  key: (id: string) => string,
+): void => {
   const entries = tx.all<{ id: string }>(sql`
     SELECT DISTINCT entry_sync_id AS id FROM playlist_timeline_items
     WHERE action_id IN (SELECT id FROM playlist_timeline_actions WHERE playlist_id = ${playlistId})`);
-  const ids = Object.fromEntries(entries.map(({ id }) => [id, privateCopyId(id)]));
+  const ids = Object.fromEntries(entries.map(({ id }) => [id, key(id)]));
   tx.run(sql`
     WITH copies AS MATERIALIZED (SELECT key, value FROM json_each(${JSON.stringify(ids)}))
     UPDATE playlist_timeline_items AS item
@@ -805,28 +808,39 @@ export const copyPlaylistTimeline = (
   tx: LibraryDatabase,
   playlistId: number,
   copyId: string,
+  target: number,
+  key: (id: string) => string,
 ): void => {
   const {
     playlistTimelineActions: actions,
     playlistTimelineItems: items,
     playlistTimelineHidden: hidden,
   } = schema;
-  resetPlaylistTimelineCursor(tx, copyId);
-  copyTimelineEntries(tx, playlistId);
+  if (target === playlistId) resetPlaylistTimelineCursor(tx, copyId);
+  copyTimelineEntries(tx, playlistId, key);
   const originals = tx.select().from(actions).where(eq(actions.playlistId, playlistId)).all();
   for (const action of originals) {
     const id =
       action.kind === "legacy"
-        ? "legacy:" + privateCopyId(action.id.slice("legacy:".length))
-        : "private:" + privateCopyId(action.id);
-    tx.insert(actions)
-      .values({ ...action, id, authorId: null, pushed: false })
-      .run();
-    tx.update(items).set({ actionId: id }).where(eq(items.actionId, action.id)).run();
-    tx.update(hidden)
-      .set({ playlistSyncId: copyId, actionId: id, pushed: false })
-      .where(eq(hidden.actionId, action.id))
-      .run();
+        ? "legacy:" + key(action.id.slice("legacy:".length))
+        : "private:" + key(action.id);
+    const inserted = tx
+      .insert(actions)
+      .values({ ...action, playlistId: target, id, authorId: null, pushed: false })
+      .onConflictDoNothing()
+      .returning({ id: actions.id })
+      .get();
+    // Replayed actions are immutable. Their visibility can still have changed on either side.
+    if (inserted) tx.update(items).set({ actionId: id }).where(eq(items.actionId, action.id)).run();
+    tx.run(sql`
+      INSERT INTO playlist_timeline_hidden
+        (playlist_sync_id, action_id, account_id, hidden_at, hidden, changed_at, phone_id, pushed)
+      SELECT ${copyId}, ${id}, account_id, hidden_at, hidden, changed_at, phone_id, 0
+      FROM ${hidden} WHERE action_id = ${action.id}
+      ON CONFLICT DO UPDATE SET hidden_at = excluded.hidden_at, hidden = excluded.hidden,
+        changed_at = excluded.changed_at, phone_id = excluded.phone_id, pushed = 0
+      WHERE excluded.changed_at > changed_at
+        OR (excluded.changed_at = changed_at AND excluded.phone_id > phone_id)`);
     tx.delete(actions).where(eq(actions.id, action.id)).run();
   }
 };
