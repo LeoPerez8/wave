@@ -275,6 +275,9 @@ export const settingsEn = {
   buffer: "Buffer",
   scanning: "Scanning…",
   couldntFreeSpace: "Couldn't start freeing up space. Try again.",
+  downloadOnlyOnWifiCompact: "Wi-Fi only",
+  downloadOnlyOnWifiOn: "On",
+  downloadOnlyOnWifiOff: "Off",
   downloadOnlyOnWifi: "Download only on Wi-Fi",
   downloadOnlyOnWifiFootnote:
     "On mobile data, a hotspot or a metered Wi-Fi, downloads wait and start on Wi-Fi. A song you play downloads now.",

@@ -7,7 +7,11 @@ import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const phone = { enabled: true, wifi: true };
+const phone: {
+  enabled: boolean;
+  wifi: boolean;
+  disclosure?: { title: string; value: string; expanded: boolean; onToggle: () => void };
+} = { enabled: true, wifi: true };
 Object.assign(globalThis, { __settingsAlignment: phone });
 
 const followModules = [import.meta.resolve("../app/settings/followed-artists.tsx")];
@@ -87,7 +91,7 @@ const [{ DownloadsSettingsSection }] = await loadWithStubs<
     "@/catalog/Hairline": { Hairline: `"hairline"` },
     "@/components/SettingsSwitch": { SettingsSwitch: `"wifi-switch"` },
     "@/localisation/localisation": {
-      useLocalisation: `() => ({strings:{settings:{couldntFreeSpace:"error",downloadNetworkHead:"Network",downloadOnlyOnWifi:"Download only on Wi-Fi",downloadOnlyOnWifiFootnote:"Downloads wait on metered networks."}}})`,
+      useLocalisation: `() => ({strings:{settings:{couldntFreeSpace:"error",downloadNetworkHead:"Network",downloadOnlyOnWifi:"Download only on Wi-Fi",downloadOnlyOnWifiCompact:"Wi-Fi only",downloadOnlyOnWifiOn:"On",downloadOnlyOnWifiOff:"Off",downloadOnlyOnWifiFootnote:"Downloads wait on metered networks."}}})`,
     },
     "./downloadWifiOnly": {
       setDownloadWifiOnly: `() => {}`,
@@ -102,6 +106,9 @@ const [{ DownloadsSettingsSection }] = await loadWithStubs<
       SettingsNote: `"note"`,
       SettingsSectionHeading: `"heading"`,
       SettingsPageRow: `"network-row"`,
+    },
+    "@/components/DisclosureSection": {
+      DisclosureSection: `({children,expanded,...props}) => { globalThis.__settingsAlignment.disclosure={...props,expanded}; return expanded ? children : null; }`,
     },
   }),
   { compiled: true },
@@ -132,17 +139,28 @@ test("followed artists show level details and the Aâ€“Z list before suggest
   act(() => tree!.unmount());
 });
 
-test("download network preferences start compact and expand when opened", () => {
-  let tree: ReactTestRenderer;
-  act(() => {
-    tree = create(createElement(DownloadsSettingsSection));
-  });
-  const root = tree!.root;
-  assert.equal(root.findAllByType("wifi-switch" as never).length, 0);
-  assert.equal(root.findByType("network-row" as never).props.title, "Network");
-  act(() => root.findByType("network-row" as never).props.onPress());
-  assert.equal(root.findAllByType("wifi-switch" as never).length, 1);
-  act(() => root.findByType("network-row" as never).props.onPress());
-  assert.equal(root.findAllByType("wifi-switch" as never).length, 0);
-  act(() => tree!.unmount());
+test("download network preferences show the Wi-Fi setting state and explain it on expansion", () => {
+  for (const [wifi, value] of [
+    [true, "On"],
+    [false, "Off"],
+  ] as const) {
+    phone.wifi = wifi;
+    let tree: ReactTestRenderer;
+    act(() => {
+      tree = create(createElement(DownloadsSettingsSection));
+    });
+    const root = tree!.root;
+    assert.equal(root.findAllByType("wifi-switch" as never).length, 0);
+    assert.equal(phone.disclosure?.title, "Wi-Fi only");
+    assert.equal(phone.disclosure?.value, value);
+    assert.equal(phone.disclosure?.expanded, false);
+    act(() => phone.disclosure?.onToggle());
+    assert.equal(root.findAllByType("wifi-switch" as never).length, 1);
+    assert.equal(phone.disclosure?.expanded, true);
+    assert.equal(
+      root.findByType("note" as never).props.children,
+      "Downloads wait on metered networks.",
+    );
+    act(() => tree!.unmount());
+  }
 });
