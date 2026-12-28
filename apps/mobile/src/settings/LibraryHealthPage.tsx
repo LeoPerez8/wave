@@ -311,7 +311,6 @@ export function LibraryHealthPage() {
         )}
       </ScrollView>
       <MotionSlot active={focused} swapKey={swapping ? "video" : "songs"}>
-        {" "}
         {swapping && (
           <BottomAction>
             <TextButton
