@@ -103,6 +103,39 @@ const songRow = createElement(SongRow, {
   accessory: grip,
 } as unknown as Parameters<typeof SongRow>[0]);
 
+test("a playlist row excludes its grip from swipes and ignores a swipe ending in selection", async () => {
+  const actions: unknown[][] = [];
+  const song = (selecting: boolean, handleWidth: number) =>
+    createElement(SongRow, {
+      ...songRow.props,
+      accessory: handleWidth ? grip : undefined,
+      handleWidth,
+      selecting,
+      onSwipe: (...args) => {
+        actions.push(args);
+      },
+    });
+  const row = await mount(song(false, 48));
+  const pan = () => row.root.find((node) => node.props.gesture !== undefined).props.gesture;
+  const swipe = { translationX: 180, velocityX: 0, canceled: false };
+  try {
+    const started = pan();
+    assert.equal(started.hitSlop.right, -48);
+    assert.equal(started.enabled.get(), true);
+    await act(() => row.update(song(true, 0)));
+    assert.equal(pan().enabled, false);
+    await act(() => started.onDeactivate(swipe));
+    assert.deepEqual(actions, []);
+    await act(() => row.update(song(false, 0)));
+    assert.ok(pan().hitSlop.right === 0);
+    assert.equal(pan().enabled.get(), true);
+    await act(() => pan().onDeactivate(swipe));
+    assert.deepEqual(actions, [["1", "right", "addToQueue"]]);
+  } finally {
+    await act(() => row.unmount());
+  }
+});
+
 test("a playlist's song row mounts exactly its budget", async () => {
   const row = await mount(songRow);
   try {
