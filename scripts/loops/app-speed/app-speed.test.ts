@@ -8,7 +8,7 @@ import {
   type TimingWindow,
 } from "../../../packages/core/src/timing.ts";
 import { decideRound } from "../decide.ts";
-import { parseDefinition, parseReport } from "../format.ts";
+import { parseDefinition, parseReport, type Round } from "../format.ts";
 import { AT_LEAST_30, CONDITIONS, inventoryOf, ON_EMULATOR, speedReport, TIMED } from "./report.ts";
 import { screensOf } from "./screens.ts";
 import { summariesIn, type Summary, type Upload } from "./summaries.ts";
@@ -17,6 +17,7 @@ const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.m
 const definition = parseDefinition(JSON.parse(read("scripts/loops/app-speed/definition.json")));
 const kinds = Object.keys(TIMED) as TimingKind[];
 
+const LATER = "phones already time it; it needs more use on more phones";
 const NOW = Date.parse("2026-04-11T00:00:00Z");
 const screens = screensOf([
   "_layout.tsx",
@@ -177,7 +178,7 @@ test("the app's own router is read, and a new screen shows up without an edit", 
   );
   assert.deepEqual(
     items.find(({ name }) => name === "screen /invented"),
-    { name: "screen /invented", value: null, weight: 1, later: null },
+    { name: "screen /invented", value: null, weight: 1, later: LATER },
   );
 });
 
@@ -226,8 +227,8 @@ test("an item is covered only with enough phones, a slower one among them", () =
   };
   const fast = "samsung SM-S999X";
   const slow = "samsung SM-A999X";
-  assert.equal(uncovered([fast, slow]), "not measured on 3 phones");
-  assert.equal(uncovered([fast, fast, fast]), "not measured on a slower phone");
+  assert.equal(uncovered([fast, slow]), `not measured on 3 phones; ${LATER}`);
+  assert.equal(uncovered([fast, fast, fast]), `not measured on a slower phone; ${LATER}`);
   assert.equal(uncovered([fast, fast, slow]), undefined);
 });
 
@@ -247,6 +248,36 @@ test("what only the emulator measures isn't covered, and the notes say so", () =
   const scenarios = read("scripts/perf/scenarios.ts");
   for (const name of Object.values(ON_EMULATOR).flat())
     assert.ok(scenarios.includes(`name: "${name}"`), `perf.ts has no scenario ${name}`);
+});
+
+test("a round covers what no phone times, never what only needs more use", () => {
+  const night = (at: string, uploads: readonly Upload[], history: readonly Round[]) =>
+    decideRound({
+      definition,
+      report: speedReport({
+        summaries: summariesIn(uploads),
+        screens,
+        inventory: definition.inventory,
+        now: NOW,
+      }),
+      history: { read: history, damaged: [] },
+      attempts: { read: [], damaged: [] },
+      merged: new Set(),
+      stopped: false,
+      now: at,
+    });
+  const phones = (tabs: number) =>
+    ["SM-S999X", "SM-S999X", "SM-A999X"].map((model, at) =>
+      upload(`${at}`, { measurements: times(tabs, tab(50)) }, { model: `samsung ${model}` }),
+    );
+  const first = night("2026-04-11T00:00:00Z", phones(30), []);
+  assert.equal(first.action, "cover");
+  assert.equal(first.item, "scroll");
+  // Tabs lost their coverage for want of use, so the next round still takes the scroll.
+  const second = night("2026-04-12T00:00:00Z", phones(3), [first]);
+  assert.ok(second.coverage < first.coverage);
+  assert.ok(second.uncovered.find(({ name }) => name === "tab")?.why.endsWith(LATER));
+  assert.equal(second.item, "scroll");
 });
 
 test("a screen is judged by its content, from a route with any id", () => {
@@ -298,7 +329,7 @@ test("the definition has every interaction, and its conditions are the report's"
   for (const name of AT_LEAST_30)
     assert.ok((definition.inventory.find((item) => item.name === name)?.weight ?? 0) >= 30, name);
   assert.deepEqual(definition.coverage.conditions, CONDITIONS);
-  assert.equal(definition.observing, true);
+  assert.equal(definition.observing, false);
 });
 
 test("no log in the window is a failed measurement, and nothing in a report names a person", () => {

@@ -348,9 +348,15 @@ blind spot, and acting on requests over 10 ms for three nights in a row.
 
 ## The app speed loop
 
-`app-speed` maps how much of Wave's real use has a trusted speed measurement. It only measures:
-`observing` stays on, and nobody acts on its rounds until the owner starts the improving stage.
+`app-speed` maps how much of Wave's real use has a trusted speed measurement, and works on raising it:
+while more is uncovered than the worst problem weighs, its rounds are `cover`. Speeding things up
+comes only after that. The owner merges every PR.
 
+- **A `cover` round makes phones time the item.** Its ticket adds the timing to the app and its budget
+  to `TIMING_BUDGETS`, and makes nothing faster. The loop's reading of it is a measurement change, in a
+  PR of its own. Scrolling has its ticket: #2874.
+- **An item phones already time takes no round,** however few timings it has: `later` says it needs
+  more use. It still lowers coverage.
 - **It reads the logs phones uploaded** in the last `coverage.maxAgeDays` days, from their "Speed
   since" summaries. It keeps them in `~/.wave/loops/app-speed/logs/` and deletes each once it leaves the
   window. Its notes show how people use Wave, so they stay in the history. A ticket may have a kind's
