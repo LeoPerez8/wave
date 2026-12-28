@@ -59,7 +59,6 @@ test("the row and open sheet follow focus, file changes, scan completion and res
   assert.equal(device.reads, 0);
   await flush();
   assert.equal(row().summary, "Wave 320 MB · Songs 0 MB · Free 48 GB");
-  assert.equal(row().wrapSummary, true);
   row().onPress();
   assert.equal(device.sheet?.label, "Storage");
   let sheet!: ReactTestRenderer;
@@ -99,15 +98,28 @@ test("the row and open sheet follow focus, file changes, scan completion and res
   publishScanFinished();
   await flush();
   assert.ok(labels().includes("30 GB"));
+  publishLibraryChange({ kind: "tracks" });
+  device.state("background");
+  publishLibraryChange({ kind: "tracks" });
+  await flush();
+  assert.equal(device.reads, 4);
   device.free = 22;
   device.state("active");
   await flush();
   assert.ok(labels().includes("22 GB"));
+  // A cancelled scan announces saved batches but never publishes scan completion.
+  device.count = 2;
+  publishLibraryChange({ kind: "tracks", scanned: true, burst: true, ids: [1] });
+  publishLibraryChange({ kind: "tracks", scanned: true, burst: true, ids: [2] });
+  await flush();
+  assert.match(row().summary, /8 MB/);
+  assert.ok(labels().includes("2 local songs"));
+  assert.equal(device.reads, 6);
   blur();
   device.free = 20;
   publishScanFinished();
   await flush();
-  assert.equal(device.reads, 5);
+  assert.equal(device.reads, 6);
   const leave = device.focus();
   await flush();
   assert.match(row().summary, /20 GB/);

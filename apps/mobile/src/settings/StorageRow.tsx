@@ -23,8 +23,14 @@ type Readings = ReturnType<typeof makeReadings>;
 function followStorage(readings: Readings) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let generation = 0;
+  let active = AppState.currentState == null || AppState.currentState === "active";
+  function pause() {
+    generation++;
+    clearTimeout(timer);
+    timer = undefined;
+  }
   function schedule() {
-    if (timer !== undefined) return;
+    if (!active || timer !== undefined) return;
     timer = setTimeout(() => {
       timer = undefined;
       const current = ++generation;
@@ -41,16 +47,17 @@ function followStorage(readings: Readings) {
     }, 250);
   }
   schedule();
-  const stop = onLibraryChange(({ kind, scanned }) => {
-    if (kind === "tracks" && !scanned) schedule();
+  const stop = onLibraryChange(({ kind }) => {
+    if (kind === "tracks") schedule();
   });
   const stopScan = onScanFinished(schedule);
   const subscription = AppState.addEventListener("change", (state) => {
-    if (state === "active") schedule();
+    active = state === "active";
+    if (active) schedule();
+    else pause();
   });
   return () => {
-    generation++;
-    clearTimeout(timer);
+    pause();
     stop();
     stopScan();
     subscription.remove();
@@ -81,6 +88,7 @@ function StorageSheet({ readings }: { readings: Readings }) {
         <Text
           variant={sub ? "subheadline" : "body"}
           tone={sub ? "secondary" : "foreground"}
+          tabular
           weight={500}
         >
           {value}
