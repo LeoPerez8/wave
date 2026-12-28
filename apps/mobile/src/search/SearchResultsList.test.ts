@@ -3,9 +3,15 @@ import { test } from "node:test";
 import { createElement, type ComponentProps } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import {
+  countingReanimated,
+  loadWithStubs,
+  nativeStubs,
+  stubModule,
+} from "../perf/renderHarness.ts";
 
 const seen = {
+  reduced: false,
   renders: 0,
   renderSlot: null,
   selection: null,
@@ -18,12 +24,18 @@ const [{ SearchResultsList }] = await loadWithStubs<[typeof import("./SearchResu
   [import.meta.resolve("./SearchResultsList.tsx")],
   {
     ...nativeStubs(),
+    "react-native-reanimated": stubModule(`
+      export * from "${countingReanimated}";
+      export {default} from "${countingReanimated}";
+      export const LayoutAnimationConfig=({children})=>children, useReducedMotion=()=>globalThis.__searchList.reduced;
+    `),
+    "@/lib/screenSight": stubModule("export const useScreenSight=()=>({visible:()=>true});"),
     "react-native": stubModule(`
       export const View = "view";
       export const useWindowDimensions = () => ({ fontScale: globalThis.__searchList.fontScale });
     `),
     "@/localisation/localisation": stubModule(
-      'const strings = { library: { pageKind: { playlist: "Playlist" } } }; export const useLocalisation = () => ({ strings, language: "en" });',
+      'const strings = { playbackText:{}, library: { pageKind: { playlist: "Playlist" } } }; export const useLocalisation = () => ({ strings, language: "en" });',
     ),
     "@/catalog/cards/AlbumCard": stubModule("export const AlbumCardRow = null;"),
     "@/catalog/cards/ArtistCard": stubModule(`
@@ -40,12 +52,14 @@ const [{ SearchResultsList }] = await loadWithStubs<[typeof import("./SearchResu
        export const lyricRowHeight = scale => 72 * scale;`,
     ),
     "@/catalog/NameRow": stubModule("export const NameRow = null;"),
-    "@/catalog/Skeletons": stubModule("export const TrackSkeletons = null, SKELETON_ROWS = 3;"),
+    "@/catalog/Skeletons": stubModule(
+      'export const TrackSkeletons = "skeleton", SKELETON_ROWS = 3;',
+    ),
     "@/chrome/chrome": stubModule("export const useChromeInset = () => 0;"),
     "@/home/CommunityPlaylistActions": stubModule(
       "export const openCommunityPlaylistActions = item => { globalThis.__searchList.menus.push(item); };",
     ),
-    "@/components/Text": stubModule("export const Text = null;"),
+    "@/components/Text": stubModule('export const Text = "text";'),
     "@/components/TextButton": stubModule("export const TextButton = null;"),
     "@/sync/WaveSignInButton": stubModule("export const WaveSignInButton = null;"),
     "@/playback/actionTargets": stubModule("export const listedTrackItem = null;"),
@@ -54,7 +68,7 @@ const [{ SearchResultsList }] = await loadWithStubs<[typeof import("./SearchResu
       "export const openAlbumActions = null, openArtistActions = null, openGenreActions = null, openPlaylistActions = null;",
     ),
     "./LyricResultRows": stubModule(
-      "export const GeniusLyricResultRow = null, LyricResultRow = null;",
+      'export const GeniusLyricResultRow = "lyric", LyricResultRow = null;',
     ),
     "./playFromLyricLine": stubModule("export const playFromLyricLine = null;"),
     "./resultTap": stubModule(
@@ -66,9 +80,9 @@ const [{ SearchResultsList }] = await loadWithStubs<[typeof import("./SearchResu
       "export const mixedSongEntry = null, openMixedSongActions = null, runMixedSongSwipe = null, songSelection = source => ({...source});",
     ),
     "@/songs/SongList": stubModule(`
-      export const SongList = ({ renderSlot, data, selection, slotSize }) => {
+      export const SongList = ({ renderSlot, data, selection, slotSize, decorateRow }) => {
         Object.assign(globalThis.__searchList, { renderSlot, selection, slotSize });
-        return renderSlot({ item: data[0] });
+        return data[0].type === "ytSong" ? decorateRow?.("song",data[0],0) ?? "song" : renderSlot({ item: data[0] });
       };
     `),
   },
@@ -211,6 +225,43 @@ test("a head already on screen moves closer once the lead song is above it (#267
     assert.deepEqual([heightOf(heading), heightOf({ ...heading, underLead: true })], [64, 51]);
     assert.equal(heightOf(heading), 64);
   } finally {
+    act(() => tree?.unmount());
+  }
+});
+
+test("online songs and lyric replies enter only in sight for the same query", () => {
+  let tree: ReactTestRenderer | undefined;
+  const draw = (query: string, type: string, key = type) => {
+    const props = {
+      query,
+      rows: [{ type, key, status: "offline", hit: { id: 1 } }],
+      selection: { selecting: false, start: ignore },
+      onOpen: ignore,
+      onRetryGenius: ignore,
+    } as unknown as ComponentProps<typeof SearchResultsList>;
+    act(() => {
+      const element = createElement(SearchResultsList, props);
+      if (tree) tree.update(element);
+      else tree = create(element);
+    });
+    return tree!.root.findAll((node) => typeof node.type === "string" && !!node.props.entering)[0]
+      ?.props.entering;
+  };
+  const initial = (enter: ReturnType<typeof draw>, y = 50) =>
+    enter?.({ targetGlobalOriginY: y, targetHeight: 56, windowHeight: 720 }).initialValues.opacity;
+  try {
+    assert.equal(initial(draw("a", "skeleton")), undefined);
+    const song = draw("a", "ytSong");
+    assert.equal(initial(song), 0);
+    assert.equal(initial(song, 800), undefined);
+    assert.equal(initial(draw("ab", "ytSong", "next")), undefined);
+    draw("ab", "geniusState");
+    assert.equal(initial(draw("ab", "geniusLyric")), 0);
+    assert.equal(initial(song), undefined);
+    seen.reduced = true;
+    assert.equal(initial(draw("ab", "geniusState")), undefined);
+  } finally {
+    seen.reduced = false;
     act(() => tree?.unmount());
   }
 });
