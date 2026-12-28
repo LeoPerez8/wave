@@ -1,7 +1,9 @@
 package expo.modules.wavenative.playlists
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Rect
+import android.os.Build
 import android.os.SystemClock
 import android.text.TextUtils
 import android.view.DragEvent
@@ -516,6 +518,7 @@ class PlaylistViewportHost(
       holder.rowId = row.id
       bits = PlaylistRowChange.ALL
     }
+    val previous = holder.row
     holder.row = row
     binds?.invoke(row.id, bits)
     val grid = mode.grid
@@ -558,7 +561,17 @@ class PlaylistViewportHost(
       holder.progress.visibility = if (row.progress == null) View.GONE else View.VISIBLE
       holder.progress.progress = row.progress ?: 0
     }
-    if (bits and PlaylistRowChange.DIMMED != 0) holder.body.alpha = if (row.dimmed) 0.45f else 1f
+    if (bits and PlaylistRowChange.DIMMED != 0) {
+      val alpha = if (row.dimmed) 0.45f else 1f
+      holder.recordingFade?.cancel()
+      // Only an unavailable recording becoming playable in the same visible cell.
+      if (previous != null && previous.id == row.id && !previous.checkable && row.checkable &&
+        !row.dimmed && holder.view.hasWindowFocus() && holder.view.getLocalVisibleRect(Rect()) &&
+        Build.VERSION.SDK_INT >= 26 && ValueAnimator.areAnimatorsEnabled()) {
+        holder.recordingFade = holder.body.animate().alpha(alpha).setDuration(RECORDING_FADE_MS)
+        holder.recordingFade?.start()
+      } else holder.body.alpha = alpha
+    }
     if (bits and PlaylistRowChange.TARGET != 0) holder.view.bindTarget(row)
     // The mode's subviews: colours, check, grip, padding. Plain field writes when unchanged.
     holder.title.setTextColor(if (row.playing) mode.highlight else mode.ink)
@@ -587,6 +600,7 @@ class PlaylistViewportHost(
     lateinit var marks: TextView
     lateinit var progress: ProgressBar
     lateinit var reveal: TextView
+    var recordingFade: android.view.ViewPropertyAnimator? = null
     var rowId = -1L
     var row: PlaylistViewportRow? = null
     /** What the cover shows: unchanged, it is never bound again. */
@@ -672,6 +686,14 @@ class PlaylistViewportHost(
 
     override fun onViewAttachedToWindow(holder: RecyclerView.ViewHolder) {
       if (holder is RowHolder && holder.modeVersion != modeVersion) bindMode(holder)
+    }
+
+    override fun onViewDetachedFromWindow(holder: RecyclerView.ViewHolder) {
+      if (holder is RowHolder && holder.recordingFade != null) {
+        holder.recordingFade?.cancel()
+        holder.recordingFade = null
+        holder.body.alpha = if (holder.row?.dimmed == true) 0.45f else 1f
+      }
     }
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
@@ -928,6 +950,7 @@ class PlaylistViewportHost(
   }
 
   companion object {
+    private const val RECORDING_FADE_MS = 180L // Core MOTION_MS.tabSwitch
     const val HEAD = 1
     const val ROW = 2
     const val FOOT = 3

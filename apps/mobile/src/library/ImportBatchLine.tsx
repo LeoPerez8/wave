@@ -1,3 +1,4 @@
+import { MotionSlot } from "@/motion/MotionSlot";
 import { ActivityIndicator, View } from "react-native";
 
 import { Text } from "@/components/Text";
@@ -17,20 +18,26 @@ import { useImportBatchLine } from "./importProgress";
 export function ImportBatchLine() {
   const line = useImportBatchLine();
   const secondary = useThemeColor("secondary");
-  if (line === null) return null;
   return (
-    <View className="flex-row items-center" style={{ columnGap: CELL, paddingBottom: CELL * 2 }}>
-      {line.paused ? null : <ActivityIndicator size="small" color={secondary} />}
-      <Text
-        variant="footnote"
-        tone="secondary"
-        tabular
-        accessibilityLiveRegion="polite"
-        numberOfLines={1}
-        style={{ flexShrink: 1 }}
-      >
-        {line.text}
-      </Text>
-    </View>
+    <MotionSlot swapKey={line?.paused ? "offline" : "active"}>
+      {line !== null && (
+        <View
+          className="flex-row items-center"
+          style={{ minHeight: CELL * 2 + 20, columnGap: CELL, paddingBottom: CELL * 2 }}
+        >
+          {line.paused ? null : <ActivityIndicator size="small" color={secondary} />}
+          <Text
+            variant="footnote"
+            tone="secondary"
+            tabular
+            accessibilityLiveRegion="polite"
+            numberOfLines={1}
+            style={{ flexShrink: 1 }}
+          >
+            {line.text}
+          </Text>
+        </View>
+      )}
+    </MotionSlot>
   );
 }

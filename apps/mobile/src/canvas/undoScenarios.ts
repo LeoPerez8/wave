@@ -123,7 +123,7 @@ const WAITING = 12;
  * [count] made-up downloads, the first [failed] failed and the rest on their way. Their songs are
  * made up too: a failed song the Library has by now leaves the list.
  */
-const madeUpDownloads = (count: number, failed: number): readonly NativeDownloadJob[] =>
+export const madeUpDownloads = (count: number, failed: number): readonly NativeDownloadJob[] =>
   Array.from({ length: count }, (_, at) => ({
     id: `canvas-${at}`,
     generation: 1,

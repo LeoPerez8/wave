@@ -119,6 +119,10 @@ const [{ SongList }, { useDragSelect }, { useListSelection }, { AccessibilityInf
           useWindowDimensions: "() => ({ width: 400, height: 800, fontScale: 1 })",
           AccessibilityInfo: "{ announceForAccessibility: () => {} }",
         },
+        "react-native-reanimated": {
+          useReducedMotion: "() => false",
+          LayoutAnimationConfig: "({children}) => children",
+        },
         "react-native-gesture-handler": { GestureDetector: "({ children }) => children" },
         "@/library/SpineHead": { SpineRow: "({ children }) => children" },
         "./stagedRows": { useStagedRows: "(data) => data" },

@@ -261,3 +261,68 @@ test("a title's name keeps its floor and the note gives way by its length (#2741
   assert.ok(long.flexShrink! > whole.flexShrink! * 100);
   assert.ok(long.minWidth! > 0);
 });
+
+test("a one-line download keeps its bar through ticks and fades to the title mark in the same row", () => {
+  const props = createSongListModel().row(song, {}, "song");
+  const row = (progress: number | null) =>
+    createElement(SongRow, {
+      ...props,
+      oneLine: true,
+      secondLine: "",
+      progress,
+      downloadedMark: progress === null ? "title" : null,
+      onPress: () => {},
+    });
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(row(0.4));
+  });
+  const moving = (key: string) =>
+    tree.root.findAll(
+      (node) => typeof node.type === "string" && typeof node.props[key] === "function",
+    );
+  try {
+    const bar = moving("exiting");
+    assert.ok(bar.length > 0);
+    act(() => tree.update(row(0.8)));
+    assert.deepEqual(moving("exiting"), bar);
+    act(() => tree.update(row(null)));
+    assert.ok(
+      moving("entering").some(
+        (node) => node.findAll((child) => child.props.size !== undefined).length > 0,
+      ),
+    );
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
+test("only the cell that showed an unavailable entry reveals its matching recording", () => {
+  const shown = createSongListModel().row(song, {}, "same");
+  const row = (rowKey: string, missing: boolean) =>
+    createElement(SongRow, {
+      ...shown,
+      rowKey,
+      recycleType: missing ? "unavailableEntry" : "ytSong",
+      dimmed: missing,
+      onPress: () => {},
+    });
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(row("same", true));
+  });
+  const arrivals = () =>
+    tree.root.findAll(
+      (node) => typeof node.type === "string" && typeof node.props.entering === "function",
+    );
+  try {
+    assert.equal(arrivals().length, 0);
+    act(() => tree.update(row("same", false)));
+    assert.equal(arrivals().length, 1);
+    act(() => tree.update(row("same", true)));
+    act(() => tree.update(row("other", false)));
+    assert.equal(arrivals().length, 0);
+  } finally {
+    act(() => tree.unmount());
+  }
+});
