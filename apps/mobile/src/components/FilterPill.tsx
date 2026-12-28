@@ -14,26 +14,27 @@ export const FILTER_PILL_HEIGHT = CELL * 4;
 /** The slop above and below a filter pill that makes its touch target 48dp. */
 export const FILTER_PILL_SLOP = (48 - FILTER_PILL_HEIGHT) / 2;
 
-/**
- * Search's filter pill (#1815), sized to its label: filled in the accent with a check mark while
- * on, so it doesn't rely on colour alone, and announced as a button with its selected state.
- */
+/** A filter pill sized to its label, announced as a button with its selected state. */
 export function FilterPill({
   label,
   selected,
   onPress,
   style,
+  appearance = "default",
 }: {
   label: string;
   selected: boolean;
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
+  /** Search's neutral fill and accent check; other filter pills keep their accent fill. */
+  appearance?: "default" | "search";
 }) {
   const accent = useThemeColor("accent");
+  const search = appearance === "search";
   return (
     <TextButton
       variant="pill"
-      tone="secondary"
+      tone={search ? "secondary" : "primary"}
       label={label}
       accessibilityLabel={label}
       selected={selected}
@@ -44,7 +45,11 @@ export function FilterPill({
       {(color) => (
         <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
           {selected && (
-            <IconCheck size={ICON.small.size} color={accent} strokeWidth={ICON.small.stroke} />
+            <IconCheck
+              size={ICON.small.size}
+              color={search ? accent : color}
+              strokeWidth={ICON.small.stroke}
+            />
           )}
           <Text variant="footnote" weight={500} tone="none" style={{ color }}>
             {label}
