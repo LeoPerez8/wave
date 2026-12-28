@@ -3,7 +3,14 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { iconStubs, loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import {
+  resetTimedAnimations,
+  timedAnimations,
+  iconStubs,
+  loadWithStubs,
+  nativeStubs,
+  stubModule,
+} from "../perf/renderHarness.ts";
 
 const changes = {
   home: { recentlyAdded: [1], recentlyPlayed: [2], mostPlayed: [3], favorites: [4] },
@@ -116,5 +123,39 @@ test("Home's empty state shows only when there is nothing to show (#2452)", () =
     assert.ok(drawn().includes('"empty"'));
   } finally {
     act(() => renderer?.unmount());
+  }
+});
+
+test("first play closes the hint in place and clearing history brings it back", () => {
+  let tree!: ReactTestRenderer;
+  changes.nothing = false;
+  changes.home = { recentlyAdded: [1], recentlyPlayed: [], mostPlayed: [], favorites: [] };
+  act(() => {
+    tree = create(createElement(Home));
+  });
+  try {
+    const measure = (height: number) =>
+      tree.root
+        .find(
+          (node) =>
+            node.type === ("view" as never) &&
+            node.props.collapsable === false &&
+            node.props.pointerEvents !== "box-none" &&
+            node.props.onLayout,
+        )
+        .props.onLayout({ nativeEvent: { layout: { height } } });
+    resetTimedAnimations();
+    measure(82);
+    assert.equal(timedAnimations(), 0);
+    changes.home = { ...changes.home, recentlyPlayed: [2], mostPlayed: [2] };
+    act(() => tree.update(createElement(Home)));
+    measure(0);
+    assert.equal(timedAnimations(), 1);
+    changes.home = { ...changes.home, recentlyPlayed: [], mostPlayed: [] };
+    act(() => tree.update(createElement(Home)));
+    measure(82);
+    assert.equal(timedAnimations(), 2);
+  } finally {
+    act(() => tree.unmount());
   }
 });

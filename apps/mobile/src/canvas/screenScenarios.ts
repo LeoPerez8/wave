@@ -938,6 +938,23 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       await (await import("./timelineScenarios")).openTimelineScenario("version");
     },
   },
+  screen("dj-artists", "/dj", "DJ's artists in the grid, ready for selection or another page."),
+  {
+    ...screen(
+      "dj-artist-search",
+      "/dj",
+      "DJ's artist search with the query and its results in place.",
+    ),
+    open: async () => {
+      await releaseNoticeSaid();
+      const { currentLocalisation } = await import("@/localisation/localisation");
+      const { typeInto } = await import("./typeInto");
+      const [artist] = await readLibrary((store) => store.listArtists);
+      if (!artist) return;
+      await press(currentLocalisation().strings.dj.search);
+      typeInto(await waitFor(() => document.querySelector("input")), artist.name);
+    },
+  },
   {
     ...screen("dj-jam", "/dj", "DJ in Jam: You, Marina and Caio picked from the public profiles."),
     open: djJamScenario([JAM_OWNER, "canvas-marina", "canvas-caio"]),
