@@ -266,7 +266,12 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   magicBanter: magicBanterPtBr,
   magicFollows: (artist: string) => `Tentando descobrir quem o ${artistPtBr(artist)} segue`,
   magicSearchLines: {
-    song: (title: string) => (title ? `Pegando o clima de ${title}` : "Pegando o clima da fila"),
+    song: [
+      (title: string) => `Pegando o clima de ${title}`,
+      (title: string) => `Conferindo a lista de convidados de ${title}`,
+      (title: string) => `Tentando não cantar junto com ${title}`,
+    ],
+    noTitle: "Pegando o clima da fila",
     act: (artist: string) =>
       artist
         ? `Trocando uma ideia com ${artistPtBr(artist)} pra ver quem combina com a fila`
@@ -278,8 +283,12 @@ export const playbackTextPtBr: typeof playbackTextEn = {
     ],
   },
   magicRefineLines: {
-    song: (title: string) =>
-      title ? `Procurando companhia pra ${title}` : "Procurando uma boa mistura",
+    song: [
+      (title: string) => `Procurando companhia pra ${title}`,
+      (title: string) => `Escolhendo o bis de ${title}`,
+      (title: string) => `Guardando um lugar na primeira fila pra ${title}`,
+    ],
+    noTitle: "Procurando uma boa mistura",
     act: (artist: string) =>
       artist
         ? `Imaginando quem sairia em turnê com ${artistPtBr(artist)}`

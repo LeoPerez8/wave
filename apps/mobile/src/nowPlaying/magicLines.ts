@@ -1,6 +1,10 @@
 import type { Catalogue } from "@wave/core";
 import type { MagicOpeningStatus } from "../playback/magicOpeningStatus.ts";
 
+export function needsMagicDots(line: string) {
+  return !/[.!?…](?: 😂)?$/u.test(line);
+}
+
 /** Draw without replacement. Even across two rounds the same line never follows itself. */
 export function magicLines(
   text: Catalogue["playbackText"],
@@ -10,7 +14,9 @@ export function magicLines(
   random = Math.random,
 ): () => string {
   const copy = phase === "search" ? text.magicSearchLines : text.magicRefineLines;
-  const lines = [copy.song(title), copy.act(artist), ...copy.generic];
+  const name = title.trim();
+  const songs = name ? copy.song.map((line) => line(name)) : [copy.noTitle];
+  const lines = [...songs, copy.act(artist), ...copy.generic];
   let remaining: string[] = [];
   let last: string | undefined;
   return () => {
@@ -25,13 +31,19 @@ export function magicLines(
 type Text = Catalogue["playbackText"];
 type Phase = MagicOpeningStatus["phase"];
 
+// Family and slot identify the same sequence in both catalogues.
+interface Opening {
+  draws: number;
+  joke: { family: string | undefined; slot: number; part: number } | null;
+}
+
 function openingLines(
   text: Text,
   title: string,
   artist: string,
   random: () => number,
   recent: string[],
-  allowJoke: boolean,
+  opening: Opening,
 ) {
   const general = {
     search: magicLines(text, "search", title, artist, random),
@@ -40,7 +52,11 @@ function openingLines(
   const banter = text.magicBanter;
   const universal = [...banter.universal];
   if (artist) universal.push(text.magicFollows(artist));
-  let previous = "";
+  function jokeLines() {
+    const joke = opening.joke;
+    return joke?.family ? banter.families[joke.family]!.jokes[joke.slot]! : banter.gatecrashers;
+  }
+  let previous = opening.joke ? jokeLines()[opening.joke.part]! : "";
   const seen = new Set<string>();
   function pick(lines: readonly string[]) {
     let fresh = lines.filter((line) => !seen.has(line));
@@ -52,31 +68,47 @@ function openingLines(
     seen.add(line);
     return line;
   }
-  let pending: string[] = [];
-  let draws = 0;
-  function next(phase: Phase, key?: string) {
+  function draw(phase: Phase, key: string | undefined, advance: boolean) {
     const family = key && Object.hasOwn(banter.families, key) ? banter.families[key] : undefined;
     // Roll once per generation, after the opener has had a chance to learn the seed.
-    if (++draws === 2 && allowJoke && random() < 0.15) {
-      const matching = family?.jokes.filter((joke) => !recent.includes(joke[0]!)) ?? [];
-      const joke = matching[Math.floor(random() * matching.length)] ?? banter.gatecrashers;
-      if (!recent.includes(joke[0]!) && previous !== joke[0]) {
-        recent[0] = joke[0]!;
-        pending = [...joke];
-        seen.add(joke[0]!);
+    if (advance && ++opening.draws === 2 && random() < 0.15) {
+      const matching =
+        family?.jokes
+          .map((_, slot) => ({ family: key, slot, id: `${key}:${slot}` }))
+          .filter(({ id }) => !recent.includes(id)) ?? [];
+      const joke = matching[Math.floor(random() * matching.length)] ?? {
+        family: undefined,
+        slot: 0,
+        id: "gatecrashers",
+      };
+      const first = joke.family ? family!.jokes[joke.slot]![0]! : banter.gatecrashers[0]!;
+      if (!recent.includes(joke.id) && previous !== first) {
+        recent[0] = joke.id;
+        opening.joke = { ...joke, part: -1 };
+        seen.add(first);
       }
     }
-    const part = pending.shift();
-    if (part !== undefined) {
-      previous = part;
-      return part;
+    if (opening.joke) {
+      const part = jokeLines()[++opening.joke.part];
+      if (part !== undefined) {
+        previous = part;
+        return part;
+      }
+      opening.joke = null;
     }
     const roll = random();
-    previous =
-      family && roll < 0.6 ? pick(family.lines) : roll < 0.82 ? general[phase]() : pick(universal);
+    if (family && roll < 0.6) previous = pick(family.lines);
+    else if (roll < 0.82) previous = general[phase]();
+    else if (roll < 0.95) previous = pick(universal);
+    else previous = pick(banter.rare);
     return previous;
   }
-  return { text, next, current: (phase: Phase, key?: string) => previous || next(phase, key) };
+  return {
+    opening,
+    text,
+    next: (phase: Phase, key?: string) => draw(phase, key, true),
+    current: (phase: Phase, key?: string) => previous || draw(phase, key, opening.draws === 0),
+  };
 }
 
 export function createMagicLines(random = Math.random) {
@@ -87,12 +119,19 @@ export function createMagicLines(random = Math.random) {
       let draw = openings.get(token);
       if (draw?.text !== text) {
         // An opening, even one without a joke, ages the last three. Changing
-        // language starts fresh copy but never gives a second roll.
+        // language keeps both the roll and the place in a joke.
         if (!draw) {
           recent.unshift("");
           if (recent.length > 4) recent.pop();
         }
-        draw = openingLines(text, title, artist, random, recent, !draw);
+        draw = openingLines(
+          text,
+          title,
+          artist,
+          random,
+          recent,
+          draw?.opening ?? { draws: 0, joke: null },
+        );
         openings.set(token, draw);
       }
       return draw;

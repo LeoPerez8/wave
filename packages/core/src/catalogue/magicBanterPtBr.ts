@@ -270,6 +270,17 @@ export const magicBanterPtBr: MagicBanter = {
       jokes: [],
     },
   },
+  rare: [
+    "Tentando descobrir quem deixou o Justin Bieber entrar aqui… 😂",
+    "Consultei os astros. Eles recomendaram outra música…",
+    "Nenhum músico foi ferido durante esta seleção…",
+    "Minha mãe disse que essa fila tá ótima…",
+    "Aceitando suborno em forma de favoritos…",
+    "Prometi que dessa vez ia caprichar…",
+    "Apagando as evidências da primeira tentativa…",
+    "Fazendo mágica. O nome da fila não é à toa…",
+    "Você ainda tá lendo isso?…",
+  ],
   universal: [
     "Separando as lindas das simpáticas",
     "Barrando uns penetras",

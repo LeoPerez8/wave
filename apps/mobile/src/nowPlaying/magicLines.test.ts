@@ -2,7 +2,7 @@ import { startOpening, updateOpening } from "../playback/magicOpeningStatus.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { catalogueOf, GENRE_FAMILIES } from "@wave/core";
-import { magicLines, createMagicLines } from "./magicLines.ts";
+import { needsMagicDots, magicLines, createMagicLines } from "./magicLines.ts";
 
 test("the opening picks get playful, localized lines with a fresh draw before any repeats", () => {
   for (const language of ["en", "pt-BR"] as const) {
@@ -93,4 +93,104 @@ test("opening copy follows the strongest known seed family and late stream evide
   assert.equal(refining.generation, none.generation);
   assert.notEqual(refining.generation, status.generation);
   assert.equal(updateOpening(refining, "refining", new Map([["jazz", 1]])), refining);
+});
+
+test("every family has matching joke slots and lengths across languages", () => {
+  const en = catalogueOf("en").playbackText.magicBanter;
+  const pt = catalogueOf("pt-BR").playbackText.magicBanter;
+  assert.equal(en.gatecrashers.length, pt.gatecrashers.length);
+  for (const { key } of GENRE_FAMILIES) {
+    assert.deepEqual(
+      en.families[key]!.jokes.map((joke) => joke.length),
+      pt.families[key]!.jokes.map((joke) => joke.length),
+      key,
+    );
+  }
+});
+
+test("switching language translates the current joke and keeps its history across openings", () => {
+  const en = catalogueOf("en").playbackText;
+  const pt = catalogueOf("pt-BR").playbackText;
+  const token = {};
+  const book = createMagicLines(() => 0);
+  const draw = book.forOpening(token, en, "", "");
+  draw.next("search");
+  assert.equal(draw.next("search", "metal"), "Trying to read the band name");
+  const translated = book.forOpening(token, pt, "", "");
+  assert.equal(translated.current("refining"), "Tentando entender o nome da banda");
+  assert.equal(translated.next("refining"), "Ampliando o logotipo");
+  assert.equal(translated.next("refining"), "Desisto.");
+  assert.equal(translated.next("refining", "rock"), pt.magicBanter.families.rock!.lines[0]);
+  const fresh = book.forOpening({}, pt, "", "");
+  fresh.next("search");
+  assert.equal(fresh.next("search", "metal"), "Barrando uns penetras");
+  const next = book.forOpening({}, en, "", "");
+  next.next("search");
+  assert.equal(next.next("search"), en.magicSearchLines.act(""));
+});
+
+test("translating the opener leaves the sequence roll for the next tick", () => {
+  const book = createMagicLines(() => 0);
+  const token = {};
+  book.forOpening(token, catalogueOf("en").playbackText, "", "").current("search", "rock");
+  const pt = catalogueOf("pt-BR").playbackText;
+  const draw = book.forOpening(token, pt, "", "");
+  assert.equal(draw.current("search", "rock"), pt.magicBanter.families.rock!.lines[0]);
+  assert.equal(draw.next("refining", "rock"), "Procurando o baixista");
+});
+
+test("both phases rotate title lines and keep a complete fallback for an empty title", () => {
+  for (const language of ["en", "pt-BR"] as const) {
+    const text = catalogueOf(language).playbackText;
+    for (const phase of ["search", "refining"] as const) {
+      const draw = magicLines(text, phase, "Caramel", "", () => 0);
+      const lines = Array.from({ length: 10 }, draw);
+      assert.equal(new Set(lines.filter((line) => line.includes("Caramel"))).size, 3);
+      const unnamed = magicLines(text, phase, "   ", "", () => 0);
+      assert.equal(unnamed(), magicLines(text, phase, "", "", () => 0)());
+    }
+  }
+});
+
+test("ordinary draws give family lines 60% and rare singles 5% with or without a family", () => {
+  for (const language of ["en", "pt-BR"] as const) {
+    const text = catalogueOf(language).playbackText;
+    const family = text.magicBanter.families.rock!.lines;
+    for (const key of ["rock", undefined]) {
+      const lines = Array.from({ length: 100 }, (_, i) =>
+        createMagicLines(() => i / 100)
+          .forOpening({}, text, "", "")
+          .next("search", key),
+      );
+      assert.equal(lines.filter((line) => family.includes(line)).length, key ? 60 : 0);
+      assert.equal(lines.filter((line) => line.includes("…")).length, 5);
+    }
+  }
+});
+
+test("all nine rare singles carry their own ellipsis, including the laughing guest", () => {
+  for (const language of ["en", "pt-BR"] as const) {
+    const text = catalogueOf(language).playbackText;
+    const draw = createMagicLines(() => 0.99).forOpening({}, text, "", "");
+    const rare = Array.from({ length: 9 }, () => draw.next("refining", "rock"));
+    assert.equal(new Set(rare).size, 9);
+    assert.match(rare.join(" "), /Justin Bieber[^…]*… 😂/);
+    for (const line of rare) {
+      assert.match(line, /^[^…]+…(?: 😂)?$/);
+      assert.equal(needsMagicDots(line), false);
+    }
+  }
+  assert.ok(needsMagicDots("Picking songs"));
+});
+
+test("a rare draw waits for the punch line", () => {
+  const text = catalogueOf("en").playbackText;
+  let roll = 0;
+  const draw = createMagicLines(() => roll).forOpening({}, text, "", "");
+  draw.next("search");
+  assert.equal(draw.next("search", "metal"), "Trying to read the band name");
+  roll = 0.99;
+  assert.equal(draw.next("refining"), "Zooming in on the logo");
+  assert.equal(draw.next("refining"), "I give up.");
+  assert.match(draw.next("refining"), /…/);
 });

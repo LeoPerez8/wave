@@ -5,6 +5,7 @@ export interface MagicBanter {
       { readonly lines: readonly string[]; readonly jokes: readonly (readonly string[])[] }
     >
   >;
+  readonly rare: readonly string[];
   readonly universal: readonly string[];
   readonly gatecrashers: readonly string[];
 }
@@ -285,6 +286,17 @@ export const magicBanterEn: MagicBanter = {
       jokes: [],
     },
   },
+  rare: [
+    "Trying to figure out who let Justin Bieber in here… 😂",
+    "I asked the stars. They suggested another song…",
+    "No musicians were harmed in the making of this queue…",
+    "My mom says this queue is great…",
+    "Accepting bribes in the form of favorites…",
+    "I promised I’d give it my best shot this time…",
+    "Erasing all evidence of the first attempt…",
+    "Working my magic. They don’t call it Magic Queue for nothing…",
+    "You’re still reading this?…",
+  ],
   universal: [
     "Sorting the gorgeous tunes from the charming ones",
     "Turning away some gatecrashers",
