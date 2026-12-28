@@ -354,8 +354,8 @@ speeding things up after that, even if items that only need more use are still u
 merges every PR.
 
 - **A `cover` round makes phones time the item,** and makes nothing faster. The app's PR adds the
-  timing and its budget to `TIMING_BUDGETS`, with the new kind's line in `TIMED`, which the types ask
-  for. Any other change to the loop's reading goes in a PR of its own. Scrolling has its ticket: #2874.
+  timing and its budget to `TIMING_BUDGETS`, with the new kind's line in `TIMED` and in the
+  inventory, which the types and a test ask for. Any other change to the loop's reading goes in a PR of its own. Scrolling has its ticket: #2874.
 - **`unknown` is every touch nothing claimed,** so it can't be timed. Covering it means finding what
   those touches are and giving each a kind of its own.
 - **An item phones already time takes no round,** however few timings it has: `later` says it needs
