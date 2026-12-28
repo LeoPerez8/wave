@@ -30,6 +30,7 @@ export const collaborationPtBr: typeof collaborationEn = {
   alreadyMember: "Membro",
 
   invites: (count) => `Convites · ${n(count)}`,
+  viewInvite: "Ver",
   inviteLine: (name, songs) => `${name} te convidou · ${songs}`,
   decline: "Recusar",
   accept: "Aceitar",

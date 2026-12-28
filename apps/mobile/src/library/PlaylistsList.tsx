@@ -3,6 +3,7 @@ import { LibraryInvites } from "@/collaboration/LibraryInvites";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLibraryQueryState } from "./sharedQueries";
 import IconPlaylist from "@tabler/icons-react-native/IconPlaylist";
+import IconDotsVertical from "@tabler/icons-react-native/IconDotsVertical";
 import {
   importProgressLine,
   importRing,
@@ -11,7 +12,7 @@ import {
   type PlaylistLayout,
   type ShownPlaylists,
 } from "@wave/core";
-import { useCallback, useMemo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useLayoutEffect, useRef, useState } from "react";
 import {
   ScrollView,
   useWindowDimensions,
@@ -25,6 +26,7 @@ import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { playlistCardRowHeight } from "@/catalog/playlistTileSize";
 import { EmptyState } from "@/components/EmptyState";
+import { IconButton } from "@/components/IconButton";
 import { useLargeTitleTop } from "@/components/LargeTitleScreen";
 import { useChromeInset } from "@/chrome/chrome";
 import { TextButton } from "@/components/TextButton";
@@ -34,7 +36,7 @@ import type { ActionItems } from "@/playback/actionTargets";
 import { selectableRow } from "@/selection/selectableRow";
 import { useListSelection, type ListSelection } from "@/selection/useListSelection";
 
-import { LibraryReadFeedback } from "./LibraryReadFeedback";
+import { LibraryReadNote } from "./LibraryReadFeedback";
 import { ArrangeablePlaylists, TILE_GRIP_INSET } from "./ArrangeablePlaylists";
 import { FavoritesExportLine } from "./FavoritesExportLine";
 import { useShownCollaborations } from "./collaborativePlaylists";
@@ -257,7 +259,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
   const { playlists } = list;
   const pins = pinnedPlaylists.useValue();
   const read = useLibraryQueryState("playlists");
-  useScreenContent(read === "ready");
+  useScreenContent(read === "ready" || read === "error");
   const layout = usePlaylistLayout();
   const bottomInset = useChromeInset();
   const tile = useTileSize(layout);
@@ -272,25 +274,43 @@ export function PlaylistsList({ empty }: { empty: string }) {
     },
     [endSelection],
   );
-  const smartScroll = useRef<ScrollViewInstance>(null);
-  useTabScrollToTop(smartScroll);
+  const tabScroll = useRef<ScrollViewInstance>(null);
+  useTabScrollToTop(tabScroll);
   useLayoutEffect(() => {
     if (process.env.EXPO_PUBLIC_WAVE_PERF === "1" && selection.selecting)
       perfMark("playlist.selected");
   }, [selection.selecting]);
   const header = useMemo(
     () => (
-      <PlaylistsHeader
-        count={playlists.length}
-        selected={browseTab}
-        onSelect={selectBrowseTab}
-        footer={<FavoritesExportLine />}
-      />
+      <PlaylistsHeader count={playlists.length} selected={browseTab} onSelect={selectBrowseTab} />
     ),
     [playlists.length, browseTab, selectBrowseTab],
   );
-  const lead = useMemo(() => <ImportBatchLine />, []);
+  const lead = useMemo(
+    () => (
+      <>
+        <ImportBatchLine />
+        <FavoritesExportLine />
+      </>
+    ),
+    [],
+  );
   const collaborations = useShownCollaborations();
+  const menuLabel = strings.playlists.playlistActions;
+  const renderListMenu = useCallback(
+    (playlist: PlaylistRow) => (
+      <IconButton
+        icon={IconDotsVertical}
+        style={{ alignItems: "flex-end" }}
+        label={`${menuLabel}, ${playlist.name}`}
+        verbatim
+        tone="secondary"
+        opensMenu
+        onPress={() => playlistPress(playlist, selection).onLongPress()}
+      />
+    ),
+    [menuLabel, selection],
+  );
   const renderPlaylist = useCallback(
     (playlist: PlaylistRow, index: number, arrangeable: boolean) => (
       <PlaylistView
@@ -308,49 +328,35 @@ export function PlaylistsList({ empty }: { empty: string }) {
     [list, pins, layout, tile, selection, collaborations],
   );
 
-  if (browseTab === "smart") {
+  if (browseTab === "smart" || playlists.length === 0) {
     return (
       <ScrollView
-        ref={smartScroll}
+        key={browseTab}
+        ref={tabScroll}
         className="flex-1"
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
       >
+        {lead}
         {header}
-        <SmartInPlaylists
-          layout={layout}
-          tile={tile}
-          selecting={false}
-          empty={
-            <EmptyState
-              icon={IconPlaylist}
-              title={strings.library.nothingHereYet}
-              message={strings.playlists.noSmartPlaylists}
-            />
-          }
-        />
+        {browseTab === "smart" ? (
+          <SmartInPlaylists
+            layout={layout}
+            tile={tile}
+            selecting={false}
+            empty={
+              <EmptyState
+                icon={IconPlaylist}
+                title={strings.library.nothingHereYet}
+                message={strings.playlists.noSmartPlaylists}
+              />
+            }
+          />
+        ) : read !== "ready" ? (
+          <LibraryReadNote queryKey="playlists" state={read} list="playlists" />
+        ) : (
+          <EmptyState icon={IconPlaylist} title={strings.playlists.noPlaylists} message={empty} />
+        )}
       </ScrollView>
-    );
-  }
-
-  if (playlists.length === 0 && read !== "ready")
-    return (
-      <View>
-        <View style={{ paddingHorizontal: grid.margin }}>{header}</View>
-        <LibraryReadFeedback queryKey="playlists" state={read} list="playlists" />
-      </View>
-    );
-
-  if (playlists.length === 0) {
-    return (
-      <View style={{ paddingHorizontal: grid.margin }}>
-        {header}
-        <EmptyState
-          icon={IconPlaylist}
-          title={strings.playlists.noPlaylists}
-          message={empty}
-          action={<FavoritesExportLine />}
-        />
-      </View>
     );
   }
 
@@ -385,6 +391,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
       selecting={selection.selecting}
       header={header}
       lead={lead}
+      renderListMenu={renderListMenu}
       renderPlaylist={renderPlaylist}
     />
   );
@@ -396,12 +403,10 @@ export function PlaylistsList({ empty }: { empty: string }) {
  */
 function PlaylistsHeader({
   count,
-  footer,
   selected,
   onSelect,
 }: {
   count: number;
-  footer: ReactNode;
   selected: PlaylistBrowseTab;
   onSelect: (tab: PlaylistBrowseTab) => void;
 }) {
@@ -409,7 +414,7 @@ function PlaylistsHeader({
   return (
     <View style={{ paddingBottom: CELL }}>
       <LibraryInvites />
-      <View className="flex-row flex-wrap items-center" style={{ columnGap: CELL * 3 }}>
+      <View className="flex-row flex-wrap items-center" style={{ columnGap: CELL * 2 }}>
         <View style={{ flexGrow: 1 }}>
           <CatalogLine>{strings.playlists.playlistCount(count)}</CatalogLine>
         </View>
@@ -427,7 +432,6 @@ function PlaylistsHeader({
           smart: strings.playlists.smartTab,
         })}
       />
-      {footer}
     </View>
   );
 }
@@ -442,13 +446,16 @@ function PlaylistsActions() {
   return (
     <View className="flex-row flex-wrap items-center" style={{ columnGap: CELL * 3 }}>
       <TextButton
-        label={strings.playlists.importPlaylists}
+        label={strings.imports.import}
+        accessibilityLabel={strings.playlists.importPlaylists}
+        labelVariant={{ variant: "subheadline" }}
         opensMenu={ytMusic}
         onPress={openPlaylistImport}
         style={{ flexShrink: 0 }}
       />
       <TextButton
         label={strings.playlists.newPlaylist}
+        labelVariant={{ variant: "subheadline" }}
         opensMenu
         onPress={createAndOpen}
         style={{ flexShrink: 0 }}

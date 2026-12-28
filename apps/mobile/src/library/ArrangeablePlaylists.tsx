@@ -74,6 +74,7 @@ type CellProps = {
   arrangeable: boolean;
   playlist: PlaylistRow;
   renderPlaylist: Props["renderPlaylist"];
+  renderListMenu: Props["renderListMenu"];
   handlers: DragHandlers;
 };
 
@@ -93,6 +94,7 @@ const ArrangeableCell = memo(function ArrangeableCell({
   arrangeable,
   playlist,
   renderPlaylist,
+  renderListMenu,
   handlers,
 }: CellProps) {
   const children = renderPlaylist(playlist, index, arrangeable);
@@ -113,11 +115,11 @@ const ArrangeableCell = memo(function ArrangeableCell({
     <GestureDetector gesture={grip}>
       <View
         accessible={false}
-        importantForAccessibility="no-hide-descendants"
+        importantForAccessibility={list ? "no" : "no-hide-descendants"}
         className="items-end justify-center"
         style={
           list
-            ? { width: GRIP_TARGET, height: cells.height, marginLeft: -CELL * 2 }
+            ? { width: GRIP_TARGET, height: cells.height }
             : {
                 position: "absolute",
                 right: 0,
@@ -129,7 +131,9 @@ const ArrangeableCell = memo(function ArrangeableCell({
         }
       >
         {/* Hidden, not removed, while selecting or finding: the cells keep their size. */}
-        {arrangeable && (
+        {/* The row's dots open its menu on tap. A hold activates the parent pan and cancels the tap. */}
+        {arrangeable && list && renderListMenu(playlist)}
+        {arrangeable && !list && (
           <IconGripVertical
             size={ICON.settings.size}
             color={look.grip}
@@ -191,6 +195,8 @@ type Props = {
    * list (the batch's "Importing playlists · 12 of 80").
    */
   lead?: ReactNode;
+  /** In List the same target opens the menu on tap and reorders on hold. */
+  renderListMenu: (playlist: PlaylistRow) => ReactNode;
   /**
    * Draws the playlist at [index] of the playlists shown as the layout shows
    * it; [arrangeable] says whether it can be moved (not while selecting or
@@ -230,6 +236,7 @@ const PlaylistCells = memo(function PlaylistCells({
   header,
   lead,
   renderPlaylist,
+  renderListMenu,
   inSight,
 }: Props & { inSight: boolean }) {
   // A scroll or a drag renders the list here, without PlaylistsList (#1490).
@@ -301,6 +308,7 @@ const PlaylistCells = memo(function PlaylistCells({
         arrangeable={arrangeable}
         playlist={playlist}
         renderPlaylist={renderPlaylist}
+        renderListMenu={renderListMenu}
         handlers={listDrag.handlers}
       />
     );

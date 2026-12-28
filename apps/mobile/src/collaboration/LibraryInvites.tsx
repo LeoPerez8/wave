@@ -29,22 +29,20 @@ export function LibraryInvites() {
   const invites = useReceivedInvites();
   if (invites.length === 0) return null;
   return (
-    <View style={{ paddingBottom: CELL * 3 }}>
+    <View style={{ paddingBottom: CELL }}>
       <CatalogLine header>{strings.collaboration.invites(invites.length)}</CatalogLine>
-      <View style={{ marginTop: CELL }}>
-        {invites.map((invite) => (
-          <Fragment key={invite.id}>
-            <InviteRow invite={invite} />
-            <Hairline />
-          </Fragment>
-        ))}
-      </View>
+      {invites.map((invite) => (
+        <Fragment key={invite.id}>
+          <InviteRow invite={invite} />
+          <Hairline />
+        </Fragment>
+      ))}
     </View>
   );
 }
 
 function InviteRow({ invite }: { invite: InvitePreview }) {
-  const { language } = useLocalisation();
+  const { language, strings } = useLocalisation();
   const line = receivedInviteLine(invite, language);
   // One answer at a time: the buttons wait while it is on its way.
   const [sending, setSending] = useState(false);
@@ -57,25 +55,28 @@ function InviteRow({ invite }: { invite: InvitePreview }) {
       <Press
         verbatim
         accessibilityRole="button"
-        accessibilityLabel={`${invite.playlistName}, ${line}`}
+        accessibilityLabel={`${strings.collaboration.viewInvite}, ${invite.playlistName}, ${line}`}
         haptic="selection"
         depth={0.015}
         onPress={() => openInvitePreview(invite.id)}
         className="flex-row items-center"
-        style={{ gap: CELL * 2, minHeight: THUMB }}
+        style={{ gap: CELL * 1.5, minHeight: THUMB }}
       >
         <Mosaic paths={invite.artworkPaths} size={THUMB} radius={RADIUS.badge} />
         <View className="flex-1">
           <Text verbatim variant="subheadline" weight={500} numberOfLines={1}>
             {invite.playlistName}
           </Text>
-          <Text variant="footnote" tone="secondary" numberOfLines={1}>
+          <Text variant="footnote" tone="secondary" numberOfLines={2}>
             {line}
           </Text>
         </View>
+        <Text variant="subheadline" weight={500} tone="accent">
+          {strings.collaboration.viewInvite}
+        </Text>
       </Press>
       {/* Under the text, so the name and the line keep the row's width: Decline, then Accept. */}
-      <View className="flex-row justify-end" style={{ marginRight: -CELL * 1.5 }}>
+      <View className="flex-row flex-wrap justify-end" style={{ marginRight: -CELL * 1.5 }}>
         <InviteAnswerButtons busy={sending} onAnswer={answer} />
       </View>
     </View>

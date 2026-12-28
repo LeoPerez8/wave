@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { processColor, type NativeSyntheticEvent, type ViewProps } from "react-native";
 import { grid } from "@/catalog/grid";
 import { useThemeColor } from "@/theme/useThemeColor";
-import { libraryEntryIcon } from "@/library/libraryEntryIcon";
+import { libraryEntryIcon, libraryIconPaths } from "@/library/libraryEntryIcon";
 
 type Entry = {
   id: LibraryEntryId;
@@ -41,7 +41,7 @@ export function LibraryViewport({
     const detail = count === undefined ? "" : formatNumber(language, count);
     return {
       id,
-      icon: libraryEntryIcon(id),
+      iconPath: libraryIconPaths[libraryEntryIcon(id)],
       label,
       detail,
       changed: changed !== undefined,

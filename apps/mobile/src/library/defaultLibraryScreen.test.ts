@@ -16,6 +16,8 @@ Object.assign(globalThis, {
       { id: "artists", label: "Artists", count: 162, onPress: () => {} },
       { id: "favorites", label: "Favorites", count: 309, onPress: () => {} },
       { id: "genres", label: "Genres", count: 27, onPress: () => {} },
+      { id: "recognized", label: "Recognized songs", count: 5, onPress: () => {} },
+      { id: "followed", label: "Followed artists", onPress: () => {} },
     ],
   },
 });
@@ -24,10 +26,6 @@ const [{ default: LibraryScreen }] = await loadWithStubs<
   [typeof import("../app/(tabs)/library.tsx")]
 >([import.meta.resolve("../app/(tabs)/library.tsx")], {
   ...nativeStubs(),
-  "@/catalog/sections": stubModule("export const findSection=id=>({slug:id});"),
-  "@wave/core": stubModule(
-    'export const ICON={menu:{size:22,stroke:1.75}},formatNumber=(_,value)=>value.toLocaleString("en-US");',
-  ),
   "@/localisation/localisation": stubModule("export const useLocalisation=()=>({language:'en'});"),
   "@tabler/icons-react-native/IconCheck": stubModule("export default 'check';"),
   "react-native": stubModule("export const View='view';"),
@@ -44,7 +42,7 @@ const [{ default: LibraryScreen }] = await loadWithStubs<
   `),
 });
 
-test("the default Library route renders the six ordered, counted accent icon rows", async () => {
+test("the default Library keeps accent icons and counts on optional rows too", async () => {
   let tree!: ReactTestRenderer;
   await act(() => {
     tree = create(createElement(LibraryScreen));
@@ -60,14 +58,16 @@ test("the default Library route renders the six ordered, counted accent icon row
         "Artists, 162",
         "Favorites, 309",
         "Genres, 27",
+        "Recognized songs, 5",
+        "Followed artists",
       ],
     );
     assert.deepEqual(
       rows.map((row) => row.findByType("svg").props.width),
-      [22, 22, 22, 22, 22, 22],
+      Array(8).fill(22),
     );
     assert.deepEqual(
-      rows.map((row) => row.findByType("path").props.d),
+      rows.slice(0, 6).map((row) => row.findByType("path").props.d),
       [
         "M9 18V5l11-2v13M9 9l11-2M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
         "M3 6h12M3 11h12M3 16h7M18 17V9l4 1M18 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
@@ -78,12 +78,16 @@ test("the default Library route renders the six ordered, counted accent icon row
       ],
     );
     assert.deepEqual(
+      rows.slice(6).map((row) => row.findByType("path").props.d),
+      [rows[0]!, rows[3]!].map((row) => row.findByType("path").props.d),
+    );
+    assert.deepEqual(
       rows.map((row) => row.findByType("path").props.stroke),
-      Array(6).fill("runtime-accent"),
+      Array(8).fill("runtime-accent"),
     );
     assert.deepEqual(
       rows.map((row) => row.findByType("path").props.strokeWidth),
-      Array(6).fill(1.65),
+      Array(8).fill(1.65),
     );
     assert.deepEqual(
       rows.map(
@@ -92,7 +96,7 @@ test("the default Library route renders the six ordered, counted accent icon row
             (node) => node.type === "view" && node.props.style?.marginRight !== undefined,
           )[0]?.props.style.marginRight,
       ),
-      Array(6).fill(12),
+      Array(8).fill(12),
     );
     assert.deepEqual(
       rows.map(
@@ -101,7 +105,7 @@ test("the default Library route renders the six ordered, counted accent icon row
             (node) => node.type === "view" && node.props.style?.minHeight !== undefined,
           )[0]?.props.style.minHeight,
       ),
-      Array(6).fill(48),
+      Array(8).fill(48),
     );
   } finally {
     await act(() => tree.unmount());

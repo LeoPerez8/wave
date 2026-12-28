@@ -184,9 +184,15 @@ test("the mobile editor names the combined mixes and playlists section", () => {
   }
 });
 
-test("the empty Home guide names today's sections in both languages", () => {
-  assert.match(catalogueOf("en").home.emptyMessage, /mixes, playlists and orbits/i);
-  assert.match(catalogueOf("pt-BR").home.emptyMessage, /mixes, playlists e órbitas/i);
+test("empty Home suggests a local first step with YT Music off in both languages", () => {
+  for (const [language, folder] of [
+    ["en", /music folder/i],
+    ["pt-BR", /pasta de música/i],
+  ] as const) {
+    const message = catalogueOf(language).home.emptyMessage;
+    assert.match(message, folder);
+    assert.doesNotMatch(message, /mix|orbit|órbita/i);
+  }
 });
 
 test("DJ's neutral mode switch names artist selection in both languages", () => {
