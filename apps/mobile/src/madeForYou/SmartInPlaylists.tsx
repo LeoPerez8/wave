@@ -20,8 +20,8 @@ import { openSmartPlaylistActions } from "./SmartPlaylistCards";
 import { smartPlaylistsShown } from "./smartPlaylistsShown";
 
 /**
- * The smart playlists shown in Playlists, before the owner's own whatever the
- * sort, in Home's order and the list's [layout] (Core's
+ * The smart playlists shown in Playlists' Smart tab, in Home's order and the
+ * list's [layout] (Core's
  * `smartPlaylistsInPlaylists`), each count after a ✦ ("✦ 25 songs"). A tap
  * opens the page (the empty one when it has no songs today), a long press its
  * menu. They aren't arranged, selected, found or offered in Add to Playlist:
