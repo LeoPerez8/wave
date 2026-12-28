@@ -145,7 +145,6 @@ export function CollaborationScreen({
           ))}
         </View>
         <MotionSlot>
-          {" "}
           {pending.length > 0 && (
             <View style={{ marginTop: CELL * 4 }}>
               <DisclosureSection
