@@ -136,6 +136,7 @@ const [{ SongList }, { useDragSelect }, { useListSelection }, { AccessibilityInf
         "@/catalog/Artwork": { Artwork: '"artwork"' },
       },
     ),
+    "./miniPlayerClearance": stubModule("export const useMiniPlayerClearance = () => ({})"),
     "@legendapp/list/react-native": stubModule(`
     import { createElement, Fragment } from ${JSON.stringify(import.meta.resolve("react"))};
     export const LegendList = ({ data, renderItem }) =>

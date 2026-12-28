@@ -1135,6 +1135,37 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     },
   },
   {
+    ...screen("mini-player-notice", "/", "Playback failure in the mini player's artist line."),
+    target: "playing-song",
+    open: async () => {
+      (await import("./playerFixture")).playerNoticeFixture();
+    },
+  },
+  {
+    ...screen("now-playing-notice", "/", "Playback failure in the album line."),
+    target: "playing-song",
+    open: async () => {
+      (await import("./playerFixture")).playerNoticeFixture();
+      await nowPlaying();
+    },
+  },
+  ...[false, true].map((fail): CanvasScenario => ({
+    ...screen(
+      fail ? "now-playing-translation-failed" : "now-playing-translated",
+      "/",
+      fail
+        ? "Translation failed. Try Again restores the translation."
+        : "Translated verses below a saved Genius description.",
+    ),
+    target: "playing-song",
+    open: async (song) => {
+      await (await import("./playerFixture")).translatedLyricsFixture(song, fail);
+      await nowPlaying();
+      const { currentLocalisation } = await import("@/localisation/localisation");
+      await press(currentLocalisation().strings.playbackText.lyrics);
+    },
+  })),
+  {
     ...screen("up-next", "/", "The saved queue's Up Next screen."),
     target: "playing-song",
     open: async () => {

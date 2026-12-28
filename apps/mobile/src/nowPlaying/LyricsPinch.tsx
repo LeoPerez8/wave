@@ -1,4 +1,5 @@
 import {
+  drawnTextSize,
   keptLineHeight,
   lyricsPinchScroll,
   lyricsScale,
@@ -64,8 +65,8 @@ export function useLyricsScaleValue(): SharedValue<number> {
 
 /**
  * The sizes a pinch changes, as animated styles each shared by every line,
- * so a pinch frame updates five styles rather than one per line: the words,
- * their translation, the room between the two, around a synced line, and
+ * so a pinch frame updates six styles rather than one per line: the words,
+ * their translation and its placeholder, the room between the two, around a synced line, and
  * between stanzas.
  */
 export function useLyricsScaleStyles(scale: SharedValue<number>) {
@@ -80,6 +81,9 @@ export function useLyricsScaleStyles(scale: SharedValue<number>) {
     fontSize: TRANSLATION_FONT.fontSize * scale.get(),
     lineHeight: TRANSLATION_FONT.lineHeight * scale.get(),
   }));
+  const placeholder = useAnimatedStyle(() => ({
+    height: drawnTextSize(sizes, TRANSLATION_FONT.lineHeight * scale.get()),
+  }));
   const translationGap = useAnimatedStyle(() => ({ paddingTop: (CELL / 2) * scale.get() }));
   const syncedLine = useAnimatedStyle(() => ({
     paddingVertical: CELL * scale.get(),
@@ -87,8 +91,8 @@ export function useLyricsScaleStyles(scale: SharedValue<number>) {
   }));
   const stanzaGap = useAnimatedStyle(() => ({ height: CELL * 2 * scale.get() }));
   return useMemo(
-    () => ({ words, translation, translationGap, syncedLine, stanzaGap }),
-    [words, translation, translationGap, syncedLine, stanzaGap],
+    () => ({ words, translation, placeholder, translationGap, syncedLine, stanzaGap }),
+    [words, translation, placeholder, translationGap, syncedLine, stanzaGap],
   );
 }
 

@@ -33,6 +33,7 @@ import { RowInsetContext } from "./rowInset";
 import type { SongRowActions } from "./SongRow";
 import { useSongRows, type SongRowsOptions } from "./useSongRows";
 import { useStagedRows } from "./stagedRows";
+import { useMiniPlayerClearance } from "./miniPlayerClearance";
 import type { SongListEntry } from "./songListSources";
 
 export type { SongListSelection } from "./useSongRows";
@@ -185,6 +186,7 @@ export function SongList<T>({
   useRenderCost("SongList");
   const { height: windowHeight, fontScale } = useWindowDimensions();
   const listRef = useLegendListRef(ref);
+  const clearance = useMiniPlayerClearance(listRef, list);
   const given = useStagedRows(data, stagedRows, windowHeight, fontScale);
   const selecting = selection?.selecting === true;
   // TalkBack's drag-select: "Select to here" on each row the list can check, while selecting.
@@ -271,6 +273,7 @@ export function SongList<T>({
       // It stops scrolling while a long-pressed finger is held, in its scroll view (#1560).
       renderScrollComponent={animated ? heldAnimatedListScroll : heldListScroll}
       {...list}
+      {...clearance}
       ref={listRef}
       data={given}
       ListHeaderComponent={
