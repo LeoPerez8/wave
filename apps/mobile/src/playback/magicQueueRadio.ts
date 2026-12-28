@@ -568,6 +568,7 @@ const rankMagicRadios = (
     const refresh = (live?: MagicSession, latest?: typeof library) =>
       Effect.gen(function* () {
         rankings.length = 0;
+        knownVideos.clear();
         if (live) {
           // Core reopens just this pass's replaceable slots. Don't exclude them here.
           checkpoint = {

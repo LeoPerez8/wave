@@ -13,6 +13,10 @@ import * as Queue from "effect/Queue";
 
 const CHECKPOINTS = [10, 25];
 
+/** Refill while there is still one song ahead, or hand off if that refill cannot help. */
+export const openingNeedsRefill = (state: QueueState): boolean =>
+  state.entries.length - state.index <= 2;
+
 type Steps = ReturnType<typeof magicOpeningSteps>;
 type Update = NonNullable<Steps extends Generator<void, infer Result> ? Result : never>;
 type Ranking = Pick<MagicOpeningInput, "seed" | "liked" | "fallback"> & {
@@ -125,16 +129,16 @@ export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
       for (;;) {
         const snapshot = pass.snapshot();
         if (!snapshot || snapshot.session.id !== pass.sessionId) return null;
+        // A check finishing mid-rank may be newer than the genres that rank read.
+        const eligible = !previous && !final && !early ? new Set(checkedVideos) : undefined;
         const ranking = yield* pass.rank(snapshot.session);
-        const limited = !previous && !final && !early;
+        if (eligible && ranking.knownVideos) for (const id of ranking.knownVideos) eligible.add(id);
         const update = yield* pass.select(
           magicOpeningSteps({
             ...snapshot,
             ...ranking,
             previous,
-            checkedVideos: !limited
-              ? undefined
-              : new Set([...checkedVideos, ...(ranking.knownVideos ?? [])]),
+            checkedVideos: eligible,
           }),
         );
         const live = pass.snapshot();
@@ -148,7 +152,7 @@ export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
         if (!update) return null;
         // Edits or new evidence can rule out the entire priority group.
         if (update.needsAlternative || (!previous && update.batch.songs.length === 0)) {
-          if (!limited) return null;
+          if (!eligible) return null;
           seeking = true;
           if (checked.checked > count) notify();
           continue checkpoints;
@@ -165,7 +169,7 @@ export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
         break;
       }
       const state = pass.snapshot()?.state;
-      const exhausted = urgent && state && state.entries.length - state.index <= 2;
+      const exhausted = urgent && state && openingNeedsRefill(state);
       if ((final && refining) || exhausted)
         return { firstAt, firstSongs, escaped, songs: previous.visible.size, progress: checked };
       if (final) notify();

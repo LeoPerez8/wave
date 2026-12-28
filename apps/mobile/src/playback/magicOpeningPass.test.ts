@@ -331,3 +331,50 @@ test("before preparing a mismatch the pass waits for a checked neutral reserve",
   assert.deepEqual(shown, [5, 9]);
   assert.equal(first, "yt:8");
 });
+
+test("a reserve checked while ranking waits for fresh evidence before it can become next", async () => {
+  const { settings } = flow();
+  const read = Promise.withResolvers<void>();
+  const ranked = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<RadioGenreProgress>();
+  const seed = settings.initial.seed.map((s, i) =>
+    i < 5 ? { ...s, outOfGenre: true as const } : s,
+  );
+  let first: string | undefined;
+  const pass = Effect.runPromise(
+    runMagicOpening({
+      ...settings,
+      classify: ({ progress: report }) =>
+        Effect.promise(async () => {
+          report(progress(6));
+          await read.promise;
+          report(progress(7), "6");
+          ranked.resolve();
+          return finish.promise;
+        }),
+      rank: () =>
+        Effect.promise(async () => {
+          const stale = !first;
+          read.resolve();
+          await ranked.promise;
+          return {
+            seed: stale
+              ? seed
+              : seed.map((s) => (s.trackId === "yt:6" ? { ...s, outOfGenre: true as const } : s)),
+            liked: [],
+            knownVideos: new Set(["8"]),
+          };
+        }),
+      publish: (update) =>
+        settings.publish(update).pipe(
+          Effect.map((ok) => {
+            first ??= update.command.trackIds[0];
+            finish.resolve(progress(50));
+            return ok;
+          }),
+        ),
+    }),
+  );
+  await pass;
+  assert.equal(first, "yt:8");
+});
