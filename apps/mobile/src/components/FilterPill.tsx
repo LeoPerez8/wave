@@ -6,6 +6,7 @@ import { View } from "react-native";
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import { useThemeColor } from "@/theme/useThemeColor";
 
 /** A filter pill's drawn height; its touch target reaches 48dp through slop. */
 export const FILTER_PILL_HEIGHT = CELL * 4;
@@ -28,10 +29,11 @@ export function FilterPill({
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
+  const accent = useThemeColor("accent");
   return (
     <TextButton
       variant="pill"
-      tone="primary"
+      tone="secondary"
       label={label}
       accessibilityLabel={label}
       selected={selected}
@@ -42,7 +44,7 @@ export function FilterPill({
       {(color) => (
         <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
           {selected && (
-            <IconCheck size={ICON.small.size} color={color} strokeWidth={ICON.small.stroke} />
+            <IconCheck size={ICON.small.size} color={accent} strokeWidth={ICON.small.stroke} />
           )}
           <Text variant="footnote" weight={500} tone="none" style={{ color }}>
             {label}

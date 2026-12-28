@@ -1,12 +1,13 @@
-import { formatNumber, type AppLanguage } from "@wave/core";
+import { formatNumber, type AppLanguage, type LibraryEntryId } from "@wave/core";
 import { requireNativeView } from "expo";
 import { useLayoutEffect, useRef, useState } from "react";
 import { processColor, type NativeSyntheticEvent, type ViewProps } from "react-native";
 import { grid } from "@/catalog/grid";
 import { useThemeColor } from "@/theme/useThemeColor";
+import { libraryEntryIcon } from "@/library/libraryEntryIcon";
 
 type Entry = {
-  id: string;
+  id: LibraryEntryId;
   label: string;
   count?: number | undefined;
   changed?: string | undefined;
@@ -40,6 +41,7 @@ export function LibraryViewport({
     const detail = count === undefined ? "" : formatNumber(language, count);
     return {
       id,
+      icon: libraryEntryIcon(id),
       label,
       detail,
       changed: changed !== undefined,

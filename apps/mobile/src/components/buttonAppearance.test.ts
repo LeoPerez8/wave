@@ -47,6 +47,13 @@ test("choice pills keep their selected ink and fill", () => {
   assert.equal(textButtonAppearance({ variant: "pill" }).background, "fill");
 });
 
+test("neutral selected pills keep a neutral fill and foreground ink", () => {
+  assert.deepEqual(textButtonAppearance({ variant: "pill", tone: "secondary", selected: true }), {
+    color: "foreground",
+    background: "fill",
+  });
+});
+
 test("every text button presses through Press, never a bare Pressable (#1682)", () => {
   const source = readFileSync(new URL("./TextButton.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(source, /\bPressable\b/);
