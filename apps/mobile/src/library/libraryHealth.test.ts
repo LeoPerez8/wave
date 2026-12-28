@@ -486,6 +486,7 @@ test("the share spares the copy Keep the Best keeps, not the group's first", asy
   await settle();
   const counted = ready(health).health;
   assert.equal(counted.total - counted.inOrder, 2);
+  assert.equal(health.duplicateChoices(ready(health), new Map())[0]?.thumbPath, "/thumbs/1.jpg");
   // Leave as Is counts again from memory, with the same copies.
   health.leaveAsIs("lyrics", [3]);
   const left = ready(health).health;

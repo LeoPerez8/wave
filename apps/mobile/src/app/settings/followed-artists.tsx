@@ -1,7 +1,5 @@
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
-import { ICON } from "@wave/core";
-import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
-import IconChevronUp from "@tabler/icons-react-native/IconChevronUp";
+import { TextButton } from "@/components/TextButton";
 import { useLegendListRef } from "@/lib/legendListRef";
 import { useListScroll } from "@/lib/useListScroll";
 
@@ -11,7 +9,7 @@ import { useWindowDimensions, View } from "react-native";
 import { Text } from "@/components/Text";
 import { SegmentedControl } from "@/components/SegmentedControl";
 
-import { grid } from "@/catalog/grid";
+import { CELL, grid } from "@/catalog/grid";
 import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import { Hairline } from "@/catalog/Hairline";
@@ -30,12 +28,7 @@ import { FollowArtistRow } from "@/settings/FollowLevelIcons";
 import { FollowSuggestions } from "@/settings/FollowSuggestions";
 import { useFollowCountryName } from "@/settings/followCountry";
 import { setFollowedArtistsEnabled, useFollowedArtistsEnabled } from "@/settings/followedArtists";
-import {
-  SECTION_GAP,
-  SettingsEditorScreen,
-  SettingsPageRow,
-  SettingsSectionHeading,
-} from "@/settings/SettingsPage";
+import { SECTION_GAP, SettingsEditorScreen } from "@/settings/SettingsPage";
 
 const NO_FOLLOWS: readonly FollowedArtist[] = [];
 
@@ -78,11 +71,13 @@ const keyOf = (follow: FollowedArtist): string => follow.key;
  * header element it passes on stays the same, so the header doesn't.
  */
 function FollowList({
+  list,
   follows,
   header,
   footer,
   country,
 }: {
+  list: ReturnType<typeof useLegendListRef>;
   follows: readonly FollowedArtist[];
   header: ReactElement;
   footer: ReactElement | null;
@@ -92,7 +87,6 @@ function FollowList({
   // The Look preview bar floats at the bottom: the last row scrolls clear of it.
   const previewBarRoom = usePreviewBarRoom();
   const { legendProps } = useListScroll(0);
-  const list = useLegendListRef();
   const renderFollow = ({ item }: { item: FollowedArtist }) => (
     <FollowedArtistItem follow={item} country={country} />
   );
@@ -125,8 +119,8 @@ function FollowList({
 }
 
 /**
- * Settings › Followed artists: the switch and the country, the icons' legend,
- * a search for artists to follow with suggestions under it, then every follow.
+ * Settings › Followed artists: preferences in the header and artist search above
+ * the Following and Suggestions tabs.
  * The follows are a virtualized list (#1442): a page holding hundreds of them
  * mounts only the rows on screen, a few a frame until the screen is filled.
  */
@@ -135,6 +129,7 @@ export default function FollowedArtistsSettingsScreen() {
   const { strings } = useLocalisation();
   const searchStrings = strings.followArtistSearch;
   const enabled = useFollowedArtistsEnabled();
+  const list = useLegendListRef();
   const follows = useFollows();
   const [query, setQuery] = useState("");
   const [preferencesOpen, setPreferencesOpen] = useState(false);
@@ -148,23 +143,11 @@ export default function FollowedArtistsSettingsScreen() {
   );
   useScreenContent(true);
   const followed = searching ? new Map(follows.map((follow) => [follow.key, follow])) : null;
+  const suggestions = enabled && section === "suggestions";
   const header = (
-    <View style={{ gap: SECTION_GAP }}>
-      <SettingsPageRow
-        title={preferencesOpen ? strings.settings.close : strings.settings.preferences}
-        summary={null}
-        trailing={
-          preferencesOpen ? (
-            <IconChevronUp size={ICON.small.size} />
-          ) : (
-            <IconChevronDown size={ICON.small.size} />
-          )
-        }
-        onPress={() => setPreferencesOpen((open) => !open)}
-      />
+    <View style={{ gap: CELL }}>
       {preferencesOpen && (
         <View>
-          <SettingsSectionHeading>{strings.settings.followSettingsHead}</SettingsSectionHeading>
           <SettingsSwitch
             label={strings.settings.followedArtists}
             value={enabled}
@@ -210,33 +193,49 @@ export default function FollowedArtistsSettingsScreen() {
             {searchLine}
           </Text>
         )}
-        {section === "following" && !searching && follows.length === 0 && (
-          <Text variant="subheadline" tone="secondary" className="py-3">
-            {strings.settings.youArentFollowingAnyArtistsYet}
-          </Text>
-        )}
       </View>
-      <SegmentedControl
-        label={strings.settings.followedArtistsListHead}
-        role="tab"
-        underline
-        fill
-        selected={section}
-        onSelect={setSection}
-        segments={[
-          { id: "following", label: strings.settings.followedArtistsListHead },
-          { id: "suggestions", label: strings.settings.followSuggestionsHead },
-        ]}
-      />
+      {enabled && !searching && (
+        <SegmentedControl
+          label={strings.settings.followedArtistsListHead}
+          role="tab"
+          underline
+          fill
+          selected={section}
+          onSelect={setSection}
+          segments={[
+            { id: "following", label: strings.settings.followedArtistsListHead },
+            { id: "suggestions", label: strings.settings.followSuggestionsHead },
+          ]}
+        />
+      )}
+      {!suggestions && !searching && follows.length === 0 && (
+        <Text variant="subheadline" tone="secondary" className="py-3">
+          {strings.settings.youArentFollowingAnyArtistsYet}
+        </Text>
+      )}
     </View>
   );
   return (
-    <SettingsEditorScreen page="followedArtists">
+    <SettingsEditorScreen
+      page="followedArtists"
+      actions={
+        <TextButton
+          label={preferencesOpen ? strings.settings.close : strings.settings.preferences}
+          accessibilityState={{ expanded: preferencesOpen }}
+          labelVariant={{ variant: "subheadline", weight: 500 }}
+          onPress={() => {
+            if (!preferencesOpen) void list.current?.scrollToOffset({ offset: 0, animated: false });
+            setPreferencesOpen((open) => !open);
+          }}
+        />
+      }
+    >
       <FollowList
-        follows={searching || section !== "following" ? NO_FOLLOWS : follows}
+        list={list}
+        follows={searching || suggestions ? NO_FOLLOWS : follows}
         header={header}
         footer={
-          section === "suggestions" ? (
+          suggestions ? (
             <FollowSuggestions enabled={enabled} hidden={searching} follows={follows} />
           ) : null
         }

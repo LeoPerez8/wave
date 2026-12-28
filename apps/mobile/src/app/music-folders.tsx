@@ -180,16 +180,10 @@ function FolderLists({
     other: strings.settings.otherMusicLocations,
   });
   const secondary = useThemeColor("secondary");
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(
-    () =>
-      new Set(
-        groups.flatMap((group) =>
-          group.roots.filter((root) => root.exclusions.length > 0).map((root) => root.path),
-        ),
-      ),
-  );
+  // Roots and exclusions can arrive separately. Remember only explicit collapses.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (path: string) =>
-    setExpanded((current) => {
+    setCollapsed((current) => {
       const next = new Set(current);
       if (next.has(path)) next.delete(path);
       else next.add(path);
@@ -207,7 +201,7 @@ function FolderLists({
               ? label.relativePath.slice(0, label.relativePath.lastIndexOf("/"))
               : null;
             const summary = roots.find((candidate) => candidate.path === root.path);
-            const open = expanded.has(root.path);
+            const open = !collapsed.has(root.path);
             const detail =
               [
                 parent === null ? null : strings.settings.folderPath(parent),

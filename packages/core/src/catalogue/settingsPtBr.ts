@@ -40,6 +40,7 @@ export const settingsPtBr: typeof settingsEn = {
   layoutSearchHead: "Busca",
   appearanceModeHead: "Modo",
   ytMusicAccountHead: "Conta",
+  noFollowSuggestions: "Ainda não há sugestões.",
   followSuggestionsHead: "Sugestões",
   followedArtistsListHead: "Seguindo",
   followSettingsHead: "Ajustes de acompanhamento",

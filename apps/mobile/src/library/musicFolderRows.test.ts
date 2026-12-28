@@ -27,7 +27,7 @@ const [{ default: Folders }] = await loadWithStubs<[typeof import("../app/music-
         "@/library/hooks": {
           useLoadedScanRoots:
             '() => [{path:"/storage/emulated/0/Music"},{path:"/storage/emulated/0/Downloads"}]',
-          useLoadedExcludedFolders: '() => ["/storage/emulated/0/Music/Live/Rehearsals"]',
+          useLoadedExcludedFolders: "() => globalThis.excludedFolders",
           useScanStatus: '() => "scanning"',
         },
         "@/components/IconButton": { IconButton: '"action"' },
@@ -56,10 +56,14 @@ const [{ default: Folders }] = await loadWithStubs<[typeof import("../app/music-
 );
 
 test("only a collapsed parent counts exclusions and scanning locks every folder action", () => {
+  Object.assign(globalThis, { excludedFolders: [] });
   let tree!: ReactTestRenderer;
   act(() => {
     tree = create(createElement(Folders));
   });
+  assert.equal(tree.root.findAllByType("press" as never).length, 0);
+  Object.assign(globalThis, { excludedFolders: ["/storage/emulated/0/Music/Live/Rehearsals"] });
+  act(() => tree.update(createElement(Folders)));
   const parent = tree.root.findByType("press" as never);
   const lines = () => tree.root.findAllByType("text" as never).map((n) => n.props.children);
   assert.ok(lines().includes("In Music/Live"));

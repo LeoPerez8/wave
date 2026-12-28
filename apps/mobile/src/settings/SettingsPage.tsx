@@ -161,12 +161,16 @@ export function SettingsPageScreen({
  * header: an arrangement editor, whose drag holds the scrolling still, or
  * Settings › Downloads' virtualized list.
  */
-export function SettingsEditorScreen({ children, ...id }: PageId & { children: ReactNode }) {
+export function SettingsEditorScreen({
+  children,
+  actions,
+  ...id
+}: PageId & { children: ReactNode; actions?: ReactNode }) {
   const { strings } = useLocalisation();
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
-      <ScreenHeader title={pageTitle(id, strings)} />
+      <ScreenHeader title={pageTitle(id, strings)} actions={actions} />
       {children}
     </View>
   );

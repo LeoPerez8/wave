@@ -120,6 +120,11 @@ test("Portuguese pending invites wrap the status and sender beside Cancel", () =
       renderer.root.findByType("disclosure" as never).props.title,
       "Convites pendentes · 1",
     );
+    assert.ok(renderer.root.findByProps({ label: "Convidar" }));
+    assert.equal(
+      renderer.root.findByProps({ children: "Road trip" }).props.numberOfLines,
+      undefined,
+    );
     assert.ok(renderer.root.findByProps({ label: "Cancelar" }));
   } finally {
     act(() => renderer.unmount());
