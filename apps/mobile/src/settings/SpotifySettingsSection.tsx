@@ -63,6 +63,7 @@ export function SpotifySettingsSection() {
   return (
     <DisclosureSection
       title="Spotify"
+      accountHeader
       leading={<AccountServiceMark>S</AccountServiceMark>}
       detail={strings.settings.accountPurposeSpotify}
       value={view.kind === "account" ? strings.settings.connected : strings.settings.notConnected}
