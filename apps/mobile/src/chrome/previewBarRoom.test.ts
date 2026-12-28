@@ -23,7 +23,9 @@ const [{ chrome, useChromeInset, useFloatingChromeHeight }, { previewBarUp }] = 
   "@/playback/Player": stubModule(
     `export const playbackState = { subscribe: () => () => {}, get: () => ({ item: globalThis.waveItem ?? null }) };`,
   ),
-  "@/selection/selection": stubModule(`export const useIsSelecting = () => false;`),
+  "@/selection/selection": stubModule(
+    `export const useIsSelecting = () => globalThis.waveSelecting;`,
+  ),
 });
 
 /** What the hooks give on Home with nothing playing. */
@@ -80,5 +82,28 @@ test("lists and root menus clear a mini player that grows with its text (#2637)"
   } finally {
     delete phone.waveItem;
     delete phone.waveFontScale;
+  }
+});
+
+test("the last song stays in place when selection replaces the taller player", () => {
+  const phone = globalThis as {
+    waveItem?: object;
+    waveFontScale?: number;
+    waveSelecting?: boolean;
+  };
+  try {
+    phone.waveItem = {};
+    phone.waveFontScale = 2;
+    const before = read();
+    phone.waveSelecting = true;
+    const selected = read();
+    assert.equal(selected.inset, before.inset);
+    assert.equal(selected.floating, chrome.gap + chrome.selectionBar);
+    phone.waveSelecting = false;
+    assert.equal(read().inset, before.inset);
+  } finally {
+    delete phone.waveItem;
+    delete phone.waveFontScale;
+    delete phone.waveSelecting;
   }
 });

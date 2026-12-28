@@ -255,8 +255,9 @@ export function useSongRows<T>({
       const row = shownOf(item, index);
       if (row === null) return null;
       const { entry, key, state, shown } = row;
+      // Keep a checkable row's swipe wrapper mounted. SongRow disables its gesture and actions.
       const directions =
-        onSongSwipe === undefined || selection?.selecting
+        onSongSwipe === undefined || (selection?.selecting && !shown.selecting)
           ? NO_SWIPE
           : entry.play !== undefined
             ? playDirectionsOf(entry.play.song, key, snapshot)

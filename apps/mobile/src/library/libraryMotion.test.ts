@@ -15,6 +15,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const phone = { scan: null as unknown, reduced: false };
 Object.assign(globalThis, { __libraryMotion: phone });
 const [
+  { default: LibrarySettingsScreen },
   { ScanProgressBanner },
   { LibraryReadNote },
   { ArtistShowsList },
@@ -22,6 +23,7 @@ const [
   { FavoritesBody },
 ] = await loadWithStubs<
   [
+    typeof import("../app/settings/library.tsx"),
     typeof import("../components/ScanProgressBanner.tsx"),
     typeof import("./LibraryReadFeedback.tsx"),
     typeof import("./ArtistShows.tsx"),
@@ -30,6 +32,7 @@ const [
   ]
 >(
   [
+    import.meta.resolve("../app/settings/library.tsx"),
     import.meta.resolve("../components/ScanProgressBanner.tsx"),
     import.meta.resolve("./LibraryReadFeedback.tsx"),
     import.meta.resolve("./ArtistShows.tsx"),
@@ -55,6 +58,8 @@ const [
       ]),
     ),
     ...nativeStubs(),
+    "@/settings/SettingsPage": stubModule('export const SettingsPageScreen="page", SECTION_GAP=40'),
+    "@/settings/LibrarySettingsSection": stubModule('export const LibrarySettingsSection="rows"'),
     "react-native": stubModule(
       `export * from "${nativeStubs()["react-native"]}";export const Linking={},ScrollView="scroll";`,
     ),
@@ -78,6 +83,38 @@ export const useReducedMotion = () => globalThis.__libraryMotion.reduced;
     ),
   },
 );
+test("Library settings reserve the section gap only while the scan banner is visible", async () => {
+  let tree!: ReactTestRenderer;
+  phone.scan = null;
+  await act(() => {
+    tree = create(createElement(LibrarySettingsScreen));
+  });
+  try {
+    const page = () => tree.root.find((node) => String(node.type) === "page");
+    const rows = tree.root.find((node) => String(node.type) === "rows");
+    assert.equal(page().children.length, 1);
+    phone.scan = { status: "scanning", phase: "finding", filesFound: 5 };
+    await act(() => tree.update(createElement(LibrarySettingsScreen)));
+    const progress = tree.root.findByProps({ accessibilityRole: "progressbar" });
+    assert.equal(progress.props.style.paddingBottom, 24);
+    assert.equal(progress.props.style.marginBottom, 40);
+    phone.scan = { status: "failed", message: "Offline" };
+    await act(() => tree.update(createElement(LibrarySettingsScreen)));
+    const failure = tree.root.findByProps({ accessibilityLiveRegion: "polite" });
+    assert.equal(failure.parent?.props.style.marginBottom, 40);
+    phone.scan = null;
+    await act(() => tree.update(createElement(LibrarySettingsScreen)));
+    assert.equal(page().children.length, 1);
+    assert.equal(tree.root.findAll((node) => node.props.style?.marginBottom === 40).length, 0);
+    assert.equal(
+      tree.root.find((node) => String(node.type) === "rows"),
+      rows,
+    );
+  } finally {
+    await act(() => tree.unmount());
+  }
+});
+
 test("scan counts stay in place and completion yields the space to the list, including a quick restart", async () => {
   let tree!: ReactTestRenderer;
   const scan = (filesRead: number) => ({
