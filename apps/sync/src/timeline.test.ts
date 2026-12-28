@@ -134,7 +134,7 @@ test("viewer hide and reveal changes converge by stamp and are shared only with 
   );
 });
 
-test("collaboration members can read and append the shared history", async () => {
+test("members keep shared history and private visibility through an owner transfer", async () => {
   const service = await harness();
   const owner = await service.signIn();
   const member = await service.signIn({ sub: "google-sub-2", email: "bo@example.com" });
@@ -173,6 +173,15 @@ test("collaboration members can read and append the shared history", async () =>
     ).status,
     200,
   );
+  const state = { actionId: "owner-action", hidden: true, changedAt: 20, phoneId: "phone" };
+  const path = "/v1/timeline?playlist=list-1";
+  assert.equal((await service.request("PUT", path, { session: member, json: state })).status, 204);
+  const visibility = async (session: string) => {
+    const response = await service.request("GET", path + "&since=2&hiddenSince=0", { session });
+    return ((await response.json()) as { hidden: unknown[] }).hidden;
+  };
+  assert.deepEqual(await visibility(owner), []);
+  assert.deepEqual(await visibility(member), [state]);
   const answer = await service.request("GET", "/v1/timeline?playlist=list-1&since=0", {
     session: member,
   });
@@ -185,6 +194,7 @@ test("collaboration members can read and append the shared history", async () =>
   assert.equal(first.actions.length, 1);
   assert.equal((await requestAccountDeletion(service, owner)).status, 204);
   assert.equal(first.more, true);
+  assert.deepEqual(await visibility(member), [state]);
   const nextResponse = await service.request(
     "GET",
     `/v1/timeline?playlist=list-1&since=${first.cursor}`,

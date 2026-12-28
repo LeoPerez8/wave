@@ -1323,8 +1323,8 @@ fields. Existing clients can keep pushing and pulling while the new service runs
 For Playlist Timeline (#3026), deploy migrations through `0035_timeline_owners` and these routes before
 the app release. Verify a personal playlist and a collaborative playlist with synthetic accounts:
 push/retry an action, read it from another authorized member, reject a stranger, and confirm one
-account's hide/reveal does not appear in another account's response. The previous Worker remains
-compatible with old clients; a new client skips Timeline sync on its 404 and retries later.
+account's hide/reveal does not appear in another account's response. A client skips Timeline
+sync on a missing route (404) and retries later. After 0035, use only Workers with owner support.
 
 Before the desktop sign-in ticket ships, the owner must create a Desktop OAuth client,
 set `GOOGLE_DESKTOP_CLIENT_ID` on the Worker (for example with
