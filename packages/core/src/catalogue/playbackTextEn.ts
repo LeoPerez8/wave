@@ -1,3 +1,4 @@
+import { magicBanterEn } from "./magicBanterEn.ts";
 import { plural } from "../plural.ts";
 import { formatNumber } from "../formatting.ts";
 export const playbackTextEn = {
@@ -267,6 +268,8 @@ export const playbackTextEn = {
   couldntLoadRecommendations: "Couldn't load recommendations.",
   magicSearching: "Choosing the first five songs",
   magicRefining: "Refining your Magic Queue",
+  magicBanter: magicBanterEn,
+  magicFollows: (artist: string) => `Trying to find out who ${artist} follows`,
   magicSearchLines: {
     song: (title: string) => (title ? `Catching the mood of ${title}` : "Catching the mood"),
     act: (artist: string) =>

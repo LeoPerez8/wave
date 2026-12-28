@@ -645,7 +645,14 @@ const rankMagicRadios = (
       candidates,
       likedCandidates,
       rankings,
-      opening: opening ? { pool: streamPool, refresh, songs: () => library.songs } : null,
+      opening: opening
+        ? {
+            pool: streamPool,
+            refresh,
+            songs: () => library.songs,
+            profile: () => seedRanking.profile,
+          }
+        : null,
       transitionData: transitionProfiles
         ? {
             previousFound,

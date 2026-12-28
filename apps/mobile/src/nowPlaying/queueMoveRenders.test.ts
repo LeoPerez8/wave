@@ -25,7 +25,12 @@ const reanimated = JSON.stringify(countingReanimated);
  */
 interface Scope {
   reduced?: boolean;
-  opening?: { sessionId: string; phase: "search" | "refining" } | null;
+  opening?: {
+    generation?: object;
+    family?: string;
+    sessionId: string;
+    phase: "search" | "refining";
+  } | null;
   rows: string[];
   listRenders?: number;
   /** Each song row's last props, by row key. */
@@ -1300,6 +1305,36 @@ test("ending refinement preserves the mounted row and its gestures", async () =>
     scope().opening = null;
     await act(() => show({ ...state, entries: state.entries.slice() }));
     assert.ok(first === song(), "the first pick stays mounted when the indicator disappears");
+  } finally {
+    scope().opening = null;
+    await act(() => renderer.unmount());
+  }
+});
+
+test("a backstage joke spans search and refinement at the original cadence and never delays completion", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  t.mock.method(Math, "random", () => 0);
+  const state = { ...queueAt(0), context: { kind: "magic", id: "session" } as const };
+  const generation = {};
+  scope().opening = { sessionId: "session", generation, phase: "search" };
+  const renderer = await drawQueue(state);
+  const rendered = () => JSON.stringify(renderer.toJSON());
+  try {
+    await act(() => t.mock.timers.tick(3000));
+    scope().opening = { sessionId: "session", generation, phase: "refining", family: "metal" };
+    await act(() => show({ ...state, entries: [...state.entries] }));
+    await drawAll();
+    assert.doesNotMatch(rendered(), /Trying to read the band name/);
+    await act(() => t.mock.timers.tick(400));
+    assert.match(rendered(), /Trying to read the band name/);
+    await act(() => t.mock.timers.tick(3400));
+    assert.match(rendered(), /Zooming in on the logo/);
+    scope().opening = null;
+    await act(() => show({ ...state, entries: [...state.entries] }));
+    await drawAll();
+    assert.doesNotMatch(rendered(), /Zooming in on the logo|I give up/);
+    await act(() => t.mock.timers.tick(3400));
+    assert.doesNotMatch(rendered(), /I give up/);
   } finally {
     scope().opening = null;
     await act(() => renderer.unmount());

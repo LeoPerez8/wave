@@ -1,3 +1,4 @@
+import { magicBanterPtBr } from "./magicBanterPtBr.ts";
 import { plural } from "../plural.ts";
 import { formatNumber } from "../formatting.ts";
 import type { playbackTextEn } from "./playbackTextEn.ts";
@@ -262,6 +263,8 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   couldntLoadRecommendations: "Não foi possível carregar as recomendações.",
   magicSearching: "Escolhendo as cinco primeiras músicas",
   magicRefining: "Refinando sua Fila Mágica",
+  magicBanter: magicBanterPtBr,
+  magicFollows: (artist: string) => `Tentando descobrir quem o ${artistPtBr(artist)} segue`,
   magicSearchLines: {
     song: (title: string) => (title ? `Pegando o clima de ${title}` : "Pegando o clima da fila"),
     act: (artist: string) =>
