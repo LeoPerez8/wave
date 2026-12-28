@@ -1,5 +1,6 @@
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { TextButton } from "@/components/TextButton";
+import { TITLE_CONTROL_OUTDENT } from "@/components/titleMenu";
 import { useLegendListRef } from "@/lib/legendListRef";
 import { useListScroll } from "@/lib/useListScroll";
 
@@ -128,6 +129,7 @@ export default function FollowedArtistsSettingsScreen() {
   useRenderCost("FollowedArtistsScreen");
   const { strings } = useLocalisation();
   const searchStrings = strings.followArtistSearch;
+  const { width, fontScale } = useWindowDimensions();
   const enabled = useFollowedArtistsEnabled();
   const list = useLegendListRef();
   const follows = useFollows();
@@ -222,7 +224,11 @@ export default function FollowedArtistsSettingsScreen() {
         <TextButton
           label={preferencesOpen ? strings.settings.close : strings.settings.preferences}
           accessibilityState={{ expanded: preferencesOpen }}
-          labelVariant={{ variant: "subheadline", weight: 500 }}
+          style={{ marginLeft: CELL, marginRight: TITLE_CONTROL_OUTDENT }}
+          labelVariant={{
+            variant: width <= 360 * fontScale ? "footnote" : "subheadline",
+            weight: 500,
+          }}
           onPress={() => {
             if (!preferencesOpen) void list.current?.scrollToOffset({ offset: 0, animated: false });
             setPreferencesOpen((open) => !open);

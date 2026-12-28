@@ -96,10 +96,21 @@ const followMonthSelector = async (): Promise<void> => {
   const { currentLocalisation } = await import("@/localisation/localisation");
   const { language, strings } = currentLocalisation();
   const { historyMonthTitle } = await import("@wave/core");
-  const monthHeading = (title: string) =>
-    [...document.querySelectorAll<HTMLElement>('[role="heading"]')].find(
+  const { previousMonth, nextMonth } = strings.listeningHistory;
+  const monthHeading = (title: string) => {
+    const heading = [...document.querySelectorAll<HTMLElement>('[role="heading"]')].find(
       (heading) => heading.textContent?.trim() === title,
-    ) ?? null;
+    );
+    const target = heading?.closest('[role="button"]')?.getBoundingClientRect();
+    if (!heading || !target || target.height < 48) return null;
+    const caption = heading.getBoundingClientRect();
+    const center = caption.top + caption.height / 2;
+    for (const label of [previousMonth, nextMonth]) {
+      const arrow = document.querySelector(`[aria-label="${label}"]`)?.getBoundingClientRect();
+      if (!arrow || Math.abs(center - (arrow.top + arrow.height / 2)) > 1) return null;
+    }
+    return heading;
+  };
   const today = new Date();
   const title = (back: number) =>
     historyMonthTitle(
@@ -126,7 +137,6 @@ const followMonthSelector = async (): Promise<void> => {
       `history-months ${label} to ${expected}`,
     );
   };
-  const { previousMonth, nextMonth } = strings.listeningHistory;
   await step(previousMonth, 1);
   await step(previousMonth, 2);
   await step(nextMonth, 1);

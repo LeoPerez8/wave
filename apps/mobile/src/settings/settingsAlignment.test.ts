@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
@@ -38,14 +38,18 @@ const [{ default: FollowedArtistsScreen }] = await loadWithStubs<
       AnimatedLegendList: `(({createElement, cloneElement}) => ({ListHeaderComponent,data,renderItem,ListFooterComponent}) =>
           createElement("list",null,ListHeaderComponent,data.map(item=>cloneElement(renderItem({item}),{key:item.key})),ListFooterComponent))(${react})`,
     },
-    "react-native": { View: `"view"`, useWindowDimensions: `() => ({height: 1000})` },
+    "react-native": {
+      View: `"view"`,
+      useWindowDimensions: `() => ({height: 1000, width: 320, fontScale: 1})`,
+    },
     "@/components/Text": { Text: `"text"` },
     "@/components/TextButton": { TextButton: `"button"` },
+    "@/components/titleMenu": { TITLE_CONTROL_OUTDENT: "15" },
     "@/components/SegmentedControl": { SegmentedControl: `"tabs"` },
     "@/components/SettingsSwitch": { SettingsSwitch: `"switch"` },
     "@/catalog/Hairline": { Hairline: `"hairline"` },
     "@/localisation/localisation": {
-      useLocalisation: `() => ({strings:{settings:{preferences:"Preferences",close:"Close",followSettingsHead:"Follow settings",followedArtists:"Followed artists",followedArtistsListHead:"Following",youArentFollowingAnyArtistsYet:"No follows"},followArtistSearch:{placeholder:"Find artists"},shows:{newReleases:"New releases",newReleasesAndShowsIn:country=>"New releases and shows in "+country,phoneRegion:"your country"}}})`,
+      useLocalisation: `() => ({strings:{settings:{preferences:"Preferences",close:"Close",followedArtists:"Followed artists",followedArtistsListHead:"Following",youArentFollowingAnyArtistsYet:"No follows"},followArtistSearch:{placeholder:"Find artists"},shows:{newReleases:"New releases",newReleasesAndShowsIn:country=>"New releases and shows in "+country,phoneRegion:"your country"}}})`,
       currentLocalisation: `() => ({strings:{library:{couldntOpenArtist:"error"}}})`,
     },
     "@/lib/legendListRef": {

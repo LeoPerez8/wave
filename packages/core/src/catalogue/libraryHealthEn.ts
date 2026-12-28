@@ -94,8 +94,10 @@ export const libraryHealthEn = {
   /** Duplicates. */
   mergeNote:
     "Choose which copy to keep. After you confirm, it takes the others' plays, favorite and playlists; the other files go to Android's trash.",
-  keepBestInAll: "Keep the Best in All",
-  keepChosen: "Keep These Copies",
+  keepCopies: (groups: number, chosen: boolean): string => {
+    if (groups === 1) return "Keep the Selected Copy";
+    return chosen ? "Keep Selections in All" : "Keep the Best in All";
+  },
   stays: "Stays",
   goes: "Goes",
   selectCopyToKeep: (title: string, format: string) =>

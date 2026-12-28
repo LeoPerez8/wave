@@ -418,6 +418,23 @@ export const APPROVED_REVIEW_SCENARIOS: readonly UntargetedScenario[] = [
           ),
         );
       await (await import("@/library/follows")).reloadFollows();
+      // At enlarged system sizes the compact title can legitimately ellipsize.
+      if ((await import("./params")).getCanvasParams().fontScale > 1) return;
+      const { strings } = (await import("@/localisation/localisation")).currentLocalisation();
+      await document.fonts.ready;
+      await waitForControl(() => {
+        const title = [...document.querySelectorAll<HTMLElement>('[role="heading"]')].find(
+          (node) => node.textContent === strings.settings.pages.followedArtists,
+        );
+        const action = [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(
+          (node) => node.textContent === strings.settings.preferences,
+        );
+        if (!title || !action || !title.clientWidth || title.scrollWidth > title.clientWidth)
+          return null;
+        return title.getBoundingClientRect().right <= action.getBoundingClientRect().left
+          ? title
+          : null;
+      }, "Full Followed Artists title");
     },
   },
   {

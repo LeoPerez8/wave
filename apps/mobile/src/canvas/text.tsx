@@ -67,9 +67,37 @@ const ONE_LINE = { whiteSpace: "pre" } as unknown as TextStyle;
 /** RNW ignores Android's font scale. Resolve class typography and scale text, never its box. */
 export const CanvasText = forwardRef<ComponentRef<typeof Text>, TextProps>((props, ref) => {
   const { unscaled, scaled } = useScaledStyle(props);
-  const { onTextLayout, children } = props;
+  const { onTextLayout, children, adjustsFontSizeToFit, minimumFontScale, numberOfLines } = props;
   const element = useRef<ComponentRef<typeof Text>>(null);
   useImperativeHandle(ref, () => element.current!, []);
+  // RNW ignores adjustsFontSizeToFit. Fit one-line labels to the space left by
+  // their neighbours, respecting the same lower bound as the phone.
+  useLayoutEffect(() => {
+    if (!adjustsFontSizeToFit || numberOfLines !== 1 || minimumFontScale === undefined) return;
+    const node = element.current as unknown as HTMLElement | null;
+    if (!node) return;
+    let fitted: string | undefined;
+    const fit = () => {
+      // An animated header can change its own size as the page scrolls.
+      if (node.style.fontSize === fitted) node.style.fontSize = `${scaled.fontSize}px`;
+      const width = node.clientWidth;
+      if (width && node.scrollWidth > width) {
+        const scale = Math.max(minimumFontScale, (width - 1) / node.scrollWidth);
+        const size = Number.parseFloat(getComputedStyle(node).fontSize);
+        node.style.fontSize = `${size * scale}px`;
+        fitted = node.style.fontSize;
+      }
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(node);
+    document.fonts.addEventListener("loadingdone", fit);
+    return () => {
+      observer.disconnect();
+      document.fonts.removeEventListener("loadingdone", fit);
+      if (node.style.fontSize === fitted) node.style.fontSize = `${scaled.fontSize}px`;
+    };
+  }, [adjustsFontSizeToFit, numberOfLines, minimumFontScale, children, scaled.fontSize]);
   useLayoutEffect(() => {
     if (onTextLayout === undefined || element.current === null) return;
     const node = element.current as unknown as HTMLElement;

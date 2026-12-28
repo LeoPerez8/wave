@@ -51,11 +51,11 @@ export function HistoryMonthSelector({
           if (previous) openHistoryMonthAt(previous);
         }}
       />
-      <View ref={titleRef} className="min-h-12 flex-1">
+      <View ref={titleRef} className="flex-1">
         <Press
           accessibilityRole="button"
           accessibilityLabel={title}
-          className="h-full items-center justify-center"
+          className="min-h-12 items-center justify-center"
           onPress={() =>
             openHistoryMonths(
               months,
@@ -65,7 +65,7 @@ export function HistoryMonthSelector({
             )
           }
         >
-          <Text variant="title3" accessibilityRole="header">
+          <Text variant="title3" accessibilityRole="header" className="text-center">
             {title}
           </Text>
         </Press>
