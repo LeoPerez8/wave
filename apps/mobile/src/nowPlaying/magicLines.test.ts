@@ -12,7 +12,11 @@ test("the opening picks get playful, localized lines with a fresh draw before an
     assert.equal(new Set(first).size, 5);
     assert.match(first.join(" "), /Caramel/);
     assert.match(first.join(" "), /Sleep Token/);
-    assert.match(first.join(" "), language === "en" ? /five/ : /cinco/);
+    assert.ok(
+      first.includes(
+        language === "en" ? "Getting the opening act together" : "Montando o show de abertura",
+      ),
+    );
     assert.notEqual(draw(), first.at(-1));
   }
 });
@@ -22,8 +26,8 @@ test("refinement with no usable names rotates generic lines, even across a deck 
     const text = catalogueOf(language).playbackText;
     let next = 0;
     const draw = magicLines(text, "refining", "", "", () => next);
-    const first = Array.from({ length: 8 }, draw);
-    assert.equal(new Set(first).size, 8);
+    const first = Array.from({ length: 7 }, draw);
+    assert.equal(new Set(first).size, 7);
     assert.match(first.join(" "), language === "en" ? /lineup/ : /escalação/);
     next = 0.999;
     assert.notEqual(draw(), first.at(-1));
@@ -146,11 +150,75 @@ test("both phases rotate title lines and keep complete fallbacks for blank title
       const draw = magicLines(text, phase, "Caramel", "", () => 0);
       const lines = Array.from({ length: 10 }, draw);
       assert.equal(new Set(lines.filter((line) => line.includes("Caramel"))).size, 3);
-      const unnamed = magicLines(text, phase, "", "", () => 0);
-      const blank = magicLines(text, phase, "   ", "  ", () => 0);
-      assert.equal(blank(), unnamed());
-      assert.equal(blank(), unnamed());
     }
+    const en = language === "en";
+    const search = magicLines(text, "search", " ", "  ", () => 0);
+    assert.equal(search(), en ? "Catching the mood" : "Pegando o clima da fila");
+    assert.equal(search(), en ? "Seeing who belongs on the bill" : "Vendo quem combina com a fila");
+    const refining = magicLines(text, "refining", " ", "  ", () => 0);
+    assert.equal(refining(), en ? "Finding a good mix" : "Procurando uma boa mistura");
+    assert.equal(refining(), en ? "Putting the lineup together" : "Montando a escalação do show");
+  }
+});
+
+test("the universal pool only asks who an artist follows when a name is present", () => {
+  for (const language of ["en", "pt-BR"] as const) {
+    const text = catalogueOf(language).playbackText;
+    const pool = (artist: string, size: number) => {
+      const draw = createMagicLines(() => 0.9).forOpening({}, text, "", artist);
+      return new Set(Array.from({ length: size }, () => draw.next("search")));
+    };
+    const universal = text.magicBanter.universal;
+    assert.deepEqual(pool("  ", universal.length), new Set(universal));
+    const follows =
+      language === "en"
+        ? "Trying to find out who Sleep Token follows"
+        : "Tentando descobrir quem Sleep Token segue";
+    assert.ok(pool(" Sleep Token ", universal.length + 1).has(follows));
+  }
+});
+
+test("backstage favorites stay in rotation without literal progress notices", () => {
+  for (const language of ["en", "pt-BR"] as const) {
+    const text = catalogueOf(language).playbackText;
+    const { families, universal } = text.magicBanter;
+    const en = language === "en";
+    assert.ok(
+      families.metal!.lines.includes(
+        en ? "Counting the drummer’s pedals" : "Contando quantos pedais o baterista tem",
+      ),
+    );
+    assert.ok(
+      universal.includes(
+        en ? "Sound engineers have feelings too." : "O técnico de som também tem sentimentos.",
+      ),
+    );
+    const lines = [...universal, ...Object.values(families).flatMap((family) => family.lines)];
+    assert.ok(
+      !lines.includes(
+        en
+          ? "The drummer’s out of feet. Two pedals left."
+          : "Faltou pé pro baterista. Sobraram dois pedais.",
+      ),
+    );
+    assert.ok(!lines.includes(en ? "The queue just cut in line." : "A fila furou a fila."));
+    assert.ok(
+      !lines.includes(
+        en ? "The wind machine blew the lyrics away." : "O ventilador levou a letra junto.",
+      ),
+    );
+    const generic = [...text.magicSearchLines.generic, ...text.magicRefineLines.generic];
+    assert.ok(
+      !generic.includes(
+        en ? "Picking the first five songs" : "Escolhendo as cinco primeiras músicas",
+      ),
+    );
+    assert.ok(
+      !generic.includes(en ? "Looking for a good follow-up" : "Procurando uma boa sequência"),
+    );
+    assert.ok(
+      !generic.includes(en ? "Fine-tuning the running order" : "Ajustando a ordem das músicas"),
+    );
   }
 });
 

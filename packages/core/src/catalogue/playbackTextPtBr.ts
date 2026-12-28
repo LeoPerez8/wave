@@ -267,39 +267,34 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   magicFollows: (artist: string) => `Tentando descobrir quem ${artistPtBr(artist)} segue`,
   magicSearchLines: {
     song: [
-      (title: string) => `Só pra ${title} já pediram um camarim.`,
-      (title: string) => `Me infiltrando na lista VIP de ${title}`,
+      (title: string) => `Pegando o clima de ${title}`,
+      (title: string) => `Conferindo a lista de convidados de ${title}`,
       (title: string) => `Tentando não cantar junto com ${title}`,
     ],
-    noTitle: "O nome é segredo até pra banda.",
+    noTitle: "Pegando o clima da fila",
     act: (artist: string) =>
       artist
-        ? `Tentando subir no palco com ${artistPtBr(artist)} de bigode falso`
-        : "A banda esqueceu de dar nome à banda.",
-    generic: [
-      "Cinco músicas, cinco divas e um microfone.",
-      "A banda de abertura pediu uma banda de abertura.",
-      "O repertório tá no guardanapo. Quem pediu sopa?",
-    ],
+        ? `Trocando uma ideia com ${artistPtBr(artist)} pra ver quem combina com a fila`
+        : "Vendo quem combina com a fila",
+    generic: ["Montando o show de abertura"],
   },
   magicRefineLines: {
     song: [
-      (title: string) => `Arrumando um par pra ${title}. Ex não vale.`,
-      (title: string) => `Os vizinhos vetaram o bis de ${title}`,
-      (title: string) => `Até o segurança tá cantando ${title}`,
+      (title: string) => `Procurando companhia pra ${title}`,
+      (title: string) => `Escolhendo o bis de ${title}`,
+      (title: string) => `Guardando um lugar na primeira fila pra ${title}`,
     ],
-    noTitle: "É aquela do tã tã tã.",
+    noTitle: "Procurando uma boa mistura",
     act: (artist: string) =>
       artist
-        ? `Fazendo teste de guitarra imaginária pra ${artistPtBr(artist)}`
-        : "Na escalação tem uma surpresa. É o pai do baterista.",
+        ? `Imaginando quem sairia em turnê com ${artistPtBr(artist)}`
+        : "Montando a escalação do show",
     generic: [
-      "A última da fila passou um vintão pro DJ.",
-      "Achei uma faixa escondida. Ela pediu sigilo.",
-      "Duas sofrências seguidas? Quem trouxe lenço?",
-      "A participação surpresa gritou “cheguei” no microfone.",
+      "Dando uma chance pra quem tá lá no fim da fila",
+      "Garimpando uma pérola escondida",
+      "Vendo quem mais entra nessa vibe",
+      "Abrindo espaço pra uma surpresa",
       "Desempatando duas que juram que são a próxima",
-      "O bis quer ser o primeiro.",
     ],
   },
   magicQueueFrom: (title: string) => `Fila Mágica · a partir de ${title}`,
