@@ -974,8 +974,8 @@ const weekOf = (id: ThrowbackId, now: number) => {
 };
 
 /**
- * The one line under a playlist's name on its page: where its songs come
- * from. A Throwbacks step's names its week at [now] ("Week of 16–22 Dec
+ * The short summary of where a playlist's songs come from. A Throwbacks
+ * step's names its week at [now] ("Week of 16–22 Dec
  * 2025"), each end with its year when it isn't [now]'s.
  */
 export const madeForYouSummary = (
@@ -998,7 +998,7 @@ export const madeForYouSummary = (
 };
 
 /**
- * The ✦ line under a playlist's name on its page: what the owner's rules
+ * The short ✦ line on a playlist's card: what the owner's rules
  * ([stored], one of Forgotten favorites', Just arrived's or Never played's)
  * let in, else `madeForYouSummary`'s line.
  */

@@ -433,6 +433,31 @@ export const discoverMix = (
 /** How many of a mix's artists its tile names. */
 const CAPTION_ARTISTS = 3;
 
+/** A page starts with the same leads as Home, then shows the remaining leads and guests. */
+const discoverMixArtists = (
+  mix: BlendedDiscoverMix,
+  display: "page" | "card",
+): readonly string[] => {
+  const artists = new Map<string, string>();
+  const add = (name: string) => {
+    const key = identityKey(name);
+    if (key && !artists.has(key)) artists.set(key, name);
+  };
+  const seedArtist = mix.seed.artists?.[0];
+  if (mix.seed.genre !== undefined && seedArtist !== undefined) add(seedArtist);
+  const guests: string[] = [];
+  for (const song of mix.songs) {
+    if (display === "card" && artists.size === CAPTION_ARTISTS) break;
+    const credit = song.source === "stream" ? song.song.artists : splitCredit(song.track.artist);
+    if (credit[0] !== undefined) add(credit[0]);
+    if (display === "page") {
+      for (let i = 1; i < credit.length; i++) guests.push(credit[i]!);
+    }
+  }
+  guests.forEach(add);
+  return [...artists.values()];
+};
+
 /**
  * A mix's tile on Home, as the owner's level blends it (`blendDiscoverMix`):
  * named after its seed, over the first three artists it plays (each song's
@@ -449,32 +474,23 @@ const CAPTION_ARTISTS = 3;
 export const discoverMixCaption = (
   mix: BlendedDiscoverMix,
   strings: Catalogue = en,
+  display: "page" | "card" = "card",
 ): {
   readonly title: string;
-  /** The same credited artists as [artists], kept as rows for portrait displays. */
+  /** A card names three leads. The page keeps every credit for its portrait strip. */
   readonly artistNames: readonly string[];
   readonly artists: string;
   readonly line: string;
   readonly artworkUrl: string | null;
 } => {
-  const { genre } = mix.seed;
-  const artists = new Map<string, string>();
-  const seedArtist = mix.seed.artists?.[0];
-  if (genre !== undefined && seedArtist !== undefined)
-    artists.set(identityKey(seedArtist), seedArtist);
-  for (const song of mix.songs) {
-    if (artists.size === CAPTION_ARTISTS) break;
-    const lead =
-      song.source === "stream" ? song.song.artists[0] : splitCredit(song.track.artist)[0];
-    if (lead === undefined) continue;
-    const key = identityKey(lead);
-    if (!artists.has(key)) artists.set(key, lead);
-  }
-  const artistNames = [...artists.values()];
+  const artistNames = discoverMixArtists(mix, display);
+  const short = artistNames.length > CAPTION_ARTISTS;
   return {
     title: strings.discover.mixTitle(discoverMixName(mix.seed, strings)),
     artistNames,
-    artists: artistNames.join(", "),
+    artists: short
+      ? strings.discover.andOthers(artistNames.slice(0, CAPTION_ARTISTS).join(", "))
+      : artistNames.join(", "),
     line: strings.discover.songs(mix.songs.length),
     artworkUrl: mixCover(mix),
   };

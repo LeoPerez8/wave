@@ -10,10 +10,12 @@ import {
   autoSmartPlaylistOf,
   madeForYouEmpty,
   madeForYouHomeCards,
+  madeForYouLine,
   madeForYouPlaylists,
   smartPlaylistChoices,
   smartPlaylistCountLine,
   smartPlaylistOnPage,
+  smartPlaylistReason,
   smartPlaylistsInPlaylists,
   smartRulesOriginal,
   type MadeForYouInputs,
@@ -41,6 +43,35 @@ const THREE_MONTHS: SmartRule = {
   value: { count: 3, unit: "month" },
 };
 const LAST_WEEK: SmartRule = { field: "added", op: "inTheLast", value: { count: 1, unit: "week" } };
+
+test("the page explains Wave's original rules while cards keep their short summaries", () => {
+  const id = "forgotten-favorites";
+  const original = { kind: "rules", rules: smartRulesOriginal(id) } as const;
+  for (const stored of [undefined, null, original]) {
+    assert.equal(
+      smartPlaylistReason(id, ptBR, NOW, stored),
+      "Favoritas que você não ouve há pelo menos 6 meses.",
+    );
+    assert.equal(
+      smartPlaylistReason(id, en, NOW, stored),
+      "Favorites you haven't played in at least 6 months.",
+    );
+    assert.equal(madeForYouLine(id, ptBR, NOW, stored), "Sem tocar há 6 meses ou mais");
+  }
+  assert.equal(
+    smartPlaylistReason("just-arrived", ptBR, NOW),
+    "Músicas que você adicionou à Biblioteca nos últimos 30 dias.",
+  );
+  assert.equal(
+    smartPlaylistReason("never-played", en, NOW),
+    "Each day, Wave picks up to 50 songs you hadn't played before today.",
+  );
+  assert.equal(
+    smartPlaylistReason(id, ptBR, NOW, owned("any", LAST_WEEK, NEVER)),
+    "Adicionada na última semana ou nunca tocada",
+  );
+  assert.equal(smartPlaylistReason("throwback-1y", en, NOW), "Week of Dec 14–20, 2025");
+});
 
 test("an empty playlist with the owner's rules says why from its rules, in both languages", () => {
   const favoriteUnplayed = owned("all", FAVORITE, THREE_MONTHS);
