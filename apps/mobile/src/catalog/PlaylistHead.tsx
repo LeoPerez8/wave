@@ -12,6 +12,7 @@ import { CompactTitleMark } from "@/components/CompactTitle";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
+import { Crossfade } from "@/motion/Crossfade";
 import { Press } from "@/motion/Press";
 
 /** A playlist's cover: its songs' mosaic (a Library playlist's) or its own artwork. */
@@ -76,55 +77,69 @@ export function PlaylistHead({ model }: { model: PlaylistHeadModel }) {
   );
   return (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
-      {onCoverPress === undefined ? (
-        <View>
-          {art}
-          {model.coverOverlay}
-        </View>
-      ) : (
-        <Press
-          accessibilityRole="button"
-          accessibilityLabel={strings.playlists.playlistImage}
-          haptic="selection"
-          depth={0.02}
-          opensMenu
-          onPress={onCoverPress}
-        >
-          {art}
-          {model.coverOverlay}
-        </Press>
-      )}
-      <View style={{ gap: CELL / 2 }}>
-        {title === undefined ? (
-          <HiddenSkeletonLine lineHeight={34} width="70%" />
+      <Crossfade swapKey={cover === undefined ? "loading" : "cover"}>
+        {onCoverPress === undefined ? (
+          <View>
+            {art}
+            {model.coverOverlay}
+          </View>
         ) : (
-          <CompactTitleMark>
-            <Text verbatim variant="title1" accessibilityRole="header">
-              {title}
-            </Text>
-          </CompactTitleMark>
+          <Press
+            accessibilityRole="button"
+            accessibilityLabel={strings.playlists.playlistImage}
+            haptic="selection"
+            depth={0.02}
+            opensMenu
+            onPress={onCoverPress}
+          >
+            {art}
+            {model.coverOverlay}
+          </Press>
         )}
+      </Crossfade>
+      <View style={{ gap: CELL / 2 }}>
+        <Crossfade swapKey={title === undefined ? "loading" : "title"}>
+          {title === undefined ? (
+            <HiddenSkeletonLine lineHeight={34} width="70%" />
+          ) : (
+            <CompactTitleMark>
+              <Text verbatim variant="title1" accessibilityRole="header">
+                {title}
+              </Text>
+            </CompactTitleMark>
+          )}
+        </Crossfade>
         {maker !== undefined && maker !== "" && (
           <Text variant="body" weight={500} tone="secondary">
             {maker}
           </Text>
         )}
         {model.members}
-        {model.furniture === null ? (
-          loading && <HiddenSkeletonLine lineHeight={18} width="40%" />
-        ) : (
-          <LineWithActions actions={menu}>
-            <Text variant="catalog" tone="secondary" tabular>
-              {model.furniture}
-            </Text>
-          </LineWithActions>
+        {(loading || model.furniture !== null) && (
+          <Crossfade swapKey={model.furniture === null ? "loading" : "duration"}>
+            {model.furniture === null ? (
+              <View style={{ minHeight: 24, justifyContent: "center" }}>
+                <HiddenSkeletonLine lineHeight={18} width="40%" />
+              </View>
+            ) : (
+              <LineWithActions actions={menu}>
+                <Text variant="catalog" tone="secondary" tabular>
+                  {model.furniture}
+                </Text>
+              </LineWithActions>
+            )}
+          </Crossfade>
         )}
         {model.status}
       </View>
-      {loading ? (
-        <PlayShuffleSkeleton />
-      ) : (
-        play !== null && <PlayShuffle onPlay={() => play(false)} onShuffle={() => play(true)} />
+      {(loading || play !== null) && (
+        <Crossfade swapKey={loading ? "loading" : "actions"}>
+          {loading ? (
+            <PlayShuffleSkeleton />
+          ) : (
+            play !== null && <PlayShuffle onPlay={() => play(false)} onShuffle={() => play(true)} />
+          )}
+        </Crossfade>
       )}
     </View>
   );

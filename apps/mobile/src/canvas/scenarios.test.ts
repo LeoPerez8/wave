@@ -249,6 +249,17 @@ test("every action that lacked Undo has a state with its toast (#80)", () => {
     assert.equal(canvasScenario(name)?.route, route, name);
 });
 
+test("playlist motion includes a focused filter and selected Timeline recovery", () => {
+  for (const name of [
+    "playlist-filtered",
+    "playlist-suggestions",
+    "playlist-suggestions-offline",
+    "playlist-timeline-recover",
+  ]) {
+    assert.equal(canvasScenario(name)?.target, null);
+  }
+});
+
 test("download verification and playlist import states open on their own pages", () => {
   assert.equal(canvasScenario("download-verifying")?.route, "/settings/downloads");
   for (const name of [

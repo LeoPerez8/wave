@@ -3,11 +3,20 @@ import { test } from "node:test";
 import { createElement, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
+import { makeExternalStore } from "@wave/client/externalStore";
 import type { NativeYtSong } from "../native/waveYtMusic.ts";
 import type { ActionItems } from "../playback/actionTargets.ts";
 import type { SongListSelection } from "../songs/useSongRows.ts";
 
-import { iconStubs, loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import {
+  countingReanimated,
+  timedAnimations,
+  resetTimedAnimations,
+  iconStubs,
+  loadWithStubs,
+  nativeStubs,
+  stubModule,
+} from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -73,12 +82,9 @@ const [{ PlaylistRecommendations, usePlaylistRecommendationsSelection }, selecti
     {
       ...nativeStubs(),
       "react-native-reanimated": stubModule(`
-        const chain = { duration: () => chain, reduceMotion: () => chain };
-        export const FadeIn = chain;
-        export const ReduceMotion = { Never: "never" };
+        export * from "${countingReanimated}";
+        export { default } from "${countingReanimated}";
         export const LayoutAnimationConfig = ({ children }) => children;
-        export const useReducedMotion = () => false;
-        export default { View: "animatedview" };
       `),
       ...iconStubs({ IconArrowDown: "i", IconPlus: "i", IconX: "i" }),
       "@/localisation/localisation": stubModule(`
@@ -150,19 +156,21 @@ const store = <T>(initial: T) => {
   };
 };
 
+const session = store({
+  slots: SLOTS as readonly (Slot | null)[],
+  loading: false,
+  pending: [] as string[],
+  pendingSlots: [] as number[],
+  unfilled: [] as number[],
+  error: null,
+});
 const visit = {
-  session: store({
-    slots: SLOTS,
-    loading: false,
-    pending: [] as string[],
-    pendingSlots: [] as number[],
-    unfilled: [] as number[],
-    error: null,
-  }),
+  session,
   libraryRows: store(new Map([["7", LIBRARY_ROW]])),
   busyLabels: store(new Map<number, string>()),
 } as never;
 
+const sectionSight = makeExternalStore<number | null>(1);
 const ITEMS = [{ itemId: 1 }] as never;
 
 /** The playlist screen's part: it keeps the section's selection, as the list may recycle it. */
@@ -173,6 +181,7 @@ const Screen = ({ shown }: { shown: boolean }): ReactNode => {
         playlistId: 1,
         items: ITEMS,
         visit,
+        sectionSight,
         selection: recommendations,
       })
     : null;
@@ -269,5 +278,53 @@ test("selection in Recommendations doesn't mix with selection in the playlist's 
     assert.equal(songs!.selecting, true);
   } finally {
     await act(() => renderer!.unmount());
+  }
+});
+
+test("a pending recommendation holds its place until exhausted, then closes only its gap", async () => {
+  const initial = session.get();
+  let tree!: ReactTestRenderer;
+  await act(() => {
+    tree = create(createElement(Screen, { shown: true }));
+  });
+  try {
+    const neighbour = tree.root.findByProps({ slot: "c" });
+    const measure = (height: number) =>
+      tree.root
+        .findAll(
+          (node) => typeof node.type === "string" && typeof node.props.onLayout === "function",
+        )[1]!
+        .props.onLayout({ nativeEvent: { layout: { height } } });
+    resetTimedAnimations();
+    measure(84);
+    const slots = [SLOTS[0]!, null, SLOTS[2]!];
+    await act(() => session.set({ ...initial, slots, pendingSlots: [1] }));
+    measure(84);
+    assert.equal(timedAnimations(), 0);
+    await act(() =>
+      session.set({
+        ...initial,
+        slots: [SLOTS[0]!, { ...SLOTS[1]!, key: "replacement" }, SLOTS[2]!],
+      }),
+    );
+    measure(84);
+    assert.equal(timedAnimations(), 0);
+    assert.equal(tree.root.findByProps({ slot: "c" }), neighbour);
+    assert.ok(tree.root.findByProps({ slot: "replacement" }));
+    await act(() => session.set({ ...initial, slots }));
+    measure(0);
+    assert.equal(timedAnimations(), 1);
+    await act(() => session.set(initial));
+    measure(84);
+    assert.equal(timedAnimations(), 2);
+    assert.equal(tree.root.findByProps({ slot: "c" }), neighbour);
+    await act(() => sectionSight.set(null));
+    await act(() => session.set({ ...initial, slots }));
+    measure(0);
+    assert.equal(timedAnimations(), 2, "a recycled section outside the viewport stays still");
+  } finally {
+    await act(() => tree.unmount());
+    session.set(initial);
+    sectionSight.set(1);
   }
 });

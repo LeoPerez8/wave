@@ -934,6 +934,58 @@ const streamedMenu = async (): Promise<void> => {
 
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   {
+    name: "playlist-suggestions-offline",
+    route: "/library/playlists",
+    shows: "The connection drops after the offers arrive. Dismissing one leaves its place empty.",
+    target: null,
+    open: async () => {
+      await releaseNoticeSaid();
+      await (await import("./timelineScenarios")).openPlaylistScenario("offline");
+    },
+  },
+  {
+    name: "playlist-suggestions",
+    route: "/library/playlists",
+    shows:
+      "Five saved offers and one spare. Dismiss once for the spare and again for a radio retry.",
+    target: null,
+    open: async () => {
+      await releaseNoticeSaid();
+      await (await import("./timelineScenarios")).openPlaylistScenario("suggestions");
+    },
+  },
+  {
+    name: "playlist-filtered",
+    route: "/library/playlists",
+    shows: "Find stays focused above the single match in a three-song playlist.",
+    target: null,
+    open: async () => {
+      await releaseNoticeSaid();
+      await (await import("./timelineScenarios")).openPlaylistScenario("filter");
+    },
+  },
+  {
+    name: "playlist-timeline-recover",
+    route: "/library/playlist-timeline/[id]/version",
+    shows: "The missing song selected in Before, with Recover Selected below the songs.",
+    target: null,
+    open: async () => {
+      await releaseNoticeSaid();
+      await (await import("./timelineScenarios")).openTimelineScenario("version");
+      const { currentLocalisation } = await import("@/localisation/localisation");
+      const { playlists } = currentLocalisation().strings;
+      const select = await waitFor(() =>
+        document.querySelector<HTMLElement>(
+          `[aria-label="${playlists.timelineSelectSong("Night Ferry")}"]`,
+        ),
+      );
+      select.click();
+      await waitFor(
+        () => document.body.textContent?.includes(playlists.timelineRecoverSelected) || null,
+      );
+    },
+  },
+  {
     name: "playlist-timeline",
     route: "/library/playlist-timeline/[id]",
     shows:

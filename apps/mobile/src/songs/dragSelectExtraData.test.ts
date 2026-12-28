@@ -110,7 +110,9 @@ const stubs = {
   "@/lib/useListScroll": stubModule(
     "const held = { scroll: { get: () => 0 }, scrollRef: {}, listProps: {} }; export const useListScroll = () => held, usePageListOffset = () => null;",
   ),
-  "@/lib/screenSight": stubModule("export const useSightedStore = (_, get) => get();"),
+  "@/lib/screenSight": stubModule(
+    "export const useScreenSight = () => ({visible: () => true}), useSightedStore = (_, get) => get();",
+  ),
   "@/native/waveNative": stubModule(
     "export const online = () => true, subscribeConnectivity = () => () => {};",
   ),
