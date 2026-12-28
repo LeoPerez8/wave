@@ -7,14 +7,14 @@ import {
 import { memo } from "react";
 import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
+import { Text } from "@/components/Text";
 import { CELL } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
 import { Hairline } from "@/catalog/Hairline";
 import { TextButton } from "@/components/TextButton";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { DownloadSongRow } from "@/settings/DownloadSongRow";
-import { SECTION_GAP, SettingsSectionHeading } from "@/settings/SettingsPage";
+import { SECTION_GAP } from "@/settings/SettingsPage";
 import { clearFailedDownloads, retryFailedDownloads } from "@/ytmusic/YtDownloads";
 
 /**
@@ -24,10 +24,52 @@ import { clearFailedDownloads, retryFailedDownloads } from "@/ytmusic/YtDownload
  * motion so hundreds of failed songs don't register animated styles (#446, #465).
  */
 
-/**
- * The failed section's top row: how many songs failed, Retry All and Clear All for every one
- * ([failed]), and Show or Hide for the songs themselves (collapsed by default).
- */
+// Each action can take a line of its own at large font scales.
+const actionStyle = { maxWidth: "100%" } as const;
+
+function FailureActions({
+  failed,
+  scope,
+  reason,
+}: {
+  failed: readonly FailedDownload<NativeYtSong>[];
+  scope: "all" | "group" | "song";
+  reason?: string;
+}) {
+  const {
+    strings: { settings },
+  } = useLocalisation();
+  const tone = scope === "song" ? "accent" : "secondary";
+  return (
+    <View className="flex-row flex-wrap items-center" style={{ columnGap: CELL * 3 }}>
+      {failed.some((item) => item.retry !== null) && (
+        <TextButton
+          motion="none"
+          style={actionStyle}
+          tone={tone}
+          label={scope === "all" ? settings.retryAll : settings.retryDownload}
+          accessibilityLabel={reason === undefined ? undefined : settings.retryLine(reason)}
+          onPress={() => retryFailedDownloads(failed)}
+        />
+      )}
+      <TextButton
+        motion="none"
+        style={actionStyle}
+        tone={tone}
+        label={scope === "all" ? settings.clearAll : settings.remove}
+        accessibilityLabel={
+          reason !== undefined
+            ? settings.removeFailure(reason)
+            : scope === "song"
+              ? settings.removeFromFailedDownloads
+              : settings.clearAll
+        }
+        onPress={() => clearFailedDownloads(failed)}
+      />
+    </View>
+  );
+}
+
 export const FailedSectionHeader = memo(function FailedSectionHeader({
   row,
   failed,
@@ -40,27 +82,23 @@ export const FailedSectionHeader = memo(function FailedSectionHeader({
   const { strings } = useLocalisation();
   return (
     <View style={{ marginTop: SECTION_GAP }}>
-      <SettingsSectionHeading>{row.line}</SettingsSectionHeading>
-      <View className="flex-row items-center" style={{ gap: CELL * 3 }}>
-        {failed.some((item) => item.retry !== null) && (
-          <TextButton
-            motion="none"
-            label={strings.settings.retryAll}
-            tone="secondary"
-            onPress={() => retryFailedDownloads(failed)}
-          />
-        )}
+      <View
+        className="flex-row flex-wrap items-center justify-between"
+        style={{ minHeight: 49, columnGap: CELL * 1.5 }}
+      >
+        <Text variant="subheadline" weight={500} accessibilityRole="header">
+          {row.line}
+        </Text>
         <TextButton
           motion="none"
-          label={strings.settings.clearAll}
-          tone="secondary"
-          onPress={() => clearFailedDownloads(failed)}
-        />
-        <View className="flex-1" />
-        <TextButton
-          motion="none"
-          tone="secondary"
-          label={row.expanded ? strings.settings.hideSongs : strings.settings.showSongs}
+          style={actionStyle}
+          labelVariant={{ variant: "subheadline" }}
+          label={
+            row.expanded
+              ? strings.settings.collapseFailures
+              : strings.settings.showFailures(failed.length)
+          }
+          accessibilityState={{ expanded: row.expanded }}
           accessibilityLabel={
             row.expanded ? strings.settings.hideFailedSongs : strings.settings.showFailedSongs
           }
@@ -68,6 +106,7 @@ export const FailedSectionHeader = memo(function FailedSectionHeader({
         />
       </View>
       <Hairline />
+      {row.expanded && failed.length > 1 && <FailureActions scope="all" failed={failed} />}
     </View>
   );
 });
@@ -80,18 +119,6 @@ const sameFailedList = (
   a === b ||
   (a.length === b.length && a.every((each, index) => sameFailedDownload(each, b[index] ?? each)));
 
-/** Retry and Remove beside a reason's label: on its bottom edge, a 48dp target through slop. */
-const GROUP_ACTION = {
-  tone: "secondary",
-  style: { minHeight: 0 },
-  hitSlop: { top: CELL * 3, bottom: CELL / 4 },
-} as const;
-
-/**
- * The header of the songs that failed for one reason: the reason and how many as a label, 8dp over
- * its songs, then Retry and Remove for all of them. The [first] reason sits 24dp under the
- * section's row (clear of its buttons' slop); a later one 40dp under the songs before.
- */
 export const FailedGroupHeader = memo(
   function FailedGroupHeader({
     row,
@@ -100,30 +127,12 @@ export const FailedGroupHeader = memo(
     row: FailedGroupRow<NativeYtSong>;
     first: boolean;
   }) {
-    const { strings } = useLocalisation();
     return (
       <View style={{ marginTop: first ? CELL * 3 : SECTION_GAP }}>
-        <View className="mb-2 flex-row items-end" style={{ gap: CELL * 3 }}>
-          <CatalogLine header className="flex-1">
-            {row.line}
-          </CatalogLine>
-          {row.failed.some((item) => item.retry !== null) && (
-            <TextButton
-              motion="none"
-              label={strings.settings.retry}
-              accessibilityLabel={strings.settings.retryLine(row.line)}
-              onPress={() => retryFailedDownloads(row.failed)}
-              {...GROUP_ACTION}
-            />
-          )}
-          <TextButton
-            motion="none"
-            label={strings.settings.remove}
-            accessibilityLabel={strings.settings.removeFailure(row.line)}
-            onPress={() => clearFailedDownloads(row.failed)}
-            {...GROUP_ACTION}
-          />
-        </View>
+        <Text variant="footnote" tone="secondary" accessibilityRole="header">
+          {row.line}
+        </Text>
+        <FailureActions scope="group" failed={row.failed} reason={row.line} />
         <Hairline />
       </View>
     );
@@ -148,23 +157,10 @@ export const FailedDownloadRow = memo(
     failed: FailedDownload<NativeYtSong>;
     covers: boolean;
   }) {
-    const { strings } = useLocalisation();
     const { song, line, detail } = failed;
     return (
-      <DownloadSongRow song={song} covers={covers} line={line} detail={detail}>
-        {failed.retry !== null && (
-          <TextButton
-            motion="none"
-            label={strings.settings.retry}
-            onPress={() => retryFailedDownloads([failed])}
-          />
-        )}
-        <TextButton
-          motion="none"
-          label={strings.settings.remove}
-          accessibilityLabel={strings.settings.removeFromFailedDownloads}
-          onPress={() => clearFailedDownloads([failed])}
-        />
+      <DownloadSongRow song={song} covers={covers} line={line} detail={detail} actionsBelow>
+        <FailureActions scope="song" failed={[failed]} />
       </DownloadSongRow>
     );
   },

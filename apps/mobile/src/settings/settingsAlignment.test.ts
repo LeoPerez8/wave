@@ -10,7 +10,13 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const phone: {
   enabled: boolean;
   wifi: boolean;
-  disclosure?: { title: string; value: string; expanded: boolean; onToggle: () => void };
+  disclosure?: {
+    accountHeader?: boolean;
+    title: string;
+    value: string;
+    expanded: boolean;
+    onToggle: () => void;
+  };
 } = { enabled: true, wifi: true };
 Object.assign(globalThis, { __settingsAlignment: phone });
 
@@ -166,6 +172,7 @@ test("download network preferences show the Wi-Fi setting state and explain it o
     const root = tree!.root;
     assert.equal(root.findAllByType("wifi-switch" as never).length, 0);
     assert.equal(phone.disclosure?.title, "Wi-Fi only");
+    assert.equal(phone.disclosure?.accountHeader, true);
     assert.equal(phone.disclosure?.value, value);
     assert.equal(phone.disclosure?.expanded, false);
     act(() => phone.disclosure?.onToggle());

@@ -100,7 +100,7 @@ test("Settings' pages and Layout's pages read in Portuguese", () => {
       "Filtros de músicas",
       "Volume",
       "Fila",
-      "Só no Wi-Fi",
+      "Baixar só no Wi-Fi",
     ],
   );
   assert.deepEqual(
