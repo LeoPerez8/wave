@@ -104,6 +104,9 @@ export const lookStoredSettings = (
   if (gradient !== undefined) stored.pageGradient = storedPageGradient(gradient);
   if (typeof snapshot.nowPlayingColours === "boolean")
     stored.nowPlayingColours = snapshot.nowPlayingColours ? "on" : "off";
+  // Before #3001 the page tint also chose the player's background.
+  else if (snapshot.nowPlayingColours === undefined && gradient !== undefined)
+    stored.nowPlayingColours = gradient === "off" ? "off" : "on";
   if (isRecord(snapshot.glass))
     stored.glass = writeGlassSettings(readGlassSettings(JSON.stringify(snapshot.glass)));
   const icon = launcherIconById(snapshot.icon);

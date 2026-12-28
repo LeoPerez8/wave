@@ -15,7 +15,14 @@ const light = DEFAULT_THEME.light;
 const glass = DEFAULT_GLASS_SETTINGS;
 
 const sample = (colours: ThemeColors, over: Partial<Parameters<typeof lookSample>[0]> = {}) =>
-  lookSample({ colours, gradient: "off", topColour: null, glass, ...over });
+  lookSample({
+    colours,
+    gradient: "off",
+    nowPlayingColours: false,
+    topColour: null,
+    glass,
+    ...over,
+  });
 
 describe("lookSample", () => {
   test("draws a Look that reads in its own colours: primary on the controls, secondary on the star", () => {
@@ -38,6 +45,13 @@ describe("lookSample", () => {
 
   test("tints the top in Colour at the Top: none off, the highlight for cover colours, the custom colour", () => {
     assert.equal(sample(dark).top, null);
+    for (const gradient of ["off", "cover", "custom"] as const) {
+      const plain = sample(dark, { gradient });
+      const tinted = sample(dark, { gradient, nowPlayingColours: true });
+      assert.equal(plain.playerCorners, null);
+      assert.deepEqual(tinted.playerCorners, [LOOK_SAMPLE_COVER.stops[1], LOOK_SAMPLE_COVER.sun]);
+      assert.equal(tinted.top, plain.top);
+    }
     assert.equal(sample(dark, { gradient: "cover" }).top, dark.highlight);
     assert.equal(sample(dark, { gradient: "custom", topColour: "#336699" }).top, "#336699");
     assert.equal(sample(dark, { gradient: "custom" }).top, dark.accent);
