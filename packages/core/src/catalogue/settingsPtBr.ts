@@ -41,6 +41,7 @@ export const settingsPtBr: typeof settingsEn = {
   followSuggestionsHead: "Sugestões",
   followedArtistsListHead: "Seguindo",
   followSettingsHead: "Ajustes de acompanhamento",
+  preferences: "Preferências",
   fixWholeLibraryHead: "Corrigir toda a Biblioteca",
   clearPhotosHead: "Limpar fotos",
   exportHead: "Exportação",

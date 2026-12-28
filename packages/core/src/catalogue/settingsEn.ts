@@ -49,6 +49,7 @@ export const settingsEn = {
   followSuggestionsHead: "Suggestions",
   followedArtistsListHead: "Following",
   followSettingsHead: "Follow settings",
+  preferences: "Preferences",
   fixWholeLibraryHead: "Fix whole library",
   clearPhotosHead: "Clear photos",
   exportHead: "Export",
