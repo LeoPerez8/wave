@@ -1,6 +1,6 @@
 ﻿/// <reference types="node" />
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 
 import { privateCopyId, readPullPage, type PlaylistSong } from "@wave/core";
 
@@ -12,6 +12,7 @@ import {
 import {
   addToPlaylist,
   createPlaylist,
+  deletePlaylist,
   renamePlaylist,
   selectPlaylists,
   removePlaylistItems,
@@ -27,7 +28,12 @@ import {
   selectPlaylistTimelineHidden,
   selectPlaylistTimelineRecords,
 } from "./playlistTimeline.ts";
-import { applyPlaylistPage, selectUnpushedPlaylist } from "./syncRows.ts";
+import {
+  applyPlaylistPage,
+  applyPulledPage,
+  selectUnpushed,
+  selectUnpushedPlaylist,
+} from "./syncRows.ts";
 import { closeTestDatabase, openTestDatabase } from "./testDatabase.ts";
 
 const song = (title: string): PlaylistSong => ({
@@ -35,7 +41,7 @@ const song = (title: string): PlaylistSong => ({
   song: { title, artists: ["Artist"], album: null, durationMs: 200_000, artworkUrl: null },
 });
 
-test("removal after rejoining merges shared and offline edits into the member's edited copy", async (t) => {
+const sharedPlaylist = async (t: TestContext) => {
   const owner = await openTestDatabase();
   const db = await openTestDatabase();
   t.after(() => {
@@ -56,6 +62,11 @@ test("removal after rejoining merges shared and offline edits into the member's 
     return selectCollaborations(phone)[0]!.playlistId!;
   };
   const remove = () => assert.ok(applyMembership(db, { collaborations: [], ended: [] }));
+  return { owner, db, playlistId, copyId, syncId, join, remove };
+};
+
+test("removal after rejoining merges shared and offline edits into the member's edited copy", async (t) => {
+  const { owner, db, playlistId, copyId, syncId, join, remove } = await sharedPlaylist(t);
   const copy = join(150);
   remove();
   const first = selectPlaylistTimelineRecords(db, copy)[0]!;
@@ -127,4 +138,58 @@ test("removal after rejoining merges shared and offline edits into the member's 
         );
     }
   }
+});
+
+test("a deleted private copy stays deleted and both phones start the same fresh copy", async (t) => {
+  const { owner, db, playlistId, copyId, syncId, join, remove } = await sharedPlaylist(t);
+  const old = join(150);
+  remove();
+  addToPlaylist(db, old, [song("Personal")], 200);
+  const oldHistory = selectPlaylistTimelineRecords(db, old);
+  deletePlaylist(db, old, 250);
+  const other = await openTestDatabase();
+  t.after(() => closeTestDatabase(other));
+  const changes = () => selectUnpushed(db, 100, () => null).rows;
+  applyPulledPage(other, { ...changes(), cursor: "1", more: false }, new Map(), 260);
+
+  addToPlaylist(owner, playlistId, [song("Shared again")], 300);
+  const fresh = join(350);
+  const second = join(350, other);
+  addToPlaylist(db, fresh, [song("Offline")], 400);
+  const baseline = selectPlaylistTimelineRecords(db, fresh)[0]!;
+  keepPulledPlaylistTimelineHidden(db, syncId, "me", {
+    actionId: baseline.id,
+    hidden: true,
+    changedAt: 410,
+    phoneId: "phone",
+  });
+  remove();
+  applyMembership(other, { collaborations: [], ended: [] });
+
+  const visible = selectPlaylists(db);
+  assert.equal(visible.length, 1);
+  const next = visible[0]!.syncId!;
+  assert.notEqual(next, copyId);
+  assert.deepEqual(
+    selectPlaylists(other).map((row) => row.syncId),
+    [next],
+  );
+  assert.deepEqual(selectPrivateCopyNotices(db), [fresh]);
+  const current = selectCurrentPlaylistTimelineSongs(db, fresh);
+  assert.deepEqual(
+    current.map((row) => row.title),
+    ["First", "Shared again", "Offline"],
+  );
+  const history = selectPlaylistTimelineRecords(db, fresh, true);
+  assert.equal(history.length, 3);
+  assert.deepEqual(history.slice(0, 2), selectPlaylistTimelineRecords(other, second, true));
+  assert.ok(history.every((row) => !oldHistory.some((prior) => prior.id === row.id)));
+  assert.notEqual(current[0]!.id, oldHistory[0]!.after[0]!.id);
+  assert.deepEqual(history[2]!.after, current);
+  assert.equal(selectPlaylistTimelineHidden(db, next, "me")[0]?.actionId, history[0]!.id);
+  const rows = changes();
+  assert.equal(rows.playlists.find((row) => row.id === copyId)?.deleted, true);
+  assert.equal(rows.playlists.find((row) => row.id === next)?.deleted, false);
+  applyPulledPage(other, { ...rows, cursor: "2", more: false }, new Map(), 500);
+  assert.deepEqual(selectCurrentPlaylistTimelineSongs(other, second), current);
 });

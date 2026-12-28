@@ -123,6 +123,25 @@ const removeHere = (tx: LibraryDatabase, syncId: string): void => {
 export const makePrivateCopy = (db: LibraryDatabase, syncId: string): void =>
   db.transaction((tx) => copyPrivately(tx, syncId));
 
+// A deletion syncs even to phones that never held the copy. Use its stable id to
+// name the next generation, keeping the original ids until the first deletion.
+const privateDestination = (tx: LibraryDatabase, syncId: string) => {
+  const { playlists, privateCopyNotices } = schema;
+  let prefix = "";
+  for (;;) {
+    const key = (id: string) => privateCopyId(prefix + id);
+    const copyId = key(syncId);
+    const existing = tx
+      .select({ id: playlists.id, deleted: playlists.deleted })
+      .from(playlists)
+      .where(eq(playlists.syncId, copyId))
+      .get();
+    if (!existing?.deleted) return { copyId, existing, key };
+    tx.delete(privateCopyNotices).where(eq(privateCopyNotices.playlistId, existing.id)).run();
+    prefix = copyId + ":";
+  }
+};
+
 /** `makePrivateCopy` in the transaction [tx]. */
 const copyPrivately = (tx: LibraryDatabase, syncId: string): void => {
   const { playlists, playlistItems, privateCopyNotices } = schema;
@@ -144,8 +163,7 @@ const copyPrivately = (tx: LibraryDatabase, syncId: string): void => {
       ),
     )
     .run();
-  const copyId = privateCopyId(syncId);
-  const existing = tx.select().from(playlists).where(eq(playlists.syncId, copyId)).get();
+  const { copyId, existing, key } = privateDestination(tx, syncId);
   const target = existing?.id ?? playlist.id;
   const entries = tx
     .select()
@@ -153,7 +171,7 @@ const copyPrivately = (tx: LibraryDatabase, syncId: string): void => {
     .where(eq(playlistItems.playlistId, playlist.id))
     .all();
   for (const entry of entries) {
-    const id = privateCopyId(entry.syncId);
+    const id = key(entry.syncId);
     const held =
       existing && tx.select().from(playlistItems).where(eq(playlistItems.syncId, id)).get();
     if (held) {
@@ -185,7 +203,7 @@ const copyPrivately = (tx: LibraryDatabase, syncId: string): void => {
       .where(eq(playlistItems.id, entry.id))
       .run();
   }
-  copyPlaylistTimeline(tx, playlist.id, copyId, target);
+  copyPlaylistTimeline(tx, playlist.id, copyId, target, key);
   if (existing) {
     tx.delete(playlists).where(eq(playlists.id, playlist.id)).run();
   } else {

@@ -1,6 +1,5 @@
 /** Local storage and public read API for ordered playlist history. Sync owns the wire format later. */
 import {
-  privateCopyId,
   playlistSongKey,
   searchTimelineAction,
   playlistTimelineKind,
@@ -780,11 +779,15 @@ export const resetPlaylistTimelineCursor = (db: LibraryDatabase, playlistSyncId:
 };
 
 /** Both the compact entryText snapshot and a decoded song carry the entry id at the root. */
-const copyTimelineEntries = (tx: LibraryDatabase, playlistId: number): void => {
+const copyTimelineEntries = (
+  tx: LibraryDatabase,
+  playlistId: number,
+  key: (id: string) => string,
+): void => {
   const entries = tx.all<{ id: string }>(sql`
     SELECT DISTINCT entry_sync_id AS id FROM playlist_timeline_items
     WHERE action_id IN (SELECT id FROM playlist_timeline_actions WHERE playlist_id = ${playlistId})`);
-  const ids = Object.fromEntries(entries.map(({ id }) => [id, privateCopyId(id)]));
+  const ids = Object.fromEntries(entries.map(({ id }) => [id, key(id)]));
   tx.run(sql`
     WITH copies AS MATERIALIZED (SELECT key, value FROM json_each(${JSON.stringify(ids)}))
     UPDATE playlist_timeline_items AS item
@@ -803,6 +806,7 @@ export const copyPlaylistTimeline = (
   playlistId: number,
   copyId: string,
   target: number,
+  key: (id: string) => string,
 ): void => {
   const {
     playlistTimelineActions: actions,
@@ -810,13 +814,13 @@ export const copyPlaylistTimeline = (
     playlistTimelineHidden: hidden,
   } = schema;
   if (target === playlistId) resetPlaylistTimelineCursor(tx, copyId);
-  copyTimelineEntries(tx, playlistId);
+  copyTimelineEntries(tx, playlistId, key);
   const originals = tx.select().from(actions).where(eq(actions.playlistId, playlistId)).all();
   for (const action of originals) {
     const id =
       action.kind === "legacy"
-        ? "legacy:" + privateCopyId(action.id.slice("legacy:".length))
-        : "private:" + privateCopyId(action.id);
+        ? "legacy:" + key(action.id.slice("legacy:".length))
+        : "private:" + key(action.id);
     const inserted = tx
       .insert(actions)
       .values({ ...action, playlistId: target, id, authorId: null, pushed: false })
