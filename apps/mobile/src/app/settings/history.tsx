@@ -471,15 +471,21 @@ export default function ListeningHistoryScreen() {
                   onStartReachedThreshold={0.5}
                   ListFooterComponent={
                     <View style={{ paddingVertical: CELL * 2 }}>
-                      {loading && !noMatches && <ActivityIndicator />}
-                      {error && (
-                        <>
-                          <Text variant="body" tone="secondary">
-                            {strings.listeningHistory.failed}
-                          </Text>
-                          <TextButton label={strings.listeningHistory.tryAgain} onPress={refresh} />
-                        </>
-                      )}
+                      <MotionSlot swapKey={error ? "error" : "loading"}>
+                        {error ? (
+                          <>
+                            <Text variant="body" tone="secondary">
+                              {strings.listeningHistory.failed}
+                            </Text>
+                            <TextButton
+                              label={strings.listeningHistory.tryAgain}
+                              onPress={refresh}
+                            />
+                          </>
+                        ) : loading && !noMatches ? (
+                          <ActivityIndicator />
+                        ) : null}
+                      </MotionSlot>
                     </View>
                   }
                 />
