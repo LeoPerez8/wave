@@ -3,6 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 
+import { MotionSlot } from "@/motion/MotionSlot";
 import { CELL } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
 import { openHistoryAt } from "@/library/routes";
@@ -36,12 +37,19 @@ export default function StatsTimeListenedScreen() {
     <StatsPage title={strings.statsListening.title} ready={listening !== undefined}>
       <PeriodTabs period={period} onChange={setPeriod} />
       {/* The period read, not the tab's: the last one's plays stand until the chosen one's are read. */}
-      {listening !== undefined && shown === null && <NothingPlayed period={listening.period} />}
-      {shown && (
-        <View style={{ marginTop: CELL * 2, gap: CELL * 4 }}>
-          <StatFacts facts={shown.facts} />
-          {chart && (
+      <MotionSlot swapKey={listening?.period}>
+        {listening !== undefined && shown === null && <NothingPlayed period={listening.period} />}
+        {shown && (
+          <View style={{ marginTop: CELL * 2 }}>
+            <StatFacts facts={shown.facts} />
+          </View>
+        )}
+      </MotionSlot>
+      <MotionSlot>
+        {chart && listening && (
+          <View style={{ marginTop: CELL * 4 }}>
             <BarChart
+              period={listening.period}
               bars={chart.bars}
               axis={chart.axis}
               summary={chart.summary}
@@ -51,14 +59,16 @@ export default function StatsTimeListenedScreen() {
                 if (id != null) openHistoryAt(id);
               }}
             />
-          )}
-        </View>
-      )}
-      {listening !== undefined && shown && shown.most.length > 0 && (
-        <TitledSection title={strings.statsListening.most[listening.period]}>
-          <MostListened most={shown.most} />
-        </TitledSection>
-      )}
+          </View>
+        )}
+      </MotionSlot>
+      <MotionSlot swapKey={listening?.period}>
+        {listening !== undefined && shown && shown.most.length > 0 && (
+          <TitledSection title={strings.statsListening.most[listening.period]}>
+            <MostListened most={shown.most} />
+          </TitledSection>
+        )}
+      </MotionSlot>
     </StatsPage>
   );
 }

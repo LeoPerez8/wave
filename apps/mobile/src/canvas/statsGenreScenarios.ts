@@ -2,8 +2,7 @@
  * Stats › a genre (canvas scenarios, #2906): made-up songs played over the last days in place of
  * the snapshot's history (in memory; the snapshot file never changes), opened from the podium.
  */
-import { setCanvasOnline } from "./canvasConnectivity";
-import { madeUpSongsChanged, saveMadeUpSongs } from "./madeUpSongs";
+import { replaceWithSongPlays } from "./madeUpSongPlays";
 import { releaseNoticeSaid } from "./screenScenarios";
 import type { UntargetedScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
@@ -31,10 +30,9 @@ const SONGS: readonly (readonly [title: string, artist: string, genre: string, p
  * offline first: these artists don't exist, and their rows would look for photos.
  */
 const madeUpPlays = async (): Promise<void> => {
-  setCanvasOnline(false);
-  const folder = "Stats genres";
-  await saveMadeUpSongs(
-    folder,
+  const now = Date.now();
+  await replaceWithSongPlays(
+    "Stats genres",
     SONGS.map(([title, artist, genre], at) => ({
       title,
       artist,
@@ -43,35 +41,13 @@ const madeUpPlays = async (): Promise<void> => {
       trackNumber: at + 1,
       durationMs: 180_000,
     })),
+    SONGS.flatMap(([, , , plays], song) =>
+      Array.from({ length: plays }, (_, play) => ({
+        song,
+        startedAt: now - (play + 1) * 7 * 3_600_000 - song * 60_000,
+      })),
+    ),
   );
-  const { recordPlay } = await import("@wave/client/db/playHistory");
-  const { canvasDatabase } = await import("./canvasDatabase");
-  const { readLibrary } = await import("./libraryRead");
-  const { playHistoryChanged } = await import("@/playback/PlayHistory");
-  const { db, exec } = canvasDatabase();
-  exec("DELETE FROM play_events");
-  const ids = new Map(
-    (await readLibrary((store) => store.listSongs)).map((song) => [song.path, song.id]),
-  );
-  const now = Date.now();
-  SONGS.forEach(([, , , plays], at) => {
-    const id = ids.get(`/storage/emulated/0/Music/${folder}/${at}.m4a`);
-    if (id === undefined) throw new Error("stats-genre: its songs were not saved");
-    for (let play = 1; play <= plays; play++)
-      recordPlay(db, {
-        trackId: String(id),
-        context: null,
-        startedAt: now - play * 7 * 3_600_000 - at * 60_000,
-        listenedMs: 180_000,
-        durationMs: 180_000,
-        endReason: "completed",
-        counted: true,
-        source: "phone",
-      });
-  });
-  await readLibrary((store) => store.playsWrittenElsewhere);
-  await madeUpSongsChanged();
-  playHistoryChanged();
 };
 
 /** Opens the largest genre of the last 30 days, as a tap on its bar does. */
@@ -113,11 +89,19 @@ export const STATS_GENRE_SCENARIOS: readonly UntargetedScenario[] = [
   scenario("stats-genre", "The most played genre's page, opened from its bar on Stats: its songs."),
   scenario("stats-genre-artists", "The same page on its Artists tab.", async () => {
     const { currentLocalisation } = await import("@/localisation/localisation");
-    const label = currentLocalisation().strings.stats.facts.artists;
+    // Stats stays mounted behind this route with an Artists tab of its own.
+    const { genre, facts, plays } = currentLocalisation().strings.stats;
     const tab = await waitForControl(
-      () => document.querySelector<HTMLElement>(`[role="tab"][aria-label="${label}"]`),
+      () =>
+        document.querySelector<HTMLElement>(
+          `[aria-label="${genre.tabs}"] [role="tab"][aria-label="${facts.artists}"]`,
+        ),
       "stats-genre-artists",
     );
     tab.click();
+    await waitForControl(
+      () => (document.body.innerText.includes(plays(12)) ? tab : null),
+      "genre Artists selected",
+    );
   }),
 ];

@@ -137,6 +137,8 @@ test("the main screens and every Settings route have named scenarios", () => {
     "dislike-removed": "/settings/disliked-songs",
     "dislikes-listed": "/settings/disliked-songs",
     "history-plays": "/settings/history",
+    "history-search": "/settings/history",
+    "history-no-results": "/settings/history",
     "history-play-removed": "/settings/history",
     "history-plays-removed": "/settings/history",
     "history-selecting": "/settings/history",

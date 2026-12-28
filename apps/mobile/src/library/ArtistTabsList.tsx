@@ -255,6 +255,8 @@ function ReleaseCell({
   );
 }
 
+const STATS_VISIBILITY = { itemVisiblePercentThreshold: 0 };
+
 /**
  * An artist page's list under its head (docs/spec.md › Artist page), the Library's and YouTube
  * Music's alike: [head], then the tab bar, then the open tab's items as Core's `artistTabItems`
@@ -643,6 +645,7 @@ export function ArtistTabsList<S extends ArtistPageSong>({
           keyboardDismissMode="on-drag"
           ref={list}
           className="flex-1"
+          viewabilityConfig={tab === "about" && stats != null ? STATS_VISIBILITY : undefined}
           stagedRows
           data={items}
           keyExtractor={itemKey}

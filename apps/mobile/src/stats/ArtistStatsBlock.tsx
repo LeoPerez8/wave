@@ -1,6 +1,8 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { useEffect, useMemo } from "react";
-import { View } from "react-native";
+import { useViewabilityAmount } from "@legendapp/list/react-native";
+import { MotionSlot } from "@/motion/MotionSlot";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
 
@@ -40,30 +42,42 @@ export function ArtistStatsBlock({
     );
     return () => cancelAnimationFrame(frame);
   }, [stats]);
-  if (stats === undefined) return null;
+  const { fontScale } = useWindowDimensions();
+  const [visible, setVisible] = useState(false);
+  useViewabilityAmount(useCallback(({ sizeVisible }) => setVisible(sizeVisible > 0), []));
   return (
     <View>
-      <View>
-        <TitleHead label={strings.home.sections.stats} />
-        {stats.played ? (
-          <View style={{ gap: CELL / 2 }}>
-            <TotalsLine totals={[stats.plays, stats.minutesListened, stats.songsListened]} />
-            <Text variant="subheadline" tone="secondary">
-              {stats.lastPlayed}
-            </Text>
-          </View>
+      <TitleHead label={strings.home.sections.stats} />
+      <MotionSlot
+        active={visible}
+        swapKey={stats === undefined ? "loading" : stats.played ? "played" : "empty"}
+      >
+        {stats === undefined ? (
+          // Two subheadline lines and the gap between them, as in the summary below.
+          <View style={{ height: 40 * fontScale + CELL / 2 }} />
         ) : (
-          <Text variant="subheadline" tone="secondary">
-            {strings.stats.notPlayedYet}
-          </Text>
+          <>
+            {stats.played ? (
+              <View style={{ gap: CELL / 2 }}>
+                <TotalsLine totals={[stats.plays, stats.minutesListened, stats.songsListened]} />
+                <Text variant="subheadline" tone="secondary">
+                  {stats.lastPlayed}
+                </Text>
+              </View>
+            ) : (
+              <Text variant="subheadline" tone="secondary">
+                {strings.stats.notPlayedYet}
+              </Text>
+            )}
+            {stats.played && stats.mostPlayed.length > 0 && (
+              <View>
+                <TitleHead label={strings.stats.mostPlayed} />
+                <RankedSongs immediate ranking={stats.mostPlayed} context={context} />
+              </View>
+            )}
+          </>
         )}
-      </View>
-      {stats.played && stats.mostPlayed.length > 0 && (
-        <View>
-          <TitleHead label={strings.stats.mostPlayed} />
-          <RankedSongs ranking={stats.mostPlayed} context={context} />
-        </View>
-      )}
+      </MotionSlot>
     </View>
   );
 }
