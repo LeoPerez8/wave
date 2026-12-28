@@ -1,0 +1,265 @@
+﻿import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import {
+  EMPTY_QUEUE,
+  finishSteps,
+  reduceQueue,
+  rankRadioSongs,
+  startStreamedMagicQueue,
+  type YtAlbumSong,
+} from "@wave/core";
+import type { RadioGenreProgress } from "@wave/client/genreClassifier";
+import { runMagicOpening } from "./magicOpeningPass.ts";
+
+const song = (i: number): YtAlbumSong => ({
+  title: "Track " + i,
+  artists: ["Artist " + i],
+  videoId: String(i),
+  album: null,
+  albumId: null,
+  durationMs: 200_000,
+  artworkUrl: null,
+  explicit: false,
+});
+const pool = Array.from({ length: 50 }, (_, i) => song(i));
+const progress = (checked: number): RadioGenreProgress => ({
+  checked,
+  total: 50,
+  openingDone: checked >= 6,
+  requests: checked,
+  failed: 0,
+});
+
+const fixture = () => {
+  const session = startStreamedMagicQueue(song(0), { id: "test", ytShare: 1 }).session;
+  const state = reduceQueue(EMPTY_QUEUE, {
+    type: "play",
+    context: { kind: "magic", id: "test" },
+    trackIds: ["yt:0"],
+  }).state;
+  const seed = rankRadioSongs(
+    { artists: [] },
+    { pages: [{ id: "radio", artists: [], songs: pool.slice(1) }] },
+  );
+  return { seed, session, state, initial: { seed, liked: [] }, shown: [] as number[] };
+};
+
+test("checks the seed and five, then lets a late winner pass the automatic picks after a removal", async () => {
+  const { initial, shown, seed, session: original, state: queue } = fixture();
+  let state = queue;
+  let session = original;
+  let advance: (p: RadioGenreProgress) => void;
+  let finish: () => void;
+  const result = await Effect.runPromise(
+    runMagicOpening({
+      initial,
+      pool,
+      stream: song(0),
+      sessionId: session.id,
+      snapshot: () => ({ session, state }),
+      select: (steps) => Effect.sync(() => finishSteps(steps)),
+      rank: () =>
+        Effect.succeed(
+          shown.length ? { ...initial, seed: [seed.at(-1)!, ...seed.slice(0, -1)] } : initial,
+        ),
+      classify: ({ opening, reserve, progress: report }) =>
+        Effect.callback((resume) => {
+          assert.deepEqual(
+            opening.map((s) => s.videoId),
+            ["0", "1", "2", "3", "4", "5"],
+          );
+          assert.equal(reserve.length, 44);
+          advance = report;
+          finish = () => resume(Effect.succeed(progress(50)));
+          report(progress(5));
+          assert.equal(shown.length, 0);
+          report(progress(6));
+        }),
+      publish: (update) =>
+        Effect.sync(() => {
+          state = reduceQueue(state, update.command).state;
+          session = update.batch.session;
+          shown.push(state.entries.length - 1);
+          if (shown.length === 1) {
+            state = reduceQueue(state, { type: "remove", key: state.entries[3]!.key }).state;
+            advance(progress(10));
+          } else if (shown.length === 2) {
+            advance(progress(25));
+          } else finish();
+          return true;
+        }),
+      urgent: Effect.never,
+    }),
+  );
+  assert.equal(result?.songs, 9);
+  assert.deepEqual(shown, [5, 9, 9, 9]);
+  assert.deepEqual(
+    state.entries.slice(1, 3).map((e) => e.trackId),
+    ["yt:1", "yt:49"],
+  );
+  assert.equal(
+    state.entries.some((e) => e.trackId === "yt:3"),
+    false,
+  );
+  assert.equal(session.batches, 1);
+});
+const flow = () => {
+  const { initial, shown, session: original, state: queue } = fixture();
+  let state = queue;
+  let session = original;
+  return {
+    shown,
+    replace: () => {
+      session = { ...session, id: "replacement" };
+    },
+    settings: {
+      initial,
+      pool,
+      stream: song(0),
+      sessionId: session.id,
+      snapshot: () => ({ session, state }),
+      rank: () => Effect.succeed(initial),
+      select: (steps) => Effect.sync(() => finishSteps(steps)),
+      classify: () => Effect.succeed({ ...progress(50), requests: 0 }),
+      publish: (update) =>
+        Effect.sync(() => {
+          state = reduceQueue(state, update.command).state;
+          session = update.batch.session;
+          shown.push(state.entries.length - 1);
+          return true;
+        }),
+      urgent: Effect.never,
+    } satisfies Parameters<typeof runMagicOpening<never, never>>[0],
+  };
+};
+
+test("cache hits coalesce the two intermediate passes", async () => {
+  const { settings, shown } = flow();
+  const result = await Effect.runPromise(runMagicOpening(settings));
+  assert.deepEqual(shown, [5, 9]);
+  assert.equal(result?.progress.requests, 0);
+});
+
+test("a classifier failure still delivers a playable opening and finishes", async () => {
+  const { settings, shown } = flow();
+  const result = await Effect.runPromise(
+    runMagicOpening({ ...settings, classify: () => Effect.fail("offline") }),
+  );
+  assert.deepEqual(shown, [5, 9]);
+  assert.equal(result?.progress.failed, 1);
+});
+
+test("a replacement during the ranking leaves the new session alone", async () => {
+  const { settings, shown, replace } = flow();
+  const result = await Effect.runPromise(
+    runMagicOpening({
+      ...settings,
+      rank: () =>
+        Effect.sync(() => {
+          replace();
+          return settings.initial;
+        }),
+    }),
+  );
+  assert.equal(result, null);
+  assert.deepEqual(shown, []);
+});
+
+test("the end of the seed releases five without stopping the reserve checks", async () => {
+  const { settings, shown } = flow();
+  let end: () => void;
+  const result = await Effect.runPromise(
+    runMagicOpening({
+      ...settings,
+      urgent: Effect.void,
+      classify: () =>
+        Effect.callback((resume) => {
+          end = () => resume(Effect.succeed(progress(50)));
+        }),
+      publish: (update) =>
+        settings.publish(update).pipe(Effect.tap(() => Effect.sync(() => end()))),
+    }),
+  );
+  assert.equal(result?.escaped, true);
+  assert.deepEqual(shown, [5, 9]);
+});
+test("a short radio still checks every candidate after the opening", async () => {
+  const { settings, shown } = flow();
+  const initial = { ...settings.initial, seed: settings.initial.seed.slice(0, 6) };
+  const result = await Effect.runPromise(
+    runMagicOpening({
+      ...settings,
+      initial,
+      pool: pool.slice(0, 7),
+      rank: () => Effect.succeed(initial),
+      classify: (work) =>
+        Effect.sync(() => {
+          assert.deepEqual(
+            work.reserve.map((s) => s.videoId),
+            ["6"],
+          );
+          return { ...progress(7), total: 7 };
+        }),
+    }),
+  );
+  assert.equal(result?.songs, 6);
+  assert.deepEqual(shown, [5, 6]);
+});
+
+test("a listener edit while publishing retries selection without restarting the classifier", async () => {
+  const { settings, shown } = flow();
+  let work = 0;
+  let retry = true;
+  await Effect.runPromise(
+    runMagicOpening({
+      ...settings,
+      classify: () =>
+        Effect.sync(() => {
+          work++;
+          return progress(50);
+        }),
+      publish: (update) => {
+        if (!retry) return settings.publish(update);
+        retry = false;
+        return Effect.succeed(false);
+      },
+    }),
+  );
+  assert.equal(work, 1);
+  assert.deepEqual(shown, [5, 9]);
+});
+
+test("an interrupted session stops outstanding checks before a replacement can play", async () => {
+  const { settings, shown } = flow();
+  const started = Promise.withResolvers<void>();
+  let stopped = false;
+  const running = Effect.runFork(
+    runMagicOpening({
+      ...settings,
+      classify: () =>
+        Effect.callback(() => {
+          started.resolve();
+          return Effect.sync(() => {
+            stopped = true;
+          });
+        }),
+    }),
+  );
+  await started.promise;
+  await Effect.runPromise(Fiber.interrupt(running));
+  assert.equal(stopped, true);
+  assert.deepEqual(shown, []);
+});
+test("a stream rejected on first sight can become eligible after classification", async () => {
+  const { settings, shown } = flow();
+  const result = await Effect.runPromise(
+    runMagicOpening({
+      ...settings,
+      initial: { seed: [], liked: [] },
+    }),
+  );
+  assert.equal(result?.songs, 9);
+  assert.deepEqual(shown, [5, 9]);
+});

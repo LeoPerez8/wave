@@ -22,6 +22,9 @@ import {
   magicRadioReadPlan,
   magicFaithfulGenreProfile,
   magicSeedProfile,
+  genreProfile,
+  isExplicit,
+  streamedTrackId,
   magicYtSong,
   MAGIC_QUEUE_TRANSITIONS_EXPERIMENT,
   magicQueueRunsWithoutYtMusic,
@@ -51,7 +54,7 @@ import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 
-import { lookedUpProfileOf } from "@/home/artistGenres";
+import { lookedUpProfileOf, magicProfileOfSteps } from "@/home/artistGenres";
 import { freeTurnEffect } from "@/lib/backgroundWork";
 import { magicSessionMoodsNow } from "@/lib/discoverSettings";
 import { runSteps } from "@/lib/stepped";
@@ -61,6 +64,7 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { songHasFile, type SongRow, type ArtistRow } from "@wave/client";
 import { online } from "@/native/waveNative";
 import { WaveYtMusic } from "@/native/waveYtMusic";
+import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { YtMusic } from "@/ytmusic/YtMusic";
 import type { SongRadioSeed } from "./songRadioSession";
@@ -228,9 +232,11 @@ export const magicQueueYtCandidates = (
     profileOf,
     sliders,
     sessionNow,
+    opening = false,
     deadlineAt,
     radio,
   }: {
+    readonly opening?: boolean;
     readonly catalog: readonly CatalogSong[];
     readonly graph: ArtistGraph | null;
     readonly taste: TasteProfile | null;
@@ -256,6 +262,7 @@ export const magicQueueYtCandidates = (
         candidates: [],
         likedCandidates: [],
         rankings: [],
+        opening: null,
         transitionData: null,
         fallback: undefined,
         ranked: 0,
@@ -263,6 +270,7 @@ export const magicQueueYtCandidates = (
         refilled: null,
       };
     return yield* rankMagicRadios(session, handle, library, {
+      opening,
       catalog,
       graph,
       taste,
@@ -287,7 +295,9 @@ const rankMagicRadios = (
     profileOf,
     sliders,
     sessionNow,
+    opening,
   }: {
+    readonly opening?: boolean;
     readonly catalog: readonly CatalogSong[];
     readonly graph: ArtistGraph | null;
     readonly taste: TasteProfile | null;
@@ -308,15 +318,23 @@ const rankMagicRadios = (
       yield* readMoodFeatures(store, mood, catalog, transitionProfiles && session.dj === undefined);
     const artists = [...new Set(seeds.flatMap((seed) => seed.artists))];
     const readers = radioReaders(yt, context);
-    // Every Library song and artist, so in slices (#1448).
-    const playable = yield* runSteps(filterSteps(library.songs, songHasFile), freeTurnEffect);
-    const mapLibrary = yield* runSteps(magicLibraryMapperSteps(library.artists), freeTurnEffect);
-    // Mapped once, in slices: every original ranking weighs the whole playable Library.
-    const playableMagic = yield* runSteps(mapSteps(playable, mapLibrary), freeTurnEffect);
-    // The snapshot already indexed recordings. A cold session indexes its playable songs, in slices,
-    // so a radio song's step looks up its title instead of matching the whole Library (#1448).
-    const find: MixKnownSongs<SongRow>["inLibrary"] =
-      library.known?.inLibrary ?? (yield* runSteps(libraryFinderSteps(playable), freeTurnEffect));
+    const prepareLibrary = (rows: typeof library) =>
+      Effect.gen(function* () {
+        const playable = yield* runSteps(filterSteps(rows.songs, songHasFile), freeTurnEffect);
+        const mapLibrary = yield* runSteps(magicLibraryMapperSteps(rows.artists), freeTurnEffect);
+        const explicit = new Set<string>();
+        const playableMagic = yield* runSteps(
+          mapSteps(playable, (row) => {
+            if (opening && isExplicit(row.explicit)) explicit.add(String(row.id));
+            return mapLibrary(row);
+          }),
+          freeTurnEffect,
+        );
+        const find: MixKnownSongs<SongRow>["inLibrary"] =
+          rows.known?.inLibrary ?? (yield* runSteps(libraryFinderSteps(playable), freeTurnEffect));
+        return { playableMagic, mapLibrary, explicit, find };
+      });
+    let { playableMagic, mapLibrary, explicit, find } = yield* prepareLibrary(library);
     const cachedVideos =
       connected || session.continuation
         ? null
@@ -343,7 +361,9 @@ const rankMagicRadios = (
           freeTurnEffect,
         );
       });
-    // Every ranking of the batch shares its seed, so its genre profile is taken once.
+    // A streamed seed can acquire a confirmed genre between checkpoints.
+    const streamId =
+      opening && streamedTrackId(session.seed.id) ? session.radioSeed?.videoId : undefined;
     const seedRanking = {
       artists,
       profile: session.faithful
@@ -375,6 +395,10 @@ const rankMagicRadios = (
       });
     // What the batch ranked, before a mood or Artist variety, for the app log (`logMagicGenres`).
     const rankings: MagicRanking[] = [];
+    let frozen: readonly SongRadioRead[] | undefined;
+    let checkpoint: MagicSession | undefined;
+    const streamPool: YtAlbumSong[] = [];
+    const initialSession = () => checkpoint ?? sessionNow?.() ?? session;
     const radioRanked = (
       group: readonly SongRadioSeed[],
       original: boolean,
@@ -382,12 +406,13 @@ const rankMagicRadios = (
       start: boolean,
     ) =>
       Effect.gen(function* () {
-        const current = sessionNow?.() ?? session;
+        const current = initialSession();
         // The plan ranks what the radios held when their reads started.
         const ids = new Set(group.map((seed) => seed.id));
-        const read = start
-          ? held.filter(({ seed }) => ids.has(seed.id))
-          : yield* readers.current(session.id, group);
+        const read =
+          start || frozen
+            ? (start ? held : frozen!).filter(({ seed }) => ids.has(seed.id))
+            : yield* readers.current(session.id, group);
         // Old artist radios still provide an offline fallback until an ordered page is saved.
         const familyAllowed = (id: string, songArtists: readonly string[]): boolean =>
           djRadioSongAllowed(current, id, songArtists, profileOf, graph);
@@ -415,6 +440,14 @@ const rankMagicRadios = (
           const songs = fallback.map((entry) => entry.song);
           const audio = yield* runSteps(filterSteps(songs, isRadioAudio), freeTurnEffect);
           radios.push({ id: seeds[0]!.id, artists, songs, audio });
+        }
+        if (opening && original && !start && !faithfulFallback && !checkpoint) {
+          for (const radio of radios)
+            streamPool.push(
+              ...radio.audio
+                .slice(0, 50)
+                .filter((song) => !session.seedVideoIds.includes(song.videoId) && !find(song)),
+            );
         }
         const exclude = yield* runSteps(
           magicRadioExclusionsSteps(
@@ -465,12 +498,19 @@ const rankMagicRadios = (
             faithfulness: current.faithful ? (faithfulFallback ? 2 : 1) : sliders.faithfulness,
             popularity,
             exclude,
+            reserveStreamMismatches: !!opening,
             libraryFallback: magicQueueRunsWithoutYtMusic(session) && !connected,
           },
         );
         const songs = yield* runSteps(
           (function* () {
-            const songs = yield* ranked;
+            const all = yield* ranked;
+            const songs =
+              opening && dontPlayExplicit()
+                ? yield* filterSteps(all, (song) =>
+                    song.source === "stream" ? !song.song?.explicit : !explicit.has(song.trackId),
+                  )
+                : all;
             return yield* availableMagicSongsSteps(current, songs, {
               online: online(),
               ytMusic: ytMusicEnabled(),
@@ -492,7 +532,7 @@ const rankMagicRadios = (
         const likedRanked = yield* rank(liked, false, false, start);
         const { matched, unknown } = yield* runSteps(
           djVarietyMoodPoolsSteps(
-            magicVarietySession(sessionNow?.() ?? session, sliders, mood),
+            magicVarietySession(initialSession(), sliders, mood),
             graph,
             { seed: seed.matched, liked: likedRanked.matched },
             { seed: seed.unknown, liked: likedRanked.unknown },
@@ -514,27 +554,68 @@ const rankMagicRadios = (
     );
     yield* Deferred.succeed(decided, { seedLow: plan.seedLow, likedLow: plan.likedLow });
     const read = yield* Fiber.join(reading);
-    // The radios' answers are handled in slices too: the network wait itself isn't one.
-    const { seed: candidates, liked: likedCandidates, unknown } = yield* allowed(plan.size);
-    // Ranked again at Close only when the faithful batch comes up short (`completeMagicRadioBatch`).
-    // Done now, in slices, so Close never ranks in one block. A DJ session is never faithful: its
-    // mood's unknown songs fill a short batch instead.
-    const fallback: (() => DjCandidatePools<RankedRadioSong>) | undefined = session.faithful
-      ? yield* Effect.map(
-          Effect.all([rank(seeds, true, true), rank(liked, false, true)]),
-          ([seed, likedRanked]) =>
-            () => ({ seed: seed.matched, liked: likedRanked.matched }),
-        )
-      : unknown.seed.length + unknown.liked.length > 0
-        ? () => unknown
-        : undefined;
+    if (opening) frozen = read;
     const previousFound = found;
-    found = [...candidates, ...likedCandidates, ...unknown.seed, ...unknown.liked];
+    const refresh = (live?: MagicSession, latest?: typeof library) =>
+      Effect.gen(function* () {
+        rankings.length = 0;
+        if (live) {
+          // Core reopens just this pass's replaceable slots. Don't exclude them here.
+          checkpoint = {
+            ...live,
+            used: session.used,
+            usedSongs: session.usedSongs ?? [],
+            batches: 0,
+          };
+        }
+        // A cold start may now have its first complete Library snapshot.
+        if (latest && latest !== library) {
+          library = latest;
+          ({ playableMagic, mapLibrary, explicit, find } = yield* prepareLibrary(library));
+          profileOf = yield* runSteps(magicProfileOfSteps(library), freeTurnEffect);
+          seedRanking.profile = magicSeedProfile(session, profileOf);
+          prepared = null;
+        }
+        if (streamId && session.seedProfile === null) {
+          const known = yield* store
+            .streamGenres([streamId])
+            .pipe(Effect.orElseSucceed(() => new Map<string, StreamGenres>()));
+          const profile = genreProfile([
+            { genre: null, genres: known.get(streamId)?.genres ?? null },
+          ]);
+          if (
+            profile &&
+            (profile.size !== seedRanking.profile?.size ||
+              [...profile].some(([key, weight]) => seedRanking.profile?.get(key) !== weight))
+          ) {
+            seedRanking.profile = profile;
+            prepared = null;
+          }
+        }
+        // The radios' answers are handled in slices too: the network wait itself isn't one.
+        const { seed: candidates, liked: likedCandidates, unknown } = yield* allowed(plan.size);
+        // Ranked again at Close only when the faithful batch comes up short (`completeMagicRadioBatch`).
+        // Done now, in slices, so Close never ranks in one block. A DJ session is never faithful: its
+        // mood's unknown songs fill a short batch instead.
+        const fallback: (() => DjCandidatePools<RankedRadioSong>) | undefined = session.faithful
+          ? yield* Effect.map(
+              Effect.all([rank(seeds, true, true), rank(liked, false, true)]),
+              ([seed, likedRanked]) =>
+                () => ({ seed: seed.matched, liked: likedRanked.matched }),
+            )
+          : unknown.seed.length + unknown.liked.length > 0
+            ? () => unknown
+            : undefined;
+        found = [...candidates, ...likedCandidates, ...unknown.seed, ...unknown.liked];
+        return { seed: candidates, liked: likedCandidates, fallback, eligible: found.length };
+      });
+    const { seed: candidates, liked: likedCandidates, fallback, eligible } = yield* refresh();
     const songs = read.reduce((sum, { page }) => sum + (page?.songs.length ?? 0), 0);
     return {
       candidates,
       likedCandidates,
       rankings,
+      opening: opening ? { pool: streamPool, refresh, songs: () => library.songs } : null,
       transitionData: transitionProfiles
         ? {
             previousFound,
@@ -545,8 +626,7 @@ const rankMagicRadios = (
         : null,
       fallback,
       ranked: songs,
-      eligible:
-        candidates.length + likedCandidates.length + unknown.seed.length + unknown.liked.length,
+      eligible,
       refilled: read.every(({ page }) => page === null) ? null : songs,
     };
   });
