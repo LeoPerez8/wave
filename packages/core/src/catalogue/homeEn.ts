@@ -65,8 +65,7 @@ export const homeEn = {
   opensStats: "Opens Stats",
   seeAll: "See all",
   emptyTitle: "Nothing here yet",
-  emptyMessage:
-    "Explore your mixes, playlists and orbits. Play music to build your favorites and most played rankings.",
+  emptyMessage: "Add a music folder or create a playlist to get started.",
   noSections: "Long-press Home to add sections back.",
   playHint: "Play something, and what you listen to will show up here.",
   edit: "Edit Home",

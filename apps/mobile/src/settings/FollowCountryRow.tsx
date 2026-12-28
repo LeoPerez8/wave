@@ -17,6 +17,7 @@ export function FollowCountryRow() {
     <SettingsPageRow
       title={strings.shows.country}
       summary={name}
+      wrapSummary
       onPress={() =>
         openOverlay({
           label: strings.shows.country,

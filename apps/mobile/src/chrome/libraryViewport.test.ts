@@ -62,9 +62,11 @@ const [{ LibraryViewport }, { LibrarySurface }] = await loadWithStubs<
     "export const useHomeSelection = () => ({end:()=>globalThis.__librarySurface.calls.push('end')})",
   ),
   expo: stubModule('export const requireNativeView = () => "entries"'),
-  "react-native": stubModule(`export const processColor = () => 42;
+  "react-native": stubModule(`export const processColor = Number;
     export const useWindowDimensions = () => ({ ...globalThis.__librarySurface.window });`),
-  "@/theme/useThemeColor": stubModule("export const useThemeColor = () => ['a','b','c','d']"),
+  "@/theme/useThemeColor": stubModule(
+    "export const useThemeColor = keys => keys.map(key => ({foreground:1, secondary:2, accent:3, separator:4})[key])",
+  ),
 });
 
 test("one Library viewport keeps real entries on return and accepts current actions only once", async () => {
@@ -81,6 +83,7 @@ test("one Library viewport keeps real entries on return and accepts current acti
           onPress: () => calls.push(count),
         },
         { id: "followed", label: "Followed artists", onPress: () => calls.push("followed") },
+        { id: "recognized", label: "Recognized songs", count: 5, onPress: () => {} },
       ],
     });
   let tree!: ReactTestRenderer;
@@ -92,9 +95,26 @@ test("one Library viewport keeps real entries on return and accepts current acti
     const before = host.props.snapshot as string;
     const beforeContent = JSON.parse(before);
     assert.equal(beforeContent.rows[0].description, "Playlists, 3, Invite");
+    assert.equal(beforeContent.accent, 3);
+    assert.equal(beforeContent.ink, 1);
+    assert.deepEqual(
+      beforeContent.rows
+        .slice(1)
+        .map(({ description, iconPath }: { description: string; iconPath: string }) => [
+          description,
+          iconPath,
+        ]),
+      [
+        ["Followed artists", "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2q0-5 8-5t8 5v2"],
+        [
+          "Recognized songs, 5",
+          "M9 18V5l11-2v13M9 9l11-2M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+        ],
+      ],
+    );
     // 48 dp entry rows (#2367), drawn natively; the column holds that room until native measures.
     assert.equal(beforeContent.row, 48);
-    assert.deepEqual(host.props.style, { height: 96 });
+    assert.deepEqual(host.props.style, { height: 144 });
     await act(() => tree.update(screen(3)));
     assert.equal(host.props.snapshot, before);
     const old = host.props.onAction;

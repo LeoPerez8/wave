@@ -40,6 +40,12 @@ typography:
     fontWeight: 300
     lineHeight: "34px"
     letterSpacing: "-0.4px"
+  album-title:
+    fontFamily: "Inter"
+    fontSize: "23px"
+    fontWeight: 300
+    lineHeight: "27px"
+    letterSpacing: "-0.55px"
   title2:
     fontFamily: "Inter"
     fontSize: "22px"
@@ -241,6 +247,7 @@ choice, not a new size token.
 | Index / `text-index`             | 56 / 64            | 300; A-Z plate letter only                                                                                                              |
 | Large title / `text-large-title` | 26 / 32            | 300; tab-screen title and Home's Wave mark line                                                                                         |
 | Title 1 / `text-title1`          | 28 / 34            | 300; pushed-screen and detail-page title                                                                                                |
+| Album title / `text-album-title` | 23 / 27            | 300, beside the cover on the Album page                                                                                                 |
 | Title 2 / `text-title2`          | 22 / 28            | 400 for card titles, 500 for lyrics                                                                                                     |
 | Title 3 / `text-title3`          | 20 / 26            | 400 for Library entry labels and dialog titles; 500 for the playing title and prominent inputs                                          |
 | Body / `text-body`               | 16 / 22            | 400 for secondary lines and settings, menu and card row labels; 500 for tile titles and text buttons; 600 for selected controls         |
@@ -251,7 +258,7 @@ choice, not a new size token.
 | Spine / `text-spine`             | 10 / 14            | 600, 0.7dp tracking; A-Z letters                                                                                                        |
 
 Use Inter throughout (bundled weights 300-800). Tabular figures align durations, counts
-and slider values. Title tracking is -0.6dp for Large title and -0.4dp for Title 1.
+and slider values. Title tracking is -0.6dp for Large title, -0.55dp for Album title and -0.4dp for Title 1.
 Recap uses these size roles with its own bold weights; it does not create a parallel scale.
 
 Sizes are in dp and scale with the system font size. From Android 14 the phone enlarges large text
@@ -374,7 +381,7 @@ A song tile alone carries a play disc; song rows never do. Hairlines separate ro
 
 ## Foundation contracts
 
-- **Icons:** one size/stroke module (Core's `ICON`: `button`, `choice`, `menu`, `settings`, `small`, `caption`). Icon buttons use 24dp / 1.5; menu and settings glyphs use 20-22dp / 1.75; a glyph a size down beside text or in a row's trailing cell (a toast's glyph, Up Next's remove and drag handle, Now Playing's Related chevron) uses 20dp / 1.5; a glyph leading a Caption line (a Look card's state, its published badge) uses 12dp / 2. Transport's filled 32/48/32dp glyphs and decorative/brand art retain their explicit roles. Every interactive target is at least 48dp.
+- **Icons:** one size/stroke module (Core's `ICON`: `button`, `choice`, `menu`, `libraryEntry`, `settings`, `small`, `caption`). Icon buttons use 24dp / 1.5; Library category marks use 22dp / 1.65; menu and settings glyphs use 20-22dp / 1.75; a glyph a size down beside text or in a row's trailing cell (a toast's glyph, Up Next's remove and drag handle, Now Playing's Related chevron) uses 20dp / 1.5; a glyph leading a Caption line (a Look card's state, its published badge) uses 12dp / 2. Transport's filled 32/48/32dp glyphs and decorative/brand art retain their explicit roles. Every interactive target is at least 48dp.
 - **Motion:** one module (Core's `MOTION_MS` and `SPRINGS`) names the cover's play/pause star (90 ms), a skipped mini-player song leaving (120 ms) and the next sliding in (240 ms), tap/card/toast/spine timing (140 ms), row removal, a toast swiped away and a held skip's label showing (160 ms), the artist page's tab underline sliding and its tabs pinning under Back (180 ms), star fade (220 ms after a 700 ms hold), lyric highlight (240 ms), tile crossfade (300 ms), a Recap slide's lines rising (520 ms, each 120 ms after the one above), splash exit (400 ms) and artwork-ground crossfade (700 ms). Use shared settle and pop springs (and the cover's softer step) instead of local spring constants; none of them scales with Bounce amount (sheets are navigation, a pop is tap feedback); only the return springs (`RETURN_SPRINGS`) do. Gesture thresholds stay where they are. The detailed Bounce contract in the spec defines which interactions scale. Reduce motion always wins.
 - **Disabled tone:** one semantic disabled tone (Core's `disabledTone`; `DISABLED_MARK` in `src/theme/disabled.ts`) replaces per-control/row opacity. A picture can't take a tone, so an unavailable row's cover fades by `DISABLED_COVER_OPACITY`. Words keep a readable secondary tone; non-text glyphs may use tertiary. Keep accessibility disabled state and action eligibility separate from its appearance. Press dimming, veils and transition fades are motion, not disabled styling.
 - **Headers and controls:** one ScreenHeader has tab and pushed kinds plus a trailing slot. A visible dots button opens each large title's existing options card; holding the title remains a shortcut. One segmented control (`SegmentedControl`) serves Library | Online, Stats' periods and the Recognize card's source, without changing Search's online choice: segments on a fill-tone track, 32dp drawn and 48dp to touch, the selected one a teal pill with on-accent ink in Subheadline 500, the rest graphite. Choices of a view are radio buttons, Stats' periods tabs. Spanning a row, segments share it by their labels' widths, so a label never truncates while the row holds them all. Search keeps its toggle labelled: beside the field while it fits, otherwise on its own line under it. Every TextButton variant presses through Press.
@@ -458,7 +465,7 @@ What Go to Artist opens on a song or album credited to several artists, and what
 
 ### Entry Row
 
-The Library's entries (Playlists, Artists, Albums, Songs, Genres, Favorites). One quiet line of Title 3, 56dp tall, with a right-aligned tabular count in Subheadline graphite whose column stays reserved when the count is unknown. A hairline below each; the list opens with a hairline above. No icon, no chevron.
+The Library's entry rows are at least 48dp tall and grow for large text. A thin 22dp accent outline marks each category, with 12dp to its Title 3 label. The tabular count sits at the right in Subheadline graphite, blank when unknown. An accent dot before the Playlists count marks a waiting invite. A hairline opens the list and sits below each row. No chevron.
 
 ### Genre Row
 
@@ -619,7 +626,7 @@ empty states, refresh rules and the Home editor.
 
 ### YT Music list pages
 
-A Discover mix opens a pushed screen (`src/ytmusic/YtSongList.tsx`): the cover as wide as the margins allow, the title in Title 1, who made it in Body 500 graphite (plain text, not a link), the furniture line ("Mix · 25 songs · 98 min"), Play and Shuffle, then its songs with their covers. A YT Music album opens on the Album page; a YT Music playlist opens on the Playlist page every playlist has (`src/catalog/PlaylistPage.tsx`, its head `PlaylistHead.tsx`): the cover as wide as the margins allow (its artwork, a Library playlist's mosaic), the title in Title 1, who made it in Body 500 graphite, "62 songs · 260 min" with ⋯ at its end (Download Playlist among its entries), its status line, Play and Shuffle, then its songs with their covers. A song the Library has is drawn as its Library row (its star, its menu) and plays the file; the others are YT Music rows with the YT Music song's menu (Play Next, Add to Queue and Download) and stream. The cover and title the tapped tile had show at once; offline or without an answer, the empty state takes the songs' place.
+A Discover mix opens a pushed screen (`src/ytmusic/YtSongList.tsx`). Download sits in Back's row. The shortcut's 112dp square cover and the Title 1 heading are centred, with 12dp between them. A horizontally scrolling strip fits three equal columns between the margins, 12dp apart. Each shows a round portrait or initial above a centred Footnote name. The shortcut's artists come first, then the remaining leads and guests, each once. Beside the song count and duration, Names only replaces the strip with up to three names in Footnote graphite and “and others” when there are more. Show artists restores the strip. Download progress appears above Play and Shuffle. The song rows follow, each with its cover. A YT Music album opens on the Album page; a YT Music playlist opens on the Playlist page every playlist has (`src/catalog/PlaylistPage.tsx`, its head `PlaylistHead.tsx`): the cover as wide as the margins allow (its artwork, a Library playlist's mosaic), the title in Title 1, who made it in Body 500 graphite, "62 songs · 260 min" with ⋯ at its end (Download Playlist among its entries), its status line, Play and Shuffle, then its songs with their covers. A song the Library has is drawn as its Library row (its star, its menu) and plays the file; the others are YT Music rows with the YT Music song's menu (Play Next, Add to Queue and Download) and stream. The cover and title the tapped tile had show at once; offline or without an answer, the empty state takes the songs' place.
 
 A YT Music album tile (Search's albums, an artist page's YouTube Music releases) long-presses to the album menu every album has (Core's `albumMenu`; `src/ytmusic/YtAlbumActions.tsx` wires it), the same card a Library album's opens, with the cover, title and artists first when the tile isn't highlighted and the same entries in the same order. Only its download entries are a streamed album's: Download Album, Cancel Album Download while its songs are waiting or downloading (then Pause or Resume Downloads), Retry Failed once the batch has ended with failures, and no download entry once the Library has every song (Core's `ytAlbumDownload`). The card opens once the album's page is read (at once the second time), so its entries never shift under the finger; offline or without an answer, a message card says so instead.
 

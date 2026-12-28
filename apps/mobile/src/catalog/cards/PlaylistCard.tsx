@@ -3,6 +3,7 @@ import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFille
 import IconPin from "@tabler/icons-react-native/IconPin";
 import IconUsers from "@tabler/icons-react-native/IconUsers";
 import { ICON, type Catalogue, type ImportRing } from "@wave/core";
+import type { ReactNode } from "react";
 import { useColorScheme, View, type PressableProps } from "react-native";
 
 import { CoverRing } from "../CoverRing";
@@ -97,7 +98,7 @@ function StackedMosaic({
 }
 
 type Props = {
-  shortcut?: boolean | undefined;
+  shortcut?: boolean | "recent" | undefined;
   name: string;
   /** The name cut in the middle, its end kept (`CardTitle`'s `middle`). */
   nameMiddle?: boolean | undefined;
@@ -196,7 +197,7 @@ export function PlaylistCard({
   const marks = markLabels({ pinned, changed }, strings);
   return (
     <CardTile
-      shortcut={shortcut ? name : undefined}
+      shortcut={shortcut === "recent" ? { title: name, detail } : shortcut ? name : undefined}
       unavailable={unavailable}
       verbatim
       width={size}
@@ -243,13 +244,15 @@ export function PlaylistCard({
 }
 
 /**
- * A playlist in a list: a 48dp mosaic with 3dp corners and smaller sleeves
+ * A playlist in a list: a mosaic (48dp by default) with 3dp corners and smaller sleeves
  * (unless [sleeves] is false), then the song count.
  */
 export function PlaylistCardRow({
   name,
   detail,
   plainDetail = false,
+  size = THUMB,
+  trail,
   paths,
   onPress,
   onLongPress,
@@ -262,7 +265,7 @@ export function PlaylistCardRow({
   pinned = false,
   changed = false,
   sleeves = true,
-}: Props & { plainDetail?: boolean }) {
+}: Props & { plainDetail?: boolean; size?: number; trail?: ReactNode }) {
   const { strings } = useLocalisation();
   return (
     <CardRow
@@ -270,7 +273,7 @@ export function PlaylistCardRow({
       lead={
         <StackedMosaic
           paths={paths}
-          size={THUMB}
+          size={size}
           radius={RADIUS.badge}
           small
           sleeves={sleeves}
@@ -285,7 +288,7 @@ export function PlaylistCardRow({
           <DetailGlyphs pinned={pinned} collaborative={collaborative} />
         ) : undefined
       }
-      trail={changed ? <ChangedDot /> : undefined}
+      trail={changed ? <ChangedDot /> : trail}
       extraLabel={markLabels({ pinned, changed }, strings)}
       onPress={onPress}
       onLongPress={onLongPress}

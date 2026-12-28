@@ -18,7 +18,6 @@ import type { RecentlyPlayedEntry, RecentSong } from "@wave/client/db/recentlyPl
 
 import { TitledSection } from "@/catalog/TitledSection";
 import { ShortcutPages } from "./ShortcutPages";
-import { grid } from "@/catalog/grid";
 import { PlaylistCard } from "@/catalog/cards/PlaylistCard";
 import { SongCard } from "@/catalog/cards/SongCard";
 import { LibraryStore } from "@/library/LibraryStore";
@@ -67,6 +66,7 @@ import {
   type PlayedAlbumCounts,
 } from "./AlbumSongCard";
 
+const RECENT_COVER = 36;
 const NO_COVERS: readonly string[] = [];
 
 const streamed = (song: RecentSong): song is Extract<RecentSong, { videoId: string }> =>
@@ -170,8 +170,8 @@ function SmartPlaylistRecentCard({ id, selecting }: { id: MadeForYouId; selectin
       name={madeForYouName(id, strings)}
       detail={caption(id)}
       paths={today?.paths ?? NO_COVERS}
-      size={grid.rowCover}
-      shortcut
+      size={RECENT_COVER}
+      shortcut="recent"
       onPress={() => {
         if (!selecting) openSmartPlaylist(id);
       }}
@@ -236,7 +236,7 @@ export function RecentlyPlayedShelf({
     if (card.kind === "song")
       return (
         <View key={key}>
-          <AlbumSongCard shortcut size={grid.rowCover} song={card.song} selection={active} />
+          <AlbumSongCard shortcut size={RECENT_COVER} song={card.song} selection={active} />
         </View>
       );
     switch (entry.kind) {
@@ -248,8 +248,8 @@ export function RecentlyPlayedShelf({
             name={playlist.name}
             detail={songCount(playlist.trackCount, strings)}
             paths={playlist.thumbPaths}
-            size={grid.rowCover}
-            shortcut
+            size={RECENT_COVER}
+            shortcut="recent"
             checked={checked(item)}
             onPress={press(item, () => openPlaylist(playlist.id, playlist))}
             onLongPress={
@@ -271,8 +271,8 @@ export function RecentlyPlayedShelf({
             detail={head.line}
             label={head.line === "" ? head.title : undefined}
             paths={head.artworkUrl === null ? NO_COVERS : [head.artworkUrl]}
-            size={grid.rowCover}
-            shortcut
+            size={RECENT_COVER}
+            shortcut="recent"
             checked={checked(item)}
             onPress={press(item, () => openYtPlaylist(id, head, { read: false }))}
             onLongPress={
@@ -292,7 +292,7 @@ export function RecentlyPlayedShelf({
           <View key={key}>
             <PlayedAlbumCard
               album={album}
-              size={grid.rowCover}
+              size={RECENT_COVER}
               shortcut
               selecting={selecting}
               checked={checked(item)}
@@ -317,7 +317,7 @@ export function RecentlyPlayedShelf({
           <View key={key}>
             <PlayedArtistCard
               artist={artist}
-              size={grid.rowCover}
+              size={RECENT_COVER}
               shortcut
               selecting={selecting}
               checked={checked(item)}
@@ -351,7 +351,7 @@ export function RecentlyPlayedShelf({
                   : song
               }
               artworkUri={unavailable ? undefined : songCover(song)}
-              size={grid.rowCover}
+              size={RECENT_COVER}
               shortcut
               unavailable={unavailable}
               checked={checked(item)}
@@ -382,7 +382,7 @@ export function RecentlyPlayedShelf({
               title={name}
               artist={entry.song === null ? "" : entry.song.title}
               artworkUri={unavailable ? undefined : songCover(entry.song)}
-              size={grid.rowCover}
+              size={RECENT_COVER}
               shortcut
               label={words.playAgain(name)}
               unavailable={selecting || unavailable}
@@ -396,9 +396,9 @@ export function RecentlyPlayedShelf({
     }
   });
   return (
-    <ShortcutPages recent title={title} shortcuts={shortcuts}>
+    <ShortcutPages recent title={title} shortcuts={shortcuts} compact>
       {(content, dots) => (
-        <TitledSection title={title} selecting={selecting} control={dots}>
+        <TitledSection title={title} selecting={selecting} control={dots} top={18}>
           {content}
         </TitledSection>
       )}

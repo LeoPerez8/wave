@@ -113,50 +113,56 @@ const searchHistory = async (empty: boolean) => {
   );
 };
 
-/** Follows the visible month selector back one month and forward to the starting month. */
+/** Follows the visible month selector back twice and forward to the starting month. */
 const followMonthSelector = async (): Promise<void> => {
   const { currentLocalisation } = await import("@/localisation/localisation");
   const { language, strings } = currentLocalisation();
   const { historyMonthTitle } = await import("@wave/core");
-  const monthHeading = (title: string) =>
-    [...document.querySelectorAll<HTMLElement>('[role="heading"]')].find(
-      (heading) => heading.textContent?.trim() === title,
-    ) ?? null;
-  const initialDate = new Date();
-  initialDate.setDate(1);
-  const initialTitle = historyMonthTitle(initialDate.getTime(), language);
-  await waitForControl(() => monthHeading(initialTitle), "history-months selected month");
-  const previous = await waitForControl(
-    () =>
-      document.querySelector<HTMLElement>(
-        `[aria-label="${strings.listeningHistory.previousMonth}"]`,
-      ),
-    "history-months previous month",
-  );
-  previous.click();
-  await waitForControl(() => {
+  const { previousMonth, nextMonth } = strings.listeningHistory;
+  const monthHeading = (title: string) => {
     const heading = [...document.querySelectorAll<HTMLElement>('[role="heading"]')].find(
-      (candidate) => candidate.textContent?.trim() !== initialTitle,
+      (heading) => heading.textContent?.trim() === title,
     );
-    return heading?.textContent?.trim() &&
-      document.body.textContent?.includes("Earlier month 1 track 0")
-      ? heading
-      : null;
-  }, "history-months previous month destination");
-
-  const next = await waitForControl(
-    () =>
-      document.querySelector<HTMLElement>(`[aria-label="${strings.listeningHistory.nextMonth}"]`),
-    "history-months next month",
-  );
-  next.click();
-  await waitForControl(
-    () =>
-      monthHeading(initialTitle) && document.body.textContent?.includes(SONGS[0]![0])
-        ? monthHeading(initialTitle)
-        : null,
-    "history-months next month destination",
-  );
+    const target = heading?.closest('[role="button"]')?.getBoundingClientRect();
+    if (!heading || !target || target.height < 48) return null;
+    const caption = heading.getBoundingClientRect();
+    const center = caption.top + caption.height / 2;
+    for (const label of [previousMonth, nextMonth]) {
+      const arrow = document.querySelector(`[aria-label="${label}"]`)?.getBoundingClientRect();
+      if (!arrow || Math.abs(center - (arrow.top + arrow.height / 2)) > 1) return null;
+    }
+    return heading;
+  };
+  const today = new Date();
+  const title = (back: number) =>
+    historyMonthTitle(
+      new Date(today.getFullYear(), today.getMonth() - back, 1).getTime(),
+      language,
+    );
+  await waitForControl(() => monthHeading(title(0)), "history-months selected month");
+  const step = async (label: string, back: number) => {
+    const arrow = await waitForControl(
+      () => document.querySelector<HTMLElement>(`[aria-label="${label}"]`),
+      `history-months ${label}`,
+    );
+    arrow.click();
+    // On the first of a month, yesterday's plays come before the older month's fixtures.
+    const track =
+      back === 0
+        ? SONGS[0]![0]
+        : back === 1 && today.getDate() === 1
+          ? SONGS[TODAY]![0]
+          : `Earlier month ${back} track 0`;
+    const expected = title(back);
+    await waitForControl(
+      () => (document.body.textContent?.includes(track) ? monthHeading(expected) : null),
+      `history-months ${label} to ${expected}`,
+    );
+  };
+  await step(previousMonth, 1);
+  await step(previousMonth, 2);
+  await step(nextMonth, 1);
+  await step(nextMonth, 0);
 };
 
 /** Removes [ids] as the swipe and the selection bar do. */
@@ -188,7 +194,7 @@ export const HISTORY_SCENARIOS: readonly UntargetedScenario[] = [
   }),
   history(
     "history-months",
-    "The visible month selector moves to the previous month and back to the starting month.",
+    "The visible month selector moves back two months and returns to the starting month.",
     followMonthSelector,
     8,
   ),

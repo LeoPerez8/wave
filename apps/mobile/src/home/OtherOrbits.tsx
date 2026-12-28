@@ -632,7 +632,7 @@ function OrbitPicker({
           className="flex-row items-center"
           style={{ gap: CELL * 1.5, minHeight: CELL * 7, paddingRight: CELL }}
         >
-          <AccountPhoto name={person.name} photoUrl={person.photo} size={HEAD_PHOTO} />
+          <AccountPhoto name={person.name} photoUrl={person.photo} size={36} />
           <View
             style={{
               position: "relative",
@@ -644,7 +644,7 @@ function OrbitPicker({
             <Text
               variant="subheadline"
               weight={500}
-              tone={person.live ? "highlight" : person.id === selected ? "accent" : "foreground"}
+              tone={person.live ? "highlight" : "foreground"}
               numberOfLines={1}
             >
               {person.name}
@@ -697,6 +697,8 @@ function PersonStrip({
       horizontal
       showsHorizontalScrollIndicator={false}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      // Keep the wave inside the scroll view and count the portrait padding toward the section gap.
+      style={{ marginBottom: -CELL }}
       contentContainerStyle={{ gap: CELL }}
     >
       {people.map((person) => {

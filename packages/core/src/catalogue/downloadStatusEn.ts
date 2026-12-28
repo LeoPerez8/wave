@@ -38,6 +38,8 @@ export const downloadStatusEn = {
   /** Settings › Downloads' line at the top of its list (`wifiWaitLine`). */
   waitingForWifiCount: (n: number) =>
     `Waiting for Wi-Fi · ${formatNumber("en", n)} ${plural("en", n, { one: "song", other: "songs" })}`,
+  failureCount: (n: number) =>
+    `${formatNumber("en", n)} ${plural("en", n, { one: "failure", other: "failures" })}`,
   failedSongs: (n: number) =>
     `${formatNumber("en", n)} ${plural("en", n, { one: "song", other: "songs" })} failed`,
 };

@@ -14,6 +14,7 @@ const VARIANTS = {
   index: { size: "text-index", weights: [300] },
   largeTitle: { size: "text-large-title", weights: [300], tracking: -0.6 },
   title1: { size: "text-title1", weights: [300], tracking: -0.4 },
+  albumTitle: { size: "text-album-title", weights: [300], tracking: -0.55 },
   title2: { size: "text-title2", weights: [400, 500] },
   title3: { size: "text-title3", weights: [400, 500] },
   body: { size: "text-body", weights: [400, 500, 600] },
@@ -115,6 +116,8 @@ export const SUBHEADLINE_SIZE = 15;
 export const CAPTION_SIZE = 12;
 /** Title 3's (`--text-title3`), for the same. */
 export const TITLE3_SIZE = 20;
+/** The light title beside an album cover, also used to predict its wrapping. */
+export const ALBUM_TITLE = { fontSize: 23, lineHeight: 27 } as const;
 
 /** The size and line height, at font scale 1, of the roles `heldText` holds back (global.css). */
 const HELD_SIZES = {
@@ -147,6 +150,7 @@ const TITLE_SIZES: Partial<Record<TextVariant, { fontSize: number; lineHeight: n
   title2: { fontSize: 22, lineHeight: 28 },
   largeTitle: { fontSize: 26, lineHeight: 32 },
   title1: { fontSize: 28, lineHeight: 34 },
+  albumTitle: ALBUM_TITLE,
   index: { fontSize: 56, lineHeight: 64 },
 };
 const sameLine = {};

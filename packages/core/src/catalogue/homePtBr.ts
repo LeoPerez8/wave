@@ -46,8 +46,7 @@ export const homePtBr: typeof homeEn = {
   opensStats: "Abre as estatísticas",
   seeAll: "Ver tudo",
   emptyTitle: "Nada por aqui ainda",
-  emptyMessage:
-    "Explore seus mixes, playlists e órbitas. Ouça músicas para montar suas favoritas e rankings de mais tocadas.",
+  emptyMessage: "Adicione uma pasta de música ou crie uma playlist para começar.",
   noSections: "Mantenha Início pressionado para adicionar as seções de volta.",
   playHint: "Reproduza algo, e o que você ouvir aparece aqui.",
   edit: "Editar Início",

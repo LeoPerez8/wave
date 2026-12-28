@@ -254,8 +254,21 @@ describe("Members", () => {
       other.map((row) => [row.removable, row.detail]),
       [
         [false, "Owner"],
-        [false, "You"],
+        [false, "Collaborator · You"],
       ],
+    );
+    const signedInCollaborator = collaborativeMemberRows(
+      [member({ accountId: "me", name: "Caio", self: true })],
+      { owned: false },
+    )[0];
+    assert.equal(signedInCollaborator?.detail, "Collaborator · You");
+    assert.equal(
+      collaborativeMemberRows(
+        [member({ accountId: "me", name: "Caio", self: true })],
+        { owned: false },
+        "pt-BR",
+      )[0]?.detail,
+      "Colaborador · você",
     );
   });
 });

@@ -119,7 +119,8 @@ export const playlistsEn = {
   noPlaylists: "No playlists",
   personalTab: "Personal",
   smartTab: "Smart",
-  noSmartPlaylists: "Smart playlists appear here when they have songs.",
+  noSmartPlaylists:
+    "Open the Playlists menu and select Smart playlists to choose which ones appear here, even when empty.",
   playlistCount: (count: number): string =>
     plural("en", count, { one: `${n(count)} playlist`, other: `${n(count)} playlists` }),
   importPlaylists: "Import Playlists",

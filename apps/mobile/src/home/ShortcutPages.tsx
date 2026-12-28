@@ -14,15 +14,22 @@ const PER_PAGE = 6;
 type Shortcuts = readonly (ReactElement | null)[];
 
 /** Explicit pairs prevent a fractional Android width from wrapping the second card. */
-export function ShortcutGrid({ shortcuts }: { shortcuts: Shortcuts }) {
+export function ShortcutGrid({
+  shortcuts,
+  compact = false,
+}: {
+  shortcuts: Shortcuts;
+  compact?: boolean;
+}) {
+  const gap = compact ? 6 : CELL;
   return (
-    <View style={{ gap: CELL }}>
+    <View style={{ gap }}>
       {Array.from({ length: Math.ceil(shortcuts.length / 2) }, (_, row) => {
         const pair = shortcuts.slice(row * 2, row * 2 + 2);
         return (
-          <View key={row} style={{ flexDirection: "row", gap: CELL }}>
+          <View key={row} style={{ flexDirection: "row", gap }}>
             {pair.map((child) => (
-              <View key={child?.key} className="flex-1">
+              <View key={child?.key} className={compact ? "flex-1 justify-center" : "flex-1"}>
                 {child}
               </View>
             ))}
@@ -62,21 +69,24 @@ const moveShortcut: LayoutAnimationFunction = (frame) => {
 function RecentGrid({
   shortcuts,
   width,
+  compact,
   visible,
 }: {
   shortcuts: Shortcuts;
   width: number;
+  compact: boolean;
   visible: boolean;
 }) {
   const reduced = useReducedMotion();
-  const cardWidth = Math.floor((width - CELL) * 512) / 1024;
+  const gap = compact ? 6 : CELL;
+  const cardWidth = Math.floor((width - gap) * 512) / 1024;
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: CELL }}>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
       {shortcuts.map((child) => (
         <Animated.View
           key={child?.key}
           layout={visible && !reduced ? moveShortcut : undefined}
-          style={{ width: cardWidth }}
+          style={{ width: cardWidth, justifyContent: "center" }}
         >
           {child}
         </Animated.View>
@@ -89,6 +99,7 @@ export const shortcutPages = (
   shortcuts: Shortcuts,
   pageWidth: number,
   prefix: string,
+  compact = false,
   recentPage?: number,
 ) =>
   Array.from({ length: Math.ceil(shortcuts.length / PER_PAGE) }, (_, place) => ({
@@ -96,9 +107,13 @@ export const shortcutPages = (
     content: (
       <View style={{ width: pageWidth }}>
         {recentPage === undefined ? (
-          <ShortcutGrid shortcuts={shortcuts.slice(place * PER_PAGE, (place + 1) * PER_PAGE)} />
+          <ShortcutGrid
+            compact={compact}
+            shortcuts={shortcuts.slice(place * PER_PAGE, (place + 1) * PER_PAGE)}
+          />
         ) : (
           <RecentGrid
+            compact={compact}
             width={pageWidth}
             visible={place === recentPage}
             shortcuts={shortcuts.slice(place * PER_PAGE, (place + 1) * PER_PAGE)}
@@ -112,18 +127,20 @@ export const shortcutPages = (
 export function ShortcutPages({
   title,
   shortcuts,
+  compact = false,
   recent = false,
   children,
 }: {
   title: string;
   shortcuts: Shortcuts;
+  compact?: boolean;
   recent?: boolean;
   children: (content: ReactNode, dots?: ReactNode) => ReactNode;
 }) {
   const { width } = useWindowDimensions();
   const pageWidth = width - grid.margin * 2;
   const [page, setPage] = useState(0);
-  const pages = shortcutPages(shortcuts, pageWidth, "", recent ? page : undefined);
+  const pages = shortcutPages(shortcuts, pageWidth, "", compact, recent ? page : undefined);
   if (!pages.length) return null;
   const index = Math.min(page, pages.length - 1);
   if (page !== index) setPage(index);
@@ -131,7 +148,13 @@ export function ShortcutPages({
   return children(
     <MagicQueueCarousel pages={pages} index={index} onIndex={setPage} width={pageWidth} />,
     pages.length > 1 && (
-      <CarouselPageDots count={pages.length} index={index} label={title} onIndex={setPage} />
+      <CarouselPageDots
+        inline={compact}
+        count={pages.length}
+        index={index}
+        label={title}
+        onIndex={setPage}
+      />
     ),
   );
 }

@@ -11,7 +11,6 @@ import {
   type WaveAccount,
   type WaveAccountView,
 } from "@wave/core";
-import { useState } from "react";
 import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -20,7 +19,7 @@ import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
-import { DisclosureSection } from "@/components/DisclosureSection";
+import { AccountDisclosure, AccountServiceMark, type AccountToggle } from "./AccountServiceMark";
 import { runMissingSongsDownloadAction, useMissingSongsDownload } from "@/ytmusic/YtDownloads";
 
 import { AccountPhoto } from "./AccountPhoto";
@@ -173,16 +172,17 @@ function MissingSongsDownloadRows() {
  * Settings › Accounts › Wave Account: signing in with Google, signing out and deleting
  * the account, Public profile, and downloading the songs this phone has no file for.
  */
-export function WaveAccountSettingsSection() {
+export function WaveAccountSettingsSection(toggle: AccountToggle) {
   const { strings } = useLocalisation();
   const focused = useIsFocused();
   const account = useWaveAccount();
   const view = waveAccountView(account.state, waveAccountAvailable);
-  const [expanded, setExpanded] = useState(false);
 
   return (
-    <DisclosureSection
+    <AccountDisclosure
+      {...toggle}
       title={strings.settings.waveAccount}
+      leading={<AccountServiceMark>W</AccountServiceMark>}
       detail={strings.settings.accountPurposeWave}
       value={
         view.kind === "account"
@@ -191,8 +191,6 @@ export function WaveAccountSettingsSection() {
             ? strings.settings.notConnected
             : strings.settings.unavailable
       }
-      expanded={expanded}
-      onToggle={() => setExpanded((open) => !open)}
     >
       <MotionSlot active={focused} swapKey={view.kind}>
         {view.kind === "account" ? (
@@ -226,6 +224,6 @@ export function WaveAccountSettingsSection() {
           <SettingsNote>{strings.settings.waveAccountsArentSetUpOnThis}</SettingsNote>
         )}
       </MotionSlot>
-    </DisclosureSection>
+    </AccountDisclosure>
   );
 }

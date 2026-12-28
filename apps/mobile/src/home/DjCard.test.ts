@@ -345,7 +345,7 @@ test("switching modes keeps the same header rows and single-line summary with ze
           );
           assert.equal(root.findByProps({ variant: "title2" }).props.tone, "foreground");
           assert.equal(root.findByProps({ variant: "footnote" }).props.tone, "foreground");
-          assert.equal(root.findByType("modes" as never).props.neutral, true);
+          assert.equal(root.findByType("modes" as never).props.neutral, "card");
           for (const view of root.findAllByType("view" as never)) {
             assert.equal(view.props.style?.backgroundImage, undefined);
             assert.equal(view.props.style?.experimental_backgroundImage, undefined);

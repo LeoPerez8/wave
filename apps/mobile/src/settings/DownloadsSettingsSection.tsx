@@ -32,6 +32,7 @@ export function DownloadsSettingsSection() {
   return (
     <View>
       <DisclosureSection
+        accountHeader
         title={strings.settings.downloadOnlyOnWifiCompact}
         value={on ? strings.settings.downloadOnlyOnWifiOn : strings.settings.downloadOnlyOnWifiOff}
         expanded={networkOpen}

@@ -2,13 +2,14 @@ import IconDots from "@tabler/icons-react-native/IconDots";
 import IconSparkles from "@tabler/icons-react-native/IconSparkles";
 import IconWifiOff from "@tabler/icons-react-native/IconWifiOff";
 import {
-  RADIUS,
   isSmartRulesId,
   isMadeForYouId,
   isTakenOutOf,
   largeCoverRadius,
   madeForYouEmpty,
-  madeForYouLine,
+  RADIUS,
+  smartLimitText,
+  smartPlaylistReason,
   madeForYouName,
   madeForYouNeedsYouTubeMusic,
   madeForYouReleaseLine,
@@ -23,6 +24,7 @@ import {
   type MadeForYouId,
   type MixedSong,
   type SmartRulesId,
+  type SmartRules,
   type TakeOutPlace,
 } from "@wave/core";
 import type { SongRow } from "@wave/client";
@@ -35,11 +37,12 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Mosaic } from "@/catalog/Mosaic";
-import { LineWithActions, PlayShuffle } from "@/catalog/PlayShuffle";
+import { CountWithToggle } from "@/catalog/CountWithToggle";
+import { PlayShuffle } from "@/catalog/PlayShuffle";
 import { useChromeInset } from "@/chrome/chrome";
 import {
   CompactTitleFrame,
@@ -148,11 +151,10 @@ const useOpenedSmartPlaylist = (
 };
 
 /**
- * A smart playlist of Made for you: its mosaic, name, a ✦ line saying where its
+ * A smart playlist of Made for you: its mosaic, name, a reason saying where its
  * songs come from, the usual count line, Play and Shuffle, then its songs in
  * the rule's order (a Throwbacks step's with each song's plays that week,
- * "9×"). Its ⋯ at the count line's end (at the end of the sentence saying why
- * when it's empty) opens its menu (Play Next, Add to Queue, Edit Rules, Removed
+ * "9×"). Its ⋯ beside Back opens its menu (Play Next, Add to Queue, Edit Rules, Removed
  * from This Playlist while it has songs taken out, Restore Original while the
  * owner's rules differ, Show in Playlists), always, so an
  * empty one shown in Playlists can be taken out from its page. Play only: no
@@ -168,7 +170,7 @@ const useOpenedSmartPlaylist = (
  * are greyed and a line says how many of the Library's play. Songs missing
  * from the phone are greyed and a tap downloads them, as in the Library, and
  * the count line says how many aren't here. Empty, it shows only its name,
- * the line and Core's sentence saying why (from the owner's rules when it has
+ * the criteria and Core's sentence saying why (from the owner's rules when it has
  * some), with no cover, and Edit Rules on the three that have rules. After a
  * save the old list stays, faded, the count line saying "Updating…", until
  * the new one is ready: no spinner, no skeleton. With a newer Wave's rules it
@@ -213,56 +215,44 @@ function SmartPlaylistPage({
   return <SmartPlaylistSongs playlist={playlist} at={at} updating={updating} />;
 }
 
-/** The reason sentence and expandable criteria of an editable smart playlist (#3032). */
-function SmartLine({ playlist, at }: { playlist: SmartPlaylist; at: number }) {
+/** The criteria stay available even when no song matches. */
+function SmartCriteria({ id, details }: { id: SmartRulesId; details: SmartRules }) {
   const { strings } = useLocalisation();
-  const rules = useSmartRules();
-  const id = playlist.id;
-  const stored = isSmartRulesId(id) ? rules[id] : null;
-  const line = madeForYouLine(id, strings, at, stored);
-  const [expanded, setExpanded] = useState(false);
-  const details =
-    !isSmartRulesId(id) || stored?.kind === "newer"
-      ? null
-      : stored?.kind === "rules"
-        ? stored.rules
-        : smartRulesOriginal(id);
+  const texts = strings.smartRules;
   return (
-    <View style={{ gap: CELL }}>
-      <Text variant="subheadline" tone="secondary">
-        <Text variant="subheadline" tone="accent">
-          {`${strings.madeForYou.mark} `}
-        </Text>
-        {line}
+    <View className="bg-fill px-4 py-3" style={{ gap: CELL, borderRadius: RADIUS.overlay }}>
+      <Text variant="footnote" tone="secondary">
+        {texts.matchLead} {texts.match[details.match].toLowerCase()}
       </Text>
-      {details !== null && (
-        <>
-          <TextButton
-            label={expanded ? strings.smartRules.hideCriteria : strings.smartRules.showCriteria}
-            accessibilityState={{ expanded }}
-            accessibilityHint={strings.smartRules.lineHint}
-            onPress={() => setExpanded((open) => !open)}
-            className="self-start"
-            labelVariant={{ variant: "footnote" }}
-          />
-          {expanded && (
-            <View className="bg-fill px-4 py-3" style={{ gap: CELL, borderRadius: RADIUS.overlay }}>
-              <Text variant="footnote" tone="secondary">
-                {strings.smartRules.matchLead}{" "}
-                {strings.smartRules.match[details.match].toLowerCase()}
-              </Text>
-              {details.rules.map((rule, index) => {
-                const text = smartRuleText(rule, strings);
-                return (
-                  <Text key={`${rule.field}:${index}`} variant="footnote">
-                    {text.field} {"\u00b7"} {text.value}
-                  </Text>
-                );
-              })}
-            </View>
-          )}
-        </>
+      {details.rules.map((rule, index) => {
+        const text = smartRuleText(rule, strings);
+        const favorite = rule.field === "favorite" && rule.op === "is";
+        const criterion = favorite
+          ? strings.madeForYou.favoriteCriterion
+          : (rule.field === "lastPlayed" || rule.field === "added") && rule.op === "moreThan"
+            ? strings.madeForYou.cutoff(text.field, texts.period(rule.value.count, rule.value.unit))
+            : `${text.field} · ${text.value}`;
+        return (
+          <Text
+            key={`${rule.field}:${index}`}
+            variant={favorite ? "subheadline" : "footnote"}
+            tone={favorite ? "foreground" : "secondary"}
+          >
+            {criterion}
+          </Text>
+        );
+      })}
+      {details.limit !== null && (
+        <Text variant="footnote" tone="secondary">
+          {texts.limit} {"\u00b7"} {smartLimitText(details.limit, strings)}
+        </Text>
       )}
+      <TextButton
+        className="self-start"
+        label={texts.editRules}
+        onPress={() => openSmartRules(id)}
+        labelVariant={{ variant: "footnote" }}
+      />
     </View>
   );
 }
@@ -339,9 +329,9 @@ function SmartPlaylistSongs({
   updating: boolean;
 }) {
   const { language, strings } = useLocalisation();
+  const [criteriaExpanded, setCriteriaExpanded] = useState(false);
   const takesOut = isSmartRulesId(opened.id) ? opened.id : undefined;
   const playlist = useShownSmartPlaylist(opened, takesOut);
-  const { width } = useWindowDimensions();
   const bottomInset = useChromeInset();
   const { list, listProps } = useCompactTitleTopList();
   const isOnline = useSyncExternalStore(subscribeConnectivity, online);
@@ -393,10 +383,11 @@ function SmartPlaylistSongs({
     { durationMs: smartDuration(playlist), missing: missingCount(playlist) },
     strings,
   );
-  // What its list was worked out by: a newer Wave's rules play nothing and can't be edited here.
-  const { newer, editRules: rulesId } = smartPlaylistChoices(playlist.id, {
-    rules: playlist.rules,
-  });
+  // Use the saved criteria even while the previous list is still fading out.
+  const rules = useSmartRules();
+  const stored = takesOut === undefined ? null : rules[takesOut];
+  const { newer, editRules: rulesId } = smartPlaylistChoices(playlist.id, { rules: stored });
+  const reason = smartPlaylistReason(playlist.id, strings, at, stored);
   const faded = updating ? { opacity: UPDATING_OPACITY } : undefined;
 
   const menu = (
@@ -408,34 +399,59 @@ function SmartPlaylistSongs({
     />
   );
 
-  const cover = width - grid.margin * 2;
   const head = (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
-      {playlist.songs.length > 0 && (
-        <View style={faded}>
-          <Mosaic paths={pageMosaic(playlist)} size={cover} radius={largeCoverRadius(cover)} />
-        </View>
-      )}
-      <View style={{ gap: CELL / 2 }}>
-        <CompactTitleMark>
-          <Text variant="title1" accessibilityRole="header">
-            {madeForYouName(playlist.id, strings)}
-          </Text>
-        </CompactTitleMark>
-        <SmartLine playlist={playlist} at={at} />
-        {countLine !== null && (
-          <LineWithActions actions={menu}>
-            <Text variant="catalog" tone="secondary" tabular>
-              {countLine}
+      <View className="flex-row items-center" style={{ gap: CELL * 2 }}>
+        {playlist.songs.length > 0 && (
+          <View style={faded}>
+            <Mosaic
+              paths={pageMosaic(playlist)}
+              size={CELL * 13}
+              radius={largeCoverRadius(CELL * 13)}
+            />
+          </View>
+        )}
+        <View className="flex-1" style={{ gap: CELL * 0.75 }}>
+          <CompactTitleMark>
+            <Text
+              variant={playlist.songs.length > 0 ? "title2" : "title1"}
+              accessibilityRole="header"
+            >
+              {madeForYouName(playlist.id, strings)}
             </Text>
-          </LineWithActions>
-        )}
-        {offlineLine !== null && (
+          </CompactTitleMark>
           <Text variant="footnote" tone="secondary">
-            {offlineLine}
+            {rulesId === null && `${strings.madeForYou.mark} `}
+            {reason}
           </Text>
-        )}
+        </View>
       </View>
+      <CountWithToggle
+        count={countLine}
+        toggle={
+          rulesId === null
+            ? null
+            : {
+                label: criteriaExpanded
+                  ? strings.smartRules.hideCriteria
+                  : strings.smartRules.showCriteria,
+                expanded: criteriaExpanded,
+                hint: criteriaExpanded ? undefined : strings.smartRules.lineHint,
+                onPress: () => setCriteriaExpanded((expanded) => !expanded),
+              }
+        }
+      />
+      {criteriaExpanded && rulesId !== null && (
+        <SmartCriteria
+          id={rulesId}
+          details={stored?.kind === "rules" ? stored.rules : smartRulesOriginal(rulesId)}
+        />
+      )}
+      {offlineLine !== null && (
+        <Text variant="footnote" tone="secondary">
+          {offlineLine}
+        </Text>
+      )}
       {playlist.songs.length > 0 ? (
         <View style={faded}>
           <PlayShuffle onPlay={() => play(undefined)} onShuffle={() => play(undefined, true)} />
@@ -443,11 +459,9 @@ function SmartPlaylistSongs({
       ) : newer ? (
         // A newer Wave's rules: nothing to play or edit here; its ⋯ keeps Restore Original.
         <View style={{ gap: CELL * 2 }}>
-          <LineWithActions actions={menu}>
-            <Text variant="body" tone="secondary">
-              {strings.smartRules.updateWave}
-            </Text>
-          </LineWithActions>
+          <Text variant="body" tone="secondary">
+            {strings.smartRules.updateWave}
+          </Text>
           <TextButton
             variant="pill"
             className="self-start"
@@ -465,14 +479,11 @@ function SmartPlaylistSongs({
           />
         )
       ) : (
-        // No count line: its ⋯ ends the sentence, so an empty shown one can still leave Playlists.
         <View style={{ gap: CELL * 2 }}>
-          <LineWithActions actions={menu}>
-            <Text variant="body" tone="secondary">
-              {madeForYouEmpty(playlist.id, strings, at, playlist.rules)}
-            </Text>
-          </LineWithActions>
-          {rulesId !== null && (
+          <Text variant="body" tone="secondary">
+            {madeForYouEmpty(playlist.id, strings, at, playlist.rules)}
+          </Text>
+          {rulesId !== null && !criteriaExpanded && (
             <TextButton
               variant="pill"
               className="self-start"
@@ -488,7 +499,7 @@ function SmartPlaylistSongs({
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
-      <ScreenHeader />
+      <ScreenHeader actions={menu} />
       <SongList
         {...listProps}
         ref={list}

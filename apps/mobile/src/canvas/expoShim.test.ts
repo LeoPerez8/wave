@@ -53,3 +53,14 @@ test("the Library scanning scenario holds the launch scan at the reading step", 
     { scanId: 7, phase: "reading", filesFound: 420, filesRead: 270, filesUnchanged: 0 },
   ]);
 });
+
+test("Accounts can show partial song link handling without Android", () => {
+  const native = requireNativeModule<{ songLinkHandling(): unknown; songLinkOpeners(): unknown }>(
+    "WaveNative",
+  );
+  assert.deepEqual(native.songLinkHandling(), {
+    allowed: true,
+    hosts: { "open.spotify.com": 1, "music.youtube.com": 0 },
+  });
+  assert.equal(native.songLinkOpeners(), null);
+});

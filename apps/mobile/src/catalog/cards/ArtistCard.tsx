@@ -36,7 +36,7 @@ export function ArtistCard({
   const { strings } = useLocalisation();
   return (
     <CardTile
-      shortcut={shortcut ? name : undefined}
+      shortcut={shortcut ? { title: name } : undefined}
       width={size}
       label={strings.library.artistLabel(name)}
       onPress={onPress}

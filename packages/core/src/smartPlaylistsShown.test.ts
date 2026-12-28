@@ -80,6 +80,15 @@ test("Playlists lists the shown ones in Home's order, not the order they were sw
   assert.deepEqual(smartPlaylistsInPlaylists(today, [], true), []);
 });
 
+test("the empty Smart tab points to the switches in the Playlists menu in both languages", () => {
+  for (const strings of [en, ptBR]) {
+    const message = strings.playlists.noSmartPlaylists;
+    assert.ok(message.includes(strings.madeForYou.card.title));
+    assert.ok(message.includes(strings.tabs.playlists));
+    assert.doesNotMatch(message, /when they have songs|quando têm músicas/i);
+  }
+});
+
 test("a shown one with no songs today still lists, and opens its empty page", () => {
   const today = [playlist("throwback-1m", 2), playlist("just-arrived", 0)];
   assert.deepEqual(

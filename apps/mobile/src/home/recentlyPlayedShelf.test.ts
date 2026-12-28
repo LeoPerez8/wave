@@ -29,8 +29,8 @@ const FAKES = {
   },
   "./MagicQueueCarousel": {
     CarouselPageDots: '"dots"',
-    MagicQueueCarousel:
-      '(props)=>globalThis.__recentlyPlayed.createElement("pages",props,props.pages.map(page=>page.content))',
+    MagicQueueCarousel: `(props) => ${shared}.createElement("pages", props,
+        props.pages.map(page => ${shared}.createElement("page", {key: page.key}, page.content)))`,
   },
   "@/catalog/grid": { CELL: "8", grid: "{margin:16,rowCover:48}" },
   "@/catalog/cards/PlaylistCard": { PlaylistCard: `"playlist"` },
@@ -133,6 +133,7 @@ test("seven recent places keep their order across a full page of six and a last 
   try {
     const pages = tree!.root.findByType("pages" as never);
     const dots = () => tree!.root.findByType("dots" as never).props;
+    for (const song of pages.findAllByType("song" as never)) assert.equal(song.props.size, 36);
     assert.equal(dots().count, 2);
     assert.equal(dots().index, 0);
     await act(async () => pages.props.onIndex(1));

@@ -39,6 +39,7 @@ export const collaborativeMenuPtBr: typeof collaborativeMenuEn = {
   you: "Você",
   collaborator: "Colaborador",
   ownerAndYou: "Dono · você",
+  memberActions: "Ações do membro",
   noName: "Sem nome",
 
   failed: {

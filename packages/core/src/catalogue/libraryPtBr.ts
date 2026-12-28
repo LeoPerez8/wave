@@ -344,7 +344,6 @@ export const libraryPtBr: typeof libraryEn = {
     "O resto desta playlist não carregou. Volte e abra de novo para tentar outra vez.",
   pageKind: {
     playlist: "Playlist",
-    mix: "Mix",
   },
   explicitBadge: "E",
   unavailable: {

@@ -245,8 +245,7 @@ export const sameFailedDownload = <S extends YtSong>(
     songKey(a.song) === songKey(b.song));
 
 /**
- * The failed section's top row: how many songs failed, with Retry All, Clear
- * All, and what shows or hides the songs ([expanded]).
+ * The failed section's top row: the count and disclosure for recovery actions.
  */
 export interface FailedHeaderRow {
   readonly kind: "failedHeader";
@@ -282,18 +281,21 @@ export type FailedListRow<S extends YtSong = YtSong> =
  * virtualized list, under the songs on their way: the row saying how many
  * failed, then while [expanded] the songs grouped by why they failed (the
  * reason first met first), each group under its header. None while no song
- * has failed. The header's line is in [strings]' language.
+ * has failed. Compact mode shortens the count and skips the redundant
+ * reason header for a single song.
  */
 export const failedDownloadRows = <S extends YtSong>(
   failed: readonly FailedDownload<S>[],
-  { expanded }: { readonly expanded: boolean },
+  { expanded, compact = false }: { readonly expanded: boolean; readonly compact?: boolean },
   strings: Catalogue = en,
 ): readonly FailedListRow<S>[] => {
   if (failed.length === 0) return [];
   const header: FailedHeaderRow = {
     kind: "failedHeader",
     key: "failed",
-    line: strings.downloadStatus.failedSongs(failed.length),
+    line: compact
+      ? strings.downloadStatus.failureCount(failed.length)
+      : strings.downloadStatus.failedSongs(failed.length),
     expanded,
   };
   if (!expanded) return [header];
@@ -305,12 +307,13 @@ export const failedDownloadRows = <S extends YtSong>(
   }
   const rows: FailedListRow<S>[] = [header];
   for (const [reason, group] of byReason) {
-    rows.push({
-      kind: "failedGroup",
-      key: `failedGroup:${reason}`,
-      line: `${reason} · ${group.length.toLocaleString("en")}`,
-      failed: group,
-    });
+    if (!compact || failed.length > 1)
+      rows.push({
+        kind: "failedGroup",
+        key: `failedGroup:${reason}`,
+        line: `${reason} · ${group.length.toLocaleString("en")}`,
+        failed: group,
+      });
     for (const each of group)
       rows.push({ kind: "failedSong", key: `failed:${each.id}`, failed: each });
   }

@@ -1,18 +1,13 @@
-import IconDisc from "@tabler/icons-react-native/IconDisc";
-import IconDiscFilled from "@tabler/icons-react-native/IconDiscFilled";
-import IconTicket from "@tabler/icons-react-native/IconTicket";
-import IconTicketFilled from "@tabler/icons-react-native/IconTicketFilled";
-import IconUserMinus from "@tabler/icons-react-native/IconUserMinus";
+import IconDots from "@tabler/icons-react-native/IconDots";
 import {
-  followIconLegend,
-  followLevelIcons,
   type FollowedArtist,
   type FollowLevel,
-  type FollowLevelIcon,
+  followLevelEntries,
+  followLevelLabel,
   ICON,
 } from "@wave/core";
 import type { ComponentProps, ReactNode } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { CELL, grid } from "@/catalog/grid";
@@ -30,23 +25,13 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import { WaveNative } from "@/native/waveNative";
 import { showError } from "@/overlay/alert";
 import { showToast } from "@/overlay/toast";
-import { useThemeColor } from "@/theme/useThemeColor";
+import { MenuChoices } from "@/overlay/MenuChoices";
+import { openOverlay } from "@/overlay/overlay";
 
 import { useFollowCountryName } from "./followCountry";
 
-const glyph = (action: FollowLevelIcon["action"], filled: boolean) =>
-  action === "releases"
-    ? filled
-      ? IconDiscFilled
-      : IconDisc
-    : action === "shows"
-      ? filled
-        ? IconTicketFilled
-        : IconTicket
-      : IconUserMinus;
-
-/** What the level icons depend on: a signed-in Wave account (shows go through it) and the Country row. */
-const useIconOptions = () => {
+/** Shows depend on a signed-in Wave account and the Country row. */
+const useFollowOptions = () => {
   const { strings } = useLocalisation();
   const country = useFollowCountryName();
   const showsAvailable = useShowsAvailability() === "available";
@@ -74,7 +59,7 @@ const pickLevel = (artist: FollowTarget, level: FollowLevel): void => {
 
 /**
  * One artist on Settings › Followed Artists: photo and name open the artist,
- * then the level icons (disc, ticket) as a group of options and, for a
+ * then a menu offers the available follow levels and, for a
  * followed artist, Unfollow. [line] and [trailing] let other sections (such
  * as suggestions) add a reason under the name and a control at the end.
  */
@@ -85,6 +70,7 @@ export function FollowArtistRow({
   onOpen,
   line,
   trailing,
+  actions = true,
 }: {
   artist: FollowTarget;
   image: ComponentProps<typeof ArtistImage>["artist"];
@@ -93,13 +79,44 @@ export function FollowArtistRow({
   onOpen: () => void;
   line?: string;
   trailing?: ReactNode;
+  actions?: boolean;
 }) {
-  const options = useIconOptions();
-  const icons = followLevelIcons(follow?.level ?? null, { artist: artist.name, ...options });
-  const levels = icons.filter((icon) => icon.action !== "unfollow");
-  const unfollow = icons.find((icon) => icon.action === "unfollow");
+  const options = useFollowOptions();
+  const { strings, country } = options;
+  const level = follow === null ? null : followLevelLabel(follow.level, strings, country);
+  const subtitle = line ?? level;
+  const openActions = () =>
+    openOverlay({
+      label: artist.name,
+      render: (close) => (
+        <MenuChoices
+          cards={[]}
+          entries={followLevelEntries(follow?.level ?? null, options).map(
+            ({ action, checked }) => ({
+              action:
+                action === "releases" ? "follow" : action === "shows" ? "followShows" : "unfollow",
+              label: followLevelLabel(action, strings, country),
+              selected: action === "unfollow" ? undefined : checked,
+              onPress: () => {
+                close();
+                if (action !== "unfollow") pickLevel(artist, action);
+                else if (follow)
+                  void unfollowWithUndo(follow, strings.shows.unfollowed(follow.name));
+              },
+            }),
+          )}
+        />
+      ),
+    });
   return (
-    <View className="flex-row items-center" style={{ minHeight: grid.row }}>
+    <View
+      className="flex-row items-center border-separator"
+      style={{
+        minHeight: grid.row,
+        paddingVertical: CELL / 2,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+      }}
+    >
       <TextButton label={artist.name} tone="primary" className="flex-1" onPress={onOpen}>
         <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
           <ArtistImage artist={image} size={CELL * 5} />
@@ -107,77 +124,25 @@ export function FollowArtistRow({
             <Text numberOfLines={1} variant="subheadline" weight={500}>
               {artist.name}
             </Text>
-            {line !== undefined && (
-              <Text numberOfLines={1} variant="footnote" tone="secondary">
-                {line}
+            {subtitle !== null && (
+              <Text variant="footnote" tone="secondary">
+                {subtitle}
               </Text>
             )}
           </View>
         </View>
       </TextButton>
-      <View
-        className="flex-row items-center"
-        accessibilityRole="radiogroup"
-        accessibilityLabel={artist.name}
-      >
-        {levels.map((icon) => (
-          <IconButton
-            key={icon.action}
-            icon={glyph(icon.action, icon.filled)}
-            iconSize={ICON.button.size}
-            tone={icon.filled ? "accent" : "secondary"}
-            accessibilityRole="radio"
-            accessibilityLabel={icon.accessibilityLabel}
-            accessibilityState={{ selected: icon.filled }}
-            onPress={() => {
-              if (!icon.filled && icon.action !== "unfollow") pickLevel(artist, icon.action);
-            }}
-          />
-        ))}
-      </View>
-      {unfollow !== undefined && follow !== null && (
+      {actions && (
         <IconButton
-          icon={IconUserMinus}
+          icon={IconDots}
           iconSize={ICON.button.size}
-          tone="destructive"
-          accessibilityLabel={unfollow.accessibilityLabel}
-          onPress={() =>
-            void unfollowWithUndo(follow, options.strings.shows.unfollowed(follow.name))
-          }
+          tone="secondary"
+          accessibilityLabel={strings.library.followState(artist.name, level)}
+          opensMenu
+          onPress={openActions}
         />
       )}
       {trailing}
-    </View>
-  );
-}
-
-/**
- * The fixed legend above the search: each icon and what it does.
- * [followsAtShows] keeps the ticket's line while a listed follow is at shows.
- */
-export function FollowIconLegend({ followsAtShows }: { followsAtShows: boolean }) {
-  const options = { ...useIconOptions(), followsAtShows };
-  const secondary = useThemeColor("secondary");
-  const destructive = useThemeColor("destructive");
-  return (
-    <View style={{ gap: CELL }}>
-      {followIconLegend(options).map((entry) => {
-        const Icon = glyph(entry.action, false);
-        return (
-          <View key={entry.action} className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
-            <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-              <Icon
-                size={ICON.button.size}
-                strokeWidth={ICON.button.stroke}
-                color={entry.action === "unfollow" ? destructive : secondary}
-              />
-            </View>
-            <Text variant="footnote" tone="secondary" className="flex-1">
-              {entry.label}
-            </Text>
-          </View>
-        );
-      })}
     </View>
   );
 }

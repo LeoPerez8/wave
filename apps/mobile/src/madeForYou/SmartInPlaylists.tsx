@@ -1,18 +1,22 @@
 import {
+  ICON,
   madeForYouName,
   smartPlaylistsInPlaylists,
   type MadeForYouId,
   type PlaylistLayout,
 } from "@wave/core";
-import type { ReactNode } from "react";
+import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
+import { Fragment, type ReactNode } from "react";
 import { View } from "react-native";
 
 import { PlaylistCard, PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
+import { Hairline } from "@/catalog/Hairline";
 import { CELL, grid } from "@/catalog/grid";
 import { songCount } from "@/library/TrackList";
 import { useLocalisation } from "@/localisation/localisation";
 import { menuLongPress } from "@/motion/menuLongPress";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
+import { useThemeColor } from "@/theme/useThemeColor";
 
 import { cardMosaic, useMadeForYou } from "./madeForYou";
 import { openSmartPlaylist } from "./routes";
@@ -39,6 +43,7 @@ export function SmartInPlaylists({
   empty?: ReactNode;
 }) {
   const { strings } = useLocalisation();
+  const secondary = useThemeColor("secondary");
   const shown = smartPlaylistsShown.useValue();
   const ytMusic = useYtMusicEnabled();
   const madeForYou = useMadeForYou();
@@ -55,16 +60,28 @@ export function SmartInPlaylists({
     return (
       <View>
         {playlists.map((playlist) => (
-          <PlaylistCardRow
-            key={playlist.id}
-            name={madeForYouName(playlist.id, strings)}
-            detail={detail(playlist.songs.length)}
-            plainDetail
-            paths={cardMosaic(playlist)}
-            sleeves={false}
-            onPress={open(playlist.id)}
-            onLongPress={menu(playlist.id)}
-          />
+          <Fragment key={playlist.id}>
+            <PlaylistCardRow
+              size={grid.compactCover}
+              trail={
+                selecting ? undefined : (
+                  <IconChevronRight
+                    size={ICON.caption.size}
+                    color={secondary}
+                    strokeWidth={ICON.caption.stroke}
+                  />
+                )
+              }
+              name={madeForYouName(playlist.id, strings)}
+              detail={detail(playlist.songs.length)}
+              plainDetail
+              paths={cardMosaic(playlist)}
+              sleeves={false}
+              onPress={open(playlist.id)}
+              onLongPress={menu(playlist.id)}
+            />
+            <Hairline />
+          </Fragment>
         ))}
       </View>
     );
