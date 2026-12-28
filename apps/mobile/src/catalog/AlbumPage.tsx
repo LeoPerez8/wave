@@ -1,3 +1,4 @@
+import { motionDuration } from "@/motion/motionDuration";
 import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import {
   MOTION_MS,
@@ -141,7 +142,7 @@ function useAlbumRows(items: readonly Item[]) {
       return;
     }
     opacity.set(0);
-    opacity.set(withTiming(1, { duration: MOTION_MS.tabSwitch }));
+    opacity.set(withTiming(1, { duration: motionDuration(MOTION_MS.tabSwitch) }));
   }, [batch.added, reduced, opacity]);
   // Legend owns the positions outside the song view. Keep its animated
   // container installed across reads, including when animations are removed.

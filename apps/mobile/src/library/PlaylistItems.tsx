@@ -1,3 +1,4 @@
+import { motionDuration } from "@/motion/motionDuration";
 import type { PlaylistDates } from "./usePlaylistDates";
 import { entryReleaseSong, releaseSongDate } from "./releaseSong";
 import {
@@ -733,10 +734,12 @@ export function PlaylistItems({
   useLayoutEffect(() => {
     const changed = previousMatches.current !== found;
     previousMatches.current = found;
-    const moving = changed && !reduceMotion && !nativeRows && drag === null && screen.visible();
+    const duration = motionDuration(MOTION_MS.skipIn);
+    const moving =
+      duration > 0 && changed && !reduceMotion && !nativeRows && drag === null && screen.visible();
     filtering.set(moving);
     if (!moving) return;
-    const timer = setTimeout(() => filtering.set(false), MOTION_MS.skipIn);
+    const timer = setTimeout(() => filtering.set(false), duration);
     return () => clearTimeout(timer);
   }, [found, filtering, reduceMotion, nativeRows, drag, screen]);
   const exitMatch = useCallback(

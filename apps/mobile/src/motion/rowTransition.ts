@@ -1,3 +1,4 @@
+import { layoutDuration } from "@/motion/motionDuration";
 import { MOTION_MS } from "@wave/core";
 import { Easing, withTiming, type LayoutAnimationFunction } from "react-native-reanimated";
 
@@ -9,7 +10,9 @@ import { Easing, withTiming, type LayoutAnimationFunction } from "react-native-r
 export const rowTransition: LayoutAnimationFunction = (frame) => {
   "worklet";
   const { currentOriginY, targetOriginY, windowHeight } = frame;
+  const duration = layoutDuration(MOTION_MS.skipIn);
   if (
+    !duration ||
     currentOriginY === targetOriginY ||
     Math.abs(targetOriginY - currentOriginY) >= windowHeight ||
     frame.currentGlobalOriginY >= windowHeight ||
@@ -22,7 +25,7 @@ export const rowTransition: LayoutAnimationFunction = (frame) => {
     initialValues: { originY: currentOriginY },
     animations: {
       originY: withTiming(targetOriginY, {
-        duration: MOTION_MS.skipIn,
+        duration,
         easing: Easing.out(Easing.exp),
       }),
     },
