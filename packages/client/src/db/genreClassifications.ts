@@ -692,6 +692,23 @@ export const genreTrackAt = (db: LibraryDatabase, path: string) =>
 export const genreTrack = (db: LibraryDatabase, trackId: number) =>
   genreTrackWhere(db, sql`t.id = ${trackId}`);
 
+/** A radio's streams already decided with the current genre rules, including known misses. */
+export const currentGenreVideos = (
+  db: LibraryDatabase,
+  videoIds: readonly string[],
+  version: string,
+): ReadonlySet<string> =>
+  new Set(
+    db
+      .all<{ videoId: string }>(
+        sql`SELECT j.value AS videoId FROM json_each(${JSON.stringify(videoIds)}) j
+          JOIN genre_copies c ON c.copy = 'video:' || j.value
+          JOIN genre_classifications g ON g.recording = c.recording
+          WHERE g.rules = ${version}`,
+      )
+      .map(({ videoId }) => videoId),
+  );
+
 /** A stream the background pass may classify, its song read apart (`streamedSongsOf`). */
 export interface PendingGenreStream extends GenrePassCandidate {
   readonly videoId: string;

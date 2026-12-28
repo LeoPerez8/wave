@@ -4,6 +4,7 @@
  * by a counted play, a scan, a download, Fix Song, and Wave coming back to the front. No screen
  * or playback call waits for it.
  */
+import type { GenresEdited } from "@wave/client/genreClassifier";
 import { describeCause, type LookupService } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { AppState } from "react-native";
@@ -27,21 +28,27 @@ const serviceOf = (source: string): LookupService => (source === "deezer" ? "Dee
 const logPassStopped = (cause: unknown): void =>
   console.warn(`[wave] Genre classification stopped: ${describeCause(cause)}`);
 
+/** Pass these same device policies to LibraryStore.classifyRadioGenres during a Magic Queue. */
+export const radioGenreWork = {
+  enabled: () => AppState.currentState === "active" && lyricsAndGenreLookupsEnabled(),
+  turn,
+  edited: ({ trackIds, videoIds }: GenresEdited) => {
+    if (trackIds.length > 0) libraryEdited(trackIds);
+    if (videoIds.length > 0) streamedGenresEdited();
+  },
+};
+
 export const startGenreClassification = (): (() => void) => {
   let stopped = false;
   let stop = () => {};
-  const enabled = () =>
-    !stopped && AppState.currentState === "active" && lyricsAndGenreLookupsEnabled();
+  const enabled = () => !stopped && radioGenreWork.enabled();
   void appRuntime
     .runPromise(
       Effect.flatMap(PhoneGenres, (genres) =>
         genres.start({
           enabled,
           turn,
-          edited: ({ trackIds, videoIds }) => {
-            if (trackIds.length > 0) libraryEdited(trackIds);
-            if (videoIds.length > 0) streamedGenresEdited();
-          },
+          edited: radioGenreWork.edited,
           failed: (source, cause) =>
             source === null
               ? logPassStopped(cause)
