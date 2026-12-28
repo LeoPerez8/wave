@@ -27,6 +27,7 @@ import {
 } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
+import { TextButton } from "@/components/TextButton";
 import { Text } from "@/components/Text";
 import { TITLE3_SIZE } from "@/components/textVariants";
 import { drawnTextSizes } from "@/native/drawnTextSizes";
@@ -622,3 +623,65 @@ function LeadSong({
     </View>
   );
 }
+
+/** Immutable playlist snapshots have no live playback, swipe or download state. */
+export const HistoricalSongRow = memo(function HistoricalSongRow({
+  id,
+  title,
+  subtitle,
+  artworkUri,
+  position,
+  selected,
+  onToggle,
+  label,
+  ink,
+  Highlight,
+  query,
+}: {
+  id: string;
+  title: string;
+  subtitle: string;
+  artworkUri: string | null;
+  position?: number;
+  selected?: boolean;
+  onToggle?: (id: string) => void;
+  label?: string;
+  ink?: string;
+  Highlight?: React.ComponentType<{ text: string; query: string }>;
+  query?: string;
+}) {
+  const batch = position === undefined;
+  const size = batch ? 40 : 44;
+  const line = (text: string) => (Highlight ? <Highlight text={text} query={query ?? ""} /> : text);
+  return (
+    <View
+      style={batch ? undefined : { borderRadius: RADIUS.choice }}
+      className={
+        batch
+          ? "bg-elevated px-3 flex-row items-center gap-3 py-1"
+          : "mt-3 min-h-14 flex-row items-center gap-3 bg-elevated px-3"
+      }
+    >
+      {!batch && (
+        <Text variant="footnote" tone="secondary" className="w-6">
+          {position}
+        </Text>
+      )}
+      <Artwork uri={artworkUri ?? undefined} size={size} radius={RADIUS.row} />
+      <View className="flex-1">
+        <Text variant="body">{line(title)}</Text>
+        <Text variant="footnote" tone="secondary">
+          {line(subtitle)}
+        </Text>
+      </View>
+      {onToggle && ink && label && (
+        <TextButton
+          label={selected ? "✓" : "+"}
+          ink={ink}
+          accessibilityLabel={label}
+          onPress={() => onToggle(id)}
+        />
+      )}
+    </View>
+  );
+});

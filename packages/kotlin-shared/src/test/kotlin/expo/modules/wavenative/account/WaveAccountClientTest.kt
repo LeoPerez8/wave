@@ -143,6 +143,51 @@ class WaveAccountClientTest {
     }
   }
 
+  @Test fun `Timeline forwards pages, parts and JSON writes only`() {
+    FakeWaveService { Reply(200, "{}") }.use { service ->
+      val client = signedIn(service)
+      val path = "/v1/timeline?playlist=5f0c1a2b3c4d5e6f708192a3b4c5d6e7"
+      val page = "/v1/timeline?playlist=mix%3A..%20caf%C3%A9&since=0"
+      val hiddenPage = "$page&hiddenSince=123456789012345"
+      val firstHiddenPage = "$path&since=123456789012345&hiddenSince=0"
+      val part = "$path&sequence=123456789012345&part=99999"
+      val body = """{"part":0,"before":[],"after":[]}"""
+      client.request("GET", page, null)
+      client.request("GET", hiddenPage, null)
+      client.request("GET", firstHiddenPage, null)
+      client.request("GET", part, null)
+      client.request("PUT", path, body)
+      assertEquals(
+        listOf("GET" to page, "GET" to hiddenPage, "GET" to firstHiddenPage, "GET" to part, "PUT" to path),
+        service.received.map { it.method to it.path },
+      )
+      assertEquals(body, service.received.last().body)
+      assertEquals("application/json", service.received.last().headers["content-type"])
+      for ((method, route, payload) in listOf(
+        Triple("GET", path, null), Triple("GET", page, body), Triple("PUT", path, null),
+        Triple("POST", path, body), Triple("PUT", part, body), Triple("GET", "$part&extra=x", null),
+        Triple("GET", "$path&since=-1", null), Triple("GET", "$path&part=0", null),
+        Triple("GET", "$path&sequence=1&part=100000", null),
+        Triple("GET", "$path&sequence=1234567890123456&part=0", null),
+        Triple("GET", "/v1/timeline?playlist=&since=0", null),
+        Triple("GET", "/v1/timeline?playlist=%ZZ&since=0", null),
+        Triple("GET", "$path&hiddenSince=1", null),
+        Triple("GET", "$page&hiddenSince=", null),
+        Triple("GET", "$page&hiddenSince=-1", null),
+        Triple("GET", "$page&hiddenSince=1234567890123456", null),
+        Triple("GET", "$hiddenPage&extra=x", null),
+        Triple("GET", "$part&hiddenSince=1", null),
+        Triple("GET", hiddenPage, body),
+        Triple("PUT", hiddenPage, body),
+        Triple("GET", "$path&since=1234567890123456", null),
+        Triple("GET", "$path&since=0&part=0", null),
+        Triple("PUT", "$path&since=0", body),
+        Triple("GET", "/v1/timeline?playlist=a/b&since=0", null),
+      )) assertEquals(WaveAccountFailure.FORBIDDEN_REQUEST, failure { client.request(method, route, payload) })
+      assertEquals(5, service.received.size)
+    }
+  }
+
   @Test fun `JS requests outside the allowlist send nothing`() {
     FakeWaveService().use { service ->
       val client = signedIn(service)

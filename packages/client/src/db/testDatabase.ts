@@ -79,6 +79,12 @@ const LATER_TABLES = {
   track_genre_decisions: `(track_id integer PRIMARY KEY, recording text NOT NULL, rules text NOT NULL,
     own text, genre_key text, genre text, confirmed integer NOT NULL, origin text,
     replaces_tag integer NOT NULL, offer text, artist text)`,
+  // Discard history made by today's writes before 0115 snapshots the actual upgrade state.
+  playlist_timeline_actions: `(id text PRIMARY KEY, playlist_id integer, sequence integer,
+    at integer, kind text, author_id text, complete integer, pushed integer)`,
+  playlist_timeline_items: `(id integer PRIMARY KEY, action_id text, side text,
+    position integer, entry_sync_id text, song_json text)`,
+  playlist_timeline_cursors: "(playlist_sync_id text PRIMARY KEY, cursor text)",
   // Migration `0110_brazilian_funk_apart`.
   funk_genre_names:
     "(name text PRIMARY KEY, brazilian integer NOT NULL, ambiguous integer NOT NULL)",

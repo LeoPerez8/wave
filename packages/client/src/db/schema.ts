@@ -654,6 +654,70 @@ export const playlistItems = sqliteTable(
   ],
 );
 
+/** Playlist Timeline actions. Older Graveyard rows are represented as incomplete legacy actions. */
+export const playlistTimelineActions = sqliteTable(
+  "playlist_timeline_actions",
+  {
+    id: text("id").primaryKey().$defaultFn(newSyncId),
+    playlistId: integer("playlist_id")
+      .notNull()
+      .references(() => playlists.id, { onDelete: "cascade" }),
+    sequence: integer("sequence").notNull(),
+    at: integer("at").notNull(),
+    kind: text("kind", {
+      enum: ["baseline", "add", "remove", "recover", "move", "legacy"],
+    }).notNull(),
+    authorId: text("author_id"),
+    complete: integer("complete", { mode: "boolean" }).notNull().default(true),
+    /** This immutable action has been accepted by the sync service. */
+    pushed: integer("pushed", { mode: "boolean" }).notNull().default(false),
+  },
+  (t) => [
+    index("playlist_timeline_actions_playlist_at_idx").on(t.playlistId, t.at),
+    index("playlist_timeline_actions_sequence_idx").on(t.playlistId, t.sequence),
+  ],
+);
+
+/** Immutable ordered sides of a timeline action; song_json is a self-contained display record. */
+export const playlistTimelineItems = sqliteTable(
+  "playlist_timeline_items",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    actionId: text("action_id")
+      .notNull()
+      .references(() => playlistTimelineActions.id, { onDelete: "cascade" }),
+    side: text("side", { enum: ["before", "after"] }).notNull(),
+    position: integer("position").notNull(),
+    entrySyncId: text("entry_sync_id").notNull(),
+    songJson: text("song_json").notNull(),
+  },
+  (t) => [index("playlist_timeline_items_action_side_idx").on(t.actionId, t.side, t.position)],
+);
+
+/** Hiding history is reversible and scoped to the signed-in viewer across that viewer's devices. */
+export const playlistTimelineHidden = sqliteTable(
+  "playlist_timeline_hidden",
+  {
+    playlistSyncId: text("playlist_sync_id").notNull(),
+    actionId: text("action_id")
+      .notNull()
+      .references(() => playlistTimelineActions.id, { onDelete: "cascade" }),
+    accountId: text("account_id").notNull(),
+    hiddenAt: integer("hidden_at").notNull(),
+    hidden: integer("hidden", { mode: "boolean" }).notNull().default(true),
+    changedAt: integer("changed_at").notNull().default(0),
+    phoneId: text("phone_id").notNull().default(""),
+    pushed: integer("pushed", { mode: "boolean" }).notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.playlistSyncId, t.actionId, t.accountId] })],
+);
+
+/** Last immutable Playlist Timeline action applied for each playlist sync id. */
+export const playlistTimelineCursors = sqliteTable("playlist_timeline_cursors", {
+  playlistSyncId: text("playlist_sync_id").primaryKey(),
+  cursor: text("cursor").notNull().default("0"),
+});
+
 /**
  * A counter per playlist that SQLite triggers (migration 0022) raise on every
  * write to its entries that can change its mosaic or totals: an entry added,

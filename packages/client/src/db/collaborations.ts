@@ -9,6 +9,7 @@
  */
 import {
   membershipChanges,
+  mergePlaylistEntries,
   privateCopyId,
   readCollaborationMember,
   type Collaboration,
@@ -20,6 +21,7 @@ import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
+import { copyPlaylistTimeline, resetPlaylistTimelineCursor } from "./playlistTimeline.ts";
 import { stamped } from "./sync.ts";
 
 /** A collaborative playlist of the account, as the device last heard of it. */
@@ -105,6 +107,7 @@ const pendingOf = (syncId: string) => {
  * waits for it, as nothing that goes up: its rows live in the owner's account.
  */
 const removeHere = (tx: LibraryDatabase, syncId: string): void => {
+  resetPlaylistTimelineCursor(tx, syncId);
   tx.delete(schema.playlists).where(eq(schema.playlists.syncId, syncId)).run();
   tx.delete(schema.syncPending).where(pendingOf(syncId)).run();
   tx.delete(schema.collaborations).where(eq(schema.collaborations.playlistSyncId, syncId)).run();
@@ -120,9 +123,29 @@ const removeHere = (tx: LibraryDatabase, syncId: string): void => {
 export const makePrivateCopy = (db: LibraryDatabase, syncId: string): void =>
   db.transaction((tx) => copyPrivately(tx, syncId));
 
+// A deletion syncs even to phones that never held the copy. Use its stable id to
+// name the next generation, keeping the original ids until the first deletion.
+const privateDestination = (tx: LibraryDatabase, syncId: string) => {
+  const { playlists, privateCopyNotices } = schema;
+  let prefix = "";
+  for (;;) {
+    const key = (id: string) => privateCopyId(prefix + id);
+    const copyId = key(syncId);
+    const existing = tx
+      .select({ id: playlists.id, deleted: playlists.deleted })
+      .from(playlists)
+      .where(eq(playlists.syncId, copyId))
+      .get();
+    if (!existing?.deleted) return { copyId, existing, key };
+    tx.delete(privateCopyNotices).where(eq(privateCopyNotices.playlistId, existing.id)).run();
+    prefix = copyId + ":";
+  }
+};
+
 /** `makePrivateCopy` in the transaction [tx]. */
 const copyPrivately = (tx: LibraryDatabase, syncId: string): void => {
   const { playlists, playlistItems, privateCopyNotices } = schema;
+  resetPlaylistTimelineCursor(tx, syncId);
   const playlist = tx
     .select({ id: playlists.id })
     .from(playlists)
@@ -140,15 +163,39 @@ const copyPrivately = (tx: LibraryDatabase, syncId: string): void => {
       ),
     )
     .run();
+  const { copyId, existing, key } = privateDestination(tx, syncId);
+  const target = existing?.id ?? playlist.id;
   const entries = tx
-    .select({ id: playlistItems.id, syncId: playlistItems.syncId })
+    .select()
     .from(playlistItems)
     .where(eq(playlistItems.playlistId, playlist.id))
     .all();
   for (const entry of entries) {
+    const id = key(entry.syncId);
+    const held =
+      existing && tx.select().from(playlistItems).where(eq(playlistItems.syncId, id)).get();
+    if (held) {
+      // A rejoin can bring back a song edited on either side since the first copy.
+      if (mergePlaylistEntries([{ ...held, id }], [{ ...entry, id }]).accepted.length) {
+        tx.update(playlistItems)
+          .set({
+            orderKey: entry.orderKey,
+            deleted: entry.deleted,
+            removedAt: entry.removedAt,
+            restoredAt: entry.restoredAt,
+            changedAt: entry.changedAt,
+            phoneId: entry.phoneId,
+            pushed: false,
+          })
+          .where(eq(playlistItems.id, held.id))
+          .run();
+      }
+      continue;
+    }
     tx.update(playlistItems)
       .set({
-        syncId: privateCopyId(entry.syncId),
+        playlistId: target,
+        syncId: id,
         libraryEntry: null,
         addedBy: null,
         pushed: false,
@@ -156,11 +203,16 @@ const copyPrivately = (tx: LibraryDatabase, syncId: string): void => {
       .where(eq(playlistItems.id, entry.id))
       .run();
   }
-  tx.update(playlists)
-    .set({ syncId: privateCopyId(syncId), pushed: false })
-    .where(eq(playlists.id, playlist.id))
-    .run();
-  tx.insert(privateCopyNotices).values({ playlistId: playlist.id }).onConflictDoNothing().run();
+  copyPlaylistTimeline(tx, playlist.id, copyId, target, key);
+  if (existing) {
+    tx.delete(playlists).where(eq(playlists.id, playlist.id)).run();
+  } else {
+    tx.update(playlists)
+      .set({ syncId: copyId, pushed: false })
+      .where(eq(playlists.id, playlist.id))
+      .run();
+  }
+  tx.insert(privateCopyNotices).values({ playlistId: target }).onConflictDoNothing().run();
 };
 
 /**
@@ -168,9 +220,14 @@ const copyPrivately = (tx: LibraryDatabase, syncId: string): void => {
  * ([membership], Core's `membershipChanges`): each one's members and owner kept, its own
  * pull started again when its owner changed, a playlist the account left taken off the
  * device, and one it was removed from, or whose owner ended or deleted it, kept as a private
- * copy, all in one transaction. True when a playlist here changed.
+ * copy. During an account pull, collect copies in [deferredCopies] instead, leaving
+ * their memberships intact until the account rows arrive. True when a playlist here changed.
  */
-export const applyMembership = (db: LibraryDatabase, membership: PullMembership): boolean => {
+export const applyMembership = (
+  db: LibraryDatabase,
+  membership: PullMembership,
+  deferredCopies?: string[],
+): boolean => {
   const changes = membershipChanges(selectHeld(db), membership);
   const { collaborations } = schema;
   db.transaction((tx) => {
@@ -190,9 +247,10 @@ export const applyMembership = (db: LibraryDatabase, membership: PullMembership)
     for (const syncId of changes.forget) {
       tx.delete(collaborations).where(eq(collaborations.playlistSyncId, syncId)).run();
     }
-    for (const syncId of changes.privateCopy) copyPrivately(tx, syncId);
+    if (deferredCopies) deferredCopies.push(...changes.privateCopy);
+    else for (const syncId of changes.privateCopy) copyPrivately(tx, syncId);
   });
-  return changes.leave.length > 0 || changes.privateCopy.length > 0;
+  return changes.leave.length > 0 || (!deferredCopies && changes.privateCopy.length > 0);
 };
 
 /**

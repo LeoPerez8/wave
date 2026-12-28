@@ -15,6 +15,30 @@ import type { BrowseRow } from "./browse.ts";
 import type { SongTarget } from "./songActions.ts";
 import type { CollectionTarget } from "./collectionActions.ts";
 import type { PlayStart } from "./playerView.ts";
+import type { StoredTimelineRecord, StoredTimelineSong, StoredTimelineVersion } from "@wave/client";
+
+export type RemovedSongTarget = { readonly itemId: number } & (
+  { readonly trackId: number } | { readonly videoId: string }
+);
+
+export interface DesktopTimelineSong extends StoredTimelineSong {
+  readonly removedTarget?: RemovedSongTarget;
+  readonly artworkHash: string | null;
+}
+
+export interface DesktopTimelineRecord extends Omit<
+  StoredTimelineRecord,
+  "before" | "after" | "pushed"
+> {
+  readonly songs: readonly DesktopTimelineSong[];
+  /** Only populated when a collaboration member list can verify this account's display name. */
+  readonly authorName: string | null;
+}
+
+export interface DesktopTimelineVersion extends Omit<StoredTimelineVersion, "songs"> {
+  readonly total: number;
+  readonly songs: readonly DesktopTimelineSong[];
+}
 
 export type PlaylistCreateTarget = SongTarget | CollectionTarget;
 
@@ -34,6 +58,7 @@ export interface GraveyardRow extends BrowseRow {
   /** The playlist entry, which Restore and Remove from Graveyard name. */
   readonly itemId: number;
   readonly removedAt: number;
+  readonly timelineActionId: string;
 }
 
 /** The files an import picked: their names, and the playlist each one's name clashes with. */
@@ -71,6 +96,70 @@ export interface PlaylistListView {
 }
 
 export interface PlaylistContract {
+  readonly "playlists.timelineCalendar": {
+    readonly args: readonly [playlistId: number, offset: number];
+    readonly result: {
+      readonly offset: number;
+      readonly items: readonly { id: string; at: number; sequence: number; kind: string }[];
+    };
+  };
+  readonly "playlists.timelineCurrent": {
+    readonly args: readonly [playlistId: number, offset: number];
+    readonly result: {
+      readonly currentIds: readonly string[];
+      readonly currentKeys: readonly string[];
+    };
+  };
+  readonly "playlists.timeline": {
+    readonly args: readonly [playlistId: number, offset: number, limit: number, songOffset: number];
+    readonly result: {
+      readonly records: readonly DesktopTimelineRecord[];
+      readonly hiddenIds: readonly string[];
+      readonly moreSongs: boolean;
+      readonly canRecover: boolean;
+    };
+  };
+  readonly "playlists.timelineVersion": {
+    readonly args: readonly [
+      playlistId: number,
+      actionId: string,
+      side: "before" | "after",
+      offset: number,
+      limit: number,
+    ];
+    readonly result: DesktopTimelineVersion | null;
+  };
+  readonly "playlists.timelinePlay": {
+    readonly args: readonly [playlistId: number, actionId: string, side: "before" | "after"];
+    readonly result: PlayStart;
+  };
+  readonly "playlists.timelineCopy": {
+    readonly args: readonly [
+      playlistId: number,
+      actionId: string,
+      side: "before" | "after",
+      name: string,
+    ];
+    readonly result: { readonly id: number; readonly name: string; readonly added: number };
+  };
+  readonly "playlists.timelineRecover": {
+    readonly args: readonly [
+      playlistId: number,
+      actionId: string,
+      side: "before" | "after",
+      selected: readonly string[],
+      current: readonly string[],
+    ];
+    readonly result: boolean;
+  };
+  readonly "playlists.timelineHide": {
+    readonly args: readonly [playlistId: number, actionId: string];
+    readonly result: void;
+  };
+  readonly "playlists.timelineUnhide": {
+    readonly args: readonly [playlistId: number, actionId: string];
+    readonly result: void;
+  };
   /** Whether [name] can name a playlist (the one named [playlistId] keeps its own). */
   readonly "playlists.checkName": {
     readonly args: readonly [name: string, playlistId?: number];
@@ -110,6 +199,10 @@ export interface PlaylistContract {
     readonly result: Page<GraveyardRow>;
   };
   readonly "playlists.restore": {
+    readonly args: readonly [playlistId: number, itemId: number];
+    readonly result: void;
+  };
+  readonly "playlists.timelineRestoreLegacy": {
     readonly args: readonly [playlistId: number, itemId: number];
     readonly result: void;
   };
@@ -184,6 +277,15 @@ export interface PlaylistContract {
 }
 
 export const PLAYLIST_CALLS = [
+  "playlists.timelineCalendar",
+  "playlists.timelineCurrent",
+  "playlists.timeline",
+  "playlists.timelineVersion",
+  "playlists.timelinePlay",
+  "playlists.timelineCopy",
+  "playlists.timelineRecover",
+  "playlists.timelineHide",
+  "playlists.timelineUnhide",
   "playlists.checkName",
   "playlists.newName",
   "playlists.create",
@@ -194,6 +296,7 @@ export const PLAYLIST_CALLS = [
   "playlists.move",
   "playlists.graveyard",
   "playlists.restore",
+  "playlists.timelineRestoreLegacy",
   "playlists.forget",
   "playlists.chooseImport",
   "playlists.runImport",
@@ -217,6 +320,15 @@ type Call<C extends keyof PlaylistContract> = (
 
 /** `window.wave.playlists`. */
 export interface PlaylistBridge {
+  readonly timelineCalendar: Call<"playlists.timelineCalendar">;
+  readonly timelineCurrent: Call<"playlists.timelineCurrent">;
+  readonly timeline: Call<"playlists.timeline">;
+  readonly timelineVersion: Call<"playlists.timelineVersion">;
+  readonly timelinePlay: Call<"playlists.timelinePlay">;
+  readonly timelineCopy: Call<"playlists.timelineCopy">;
+  readonly timelineRecover: Call<"playlists.timelineRecover">;
+  readonly timelineHide: Call<"playlists.timelineHide">;
+  readonly timelineUnhide: Call<"playlists.timelineUnhide">;
   readonly checkName: Call<"playlists.checkName">;
   readonly newName: Call<"playlists.newName">;
   readonly create: Call<"playlists.create">;
@@ -227,6 +339,7 @@ export interface PlaylistBridge {
   readonly move: Call<"playlists.move">;
   readonly graveyard: Call<"playlists.graveyard">;
   readonly restore: Call<"playlists.restore">;
+  readonly timelineRestoreLegacy: Call<"playlists.timelineRestoreLegacy">;
   readonly forget: Call<"playlists.forget">;
   readonly chooseImport: Call<"playlists.chooseImport">;
   readonly runImport: Call<"playlists.runImport">;
@@ -245,6 +358,22 @@ export interface PlaylistBridge {
 }
 
 export const playlistBridge = (invoke: Invoke): PlaylistBridge => ({
+  timelineCalendar: (playlistId, offset) =>
+    invoke("playlists.timelineCalendar", playlistId, offset),
+  timelineCurrent: (playlistId, offset) => invoke("playlists.timelineCurrent", playlistId, offset),
+  timeline: (playlistId, offset, limit, songOffset) =>
+    invoke("playlists.timeline", playlistId, offset, limit, songOffset),
+  timelineVersion: (playlistId, actionId, side, offset, limit) =>
+    invoke("playlists.timelineVersion", playlistId, actionId, side, offset, limit),
+  timelinePlay: (playlistId, actionId, side) =>
+    invoke("playlists.timelinePlay", playlistId, actionId, side),
+  timelineCopy: (playlistId, actionId, side, name) =>
+    invoke("playlists.timelineCopy", playlistId, actionId, side, name),
+  timelineRecover: (playlistId, actionId, side, selected, current) =>
+    invoke("playlists.timelineRecover", playlistId, actionId, side, selected, current),
+  timelineHide: (playlistId, actionId) => invoke("playlists.timelineHide", playlistId, actionId),
+  timelineUnhide: (playlistId, actionId) =>
+    invoke("playlists.timelineUnhide", playlistId, actionId),
   checkName: (name, playlistId) => invoke("playlists.checkName", name, playlistId),
   newName: () => invoke("playlists.newName"),
   create: (name, target) => invoke("playlists.create", name, target),
@@ -257,6 +386,8 @@ export const playlistBridge = (invoke: Invoke): PlaylistBridge => ({
   graveyard: (playlistId, offset, limit) =>
     invoke("playlists.graveyard", playlistId, offset, limit),
   restore: (playlistId, itemId) => invoke("playlists.restore", playlistId, itemId),
+  timelineRestoreLegacy: (playlistId, itemId) =>
+    invoke("playlists.timelineRestoreLegacy", playlistId, itemId),
   forget: (playlistId, itemId) => invoke("playlists.forget", playlistId, itemId),
   chooseImport: () => invoke("playlists.chooseImport"),
   runImport: (answers) => invoke("playlists.runImport", answers),

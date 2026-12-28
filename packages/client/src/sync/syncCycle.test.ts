@@ -11,6 +11,7 @@ import {
   normalizeTrack,
   recordingKey,
   replacementDuplicateFix,
+  searchTimelineAction,
   ytFavoriteWithoutFile,
   type PlayEvent,
   type SyncSongFields,
@@ -113,6 +114,14 @@ import {
   type SyncPreferences,
   type SyncTransport,
 } from "./syncCycle.ts";
+import {
+  hidePlaylistTimelineAction,
+  recordPlaylistTimelineAction,
+  selectPlaylistTimeline,
+  selectPlaylistTimelineVersions,
+  selectHiddenPlaylistTimelineActions,
+  unhidePlaylistTimelineAction,
+} from "../db/playlistTimeline.ts";
 import { testSyncService, type TestSyncService } from "./testSyncService.ts";
 
 const OK_COMPUTER: readonly FixtureTrack[] = [
@@ -322,7 +331,7 @@ const phone = async (service: TestSyncService, songs: readonly Song[] = OK_COMPU
       syncCycle({
         db,
         splits,
-        transport: options.to ?? service,
+        transport: options.to ?? service.asAccount(options.account ?? "ana@example.com"),
         preferences:
           options.inheritedPlayerColours === undefined
             ? preferences
@@ -416,6 +425,278 @@ const playlistTitles = (db: TestDatabase) =>
   }));
 
 describe("syncCycle", () => {
+  test("playlist timeline converges across devices after offline edits and private hide retries", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    const { playlistId } = createPlaylist(
+      a.db,
+      "Timeline",
+      [{ source: "library", trackId: a.track("Airbag") }],
+      a.now(),
+    );
+    await a.sync();
+    await b.sync();
+    const bPlaylistId = selectPlaylists(b.db)[0]!.id;
+
+    service.offline = true;
+    addToPlaylist(a.db, playlistId, [{ source: "library", trackId: a.track("Lucky") }], a.now());
+    await assert.rejects(a.sync(), /offline/u);
+    service.offline = false;
+    await a.sync();
+    await b.sync();
+    const aActions = selectPlaylistTimeline(a.db, playlistId);
+    const bActions = selectPlaylistTimeline(b.db, bPlaylistId);
+    assert.deepEqual(
+      bActions.map(({ id, kind }) => [id, kind]),
+      aActions.map(({ id, kind }) => [id, kind]),
+    );
+    assert.deepEqual(
+      bActions.at(-1)?.after.map(({ title }) => title),
+      ["Airbag", "Lucky"],
+    );
+
+    const playlistSyncId = selectPlaylists(b.db)[0]!.syncId;
+    const actionId = bActions.at(-1)!.id;
+    assert.ok(playlistSyncId);
+    hidePlaylistTimelineAction(b.db, playlistSyncId, actionId, "ana@example.com", b.now());
+    let rejectHiddenOnce = true;
+    const flakyTimeline = {
+      request: async (method: "GET" | "POST" | "PUT", path: string, body: string | null) => {
+        if (method === "PUT" && path.startsWith("/v1/timeline") && rejectHiddenOnce) {
+          rejectHiddenOnce = false;
+          return { status: 429, body: '{"error":"limit"}' };
+        }
+        return service.request(method, path, body);
+      },
+    } satisfies SyncTransport;
+    await assert.rejects(b.sync({ to: flakyTimeline }), /429/u);
+    await b.sync();
+    await a.sync();
+    assert.deepEqual(selectHiddenPlaylistTimelineActions(a.db, playlistSyncId, "ana@example.com"), [
+      actionId,
+    ]);
+    const c = await phone(service);
+    await c.sync({ account: "bea@example.com" });
+    assert.deepEqual(
+      selectPlaylistTimeline(c.db, selectPlaylists(c.db)[0]!.id).map(({ id }) => id),
+      aActions.map(({ id }) => id),
+    );
+    assert.deepEqual(
+      selectHiddenPlaylistTimelineActions(c.db, playlistSyncId, "bea@example.com"),
+      [],
+    );
+    unhidePlaylistTimelineAction(b.db, playlistSyncId, actionId, "ana@example.com", b.now());
+    let changedDuringReveal = false;
+    const racingReveal = {
+      request: async (method: "GET" | "POST" | "PUT", path: string, body: string | null) => {
+        if (
+          method === "PUT" &&
+          path.startsWith("/v1/timeline") &&
+          body !== null &&
+          JSON.parse(body).hidden === false &&
+          !changedDuringReveal
+        ) {
+          changedDuringReveal = true;
+          hidePlaylistTimelineAction(b.db, playlistSyncId, actionId, "ana@example.com", b.now());
+        }
+        return service.asAccount("ana@example.com").request(method, path, body);
+      },
+    } satisfies SyncTransport;
+    await b.sync({ to: racingReveal });
+    await b.sync();
+    await a.sync();
+    assert.deepEqual(selectHiddenPlaylistTimelineActions(a.db, playlistSyncId, "ana@example.com"), [
+      actionId,
+    ]);
+    unhidePlaylistTimelineAction(b.db, playlistSyncId, actionId, "ana@example.com", b.now());
+    await b.sync();
+    await a.sync();
+    assert.deepEqual(
+      selectHiddenPlaylistTimelineActions(a.db, playlistSyncId, "ana@example.com"),
+      [],
+    );
+  });
+  test("timeline continues viewer-only pages and resets the viewer cursor for another account", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    createPlaylist(a.db, "List", [], a.now());
+    const paths: string[] = [];
+    const to: SyncTransport = {
+      request: async (method, path, body) => {
+        if (method === "GET" && path.startsWith("/v1/timeline?")) {
+          paths.push(path.split("&").slice(1).join("&"));
+          return {
+            status: 200,
+            body: JSON.stringify({
+              actions: [],
+              hidden: [],
+              cursor: "0",
+              hiddenCursor: String(paths.length),
+              more: paths.length === 1,
+            }),
+          };
+        }
+        return service.request(method, path, body);
+      },
+    };
+    await a.sync({ to });
+    await a.sync({ to });
+    await a.sync({ to, account: "bea@example.com" });
+    assert.deepEqual(paths, [
+      "since=0&hiddenSince=0",
+      "since=0&hiddenSince=1",
+      "since=0&hiddenSince=2",
+      "since=0&hiddenSince=0",
+    ]);
+  });
+  test("a large timeline retries without committing a partial version or starving later playlists", async () => {
+    const service = testSyncService();
+    const songs = Array.from({ length: 10_001 }, (_, i) => ({
+      id: String(i),
+      source: "library",
+      artists: ["Artist"],
+      title: i + "\u754c".repeat(60),
+    }));
+    const a = await phone(service);
+    const large = createPlaylist(a.db, "Large", [], a.now());
+    // A bulk removal leaves a small current playlist and a large history.
+    recordPlaylistTimelineAction(a.db, large.playlistId, a.now(), songs, "remove");
+    createPlaylist(
+      a.db,
+      "Later",
+      [{ source: "library", trackId: a.track(OK_COMPUTER[0]!.title) }],
+      a.now(),
+    );
+    const account = service.asAccount("ana@example.com");
+    const pieces: string[] = [];
+    let later = false,
+      interrupted = true;
+    const to: SyncTransport = {
+      request: async (method, path, body) => {
+        if (method === "PUT" && path.startsWith("/v1/timeline") && body) {
+          assert.ok(Buffer.byteLength(body) < 524288);
+          const payload = JSON.parse(body);
+          if (payload.fragment) {
+            if (payload.part === 1 && interrupted) return { status: 413, body: "" };
+            pieces[payload.part] = body;
+            if (payload.part + 1 < payload.parts)
+              return { status: 202, body: '{"upload":"token"}' };
+            return {
+              status: 200,
+              body: JSON.stringify({ action: { authorId: "ana", sequence: 1 } }),
+            };
+          }
+          if (payload.action?.after.length === 1) later = true;
+        }
+        return account.request(method, path, body);
+      },
+    };
+    await a.sync({ to });
+    assert.ok(later);
+    assert.equal(pieces.length, 1);
+    interrupted = false;
+    await a.sync({ to });
+    assert.ok(pieces.reduce((sum, s) => sum + Buffer.byteLength(s), 0) > 2 ** 21);
+    assert.deepEqual(
+      pieces.flatMap((s) => JSON.parse(s).fragment.before.map((song: Song) => song.title)),
+      songs.map((s) => s.title),
+    );
+    const playlist = selectPlaylists(a.db).find((row) => row.id === large.playlistId)!;
+    assert.ok(playlist.syncId);
+    const path = `/v1/timeline?playlist=${encodeURIComponent(playlist.syncId)}`;
+    const b = await phone(service, []);
+    const { fragment } = JSON.parse(pieces[0]!);
+    const manifest = {
+      ...fragment,
+      before: undefined,
+      after: undefined,
+      parts: pieces.length,
+      sequence: 1,
+      authorId: "ana",
+    };
+    let unavailable = true;
+    const reader: SyncTransport = {
+      request: async (method, url, body) => {
+        if (method === "GET" && url.startsWith(path + "&sequence=1&part=")) {
+          const part = Number(url.split("part=")[1]);
+          if (part === 1 && unavailable) return { status: 404, body: "" };
+          return { status: 200, body: JSON.stringify(JSON.parse(pieces[part]!).fragment) };
+        }
+        if (method === "GET" && url === path + "&since=0&hiddenSince=0")
+          return {
+            status: 200,
+            body: JSON.stringify({ actions: [manifest], hidden: [], cursor: "1", more: false }),
+          };
+        return account.request(method, url, body);
+      },
+    };
+    await b.sync({ to: reader });
+    const id = selectPlaylists(b.db).find((row) => row.syncId === playlist.syncId)!.id;
+    assert.deepEqual(selectPlaylistTimelineVersions(b.db, id), []);
+    unavailable = false;
+    await b.sync({ to: reader });
+    assert.deepEqual(
+      selectPlaylistTimeline(b.db, id)
+        .at(-1)
+        ?.before.map((song) => song.title),
+      songs.map((song) => song.title),
+    );
+  });
+  test("a missing timeline route for one playlist does not starve later playlists", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    const first = createPlaylist(
+      a.db,
+      "First",
+      [{ source: "library", trackId: a.track("Airbag") }],
+      a.now(),
+    );
+    const second = createPlaylist(
+      a.db,
+      "Second",
+      [{ source: "library", trackId: a.track("Lucky") }],
+      a.now(),
+    );
+    await a.sync();
+    await b.sync();
+    addToPlaylist(
+      a.db,
+      first.playlistId,
+      [{ source: "library", trackId: a.track("Lucky") }],
+      a.now(),
+    );
+    addToPlaylist(
+      a.db,
+      second.playlistId,
+      [{ source: "library", trackId: a.track("Paranoid Android") }],
+      a.now(),
+    );
+    await a.sync();
+
+    let missingPlaylist: string | undefined;
+    const account = service.asAccount("ana@example.com");
+    const oneMissing = {
+      request: async (method: "GET" | "POST" | "PUT", path: string, body: string | null) => {
+        if (method === "GET" && path.startsWith("/v1/timeline") && missingPlaylist === undefined) {
+          missingPlaylist =
+            new URL(`https://wave.test${path}`).searchParams.get("playlist") ?? undefined;
+          return { status: 404, body: '{"error":"not_found"}' };
+        }
+        return account.request(method, path, body);
+      },
+    } satisfies SyncTransport;
+    await b.sync({ to: oneMissing });
+    const local = selectPlaylists(b.db);
+    const actions = local.map((playlist) => selectPlaylistTimeline(b.db, playlist.id));
+    assert.ok(missingPlaylist);
+    assert.ok(
+      local.some(
+        (playlist, index) => playlist.syncId !== missingPlaylist && actions[index]!.length > 0,
+      ),
+    );
+  });
   test("a playlist made, renamed, reordered and deleted on one phone shows on the other", async () => {
     const service = testSyncService();
     const a = await phone(service);
@@ -483,6 +764,54 @@ describe("syncCycle", () => {
     }
   });
 
+  test("a playlist received without a timeline baseline keeps its first local batch", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    createPlaylist(a.db, "Drive", [{ source: "library", trackId: a.track("Lucky") }], a.now());
+    await a.sync();
+    const account = service.asAccount("ana@example.com");
+    await b.sync({
+      to: {
+        request: (method, path, body) =>
+          path.startsWith("/v1/timeline")
+            ? Promise.resolve({ status: 404, body: '{"error":"not_found"}' })
+            : account.request(method, path, body),
+      },
+    });
+    const playlistId = selectPlaylists(b.db)[0]!.id;
+    assert.deepEqual(selectPlaylistTimelineVersions(b.db, playlistId), []);
+    addToPlaylist(
+      b.db,
+      playlistId,
+      [
+        { source: "library", trackId: b.track("Airbag") },
+        { source: "library", trackId: b.track("Paranoid Android") },
+      ],
+      b.now(),
+    );
+    const actions = selectPlaylistTimeline(b.db, playlistId);
+    assert.equal(actions.length, 1);
+    const action = actions[0]!;
+    assert.equal(action.kind, "add");
+    assert.deepEqual(
+      action.before.map((song) => song.title),
+      ["Lucky"],
+    );
+    assert.deepEqual(
+      action.after.map((song) => song.title),
+      ["Lucky", "Airbag", "Paranoid Android"],
+    );
+    assert.deepEqual(
+      searchTimelineAction(action, "").map((song) => song.title),
+      ["Airbag", "Paranoid Android"],
+    );
+    const baseline = selectPlaylistTimelineVersions(b.db, playlistId).find(
+      (v) => v.kind === "baseline",
+    );
+    assert.deepEqual(baseline?.songs, action.before);
+  });
+
   test("two phones editing one playlist offline keep both edits", async () => {
     const service = testSyncService();
     const a = await phone(service);
@@ -517,6 +846,23 @@ describe("syncCycle", () => {
     const both = [{ name: "Road", songs: ["Lucky", "Paranoid Android"] }];
     assert.deepEqual(playlistTitles(a.db), both);
     assert.deepEqual(playlistTitles(b.db), both);
+
+    const lucky = selectPlaylist(a.db, playlistId)!.items[0]!.itemId;
+    removePlaylistItems(a.db, playlistId, [lucky], a.now());
+    const action = selectPlaylistTimeline(a.db, playlistId).at(-1)!;
+    assert.equal(action.kind, "remove");
+    assert.deepEqual(
+      action.before.map((song) => song.title),
+      ["Lucky", "Paranoid Android"],
+    );
+    assert.deepEqual(
+      action.after.map((song) => song.title),
+      ["Paranoid Android"],
+    );
+    assert.deepEqual(
+      searchTimelineAction(action, "").map((song) => song.title),
+      ["Lucky"],
+    );
   });
 
   test("plays go up once each, a play going on once it ends, and the stats agree", async () => {

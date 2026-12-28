@@ -906,6 +906,39 @@ const streamedMenu = async (): Promise<void> => {
 
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   {
+    name: "playlist-timeline",
+    route: "/library/playlist-timeline/[id]",
+    shows:
+      "A populated Timeline with a two-song removal batch, one recovered song, search, calendar and End of day.",
+    target: null,
+    open: async () => {
+      await releaseNoticeSaid();
+      await (await import("./timelineScenarios")).openTimelineScenario("changes");
+    },
+  },
+  {
+    name: "playlist-timeline-removed",
+    route: "/library/playlist-timeline/[id]",
+    shows:
+      "Removed shows the latest absent song from a two-song removal batch with its historical links.",
+    target: null,
+    open: async () => {
+      await releaseNoticeSaid();
+      await (await import("./timelineScenarios")).openTimelineScenario("removed");
+    },
+  },
+  {
+    name: "playlist-timeline-version",
+    route: "/library/playlist-timeline/[id]/version",
+    shows:
+      "The Before version of a two-song removal batch, with the still-missing song selectable for recovery.",
+    target: null,
+    open: async () => {
+      await releaseNoticeSaid();
+      await (await import("./timelineScenarios")).openTimelineScenario("version");
+    },
+  },
+  {
     ...screen("dj-jam", "/dj", "DJ in Jam: You, Marina and Caio picked from the public profiles."),
     open: djJamScenario([JAM_OWNER, "canvas-marina", "canvas-caio"]),
   },

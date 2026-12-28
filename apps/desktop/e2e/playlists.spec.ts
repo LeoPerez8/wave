@@ -13,13 +13,13 @@ import { libraryLayer } from "../src/main/database.ts";
 
 /**
  * Playlists over the built app: New Playlist from the sidebar, Rename, Add to Playlist, Remove
- * from Playlist and its Graveyard, an M3U import and Delete, each showing in the sidebar at once.
+ * from Playlist and its Timeline, an M3U import and Delete, each showing in the sidebar at once.
  */
 const appFolder = join(import.meta.dirname, "..");
 const text = catalogueOf("en", "desktop");
 const TITLES = ["Alpha", "Bravo", "Charlie"];
 
-test("playlists: create, rename, add, remove, Graveyard, import and delete", async () => {
+test("playlists: create, rename, add, remove, recover, import and delete", async () => {
   const data = mkdtempSync(join(tmpdir(), "wave-e2e-playlists-"));
   const paths = TITLES.map((title) => join(data, `${title}.mp3`));
   await Effect.runPromise(
@@ -109,7 +109,7 @@ test("playlists: create, rename, add, remove, Graveyard, import and delete", asy
       ).toBeVisible();
     }
 
-    // Remove from Playlist takes Alpha out with an Undo; the Graveyard restores it.
+    // Remove from Playlist takes Alpha out with an Undo; Timeline recovers it.
     await inSidebar("Evening").click();
     await expect(row("Bravo")).toBeVisible();
     await row("Alpha").click({ button: "right" });
@@ -119,11 +119,13 @@ test("playlists: create, rename, add, remove, Graveyard, import and delete", asy
     ).toBeVisible();
     await expect(row("Alpha")).toHaveCount(0);
     await page.getByRole("button", { name: text.playlists.playlistActions }).click();
-    await page.getByRole("menuitem", { name: text.playlists.graveyard }).click();
-    await expect(page.getByRole("heading", { name: text.playlists.graveyard })).toBeVisible();
-    const buried = page.getByRole("listitem").filter({ hasText: "Alpha" });
-    await buried.getByRole("button", { name: text.playlists.restore }).click();
-    await expect(buried).toHaveCount(0);
+    await page.getByRole("menuitem", { name: text.playlists.timeline }).click();
+    await page.getByRole("tab", { name: text.playlists.timelineRemoved }).click();
+    const removed = page.locator(".timeline-history .timeline-song").filter({ hasText: "Alpha" });
+    await removed.getByRole("button", { name: text.playlists.timelineBefore }).click();
+    await page.getByRole("checkbox", { name: "Alpha" }).check();
+    await page.getByRole("button", { name: text.playlists.timelineRecoverSelected }).click();
+    await expect(removed).toHaveCount(0);
     await inSidebar("Evening").click();
     await expect(row("Alpha")).toBeVisible();
 

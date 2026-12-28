@@ -35,6 +35,7 @@ import {
   selectPlaylists,
   undoPlaylistAdd,
 } from "../db/playlists.ts";
+import { selectPlaylistTimelineRecords } from "../db/playlistTimeline.ts";
 import { forgetReceivedInvite, selectReceivedInvites } from "../db/receivedInvites.ts";
 import * as schema from "../db/schema.ts";
 import {
@@ -277,6 +278,91 @@ describe("when membership ends", () => {
     await ana.sync();
     assert.deepEqual(playlists(ana), [{ name: "Drive", songs: ["Airbag", "Lucky"] }]);
   });
+
+  for (const when of ["on the same page", "on a later page", "after retrying a later page"]) {
+    const paged = when !== "on the same page";
+    test(`a second removal respects a private copy deleted on another device ${when}`, async () => {
+      const { world, drive } = await shared(paged ? { pageSize: 1 } : {});
+      const account = world.account("bea");
+      let failAfter = -1;
+      const bea = await phone(
+        {
+          ...account,
+          request: async (method, path, body) => {
+            if (path.startsWith("/v1/pull?") && failAfter-- === 0) throw new Error("offline");
+            return account.request(method, path, body);
+          },
+        },
+        [AIRBAG_RETAGGED, KARMA],
+      );
+      const tablet = await phone(account, [AIRBAG_RETAGGED, KARMA]);
+      await bea.sync();
+      world.remove(drive.syncId, "bea");
+      await bea.sync();
+      await tablet.sync();
+      const old = tablet.playlist("Drive");
+      world.join("bea", drive.syncId);
+      await bea.sync();
+      await tablet.sync();
+      const rejoined = selectCollaborations(bea.db)[0]!.playlistId!;
+      addToPlaylist(
+        bea.db,
+        rejoined,
+        [{ source: "library", trackId: bea.track("Karma Police") }],
+        bea.now(),
+      );
+      const sharedHistory = selectPlaylistTimelineRecords(bea.db, rejoined);
+      if (paged) {
+        // A change ahead of the deletion occupies the first page.
+        createPlaylist(tablet.db, "Other", [], tablet.now());
+        await tablet.sync();
+      }
+      deletePlaylist(tablet.db, old.id, tablet.now());
+      await tablet.sync();
+      world.remove(drive.syncId, "bea");
+      if (when === "after retrying a later page") {
+        failAfter = 1;
+        await assert.rejects(bea.sync(), /offline/);
+        assert.equal(selectCollaborations(bea.db)[0]?.playlistId, rejoined);
+      }
+      await bea.sync();
+      assert.deepEqual(
+        playlists(bea).filter((row) => row.name !== "Other"),
+        [{ name: "Drive", songs: ["Airbag", "unsearched:Lucky", "Karma Police"] }],
+      );
+      const fresh = bea.playlist("Drive");
+      assert.notEqual(fresh.syncId, old.syncId);
+      const history = selectPlaylistTimelineRecords(bea.db, fresh.id);
+      assert.deepEqual(
+        history.map((action) => action.kind),
+        sharedHistory.map((action) => action.kind),
+      );
+      assert.deepEqual(
+        history.at(-1)?.after.map((item) => item.title),
+        ["Airbag", "Lucky", "Karma Police"],
+      );
+      await tablet.sync();
+      assert.equal(tablet.playlist("Drive").syncId, fresh.syncId);
+      assert.deepEqual(
+        selectPlaylistTimelineRecords(tablet.db, tablet.playlist("Drive").id).map(
+          (action) => action.id,
+        ),
+        history.map((action) => action.id),
+      );
+      assert.deepEqual(playlists(tablet), playlists(bea));
+      assert.deepEqual(
+        account.service
+          .rows()
+          .playlists.filter((row) => !row.deleted && row.name !== "Other")
+          .map((row) => row.id),
+        [fresh.syncId],
+      );
+      assert.equal(
+        account.service.rows().playlists.find((row) => row.id === old.syncId)?.deleted,
+        true,
+      );
+    });
+  }
 
   test("a refused request turns the playlist into a private copy", async () => {
     const { world, drive } = await shared();

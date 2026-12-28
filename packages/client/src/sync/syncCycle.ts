@@ -15,7 +15,6 @@ import {
   readPushAnswer,
   refusalEndsMembership,
   type CollaborationResult,
-  type PullMembership,
   type SliceResult,
   type SyncPullPage,
   type SyncLook,
@@ -32,6 +31,19 @@ import {
 import { claimAccountSongsSteps } from "../db/claimAccountSongs.ts";
 import type { CreditSplits } from "../db/credits.ts";
 import type { LibraryDatabase } from "../db/database.ts";
+import {
+  keepPulledPlaylistTimelineHidden,
+  keepPulledPlaylistTimelineRecord,
+  keepPlaylistTimelineCursor,
+  markPlaylistTimelineActionPushed,
+  markPlaylistTimelineHiddenPushed,
+  selectPlaylistTimelineCursor,
+  selectPlaylistTimelineHidden,
+  selectPlaylistTimelineRecords,
+  type StoredTimelineRecord,
+  type StoredTimelineSong,
+} from "../db/playlistTimeline.ts";
+import * as dbSchema from "../db/schema.ts";
 import { joinMovedStars } from "../db/duplicateSongs.ts";
 import { syncMissingSongsSteps } from "../db/missingSongs.ts";
 import { linkPlaylistItemSongsSteps } from "../db/playlistItemSongs.ts";
@@ -57,12 +69,13 @@ import {
   type PushMark,
   type UnpushedRows,
 } from "../db/syncRows.ts";
+import { eq } from "drizzle-orm";
 import type { CollaborationService } from "./collaborationService.ts";
 
 /** Sends a push or a pull with the session (`WaveAccount.request`). */
 export interface SyncTransport {
   readonly request: (
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "PUT",
     path: string,
     body: string | null,
   ) => Promise<{ readonly status: number; readonly body: string }>;
@@ -313,12 +326,6 @@ const take = (seen: Seen, changes: PulledChanges): void => {
   seen.looks.push(...changes.looks);
 };
 
-/** The account's collaborative playlists as a pull page states them (`applyMembership`). */
-const keepMembership = (input: SyncCycleInput, seen: Seen, membership: PullMembership): void => {
-  // Always run: `||=` would pass over it once the cycle has seen a playlist change.
-  if (applyMembership(input.db, membership)) seen.playlists = true;
-};
-
 /**
  * Runs the database steps [run] makes in turns (`inTurns`), taking what each of their pieces
  * changed into [seen]. Once they end, or stop part way, the history hears of its changes
@@ -359,11 +366,19 @@ function* pageSteps(
 ): Generator<void, void> {
   // Before the page's rows, so a collaborative playlist's entries find their songs by their fields.
   const membership = input.collaboration === undefined ? null : readPullMembership(body);
+  const copies: string[] = [];
   if (membership !== null) {
-    keepMembership(input, seen, membership);
+    if (applyMembership(input.db, membership, copies)) seen.playlists = true;
     yield;
   }
   yield* applyPulledPageSteps(input.db, page, input.now(), applied);
+  // A later page can still delete the previous copy and change the next copy's ids.
+  // Every page repeats membership, so an interrupted pull can resume from its cursor.
+  if (page.more) return;
+  for (const syncId of copies) {
+    makePrivateCopy(input.db, syncId);
+    seen.playlists = true;
+  }
 }
 
 /** What pulling the account came to. */
@@ -588,8 +603,263 @@ const cycle = async (input: SyncCycleInput, seen: Seen): Promise<SyncCycleResult
     if (copied) pushed += await pushAll(input, takesPlayRemovals);
     if (input.receivedInvites !== false) await pullInvites(input, input.collaboration, seen);
   }
+  await syncPlaylistTimeline(input);
   if (inherited && inherited.cursor() !== null) await recoverPlayerColours(input, seen);
   return { pulled: seen, pushed };
+};
+
+// Leave room for the action header and upload token inside a 512 KiB part.
+// Split only between songs, preserving each side's order even across a boundary.
+const timelinePieces = (record: StoredTimelineRecord) => {
+  const pieces: { before: StoredTimelineSong[]; after: StoredTimelineSong[] }[] = [];
+  const encoder = new TextEncoder();
+  let bytes = 0;
+  let piece: { before: StoredTimelineSong[]; after: StoredTimelineSong[] } = {
+    before: [],
+    after: [],
+  };
+  for (const side of ["before", "after"] as const) {
+    for (const song of record[side]) {
+      const size = encoder.encode(JSON.stringify(song)).length + 1;
+      if (bytes && bytes + size > 480 * 1024) {
+        pieces.push(piece);
+        piece = { before: [], after: [] };
+        bytes = 0;
+      }
+      piece[side].push(song);
+      bytes += size;
+    }
+  }
+  pieces.push(piece);
+  return pieces;
+};
+
+const pushTimelineRecord = async (
+  input: SyncCycleInput,
+  path: string,
+  record: StoredTimelineRecord,
+) => {
+  const pieces = timelinePieces(record);
+  let upload: string | undefined;
+  for (const [part, piece] of pieces.entries()) {
+    const payload =
+      pieces.length === 1
+        ? { action: record }
+        : {
+            fragment: { ...record, ...piece },
+            part,
+            parts: pieces.length,
+            upload,
+          };
+    const response = await input.transport.request("PUT", path, JSON.stringify(payload));
+    if (selectJoinedAccount(input.db) !== input.account) throw new SyncSignedOut();
+    if (response.status !== 202) return response;
+    const answer = JSON.parse(response.body) as { upload?: unknown };
+    if (typeof answer.upload !== "string") throw new Error("Missing timeline upload token");
+    upload = answer.upload;
+  }
+  throw new Error("Timeline upload was not committed");
+};
+
+const readTimelineRecord = async (
+  input: SyncCycleInput,
+  path: string,
+  record: StoredTimelineRecord & { parts?: number },
+  entryLimit: number,
+) => {
+  if (record.parts === undefined) return record;
+  if (
+    !Number.isSafeInteger(record.parts) ||
+    record.parts < 2 ||
+    record.parts > 20000 ||
+    !Number.isSafeInteger(record.sequence)
+  )
+    throw new Error("Invalid timeline manifest");
+  const before: StoredTimelineSong[] = [],
+    after: StoredTimelineSong[] = [];
+  for (let part = 0; part < record.parts; part++) {
+    const response = await input.transport.request(
+      "GET",
+      `${path}&sequence=${record.sequence}&part=${part}`,
+      null,
+    );
+    if (selectJoinedAccount(input.db) !== input.account) throw new SyncSignedOut();
+    if (response.status === 404) return null;
+    if (response.status !== 200) throw new SyncRequestFailed(response.status, response.body);
+    const piece = JSON.parse(response.body) as { before: unknown; after: unknown };
+    if (
+      !Array.isArray(piece.before) ||
+      !Array.isArray(piece.after) ||
+      before.length + piece.before.length > entryLimit ||
+      after.length + piece.after.length > entryLimit
+    )
+      throw new Error("Invalid timeline part");
+    for (const song of piece.before) before.push(song);
+    for (const song of piece.after) after.push(song);
+  }
+  return { ...record, before, after };
+};
+
+/** Syncs immutable action records by playlist after ordinary membership has settled. */
+const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
+  const { db } = input;
+  const { playlists, collaborations } = dbSchema;
+  const local = db
+    .select({
+      id: playlists.id,
+      syncId: playlists.syncId,
+      sharedId: collaborations.playlistSyncId,
+      owner: collaborations.ownerAccountId,
+    })
+    .from(playlists)
+    .leftJoin(collaborations, eq(collaborations.playlistSyncId, playlists.syncId))
+    .where(eq(playlists.deleted, false))
+    .all();
+  // A member record can arrive before its local playlist. Keep no cursor for it until the
+  // playlist is present, so its first history page cannot be consumed and discarded.
+  playlists: for (const playlist of local) {
+    const playlistId = playlist.syncId;
+    const path = `/v1/timeline?playlist=${encodeURIComponent(playlistId)}`;
+    // Match the Worker's maxCollaborativeEntries and maxPlaylistEntries per side.
+    const entryLimit = playlist.sharedId === null ? 250_000 : 10_000;
+    // Store both offsets together so the existing membership reset discards both. A numeric
+    // legacy cursor lacks viewer identity, so replay immutable actions once on upgrade.
+    const scope = JSON.stringify([input.account, playlist.sharedId, playlist.owner]);
+    const saved = /^(\d{1,15}):(\d{1,15}):(.*)$/.exec(selectPlaylistTimelineCursor(db, playlistId));
+    let cursor = saved?.[3] === scope ? saved[1]! : "0";
+    let hiddenCursor = saved?.[3] === scope ? saved[2]! : "0";
+    for (;;) {
+      const previousCursor = cursor;
+      const previousHidden = hiddenCursor;
+      const response = await input.transport.request(
+        "GET",
+        `${path}&since=${cursor}&hiddenSince=${hiddenCursor}`,
+        null,
+      );
+      // A Worker from before #3026 has no route; normal account sync remains compatible.
+      if (response.status === 404) {
+        break;
+      }
+      if (response.status !== 200) throw new SyncRequestFailed(response.status, response.body);
+      let remote: {
+        actions?: unknown;
+        hiddenCursor?: unknown;
+        hidden?: unknown;
+        cursor?: unknown;
+        more?: unknown;
+      };
+      try {
+        remote = JSON.parse(response.body) as typeof remote;
+      } catch {
+        throw new Error("The sync service returned an invalid playlist timeline");
+      }
+      if (
+        !Array.isArray(remote.actions) ||
+        !Array.isArray(remote.hidden) ||
+        (remote.hiddenCursor !== undefined &&
+          (typeof remote.hiddenCursor !== "string" || !/^\d{1,15}$/.test(remote.hiddenCursor))) ||
+        typeof remote.cursor !== "string" ||
+        !/^\d{1,15}$/.test(remote.cursor) ||
+        typeof remote.more !== "boolean"
+      )
+        throw new Error("The sync service returned an invalid playlist timeline");
+      for (const value of remote.actions) {
+        if (typeof value !== "object" || value === null || Array.isArray(value)) continue;
+        const record = await readTimelineRecord(
+          input,
+          path,
+          value as StoredTimelineRecord,
+          entryLimit,
+        );
+        if (record === null) continue playlists;
+        if (
+          typeof record.id !== "string" ||
+          !Number.isSafeInteger(record.at) ||
+          typeof record.kind !== "string" ||
+          typeof record.complete !== "boolean" ||
+          !Array.isArray(record.before) ||
+          !Array.isArray(record.after)
+        )
+          continue;
+        db.transaction((tx) => keepPulledPlaylistTimelineRecord(tx, playlistId, record));
+      }
+      for (const value of remote.hidden) {
+        if (typeof value !== "object" || value === null || Array.isArray(value)) continue;
+        const state = value as {
+          actionId?: unknown;
+          hidden?: unknown;
+          changedAt?: unknown;
+          phoneId?: unknown;
+        };
+        if (
+          typeof state.actionId === "string" &&
+          typeof state.hidden === "boolean" &&
+          Number.isSafeInteger(state.changedAt) &&
+          typeof state.phoneId === "string"
+        ) {
+          keepPulledPlaylistTimelineHidden(db, playlistId, input.account, {
+            actionId: state.actionId,
+            hidden: state.hidden,
+            changedAt: state.changedAt as number,
+            phoneId: state.phoneId,
+          });
+        }
+      }
+      if (
+        remote.cursor !== cursor ||
+        (remote.hiddenCursor !== undefined && remote.hiddenCursor !== hiddenCursor)
+      ) {
+        hiddenCursor = remote.hiddenCursor ?? hiddenCursor;
+        cursor = remote.cursor;
+        keepPlaylistTimelineCursor(db, playlistId, `${cursor}:${hiddenCursor}:${scope}`);
+      }
+      if (!remote.more || (remote.cursor === previousCursor && previousHidden === hiddenCursor))
+        break;
+    }
+    for (const record of selectPlaylistTimelineRecords(db, playlist.id, true)) {
+      const accepted = await pushTimelineRecord(input, path, record);
+      // Older Workers reject the fragment envelope. Leave it pending, including on a size refusal.
+      if ([400, 404, 413].includes(accepted.status)) continue playlists;
+      if (accepted.status !== 200) throw new SyncRequestFailed(accepted.status, accepted.body);
+      let authorId: string | null | undefined;
+      let sequence: number | undefined;
+      try {
+        const answer = JSON.parse(accepted.body) as {
+          action?: { authorId?: unknown; sequence?: unknown };
+        };
+        authorId = typeof answer.action?.authorId === "string" ? answer.action.authorId : null;
+        sequence = Number.isSafeInteger(answer.action?.sequence)
+          ? (answer.action?.sequence as number)
+          : undefined;
+      } catch {
+        throw new Error("The sync service returned an invalid playlist timeline action");
+      }
+      markPlaylistTimelineActionPushed(db, record.id, authorId, sequence);
+    }
+    for (const state of selectPlaylistTimelineHidden(db, playlistId, input.account)) {
+      if (state.pushed) continue;
+      const accepted = await input.transport.request(
+        "PUT",
+        path,
+        JSON.stringify({
+          actionId: state.actionId,
+          hidden: state.hidden,
+          changedAt: state.changedAt,
+          phoneId: state.phoneId,
+        }),
+      );
+      if (accepted.status === 404) break;
+      if (accepted.status !== 204) throw new SyncRequestFailed(accepted.status, accepted.body);
+      markPlaylistTimelineHiddenPushed(
+        db,
+        playlistId,
+        state.actionId,
+        input.account,
+        state.changedAt,
+        state.phoneId,
+      );
+    }
+  }
 };
 
 /**

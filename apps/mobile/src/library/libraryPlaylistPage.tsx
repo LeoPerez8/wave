@@ -27,6 +27,7 @@ import type { PlaylistPageModel } from "@/catalog/PlaylistPage";
 import { PERF_ENABLED, perfMark } from "@/perf/perf";
 import { openPlaylistActions } from "@/playback/ActionsMenu";
 import { useScreenSettled } from "@/lib/screenTiming";
+import { preparePlaylistTimeline } from "./playlistTimeline";
 import { playlistOpened } from "@/library/backgroundFill";
 import {
   CollaborativeMembers,
@@ -57,6 +58,7 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { presentOverlay } from "@/overlay/overlay";
 import { openCollaboration } from "@/collaboration/routes";
 import { openPlaylistCoverCard } from "@/library/PlaylistCoverCard";
+import { router } from "@/lib/timingRouter";
 
 const NO_ENTRIES: readonly PlaylistEntryRow[] = [];
 
@@ -148,30 +150,43 @@ function LibraryPlaylistHead({
     count === 0
       ? songCount(0, strings)
       : `${playlistSongsLine(playlist.trackCount, playlist.unavailableCount, language)} · ${listDuration(playlist.durationMs, strings.library) ?? strings.library.minutes(1)}`;
-  const openMenu = () =>
+  const openMenu = () => {
+    preparePlaylistTimeline(playlist.id);
     openPlaylistActions(playlist, {
-      extraEntries: detailsOffered
-        ? [
-            {
-              action: "playlistStatus",
-              label: strings.playlists.statusDetails,
-              onPress: () =>
-                void presentOverlay<void>({
-                  label: strings.playlists.statusDetails,
-                  dismissed: undefined,
-                  render: (finish) => (
-                    <PlaylistStatusDetails
-                      playlistId={playlist.id}
-                      sortId={sortId}
-                      origin={origin}
-                      finish={() => finish(undefined)}
-                    />
-                  ),
-                }),
-            },
-          ]
-        : [],
+      extraEntries: [
+        {
+          action: "playlistTimeline" as const,
+          label: strings.playlists.timeline,
+          onPress: () =>
+            router.push({
+              pathname: "/library/playlist-timeline/[id]",
+              params: { id: String(playlist.id) },
+            }),
+        },
+        ...(detailsOffered
+          ? [
+              {
+                action: "playlistStatus" as const,
+                label: strings.playlists.statusDetails,
+                onPress: () =>
+                  void presentOverlay<void>({
+                    label: strings.playlists.statusDetails,
+                    dismissed: undefined,
+                    render: (finish) => (
+                      <PlaylistStatusDetails
+                        playlistId={playlist.id}
+                        sortId={sortId}
+                        origin={origin}
+                        finish={() => finish(undefined)}
+                      />
+                    ),
+                  }),
+              },
+            ]
+          : []),
+      ],
     });
+  };
   const statusLine = (
     <>
       {statusKind === "releaseDates" && release && (

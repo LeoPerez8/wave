@@ -375,7 +375,58 @@ test("a build with no sync service has no Sign In, and sends nothing", async () 
   await assert.rejects(account.request("GET", PULL, null), { code: "ERR_WAVE_SIGNED_OUT" });
 });
 
-test("only pushes and pulls go out with the session", async () => {
+test("Timeline forwards pages, parts and JSON writes with the playlist sync id", async () => {
+  const app = await desktop();
+  const sent: unknown[] = [];
+  const account = app.open({
+    fetch: async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname !== "/v1/timeline") return app.fetch(input, init);
+      sent.push([init?.method, url.pathname + url.search, init?.body ?? null]);
+      return new Response("{}");
+    },
+  });
+  await account.signIn();
+  const path = "/v1/timeline?playlist=5f0c1a2b3c4d5e6f708192a3b4c5d6e7";
+  const requests = [
+    ["GET", "/v1/timeline?playlist=mix%3A..%20caf%C3%A9&since=0", null],
+    ["GET", path + "&since=123456789012345&hiddenSince=0", null],
+    ["GET", path + "&since=0&hiddenSince=123456789012345", null],
+    ["GET", path + "&sequence=123456789012345&part=99999", null],
+    ["PUT", path, '{"part":0,"before":[],"after":[]}'],
+  ] as const;
+  for (const [method, route, body] of requests) await account.request(method, route, body);
+  for (const [method, route, body] of [
+    ["GET", path, null],
+    ["GET", path + "&since=0", "{}"],
+    ["GET", path + "&hiddenSince=1", null],
+    ["GET", path + "&since=0&hiddenSince=", null],
+    ["GET", path + "&since=0&hiddenSince=-1", null],
+    ["GET", path + "&since=0&hiddenSince=1234567890123456", null],
+    ["GET", path + "&since=0&hiddenSince=1&extra=x", null],
+    ["GET", path + "&sequence=1&part=0&hiddenSince=1", null],
+    ["GET", path + "&since=0&hiddenSince=1", "{}"],
+    ["PUT", path + "&since=0&hiddenSince=1", "{}"],
+    ["GET", path + "&since=1234567890123456", null],
+    ["GET", path + "&sequence=1234567890123456&part=0", null],
+    ["GET", path + "&sequence=1&part=100000", null],
+    ["GET", path + "&sequence=1&part=0&extra=x", null],
+    ["GET", path + "&part=0", null],
+    ["GET", path + "&since=0&part=0", null],
+    ["GET", "/v1/timeline?playlist=&since=0", null],
+    ["GET", "/v1/timeline?playlist=%ZZ&since=0", null],
+    ["GET", "/v1/timeline?playlist=a/b&since=0", null],
+    ["PUT", path + "&since=0", "{}"],
+    ["PUT", path + "&sequence=1&part=0", "{}"],
+    ["POST", path, "{}"],
+  ] as const)
+    await assert.rejects(account.request(method, route, body), {
+      code: "ERR_WAVE_FORBIDDEN_REQUEST",
+    });
+  assert.deepEqual(sent, requests);
+});
+
+test("account sync rejects unknown routes and invalid Timeline queries", async () => {
   const app = await desktop();
   const account = app.open();
   await account.signIn();
@@ -383,6 +434,10 @@ test("only pushes and pulls go out with the session", async () => {
     ["GET", "/v1/soulseek"],
     ["POST", "/v1/pull"],
     ["GET", "/v1/pull?since=../x"],
+    ["GET", "/v1/timeline?playlist=abc&since=0&extra=yes"],
+    ["GET", "/v1/timeline?playlist=abc&since=-1"],
+    ["POST", "/v1/timeline?playlist=abc"],
+    ["PUT", "/v1/timeline?playlist=abc"],
   ] as const)
     await assert.rejects(account.request(method, path, null), {
       code: "ERR_WAVE_FORBIDDEN_REQUEST",

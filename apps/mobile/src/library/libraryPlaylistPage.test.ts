@@ -21,6 +21,7 @@ const [{ useLibraryPlaylistPage }] = await loadWithStubs<
   [typeof import("./libraryPlaylistPage.tsx")]
 >([import.meta.resolve("./libraryPlaylistPage.tsx")], {
   ...nativeStubs(),
+  "./playlistTimeline": nothing("preparePlaylistTimeline"),
   "react-native": stubModule('export const View = "view", useWindowDimensions = () => ({});'),
   "@/library/hooks": stubModule(
     "export const usePlaylist = () => globalThis.__libraryPlaylist.detail;",
@@ -40,6 +41,7 @@ const [{ useLibraryPlaylistPage }] = await loadWithStubs<
   "@/library/playlistSongSort": nothing("orderPlaylistEntries"),
   "@/library/usePlaylistDates": stubModule("export const usePlaylistDates = () => undefined;"),
   "@/library/releaseDates": stubModule("export const releaseStatus = {};"),
+  "@/lib/timingRouter": stubModule("export const router = {};"),
   "@/lib/screenTiming": nothing("useScreenContent", "useScreenSettled"),
   "@/localisation/localisation": nothing("useLocalisation"),
   "@/components/Text": nothing("Text"),

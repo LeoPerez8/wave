@@ -8,6 +8,7 @@
  */
 
 import { brazilianFunkSql, fileBrazilianFunk } from "./brazilianFunkMigration.ts";
+import { legacySnapshotRows, timelineSnapshotRows } from "./playlistTimelineSnapshot.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { mKeptPlayTotals, mQuietKeptTriggers } from "./keptTotalsMigration.ts";
 import { mPlayRemovals } from "./playRemovalsMigration.ts";
@@ -1992,6 +1993,54 @@ const m0106 = `CREATE TABLE removed_playlist_images (
   image_framing text
 );`;
 
+// #3024: immutable ordered Playlist Timeline snapshots, complete baselines, and private hiding.
+const m0115 = `CREATE TABLE playlist_timeline_actions (
+  id text PRIMARY KEY NOT NULL,
+  playlist_id integer NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+  sequence integer NOT NULL,
+  at integer NOT NULL,
+  kind text NOT NULL,
+  author_id text,
+  complete integer NOT NULL DEFAULT 1
+);
+--> statement-breakpoint
+CREATE INDEX playlist_timeline_actions_playlist_at_idx ON playlist_timeline_actions (playlist_id, at);
+--> statement-breakpoint
+CREATE INDEX playlist_timeline_actions_sequence_idx ON playlist_timeline_actions (playlist_id, sequence);
+--> statement-breakpoint
+CREATE TABLE playlist_timeline_items (
+  id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+  action_id text NOT NULL REFERENCES playlist_timeline_actions(id) ON DELETE CASCADE,
+  side text NOT NULL,
+  position integer NOT NULL,
+  entry_sync_id text NOT NULL,
+  song_json text NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX playlist_timeline_items_action_side_idx ON playlist_timeline_items (action_id, side, position);
+--> statement-breakpoint
+CREATE TABLE playlist_timeline_hidden (
+  playlist_sync_id text NOT NULL,
+  action_id text NOT NULL REFERENCES playlist_timeline_actions(id) ON DELETE CASCADE,
+  account_id text NOT NULL,
+  hidden_at integer NOT NULL,
+  PRIMARY KEY (playlist_sync_id, action_id, account_id)
+);
+--> statement-breakpoint
+INSERT INTO playlist_timeline_actions (id, playlist_id, sequence, at, kind, author_id, complete)
+SELECT 'baseline:' || p.sync_id, p.id, 0, p.created_at, 'baseline', NULL, 1
+FROM playlists p WHERE p.deleted = 0;
+--> statement-breakpoint
+INSERT INTO playlist_timeline_items (action_id, side, position, entry_sync_id, song_json)
+SELECT 'baseline:' || playlist_sync_id, 'after', position, entry_id, song_json
+FROM (${timelineSnapshotRows});
+--> statement-breakpoint
+INSERT INTO playlist_timeline_actions (id, playlist_id, sequence, at, kind, author_id, complete)
+SELECT 'legacy:' || pi.sync_id, pi.playlist_id,
+  row_number() OVER (PARTITION BY pi.playlist_id ORDER BY pi.removed_at, pi.sync_id),
+  pi.removed_at, 'legacy', NULL, 0
+FROM playlist_items pi WHERE pi.deleted = 1 AND pi.removed_at IS NOT NULL;`;
+
 // #2809: Wikidata's answer per artist, and the artist of each recording's answers and decision.
 const m0107 = `ALTER TABLE genre_source_answers ADD artist text;
 --> statement-breakpoint
@@ -2008,6 +2057,23 @@ CREATE TABLE genre_artist_answers (
   answer text NOT NULL,
   PRIMARY KEY (catalogue, artist_id, source)
 );`;
+
+// Timeline actions are immutable, so an accepted marker avoids uploading each snapshot on every cycle.
+const m0116 = `ALTER TABLE playlist_timeline_actions ADD COLUMN pushed integer NOT NULL DEFAULT 0;`;
+const m0117 = `ALTER TABLE playlist_timeline_hidden ADD COLUMN hidden integer NOT NULL DEFAULT 1;
+--> statement-breakpoint
+ALTER TABLE playlist_timeline_hidden ADD COLUMN changed_at integer NOT NULL DEFAULT 0;
+--> statement-breakpoint
+ALTER TABLE playlist_timeline_hidden ADD COLUMN phone_id text NOT NULL DEFAULT '';`;
+const m0118 = `ALTER TABLE playlist_timeline_hidden ADD COLUMN pushed integer NOT NULL DEFAULT 0;`;
+const m0119 = `CREATE TABLE playlist_timeline_cursors (
+  playlist_sync_id text PRIMARY KEY NOT NULL,
+  cursor text NOT NULL DEFAULT '0'
+);`;
+
+// The entry may already have been restored. Its marker still identifies the original removal.
+const m0120 = `INSERT INTO playlist_timeline_items (action_id, side, position, entry_sync_id, song_json)
+SELECT 'legacy:' || entry_id, 'before', 0, entry_id, song_json FROM (${legacySnapshotRows});`;
 
 // #2812: the genre each Library song has beside its own, confirmed or probable, and the one
 // Library Health offers in its place.
@@ -2435,6 +2501,12 @@ export default {
       { idx: 112, when: 1_801_483_200_000, tag: "0112_split_artist_lists", breakpoints: true },
       { idx: 113, when: 1_801_569_600_000, tag: "0113_fix_attempts", breakpoints: true },
       { idx: 114, when: 1_801_656_000_000, tag: "0114_genre_changes", breakpoints: true },
+      { idx: 115, when: 1_801_742_400_000, tag: "0115_playlist_timeline", breakpoints: true },
+      { idx: 116, when: 1_801_828_800_000, tag: "0116_timeline_sync", breakpoints: true },
+      { idx: 117, when: 1_801_915_200_000, tag: "0117_timeline_hidden_state", breakpoints: true },
+      { idx: 118, when: 1_802_001_600_000, tag: "0118_timeline_hidden_push", breakpoints: true },
+      { idx: 119, when: 1_802_088_000_000, tag: "0119_timeline_cursor", breakpoints: true },
+      { idx: 120, when: 1_802_174_400_000, tag: "0120_legacy_removal_songs", breakpoints: true },
     ],
   },
   migrations: {
@@ -2553,5 +2625,11 @@ export default {
     m0112,
     m0113,
     m0114,
+    m0115,
+    m0116,
+    m0117,
+    m0118,
+    m0119,
+    m0120,
   },
 };

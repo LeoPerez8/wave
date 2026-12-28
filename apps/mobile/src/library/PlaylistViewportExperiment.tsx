@@ -55,6 +55,7 @@ import { knownLibraryFinder } from "@/ytmusic/libraryFinder";
 import { useListDownloadLines } from "@/ytmusic/listDownloadProgress";
 import { ytSongMenuChoices } from "@/ytmusic/YtSongActions";
 
+import { preparePlaylistTimeline } from "./playlistTimeline";
 import { FindFrame, FindHead, useFindInList } from "./FindInPlaylist";
 import type { NativeScrollState } from "./followOwnerScroll";
 import { moveShownPlaylist, pinnedPlaylists } from "./playlistOrder";
@@ -477,6 +478,9 @@ export function PlaylistViewportExperiment({
         mode={mode}
         checked={checked}
         restoreKey="playlists"
+        onMenuOpen={(id) => {
+          if (byId.has(id)) preparePlaylistTimeline(id);
+        }}
         head={<FindHead find={find} header={header} lead={lead} of="playlists" />}
         dispatch={(command) => {
           if (command.action === "move") {
