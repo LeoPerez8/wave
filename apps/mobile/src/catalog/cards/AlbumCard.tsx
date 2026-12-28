@@ -50,7 +50,7 @@ export function AlbumCard({
   const { strings } = useLocalisation();
   return (
     <CardTile
-      shortcut={shortcut ? title : undefined}
+      shortcut={shortcut ? { title, detail: line ?? artist } : undefined}
       width={size}
       label={[strings.library.albumLabel(title, artist), line].filter(Boolean).join(", ")}
       onPress={onPress}

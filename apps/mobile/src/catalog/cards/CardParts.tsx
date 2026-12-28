@@ -194,7 +194,8 @@ export function CardTile({
   verbatim,
   children,
 }: {
-  shortcut?: string | undefined;
+  /** Home shortcuts show a name alone. Recently played pairs it with a second line when available. */
+  shortcut?: string | { title: string; detail?: string } | undefined;
   width: number;
   label: string;
   /** [label] is said as given: it has a playlist's name. */
@@ -211,6 +212,7 @@ export function CardTile({
   onAccessibilityAction?: PressableProps["onAccessibilityAction"];
   children: ReactNode;
 }) {
+  const recent = typeof shortcut === "object" ? shortcut : undefined;
   const selecting = checked !== undefined;
   return (
     <Press
@@ -229,12 +231,29 @@ export function CardTile({
       {shortcut === undefined ? (
         children
       ) : (
-        <View className="flex-row items-center" style={{ gap: CELL, minHeight: grid.rowCover }}>
+        <View
+          className="flex-row items-center"
+          style={
+            recent
+              ? { gap: CELL * 1.5, minHeight: 54, paddingVertical: 5 }
+              : { gap: CELL, minHeight: grid.rowCover }
+          }
+        >
           <View>{children}</View>
-          <View className="flex-1">
-            <Text variant="footnote" weight={500} numberOfLines={2} verbatim={verbatim}>
-              {shortcut}
+          <View className="flex-1" style={recent ? { gap: 3 } : undefined}>
+            <Text
+              variant={recent ? "subheadline" : "footnote"}
+              weight={500}
+              numberOfLines={2}
+              verbatim={verbatim}
+            >
+              {typeof shortcut === "string" ? shortcut : shortcut.title}
             </Text>
+            {recent?.detail ? (
+              <Text variant="caption" weight={500} tone="secondary" numberOfLines={1}>
+                {recent.detail}
+              </Text>
+            ) : null}
           </View>
         </View>
       )}
