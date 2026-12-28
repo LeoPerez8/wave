@@ -452,6 +452,11 @@ test("each live portrait has the native underline sized by its own name, even wh
     act(() => tree.unmount());
     harness.shown = original;
   });
+  const strip = tree.root.findByType("HeldScrollView" as never);
+  const portrait = strip.findByProps({ accessibilityLabel: "Luz (live)" });
+  const padding = portrait.props.style.paddingBottom;
+  assert.ok(padding >= 1);
+  assert.equal(padding + (strip.props.style?.marginBottom ?? 0), 0);
   const wave = () => tree.root.findAllByType("NativeWaveUnderline" as never);
   assert.equal(wave().length, 2);
   for (const mark of wave()) {

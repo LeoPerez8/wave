@@ -1040,7 +1040,8 @@ function HomeSwitch<Id extends string>({
 }) {
   if (selection.selecting || segments.length < 2) return null;
   return (
-    <View style={{ paddingVertical: CELL, marginBottom: CELL }}>
+    // Keep the full 48dp touch target. Let TitledSection supply the gap below the track.
+    <View style={{ paddingVertical: CELL, marginBottom: -CELL }}>
       <SegmentedControl
         fill
         underline
