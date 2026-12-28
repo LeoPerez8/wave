@@ -69,7 +69,7 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
         g.choice.keep.id === group ||
         g.choice.drop.some((d) => d.copy.id === group),
     ) ?? [];
-  const chosen = group !== null || shown.some((g) => view.kept.has(groupKey(g.choice)));
+  const chosen = shown.some((g) => view.kept.has(groupKey(g.choice)));
   const resolve = async () => {
     await resolveDuplicates(shown.map((g) => g.choice));
     if (group !== null) router.back();
@@ -109,7 +109,7 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
           <TextButton
             variant="primary"
             className="items-center"
-            label={chosen ? h.keepChosen : h.keepBestInAll}
+            label={h.keepCopies(shown.length, chosen)}
             disabled={resolving}
             onPress={() => void resolve()}
           />

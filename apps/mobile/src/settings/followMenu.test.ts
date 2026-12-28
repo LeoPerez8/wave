@@ -66,6 +66,7 @@ test("the follow menu has distinct rows for releases, shows and unfollow", async
       }),
     );
   });
+  assert.equal(tree.root.findAll((n) => n.props.style?.borderBottomWidth > 0).length, 1);
   act(() => tree.root.findByType("button" as never).props.onPress());
   const line = tree.root.findAllByType("text" as never)[1]!.props;
   act(() => tree.update(phone.menu!));

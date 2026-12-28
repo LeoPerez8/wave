@@ -192,8 +192,8 @@ function FolderLists({
 
   return (
     <>
-      {groups.map((group) => (
-        <View key={group.storage}>
+      {groups.map((group, index) => (
+        <View key={group.storage} style={{ marginTop: index === 0 ? 0 : CELL * 2 }}>
           <SettingsSectionHeading>{group.storage}</SettingsSectionHeading>
           {group.roots.map((root) => {
             const label = describeFolder(root.path, strings);

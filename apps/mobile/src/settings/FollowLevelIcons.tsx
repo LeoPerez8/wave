@@ -1,7 +1,7 @@
 import IconDots from "@tabler/icons-react-native/IconDots";
 import { type FollowedArtist, type FollowLevel, ICON } from "@wave/core";
 import type { ComponentProps, ReactNode } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { CELL, grid } from "@/catalog/grid";
@@ -124,8 +124,12 @@ export function FollowArtistRow({
     });
   return (
     <View
-      className="flex-row items-center"
-      style={{ minHeight: grid.row, paddingVertical: CELL / 2 }}
+      className="flex-row items-center border-separator"
+      style={{
+        minHeight: grid.row,
+        paddingVertical: CELL / 2,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+      }}
     >
       <TextButton label={artist.name} tone="primary" className="flex-1" onPress={onOpen}>
         <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>

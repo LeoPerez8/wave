@@ -5,12 +5,13 @@ import { waitForControl } from "./waitFor";
 import type { OrbitCoverFound, OrbitSong, ServedOrbit } from "@wave/core";
 
 const artists = ["The Harbor Lights", "Violet Lamp", "Ana Moura Lins", "Night Ferry"];
+const duplicateTitle = "Paper Moonrise";
 const songs = Array.from({ length: 24 }, (_, place) => {
   const artist = artists[place % artists.length]!;
   return {
     title:
       place < 2
-        ? "Paper Moonrise"
+        ? duplicateTitle
         : `${["Paper", "Glass", "Quiet", "Golden"][place % 4]} ${["Moonrise", "Harbor", "Garden", "Sunset", "Dawn", "Mist"][Math.floor(place / 4)]}`,
     artist: place < 2 ? artists[0]! : artist,
     album: place < 2 ? "Paper Skies" : `${artist} ${1 + Math.floor(place / 8)}`,
@@ -364,6 +365,23 @@ export const APPROVED_REVIEW_SCENARIOS: readonly UntargetedScenario[] = [
           ),
         );
       await (await import("@/library/follows")).reloadFollows();
+      // At enlarged system sizes the compact title can legitimately ellipsize.
+      if ((await import("./params")).getCanvasParams().fontScale > 1) return;
+      const { strings } = (await import("@/localisation/localisation")).currentLocalisation();
+      await document.fonts.ready;
+      await waitForControl(() => {
+        const title = [...document.querySelectorAll<HTMLElement>('[role="heading"]')].find(
+          (node) => node.textContent === strings.settings.pages.followedArtists,
+        );
+        const action = [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(
+          (node) => node.textContent === strings.settings.preferences,
+        );
+        if (!title || !action || !title.clientWidth || title.scrollWidth > title.clientWidth)
+          return null;
+        return title.getBoundingClientRect().right <= action.getBoundingClientRect().left
+          ? title
+          : null;
+      }, "Full Followed Artists title");
     },
   },
   {
@@ -448,7 +466,7 @@ export const APPROVED_REVIEW_SCENARIOS: readonly UntargetedScenario[] = [
       await readyLibrary();
       const { readLibrary } = await import("./libraryRead");
       const copy = (await readLibrary((store) => store.listSongs)).find(
-        (row) => row.title === "Paper Moonrise",
+        (row) => row.title === duplicateTitle,
       )!;
       await readLibrary((store) => store.setFavorites([copy.id], true));
       await readLibrary((store) =>
