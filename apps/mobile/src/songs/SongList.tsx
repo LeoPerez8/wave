@@ -53,6 +53,7 @@ export type SongListProps<T> = Omit<
      * then takes an animated ref (`useRowDrag`).
      */
     readonly animated?: boolean;
+    readonly itemLayoutAnimation?: ComponentProps<typeof AnimatedLegendList>["itemLayoutAnimation"];
     /**
      * A dragged row's lifted copy, drawn over the list with what `decorateRow` gives its row
      * ([decorated]: its grip, who added it), placed by [style]; its own row stays mounted as a gap.

@@ -1,6 +1,6 @@
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import IconX from "@tabler/icons-react-native/IconX";
-import { PLAYLIST_SHOWN_OFFERS, type PlaylistRecommendationSlot, MOTION_MS } from "@wave/core";
+import { PLAYLIST_SHOWN_OFFERS, type PlaylistRecommendationSlot } from "@wave/core";
 import {
   use,
   useCallback,
@@ -12,13 +12,7 @@ import {
 import { AccessibilityInfo, useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
-import Animated, {
-  FadeIn,
-  LayoutAnimationConfig,
-  ReduceMotion,
-  useReducedMotion,
-} from "react-native-reanimated";
-
+import { MotionSlot } from "@/motion/MotionSlot";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
 import { ControlledTrackRowSkeleton, SkeletonGroup } from "@/catalog/Skeletons";
@@ -93,9 +87,6 @@ export const usePlaylistRecommendationsSelection = (
   return useListSelection({ items, keyOf: offerKey, target });
 };
 
-/** A replacement fades into its slot; with reduce motion on it just appears. */
-const arrive = FadeIn.duration(MOTION_MS.tileCrossfade).reduceMotion(ReduceMotion.Never);
-
 /**
  * The section's height with its heading and five offers: what a list that never mounted it
  * should expect, so a tap can scroll the section up rather than stop at its first line.
@@ -150,19 +141,21 @@ export function PlaylistRecommendations({
   items,
   visit,
   selection,
+  sectionSight,
 }: {
+  sectionSight: ExternalStore<number | null>;
   playlistId: number;
   items: readonly PlaylistEntryRow[];
   visit: PlaylistSuggestionsVisit;
   selection: ListSelection<PlaylistRecommendationSlot>;
 }) {
+  const visible = useSyncExternalStore(sectionSight.subscribe, sectionSight.get) !== null;
   const { selecting } = selection;
   const text = useLocalisation().strings.playlists;
   const { fontScale } = useWindowDimensions();
   const { session, libraryRows, busyLabels: labels } = visit;
   const libraryById = useSyncExternalStore(libraryRows.subscribe, libraryRows.get);
   const state = useSyncExternalStore(session.subscribe, session.get);
-  const reduceMotion = useReducedMotion();
   const busyLabels = useSyncExternalStore(labels.subscribe, labels.get);
   const labelSlot = (slot: number, label: string | undefined) =>
     labels.update((previous) => {
@@ -289,7 +282,6 @@ export function PlaylistRecommendations({
     if (state.pendingSlots.includes(index))
       return {
         key: `pending-${index}`,
-        placeholder: true,
         node: (
           <View
             accessible
@@ -303,7 +295,6 @@ export function PlaylistRecommendations({
     if (song === null && state.unfilled.includes(index))
       return {
         key: `unfilled-${index}`,
-        placeholder: true,
         node: (
           <View
             className="flex-row items-center justify-between"
@@ -322,12 +313,10 @@ export function PlaylistRecommendations({
         ),
       };
     if (song === null) return null;
-    return { key: song.key, placeholder: false, node: offerRow(song) };
+    return { key: song.key, node: offerRow(song) };
   };
-  const shownSlots = state.slots.flatMap((song, index) => {
-    const content = slotContent(song, index);
-    return content === null ? [] : [content];
-  });
+  const slots = state.slots.map(slotContent);
+  const last = slots.findLastIndex((slot) => slot !== null);
   return (
     <TitledSection
       label
@@ -354,23 +343,25 @@ export function PlaylistRecommendations({
           ))}
         </SkeletonGroup>
       ) : (
-        <LayoutAnimationConfig skipEntering>
-          {shownSlots.map(({ key, placeholder, node }) => (
-            // A tap swaps to the placeholder at once; what replaces it fades in, in place.
-            <Animated.View key={key} entering={placeholder || reduceMotion ? undefined : arrive}>
-              {node}
-            </Animated.View>
+        // The session owns numbered places. Keep an empty place mounted while it closes.
+        <View>
+          {slots.map((content, index) => (
+            <MotionSlot key={index} active={visible} swapKey={content?.key}>
+              {content !== null && (
+                <View style={{ paddingBottom: index < last ? CELL : 0 }}>{content.node}</View>
+              )}
+            </MotionSlot>
           ))}
-        </LayoutAnimationConfig>
+          {!state.loading && state.error === null && last < 0 && (
+            <Text variant="subheadline" tone="secondary">
+              {items.length === 0 ? text.addSongsForRecommendations : text.noMoreMatching}
+            </Text>
+          )}
+        </View>
       )}
       {(state.error === "save" || state.error === "load") && (
         <Text variant="subheadline" tone="secondary" accessibilityLiveRegion="polite">
           {state.error === "save" ? text.couldntSaveChoice : text.couldntLoadRecommendations}
-        </Text>
-      )}
-      {!state.loading && state.error === null && shownSlots.length === 0 && (
-        <Text variant="subheadline" tone="secondary">
-          {items.length === 0 ? text.addSongsForRecommendations : text.noMoreMatching}
         </Text>
       )}
     </TitledSection>

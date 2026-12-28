@@ -239,3 +239,14 @@ test("every action that lacked Undo has a state with its toast (#80)", () => {
   for (const [name, route] of Object.entries(routes))
     assert.equal(canvasScenario(name)?.route, route, name);
 });
+
+test("playlist motion includes a focused filter and selected Timeline recovery", () => {
+  for (const name of [
+    "playlist-filtered",
+    "playlist-suggestions",
+    "playlist-suggestions-offline",
+    "playlist-timeline-recover",
+  ]) {
+    assert.equal(canvasScenario(name)?.target, null);
+  }
+});
