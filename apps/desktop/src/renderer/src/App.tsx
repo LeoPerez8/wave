@@ -1663,6 +1663,21 @@ export function App() {
             changed={playback.refresh}
             failed={() => setError(text.desktopLibrary.actionFailed)}
             onPlay={(start) => playback.run(start as Promise<PlayStart>)}
+            onSongMenu={(target, title, at, extra) =>
+              "videoId" in target
+                ? actions.openItems(
+                    text.desktopLibrary.songMenu(title),
+                    streamed.items(target.videoId).then((items) => [...items, ...extra]),
+                    at,
+                  )
+                : actions.openMenu(
+                    { scope: { kind: "songs" }, ids: [target.trackId] },
+                    title,
+                    at,
+                    extra,
+                    { done: () => {} },
+                  )
+            }
           />
         ) : route.kind === "search" ? (
           <SearchPage

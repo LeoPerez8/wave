@@ -38,6 +38,7 @@ import {
 import { IconButton } from "@/components/IconButton";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+const TIMELINE_ARTWORK_SIZE = 40;
 const FIELD = `min-h-12 bg-fill px-4 ${textStyle("body").className}`;
 
 const empty: readonly StoredTimelineRecord[] = [];
@@ -371,7 +372,11 @@ export default function PlaylistTimelineScreen() {
                   className="mt-3 gap-1 bg-elevated p-3"
                 >
                   <View className="flex-row items-center gap-3">
-                    <Artwork uri={song.artworkUri ?? undefined} size={40} radius={RADIUS.row} />
+                    <Artwork
+                      uri={song.artworkUri ?? undefined}
+                      size={TIMELINE_ARTWORK_SIZE}
+                      radius={RADIUS.row}
+                    />
                     <View className="flex-1">
                       <Text variant="body">{song.title}</Text>
                       <Text variant="footnote" tone="secondary">

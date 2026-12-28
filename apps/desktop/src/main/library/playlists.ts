@@ -64,6 +64,7 @@ import {
   nextPlaylistName,
   planM3uImport,
   playlistReorders,
+  readPlaylistEntrySong,
   readFraming,
   resolveDesktopM3uPath,
   toPlaylistSongs,
@@ -96,6 +97,7 @@ import type {
   PlaylistCreateTarget,
   DesktopTimelineRecord,
   DesktopTimelineSong,
+  RemovedSongTarget,
   DesktopTimelineVersion,
 } from "../../shared/playlists.ts";
 import type { PlayStart } from "../../shared/playerView.ts";
@@ -198,6 +200,19 @@ export const createPlaylists = (options: PlaylistOptions) => {
   };
   const livePlaylists = () =>
     db.all<{ id: number; name: string }>(sql`SELECT id, name FROM playlists WHERE deleted=0`);
+  // Only upgrade markers have legacy controls. Core chooses modern removals by recording.
+  const legacyActions = (playlistId: number, itemIds: readonly number[]) =>
+    new Map(
+      db
+        .all<{ itemId: number; actionId: string }>(
+          sql`
+        SELECT pi.id AS itemId,a.id AS actionId FROM playlist_items pi
+        JOIN playlist_timeline_actions a ON a.id='legacy:' || pi.sync_id AND a.playlist_id=pi.playlist_id
+        WHERE pi.playlist_id=${playlistId} AND pi.deleted=1 AND a.kind='legacy' AND a.at=pi.removed_at
+        AND pi.id IN (SELECT value FROM json_each(${JSON.stringify(itemIds)}))`,
+        )
+        .map((row) => [row.itemId, row.actionId]),
+    );
   const timelineAccess = (playlistId: number) => {
     const syncId = db.get<{ syncId: string }>(
       sql`SELECT sync_id AS syncId FROM playlists WHERE id=${playlistId} AND deleted=0`,
@@ -339,16 +354,37 @@ export const createPlaylists = (options: PlaylistOptions) => {
         offset: songOffset,
         limit: 200,
       });
-      const artworkByEntry = new Map(
+      const entries = new Map(
         db
-          .all<{ syncId: string; artworkHash: string | null }>(
+          .all<{
+            syncId: string;
+            artworkHash: string | null;
+            itemId: number;
+            trackId: number | null;
+            stored: string | null;
+            removedAt: number | null;
+          }>(
             sql`
-        SELECT pi.sync_id AS syncId,t.artwork_hash AS artworkHash FROM playlist_items pi
+        SELECT pi.sync_id AS syncId,t.artwork_hash AS artworkHash,pi.id AS itemId,
+          pi.track_id AS trackId,CASE WHEN pi.deleted THEN pi.removed_at END AS removedAt,
+          CASE WHEN pi.deleted AND pi.removed_at IS NOT NULL THEN pi.yt_song END AS stored
+        FROM playlist_items pi
         LEFT JOIN tracks t ON t.id=pi.track_id WHERE pi.playlist_id=${playlistId}
         AND pi.sync_id IN (SELECT value FROM json_each(${JSON.stringify(page.flatMap((row) => row.songs.map((song) => song.id)))}))`,
           )
-          .map((row) => [row.syncId, row.artworkHash]),
+          .map((row) => [row.syncId, row]),
       );
+      // Only the matching live removal can start playback or open the song's menu.
+      const target = (song: StoredTimelineSong, at: number): RemovedSongTarget | undefined => {
+        const row = entries.get(song.id);
+        if (row?.removedAt !== at) return;
+        const { itemId, trackId, stored } = row;
+        if (trackId !== null) return { itemId, trackId };
+        const entry = stored === null ? null : readPlaylistEntrySong(stored);
+        if (entry?.source !== "stream") return;
+        options.keepStreams?.([entry.song]);
+        return { itemId, videoId: entry.song.videoId };
+      };
       const decorate = (song: StoredTimelineSong): DesktopTimelineSong => ({
         id: song.id,
         title: song.title,
@@ -356,7 +392,7 @@ export const createPlaylists = (options: PlaylistOptions) => {
         source: song.source,
         songKey: song.songKey ?? song.id,
         artworkUri: song.artworkUri ?? null,
-        artworkHash: artworkByEntry.get(song.id) ?? null,
+        artworkHash: entries.get(song.id)?.artworkHash ?? null,
       });
       const records: DesktopTimelineRecord[] = page.map(
         ({ id, at, sequence, kind, authorId, complete, songs }) => ({
@@ -366,7 +402,10 @@ export const createPlaylists = (options: PlaylistOptions) => {
           kind,
           authorId,
           complete,
-          songs: songs.map(decorate),
+          songs: songs.map((song) => {
+            const removedTarget = kind === "remove" ? target(song, at) : undefined;
+            return removedTarget ? { ...decorate(song), removedTarget } : decorate(song);
+          }),
           authorName: authorId === null ? null : (names.get(authorId) ?? null),
         }),
       );
@@ -564,17 +603,9 @@ export const createPlaylists = (options: PlaylistOptions) => {
           entries.flatMap((entry) => ("trackId" in entry ? [entry.trackId] : [])),
         ).map((row) => [row.id, row]),
       );
-      // Only upgrade markers have legacy controls. Core chooses modern removals by recording.
-      const actionIds = new Map(
-        db
-          .all<{ itemId: number; actionId: string }>(
-            sql`
-        SELECT pi.id AS itemId,a.id AS actionId FROM playlist_items pi
-        JOIN playlist_timeline_actions a ON a.id='legacy:' || pi.sync_id AND a.playlist_id=pi.playlist_id
-        WHERE pi.playlist_id=${playlistId} AND a.kind='legacy' AND a.at=pi.removed_at
-        AND pi.id IN (SELECT value FROM json_each(${JSON.stringify(entries.map((entry) => entry.itemId))}))`,
-          )
-          .map((row) => [row.itemId, row.actionId]),
+      const actionIds = legacyActions(
+        playlistId,
+        entries.map((entry) => entry.itemId),
       );
       options.keepStreams?.(entries.flatMap((entry) => ("song" in entry ? [entry.song] : [])));
       return {
@@ -613,7 +644,14 @@ export const createPlaylists = (options: PlaylistOptions) => {
       return options.play(songs, index, { kind: "playlist", id: String(playlistId) });
     },
     restore: (playlistId: number, itemId: number): void => {
+      refuseCollaborative(db, playlistId);
+      restoreGraveyardItem(db, playlistId, itemId, now());
+      changed();
+    },
+    timelineRestoreLegacy: (playlistId: number, itemId: number): void => {
       if (!timelineAccess(playlistId).canRecover) throw new Error("Playlist is not editable");
+      if (!legacyActions(playlistId, [itemId]).has(itemId))
+        throw new Error("Missing legacy removal");
       restoreGraveyardItem(db, playlistId, itemId, now());
       changed();
     },

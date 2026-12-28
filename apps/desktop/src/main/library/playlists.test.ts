@@ -625,6 +625,15 @@ test("a Graveyard lists its streamed songs too, and plays from the song chosen w
     assert.equal(graveyard.items[0]!.id, streamedRow.id);
     assert.deepEqual(kept, ["abcdefghijk"]);
 
+    const records = playlists.timeline(id, null).records;
+    const targets = records
+      .filter((record) => record.kind === "remove")
+      .flatMap((record) => record.songs.map((song) => song.removedTarget));
+    assert.deepEqual(targets, [
+      { itemId: graveyard.items[0]!.itemId, videoId: stream.videoId },
+      { itemId: graveyard.items[1]!.itemId, trackId: road },
+    ]);
+    assert.deepEqual(kept, [stream.videoId, stream.videoId]);
     await playlists.playGraveyard(id, graveyard.items[1]!.itemId);
     assert.deepEqual(played, [
       {
@@ -637,6 +646,27 @@ test("a Graveyard lists its streamed songs too, and plays from the song chosen w
     assert.deepEqual(pageTitles(db, id), ["Pink Moon"]);
     assert.equal(playlists.graveyard(id, 0, 50).total, 2);
     await assert.rejects(playlists.playGraveyard(id, 999_999));
+
+    const removal = records.find((record) => record.kind === "remove")!;
+    const current = playlists.timelineCurrent(id, 0).currentIds;
+    assert.equal(
+      playlists.timelineRecover(id, removal.id, "before", [removal.songs[0]!.id], current),
+      true,
+    );
+    const history = playlists.timeline(id, null).records;
+    assert.deepEqual(
+      history
+        .filter(
+          (record) =>
+            record.songs.some((song) => song.title === stream.title) && record.kind !== "baseline",
+        )
+        .map((record) => record.kind),
+      ["recover", "remove"],
+    );
+    assert.deepEqual(
+      playlists.graveyard(id, 0, 50).items.map((row) => row.title),
+      ["Road"],
+    );
   });
 });
 
@@ -708,10 +738,14 @@ test("Legacy restore rechecks collaborative membership, while forget stays restr
     db.run(
       sql`INSERT INTO collaborations (playlist_sync_id,owned,members) SELECT sync_id,0,'[]' FROM playlists WHERE id=${id}`,
     );
-    assert.throws(() => playlists.restore(id, item));
+    db.run(sql`INSERT INTO playlist_timeline_actions (id, playlist_id, sequence, at, kind, complete)
+      SELECT 'legacy:' || sync_id, playlist_id, 0, removed_at, 'legacy', 0 FROM playlist_items WHERE id=${item}`);
+    assert.throws(() => playlists.timelineRestoreLegacy(id, item), /not editable/);
     db.run(sql`UPDATE collaborations SET members='[{"accountId":"editor","self":true}]'`);
     assert.throws(() => playlists.forget(id, item));
-    playlists.restore(id, item);
+    assert.throws(() => playlists.restore(id, item));
+    playlists.timelineRestoreLegacy(id, item);
+    assert.throws(() => playlists.timelineRestoreLegacy(id, item), /Missing legacy removal/);
     assert.deepEqual(pageTitles(db, id), ["Road"]);
   });
 });

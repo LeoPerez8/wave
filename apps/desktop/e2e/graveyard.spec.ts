@@ -14,12 +14,7 @@ import { catalogueOf } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { libraryLayer } from "../src/main/database.ts";
 
-/**
- * A playlist's Graveyard (#1222): a double-click or Enter plays a song without restoring it, and
- * right-click, Shift+F10 and the Menu key open the song's own menu with Restore and Remove from
- * Graveyard in it, for a Library song and a streamed one. Main's side of the play (the queue it
- * starts) has unit tests of its own; here a handler in its place records what the window asked.
- */
+// Intercept the queue start only. The actual Library and stream targets come from the database.
 const appFolder = join(import.meta.dirname, "..");
 const text = catalogueOf("en", "desktop");
 
@@ -63,7 +58,7 @@ const seed = (data: string) =>
     }).pipe(Effect.provide(libraryLayer(join(data, "wave.db")))),
   );
 
-test("a Graveyard song plays without coming back, and has its song menu", async () => {
+test("Removed songs play without recovery and keep their Library and stream menus", async () => {
   const data = mkdtempSync(join(tmpdir(), "wave-e2e-graveyard-"));
   const seeded = await seed(data);
   const app = await electron.launch({
@@ -91,51 +86,60 @@ test("a Graveyard song plays without coming back, and has its song menu", async 
       .getByRole("button", { name: "Evening", exact: true })
       .click();
     await page.getByRole("button", { name: text.playlists.playlistActions }).click();
-    await page.getByRole("menuitem", { name: text.playlists.graveyard }).click();
-    const graveyard = page.getByRole("list", { name: text.playlists.graveyard });
-    const buried = (title: string) => graveyard.getByRole("listitem").filter({ hasText: title });
-    // Newest removal first: the streamed song, then Bravo.
-    await expect(graveyard.getByRole("listitem")).toHaveText([/Northern Sky/, /Bravo/]);
+    const strings = text.playlists;
+    await page.getByRole("menuitem", { name: strings.timeline }).click();
+    await page.getByRole("tab", { name: strings.timelineRemoved }).click();
+    const rows = page.locator(".timeline-history .timeline-song");
+    const local = rows.filter({ hasText: "Bravo" });
+    const stream = rows.filter({ hasText: "Northern Sky" });
+    await expect(rows).toHaveText([/Northern Sky/, /Bravo/]);
 
-    // Double-click and Enter play, and the song stays in the Graveyard.
-    await buried("Bravo").locator(".graveyard-copy").dblclick();
-    await buried("Northern Sky").focus();
+    await local.getByText(/^Bravo/).dblclick();
+    await local.focus();
+    await page.keyboard.press("ArrowUp");
+    await expect(stream).toBeFocused();
     await page.keyboard.press("Enter");
     await expect.poll(plays).toEqual([
       [seeded.playlistId, seeded.bravo],
       [seeded.playlistId, seeded.stream],
     ]);
-    await expect(graveyard.getByRole("listitem")).toHaveCount(2);
+    await expect(rows).toHaveCount(2);
 
-    // Right-click: a Library song's own menu, with Restore and Remove from Graveyard.
     const menu = page.getByRole("menu");
-    await buried("Bravo").click({ button: "right" });
-    await expect(menu.getByRole("menuitem", { name: labels.addToQueue })).toBeVisible();
-    await expect(menu.getByRole("menuitem", { name: text.playlists.restore })).toBeVisible();
-    await expect(
-      menu.getByRole("menuitem", { name: text.playlists.removeFromGraveyard }),
-    ).toBeVisible();
-    await expect(menu.getByRole("menuitem", { name: labels.select })).toHaveCount(0);
+    const before = menu.getByRole("menuitem", { name: strings.timelineBefore, exact: true });
+    const checkSongMenu = async () => {
+      await expect(menu.getByRole("menuitem", { name: labels.addToQueue })).toBeVisible();
+      await expect(before).toBeVisible();
+      await expect(menu.getByRole("menuitem", { name: labels.select, exact: true })).toHaveCount(0);
+      await expect(menu.getByRole("menuitem", { name: strings.removeFromGraveyard })).toHaveCount(
+        0,
+      );
+    };
+    await local.click({ button: "right" });
+    await checkSongMenu();
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
-
-    // Shift+F10 and the Menu key: a streamed song's menu, with the same two.
-    await buried("Northern Sky").focus();
+    await stream.focus();
     await page.keyboard.press("Shift+F10");
-    await expect(menu.getByRole("menuitem", { name: labels.addToQueue })).toBeVisible();
-    await expect(menu.getByRole("menuitem", { name: text.playlists.restore })).toBeVisible();
+    await checkSongMenu();
     await page.keyboard.press("Escape");
-    await buried("Northern Sky").focus();
+    await expect(menu).toHaveCount(0);
+    await stream.focus();
     await page.keyboard.press("ContextMenu");
-    await expect(
-      menu.getByRole("menuitem", { name: text.playlists.removeFromGraveyard }),
-    ).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath(`graveyard-${process.platform}.png`) });
+    await expect(before).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath(`removed-${process.platform}.png`) });
 
-    // The menu's Restore puts the song back on the playlist's page.
-    await menu.getByRole("menuitem", { name: text.playlists.restore }).click();
-    await expect(buried("Northern Sky")).toHaveCount(0);
-    await expect(buried("Bravo")).toBeVisible();
+    await before.click();
+    await expect(page.locator(".timeline-version li")).toHaveText([/Alpha/, /Northern Sky/]);
+    await page.getByRole("checkbox", { name: "Northern Sky" }).check();
+    await page.getByRole("button", { name: strings.timelineRecoverSelected }).click();
+    await expect(rows).toHaveText([/Bravo/]);
+    await page.getByRole("tab", { name: strings.timelineChanges }).click();
+    await page.getByPlaceholder(strings.timelineSearch).fill("Northern Sky");
+    await expect(page.locator("article.timeline-action > small")).toHaveText([
+      new RegExp(strings.timelineKinds.recover),
+      new RegExp(strings.timelineKinds.remove),
+    ]);
   } finally {
     await app.close();
     rmSync(data, { recursive: true, force: true });

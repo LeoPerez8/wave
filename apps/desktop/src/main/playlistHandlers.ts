@@ -183,6 +183,10 @@ export const playlistHandlers = (
     id(playlistId) && id(itemId)
       ? playlistsCall((p) => p.restore(playlistId, itemId))
       : refuse("playlists.restore", "invalid playlist or song"),
+  "playlists.timelineRestoreLegacy": ([playlistId, itemId]) =>
+    id(playlistId) && id(itemId)
+      ? playlistsCall((p) => p.timelineRestoreLegacy(playlistId, itemId))
+      : refuse("playlists.timelineRestoreLegacy", "invalid playlist or song"),
   "playlists.forget": ([playlistId, itemId]) =>
     id(playlistId) && (itemId === undefined || id(itemId))
       ? playlistsCall((p) => p.forget(playlistId, itemId))

@@ -20,8 +20,11 @@ import type {
   DesktopTimelineSong,
   DesktopTimelineVersion,
   GraveyardRow,
+  RemovedSongTarget,
 } from "../../shared/playlists.ts";
 import { language, text, artistName } from "./text.ts";
+import { removedSongEvents } from "./removedSongEvents.ts";
+import type { MenuItem, MenuPoint } from "./Menu.tsx";
 import "./playlists.css";
 import { Artwork } from "./VirtualTable.tsx";
 import {
@@ -111,12 +114,19 @@ export function Timeline({
   changed,
   failed,
   onPlay,
+  onSongMenu,
 }: {
   readonly playlistId: number;
   readonly viewerId: string | null;
   readonly revision: number;
   readonly changed: () => void;
   readonly failed: () => void;
+  readonly onSongMenu: (
+    target: RemovedSongTarget,
+    title: string,
+    at: MenuPoint,
+    extra: readonly MenuItem[],
+  ) => void;
   readonly onPlay: (start: Promise<unknown>) => void;
 }) {
   const report = useRef(failed);
@@ -415,12 +425,53 @@ export function Timeline({
     chosen !== null && version?.actionId === chosen.actionId && version.side === chosen.side
       ? version
       : null;
+  const songEvents = (
+    target: RemovedSongTarget | undefined,
+    name: string,
+    actionId: string,
+    primary?: MenuItem,
+  ) =>
+    target && view === "removed"
+      ? removedSongEvents(
+          () => onPlay(window.wave.playlists.playGraveyard(playlistId, target.itemId)),
+          (at) =>
+            onSongMenu(target, name, at, [
+              ...(primary ? [primary] : []),
+              ...(viewerId === null
+                ? []
+                : [{ key: "hide", label: labels.timelineHide, run: () => void hide(actionId) }]),
+            ]),
+        )
+      : {};
+  const legacyById = new Map(legacy.map((row) => [row.timelineActionId, row]));
   const legacySource = legacyChanges(records, legacy);
   const legacyRows = visibleLegacyRows(legacySource, byId, hiddenIds, view, day, query).map(
     (row) => {
       const itemId = row.itemId;
+      const entry = legacyById.get(row.timelineActionId);
+      const target =
+        entry &&
+        (entry.videoId === undefined
+          ? { itemId: entry.itemId, trackId: entry.id }
+          : { itemId: entry.itemId, videoId: entry.videoId });
+      const restore =
+        canRecover && itemId !== null
+          ? {
+              key: "restore",
+              label: labels.restore,
+              run: () =>
+                void window.wave.playlists
+                  .timelineRestoreLegacy(playlistId, itemId)
+                  .then(changed)
+                  .catch(() => failed()),
+            }
+          : undefined;
       return () => (
-        <div className="timeline-song timeline-legacy" key={`legacy:${row.timelineActionId}`}>
+        <div
+          className="timeline-song timeline-legacy"
+          key={`legacy:${row.timelineActionId}`}
+          {...songEvents(target, row.title, row.timelineActionId, restore)}
+        >
           <Artwork hash={row.artworkHash} />
           <span>
             {title(row.title)}
@@ -429,18 +480,7 @@ export function Timeline({
           </span>
           {view === "removed" && (
             <>
-              {canRecover && itemId !== null && (
-                <button
-                  onClick={() =>
-                    void window.wave.playlists
-                      .restore(playlistId, itemId)
-                      .then(changed)
-                      .catch(() => failed())
-                  }
-                >
-                  {labels.restore}
-                </button>
-              )}
+              {restore && <button onClick={restore.run}>{restore.label}</button>}
               {viewerId !== null && (
                 <button onClick={() => void hide(row.timelineActionId)}>
                   {labels.timelineHide}
@@ -457,7 +497,15 @@ export function Timeline({
     for (const render of removed
       .filter(({ song }) => matchesQuery(song))
       .map(({ song, actionId, at }) => () => (
-        <div className="timeline-song" key={song.id}>
+        <div
+          className="timeline-song"
+          key={song.id}
+          {...songEvents(song.removedTarget, song.title, actionId, {
+            key: "before",
+            label: labels.timelineBefore,
+            run: () => choose(actionId, "before"),
+          })}
+        >
           {song.artworkUri ? (
             <img className="timeline-cover" src={song.artworkUri} alt="" />
           ) : (
