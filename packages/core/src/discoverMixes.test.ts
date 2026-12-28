@@ -15,6 +15,7 @@ import {
   libraryCanSeedArtistMixes,
   playedFinder,
   recordingKey,
+  UNKNOWN_ARTIST,
 } from "./index.ts";
 
 const yt = (
@@ -272,6 +273,23 @@ describe("A mix", () => {
       discoverMixCaption(page, catalogueOf("en"), "page").artists,
       "Massive Attack, Tricky, Björk and others",
     );
+  });
+
+  test("translates only the untagged artist in captions and keeps the portrait names", () => {
+    const names = ["Air", UNKNOWN_ARTIST, "Unknown Artist Live", "Guest"];
+    const mix = discoverMix(
+      portishead,
+      songs(12).map((song, n) => ({ ...song, artists: [names[n % names.length]!] })),
+    );
+    assert.ok(mix);
+    const blended = blendDiscoverMix(mix, { level: 5 });
+    const pt = catalogueOf("pt-BR");
+    const line = "Air, Artista desconhecido, Unknown Artist Live";
+    assert.equal(discoverMixCaption(blended, pt).artists, line);
+    const page = discoverMixCaption(blended, pt, "page");
+    assert.equal(page.artists, `${line} e outros`);
+    assert.deepEqual(page.artistNames, names);
+    assert.equal(captionOf(mix).artists, "Air, Unknown Artist, Unknown Artist Live");
   });
 
   test("keeps its songs without telling videos apart", () => {

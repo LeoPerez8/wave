@@ -13,6 +13,7 @@ const NAMES = new Set(["name", "names", "title", "seed", "guest", "value0", "val
 
 /** Sentences whose such argument is an artist or an album, or may be. */
 const TRANSLATED = new Set([
+  "discover.andOthers.names",
   "discover.mixTitle.name",
   "dj.artistTile.name",
   "dj.removeFromSelection.name",

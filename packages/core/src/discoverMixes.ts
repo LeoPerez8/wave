@@ -488,9 +488,10 @@ export const discoverMixCaption = (
   return {
     title: strings.discover.mixTitle(discoverMixName(mix.seed, strings)),
     artistNames,
-    artists: short
-      ? strings.discover.andOthers(artistNames.slice(0, CAPTION_ARTISTS).join(", "))
-      : artistNames.join(", "),
+    artists: strings.discover.andOthers(
+      short ? artistNames.slice(0, CAPTION_ARTISTS) : artistNames,
+      short,
+    ),
     line: strings.discover.songs(mix.songs.length),
     artworkUrl: mixCover(mix),
   };
