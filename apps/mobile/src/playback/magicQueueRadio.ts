@@ -70,6 +70,7 @@ import { YtMusic } from "@/ytmusic/YtMusic";
 import type { SongRadioSeed } from "./songRadioSession";
 import type { SongRadioRead } from "./songRadioReaders";
 import { createAppSongRadioReaders } from "./songRadioSetup";
+import { openingGenreSnapshot } from "./magicOpeningPass";
 import { releaseCandidates } from "./releaseCandidates";
 import { sessionOrbitLibraryId } from "./orbitLibrary";
 
@@ -398,14 +399,8 @@ const rankMagicRadios = (
     let frozen: readonly SongRadioRead[] | undefined;
     let checkpoint: MagicSession | undefined;
     const streamPool: YtAlbumSong[] = [];
-    const knownVideos = new Set<string>();
     const initialSession = () => checkpoint ?? sessionNow?.() ?? session;
-    const radioRanked = (
-      group: readonly SongRadioSeed[],
-      original: boolean,
-      faithfulFallback: boolean,
-      start: boolean,
-    ) =>
+    const radioPages = (group: readonly SongRadioSeed[], original: boolean, start: boolean) =>
       Effect.gen(function* () {
         const current = initialSession();
         // The plan ranks what the radios held when their reads started.
@@ -442,6 +437,30 @@ const rankMagicRadios = (
           const audio = yield* runSteps(filterSteps(songs, isRadioAudio), freeTurnEffect);
           radios.push({ id: seeds[0]!.id, artists, songs, audio });
         }
+        return radios;
+      });
+    const readOpening = () =>
+      Effect.gen(function* () {
+        const original = yield* radioPages(seeds, true, false);
+        const learned = yield* radioPages(liked, false, false);
+        return yield* openingGenreSnapshot(original, learned, streamId, (ids) =>
+          store.streamGenres(ids),
+        );
+      });
+    let snapshot: Effect.Success<ReturnType<typeof readOpening>> | undefined;
+    const radioRanked = (
+      group: readonly SongRadioSeed[],
+      original: boolean,
+      faithfulFallback: boolean,
+      start: boolean,
+    ) =>
+      Effect.gen(function* () {
+        const current = initialSession();
+        const radios = snapshot
+          ? original
+            ? snapshot.seed
+            : snapshot.liked
+          : yield* radioPages(group, original, start);
         const localFile = (song: YtAlbumSong) => {
           const row = find(song);
           return row !== null && songHasFile(row) ? row : null;
@@ -470,13 +489,11 @@ const rankMagicRadios = (
         // A stream's own genre, or its hint, as a Library song's: one read for the radios' songs.
         const radioVideos = radios.flatMap((radio) => radio.audio.map((song) => song.videoId));
         soundDemand.videos(radioVideos);
-        const streamGenres = yield* store
-          .streamGenres(radioVideos)
-          .pipe(Effect.orElseSucceed((): ReadonlyMap<string, StreamGenres> => new Map()));
-        if (opening && !start)
-          for (const [id, evidence] of streamGenres) {
-            if (evidence.genres?.length || evidence.genreHints?.length) knownVideos.add(id);
-          }
+        const streamGenres = snapshot
+          ? snapshot.genres
+          : yield* store
+              .streamGenres(radioVideos)
+              .pipe(Effect.orElseSucceed((): ReadonlyMap<string, StreamGenres> => new Map()));
         const signals = current.radioSignals;
         // Ranked in background slices (#1350): a batch never holds the JS thread past 8 ms at a time.
         const ranked = rankRadioSongsSteps(
@@ -568,7 +585,6 @@ const rankMagicRadios = (
     const refresh = (live?: MagicSession, latest?: typeof library) =>
       Effect.gen(function* () {
         rankings.length = 0;
-        knownVideos.clear();
         if (live) {
           // Core reopens just this pass's replaceable slots. Don't exclude them here.
           checkpoint = {
@@ -586,12 +602,10 @@ const rankMagicRadios = (
           seedRanking.profile = magicSeedProfile(session, profileOf);
           prepared = null;
         }
-        if (streamId && session.seedProfile === null) {
-          const known = yield* store
-            .streamGenres([streamId])
-            .pipe(Effect.orElseSucceed(() => new Map<string, StreamGenres>()));
+        if (opening) snapshot = yield* readOpening();
+        if (snapshot && streamId && session.seedProfile === null) {
           const profile = genreProfile([
-            { genre: null, genres: known.get(streamId)?.genres ?? null },
+            { genre: null, genres: snapshot.genres.get(streamId)?.genres ?? null },
           ]);
           if (
             profile &&
@@ -621,7 +635,7 @@ const rankMagicRadios = (
           seed: candidates,
           liked: likedCandidates,
           fallback,
-          knownVideos,
+          ...(snapshot ? { knownVideos: snapshot.knownVideos } : {}),
           eligible: found.length,
         };
       });

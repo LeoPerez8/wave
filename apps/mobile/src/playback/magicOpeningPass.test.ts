@@ -9,9 +9,10 @@ import {
   rankRadioSongs,
   startStreamedMagicQueue,
   type YtAlbumSong,
+  type StreamGenres,
 } from "@wave/core";
 import type { RadioGenreProgress } from "@wave/client/genreClassifier";
-import { runMagicOpening } from "./magicOpeningPass.ts";
+import { openingGenreSnapshot, runMagicOpening } from "./magicOpeningPass.ts";
 
 const song = (i: number): YtAlbumSong => ({
   title: "Track " + i,
@@ -32,8 +33,8 @@ const progress = (checked: number): RadioGenreProgress => ({
   failed: 0,
 });
 
-const fixture = () => {
-  const session = startStreamedMagicQueue(song(0), { id: "test", ytShare: 1 }).session;
+const fixture = (faithful = false) => {
+  const session = startStreamedMagicQueue(song(0), { id: "test", ytShare: 1, faithful }).session;
   const state = reduceQueue(EMPTY_QUEUE, {
     type: "play",
     context: { kind: "magic", id: "test" },
@@ -105,8 +106,8 @@ test("checks the seed and five, then lets a late winner pass the automatic picks
   );
   assert.equal(session.batches, 1);
 });
-const flow = () => {
-  const { initial, shown, session: original, state: queue } = fixture();
+const flow = (faithful = false) => {
+  const { initial, shown, session: original, state: queue } = fixture(faithful);
   let state = queue;
   let session = original;
   return {
@@ -377,4 +378,77 @@ test("a reserve checked while ranking waits for fresh evidence before it can bec
   );
   await pass;
   assert.equal(first, "yt:8");
+});
+
+test("a faithful fallback shares primary genre misses until the next checkpoint", async () => {
+  const { settings } = flow(true);
+  const read = Promise.withResolvers<void>();
+  const finished = Promise.withResolvers<void>();
+  const complete = Promise.withResolvers<RadioGenreProgress>();
+  let classified = false;
+  let first: string | undefined;
+  const primary: boolean[] = [];
+  const fallback: boolean[] = [];
+  await Effect.runPromise(
+    runMagicOpening({
+      ...settings,
+      classify: ({ progress: report }) =>
+        Effect.promise(async () => {
+          report(progress(6));
+          await read.promise;
+          classified = true;
+          report(progress(7), "6");
+          finished.resolve();
+          return complete.promise;
+        }),
+      rank: () =>
+        Effect.gen(function* () {
+          const snapshot = yield* openingGenreSnapshot(
+            [{ audio: pool.slice(1, 8) }],
+            [{ audio: [song(8)] }],
+            "0",
+            (ids) =>
+              Effect.sync(() => {
+                const known = new Map<string, StreamGenres>();
+                for (const id of ids) if (Number(id) <= 5) known.set(id, { genres: ["Country"] });
+                if (ids.includes("8")) known.set("8", { genres: ["Rock"] });
+                if (classified && ids.includes("6")) known.set("6", { genres: ["Jazz"] });
+                return known;
+              }),
+          );
+          const ranked = (faithfulness: 1 | 2) =>
+            rankRadioSongs(
+              { artists: [], profile: new Map([["rock", 1]]) },
+              {
+                pages: [{ id: "radio", artists: [], songs: pool.slice(1) }],
+                streamGenresOf: (id) => snapshot.genres.get(id),
+              },
+              { reserveStreamMismatches: true, faithfulness },
+            );
+          const original = ranked(1);
+          primary.push(original.find((s) => s.trackId === "yt:6")?.outOfGenre === true);
+          read.resolve();
+          yield* Effect.promise(() => finished.promise);
+          const close = ranked(2);
+          fallback.push(close.find((s) => s.trackId === "yt:6")?.outOfGenre === true);
+          return {
+            seed: original,
+            liked: [],
+            fallback: () => ({ seed: close, liked: [] }),
+            knownVideos: snapshot.knownVideos,
+          };
+        }),
+      publish: (update) =>
+        settings.publish(update).pipe(
+          Effect.map((ok) => {
+            first ??= update.command.trackIds[0];
+            complete.resolve(progress(50));
+            return ok;
+          }),
+        ),
+    }),
+  );
+  assert.equal(first, "yt:8");
+  assert.deepEqual(primary, [false, true]);
+  assert.deepEqual(fallback, [false, true]);
 });
