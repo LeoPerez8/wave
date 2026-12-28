@@ -1,35 +1,19 @@
-import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
-import { useThemeColor } from "@/theme/useThemeColor";
+import { SECTION_GAP, SettingsPageRow } from "./SettingsPage";
 import { View } from "react-native";
-import { EntryRow } from "@/catalog/EntryRow";
 import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
-import { Press } from "@/motion/Press";
 import { CardHeading } from "@/overlay/CardHeading";
 import { openOverlay } from "@/overlay/overlay";
-import { LibraryShell } from "./LibraryShell";
-import { libraryEntryLabel } from "./libraryEntryLabel";
 
 export function StoragePreview() {
   const { strings } = useLocalisation();
-  const ink = useThemeColor("secondary");
   const s = strings.library.storagePreview;
   const empty = process.env.EXPO_PUBLIC_STORAGE_PREVIEW === "empty";
   const size = empty ? "0 MB" : s.size;
   const summary = ["Wave 320 MB", strings.tabs.songs + " " + size, s.free + " 48 GB"]
     .map((part) => part.replaceAll(" ", "\u00a0"))
     .join(" · ");
-  const categories = [
-    ["playlists", empty ? 0 : 18],
-    ["artists", 316],
-    ["albums", 204],
-    ["songs", 2430],
-    ["genres", 32],
-    ["favorites", 186],
-    ["recognized", 7],
-    ["followed", undefined],
-  ] as const;
   function row(label: string, value: string, sub = false) {
     return (
       <View
@@ -79,28 +63,9 @@ export function StoragePreview() {
       ),
     });
   return (
-    <LibraryShell>
-      {categories.map(([id, count]) =>
-        empty && id !== "playlists" && id !== "followed" ? null : (
-          <EntryRow
-            key={id}
-            label={libraryEntryLabel(id, strings)}
-            count={count}
-            onPress={() => {}}
-          />
-        ),
-      )}
-      <Press accessibilityRole="button" accessibilityLabel={summary} onPress={show}>
-        <View
-          className="flex-row items-center"
-          style={{ minHeight: 48, paddingVertical: 8, gap: 8 }}
-        >
-          <Text style={{ flex: 1 }} variant="footnote" tone="secondary">
-            {summary}
-          </Text>
-          <IconChevronRight color={ink} size={16} strokeWidth={1.6} />
-        </View>
-      </Press>
-    </LibraryShell>
+    <View style={{ marginTop: SECTION_GAP }}>
+      <Hairline />
+      <SettingsPageRow title={s.title} summary={summary} wrapSummary onPress={show} />
+    </View>
   );
 }
