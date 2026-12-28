@@ -1,9 +1,10 @@
 import { useFocusEffect } from "expo-router";
 import * as Effect from "effect/Effect";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
   findListeningHistory,
+  hasFindQuery,
   historyWithoutPlays,
   historyWithPlays,
   listeningHistoryReads,
@@ -180,8 +181,25 @@ export const useListeningHistory = (
   );
 
   const page = result.query === query ? result.page : query === "" ? whole.current : EMPTY;
+  // While the database searches all history, keep matches from the loaded head in
+  // place. Bound the work even after paging back through years of plays.
+  const rows = useMemo(
+    () =>
+      result.query !== query && hasFindQuery(query) && !error
+        ? findListeningHistory(result.page.rows.slice(0, HISTORY_KEPT_ROWS), query)
+        : page.rows,
+    [result, query, error, page.rows],
+  );
   return {
-    rows: page.rows,
+    rows,
+    // An already empty answer stays in place between keystrokes. Never announce
+    // the first empty result before the full search answers.
+    noMatches:
+      hasFindQuery(query) &&
+      hasFindQuery(result.query) &&
+      !error &&
+      result.page.rows.length === 0 &&
+      (result.query !== query || !loading),
     /** The rows changed above those in sight, which stay where they are. */
     keepsPlace: result.query === query && result.keepsPlace,
     /** Plays newer than those shown are still to read, above them. */

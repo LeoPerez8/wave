@@ -35,6 +35,7 @@ import { grid, CELL } from "@/catalog/grid";
 import { BACKDROP, useChromeInset } from "@/chrome/chrome";
 import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { HistoryMonthSelector } from "@/library/HistoryMonthSelector";
 import type { ListeningHistoryRow } from "@wave/client/db/listeningHistory";
 import { FindFrame, FindHead, useFindInLegendList } from "@/library/FindInPlaylist";
@@ -200,6 +201,7 @@ export default function ListeningHistoryScreen() {
   const searching = hasFindQuery(find.query);
   const {
     rows: plays,
+    noMatches,
     months,
     newer,
     loading,
@@ -266,7 +268,7 @@ export default function ListeningHistoryScreen() {
     around === undefined || searching
       ? -1
       : rows.findIndex((row) => row.kind === "play" && row.play.id === around);
-  const opening = around !== undefined && loading && plays.length === 0;
+  const opening = around !== undefined && !searching && loading && plays.length === 0;
   const [tinted, setTinted] = useState(around);
   useEffect(() => {
     if (tinted === undefined || opening) return;
@@ -350,12 +352,23 @@ export default function ListeningHistoryScreen() {
                         ) : null
                       }
                     />
-                    {!searching && plays.length > 0 && months.length > 0 && (
-                      <HistoryMonthSelector
-                        months={months}
-                        shown={historyMonthOf(plays[0]!.startedAt).start}
-                      />
-                    )}
+                    <MotionSlot>
+                      {!searching && plays.length > 0 && months.length > 0 && (
+                        <HistoryMonthSelector
+                          months={months}
+                          shown={historyMonthOf(plays[0]!.startedAt).start}
+                        />
+                      )}
+                    </MotionSlot>
+                    <MotionSlot>
+                      {(noMatches || (!searching && !loading && !error && plays.length === 0)) && (
+                        <Text variant="body" tone="secondary" style={{ paddingTop: CELL * 3 }}>
+                          {searching
+                            ? strings.library.noMatch.history
+                            : strings.listeningHistory.empty}
+                        </Text>
+                      )}
+                    </MotionSlot>
                   </>
                 }
                 keyboardShouldPersistTaps="handled"
@@ -411,18 +424,9 @@ export default function ListeningHistoryScreen() {
                 onEndReachedThreshold={0.5}
                 onStartReached={newer && !searching ? loadNewer : undefined}
                 onStartReachedThreshold={0.5}
-                ListEmptyComponent={
-                  !loading && !error ? (
-                    <Text variant="body" tone="secondary" style={{ paddingTop: CELL * 3 }}>
-                      {hasFindQuery(find.query)
-                        ? strings.library.noMatch.history
-                        : strings.listeningHistory.empty}
-                    </Text>
-                  ) : null
-                }
                 ListFooterComponent={
                   <View style={{ paddingVertical: CELL * 2 }}>
-                    {loading && <ActivityIndicator />}
+                    {loading && !noMatches && <ActivityIndicator />}
                     {error && (
                       <>
                         <Text variant="body" tone="secondary">

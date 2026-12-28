@@ -129,9 +129,11 @@ const openHistory = async (db: TestDatabase, query = "") => {
   around.toasts.length = 0;
   around.lines.length = 0;
   const view: { shown?: Shown; scrolled: boolean } = { scrolled: false };
+  const frames: Shown[] = [];
   const History = ({ find }: { find: string }) => {
     const shown = useListeningHistory(find, undefined, () => view.scrolled);
     useEffect(() => {
+      frames.push(shown);
       view.shown = shown;
     });
     return null;
@@ -148,7 +150,9 @@ const openHistory = async (db: TestDatabase, query = "") => {
     ids: () => view.shown!.rows.map(({ id }) => id),
     months: () => view.shown!.months,
     find: async (find: string) => {
+      frames.length = 0;
       await act(async () => screen.update(createElement(History, { find })));
+      return frames[0]!;
     },
     close: () => act(async () => screen.unmount()),
   };
@@ -342,4 +346,28 @@ test("in search, plays leave and return among the matches, and the full history 
   // At the top nothing moves the scroll, so a play back in the first row shows.
   assert.equal(history.view.shown!.keepsPlace, false);
   await history.close();
+});
+
+test("Find keeps matching plays on screen while reading and reports an empty search only once", async () => {
+  const db = await openTestDatabase();
+  const first = recordPlay(db, play(addTrack(db, { title: "Airbag" }), NOW));
+  recordPlay(db, play(addTrack(db, { title: "Lucky" }), NOW - 1000));
+  const history = await openHistory(db);
+  try {
+    const pending = await history.find("air");
+    assert.equal(pending.loading, true);
+    assert.deepEqual(
+      pending.rows.map((row) => row.id),
+      [first],
+    );
+    assert.equal((await history.find("mars")).noMatches, false);
+    await settle();
+    assert.equal(history.view.shown!.noMatches, true);
+    assert.equal((await history.find("marsx")).noMatches, true);
+    const cleared = await history.find("");
+    assert.equal(cleared.noMatches, false);
+    assert.equal(cleared.rows.length, 2);
+  } finally {
+    await history.close();
+  }
 });

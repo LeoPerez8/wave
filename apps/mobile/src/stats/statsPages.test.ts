@@ -74,6 +74,7 @@ const [rankings, timeListened, genres] = await loadWithStubs<{ default: Componen
     "@/stats/GenreMonths": { GenreMonths: `"months"` },
     "@/stats/BarChart": { BarChart: `"chart"` },
     "@/stats/MostListened": { MostListened: `"most"` },
+    "@/motion/MotionSlot": { MotionSlot: "({children})=>children" },
     "@/stats/StatFacts": { StatFacts: `"facts"` },
     "@/stats/StatsPage": { StatsPage: `({ children }) => children` },
     "@/stats/StatsViews": {
@@ -141,5 +142,27 @@ test("a genre opens over the period of the genres shown", () => {
       ["rock", "week"],
       ["rock", "week"],
     ]);
+  });
+});
+
+test("Time listened changes the bars and totals together once the selected period is read", () => {
+  const reading = (period: string, plays: number) => ({
+    period,
+    plays,
+    listenedMs: plays * 60000,
+    spans: [
+      { start: 1000, end: 2000, listenedMs: 60000, latestPlayId: 1 },
+      { start: 2000, end: 3000, listenedMs: 60000, latestPlayId: 2 },
+    ],
+  });
+  scope.listening = reading("week", 12);
+  withPage(timeListened, (all) => {
+    act(() => all("periods")[0]!.props.onChange("year"));
+    assert.equal(all("chart")[0]!.props.period, "week");
+    assert.equal(all("facts")[0]!.props.facts[0].value, "12 min");
+    scope.listening = reading("year", 80);
+    act(() => all("periods")[0]!.props.onChange("month"));
+    assert.equal(all("chart")[0]!.props.period, "year");
+    assert.equal(all("facts")[0]!.props.facts[0].value, "1 h 20 min");
   });
 });

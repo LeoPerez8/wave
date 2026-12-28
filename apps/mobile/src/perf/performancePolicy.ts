@@ -145,12 +145,6 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "The browser canvas builds Add to Playlist's sample playlists from the Library's first songs (and its longest title); src/canvas never reaches an Android bundle.",
     capabilities: ["library/songStore.ts#listSongs"],
   },
-  "canvas/statsGenreScenarios.ts#madeUpPlays": {
-    howOften: "Once per canvas page load of a ?state=stats-genre* scenario; never on the phone.",
-    reason:
-      "The browser canvas finds the made-up songs it just saved, to record their plays; src/canvas never reaches an Android bundle.",
-    capabilities: ["library/songStore.ts#listSongs"],
-  },
   "canvas/undoScenarios.ts#playlistReplaced": {
     howOften: "Once per canvas page load of ?state=undo-playlist-replaced; never on the phone.",
     reason:
