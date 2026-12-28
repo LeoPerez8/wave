@@ -193,3 +193,16 @@ test("checked plays act on each song once, in the order checked, without songs t
     [1, 2, 5],
   );
 });
+
+test("history day titles omit the repeated month when a visible month selector names it", () => {
+  const days = listeningHistoryDays(
+    [{ startedAt: at(2026, 10, 12, 16) }, { startedAt: at(2026, 10, 11, 16) }],
+    at(2026, 10, 25, 16),
+    "en",
+    false,
+  );
+  assert.deepEqual(
+    days.map(({ title }) => title),
+    ["12", "11"],
+  );
+});

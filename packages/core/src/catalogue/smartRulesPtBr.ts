@@ -24,7 +24,9 @@ const ultimos = (count: number, unit: Unit): string => {
 export const smartRulesPtBr: typeof smartRulesEn = {
   editRules: "Editar regras",
   restoreOriginal: "Voltar ao original",
-  lineHint: "Abre as regras",
+  lineHint: "Mostra os critérios",
+  showCriteria: "Ver critérios",
+  hideCriteria: "Ocultar critérios",
   cancel: "Cancelar",
   save: "Salvar",
   matchLead: "Entram as músicas que atendem a",

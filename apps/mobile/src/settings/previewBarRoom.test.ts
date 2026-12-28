@@ -53,11 +53,13 @@ const FAKES = {
     useScanStatus: `() => "idle"`,
   },
   "@/library/libraryHealth": {
-    duplicateChoices: `() => [{ choice: { keep: { id: 1, plays: 0, playlistNames: [] }, drop: [] } }]`,
+    duplicateChoices: `() => [{ title: "Example song", artist: "Example artist", album: "Example album", choice: { keep: { id: 1, path: "/Music/keep.flac", sizeBytes: 1000, bitrateKbps: 900, plays: 4, favorite: true, playlistNames: ["Favorites"] }, drop: [{ copy: { id: 2, path: "/Music/remove.mp3", sizeBytes: 2000, bitrateKbps: 128, plays: 1, favorite: false, playlistNames: [] } }] } }]`,
+    healthContext: `() => ({ online: true, lookupsOn: true, running: false, videoSwap: null })`,
+    healthRow: `() => ({ action: null, disabled: false })`,
     healthRunning: `() => false`,
     useHealthCount: `() => globalThis.__previewBar.count`,
     useHealthOnline: `() => true`,
-    useHealthView: `() => ({ kept: new Map(), resolvingDuplicates: false })`,
+    useHealthView: `() => ({ run: { sent: {}, lookedUp: {}, stopped: null }, kept: new Map(), resolvingDuplicates: false })`,
     // A swap running, so the page and Music Videos have their fixed button.
     useVideoSwapRun: `() => ({ ids: [1], done: 0, swapped: [] })`,
   },
@@ -158,3 +160,45 @@ for (const [name, screen, props, count, places] of PAGES)
       plain.map((padding) => padding + BAR),
     );
   });
+
+test("Library Health separates automatic and manual decisions and expands its zero summary", () => {
+  phone.count = COUNTED;
+  let tree: ReactTestRenderer | undefined;
+  act(() => {
+    tree = create(createElement(page.LibraryHealthPage));
+  });
+  const labels = () =>
+    tree!.root
+      .findAllByType("words" as never)
+      .map((node) => node.props.children)
+      .flat();
+  const headings = () =>
+    tree!.root.findAllByType("heading" as never).map((node) => node.props.children);
+  assert.ok(headings().includes("Automatic fixes"));
+  assert.ok(headings().includes("Manual decisions"));
+  assert.ok(labels().includes("6 categories clear"));
+  const summary = tree!.root
+    .findAllByType("press" as never)
+    .find((node) => String(node.props.accessibilityLabel).startsWith("Show clear categories"));
+  assert.ok(summary);
+  act(() => summary!.props.onPress());
+  assert.ok(labels().includes("No Cover"));
+  assert.ok(labels().includes("No Lyrics"));
+  act(() => tree!.unmount());
+});
+
+test("Duplicates compare every file in side-by-side columns with explicit keep and remove actions", () => {
+  phone.count = COUNTED;
+  let tree: ReactTestRenderer | undefined;
+  act(() => {
+    tree = create(createElement(duplicates.LibraryHealthDuplicates, { group: null }));
+  });
+  assert.ok(tree!.root.findAllByType("scroll" as never).some((node) => node.props.horizontal));
+  const labels = tree!.root.findAllByType("button" as never).map((node) => node.props.label);
+  assert.ok(labels.includes("Keep"));
+  assert.ok(labels.includes("Remove"));
+  const facts = tree!.root.findAllByType("words" as never).map((node) => node.props.children);
+  assert.ok(facts.includes("Quality"));
+  assert.ok(facts.includes("Favorite"));
+  act(() => tree!.unmount());
+});
