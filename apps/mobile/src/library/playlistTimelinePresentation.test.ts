@@ -2,16 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  timelineChangeRows,
+  legacyTimelineRows,
   recoverableTimelineIds,
   timelineHighlights,
   timelineDaysForSearch,
-  timelineBatchSongsForSearch,
   timelineRemovals,
   visibleLegacyPlaylistTimelineRecords,
   reliableTimelineAuthorName,
 } from "./playlistTimelinePresentation.ts";
 import type { StoredTimelineRecord, StoredTimelineSong } from "@wave/client";
-import type { TimelineAction } from "@wave/core";
 
 const song = (id: string, title = id): StoredTimelineSong => ({
   id,
@@ -19,14 +19,6 @@ const song = (id: string, title = id): StoredTimelineSong => ({
   artists: ["Artist"],
   source: "library",
 });
-const record = (
-  id: string,
-  at: number,
-  kind: TimelineAction["kind"],
-  before: readonly StoredTimelineSong[] = [],
-  after: readonly StoredTimelineSong[] = [],
-): TimelineAction<StoredTimelineSong> => ({ id, at, kind, authorId: null, before, after });
-
 const legacyRecord = (id: string, at: number): StoredTimelineRecord => ({
   id,
   at,
@@ -67,12 +59,20 @@ test("a search finds the early batch but opens the final action of that day", ()
 });
 
 test("search retains every song in a matching batch so its context stays visible", () => {
-  const action = record("batch", 1, "remove", [song("a", "Match me"), song("b", "Context")], []);
-  assert.deepEqual(
-    timelineBatchSongsForSearch(action, "match").map(({ id }) => [id]),
-    [["a"], ["b"]],
+  const action = storedRecord(
+    "batch",
+    1,
+    "remove",
+    [song("a", "Match me"), song("b", "Context")],
+    [],
   );
-  assert.deepEqual(timelineBatchSongsForSearch(action, "absent"), []);
+  assert.deepEqual(
+    timelineChangeRows(timelineDaysForSearch([action], "match")).flatMap((row) =>
+      row.type === "song" ? [row.song.id] : [],
+    ),
+    ["a", "b"],
+  );
+  assert.deepEqual(timelineChangeRows(timelineDaysForSearch([action], "absent")), []);
 });
 
 test("only Removed hides the latest batch and can reveal it, even with identical titles", () => {
@@ -160,4 +160,33 @@ test("a recording added back under a new entry ID cannot be recovered again", ()
     ],
     ["missing"],
   );
+});
+
+test("legacy Changes searches available titles and artists and highlights their prefixes", () => {
+  const records = [legacyRecord("legacy:a", 1), legacyRecord("legacy:b", 2)];
+  const entries = [{ syncId: "a", title: "Céu", artists: ["João"] }];
+  assert.equal(legacyTimelineRows(records, entries, "").length, 2);
+  assert.deepEqual(legacyTimelineRows(records, entries, "absent"), []);
+  const rows = legacyTimelineRows(records, entries, "jo ce");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.record.id, "legacy:a");
+  assert.deepEqual(
+    [rows[0]?.song?.title, rows[0]?.song?.artists[0]].map(
+      (text) => timelineHighlights(text ?? "", "jo ce").find((part) => part.match)?.text,
+    ),
+    ["Cé", "Jo"],
+  );
+});
+
+test("a large Timeline batch has independently mountable songs between its heading and controls", () => {
+  const songs = Array.from({ length: 1000 }, (_, i) => song(String(i)));
+  const days = timelineDaysForSearch([storedRecord("batch", 1, "add", [], songs)], "999");
+  const rows = timelineChangeRows(days);
+  assert.deepEqual(
+    rows.slice(0, 3).map((row) => row.type),
+    ["day", "action", "song"],
+  );
+  assert.equal(rows.length, 1003);
+  assert.equal(rows.at(-1)?.type, "versions");
+  assert.equal(new Set(rows.map((row) => row.key)).size, rows.length);
 });

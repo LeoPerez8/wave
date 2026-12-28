@@ -112,6 +112,7 @@ export { trackRowTrailing } from "./trackRowTrailing.ts";
 export type { TrackRowTrailingInput } from "./trackRowTrailing.ts";
 export { trackRowDownloaded } from "./trackRowDownloaded.ts";
 export {
+  canRecoverTimelineSong,
   latestMissingTimelineRemovals,
   latestMissingTimelineSongs,
   playlistTimelineDays,

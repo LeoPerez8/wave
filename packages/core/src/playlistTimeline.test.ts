@@ -139,3 +139,14 @@ test("recovery skips the same recording across different entry ids", () => {
   const current = { ...song("new"), songKey: "same" };
   assert.deepEqual(recoverTimelineSongs([current], [original], ["old"]), [current]);
 });
+
+test("Timeline recovery excludes unavailable songs, live entries and live recordings", async () => {
+  const { canRecoverTimelineSong } = await import("./index.ts");
+  const eligible = (id: string, songKey?: string, source = "local") =>
+    canRecoverTimelineSong({ id, songKey, source }, new Set(["live"]), new Set(["held"]));
+  assert.equal(eligible("missing"), true);
+  assert.equal(eligible("missing", undefined, "unavailable"), false);
+  assert.equal(eligible("live", "different"), false);
+  assert.equal(eligible("other", "held"), false);
+  assert.equal(eligible("held"), false);
+});
