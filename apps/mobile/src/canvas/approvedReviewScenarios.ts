@@ -135,14 +135,29 @@ const homeMostPlayed = (
     const { strings } = (await import("@/localisation/localisation")).currentLocalisation();
     const label =
       selected === "favorites" ? strings.home.sections.favorites : strings.stats.facts[selected];
-    const tab = await waitForControl(() => {
-      const radios =
-        [...document.querySelectorAll<HTMLElement>('[role="radiogroup"]')]
-          .map((group) => [...group.querySelectorAll<HTMLElement>('[role="radio"]')])
-          .find((group) => group.length === 4) ?? [];
-      return radios.find((element) => element.getAttribute("aria-label") === label);
-    }, name);
-    tab.click();
+    const tab = () => {
+      const group = document.querySelector(
+        `[role="tablist"][aria-label="${strings.home.sections["most-played"]}"]`,
+      );
+      const tabs = group?.querySelectorAll<HTMLElement>('[role="tab"]');
+      if (tabs?.length !== 4) return null;
+      return [...tabs].find((element) => element.getAttribute("aria-label") === label);
+    };
+    (await waitForControl(tab, name)).click();
+    const preview = {
+      songs: "Paper Moonrise",
+      albums: "Night Ferry 3",
+      artists: "The Harbor Lights",
+      favorites: "Glass Garden",
+    };
+    await waitForControl(
+      () =>
+        tab()?.getAttribute("aria-selected") === "true" &&
+        document.body.innerText.includes(preview[selected])
+          ? true
+          : null,
+      `${name} preview`,
+    );
   },
 });
 

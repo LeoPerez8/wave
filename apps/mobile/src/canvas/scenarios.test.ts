@@ -78,7 +78,7 @@ test("approved Canvas screens have deterministic populated states (#3060)", () =
     "approved-downloads": "/settings/downloads",
     "approved-music-folders": "/music-folders",
     "public-profile-switch": "/settings/accounts",
-    "history-plays": "/settings/history",
+    "history-months": "/settings/history",
     "approved-dj-jam": "/dj",
     "approved-all-orbits-picker": "/",
     "approved-discover-mix": "/",
