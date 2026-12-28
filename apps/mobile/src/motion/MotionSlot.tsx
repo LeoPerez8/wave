@@ -1,3 +1,4 @@
+import { layoutDuration, motionDuration } from "@/motion/motionDuration";
 import { MOTION_MS } from "@wave/core";
 import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
@@ -26,6 +27,8 @@ function outside(start?: number, size?: number, limit?: number) {
 
 export const enterContent = (frame?: Partial<EntryAnimationsValues>) => {
   "worklet";
+  const duration = layoutDuration(MOTION_MS.tabSwitch);
+  if (!duration) return { initialValues: {}, animations: {} };
   if (
     frame &&
     (outside(frame.targetGlobalOriginY, frame.targetHeight, frame.windowHeight) ||
@@ -34,11 +37,13 @@ export const enterContent = (frame?: Partial<EntryAnimationsValues>) => {
     return { initialValues: {}, animations: {} };
   return {
     initialValues: { opacity: 0 },
-    animations: { opacity: withTiming(1, { duration: MOTION_MS.tabSwitch }) },
+    animations: { opacity: withTiming(1, { duration }) },
   };
 };
 export const leaveContent = (frame?: Partial<ExitAnimationsValues>) => {
   "worklet";
+  const duration = layoutDuration(MOTION_MS.skipOut);
+  if (!duration) return { initialValues: {}, animations: {} };
   if (
     frame &&
     (outside(frame.currentGlobalOriginY, frame.currentHeight, frame.windowHeight) ||
@@ -47,7 +52,7 @@ export const leaveContent = (frame?: Partial<ExitAnimationsValues>) => {
     return { initialValues: {}, animations: {} };
   return {
     initialValues: { opacity: 1 },
-    animations: { opacity: withTiming(0, { duration: MOTION_MS.skipOut }) },
+    animations: { opacity: withTiming(0, { duration }) },
   };
 };
 
@@ -79,7 +84,10 @@ export function MotionSlot({
       last.current = next;
       height.set(
         moving && previous !== undefined
-          ? withTiming(next, { duration: MOTION_MS.skipIn, easing: Easing.out(Easing.exp) })
+          ? withTiming(next, {
+              duration: motionDuration(MOTION_MS.skipIn),
+              easing: Easing.out(Easing.exp),
+            })
           : next,
       );
     },

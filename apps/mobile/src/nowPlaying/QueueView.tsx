@@ -1,3 +1,4 @@
+import { layoutDuration, motionDuration } from "@/motion/motionDuration";
 import { countInteraction } from "@/lib/interactionCounts";
 import { useLegendListRef } from "@/lib/legendListRef";
 import { useRenderCost } from "@/lib/renderCost";
@@ -1085,7 +1086,12 @@ export const UpNextList = memo(function UpNextList({
       const distance = Math.max(top, from) - Math.max(top, start);
       if (!motion || distance === 0 || Math.abs(distance) >= windowHeight) return;
       travel.set(travel.get() + distance);
-      travel.set(withTiming(0, { duration: MOTION_MS.skipIn, easing: Easing.out(Easing.exp) }));
+      travel.set(
+        withTiming(0, {
+          duration: layoutDuration(MOTION_MS.skipIn),
+          easing: Easing.out(Easing.exp),
+        }),
+      );
     });
   }, [
     motion,
@@ -1184,7 +1190,7 @@ export const UpNextList = memo(function UpNextList({
   if (!visible && batchAt !== null) setBatchAt(null);
   useEffect(() => {
     if (batchLoading || batchAt === null) return;
-    const timer = setTimeout(() => setBatchAt(null), MOTION_MS.skipIn);
+    const timer = setTimeout(() => setBatchAt(null), motionDuration(MOTION_MS.skipIn));
     return () => clearTimeout(timer);
   }, [batchLoading, batchAt]);
   const revealPicks = openingStatus?.phase === "refining" && motion;

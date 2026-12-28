@@ -44,8 +44,6 @@ import {
 import { ActivityIndicator, View } from "react-native";
 import Animated, {
   LayoutAnimationConfig,
-  type EntryAnimationsValues,
-  type ExitAnimationsValues,
   interpolateColor,
   useAnimatedReaction,
   useAnimatedRef,
@@ -137,28 +135,6 @@ const lineTranslation = (
 
 const LyricsMoving = createContext(false);
 
-// The pinch view lays out the entire song, including verses outside the window.
-const enterTranslation = ({
-  targetGlobalOriginY: y,
-  targetHeight,
-  windowHeight,
-}: EntryAnimationsValues) => {
-  "worklet";
-  return y < windowHeight && y + targetHeight > 0
-    ? enterContent()
-    : { initialValues: {}, animations: {} };
-};
-const leaveTranslation = ({
-  currentGlobalOriginY: y,
-  currentHeight,
-  windowHeight,
-}: ExitAnimationsValues) => {
-  "worklet";
-  return y < windowHeight && y + currentHeight > 0
-    ? leaveContent()
-    : { initialValues: {}, animations: {} };
-};
-
 function LineTranslation({ loading, children }: { loading: boolean; children: ReactNode }) {
   const moving = useContext(LyricsMoving);
   return (
@@ -166,8 +142,8 @@ function LineTranslation({ loading, children }: { loading: boolean; children: Re
       {children && (
         <Animated.View
           key={loading ? "placeholder" : "words"}
-          entering={moving ? enterTranslation : undefined}
-          exiting={moving ? leaveTranslation : undefined}
+          entering={moving ? enterContent : undefined}
+          exiting={moving ? leaveContent : undefined}
         >
           {children}
         </Animated.View>

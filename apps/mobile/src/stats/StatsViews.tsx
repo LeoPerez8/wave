@@ -1,3 +1,4 @@
+import { motionDuration } from "@/motion/motionDuration";
 import type { StatsGenrePage } from "@wave/client/db/statsGenreQuery";
 import Animated, {
   useReducedMotion,
@@ -483,7 +484,7 @@ export function GenreRanking({
       previous.current = tab;
       if (tab === "artists") endSongs();
       else endArtists();
-      until.set(reduced ? 0 : Date.now() + MOTION_MS.tabSwitch);
+      until.set(reduced ? 0 : Date.now() + motionDuration(MOTION_MS.tabSwitch));
     }
   }, [tab, endSongs, endArtists, until, reduced]);
   // Parked cells and later recycling never replay a tab switch.

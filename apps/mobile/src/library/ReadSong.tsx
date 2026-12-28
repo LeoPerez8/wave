@@ -1,16 +1,6 @@
 import { useState, type ReactNode } from "react";
-import Animated, { useReducedMotion, type EntryAnimationsValues } from "react-native-reanimated";
+import Animated, { useReducedMotion } from "react-native-reanimated";
 import { enterContent } from "@/motion/MotionSlot";
-
-const enterVisible = (frame: EntryAnimationsValues) => {
-  "worklet";
-  if (
-    frame.targetGlobalOriginY >= frame.windowHeight ||
-    frame.targetGlobalOriginY + frame.targetHeight <= 0
-  )
-    return { initialValues: {}, animations: {} };
-  return enterContent();
-};
 
 /** A paged row can change under the same finger, or be reused for another song.
  * Only the former replaces a placeholder the listener has already seen. */
@@ -33,7 +23,7 @@ export function ReadSong({
   return (
     <Animated.View
       key={ready ? "song" : "placeholder"}
-      entering={last.arrived && !reduced ? enterVisible : undefined}
+      entering={last.arrived && !reduced ? enterContent : undefined}
     >
       {children}
     </Animated.View>

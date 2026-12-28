@@ -1,3 +1,4 @@
+import { motionDuration } from "@/motion/motionDuration";
 import { MOTION_MS } from "@wave/core";
 import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
 import Animated, {
@@ -47,7 +48,7 @@ export function useResultMotion(query: string | null, rows: readonly ResultRow[]
     for (const row of rows) if (online(row) && !old.delete(row.key)) added.push(row.key);
     change.set(
       added.length || old.size
-        ? { until: Date.now() + MOTION_MS.skipIn, added, removed: [...old] }
+        ? { until: Date.now() + motionDuration(MOTION_MS.skipIn), added, removed: [...old] }
         : null,
     );
   }, [change, query, rows, reduced, sight]);
@@ -68,23 +69,15 @@ export function useResultMotion(query: string | null, rows: readonly ResultRow[]
       const enter = (frame: EntryAnimationsValues) => {
         "worklet";
         const update = change.get();
-        return update &&
-          Date.now() < update.until &&
-          frame.targetGlobalOriginY < frame.windowHeight &&
-          frame.targetGlobalOriginY + frame.targetHeight > 0 &&
-          update.added.includes(key)
-          ? enterContent()
+        return update && Date.now() < update.until && update.added.includes(key)
+          ? enterContent(frame)
           : { initialValues: {}, animations: {} };
       };
       const leave = (frame: ExitAnimationsValues) => {
         "worklet";
         const update = change.get();
-        return update &&
-          Date.now() < update.until &&
-          frame.currentGlobalOriginY < frame.windowHeight &&
-          frame.currentGlobalOriginY + frame.currentHeight > 0 &&
-          update.removed.includes(key)
-          ? leaveContent()
+        return update && Date.now() < update.until && update.removed.includes(key)
+          ? leaveContent(frame)
           : { initialValues: {}, animations: {} };
       };
       return (

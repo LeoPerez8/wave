@@ -1,3 +1,4 @@
+import { motionDuration } from "@/motion/motionDuration";
 import { countInteraction } from "@/lib/interactionCounts";
 import { useOwnRenderCost } from "@/lib/renderCost";
 import { networkSignalHoldsUp, playerNotice, MOTION_MS } from "@wave/core";
@@ -152,7 +153,7 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
   useLayoutEffect(() => {
     reveal.set(
       shown && !previous.current.shown && previous.current.active && active
-        ? withTiming(1, { duration: MOTION_MS.skipIn, easing: EASE_OUT })
+        ? withTiming(1, { duration: motionDuration(MOTION_MS.skipIn), easing: EASE_OUT })
         : shown
           ? 1
           : 0,
@@ -397,7 +398,7 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
     const target = heldUp ? HELD_UP_SATURATION : 1;
     saturation.set(
       active && heldUp !== previous.current
-        ? withTiming(target, { duration: MOTION_MS.tabSwitch })
+        ? withTiming(target, { duration: motionDuration(MOTION_MS.tabSwitch) })
         : target,
     );
     previous.current = heldUp;

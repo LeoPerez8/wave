@@ -1,3 +1,4 @@
+import { layoutDuration } from "@/motion/motionDuration";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { MOTION_MS } from "@wave/core";
@@ -37,7 +38,9 @@ export function ShortcutGrid({ shortcuts }: { shortcuts: Shortcuts }) {
 const moveShortcut: LayoutAnimationFunction = (frame) => {
   "worklet";
   const { currentOriginX: x, currentOriginY: y, targetOriginX, targetOriginY } = frame;
+  const duration = layoutDuration(MOTION_MS.skipIn);
   if (
+    !duration ||
     (x === targetOriginX && y === targetOriginY) ||
     frame.currentGlobalOriginY >= frame.windowHeight ||
     frame.currentGlobalOriginY + frame.currentHeight <= 0 ||
@@ -46,7 +49,7 @@ const moveShortcut: LayoutAnimationFunction = (frame) => {
     frame.currentWidth !== frame.targetWidth
   )
     return { initialValues: {}, animations: {} };
-  const timing = { duration: MOTION_MS.skipIn, easing: Easing.out(Easing.exp) };
+  const timing = { duration, easing: Easing.out(Easing.exp) };
   return {
     initialValues: { originX: x, originY: y },
     animations: {

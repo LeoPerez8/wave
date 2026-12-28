@@ -1,3 +1,4 @@
+import { motionDuration } from "@/motion/motionDuration";
 import { useLayoutEffect, useRef } from "react";
 import Animated, {
   useAnimatedStyle,
@@ -35,7 +36,7 @@ export function RunBar({ fraction }: { fraction: number }) {
   useLayoutEffect(() => {
     if (reduced) fill.set(fraction);
     else if (previous.current !== fraction)
-      fill.set(withTiming(fraction, { duration: MOTION_MS.skipIn }));
+      fill.set(withTiming(fraction, { duration: motionDuration(MOTION_MS.skipIn) }));
     previous.current = fraction;
   }, [fill, fraction, reduced]);
   const style = useAnimatedStyle(() => ({

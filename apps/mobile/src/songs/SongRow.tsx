@@ -1,3 +1,4 @@
+import { motionDuration } from "@/motion/motionDuration";
 import Animated, {
   LayoutAnimationConfig,
   useReducedMotion,
@@ -220,7 +221,7 @@ function SelectionCheck({
     const target = visible ? 1 : 0;
     progress.set(
       rect && rect.bottom > 0 && rect.top < height && rect.right > 0 && rect.left < width
-        ? withTiming(target, { duration: MOTION_MS.tabSwitch })
+        ? withTiming(target, { duration: motionDuration(MOTION_MS.tabSwitch) })
         : target,
     );
   }, [visible, reduced, progress, height, width]);
