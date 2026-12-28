@@ -1267,3 +1267,41 @@ test("the opening line stays by the Magic Queue heading after manual additions a
     await act(() => renderer.unmount());
   }
 });
+
+test("the opening line reserves three drawn footnote lines on Android at 2x", async () => {
+  const phone = globalThis as { waveFontScale?: number; waveDrawnTextSizes?: number[] };
+  phone.waveFontScale = 2;
+  phone.waveDrawnTextSizes = Array.from({ length: 19 }, (_, sp) => (sp <= 12 ? 2 * sp : sp + 12));
+  scope().opening = { sessionId: "session", phase: "search" };
+  const renderer = await drawQueue({
+    ...queueAt(0, ["k0"]),
+    context: { kind: "magic", id: "session" },
+  });
+  try {
+    const list = scope().list!;
+    const size = list.getFixedItemSize as (row: Head) => number;
+    const opening = (list.data as Head[]).find((row) => row.kind === "opening")!;
+    assert.equal(size(opening), 106, "three 30 dp lines plus 16 dp padding");
+  } finally {
+    scope().opening = null;
+    delete phone.waveFontScale;
+    delete phone.waveDrawnTextSizes;
+    await act(() => renderer.unmount());
+  }
+});
+
+test("ending refinement preserves the mounted row and its gestures", async () => {
+  scope().opening = { sessionId: "session", phase: "refining" };
+  const state = { ...queueAt(0), context: { kind: "magic", id: "session" } as const };
+  const renderer = await drawQueue(state);
+  try {
+    const song = () => renderer.root.find((node) => node.props.rowKey === "k1");
+    const first = song();
+    scope().opening = null;
+    await act(() => show({ ...state, entries: state.entries.slice() }));
+    assert.ok(first === song(), "the first pick stays mounted when the indicator disappears");
+  } finally {
+    scope().opening = null;
+    await act(() => renderer.unmount());
+  }
+});

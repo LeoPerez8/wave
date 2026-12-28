@@ -14,6 +14,7 @@ import IconRepeatOnce from "@tabler/icons-react-native/IconRepeatOnce";
 import IconX from "@tabler/icons-react-native/IconX";
 import {
   MAGIC_QUEUE_CONTEXT,
+  MOTION_MS,
   addedByYou,
   currentEntry,
   followQueueLabel,
@@ -788,7 +789,8 @@ export const UpNextList = memo(function UpNextList({
   const barIndex = (history.length > 0 ? history.length + 1 : 0) + (requests.length > 0 ? 1 : 0);
   // With songs on both sides the second heading takes a place among Up Next's rows.
   const split = added > 0 && (added < entries.length || openingStatus !== null);
-  const statusHeight = openingStatus === null ? 0 : magicLineHeight(fontScale);
+  const statusLines = fontScale > 1.2 ? 3 : 2;
+  const statusHeight = openingStatus === null ? 0 : magicLineHeight(fontScale, statusLines);
   const upNextRows = entries.length + (split ? 1 : 0);
   // History sits above the start, out of sight, so only Up Next's rows are staged: a few a
   // frame until the screen and the draw distance under it are full, then the rest at once,
@@ -1112,7 +1114,7 @@ export const UpNextList = memo(function UpNextList({
               phase={item.status.phase}
               height={item.height}
               visible={item.visible}
-              lines={fontScale > 1.2 ? 3 : 2}
+              lines={statusLines}
             />
           </Animated.View>
         );
@@ -1139,28 +1141,31 @@ export const UpNextList = memo(function UpNextList({
         item.entry.key,
       );
       if (played) return <HistoryRow shown={row} actions={actions} selecting={selecting} />;
-      const song = (
-        <UpNextRow
-          shown={row}
-          index={item.index}
-          title={track?.title ?? strings.playbackText.song}
-          up={item.index > 0}
-          // Only the last row's changes as Up Next grows or shrinks.
-          down={item.index < entries.length - 1}
-          lifted={drag?.key === item.entry.key}
-          drag={rowDrag}
-          actions={actions}
-          selecting={selecting}
-          adder={adder}
-          reservesAdder={adders.reserved}
-        />
-      );
-      return revealPicks && item.entry.contextIndex !== null ? (
-        <Animated.View key={item.entry.key} entering={FadeInDown.duration(280)}>
-          {song}
+      // Keep the wrapper mounted through phase and visibility changes, including mid-gesture.
+      return (
+        <Animated.View
+          key={item.entry.key}
+          entering={
+            revealPicks && item.entry.contextIndex !== null
+              ? FadeInDown.duration(MOTION_MS.skipIn)
+              : undefined
+          }
+        >
+          <UpNextRow
+            shown={row}
+            index={item.index}
+            title={track?.title ?? strings.playbackText.song}
+            up={item.index > 0}
+            // Only the last row's changes as Up Next grows or shrinks.
+            down={item.index < entries.length - 1}
+            lifted={drag?.key === item.entry.key}
+            drag={rowDrag}
+            actions={actions}
+            selecting={selecting}
+            adder={adder}
+            reservesAdder={adders.reserved}
+          />
         </Animated.View>
-      ) : (
-        song
       );
     },
     [
@@ -1180,7 +1185,7 @@ export const UpNextList = memo(function UpNextList({
       requests,
       openingShift,
       revealPicks,
-      fontScale,
+      statusLines,
       rowHeight,
     ],
   );

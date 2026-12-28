@@ -1,3 +1,5 @@
+import { drawnTextSize, MOTION_MS } from "@wave/core";
+import { drawnTextSizes } from "@/native/drawnTextSizes";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppState, View } from "react-native";
 import Animated, {
@@ -24,8 +26,8 @@ const watchForeground = (change: () => void) => {
 };
 
 /** A stable space for two lines, or three at larger text sizes. */
-export const magicLineHeight = (scale: number) =>
-  Math.ceil(FOOTNOTE_LINE * Math.max(1, scale) * (scale > 1.2 ? 3 : 2)) + CELL * 2;
+export const magicLineHeight = (fontScale: number, lines: number) =>
+  Math.ceil(drawnTextSize(drawnTextSizes(fontScale), FOOTNOTE_LINE) * lines) + CELL * 2;
 
 function Pulse({
   time,
@@ -61,7 +63,7 @@ function ChangingLine({
 }) {
   const shown = useSharedValue(moving ? 0 : 1);
   useEffect(() => {
-    if (moving) shown.set(withTiming(1, { duration: 310 }));
+    if (moving) shown.set(withTiming(1, { duration: MOTION_MS.tileCrossfade }));
     else shown.set(1);
   }, [moving, shown]);
   const style = useAnimatedStyle(() => ({
@@ -112,7 +114,7 @@ export function MagicOpeningLine({
   useEffect(() => {
     if (!moving) return;
     time.set(0);
-    time.set(withRepeat(withTiming(Math.PI * 2, { duration: 1250 }), -1));
+    time.set(withRepeat(withTiming(Math.PI * 2, { duration: MOTION_MS.tileCrossfade * 4 }), -1));
     const timer = setInterval(() => setLine(draw()), 3400);
     return () => {
       clearInterval(timer);
