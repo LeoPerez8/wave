@@ -50,3 +50,14 @@ test("DJ draws artists only, with a floating glass bar and a stacked header", ()
   assert.match(search, /skip: \(hit\) => hit\.kind !== "artist"/);
   assert.doesNotMatch(search, /AlbumCardRow|searchAlbums/);
 });
+
+test("DJ names its neutral mode switch Artists and Jam", () => {
+  const switcher = source.slice(
+    source.indexOf("<SegmentedControl<DjMode>"),
+    source.indexOf("</SegmentedControl>"),
+  );
+
+  assert.match(switcher, /neutral/);
+  assert.match(switcher, /strings\.dj\.modeDj/);
+  assert.match(switcher, /strings\.dj\.modeJam/);
+});

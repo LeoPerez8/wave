@@ -1043,6 +1043,7 @@ function HomeSwitch<Id extends string>({
     <View style={{ paddingVertical: CELL, marginBottom: CELL }}>
       <SegmentedControl
         fill
+        underline
         iconsOnly={iconsOnly}
         label={title}
         segments={segments}

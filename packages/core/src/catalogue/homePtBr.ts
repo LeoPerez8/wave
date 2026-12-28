@@ -47,7 +47,7 @@ export const homePtBr: typeof homeEn = {
   seeAll: "Ver tudo",
   emptyTitle: "Nada por aqui ainda",
   emptyMessage:
-    "Explore a Fila Mágica e as novidades dos artistas que você segue. Adicione músicas para ver suas favoritas e as mais tocadas aqui.",
+    "Explore seus mixes, playlists e órbitas. Ouça músicas para montar suas favoritas e rankings de mais tocadas.",
   noSections: "Mantenha Início pressionado para adicionar as seções de volta.",
   playHint: "Reproduza algo, e o que você ouvir aparece aqui.",
   edit: "Editar Início",

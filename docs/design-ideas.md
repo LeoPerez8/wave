@@ -406,3 +406,33 @@ the listener's place.
 **Accepted.** Use the theme surface in Artists and Jam so the photos carry the colour.
 Keep the overlapping portraits, a neutral switch and the white Play button. The background
 stays the same when the first artist or the mode changes.
+
+## Home, DJ and All orbits refinements (2026-12-27, #3033)
+
+**Accepted focused proposals.** On DJ, use a neutral Artists / Jam switch so the primary colour
+can mark the chosen artists and Play. In All orbits, keep the listening colour and wave under a
+person's name whether or not that person is selected; show the selection check separately. Give
+all four Most played choices the thin accent underline used by Mixes and playlists.
+
+**Accepted Home gallery proposals.**
+
+| #   | Screen           | Verdict  |
+| --- | ---------------- | -------- |
+| 1   | Library          | Accepted |
+| 2   | Playlists        | Accepted |
+| 3   | Search           | Accepted |
+| 4   | Artist           | Accepted |
+| 5   | Album            | Accepted |
+| 6   | Smart playlist   | Accepted |
+| 7   | Mixes            | Accepted |
+| 8   | Related          | Rejected |
+| 9   | History          | Accepted |
+| 10  | Followed Artists | Accepted |
+| 11  | Downloads        | Accepted |
+| 12  | Library Health   | Accepted |
+| 13  | Duplicate songs  | Accepted |
+| 14  | Rules editor     | Rejected |
+| 15  | Appearance       | Rejected |
+| 16  | Accounts         | Accepted |
+| 17  | Collaboration    | Accepted |
+| 18  | Music folders    | Accepted |

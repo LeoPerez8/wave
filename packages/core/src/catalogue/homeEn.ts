@@ -66,7 +66,7 @@ export const homeEn = {
   seeAll: "See all",
   emptyTitle: "Nothing here yet",
   emptyMessage:
-    "Explore Magic Queue and news from artists you follow. Add music to see your favorites and most played songs here.",
+    "Explore your mixes, playlists and orbits. Play music to build your favorites and most played rankings.",
   noSections: "Long-press Home to add sections back.",
   playHint: "Play something, and what you listen to will show up here.",
   edit: "Edit Home",
