@@ -7,7 +7,7 @@
  * No route logs a request, a session token or an ID token.
  */
 
-import type { Client } from "./turso.ts";
+import type { Client, Transaction } from "./turso.ts";
 import {
   accountName,
   accountPhotoUrl,
@@ -665,17 +665,25 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
   });
 
   /** Playlist Timeline is playlist-scoped: access follows the playlist and its membership, not the account pull. */
-  const timelineEntryLimit = async (playlistId: string, accountId: string): Promise<number> => {
-    // The owner is also a member, so membership takes precedence over ownership.
-    const result = await db.execute({
-      sql: `SELECT EXISTS (SELECT 1 FROM collaboration_members WHERE playlist_id=? AND account_id=?) AS member,
-                   EXISTS (SELECT 1 FROM playlists WHERE account_id=? AND id=? AND deleted=0) AS owned`,
-      args: [playlistId, accountId, accountId, playlistId],
+  // Resolve membership and use its owner in the same snapshot as the history operation.
+  const timelineScope = async (tx: Transaction, playlistId: string, accountId: string) => {
+    const result = await tx.execute({
+      sql: `WITH shared AS (
+              SELECT c.owner_id FROM collaborations c JOIN collaboration_members m USING(playlist_id)
+              WHERE c.playlist_id=? AND m.account_id=?
+            )
+            SELECT account_id, EXISTS(SELECT 1 FROM shared) AS member FROM playlists
+            WHERE id=? AND deleted=0 AND account_id=coalesce((SELECT owner_id FROM shared),?)`,
+      args: [playlistId, accountId, playlistId, accountId],
     });
     const access = result.rows[0];
-    if (Number(access?.member)) return limits.maxCollaborativeEntries;
-    if (Number(access?.owned)) return limits.maxPlaylistEntries;
-    throw failure(404, "not_found");
+    if (!access) throw failure(404, "not_found");
+    return {
+      scope: [String(access.account_id), playlistId],
+      entryLimit: Number(access.member)
+        ? limits.maxCollaborativeEntries
+        : limits.maxPlaylistEntries,
+    };
   };
 
   const timelinePlaylist = (url: URL): string => {
@@ -687,109 +695,146 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
 
   const readTimeline = withSession(async ({ url }, session) => {
     const playlistId = timelinePlaylist(url);
-    await timelineEntryLimit(playlistId, session.accountId);
-    if (url.searchParams.has("part")) {
-      const sequence = url.searchParams.get("sequence") ?? "";
-      const part = url.searchParams.get("part") ?? "";
-      if (!/^\d{1,15}$/.test(sequence) || !/^\d{1,5}$/.test(part))
-        throw failure(400, "bad_request");
-      const result = await db.execute({
-        sql: `SELECT p.songs FROM playlist_timeline_actions a JOIN playlist_timeline_parts p
-              ON p.playlist_id=a.playlist_id AND p.action_id=a.id
-              WHERE a.playlist_id=? AND a.change_no=? AND p.account_id='' AND p.part=?`,
-        args: [playlistId, Number(sequence), Number(part)],
+    const tx = await db.transaction("read");
+    try {
+      const { scope } = await timelineScope(tx, playlistId, session.accountId);
+      if (url.searchParams.has("part")) {
+        const sequence = url.searchParams.get("sequence") ?? "";
+        const part = url.searchParams.get("part") ?? "";
+        if (!/^\d{1,15}$/.test(sequence) || !/^\d{1,5}$/.test(part))
+          throw failure(400, "bad_request");
+        const result = await tx.execute({
+          sql: `SELECT p.songs FROM timeline_actions a JOIN timeline_parts p
+              ON p.owner_id=a.owner_id AND p.playlist_id=a.playlist_id AND p.action_id=a.id
+              WHERE a.owner_id=? AND a.playlist_id=? AND a.change_no=? AND p.account_id='' AND p.part=?`,
+          args: [...scope, Number(sequence), Number(part)],
+        });
+        if (!result.rows[0]) throw failure(404, "not_found");
+        return json(JSON.parse(String(result.rows[0].songs)), 200, { "cache-control": "no-store" });
+      }
+      const sinceText = url.searchParams.get("since") ?? "0";
+      if (!/^\d{1,15}$/.test(sinceText)) throw failure(400, "bad_request");
+      const since = Number(sinceText);
+      const hiddenText = url.searchParams.get("hiddenSince");
+      if (hiddenText !== null && !/^\d{1,15}$/.test(hiddenText)) throw failure(400, "bad_request");
+      const hiddenSince = Number(hiddenText);
+      const actions = await tx.execute({
+        sql: "SELECT id, action, change_no FROM timeline_actions WHERE owner_id=? AND playlist_id = ? AND change_no > ? ORDER BY change_no LIMIT 2",
+        args: [...scope, since],
       });
-      if (!result.rows[0]) throw failure(404, "not_found");
-      return json(JSON.parse(String(result.rows[0].songs)), 200, { "cache-control": "no-store" });
+      const page = actions.rows;
+      const returned = page.slice(0, 1);
+      const cursor = returned.length === 0 ? since : Number(returned[0]?.change_no);
+      const moreActions = page.length > returned.length;
+      // A phone must store the referenced action before its visibility row (a local foreign key).
+      // A since-only phone gets the returned action's own state during replay and the latest
+      // bounded snapshot once caught up. New phones drain viewer changes after replay.
+      const hiddenLimit = 64;
+      const viewer = [...scope, session.accountId];
+      const readChanges = async () => {
+        const select = `SELECT action_id, hidden, changed_at, phone_id, change_no FROM timeline_hidden
+                        WHERE owner_id=? AND playlist_id=? AND account_id=?`;
+        if (hiddenText === null) {
+          const action = returned[0];
+          return (
+            await tx.execute(
+              action
+                ? {
+                    sql: `${select} AND action_id=?`,
+                    args: [...viewer, String(action.id)],
+                  }
+                : {
+                    sql: `${select} ORDER BY change_no DESC LIMIT ?`,
+                    args: [...viewer, hiddenLimit],
+                  },
+            )
+          ).rows;
+        }
+        if (moreActions) return [];
+        return (
+          await tx.execute({
+            sql: `${select} AND change_no>? ORDER BY change_no LIMIT ?`,
+            args: [...viewer, hiddenSince, hiddenLimit + 1],
+          })
+        ).rows;
+      };
+      const changes = await readChanges();
+      const hidden = changes.slice(0, hiddenLimit);
+      return json(
+        {
+          actions: returned.map((row) => {
+            const action = JSON.parse(String(row.action)) as Record<string, unknown>;
+            return { ...action, sequence: Number(row.change_no) };
+          }),
+          cursor: String(cursor),
+          more: moreActions || changes.length > hiddenLimit,
+          ...(hiddenText === null
+            ? {}
+            : { hiddenCursor: String(hidden.at(-1)?.change_no ?? hiddenSince) }),
+          hidden: hidden.map((row) => ({
+            actionId: String(row.action_id),
+            hidden: Number(row.hidden) === 1,
+            changedAt: Number(row.changed_at),
+            phoneId: String(row.phone_id),
+          })),
+        },
+        200,
+        { "cache-control": "no-store" },
+      );
+    } finally {
+      tx.close();
     }
-    const sinceText = url.searchParams.get("since") ?? "0";
-    if (!/^\d{1,15}$/.test(sinceText)) throw failure(400, "bad_request");
-    const since = Number(sinceText);
-    const [actions, hidden] = await db.batch(
-      [
-        {
-          sql: "SELECT action, change_no FROM playlist_timeline_actions WHERE playlist_id = ? AND change_no > ? ORDER BY change_no LIMIT 2",
-          args: [playlistId, since],
-        },
-        {
-          sql: "SELECT action_id, hidden, changed_at, phone_id FROM playlist_timeline_hidden WHERE playlist_id = ? AND account_id = ?",
-          args: [playlistId, session.accountId],
-        },
-      ],
-      "read",
-    );
-    const page = actions?.rows ?? [];
-    const returned = page.slice(0, 1);
-    const cursor = returned.length === 0 ? since : Number(returned[0]?.change_no);
-    return json(
-      {
-        actions: returned.map((row) => {
-          const action = JSON.parse(String(row.action)) as Record<string, unknown>;
-          return { ...action, sequence: Number(row.change_no) };
-        }),
-        cursor: String(cursor),
-        more: page.length > returned.length,
-        hidden: (hidden?.rows ?? []).map((row) => ({
-          actionId: String(row.action_id),
-          hidden: Number(row.hidden) === 1,
-          changedAt: Number(row.changed_at),
-          phoneId: String(row.phone_id),
-        })),
-      },
-      200,
-      { "cache-control": "no-store" },
-    );
   });
 
   const writeTimeline = withSession(async ({ request, url }, session) => {
     const playlistId = timelinePlaylist(url);
-    const entryLimit = await timelineEntryLimit(playlistId, session.accountId);
     const body = await readJson(request);
     if (typeof body !== "object" || body === null || Array.isArray(body))
       throw failure(400, "bad_request");
-    const envelope = body as Record<string, unknown>;
-    const action = envelope.fragment ?? envelope.action;
-    if (typeof action === "object" && action !== null && !Array.isArray(action)) {
-      const row = action as Record<string, unknown>;
-      if (
-        typeof row.id !== "string" ||
-        row.id.length === 0 ||
-        row.id.length > 256 ||
-        !Number.isSafeInteger(row.at) ||
-        !["baseline", "add", "remove", "move", "recover", "legacy"].includes(String(row.kind)) ||
-        typeof row.complete !== "boolean" ||
-        !Array.isArray(row.before) ||
-        !Array.isArray(row.after) ||
-        row.before.length > entryLimit ||
-        row.after.length > entryLimit
-      )
-        throw failure(400, "bad_request");
-      for (const side of [row.before, row.after]) {
-        for (const song of side) {
-          if (
-            typeof song !== "object" ||
-            song === null ||
-            Array.isArray(song) ||
-            JSON.stringify(song).length > 16_384
-          )
-            throw failure(400, "bad_request");
+    return inWriteTransaction(db, async (tx) => {
+      const { scope, entryLimit } = await timelineScope(tx, playlistId, session.accountId);
+      const envelope = body as Record<string, unknown>;
+      const action = envelope.fragment ?? envelope.action;
+      if (typeof action === "object" && action !== null && !Array.isArray(action)) {
+        const row = action as Record<string, unknown>;
+        if (
+          typeof row.id !== "string" ||
+          row.id.length === 0 ||
+          row.id.length > 256 ||
+          !Number.isSafeInteger(row.at) ||
+          !["baseline", "add", "remove", "move", "recover", "legacy"].includes(String(row.kind)) ||
+          typeof row.complete !== "boolean" ||
+          !Array.isArray(row.before) ||
+          !Array.isArray(row.after) ||
+          row.before.length > entryLimit ||
+          row.after.length > entryLimit
+        )
+          throw failure(400, "bad_request");
+        for (const side of [row.before, row.after]) {
+          for (const song of side) {
+            if (
+              typeof song !== "object" ||
+              song === null ||
+              Array.isArray(song) ||
+              JSON.stringify(song).length > 16_384
+            )
+              throw failure(400, "bad_request");
+          }
         }
-      }
-      const accountId = session.accountId;
-      const id = row.id;
-      const before = row.before,
-        after = row.after;
-      const header = {
-        id,
-        at: row.at,
-        kind: String(row.kind),
-        complete: row.complete,
-        authorId: accountId,
-      };
-      return inWriteTransaction(db, async (tx) => {
+        const accountId = session.accountId;
+        const id = row.id;
+        const before = row.before,
+          after = row.after;
+        const header = {
+          id,
+          at: row.at,
+          kind: String(row.kind),
+          complete: row.complete,
+          authorId: accountId,
+        };
         const stored = await tx.execute({
-          sql: "SELECT action, change_no FROM playlist_timeline_actions WHERE playlist_id = ? AND id = ?",
-          args: [playlistId, id],
+          sql: "SELECT action, change_no FROM timeline_actions WHERE owner_id=? AND playlist_id = ? AND id = ?",
+          args: [...scope, id],
         });
         const existing = stored.rows[0];
         if (existing)
@@ -818,20 +863,20 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
           const songs = JSON.stringify({ before, after });
           if (new TextEncoder().encode(songs).length > 524288) throw failure(413, "too_large");
           canonical = JSON.stringify({ ...header, parts });
-          const key = [playlistId, id, accountId];
+          const key = [...scope, id, accountId];
           const upload = part === 0 ? crypto.randomUUID() : envelope.upload;
           if (typeof upload !== "string") throw failure(400, "bad_request");
           let beforeCount = before.length,
             afterCount = after.length;
           if (part === 0) {
             await tx.execute({
-              sql: "DELETE FROM playlist_timeline_parts WHERE playlist_id=? AND action_id=? AND account_id=?",
+              sql: "DELETE FROM timeline_parts WHERE owner_id=? AND playlist_id=? AND action_id=? AND account_id=?",
               args: key,
             });
           } else {
             const previous = await tx.execute({
-              sql: `SELECT before_count,after_count FROM playlist_timeline_parts
-                   WHERE playlist_id=? AND action_id=? AND account_id=? AND part=? AND upload=? AND header=?`,
+              sql: `SELECT before_count,after_count FROM timeline_parts
+                   WHERE owner_id=? AND playlist_id=? AND action_id=? AND account_id=? AND part=? AND upload=? AND header=?`,
               args: [...key, part - 1, upload, canonical],
             });
             const counts = previous.rows[0];
@@ -843,15 +888,15 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
           }
           // Each row carries cumulative counts so validating a later part reads only its predecessor.
           await tx.execute({
-            sql: `INSERT INTO playlist_timeline_parts
-                 (playlist_id,action_id,account_id,part,upload,header,before_count,after_count,songs)
-                 VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT (playlist_id,action_id,account_id,part) DO NOTHING`,
+            sql: `INSERT INTO timeline_parts
+                 (owner_id,playlist_id,action_id,account_id,part,upload,header,before_count,after_count,songs)
+                 VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT (owner_id,playlist_id,action_id,account_id,part) DO NOTHING`,
             args: [...key, part, upload, canonical, beforeCount, afterCount, songs],
           });
           if (part + 1 < parts) return json({ upload }, 202);
           // Only the winning upload becomes readable, atomically with its cursor and manifest.
           await tx.execute({
-            sql: "UPDATE playlist_timeline_parts SET account_id='' WHERE playlist_id=? AND action_id=? AND account_id=?",
+            sql: "UPDATE timeline_parts SET account_id='' WHERE owner_id=? AND playlist_id=? AND action_id=? AND account_id=?",
             args: key,
           });
         } else {
@@ -859,57 +904,66 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
         }
         await tx.batch([
           {
-            sql: "DELETE FROM playlist_timeline_parts WHERE playlist_id=? AND action_id=? AND account_id<>''",
-            args: [playlistId, id],
+            sql: "DELETE FROM timeline_parts WHERE owner_id=? AND playlist_id=? AND action_id=? AND account_id<>''",
+            args: [...scope, id],
           },
           {
-            sql: `INSERT INTO playlist_timeline_sequences (playlist_id,change_no) VALUES (?,1)
-                ON CONFLICT (playlist_id) DO UPDATE SET change_no=change_no+1`,
-            args: [playlistId],
+            sql: `INSERT INTO timeline_sequences (owner_id,playlist_id,change_no) VALUES (?,?,1)
+                ON CONFLICT (owner_id,playlist_id) DO UPDATE SET change_no=change_no+1`,
+            args: scope,
           },
           {
-            sql: `INSERT INTO playlist_timeline_actions (playlist_id,id,action,change_no)
-                SELECT ?,?,?,change_no FROM playlist_timeline_sequences WHERE playlist_id=?`,
-            args: [playlistId, id, canonical, playlistId],
+            sql: `INSERT INTO timeline_actions (owner_id,playlist_id,id,action,change_no)
+                SELECT ?,?,?,?,change_no FROM timeline_sequences WHERE owner_id=? AND playlist_id=?`,
+            args: [...scope, id, canonical, ...scope],
           },
         ]);
         const result = await tx.execute({
-          sql: "SELECT change_no FROM playlist_timeline_sequences WHERE playlist_id=?",
-          args: [playlistId],
+          sql: "SELECT change_no FROM timeline_sequences WHERE owner_id=? AND playlist_id=?",
+          args: scope,
         });
         return json({
           action: { ...JSON.parse(canonical), sequence: Number(result.rows[0]?.change_no) },
         });
+      }
+      const hidden = (body as Record<string, unknown>).hidden;
+      const actionId = (body as Record<string, unknown>).actionId;
+      const changedAt = (body as Record<string, unknown>).changedAt;
+      const phoneId = (body as Record<string, unknown>).phoneId;
+      if (
+        typeof actionId !== "string" ||
+        typeof hidden !== "boolean" ||
+        !Number.isSafeInteger(changedAt) ||
+        typeof phoneId !== "string" ||
+        phoneId.length === 0 ||
+        phoneId.length > 256
+      )
+        throw failure(400, "bad_request");
+      const exists = await tx.execute({
+        sql: "SELECT 1 AS found FROM timeline_actions WHERE owner_id=? AND playlist_id = ? AND id = ?",
+        args: [...scope, actionId],
       });
-    }
-    const hidden = (body as Record<string, unknown>).hidden;
-    const actionId = (body as Record<string, unknown>).actionId;
-    const changedAt = (body as Record<string, unknown>).changedAt;
-    const phoneId = (body as Record<string, unknown>).phoneId;
-    if (
-      typeof actionId !== "string" ||
-      typeof hidden !== "boolean" ||
-      !Number.isSafeInteger(changedAt) ||
-      typeof phoneId !== "string" ||
-      phoneId.length === 0 ||
-      phoneId.length > 256
-    )
-      throw failure(400, "bad_request");
-    const exists = await db.execute({
-      sql: "SELECT 1 AS found FROM playlist_timeline_actions WHERE playlist_id = ? AND id = ?",
-      args: [playlistId, actionId],
+      if (exists.rows.length === 0) throw failure(404, "not_found");
+      await tx.execute({
+        sql: `INSERT INTO timeline_hidden (owner_id,playlist_id, action_id, account_id, hidden, changed_at, phone_id, change_no)
+            VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(change_no),0)+1 FROM timeline_hidden WHERE owner_id=? AND playlist_id=? AND account_id=?)) ON CONFLICT (owner_id,playlist_id, action_id, account_id) DO UPDATE SET
+            change_no = excluded.change_no, hidden = excluded.hidden, changed_at = excluded.changed_at, phone_id = excluded.phone_id
+            WHERE excluded.changed_at > timeline_hidden.changed_at
+               OR (excluded.changed_at = timeline_hidden.changed_at
+                   AND excluded.phone_id > timeline_hidden.phone_id)`,
+        args: [
+          ...scope,
+          actionId,
+          session.accountId,
+          hidden ? 1 : 0,
+          changedAt as number,
+          phoneId,
+          ...scope,
+          session.accountId,
+        ],
+      });
+      return new Response(null, { status: 204 });
     });
-    if (exists.rows.length === 0) throw failure(404, "not_found");
-    await db.execute({
-      sql: `INSERT INTO playlist_timeline_hidden (playlist_id, action_id, account_id, hidden, changed_at, phone_id)
-            VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (playlist_id, action_id, account_id) DO UPDATE SET
-            hidden = excluded.hidden, changed_at = excluded.changed_at, phone_id = excluded.phone_id
-            WHERE excluded.changed_at > playlist_timeline_hidden.changed_at
-               OR (excluded.changed_at = playlist_timeline_hidden.changed_at
-                   AND excluded.phone_id > playlist_timeline_hidden.phone_id)`,
-      args: [playlistId, actionId, session.accountId, hidden ? 1 : 0, changedAt as number, phoneId],
-    });
-    return new Response(null, { status: 204 });
   });
 
   /**

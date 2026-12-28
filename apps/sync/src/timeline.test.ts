@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addMember } from "./collaborations.ts";
-import { harness, push } from "./testing.ts";
+import { migrate } from "./migrations.ts";
+import { freshDatabase, harness, push, requestAccountDeletion } from "./testing.ts";
 
 const row = (id: string) => ({
   id,
@@ -182,6 +183,7 @@ test("collaboration members can read and append the shared history", async () =>
     more: boolean;
   };
   assert.equal(first.actions.length, 1);
+  assert.equal((await requestAccountDeletion(service, owner)).status, 204);
   assert.equal(first.more, true);
   const nextResponse = await service.request(
     "GET",
@@ -303,4 +305,119 @@ test("a multi-megabyte version is published once, only after every part arrives"
     after.push(...data.after);
   }
   assert.deepEqual({ before, after }, { before: action.before, after: action.after });
+});
+
+test("personal histories and their parts survive another owner's account deletion", async () => {
+  const service = await harness();
+  const ana = await service.signIn();
+  const bo = await service.signIn({ sub: "bo", email: "bo@example.com" });
+  const path = "/v1/timeline?playlist=copy";
+  const read = async (session: string) =>
+    (await service.request("GET", path, { session })).json() as Promise<{
+      cursor: string;
+      hidden: unknown[];
+    }>;
+  for (const [session, title] of [
+    [ana, "Ana"],
+    [bo, "Bo"],
+  ] as const) {
+    await push(service, session, {
+      playlists: [
+        { id: "copy", changedAt: 1, phoneId: "p", deleted: false, name: title, createdAt: 1 },
+      ],
+    });
+    assert.equal((await read(session)).cursor, "0");
+    const fragment = { ...row("same"), after: [{ title }] };
+    const put = (json: unknown) => service.request("PUT", path, { session, json });
+    const first = await put({ fragment, part: 0, parts: 2 });
+    assert.equal(first.status, 202);
+    const { upload } = (await first.json()) as { upload: string };
+    assert.equal((await put({ fragment, part: 1, parts: 2, upload })).status, 200);
+    assert.equal((await read(session)).cursor, "1");
+    assert.equal(
+      (await put({ actionId: "same", hidden: true, changedAt: 1, phoneId: "p" })).status,
+      204,
+    );
+  }
+  const part = async (session: string) =>
+    (await service.request("GET", path + "&sequence=1&part=0", { session })).json();
+  assert.deepEqual(await part(ana), { before: [], after: [{ title: "Ana" }] });
+  assert.equal((await requestAccountDeletion(service, ana)).status, 204);
+  assert.deepEqual(await part(bo), { before: [], after: [{ title: "Bo" }] });
+  assert.equal((await read(bo)).hidden.length, 1);
+});
+
+test("migration keeps a unique history and rolls back on ambiguous ownership", async () => {
+  const db = await freshDatabase({ until: "0034_playlist_timeline_parts" });
+  const service = await harness({}, db);
+  const owner = await service.signIn();
+  const other = await service.signIn({ sub: "other", email: "other@example.com" });
+  for (const session of [owner, other])
+    await push(service, session, {
+      playlists: [
+        { id: "legacy", changedAt: 1, phoneId: "p", deleted: false, name: "Legacy", createdAt: 1 },
+      ],
+    });
+  await db.execute({
+    sql: "INSERT INTO playlist_timeline_actions VALUES ('legacy','a',?,1)",
+    args: [JSON.stringify(row("a"))],
+  });
+  await db.execute("INSERT INTO playlist_timeline_sequences VALUES ('legacy',1)");
+  await db.execute(
+    "INSERT INTO playlist_timeline_hidden SELECT 'legacy','a',id,1,5,'p' FROM accounts WHERE email<>'other@example.com'",
+  );
+  await assert.rejects(migrate(db), /timeline_owners/);
+  await db.execute(
+    "DELETE FROM playlists WHERE account_id=(SELECT id FROM accounts WHERE email='other@example.com')",
+  );
+  await migrate(db);
+  const page = await service.request("GET", "/v1/timeline?playlist=legacy", { session: owner });
+  assert.deepEqual(await page.json(), {
+    actions: [{ ...row("a"), sequence: 1 }],
+    cursor: "1",
+    more: false,
+    hidden: [{ actionId: "a", hidden: true, changedAt: 5, phoneId: "p" }],
+  });
+});
+
+test("viewer changes page independently after the last action", async () => {
+  const service = await harness({ limits: { maxRequestsPerMinute: 200 } });
+  const session = await service.signIn();
+  const second = await service.signIn();
+  await push(service, session, {
+    playlists: [
+      { id: "history", changedAt: 1, phoneId: "p", deleted: false, name: "List", createdAt: 1 },
+    ],
+  });
+  const path = "/v1/timeline?playlist=history";
+  const put = async (json: unknown) => service.request("PUT", path, { session, json });
+  const state = (id: number, hidden = true) => ({
+    actionId: String(id),
+    hidden,
+    phoneId: "p",
+    changedAt: hidden ? 10 : 20,
+  });
+  for (let i = 0; i < 65; i++) {
+    assert.equal((await put({ action: row(String(i)) })).status, 200);
+    assert.equal((await put(state(i))).status, 204);
+  }
+  const get = async (query: string) =>
+    (await service.request("GET", path + query, { session: second })).json() as Promise<{
+      hidden: unknown[];
+      hiddenCursor: string;
+      more: boolean;
+      cursor: string;
+    }>;
+  assert.deepEqual((await get("&since=0")).hidden, [state(0)]);
+  assert.equal((await get("&since=65")).hidden.length, 64);
+  const first = await get("&since=65&hiddenSince=0");
+  assert.equal(first.hidden.length, 64);
+  assert.equal(first.more, true);
+  assert.equal(first.cursor, "65");
+  const last = await get("&since=65&hiddenSince=" + first.hiddenCursor);
+  assert.deepEqual(last.hidden, [state(64)]);
+  assert.equal(last.more, false);
+  await put(state(0, false));
+  const reveal = await get("&since=65&hiddenSince=" + last.hiddenCursor);
+  assert.deepEqual(reveal.hidden, [state(0, false)]);
 });

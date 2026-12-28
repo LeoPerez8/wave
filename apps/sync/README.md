@@ -518,11 +518,14 @@ The Timeline uses separate playlist-scoped routes so the account's ordinary push
 their existing wire shape. The client sends one immutable record at a time; an action id is
 idempotent, so a dropped response or offline retry cannot duplicate it.
 
-- `GET /v1/timeline?playlist=<id>&since=<cursor>` returns `{ "actions": [...], "hidden": [...],
-"cursor": "<n>", "more": false }`. The cursor is per playlist and the page holds at most one
+- `GET /v1/timeline?playlist=<id>&since=<cursor>&hiddenSince=<viewerCursor>` returns `{ "actions": [...], "hidden": [...],
+"cursor": "<n>", "hiddenCursor": "<v>", "more": false }`. The cursor is per playlist and the page holds at most one
   immutable action, so a retry asks only for the action not yet applied. Every complete action
   carries its ordered `before` and `after` song snapshots. The hidden array is only the signed-in
-  account's states, including `hidden: false` reveal tombstones.
+  account's states, including `hidden: false` reveal tombstones. Once actions catch up, apply
+  at most 64 viewer changes per page. Continue while either cursor advances and `more` is true.
+  Reset both cursors together on account or membership changes. Since-only clients receive the
+  current action's state during replay and the latest 64 changes when caught up.
 - `PUT /v1/timeline?playlist=<id>` accepts `{ "action": <record> }`, or a viewer state with
   `actionId`, `hidden`, `changedAt` and `phoneId`. Action records are insert-only. Viewer states
   merge by changed time and then phone id, in the same order on every device.
@@ -543,7 +546,10 @@ idempotent, so a dropped response or offline retry cannot duplicate it.
 Migrations `0032_playlist_timeline`, `0033_playlist_timeline_cursor` and
 `0034_playlist_timeline_parts` add history, private viewer state, cursors and bounded song
 rows. A staged row belongs to its uploader. Published rows use the empty account key and
-follow the playlist through owner transfers and deletion. Deploy
+follow the playlist through owner transfers and deletion. Migration `0035_timeline_owners`
+keys all four tables by playlist owner and id. It rolls back if a legacy history has zero or
+multiple candidate owners. Resolve ownership before retrying. The old Worker cannot serve
+Timeline or account deletion after this migration, so roll forward on failure. Deploy
 `@wave/sync` before releasing a client with Timeline sync. Older clients continue using the
 unchanged account push and pull routes; newer clients treat a 404 on the optional Timeline route
 as an older Worker and retry on their next sync.
@@ -1314,7 +1320,7 @@ ones.
 Deploy play snapshot and video id support before releasing an app that sends those
 fields. Existing clients can keep pushing and pulling while the new service runs.
 
-For Playlist Timeline (#3026), deploy migrations through `0034_playlist_timeline_parts` and these routes before
+For Playlist Timeline (#3026), deploy migrations through `0035_timeline_owners` and these routes before
 the app release. Verify a personal playlist and a collaborative playlist with synthetic accounts:
 push/retry an action, read it from another authorized member, reject a stranger, and confirm one
 account's hide/reveal does not appear in another account's response. The previous Worker remains

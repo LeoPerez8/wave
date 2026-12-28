@@ -630,6 +630,63 @@ const MIGRATIONS: readonly Migration[] = [
       )`,
     ],
   },
+  {
+    id: "0035_timeline_owners",
+    statements: [
+      // A legacy manifest has an author, but no owner. Never infer ownership from authorship.
+      // Fail the entire transaction on missing or ambiguous ownership, retaining the old data.
+      `CREATE TABLE timeline_owners (playlist_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL)`,
+      `INSERT INTO timeline_owners
+        SELECT legacy.playlist_id, CASE WHEN count(p.account_id)=1 THEN min(p.account_id) END
+        FROM (SELECT playlist_id FROM playlist_timeline_sequences
+              UNION SELECT playlist_id FROM playlist_timeline_actions
+              UNION SELECT playlist_id FROM playlist_timeline_parts
+              UNION SELECT playlist_id FROM playlist_timeline_hidden) legacy
+        LEFT JOIN playlists p ON p.id=legacy.playlist_id GROUP BY legacy.playlist_id`,
+      `CREATE TABLE timeline_actions (
+        owner_id TEXT NOT NULL, playlist_id TEXT NOT NULL, id TEXT NOT NULL,
+        action TEXT NOT NULL, change_no INTEGER NOT NULL,
+        PRIMARY KEY (owner_id, playlist_id, id),
+        UNIQUE (owner_id, playlist_id, change_no),
+        FOREIGN KEY (owner_id, playlist_id) REFERENCES playlists(account_id,id)
+          ON UPDATE CASCADE ON DELETE CASCADE
+      )`,
+      `CREATE TABLE timeline_sequences (
+        owner_id TEXT NOT NULL, playlist_id TEXT NOT NULL, change_no INTEGER NOT NULL,
+        PRIMARY KEY (owner_id, playlist_id),
+        FOREIGN KEY (owner_id, playlist_id) REFERENCES playlists(account_id,id)
+          ON UPDATE CASCADE ON DELETE CASCADE
+      )`,
+      `CREATE TABLE timeline_parts (
+        owner_id TEXT NOT NULL, playlist_id TEXT NOT NULL, action_id TEXT NOT NULL,
+        account_id TEXT NOT NULL, part INTEGER NOT NULL, upload TEXT NOT NULL, header TEXT NOT NULL,
+        before_count INTEGER NOT NULL, after_count INTEGER NOT NULL, songs TEXT NOT NULL,
+        PRIMARY KEY (owner_id, playlist_id, action_id, account_id, part),
+        FOREIGN KEY (owner_id, playlist_id) REFERENCES playlists(account_id,id)
+          ON UPDATE CASCADE ON DELETE CASCADE
+      )`,
+      `CREATE TABLE timeline_hidden (
+        owner_id TEXT NOT NULL, playlist_id TEXT NOT NULL, action_id TEXT NOT NULL,
+        account_id TEXT NOT NULL, hidden INTEGER NOT NULL, changed_at INTEGER NOT NULL,
+        phone_id TEXT NOT NULL, change_no INTEGER NOT NULL,
+        PRIMARY KEY (owner_id, playlist_id, action_id, account_id),
+        UNIQUE (owner_id, playlist_id, account_id, change_no),
+        FOREIGN KEY (owner_id, playlist_id, action_id) REFERENCES timeline_actions(owner_id, playlist_id, id)
+          ON UPDATE CASCADE ON DELETE CASCADE
+      )`,
+      `INSERT INTO timeline_actions SELECT owner_id, a.* FROM playlist_timeline_actions a JOIN timeline_owners USING(playlist_id)`,
+      `INSERT INTO timeline_sequences SELECT owner_id, s.* FROM playlist_timeline_sequences s JOIN timeline_owners USING(playlist_id)`,
+      `INSERT INTO timeline_parts SELECT owner_id, p.* FROM playlist_timeline_parts p JOIN timeline_owners USING(playlist_id)`,
+      `INSERT INTO timeline_hidden SELECT owner_id, h.*,
+        row_number() OVER (PARTITION BY playlist_id, account_id ORDER BY action_id)
+        FROM playlist_timeline_hidden h JOIN timeline_owners USING(playlist_id)`,
+      "DROP TABLE playlist_timeline_hidden",
+      "DROP TABLE playlist_timeline_parts",
+      "DROP TABLE playlist_timeline_sequences",
+      "DROP TABLE playlist_timeline_actions",
+      "DROP TABLE timeline_owners",
+    ],
+  },
 ];
 
 /**

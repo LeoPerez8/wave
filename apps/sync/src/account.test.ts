@@ -395,9 +395,9 @@ describe("DELETE /v1/account", () => {
     );
     // Whose each table's rows are: a sign-in window's key is `sub:` and the Google subject.
     const owners: Readonly<Record<string, string>> = {
-      playlist_timeline_actions: "playlist_id",
-      playlist_timeline_sequences: "playlist_id",
-      playlist_timeline_parts: "playlist_id",
+      timeline_actions: "owner_id",
+      timeline_sequences: "owner_id",
+      timeline_parts: "owner_id",
       accounts: "google_sub",
       collaborations: "owner_id",
       collaboration_invites: "owner_id",
