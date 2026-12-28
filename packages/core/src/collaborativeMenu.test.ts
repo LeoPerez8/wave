@@ -202,19 +202,23 @@ describe("Members", () => {
     member({ accountId: "gone", name: null }),
   ];
 
-  test("each member has an initial and a name, the owner and you marked", () => {
+  test("each member has an initial, a name and a role", () => {
     const rows = collaborativeMemberRows(members, { owned: true });
     assert.deepEqual(
       rows.map(({ initial, name, detail }) => [initial, name, detail]),
       [
         ["L", "Leo Perez", "Owner · You"],
-        ["A", "ana souza", null],
-        ["?", "No name", null],
+        ["A", "ana souza", "Collaborator"],
+        ["?", "No name", "Collaborator"],
       ],
     );
     assert.equal(
       collaborativeMemberRows(members, { owned: true }, "pt-BR")[0]?.detail,
       "Dono · você",
+    );
+    assert.equal(
+      collaborativeMemberRows(members, { owned: true }, "pt-BR")[1]?.detail,
+      "Colaborador",
     );
   });
 

@@ -9,6 +9,7 @@ import IconMinus from "@tabler/icons-react-native/IconMinus";
 import { View } from "react-native";
 import { Text } from "@/components/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useState } from "react";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
@@ -23,6 +24,8 @@ import type { ScanRootSummary } from "@wave/client";
 import { includeMusicFolder, removeMusicFolder } from "@/library/runtime";
 import { confirmAction, showError } from "@/overlay/alert";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
+import { DisclosureSection } from "@/components/DisclosureSection";
+import { groupMusicFolders } from "@/library/musicFolderGroups";
 
 const failed = (title: string) => (error: unknown) => showError(title, error);
 
@@ -45,9 +48,10 @@ type FolderRowProps = {
   removeLabel: string;
   removable: boolean;
   onRemove: () => void;
+  indent?: number;
 };
 
-function FolderRow({ path, detail, removeLabel, removable, onRemove }: FolderRowProps) {
+function FolderRow({ path, detail, removeLabel, removable, onRemove, indent = 0 }: FolderRowProps) {
   const { strings } = useLocalisation();
   const label = describeFolder(path, strings);
   const parent = label.relativePath.includes("/")
@@ -60,7 +64,12 @@ function FolderRow({ path, detail, removeLabel, removable, onRemove }: FolderRow
     <View>
       <View
         className="flex-row items-center"
-        style={{ minHeight: grid.row, gap: CELL * 1.5, paddingVertical: CELL }}
+        style={{
+          minHeight: grid.row,
+          gap: CELL * 1.5,
+          paddingVertical: CELL,
+          paddingLeft: indent,
+        }}
       >
         <View className="flex-1">
           <Text variant="body" weight={400}>
@@ -144,20 +153,88 @@ function FolderLists({
   scanning: boolean;
 }) {
   const { strings } = useLocalisation();
+  const groups = groupMusicFolders(roots, excluded, {
+    internal: strings.settings.internalStorage,
+    sd: strings.settings.sdCard,
+    other: strings.settings.otherMusicLocations,
+  });
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(
+    () =>
+      new Set(
+        groups.flatMap((group) =>
+          group.roots.filter((root) => root.exclusions.length > 0).map((root) => root.path),
+        ),
+      ),
+  );
+  const toggle = (path: string) =>
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+
   return (
     <>
-      <SettingsSectionHeading>{strings.settings.waveShowsSongsFrom}</SettingsSectionHeading>
-      {roots.map((root) => (
-        <FolderRow
-          key={root.path}
-          path={root.path}
-          detail={
-            root.lastScannedAt === null ? undefined : strings.library.songCount(root.trackCount)
-          }
-          removeLabel={strings.settings.remove}
-          removable={roots.length > 1 && !scanning}
-          onRemove={() => void confirmRemove(root.path, describeFolder(root.path, strings).name)}
-        />
+      {groups.map((group) => (
+        <View key={group.storage}>
+          <SettingsSectionHeading>{group.storage}</SettingsSectionHeading>
+          {group.roots.map((root) => {
+            const label = describeFolder(root.path, strings);
+            const parent = label.relativePath.includes("/")
+              ? label.relativePath.slice(0, label.relativePath.lastIndexOf("/"))
+              : null;
+            const summary = roots.find((candidate) => candidate.path === root.path);
+            const detail =
+              [
+                parent,
+                summary?.lastScannedAt == null
+                  ? null
+                  : strings.library.songCount(summary.trackCount ?? 0),
+                root.exclusions.length === 0
+                  ? null
+                  : strings.settings.excludedFolderCount(root.exclusions.length),
+              ]
+                .filter((part): part is string => part !== null)
+                .join(" · ") || undefined;
+            const open = expanded.has(root.path);
+            return (
+              <DisclosureSection
+                key={root.path}
+                title={label.name}
+                detail={detail}
+                value={strings.settings.included}
+                expanded={open}
+                onToggle={() => toggle(root.path)}
+                action={
+                  <IconButton
+                    icon={IconMinus}
+                    label={`${strings.settings.remove} ${label.name}`}
+                    disabled={roots.length <= 1 || scanning}
+                    opensMenu
+                    onPress={() => void confirmRemove(root.path, label.name)}
+                  />
+                }
+              >
+                {root.exclusions.map((path) => (
+                  <FolderRow
+                    key={path}
+                    path={path}
+                    detail={strings.settings.excluded}
+                    removeLabel={strings.settings.stopExcluding}
+                    removable={!scanning}
+                    indent={CELL * 2}
+                    onRemove={() => {
+                      includeMusicFolder(path).catch(
+                        failed(strings.settings.couldntIncludeTheFolder),
+                      );
+                    }}
+                  />
+                ))}
+              </DisclosureSection>
+            );
+          })}
+        </View>
       ))}
       <SettingsActionRow
         label={strings.settings.addFolder}
@@ -167,20 +244,6 @@ function FolderLists({
         note={strings.settings.everyFolderInsideTheseIsIncludedWave}
       />
 
-      <SettingsSectionHeading className="mt-10">
-        {strings.settings.waveIgnores}
-      </SettingsSectionHeading>
-      {excluded.map((path) => (
-        <FolderRow
-          key={path}
-          path={path}
-          removeLabel={strings.settings.stopExcluding}
-          removable={!scanning}
-          onRemove={() => {
-            includeMusicFolder(path).catch(failed(strings.settings.couldntIncludeTheFolder));
-          }}
-        />
-      ))}
       <SettingsActionRow
         label={strings.settings.excludeFolder}
         disabled={scanning}

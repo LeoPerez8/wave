@@ -42,6 +42,7 @@ export const collaborativeMenuEn = {
 
   owner: "Owner",
   you: "You",
+  collaborator: "Collaborator",
   ownerAndYou: "Owner · You",
   /** A member the service keeps no name for. */
   noName: "No name",
