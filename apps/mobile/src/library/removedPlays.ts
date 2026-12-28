@@ -22,10 +22,10 @@ const logEdit = (what: "Removed" | "Brought back", { length }: readonly number[]
 const removePlays = async (ids: readonly number[]): Promise<readonly number[]> => {
   // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
   const result = await appRuntime.runPromise(LibraryStore.use((store) => store.removePlays(ids)));
-  const removed = result.plays;
+  const removed = result;
   if (removed.length > 0) {
     logEdit("Removed", removed);
-    playsEdited({ removed: true, plays: removed, months: result.months });
+    playsEdited({ removed: true, plays: removed });
   }
   return removed;
 };
@@ -33,9 +33,9 @@ const removePlays = async (ids: readonly number[]): Promise<readonly number[]> =
 /** Undo: brings the removed plays [ids] back at their time, with everything they counted in. */
 const restorePlays = async (ids: readonly number[]): Promise<void> => {
   // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-  const months = await appRuntime.runPromise(LibraryStore.use((store) => store.restorePlays(ids)));
+  await appRuntime.runPromise(LibraryStore.use((store) => store.restorePlays(ids)));
   logEdit("Brought back", ids);
-  playsEdited({ removed: false, plays: ids, months });
+  playsEdited({ removed: false, plays: ids });
 };
 
 /**

@@ -208,9 +208,9 @@ test("removing a play and Undo read when favorites last played again; removing n
   const id = Effect.runSync(store.recordPlay(counted));
   Effect.runSync(store.endPlay(id, counted));
   assert.deepEqual(lastPlayed(digital), { at: 2_000, readHistory: true });
-  assert.deepEqual(Effect.runSync(store.removePlays([id])).plays, [id]);
+  assert.deepEqual(Effect.runSync(store.removePlays([id])), [id]);
   assert.deepEqual(lastPlayed(digital), { at: undefined, readHistory: true });
-  assert.deepEqual(Effect.runSync(store.removePlays([id])).plays, []);
+  assert.deepEqual(Effect.runSync(store.removePlays([id])), []);
   assert.deepEqual(lastPlayed(digital), { at: undefined, readHistory: false });
   Effect.runSync(store.restorePlays([id]));
   assert.deepEqual(lastPlayed(digital), { at: 2_000, readHistory: true });

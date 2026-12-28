@@ -73,8 +73,6 @@ export interface LibraryChange {
 export interface PlaysEdit {
   readonly removed: boolean;
   readonly plays: readonly number[];
-  /** The month index after a local edit, returned by the same store operation. */
-  readonly months?: readonly { readonly start: number; readonly latestPlayId: number }[];
 }
 
 /**
