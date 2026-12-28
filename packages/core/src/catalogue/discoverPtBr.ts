@@ -21,7 +21,6 @@ export const discoverPtBr: typeof discoverEn = {
   findingSongs: "Procurando músicas",
   mixTitle: (name: string) => `Mix de ${artistPtBr(name)}`,
   participatingArtists: "Artistas",
-  hideParticipatingArtists: "Ocultar artistas",
   artistsNamesOnly: "Só nomes",
   artistsShowPortraits: "Ver retratos",
   brazilianFunk: "Funk Brasileiro",

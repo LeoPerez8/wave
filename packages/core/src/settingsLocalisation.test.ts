@@ -88,7 +88,7 @@ test("Settings' pages and Layout's pages read in Portuguese", () => {
       pt.settings.playbackSongFiltersHead,
       pt.settings.playbackVolumeHead,
       pt.settings.playbackQueueHead,
-      pt.settings.downloadNetworkHead,
+      pt.settings.downloadOnlyOnWifiCompact,
     ],
     [
       "Busca",
@@ -100,7 +100,7 @@ test("Settings' pages and Layout's pages read in Portuguese", () => {
       "Filtros de músicas",
       "Volume",
       "Fila",
-      "Rede",
+      "Só no Wi-Fi",
     ],
   );
   assert.deepEqual(
@@ -114,7 +114,7 @@ test("Settings' pages and Layout's pages read in Portuguese", () => {
       en.settings.playbackSongFiltersHead,
       en.settings.playbackVolumeHead,
       en.settings.playbackQueueHead,
-      en.settings.downloadNetworkHead,
+      en.settings.downloadOnlyOnWifiCompact,
     ],
     [
       "Search",
@@ -126,7 +126,7 @@ test("Settings' pages and Layout's pages read in Portuguese", () => {
       "Song filters",
       "Volume",
       "Queue",
-      "Network",
+      "Wi-Fi only",
     ],
   );
   assert.deepEqual(

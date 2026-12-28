@@ -53,7 +53,6 @@ export const settingsPtBr: typeof settingsEn = {
   playbackVolumeHead: "Volume",
   playbackQueueHead: "Fila",
   playbackRecommendationsHead: "Recomendações",
-  downloadNetworkHead: "Rede",
   appearances: { system: "Sistema", light: "Claro", dark: "Escuro" },
   swatches: {
     white: "Padrão",
@@ -490,7 +489,6 @@ export const settingsPtBr: typeof settingsEn = {
     "Suas músicas saem da Biblioteca. Os arquivos ficam no telefone.",
   couldntRemoveTheFolder: "Não foi possível remover a pasta",
   loadingMusicFolders: "Carregando pastas de música",
-  waveShowsSongsFrom: "O Wave mostra músicas de",
   addFolder: "Adicionar pasta",
   everyFolderInsideTheseIsIncludedWave:
     "Todas as subpastas estão incluídas. O Wave mantém pelo menos uma pasta. As pastas não podem mudar durante uma verificação.",
