@@ -19,9 +19,17 @@ import {
   readThemeChoice,
   themeFor,
 } from "@wave/core";
-import { memo } from "react";
+import { Fragment, memo } from "react";
 import { StyleSheet, useColorScheme, View } from "react-native";
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
+import Svg, {
+  Circle,
+  Defs,
+  LinearGradient,
+  Path,
+  RadialGradient,
+  Rect,
+  Stop,
+} from "react-native-svg";
 
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
@@ -46,6 +54,7 @@ const lookPicture = (snapshot: string, shown: "light" | "dark") => {
   const choice = readThemeChoice(stored.theme ?? null);
   return lookSample({
     colours: themeFor(choice)[scheme],
+    nowPlayingColours: stored.nowPlayingColours === "on",
     gradient: readPageGradient(stored.pageGradient ?? null),
     topColour: pageTopCustomColour(choice, scheme),
     glass: readGlassSettings(stored.glass ?? null),
@@ -187,6 +196,27 @@ export function LookScreen({
             </LinearGradient>
           </Defs>
           <Rect width="100%" height="100%" fill="url(#top)" />
+        </Svg>
+      ) : null}
+      {sample.playerCorners !== null ? (
+        <Svg width={width} height={height * 0.55} style={{ position: "absolute", top: 0, left: 0 }}>
+          {sample.playerCorners.map((colour, index) => (
+            <Fragment key={index}>
+              <Defs>
+                <RadialGradient
+                  id={`corner${index}`}
+                  cx={index === 0 ? "0%" : "100%"}
+                  cy="0%"
+                  rx="90%"
+                  ry="100%"
+                >
+                  <Stop offset="0" stopColor={colour} stopOpacity={0.85} />
+                  <Stop offset="1" stopColor={colour} stopOpacity={0} />
+                </RadialGradient>
+              </Defs>
+              <Rect width="100%" height="100%" fill={`url(#corner${index})`} />
+            </Fragment>
+          ))}
         </Svg>
       ) : null}
       {/* Drawn at the card's full size and scaled as one, so the sample keeps its proportions. */}

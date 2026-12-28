@@ -21,6 +21,8 @@ export interface LookSample {
   readonly ground: string;
   /** Colour at the Top over the ground's upper part, or null when it is off. */
   readonly top: string | null;
+  /** Left and right colours behind the sample cover, fading out above the title. */
+  readonly playerCorners: readonly [string, string] | null;
   /** The sample title's ink, 4.5:1 on the ground. */
   readonly title: string;
   /** The star, from the Look's secondary (highlight), 3:1 on the ground. */
@@ -65,12 +67,14 @@ const legible = (ink: string, ground: string, minimum: number): string => {
 export const lookSample = ({
   colours,
   gradient,
+  nowPlayingColours,
   topColour,
   glass,
 }: {
   colours: ThemeColors;
   /** The Look's Colour at the Top of Pages. */
   gradient: PageGradientMode;
+  nowPlayingColours: boolean;
   /** Its custom colour for the top, if the theme has one in this scheme. */
   topColour: string | null;
   glass: GlassSettings;
@@ -79,6 +83,7 @@ export const lookSample = ({
   const panel = mix(ground, colours.surface, Math.min(100, Math.max(0, glass.tint)) / 100);
   return {
     ground,
+    playerCorners: nowPlayingColours ? [LOOK_SAMPLE_COVER.stops[1], LOOK_SAMPLE_COVER.sun] : null,
     // Cover colours come from the song playing: drawn as the highlight.
     top:
       gradient === "off"

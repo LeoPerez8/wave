@@ -128,7 +128,10 @@ describe("a Look's snapshot", () => {
         wallpaper: "stars",
       }),
     );
-    assert.deepEqual(lookStoredSettings(snapshot, null), { pageGradient: "on" });
+    assert.deepEqual(lookStoredSettings(snapshot, null), {
+      pageGradient: "on",
+      nowPlayingColours: "on",
+    });
   });
 
   test("that isn't JSON holds nothing", () => {
@@ -145,6 +148,12 @@ describe("a Look's snapshot", () => {
 describe("whether the current Appearance matches a Look", () => {
   test("matches the phone it was taken on", () => {
     assert.ok(lookMatches(lookSnapshot(tunedPhone), tunedPhone));
+    const legacy = { pageGradient: "off" };
+    assert.ok(lookMatches(legacy, shippedPhone));
+    const enabled = { ...shippedPhone, nowPlayingColours: "on" };
+    assert.ok(!lookMatches(legacy, enabled));
+    assert.deepEqual(lookDifferences(legacy, lookSnapshot(enabled)), ["nowPlayingColours"]);
+    assert.ok(lookMatches(lookSnapshot(enabled), enabled));
   });
 
   test("stops matching once any option changes", () => {
@@ -899,7 +908,10 @@ describe("a Look and the custom colour at the top of pages (#1866)", () => {
 
   test("reads Custom colour written as custom too", () => {
     const snapshot = readLookSnapshot(JSON.stringify({ pageGradient: "custom" }));
-    assert.deepEqual(lookStoredSettings(snapshot, null), { pageGradient: "primary" });
+    assert.deepEqual(lookStoredSettings(snapshot, null), {
+      pageGradient: "primary",
+      nowPlayingColours: "on",
+    });
   });
 
   test("a top colour that differs is Colour at the Top, not Theme", () => {
