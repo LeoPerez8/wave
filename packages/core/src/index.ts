@@ -2588,13 +2588,8 @@ export { readSpotifyWebLibrary, readSpotifyWebPlaylist } from "./spotifyWebLibra
 export type { SpotifyWebAnswer, SpotifyWebAsk } from "./spotifyWebLibrary.ts";
 export { compareOrderKeys, orderKeyBetween, placeEntries } from "./orderKey.ts";
 export type { EntryPlacement, OrderedEntry } from "./orderKey.ts";
-export {
-  graveyardHasSongs,
-  graveyardRemovalsOf,
-  graveyardRestoreIndex,
-  graveyardSongs,
-} from "./playlistGraveyard.ts";
-export type { GraveyardItem, GraveyardSlot } from "./playlistGraveyard.ts";
+export { removalRestoreIndex, removedPlaylistSongs } from "./playlistRemovals.ts";
+export type { RemovedPlaylistItem, RemovalSlot } from "./playlistRemovals.ts";
 export {
   RECORDING_LENGTH_TOLERANCE_MS,
   desktopUsesPreference,

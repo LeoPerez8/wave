@@ -150,10 +150,10 @@ const DRAG_ROWS = dragRowsThrough(entryOf, entryKey, checkable);
  * A playlist entry's row: a Library song as the Library shows it, a YT Music
  * entry streamed with the YT Music song's menu, an unsearched entry as any
  * song (it plays, searched as it's about to), an unavailable one dimmed.
- * [inPlaylist] when its menu and swipes can remove it from the playlist shown (a Graveyard song
+ * [inPlaylist] when its menu and swipes can remove it from the playlist shown (a removed song
  * isn't in it, and a playlist Wave doesn't own keeps its songs).
  */
-export const playlistEntrySong = (item: PlaylistPageEntry, inPlaylist: boolean): SongListEntry => {
+const playlistEntrySong = (item: PlaylistPageEntry, inPlaylist: boolean): SongListEntry => {
   switch (item.source) {
     case "library": {
       const entry = librarySongEntry(item.track);
@@ -177,7 +177,7 @@ export const playlistEntrySong = (item: PlaylistPageEntry, inPlaylist: boolean):
 };
 
 /** A playlist entry's menu, as its kind of song has it; [options]' `playlistItem` is its place. */
-export const openPlaylistEntryActions = (
+const openPlaylistEntryActions = (
   entry: PlaylistPageEntry,
   options: MenuOptions & { readonly playlistItem?: PlaylistPlace | undefined },
 ): void => {
@@ -400,7 +400,7 @@ const NO_PLAYLIST = -1;
  * skipping its unavailable entries (Core's `playlistPlayback`): one tapped
  * says why it doesn't play, as does Play or Shuffle with nothing but
  * unavailable entries, and a YT Music entry tapped with YT Music off. With
- * [ownEntries] (the playlist's page, not its Graveyard) the queue knows which
+ * [ownEntries] (the playlist's page, not its Timeline) the queue knows which
  * entry each song plays (Core's `playlistQueueItems`), so the playing song's
  * menu offers Remove from Playlist.
  */

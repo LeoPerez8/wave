@@ -3224,7 +3224,10 @@ test("New Playlist, Remove from Playlist and an M3U import show in the playlists
         kind: "playlistRemoved",
         count: 1,
       });
-      assert.equal((await wave.playlists.graveyard(made.id, 0, 10)).items[0]?.title, "Parasite");
+      assert.equal(
+        (await wave.playlists.timelineRemoved(made.id, 0, 10)).items[0]?.title,
+        "Parasite",
+      );
       await wave.playlists.undoRemove();
       assert.equal((await wave.library.browse(onPage.scope, 0, 10)).total, 2);
 
@@ -3334,9 +3337,8 @@ test("main refuses playlist calls with a bad playlist, name, page, answer or fra
       );
       await assert.rejects(call("playlists.rename", 0, "A"), /refused/i);
       await assert.rejects(call("playlists.move", 1, 1, "left"), /refused/i);
-      await assert.rejects(call("playlists.graveyard", 1, 0, 201), /refused/i);
-      await assert.rejects(call("playlists.forget", 1, "all"), /refused/i);
-      await assert.rejects(call("playlists.playGraveyard", 1, -3), /refused/i);
+      await assert.rejects(call("playlists.timelineRemoved", 1, 0, 201), /refused/i);
+      await assert.rejects(call("playlists.timelinePlayRemoved", 1, -3), /refused/i);
       await assert.rejects(call("playlists.runImport", ["delete"]), /refused/i);
       await assert.rejects(
         call("playlists.saveImage", 1, { zoom: Number.NaN, centerX: 0.5, centerY: 0.5 }),

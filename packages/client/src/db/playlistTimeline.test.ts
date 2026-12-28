@@ -15,8 +15,8 @@ import {
   recoverPlaylistTimelineSongs,
   removePlaylistItems,
   restorePlaylistItems,
-  restoreGraveyardItem,
-  selectPlaylistGraveyard,
+  restoreRemovedPlaylistItem,
+  selectPlaylistRemovals,
   selectPlaylists,
   selectPlaylistEntries,
   selectPlaylistTimelinePlaybackEntries,
@@ -82,10 +82,10 @@ test("upgrade keeps legacy removals as incomplete records and makes no historica
       selectPlaylistTimelineVersions(db, 1).map(({ actionId }) => actionId),
       ["baseline:old-playlist"],
     );
-    const [removed] = selectPlaylistGraveyard(db, 1);
+    const [removed] = selectPlaylistRemovals(db, 1);
     assert.ok(removed);
-    restoreGraveyardItem(db, 1, removed.itemId, 400);
-    assert.deepEqual(selectPlaylistGraveyard(db, 1), []);
+    restoreRemovedPlaylistItem(db, 1, removed.itemId, 400);
+    assert.deepEqual(selectPlaylistRemovals(db, 1), []);
     const opening = selectPlaylistTimelineOpening(db, 1);
     const legacy = opening.find((row) => row.kind === "legacy");
     assert.equal(legacy?.complete, false);
@@ -119,7 +119,7 @@ test("upgrade keeps legacy removals as incomplete records and makes no historica
         selectPlaylistTimelinePage(other, playlist.playlistId, 0, 10)[0]?.songs[0]?.title,
         "Old song",
       );
-      assert.deepEqual(selectPlaylistGraveyard(other, playlist.playlistId), []);
+      assert.deepEqual(selectPlaylistRemovals(other, playlist.playlistId), []);
     } finally {
       closeTestDatabase(other);
     }

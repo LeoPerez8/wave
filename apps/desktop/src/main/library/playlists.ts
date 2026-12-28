@@ -1,6 +1,6 @@
 /**
  * Playlists on main's side: New Playlist, Rename, Delete, Remove from Playlist and its Undo,
- * Move Up and Move Down, the Graveyard, the M3U import and the playlist's own image. The
+ * Move Up and Move Down, Timeline, the M3U import and the playlist's own image. The
  * store is the phone's (`@wave/client/db/playlists`), so every edit syncs as the phone's do;
  * the image stays on this computer, as it stays on the phone.
  */
@@ -24,16 +24,15 @@ import type { LibraryDatabase } from "@wave/client/db/database";
 import {
   createPlaylist,
   deletePlaylist,
-  forgetGraveyardItems,
   movePlaylistItem,
   movePlaylistItems,
   removePlaylistItems,
   renamePlaylist,
   replacePlaylistSongs,
-  restoreGraveyardItem,
+  restoreRemovedPlaylistItem,
   restorePlaylistItems,
   selectPlaylistEntries,
-  selectPlaylistGraveyard,
+  selectPlaylistRemovals,
   selectTrackPaths,
   type PlaylistRemoval,
 } from "@wave/client/db/playlists";
@@ -87,7 +86,7 @@ import * as Layer from "effect/Layer";
 import type { Page } from "../../shared/bridge.ts";
 import type { SongTarget } from "../../shared/songActions.ts";
 import type {
-  GraveyardRow,
+  TimelineRemovedRow,
   ImageEdit,
   ImportAnswer,
   ImportChoice,
@@ -139,7 +138,7 @@ export interface PlaylistOptions {
   /** Tells the window, and sync, that playlists changed. */
   readonly changed: () => void;
   readonly now?: () => number;
-  /** Remembers the streamed songs a Graveyard page shows, so their menus and plays find them. */
+  /** Remembers the streamed songs Timeline shows, so their menus and plays find them. */
   readonly keepStreams?: (songs: readonly YtAlbumSong[]) => void;
   /** Plays [songs] as a new queue from [index] (`Playback.playEntries`). */
   readonly play?: (
@@ -263,9 +262,9 @@ export const createPlaylists = (options: PlaylistOptions) => {
     selectPlaylistEntries(db, playlistId).flatMap((entry) =>
       entry.source === "library" ? [{ itemId: entry.itemId, trackId: entry.track.id }] : [],
     );
-  /** The Graveyard's Library and streamed songs, newest removal first. */
-  const libraryGraveyard = (playlistId: number) =>
-    selectPlaylistGraveyard(db, playlistId).flatMap(
+  /** Removed Library and streamed songs, newest removal first. */
+  const removedSongs = (playlistId: number) =>
+    selectPlaylistRemovals(db, playlistId).flatMap(
       (entry): (PlaylistSong & { readonly itemId: number; readonly removedAt: number })[] =>
         entry.source === "library"
           ? [{ itemId: entry.itemId, trackId: entry.track.id, removedAt: entry.removedAt }]
@@ -331,7 +330,6 @@ export const createPlaylists = (options: PlaylistOptions) => {
         : {
             name: row.name,
             hasImage: row.hasImage === 1,
-            graveyard: libraryGraveyard(playlistId).length,
             collaborative: isCollaborative(db, playlistId),
           };
     },
@@ -594,8 +592,12 @@ export const createPlaylists = (options: PlaylistOptions) => {
       movePlaylistItems(db, playlistId, moved, next?.itemId ?? null, now());
       changed();
     },
-    graveyard: (playlistId: number, offset: number, limit: number): Page<GraveyardRow> => {
-      const all = libraryGraveyard(playlistId);
+    timelineRemoved: (
+      playlistId: number,
+      offset: number,
+      limit: number,
+    ): Page<TimelineRemovedRow> => {
+      const all = removedSongs(playlistId);
       const entries = all.slice(offset, offset + limit);
       const rows = new Map(
         browseSongs(
@@ -630,11 +632,11 @@ export const createPlaylists = (options: PlaylistOptions) => {
         total: all.length,
       };
     },
-    /** Plays the Graveyard's songs from [itemId]'s, leaving them all in the Graveyard. */
-    playGraveyard: async (playlistId: number, itemId: number): Promise<PlayStart> => {
-      const all = libraryGraveyard(playlistId);
+    /** Plays removed songs from [itemId] without restoring them. */
+    timelinePlayRemoved: async (playlistId: number, itemId: number): Promise<PlayStart> => {
+      const all = removedSongs(playlistId);
       const index = all.findIndex((entry) => entry.itemId === itemId);
-      if (index === -1) throw new Error("That song isn't in the Graveyard");
+      if (index === -1) throw new Error("That song is no longer removed");
       if (options.play === undefined) throw new Error("Nothing plays here");
       const songs = all.map((entry): PlaylistSong =>
         "trackId" in entry
@@ -643,21 +645,11 @@ export const createPlaylists = (options: PlaylistOptions) => {
       );
       return options.play(songs, index, { kind: "playlist", id: String(playlistId) });
     },
-    restore: (playlistId: number, itemId: number): void => {
-      refuseCollaborative(db, playlistId);
-      restoreGraveyardItem(db, playlistId, itemId, now());
-      changed();
-    },
     timelineRestoreLegacy: (playlistId: number, itemId: number): void => {
       if (!timelineAccess(playlistId).canRecover) throw new Error("Playlist is not editable");
       if (!legacyActions(playlistId, [itemId]).has(itemId))
         throw new Error("Missing legacy removal");
-      restoreGraveyardItem(db, playlistId, itemId, now());
-      changed();
-    },
-    forget: (playlistId: number, itemId?: number): void => {
-      refuseCollaborative(db, playlistId);
-      forgetGraveyardItems(db, playlistId, itemId, now());
+      restoreRemovedPlaylistItem(db, playlistId, itemId, now());
       changed();
     },
     chooseImport: async (): Promise<ImportChoice | null> => {

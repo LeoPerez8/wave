@@ -49,8 +49,7 @@ import {
   selectPlaylist,
   selectPlaylistCovers,
   selectPlaylistEntries,
-  selectPlaylistGraveyard,
-  selectPlaylistHasGraveyard,
+  selectPlaylistRemovals,
   selectPlaylistEntriesRevision,
   selectPlaylistPresence,
   selectPlaylists,
@@ -1502,19 +1501,19 @@ test("Undo persists streamed and unsearched entries with their original entry id
   assert.deepEqual(selectPlaylist(db, playlistId)?.items.slice(-2), original);
 });
 
-test("Graveyard keeps the latest manual removal per absent song, and undo clears it", () => {
+test("Removed lists the latest manual removal per absent song, and undo clears it", () => {
   replacePlaylistSongs(
     db,
     playlistId,
     [library("Airbag"), stream(yt("x")), unavailable("Lost")],
     100,
   );
-  assert.deepEqual(selectPlaylistGraveyard(db, playlistId), []);
+  assert.deepEqual(selectPlaylistRemovals(db, playlistId), []);
   const [airbag, online, lost] = selectPlaylistEntries(db, playlistId);
   const removal = removePlaylistItems(db, playlistId, [airbag!.itemId], 200);
   removePlaylistItems(db, playlistId, [online!.itemId, lost!.itemId], 300);
   assert.deepEqual(
-    selectPlaylistGraveyard(db, playlistId).map((e) => [e.source, e.removedAt]),
+    selectPlaylistRemovals(db, playlistId).map((e) => [e.source, e.removedAt]),
     [
       ["stream", 300],
       ["unavailable", 300],
@@ -1522,30 +1521,28 @@ test("Graveyard keeps the latest manual removal per absent song, and undo clears
     ],
   );
   restorePlaylistItems(db, removal, 400);
-  assert.equal(selectPlaylistGraveyard(db, playlistId).length, 2);
+  assert.equal(selectPlaylistRemovals(db, playlistId).length, 2);
   appendPlaylistSongs(db, playlistId, [stream(yt("x"))], 500);
-  assert.equal(selectPlaylistGraveyard(db, playlistId).length, 1);
+  assert.equal(selectPlaylistRemovals(db, playlistId).length, 1);
   const added = selectPlaylistEntries(db, playlistId).find((e) => e.source === "stream")!;
   removePlaylistItems(db, playlistId, [added.itemId], 600);
   assert.deepEqual(
-    selectPlaylistGraveyard(db, playlistId).map((e) => e.removedAt),
+    selectPlaylistRemovals(db, playlistId).map((e) => e.removedAt),
     [600, 300],
   );
 });
 
-test("a removed YT Music song leaves the Graveyard when its Library recording is added", () => {
+test("a removed YT Music song leaves Removed when its Library recording is added", () => {
   replacePlaylistSongs(db, playlistId, [stream(yt("airbag", { title: "Airbag" }))], 100);
   const item = selectPlaylistEntries(db, playlistId)[0]!;
   removePlaylistItems(db, playlistId, [item.itemId], 200);
-  assert.equal(selectPlaylistGraveyard(db, playlistId).length, 1);
-  assert.equal(selectPlaylistHasGraveyard(db, playlistId), true);
+  assert.equal(selectPlaylistRemovals(db, playlistId).length, 1);
   appendPlaylistSongs(db, playlistId, [library("Airbag")], 300);
   db.update(schema.tracks)
     .set({ matchTitle: recordingMatchTitle("Airbag") })
     .where(eq(schema.tracks.id, ids["Airbag"]!))
     .run();
-  assert.deepEqual(selectPlaylistGraveyard(db, playlistId), []);
-  assert.equal(selectPlaylistHasGraveyard(db, playlistId), false);
+  assert.deepEqual(selectPlaylistRemovals(db, playlistId), []);
 });
 
 describe("opening a playlist off the JS thread (#1452)", () => {

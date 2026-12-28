@@ -19,7 +19,7 @@ import type {
   DesktopTimelineRecord,
   DesktopTimelineSong,
   DesktopTimelineVersion,
-  GraveyardRow,
+  TimelineRemovedRow,
   RemovedSongTarget,
 } from "../../shared/playlists.ts";
 import { language, text, artistName } from "./text.ts";
@@ -144,7 +144,7 @@ export function Timeline({
   const sentinel = useRef<HTMLDivElement>(null);
   const [nearEnd, setNearEnd] = useState(false);
   const hasLegacy = records.some((row) => row.kind === "legacy");
-  const [legacy, setLegacy] = useState<readonly GraveyardRow[]>([]);
+  const [legacy, setLegacy] = useState<readonly TimelineRemovedRow[]>([]);
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"changes" | "removed">("changes");
   const [day, setDay] = useState<string | null>(null);
@@ -233,7 +233,7 @@ export function Timeline({
     if (!hasLegacy) return;
     let active = true;
     void readLegacyPages(
-      (offset, limit) => window.wave.playlists.graveyard(playlistId, offset, limit),
+      (offset, limit) => window.wave.playlists.timelineRemoved(playlistId, offset, limit),
       () => active,
     )
       .then((rows) => {
@@ -433,7 +433,7 @@ export function Timeline({
   ) =>
     target && view === "removed"
       ? removedSongEvents(
-          () => onPlay(window.wave.playlists.playGraveyard(playlistId, target.itemId)),
+          () => onPlay(window.wave.playlists.timelinePlayRemoved(playlistId, target.itemId)),
           (at) =>
             onSongMenu(target, name, at, [
               ...(primary ? [primary] : []),

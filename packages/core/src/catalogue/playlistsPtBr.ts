@@ -32,15 +32,6 @@ const counted = (count: number): string =>
 
 export const playlistsPtBr: typeof playlistsEn = {
   restore: "Restaurar",
-  removeFromGraveyard: "Remover do Cemitério",
-  emptyGraveyard: "Esvaziar Cemitério",
-  emptyGraveyardQuestion: "Esvaziar Cemitério?",
-  emptyGraveyardMessage: "Esquecer todas as músicas removidas? Sua playlist fica como está.",
-  couldntForget: "Não foi possível remover as músicas do Cemitério",
-  removedFromGraveyard: "Removida do Cemitério",
-  graveyardEmptied: "Cemitério esvaziado",
-  graveyard: "Cemitério",
-  removedOn: (date: string): string => `Removida em ${date}`,
   timeline: "Linha do tempo",
   timelineChanges: "Alterações",
   timelineRemoved: "Removidas",

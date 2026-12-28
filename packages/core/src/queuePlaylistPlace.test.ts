@@ -123,7 +123,7 @@ describe("queuePlaylistPlace", () => {
     assert.equal(placesOf(state), "- -");
   });
 
-  test("a playlist played without its items (its Graveyard, a ranking) has no playlist entry", () => {
+  test("a playlist played without its items (its Timeline, a ranking) has no playlist entry", () => {
     const state = reduceQueue(EMPTY_QUEUE, {
       type: "play",
       trackIds: ["a", "b"],

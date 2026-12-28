@@ -1,6 +1,7 @@
 import { nowPlayingDownload } from "@wave/core";
 import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 import { readMenuSound } from "@/library/findLyricsAndGenre";
+import { preparePlaylistTimeline } from "@/library/playlistTimeline";
 import { LibraryStore } from "@/library/LibraryStore";
 
 import { appRuntime } from "@/library/runtime";
@@ -408,9 +409,10 @@ export const openPlayingActions = (card: PlayingCard): void => {
 export const openPlaylistActions = (playlist: PlaylistRow, options?: MenuOptions): void => {
   const anchor = pressedRect();
   const allowed = pressedMenuAllowed();
+  preparePlaylistTimeline(playlist.id);
   const target: ActionItems = { kind: "playlist", items: [playlist] };
   void followUp(async () => {
-    const { graveyard, downloadable, allDownloaded } = await readPlaylistMenuFacts(playlist.id, {
+    const { downloadable, allDownloaded } = await readPlaylistMenuFacts(playlist.id, {
       facts: (id) =>
         // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
         appRuntime.runPromise(LibraryStore.use((store) => store.playlistMenuFacts(id))),
@@ -424,20 +426,16 @@ export const openPlaylistActions = (playlist: PlaylistRow, options?: MenuOptions
       {
         ...options,
         extraEntries: [
+          {
+            action: "playlistTimeline",
+            label: currentLocalisation().strings.playlists.timeline,
+            onPress: () =>
+              router.push({
+                pathname: "/library/playlist-timeline/[id]",
+                params: { id: String(playlist.id) },
+              }),
+          },
           ...(options?.extraEntries ?? []),
-          ...(!graveyard
-            ? []
-            : [
-                {
-                  action: "graveyard" as const,
-                  label: currentLocalisation().strings.playlists.graveyard,
-                  onPress: () =>
-                    router.push({
-                      pathname: "/library/playlist-graveyard/[id]",
-                      params: { id: String(playlist.id) },
-                    }),
-                },
-              ]),
         ],
       },
       anchor,

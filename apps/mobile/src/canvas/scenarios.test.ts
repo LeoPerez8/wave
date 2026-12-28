@@ -227,8 +227,6 @@ test("every action that lacked Undo has a state with its toast (#80)", () => {
   const routes = {
     "undo-release-hidden": "/",
     "undo-artist-unfollowed": "/library/artists",
-    "undo-graveyard-song-removed": "/library/playlists",
-    "undo-graveyard-emptied": "/library/playlists",
     "undo-playlist-image-removed": "/library/playlists",
     "undo-playlist-replaced": "/playlists",
     "undo-failed-downloads-cleared": "/settings/downloads",

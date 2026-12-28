@@ -136,7 +136,7 @@ describe("a collection menu's entry order", () => {
         orderMenuEntries(
           entries("playNext", "addToPlaylist", "renamePlaylist", "select", "deletePlaylist"),
           entries("pauseDownloads", "cancelPlaylistDownload"),
-          entries("graveyard"),
+          entries("playlistTimeline"),
         ),
       ),
       [
@@ -146,7 +146,7 @@ describe("a collection menu's entry order", () => {
         "cancelPlaylistDownload",
         "renamePlaylist",
         "deletePlaylist",
-        "graveyard",
+        "playlistTimeline",
         "select",
       ],
     );

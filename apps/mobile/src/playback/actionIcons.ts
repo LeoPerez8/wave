@@ -94,12 +94,8 @@ export type MenuAction =
   | "pauseDownloads"
   | "resumeDownloads"
   | "openTickets"
-  | "restoreGraveyard"
-  | "forgetGraveyard"
-  | "emptyGraveyard"
   | "removeRecognized"
   | "clearRecognized"
-  | "graveyard"
   | "openInGenius"
   | "searchInWave"
   | "addedBy"
@@ -134,13 +130,9 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   saveLookCopy: IconCopy,
   playlistStatus: IconInfoCircle,
   playlistTimeline: IconCalendarEvent,
-  restoreGraveyard: IconArrowForwardUp,
-  forgetGraveyard: IconTrashX,
-  emptyGraveyard: IconTrash,
   // Recognized songs' Remove (one match) and Clear history (all of them).
   removeRecognized: IconTrashX,
   clearRecognized: IconTrash,
-  graveyard: IconTrash,
   follow: IconUserPlus,
   following: IconUserCheck,
   openTickets: IconTicket,

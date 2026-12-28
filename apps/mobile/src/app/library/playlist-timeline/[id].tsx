@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { HistoricalSongRow } from "@/songs/SongRow";
+import { playPlaylistEntries } from "@/library/PlaylistItems";
 import { Artwork } from "@/catalog/Artwork";
 import { artworkUri } from "@wave/client/artworkUri";
 import { FlatList, View } from "react-native";
@@ -10,7 +11,7 @@ import { Text, PlainText } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
-import { usePlaylist, usePlaylistGraveyard } from "@/library/hooks";
+import { usePlaylist, usePlaylistRemovals } from "@/library/hooks";
 import { useShownCollaborations } from "@/library/collaborativePlaylists";
 import { parseId } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
@@ -22,7 +23,7 @@ import {
   hidePlaylistTimelineAction,
   unhidePlaylistTimelineAction,
 } from "@/library/playlistTimeline";
-import { restoreGraveyardItem } from "@/library/playlists";
+import { restoreRemovedPlaylistItem } from "@/library/playlists";
 import { TextField } from "@/components/TextField";
 import { textStyle } from "@/components/textVariants";
 import { RADIUS, playlistAbilities } from "@wave/core";
@@ -69,7 +70,7 @@ export default function PlaylistTimelineScreen() {
   const playlistId = parseId(id);
   const { strings, language } = useLocalisation();
   const detail = usePlaylist(playlistId);
-  const graveyard = usePlaylistGraveyard(playlistId) ?? [];
+  const removals = usePlaylistRemovals(playlistId) ?? [];
   const records = usePlaylistTimeline(playlistId) ?? empty;
   const signedIn = useWaveSignedIn();
   const account = useWaveAccount();
@@ -88,7 +89,7 @@ export default function PlaylistTimelineScreen() {
   ).remove;
   const days = useMemo(() => timelineDaysForSearch(records, query), [records, query]);
   const filtered = days.filter((d) => day === null || d.day === day);
-  const entries = graveyard.map((entry) => {
+  const entries = removals.map((entry) => {
     const song =
       entry.source === "library"
         ? {
@@ -102,7 +103,14 @@ export default function PlaylistTimelineScreen() {
             artworkUri: entry.song.artworkUrl,
           };
     const key = `${entry.source}:${entry.itemId}`;
-    return { ...song, key, syncId: entry.syncId, itemId: entry.itemId, removedAt: entry.removedAt };
+    return {
+      ...song,
+      original: entry,
+      key,
+      syncId: entry.syncId,
+      itemId: entry.itemId,
+      removedAt: entry.removedAt,
+    };
   });
 
   type Removed = ReturnType<typeof timelineRemovals<(typeof entries)[number]>>[number];
@@ -111,9 +119,11 @@ export default function PlaylistTimelineScreen() {
     | { type: "calendar"; key: string; day: string; first: boolean; last: boolean }
     | { type: "controls" | "empty" | "hiddenTitle"; key: string }
     | { type: "legacy"; key: string; value: ReturnType<typeof legacyTimelineRows>[number] }
-    | { type: "removed" | "hidden"; key: string; value: Removed };
+    | { type: "removed"; index: number; key: string; value: Removed }
+    | { type: "hidden"; key: string; value: Removed };
   const list = useRef<FlatList<Row>>(null);
   const rows: Row[] = [];
+  const playable: (typeof removals)[number][] = [];
   if (calendarOpen)
     days.forEach((item, index) =>
       rows.push({
@@ -134,8 +144,11 @@ export default function PlaylistTimelineScreen() {
     }
   } else {
     const removed = timelineRemovals(entries, records, hidden, query);
-    for (const value of removed)
-      if (!value.hidden) rows.push({ type: "removed", key: value.entry.key, value });
+    for (const value of removed) {
+      if (value.hidden) continue;
+      rows.push({ type: "removed", index: playable.length, key: value.entry.key, value });
+      playable.push(value.entry.original);
+    }
     const hiddenRows = removed.filter((row) => row.hidden);
     if (accountId && hiddenRows.length) {
       rows.push({ type: "hiddenTitle", key: "hiddenTitle" });
@@ -371,7 +384,21 @@ export default function PlaylistTimelineScreen() {
                   style={{ borderRadius: RADIUS.choice }}
                   className="mt-3 gap-1 bg-elevated p-3"
                 >
-                  <View className="flex-row items-center gap-3">
+                  <TextButton
+                    className="flex-row items-center gap-3"
+                    label={strings.playbackText.play}
+                    accessibilityLabel={[
+                      strings.playbackText.play,
+                      song.title,
+                      ...song.artists,
+                    ].join(", ")}
+                    onPress={() =>
+                      playPlaylistEntries(playable, item.index, {
+                        kind: "playlist",
+                        id: String(playlistId),
+                      })
+                    }
+                  >
                     <Artwork
                       uri={song.artworkUri ?? undefined}
                       size={TIMELINE_ARTWORK_SIZE}
@@ -383,7 +410,7 @@ export default function PlaylistTimelineScreen() {
                         {song.artists.join(", ")}
                       </Text>
                     </View>
-                  </View>
+                  </TextButton>
                   <Text variant="footnote" tone="secondary">
                     {new Intl.DateTimeFormat(locale, {
                       dateStyle: "medium",
@@ -397,7 +424,7 @@ export default function PlaylistTimelineScreen() {
                         label={strings.playlists.timelineRecover}
                         ink={accentColor}
                         onPress={() =>
-                          void restoreGraveyardItem(playlistId, song.itemId).catch((error) =>
+                          void restoreRemovedPlaylistItem(playlistId, song.itemId).catch((error) =>
                             showError(strings.playlists.timeline, error),
                           )
                         }

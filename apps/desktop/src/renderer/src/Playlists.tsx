@@ -46,7 +46,7 @@ import { language, text } from "./text.ts";
 type FramingAdjustment = Parameters<typeof adjustFraming>[2];
 
 interface Options {
-  /** Opens a playlist's page, or its Graveyard. */
+  /** Opens a playlist's page, or its Timeline. */
   readonly go: (
     route:
       | { readonly kind: "playlist"; readonly id: number }
@@ -142,8 +142,8 @@ export function usePlaylistEdits({ go, deleted, failed, changed, importStarted }
   };
 
   /**
-   * A playlist's menu: Rename, its Timeline, sharing and Delete. A collaborative one keeps only
-   * sharing: the desktop edits none of it. Its image is a click on its cover (`openCover`).
+   * A playlist's menu: Rename, its Timeline, sharing and Delete. A collaborative one keeps
+   * Timeline and sharing. Its image is a click on its cover (`openCover`).
    */
   const playlistItems = async (playlistId: number): Promise<readonly MenuItem[]> => {
     const info = await window.wave.playlists.info(playlistId);

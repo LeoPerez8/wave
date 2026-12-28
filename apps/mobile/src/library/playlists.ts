@@ -372,8 +372,8 @@ export const addToPlaylist = (
 ): Promise<PlaylistAddResult> => edit((store) => store.addToPlaylist(id, songs), id, burst);
 
 /**
- * Undo of an add: the entries [itemIds] it made (`PlaylistAddResult`) leave the playlist, not to
- * its Graveyard.
+ * Undo of an add: the entries [itemIds] it made (`PlaylistAddResult`) leave the playlist
+ * without recording removals.
  */
 export const undoAddToPlaylist = async (id: number, itemIds: readonly number[]): Promise<void> => {
   await edit((store) => store.undoPlaylistAdd(id, itemIds), id);
@@ -446,7 +446,7 @@ export const removePlaylistEntry = (place: PlaylistPlace): void => {
 };
 
 /**
- * Takes each of [removals]' entries out of its playlist, to its Graveyard as Remove from Playlist
+ * Takes each of [removals]' entries out of its playlist, to its Timeline as Remove from Playlist
  * does, with no toast of its own (Library Health's Keep One says its own); how many went.
  */
 export const removeEntriesQuietly = async (
@@ -489,21 +489,6 @@ export const removePlaylistItems = (
   );
 };
 
-/** Restore a Graveyard song, notifying playlist readers and account sync. */
-export const restoreGraveyardItem = (playlistId: number, itemId: number): Promise<void> =>
-  edit((store) => store.restoreGraveyardItem(playlistId, itemId), playlistId);
-
-/** Forget one Graveyard song, or every removal in the playlist, with Undo. */
-export const forgetGraveyardItems = async (playlistId: number, itemId?: number): Promise<void> => {
-  const forgotten = await edit(
-    (store) => store.forgetGraveyardItems(playlistId, itemId),
-    playlistId,
-  );
-  if (forgotten.entries.length === 0) return;
-  const text = currentLocalisation().strings.playlists;
-  void offerUndo(
-    itemId === undefined ? text.graveyardEmptied : text.removedFromGraveyard,
-    () => edit((store) => store.undoForgetGraveyardItems(forgotten), playlistId),
-    text.couldntRestore,
-  );
-};
+/** Restore a removed song, notifying playlist readers and account sync. */
+export const restoreRemovedPlaylistItem = (playlistId: number, itemId: number): Promise<void> =>
+  edit((store) => store.restoreRemovedPlaylistItem(playlistId, itemId), playlistId);

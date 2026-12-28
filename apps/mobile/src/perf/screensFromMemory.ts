@@ -98,9 +98,9 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
     reason:
       "Normal pushes reuse the selected action in the open history. A direct route reads only that side.",
   },
-  "library/hooks.ts#usePlaylistGraveyard": {
+  "library/hooks.ts#usePlaylistRemovals": {
     kind: "recent",
-    name: "playlist-graveyard",
+    name: "playlist-removals",
     reason:
       "A playlist's removed entries, one per playlist and seldom opened: kept once opened, not for every playlist at startup.",
   },
@@ -334,7 +334,7 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
   "app/library/playlist-timeline/[id].tsx": {
     draws: [
       "library/hooks.ts#usePlaylist",
-      "library/hooks.ts#usePlaylistGraveyard",
+      "library/hooks.ts#usePlaylistRemovals",
       "library/playlistTimeline.ts#usePlaylistTimeline",
       "library/playlistTimeline.ts#useHiddenPlaylistTimelineActions",
     ],
@@ -346,7 +346,6 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
       "library/playlistTimeline.ts#usePlaylistTimelineVersion",
     ],
   },
-  "app/library/playlist-graveyard/[id].tsx": { draws: ["library/hooks.ts#usePlaylistGraveyard"] },
   "app/library/smart-taken-out/[id].tsx": {
     draws: ["madeForYou/takenOutReads.ts#useTakenOutSongs"],
   },

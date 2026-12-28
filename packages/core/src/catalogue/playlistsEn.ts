@@ -24,16 +24,6 @@ const songs = (count: number): string =>
 /** Playlists: their list, pages, sheets, editing, sort and layout, and recommendations. */
 export const playlistsEn = {
   restore: "Restore",
-  removeFromGraveyard: "Remove from Graveyard",
-  emptyGraveyard: "Empty Graveyard",
-  emptyGraveyardQuestion: "Empty Graveyard?",
-  emptyGraveyardMessage: "Forget all removed songs? Your playlist stays as it is.",
-  couldntForget: "Couldn't remove songs from the Graveyard",
-  /** The toasts with Undo after one song leaves the Graveyard, and after Empty Graveyard. */
-  removedFromGraveyard: "Removed from the Graveyard",
-  graveyardEmptied: "Graveyard emptied",
-  graveyard: "Graveyard",
-  removedOn: (date: string): string => `Removed on ${date}`,
   timeline: "Timeline",
   timelineChanges: "Changes",
   timelineRemoved: "Removed",
