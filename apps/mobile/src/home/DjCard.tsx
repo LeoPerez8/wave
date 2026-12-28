@@ -158,7 +158,7 @@ function ModePicker({ mode, loading }: { mode: DjMode; loading: boolean }) {
         onSelect={setDjMode}
         fill
         disabled={loading}
-        neutral
+        neutral="card"
         segments={[
           { id: "dj", label: strings.dj.searchPlaceholder },
           { id: "jam", label: strings.dj.modeJam },

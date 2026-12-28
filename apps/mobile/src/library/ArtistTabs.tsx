@@ -29,6 +29,7 @@ import {
 } from "@/catalog/Skeletons";
 import { CompactTitleMark } from "@/components/CompactTitle";
 import { FILTER_PILL_HEIGHT, FILTER_PILL_SLOP, FilterPill } from "@/components/FilterPill";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
@@ -36,9 +37,6 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import type { FollowTarget } from "@wave/client/db/follows";
 
 import { useFollowAction } from "./FollowButton";
-
-/** The tab bar's height: a 48dp touch target per tab. */
-const TAB_HEIGHT = CELL * 6;
 
 /** The hero photo's height as a share of the screen's width: the tabs stay on the first screen. */
 const HERO_SHARE = 0.92;
@@ -145,7 +143,7 @@ export function FollowPill({ artist }: { artist: FollowTarget }) {
   );
 }
 
-/** The same scrollable pills appear in the page and its pinned header. */
+/** The same scrollable tabs appear in the page and its pinned header. */
 export function ArtistTabBar({
   tabs,
   current,
@@ -159,44 +157,15 @@ export function ArtistTabBar({
 }) {
   const { strings } = useLocalisation();
   return (
-    <View className="justify-center" style={{ marginHorizontal: -grid.margin }} onLayout={onLayout}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        accessibilityRole="tablist"
-        accessibilityLabel={strings.library.artistTabs}
-        contentContainerStyle={{
-          paddingHorizontal: grid.margin - CELL,
-          flexGrow: 1,
-          justifyContent: "space-between",
-        }}
-      >
-        {tabs.map(({ tab, label }) => {
-          const on = tab === current;
-          const name = strings.library[label];
-          return (
-            <TextButton
-              key={tab}
-              label={name}
-              accessibilityLabel={name}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-              onPress={() => onChange(tab)}
-              className={on ? "border-b-2 border-accent" : ""}
-              style={{ height: TAB_HEIGHT }}
-            >
-              <Text
-                variant="footnote"
-                weight={500}
-                className="px-2 py-2"
-                tone={on ? "foreground" : "secondary"}
-              >
-                {name}
-              </Text>
-            </TextButton>
-          );
-        })}
-      </ScrollView>
+    <View onLayout={onLayout}>
+      <SegmentedControl
+        underline
+        role="tab"
+        label={strings.library.artistTabs}
+        segments={tabs.map(({ tab, label }) => ({ id: tab, label: strings.library[label] }))}
+        selected={current}
+        onSelect={onChange}
+      />
     </View>
   );
 }
@@ -280,7 +249,7 @@ export function ReleaseKindPills({
       showsHorizontalScrollIndicator={false}
       style={{ marginHorizontal: -grid.margin, flexGrow: 0 }}
       contentContainerStyle={{
-        gap: CELL,
+        gap: 5,
         paddingHorizontal: grid.margin,
         // Room above and below for the pills' 48dp touch targets, which the row would clip.
         paddingVertical: Math.max(CELL * 2, FILTER_PILL_SLOP),
@@ -290,6 +259,7 @@ export function ReleaseKindPills({
         <FilterPill
           key={kind}
           label={strings.library[label]}
+          appearance="discography"
           selected={kind === current}
           onPress={() => onChange(kind)}
         />

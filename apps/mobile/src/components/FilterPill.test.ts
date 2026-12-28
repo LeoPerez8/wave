@@ -9,34 +9,27 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const url = import.meta.resolve("./FilterPill.tsx");
 const [{ FilterPill }] = await loadWithStubs<[typeof import("./FilterPill.tsx")]>([url], {
-  ...stubImports([url], /^react$/, {
+  ...stubImports([url], /^(react|@wave\/core|@\/components\/TextButton)$/, {
     "react-native": { View: '"view"' },
-    "@wave/core": { ICON: "({ small: { size: 16, stroke: 1.5 } })" },
     "@/catalog/grid": { CELL: "8" },
-    "@/theme/useThemeColor": { useThemeColor: 'name => name === "accent" ? "accent-ink" : name' },
+    "@/theme/useThemeColor": { useThemeColor: "name => name" },
   }),
   "@/components/Text": stubModule(`
     import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
     export const Text = props => createElement("text", props, props.children);
   `),
-  "@/components/TextButton": stubModule(`
-    import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
-    export const TextButton = ({ children, ...props }) => createElement("button", props,
-      typeof children === "function" ? children(props.tone === "secondary" ? "foreground" : "on-accent") : children);
-  `),
-  "@tabler/icons-react-native/IconCheck": stubModule(
-    `import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
-     export default props => createElement("check", props);`,
-  ),
+  "@tabler/icons-react-native/IconCheck": stubModule('export default "check";'),
+  "@/motion/Press": stubModule('export const Press = "button";'),
+  "./Text": stubModule('export const PlainText = "text";'),
 });
 
-const inspect = async (appearance?: "search") => {
+const inspect = async (appearance?: "search" | "discography", selected = true) => {
   let tree!: ReactTestRenderer;
   await act(() => {
     tree = create(
       createElement(FilterPill, {
         label: "Artists",
-        selected: true,
+        selected,
         onPress: () => {},
         ...(appearance === undefined ? {} : { appearance }),
       }),
@@ -44,14 +37,51 @@ const inspect = async (appearance?: "search") => {
   });
   const button = tree.root.findByType("button");
   const check = tree.root.findAll((node) => (node.type as unknown) === "check")[0];
-  const details = { tone: button.props.tone, checkColor: check?.props.color };
+  const style = Object.assign({}, ...button.props.style.flat(Infinity));
+  const details = {
+    background: style.backgroundColor,
+    ink: tree.root.findByType("text").props.style.color,
+    check: check?.props.color,
+    selected: button.props.accessibilityState.selected,
+  };
   await act(() => tree.unmount());
   return details;
 };
 
 test("filter pills keep their accent choice by default and Search opts into neutral fill", async () => {
-  assert.deepEqual(await inspect(), { tone: "primary", checkColor: "on-accent" });
-  assert.deepEqual(await inspect("search"), { tone: "secondary", checkColor: "accent-ink" });
+  assert.deepEqual(await inspect(), {
+    background: "accent",
+    ink: "on-accent",
+    check: "on-accent",
+    selected: true,
+  });
+  assert.deepEqual(await inspect("search"), {
+    background: "separator",
+    ink: "foreground",
+    check: "accent",
+    selected: true,
+  });
+  assert.deepEqual(await inspect("search", false), {
+    background: "fill",
+    ink: "secondary",
+    check: undefined,
+    selected: false,
+  });
+});
+
+test("Discography shows its single choice in neutral ink without a check", async () => {
+  assert.deepEqual(await inspect("discography"), {
+    background: "separator",
+    ink: "foreground",
+    check: undefined,
+    selected: true,
+  });
+  assert.deepEqual(await inspect("discography", false), {
+    background: "fill",
+    ink: "secondary",
+    check: undefined,
+    selected: false,
+  });
 });
 
 test("SearchFilterPills opts each Search filter into the neutral appearance", async () => {

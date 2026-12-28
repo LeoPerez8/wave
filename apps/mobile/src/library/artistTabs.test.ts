@@ -8,32 +8,24 @@ import { loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const url = import.meta.resolve("./ArtistTabs.tsx");
-const [{ ArtistTabBar }] = await loadWithStubs<[typeof import("./ArtistTabs.tsx")]>([url], {
-  ...stubImports([url], /^react$/, {
+const [{ ArtistTabBar, ReleaseKindPills }] = await loadWithStubs<
+  [typeof import("./ArtistTabs.tsx")]
+>([url], {
+  ...stubImports([url], /^(react|@\/components\/SegmentedControl)$/, {
     "react-native": {
       View: '"view"',
       ScrollView: '"scroll-view"',
     },
+    "@/components/FilterPill": { FilterPill: '"pill"', FILTER_PILL_SLOP: "8" },
     "@/catalog/grid": { CELL: "8", grid: "({ margin: 16 })" },
-    "@/components/Text": {
-      Text: "({ children, ...props }) => ({ type: 'text', props: { ...props, children } })",
-    },
-    "@/components/TextButton": {
-      TextButton: "({ children, ...props }) => ({ type: 'button', props: { ...props, children } })",
-    },
+    "@/components/TextButton": { TextButton: '"button"' },
     "@/localisation/localisation": {
       useLocalisation:
-        "() => ({ strings: { library: { artistTabs: 'Artist sections', artistHome: 'Home', discography: 'Discography' } } })",
+        "() => ({ strings: { library: { artistTabs: 'Artist sections', artistHome: 'Home', discography: 'Discography', allReleases: 'All', albums: 'Albums' } } })",
     },
   }),
-  "@/components/Text": stubModule(`
-    import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
-    export const Text = props => createElement("text", props, props.children);
-  `),
-  "@/components/TextButton": stubModule(`
-    import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
-    export const TextButton = ({ children, ...props }) => createElement("button", props, children);
-  `),
+  "@/motion/Press": stubModule('export const Press = "press";'),
+  "./Text": stubModule('export const Text = "text";'),
 });
 
 test("artist sections mark the selected primary tab with an underline, not a pill", async () => {
@@ -53,12 +45,48 @@ test("artist sections mark the selected primary tab with an underline, not a pil
   try {
     const [selected, inactive] = tree.root.findAll((node) => node.type === "button");
     assert.equal(selected?.props.accessibilityState.selected, true);
-    assert.match(selected?.props.className ?? "", /border-b-2/);
-    assert.match(selected?.props.className ?? "", /border-accent/);
-    assert.equal(inactive?.props.className, "");
-    const label = selected?.findByType("text");
-    assert.equal(label?.props.className, "px-2 py-2");
-    assert.doesNotMatch(label?.props.className ?? "", /rounded-full|bg-fill/);
+    assert.equal(inactive?.props.accessibilityState.selected, false);
+    assert.equal(selected?.props.style.minHeight, 48);
+    const label = selected!.findByType("text");
+    assert.equal(label.props.tone, "foreground");
+    assert.equal(inactive!.findByType("text").props.tone, "secondary");
+    assert.equal(label.parent!.props.style.alignSelf, "center");
+    assert.match(label.parent!.props.className, /border-b-2 border-accent/);
+    assert.doesNotMatch(selected!.props.className ?? "", /border-accent|bg-fill/);
+    assert.equal(tree.root.findByProps({ accessibilityRole: "tablist" }).props.horizontal, true);
+  } finally {
+    await act(() => tree.unmount());
+  }
+});
+
+test("Discography filters by release kind and keeps the active pill selected", async () => {
+  let tree!: ReactTestRenderer;
+  let next = "";
+  await act(() => {
+    tree = create(
+      createElement(ReleaseKindPills, {
+        kinds: [
+          { kind: "all", label: "allReleases" },
+          { kind: "albums", label: "albums" },
+        ],
+        current: "all",
+        onChange: (kind) => {
+          next = kind;
+        },
+      }),
+    );
+  });
+  try {
+    const pills = tree.root.findAllByType("pill" as never);
+    assert.deepEqual(
+      pills.map((pill) => [pill.props.label, pill.props.selected, pill.props.appearance]),
+      [
+        ["All", true, "discography"],
+        ["Albums", false, "discography"],
+      ],
+    );
+    pills[1]!.props.onPress();
+    assert.equal(next, "albums");
   } finally {
     await act(() => tree.unmount());
   }

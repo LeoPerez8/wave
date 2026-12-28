@@ -54,10 +54,10 @@ test("DJ draws artists only, with a floating glass bar and a stacked header", ()
 test("DJ names its neutral mode switch Artists and Jam", () => {
   const switcher = source.slice(
     source.indexOf("<SegmentedControl<DjMode>"),
-    source.indexOf("</SegmentedControl>"),
+    source.indexOf("/>", source.indexOf("<SegmentedControl<DjMode>")),
   );
 
-  assert.match(switcher, /neutral/);
+  assert.match(switcher, /neutral="screen"/);
   assert.match(switcher, /strings\.dj\.modeDj/);
   assert.match(switcher, /strings\.dj\.modeJam/);
 });

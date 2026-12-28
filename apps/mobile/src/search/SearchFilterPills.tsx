@@ -1,7 +1,7 @@
 import type { SearchFilter } from "@wave/core";
 import { ScrollView } from "react-native";
 
-import { CELL, grid } from "@/catalog/grid";
+import { grid } from "@/catalog/grid";
 import { FILTER_PILL_SLOP, FilterPill } from "@/components/FilterPill";
 import { useLocalisation } from "@/localisation/localisation";
 
@@ -9,7 +9,7 @@ import { useLocalisation } from "@/localisation/localisation";
  * Search's filter pills (#1815), a carousel under the field that runs edge to edge to show it
  * scrolls: [pills] in the carousel's order (Core's `SEARCH_FILTERS`), shown before anything is
  * typed too.
- * An on pill keeps its neutral fill and adds an accent check mark, so selection is clear without
+ * An on pill deepens its neutral fill and adds an accent check mark, so selection is clear without
  * making the filter row heavy. Each is announced with its selected state; tapping toggles it.
  */
 export function SearchFilterPills({
@@ -38,7 +38,7 @@ export function SearchFilterPills({
       accessibilityLabel={strings.playbackText.searchFilters}
       style={{ flexGrow: 0 }}
       contentContainerStyle={{
-        gap: CELL,
+        gap: 5,
         paddingHorizontal: grid.margin,
         paddingVertical: FILTER_PILL_SLOP,
       }}
