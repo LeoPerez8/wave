@@ -19,13 +19,14 @@ const makeReadings = () =>
   }>({ phone: null, files: null });
 type Readings = ReturnType<typeof makeReadings>;
 
-/** Wait for the page to open. Group writes and ignore late answers after blur or a newer read. */
+/** Wait for the page to open. Group writes and stop paging on blur or a newer read. */
 function followStorage(readings: Readings) {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let generation = 0;
+  let reader: AbortController | undefined;
   let active = AppState.currentState == null || AppState.currentState === "active";
   function pause() {
-    generation++;
+    reader?.abort();
+    reader = undefined;
     clearTimeout(timer);
     timer = undefined;
   }
@@ -33,16 +34,18 @@ function followStorage(readings: Readings) {
     if (!active || timer !== undefined) return;
     timer = setTimeout(() => {
       timer = undefined;
-      const current = ++generation;
+      reader?.abort();
+      reader = new AbortController();
+      const { signal } = reader;
       void readPhoneStorage()
         .catch(() => null)
         .then((phone) => {
-          if (current === generation) readings.update((previous) => ({ ...previous, phone }));
+          if (!signal.aborted) readings.update((previous) => ({ ...previous, phone }));
         });
-      void readLocalStorage()
+      void readLocalStorage(signal)
         .catch(() => null)
         .then((files) => {
-          if (current === generation) readings.update((previous) => ({ ...previous, files }));
+          if (!signal.aborted) readings.update((previous) => ({ ...previous, files }));
         });
     }, 250);
   }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import * as Effect from "effect/Effect";
 import { catalogueOf } from "@wave/core";
 import { createElement, type ReactElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
@@ -11,6 +12,8 @@ const device = {
   focus: () => () => {},
   state: (_state: string) => {},
   sheet: null as null | { label: string; render: () => ReactElement },
+  local: (): Effect.Effect<{ count: number; bytes: number }> =>
+    Effect.succeed({ count: device.count, bytes: device.count * 4e6 }),
   reads: 0,
   count: 0,
   free: 48,
@@ -35,10 +38,23 @@ const [{ StorageRow }] = await loadWithStubs<[typeof import("./StorageRow.tsx")]
       `export const useLocalisation=()=>({language:"en",strings:globalThis.__storage.strings});`,
     ),
     "@/library/libraryChanges": import.meta.resolve("../library/libraryChanges.ts"),
-    "@/settings/storageReadings": stubModule(`
+    "@/settings/storageReadings": import.meta.resolve("./storageReadings.ts"),
+    "@/library/runtime": stubModule(`
+      import * as Effect from "${import.meta.resolve("effect/Effect")}";
+      export const appRuntime = Effect;
+    `),
+    "@/library/LibraryStore": stubModule(`
+      import * as Effect from "${import.meta.resolve("effect/Effect")}";
+      export const LibraryStore = Effect.succeed({
+        get localStorageUsage() { return globalThis.__storage.local(); }
+      });
+    `),
+    "@/native/waveNative": stubModule(`
       const device = globalThis.__storage;
-      export const readPhoneStorage=async()=>{ device.reads++; return {app:120e6,dataIncludingCache:200e6,cache:50e6,free:device.free*1e9,capacity:256e9} };
-      export const readLocalStorage=async()=>({count:device.count,bytes:device.count*4e6});
+      export const WaveNative = { phoneStorage: async()=>{
+        device.reads++;
+        return {app:120e6,dataIncludingCache:200e6,cache:50e6,free:device.free*1e9,capacity:256e9};
+      }};
     `),
   },
 );
@@ -128,4 +144,45 @@ test("the row and open sheet follow focus, file changes, scan completion and res
     sheet.unmount();
     tree.unmount();
   });
+});
+
+test("only the visible row's latest file read runs, while phone storage updates independently", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const flush = () => act(async () => t.mock.timers.tick(1000));
+  const readers: AbortSignal[] = [];
+  device.free = 35;
+  device.local = () =>
+    Effect.promise((signal) => {
+      readers.push(signal);
+      return new Promise<never>(() => {});
+    });
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(createElement(StorageRow));
+  });
+  const summary = () => tree.root.findByType("row" as never).props.summary;
+  const blur = device.focus();
+  await flush();
+  assert.match(summary(), /35 GB/);
+  publishScanFinished();
+  await flush();
+  assert.deepEqual(
+    readers.map((signal) => signal.aborted),
+    [true, false],
+  );
+  device.state("background");
+  await flush();
+  assert.equal(readers[1]!.aborted, true);
+  device.state("active");
+  await flush();
+  assert.equal(readers[2]!.aborted, false);
+  blur();
+  await flush();
+  assert.equal(readers[2]!.aborted, true);
+  device.local = () => Effect.succeed({ count: 3, bytes: 12e6 });
+  const leave = device.focus();
+  await flush();
+  assert.match(summary(), /12 MB/);
+  leave();
+  act(() => tree.unmount());
 });

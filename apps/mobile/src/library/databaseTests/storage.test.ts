@@ -64,7 +64,7 @@ test("Storage counts each file once through download, rescan and deletion", asyn
   }
 });
 
-test("Storage seeds in bounded pages and never scans tracks on refresh", async () => {
+test("Storage resumes interrupted pages and never scans tracks on refresh", async () => {
   const db = await openTestDatabase();
   try {
     addHistory(db, { artist: "Large", tracks: 2050, plays: 0 });
@@ -74,11 +74,20 @@ test("Storage seeds in bounded pages and never scans tracks on refresh", async (
       { offThreadReads: true },
     );
     const read = () => traceQueriesAsync(db, () => Effect.runPromise(store.localStorageUsage));
+    const interrupted = await traceQueriesAsync(db, async () => {
+      const controller = new AbortController();
+      const pending = Effect.runPromise(store.localStorageUsage, { signal: controller.signal });
+      controller.abort();
+      await assert.rejects(pending);
+    });
+    const started = interrupted.queries.flatMap((query) => query.plan);
+    assert.equal(started.filter((step) => /SEARCH tracks\b/i.test(step)).length, 1);
     const first = await read();
     assert.deepEqual(first.result, { count: 2050, bytes: 2050000 });
     const plans = first.queries.flatMap((query) => query.plan);
-    assert.ok(plans.filter((step) => /SEARCH tracks\b/i.test(step)).length > 1);
-    assert.ok(!plans.some((step) => /SCAN tracks\b/i.test(step)));
+    // 2,050 files take five 512-file pages, including the one already committed.
+    assert.equal(plans.filter((step) => /SEARCH tracks\b/i.test(step)).length, 4);
+    assert.ok(![...started, ...plans].some((step) => /SCAN tracks\b/i.test(step)));
     addTrack(db, { title: "Downloaded" });
     const refresh = await read();
     assert.deepEqual(refresh.result, { count: 2051, bytes: 2051000 });
