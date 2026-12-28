@@ -517,6 +517,39 @@ describe("syncCycle", () => {
       [],
     );
   });
+  test("timeline continues viewer-only pages and resets the viewer cursor for another account", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    createPlaylist(a.db, "List", [], a.now());
+    const paths: string[] = [];
+    const to: SyncTransport = {
+      request: async (method, path, body) => {
+        if (method === "GET" && path.startsWith("/v1/timeline?")) {
+          paths.push(path.split("&").slice(1).join("&"));
+          return {
+            status: 200,
+            body: JSON.stringify({
+              actions: [],
+              hidden: [],
+              cursor: "0",
+              hiddenCursor: String(paths.length),
+              more: paths.length === 1,
+            }),
+          };
+        }
+        return service.request(method, path, body);
+      },
+    };
+    await a.sync({ to });
+    await a.sync({ to });
+    await a.sync({ to, account: "bea@example.com" });
+    assert.deepEqual(paths, [
+      "since=0&hiddenSince=0",
+      "since=0&hiddenSince=1",
+      "since=0&hiddenSince=2",
+      "since=0&hiddenSince=0",
+    ]);
+  });
   test("a large timeline retries without committing a partial version or starving later playlists", async () => {
     const service = testSyncService();
     const songs = Array.from({ length: 10_001 }, (_, i) => ({
@@ -590,7 +623,7 @@ describe("syncCycle", () => {
           if (part === 1 && unavailable) return { status: 404, body: "" };
           return { status: 200, body: JSON.stringify(JSON.parse(pieces[part]!).fragment) };
         }
-        if (method === "GET" && url === path + "&since=0")
+        if (method === "GET" && url === path + "&since=0&hiddenSince=0")
           return {
             status: 200,
             body: JSON.stringify({ actions: [manifest], hidden: [], cursor: "1", more: false }),

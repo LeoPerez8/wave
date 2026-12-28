@@ -704,7 +704,12 @@ const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
   const { db } = input;
   const { playlists, collaborations } = dbSchema;
   const local = db
-    .select({ id: playlists.id, syncId: playlists.syncId, sharedId: collaborations.playlistSyncId })
+    .select({
+      id: playlists.id,
+      syncId: playlists.syncId,
+      sharedId: collaborations.playlistSyncId,
+      owner: collaborations.ownerAccountId,
+    })
     .from(playlists)
     .leftJoin(collaborations, eq(collaborations.playlistSyncId, playlists.syncId))
     .where(eq(playlists.deleted, false))
@@ -716,12 +721,18 @@ const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
     const path = `/v1/timeline?playlist=${encodeURIComponent(playlistId)}`;
     // Match the Worker's maxCollaborativeEntries and maxPlaylistEntries per side.
     const entryLimit = playlist.sharedId === null ? 250_000 : 10_000;
-    let cursor = selectPlaylistTimelineCursor(db, playlistId);
+    // Store both offsets together so the existing membership reset discards both. A numeric
+    // legacy cursor lacks viewer identity, so replay immutable actions once on upgrade.
+    const scope = JSON.stringify([input.account, playlist.sharedId, playlist.owner]);
+    const saved = /^(\d{1,15}):(\d{1,15}):(.*)$/.exec(selectPlaylistTimelineCursor(db, playlistId));
+    let cursor = saved?.[3] === scope ? saved[1]! : "0";
+    let hiddenCursor = saved?.[3] === scope ? saved[2]! : "0";
     for (;;) {
       const previousCursor = cursor;
+      const previousHidden = hiddenCursor;
       const response = await input.transport.request(
         "GET",
-        `${path}&since=${encodeURIComponent(cursor)}`,
+        `${path}&since=${cursor}&hiddenSince=${hiddenCursor}`,
         null,
       );
       // A Worker from before #3026 has no route; normal account sync remains compatible.
@@ -729,7 +740,13 @@ const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
         break;
       }
       if (response.status !== 200) throw new SyncRequestFailed(response.status, response.body);
-      let remote: { actions?: unknown; hidden?: unknown; cursor?: unknown; more?: unknown };
+      let remote: {
+        actions?: unknown;
+        hiddenCursor?: unknown;
+        hidden?: unknown;
+        cursor?: unknown;
+        more?: unknown;
+      };
       try {
         remote = JSON.parse(response.body) as typeof remote;
       } catch {
@@ -738,6 +755,8 @@ const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
       if (
         !Array.isArray(remote.actions) ||
         !Array.isArray(remote.hidden) ||
+        (remote.hiddenCursor !== undefined &&
+          (typeof remote.hiddenCursor !== "string" || !/^\d{1,15}$/.test(remote.hiddenCursor))) ||
         typeof remote.cursor !== "string" ||
         !/^\d{1,15}$/.test(remote.cursor) ||
         typeof remote.more !== "boolean"
@@ -785,11 +804,16 @@ const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
           });
         }
       }
-      if (remote.cursor !== cursor) {
+      if (
+        remote.cursor !== cursor ||
+        (remote.hiddenCursor !== undefined && remote.hiddenCursor !== hiddenCursor)
+      ) {
+        hiddenCursor = remote.hiddenCursor ?? hiddenCursor;
         cursor = remote.cursor;
-        keepPlaylistTimelineCursor(db, playlistId, cursor);
+        keepPlaylistTimelineCursor(db, playlistId, `${cursor}:${hiddenCursor}:${scope}`);
       }
-      if (!remote.more || remote.cursor === previousCursor) break;
+      if (!remote.more || (remote.cursor === previousCursor && previousHidden === hiddenCursor))
+        break;
     }
     for (const record of selectPlaylistTimelineRecords(db, playlist.id, true)) {
       const accepted = await pushTimelineRecord(input, path, record);

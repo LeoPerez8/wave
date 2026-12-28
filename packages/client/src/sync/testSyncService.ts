@@ -250,7 +250,8 @@ export const testSyncService = (
         body: JSON.stringify({ ...pull(Number(since)), ...options.pullExtras?.() }),
       };
     }
-    const timeline = /^\/v1\/timeline\?playlist=([^&]+)(?:&since=(\d+))?$/.exec(path);
+    const timeline =
+      /^\/v1\/timeline\?playlist=([^&]+)(?:&since=(\d+)(?:&hiddenSince=\d+)?)?$/.exec(path);
     if (timeline !== null) {
       const playlistId = decodeURIComponent(timeline[1]!);
       const cursor = Number(timeline[2] ?? "0");
