@@ -174,11 +174,11 @@ const assess = (definition: Definition, reported: readonly ReportItem[], now: st
     }),
     ...reported
       .filter(({ name }) => !known.has(name))
-      .map(({ name, weight }) => ({
+      .map(({ name, weight, later }) => ({
         name,
         weight: weight ?? heaviest,
         justified: null,
-        later: null,
+        later,
         cases: null,
         rounds: null,
         value: 0,

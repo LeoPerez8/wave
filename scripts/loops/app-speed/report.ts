@@ -93,16 +93,32 @@ const p90 = (phones: readonly (readonly Sample[])[]): number => {
   return values.find(({ weight }) => (passed += weight) >= line)?.ms ?? 0;
 };
 
+/** Pages that never say when their content shows (useScreenContent), so no use would cover them. */
+export const UNTIMED_SCREENS: readonly string[] = [
+  "/library/discover",
+  "/library/playlist-timeline/[id]",
+  "/library/playlist-timeline/[id]/version",
+  "/library/playlist/[id]/add",
+  "/library/smart-taken-out/[id]",
+];
+
+/**
+ * The phones already time every kind in TIMED and the other screens, so what one of those lacks is
+ * more use, not work: the loop takes no round for it.
+ */
+const MORE_USE = "phones already time it; it needs more use on more phones";
+
 /** An item's value: its p90 as a percentage of its budget. */
 const measured = (name: string, samples: readonly Sample[], budget: number, now: number) => {
   const phones = [...grouped(samples, ({ phone }) => phone).values()].filter(
     (own) => sum(own.map(({ count }) => count)) >= PER_PHONE,
   );
   const counted = phones.flat();
-  if (counted.length === 0) return { name, value: null };
+  if (counted.length === 0) return { name, value: null, later: MORE_USE };
   const newest = Math.max(...counted.map(({ at }) => Date.parse(at)));
   return {
     name,
+    later: MORE_USE,
     value: Math.round((p90(phones) / budget) * 100),
     samples: sum(counted.map(({ count }) => count)),
     // A phone's clock may run ahead of this one.
@@ -207,6 +223,7 @@ export const speedReport = ({
         TIMING_BUDGETS.screen.contentMs,
         now,
       ),
+      ...(UNTIMED_SCREENS.includes(screen) ? { later: null } : {}),
       // Read only until the inventory has the screen.
       weight: 1,
     })),

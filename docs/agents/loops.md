@@ -291,8 +291,8 @@ exact fields and refuses anything else.
 - `items`: each with `name`, `value`, `samples`, `measuredAt` and `conditions`, plus `unreliable`
   with a reason when the number can't be trusted, and
   `share` (up to 1) when the measurement reached only part of the item: the rest is uncovered. `later`
-  says why that rest needs no work, when the loop's own later rounds reach it: it lowers coverage and
-  takes no round. `cases` lists what is wrong in the item, the most important first, each with the
+  says why what is uncovered needs no work, when later rounds or more use reach it: it lowers coverage
+  and takes no round. `cases` lists what is wrong in the item, the most important first, each with the
   `idea` an attempt records and its `line`. A date in the future makes it unreliable too. An
   unmeasured item needs only its `name` and a null `value`. Include items seen in use or in the code that
   the inventory lacks, with their `weight` if known: they lower
@@ -348,9 +348,19 @@ blind spot, and acting on requests over 10 ms for three nights in a row.
 
 ## The app speed loop
 
-`app-speed` maps how much of Wave's real use has a trusted speed measurement. It only measures:
-`observing` stays on, and nobody acts on its rounds until the owner starts the improving stage.
+`app-speed` maps how much of Wave's real use has a trusted speed measurement, and works on raising it.
+Its rounds are `cover` while what work could cover weighs more than the worst problem. They turn to
+speeding things up after that, even if items that only need more use are still uncovered. The owner
+merges every PR.
 
+- **A `cover` round makes phones time the item,** and makes nothing faster. The app's PR adds the
+  timing and its budget to `TIMING_BUDGETS`, with the new kind's line in `TIMED` and in the
+  inventory, which the types and a test ask for. Any other change to the loop's reading goes in a PR of its own. Scrolling has its ticket: #2874.
+- **`unknown` is every touch nothing claimed,** so it can't be timed. Covering it means finding what
+  those touches are and giving each a kind of its own.
+- **An item phones already time takes no round,** however few timings it has: `later` says it needs
+  more use. It still lowers coverage. `UNTIMED_SCREENS` in `report.ts` has the pages that never say
+  when their content shows, which do need work. Take a page off it when it does.
 - **It reads the logs phones uploaded** in the last `coverage.maxAgeDays` days, from their "Speed
   since" summaries. It keeps them in `~/.wave/loops/app-speed/logs/` and deletes each once it leaves the
   window. Its notes show how people use Wave, so they stay in the history. A ticket may have a kind's

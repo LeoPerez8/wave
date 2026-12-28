@@ -83,7 +83,7 @@ export type ReportItem = {
   readonly name: string;
   /** Its use in the inventory's units, read only when the inventory doesn't have the item. */
   readonly weight: number | null;
-  /** Why the uncovered part needs no work: the loop's own later measurements reach it. */
+  /** Why the uncovered part needs no work: later rounds or more use reach it. */
   readonly later: string | null;
 } & (
   | {

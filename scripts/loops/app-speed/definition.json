@@ -184,7 +184,8 @@
     {
       "name": "screen /library/discover",
       "weight": 1,
-      "minSamples": 10
+      "minSamples": 10,
+      "justified": "Only sends an old link to Home: it has no content of its own to time"
     },
     {
       "name": "screen /library/discover-mix/[id]",
@@ -248,6 +249,56 @@
     },
     {
       "name": "screen /library/stats/[ranking]",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/stats/decade/[decade]",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/stats/discovery",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/stats/genre/[family]",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/stats/genres",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/stats/habits",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/stats/never-played",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/stats/song",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/stats/song-lists",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/stats/taste",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/stats/time-listened",
       "weight": 1,
       "minSamples": 10
     },
@@ -409,14 +460,14 @@
   ],
   "hardLimits": [],
   "emergency": null,
-  "observing": true,
+  "observing": false,
   "guardMetrics": [],
   "paths": ["apps/mobile/src/", "packages/core/src/", "packages/client/src/"],
   "autonomy": {
     "level": "owner"
   },
   "limits": {
-    "hours": 0.5,
+    "hours": 2,
     "roundsWithoutGain": 3
   }
 }

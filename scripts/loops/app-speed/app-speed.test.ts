@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { COUNTED_KIND_NAMES } from "../../../packages/core/src/interactions.ts";
 import {
@@ -8,8 +8,16 @@ import {
   type TimingWindow,
 } from "../../../packages/core/src/timing.ts";
 import { decideRound } from "../decide.ts";
-import { parseDefinition, parseReport } from "../format.ts";
-import { AT_LEAST_30, CONDITIONS, inventoryOf, ON_EMULATOR, speedReport, TIMED } from "./report.ts";
+import { parseDefinition, parseReport, type Round } from "../format.ts";
+import {
+  AT_LEAST_30,
+  CONDITIONS,
+  inventoryOf,
+  ON_EMULATOR,
+  speedReport,
+  TIMED,
+  UNTIMED_SCREENS,
+} from "./report.ts";
 import { screensOf } from "./screens.ts";
 import { summariesIn, type Summary, type Upload } from "./summaries.ts";
 
@@ -17,6 +25,7 @@ const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.m
 const definition = parseDefinition(JSON.parse(read("scripts/loops/app-speed/definition.json")));
 const kinds = Object.keys(TIMED) as TimingKind[];
 
+const LATER = "phones already time it; it needs more use on more phones";
 const NOW = Date.parse("2026-04-11T00:00:00Z");
 const screens = screensOf([
   "_layout.tsx",
@@ -177,7 +186,7 @@ test("the app's own router is read, and a new screen shows up without an edit", 
   );
   assert.deepEqual(
     items.find(({ name }) => name === "screen /invented"),
-    { name: "screen /invented", value: null, weight: 1, later: null },
+    { name: "screen /invented", value: null, weight: 1, later: LATER },
   );
 });
 
@@ -226,8 +235,8 @@ test("an item is covered only with enough phones, a slower one among them", () =
   };
   const fast = "samsung SM-S999X";
   const slow = "samsung SM-A999X";
-  assert.equal(uncovered([fast, slow]), "not measured on 3 phones");
-  assert.equal(uncovered([fast, fast, fast]), "not measured on a slower phone");
+  assert.equal(uncovered([fast, slow]), `not measured on 3 phones; ${LATER}`);
+  assert.equal(uncovered([fast, fast, fast]), `not measured on a slower phone; ${LATER}`);
   assert.equal(uncovered([fast, fast, slow]), undefined);
 });
 
@@ -247,6 +256,67 @@ test("what only the emulator measures isn't covered, and the notes say so", () =
   const scenarios = read("scripts/perf/scenarios.ts");
   for (const name of Object.values(ON_EMULATOR).flat())
     assert.ok(scenarios.includes(`name: "${name}"`), `perf.ts has no scenario ${name}`);
+});
+
+test("a round covers what no phone times, never what only needs more use", () => {
+  const night = (
+    at: string,
+    uploads: readonly Upload[],
+    history: readonly Round[],
+    pages = screens,
+  ) =>
+    decideRound({
+      definition,
+      report: speedReport({
+        summaries: summariesIn(uploads),
+        screens: pages,
+        inventory: definition.inventory,
+        now: NOW,
+      }),
+      history: { read: history, damaged: [] },
+      attempts: { read: [], damaged: [] },
+      merged: new Set(),
+      stopped: false,
+      now: at,
+    });
+  const phones = (tabs: number) =>
+    ["SM-S999X", "SM-S999X", "SM-A999X"].map((model, at) =>
+      upload(`${at}`, { measurements: times(tabs, tab(50)) }, { model: `samsung ${model}` }),
+    );
+  const first = night("2026-04-11T00:00:00Z", phones(30), []);
+  assert.equal(first.action, "cover");
+  assert.equal(first.item, "scroll");
+  // Tabs lost their coverage for want of use, so the next round still takes the scroll.
+  const second = night("2026-04-12T00:00:00Z", phones(3), [first]);
+  assert.ok(second.coverage < first.coverage);
+  assert.ok(second.uncovered.find(({ name }) => name === "tab")?.why.endsWith(LATER));
+  assert.equal(second.item, "scroll");
+  // A screen the app gained lowers coverage too, and only its line in the inventory is missing.
+  const more = night("2026-04-12T00:00:00Z", phones(30), [first], screensOf(["invented.tsx"]));
+  assert.ok(more.coverage < first.coverage);
+  assert.ok(more.uncovered.find(({ name }) => name === "screen /invented")?.why.endsWith(LATER));
+  assert.equal(more.item, "scroll");
+});
+
+test("a page that never says its content shows isn't waiting for more use", () => {
+  const app = "apps/mobile/src/app";
+  for (const screen of UNTIMED_SCREENS) {
+    const page = [`${app}${screen}.tsx`, `${app}${screen}/index.tsx`].find((path) =>
+      existsSync(new URL(`../../../${path}`, import.meta.url)),
+    );
+    assert.ok(page !== undefined, `${screen} is gone from the app`);
+    assert.ok(!read(page).includes("useScreenContent"), `${screen} is timed now`);
+  }
+  const { items } = parseReport(
+    speedReport({
+      summaries: summariesIn([upload("a", { measurements: [tab(40)] })]),
+      screens: screensOf(UNTIMED_SCREENS.map((screen) => `${screen.slice(1)}.tsx`)),
+      inventory: definition.inventory,
+      now: NOW,
+    }),
+  );
+  for (const screen of UNTIMED_SCREENS)
+    assert.equal(items.find(({ name }) => name === `screen ${screen}`)?.later, null);
 });
 
 test("a screen is judged by its content, from a route with any id", () => {
@@ -298,7 +368,7 @@ test("the definition has every interaction, and its conditions are the report's"
   for (const name of AT_LEAST_30)
     assert.ok((definition.inventory.find((item) => item.name === name)?.weight ?? 0) >= 30, name);
   assert.deepEqual(definition.coverage.conditions, CONDITIONS);
-  assert.equal(definition.observing, true);
+  assert.equal(definition.observing, false);
 });
 
 test("no log in the window is a failed measurement, and nothing in a report names a person", () => {
