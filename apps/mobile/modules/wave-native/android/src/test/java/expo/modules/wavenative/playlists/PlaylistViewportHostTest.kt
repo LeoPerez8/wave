@@ -331,6 +331,27 @@ class PlaylistViewportHostTest {
     assertEquals(0, datasetChanges)
   }
 
+  @Test fun narrowingAgainKeepsEarlierDeparturesUntilTheyFinishOrReturn() {
+    stepMotion()
+    rows(3)
+    val find = mode.copy(finding = true, query = "a")
+    publish(update(order = longArrayOf(0, 1), mode = find))
+    val first = host.getChildAt(1)
+    val initialAlpha = first.alpha
+    publish(update(order = longArrayOf(0), mode = find.copy(query = "ab")))
+    assertEquals(3, host.childCount)
+    assertSame(first, host.getChildAt(1))
+    assertTrue(first.alpha > 0f && first.alpha < initialAlpha)
+    publish(update(order = longArrayOf(0, 1), mode = find))
+    assertEquals(2, host.childCount)
+    assertSame(first, host.getChildAt(1))
+    assertEquals(2, shownRows().size)
+    assertTrue(rowView(1).alpha > 0f && rowView(1).alpha < 1f)
+    repeat(10) { settle() }
+    assertEquals(1, host.childCount)
+    assertEquals(1f, rowView(1).alpha, 0f)
+  }
+
   @Test fun filteringTheLastSongFadesOnlyItsImageAndReversesIntoOneLiveRow() {
     stepMotion()
     rows(1)
