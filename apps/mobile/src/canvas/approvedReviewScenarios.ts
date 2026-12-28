@@ -152,29 +152,28 @@ const homeMostPlayed = (
     const { strings } = (await import("@/localisation/localisation")).currentLocalisation();
     const label =
       selected === "favorites" ? strings.home.sections.favorites : strings.stats.facts[selected];
-    const tab = () => {
+    const mostPlayed = () => {
       const group = document.querySelector(
         `[role="tablist"][aria-label="${strings.home.sections["most-played"]}"]`,
       );
       const tabs = group?.querySelectorAll<HTMLElement>('[role="tab"]');
       if (tabs?.length !== 4) return null;
-      return [...tabs].find((element) => element.getAttribute("aria-label") === label);
+      const tab = [...tabs].find((element) => element.getAttribute("aria-label") === label);
+      return tab && { tab, preview: group?.parentElement?.nextElementSibling };
     };
-    (await waitForControl(tab, name)).click();
-    const preview = {
-      songs: "Paper Moonrise",
+    (await waitForControl(mostPlayed, name)).tab.click();
+    const expected = {
+      songs: strings.stats.compactPlays(2),
       albums: "Night Ferry 3",
-      artists: "The Harbor Lights",
+      artists: strings.stats.plays(7),
       favorites: "Glass Garden",
     };
-    await waitForControl(
-      () =>
-        tab()?.getAttribute("aria-selected") === "true" &&
-        document.body.innerText.includes(preview[selected])
-          ? true
-          : null,
-      `${name} preview`,
-    );
+    await waitForControl(() => {
+      const current = mostPlayed();
+      // React Native Web omits accessibilityState.selected. Check the actual tab underline.
+      if (!current?.tab.querySelector(".border-accent")) return null;
+      return current.preview?.textContent?.includes(expected[selected]) ? true : null;
+    }, `${name} preview`);
   },
 });
 
