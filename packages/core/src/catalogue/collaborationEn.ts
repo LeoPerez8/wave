@@ -40,6 +40,7 @@ export const collaborationEn = {
 
   /** The Library's invites, above the playlists. */
   invites: (count: number): string => `Invites · ${n(count)}`,
+  viewInvite: "View",
   inviteLine: (name: string, songs: string): string => `${name} invited you · ${songs}`,
   decline: "Decline",
   accept: "Accept",

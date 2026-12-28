@@ -124,7 +124,8 @@ export const playlistsPtBr: typeof playlistsEn = {
   noPlaylists: "Nenhuma playlist",
   personalTab: "Suas playlists",
   smartTab: "Inteligentes",
-  noSmartPlaylists: "As playlists inteligentes aparecem aqui quando têm músicas.",
+  noSmartPlaylists:
+    "No menu de Playlists, toque em Playlists inteligentes e escolha quais aparecem aqui, mesmo vazias.",
   playlistCount: (count: number): string =>
     plural("pt-BR", count, {
       zero: "Nenhuma playlist",
