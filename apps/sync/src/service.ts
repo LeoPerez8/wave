@@ -665,16 +665,17 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
   });
 
   /** Playlist Timeline is playlist-scoped: access follows the playlist and its membership, not the account pull. */
-  const timelineAccess = async (playlistId: string, accountId: string): Promise<boolean> => {
+  const timelineEntryLimit = async (playlistId: string, accountId: string): Promise<number> => {
+    // The owner is also a member, so membership takes precedence over ownership.
     const result = await db.execute({
-      sql: `SELECT 1 AS allowed FROM playlists p
-            WHERE p.account_id = ? AND p.id = ? AND p.deleted = 0
-            UNION ALL
-            SELECT 1 AS allowed FROM collaboration_members m
-            WHERE m.playlist_id = ? AND m.account_id = ? LIMIT 1`,
-      args: [accountId, playlistId, playlistId, accountId],
+      sql: `SELECT EXISTS (SELECT 1 FROM collaboration_members WHERE playlist_id=? AND account_id=?) AS member,
+                   EXISTS (SELECT 1 FROM playlists WHERE account_id=? AND id=? AND deleted=0) AS owned`,
+      args: [playlistId, accountId, accountId, playlistId],
     });
-    return result.rows.length > 0;
+    const access = result.rows[0];
+    if (Number(access?.member)) return limits.maxCollaborativeEntries;
+    if (Number(access?.owned)) return limits.maxPlaylistEntries;
+    throw failure(404, "not_found");
   };
 
   const timelinePlaylist = (url: URL): string => {
@@ -686,7 +687,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
 
   const readTimeline = withSession(async ({ url }, session) => {
     const playlistId = timelinePlaylist(url);
-    if (!(await timelineAccess(playlistId, session.accountId))) throw failure(404, "not_found");
+    await timelineEntryLimit(playlistId, session.accountId);
     if (url.searchParams.has("part")) {
       const sequence = url.searchParams.get("sequence") ?? "";
       const part = url.searchParams.get("part") ?? "";
@@ -742,7 +743,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
 
   const writeTimeline = withSession(async ({ request, url }, session) => {
     const playlistId = timelinePlaylist(url);
-    if (!(await timelineAccess(playlistId, session.accountId))) throw failure(404, "not_found");
+    const entryLimit = await timelineEntryLimit(playlistId, session.accountId);
     const body = await readJson(request);
     if (typeof body !== "object" || body === null || Array.isArray(body))
       throw failure(400, "bad_request");
@@ -759,8 +760,8 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
         typeof row.complete !== "boolean" ||
         !Array.isArray(row.before) ||
         !Array.isArray(row.after) ||
-        row.before.length > 10_000 ||
-        row.after.length > 10_000
+        row.before.length > entryLimit ||
+        row.after.length > entryLimit
       )
         throw failure(400, "bad_request");
       for (const side of [row.before, row.after]) {
@@ -837,7 +838,8 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
             if (!counts) throw failure(400, "bad_request");
             beforeCount += Number(counts.before_count);
             afterCount += Number(counts.after_count);
-            if (beforeCount > 10000 || afterCount > 10000) throw failure(400, "bad_request");
+            if (beforeCount > entryLimit || afterCount > entryLimit)
+              throw failure(400, "bad_request");
           }
           // Each row carries cumulative counts so validating a later part reads only its predecessor.
           await tx.execute({
