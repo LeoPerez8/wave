@@ -162,6 +162,14 @@ test("a recording added back under a new entry ID cannot be recovered again", ()
   );
 });
 
+test("recovered legacy songs stay searchable only in Changes", () => {
+  const records = [storedRecord("legacy:a", 1, "legacy", [song("a", "Old song")])];
+  for (const query of ["old", "artist"]) {
+    assert.equal(legacyTimelineRows(records, [], query)[0]?.record.id, "legacy:a");
+    assert.deepEqual(timelineRemovals([], records, [], query), []);
+  }
+});
+
 test("legacy Changes searches available titles and artists and highlights their prefixes", () => {
   const records = [legacyRecord("legacy:a", 1), legacyRecord("legacy:b", 2)];
   const entries = [{ syncId: "a", title: "Céu", artists: ["João"] }];

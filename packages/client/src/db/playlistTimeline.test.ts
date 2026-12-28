@@ -15,6 +15,8 @@ import {
   recoverPlaylistTimelineSongs,
   removePlaylistItems,
   restorePlaylistItems,
+  restoreGraveyardItem,
+  selectPlaylistGraveyard,
   selectPlaylists,
   selectPlaylistEntries,
   selectPlaylistTimelinePlaybackEntries,
@@ -79,8 +81,39 @@ test("upgrade keeps legacy removals as incomplete records and makes no historica
       selectPlaylistTimelineVersions(db, 1).map(({ actionId }) => actionId),
       ["baseline:old-playlist"],
     );
+    const [removed] = selectPlaylistGraveyard(db, 1);
+    assert.ok(removed);
+    restoreGraveyardItem(db, 1, removed.itemId, 400);
+    assert.deepEqual(selectPlaylistGraveyard(db, 1), []);
+    const marker = selectPlaylistTimelinePage(db, 1, 0, 10).find((row) => row.kind === "legacy");
+    assert.deepEqual(
+      marker?.songs.map(({ title, artists }) => [title, artists]),
+      [["Old song", ["Artist"]]],
+    );
+    assert.equal(selectPlaylistTimelineVersion(db, 1, "legacy:old-entry", "before"), undefined);
     makePrivateCopy(db, "old-playlist");
     const legacyId = "legacy:" + privateCopyId("old-entry");
+    const copied = selectPlaylistTimelineRecords(db, 1, true).find(({ id }) => id === legacyId);
+    assert.ok(copied);
+    assert.equal(copied.before[0]?.id, privateCopyId("old-entry"));
+    const other = await openTestDatabase();
+    try {
+      const playlist = createPlaylist(other, "Other", [], 500);
+      const target = other
+        .select()
+        .from(playlists)
+        .where(eq(playlists.id, playlist.playlistId))
+        .get();
+      assert.ok(target);
+      assert.ok(keepPulledPlaylistTimelineRecord(other, target.syncId, copied));
+      assert.equal(
+        selectPlaylistTimelinePage(other, playlist.playlistId, 0, 10)[0]?.songs[0]?.title,
+        "Old song",
+      );
+      assert.deepEqual(selectPlaylistGraveyard(other, playlist.playlistId), []);
+    } finally {
+      closeTestDatabase(other);
+    }
     assert.deepEqual(
       selectHiddenPlaylistTimelineActions(db, privateCopyId("old-playlist"), "viewer"),
       [legacyId],

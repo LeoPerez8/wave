@@ -282,6 +282,7 @@ export interface StoredTimelineRecord {
   readonly authorId: string | null;
   readonly complete: boolean;
   readonly pushed: boolean;
+  /** For incomplete legacy records this holds just the removed song, never a playlist version. */
   readonly before: readonly StoredTimelineSong[];
   readonly after: readonly StoredTimelineSong[];
 }
@@ -313,7 +314,7 @@ export const selectPlaylistTimelineRecords = (
       authorId: row.authorId,
       complete: row.complete,
       pushed: row.pushed,
-      before: row.complete ? sideSongs(db, row.id, "before") : [],
+      before: row.complete || row.kind === "legacy" ? sideSongs(db, row.id, "before") : [],
       after: row.complete ? sideSongs(db, row.id, "after") : [],
     }));
 
@@ -355,7 +356,9 @@ export const keepPulledPlaylistTimelineRecord = (
       pushed: true,
     })
     .run();
-  if (record.complete) {
+  if (record.kind === "legacy") {
+    writeSide(db, record.id, "before", record.before.slice(0, 1));
+  } else if (record.complete) {
     writeSide(db, record.id, "before", record.before);
     writeSide(db, record.id, "after", record.after);
   }
@@ -468,7 +471,7 @@ export const selectPlaylistTimelinePage = (
     const kind = row.kind as TimelineAction["kind"] | "legacy";
     const change: ReturnType<typeof changedSongs> =
       kind === "legacy"
-        ? { songs: [], moreSongs: false }
+        ? { songs: sideSongs(db, row.id, "before"), moreSongs: false }
         : changedSongs(db, row.id, kind, page.length === 0 ? (batch?.offset ?? 0) : 0, remaining);
     page.push({ ...row, kind, ...change });
     remaining -= change.songs.length;
