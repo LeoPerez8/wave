@@ -26,6 +26,7 @@ import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { playlistCardRowHeight } from "@/catalog/playlistTileSize";
 import { EmptyState } from "@/components/EmptyState";
 import { useLargeTitleTop } from "@/components/LargeTitleScreen";
+import { useChromeInset } from "@/chrome/chrome";
 import { TextButton } from "@/components/TextButton";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { openPlaylistActions } from "@/playback/ActionsMenu";
@@ -258,6 +259,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
   const read = useLibraryQueryState("playlists");
   useScreenContent(read === "ready");
   const layout = usePlaylistLayout();
+  const bottomInset = useChromeInset();
   const tile = useTileSize(layout);
   const { fontScale } = useWindowDimensions();
   const titleTop = useLargeTitleTop();
@@ -311,7 +313,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
       <ScrollView
         ref={smartScroll}
         className="flex-1"
-        contentContainerStyle={{ paddingHorizontal: grid.margin }}
+        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
       >
         <PlaylistBrowseHeader selected={browseTab} onSelect={selectBrowseTab} />
         <SmartInPlaylists
