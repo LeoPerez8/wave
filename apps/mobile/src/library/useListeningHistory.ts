@@ -127,7 +127,13 @@ export const useListeningHistory = (
         reads.remove(plays);
       };
       const stop = onLibraryChange(({ kind, burst, edited }) => {
-        if (kind === "plays") readMonths();
+        if (
+          kind === "plays" &&
+          (edited === undefined || edited === "any" || edited.months === undefined)
+        )
+          readMonths();
+        if (edited !== undefined && edited !== "any" && edited.months !== undefined)
+          setMonths(edited.months);
         if (edited !== undefined && edited !== "any") edit(edited);
         else if (kind === "tracks") schedule("refresh", 0);
         // Not a burst: a loaded row may have left, come back or changed (the Wave account removed

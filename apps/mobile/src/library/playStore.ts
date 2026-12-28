@@ -111,9 +111,14 @@ export interface PlayStore {
    */
   readonly removePlays: (
     ids: readonly number[],
-  ) => Effect.Effect<readonly number[], LibraryStoreError>;
+  ) => Effect.Effect<
+    { readonly plays: readonly number[]; readonly months: readonly ListeningHistoryMonth[] },
+    LibraryStoreError
+  >;
   /** Brings the removed plays [ids] back as they were (Undo). */
-  readonly restorePlays: (ids: readonly number[]) => Effect.Effect<void, LibraryStoreError>;
+  readonly restorePlays: (
+    ids: readonly number[],
+  ) => Effect.Effect<readonly ListeningHistoryMonth[], LibraryStoreError>;
   /** Those of the plays [ids] that are removed now, for what learned from them. */
   readonly removedPlaysAmong: (
     ids: readonly number[],
@@ -298,13 +303,23 @@ export const playStore = (
         () => id,
       ).pipe(Effect.tap(() => Effect.sync(() => play.counted && countedPlaysChanged()))),
     removePlays: (ids) =>
-      historyWrite("remove plays", () => removePlays(db, ids, Date.now()), lowestPlay).pipe(
-        Effect.tap((removed) => Effect.sync(() => removed.length > 0 && countedPlaysChanged())),
+      historyWrite(
+        "remove plays",
+        () => {
+          const plays = removePlays(db, ids, Date.now());
+          return { plays, months: listeningHistoryMonths(db) };
+        },
+        ({ plays }) => lowestPlay(plays),
+      ).pipe(
+        Effect.tap(({ plays }) => Effect.sync(() => plays.length > 0 && countedPlaysChanged())),
       ),
     restorePlays: (ids) =>
       historyWrite(
         "bring removed plays back",
-        () => restorePlays(db, ids, Date.now()),
+        () => {
+          restorePlays(db, ids, Date.now());
+          return listeningHistoryMonths(db);
+        },
         () => lowestPlay(ids),
       ).pipe(Effect.tap(() => Effect.sync(countedPlaysChanged))),
     removedPlaysAmong: (ids) =>

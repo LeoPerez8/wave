@@ -146,12 +146,52 @@ const openHistory = async (db: TestDatabase, query = "") => {
     /** What was asked of the store since the last call. */
     asked: () => asked.splice(0),
     ids: () => view.shown!.rows.map(({ id }) => id),
+    months: () => view.shown!.months,
     find: async (find: string) => {
       await act(async () => screen.update(createElement(History, { find })));
     },
     close: () => act(async () => screen.unmount()),
   };
 };
+
+test("local removal and Undo keep the month selector current without another store read", async () => {
+  const db = await openTestDatabase();
+  const track = addTrack(db, { title: "Airbag" });
+  const earlier = recordPlay(db, play(track, new Date(2025, 0, 10).getTime()));
+  const later = recordPlay(db, play(track, new Date(2025, 0, 11).getTime()));
+  const history = await openHistory(db);
+  assert.deepEqual(
+    history.months().map(({ latestPlayId }) => latestPlayId),
+    [later],
+  );
+
+  history.asked();
+  await act(async () => void (await removePlaysWithUndo([later])));
+  assert.deepEqual(history.asked(), ["removePlays"]);
+  assert.deepEqual(
+    history.months().map(({ latestPlayId }) => latestPlayId),
+    [earlier],
+  );
+
+  history.asked();
+  await act(async () => around.toasts[0]!.undo());
+  assert.deepEqual(history.asked(), ["restorePlays", "listeningHistoryPlays"]);
+  assert.deepEqual(
+    history.months().map(({ latestPlayId }) => latestPlayId),
+    [later],
+  );
+
+  history.asked();
+  await act(async () => void (await removePlaysWithUndo([earlier, later])));
+  assert.deepEqual(history.asked(), ["removePlays"]);
+  assert.deepEqual(history.months(), []);
+  await act(async () => around.toasts[1]!.undo());
+  assert.deepEqual(
+    history.months().map(({ latestPlayId }) => latestPlayId),
+    [later],
+  );
+  await history.close();
+});
 
 const longHistory = async (plays: number) => {
   const db = await openTestDatabase();
