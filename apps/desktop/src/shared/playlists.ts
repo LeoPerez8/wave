@@ -197,6 +197,10 @@ export interface PlaylistContract {
     readonly args: readonly [playlistId: number, itemId: number];
     readonly result: void;
   };
+  readonly "playlists.timelineRestoreLegacy": {
+    readonly args: readonly [playlistId: number, itemId: number];
+    readonly result: void;
+  };
   /** Plays the Graveyard's songs from [itemId]'s; none of them is restored. */
   readonly "playlists.playGraveyard": {
     readonly args: readonly [playlistId: number, itemId: number];
@@ -287,6 +291,7 @@ export const PLAYLIST_CALLS = [
   "playlists.move",
   "playlists.graveyard",
   "playlists.restore",
+  "playlists.timelineRestoreLegacy",
   "playlists.forget",
   "playlists.chooseImport",
   "playlists.runImport",
@@ -329,6 +334,7 @@ export interface PlaylistBridge {
   readonly move: Call<"playlists.move">;
   readonly graveyard: Call<"playlists.graveyard">;
   readonly restore: Call<"playlists.restore">;
+  readonly timelineRestoreLegacy: Call<"playlists.timelineRestoreLegacy">;
   readonly forget: Call<"playlists.forget">;
   readonly chooseImport: Call<"playlists.chooseImport">;
   readonly runImport: Call<"playlists.runImport">;
@@ -375,6 +381,8 @@ export const playlistBridge = (invoke: Invoke): PlaylistBridge => ({
   graveyard: (playlistId, offset, limit) =>
     invoke("playlists.graveyard", playlistId, offset, limit),
   restore: (playlistId, itemId) => invoke("playlists.restore", playlistId, itemId),
+  timelineRestoreLegacy: (playlistId, itemId) =>
+    invoke("playlists.timelineRestoreLegacy", playlistId, itemId),
   forget: (playlistId, itemId) => invoke("playlists.forget", playlistId, itemId),
   chooseImport: () => invoke("playlists.chooseImport"),
   runImport: (answers) => invoke("playlists.runImport", answers),

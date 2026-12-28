@@ -433,7 +433,7 @@ export function Timeline({
                 <button
                   onClick={() =>
                     void window.wave.playlists
-                      .restore(playlistId, itemId)
+                      .timelineRestoreLegacy(playlistId, itemId)
                       .then(changed)
                       .catch(() => failed())
                   }

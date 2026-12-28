@@ -708,10 +708,14 @@ test("Legacy restore rechecks collaborative membership, while forget stays restr
     db.run(
       sql`INSERT INTO collaborations (playlist_sync_id,owned,members) SELECT sync_id,0,'[]' FROM playlists WHERE id=${id}`,
     );
-    assert.throws(() => playlists.restore(id, item));
+    db.run(sql`INSERT INTO playlist_timeline_actions (id, playlist_id, sequence, at, kind, complete)
+      SELECT 'legacy:' || sync_id, playlist_id, 0, removed_at, 'legacy', 0 FROM playlist_items WHERE id=${item}`);
+    assert.throws(() => playlists.timelineRestoreLegacy(id, item), /not editable/);
     db.run(sql`UPDATE collaborations SET members='[{"accountId":"editor","self":true}]'`);
     assert.throws(() => playlists.forget(id, item));
-    playlists.restore(id, item);
+    assert.throws(() => playlists.restore(id, item));
+    playlists.timelineRestoreLegacy(id, item);
+    assert.throws(() => playlists.timelineRestoreLegacy(id, item), /Missing legacy removal/);
     assert.deepEqual(pageTitles(db, id), ["Road"]);
   });
 });

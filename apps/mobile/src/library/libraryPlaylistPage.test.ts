@@ -21,6 +21,7 @@ const [{ useLibraryPlaylistPage }] = await loadWithStubs<
   [typeof import("./libraryPlaylistPage.tsx")]
 >([import.meta.resolve("./libraryPlaylistPage.tsx")], {
   ...nativeStubs(),
+  "./playlistTimeline": nothing("preparePlaylistTimeline"),
   "react-native": stubModule('export const View = "view", useWindowDimensions = () => ({});'),
   "@/library/hooks": stubModule(
     "export const usePlaylist = () => globalThis.__libraryPlaylist.detail;",

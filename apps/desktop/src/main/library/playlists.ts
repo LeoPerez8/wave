@@ -198,6 +198,19 @@ export const createPlaylists = (options: PlaylistOptions) => {
   };
   const livePlaylists = () =>
     db.all<{ id: number; name: string }>(sql`SELECT id, name FROM playlists WHERE deleted=0`);
+  // Only upgrade markers have legacy controls. Core chooses modern removals by recording.
+  const legacyActions = (playlistId: number, itemIds: readonly number[]) =>
+    new Map(
+      db
+        .all<{ itemId: number; actionId: string }>(
+          sql`
+        SELECT pi.id AS itemId,a.id AS actionId FROM playlist_items pi
+        JOIN playlist_timeline_actions a ON a.id='legacy:' || pi.sync_id AND a.playlist_id=pi.playlist_id
+        WHERE pi.playlist_id=${playlistId} AND pi.deleted=1 AND a.kind='legacy' AND a.at=pi.removed_at
+        AND pi.id IN (SELECT value FROM json_each(${JSON.stringify(itemIds)}))`,
+        )
+        .map((row) => [row.itemId, row.actionId]),
+    );
   const timelineAccess = (playlistId: number) => {
     const syncId = db.get<{ syncId: string }>(
       sql`SELECT sync_id AS syncId FROM playlists WHERE id=${playlistId} AND deleted=0`,
@@ -564,17 +577,9 @@ export const createPlaylists = (options: PlaylistOptions) => {
           entries.flatMap((entry) => ("trackId" in entry ? [entry.trackId] : [])),
         ).map((row) => [row.id, row]),
       );
-      // Only upgrade markers have legacy controls. Core chooses modern removals by recording.
-      const actionIds = new Map(
-        db
-          .all<{ itemId: number; actionId: string }>(
-            sql`
-        SELECT pi.id AS itemId,a.id AS actionId FROM playlist_items pi
-        JOIN playlist_timeline_actions a ON a.id='legacy:' || pi.sync_id AND a.playlist_id=pi.playlist_id
-        WHERE pi.playlist_id=${playlistId} AND a.kind='legacy' AND a.at=pi.removed_at
-        AND pi.id IN (SELECT value FROM json_each(${JSON.stringify(entries.map((entry) => entry.itemId))}))`,
-          )
-          .map((row) => [row.itemId, row.actionId]),
+      const actionIds = legacyActions(
+        playlistId,
+        entries.map((entry) => entry.itemId),
       );
       options.keepStreams?.(entries.flatMap((entry) => ("song" in entry ? [entry.song] : [])));
       return {
@@ -613,7 +618,14 @@ export const createPlaylists = (options: PlaylistOptions) => {
       return options.play(songs, index, { kind: "playlist", id: String(playlistId) });
     },
     restore: (playlistId: number, itemId: number): void => {
+      refuseCollaborative(db, playlistId);
+      restoreGraveyardItem(db, playlistId, itemId, now());
+      changed();
+    },
+    timelineRestoreLegacy: (playlistId: number, itemId: number): void => {
       if (!timelineAccess(playlistId).canRecover) throw new Error("Playlist is not editable");
+      if (!legacyActions(playlistId, [itemId]).has(itemId))
+        throw new Error("Missing legacy removal");
       restoreGraveyardItem(db, playlistId, itemId, now());
       changed();
     },
