@@ -1,3 +1,4 @@
+import { StorageRow } from "./StorageRow";
 import { useLocalisation } from "@/localisation/localisation";
 import { router } from "@/lib/timingRouter";
 import { healthSummary } from "@wave/core";
@@ -97,6 +98,7 @@ export function LibrarySettingsSection() {
         onPress={() => router.push("/music-folders")}
       />
       <SettingsNote>{strings.settings.theFoldersOnYourPhoneThatWave}</SettingsNote>
+      <StorageRow />
       <SkipVoiceNotes />
       <LibraryHealthRow scanning={scanning} />
       <View style={{ marginTop: SECTION_GAP }}>

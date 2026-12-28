@@ -3,6 +3,7 @@ package expo.modules.wavenative
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Application
+import android.app.usage.StorageStatsManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -328,6 +329,21 @@ class WaveNativeModule : Module() {
 
     /** The Library store kept the charging job's results through [seq]: the job forgets them. */
     AsyncFunction("forgetLibraryMeasurements") { seq: Double -> LibraryMeasurements.forget(context, seq.toLong()) }
+
+    // Our own UID needs no usage-access grant. Keep the volume readings independent
+    // of the package stats, whose dataBytes already include cacheBytes.
+    AsyncFunction("phoneStorage") {
+      val manager = context.getSystemService(StorageStatsManager::class.java)
+      val volume = StorageManager.UUID_DEFAULT
+      val wave = runCatching { manager?.queryStatsForUid(volume, android.os.Process.myUid()) }.getOrNull()
+      mapOf(
+        "app" to wave?.appBytes?.toDouble(),
+        "dataIncludingCache" to wave?.dataBytes?.toDouble(),
+        "cache" to wave?.cacheBytes?.toDouble(),
+        "free" to runCatching { manager?.getFreeBytes(volume)?.toDouble() }.getOrNull(),
+        "capacity" to runCatching { manager?.getTotalBytes(volume)?.toDouble() }.getOrNull(),
+      )
+    }
 
     /** Opens the system "All files access" screen for Wave. Re-check access when the app is active again. */
     AsyncFunction("requestAllFilesAccess") {
