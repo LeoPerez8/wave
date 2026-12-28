@@ -84,8 +84,51 @@ const localDate = (at: number) => {
   ].join("-");
 };
 
+/** Changes keeps the original credit even when recovery clears the live tombstone. */
+export function legacyChanges(
+  records: readonly {
+    id: string;
+    kind: string;
+    at: number;
+    songs: readonly { title: string; artists: readonly string[]; artworkHash: string | null }[];
+  }[],
+  entries: readonly {
+    timelineActionId: string;
+    itemId: number;
+    title: string;
+    artist: string;
+    artworkHash: string | null;
+  }[],
+) {
+  const live = new Map(entries.map((row) => [row.timelineActionId, row]));
+  return records.flatMap((record) => {
+    if (record.kind !== "legacy") return [];
+    const entry = live.get(record.id);
+    const song = record.songs[0];
+    const row = song
+      ? { title: song.title, artist: song.artists.join(", "), artworkHash: song.artworkHash }
+      : entry;
+    return row
+      ? [
+          {
+            ...row,
+            timelineActionId: record.id,
+            removedAt: record.at,
+            itemId: entry?.itemId ?? null,
+          },
+        ]
+      : [];
+  });
+}
+
 export const visibleLegacyRows = <
-  T extends { timelineActionId: string; removedAt: number; title: string; artist: string },
+  T extends {
+    timelineActionId: string;
+    itemId: number | null;
+    removedAt: number;
+    title: string;
+    artist: string;
+  },
 >(
   legacy: readonly T[],
   byId: ReadonlyMap<string, unknown>,
@@ -99,7 +142,7 @@ export const visibleLegacyRows = <
       byId.has(row.timelineActionId) &&
       (view === "changes"
         ? day === null || day === localDate(row.removedAt)
-        : !hiddenIds.has(row.timelineActionId)) &&
+        : row.itemId !== null && !hiddenIds.has(row.timelineActionId)) &&
       (query.trim() === "" ||
         searchTimelineAction(
           {

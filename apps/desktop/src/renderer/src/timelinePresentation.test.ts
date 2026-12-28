@@ -10,6 +10,7 @@ import {
 import {
   desktopTimelineDays,
   visibleLegacyRows,
+  legacyChanges,
   readTimelinePage,
   timelineDayEnd,
   missingFromPlaylist,
@@ -145,9 +146,28 @@ test("a split action stays one searchable batch and resumes at the next header",
   ]);
 });
 
+test("legacy Changes retain the original song after recovery clears Removed", () => {
+  const record = {
+    id: "legacy:a",
+    kind: "legacy",
+    at: 123,
+    songs: [{ title: "Old song", artists: ["Artist"], artworkHash: null }],
+  };
+  const ids = new Map([[record.id, record]]);
+  for (const query of ["old", "artist"]) {
+    const rows = legacyChanges([record], []);
+    assert.equal(
+      visibleLegacyRows(rows, ids, new Set(), "changes", null, query)[0]?.timelineActionId,
+      record.id,
+    );
+    assert.deepEqual(visibleLegacyRows(rows, ids, new Set(), "removed", null, query), []);
+  }
+});
+
 test("Changes searches legacy title and artist even when privately hidden from Removed", () => {
   const row = {
     timelineActionId: "legacy:one",
+    itemId: 1,
     removedAt: new Date(2026, 0, 1).getTime(),
     title: "Café",
     artist: "Ana",

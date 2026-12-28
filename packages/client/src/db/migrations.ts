@@ -8,7 +8,7 @@
  */
 
 import { brazilianFunkSql, fileBrazilianFunk } from "./brazilianFunkMigration.ts";
-import { timelineSnapshotRows } from "./playlistTimelineSnapshot.ts";
+import { legacySnapshotRows, timelineSnapshotRows } from "./playlistTimelineSnapshot.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { mKeptPlayTotals, mQuietKeptTriggers } from "./keptTotalsMigration.ts";
 import { mPlayRemovals } from "./playRemovalsMigration.ts";
@@ -2071,6 +2071,10 @@ const m0119 = `CREATE TABLE playlist_timeline_cursors (
   cursor text NOT NULL DEFAULT '0'
 );`;
 
+// The entry may already have been restored. Its marker still identifies the original removal.
+const m0120 = `INSERT INTO playlist_timeline_items (action_id, side, position, entry_sync_id, song_json)
+SELECT 'legacy:' || entry_id, 'before', 0, entry_id, song_json FROM (${legacySnapshotRows});`;
+
 // #2812: the genre each Library song has beside its own, confirmed or probable, and the one
 // Library Health offers in its place.
 const m0108 = `CREATE TABLE track_genre_decisions (
@@ -2502,6 +2506,7 @@ export default {
       { idx: 117, when: 1_801_915_200_000, tag: "0117_timeline_hidden_state", breakpoints: true },
       { idx: 118, when: 1_802_001_600_000, tag: "0118_timeline_hidden_push", breakpoints: true },
       { idx: 119, when: 1_802_088_000_000, tag: "0119_timeline_cursor", breakpoints: true },
+      { idx: 120, when: 1_802_174_400_000, tag: "0120_legacy_removal_songs", breakpoints: true },
     ],
   },
   migrations: {
@@ -2625,5 +2630,6 @@ export default {
     m0117,
     m0118,
     m0119,
+    m0120,
   },
 };

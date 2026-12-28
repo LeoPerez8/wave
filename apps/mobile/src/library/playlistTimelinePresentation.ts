@@ -96,7 +96,7 @@ export function legacyTimelineRows(
   const songs = new Map(entries.map((entry) => ["legacy:" + entry.syncId, entry]));
   const rows = visibleLegacyPlaylistTimelineRecords(records).map((record) => ({
     record,
-    song: songs.get(record.id),
+    song: record.before[0] ?? songs.get(record.id),
   }));
   if (!query.trim()) return rows;
   const before = rows.flatMap(({ record, song }) => (song ? [{ ...song, id: record.id }] : []));

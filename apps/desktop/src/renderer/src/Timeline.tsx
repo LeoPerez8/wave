@@ -27,6 +27,7 @@ import { Artwork } from "./VirtualTable.tsx";
 import {
   desktopTimelineDays,
   visibleLegacyRows,
+  legacyChanges,
   readTimelinePage,
   timelineDayEnd,
   readLegacyPages,
@@ -414,36 +415,42 @@ export function Timeline({
     chosen !== null && version?.actionId === chosen.actionId && version.side === chosen.side
       ? version
       : null;
-  const legacyRows = visibleLegacyRows(legacy, byId, hiddenIds, view, day, query).map(
-    (row) => () => (
-      <div className="timeline-song timeline-legacy" key={`legacy:${row.itemId}`}>
-        <Artwork hash={row.artworkHash} />
-        <span>
-          {title(row.title)}
-          <small>{artistName(row.artist)}</small>
-          <small>{labels.timelineLegacy}</small>
-        </span>
-        {view === "removed" && (
-          <>
-            {canRecover && (
-              <button
-                onClick={() =>
-                  void window.wave.playlists
-                    .restore(playlistId, row.itemId)
-                    .then(changed)
-                    .catch(() => failed())
-                }
-              >
-                {labels.restore}
-              </button>
-            )}
-            {viewerId !== null && (
-              <button onClick={() => void hide(row.timelineActionId)}>{labels.timelineHide}</button>
-            )}
-          </>
-        )}
-      </div>
-    ),
+  const legacySource = legacyChanges(records, legacy);
+  const legacyRows = visibleLegacyRows(legacySource, byId, hiddenIds, view, day, query).map(
+    (row) => {
+      const itemId = row.itemId;
+      return () => (
+        <div className="timeline-song timeline-legacy" key={`legacy:${row.timelineActionId}`}>
+          <Artwork hash={row.artworkHash} />
+          <span>
+            {title(row.title)}
+            <small>{artistName(row.artist)}</small>
+            <small>{labels.timelineLegacy}</small>
+          </span>
+          {view === "removed" && (
+            <>
+              {canRecover && itemId !== null && (
+                <button
+                  onClick={() =>
+                    void window.wave.playlists
+                      .restore(playlistId, itemId)
+                      .then(changed)
+                      .catch(() => failed())
+                  }
+                >
+                  {labels.restore}
+                </button>
+              )}
+              {viewerId !== null && (
+                <button onClick={() => void hide(row.timelineActionId)}>
+                  {labels.timelineHide}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      );
+    },
   );
   const history: (() => ReactNode)[] = [];
   if (view === "removed") {
@@ -475,9 +482,11 @@ export function Timeline({
       )))
       history.push(render);
     for (const render of legacyRows) history.push(render);
+    const liveLegacyIds = new Set(legacy.map((row) => row.timelineActionId));
     for (const render of [...hiddenIds].map((actionId) => () => {
       const record = byId.get(actionId);
-      if (record === undefined) return null;
+      if (record === undefined || (record.kind === "legacy" && !liveLegacyIds.has(actionId)))
+        return null;
       const affected =
         record.songs
           .slice(0, 3)
