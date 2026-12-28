@@ -81,7 +81,7 @@ export function EntryRow({
       <View className="flex-row items-center" style={{ minHeight: grid.libraryEntry }}>
         {icon !== undefined && (
           <View style={{ marginRight: CELL * 1.5 }}>
-            <LibraryEntryIcon section={icon} size={22} color={accent} />
+            <LibraryEntryIcon section={icon} color={accent} />
           </View>
         )}
         <View className="flex-1" style={{ paddingVertical: CELL / 2 }}>

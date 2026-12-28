@@ -1,6 +1,7 @@
 /** Deterministic, page-local data for reviewing the approved mobile screens (#3060). */
 import type { UntargetedScenario } from "./scenarios";
 import { replaceWithSongPlays } from "./madeUpSongPlays";
+import { madeUpSongPath } from "./madeUpSongs";
 import { waitForControl } from "./waitFor";
 import type { OrbitCoverFound, OrbitSong, ServedOrbit } from "@wave/core";
 
@@ -23,9 +24,26 @@ const songs = Array.from({ length: 24 }, (_, place) => {
   } as const;
 });
 
+const reviewFolder = "approved-review";
+const playedFolder = "approved-review-plays";
+
+/** Keep title order for the previews, even when the page also has a Library snapshot. */
+const reviewSongs = async (folder: string) => {
+  const { canvasDatabase } = await import("./canvasDatabase");
+  const { tracks } = await import("@wave/client/db/schema");
+  const { inArray } = await import("drizzle-orm");
+  const paths = songs.map((_, place) => madeUpSongPath(folder, place));
+  return canvasDatabase()
+    .db.select({ id: tracks.id, title: tracks.title })
+    .from(tracks)
+    .where(inArray(tracks.path, paths))
+    .orderBy(tracks.titleSort, tracks.path)
+    .all();
+};
+
 const withSongPlays = () =>
   replaceWithSongPlays(
-    "approved-review-plays",
+    playedFolder,
     songs,
     songs.map((_, song) => ({
       song,
@@ -34,7 +52,7 @@ const withSongPlays = () =>
   );
 
 /** Seed synthetic rows into this Canvas page's in-memory database. */
-const readyLibrary = async (variant?: "played" | "long-title"): Promise<void> => {
+const readyLibrary = async (variant?: "played" | "long-title") => {
   const { saveMadeUpSongs, madeUpSongsChanged } = await import("./madeUpSongs");
   const { setCanvasOnline } = await import("./canvasConnectivity");
   const { readLibrary } = await import("./libraryRead");
@@ -47,7 +65,7 @@ const readyLibrary = async (variant?: "played" | "long-title"): Promise<void> =>
   if (variant === "played") await withSongPlays();
   else
     await saveMadeUpSongs(
-      "approved-review",
+      reviewFolder,
       variant === "long-title"
         ? songs.map((song) =>
             song.album === "Ana Moura Lins 1" ? { ...song, album: longAlbumTitle } : song,
@@ -55,7 +73,7 @@ const readyLibrary = async (variant?: "played" | "long-title"): Promise<void> =>
         : songs,
     );
   await (await import("./madeUpLibrary")).madeUpSongsLookedUp();
-  const librarySongs = await readLibrary((store) => store.listSongs);
+  const librarySongs = await reviewSongs(variant === "played" ? playedFolder : reviewFolder);
   // Four different covers for Forgotten favorites and the personal playlist mosaic.
   const picks = librarySongs.filter((song) => song.title.endsWith("Harbor"));
   await readLibrary((store) =>
@@ -74,12 +92,15 @@ const readyLibrary = async (variant?: "played" | "long-title"): Promise<void> =>
   );
 
   await madeUpSongsChanged();
+  return librarySongs;
 };
 
 const reviewArtist = async () => {
   await readyLibrary();
   const { readLibrary } = await import("./libraryRead");
-  const artist = (await readLibrary((store) => store.listArtists))[0];
+  const {
+    artists: [artist],
+  } = await readLibrary((store) => store.namedRows(artists));
   if (!artist) throw new Error("Approved review fixture did not create an artist");
   return artist;
 };
@@ -87,7 +108,7 @@ const reviewArtist = async () => {
 const reviewAlbum = async (variant?: "long-title") => {
   await readyLibrary(variant);
   const { readLibrary } = await import("./libraryRead");
-  const albums = await readLibrary((store) => store.listAlbums);
+  const { albums } = await readLibrary((store) => store.namedRows(artists));
   const album = variant ? albums.find((row) => row.title === longAlbumTitle) : albums[0];
   if (!album) throw new Error("Approved review fixture did not create an album");
   (await import("@/library/routes")).openAlbum(album.id, album);
@@ -164,8 +185,7 @@ const homeMostPlayed = (
   open: async () => {
     await withSongPlays();
     await (await import("./madeUpLibrary")).madeUpSongsLookedUp();
-    const { readLibrary } = await import("./libraryRead");
-    const rows = await readLibrary((store) => store.listSongs);
+    const rows = await reviewSongs(playedFolder);
     await (
       await import("@/library/favorites")
     ).setFavorites(
@@ -443,9 +463,8 @@ export const APPROVED_REVIEW_SCENARIOS: readonly UntargetedScenario[] = [
     target: null,
     shows: "Personal playlists and a received invitation.",
     open: async () => {
-      await readyLibrary();
+      const rows = await readyLibrary();
       const { readLibrary } = await import("./libraryRead");
-      const rows = await readLibrary((store) => store.listSongs);
       for (const [i, name] of ["Late summer", "Quiet nights", "Sunrise"].entries())
         await readLibrary((store) =>
           store.createPlaylist(
@@ -516,11 +535,9 @@ export const APPROVED_REVIEW_SCENARIOS: readonly UntargetedScenario[] = [
     target: null,
     shows: "The duplicate copies state with synthetic matching recordings.",
     open: async () => {
-      await readyLibrary();
+      const rows = await readyLibrary();
       const { readLibrary } = await import("./libraryRead");
-      const copy = (await readLibrary((store) => store.listSongs)).find(
-        (row) => row.title === duplicateTitle,
-      )!;
+      const copy = rows.find((row) => row.title === duplicateTitle)!;
       await readLibrary((store) => store.setFavorites([copy.id], true));
       await readLibrary((store) =>
         store.createPlaylist("Road trip", [{ source: "library", trackId: copy.id }]),

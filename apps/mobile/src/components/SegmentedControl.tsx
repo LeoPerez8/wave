@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, type ComponentRef, type ComponentType } from "react";
-import { ScrollView, type ScrollViewInstance, View } from "react-native";
+import { type ScrollViewInstance, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 import { TextButton } from "@/components/TextButton";
+import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -243,7 +244,7 @@ function UnderlinedTabs<Id extends string>({
   }, [selected]);
   useEffect(reveal, [reveal]);
   return (
-    <ScrollView
+    <HeldScrollView
       ref={strip}
       horizontal
       accessibilityRole="tablist"
@@ -301,6 +302,6 @@ function UnderlinedTabs<Id extends string>({
           </TextButton>
         );
       })}
-    </ScrollView>
+    </HeldScrollView>
   );
 }
