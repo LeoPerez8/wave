@@ -47,7 +47,7 @@ Part of [Wave's spec](../spec.md), which has the glossary and the map of section
 
 - Wave downloads a photo of each artist from **Deezer's open API** (no account or key): it searches the artist's name and takes the best match's picture. Artist names are the only thing sent. A "Download artist photos" switch in Settings (on by default) says so; off, Wave makes no requests and artists show their album artwork. "Clear artist photos" deletes the downloaded ones.
 - **Matching:** names compare with case, accents, a leading "The", punctuation and "&"/"and" ignored; only an exact match counts, and of namesakes the most followed one (its photo or none). "Various Artists", "Unknown Artist" and names without letters are never looked up.
-- **Caching.** Lookups run in the background after each library scan and stop after a few failures in a row (offline). Photos are kept on the phone and are never fetched again. A lookup with no match is retried after a week, a failed one after a day.
+- **Caching.** Lookups run in the background after each library scan and stop after a few failures in a row (offline). Photos older than 30 days can expire after the artist leaves the Library (#3094). A lookup with no match is retried after a week, a failed one after a day.
 - **Fallback.** Until a photo arrives, without a match, offline or with downloads off, the artist's album-artwork image shows.
 
 ## A title's version in sight

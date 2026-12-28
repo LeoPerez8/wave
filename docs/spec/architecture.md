@@ -64,11 +64,18 @@ video has it, so a list row takes it and it stands in under the others. The stor
 underneath until a sharper one loads, and stays when none does, so a sharp cover needs the network
 or the ordinary image cache and no new storage.
 
-**Keeping streamed covers (#2539).** The phone keeps the best cover shown for a song with
-a counted play, star, Library file or personal playlist entry (imports included), and for
-its album, across restarts with no eviction limit. Browsing and skipping alone do not qualify.
-Audio downloads are independent. Larger displays can upgrade the saved image online. Local
-covers remain available offline and with YT Music off, when Wave makes no provider requests.
+**Keeping streamed covers (#2539, #3094).** The phone keeps the best cover shown for a
+Library file, star or personal playlist entry (imports included), and for its album. A
+counted play also qualifies for offline artwork. After 30 days without another play or
+use of the image, that copy can expire unless still kept. Browsing and skipping alone
+do not qualify. Audio downloads are independent. Larger displays can upgrade the saved
+image online. Kept covers remain available offline and with YT Music off, when Wave
+makes no provider requests.
+
+Daily maintenance while Wave runs reclaims unused images on existing installations too.
+An unreferenced cover, including one fetched ahead of playback, gets seven days. The
+current queue and shared copies still needed elsewhere stay. Playlist images chosen
+by the listener, audio, history and genre evidence are outside this cleanup.
 
 Home, History, lists, Stats, Now Playing, Recap and share images repair gaps as they appear.
 A song can reuse earlier artwork or a cover from the same album title and artist across
