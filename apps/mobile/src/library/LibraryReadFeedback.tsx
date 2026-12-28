@@ -1,3 +1,4 @@
+import { MotionSlot } from "@/motion/MotionSlot";
 import type { Catalogue, LibraryQueryState } from "@wave/core";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 
@@ -110,14 +111,18 @@ export function LibraryReadNote({
   onRetry?: () => void;
 }) {
   const { strings } = useLocalisation();
-  return state === "error" ? (
-    <View style={{ gap: CELL, paddingTop: CELL * 3 }}>
-      <Text variant="subheadline" tone="secondary" accessibilityLiveRegion="polite">
-        {strings.library.couldntLoadList[list]}
-      </Text>
-      <TextButton label={strings.library.tryAgain} onPress={onRetry} />
-    </View>
-  ) : (
-    <LoadingList list={list} shape={shape} />
+  return (
+    <MotionSlot swapKey={state}>
+      {state === "ready" ? null : state === "error" ? (
+        <View style={{ gap: CELL, paddingTop: CELL * 3 }}>
+          <Text variant="subheadline" tone="secondary" accessibilityLiveRegion="polite">
+            {strings.library.couldntLoadList[list]}
+          </Text>
+          <TextButton label={strings.library.tryAgain} onPress={onRetry} />
+        </View>
+      ) : (
+        <LoadingList list={list} shape={shape} />
+      )}
+    </MotionSlot>
   );
 }

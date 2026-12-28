@@ -1363,6 +1363,26 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       ]),
   },
   screen("library", "/library", "The Library's sections."),
+  {
+    ...screen("library-scanning", "/library", "The Library partway through indexing a new folder."),
+    open: async () => {
+      await releaseNoticeSaid();
+      const { scanState } = await import("@/library/LibraryScan");
+      const reading = {
+        status: "scanning",
+        kind: "full",
+        phase: "reading",
+        filesFound: 420,
+        filesRead: 270,
+        filesUnchanged: 0,
+      } as const;
+      scanState.set(reading);
+      // Keep the launch scan from clearing the fixture.
+      scanState.subscribe(() => {
+        if (scanState.get() !== reading) scanState.set(reading);
+      });
+    },
+  },
   ...["songs", "albums", "artists", "genres", "favorites"].map((section) =>
     screen(`library-${section}`, `/library/${section}`, `The Library's ${section} page.`),
   ),
