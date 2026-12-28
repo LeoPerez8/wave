@@ -1662,6 +1662,44 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       if (!smart) setCrossfadeSeconds(6);
     },
   })),
+  {
+    ...screen(
+      "settings-follow-preferences",
+      "/settings/followed-artists",
+      "Preferences open above the artist search.",
+    ),
+    open: async () => {
+      await releaseNoticeSaid();
+      const { currentLocalisation } = await import("@/localisation/localisation");
+      await press(currentLocalisation().strings.settings.preferences);
+    },
+  },
+  ...["looks-next-page", "looks-next-failed"].map((name) => ({
+    ...screen(
+      name,
+      "/settings/community-looks",
+      name === "looks-next-page"
+        ? "Forest joins Ocean and Peach after Load More."
+        : "Ocean and Peach stay above the retry prompt.",
+    ),
+    open: async () => {
+      await releaseNoticeSaid();
+      const { currentLocalisation } = await import("@/localisation/localisation");
+      const { looks } = currentLocalisation().strings;
+      const more = await waitFor(() =>
+        [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(
+          (button) => button.textContent?.trim() === looks.loadMore,
+        ),
+      );
+      more.click();
+      await waitFor(
+        () =>
+          document.body.textContent?.includes(
+            name === "looks-next-page" ? "Forest" : looks.galleryOffline,
+          ) || null,
+      );
+    },
+  })),
   ...["left", "right"].map((side) =>
     screen(
       `settings-swipe-actions-${side}`,

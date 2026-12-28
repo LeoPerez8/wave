@@ -1,3 +1,4 @@
+import { MotionSlot } from "@/motion/MotionSlot";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { ICON } from "@wave/core";
 import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
@@ -148,30 +149,34 @@ export default function FollowedArtistsSettingsScreen() {
   const followed = searching ? new Map(follows.map((follow) => [follow.key, follow])) : null;
   const header = (
     <View style={{ gap: SECTION_GAP }}>
-      <SettingsPageRow
-        title={strings.settings.preferences}
-        summary={null}
-        trailing={
-          preferencesOpen ? (
-            <IconChevronUp size={ICON.small.size} />
-          ) : (
-            <IconChevronDown size={ICON.small.size} />
-          )
-        }
-        onPress={() => setPreferencesOpen((open) => !open)}
-      />
-      {preferencesOpen && (
-        <View>
-          <SettingsSectionHeading>{strings.settings.followSettingsHead}</SettingsSectionHeading>
-          <SettingsSwitch
-            label={strings.settings.followedArtists}
-            value={enabled}
-            onValueChange={setFollowedArtistsEnabled}
-          />
-          <Hairline />
-          <FollowCountryRow />
-        </View>
-      )}
+      <View>
+        <SettingsPageRow
+          title={strings.settings.preferences}
+          summary={null}
+          trailing={
+            preferencesOpen ? (
+              <IconChevronUp size={ICON.small.size} />
+            ) : (
+              <IconChevronDown size={ICON.small.size} />
+            )
+          }
+          onPress={() => setPreferencesOpen((open) => !open)}
+        />
+        <MotionSlot>
+          {preferencesOpen && (
+            <View style={{ marginTop: SECTION_GAP }}>
+              <SettingsSectionHeading>{strings.settings.followSettingsHead}</SettingsSectionHeading>
+              <SettingsSwitch
+                label={strings.settings.followedArtists}
+                value={enabled}
+                onValueChange={setFollowedArtistsEnabled}
+              />
+              <Hairline />
+              <FollowCountryRow />
+            </View>
+          )}
+        </MotionSlot>
+      </View>
       <View>
         <SearchField
           value={query}

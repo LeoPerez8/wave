@@ -4,7 +4,14 @@ import * as Effect from "effect/Effect";
 import { catalogueOf } from "@wave/core";
 import { createElement, type ReactElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
+import { motionStubs, resize } from "./settingsMotionHarness.ts";
+import {
+  loadWithStubs,
+  stubModule,
+  stubImports,
+  resetTimedAnimations,
+  timedAnimations,
+} from "../perf/renderHarness.ts";
 import { publishLibraryChange, publishScanFinished } from "../library/libraryChanges.ts";
 
 const device = {
@@ -20,14 +27,25 @@ const device = {
 };
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __storage: device });
 
+const pageModules = [
+  import.meta.resolve("./SettingsPage.tsx"),
+  import.meta.resolve("../components/SettingsRow.tsx"),
+];
 const [{ StorageRow }] = await loadWithStubs<[typeof import("./StorageRow.tsx")]>(
   [import.meta.resolve("./StorageRow.tsx")],
   {
+    ...stubImports(pageModules, /^(?:react|@wave\/core|@\/components\/SettingsRow|\.\/Text)$/, {
+      "@/motion/Press": { Press: '"button"' },
+      "@/catalog/grid": { CELL: "8", grid: "{row:56}" },
+      "./SettingsGlyph": { SETTINGS_GLYPH_GAP: "8" },
+    }),
+    "./Text": stubModule('export const Text = "lineText";'),
+    ...motionStubs,
     "react-native": stubModule(
       `export const View="view", AppState={addEventListener:(_, fn)=>{globalThis.__storage.state=fn;return {remove(){}}}};`,
     ),
     "expo-router": stubModule(`export const useFocusEffect=fn=>{globalThis.__storage.focus=fn};`),
-    "@/settings/SettingsPage": stubModule(`export const SECTION_GAP=40, SettingsPageRow="row";`),
+
     "@/catalog/Hairline": stubModule(`export const Hairline="line";`),
     "@/components/Text": stubModule(`export const Text="text";`),
     "@/overlay/CardHeading": stubModule(`export const CardHeading="heading";`),
@@ -70,10 +88,21 @@ test("the row and open sheet follow focus, file changes, scan completion and res
   act(() => {
     tree = create(createElement(StorageRow));
   });
-  const row = () => tree.root.findByType("row" as never).props;
+  const row = () => ({
+    onPress: tree.root.findByType("button" as never).props.onPress,
+    summary: tree.root.findAllByType("lineText" as never)[1]!.props.children,
+  });
+  const original = tree.root.findAllByType("lineText" as never)[1]!;
   const blur = device.focus();
   assert.equal(device.reads, 0);
+  const button = tree.root.findByType("button" as never);
+  resetTimedAnimations();
+  resize(tree.root, 56);
   await flush();
+  resize(tree.root, 82);
+  assert.equal(timedAnimations(), 1);
+  assert.ok(original !== tree.root.findAllByType("lineText" as never)[1]);
+  assert.ok(button === tree.root.findByType("button" as never));
   assert.equal(row().summary, "Wave 320 MB · Songs 0 MB · Free 48 GB");
   row().onPress();
   assert.equal(device.sheet?.label, "Storage");
@@ -160,7 +189,7 @@ test("only the visible row's latest file read runs, while phone storage updates 
   act(() => {
     tree = create(createElement(StorageRow));
   });
-  const summary = () => tree.root.findByType("row" as never).props.summary;
+  const summary = () => tree.root.findAllByType("lineText" as never)[1]!.props.children;
   const blur = device.focus();
   await flush();
   assert.match(summary(), /35 GB/);

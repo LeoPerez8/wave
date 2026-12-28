@@ -1,3 +1,4 @@
+import { MotionSlot } from "@/motion/MotionSlot";
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import { View } from "react-native";
@@ -57,32 +58,34 @@ export default function PlaybackSettingsScreen() {
           onValueChange={setSmartCrossfade}
         />
         <Hairline />
-        {smart ? (
-          <>
+        <MotionSlot swapKey={smart ? "beats" : "seconds"}>
+          {smart ? (
+            <>
+              <SettingsSlider
+                label={strings.settings.nextSongEnters}
+                value={beats}
+                range={BEAT_OFFSET}
+                format={strings.settings.beatOffsetValue}
+                onChange={setBeatOffset}
+              />
+              <BeatJoinPicture offset={beats} />
+            </>
+          ) : (
             <SettingsSlider
-              label={strings.settings.nextSongEnters}
-              value={beats}
-              range={BEAT_OFFSET}
-              format={strings.settings.beatOffsetValue}
-              onChange={setBeatOffset}
+              label={strings.settings.crossfade}
+              value={seconds}
+              range={CROSSFADE}
+              format={(value) => (value === 0 ? strings.settings.off : `${value} s`)}
+              onChange={setCrossfadeSeconds}
             />
-            <BeatJoinPicture offset={beats} />
-          </>
-        ) : (
-          <SettingsSlider
-            label={strings.settings.crossfade}
-            value={seconds}
-            range={CROSSFADE}
-            format={(value) => (value === 0 ? strings.settings.off : `${value} s`)}
-            onChange={setCrossfadeSeconds}
-          />
-        )}
-        <Hairline />
-        <SettingsNote>
-          {smart
-            ? strings.settings.smartCrossfadeNote(beats)
-            : strings.settings.asASongEndsOnItsOwn}
-        </SettingsNote>
+          )}
+          <Hairline />
+          <SettingsNote>
+            {smart
+              ? strings.settings.smartCrossfadeNote(beats)
+              : strings.settings.asASongEndsOnItsOwn}
+          </SettingsNote>
+        </MotionSlot>
       </View>
       <View>
         <SettingsSectionHeading>{strings.settings.playbackSongFiltersHead}</SettingsSectionHeading>

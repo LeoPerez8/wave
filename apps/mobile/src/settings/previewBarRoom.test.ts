@@ -1,17 +1,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { libraryHealth } from "@wave/core";
+import { libraryHealth, catalogueOf } from "@wave/core";
 import { createElement, type ComponentType } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts";
+import { motionStubs, resize } from "./settingsMotionHarness.ts";
+import {
+  loadWithStubs,
+  stubImports,
+  resetTimedAnimations,
+  timedAnimations,
+} from "../perf/renderHarness.ts";
 
 // The Look preview bar floats at the bottom of Library Health's pages and Music folders: their
 // last rows and fixed buttons stay clear of it (#2641).
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const phone = { room: 0, count: {} };
+const phone = { room: 0, count: {}, swapping: true };
 Object.assign(globalThis, { __previewBar: phone });
 
 const MODULES = [
@@ -42,6 +48,8 @@ const FAKES = {
   "@/components/Text": { Text: `"words"` },
   "@/components/TextButton": { TextButton: `"button"` },
   "@/lib/useListScroll": { useListScroll: `() => ({})` },
+  "@/library/genreUpdates": { useUpdatedGenres: "()=>[]" },
+  "@/settings/lyricsAndGenre": { useLyricsAndGenreLookupsEnabled: "()=>true" },
   "@/library/entrySwaps": { useEntrySwaps: `() => []` },
   "@/library/findLyricsAndGenre": {
     useFixSongsRun: `() => ({ status: "idle" })`,
@@ -61,7 +69,7 @@ const FAKES = {
     useHealthOnline: `() => true`,
     useHealthView: `() => ({ run: { sent: {}, lookedUp: {}, stopped: null }, kept: new Map(), resolvingDuplicates: false })`,
     // A swap running, so the page and Music Videos have their fixed button.
-    useVideoSwapRun: `() => ({ ids: [1], done: 0, swapped: [] })`,
+    useVideoSwapRun: `() => globalThis.__previewBar.swapping ? ({ ids: [1], done: 0, swapped: [] }) : null`,
   },
   "@/library/playlistHealth": {
     usePlaylistHealth: `() => ({
@@ -108,7 +116,7 @@ const [page, duplicates, videos, list, playlists, folders] = await loadWithStubs
       /^(?:react|@wave\/core|\.\/LibraryHealthPage|\.\/BottomAction)$/,
       FAKES,
     ),
-    "react-native-reanimated": stubModule(`export default { ScrollView: "scroll" };`),
+    ...motionStubs,
   },
   { compiled: true },
 );
@@ -201,4 +209,52 @@ test("Duplicates compare every file in side-by-side columns with explicit keep a
   assert.ok(facts.includes("Quality"));
   assert.ok(facts.includes("Favorite"));
   act(() => tree!.unmount());
+});
+
+test("counting resolves to the remaining repair, then the fixed action collapses", () => {
+  phone.swapping = false;
+  phone.count = COUNTING;
+  const song = {
+    id: 1,
+    path: "/1.mp3",
+    albumId: 1,
+    recordingKey: null,
+    durationMs: 100000,
+    genre: "Rock",
+    trackNumber: 1,
+    year: 2020,
+    explicit: "clean" as const,
+    thumbPath: "cover.jpg",
+    albumless: null,
+  };
+  let tree!: ReactTestRenderer;
+  const render = () => createElement(page.LibraryHealthPage);
+  act(() => {
+    tree = create(render());
+  });
+  const scroll = tree.root.findByType("scroll" as never);
+  const action = () =>
+    tree.root.findAllByType("button" as never).find((n) => n.props.variant === "pill");
+  const count = (hasLyrics: boolean) => {
+    phone.count = { ...COUNTED, health: libraryHealth([{ ...song, hasLyrics }]) };
+    act(() => tree.update(render()));
+  };
+  assert.ok(scroll.findAllByType("skeletonLine" as never).length > 0);
+  count(false);
+  assert.equal(scroll.findAllByType("skeletonLine" as never).length, 0);
+  assert.ok(action());
+  const footer = tree.root.findByType("page" as never).children.at(-1);
+  assert.ok(footer && typeof footer !== "string");
+  resetTimedAnimations();
+  resize(footer, 96);
+  count(true);
+  resize(footer, 0);
+  assert.equal(timedAnimations(), 1);
+  assert.equal(action(), undefined);
+  assert.ok(
+    scroll
+      .findAllByType("words" as never)
+      .some((n) => n.props.children === catalogueOf("en").libraryHealth.allInOrderLine),
+  );
+  act(() => tree.unmount());
 });

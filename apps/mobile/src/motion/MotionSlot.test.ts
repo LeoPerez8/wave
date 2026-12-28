@@ -12,17 +12,16 @@ import {
 } from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-const [{ MotionSlot }] = await loadWithStubs<[typeof import("./MotionSlot.tsx")]>(
-  [import.meta.resolve("./MotionSlot.tsx")],
-  {
-    ...nativeStubs(),
-    "react-native-reanimated": stubModule(`
+const [{ MotionSlot, enterContent, leaveContent }] = await loadWithStubs<
+  [typeof import("./MotionSlot.tsx")]
+>([import.meta.resolve("./MotionSlot.tsx")], {
+  ...nativeStubs(),
+  "react-native-reanimated": stubModule(`
       export * from "${countingReanimated}";
       export { default } from "${countingReanimated}";
       export const LayoutAnimationConfig = ({ children }) => children;
     `),
-  },
-);
+});
 
 test("a slot mounts at rest, resizes once per change and retargets a closing gap", async () => {
   const content = (active: boolean) => createElement(MotionSlot, { active }, "text");
@@ -50,4 +49,19 @@ test("a slot mounts at rest, resizes once per change and retargets a closing gap
   } finally {
     await act(() => renderer.unmount());
   }
+});
+
+test("only content intersecting the window fades, even at a clipped edge", () => {
+  resetTimedAnimations();
+  const entering = { windowHeight: 640, targetGlobalOriginY: 640, targetHeight: 64 };
+  const exiting = { windowHeight: 640, currentGlobalOriginY: -64, currentHeight: 64 };
+  enterContent(entering);
+  leaveContent(exiting);
+  assert.equal(timedAnimations(), 0);
+  enterContent({ ...entering, targetGlobalOriginY: 639 });
+  leaveContent({ ...exiting, currentGlobalOriginY: -63 });
+  assert.equal(timedAnimations(), 2);
+  enterContent();
+  leaveContent();
+  assert.equal(timedAnimations(), 4);
 });
