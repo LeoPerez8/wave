@@ -264,42 +264,42 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   magicSearching: "Escolhendo as cinco primeiras músicas",
   magicRefining: "Refinando sua Fila Mágica",
   magicBanter: magicBanterPtBr,
-  magicFollows: (artist: string) => `Tentando descobrir quem o ${artistPtBr(artist)} segue`,
+  magicFollows: (artist: string) => `Tentando descobrir quem ${artistPtBr(artist)} segue`,
   magicSearchLines: {
     song: [
-      (title: string) => `Pegando o clima de ${title}`,
-      (title: string) => `Conferindo a lista de convidados de ${title}`,
+      (title: string) => `Só pra ${title} já pediram um camarim.`,
+      (title: string) => `Me infiltrando na lista VIP de ${title}`,
       (title: string) => `Tentando não cantar junto com ${title}`,
     ],
-    noTitle: "Pegando o clima da fila",
+    noTitle: "O nome é segredo até pra banda.",
     act: (artist: string) =>
       artist
-        ? `Trocando uma ideia com ${artistPtBr(artist)} pra ver quem combina com a fila`
-        : "Vendo quem combina com a fila",
+        ? `Tentando subir no palco com ${artistPtBr(artist)} de bigode falso`
+        : "A banda esqueceu de dar nome à banda.",
     generic: [
-      "Escolhendo as cinco primeiras músicas",
-      "Montando o show de abertura",
-      "Procurando uma boa sequência",
+      "Cinco músicas, cinco divas e um microfone.",
+      "A banda de abertura pediu uma banda de abertura.",
+      "O repertório tá no guardanapo. Quem pediu sopa?",
     ],
   },
   magicRefineLines: {
     song: [
-      (title: string) => `Procurando companhia pra ${title}`,
-      (title: string) => `Escolhendo o bis de ${title}`,
-      (title: string) => `Guardando um lugar na primeira fila pra ${title}`,
+      (title: string) => `Arrumando um par pra ${title}. Ex não vale.`,
+      (title: string) => `Os vizinhos vetaram o bis de ${title}`,
+      (title: string) => `Até o segurança tá cantando ${title}`,
     ],
-    noTitle: "Procurando uma boa mistura",
+    noTitle: "É aquela do tã tã tã.",
     act: (artist: string) =>
       artist
-        ? `Imaginando quem sairia em turnê com ${artistPtBr(artist)}`
-        : "Montando a escalação do show",
+        ? `Fazendo teste de guitarra imaginária pra ${artistPtBr(artist)}`
+        : "Na escalação tem uma surpresa. É o pai do baterista.",
     generic: [
-      "Dando uma chance pra quem tá lá no fim da fila",
-      "Garimpando uma pérola escondida",
-      "Vendo quem mais entra nessa vibe",
-      "Abrindo espaço pra uma surpresa",
+      "A última da fila passou um vintão pro DJ.",
+      "Achei uma faixa escondida. Ela pediu sigilo.",
+      "Duas sofrências seguidas? Quem trouxe lenço?",
+      "A participação surpresa gritou “cheguei” no microfone.",
       "Desempatando duas que juram que são a próxima",
-      "Ajustando a ordem das músicas",
+      "O bis quer ser o primeiro.",
     ],
   },
   magicQueueFrom: (title: string) => `Fila Mágica · a partir de ${title}`,

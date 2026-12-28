@@ -139,15 +139,17 @@ test("translating the opener leaves the sequence roll for the next tick", () => 
   assert.equal(draw.next("refining", "rock"), "Procurando o baixista");
 });
 
-test("both phases rotate title lines and keep a complete fallback for an empty title", () => {
+test("both phases rotate title lines and keep complete fallbacks for blank titles and artists", () => {
   for (const language of ["en", "pt-BR"] as const) {
     const text = catalogueOf(language).playbackText;
     for (const phase of ["search", "refining"] as const) {
       const draw = magicLines(text, phase, "Caramel", "", () => 0);
       const lines = Array.from({ length: 10 }, draw);
       assert.equal(new Set(lines.filter((line) => line.includes("Caramel"))).size, 3);
-      const unnamed = magicLines(text, phase, "   ", "", () => 0);
-      assert.equal(unnamed(), magicLines(text, phase, "", "", () => 0)());
+      const unnamed = magicLines(text, phase, "", "", () => 0);
+      const blank = magicLines(text, phase, "   ", "  ", () => 0);
+      assert.equal(blank(), unnamed());
+      assert.equal(blank(), unnamed());
     }
   }
 });

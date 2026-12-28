@@ -272,35 +272,39 @@ export const playbackTextEn = {
   magicFollows: (artist: string) => `Trying to find out who ${artist} follows`,
   magicSearchLines: {
     song: [
-      (title: string) => `Catching the mood of ${title}`,
-      (title: string) => `Checking the guest list for ${title}`,
+      (title: string) => `${title} just requested a private dressing room.`,
+      (title: string) => `Sneaking into the guest list for ${title}`,
       (title: string) => `Trying not to sing along to ${title}`,
     ],
-    noTitle: "Catching the mood",
+    noTitle: "The title’s a secret. Even to the band.",
     act: (artist: string) =>
-      artist ? `Asking ${artist} who would fit in here` : "Seeing who belongs on the bill",
+      artist
+        ? `Trying to get on stage with ${artist} in a fake mustache`
+        : "The band forgot to pick a band name.",
     generic: [
-      "Picking the first five songs",
-      "Getting the opening act together",
-      "Looking for a good follow-up",
+      "Five songs, five divas, one mic.",
+      "The opening act just asked for an opening act.",
+      "The setlist’s on a napkin. Who ordered soup?",
     ],
   },
   magicRefineLines: {
     song: [
-      (title: string) => `Finding company for ${title}`,
-      (title: string) => `Picking an encore for ${title}`,
-      (title: string) => `Saving a front-row seat for ${title}`,
+      (title: string) => `Finding a plus-one for ${title}. No exes.`,
+      (title: string) => `The neighbors voted against an encore of ${title}`,
+      (title: string) => `Even the bouncer’s singing ${title}`,
     ],
-    noTitle: "Finding a good mix",
+    noTitle: "It’s the one that goes da-da-da.",
     act: (artist: string) =>
-      artist ? `Wondering who should go on tour with ${artist}` : "Putting the lineup together",
+      artist
+        ? `Auditioning to play air guitar for ${artist}`
+        : "The lineup says “special guest.” It’s the drummer’s dad.",
     generic: [
-      "Giving the back of the line a chance",
-      "Looking for a hidden gem",
-      "Checking who else fits the mood",
-      "Making room for a surprise",
-      "Breaking a tie between two contenders",
-      "Fine-tuning the running order",
+      "The last song slipped the DJ a twenty.",
+      "Found a hidden track. It wants to stay hidden.",
+      "Two ballads in a row? Who brought tissues?",
+      "The surprise guest spoiled it on the mic.",
+      "Breaking a tie between two songs that both called dibs",
+      "The encore’s trying to go first.",
     ],
   },
   magicQueueFrom: (title: string) => `Magic Queue · from ${title}`,
