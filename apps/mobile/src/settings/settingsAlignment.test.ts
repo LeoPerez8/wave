@@ -163,9 +163,11 @@ test("followed artists switch between underlined tabs and expand preferences in 
   );
   assert.equal(root.findAllByType("country" as never).length, 0);
   assert.equal(root.findByType("button" as never).props.label, "Preferences");
+  assert.equal(root.findByType("button" as never).props.accessibilityLabel, "Preferences");
   act(() => root.findByType("button" as never).props.onPress());
   assert.equal(root.findAllByType("country" as never).length, 1);
   assert.equal(root.findByType("button" as never).props.label, "Close");
+  assert.equal(root.findByType("button" as never).props.accessibilityLabel, "Close");
   assert.equal(phone.offset, 0);
   act(() => root.findByType("button" as never).props.onPress());
   assert.equal(root.findAllByType("country" as never).length, 0);
