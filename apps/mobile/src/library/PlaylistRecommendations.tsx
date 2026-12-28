@@ -15,7 +15,7 @@ import { Text } from "@/components/Text";
 import { MotionSlot } from "@/motion/MotionSlot";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
-import { ControlledTrackRowSkeleton, SkeletonGroup } from "@/catalog/Skeletons";
+import { ControlledTrackRowSkeleton } from "@/catalog/Skeletons";
 import { TitledSection } from "@/catalog/TitledSection";
 import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
@@ -315,7 +315,14 @@ export function PlaylistRecommendations({
     if (song === null) return null;
     return { key: song.key, node: offerRow(song) };
   };
-  const slots = state.slots.map(slotContent);
+  // A fresh read can start with no slots and return a short first page. Keep the
+  // same five places through loading, retry and later radios filling the gaps.
+  const loading = state.loading && songs.length === 0;
+  const slots = Array.from({ length: PLAYLIST_SHOWN_OFFERS }, (_, index) =>
+    loading
+      ? { key: "loading", node: <ControlledTrackRowSkeleton controls={CONTROLS} /> }
+      : slotContent(state.slots[index] ?? null, index),
+  );
   const last = slots.findLastIndex((slot) => slot !== null);
   return (
     <TitledSection
@@ -336,36 +343,39 @@ export function PlaylistRecommendations({
             : { label: text.refreshRecommendations, onPress: refresh }
       }
     >
-      {state.loading && songs.length === 0 ? (
-        <SkeletonGroup label={text.loadingRecommended}>
-          {Array.from({ length: PLAYLIST_SHOWN_OFFERS }, (_, i) => (
-            <ControlledTrackRowSkeleton key={i} controls={CONTROLS} />
-          ))}
-        </SkeletonGroup>
-      ) : (
-        // The session owns numbered places. Keep an empty place mounted while it closes.
-        <View>
-          {slots.map((content, index) => (
-            <MotionSlot key={index} active={visible} swapKey={content?.key}>
-              {content !== null && (
-                <View style={{ paddingBottom: index < last ? CELL : 0 }}>{content.node}</View>
-              )}
-            </MotionSlot>
-          ))}
-          <MotionSlot active={visible}>
-            {!state.loading && state.error === null && last < 0 && (
+      <View
+        accessible={loading}
+        accessibilityLabel={loading ? text.loadingRecommended : undefined}
+        accessibilityState={loading ? { busy: true } : undefined}
+      >
+        {slots.map((content, index) => (
+          <MotionSlot key={index} active={visible} swapKey={content?.key}>
+            {content !== null && (
+              <View style={{ paddingBottom: index < last ? CELL : 0 }}>{content.node}</View>
+            )}
+          </MotionSlot>
+        ))}
+        <MotionSlot active={visible} swapKey={state.error ?? "empty"}>
+          {state.error === "save" || state.error === "load" ? (
+            <Text
+              variant="subheadline"
+              tone="secondary"
+              accessibilityLiveRegion="polite"
+              style={{ paddingTop: last >= 0 ? CELL : 0 }}
+            >
+              {state.error === "save" ? text.couldntSaveChoice : text.couldntLoadRecommendations}
+            </Text>
+          ) : (
+            !state.loading &&
+            state.error === null &&
+            last < 0 && (
               <Text variant="subheadline" tone="secondary">
                 {items.length === 0 ? text.addSongsForRecommendations : text.noMoreMatching}
               </Text>
-            )}
-          </MotionSlot>
-        </View>
-      )}
-      {(state.error === "save" || state.error === "load") && (
-        <Text variant="subheadline" tone="secondary" accessibilityLiveRegion="polite">
-          {state.error === "save" ? text.couldntSaveChoice : text.couldntLoadRecommendations}
-        </Text>
-      )}
+            )
+          )}
+        </MotionSlot>
+      </View>
     </TitledSection>
   );
 }

@@ -4,6 +4,7 @@ import { createElement, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { makeExternalStore } from "@wave/client/externalStore";
+import type { PlaylistRecommendationState } from "@wave/core";
 import type { NativeYtSong } from "../native/waveYtMusic.ts";
 import type { ActionItems } from "../playback/actionTargets.ts";
 import type { SongListSelection } from "../songs/useSongRows.ts";
@@ -98,7 +99,7 @@ const [{ PlaylistRecommendations, usePlaylistRecommendationsSelection }, selecti
         export const grid = { row: 56, margin: 16 };
         export const twoLineRowHeight = () => 56;
       `),
-      "@/catalog/Skeletons": stubModule(nothing("ControlledTrackRowSkeleton SkeletonGroup")),
+      "@/catalog/Skeletons": stubModule('export const ControlledTrackRowSkeleton = "skeleton";'),
       "@/catalog/TitledSection": stubModule(`
         const scope = ${shared};
         export const TitledSection = ({ action, children }) => { scope.action = action; return children; };
@@ -162,7 +163,7 @@ const session = store({
   pending: [] as string[],
   pendingSlots: [] as number[],
   unfilled: [] as number[],
-  error: null,
+  error: null as PlaylistRecommendationState["error"],
 });
 const visit = {
   session,
@@ -346,23 +347,66 @@ test("the exhausted message takes space as the final offer closes and yields to 
     const layout = (index: number, height: number) =>
       frames[index]!.props.onLayout({ nativeEvent: { layout: { height } } });
     resetTimedAnimations();
-    assert.equal(frames.length, 4, "the message has a measured place before dismissal");
+    assert.equal(frames.length, 6, "the message has a measured place before dismissal");
     layout(2, 84);
-    layout(3, 0);
+    layout(5, 0);
     await act(() => session.set({ ...empty, pendingSlots: [2] }));
     assert.equal(tree.root.findAllByProps({ children: message }).length, 0);
     assert.equal(timedAnimations(), 0);
     await act(() => session.set(empty));
-    assert.ok(frames[3]!.findByProps({ children: message }));
+    assert.ok(frames[5]!.findByProps({ children: message }));
     layout(2, 0);
-    layout(3, 48);
+    layout(5, 48);
     assert.equal(timedAnimations(), 2);
     await act(() => session.set(one));
     assert.equal(tree.root.findAllByProps({ children: message }).length, 0);
     assert.ok(frames[2]!.findByProps({ slot: "c" }));
     layout(2, 84);
-    layout(3, 0);
+    layout(5, 0);
     assert.equal(timedAnimations(), 4);
+  } finally {
+    await act(() => tree.unmount());
+    session.set(initial);
+  }
+});
+
+test("refreshing empty suggestions animates loading, failure and retry in the same places", async () => {
+  const initial = session.get();
+  const empty = { ...initial, slots: [] };
+  session.set(empty);
+  let tree!: ReactTestRenderer;
+  await act(() => {
+    tree = create(createElement(Screen, { shown: true }));
+  });
+  try {
+    const frames = () =>
+      tree.root.findAll(
+        (node) => typeof node.type === "string" && typeof node.props.onLayout === "function",
+      );
+    const layout = (...heights: number[]) => {
+      for (const [index, frame] of frames().entries())
+        frame.props.onLayout({ nativeEvent: { layout: { height: heights[index] } } });
+    };
+    resetTimedAnimations();
+    layout(0, 0, 0, 0, 0, 24);
+    assert.equal(timedAnimations(), 0);
+    const loading = { ...empty, loading: true };
+    await act(() => session.set(loading));
+    assert.equal(tree.root.findAllByType("skeleton" as never).length, 5);
+    assert.ok(tree.root.findByProps({ accessibilityLabel: "Loading recommended songs" }));
+    layout(60, 60, 60, 60, 56, 0);
+    assert.equal(timedAnimations(), 6);
+    await act(() => session.set({ ...empty, error: "load" }));
+    assert.ok(frames().at(-1)!.findByProps({ accessibilityLiveRegion: "polite" }));
+    layout(0, 0, 0, 0, 0, 48);
+    assert.equal(timedAnimations(), 12);
+    await act(() => session.set(loading));
+    layout(60, 60, 60, 60, 56, 0);
+    assert.equal(timedAnimations(), 18);
+    await act(() => session.set({ ...initial, slots: SLOTS }));
+    assert.ok(frames()[0]!.findByProps({ slot: "a" }));
+    layout(60, 60, 56, 0, 0, 0);
+    assert.equal(timedAnimations(), 21, "two unused places and the last gap close");
   } finally {
     await act(() => tree.unmount());
     session.set(initial);
