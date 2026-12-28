@@ -9,6 +9,7 @@ import { followSearchLine, listMounts, type FollowedArtist } from "@wave/core";
 import { memo, type ReactElement, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { Text } from "@/components/Text";
+import { SegmentedControl } from "@/components/SegmentedControl";
 
 import { grid } from "@/catalog/grid";
 import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
@@ -84,7 +85,7 @@ function FollowList({
 }: {
   follows: readonly FollowedArtist[];
   header: ReactElement;
-  footer: ReactElement;
+  footer: ReactElement | null;
   country: string;
 }) {
   const { height } = useWindowDimensions();
@@ -137,6 +138,7 @@ export default function FollowedArtistsSettingsScreen() {
   const follows = useFollows();
   const [query, setQuery] = useState("");
   const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [section, setSection] = useState<"following" | "suggestions">("following");
   const country = useFollowCountryName();
   const { results, failed, pending } = useFollowArtistSearch(query, enabled);
   const searching = query.trim() !== "";
@@ -149,7 +151,7 @@ export default function FollowedArtistsSettingsScreen() {
   const header = (
     <View style={{ gap: SECTION_GAP }}>
       <SettingsPageRow
-        title={strings.settings.preferences}
+        title={preferencesOpen ? strings.settings.close : strings.settings.preferences}
         summary={null}
         trailing={
           preferencesOpen ? (
@@ -193,6 +195,13 @@ export default function FollowedArtistsSettingsScreen() {
                 }
               }
               follow={followed?.get(artist.key) ?? null}
+              line={
+                followed?.get(artist.key)?.level === "shows"
+                  ? strings.shows.newReleasesAndShowsIn(country || strings.shows.phoneRegion)
+                  : followed?.has(artist.key)
+                    ? strings.shows.newReleases
+                    : undefined
+              }
               onOpen={openArtist(artist)}
             />
           ))}
@@ -201,23 +210,36 @@ export default function FollowedArtistsSettingsScreen() {
             {searchLine}
           </Text>
         )}
-        {!searching && follows.length === 0 && (
+        {section === "following" && !searching && follows.length === 0 && (
           <Text variant="subheadline" tone="secondary" className="py-3">
             {strings.settings.youArentFollowingAnyArtistsYet}
           </Text>
         )}
       </View>
-      {follows.length > 0 && !searching && (
-        <SettingsSectionHeading>{strings.settings.followedArtistsListHead}</SettingsSectionHeading>
-      )}
+      <SegmentedControl
+        label={strings.settings.followedArtistsListHead}
+        role="tab"
+        underline
+        fill
+        selected={section}
+        onSelect={setSection}
+        segments={[
+          { id: "following", label: strings.settings.followedArtistsListHead },
+          { id: "suggestions", label: strings.settings.followSuggestionsHead },
+        ]}
+      />
     </View>
   );
   return (
     <SettingsEditorScreen page="followedArtists">
       <FollowList
-        follows={searching ? NO_FOLLOWS : follows}
+        follows={searching || section !== "following" ? NO_FOLLOWS : follows}
         header={header}
-        footer={<FollowSuggestions enabled={enabled} hidden={searching} follows={follows} />}
+        footer={
+          section === "suggestions" ? (
+            <FollowSuggestions enabled={enabled} hidden={searching} follows={follows} />
+          ) : null
+        }
         country={country}
       />
     </SettingsEditorScreen>

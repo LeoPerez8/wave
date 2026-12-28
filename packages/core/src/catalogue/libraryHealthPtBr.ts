@@ -81,8 +81,13 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
     "Escolha a cópia que fica. Depois da confirmação, ela leva as reproduções, a favorita e as playlists das outras; os outros arquivos vão para a lixeira do Android.",
   keepBestInAll: "Manter a melhor em todas",
   keepChosen: "Manter estas cópias",
-  keepCopy: "Manter",
-  removeCopy: "Remover",
+  stays: "Fica",
+  goes: "Sai",
+  selectCopyToKeep: (title, format) => `Selecionar a cópia ${format} de ${title} para manter`,
+  copyAlreadySelected:
+    "Esta cópia está selecionada para ficar. Confirme abaixo para resolver as duplicadas.",
+  copyWillBeKept:
+    "Seleciona esta cópia para ficar. Nenhum arquivo é apagado antes da confirmação abaixo.",
   formatLabel: "Formato",
   qualityLabel: "Qualidade",
   sizeLabel: "Tamanho",

@@ -11,7 +11,7 @@ import { loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const phone = { room: 0, count: {} };
+const phone = { room: 0, count: {}, copies: 2, selected: null as number | null };
 Object.assign(globalThis, { __previewBar: phone });
 
 const MODULES = [
@@ -37,6 +37,8 @@ const FAKES = {
   "@/catalog/SkeletonLine": { SkeletonLine: `"skeletonLine"` },
   "@/chrome/previewBarRoom": { usePreviewBarRoom: `() => globalThis.__previewBar.room` },
   "@/components/IconButton": { IconButton: `"iconButton"` },
+  "@tabler/icons-react-native/IconCheck": { default: `"check"` },
+  "@/theme/useThemeColor": { useThemeColor: `() => "accent"` },
   "@/components/ScanProgressBanner": { ScanProgressBanner: `"banner"` },
   "@/components/ScreenHeader": { ScreenHeader: `"header"` },
   "@/components/Text": { Text: `"words"` },
@@ -53,7 +55,8 @@ const FAKES = {
     useScanStatus: `() => "idle"`,
   },
   "@/library/libraryHealth": {
-    duplicateChoices: `() => [{ title: "Example song", artist: "Example artist", album: "Example album", choice: { keep: { id: 1, path: "/Music/keep.flac", sizeBytes: 1000, bitrateKbps: 900, plays: 4, favorite: true, playlistNames: ["Favorites"] }, drop: [{ copy: { id: 2, path: "/Music/remove.mp3", sizeBytes: 2000, bitrateKbps: 128, plays: 1, favorite: false, playlistNames: [] } }] } }]`,
+    duplicateChoices: `() => [{ title: "Example song", artist: "Example artist", album: "Example album", choice: { keep: { id: 1, path: "/Music/keep.flac", sizeBytes: 1000, bitrateKbps: 900, plays: 4, favorite: true, playlistNames: ["Favorites"] }, drop: Array.from({length: globalThis.__previewBar.copies-1},(_,i)=>({copy:{id:i+2,path:"/Music/copy"+i+".mp3",sizeBytes:2000+i,bitrateKbps:128+i,plays:i+1,favorite:false,playlistNames:[]}})) } }]`,
+    keepCopy: `(_key,id) => { globalThis.__previewBar.selected=id; }`,
     healthContext: `() => ({ online: true, lookupsOn: true, running: false, videoSwap: null })`,
     healthRow: `() => ({ action: null, disabled: false })`,
     healthRunning: `() => false`,
@@ -161,7 +164,7 @@ for (const [name, screen, props, count, places] of PAGES)
     );
   });
 
-test("Library Health separates automatic and manual decisions and expands its zero summary", () => {
+test("Library Health puts manual choices before automatic repairs and expands its zero summary", () => {
   phone.count = COUNTED;
   let tree: ReactTestRenderer | undefined;
   act(() => {
@@ -176,6 +179,7 @@ test("Library Health separates automatic and manual decisions and expands its ze
     tree!.root.findAllByType("heading" as never).map((node) => node.props.children);
   assert.ok(headings().includes("Automatic fixes"));
   assert.ok(headings().includes("Manual decisions"));
+  assert.ok(headings().indexOf("Manual decisions") < headings().indexOf("Automatic fixes"));
   assert.ok(labels().includes("6 categories clear"));
   const summary = tree!.root
     .findAllByType("press" as never)
@@ -187,18 +191,27 @@ test("Library Health separates automatic and manual decisions and expands its ze
   act(() => tree!.unmount());
 });
 
-test("Duplicates compare every file in side-by-side columns with explicit keep and remove actions", () => {
+test("Duplicates compare two and three copies and selecting a copy only moves the keep choice", () => {
   phone.count = COUNTED;
-  let tree: ReactTestRenderer | undefined;
-  act(() => {
-    tree = create(createElement(duplicates.LibraryHealthDuplicates, { group: null }));
-  });
-  assert.ok(tree!.root.findAllByType("scroll" as never).some((node) => node.props.horizontal));
-  const labels = tree!.root.findAllByType("button" as never).map((node) => node.props.label);
-  assert.ok(labels.includes("Keep"));
-  assert.ok(labels.includes("Remove"));
-  const facts = tree!.root.findAllByType("words" as never).map((node) => node.props.children);
-  assert.ok(facts.includes("Quality"));
-  assert.ok(facts.includes("Favorite"));
-  act(() => tree!.unmount());
+  for (const copies of [2, 3]) {
+    phone.copies = copies;
+    phone.selected = null;
+    let tree: ReactTestRenderer | undefined;
+    act(() => {
+      tree = create(createElement(duplicates.LibraryHealthDuplicates, { group: null }));
+    });
+    assert.ok(tree!.root.findAllByType("scroll" as never).some((node) => node.props.horizontal));
+    const choices = tree!.root
+      .findAllByType("button" as never)
+      .filter((node) => node.props.accessibilityRole === "radio");
+    assert.equal(choices.length, copies);
+    assert.equal(choices.filter((node) => node.props.accessibilityState.selected).length, 1);
+    assert.ok(choices.every((node) => String(node.props.label).startsWith("Select the ")));
+    const facts = tree!.root.findAllByType("words" as never).map((node) => node.props.children);
+    assert.ok(facts.includes("Quality"));
+    assert.ok(facts.includes("Favorite"));
+    act(() => choices.find((node) => !node.props.accessibilityState.selected)!.props.onPress());
+    assert.equal(phone.selected, 2);
+    act(() => tree!.unmount());
+  }
 });
