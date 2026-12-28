@@ -34,7 +34,12 @@ const run = (
 /** Recent searches are a convenience: a failed write leaves the list on screen as it was. */
 const quietly = (work: Promise<void>): void => void work.catch(() => {});
 
-const load = (): void => quietly(run((store) => store.listRecentSearches));
+const load = (): void => {
+  void run((store) => store.listRecentSearches).catch(() => {
+    // A failed first read still gives Search its empty state. Keep any newer answer.
+    recent.update((list) => list ?? []);
+  });
+};
 
 /** Keeps a text searched: submitted, or typed for a result that isn't kept itself. */
 export const rememberSearch = (query: string): void =>
@@ -70,13 +75,11 @@ export const clearRecentSearches = async (): Promise<void> => {
   }
 };
 
-/** The recent searches, newest first (empty until they've been read). */
-export const useRecentSearches = (): readonly RecentSearch[] => {
+/** The recent searches, newest first (null until they've been read). */
+export const useRecentSearches = (): readonly RecentSearch[] | null => {
   const list = useSyncExternalStore(recent.subscribe, recent.get);
   useEffect(() => {
     if (recent.get() === null) load();
   }, []);
-  return list ?? NONE;
+  return list;
 };
-
-const NONE: readonly RecentSearch[] = [];

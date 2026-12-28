@@ -551,6 +551,7 @@ const SearchContent = memo(function SearchContent({
           />
         ) : (
           <SearchResultsList
+            query={pending ? null : query}
             rows={rows}
             onOpen={remember}
             onShowAll={showAll}
