@@ -24,9 +24,20 @@ export function playerNoticeFixture() {
 }
 
 /** The page owns its database and fetch. The translation endpoint never leaves the canvas.
- * A failed first request lets Try Again exercise recovery against the same verses. */
+ * Opening the player can request the same verses more than once before Try Again. */
 export async function translatedLyricsFixture(song: SongRow, fail: boolean) {
-  const { language } = currentLocalisation();
+  const { language, strings } = currentLocalisation();
+  if (fail) {
+    const { tryAgain, couldntTranslateTheLyrics } = strings.playbackText;
+    function retry(event: MouseEvent) {
+      const button = event.target instanceof Element && event.target.closest('[role="button"]');
+      if (!button || button.textContent?.trim() !== tryAgain) return;
+      if (!button.parentElement?.textContent?.includes(couldntTranslateTheLyrics)) return;
+      fail = false;
+      document.removeEventListener("click", retry, true);
+    }
+    document.addEventListener("click", retry, true);
+  }
   const en = [
     "Low tide in my pocket",
     "Two pebbles in my shoe",
@@ -46,10 +57,7 @@ export async function translatedLyricsFixture(song: SongRow, fail: boolean) {
   const fetchPage = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     if (String(input) !== request.url) return fetchPage(input, init);
-    if (fail) {
-      fail = false;
-      return new Response(null, { status: 503 });
-    }
+    if (fail) return new Response(null, { status: 503 });
     return Response.json(translated.map((line) => [line, language === "en" ? "pt" : "en"]));
   };
   const lyrics = lines.join("\n");
