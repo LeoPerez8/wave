@@ -220,9 +220,14 @@ const copyPrivately = (tx: LibraryDatabase, syncId: string): void => {
  * ([membership], Core's `membershipChanges`): each one's members and owner kept, its own
  * pull started again when its owner changed, a playlist the account left taken off the
  * device, and one it was removed from, or whose owner ended or deleted it, kept as a private
- * copy, all in one transaction. True when a playlist here changed.
+ * copy. During an account pull, collect copies in [deferredCopies] instead, leaving
+ * their memberships intact until the account rows arrive. True when a playlist here changed.
  */
-export const applyMembership = (db: LibraryDatabase, membership: PullMembership): boolean => {
+export const applyMembership = (
+  db: LibraryDatabase,
+  membership: PullMembership,
+  deferredCopies?: string[],
+): boolean => {
   const changes = membershipChanges(selectHeld(db), membership);
   const { collaborations } = schema;
   db.transaction((tx) => {
@@ -242,9 +247,10 @@ export const applyMembership = (db: LibraryDatabase, membership: PullMembership)
     for (const syncId of changes.forget) {
       tx.delete(collaborations).where(eq(collaborations.playlistSyncId, syncId)).run();
     }
-    for (const syncId of changes.privateCopy) copyPrivately(tx, syncId);
+    if (deferredCopies) deferredCopies.push(...changes.privateCopy);
+    else for (const syncId of changes.privateCopy) copyPrivately(tx, syncId);
   });
-  return changes.leave.length > 0 || changes.privateCopy.length > 0;
+  return changes.leave.length > 0 || (!deferredCopies && changes.privateCopy.length > 0);
 };
 
 /**
