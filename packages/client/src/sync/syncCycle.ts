@@ -664,6 +664,7 @@ const readTimelineRecord = async (
   input: SyncCycleInput,
   path: string,
   record: StoredTimelineRecord & { parts?: number },
+  entryLimit: number,
 ) => {
   if (record.parts === undefined) return record;
   if (
@@ -688,12 +689,12 @@ const readTimelineRecord = async (
     if (
       !Array.isArray(piece.before) ||
       !Array.isArray(piece.after) ||
-      before.length + piece.before.length > 10000 ||
-      after.length + piece.after.length > 10000
+      before.length + piece.before.length > entryLimit ||
+      after.length + piece.after.length > entryLimit
     )
       throw new Error("Invalid timeline part");
-    before.push(...piece.before);
-    after.push(...piece.after);
+    for (const song of piece.before) before.push(song);
+    for (const song of piece.after) after.push(song);
   }
   return { ...record, before, after };
 };
@@ -701,16 +702,20 @@ const readTimelineRecord = async (
 /** Syncs immutable action records by playlist after ordinary membership has settled. */
 const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
   const { db } = input;
+  const { playlists, collaborations } = dbSchema;
   const local = db
-    .select({ id: dbSchema.playlists.id, syncId: dbSchema.playlists.syncId })
-    .from(dbSchema.playlists)
-    .where(eq(dbSchema.playlists.deleted, false))
+    .select({ id: playlists.id, syncId: playlists.syncId, sharedId: collaborations.playlistSyncId })
+    .from(playlists)
+    .leftJoin(collaborations, eq(collaborations.playlistSyncId, playlists.syncId))
+    .where(eq(playlists.deleted, false))
     .all();
-  const ids = new Set(local.map((row) => row.syncId));
   // A member record can arrive before its local playlist. Keep no cursor for it until the
   // playlist is present, so its first history page cannot be consumed and discarded.
-  playlists: for (const playlistId of ids) {
+  playlists: for (const playlist of local) {
+    const playlistId = playlist.syncId;
     const path = `/v1/timeline?playlist=${encodeURIComponent(playlistId)}`;
+    // Match the Worker's maxCollaborativeEntries and maxPlaylistEntries per side.
+    const entryLimit = playlist.sharedId === null ? 250_000 : 10_000;
     let cursor = selectPlaylistTimelineCursor(db, playlistId);
     for (;;) {
       const previousCursor = cursor;
@@ -740,7 +745,12 @@ const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
         throw new Error("The sync service returned an invalid playlist timeline");
       for (const value of remote.actions) {
         if (typeof value !== "object" || value === null || Array.isArray(value)) continue;
-        const record = await readTimelineRecord(input, path, value as StoredTimelineRecord);
+        const record = await readTimelineRecord(
+          input,
+          path,
+          value as StoredTimelineRecord,
+          entryLimit,
+        );
         if (record === null) continue playlists;
         if (
           typeof record.id !== "string" ||
@@ -781,8 +791,6 @@ const syncPlaylistTimeline = async (input: SyncCycleInput): Promise<void> => {
       }
       if (!remote.more || remote.cursor === previousCursor) break;
     }
-    const playlist = local.find((row) => row.syncId === playlistId);
-    if (playlist === undefined) continue;
     for (const record of selectPlaylistTimelineRecords(db, playlist.id, true)) {
       const accepted = await pushTimelineRecord(input, path, record);
       // Older Workers reject the fragment envelope. Leave it pending, including on a size refusal.

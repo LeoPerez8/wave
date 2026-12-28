@@ -195,6 +195,45 @@ test("collaboration members can read and append the shared history", async () =>
     "owner-action",
   ]);
 });
+test("timeline limits apply per side to personal playlists and to both collaboration roles", async () => {
+  const service = await harness({ limits: { maxPlaylistEntries: 3, maxCollaborativeEntries: 2 } });
+  const owner = await service.signIn();
+  const member = await service.signIn({ sub: "other", email: "other@example.com" });
+  await push(service, owner, {
+    playlists: [
+      { id: "list", changedAt: 1, phoneId: "p", deleted: false, name: "List", createdAt: 1 },
+    ],
+  });
+  const check = async (session: typeof owner, limit: number, id: string) => {
+    const put = (json: unknown) =>
+      service.request("PUT", "/v1/timeline?playlist=list", { session, json });
+    const songs = Array.from({ length: limit }, (_, i) => ({ id: String(i) }));
+    const action = { ...row(id), before: songs, after: songs };
+    assert.equal(
+      (await put({ action: { ...action, before: [...songs, { id: "extra" }] } })).status,
+      400,
+    );
+    const first = await put({ fragment: action, part: 0, parts: 2 });
+    assert.equal(first.status, 202);
+    const { upload } = (await first.json()) as { upload: string };
+    const fragment = { ...action, before: [], after: [{ id: "extra" }] };
+    assert.equal((await put({ fragment, upload, part: 1, parts: 2 })).status, 400);
+    assert.equal((await put({ action })).status, 200);
+  };
+  await check(owner, 3, "personal");
+  const shared = await service.request("POST", "/v1/collaboration", {
+    session: owner,
+    json: { playlistId: "list" },
+  });
+  assert.equal(shared.status, 200);
+  const account = await service.db.execute(
+    "SELECT id FROM accounts WHERE email='other@example.com'",
+  );
+  assert.ok(await addMember(service.db, "list", String(account.rows[0]?.id), service.now));
+  await check(owner, 2, "owner");
+  await check(member, 2, "member");
+});
+
 test("a multi-megabyte version is published once, only after every part arrives", async () => {
   const service = await harness();
   const session = await service.signIn();
@@ -205,10 +244,10 @@ test("a multi-megabyte version is published once, only after every part arrives"
     ],
   });
   const path = "/v1/timeline?playlist=large";
-  const songs = Array.from({ length: 1200 }, (_, i) => ({
+  const songs = Array.from({ length: 12_000 }, (_, i) => ({
     ...row("a").after[0],
     id: String(i),
-    title: "界".repeat(350),
+    title: "界".repeat(6),
   }));
   const action = { ...row("big"), kind: "move", before: songs, after: songs.toReversed() };
   const put = (json: unknown) => service.request("PUT", path, { session, json });
@@ -220,8 +259,8 @@ test("a multi-megabyte version is published once, only after every part arrives"
     upload,
     fragment: {
       ...action,
-      before: action.before.slice(part * 200, part * 200 + 200),
-      after: action.after.slice(part * 200, part * 200 + 200),
+      before: action.before.slice(part * 2000, part * 2000 + 2000),
+      after: action.after.slice(part * 2000, part * 2000 + 2000),
     },
   });
   const first = await put(payload(0));

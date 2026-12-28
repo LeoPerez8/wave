@@ -116,6 +116,7 @@ import {
 } from "./syncCycle.ts";
 import {
   hidePlaylistTimelineAction,
+  recordPlaylistTimelineAction,
   selectPlaylistTimeline,
   selectPlaylistTimelineVersions,
   selectHiddenPlaylistTimelineActions,
@@ -518,21 +519,20 @@ describe("syncCycle", () => {
   });
   test("a large timeline retries without committing a partial version or starving later playlists", async () => {
     const service = testSyncService();
-    const songs = Array.from({ length: 240 }, (_, i) => ({
-      ...OK_COMPUTER[0]!,
-      title: i + "\u754c".repeat(3100),
+    const songs = Array.from({ length: 10_001 }, (_, i) => ({
+      id: String(i),
+      source: "library",
+      artists: ["Artist"],
+      title: i + "\u754c".repeat(60),
     }));
-    const a = await phone(service, songs);
-    const large = createPlaylist(
-      a.db,
-      "Large",
-      songs.map((song) => ({ source: "library", trackId: a.track(song.title) })),
-      a.now(),
-    );
+    const a = await phone(service);
+    const large = createPlaylist(a.db, "Large", [], a.now());
+    // A bulk removal leaves a small current playlist and a large history.
+    recordPlaylistTimelineAction(a.db, large.playlistId, a.now(), songs, "remove");
     createPlaylist(
       a.db,
       "Later",
-      [{ source: "library", trackId: a.track(songs[0]!.title) }],
+      [{ source: "library", trackId: a.track(OK_COMPUTER[0]!.title) }],
       a.now(),
     );
     const account = service.asAccount("ana@example.com");
@@ -566,7 +566,7 @@ describe("syncCycle", () => {
     await a.sync({ to });
     assert.ok(pieces.reduce((sum, s) => sum + Buffer.byteLength(s), 0) > 2 ** 21);
     assert.deepEqual(
-      pieces.flatMap((s) => JSON.parse(s).fragment.after.map((song: Song) => song.title)),
+      pieces.flatMap((s) => JSON.parse(s).fragment.before.map((song: Song) => song.title)),
       songs.map((s) => s.title),
     );
     const playlist = selectPlaylists(a.db).find((row) => row.id === large.playlistId)!;
@@ -604,9 +604,9 @@ describe("syncCycle", () => {
     unavailable = false;
     await b.sync({ to: reader });
     assert.deepEqual(
-      selectPlaylistTimelineVersions(b.db, id)
+      selectPlaylistTimeline(b.db, id)
         .at(-1)
-        ?.songs.map((song) => song.title),
+        ?.before.map((song) => song.title),
       songs.map((song) => song.title),
     );
   });
