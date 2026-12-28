@@ -1,4 +1,4 @@
-import { ICON, formatNumber } from "@wave/core";
+import { ICON, formatNumber, type LibrarySectionSlug } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { View } from "react-native";
@@ -11,9 +11,12 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { EntryLine } from "./EntryLine";
 import { CELL, grid } from "./grid";
 import { Hairline } from "./Hairline";
+import { LibraryEntryIcon } from "./LibraryEntryIcon";
 
 type Props = {
   label: string;
+  /** The Library category icon, when this row is a Library entry. */
+  icon?: LibrarySectionSlug;
   /** Item count, when known; the column stays reserved either way. */
   count?: number | undefined;
   onPress: () => void;
@@ -44,9 +47,10 @@ type Props = {
   changed?: string | undefined;
 };
 
-/** A Library entry (Playlists, Artists, …): one quiet line of type, no icon, no chevron. */
+/** A Library entry (Playlists, Artists, …): one quiet line of type, with an optional category icon. */
 export function EntryRow({
   label,
+  icon,
   count,
   onPress,
   divider = true,
@@ -75,6 +79,11 @@ export function EntryRow({
     >
       {/* At least a row tall, taller where large text or a wrapping label needs it. */}
       <View className="flex-row items-center" style={{ minHeight: grid.libraryEntry }}>
+        {icon !== undefined && (
+          <View style={{ marginRight: CELL * 1.5 }}>
+            <LibraryEntryIcon section={icon} size={22} color={accent} />
+          </View>
+        )}
         <View className="flex-1" style={{ paddingVertical: CELL / 2 }}>
           <Text variant="title3" tone={destructive ? "destructive" : "foreground"}>
             {label}

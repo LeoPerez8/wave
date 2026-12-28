@@ -24,6 +24,7 @@ const [{ EntryRow }] = await loadWithStubs<[typeof import("./EntryRow.tsx")]>(
     "@/motion/Press": stubModule("export const Press = 'press';"),
     "@/theme/useThemeColor": stubModule("export const useThemeColor = () => 'accent';"),
     "./EntryLine": stubModule("export const EntryLine = 'line';"),
+    "./LibraryEntryIcon": stubModule('export const LibraryEntryIcon="library-entry-icon";'),
     "./Hairline": stubModule("export const Hairline = 'hairline';"),
   },
 );

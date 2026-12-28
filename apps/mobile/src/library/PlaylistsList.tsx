@@ -315,7 +315,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
         className="flex-1"
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
       >
-        <PlaylistBrowseHeader selected={browseTab} onSelect={selectBrowseTab} />
+        {header}
         <SmartInPlaylists
           layout={layout}
           tile={tile}
@@ -335,9 +335,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
   if (playlists.length === 0 && read !== "ready")
     return (
       <View>
-        <View style={{ paddingHorizontal: grid.margin }}>
-          <PlaylistBrowseHeader selected={browseTab} onSelect={selectBrowseTab} />
-        </View>
+        <View style={{ paddingHorizontal: grid.margin }}>{header}</View>
         <LibraryReadFeedback queryKey="playlists" state={read} list="playlists" />
       </View>
     );
@@ -345,17 +343,12 @@ export function PlaylistsList({ empty }: { empty: string }) {
   if (playlists.length === 0) {
     return (
       <View style={{ paddingHorizontal: grid.margin }}>
-        <PlaylistBrowseHeader selected={browseTab} onSelect={selectBrowseTab} />
+        {header}
         <EmptyState
           icon={IconPlaylist}
           title={strings.playlists.noPlaylists}
           message={empty}
-          action={
-            <View>
-              <PlaylistsActions />
-              <FavoritesExportLine />
-            </View>
-          }
+          action={<FavoritesExportLine />}
         />
       </View>
     );
@@ -398,11 +391,8 @@ export function PlaylistsList({ empty }: { empty: string }) {
 }
 
 /**
- * Library › Playlists' head: how many playlists there are, with Import
- * Playlists and New Playlist beside it while all three fit the width. When
- * they don't, the two buttons go together onto their own line under the
- * count, side by side, still labelled (as Search's Library | Online toggle).
- * Under them, [footer] (Favorites' export line).
+ * Both playlist tabs share one head: invitations, count and actions, then the
+ * text tabs. The row may wrap its count and actions at narrow widths.
  */
 function PlaylistsHeader({
   count,
@@ -418,42 +408,26 @@ function PlaylistsHeader({
   const { strings } = useLocalisation();
   return (
     <View style={{ paddingBottom: CELL }}>
-      <PlaylistBrowseHeader selected={selected} onSelect={onSelect} />
+      <LibraryInvites />
       <View className="flex-row flex-wrap items-center" style={{ columnGap: CELL * 3 }}>
         <View style={{ flexGrow: 1 }}>
           <CatalogLine>{strings.playlists.playlistCount(count)}</CatalogLine>
         </View>
         <PlaylistsActions />
       </View>
-      {footer}
-    </View>
-  );
-}
-
-/** Invitations stay above the personal/smart switch in either view. */
-function PlaylistBrowseHeader({
-  selected,
-  onSelect,
-}: {
-  selected: PlaylistBrowseTab;
-  onSelect: (tab: PlaylistBrowseTab) => void;
-}) {
-  const { strings } = useLocalisation();
-  const labels = {
-    personal: strings.playlists.personalTab,
-    smart: strings.playlists.smartTab,
-  };
-  return (
-    <View style={{ paddingBottom: CELL }}>
-      <LibraryInvites />
       <SegmentedControl
         role="tab"
         fill
+        underline
         label={strings.tabs.playlists}
         selected={selected}
         onSelect={onSelect}
-        segments={playlistBrowseTabs(labels)}
+        segments={playlistBrowseTabs({
+          personal: strings.playlists.personalTab,
+          smart: strings.playlists.smartTab,
+        })}
       />
+      {footer}
     </View>
   );
 }

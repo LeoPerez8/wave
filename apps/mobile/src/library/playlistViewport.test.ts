@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
+import { createElement, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import type { PlaylistEntryRow, PlaylistRow } from "@wave/client";
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
@@ -93,7 +93,7 @@ const [{ PlaylistViewportExperiment, PlaylistDetailViewport }] = await loadWithS
   "@/settings/longPressDelay": stubModule("export const useLongPressDelayMs=()=>110"),
   "./TrackList": stubModule('export const songCount=()=>"3 songs"'),
   "./FindInPlaylist": stubModule(
-    'export const FindFrame="frame",FindHead="header",useFindInList=rows=>({shown:rows,found:globalThis.viewportTest.finding?[0]:null,query:"",initialOffset:0})',
+    'export const FindFrame=props=>props.children,FindHead=props=>props.header,useFindInList=rows=>({shown:rows,found:globalThis.viewportTest.finding?[0]:null,query:"",initialOffset:0})',
   ),
   "./playlistOrder": stubModule(
     "const pins=[]; export const moveShownPlaylist=(list,a,b)=>globalThis.viewportTest.moves.push([...list.playlists.map(p=>p.id),a,b]),pinnedPlaylists={useValue:()=>pins}",
@@ -135,16 +135,32 @@ const listed = (ids: number[]) => {
   return { playlists, sorted: playlists, pinnedCount: 0 };
 };
 
-const sharedList = (ids: number[]) =>
+const sharedList = (ids: number[], header: ReactNode = null) =>
   createElement(PlaylistViewportExperiment, {
     collaborations: new Map([[3, { unseen: true }]]),
-    header: null,
+    header,
     lead: null,
     layout: "list",
     list: listed(ids),
     onSelect: () => {},
     onOpen: () => {},
   });
+
+test("the native playlist viewport keeps the shared invitations and tabs header", async () => {
+  const header = createElement("shared-playlist-header");
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = create(sharedList([1, 2], header));
+  });
+  try {
+    assert.equal(
+      tree.root.findByType("shared-playlist-header" as never).type,
+      "shared-playlist-header",
+    );
+  } finally {
+    await act(async () => tree.unmount());
+  }
+});
 
 test("Playlists publish every row once as typed columns, with each playlist's whole menu", async () => {
   state.published = [];
