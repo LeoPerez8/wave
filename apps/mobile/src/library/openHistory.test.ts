@@ -186,6 +186,48 @@ test("the first counted play in a new month joins the index before playback ends
   assert.ok(!history.asked().includes("listeningHistoryMonths"));
 });
 
+for (const searching of [true, false]) {
+  const context = searching ? "Find excludes the song" : "an older page has newer plays above it";
+  test(`the first counted play updates the month index when ${context}`, async (t) => {
+    const db = await openTestDatabase();
+    const airbag = addTrack(db, { title: "Airbag" });
+    const lucky = addTrack(db, { title: "Lucky" });
+    const first = recordPlay(db, play(airbag, new Date(2025, 0, 1).getTime()));
+    for (let day = 2; day <= 31; day++) {
+      recordPlay(db, play(lucky, new Date(2025, 0, day).getTime()));
+    }
+    const started = {
+      ...play(lucky, new Date(2025, 1, 1).getTime()),
+      counted: false,
+      listenedMs: 0,
+    };
+    const february = recordPlay(db, started);
+    const history = searching ? await openHistory(db, "airbag") : await openHistory(db, "", first);
+    t.after(history.close);
+    const rows = history.ids();
+    assert.equal(history.view.shown!.newer, !searching);
+    if (searching) assert.deepEqual(rows, [first]);
+    else assert.ok(rows.includes(first));
+    const january = history.months()[0]!;
+    history.asked();
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    for (const listenedMs of [16_000, 30_000]) {
+      await act(async () => {
+        Effect.runSync(
+          around.store!.updatePlay(february, { ...started, listenedMs, counted: true }),
+        );
+        t.mock.timers.tick(2000);
+      });
+      assert.deepEqual(history.ids(), rows);
+      assert.deepEqual(history.months(), [
+        { start: started.startedAt, latestPlayId: february },
+        january,
+      ]);
+    }
+    assert.equal(history.asked().filter((name) => name === "listeningHistoryMonths").length, 1);
+  });
+}
+
 test("Undo on a replacement History route restores the missing month and its latest play", async () => {
   const db = await openTestDatabase();
   const track = addTrack(db, { title: "Airbag" });
