@@ -2,7 +2,6 @@ import IconDots from "@tabler/icons-react-native/IconDots";
 import IconSparkles from "@tabler/icons-react-native/IconSparkles";
 import IconWifiOff from "@tabler/icons-react-native/IconWifiOff";
 import {
-  RADIUS,
   isSmartRulesId,
   isMadeForYouId,
   isTakenOutOf,
@@ -35,7 +34,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Mosaic } from "@/catalog/Mosaic";
@@ -214,19 +213,49 @@ function SmartPlaylistPage({
 }
 
 /** The reason sentence and expandable criteria of an editable smart playlist (#3032). */
-function SmartLine({ playlist, at }: { playlist: SmartPlaylist; at: number }) {
+function SmartLine({
+  playlist,
+  at,
+  expanded = false,
+}: {
+  playlist: SmartPlaylist;
+  at: number;
+  expanded?: boolean;
+}) {
   const { strings } = useLocalisation();
   const rules = useSmartRules();
   const id = playlist.id;
   const stored = isSmartRulesId(id) ? rules[id] : null;
   const line = madeForYouLine(id, strings, at, stored);
-  const [expanded, setExpanded] = useState(false);
   const details =
     !isSmartRulesId(id) || stored?.kind === "newer"
       ? null
       : stored?.kind === "rules"
         ? stored.rules
         : smartRulesOriginal(id);
+  if (expanded) {
+    if (details === null) return null;
+    return (
+      <View style={{ gap: CELL }}>
+        <Text variant="footnote" tone="secondary">
+          {strings.smartRules.matchLead} {strings.smartRules.match[details.match].toLowerCase()}
+        </Text>
+        {details.rules.map((rule, index) => {
+          const text = smartRuleText(rule, strings);
+          return (
+            <Text key={`${rule.field}:${index}`} variant="footnote">
+              {text.field} {"\u00b7"} {text.value}
+            </Text>
+          );
+        })}
+        <TextButton
+          label={strings.smartRules.editRules}
+          onPress={() => openSmartRules(id as SmartRulesId)}
+          labelVariant={{ variant: "footnote" }}
+        />
+      </View>
+    );
+  }
   return (
     <View style={{ gap: CELL }}>
       <Text variant="subheadline" tone="secondary">
@@ -235,34 +264,6 @@ function SmartLine({ playlist, at }: { playlist: SmartPlaylist; at: number }) {
         </Text>
         {line}
       </Text>
-      {details !== null && (
-        <>
-          <TextButton
-            label={expanded ? strings.smartRules.hideCriteria : strings.smartRules.showCriteria}
-            accessibilityState={{ expanded }}
-            accessibilityHint={strings.smartRules.lineHint}
-            onPress={() => setExpanded((open) => !open)}
-            className="self-start"
-            labelVariant={{ variant: "footnote" }}
-          />
-          {expanded && (
-            <View className="bg-fill px-4 py-3" style={{ gap: CELL, borderRadius: RADIUS.overlay }}>
-              <Text variant="footnote" tone="secondary">
-                {strings.smartRules.matchLead}{" "}
-                {strings.smartRules.match[details.match].toLowerCase()}
-              </Text>
-              {details.rules.map((rule, index) => {
-                const text = smartRuleText(rule, strings);
-                return (
-                  <Text key={`${rule.field}:${index}`} variant="footnote">
-                    {text.field} {"\u00b7"} {text.value}
-                  </Text>
-                );
-              })}
-            </View>
-          )}
-        </>
-      )}
     </View>
   );
 }
@@ -339,9 +340,9 @@ function SmartPlaylistSongs({
   updating: boolean;
 }) {
   const { language, strings } = useLocalisation();
+  const [criteriaExpanded, setCriteriaExpanded] = useState(false);
   const takesOut = isSmartRulesId(opened.id) ? opened.id : undefined;
   const playlist = useShownSmartPlaylist(opened, takesOut);
-  const { width } = useWindowDimensions();
   const bottomInset = useChromeInset();
   const { list, listProps } = useCompactTitleTopList();
   const isOnline = useSyncExternalStore(subscribeConnectivity, online);
@@ -408,34 +409,69 @@ function SmartPlaylistSongs({
     />
   );
 
-  const cover = width - grid.margin * 2;
   const head = (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
       {playlist.songs.length > 0 && (
-        <View style={faded}>
-          <Mosaic paths={pageMosaic(playlist)} size={cover} radius={largeCoverRadius(cover)} />
+        <View className="flex-row items-center" style={{ gap: CELL * 2 }}>
+          <View style={faded}>
+            <Mosaic
+              paths={pageMosaic(playlist)}
+              size={CELL * 13}
+              radius={largeCoverRadius(CELL * 13)}
+            />
+          </View>
+          <View className="flex-1" style={{ gap: CELL / 2 }}>
+            <CompactTitleMark>
+              <Text variant="title2" accessibilityRole="header">
+                {madeForYouName(playlist.id, strings)}
+              </Text>
+            </CompactTitleMark>
+            <SmartLine playlist={playlist} at={at} />
+          </View>
         </View>
       )}
-      <View style={{ gap: CELL / 2 }}>
-        <CompactTitleMark>
-          <Text variant="title1" accessibilityRole="header">
-            {madeForYouName(playlist.id, strings)}
-          </Text>
-        </CompactTitleMark>
-        <SmartLine playlist={playlist} at={at} />
-        {countLine !== null && (
-          <LineWithActions actions={menu}>
-            <Text variant="catalog" tone="secondary" tabular>
-              {countLine}
+      {playlist.songs.length === 0 && (
+        <View style={{ gap: CELL / 2 }}>
+          <CompactTitleMark>
+            <Text variant="title1" accessibilityRole="header">
+              {madeForYouName(playlist.id, strings)}
             </Text>
-          </LineWithActions>
-        )}
-        {offlineLine !== null && (
-          <Text variant="footnote" tone="secondary">
-            {offlineLine}
+          </CompactTitleMark>
+          <SmartLine playlist={playlist} at={at} />
+        </View>
+      )}
+      {countLine !== null && (
+        <LineWithActions
+          actions={
+            <View className="flex-row items-center" style={{ gap: CELL }}>
+              {rulesId !== null && (
+                <TextButton
+                  label={
+                    criteriaExpanded
+                      ? strings.smartRules.hideCriteria
+                      : strings.smartRules.showCriteria
+                  }
+                  accessibilityState={{ expanded: criteriaExpanded }}
+                  accessibilityHint={strings.smartRules.lineHint}
+                  onPress={() => setCriteriaExpanded((expanded) => !expanded)}
+                  labelVariant={{ variant: "footnote" }}
+                />
+              )}
+              {menu}
+            </View>
+          }
+        >
+          <Text variant="catalog" tone="secondary" tabular>
+            {countLine}
           </Text>
-        )}
-      </View>
+        </LineWithActions>
+      )}
+      {criteriaExpanded && rulesId !== null && <SmartLine playlist={playlist} at={at} expanded />}
+      {offlineLine !== null && (
+        <Text variant="footnote" tone="secondary">
+          {offlineLine}
+        </Text>
+      )}
       {playlist.songs.length > 0 ? (
         <View style={faded}>
           <PlayShuffle onPlay={() => play(undefined)} onShuffle={() => play(undefined, true)} />
