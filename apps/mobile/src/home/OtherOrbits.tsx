@@ -625,7 +625,6 @@ function OrbitPicker({
             style={{
               position: "relative",
               alignSelf: "center",
-              flex: 1,
               flexShrink: 1,
               minWidth: 0,
             }}

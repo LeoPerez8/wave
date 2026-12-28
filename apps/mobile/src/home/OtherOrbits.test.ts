@@ -687,6 +687,11 @@ test("All finds a chosen person across accents and opens their grid without star
     const name = selectedRow
       .findAllByType("view" as never)
       .find((view) => view.findAllByType("Text" as never).length > 0);
+    assert.equal(
+      name?.props.style.flex,
+      undefined,
+      "the name wrapper does not grow across the picker row",
+    );
     assert.equal(name?.props.style.flexShrink, 1, "the selected name yields space to its check");
     assert.equal(selectedRow.findByType("Text" as never).props.tone, "highlight");
     assert.equal(selectedRow.findAllByType("NativeWaveUnderline" as never).length, 1);
