@@ -33,25 +33,24 @@ export const localDayTitle = (
   const age = calendarDay(today) - calendarDay(date);
   if (age === 0) return strings.today;
   if (age === 1) return strings.yesterday;
-  if (!monthInTitle && !(weekdays && age > 1 && age < 7)) return String(date.getDate());
-  return capitalized(
-    formatDate(
-      language,
-      date,
-      weekdays && age > 1 && age < 7
-        ? { weekday: "long" }
-        : {
-            month: "long",
-            day: "numeric",
-            ...(date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
-          },
-    ),
-  );
+  if (weekdays && age > 1 && age < 7) {
+    return capitalized(formatDate(language, date, { weekday: "long" }));
+  }
+  return monthInTitle ? calendarTitle(date, today, language) : String(date.getDate());
 };
+
+const calendarTitle = (date: Date, today: Date, language: AppLanguage): string =>
+  capitalized(
+    formatDate(language, date, {
+      month: "long",
+      day: "numeric",
+      ...(date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
+    }),
+  );
 
 /**
  * [items], already newest first, by local calendar day, each named as
- * `localDayTitle` names it.
+ * `localDayTitle` names it. Compact History headings show the date once per older month.
  */
 export const localDays = <T>(
   items: readonly T[],
@@ -62,14 +61,21 @@ export const localDays = <T>(
   monthInTitle = true,
 ): readonly LocalDay<T>[] => {
   const groups = new Map<number, { key: string; title: string; items: T[] }>();
+  let previousMonth: number | undefined;
   for (const item of items) {
     const time = timeOf(item);
-    const day = calendarDay(new Date(time));
+    const date = new Date(time);
+    const day = calendarDay(date);
     let group = groups.get(day);
     if (group === undefined) {
+      const month = monthInTitle ? undefined : date.getFullYear() * 12 + date.getMonth();
+      const boundary = previousMonth !== undefined && month !== previousMonth;
+      previousMonth = month;
       group = {
         key: String(day),
-        title: localDayTitle(time, now, language, weekdays, monthInTitle),
+        title: boundary
+          ? calendarTitle(date, new Date(now), language)
+          : localDayTitle(time, now, language, weekdays, monthInTitle),
         items: [],
       };
       groups.set(day, group);
