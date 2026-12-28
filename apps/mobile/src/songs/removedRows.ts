@@ -8,8 +8,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import type { SongRowPresentation } from "./songListModel";
 
 /**
- * A list of songs taken away (a playlist's Graveyard, a smart playlist's Removed from This
- * Playlist): each row's second line says when ("Removed on Dec 3"), which TalkBack reads after
+ * A smart playlist's Removed from This Playlist: each row's second line says when ("Removed on Dec 3"), which TalkBack reads after
  * the row, from [line] and each item's moment [at].
  */
 export const useRemovedOnRows = <T>(line: (date: string) => string, at: (item: T) => number) => {

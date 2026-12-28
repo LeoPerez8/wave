@@ -25,7 +25,7 @@ import { runSongAction, songMenu, type SongActionPorts } from "./songActions.ts"
 
 const OK_COMPUTER = { artist: "Radiohead", album: "OK Computer" };
 
-/** A Library with "Drive" (Airbag, Lucky, Lucky's removal in its Graveyard undone) made collaborative. */
+/** A Library with "Drive" (Airbag, Lucky, Karma Police removed) made collaborative. */
 const setUp = async (
   run: (context: {
     readonly db: LibraryDatabase;
@@ -131,17 +131,13 @@ const ports = (db: LibraryDatabase, playlists: ReturnType<typeof createPlaylists
     runStreamed: async () => {},
   }) satisfies SongActionPorts;
 
-test("Rename, Delete, Move, Restore, Remove from Graveyard and Remove from Playlist are refused", async () => {
+test("Rename, Delete, Move and Remove from Playlist are refused", async () => {
   await setUp(async ({ db, playlists, drive, tracks, changes }) => {
     const before = shared(db, drive);
-    const graveyard = playlists.graveyard(drive, 0, 10).items[0]!;
     const refusals: [string, () => unknown][] = [
       ["rename", () => playlists.rename(drive, "Trip")],
       ["delete", () => playlists.delete(drive)],
       ["move", () => playlists.move(drive, tracks.airbag, "down")],
-      ["restore", () => playlists.restore(drive, graveyard.itemId)],
-      ["forget one", () => playlists.forget(drive, graveyard.itemId)],
-      ["empty graveyard", () => playlists.forget(drive)],
       ["remove songs", () => playlists.removeSongs(drive, [tracks.airbag])],
     ];
     for (const [what, edit] of refusals) assert.throws(edit, Error, what);

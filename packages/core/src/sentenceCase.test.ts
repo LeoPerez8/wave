@@ -95,7 +95,6 @@ const names = [
   "Adicionar à playlist",
   "Aleatório",
   "Baixar",
-  "Cemitério",
   "Kotlin",
 ].sort((a, b) => b.length - a.length);
 

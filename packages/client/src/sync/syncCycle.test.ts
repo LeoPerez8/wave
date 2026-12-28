@@ -65,18 +65,16 @@ import {
   addToPlaylist,
   createPlaylist,
   deletePlaylist,
-  forgetGraveyardItems,
   linkPlaylistEntries,
   movePlaylistItem,
   removePlaylistItems,
   replacePlaylistSongs,
-  restoreGraveyardItem,
+  restoreRemovedPlaylistItem,
   restorePlaylistItems,
-  selectPlaylistGraveyard,
+  selectPlaylistRemovals,
   renamePlaylist,
   selectPlaylist,
   selectPlaylists,
-  undoForgetGraveyardItems,
   undoPlaylistReplacements,
 } from "../db/playlists.ts";
 import { saveImportedPlays } from "../db/blackPlayer.ts";
@@ -760,7 +758,7 @@ describe("syncCycle", () => {
       assert.deepEqual(playlistTitles(db), [
         { name: "Drive", songs: ["Airbag", "Paranoid Android"] },
       ]);
-      assert.equal(selectPlaylistGraveyard(db, selectPlaylists(db)[0]!.id).length, 1);
+      assert.equal(selectPlaylistRemovals(db, selectPlaylists(db)[0]!.id).length, 1);
     }
   });
 
@@ -1315,17 +1313,16 @@ describe("syncCycle", () => {
         const follow = selectFollow(a.db, "ABBA")!;
         const unfollowedAt = removeFollow(a.db, "ABBA", a.now())!;
         const hiddenAt = hideFollowRelease(a.db, "deezer:1", a.now())!;
-        const forgotten = forgetGraveyardItems(a.db, playlistId, undefined, a.now());
         const replaced = replacePlaylistSongs(a.db, playlistId, [], a.now());
         await a.sync();
         await b.sync();
-        const graveyard = (db: TestDatabase) =>
-          selectPlaylistGraveyard(db, selectPlaylists(db)[0]!.id).length;
-        assert.equal(graveyard(b.db), 0);
+        const removals = (db: TestDatabase) =>
+          selectPlaylistRemovals(db, selectPlaylists(db)[0]!.id).length;
+        assert.equal(removals(b.db), 1);
         return {
           a,
           b,
-          graveyard,
+          removals,
           /** A change made by hand on b now, by the service's clock. */
           at: () => (serviceClock += 100),
           undo: () => {
@@ -1333,7 +1330,6 @@ describe("syncCycle", () => {
               restoreFollow(a.db, follow, unfollowedAt),
               unhideFollowRelease(a.db, "deezer:1", hiddenAt),
             ];
-            undoForgetGraveyardItems(a.db, forgotten);
             undoPlaylistReplacements(a.db, [replaced], a.now());
             return undone;
           },
@@ -1341,14 +1337,14 @@ describe("syncCycle", () => {
       };
 
       test("brings back what the action took, on both phones", async () => {
-        const { a, b, graveyard, undo } = await setUp();
+        const { a, b, removals, undo } = await setUp();
         assert.deepEqual(undo(), [true, true]);
         await a.sync();
         await b.sync();
         for (const { db } of [a, b]) {
           assert.equal(selectFollow(db, "ABBA")?.level, "shows");
           assert.deepEqual(readFollowReleases(db).hidden, []);
-          assert.equal(graveyard(db), 1);
+          assert.equal(removals(db), 1);
           assert.deepEqual(playlistTitles(db), [{ name: "Drive", songs: ["Airbag"] }]);
         }
       });
@@ -2547,7 +2543,7 @@ describe("a removed playlist entry stays removed", () => {
     assert.deepEqual(songs(b), ["Lucky"]);
     assert.equal(liveOnService(), 1);
     assert.deepEqual(
-      selectPlaylistGraveyard(b.db, onB).map((entry) => entry.source),
+      selectPlaylistRemovals(b.db, onB).map((entry) => entry.source),
       ["library"],
     );
   });
@@ -2564,7 +2560,7 @@ describe("a removed playlist entry stays removed", () => {
     assert.equal(liveOnService(), 1);
   });
 
-  test("Restore from the Graveyard brings the same entry back on every phone, and removing it again removes it", async () => {
+  test("Restore from Timeline brings the same entry back on every phone, and removing it again removes it", async () => {
     const { service, a, b, onA, onB, entryOf, songs, liveOnService } = await twoPhones();
     const ids = service.rows().playlistEntries.map((row) => row.id);
     // b removes with the later clock; a restores with the earlier one.
@@ -2573,8 +2569,8 @@ describe("a removed playlist entry stays removed", () => {
     await a.sync();
     assert.deepEqual(songs(a), ["Lucky"]);
 
-    const gone = selectPlaylistGraveyard(a.db, onA)[0]!.itemId;
-    restoreGraveyardItem(a.db, onA, gone, a.now());
+    const gone = selectPlaylistRemovals(a.db, onA)[0]!.itemId;
+    restoreRemovedPlaylistItem(a.db, onA, gone, a.now());
     await a.sync();
     await b.sync();
     assert.deepEqual(songs(a), ["Airbag", "Lucky"]);
@@ -2680,8 +2676,8 @@ describe("a playlist keeps one entry per song", () => {
     assert.ok(syncIds(a).includes(firstSyncId));
     assert.deepEqual(syncIds(b), syncIds(a));
     assert.deepEqual(liveIds(), syncIds(a));
-    assert.deepEqual(selectPlaylistGraveyard(a.db, onA), []);
-    assert.deepEqual(selectPlaylistGraveyard(b.db, onB), []);
+    assert.deepEqual(selectPlaylistRemovals(a.db, onA), []);
+    assert.deepEqual(selectPlaylistRemovals(b.db, onB), []);
 
     // Later syncs don't bring the removed entry back.
     await b.sync();
@@ -2701,7 +2697,7 @@ describe("a playlist keeps one entry per song", () => {
     assert.deepEqual(songs(b), ["Lucky", "yt:Airbag"]);
     assert.deepEqual(syncIds(b), syncIds(a));
     assert.deepEqual(liveIds(), syncIds(a));
-    assert.deepEqual(selectPlaylistGraveyard(a.db, onA), []);
+    assert.deepEqual(selectPlaylistRemovals(a.db, onA), []);
   });
 
   test("a live take or a copy of another length is another song and stays", async () => {
@@ -4069,7 +4065,7 @@ describe("one song added as a stream on one phone and as a file on another (#264
             why,
           );
           assert.ok(liveEntryIds(each).includes(kept), why);
-          assert.deepEqual(selectPlaylistGraveyard(each.db, lastAdded(each)), [], why);
+          assert.deepEqual(selectPlaylistRemovals(each.db, lastAdded(each)), [], why);
         }
         assert.deepEqual(liveEntryIds(a), liveEntryIds(b), why);
       }

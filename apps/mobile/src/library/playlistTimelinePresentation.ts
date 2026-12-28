@@ -66,7 +66,7 @@ export const timelineRemovals = <
     return record.complete && record.kind === "remove" ? [{ ...record, kind: record.kind }] : [];
   });
   const byId = new Map(records.map((record) => [record.id, record]));
-  // Keep hidden rows available for Unhide. The graveyard already excludes live songs.
+  // Keep hidden rows available for Unhide. The removals query excludes live songs.
   for (const { actionId, song } of latestMissingTimelineRemovals(removals, [])) {
     const action = byId.get(actionId);
     if (action) byRecording.set(song.songKey ?? song.id, action);

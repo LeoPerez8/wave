@@ -80,49 +80,6 @@ const playlistShown = async (playlist: PlaylistRow): Promise<void> => {
   await waitFor(() => document.querySelector(`[aria-label="${playlists.addSongs}"]`));
 };
 
-/** How many of the playlist's songs the fixture removes, a day between each. */
-const REMOVED = 6;
-
-/** [playlist]'s page with its Graveyard open over it: its first songs, removed on made-up days. */
-const graveyardOpen = async (playlist: PlaylistRow): Promise<readonly number[]> => {
-  await releaseNoticeSaid();
-  const detail = await readLibrary((store) => store.getPlaylist(playlist.id));
-  const ids = (detail?.items ?? []).slice(0, REMOVED).map(({ itemId }) => itemId);
-  const { playlistsChanged, removeEntriesQuietly } = await import("@/library/playlists");
-  await removeEntriesQuietly([{ playlistId: playlist.id, ids }]);
-  const { exec } = (await import("./canvasDatabase")).canvasDatabase();
-  for (const [day, id] of ids.entries())
-    exec(`UPDATE playlist_items SET removed_at = removed_at - ${day * 86_400_000}
-      WHERE id = ${id}`);
-  playlistsChanged([playlist.id]);
-  await playlistShown(playlist);
-  const { router } = await import("expo-router");
-  router.push({
-    pathname: "/library/playlist-graveyard/[id]",
-    params: { id: String(playlist.id) },
-  });
-  await button((await strings()).playlists.graveyard);
-  await redrawn();
-  return ids;
-};
-
-const graveyardSongRemoved = async (playlist: PlaylistRow): Promise<void> => {
-  const [first] = await graveyardOpen(playlist);
-  if (first === undefined) return;
-  const { forgetGraveyardItems } = await import("@/library/playlists");
-  await forgetGraveyardItems(playlist.id, first);
-  await redrawn();
-};
-
-/** The Graveyard goes back to the playlist on its own once it's empty. */
-const graveyardEmptied = async (playlist: PlaylistRow): Promise<void> => {
-  await graveyardOpen(playlist);
-  const { forgetGraveyardItems } = await import("@/library/playlists");
-  await forgetGraveyardItems(playlist.id);
-  await waitFor(() => (location.pathname.includes("graveyard") ? null : true));
-  await redrawn();
-};
-
 /** Gives [playlist] a made-up image and takes it away, which leaves its mosaic. */
 const playlistImageRemoved = async (playlist: PlaylistRow): Promise<void> => {
   await releaseNoticeSaid();
@@ -276,20 +233,6 @@ export const UNDO_SCENARIOS: readonly CanvasScenario[] = [
     route: "/library/artists",
     target: "artist",
     open: artistUnfollowed,
-  },
-  {
-    name: "undo-graveyard-song-removed",
-    shows: "A playlist's Graveyard after one song left it: the toast with Undo.",
-    route: "/library/playlists",
-    target: "playlist",
-    open: graveyardSongRemoved,
-  },
-  {
-    name: "undo-graveyard-emptied",
-    shows: "The playlist its emptied Graveyard went back to: the toast with Undo.",
-    route: "/library/playlists",
-    target: "playlist",
-    open: graveyardEmptied,
   },
   {
     name: "undo-playlist-image-removed",

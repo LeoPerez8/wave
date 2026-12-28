@@ -12,7 +12,7 @@ import {
   movePlaylistItem,
   removePlaylistItems,
   selectPlaylist,
-  selectPlaylistGraveyard,
+  selectPlaylistRemovals,
   selectPlaylists,
   undoPlaylistAdd,
 } from "./playlists.ts";
@@ -23,7 +23,7 @@ const NOBODY: ReadonlySet<number> = new Set();
 const IMAGE = { path: "/a.jpg", thumbPath: "/a_t.jpg", originalPath: "/a_o.jpg", framing: "{}" };
 
 let db: TestDatabase;
-/** Five songs added at two times, one moved, one in the Graveyard, one removed past it; an image. */
+/** Five songs added at two times, one moved, one removed by hand, one replaced; an image. */
 let drive: number;
 let gym: number;
 
@@ -41,10 +41,10 @@ beforeEach(async () => {
   gym = createPlaylist(db, "Gym", songs.slice(0, 1), 600).playlistId;
 });
 
-/** The playlist as the listener sees it: its row, its songs in order and its Graveyard. */
+/** The playlist as the listener sees it: its row, its songs in order and its removed songs. */
 const seen = (id: number) => ({
   page: selectPlaylist(db, id),
-  graveyard: selectPlaylistGraveyard(db, id),
+  removals: selectPlaylistRemovals(db, id),
   dates: db
     .select({ id: schema.playlistItems.id, addedAt: schema.playlistItems.addedAt })
     .from(schema.playlistItems)
@@ -68,7 +68,7 @@ for (const kind of ["own", "collaborative"] as const)
     if (kind === "collaborative") makeCollaborative(drive);
     const before = seen(drive);
     assert.equal(before.page?.items.length, 3);
-    assert.equal(before.graveyard.length, 1);
+    assert.equal(before.removals.length, 1);
 
     const deletion = deletePlaylists(db, [drive], 1_000);
     assert.deepEqual(names(), ["Gym"]);

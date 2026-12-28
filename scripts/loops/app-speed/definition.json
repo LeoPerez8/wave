@@ -197,7 +197,12 @@
       "minSamples": 10
     },
     {
-      "name": "screen /library/playlist-graveyard/[id]",
+      "name": "screen /library/playlist-timeline/[id]",
+      "weight": 1,
+      "minSamples": 10
+    },
+    {
+      "name": "screen /library/playlist-timeline/[id]/version",
       "weight": 1,
       "minSamples": 10
     },

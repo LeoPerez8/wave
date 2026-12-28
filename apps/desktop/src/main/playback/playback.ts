@@ -92,7 +92,7 @@ export interface PlaybackShape extends PlaybackTransport {
   ) => Promise<PlayStart>;
   /**
    * Activates the song at [index] of [songs], Library songs and streamed ones mixed, as a
-   * playlist's page lists them: a Graveyard's songs.
+   * playlist's page lists them: removed songs.
    */
   readonly playEntries: (
     songs: readonly PlaylistSong[],

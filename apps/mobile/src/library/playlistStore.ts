@@ -74,10 +74,7 @@ import {
   removePlaylistItems,
   undoPlaylistAdd,
   restorePlaylistItems,
-  restoreGraveyardItem,
-  forgetGraveyardItems,
-  undoForgetGraveyardItems,
-  type GraveyardForgotten,
+  restoreRemovedPlaylistItem,
   type PlaylistRemoval,
   renamePlaylist,
   replacePlaylistSongs,
@@ -88,7 +85,7 @@ import {
   playlistOpeningSteps,
   readPlaylistOpening,
   selectPlaylistEntries,
-  selectPlaylistGraveyard,
+  selectPlaylistRemovals,
   selectPlaylistMenuFacts,
   type PlaylistMenuFactsRow,
   selectPlaylistsMenuFacts,
@@ -373,18 +370,18 @@ export interface PlaylistStore {
   ) => Effect.Effect<readonly PlaylistPlays[], LibraryStoreError>;
   /** Every playlist's unsearched songs, top to bottom, for the background fill. */
   readonly unsearchedEntries: Effect.Effect<readonly PlaylistUnsearched[], LibraryStoreError>;
-  /** A playlist with its YT Music entries and its Library songs in [scope]. */
-  readonly playlistGraveyard: (
+  /** Manually removed songs still absent from this playlist. */
+  readonly playlistRemovals: (
     id: number,
   ) => Effect.Effect<
     readonly (PlaylistEntryRow & { readonly removedAt: number; readonly syncId: string })[],
     LibraryStoreError
   >;
-  /** What a playlist's menu opens from (#1644): its Graveyard, and whether it has anything to download. */
+  /** What a playlist's menu opens from (#1644): whether it has anything to download. */
   readonly playlistMenuFacts: (
     id: number,
   ) => Effect.Effect<PlaylistMenuFactsRow, LibraryStoreError>;
-  /** Every playlist's menu facts (#2252): only playlists with a Graveyard or downloads. */
+  /** Every playlist's menu facts (#2252): only playlists with downloads. */
   readonly playlistsMenuFacts: Effect.Effect<
     ReadonlyMap<number, PlaylistMenuFactsRow>,
     LibraryStoreError
@@ -460,22 +457,14 @@ export interface PlaylistStore {
     playlistId: number,
     itemIds: readonly number[],
   ) => Effect.Effect<PlaylistRemoval, LibraryStoreError>;
-  /** Undo of an add: the entries [itemIds] it made leave the playlist, past the Graveyard. */
+  /** Undo of an add: the entries [itemIds] it made leave the playlist, without recording removals. */
   readonly undoPlaylistAdd: (
     playlistId: number,
     itemIds: readonly number[],
   ) => Effect.Effect<void, LibraryStoreError>;
-  readonly restoreGraveyardItem: (
+  readonly restoreRemovedPlaylistItem: (
     playlistId: number,
     itemId: number,
-  ) => Effect.Effect<void, LibraryStoreError>;
-  readonly forgetGraveyardItems: (
-    playlistId: number,
-    itemId?: number,
-  ) => Effect.Effect<GraveyardForgotten, LibraryStoreError>;
-  /** Undo of the forgetting: the songs are back in the Graveyard with their dates. */
-  readonly undoForgetGraveyardItems: (
-    forgotten: GraveyardForgotten,
   ) => Effect.Effect<void, LibraryStoreError>;
   /** Undo a removal, keeping the original entries and their order. */
   readonly restorePlaylistItems: (
@@ -806,8 +795,8 @@ export const playlistStore = ({
       selectUnsearchedEntries(db),
     ),
 
-    playlistGraveyard: (id) =>
-      attempt("read the playlist graveyard", (db) => selectPlaylistGraveyard(db, id)),
+    playlistRemovals: (id) =>
+      attempt("read the playlist removals", (db) => selectPlaylistRemovals(db, id)),
 
     playlistMenuFacts: (id) =>
       attempt("read the playlist menu's facts", (db) => selectPlaylistMenuFacts(db, id)),
@@ -888,16 +877,10 @@ export const playlistStore = ({
         undoPlaylistAdd(db, playlistId, itemIds, Date.now()),
       ),
 
-    restoreGraveyardItem: (playlistId, itemId) =>
-      writeAttempt("restore a Graveyard song", () =>
-        restoreGraveyardItem(db, playlistId, itemId, Date.now()),
+    restoreRemovedPlaylistItem: (playlistId, itemId) =>
+      writeAttempt("restore a removed song", () =>
+        restoreRemovedPlaylistItem(db, playlistId, itemId, Date.now()),
       ),
-    forgetGraveyardItems: (playlistId, itemId) =>
-      writeAttempt("forget Graveyard songs", () =>
-        forgetGraveyardItems(db, playlistId, itemId, Date.now()),
-      ),
-    undoForgetGraveyardItems: (forgotten) =>
-      writeAttempt("bring back Graveyard songs", () => undoForgetGraveyardItems(db, forgotten)),
     restorePlaylistItems: (removal) =>
       writeAttempt("restore the playlist entries", () =>
         restorePlaylistItems(db, removal, Date.now()),

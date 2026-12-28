@@ -168,7 +168,7 @@ export const playlistHandlers = (
     id(playlistId) && id(trackId) && (direction === "up" || direction === "down")
       ? playlistsCall((p) => p.move(playlistId, trackId, direction))
       : refuse("playlists.move", "invalid playlist, song or direction"),
-  "playlists.graveyard": ([playlistId, offset, limit]) =>
+  "playlists.timelineRemoved": ([playlistId, offset, limit]) =>
     id(playlistId) &&
     typeof offset === "number" &&
     Number.isSafeInteger(offset) &&
@@ -177,20 +177,12 @@ export const playlistHandlers = (
     Number.isSafeInteger(limit) &&
     limit >= 1 &&
     limit <= 200
-      ? playlistsCall((p) => p.graveyard(playlistId, offset, limit))
-      : refuse("playlists.graveyard", "invalid playlist or page"),
-  "playlists.restore": ([playlistId, itemId]) =>
-    id(playlistId) && id(itemId)
-      ? playlistsCall((p) => p.restore(playlistId, itemId))
-      : refuse("playlists.restore", "invalid playlist or song"),
+      ? playlistsCall((p) => p.timelineRemoved(playlistId, offset, limit))
+      : refuse("playlists.timelineRemoved", "invalid playlist or page"),
   "playlists.timelineRestoreLegacy": ([playlistId, itemId]) =>
     id(playlistId) && id(itemId)
       ? playlistsCall((p) => p.timelineRestoreLegacy(playlistId, itemId))
       : refuse("playlists.timelineRestoreLegacy", "invalid playlist or song"),
-  "playlists.forget": ([playlistId, itemId]) =>
-    id(playlistId) && (itemId === undefined || id(itemId))
-      ? playlistsCall((p) => p.forget(playlistId, itemId))
-      : refuse("playlists.forget", "invalid playlist or song"),
   "playlists.chooseImport": () => playlistsCall((p) => p.chooseImport()),
   "playlists.runImport": ([given]) =>
     answers(given)
@@ -243,8 +235,8 @@ export const playlistHandlers = (
     id(playlistId) && typeof to === "number" && Number.isSafeInteger(to)
       ? playlistsCall((p) => p.moveInList(playlistId, to))
       : refuse("playlists.moveInList", "invalid playlist or place"),
-  "playlists.playGraveyard": ([playlistId, itemId]) =>
+  "playlists.timelinePlayRemoved": ([playlistId, itemId]) =>
     id(playlistId) && id(itemId)
-      ? playlistsCall((p) => p.playGraveyard(playlistId, itemId))
-      : refuse("playlists.playGraveyard", "invalid playlist or song"),
+      ? playlistsCall((p) => p.timelinePlayRemoved(playlistId, itemId))
+      : refuse("playlists.timelinePlayRemoved", "invalid playlist or song"),
 });

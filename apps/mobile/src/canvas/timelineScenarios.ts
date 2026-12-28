@@ -37,7 +37,9 @@ async function prepareTimelinePlaylist(): Promise<number> {
   );
   const recovered = removal.entries[0];
   if (recovered === undefined) throw new Error("Canvas Timeline removal batch was empty");
-  await readLibrary((store) => store.restoreGraveyardItem(created.playlistId, recovered.itemId));
+  await readLibrary((store) =>
+    store.restoreRemovedPlaylistItem(created.playlistId, recovered.itemId),
+  );
   playlistsChanged([created.playlistId]);
   return created.playlistId;
 }

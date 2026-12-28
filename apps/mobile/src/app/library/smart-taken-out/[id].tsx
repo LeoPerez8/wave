@@ -46,7 +46,7 @@ const askToEmpty = async (id: SmartRulesId) => {
 };
 
 /**
- * A smart playlist's Removed from This Playlist (#2821), in the Graveyard's look: the songs taken
+ * A smart playlist's Removed from This Playlist (#2821): the songs taken
  * out of Forgotten favorites, Just arrived or Never played that the Library has, newest first,
  * each with "Removed on Dec 3", playback and the song's full menu with Restore. The ⋯ offers
  * Empty List, which asks first and brings every song back. Once its last song leaves, the screen

@@ -2,7 +2,7 @@
  * Each playlist's long-press menu in the native Playlists list (#2252), planned for every row
  * ahead of any hold so the Activity's native host (#2251) opens it on the UI thread: Play and
  * Shuffle, Core's entries for one playlist, its download entries (Core's `downloadSlot`, from
- * facts the list keeps for every playlist), its Graveyard, then Select, in the React menu's order
+ * facts the list keeps for every playlist), Timeline, then Select, in the React menu's order
  * (Core's `orderMenuEntries`). [runPlaylistRowMenu] runs a chosen entry as the React menu would.
  */
 import type { ArtistRow, PlaylistRow } from "@wave/client";
@@ -34,7 +34,6 @@ import { runYtPlaylistDownloadAction } from "@/ytmusic/YtDownloads";
 
 /** What a playlist's menu opens from, kept by the list for every playlist (none: all false). */
 export interface PlaylistRowFacts {
-  readonly graveyard: boolean;
   readonly downloadable: boolean;
   readonly allDownloaded: boolean;
 }

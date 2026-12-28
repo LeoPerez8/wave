@@ -72,7 +72,7 @@ Numbers are `docs/spec.md` User Stories.
 | Playback (21–34)                    | 21–29; 21a Undo; 22 gapless; 22a crossfade; 22b Buffer; 22c Normalize Volume; 29a Magic Queue with continuation; 30–31 system media controls and the tray; 34 restore             |                                                                       | Android Auto parts of 31; 32 unless the engine gives it free; 33 audio focus                           |
 | Mini player and Now Playing (35–46) | 38 cover, scrubber, transport; 39 tinted background; 40 star; 41; 42–43 synced lyrics; 44 Queue with History; 44a Related; 46a Add to Playlist and Download                       | 46b configurable slots (the synced preference is ignored)             | 35–37a mini player gestures; 38a double tap; 38b; 38c finger sizes                                     |
 | Search (47–50)                      | 47–50; local lyrics phrase search                                                                                                                                                 | Genius phrase search                                                  |                                                                                                        |
-| Playlists (51–56)                   | 51–56; playlist image; `.m3u` and `.m3u8` import; Graveyard                                                                                                                       |                                                                       |                                                                                                        |
+| Playlists (51–56)                   | 51–56; playlist image; `.m3u` and `.m3u8` import; Timeline                                                                                                                        |                                                                       |                                                                                                        |
 | Home and history (57–59)            | 57–59; Discover                                                                                                                                                                   | Recap, Stats, Listening History (plays are still recorded and synced) |                                                                                                        |
 | Look and feel (60–66)               | 60, 61, 62, 63, 65                                                                                                                                                                | 66 animation duration (follows the system)                            | 64 haptics                                                                                             |
 | YT Music (67–78)                    | All: search, streaming, YT Music downloads, YouTube sign-in, artist pages, playlists with YT entries, playlist import by link                                                     |                                                                       |                                                                                                        |
@@ -278,12 +278,12 @@ ADR: `docs/adr/0004-kotlin-on-a-bundled-jvm.md`.
 - The desktop pulls on opening, on focus after five minutes away, and every 15 minutes while
   running. It trusts the system clock as the phone does, and conflicts follow Core's rules.
 - Collaborative playlists (`docs/spec.md`, Collaborative playlists): the desktop shows and plays
-  them and never edits them, for the owner and for the other members. In the sidebar one has a
+  them. Members can recover missing songs through Timeline. In the sidebar one has a
   people glyph, and its row and page say "Collaborative" before the song count. Its menu has a
-  line saying it is edited in Wave on the phone, and sharing. Rename, the
-  Graveyard, Delete, Move Up and Move Down are left out. Add to Playlist doesn't list it, and a
+  line saying it is edited in Wave on the phone, Timeline and sharing. Rename, Delete,
+  Move Up and Move Down are left out. Add to Playlist doesn't list it, and a
   playlist's page doesn't offer Remove from Playlist. An M3U or link import with its name makes
-  a playlist of its own. Main refuses every change to its name, entries or order, whatever the
+  a playlist of its own. Outside recovery, main refuses changes to its name, entries or order, whatever the
   window asks (`src/main/library/collaborativePlaylists.ts`). Its image stays this computer's
   own, as for any playlist, and a click on the cover of any playlist's page offers Change Image,
   and Adjust Image and Remove Image once it has an image (Core's `playlistCoverActions`); no

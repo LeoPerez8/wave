@@ -10,7 +10,7 @@ import { Text, PlainText } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
-import { usePlaylist, usePlaylistGraveyard } from "@/library/hooks";
+import { usePlaylist, usePlaylistRemovals } from "@/library/hooks";
 import { useShownCollaborations } from "@/library/collaborativePlaylists";
 import { parseId } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
@@ -22,7 +22,7 @@ import {
   hidePlaylistTimelineAction,
   unhidePlaylistTimelineAction,
 } from "@/library/playlistTimeline";
-import { restoreGraveyardItem } from "@/library/playlists";
+import { restoreRemovedPlaylistItem } from "@/library/playlists";
 import { TextField } from "@/components/TextField";
 import { textStyle } from "@/components/textVariants";
 import { RADIUS, playlistAbilities } from "@wave/core";
@@ -69,7 +69,7 @@ export default function PlaylistTimelineScreen() {
   const playlistId = parseId(id);
   const { strings, language } = useLocalisation();
   const detail = usePlaylist(playlistId);
-  const graveyard = usePlaylistGraveyard(playlistId) ?? [];
+  const removals = usePlaylistRemovals(playlistId) ?? [];
   const records = usePlaylistTimeline(playlistId) ?? empty;
   const signedIn = useWaveSignedIn();
   const account = useWaveAccount();
@@ -88,7 +88,7 @@ export default function PlaylistTimelineScreen() {
   ).remove;
   const days = useMemo(() => timelineDaysForSearch(records, query), [records, query]);
   const filtered = days.filter((d) => day === null || d.day === day);
-  const entries = graveyard.map((entry) => {
+  const entries = removals.map((entry) => {
     const song =
       entry.source === "library"
         ? {
@@ -397,7 +397,7 @@ export default function PlaylistTimelineScreen() {
                         label={strings.playlists.timelineRecover}
                         ink={accentColor}
                         onPress={() =>
-                          void restoreGraveyardItem(playlistId, song.itemId).catch((error) =>
+                          void restoreRemovedPlaylistItem(playlistId, song.itemId).catch((error) =>
                             showError(strings.playlists.timeline, error),
                           )
                         }

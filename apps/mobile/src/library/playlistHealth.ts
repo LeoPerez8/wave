@@ -8,7 +8,7 @@
  * Until then only the videos marked gone are read, from startup, for the player. The page and
  * each list draw from memory and open at once (#1599). Search Again hands the entries to the background fill, Find searches another version
  * of each recording, Download is a playlist menu's Download, and Remove and Keep One take
- * entries to the playlist's Graveyard as Remove from Playlist does.
+ * entries to the playlist's Timeline as Remove from Playlist does.
  */
 import {
   downloadVideoGone,
@@ -355,7 +355,7 @@ const removalFailed = (playlistIds: readonly number[], error: unknown): void => 
   void showError(currentLocalisation().strings.library.couldntRemoveSong, error);
 };
 
-/** Remove on an entry: out of its playlist, to its Graveyard, with Remove from Playlist's toast and Undo. */
+/** Remove on an entry: out of its playlist, to its Timeline, with Remove from Playlist's toast and Undo. */
 export const removeEntry = (id: number): void => {
   const state = playlistHealthStore.get();
   const item = state.status === "ready" ? state.byId.get(id) : undefined;
@@ -368,7 +368,7 @@ export const removeEntry = (id: number): void => {
 
 /**
  * Keep One: of each song held more than once, the first entry stays and the others go to their
- * playlist's Graveyard, as Remove from Playlist does; a toast says how many went.
+ * playlist's Timeline, as Remove from Playlist does; a toast says how many went.
  */
 export const keepOne = (groups: readonly RepeatedGroup[]): void => {
   const ids = repeatsToRemove(groups);

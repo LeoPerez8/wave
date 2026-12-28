@@ -17,7 +17,7 @@ import {
   removePlaylistItems,
   selectPlaylistEntries,
   selectInPlaylists,
-  selectPlaylistGraveyard,
+  selectPlaylistRemovals,
 } from "./playlists.ts";
 import {
   addTrack,
@@ -244,7 +244,7 @@ describe("every way a song leaves the Library keeps its entries", () => {
     }
   });
 
-  test("several songs deleted together, removed entries and the Graveyard's among them", async () => {
+  test("several songs deleted together, including replaced and manually removed entries", async () => {
     const db = await openTestDatabase();
     try {
       const lucky = addTrack(db, LUCKY);
@@ -271,7 +271,7 @@ describe("every way a song leaves the Library keeps its entries", () => {
         },
       ]);
       assert.deepEqual(
-        selectPlaylistGraveyard(db, night).map((entry) => [
+        selectPlaylistRemovals(db, night).map((entry) => [
           entry.source,
           entry.source === "library" ? entry.track.title : entry.song.title,
           entry.removedAt,

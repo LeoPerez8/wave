@@ -1008,7 +1008,7 @@ export interface WaveBridge {
     /** Continue, Not Now or Escape on Bring your music: it never shows again on this computer. */
     readonly answerBringYourMusic: () => Promise<void>;
   };
-  /** Playlists' edits, images, Graveyard and M3U import. */
+  /** Playlists' edits, images, Timeline and M3U import. */
   readonly collections: {
     readonly actions: (
       target: CollectionTarget,
