@@ -28,12 +28,10 @@ const readyLibrary = async (): Promise<void> => {
   const { readLibrary } = await import("./libraryRead");
 
   const { setYtMusicEnabled } = await import("@/settings/ytMusic");
-  const { setArtistPhotosEnabled } = await import("@/settings/artistPhotos");
   const { setLyricsAndGenreLookupsEnabled } = await import("@/settings/lyricsAndGenre");
   setCanvasOnline(false);
   setLyricsAndGenreLookupsEnabled(false);
   setYtMusicEnabled(true);
-  setArtistPhotosEnabled(false);
   await saveMadeUpSongs("approved-review", songs);
   await (await import("./madeUpLibrary")).madeUpSongsLookedUp();
   const librarySongs = await readLibrary((store) => store.listSongs);
@@ -109,7 +107,6 @@ const homeMostPlayed = (
   target: null,
   shows: `Home's Most played section with its ${selected} tab selected and synthetic rows.`,
   open: async () => {
-    (await import("@/settings/artistPhotos")).setArtistPhotosEnabled(false);
     await replaceWithSongPlays(
       "approved-review-plays",
       songs,

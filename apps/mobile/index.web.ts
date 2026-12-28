@@ -1,6 +1,8 @@
-import { canvasManifest, canvasParams } from "@wave/core";
+import { canvasManifest, canvasParams, DOWNLOAD_ARTIST_PHOTOS_SETTING } from "@wave/core";
 import ExpoLogBox from "@expo/log-box/LogBox";
 import { LoadSkiaWeb } from "@shopify/react-native-skia/lib/module/web";
+import { setCanvasOnline } from "./src/canvas/canvasConnectivity";
+import { Storage } from "./src/canvas/kvStore";
 import { seedDiscoverMix } from "./src/canvas/approvedMix";
 import { loadCanvasDatabase } from "./src/canvas/canvasDatabase";
 import { canvasFailure } from "./src/canvas/canvasErrors";
@@ -55,6 +57,13 @@ const boot = async (): Promise<void> => {
   }
   setCanvasParams(parsed.params);
   applyCanvasVariants(parsed.params);
+  const synthetic =
+    parsed.params.state?.startsWith("approved-") ||
+    parsed.params.state?.startsWith("home-most-played-");
+  // The launch scan can start its photo pass before a scenario opens and finish it after saveBatch.
+  if (synthetic) Storage.setItemSync(DOWNLOAD_ARTIST_PHOTOS_SETTING, "off");
+  // Home schedules New releases for you on first focus, before a scenario can take it offline.
+  if (parsed.params.state?.startsWith("home-most-played-")) setCanvasOnline(false);
   if (parsed.params.state === "approved-discover-mix") seedDiscoverMix();
   const { CANVAS_SCENARIOS, canvasScenario, runCanvasScenario } =
     require("./src/canvas/scenarios") as typeof import("./src/canvas/scenarios");
@@ -63,8 +72,6 @@ const boot = async (): Promise<void> => {
     canvasManifest(CANVAS_SCENARIOS),
   );
   const scenario = canvasScenario(parsed.params.state);
-  const synthetic =
-    scenario?.name.startsWith("approved-") || scenario?.name.startsWith("home-most-played-");
 
   const { AppState, AccessibilityInfo, LogBox } =
     require("react-native") as typeof import("react-native");
