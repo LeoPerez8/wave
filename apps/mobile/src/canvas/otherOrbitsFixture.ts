@@ -123,6 +123,11 @@ export const otherOrbitsFixture = async (
   keepOrbitCovers(covers);
   keepOtherOrbits({ readAt: now, orbits: served });
   setOtherOrbitsChoice(chosen);
+  showListening(served, listening);
+};
+
+export const showListening = (served: readonly ServedOrbit[], listening: boolean): void => {
+  const now = Date.now();
   const rows = served.flatMap((orbit): ListeningRow[] => {
     const ago = LISTENING[orbit.accountId];
     const song = orbit.summary.orbit[0];

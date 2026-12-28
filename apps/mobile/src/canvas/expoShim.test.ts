@@ -34,3 +34,14 @@ test("YT Music's searches answer empty results on the canvas, never null", async
   assert.deepEqual(await ytMusic.searchAlbums("abba"), []);
   assert.deepEqual(await ytMusic.searchCommunityPlaylists("abba"), []);
 });
+
+test("Accounts can show partial song link handling without Android", () => {
+  const native = requireNativeModule<{ songLinkHandling(): unknown; songLinkOpeners(): unknown }>(
+    "WaveNative",
+  );
+  assert.deepEqual(native.songLinkHandling(), {
+    allowed: true,
+    hosts: { "open.spotify.com": 1, "music.youtube.com": 0 },
+  });
+  assert.equal(native.songLinkOpeners(), null);
+});
