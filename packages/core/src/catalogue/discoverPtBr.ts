@@ -23,6 +23,7 @@ export const discoverPtBr: typeof discoverEn = {
   participatingArtists: "Artistas",
   artistsNamesOnly: "Só nomes",
   artistsShow: "Ver artistas",
+  andOthers: (names) => `${names} e outros`,
   brazilianFunk: "Funk Brasileiro",
   mpb: "MPB",
   sambaPagode: "Samba e Pagode",

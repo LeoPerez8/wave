@@ -6,6 +6,7 @@ import {
   blendDiscoverMix,
   discoverMix,
   discoverMixCaption,
+  catalogueOf,
   discoverMixesDue,
   discoverMixesBuilt,
   parseDiscoverMixes,
@@ -255,6 +256,22 @@ describe("A mix", () => {
       songs(12).map((song, n) => ({ ...song, artists: [leads[n] ?? "Goldfrapp", "Guest"] })),
     );
     assert.equal(mix && captionOf(mix).artists, "Massive Attack, Tricky, Björk");
+    assert.ok(mix);
+    const page = blendDiscoverMix(mix, { level: 5 });
+    const caption = discoverMixCaption(page, catalogueOf("pt-BR"), "page");
+    assert.deepEqual(caption.artistNames, [
+      "Massive Attack",
+      "Tricky",
+      "Björk",
+      "Moloko",
+      "Goldfrapp",
+      "Guest",
+    ]);
+    assert.equal(caption.artists, "Massive Attack, Tricky, Björk e outros");
+    assert.equal(
+      discoverMixCaption(page, catalogueOf("en"), "page").artists,
+      "Massive Attack, Tricky, Björk and others",
+    );
   });
 
   test("keeps its songs without telling videos apart", () => {

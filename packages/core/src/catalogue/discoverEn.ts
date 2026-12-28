@@ -25,6 +25,7 @@ export const discoverEn = {
   participatingArtists: "Artists",
   artistsNamesOnly: "Names only",
   artistsShow: "Show artists",
+  andOthers: (names: string) => `${names} and others`,
   updating: "Updating…",
   buildingMixes: "Building your mixes",
   findingSongs: "Finding songs",
