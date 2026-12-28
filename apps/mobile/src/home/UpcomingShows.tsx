@@ -1,3 +1,4 @@
+import { ShelfSlot } from "./ShelfSlot";
 import { fullRadius, showCardDate, type FollowShow, type FollowedArtist } from "@wave/core";
 import { memo, useMemo } from "react";
 import { Linking, View, useWindowDimensions } from "react-native";
@@ -183,13 +184,16 @@ export function UpcomingShows({ title }: { title: string }) {
         }),
     [cards, followsByKey, cardWidth, stubWidth],
   );
-  if (items.length === 0) return null;
   return (
-    <TitledSection title={title}>
-      <CoverRow recycled tile={cardWidth}>
-        {items}
-      </CoverRow>
-    </TitledSection>
+    <ShelfSlot>
+      {items.length > 0 && (
+        <TitledSection title={title}>
+          <CoverRow recycled tile={cardWidth}>
+            {items}
+          </CoverRow>
+        </TitledSection>
+      )}
+    </ShelfSlot>
   );
 }
 

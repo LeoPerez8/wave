@@ -26,13 +26,14 @@ import { useRenderCost } from "@/lib/renderCost";
 import { SELECT_TO_HERE, withSelectToHere } from "@/selection/selectToHere";
 import type { useDragSelect } from "@/selection/useDragSelect";
 import { useStagedCount } from "@/lib/stagedCount";
-import { listMounts } from "@wave/core";
+import { listMounts, ytTrackId } from "@wave/core";
 
 import { RowChecksContext } from "./rowChecks";
 import { RowInsetContext } from "./rowInset";
 import type { SongRowActions } from "./SongRow";
 import { useSongRows, type SongRowsOptions } from "./useSongRows";
 import { useStagedRows } from "./stagedRows";
+import { useMiniPlayerClearance } from "./miniPlayerClearance";
 import type { SongListEntry } from "./songListSources";
 
 export type { SongListSelection } from "./useSongRows";
@@ -186,6 +187,7 @@ export function SongList<T>({
   useRenderCost("SongList");
   const { height: windowHeight, fontScale } = useWindowDimensions();
   const listRef = useLegendListRef(ref);
+  const clearance = useMiniPlayerClearance(listRef, list);
   const given = useStagedRows(data, stagedRows, windowHeight, fontScale);
   const selecting = selection?.selecting === true;
   // TalkBack's drag-select: "Select to here" on each row the list can check, while selecting.
@@ -267,11 +269,26 @@ export function SongList<T>({
   );
   // Same props: the Reanimated list only drives its scroll view from the UI thread.
   const List = (animated ? AnimatedLegendList : LegendList) as typeof LegendList;
+  // An album download replaces a stream with a Library track. Keep its physical cell
+  // while selection, playback and menus immediately use the new track's key.
+  const albumCellKey = useCallback(
+    (item: T, index: number) => {
+      const entry = song(item);
+      if (entry?.source.kind === "library" && entry.state?.leading?.kind === "trackNumber") {
+        const track = entry.source.song;
+        if ("videoId" in track && typeof track.videoId === "string" && track.videoId)
+          return ytTrackId(track.videoId);
+      }
+      return keyExtractor(item, index);
+    },
+    [keyExtractor, song],
+  );
   const listView = (
     <List
       // It stops scrolling while a long-pressed finger is held, in its scroll view (#1560).
       renderScrollComponent={animated ? heldAnimatedListScroll : heldListScroll}
       {...list}
+      {...clearance}
       ref={listRef}
       data={given}
       ListHeaderComponent={
@@ -289,7 +306,9 @@ export function SongList<T>({
         )
       }
       ListFooterComponent={given === data ? ListFooterComponent : null}
-      keyExtractor={keyExtractor}
+      keyExtractor={
+        context.kind === "album" || context.kind === "ytAlbum" ? albumCellKey : keyExtractor
+      }
       renderItem={row}
       extraData={state}
       recycleItems
@@ -300,7 +319,16 @@ export function SongList<T>({
         if (isLead(entry)) return "leadSong";
         // A one-line row recycles only into another, so a recycled row keeps its height.
         const { recycleType, oneLine } = model.shape(entry.source, entry.state);
-        return oneLine ? `${recycleType}:oneLine` : recycleType;
+        if (oneLine) return "album:oneLine";
+        // A resolved entry keeps its playlist slot even though its source changes.
+        if (
+          context.kind === "playlist" &&
+          (recycleType === "unavailableEntry" ||
+            recycleType === "librarySong" ||
+            recycleType === "ytSong")
+        )
+          return "playlist:entry";
+        return recycleType;
       }}
       getFixedItemSize={(item, index) => {
         const entry = song(item);

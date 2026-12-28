@@ -1,3 +1,4 @@
+import { ShelfSlot } from "./ShelfSlot";
 import { YtMusicError } from "@/ytmusic/YtMusic";
 import { useLocalisation } from "@/localisation/localisation";
 import { openAlbumActions } from "@/playback/ActionsMenu";
@@ -288,29 +289,32 @@ export function NewReleases({ title, selection }: { title: string; selection: Ho
         : followReleaseItem(entry.card, follows.find((f) => f.key === entry.card.artistKey)!.name),
     ),
   );
-  if (cards.length === 0) return null;
   return (
-    <TitledSection
-      title={title}
-      control={<PlayReleases title={title} cards={cards} />}
-      selecting={selection.selecting}
-    >
-      <CoverRow recycled>
-        {shown.map((entry) =>
-          entry.kind === "song" ? (
-            <AlbumSongCard key={entry.card.key} song={entry.song} selection={selection} />
-          ) : (
-            <ReleaseTile
-              key={entry.card.key}
-              release={entry.card}
-              follow={follows.find((f) => f.key === entry.card.artistKey)!}
-              now={now}
-              refresh={refresh}
-              selection={selection}
-            />
-          ),
-        )}
-      </CoverRow>
-    </TitledSection>
+    <ShelfSlot>
+      {cards.length > 0 && (
+        <TitledSection
+          title={title}
+          control={<PlayReleases title={title} cards={cards} />}
+          selecting={selection.selecting}
+        >
+          <CoverRow recycled>
+            {shown.map((entry) =>
+              entry.kind === "song" ? (
+                <AlbumSongCard key={entry.card.key} song={entry.song} selection={selection} />
+              ) : (
+                <ReleaseTile
+                  key={entry.card.key}
+                  release={entry.card}
+                  follow={follows.find((f) => f.key === entry.card.artistKey)!}
+                  now={now}
+                  refresh={refresh}
+                  selection={selection}
+                />
+              ),
+            )}
+          </CoverRow>
+        </TitledSection>
+      )}
+    </ShelfSlot>
   );
 }

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
+import { countingReanimated, loadWithStubs, stubImports } from "../perf/renderHarness.ts";
 
 // Home's Recently played with YT Music off: a streamed song or mix can't play, so its card is
 // dimmed, without its remote cover, and a tap says why (#2641).
@@ -65,11 +65,14 @@ const FAKES = {
 
 const [{ RecentlyPlayedShelf }] = await loadWithStubs<[typeof import("./RecentlyPlayedShelf.tsx")]>(
   MODULES as never,
-  stubImports(
-    [...MODULES, import.meta.resolve("./ShortcutPages.tsx")],
-    /^(?:react|effect|@wave\/core|\.\/ShortcutPages)$/,
-    FAKES,
-  ),
+  {
+    ...stubImports(
+      [...MODULES, import.meta.resolve("./ShortcutPages.tsx")],
+      /^(?:react|effect|@wave\/core|\.\/ShortcutPages)$/,
+      FAKES,
+    ),
+    "react-native-reanimated": countingReanimated,
+  },
   { compiled: true },
 );
 
@@ -159,5 +162,54 @@ test("a recent smart shortcut describes its rule instead of reading out a count"
     assert.equal(tree!.root.findByType("playlist" as never).props.detail, "Favorite");
   } finally {
     await act(async () => tree!.unmount());
+  }
+});
+
+test("recent shortcuts keep song targets mounted when the third moves ahead of the first", () => {
+  const entries = [1, 2, 3].map((id) => ({
+    kind: "song",
+    song: { ...librarySong, id, title: String(id) },
+    context: { kind: "song", id: String(id) },
+  }));
+  const shelf = () =>
+    createElement(RecentlyPlayedShelf, { title: "Recent", entries: [...entries] } as never);
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(shelf());
+  });
+  try {
+    const songs = () => tree.root.findAllByType("song" as never);
+    const original = songs();
+    const move = tree.root.findAll(
+      (node) => node.type === ("view" as never) && typeof node.props.layout === "function",
+    )[0]!.props.layout;
+    const frame = {
+      currentOriginX: 0,
+      currentOriginY: 56,
+      targetOriginX: 184,
+      targetOriginY: 0,
+      currentWidth: 176,
+      targetWidth: 176,
+      currentHeight: 48,
+      targetHeight: 48,
+      currentGlobalOriginY: 490,
+      targetGlobalOriginY: 434,
+      windowHeight: 800,
+    };
+    assert.deepEqual(move(frame), {
+      initialValues: { originX: 0, originY: 56 },
+      animations: { originX: 184, originY: 0 },
+    });
+    assert.deepEqual(move({ ...frame, targetOriginX: 0, targetOriginY: 56 }).animations, {});
+    assert.deepEqual(move({ ...frame, currentGlobalOriginY: 810 }).animations, {});
+    assert.deepEqual(move({ ...frame, targetGlobalOriginY: -55 }).animations, {});
+    entries.unshift(entries.pop()!);
+    act(() => tree.update(shelf()));
+    assert.deepEqual(
+      songs().map((node) => original.indexOf(node)),
+      [2, 0, 1],
+    );
+  } finally {
+    act(() => tree.unmount());
   }
 });

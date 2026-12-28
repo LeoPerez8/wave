@@ -24,9 +24,19 @@ import {
   spokenWithAdder,
 } from "@wave/core";
 import { Image } from "expo-image";
-import { useEffect, useMemo, useRef, useState, type ReactNode, lazy, Suspense } from "react";
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  lazy,
+  Suspense,
+} from "react";
 import { View } from "react-native";
 import Animated, {
+  LayoutAnimationConfig,
   ReduceMotion,
   useAnimatedStyle,
   useReducedMotion,
@@ -53,7 +63,8 @@ import { IconButton } from "@/components/IconButton";
 import { useRenderCount } from "@/perf/perf";
 import { useFollowWhileShown } from "./closedFollow";
 import { CoverPress } from "./CoverPress";
-import { useParty } from "@/party/party";
+import { MotionSlot, enterContent, leaveContent } from "@/motion/MotionSlot";
+import { PartyCoverScreen, useParty } from "@/party/party";
 import { networkSignalState } from "@/playback/networkSignal";
 import { playbackState, type PlaybackState } from "@/playback/Player";
 import { playerTrouble } from "@/playback/playbackStores";
@@ -185,56 +196,53 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
   // A party's QR code takes the cover's place until Show Cover (#48).
   const party = useParty();
 
-  const cover =
-    shown && party?.qrShown === true ? (
-      <Suspense fallback={null}>
-        <PartyQrCover party={party} size={size} />
-      </Suspense>
-    ) : (
-      <Animated.View
-        // With the gestures on, the press around it is what screen readers read.
-        accessible={!gestures}
-        accessibilityRole="image"
-        accessibilityLabel={strings.playbackText.cover}
-        style={[
-          {
-            width: size,
-            height: size,
-            backgroundColor: fill,
-            // A large cover's corner.
-            borderRadius: largeCoverRadius(size),
-            overflow: "hidden",
-          },
-          style,
-        ]}
-      >
-        {streamed !== null && streamed.thumb !== null ? (
-          <Image
-            key={`thumb-${streamed.key}`}
-            source={{ uri: streamed.thumb }}
-            style={{ position: "absolute", width: size, height: size }}
-            contentFit="cover"
-            accessibilityIgnoresInvertColors
-          />
-        ) : uri === null || streamed !== null ? (
-          <View className="absolute inset-0 items-center justify-center">
-            <IconMusic size={size / 4} color={tertiary} strokeWidth={1.25} />
-          </View>
-        ) : null}
-        {uri === null ? null : (
-          <Image
-            // A new song's full-size cover starts over from its own thumbnail.
-            key={streamed?.key}
-            source={{ uri }}
-            style={{ width: size, height: size }}
-            contentFit="cover"
-            transition={catchUp ? 0 : 240}
-            recyclingKey={uri}
-            accessibilityIgnoresInvertColors
-          />
-        )}
-      </Animated.View>
-    );
+  const qr = shown && party?.qrShown === true;
+  const moving = useContext(PartyCoverScreen) === "player" && !reduceMotion;
+  const cover = (
+    <Animated.View
+      // With the gestures on, the press around it is what screen readers read.
+      accessible={!gestures}
+      accessibilityRole="image"
+      accessibilityLabel={strings.playbackText.cover}
+      style={[
+        {
+          width: size,
+          height: size,
+          backgroundColor: fill,
+          // A large cover's corner.
+          borderRadius: largeCoverRadius(size),
+          overflow: "hidden",
+        },
+        style,
+      ]}
+    >
+      {streamed !== null && streamed.thumb !== null ? (
+        <Image
+          key={`thumb-${streamed.key}`}
+          source={{ uri: streamed.thumb }}
+          style={{ position: "absolute", width: size, height: size }}
+          contentFit="cover"
+          accessibilityIgnoresInvertColors
+        />
+      ) : uri === null || streamed !== null ? (
+        <View className="absolute inset-0 items-center justify-center">
+          <IconMusic size={size / 4} color={tertiary} strokeWidth={1.25} />
+        </View>
+      ) : null}
+      {uri === null ? null : (
+        <Image
+          // A new song's full-size cover starts over from its own thumbnail.
+          key={streamed?.key}
+          source={{ uri }}
+          style={{ width: size, height: size }}
+          contentFit="cover"
+          transition={catchUp ? 0 : 240}
+          recyclingKey={uri}
+          accessibilityIgnoresInvertColors
+        />
+      )}
+    </Animated.View>
+  );
 
   return (
     <View
@@ -248,13 +256,33 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
         setBox(lastBox);
       }}
     >
-      {gestures && party?.qrShown !== true ? (
-        <GestureCover size={size} shown={shown} heldUp={networkSignalHoldsUp(signal)}>
-          {cover}
-        </GestureCover>
-      ) : (
-        cover
-      )}
+      <View style={{ width: size, height: size }}>
+        <View
+          pointerEvents={qr ? "none" : "auto"}
+          importantForAccessibility={qr ? "no-hide-descendants" : "auto"}
+        >
+          {gestures ? (
+            <GestureCover size={size} shown={shown && !qr} heldUp={networkSignalHoldsUp(signal)}>
+              {cover}
+            </GestureCover>
+          ) : (
+            cover
+          )}
+        </View>
+        <LayoutAnimationConfig skipEntering>
+          {qr && (
+            <Suspense fallback={null}>
+              <Animated.View
+                className="absolute inset-0"
+                entering={moving ? enterContent : undefined}
+                exiting={moving ? leaveContent : undefined}
+              >
+                <PartyQrCover party={party} size={size} />
+              </Animated.View>
+            </Suspense>
+          )}
+        </LayoutAnimationConfig>
+      </View>
     </View>
   );
 }
@@ -482,6 +510,7 @@ export function PlayerView({ item, details }: Props) {
   const album =
     details?.album ?? item.album ?? streamedCover?.albumName ?? strings.playbackText.unknownAlbum;
   const failure = useFollowWhileShown(playbackState.subscribe, playbackState.get, shown);
+  const visible = useContext(PartyCoverScreen) === "player";
   const notice = playerNotice(playerTrouble(failure), strings);
   const { signal } = useFollowWhileShown(
     networkSignalState.subscribe,
@@ -614,28 +643,30 @@ export function PlayerView({ item, details }: Props) {
             </View>
           )}
         </View>
-        {notice === null ? (
-          <MetaLink
-            label={album}
-            open={details === null ? null : () => openAlbum(details.albumId, links.album)}
-            hint={strings.playbackText.opensTheAlbum}
-            timingKind="albumLink"
-            marquee={marquee}
-            line={2}
-          />
-        ) : (
-          // Why playback stopped, in place of the album.
-          <View>
-            <Text
-              numberOfLines={2}
-              accessibilityLiveRegion="polite"
-              variant="body"
-              tone="secondary"
-            >
-              {notice}
-            </Text>
-          </View>
-        )}
+        <MotionSlot active={visible} swapKey={notice ?? "album"}>
+          {notice === null ? (
+            <MetaLink
+              label={album}
+              open={details === null ? null : () => openAlbum(details.albumId, links.album)}
+              hint={strings.playbackText.opensTheAlbum}
+              timingKind="albumLink"
+              marquee={marquee}
+              line={2}
+            />
+          ) : (
+            // Why playback stopped, in place of the album.
+            <View>
+              <Text
+                numberOfLines={2}
+                accessibilityLiveRegion="polite"
+                variant="body"
+                tone="secondary"
+              >
+                {notice}
+              </Text>
+            </View>
+          )}
+        </MotionSlot>
       </View>
     </View>
   );

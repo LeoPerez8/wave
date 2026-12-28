@@ -1,7 +1,9 @@
 import { useLegendListRef } from "@/lib/legendListRef";
 import { Text } from "@/components/Text";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import { LegendList } from "@legendapp/list/react-native";
+import { AnimatedLegendList } from "@legendapp/list/reanimated";
+import { MotionSlot } from "@/motion/MotionSlot";
+import { rowTransition } from "@/motion/rowTransition";
 import {
   downloadListRows,
   downloadRunGroupLine,
@@ -33,7 +35,7 @@ import {
 } from "react";
 import { View, type AccessibilityActionEvent } from "react-native";
 import type { usePanGesture } from "react-native-gesture-handler";
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useReducedMotion } from "react-native-reanimated";
 
 import { CELL, grid } from "@/catalog/grid";
 import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
@@ -541,17 +543,20 @@ export function DownloadsList({ header }: { header: ReactElement }) {
     [covers, drag, failed, groupProgress],
   );
 
+  const reduced = useReducedMotion();
   const listHeader = (
-    <View style={{ gap: SECTION_GAP }}>
+    <View>
       {header}
-      {summary !== null && (
-        <View>
-          <SettingsSectionHeading>{strings.settings.downloading}</SettingsSectionHeading>
-          <WifiWaitLine />
-          <DownloadRunPanel run={run} summary={summary} pauseNotice={pauseNotice} />
-          <Hairline />
-        </View>
-      )}
+      <MotionSlot active={drag === null}>
+        {summary !== null && (
+          <View style={{ paddingTop: SECTION_GAP }}>
+            <SettingsSectionHeading>{strings.settings.downloading}</SettingsSectionHeading>
+            <WifiWaitLine />
+            <DownloadRunPanel run={run} summary={summary} pauseNotice={pauseNotice} />
+            <Hairline />
+          </View>
+        )}
+      </MotionSlot>
     </View>
   );
 
@@ -562,7 +567,12 @@ export function DownloadsList({ header }: { header: ReactElement }) {
       className="flex-1"
       onLayout={(event) => onLayout(event.nativeEvent.layout.height)}
     >
-      <LegendList
+      <AnimatedLegendList
+        itemLayoutAnimation={
+          !reduced && drag === null && summary === null && failedRows.length > 0
+            ? rowTransition
+            : undefined
+        }
         ref={listRef}
         refScrollView={scrollRef}
         className="flex-1"

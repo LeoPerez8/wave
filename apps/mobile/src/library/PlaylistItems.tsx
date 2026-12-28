@@ -742,11 +742,7 @@ export function PlaylistItems({
   const exitMatch = useCallback(
     (frame: ExitAnimationsValues) => {
       "worklet";
-      return filtering.get() &&
-        frame.currentGlobalOriginY < frame.windowHeight &&
-        frame.currentGlobalOriginY + frame.currentHeight > 0
-        ? leaveContent()
-        : { initialValues: {}, animations: {} };
+      return filtering.get() ? leaveContent(frame) : { initialValues: {}, animations: {} };
     },
     [filtering],
   );

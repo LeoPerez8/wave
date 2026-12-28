@@ -1,3 +1,6 @@
+import { useIsFocused } from "expo-router";
+import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-reanimated";
+import { enterContent, MotionSlot } from "@/motion/MotionSlot";
 import { communityLookRow } from "@wave/core";
 import { useEffect } from "react";
 import { View } from "react-native";
@@ -26,6 +29,8 @@ import { SettingsNote, SettingsPageScreen } from "@/settings/SettingsPage";
 export default function CommunityLooksScreen() {
   useScreenContent(true);
   const { strings } = useLocalisation();
+  const focused = useIsFocused();
+  const reduced = useReducedMotion();
   const gallery = useCommunityLooks();
   const previewed = usePreviewedLook();
   const checked = useCheckedLookId();
@@ -47,20 +52,31 @@ export default function CommunityLooksScreen() {
         <Text variant="footnote" tone="secondary">
           {strings.looks.mostApplied}
         </Text>
-        <View className="mt-2 flex-row flex-wrap" style={{ columnGap: CELL * 3, rowGap: CELL * 5 }}>
-          {gallery.looks.map((look) => {
-            const id = communityLookRow(look).id;
-            return (
-              <CommunityLookCard
-                key={look.id}
-                look={look}
-                previewed={previewed?.id === id}
-                checked={checked === id}
-                origin="community"
-              />
-            );
-          })}
-        </View>
+        <MotionSlot active={focused}>
+          <View
+            className="mt-2 flex-row flex-wrap"
+            style={{ columnGap: CELL * 3, rowGap: CELL * 5 }}
+          >
+            <LayoutAnimationConfig skipEntering>
+              {gallery.looks.map((look) => {
+                const id = communityLookRow(look).id;
+                return (
+                  <Animated.View
+                    key={look.id}
+                    entering={focused && !reduced ? enterContent : undefined}
+                  >
+                    <CommunityLookCard
+                      look={look}
+                      previewed={previewed?.id === id}
+                      checked={checked === id}
+                      origin="community"
+                    />
+                  </Animated.View>
+                );
+              })}
+            </LayoutAnimationConfig>
+          </View>
+        </MotionSlot>
         {note !== null ? (
           <SettingsNote accessibilityLiveRegion="polite">{note}</SettingsNote>
         ) : null}
@@ -69,32 +85,31 @@ export default function CommunityLooksScreen() {
             <TextButton label={strings.looks.retry} onPress={() => void reloadCommunityLooks()} />
           </View>
         ) : null}
-        {gallery.more && gallery.nextPage === "failed" ? (
-          <>
-            <SettingsNote accessibilityLiveRegion="polite">
-              {strings.looks.galleryOffline}
-            </SettingsNote>
-            <View className="mt-2 items-start">
-              <TextButton
-                label={strings.looks.retry}
-                onPress={() => void loadMoreCommunityLooks()}
-              />
-            </View>
-          </>
-        ) : null}
-        {gallery.more && gallery.nextPage !== "failed" && !loading ? (
-          <View className="mt-4 items-start">
-            <TextButton
-              label={strings.looks.loadMore}
-              onPress={() => void loadMoreCommunityLooks()}
-            />
-          </View>
-        ) : null}
-        {loading && (gallery.more || gallery.looks.length === 0) ? (
-          <Text variant="footnote" tone="secondary" className="mt-3">
-            {strings.looks.loading}
-          </Text>
-        ) : null}
+        <MotionSlot active={focused} swapKey={loading ? "loading" : gallery.nextPage}>
+          {loading && (gallery.more || gallery.looks.length === 0) ? (
+            <Text variant="footnote" tone="secondary" className="mt-3">
+              {strings.looks.loading}
+            </Text>
+          ) : gallery.more ? (
+            <>
+              {gallery.nextPage === "failed" && (
+                <SettingsNote accessibilityLiveRegion="polite">
+                  {strings.looks.galleryOffline}
+                </SettingsNote>
+              )}
+              <View
+                className={gallery.nextPage === "failed" ? "mt-2 items-start" : "mt-4 items-start"}
+              >
+                <TextButton
+                  label={
+                    gallery.nextPage === "failed" ? strings.looks.retry : strings.looks.loadMore
+                  }
+                  onPress={() => void loadMoreCommunityLooks()}
+                />
+              </View>
+            </>
+          ) : null}
+        </MotionSlot>
       </View>
     </SettingsPageScreen>
   );

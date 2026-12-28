@@ -73,6 +73,8 @@ test("the main screens and every Settings route have named scenarios", () => {
   const routes = {
     home: "/",
     "home-title-hint": "/",
+    "dj-artists": "/dj",
+    "dj-artist-search": "/dj",
     "now-playing": "/",
     "mini-player-menu": "/",
     "now-playing-menu": "/",
@@ -80,6 +82,10 @@ test("the main screens and every Settings route have named scenarios", () => {
     "mini-player-menu-streamed": "/",
     "yt-song-menu": "/search",
     "now-playing-lyrics": "/",
+    "now-playing-translated": "/",
+    "now-playing-translation-failed": "/",
+    "mini-player-notice": "/",
+    "now-playing-notice": "/",
     "up-next": "/",
     "up-next-magic-search": "/",
     "up-next-magic-refining": "/",
@@ -121,6 +127,8 @@ test("the main screens and every Settings route have named scenarios", () => {
     "playlist-deleted-several": "/playlists",
     "recent-searches": "/search",
     "recent-searches-cleared": "/search",
+    "recognize-listening": "/search",
+    "recognize-match": "/search",
     "recognized-removed": "/library/recognized",
     "recognized-cleared": "/library/recognized",
     "recognized-selecting": "/library/recognized",
@@ -249,4 +257,14 @@ test("playlist motion includes a focused filter and selected Timeline recovery",
   ]) {
     assert.equal(canvasScenario(name)?.target, null);
   }
+});
+
+test("download verification and playlist import states open on their own pages", () => {
+  assert.equal(canvasScenario("download-verifying")?.route, "/settings/downloads");
+  for (const name of [
+    "playlist-import-offline",
+    "playlist-import-matching",
+    "playlist-import-retry",
+  ])
+    assert.equal(canvasScenario(name)?.route, "/library/playlists");
 });

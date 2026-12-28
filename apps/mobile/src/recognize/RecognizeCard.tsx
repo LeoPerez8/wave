@@ -24,6 +24,7 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 
+import { MotionSlot } from "@/motion/MotionSlot";
 import { Artwork } from "@/catalog/Artwork";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
@@ -166,8 +167,6 @@ function RecognizeCard({
   close: () => void;
   onClosed: () => void;
 }) {
-  const localisation = useLocalisation();
-  const { strings } = localisation;
   const [attempt, setAttempt] = useState(0);
   const [source, setSource] = useState(initialSource);
   const [activeSource, setActiveSource] = useState<RecognizeSource | null>(
@@ -283,6 +282,35 @@ function RecognizeCard({
     };
   }, [denied]);
 
+  return (
+    <RecognizeCardContent
+      card={card}
+      activeSource={activeSource}
+      pickSource={pickSource}
+      close={close}
+      cancel={() => run.current?.cancel()}
+      retry={() => setAttempt((n) => n + 1)}
+    />
+  );
+}
+
+/** The card follows the session without owning capture or restarting it when a match arrives. */
+export function RecognizeCardContent({
+  card,
+  activeSource,
+  pickSource,
+  close,
+  cancel,
+  retry,
+}: {
+  card: RecognizeCardState<SongRow, NativeYtSong>;
+  activeSource: RecognizeSource | null;
+  pickSource: (source: RecognizeSource) => void;
+  close: () => void;
+  cancel: () => void;
+  retry: () => void;
+}) {
+  const { strings } = useLocalisation();
   const ytMusic = useYtMusicEnabled();
   const result = card.kind === "resolved" ? card.result : null;
   useEffect(() => {
@@ -312,7 +340,7 @@ function RecognizeCard({
 
   const press = (action: RecognizeCardAction): void => {
     if (action === "searchInWave" && card.kind === "resolving" && view.searchQuery !== undefined) {
-      run.current?.cancel();
+      cancel();
       close();
       openSearch(view.searchQuery);
       return;
@@ -321,12 +349,12 @@ function RecognizeCard({
       case "cancel":
       case "done":
       case "close":
-        run.current?.cancel();
+        cancel();
         close();
         return;
       case "listenAgain":
       case "tryAgain":
-        setAttempt((n) => n + 1);
+        retry();
         return;
       case "openSettings":
         void Linking.openSettings().catch(() => undefined);
@@ -405,75 +433,83 @@ function RecognizeCard({
               hint: strings.playbackText.startsListeningAgainFromThisSource,
             }))}
           />
-          <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
-            {view.cover && (
-              <Artwork
-                uri={view.coverUrl ?? undefined}
-                size={COVER}
-                radius={largeCoverRadius(COVER)}
-              />
-            )}
-            <View className="flex-1" style={{ gap: CELL / 2 }}>
-              <Text accessibilityLiveRegion="polite" numberOfLines={2} variant="title3">
-                {view.title}
-              </Text>
-              {view.lines.map((line) => (
-                <Text
-                  key={line}
-                  numberOfLines={view.cover ? 1 : undefined}
-                  variant="subheadline"
-                  tone="secondary"
-                >
-                  {line}
-                </Text>
-              ))}
+          <MotionSlot swapKey={card.kind === "resolving" ? "resolved" : card.kind}>
+            <View style={{ gap: CELL * 1.5 }}>
+              <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
+                {view.cover && (
+                  <Artwork
+                    uri={view.coverUrl ?? undefined}
+                    size={COVER}
+                    radius={largeCoverRadius(COVER)}
+                  />
+                )}
+                <View className="flex-1" style={{ gap: CELL / 2 }}>
+                  <Text accessibilityLiveRegion="polite" numberOfLines={2} variant="title3">
+                    {view.title}
+                  </Text>
+                  {view.lines.map((line) => (
+                    <Text
+                      key={line}
+                      numberOfLines={view.cover ? 1 : undefined}
+                      variant="subheadline"
+                      tone="secondary"
+                    >
+                      {line}
+                    </Text>
+                  ))}
+                </View>
+                {star !== null && (
+                  <RecognizedStar song={star} title={view.title} starred={starred} />
+                )}
+              </View>
+              {view.listening && <ListeningWave />}
             </View>
-            {star !== null && <RecognizedStar song={star} title={view.title} starred={starred} />}
-          </View>
-          {view.listening && <ListeningWave />}
+          </MotionSlot>
         </View>
       </View>
-      {card.kind === "resolved" || card.kind === "resolving" ? (
-        <>
-          <CardEntries>
-            {view.actions.map((action) =>
-              !isRowAction(action) ? null : (
-                <MenuRow
-                  key={action}
-                  action={action}
-                  label={labels[action]}
-                  onPress={() => press(action)}
-                />
-              ),
-            )}
-          </CardEntries>
+      <MotionSlot swapKey={card.kind}>
+        {card.kind === "resolved" || card.kind === "resolving" ? (
+          <>
+            <CardEntries>
+              {view.actions.map((action) =>
+                !isRowAction(action) ? null : (
+                  <MenuRow
+                    key={action}
+                    action={action}
+                    label={labels[action]}
+                    onPress={() => press(action)}
+                  />
+                ),
+              )}
+            </CardEntries>
+            <View className="flex-row items-center justify-end" style={{ gap: CELL * 3 }}>
+              {card.kind === "resolved" && (
+                // Quiet, at the start of the row: the match is already in Recognized songs.
+                <View className="mr-auto">
+                  <TextButton
+                    tone="secondary"
+                    label={strings.recognizedSongs.seeRecognizedSongs}
+                    onPress={() => {
+                      close();
+                      openRecognizedSongs();
+                    }}
+                  />
+                </View>
+              )}
+              {card.kind === "resolving" && (
+                <TextButton label={labels.close} onPress={() => press("close")} />
+              )}
+              <TextButton label={labels.listenAgain} onPress={() => press("listenAgain")} />
+            </View>
+          </>
+        ) : (
           <View className="flex-row items-center justify-end" style={{ gap: CELL * 3 }}>
-            {card.kind === "resolved" && (
-              // Quiet, at the start of the row: the match is already in Recognized songs.
-              <View className="mr-auto">
-                <TextButton
-                  tone="secondary"
-                  label={strings.recognizedSongs.seeRecognizedSongs}
-                  onPress={() => {
-                    close();
-                    openRecognizedSongs();
-                  }}
-                />
-              </View>
-            )}
-            {card.kind === "resolving" && (
-              <TextButton label={labels.close} onPress={() => press("close")} />
-            )}
-            <TextButton label={labels.listenAgain} onPress={() => press("listenAgain")} />
+            {view.actions.map((action) => (
+              <TextButton key={action} label={labels[action]} onPress={() => press(action)} />
+            ))}
           </View>
-        </>
-      ) : (
-        <View className="flex-row items-center justify-end" style={{ gap: CELL * 3 }}>
-          {view.actions.map((action) => (
-            <TextButton key={action} label={labels[action]} onPress={() => press(action)} />
-          ))}
-        </View>
-      )}
+        )}
+      </MotionSlot>
     </>
   );
 }

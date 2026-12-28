@@ -772,6 +772,34 @@ const madeUpMatch = (title: string, at: number) => {
   return [heard, { kind: "stream", song }] as const;
 };
 
+/** The card as the session reports it, without opening a microphone on the canvas. */
+const recognitionCard = async (matched: boolean) => {
+  await releaseNoticeSaid();
+  const { createElement } = await import("react");
+  const { openOverlay } = await import("@/overlay/overlay");
+  const { RecognizeCardContent } = await import("@/recognize/RecognizeCard");
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  const { playbackText } = currentLocalisation().strings;
+  const [heard, result] = madeUpMatch("Harbor Lights", 0);
+  openOverlay({
+    label: playbackText.recognizeSong,
+    render: (close) =>
+      createElement(RecognizeCardContent, {
+        card: matched ? { kind: "resolved", result } : { kind: "listening", source: "microphone" },
+        activeSource: "microphone",
+        pickSource: close,
+        close,
+        cancel: () => {},
+        retry: close,
+      }),
+  });
+  await waitFor(() =>
+    document.body.textContent?.includes(matched ? heard.title : playbackText.listening)
+      ? true
+      : null,
+  );
+};
+
 /** Fills Recognized songs with made-up matches of [titles], the last one newest. */
 const recognize = async (titles: readonly string[]): Promise<void> => {
   await releaseNoticeSaid();
@@ -990,6 +1018,23 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       await (await import("./timelineScenarios")).openTimelineScenario("version");
     },
   },
+  screen("dj-artists", "/dj", "DJ's artists in the grid, ready for selection or another page."),
+  {
+    ...screen(
+      "dj-artist-search",
+      "/dj",
+      "DJ's artist search with the query and its results in place.",
+    ),
+    open: async () => {
+      await releaseNoticeSaid();
+      const { currentLocalisation } = await import("@/localisation/localisation");
+      const { typeInto } = await import("./typeInto");
+      const [artist] = await readLibrary((store) => store.listArtists);
+      if (!artist) return;
+      await press(currentLocalisation().strings.dj.search);
+      typeInto(await waitFor(() => document.querySelector("input")), artist.name);
+    },
+  },
   {
     ...screen("dj-jam", "/dj", "DJ in Jam: You, Marina and Caio picked from the public profiles."),
     open: djJamScenario([JAM_OWNER, "canvas-marina", "canvas-caio"]),
@@ -1169,6 +1214,37 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       await press(currentLocalisation().strings.playbackText.lyrics);
     },
   },
+  {
+    ...screen("mini-player-notice", "/", "Playback failure in the mini player's artist line."),
+    target: "playing-song",
+    open: async () => {
+      (await import("./playerFixture")).playerNoticeFixture();
+    },
+  },
+  {
+    ...screen("now-playing-notice", "/", "Playback failure in the album line."),
+    target: "playing-song",
+    open: async () => {
+      (await import("./playerFixture")).playerNoticeFixture();
+      await nowPlaying();
+    },
+  },
+  ...[false, true].map((fail): CanvasScenario => ({
+    ...screen(
+      fail ? "now-playing-translation-failed" : "now-playing-translated",
+      "/",
+      fail
+        ? "Translation failed. Try Again restores the translation."
+        : "Translated verses below a saved Genius description.",
+    ),
+    target: "playing-song",
+    open: async (song) => {
+      await (await import("./playerFixture")).translatedLyricsFixture(song, fail);
+      await nowPlaying();
+      const { currentLocalisation } = await import("@/localisation/localisation");
+      await press(currentLocalisation().strings.playbackText.lyrics);
+    },
+  })),
   {
     ...screen("up-next", "/", "The saved queue's Up Next screen."),
     target: "playing-song",
@@ -1448,6 +1524,18 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   screen("music-folders", "/music-folders", "Music Folders: scan roots and excluded folders."),
   screen("playlists", "/playlists", "The Playlists tab with its saved layout."),
   {
+    ...screen(
+      "recognize-listening",
+      "/search",
+      "Recognize listening through the microphone, with its wave and Cancel.",
+    ),
+    open: () => recognitionCard(false),
+  },
+  {
+    ...screen("recognize-match", "/search", "Recognize showing a matched song and its actions."),
+    open: () => recognitionCard(true),
+  },
+  {
     ...screen("search-results", "/search", "Search results matching a song in this Library."),
     target: "song",
     open: async (target) => {
@@ -1712,6 +1800,44 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       setSmartCrossfade(smart);
       setBeatOffset(beats);
       if (!smart) setCrossfadeSeconds(6);
+    },
+  })),
+  {
+    ...screen(
+      "settings-follow-preferences",
+      "/settings/followed-artists",
+      "Preferences open above the artist search.",
+    ),
+    open: async () => {
+      await releaseNoticeSaid();
+      const { currentLocalisation } = await import("@/localisation/localisation");
+      await press(currentLocalisation().strings.settings.preferences);
+    },
+  },
+  ...["looks-next-page", "looks-next-failed"].map((name) => ({
+    ...screen(
+      name,
+      "/settings/community-looks",
+      name === "looks-next-page"
+        ? "Forest joins Ocean and Peach after Load More."
+        : "Ocean and Peach stay above the retry prompt.",
+    ),
+    open: async () => {
+      await releaseNoticeSaid();
+      const { currentLocalisation } = await import("@/localisation/localisation");
+      const { looks } = currentLocalisation().strings;
+      const more = await waitFor(() =>
+        [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(
+          (button) => button.textContent?.trim() === looks.loadMore,
+        ),
+      );
+      more.click();
+      await waitFor(
+        () =>
+          document.body.textContent?.includes(
+            name === "looks-next-page" ? "Forest" : looks.galleryOffline,
+          ) || null,
+      );
     },
   })),
   ...["left", "right"].map((side) =>

@@ -30,6 +30,8 @@ import {
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import {
+  createContext,
+  useContext,
   memo,
   useCallback,
   useEffect,
@@ -41,6 +43,9 @@ import {
 } from "react";
 import { ActivityIndicator, View } from "react-native";
 import Animated, {
+  LayoutAnimationConfig,
+  type EntryAnimationsValues,
+  type ExitAnimationsValues,
   interpolateColor,
   useAnimatedReaction,
   useAnimatedRef,
@@ -61,6 +66,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import { MotionSlot, enterContent, leaveContent } from "@/motion/MotionSlot";
 import { Press } from "@/motion/Press";
 import { addScreenBackHandler } from "@/overlay/back";
 import { seekTo } from "@/playback/actions";
@@ -116,8 +122,6 @@ interface Picking {
 /** The backdrop of a selected line: the ink, faint. */
 const useSelectedFill = (): string => withOpacity(useThemeColor("foreground"), 0.12);
 
-/** A Body line's height (global.css), for a translation's skeleton. */
-const TRANSLATION_LINE_HEIGHT = 22;
 /** How wide each line's translation skeleton is, by its place: ragged, as lyrics are. */
 const TRANSLATION_SKELETON = ["64%", "48%", "72%", "56%", "68%"] as const;
 
@@ -131,15 +135,66 @@ const lineTranslation = (
   translating: shown?.kind === "loading" && text.trim() !== "",
 });
 
-/** A translation's placeholder under its line while Google is asked. */
-function TranslationSkeleton({ at }: { at: number }) {
+const LyricsMoving = createContext(false);
+
+// The pinch view lays out the entire song, including verses outside the window.
+const enterTranslation = ({
+  targetGlobalOriginY: y,
+  targetHeight,
+  windowHeight,
+}: EntryAnimationsValues) => {
+  "worklet";
+  return y < windowHeight && y + targetHeight > 0
+    ? enterContent()
+    : { initialValues: {}, animations: {} };
+};
+const leaveTranslation = ({
+  currentGlobalOriginY: y,
+  currentHeight,
+  windowHeight,
+}: ExitAnimationsValues) => {
+  "worklet";
+  return y < windowHeight && y + currentHeight > 0
+    ? leaveContent()
+    : { initialValues: {}, animations: {} };
+};
+
+function LineTranslation({ loading, children }: { loading: boolean; children: ReactNode }) {
+  const moving = useContext(LyricsMoving);
   return (
-    <View style={{ paddingTop: CELL / 2 }}>
-      <SkeletonLine
-        lineHeight={TRANSLATION_LINE_HEIGHT}
-        width={TRANSLATION_SKELETON[at % TRANSLATION_SKELETON.length]!}
-      />
-    </View>
+    <LayoutAnimationConfig skipEntering>
+      {children && (
+        <Animated.View
+          key={loading ? "placeholder" : "words"}
+          entering={moving ? enterTranslation : undefined}
+          exiting={moving ? leaveTranslation : undefined}
+        >
+          {children}
+        </Animated.View>
+      )}
+    </LayoutAnimationConfig>
+  );
+}
+
+/** A translation's placeholder under its line while Google is asked. */
+function TranslationSkeleton({
+  at,
+  sizes,
+  synced,
+}: {
+  at: number;
+  sizes: LyricsScaleStyles;
+  synced?: boolean;
+}) {
+  return (
+    <Animated.View style={synced ? sizes.translationGap : undefined}>
+      <Animated.View className="justify-center" style={sizes.placeholder}>
+        <View
+          className="bg-fill"
+          style={{ height: "50%", width: TRANSLATION_SKELETON[at % TRANSLATION_SKELETON.length]! }}
+        />
+      </Animated.View>
+    </Animated.View>
   );
 }
 
@@ -181,10 +236,9 @@ function TranslationNote({ shown, retry }: { shown: TranslationShown | null; ret
 }
 
 /** The quiet About-card placeholder while signed-in Genius insights are loading. */
-function GeniusLoadingNote({ shown }: { shown: boolean }) {
+function GeniusLoadingNote() {
   const { strings } = useLocalisation();
   const secondary = useThemeColor("secondary");
-  if (!shown) return null;
   return (
     <View
       className="flex-row items-center"
@@ -201,9 +255,8 @@ function GeniusLoadingNote({ shown }: { shown: boolean }) {
 }
 
 /** Stays in the About card's place when Genius has confirmed no insights. */
-function GeniusNoInsightsNote({ shown }: { shown: boolean }) {
+function GeniusNoInsightsNote() {
   const { strings } = useLocalisation();
-  if (!shown) return null;
   return (
     <Text
       variant="footnote"
@@ -217,9 +270,8 @@ function GeniusNoInsightsNote({ shown }: { shown: boolean }) {
 }
 
 /** A failed Genius answer stays in the About card's place and can be asked again. */
-function GeniusFailureNote({ shown, retry }: { shown: boolean; retry: () => void }) {
+function GeniusFailureNote({ retry }: { retry: () => void }) {
   const { strings } = useLocalisation();
-  if (!shown) return null;
   return (
     <View className="flex-row items-center justify-between" style={{ gap: CELL * 2 }}>
       <Text variant="footnote" tone="secondary" className="flex-1" accessibilityLiveRegion="polite">
@@ -227,6 +279,47 @@ function GeniusFailureNote({ shown, retry }: { shown: boolean; retry: () => void
       </Text>
       <TextButton label={strings.playbackText.tryAgain} onPress={retry} />
     </View>
+  );
+}
+
+function LyricsNotes({
+  about,
+  loadingNote,
+  noInsights,
+  failed,
+  retryGenius,
+  translation,
+  retryTranslation,
+}: {
+  about: GeniusAboutCard | null;
+  loadingNote: boolean;
+  noInsights: boolean;
+  failed: boolean;
+  retryGenius: () => void;
+  translation: TranslationShown | null;
+  retryTranslation: () => void;
+}) {
+  const moving = useContext(LyricsMoving);
+  const state = loadingNote ? "loading" : noInsights ? "empty" : failed ? "failed" : "about";
+  return (
+    <>
+      <MotionSlot active={moving} swapKey={state}>
+        {about !== null ? (
+          <GeniusAbout key={geniusAboutKey(about)} about={about} />
+        ) : loadingNote ? (
+          <GeniusLoadingNote />
+        ) : noInsights ? (
+          <GeniusNoInsightsNote />
+        ) : failed ? (
+          <GeniusFailureNote retry={retryGenius} />
+        ) : null}
+      </MotionSlot>
+      <MotionSlot active={moving} swapKey={translation?.kind}>
+        {(translation?.kind === "failed" || translation?.kind === "sameLanguage") && (
+          <TranslationNote shown={translation} retry={retryTranslation} />
+        )}
+      </MotionSlot>
+    </>
   );
 }
 
@@ -414,18 +507,21 @@ const SyncedLine = memo(function SyncedLine({
               <HighlightedLine text={line.text} highlights={highlights} />
             </Text>
           )}
-          {translation !== null && (
-            <Text
-              verbatim
-              variant="body"
-              tone="none"
-              animated
-              style={[sizes.translation, sizes.translationGap, translationTint]}
-            >
-              {translation}
-            </Text>
-          )}
-          {translation === null && translating && <TranslationSkeleton at={index} />}
+          <LineTranslation loading={translating}>
+            {translation !== null ? (
+              <Text
+                verbatim
+                variant="body"
+                tone="none"
+                animated
+                style={[sizes.translation, sizes.translationGap, translationTint]}
+              >
+                {translation}
+              </Text>
+            ) : translating ? (
+              <TranslationSkeleton at={index} sizes={sizes} synced />
+            ) : null}
+          </LineTranslation>
         </Animated.View>
       </Press>
     </View>
@@ -693,11 +789,9 @@ function SyncedLyrics({
       contentContainerStyle={{ paddingTop: CELL * 2, paddingBottom: height * (1 - ANCHOR) }}
     >
       {/* Above the lines, so their offsets (where they rest) count them in. */}
-      <GeniusAbout key={geniusAboutKey(about)} about={about} />
-      <GeniusLoadingNote shown={loadingNote} />
-      <GeniusNoInsightsNote shown={noInsights} />
-      <GeniusFailureNote shown={failed} retry={retryGenius} />
-      <TranslationNote shown={translation} retry={retryTranslation} />
+      <LyricsNotes
+        {...{ about, loadingNote, noInsights, failed, retryGenius, translation, retryTranslation }}
+      />
       {lines.map((line, at) => (
         <SyncedLine
           // Lines never reorder; a time can't repeat, as Core merges lines that share one.
@@ -772,11 +866,9 @@ function UnsyncedLyrics({
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{ paddingTop: CELL * 2, paddingBottom: CELL * 6 }}
     >
-      <GeniusAbout key={geniusAboutKey(about)} about={about} />
-      <GeniusLoadingNote shown={loadingNote} />
-      <GeniusNoInsightsNote shown={noInsights} />
-      <GeniusFailureNote shown={failed} retry={retryGenius} />
-      <TranslationNote shown={translation} retry={retryTranslation} />
+      <LyricsNotes
+        {...{ about, loadingNote, noInsights, failed, retryGenius, translation, retryTranslation }}
+      />
       {/* What a pinch resizes starts here; what's above keeps its size. */}
       <View onLayout={(event) => linesTop.set(event.nativeEvent.layout.y)} />
       {lines.map((line, at) => {
@@ -787,18 +879,24 @@ function UnsyncedLyrics({
         const under = lineTranslation(translation, at, line);
         if (picking === null) {
           const highlights = annotations?.lines[at] ?? NO_HIGHLIGHTS;
-          const style = [LINE_INSET, under.translation !== null && { paddingBottom: CELL }];
+          const style = [
+            LINE_INSET,
+            (under.translating || under.translation !== null) && { paddingBottom: CELL },
+          ];
           const shown = (
             <>
               <Text verbatim variant="title2" weight={500} animated style={sizes.words}>
                 <HighlightedLine text={line} highlights={highlights} />
               </Text>
-              {under.translation !== null && (
-                <Text verbatim variant="body" tone="secondary" animated style={sizes.translation}>
-                  {under.translation}
-                </Text>
-              )}
-              {under.translation === null && under.translating && <TranslationSkeleton at={at} />}
+              <LineTranslation loading={under.translating}>
+                {under.translation !== null ? (
+                  <Text verbatim variant="body" tone="secondary" animated style={sizes.translation}>
+                    {under.translation}
+                  </Text>
+                ) : under.translating ? (
+                  <TranslationSkeleton at={at} sizes={sizes} />
+                ) : null}
+              </LineTranslation>
             </>
           );
           // A tap can't seek here, so only a line with highlights takes a touch: a long press.
@@ -1147,6 +1245,8 @@ export function LyricsView({
       ),
     [gradient, foreground],
   );
+  const reduced = useReducedMotion();
+  const moving = inSight && !reduced;
   const path = file?.path ?? null;
   const library = useLibraryLyrics(file?.id ?? null, path);
   const nonD = useNonDLyrics(file === null ? nonDTrackId : null);
@@ -1290,23 +1390,34 @@ export function LyricsView({
           )}
         </DismissArea>
       </RelatedRiseArea>
-      <LyricsBody
-        shown={shown}
-        song={song}
-        dimTone={dimTone}
-        karaoke={karaokeOn}
-        picking={picking}
-        retry={nonD.shown === null ? library.retry : nonD.retry}
-        translation={translation.shown}
-        retryTranslation={translation.retry}
-        about={about}
-        loadingNote={loadingNote}
-        noInsights={noInsights}
-        failed={failed}
-        retryGenius={retryGenius}
-        annotations={annotations}
-        scale={scale}
-      />
+      <LyricsMoving value={moving}>
+        <LayoutAnimationConfig skipEntering>
+          <Animated.View
+            className="flex-1"
+            key={shown?.kind ?? "reading"}
+            entering={moving ? enterContent : undefined}
+            exiting={moving ? leaveContent : undefined}
+          >
+            <LyricsBody
+              shown={shown}
+              song={song}
+              dimTone={dimTone}
+              karaoke={karaokeOn}
+              picking={picking}
+              retry={nonD.shown === null ? library.retry : nonD.retry}
+              translation={translation.shown}
+              retryTranslation={translation.retry}
+              about={about}
+              loadingNote={loadingNote}
+              noInsights={noInsights}
+              failed={failed}
+              retryGenius={retryGenius}
+              annotations={annotations}
+              scale={scale}
+            />
+          </Animated.View>
+        </LayoutAnimationConfig>
+      </LyricsMoving>
     </View>
   );
 }

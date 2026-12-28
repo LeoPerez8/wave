@@ -3,6 +3,8 @@ import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 import Animated, {
   Easing,
+  type EntryAnimationsValues,
+  type ExitAnimationsValues,
   LayoutAnimationConfig,
   useAnimatedStyle,
   useReducedMotion,
@@ -10,15 +12,39 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-export const enterContent = () => {
+// Native layout gives global bounds for mounted cells, including those parked offscreen.
+// A renderer without those measurements still gets the regular fade.
+function outside(start?: number, size?: number, limit?: number) {
   "worklet";
+  return (
+    start !== undefined &&
+    limit !== undefined &&
+    limit > 0 &&
+    (start >= limit || (size !== undefined && start + size <= 0))
+  );
+}
+
+export const enterContent = (frame?: Partial<EntryAnimationsValues>) => {
+  "worklet";
+  if (
+    frame &&
+    (outside(frame.targetGlobalOriginY, frame.targetHeight, frame.windowHeight) ||
+      outside(frame.targetGlobalOriginX, frame.targetWidth, frame.windowWidth))
+  )
+    return { initialValues: {}, animations: {} };
   return {
     initialValues: { opacity: 0 },
     animations: { opacity: withTiming(1, { duration: MOTION_MS.tabSwitch }) },
   };
 };
-export const leaveContent = () => {
+export const leaveContent = (frame?: Partial<ExitAnimationsValues>) => {
   "worklet";
+  if (
+    frame &&
+    (outside(frame.currentGlobalOriginY, frame.currentHeight, frame.windowHeight) ||
+      outside(frame.currentGlobalOriginX, frame.currentWidth, frame.windowWidth))
+  )
+    return { initialValues: {}, animations: {} };
   return {
     initialValues: { opacity: 1 },
     animations: { opacity: withTiming(0, { duration: MOTION_MS.skipOut }) },

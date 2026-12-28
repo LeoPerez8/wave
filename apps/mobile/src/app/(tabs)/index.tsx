@@ -11,7 +11,8 @@ import { createContext, memo, use, useCallback, useState, type ReactNode } from 
 import { Pressable, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { CELL } from "@/catalog/grid";
+import { MotionSlot } from "@/motion/MotionSlot";
+import { CELL, grid } from "@/catalog/grid";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
 import { LargeTitleScreen } from "@/components/LargeTitleScreen";
@@ -47,7 +48,7 @@ import { router } from "@/lib/timingRouter";
 const FIRST_SECTION = { marginTop: CELL - SECTION_GAP } as const;
 
 /** A new Recap's card sits a cell under the large title, a section's gap above the sections. */
-const RECAP_CARD = { marginTop: CELL } as const;
+const RECAP_CARD = { marginTop: CELL, paddingHorizontal: grid.margin } as const;
 
 /** The debug-only link to the glass spike: a dev screen's, so it stays in English. */
 const DEV_GLASS_LABEL = "Developer: glass spike";
@@ -63,7 +64,11 @@ function HomeRecap({ period }: { period: RecapPeriod | null }) {
 /** A quiet line in Home's flow (no sections, nothing played yet). */
 function HomeLine({ children, top }: { children: string; top: number }) {
   return (
-    <Text variant="subheadline" tone="secondary" style={{ marginTop: top }}>
+    <Text
+      variant="subheadline"
+      tone="secondary"
+      style={{ marginTop: top, paddingHorizontal: grid.margin }}
+    >
       {children}
     </Text>
   );
@@ -105,6 +110,7 @@ export default function HomeScreen() {
   return (
     <HomeFollowProvider reading={drawn}>
       <LargeTitleScreen
+        anchorSections
         title={strings.home.title}
         waves
         wavesFlow={wavesFlow}
@@ -150,7 +156,7 @@ function HomeContent({
     <HomeDiscoverRowsProvider home={home}>
       <HomeOpening
         nothing={
-          <>
+          <View style={{ paddingHorizontal: grid.margin }}>
             <EmptyState
               icon={IconMusic}
               title={strings.home.emptyTitle}
@@ -175,28 +181,27 @@ function HomeContent({
                 />
               ),
             )}
-          </>
+          </View>
         }
       >
         <HomeRecap period={newRecap} />
         {/* Sections with nothing to show draw nothing, so whichever shows first is pulled up. */}
-        <View style={newRecap === null ? FIRST_SECTION : undefined}>
-          <Added.Provider value={home.recentlyAdded}>
-            <Recent.Provider value={home.recentlyPlayed}>
-              <Most.Provider value={home.mostPlayed}>
-                <Favorites.Provider value={home.favorites}>
-                  <HomeRows
-                    arrangement={arrangement}
-                    nothingPlayed={nothingPlayed}
-                    rankedFavorites={nothingPlayed && rankedFavorites}
-                    drawn={drawn}
-                    selection={selection}
-                  />
-                </Favorites.Provider>
-              </Most.Provider>
-            </Recent.Provider>
-          </Added.Provider>
-        </View>
+        {newRecap === null && <View style={FIRST_SECTION} />}
+        <Added.Provider value={home.recentlyAdded}>
+          <Recent.Provider value={home.recentlyPlayed}>
+            <Most.Provider value={home.mostPlayed}>
+              <Favorites.Provider value={home.favorites}>
+                <HomeRows
+                  arrangement={arrangement}
+                  nothingPlayed={nothingPlayed}
+                  rankedFavorites={nothingPlayed && rankedFavorites}
+                  drawn={drawn}
+                  selection={selection}
+                />
+              </Favorites.Provider>
+            </Most.Provider>
+          </Recent.Provider>
+        </Added.Provider>
         {/* Temporary entry to the glass spike (#4), kept until its numbers confirm the technique. */}
         {__DEV__ && (
           <Link href="/dev/glass" asChild>
@@ -267,11 +272,13 @@ function StagedShelf({
     }
   }
   // Share the next shelf's empty lead-in outside the measured box, so the
-  // entire footer stays inside its parent's touch bounds.
+  // entire footer stays inside its parent's touch bounds. Keep the shelf a native
+  // child so Android can anchor it as earlier shelves open and close.
   return (
     <View
+      collapsable={false}
       pointerEvents="box-none"
-      style={{ marginBottom: -overlap }}
+      style={{ marginBottom: -overlap, paddingHorizontal: grid.margin }}
       onLayout={(event) => recordHomeHeight(id, event.nativeEvent.layout.height - overlap)}
     >
       {HomeNativeSection && id === "upcoming-shows" ? (
@@ -303,7 +310,8 @@ const HomeRows = memo(function HomeRows({
   const playlists = usePersonalPlaylistCount();
   // The first frame mounts the sections that start on screen; once they're drawn, each one
   // below takes a frame of its own, into room kept for it (#1380, #1487).
-  const shown = homeItems(arrangement, { nothingPlayed, rankedFavorites });
+  // Keep the hint's slot in the staging plan when the first play arrives.
+  const shown = homeItems(arrangement, { nothingPlayed: true, rankedFavorites });
 
   return (
     <StagedSections
@@ -319,9 +327,13 @@ const HomeRows = memo(function HomeRows({
             {strings.home.noSections}
           </HomeLine>
         ) : item === "play-hint" ? (
-          <HomeLine key={item} top={index === 0 ? SECTION_GAP : CELL * 3}>
-            {strings.home.playHint}
-          </HomeLine>
+          <MotionSlot key={item}>
+            {nothingPlayed && (
+              <HomeLine top={index === 0 ? SECTION_GAP : CELL * 3}>
+                {strings.home.playHint}
+              </HomeLine>
+            )}
+          </MotionSlot>
         ) : (
           <StagedShelf
             key={item.section}

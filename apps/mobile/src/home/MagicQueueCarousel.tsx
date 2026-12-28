@@ -132,6 +132,7 @@ function CarouselScrollView({
     <HeldAnimatedScrollView
       ref={row}
       horizontal
+      scrollEnabled={count > 1}
       pagingEnabled
       showsHorizontalScrollIndicator={false}
       overScrollMode="never"

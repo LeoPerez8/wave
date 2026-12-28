@@ -44,8 +44,8 @@ const [{ SongList, SongPreview }] = await loadWithStubs<[typeof import("./SongLi
       ({ item, renderItem }) => renderItem({ item, index: 0 }),
       (before, after) => before.item === after.item && before.extraData === after.extraData,
     );
-    export const LegendList = ({ data, renderItem, extraData }) =>
-      data.map((item) => createElement(Cell, { key: item, item, renderItem, extraData }));
+    export const LegendList = ({ data, renderItem, extraData, keyExtractor }) =>
+      data.map((item) => createElement(Cell, { key: keyExtractor(item, 0), item, renderItem, extraData }));
   `),
 });
 
@@ -136,6 +136,32 @@ test("song previews stage their first frame but fill switched filters immediatel
     assert.equal(count(), 3);
     await act(() => tree.update(preview(true)));
     assert.equal(count(), 5);
+  } finally {
+    await act(() => tree.unmount());
+  }
+});
+
+test("a downloaded album song keeps the stream's mounted cell when the Library takes over", async () => {
+  const page = (saved: boolean) =>
+    createElement(SongList<string>, {
+      ...list(false).props,
+      data: [saved ? "17" : "yt:video"],
+      song: () =>
+        ({
+          source: { kind: saved ? "library" : "ytMusic", song: { videoId: "video", id: 17 } },
+          state: { album: "Artist", leading: { kind: "trackNumber", number: 3 } },
+        }) as never,
+      decorateRow: () => createElement("song"),
+    });
+  let tree!: ReactTestRenderer;
+  await act(() => {
+    tree = create(page(false));
+  });
+  const cell = () => tree.root.find((n) => (n.type as unknown) === "song");
+  try {
+    const before = cell();
+    await act(() => tree.update(page(true)));
+    assert.ok(cell() === before);
   } finally {
     await act(() => tree.unmount());
   }

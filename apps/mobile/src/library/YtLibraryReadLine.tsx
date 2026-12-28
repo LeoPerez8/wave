@@ -1,3 +1,4 @@
+import { Crossfade } from "@/motion/Crossfade";
 import { ytLibraryReadView } from "@wave/core";
 import { View } from "react-native";
 
@@ -21,6 +22,7 @@ export function YtLibraryReadLine({ playlistId }: { playlistId: number }) {
   const ytMusic = useYtMusicEnabled();
   const trying = useReadingAgain(playlistId);
   if (view === null) return null;
+  const label = trying ? strings.imports.reading : strings.imports.tryAgain;
   return (
     <View>
       <Text variant="footnote" tone="accent" accessibilityLiveRegion="polite">
@@ -29,10 +31,19 @@ export function YtLibraryReadLine({ playlistId }: { playlistId: number }) {
       {ytMusic && (
         <View className="flex-row items-center">
           <TextButton
-            label={trying ? strings.imports.reading : strings.imports.tryAgain}
+            label={label}
+            accessibilityLabel={label}
             disabled={trying}
             onPress={() => void readYtLibraryPlaylistAgain(playlistId)}
-          />
+          >
+            {(color) => (
+              <Crossfade swapKey={label}>
+                <Text variant="body" weight={500} tone="none" style={{ color }}>
+                  {label}
+                </Text>
+              </Crossfade>
+            )}
+          </TextButton>
         </View>
       )}
     </View>

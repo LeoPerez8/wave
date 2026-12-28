@@ -1,3 +1,5 @@
+import { useIsFocused } from "expo-router";
+import { MotionSlot } from "@/motion/MotionSlot";
 import {
   HEALTH_PROBLEMS,
   PLAYLIST_PROBLEMS,
@@ -152,6 +154,7 @@ export const useHealthContext = (
 export function LibraryHealthPage() {
   const { strings, language } = useLocalisation();
   const h = strings.libraryHealth;
+  const focused = useIsFocused();
   const count = useHealthCount();
   const fixed = useHealthFixedCount();
   const alone = useAutoFixWeek();
@@ -200,19 +203,22 @@ export function LibraryHealthPage() {
           </Text>
         )}
         <ShareBar percent={healthBarPercent(health, run)} />
-        {health !== null && !lookupsOn && !allInOrder && (
-          <View className="flex-row items-center" style={{ gap: CELL * 2, marginBottom: CELL }}>
-            <Text variant="footnote" tone="secondary" className="flex-1">
-              {h.lookupsOff}
-            </Text>
-            <TextButton label={h.turnOn} onPress={() => setLyricsAndGenreLookupsEnabled(true)} />
-          </View>
-        )}
-        {allInOrder && (
-          <Text variant="body" className="py-3">
-            {h.allInOrderLine}
-          </Text>
-        )}
+        <MotionSlot active={focused} swapKey={allInOrder ? "clear" : "lookups"}>
+          {health !== null && !lookupsOn && !allInOrder ? (
+            <View className="flex-row items-center" style={{ gap: CELL * 2, marginBottom: CELL }}>
+              <Text variant="footnote" tone="secondary" className="flex-1">
+                {h.lookupsOff}
+              </Text>
+              <TextButton label={h.turnOn} onPress={() => setLyricsAndGenreLookupsEnabled(true)} />
+            </View>
+          ) : (
+            allInOrder && (
+              <Text variant="body" className="py-3">
+                {h.allInOrderLine}
+              </Text>
+            )
+          )}
+        </MotionSlot>
         <HealthProblemSection
           kind="automatic"
           problems={HEALTH_PROBLEMS.filter(
@@ -231,15 +237,17 @@ export function LibraryHealthPage() {
           context={context}
           language={language}
         />
-        {health !== null && (
-          <ZeroCategories
-            health={health}
-            context={context}
-            language={language}
-            expanded={showZero}
-            onToggle={() => setShowZero((shown) => !shown)}
-          />
-        )}
+        <MotionSlot active={focused}>
+          {health !== null && (
+            <ZeroCategories
+              health={health}
+              context={context}
+              language={language}
+              expanded={showZero}
+              onToggle={() => setShowZero((shown) => !shown)}
+            />
+          )}
+        </MotionSlot>
         <PlaylistsSection online={online} language={language} />
         {(left > 0 || swaps.length > 0 || genres.length > 0) && (
           <View style={{ marginTop: SECTION_GAP }}>
@@ -276,31 +284,36 @@ export function LibraryHealthPage() {
           </View>
         )}
       </ScrollView>
-      {swapping && (
-        <BottomAction>
-          <TextButton
-            variant="pill"
-            className="items-center"
-            label={h.cancel}
-            onPress={cancelVideoSwap}
-          />
-        </BottomAction>
-      )}
-      {!swapping && (run !== null || (health !== null && lookupsOn && toFix.length > 0)) && (
-        <BottomAction>
-          <TextButton
-            variant="pill"
-            className="items-center"
-            label={run !== null ? h.cancel : h.fixAll(toFix.length)}
-            disabled={run === null && !online}
-            onPress={() =>
-              run !== null
-                ? cancelFixSongs()
-                : health !== null && context !== null && fixFromHealth(healthToFix(health, context))
-            }
-          />
-        </BottomAction>
-      )}
+      <MotionSlot active={focused} swapKey={swapping ? "video" : "songs"}>
+        {swapping ? (
+          <BottomAction>
+            <TextButton
+              variant="pill"
+              className="items-center"
+              label={h.cancel}
+              onPress={cancelVideoSwap}
+            />
+          </BottomAction>
+        ) : (
+          (run !== null || (health !== null && lookupsOn && toFix.length > 0)) && (
+            <BottomAction>
+              <TextButton
+                variant="pill"
+                className="items-center"
+                label={run !== null ? h.cancel : h.fixAll(toFix.length)}
+                disabled={run === null && !online}
+                onPress={() =>
+                  run !== null
+                    ? cancelFixSongs()
+                    : health !== null &&
+                      context !== null &&
+                      fixFromHealth(healthToFix(health, context))
+                }
+              />
+            </BottomAction>
+          )
+        )}
+      </MotionSlot>
     </SettingsEditorScreen>
   );
 }
@@ -320,22 +333,25 @@ function HealthProblemSection({
 }) {
   const { strings } = useLocalisation();
   const h = strings.libraryHealth;
-  const active = problems.filter((problem) => health === null || healthCount(health, problem) > 0);
+  const focused = useIsFocused();
   return (
     <View>
       <SettingsSectionHeading>{h.sections[kind]}</SettingsSectionHeading>
-      {active.map((problem) => (
-        <ProblemRow
-          key={problem}
-          problem={problem}
-          count={health === null ? null : healthCount(health, problem)}
-          row={
-            health === null || context === null
-              ? null
-              : healthRow(problem, healthCount(health, problem), context)
-          }
-          language={language}
-        />
+      {problems.map((problem) => (
+        <MotionSlot active={focused} key={problem} swapKey={health === null ? "counting" : "ready"}>
+          {(health === null || healthCount(health, problem) > 0) && (
+            <ProblemRow
+              problem={problem}
+              count={health === null ? null : healthCount(health, problem)}
+              row={
+                health === null || context === null
+                  ? null
+                  : healthRow(problem, healthCount(health, problem), context)
+              }
+              language={language}
+            />
+          )}
+        </MotionSlot>
       ))}
       <Hairline />
     </View>

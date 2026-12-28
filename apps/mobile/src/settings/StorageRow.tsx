@@ -134,7 +134,13 @@ export function StorageRow() {
   return (
     <View style={{ marginTop: SECTION_GAP }}>
       <Hairline />
-      <SettingsPageRow title={s.title} summary={usage.summary} wrapSummary onPress={show} />
+      <SettingsPageRow
+        title={s.title}
+        summary={usage.summary}
+        wrapSummary
+        animateSummary
+        onPress={show}
+      />
     </View>
   );
 }

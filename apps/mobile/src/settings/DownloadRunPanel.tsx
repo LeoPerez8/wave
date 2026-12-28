@@ -1,4 +1,12 @@
+import { useLayoutEffect, useRef } from "react";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  useReducedMotion,
+  withTiming,
+} from "react-native-reanimated";
 import {
+  MOTION_MS,
   cancelAllDownloadsAlert,
   downloadRunLines,
   downloadRunPanelLine,
@@ -19,17 +27,23 @@ import {
   resumeDownloads,
 } from "@/ytmusic/YtDownloads";
 
-/**
- * A run's (or group's) progress bar: plain views, no SVG and no animated style, so a page of
- * group headers stays light however many there are.
- */
+/** Only completed jobs change the fraction. Byte ticks leave the current timing alone. */
 export function RunBar({ fraction }: { fraction: number }) {
+  const reduced = useReducedMotion();
+  const previous = useRef(fraction);
+  const fill = useSharedValue(fraction);
+  useLayoutEffect(() => {
+    if (reduced) fill.set(fraction);
+    else if (previous.current !== fraction)
+      fill.set(withTiming(fraction, { duration: MOTION_MS.skipIn }));
+    previous.current = fraction;
+  }, [fill, fraction, reduced]);
+  const style = useAnimatedStyle(() => ({
+    width: `${Math.round(Math.min(1, fill.get()) * 1000) / 10}%` as const,
+  }));
   return (
     <View className="overflow-hidden rounded-full bg-separator" style={{ height: CELL / 2 }}>
-      <View
-        className="rounded-full bg-accent"
-        style={{ height: CELL / 2, width: `${Math.round(Math.min(1, fraction) * 1000) / 10}%` }}
-      />
+      <Animated.View className="rounded-full bg-accent" style={[{ height: CELL / 2 }, style]} />
     </View>
   );
 }

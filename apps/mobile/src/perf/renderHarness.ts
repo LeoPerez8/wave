@@ -76,8 +76,10 @@ export const resetSharedValueWrites = (): void => {
 export const countingReanimated = stubModule(`
   import { useState, createElement } from ${react};
   const counts = (globalThis.${COUNTS_KEY} ??= { sharedValues: 0, animatedStyles: 0 });
+  export const LayoutAnimationConfig = ({ children }) => children;
   export const createAnimatedComponent = component => component;
   export const Easing = { out: value => value, exp: value => value };
+  export const LayoutAnimationConfig = ({ children }) => children;
   export const useReducedMotion = () => false;
   export const makeMutable = initial => {
     counts.sharedValues++;

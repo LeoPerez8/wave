@@ -4,6 +4,7 @@ import { ActivityIndicator, ScrollView, useWindowDimensions, View } from "react-
 
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
+import { Crossfade } from "@/motion/Crossfade";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -82,15 +83,17 @@ export function ShareDestinations({
               className="items-center justify-center rounded-full bg-fill"
               style={{ width: BUTTON, height: BUTTON }}
             >
-              {loading ? (
-                <ActivityIndicator size="small" color={tertiary} />
-              ) : (
-                <Icon
-                  size={ICON.button.size}
-                  color={off ? tertiary : foreground}
-                  strokeWidth={ICON.button.stroke}
-                />
-              )}
+              <Crossfade swapKey={loading ? "loading" : "ready"}>
+                {loading ? (
+                  <ActivityIndicator size="small" color={tertiary} />
+                ) : (
+                  <Icon
+                    size={ICON.button.size}
+                    color={off ? tertiary : foreground}
+                    strokeWidth={ICON.button.stroke}
+                  />
+                )}
+              </Crossfade>
             </View>
             <View style={{ alignSelf: "stretch" }}>
               <View style={{ minHeight: LABEL_LINES * fontScale }}>

@@ -1,3 +1,4 @@
+import { MotionSlot } from "@/motion/MotionSlot";
 import { playlistStatusLine, tryAgainSearches, ytLibraryReadView } from "@wave/core";
 import { playlistSongSetting, usePlaylistSongSort } from "@/library/playlistSongSetting";
 import { orderPlaylistEntries } from "@/library/playlistSongSort";
@@ -174,26 +175,32 @@ function LibraryPlaylistHead({
     });
   };
   const statusLine = (
-    <>
-      {statusKind === "releaseDates" && release && (
-        <Text variant="footnote" tone="secondary">
-          {release.offline
-            ? strings.playlists.releaseOffline
-            : strings.playlists.releaseProgress(release.done, release.total)}
-        </Text>
-      )}
-      {statusKind === "unavailableTryAgain" && (
-        <UnavailableTryAgain playlistId={playlist.id} items={items} />
-      )}
-      {statusKind === "downloadProgress" && <DownloadProgressLine download={download} />}
-      {statusKind === "importProgress" && <ImportProgressLine playlistId={playlist.id} />}
-      {statusKind === "ytMusicRead" && <YtLibraryReadLine playlistId={playlist.id} />}
-      {statusKind === "privateCopyNotice" && (
-        <Text variant="footnote" tone="secondary">
-          {strings.collaborativePage.privateCopyTitle}
-        </Text>
-      )}
-    </>
+    <View style={{ marginTop: -CELL / 2 }}>
+      <MotionSlot swapKey={statusKind ?? undefined}>
+        {statusKind !== null && (
+          <View style={{ paddingTop: CELL / 2 }}>
+            {statusKind === "releaseDates" && release && (
+              <Text variant="footnote" tone="secondary">
+                {release.offline
+                  ? strings.playlists.releaseOffline
+                  : strings.playlists.releaseProgress(release.done, release.total)}
+              </Text>
+            )}
+            {statusKind === "unavailableTryAgain" && (
+              <UnavailableTryAgain playlistId={playlist.id} items={items} />
+            )}
+            {statusKind === "downloadProgress" && <DownloadProgressLine download={download} />}
+            {statusKind === "importProgress" && <ImportProgressLine playlistId={playlist.id} />}
+            {statusKind === "ytMusicRead" && <YtLibraryReadLine playlistId={playlist.id} />}
+            {statusKind === "privateCopyNotice" && (
+              <Text variant="footnote" tone="secondary">
+                {strings.collaborativePage.privateCopyTitle}
+              </Text>
+            )}
+          </View>
+        )}
+      </MotionSlot>
+    </View>
   );
   // The Playlist page's head, as a YT Music playlist's (`PlaylistHead`).
   return (

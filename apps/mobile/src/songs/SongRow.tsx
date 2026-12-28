@@ -1,3 +1,5 @@
+import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-reanimated";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
 import { RADIUS } from "@wave/core";
 import IconCircle from "@tabler/icons-react-native/IconCircle";
 import IconCircleArrowDownFilled from "@tabler/icons-react-native/IconCircleArrowDownFilled";
@@ -17,7 +19,7 @@ import {
   leadTitle,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
-import { memo, useCallback, useMemo, type ReactNode } from "react";
+import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import {
   useWindowDimensions,
   View,
@@ -201,6 +203,14 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const { rowKey, onPress, onLongPress, onSwipe, swipeRight, swipeLeft, removes } = props;
   const { extraActions = NO_ACTIONS, onExtraAction } = props;
   const { language } = useLocalisation();
+  const reduced = useReducedMotion();
+  // Only a cell that actually displayed this unavailable entry can reveal its recording.
+  const [unresolved, setUnresolved] = useState<string | null>(null);
+  const missing = props.recycleType === "unavailableEntry";
+  if (missing && unresolved !== rowKey) setUnresolved(rowKey);
+  else if (!missing && unresolved !== null && unresolved !== rowKey) setUnresolved(null);
+  const reveal = !reduced && !missing && unresolved === rowKey;
+  const Details = reveal ? Animated.View : View;
   // Its list's selection as it is now, so a check flipping renders this row alone (#2488).
   const checked = useRowChecked(rowKey, props.checked);
   const press = useCallback(() => onPress(rowKey), [onPress, rowKey]);
@@ -303,6 +313,44 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
     props.leading === "lead" ? (
       <LeadSong {...props} check={check} star={glyph(highlight)} downloadedColor={glyph(accent)} />
     ) : null;
+  const details = content === null && (
+    <Details className="flex-1" {...(reveal ? { entering: enterContent } : {})}>
+      <SongTitle
+        {...props}
+        line={{ fontScale, room: titleRoom(props, width, fontScale) }}
+        // A one-line row with no second line keeps its downloaded mark beside the title.
+        mark={
+          props.downloadedMark === "title" && (
+            <Animated.View entering={reduced ? undefined : enterContent}>
+              <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
+            </Animated.View>
+          )
+        }
+      />
+      {/* A one-line row's second line shows only a download, a missing file or, at large text, its length. */}
+      {props.secondLine !== "" || !props.oneLine || under ? (
+        <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
+          {props.downloadedMark === "secondLine" && (
+            <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
+          )}
+          {(props.starUnder || under) && star}
+          <Text variant="footnote" tone="secondary" numberOfLines={1} className="flex-1">
+            {props.secondLine}
+          </Text>
+          {under && adder}
+          {under && length}
+        </View>
+      ) : null}
+      {props.progress !== null &&
+        (props.oneLine && !reduced ? (
+          <Animated.View exiting={leaveContent}>
+            <ProgressBar progress={props.progress} flush={rowHeight === grid.lineRow} />
+          </Animated.View>
+        ) : (
+          <ProgressBar progress={props.progress} flush={rowHeight === grid.lineRow} />
+        ))}
+    </Details>
+  );
   const row = (
     <Press
       accessibilityRole={props.accessibilityRole}
@@ -359,36 +407,13 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
               {props.fileNotFound && fileIcon}
             </View>
           )}
-          <View className="flex-1">
-            <SongTitle
-              {...props}
-              line={{ fontScale, room: titleRoom(props, width, fontScale) }}
-              // A one-line row with no second line keeps its downloaded mark beside the title.
-              mark={
-                props.downloadedMark === "title" && (
-                  <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
-                )
-              }
-            />
-            {/* A one-line row's second line shows only a download, a missing file or, at large text, its length. */}
-            {props.secondLine !== "" || !props.oneLine || under ? (
-              <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-                {props.downloadedMark === "secondLine" && (
-                  <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
-                )}
-                {(props.starUnder || under) && star}
-                <Text variant="footnote" tone="secondary" numberOfLines={1} className="flex-1">
-                  {props.secondLine}
-                </Text>
-                {under && adder}
-                {under && length}
-              </View>
-            ) : null}
-            {props.progress !== null && (
-              // Two lines and the bar fit a one-line row's 48dp without the gap.
-              <ProgressBar progress={props.progress} flush={rowHeight === grid.lineRow} />
-            )}
-          </View>
+          {props.oneLine ? (
+            <LayoutAnimationConfig key={props.coverVideo ?? rowKey} skipEntering skipExiting>
+              {details}
+            </LayoutAnimationConfig>
+          ) : (
+            details
+          )}
           {props.fileNotFoundIcon === "trailing" && (
             <View className="items-center" style={{ width: CELL * 3 }}>
               {fileIcon}
