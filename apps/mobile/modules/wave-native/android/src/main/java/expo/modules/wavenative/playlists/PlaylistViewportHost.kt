@@ -1,5 +1,6 @@
 package expo.modules.wavenative.playlists
 
+import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Rect
@@ -98,7 +99,9 @@ class PlaylistViewportHost(
     }
     list.layoutManager = manager
     list.adapter = adapter
+    // Only Find moves surviving songs. Generic item animations also run on sorts and edits.
     list.itemAnimator = null
+    list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> settleFindRows() }
     list.isNestedScrollingEnabled = false
     list.setOnDragListener { _, event -> routeDrag(event) }
     list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -235,8 +238,14 @@ class PlaylistViewportHost(
   private fun take(next: PlaylistViewportState, diff: DiffUtil.DiffResult?, whole: Boolean, checkChanged: Set<Long>,
     anchor: PlaylistAnchor?, modeChanged: Boolean) {
     val old = state
+    val filtering = old.mode.menuPrefix == "song" && next.mode.menuPrefix == "song" &&
+      (old.mode.finding != next.mode.finding || next.mode.finding && old.mode.query != next.mode.query)
+    if (next.mode.finding && !old.mode.finding) beforeFind = anchorNow()
+    if (filtering) captureFindRows() else if (whole) findRows = null
     state = next
     when {
+      // Stable IDs let RecyclerView keep the same views even above the diff limit.
+      filtering && whole -> adapter.notifyDataSetChanged()
       whole -> {
         // A new list (or one taken whole): every row shown is a new row.
         if (old.rows.isNotEmpty()) adapter.notifyItemRangeRemoved(rowStart, old.rows.size)
@@ -254,6 +263,40 @@ class PlaylistViewportHost(
     if (filling(old) && filling(state)) adapter.notifyItemChanged(adapter.itemCount - 1)
     followMenu()
     place()
+  }
+
+  private fun canMoveRows() = hasWindowFocus() && isShown && moving == null &&
+    Build.VERSION.SDK_INT >= 26 && ValueAnimator.areAnimatorsEnabled()
+
+  // Capture the drawn position (including any unfinished slide), never a playlist index.
+  private var findRows: Map<Long, Float>? = null
+
+  private fun captureFindRows() {
+    val positions = mutableMapOf<Long, Float>()
+    val animate = canMoveRows()
+    for (i in 0 until list.childCount) {
+      val holder = list.getChildViewHolder(list.getChildAt(i)) as? RowHolder ?: continue
+      if (animate && holder.view.getLocalVisibleRect(Rect())) positions[holder.rowId] = findRows?.get(holder.rowId) ?: holder.view.y
+      holder.stopSlide()
+    }
+    findRows = positions.takeIf { it.isNotEmpty() }
+  }
+
+  private fun settleFindRows() {
+    val positions = findRows ?: return
+    findRows = null
+    if (!canMoveRows()) return
+    for (i in 0 until list.childCount) {
+      val holder = list.getChildViewHolder(list.getChildAt(i)) as? RowHolder ?: continue
+      val from = positions[holder.rowId] ?: continue
+      val view = holder.view
+      if (from == view.top.toFloat() || !view.getLocalVisibleRect(Rect())) continue
+      view.translationY = from - view.top
+      holder.slide = ObjectAnimator.ofFloat(view, View.TRANSLATION_Y, 0f).apply {
+        duration = FILTER_MS
+        start()
+      }
+    }
   }
 
   private class Offset(val by: Int) : ListUpdateCallback {
@@ -274,7 +317,6 @@ class PlaylistViewportHost(
       if (filling(state)) adapter.notifyItemInserted(adapter.itemCount - 1) else adapter.notifyItemRemoved(adapter.itemCount)
     }
     if (mode.finding && !old.mode.finding) {
-      beforeFind = anchorNow()
       top()
     } else if (mode.finding && mode.query != old.mode.query) top()
     else if (!mode.finding && old.mode.finding) {
@@ -284,7 +326,7 @@ class PlaylistViewportHost(
     // Rows on screen follow at once; rows cached off screen as they come back (attach).
     for (i in 0 until list.childCount) {
       val holder = list.getChildViewHolder(list.getChildAt(i)) as? RowHolder ?: continue
-      bindMode(holder)
+      bindMode(holder, old.selecting != state.selecting && mode.menuPrefix == "song")
     }
     if (old.selecting != state.selecting) needed = null
   }
@@ -496,21 +538,22 @@ class PlaylistViewportHost(
     stopEdge()
     menuOrigin?.let { NativeMenus.hostOf(this)?.dismiss(it) }
     menuOrigin = null
+    findRows = null
     super.onDetachedFromWindow()
   }
 
   // Rows.
 
-  private fun bindMode(holder: RowHolder) {
+  private fun bindMode(holder: RowHolder, animateSelection: Boolean = false) {
     holder.modeVersion = modeVersion
     val position = holder.bindingAdapterPosition - rowStart
     val row = state.rows.getOrNull(position)
     if (row == null || row.id != holder.rowId) return
-    bindRow(holder, row, PlaylistRowChange.ALL)
+    bindRow(holder, row, PlaylistRowChange.ALL, animateSelection)
   }
 
   /** Binds the subviews [bits] name, and the mode's (every bind follows the current mode). */
-  private fun bindRow(holder: RowHolder, row: PlaylistViewportRow, requested: Int) {
+  private fun bindRow(holder: RowHolder, row: PlaylistViewportRow, requested: Int, animateSelection: Boolean = false) {
     val mode = state.mode
     var bits = requested
     if (holder.rowId != row.id) {
@@ -568,7 +611,7 @@ class PlaylistViewportHost(
       if (previous != null && previous.id == row.id && !previous.checkable && row.checkable &&
         !row.dimmed && holder.view.hasWindowFocus() && holder.view.getLocalVisibleRect(Rect()) &&
         Build.VERSION.SDK_INT >= 26 && ValueAnimator.areAnimatorsEnabled()) {
-        holder.recordingFade = holder.body.animate().alpha(alpha).setDuration(RECORDING_FADE_MS)
+        holder.recordingFade = holder.body.animate().alpha(alpha).setDuration(CONTROL_MS)
         holder.recordingFade?.start()
       } else holder.body.alpha = alpha
     }
@@ -579,12 +622,9 @@ class PlaylistViewportHost(
     holder.marks.setTextColor(mode.secondary)
     holder.grip.setColorFilter(mode.secondary)
     val selecting = state.selecting
-    holder.check.visibility = if (selecting && row.checkable) View.VISIBLE else View.GONE
     holder.check.isChecked = row.checkable && state.checked?.contains(row.id) == true
     holder.view.isSelected = if (!selecting) row.playing else holder.check.isChecked
-    holder.grip.visibility = if (state.movable) View.VISIBLE else View.GONE
-    val end = if (!selecting && !state.movable) 0 else dp(48)
-    if (holder.body.paddingEnd != end) holder.body.setPaddingRelative(0, 0, end, 0)
+    holder.controls(selecting && row.checkable, state.movable, selecting || state.movable, animateSelection)
     holder.view.isEnabled = row.enabled(selecting)
   }
 
@@ -601,6 +641,67 @@ class PlaylistViewportHost(
     lateinit var progress: ProgressBar
     lateinit var reveal: TextView
     var recordingFade: android.view.ViewPropertyAnimator? = null
+    private var controlsMotion: ValueAnimator? = null
+    private var showCheck = false
+    private var showGrip = false
+    private var end = 0
+
+    fun controls(checkedSlot: Boolean, movable: Boolean, reserve: Boolean, animate: Boolean) {
+      val padding = if (reserve) dp(48) else 0
+      if (controlsMotion != null && checkedSlot == showCheck && movable == showGrip && padding == end &&
+        canMoveRows()) return
+      controlsMotion?.cancel()
+      controlsMotion = null
+      showCheck = checkedSlot
+      showGrip = movable
+      end = padding
+      if (!animate || !canMoveRows() || !view.getLocalVisibleRect(Rect())) {
+        finishControls()
+        return
+      }
+      val fromCheck = check.alpha
+      val fromGrip = grip.alpha
+      val fromEnd = body.paddingEnd
+      if (showCheck) check.visibility = View.VISIBLE
+      if (showGrip) grip.visibility = View.VISIBLE
+      controlsMotion = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = CONTROL_MS
+        addUpdateListener {
+          val progress = it.animatedFraction
+          check.alpha = fromCheck + ((if (showCheck) 1f else 0f) - fromCheck) * progress
+          grip.alpha = fromGrip + ((if (showGrip) 1f else 0f) - fromGrip) * progress
+          setEndPadding(fromEnd + ((end - fromEnd) * progress).toInt())
+          if (progress == 1f) {
+            controlsMotion = null
+            finishControls()
+          }
+        }
+      }
+      controlsMotion?.start()
+    }
+
+    fun finishControls() {
+      controlsMotion?.cancel()
+      controlsMotion = null
+      check.visibility = if (showCheck) View.VISIBLE else View.GONE
+      grip.visibility = if (showGrip) View.VISIBLE else View.GONE
+      check.alpha = if (showCheck) 1f else 0f
+      grip.alpha = if (showGrip) 1f else 0f
+      setEndPadding(end)
+    }
+
+    private fun setEndPadding(value: Int) {
+      if (body.paddingEnd != value) body.setPaddingRelative(0, 0, value, 0)
+    }
+
+    var slide: ObjectAnimator? = null
+
+    fun stopSlide() {
+      slide?.cancel()
+      slide = null
+      view.translationY = 0f
+    }
+
     var rowId = -1L
     var row: PlaylistViewportRow? = null
     /** What the cover shows: unchanged, it is never bound again. */
@@ -636,6 +737,13 @@ class PlaylistViewportHost(
   }
 
   private inner class Rows : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+    init { setHasStableIds(true) }
+
+    override fun getItemId(position: Int): Long {
+      val type = getItemViewType(position)
+      return if (type == ROW) state.rows[position - rowStart].id else -1L - type
+    }
+
     override fun getItemCount() = rowStart + state.rows.size + (if (footer != null) 1 else 0) + (if (filling(state)) 1 else 0)
 
     override fun getItemViewType(position: Int): Int {
@@ -689,6 +797,10 @@ class PlaylistViewportHost(
     }
 
     override fun onViewDetachedFromWindow(holder: RecyclerView.ViewHolder) {
+      if (holder is RowHolder) {
+        holder.stopSlide()
+        holder.finishControls()
+      }
       if (holder is RowHolder && holder.recordingFade != null) {
         holder.recordingFade?.cancel()
         holder.recordingFade = null
@@ -794,8 +906,9 @@ class PlaylistViewportHost(
       holder.progress = progress
       holder.reveal = reveal
       grip.setOnTouchListener { _, event ->
+        if (!state.movable) return@setOnTouchListener false
         val from = holder.bindingAdapterPosition - rowStart
-        if (event.actionMasked == MotionEvent.ACTION_DOWN && from >= 0 && state.movable &&
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && from >= 0 &&
           state.rows.getOrNull(from)?.id == holder.rowId) {
           val move = Move(state.mode.scope, holder.rowId, from)
           moving = move
@@ -807,6 +920,8 @@ class PlaylistViewportHost(
 
     /** A new row: any gesture of the old one ends. */
     fun reset() {
+      holder.stopSlide()
+      holder.finishControls()
       cancelPendingInputEvents()
       isPressed = false
       clearGesture()
@@ -950,7 +1065,8 @@ class PlaylistViewportHost(
   }
 
   companion object {
-    private const val RECORDING_FADE_MS = 180L // Core MOTION_MS.tabSwitch
+    private const val FILTER_MS = 240L // Core MOTION_MS.skipIn
+    private const val CONTROL_MS = 180L // Core MOTION_MS.tabSwitch
     const val HEAD = 1
     const val ROW = 2
     const val FOOT = 3
