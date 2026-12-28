@@ -1,5 +1,6 @@
 import type { SearchFilter } from "@wave/core";
-import { ScrollView } from "react-native";
+import { useLayoutEffect, useRef } from "react";
+import { ScrollView, View, type ScrollViewInstance, type ViewInstance } from "react-native";
 
 import { grid } from "@/catalog/grid";
 import { FILTER_PILL_SLOP, FilterPill } from "@/components/FilterPill";
@@ -22,6 +23,35 @@ export function SearchFilterPills({
   onToggle: (filter: SearchFilter) => void;
 }) {
   const { strings } = useLocalisation();
+  const strip = useRef<ScrollViewInstance>(null);
+  const items = useRef<Partial<Record<SearchFilter, ViewInstance | null>>>({});
+  const previous = useRef(on);
+  useLayoutEffect(() => {
+    const added = on.find((filter) => !previous.current.includes(filter));
+    previous.current = on;
+    const row = strip.current;
+    const item = added && items.current[added];
+    if (!row || !item) return;
+
+    // Measure after the check widens the pill, outside the button's press animation.
+    const viewport = row.getBoundingClientRect();
+    const target = item.getBoundingClientRect();
+    let { left, right } = target;
+    for (const filter of on) {
+      if (filter === added) continue;
+      const other = items.current[filter]?.getBoundingClientRect();
+      if (!other) continue;
+      left = Math.min(left, other.left);
+      right = Math.max(right, other.right);
+    }
+    // Show all checks if they fit. Otherwise the new choice takes priority.
+    if (right - left > viewport.width) ({ left, right } = target);
+    const delta = Math.min(
+      Math.floor(left - viewport.left),
+      Math.max(0, Math.ceil(right - viewport.right)),
+    );
+    if (delta !== 0) row.scrollTo({ x: row.scrollLeft + delta, animated: false });
+  }, [on]);
   const labels: Readonly<Record<SearchFilter, string>> = {
     songs: strings.playbackText.songs,
     coversAndRemixes: strings.playbackText.coversAndRemixes,
@@ -32,27 +62,35 @@ export function SearchFilterPills({
   if (pills.length === 0) return null;
   return (
     <ScrollView
+      ref={strip}
       horizontal
       showsHorizontalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
       accessibilityLabel={strings.playbackText.searchFilters}
       style={{ flexGrow: 0 }}
       contentContainerStyle={{
-        gap: 5,
+        gap: 4,
         paddingHorizontal: grid.margin,
-        paddingVertical: FILTER_PILL_SLOP,
       }}
     >
       {pills.map((filter) => {
         const selected = on.includes(filter);
         return (
-          <FilterPill
+          <View
             key={filter}
-            label={labels[filter]}
-            selected={selected}
-            onPress={() => onToggle(filter)}
-            appearance="search"
-          />
+            ref={(view) => {
+              items.current[filter] = view;
+            }}
+            style={{ paddingVertical: FILTER_PILL_SLOP }}
+          >
+            <FilterPill
+              label={labels[filter]}
+              selected={selected}
+              style={{ paddingHorizontal: 6 }}
+              onPress={() => onToggle(filter)}
+              appearance="search"
+            />
+          </View>
         );
       })}
     </ScrollView>
