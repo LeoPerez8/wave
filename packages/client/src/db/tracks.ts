@@ -738,9 +738,3 @@ export const selectPlayableSongIds = (db: LibraryDatabase): number[] =>
     .orderBy(schema.tracks.id)
     .all()
     .map((row) => row.id);
-
-/** Paths are unique. A missing song keeps its old size but has no path on this phone. */
-export const selectLocalStorageUsage = (db: LibraryDatabase) =>
-  db.get<{ count: number; bytes: number }>(
-    sql`SELECT count(*) AS count, coalesce(sum(size_bytes), 0) AS bytes FROM tracks WHERE path IS NOT NULL`,
-  )!;

@@ -5,5 +5,10 @@ import { WaveNative } from "@/native/waveNative";
 
 export const readPhoneStorage = async () => WaveNative.phoneStorage?.() ?? null;
 
-export const readLocalStorage = () =>
-  appRuntime.runPromise(Effect.flatMap(LibraryStore, (store) => store.localStorageUsage));
+export const readLocalStorage = (signal: AbortSignal) =>
+  appRuntime.runPromise(
+    Effect.flatMap(LibraryStore, (store) => store.localStorageUsage),
+    {
+      signal,
+    },
+  );
