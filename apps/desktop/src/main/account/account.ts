@@ -110,6 +110,23 @@ const refusesIdToken = async (response: Response): Promise<boolean> => {
   return ID_TOKEN_REFUSALS.has(answer?.error);
 };
 
+// syncCycle reads a page or one part. Both action and visibility writes use the bare query.
+const TIMELINE =
+  /^\/v1\/timeline\?playlist=([^&]+)(&(?:since=\d{1,15}|sequence=\d{1,15}&part=\d{1,5}))?$/;
+const timelineRequest = (method: string, path: string, body: string | null): boolean => {
+  const match = TIMELINE.exec(path);
+  if (!match) return false;
+  if (match[2] === undefined) {
+    if (method !== "PUT" || body === null) return false;
+  } else if (method !== "GET" || body !== null) return false;
+  try {
+    const id = decodeURIComponent(match[1]!);
+    return id.length <= 16_384 && encodeURIComponent(id) === match[1];
+  } catch {
+    return false;
+  }
+};
+
 const PULL = /^\/v1\/pull(\?since=[0-9A-Za-z_-]*)?$/;
 /** A show check's request, exactly as the service's Ticketmaster routes take it. */
 const ticketmaster = (path: string): boolean => {
@@ -394,10 +411,7 @@ export const createWaveAccount = (deps: WaveAccountDeps): WaveAccountService => 
         (method === "POST" && path === "/v1/push") ||
         (method === "GET" &&
           (PULL.test(path) || ticketmaster(path) || (body === null && genius(path)))) ||
-        (method === "GET" &&
-          body === null &&
-          /^\/v1\/timeline\?playlist=[\w.~-]+&since=\d{1,15}$/.test(path)) ||
-        (method === "PUT" && body !== null && /^\/v1\/timeline\?playlist=[\w.~-]+$/.test(path)) ||
+        timelineRequest(method, path, body) ||
         isCollaborationRequest(method, path);
       if (!allowed) throw new WaveAccountError("ERR_WAVE_FORBIDDEN_REQUEST");
       const response = await send(method, path, body, signal);

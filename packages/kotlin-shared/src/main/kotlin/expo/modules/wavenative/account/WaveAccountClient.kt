@@ -139,7 +139,7 @@ class WaveAccountClient(
    * Core's `geniusProxy.ts`), or one of a show check's Ticketmaster requests
    * (`GET /v1/ticketmaster/…`, Core's `ticketmasterProxy.ts`), one of the collaborative
    * playlists' and public orbits' requests (Core's `isCollaborationRequest`, the same patterns as
-   * [COLLABORATION]),
+   * [COLLABORATION]), a Timeline page, part or write ([timelineRequest]),
    * the update pass (a bodyless `GET /v1/update-pass`), a page of the community gallery (a
    * bodyless `GET /v1/looks`, so the service leaves out the account's own Looks), or an apply of
    * a community Look (`POST /v1/looks/apply` with its body). Sessions
@@ -147,6 +147,7 @@ class WaveAccountClient(
    */
   fun request(method: String, path: String, body: String?): WaveResponse {
     val allowed = (method == "POST" && path == "/v1/push") ||
+      timelineRequest(method, path, body) ||
       (method == "POST" && path == LOOK_APPLY_PATH && body != null) ||
       (method == "GET" && (
         (body == null && (path == UPDATE_PASS_PATH || LOOK_GALLERY.matches(path))) ||
@@ -173,7 +174,9 @@ class WaveAccountClient(
     send(method, path, body?.encodeToByteArray(), "application/json")
 
   private fun send(method: String, path: String, body: ByteArray?, contentType: String): WaveResponse {
-    if (!path.startsWith("/v1/") || ".." in path || "//" in path) throw WaveAccountException(WaveAccountFailure.FORBIDDEN_REQUEST)
+    // A validated Timeline query can contain consecutive dots in the playlist id.
+    val route = if (path.startsWith("/v1/timeline?")) path.substringBefore('?') else path
+    if (!route.startsWith("/v1/") || ".." in route || "//" in route) throw WaveAccountException(WaveAccountFailure.FORBIDDEN_REQUEST)
     val session = store.load() as? WaveSessionState.SignedIn ?: throw WaveAccountException(WaveAccountFailure.SIGNED_OUT)
     val response = exchange(method, session.serviceUrl + path, session.token, body, contentType)
     if (response.status == 401 && !refusesIdToken(response)) {
@@ -244,6 +247,21 @@ class WaveAccountClient(
     const val LOOK_APPLY_PATH = "/v1/looks/apply"
     const val LOGS_PATH = "/v1/logs"
     val ID_TOKEN_REFUSALS = setOf("invalid_id_token", "id_token_required")
+    // syncCycle reads a page or one part. Both action and visibility writes use the bare query.
+    val TIMELINE = Regex("""/v1/timeline\?playlist=([^&]+)(&(?:since=[0-9]{1,15}|sequence=[0-9]{1,15}&part=[0-9]{1,5}))?""")
+    fun timelineRequest(method: String, path: String, body: String?): Boolean {
+      val match = TIMELINE.matchEntire(path) ?: return false
+      if (match.groups[2] == null) {
+        if (method != "PUT" || body == null) return false
+      } else if (method != "GET" || body != null) return false
+      val encoded = match.groupValues[1]
+      val id = try { java.net.URLDecoder.decode(encoded, "UTF-8") } catch (_: IllegalArgumentException) { return false }
+      // Match encodeURIComponent, including its unescaped punctuation.
+      return id.length in 1..16_384 && java.net.URLEncoder.encode(id, "UTF-8")
+        .replace("+", "%20").replace("%21", "!").replace("%27", "'")
+        .replace("%28", "(").replace("%29", ")").replace("%7E", "~") == encoded
+    }
+
     val PULL = Regex("""^/v1/pull(\?since=[0-9A-Za-z_-]*)?$""")
     /** Core's `lookGalleryPath`: a sort, a cursor (an offset), both or neither. */
     val LOOK_GALLERY = Regex("""^/v1/looks(\?sort=(popular|new)(&cursor=[0-9]{1,6})?|\?cursor=[0-9]{1,6})?$""")
