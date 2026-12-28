@@ -37,6 +37,8 @@ Object.assign(globalThis, {
     },
     count,
     playlists: [{ id: 1 }],
+    layout: "list",
+    labels: { personalTab: "Personal", smartTab: "Smart" },
     /** The first frame's paint, which the tests let happen. */
     painted: Promise.resolve(),
     sight,
@@ -106,9 +108,9 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "@/catalog/grid": stubModule(
         "export const CELL=8,grid={margin:8,row:44,gutter:8,stateCell:32},twoLineRowHeight=()=>48",
       ),
-      "@/localisation/localisation": stubModule(
-        'export const useLocalisation=()=>({strings:{playlists:{playlistCount:()=>"",personalTab:"Personal",smartTab:"Smart",importPlaylists:"Import",newPlaylist:"New"},library:{nothingHereYet:"Nothing"},tabs:{playlists:"Playlists"}}})',
-      ),
+      "@/localisation/localisation": stubModule(`
+        export const useLocalisation=()=>({strings:{playlists:{playlistCount:count=>\`${""}\${count} playlists\`,...globalThis.playlistRenderTest.labels,importPlaylists:"Import",newPlaylist:"New playlist"},library:{nothingHereYet:"Nothing"},tabs:{playlists:"Playlists"}}});
+      `),
       "@/catalog/rowDrag": stubModule(
         "export const useDraggedRow=()=>({}),useRowDrag=()=>({drag:globalThis.playlistRenderTest.drag??null,rowDrag:{rowHeight:48}})",
       ),
@@ -149,20 +151,26 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "@/lib/renderCost": stubModule(
         "export const useRenderCost=globalThis.playlistRenderTest.count",
       ),
-      "@/collaboration/LibraryInvites": stubModule("export const LibraryInvites=()=>null"),
+      "@/collaboration/LibraryInvites": stubModule(
+        `import {createElement} from ${JSON.stringify(import.meta.resolve("react"))}; export const LibraryInvites=()=>createElement("invite-line")`,
+      ),
       "@/lib/screenTiming": stubModule("export const useScreenContent=()=>null"),
       "./sharedQueries": stubModule("export const useLibraryQueryState=()=>null"),
       "@tabler/icons-react-native/IconPlaylist": stubModule('export default "icon"'),
       "@/catalog/cards/PlaylistCard": stubModule(
         "export const PlaylistCard=()=>null,PlaylistCardRow='playlist-row'",
       ),
-      "@/catalog/CatalogLine": stubModule("export const CatalogLine=()=>null"),
+      "@/catalog/CatalogLine": stubModule(
+        `import {createElement} from ${JSON.stringify(import.meta.resolve("react"))}; export const CatalogLine=props=>createElement("count-line",null,props.children)`,
+      ),
       "@/catalog/playlistTileSize": stubModule("export const playlistCardRowHeight=()=>null"),
       "@/components/LargeTitleScreen": stubModule("export const useLargeTitleTop=()=>0"),
       "@/components/EmptyState": stubModule("export const EmptyState=()=>null"),
-      "@/components/TextButton": stubModule("export const TextButton=()=>null"),
+      "@/components/TextButton": stubModule(
+        `import {createElement} from ${JSON.stringify(import.meta.resolve("react"))}; export const TextButton=props=>createElement("text-button",{label:props.label})`,
+      ),
       "@/components/SegmentedControl": stubModule(
-        "export const SegmentedControl=props=>{globalThis.playlistRenderTest.tabs=props;return null}",
+        `import {createElement} from ${JSON.stringify(import.meta.resolve("react"))}; export const SegmentedControl=props=>{globalThis.playlistRenderTest.tabs=props;return createElement("playlist-tabs",props)}`,
       ),
       "@/selection/selectableRow": stubModule("export const selectableRow=()=>null"),
       "./LibraryReadFeedback": stubModule("export const LibraryReadFeedback=()=>null"),
@@ -174,7 +182,9 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "./ImportBatchLine": stubModule("export const ImportBatchLine=()=>null"),
       "./importPlaylistLink": stubModule("export const openPlaylistImport=()=>null"),
       "./importProgress": stubModule("export const useImportProgress=()=>null"),
-      "./playlistLayout": stubModule('export const usePlaylistLayout=()=>"list"'),
+      "./playlistLayout": stubModule(
+        "export const usePlaylistLayout=()=>globalThis.playlistRenderTest.layout",
+      ),
       "./playlistOrder": stubModule(
         "const pins=[]; export const moveShownPlaylist=()=>null,pinnedPlaylists={useValue:()=>pins}",
       ),
@@ -551,5 +561,103 @@ test("the Smart tab leaves room for the floating chrome", async () => {
     );
   } finally {
     await act(() => tree?.unmount());
+  }
+});
+
+test("both playlist tabs keep invitations, count and actions above underlined tabs", async () => {
+  const scope = globalThis as unknown as {
+    playlistRenderTest: {
+      tabs?: {
+        onSelect: (tab: string) => void;
+        selected?: string;
+        underline?: boolean;
+        segments: { label: string }[];
+      };
+    };
+  };
+  let tree: ReactTestRenderer | undefined;
+  await act(() => {
+    tree = create(list());
+  });
+  try {
+    const assertHeaderOrder = () => {
+      const order = tree!.root
+        .findAll((node) =>
+          ["invite-line", "count-line", "text-button", "playlist-tabs"].includes(
+            node.type as string,
+          ),
+        )
+        .map((node) => node.type as string);
+      assert.deepEqual(order, [
+        "invite-line",
+        "count-line",
+        "text-button",
+        "text-button",
+        "playlist-tabs",
+      ]);
+      assert.deepEqual(
+        tree!.root.findAllByType("text-button" as never).map((node) => node.props.label),
+        ["Import", "New playlist"],
+      );
+      assert.equal(scope.playlistRenderTest.tabs?.underline, true);
+    };
+    assert.equal(scope.playlistRenderTest.tabs?.selected, "personal");
+    assertHeaderOrder();
+    await act(() => scope.playlistRenderTest.tabs!.onSelect("smart"));
+    assert.equal(scope.playlistRenderTest.tabs?.selected, "smart");
+    assertHeaderOrder();
+  } finally {
+    await act(() => tree?.unmount());
+  }
+});
+
+test("the Portuguese playlist tabs use Suas playlists and Inteligentes", async () => {
+  const scope = globalThis as unknown as {
+    playlistRenderTest: {
+      labels: { personalTab: string; smartTab: string };
+      tabs?: { segments: { label: string }[] };
+    };
+  };
+  const original = scope.playlistRenderTest.labels;
+  scope.playlistRenderTest.labels = {
+    personalTab: "Suas playlists",
+    smartTab: "Inteligentes",
+  };
+  let tree: ReactTestRenderer | undefined;
+  try {
+    await act(() => {
+      tree = create(list());
+    });
+    assert.deepEqual(
+      scope.playlistRenderTest.tabs?.segments.map(({ label }) => label),
+      ["Suas playlists", "Inteligentes"],
+    );
+  } finally {
+    await act(() => tree?.unmount());
+    scope.playlistRenderTest.labels = original;
+  }
+});
+
+test("grid and list keep the last playlist clear of the mini player", async () => {
+  const scope = globalThis as unknown as {
+    playlistRenderTest: { layout: "list" | "grid" };
+  };
+  let tree: ReactTestRenderer | undefined;
+  await act(() => {
+    scope.playlistRenderTest.layout = "list";
+    tree = create(list());
+  });
+  try {
+    const bottomRoom = () =>
+      tree!.root.findByType("scroll" as never).props.contentContainerStyle.paddingBottom;
+    assert.equal(bottomRoom(), 36);
+    await act(() => {
+      scope.playlistRenderTest.layout = "grid";
+      tree!.update(list());
+    });
+    assert.equal(bottomRoom(), 36);
+  } finally {
+    await act(() => tree?.unmount());
+    scope.playlistRenderTest.layout = "list";
   }
 });
