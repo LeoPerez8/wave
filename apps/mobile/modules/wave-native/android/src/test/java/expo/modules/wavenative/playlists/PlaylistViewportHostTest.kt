@@ -1,11 +1,14 @@
 package expo.modules.wavenative.playlists
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.CheckBox
+import android.widget.ImageView
 import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -244,6 +247,48 @@ class PlaylistViewportHostTest {
     return null
   }
 
+  @Test fun selectionCrossfadesTheGripWithoutMovingTheDurationOrChangingTheTapTarget() {
+    rows(20)
+    val entry = rowView(2) as ViewGroup
+    val controls = (0 until entry.childCount).map(entry::getChildAt)
+    val check = controls.filterIsInstance<CheckBox>().single()
+    val grip = controls.filterIsInstance<ImageView>().single()
+    val body = entry.getChildAt(1)
+    val end = body.paddingEnd
+    val anchor = host.anchorNow()
+    publish(update(checked = PlaylistChecks(setOf(2L))))
+    assertTrue(check.isChecked && entry.isSelected)
+    assertTrue(check.alpha > 0f && check.alpha < 1f)
+    assertTrue(grip.alpha > 0f && grip.alpha < 1f)
+    assertEquals(end, body.paddingEnd)
+    publish(update(checked = PlaylistChecks(null)))
+    assertFalse(entry.isSelected)
+    assertTrue(check.alpha < 1f)
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+    assertEquals(View.GONE, check.visibility)
+    assertEquals(1f, grip.alpha, 0f)
+    assertSame(entry, rowView(2))
+    assertEquals(anchor, host.anchorNow())
+  }
+
+  @Test fun aReadOnlySongsTitleGivesAndRecoversCheckSpaceWithoutReplayingOnProgress() {
+    publish(update(longArrayOf(1), listOf(row(1).copy(title = "Long title ".repeat(20))),
+      mode.copy(reorderable = false)))
+    val body = (rowView(1) as ViewGroup).getChildAt(1)
+    assertEquals(0, body.paddingEnd)
+    publish(update(checked = PlaylistChecks(setOf(1L))))
+    val early = body.paddingEnd
+    assertTrue(early > 0)
+    publish(update(upserts = listOf(row(1).copy(progress = 10))))
+    assertTrue(body.paddingEnd > early)
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+    val full = body.paddingEnd
+    publish(update(checked = PlaylistChecks(null)))
+    assertTrue(body.paddingEnd in 1 until full)
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+    assertEquals(0, body.paddingEnd)
+  }
+
   @Test fun aCheckBindsOnlyTheRowItChecked() {
     rows(20)
     publish(update(checked = PlaylistChecks(setOf(1L))))
@@ -251,6 +296,63 @@ class PlaylistViewportHostTest {
     publish(update(checked = PlaylistChecks(setOf(1L, 2L))))
     assertEquals(listOf(2L to PlaylistRowChange.CHECK), binds)
     assertEquals(0, datasetChanges)
+  }
+
+  @Test fun filteringEvenAWholeReplacementMovesOnlyVisibleSurvivorsAndReversesFromTheirShownPositions() {
+    rows(2000)
+    val first = rowView(0)
+    val song = rowView(3)
+    val original = song.top
+    publish(update(order = longArrayOf(0, 3, 1500), mode = mode.copy(finding = true, query = "match")))
+    assertSame(song, rowView(3))
+    assertTrue(song.top < original)
+    assertTrue(song.translationY > 0f)
+    assertEquals(0f, first.translationY, 0f)
+    assertEquals(0f, rowView(1500).translationY, 0f)
+    settle()
+    val shown = song.y
+    assertTrue(shown < original)
+    publish(update(order = LongArray(2000) { it.toLong() }, mode = mode))
+    assertSame(song, rowView(3))
+    assertTrue(song.y >= shown && song.y < original)
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+    assertEquals(original.toFloat(), song.y, 0f)
+    publish(update(upserts = listOf(row(3).copy(progress = 50))))
+    assertEquals(0f, song.translationY, 0f)
+  }
+
+  @Test fun removeAnimationsAppliesTheFilterAndSelectionImmediately() {
+    rows(8)
+    // Robolectric runs Android's framework, including its system animator scale setter.
+    val scale = ValueAnimator::class.java.getDeclaredMethod("setDurationScale", Float::class.javaPrimitiveType)
+    val original = ValueAnimator.getDurationScale()
+    try {
+      scale.invoke(null, 0f)
+      publish(update(order = longArrayOf(2, 4), mode = mode.copy(finding = true, query = "match")))
+      val song = rowView(2) as ViewGroup
+      assertEquals(0f, song.translationY, 0f)
+      publish(update(checked = PlaylistChecks(setOf(2L))))
+      val check = (0 until song.childCount).map(song::getChildAt).filterIsInstance<CheckBox>().single()
+      assertEquals(1f, check.alpha, 0f)
+      assertTrue(check.isChecked)
+      publish(update(checked = PlaylistChecks(null)))
+      assertEquals(View.GONE, check.visibility)
+    } finally {
+      scale.invoke(null, original)
+    }
+  }
+
+  @Test fun refiningFindMovesTheSameSongButAnOrdinaryRemovalDoesNot() {
+    rows(8)
+    publish(update(order = longArrayOf(0, 1, 2, 3), mode = mode.copy(finding = true, query = "a")))
+    val song = rowView(3)
+    assertEquals(0f, song.translationY, 0f)
+    publish(update(order = longArrayOf(0, 3), mode = mode.copy(finding = true, query = "ab")))
+    assertSame(song, rowView(3))
+    assertTrue(song.translationY > 0f)
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+    publish(update(order = longArrayOf(3)))
+    assertEquals(0f, song.translationY, 0f)
   }
 
   @Test fun findStartsAtTheTopAndClearingItReturnsToTheRowShownBefore() {
