@@ -152,6 +152,12 @@ const NO_LOUDNESS: ReadonlyMap<number, SongLoudness> = new Map();
  */
 export const settledQueue = makeExternalStore<QueueWrite | null>(null);
 
+interface DispatchOptions {
+  readonly quiet?: boolean;
+  /** A refinement is conditional on the ranking still being current inside the command lane. */
+  readonly commitOpening?: () => boolean;
+}
+
 export class Queue extends Context.Service<
   Queue,
   {
@@ -164,7 +170,7 @@ export class Queue extends Context.Service<
     readonly dispatch: (
       command: QueueCommand,
       tracks?: readonly QueueTrack[],
-      options?: { readonly quiet?: boolean },
+      options?: DispatchOptions,
     ) => Effect.Effect<void, PlayerError>;
     /**
      * Loads a queue saved before Wave's process ended, paused at [positionMs]
@@ -915,10 +921,33 @@ export const layer = Layer.effect(
     const dispatch = (
       command: QueueCommand,
       added: readonly QueueTrack[] = [],
-      options: { readonly quiet?: boolean } = {},
+      options: DispatchOptions = {},
     ) =>
       walkOut(
-        Effect.suspend(() => {
+        Effect.suspend((): Effect.Effect<Outcome, PlayerError> => {
+          if (command.type === "refineMagic") {
+            const state = queueState.get();
+            const passOver = passOverNow(added);
+            if (
+              state !== command.from ||
+              command.trackIds.some(passOver) ||
+              !options.commitOpening?.()
+            )
+              return Effect.succeed({ kind: "superseded" } as const);
+            // A recommendation edit never takes over a manual song search or changes playback.
+            learnTracks(
+              command,
+              added.filter((track) => !queueTracks.get().has(track.id)),
+              passOver,
+            );
+            const reduced = reduceQueue(state, command);
+            return Effect.succeed({
+              kind: "go",
+              state: reduced.state,
+              playback: "keep",
+              newQueue: null,
+            } as const);
+          }
           const source = queueSource.get();
           queueSource.set(queueSourceAfter(source, command, "phone"));
           return start(command, added, source, options.quiet !== true);
