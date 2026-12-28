@@ -182,12 +182,13 @@ export function ArtistTabBar({
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               onPress={() => onChange(tab)}
+              className={on ? "border-b-2 border-accent" : ""}
               style={{ height: TAB_HEIGHT }}
             >
               <Text
                 variant="footnote"
                 weight={500}
-                className={on ? "bg-fill rounded-full px-2 py-2" : "px-2 py-2"}
+                className="px-2 py-2"
                 tone={on ? "foreground" : "secondary"}
               >
                 {name}
