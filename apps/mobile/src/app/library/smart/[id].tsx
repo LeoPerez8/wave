@@ -1,10 +1,9 @@
-import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
 import IconDots from "@tabler/icons-react-native/IconDots";
 import IconSparkles from "@tabler/icons-react-native/IconSparkles";
 import IconWifiOff from "@tabler/icons-react-native/IconWifiOff";
 import {
+  RADIUS,
   isSmartRulesId,
-  ICON,
   isMadeForYouId,
   isTakenOutOf,
   largeCoverRadius,
@@ -14,6 +13,8 @@ import {
   madeForYouNeedsYouTubeMusic,
   madeForYouReleaseLine,
   ownSmartRules,
+  smartRuleText,
+  smartRulesOriginal,
   smartPlayContext,
   smartPlaylistChoices,
   smartPlaylistCountLine,
@@ -72,7 +73,6 @@ import { playDiscoverSongs } from "@/playback/actions";
 import { SongList } from "@/songs/SongList";
 import { mixedSongEntry, openMixedSongActions, runMixedSongSwipe } from "@/songs/mixedSongs";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
-import { useThemeColor } from "@/theme/useThemeColor";
 import type { SongListEntry } from "@/songs/songListSources";
 
 type Listed = MixedSong<NativeYtSong, SongRow>;
@@ -213,52 +213,57 @@ function SmartPlaylistPage({
   return <SmartPlaylistSongs playlist={playlist} at={at} updating={updating} />;
 }
 
-/**
- * The ✦ line under the name: where the songs come from, the owner's rules when they set some
- * (Core's `madeForYouLine`). On Forgotten favorites, Just arrived and Never played it ends in a
- * chevron and opens the rules editor (not while a newer Wave's rules hold).
- */
+/** The reason sentence and expandable criteria of an editable smart playlist (#3032). */
 function SmartLine({ playlist, at }: { playlist: SmartPlaylist; at: number }) {
   const { strings } = useLocalisation();
   const rules = useSmartRules();
-  const secondary = useThemeColor("secondary");
   const id = playlist.id;
   const stored = isSmartRulesId(id) ? rules[id] : null;
-  const rulesId = smartPlaylistChoices(id, { rules: stored }).editRules;
   const line = madeForYouLine(id, strings, at, stored);
-  const text = (
-    <Text
-      variant="subheadline"
-      tone="secondary"
-      style={rulesId !== null ? { flexShrink: 1 } : undefined}
-    >
-      <Text variant="subheadline" tone="accent">
-        {`${strings.madeForYou.mark} `}
-      </Text>
-      {line}
-    </Text>
-  );
-  if (rulesId === null) return text;
+  const [expanded, setExpanded] = useState(false);
+  const details =
+    !isSmartRulesId(id) || stored?.kind === "newer"
+      ? null
+      : stored?.kind === "rules"
+        ? stored.rules
+        : smartRulesOriginal(id);
   return (
-    <TextButton
-      label={line}
-      accessibilityLabel={line}
-      accessibilityHint={strings.smartRules.lineHint}
-      onPress={() => openSmartRules(rulesId)}
-      className="self-start"
-      style={{ marginVertical: -CELL }}
-    >
-      {() => (
-        <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-          {text}
-          <IconChevronRight
-            size={ICON.small.size}
-            color={secondary}
-            strokeWidth={ICON.small.stroke}
+    <View style={{ gap: CELL }}>
+      <Text variant="subheadline" tone="secondary">
+        <Text variant="subheadline" tone="accent">
+          {`${strings.madeForYou.mark} `}
+        </Text>
+        {line}
+      </Text>
+      {details !== null && (
+        <>
+          <TextButton
+            label={expanded ? strings.smartRules.hideCriteria : strings.smartRules.showCriteria}
+            accessibilityState={{ expanded }}
+            accessibilityHint={strings.smartRules.lineHint}
+            onPress={() => setExpanded((open) => !open)}
+            className="self-start"
+            labelVariant={{ variant: "footnote" }}
           />
-        </View>
+          {expanded && (
+            <View className="bg-fill px-4 py-3" style={{ gap: CELL, borderRadius: RADIUS.overlay }}>
+              <Text variant="footnote" tone="secondary">
+                {strings.smartRules.matchLead}{" "}
+                {strings.smartRules.match[details.match].toLowerCase()}
+              </Text>
+              {details.rules.map((rule, index) => {
+                const text = smartRuleText(rule, strings);
+                return (
+                  <Text key={`${rule.field}:${index}`} variant="footnote">
+                    {text.field} {"\u00b7"} {text.value}
+                  </Text>
+                );
+              })}
+            </View>
+          )}
+        </>
       )}
-    </TextButton>
+    </View>
   );
 }
 

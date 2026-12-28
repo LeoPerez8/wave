@@ -451,6 +451,8 @@ export const discoverMixCaption = (
   strings: Catalogue = en,
 ): {
   readonly title: string;
+  /** The same credited artists as [artists], kept as rows for portrait displays. */
+  readonly artistNames: readonly string[];
   readonly artists: string;
   readonly line: string;
   readonly artworkUrl: string | null;
@@ -468,9 +470,11 @@ export const discoverMixCaption = (
     const key = identityKey(lead);
     if (!artists.has(key)) artists.set(key, lead);
   }
+  const artistNames = [...artists.values()];
   return {
     title: strings.discover.mixTitle(discoverMixName(mix.seed, strings)),
-    artists: [...artists.values()].join(", "),
+    artistNames,
+    artists: artistNames.join(", "),
     line: strings.discover.songs(mix.songs.length),
     artworkUrl: mixCover(mix),
   };

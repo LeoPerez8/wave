@@ -54,7 +54,17 @@ export function textButtonAppearance({
   selected?: boolean;
 } = {}): { color: ThemeColor; background: ThemeColor | null } {
   return {
-    color: disabled ? "secondary" : variant === "pill" && selected ? "on-accent" : INK[tone],
-    background: (variant === "pill" ? (selected ? "accent" : "fill") : null) as ThemeColor | null,
+    color: disabled
+      ? "secondary"
+      : variant === "pill" && selected && tone !== "secondary"
+        ? "on-accent"
+        : variant === "pill" && tone === "secondary" && selected
+          ? "foreground"
+          : INK[tone],
+    background: (variant === "pill" && tone !== "secondary" && selected
+      ? "accent"
+      : variant === "pill"
+        ? "fill"
+        : null) as ThemeColor | null,
   };
 }

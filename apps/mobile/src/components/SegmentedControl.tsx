@@ -1,6 +1,7 @@
 import { useRef, type ComponentRef, type ComponentType } from "react";
 import { View } from "react-native";
 
+import { fullRadius } from "@wave/core";
 import { CELL } from "@/catalog/grid";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -52,6 +53,8 @@ type Props<Id extends string> = {
   fill?: boolean;
   /** A compact, neutral switch on a themed surface, as on Home's DJ card. */
   neutral?: boolean;
+  /** Text tabs with a thin accent underline instead of a filled track and pill. */
+  underline?: boolean;
   disabled?: boolean;
   /** Pressed again, the selected segment still calls [onSelect]. */
   repeat?: boolean;
@@ -74,6 +77,7 @@ export function SegmentedControl<Id extends string>({
   iconsOnly = false,
   fill = false,
   neutral = false,
+  underline = false,
   disabled = false,
   repeat = false,
   onLongPress,
@@ -95,7 +99,11 @@ export function SegmentedControl<Id extends string>({
         ref={track}
         collapsable={false}
         className={
-          neutral ? "absolute left-0 right-0 bg-background" : "absolute left-0 right-0 bg-fill"
+          underline
+            ? "absolute left-0 right-0 bg-transparent"
+            : neutral
+              ? "absolute left-0 right-0 bg-background"
+              : "absolute left-0 right-0 bg-fill"
         }
         style={{
           top: SLOP,
@@ -141,16 +149,30 @@ export function SegmentedControl<Id extends string>({
               <View
                 pointerEvents="none"
                 className={
-                  neutral
-                    ? "absolute bottom-0 left-0 right-0 top-0 bg-foreground"
-                    : "absolute bottom-0 left-0 right-0 top-0 bg-accent"
+                  underline
+                    ? "absolute bottom-0 left-0 right-0 top-0 bg-transparent"
+                    : neutral
+                      ? "absolute bottom-0 left-0 right-0 top-0 bg-foreground"
+                      : "absolute bottom-0 left-0 right-0 top-0 bg-accent"
                 }
                 style={{
                   borderRadius: SEGMENT_RADIUS,
-                  opacity: segmentLook(on, neutral).pill,
+                  opacity: underline ? 0 : segmentLook(on, neutral).pill,
                 }}
               />
-              <SegmentFace neutral={neutral} segment={segment} on={on} iconsOnly={iconsOnly} />
+              <SegmentFace
+                neutral={neutral || underline}
+                segment={segment}
+                on={on}
+                iconsOnly={iconsOnly}
+              />
+              {underline && on && (
+                <View
+                  pointerEvents="none"
+                  className="absolute bottom-0 left-0 right-0 bg-accent"
+                  style={{ height: 3, borderRadius: fullRadius(3) }}
+                />
+              )}
             </View>
           </Press>
         );

@@ -21,7 +21,8 @@ const logEdit = (what: "Removed" | "Brought back", { length }: readonly number[]
  */
 const removePlays = async (ids: readonly number[]): Promise<readonly number[]> => {
   // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-  const removed = await appRuntime.runPromise(LibraryStore.use((store) => store.removePlays(ids)));
+  const result = await appRuntime.runPromise(LibraryStore.use((store) => store.removePlays(ids)));
+  const removed = result;
   if (removed.length > 0) {
     logEdit("Removed", removed);
     playsEdited({ removed: true, plays: removed });

@@ -79,7 +79,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "@tabler/icons-react-native/IconGripVertical": stubModule('export default "icon"'),
       "@tabler/icons-react-native/IconPlus": stubModule('export default "icon"'),
       "react-native": stubModule(
-        'export const View="view",useWindowDimensions=()=>({width:400,height:800,fontScale:1})',
+        'export const View="view",ScrollView="scroll-view",useWindowDimensions=()=>({width:400,height:800,fontScale:1})',
       ),
       "@/components/Text": stubModule("export const Text=()=>null"),
       "react-native-gesture-handler": stubModule(
@@ -107,12 +107,12 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         "export const CELL=8,grid={margin:8,row:44,gutter:8,stateCell:32},twoLineRowHeight=()=>48",
       ),
       "@/localisation/localisation": stubModule(
-        "export const useLocalisation=()=>({strings:{playlists:{},library:{}}})",
+        'export const useLocalisation=()=>({strings:{playlists:{playlistCount:()=>"",personalTab:"Personal",smartTab:"Smart",importPlaylists:"Import",newPlaylist:"New"},library:{nothingHereYet:"Nothing"},tabs:{playlists:"Playlists"}}})',
       ),
       "@/catalog/rowDrag": stubModule(
         "export const useDraggedRow=()=>({}),useRowDrag=()=>({drag:globalThis.playlistRenderTest.drag??null,rowDrag:{rowHeight:48}})",
       ),
-      "@/chrome/chrome": stubModule("export const useChromeInset=()=>null"),
+      "@/chrome/chrome": stubModule("export const useChromeInset=()=>36"),
       "@/library/routes": stubModule("export const useCurrentPath=()=>null"),
       "@/playback/actions": stubModule("export const playPlaylist=()=>null"),
       "@/playback/ActionsMenu": stubModule(
@@ -120,7 +120,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       ),
       "@/playback/rowSwipe": stubModule("export const runTrackSwipe=()=>null"),
       "@/selection/useListSelection": stubModule(
-        "export const selection={selecting:false},useListSelection=()=>selection",
+        "export const selection={selecting:false,end:()=>{}},useListSelection=()=>selection",
       ),
       "@/selection/useDragSelect": stubModule("export const useDragSelect=()=>({})"),
       "@/settings/ytMusic": stubModule("export const useYtMusicEnabled=()=>null"),
@@ -140,7 +140,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         "export const explainUnavailable=()=>null,openUnavailableEntryActions=()=>null",
       ),
       "./FindInPlaylist": stubModule(
-        'export const FindFrame="frame",FindHead="head",entryText=()=>null,useFindInList=shown=>({shown,found:null}),useFindInLegendList=(_,shown)=>useFindInList(shown)',
+        'export const FindFrame="frame",FindHead=props=>props.header,entryText=()=>null,useFindInList=shown=>({shown,found:null}),useFindInLegendList=(_,shown)=>useFindInList(shown)',
       ),
       "./playlists": stubModule(
         "export const emptyPlaylistRow=()=>{},movePlaylistItem=()=>{},removePlaylistItems=()=>{}",
@@ -161,6 +161,9 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "@/components/LargeTitleScreen": stubModule("export const useLargeTitleTop=()=>0"),
       "@/components/EmptyState": stubModule("export const EmptyState=()=>null"),
       "@/components/TextButton": stubModule("export const TextButton=()=>null"),
+      "@/components/SegmentedControl": stubModule(
+        "export const SegmentedControl=props=>{globalThis.playlistRenderTest.tabs=props;return null}",
+      ),
       "@/selection/selectableRow": stubModule("export const selectableRow=()=>null"),
       "./LibraryReadFeedback": stubModule("export const LibraryReadFeedback=()=>null"),
       "./FavoritesExportLine": stubModule("export const FavoritesExportLine=()=>null"),
@@ -527,5 +530,26 @@ test("a Playlists list built ahead, out of sight, mounts its window whole at onc
   } finally {
     await act(() => tree?.unmount());
     scope.playlistRenderTest.playlists = before;
+  }
+});
+
+test("the Smart tab leaves room for the floating chrome", async () => {
+  const scope = globalThis as unknown as {
+    playlistRenderTest: { tabs?: { onSelect: (tab: string) => void } };
+  };
+  let tree: ReactTestRenderer | undefined;
+  await act(() => {
+    tree = create(list());
+  });
+  try {
+    await act(() => scope.playlistRenderTest.tabs!.onSelect("smart"));
+    const scroll = tree!.root.findByType("scroll-view" as never);
+    assert.equal(
+      (scroll.props as { contentContainerStyle: { paddingBottom: number } }).contentContainerStyle
+        .paddingBottom,
+      36,
+    );
+  } finally {
+    await act(() => tree?.unmount());
   }
 });

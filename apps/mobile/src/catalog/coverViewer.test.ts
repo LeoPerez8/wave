@@ -111,12 +111,12 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
 const COVER = "https://lh3.googleusercontent.com/transa=w544-h544";
 
 /** The Album page's head, with the overlay's entries over it as the host draws them. */
-function Page({ cover }: { cover: string | undefined }) {
+function Page({ cover, title = "Transa" }: { cover: string | undefined; title?: string }) {
   const entries = overlay.useOverlayEntries();
   return [
     createElement(AlbumBackCover, {
       key: "page",
-      title: "Transa",
+      title,
       artworkUri: cover,
       artist: null,
       furniture: null,
@@ -131,9 +131,9 @@ function Page({ cover }: { cover: string | undefined }) {
 }
 
 let tree: ReactTestRenderer | undefined;
-const mount = async (cover: string | null = COVER): Promise<ReactTestInstance> => {
+const mount = async (cover: string | null = COVER, title?: string): Promise<ReactTestInstance> => {
   await act(() => {
-    tree = create(createElement(Page, { cover: cover ?? undefined }), {
+    tree = create(createElement(Page, { cover: cover ?? undefined, title }), {
       createNodeMock: (element) =>
         (element.props as { accessibilityRole?: string }).accessibilityRole,
     });
@@ -183,6 +183,35 @@ test("a tap closes the menu preview", async () => {
   assert.equal(phone.tap?.enabled, true);
   await act(() => phone.tap!.onActivate());
   assert.equal(viewer(root).length, 0);
+});
+
+test("the album head puts its cover beside credits and the cover opens at that displayed size", async () => {
+  const root = await mount();
+  const [row] = root.findAll(
+    (node) => node.type === "view" && node.props.className === "flex-row items-center",
+  );
+  const [cover] = all(root, "artwork");
+  assert.ok(row, "cover and album credits share one row");
+  assert.equal(cover?.props.size, 136, "the cover uses 34% of the 400dp page width");
+  await tapCover(root);
+  const [first] = viewer(root).flatMap((node) => all(node, "artwork"));
+  assert.equal(
+    first?.props.size,
+    cover?.props.size,
+    "the expanded cover starts from the displayed size",
+  );
+});
+
+test("a long album title keeps its full text in the credits column", async () => {
+  const title = "An Album Title Long Enough to Wrap Beside the Cover";
+  const root = await mount(COVER, title);
+  const titleNode = all(root, "text").find((node) => node.props.children === title);
+  assert.ok(titleNode, "the full album title remains in the rendered head");
+  assert.equal(
+    titleNode.props.numberOfLines,
+    undefined,
+    "the title is not clipped to a fixed line count",
+  );
 });
 
 test("an album without a cover isn't tappable", async () => {

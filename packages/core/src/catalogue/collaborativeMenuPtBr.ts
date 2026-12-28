@@ -37,6 +37,7 @@ export const collaborativeMenuPtBr: typeof collaborativeMenuEn = {
 
   owner: "Dono",
   you: "Você",
+  collaborator: "Colaborador",
   ownerAndYou: "Dono · você",
   noName: "Sem nome",
 

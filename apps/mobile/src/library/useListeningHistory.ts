@@ -10,7 +10,7 @@ import {
   type ListeningHistoryRead,
   type PlaysEdit,
 } from "@wave/core";
-import type { ListeningHistoryPage } from "@wave/client/db/listeningHistory";
+import type { ListeningHistoryMonth, ListeningHistoryPage } from "@wave/client/db/listeningHistory";
 import { onLibraryChange } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
 
@@ -57,6 +57,11 @@ export const useListeningHistory = (
   const [result, setResult] = useState({ query, page: opening, keepsPlace: false });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [months, setMonths] = useState<readonly ListeningHistoryMonth[]>([]);
+  const monthsRef = useRef(months);
+  const latestRemoved = useRef(new Set<number>());
+  const monthReadVersion = useRef(0);
+  const monthIndexLoaded = useRef(false);
   const whole = useRef(opening);
   const shown = useRef({ query, page: opening });
   const isScrolled = useRef(scrolled);
@@ -106,14 +111,42 @@ export const useListeningHistory = (
       const { schedule } = reads;
       request.current = reads.request;
       reads.request("refresh");
+      const readMonths = () => {
+        const version = ++monthReadVersion.current;
+        void appRuntime
+          .runPromise(
+            // oxlint-disable-next-line react/rules-of-hooks -- Effect resolves the store service.
+            LibraryStore.use((store) => store.listeningHistoryMonths),
+          )
+          .then((result) => {
+            if (active && version === monthReadVersion.current) {
+              monthIndexLoaded.current = true;
+              monthsRef.current = result;
+              setMonths(result);
+            }
+          })
+          .catch(() => {});
+      };
+      readMonths();
       const edit = ({ removed, plays }: PlaysEdit) => {
-        if (!removed) return reads.restore(plays);
+        if (!removed) {
+          const affectsMonths = plays.some((id) => latestRemoved.current.delete(id));
+          reads.restore(plays);
+          if (affectsMonths || !monthIndexLoaded.current) readMonths();
+          return;
+        }
+        for (const id of plays)
+          if (monthsRef.current.some((month) => month.latestPlayId === id))
+            latestRemoved.current.add(id);
+        if (!monthIndexLoaded.current || plays.some((id) => latestRemoved.current.has(id)))
+          readMonths();
         const gone = new Set(plays);
         whole.current = historyWithoutPlays(whole.current, gone);
         keptHead = historyWithoutPlays(keptHead, gone);
         reads.remove(plays);
       };
       const stop = onLibraryChange(({ kind, burst, edited }) => {
+        if (kind === "plays" && (edited === undefined || edited === "any")) readMonths();
         if (edited !== undefined && edited !== "any") edit(edited);
         else if (kind === "tracks") schedule("refresh", 0);
         // Not a burst: a loaded row may have left, come back or changed (the Wave account removed
@@ -155,6 +188,7 @@ export const useListeningHistory = (
     newer: page.newer !== null,
     loading: result.query !== query || loading,
     error,
+    months,
     loadMore: useCallback(() => request.current("more"), []),
     loadNewer: useCallback(() => request.current("newer"), []),
     refresh: useCallback(() => request.current("refresh"), []),

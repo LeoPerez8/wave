@@ -11,8 +11,14 @@ import {
   type PlaylistLayout,
   type ShownPlaylists,
 } from "@wave/core";
-import { useCallback, useMemo, useLayoutEffect, type ReactNode } from "react";
-import { useWindowDimensions, View, type AccessibilityActionEvent } from "react-native";
+import { useCallback, useMemo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  ScrollView,
+  useWindowDimensions,
+  View,
+  type AccessibilityActionEvent,
+  type ScrollViewInstance,
+} from "react-native";
 
 import { PlaylistCard, PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -20,7 +26,9 @@ import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { playlistCardRowHeight } from "@/catalog/playlistTileSize";
 import { EmptyState } from "@/components/EmptyState";
 import { useLargeTitleTop } from "@/components/LargeTitleScreen";
+import { useChromeInset } from "@/chrome/chrome";
 import { TextButton } from "@/components/TextButton";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { openPlaylistActions } from "@/playback/ActionsMenu";
 import type { ActionItems } from "@/playback/actionTargets";
 import { selectableRow } from "@/selection/selectableRow";
@@ -46,6 +54,8 @@ import { SmartInPlaylists } from "@/madeForYou/SmartInPlaylists";
 import { useRenderCount, perfMark } from "@/perf/perf";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useListDownloadProgress } from "@/ytmusic/listDownloadProgress";
+import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
+import { playlistBrowseTabs, type PlaylistBrowseTab } from "./playlistBrowseTabs";
 const PlaylistViewportExperiment =
   process.env.EXPO_PUBLIC_WAVE_PERF === "1" &&
   process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT === "1"
@@ -235,42 +245,49 @@ const rowHeight = (layout: PlaylistLayout, tile: number, fontScale: number): num
  * whatever the order. Each playlist's handle drags it to a new place, which
  * under another sort switches the list to Custom from the order on screen.
  * Find in Playlists, above them all, narrows the list by name (see
- * `ArrangeablePlaylists`). The smart playlists shown in Playlists sit under
- * the head, before every playlist (`SmartInPlaylists`). While a batch of playlists imports, its line
+ * `ArrangeablePlaylists`). Personal and smart playlists are separate tabs. While a batch of playlists imports, its line
  * ("Importing playlists · 12 of 80") sits under the field, whatever the query.
  */
 export function PlaylistsList({ empty }: { empty: string }) {
   useRenderCount("PlaylistsList");
   useRenderCost("PlaylistsList");
   const { strings } = useLocalisation();
+  const [browseTab, setBrowseTab] = useState<PlaylistBrowseTab>("personal");
   const list = useShownPlaylists();
   const { playlists } = list;
   const pins = pinnedPlaylists.useValue();
   const read = useLibraryQueryState("playlists");
   useScreenContent(read === "ready");
   const layout = usePlaylistLayout();
+  const bottomInset = useChromeInset();
   const tile = useTileSize(layout);
   const { fontScale } = useWindowDimensions();
   const titleTop = useLargeTitleTop();
   const selection = useListSelection({ items: playlists, keyOf, target: playlistsOf });
+  const endSelection = selection.end;
+  const selectBrowseTab = useCallback(
+    (tab: PlaylistBrowseTab) => {
+      endSelection();
+      setBrowseTab(tab);
+    },
+    [endSelection],
+  );
+  const smartScroll = useRef<ScrollViewInstance>(null);
+  useTabScrollToTop(smartScroll);
   useLayoutEffect(() => {
     if (process.env.EXPO_PUBLIC_WAVE_PERF === "1" && selection.selecting)
       perfMark("playlist.selected");
   }, [selection.selecting]);
-  // The smart playlists shown in Playlists come first, whatever the sort, in the list's layout.
   const header = useMemo(
     () => (
       <PlaylistsHeader
         count={playlists.length}
-        footer={
-          <>
-            <FavoritesExportLine />
-            <SmartInPlaylists layout={layout} tile={tile} selecting={selection.selecting} />
-          </>
-        }
+        selected={browseTab}
+        onSelect={selectBrowseTab}
+        footer={<FavoritesExportLine />}
       />
     ),
-    [playlists.length, layout, tile, selection.selecting],
+    [playlists.length, browseTab, selectBrowseTab],
   );
   const lead = useMemo(() => <ImportBatchLine />, []);
   const collaborations = useShownCollaborations();
@@ -291,13 +308,44 @@ export function PlaylistsList({ empty }: { empty: string }) {
     [list, pins, layout, tile, selection, collaborations],
   );
 
+  if (browseTab === "smart") {
+    return (
+      <ScrollView
+        ref={smartScroll}
+        className="flex-1"
+        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
+      >
+        <PlaylistBrowseHeader selected={browseTab} onSelect={selectBrowseTab} />
+        <SmartInPlaylists
+          layout={layout}
+          tile={tile}
+          selecting={false}
+          empty={
+            <EmptyState
+              icon={IconPlaylist}
+              title={strings.library.nothingHereYet}
+              message={strings.playlists.noSmartPlaylists}
+            />
+          }
+        />
+      </ScrollView>
+    );
+  }
+
   if (playlists.length === 0 && read !== "ready")
-    return <LibraryReadFeedback queryKey="playlists" state={read} list="playlists" />;
+    return (
+      <View>
+        <View style={{ paddingHorizontal: grid.margin }}>
+          <PlaylistBrowseHeader selected={browseTab} onSelect={selectBrowseTab} />
+        </View>
+        <LibraryReadFeedback queryKey="playlists" state={read} list="playlists" />
+      </View>
+    );
 
   if (playlists.length === 0) {
     return (
       <View style={{ paddingHorizontal: grid.margin }}>
-        <SmartInPlaylists layout={layout} tile={tile} selecting={false} />
+        <PlaylistBrowseHeader selected={browseTab} onSelect={selectBrowseTab} />
         <EmptyState
           icon={IconPlaylist}
           title={strings.playlists.noPlaylists}
@@ -356,11 +404,21 @@ export function PlaylistsList({ empty }: { empty: string }) {
  * count, side by side, still labelled (as Search's Library | Online toggle).
  * Under them, [footer] (Favorites' export line).
  */
-function PlaylistsHeader({ count, footer }: { count: number; footer: ReactNode }) {
+function PlaylistsHeader({
+  count,
+  footer,
+  selected,
+  onSelect,
+}: {
+  count: number;
+  footer: ReactNode;
+  selected: PlaylistBrowseTab;
+  onSelect: (tab: PlaylistBrowseTab) => void;
+}) {
   const { strings } = useLocalisation();
   return (
     <View style={{ paddingBottom: CELL }}>
-      <LibraryInvites />
+      <PlaylistBrowseHeader selected={selected} onSelect={onSelect} />
       <View className="flex-row flex-wrap items-center" style={{ columnGap: CELL * 3 }}>
         <View style={{ flexGrow: 1 }}>
           <CatalogLine>{strings.playlists.playlistCount(count)}</CatalogLine>
@@ -368,6 +426,34 @@ function PlaylistsHeader({ count, footer }: { count: number; footer: ReactNode }
         <PlaylistsActions />
       </View>
       {footer}
+    </View>
+  );
+}
+
+/** Invitations stay above the personal/smart switch in either view. */
+function PlaylistBrowseHeader({
+  selected,
+  onSelect,
+}: {
+  selected: PlaylistBrowseTab;
+  onSelect: (tab: PlaylistBrowseTab) => void;
+}) {
+  const { strings } = useLocalisation();
+  const labels = {
+    personal: strings.playlists.personalTab,
+    smart: strings.playlists.smartTab,
+  };
+  return (
+    <View style={{ paddingBottom: CELL }}>
+      <LibraryInvites />
+      <SegmentedControl
+        role="tab"
+        fill
+        label={strings.tabs.playlists}
+        selected={selected}
+        onSelect={onSelect}
+        segments={playlistBrowseTabs(labels)}
+      />
     </View>
   );
 }

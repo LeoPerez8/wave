@@ -43,6 +43,7 @@ export const settingsPtBr: typeof settingsEn = {
   followSuggestionsHead: "Sugestões",
   followedArtistsListHead: "Seguindo",
   followSettingsHead: "Ajustes de acompanhamento",
+  preferences: "Preferências",
   fixWholeLibraryHead: "Corrigir toda a Biblioteca",
   clearPhotosHead: "Limpar fotos",
   exportHead: "Exportação",
@@ -52,7 +53,6 @@ export const settingsPtBr: typeof settingsEn = {
   playbackVolumeHead: "Volume",
   playbackQueueHead: "Fila",
   playbackRecommendationsHead: "Recomendações",
-  downloadNetworkHead: "Rede",
   appearances: { system: "Sistema", light: "Claro", dark: "Escuro" },
   swatches: {
     white: "Padrão",
@@ -254,6 +254,9 @@ export const settingsPtBr: typeof settingsEn = {
   buffer: "Buffer",
   scanning: "Verificando…",
   couldntFreeSpace: "Não foi possível começar a liberar espaço. Tente novamente.",
+  downloadOnlyOnWifiCompact: "Só no Wi-Fi",
+  downloadOnlyOnWifiOn: "Ativado",
+  downloadOnlyOnWifiOff: "Desativado",
   downloadOnlyOnWifi: "Baixar só no Wi-Fi",
   downloadOnlyOnWifiFootnote:
     "Nos dados móveis, num roteador do celular ou num Wi-Fi limitado, os downloads aguardam e começam no Wi-Fi. Uma música que você toca baixa na hora.",
@@ -368,6 +371,19 @@ export const settingsPtBr: typeof settingsEn = {
   addsThePlaysInBlackPlayersTrackStats:
     "Adiciona as reproduções dos arquivos de estatísticas do BlackPlayer ao seu histórico. Escolha todos os registros que tiver: compará-los permite datar as reproduções. Importar novamente só adiciona reproduções novas.",
   musicFolders: "Pastas de música",
+  otherMusicLocations: "Outros locais",
+  included: "Incluída",
+  excluded: "Excluída",
+  excludedFolderCount: (count: number): string =>
+    count === 1 ? "1 subpasta excluída" : `${formatNumber("pt-BR", count)} subpastas excluídas`,
+  connected: "Conectada",
+  notConnected: "Desconectada",
+  unavailable: "Indisponível",
+  accountPurposeWave: "Sincroniza playlists, favoritas e histórico de reprodução",
+  accountPurposeYtMusic: "Busca, mixes e reprodução por streaming",
+  accountPurposeSpotify: "Importa playlists",
+  accountPurposeSongLinks: "Abre links de música no Wave",
+  songLinksStatus: { all: "Todos os links", some: "Alguns links", none: "Nenhum link" },
   theFoldersOnYourPhoneThatWave:
     "As pastas do telefone cujas músicas o Wave mostra, e as pastas dentro delas que ele ignora.",
   rescanLibrary: "Verificar Biblioteca de novo",
@@ -473,7 +489,6 @@ export const settingsPtBr: typeof settingsEn = {
     "Suas músicas saem da Biblioteca. Os arquivos ficam no telefone.",
   couldntRemoveTheFolder: "Não foi possível remover a pasta",
   loadingMusicFolders: "Carregando pastas de música",
-  waveShowsSongsFrom: "O Wave mostra músicas de",
   addFolder: "Adicionar pasta",
   everyFolderInsideTheseIsIncludedWave:
     "Todas as subpastas estão incluídas. O Wave mantém pelo menos uma pasta. As pastas não podem mudar durante uma verificação.",

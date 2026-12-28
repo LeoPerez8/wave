@@ -4,6 +4,7 @@ import {
   type MadeForYouId,
   type PlaylistLayout,
 } from "@wave/core";
+import type { ReactNode } from "react";
 import { View } from "react-native";
 
 import { PlaylistCard, PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
@@ -19,8 +20,8 @@ import { openSmartPlaylistActions } from "./SmartPlaylistCards";
 import { smartPlaylistsShown } from "./smartPlaylistsShown";
 
 /**
- * The smart playlists shown in Playlists, before the owner's own whatever the
- * sort, in Home's order and the list's [layout] (Core's
+ * The smart playlists shown in Playlists' Smart tab, in Home's order and the
+ * list's [layout] (Core's
  * `smartPlaylistsInPlaylists`), each count after a ✦ ("✦ 25 songs"). A tap
  * opens the page (the empty one when it has no songs today), a long press its
  * menu. They aren't arranged, selected, found or offered in Add to Playlist:
@@ -30,16 +31,20 @@ export function SmartInPlaylists({
   layout,
   tile,
   selecting,
+  empty,
 }: {
   layout: PlaylistLayout;
   tile: number;
   selecting: boolean;
+  empty?: ReactNode;
 }) {
   const { strings } = useLocalisation();
   const shown = smartPlaylistsShown.useValue();
   const ytMusic = useYtMusicEnabled();
-  const playlists = smartPlaylistsInPlaylists(useMadeForYou() ?? [], shown, ytMusic);
-  if (playlists.length === 0) return null;
+  const madeForYou = useMadeForYou();
+  const playlists = smartPlaylistsInPlaylists(madeForYou ?? [], shown, ytMusic);
+  if (madeForYou === undefined) return null;
+  if (playlists.length === 0) return empty ?? null;
   const detail = (count: number) => `${strings.madeForYou.mark} ${songCount(count, strings)}`;
   const open = (id: MadeForYouId) => () => {
     if (!selecting) openSmartPlaylist(id);

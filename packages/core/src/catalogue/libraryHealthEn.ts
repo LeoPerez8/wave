@@ -35,6 +35,11 @@ export const libraryHealthEn = {
     duplicates: "Duplicates",
     videos: "Music Videos",
   },
+  sections: { automatic: "Automatic fixes", manual: "Manual decisions" },
+  clearCategories: (n: number) =>
+    `${count(n)} ${plural("en", n, { one: "category", other: "categories" })} clear`,
+  expandClear: "Show clear categories",
+  collapseClear: "Hide clear categories",
   /** What a row says under its name: where the fix comes from, or how it went. */
   sources: {
     genres: "Last.fm, iTunes, Deezer",
@@ -88,20 +93,27 @@ export const libraryHealthEn = {
   leaveAlbumAsIs: "Leave Album as Is",
   /** Duplicates. */
   mergeNote:
-    "The copy that stays takes the others' plays, favorite and playlists. The rest go to the trash.",
+    "Choose which copy to keep. After you confirm, it takes the others' plays, favorite and playlists; the other files go to Android's trash.",
   keepBestInAll: "Keep the Best in All",
   keepChosen: "Keep These Copies",
-  stays: "Stays",
-  goes: "Goes",
+  keepCopy: "Keep",
+  removeCopy: "Remove",
+  formatLabel: "Format",
+  qualityLabel: "Quality",
+  sizeLabel: "Size",
+  playsLabel: "Plays",
+  favoriteLabel: "Favorite",
+  playlistsLabel: "Playlists",
+  favorite: "Yes",
+  notFavorite: "No",
+  noPlaylists: "None",
+  unknown: "Unknown",
   /** A copy's first line: format, bitrate when known, size. */
   copyLine: (format: string, kbps: number | null, size: string) =>
     [format, kbps === null ? null : `${count(kbps)} kbps`, size].filter(Boolean).join(" · "),
   plays: (n: number) =>
     n === 0 ? "No plays" : `${count(n)} ${plural("en", n, { one: "play", other: "plays" })}`,
-  favorite: "favorite",
   inPlaylist: (name: string) => `in ${name}`,
-  /** A Goes label's screen-reader hint. */
-  keepThisInstead: "Keeps this copy instead",
   resolved: (n: number, size: string) =>
     `${count(n)} ${plural("en", n, { one: "duplicate", other: "duplicates" })} resolved · ${size} freed`,
   nothingDeleted: "No file was deleted",

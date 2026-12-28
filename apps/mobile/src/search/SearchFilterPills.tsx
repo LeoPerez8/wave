@@ -9,8 +9,8 @@ import { useLocalisation } from "@/localisation/localisation";
  * Search's filter pills (#1815), a carousel under the field that runs edge to edge to show it
  * scrolls: [pills] in the carousel's order (Core's `SEARCH_FILTERS`), shown before anything is
  * typed too.
- * An on pill is filled in the accent with a check mark, so it doesn't rely on colour alone,
- * and each is a button announced with its selected state. Tapping one turns it on or off.
+ * An on pill keeps its neutral fill and adds an accent check mark, so selection is clear without
+ * making the filter row heavy. Each is announced with its selected state; tapping toggles it.
  */
 export function SearchFilterPills({
   pills,
@@ -51,6 +51,7 @@ export function SearchFilterPills({
             label={labels[filter]}
             selected={selected}
             onPress={() => onToggle(filter)}
+            appearance="search"
           />
         );
       })}

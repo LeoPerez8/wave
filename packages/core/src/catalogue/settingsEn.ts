@@ -51,6 +51,7 @@ export const settingsEn = {
   followSuggestionsHead: "Suggestions",
   followedArtistsListHead: "Following",
   followSettingsHead: "Follow settings",
+  preferences: "Preferences",
   fixWholeLibraryHead: "Fix whole library",
   clearPhotosHead: "Clear photos",
   exportHead: "Export",
@@ -60,7 +61,6 @@ export const settingsEn = {
   playbackVolumeHead: "Volume",
   playbackQueueHead: "Queue",
   playbackRecommendationsHead: "Recommendations",
-  downloadNetworkHead: "Network",
   /** Settings › Appearance › Appearance, by `Appearance` id. */
   appearances: { system: "System", light: "Light", dark: "Dark" },
   /** The theme swatches' names, by swatch id (`white` is Default, the white or text-colour ink). */
@@ -276,6 +276,9 @@ export const settingsEn = {
   buffer: "Buffer",
   scanning: "Scanning…",
   couldntFreeSpace: "Couldn't start freeing up space. Try again.",
+  downloadOnlyOnWifiCompact: "Wi-Fi only",
+  downloadOnlyOnWifiOn: "On",
+  downloadOnlyOnWifiOff: "Off",
   downloadOnlyOnWifi: "Download only on Wi-Fi",
   downloadOnlyOnWifiFootnote:
     "On mobile data, a hotspot or a metered Wi-Fi, downloads wait and start on Wi-Fi. A song you play downloads now.",
@@ -395,6 +398,19 @@ export const settingsEn = {
   addsThePlaysInBlackPlayersTrackStats:
     "Adds the plays in BlackPlayer's track stats files to your listening history. Pick every snapshot you have: comparing them dates the plays. Importing again only adds new plays.",
   musicFolders: "Music folders",
+  otherMusicLocations: "Other locations",
+  included: "Included",
+  excluded: "Excluded",
+  excludedFolderCount: (count: number): string =>
+    count === 1 ? "1 excluded subfolder" : `${formatNumber("en", count)} excluded subfolders`,
+  connected: "Connected",
+  notConnected: "Not connected",
+  unavailable: "Unavailable",
+  accountPurposeWave: "Sync playlists, favourites and listening history",
+  accountPurposeYtMusic: "Search, mixes and streaming",
+  accountPurposeSpotify: "Import playlists",
+  accountPurposeSongLinks: "Open music links in Wave",
+  songLinksStatus: { all: "All links", some: "Some links", none: "No links" },
   theFoldersOnYourPhoneThatWave:
     "The folders on your phone that Wave shows songs from, and the folders inside them it ignores.",
   rescanLibrary: "Rescan library",
@@ -502,7 +518,6 @@ export const settingsEn = {
   itsSongsLeaveYourLibraryTheFiles: "Its songs leave your library. The files stay on your phone.",
   couldntRemoveTheFolder: "Couldn't remove the folder",
   loadingMusicFolders: "Loading music folders",
-  waveShowsSongsFrom: "Wave shows songs from",
   addFolder: "Add folder",
   everyFolderInsideTheseIsIncludedWave:
     "Every folder inside these is included. Wave keeps at least one folder, and folders can't change while a scan runs.",

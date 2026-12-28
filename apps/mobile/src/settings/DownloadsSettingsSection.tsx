@@ -3,16 +3,19 @@ import { showToast } from "@/overlay/toast";
 import { View } from "react-native";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
+import { DisclosureSection } from "@/components/DisclosureSection";
 import { useLocalisation } from "@/localisation/localisation";
 import { setDownloadWifiOnly, useDownloadWifiOnly } from "./downloadWifiOnly";
 import { offerQualityReplacement, useQualityOffer } from "./qualityOffers";
-import { SECTION_GAP, SettingsNote, SettingsSectionHeading, SettingsPageRow } from "./SettingsPage";
+import { SECTION_GAP, SettingsNote, SettingsPageRow } from "./SettingsPage";
 
 export function DownloadsSettingsSection() {
   const { strings } = useLocalisation();
+  const on = useDownloadWifiOnly();
   const replacement = useQualityOffer();
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
+  const [networkOpen, setNetworkOpen] = useState(false);
   const offer = () => {
     if (pending.current) return;
     pending.current = true;
@@ -28,6 +31,14 @@ export function DownloadsSettingsSection() {
   };
   return (
     <View>
+      <DisclosureSection
+        title={strings.settings.downloadOnlyOnWifiCompact}
+        value={on ? strings.settings.downloadOnlyOnWifiOn : strings.settings.downloadOnlyOnWifiOff}
+        expanded={networkOpen}
+        onToggle={() => setNetworkOpen((open) => !open)}
+      >
+        <WifiOnlySwitch />
+      </DisclosureSection>
       {replacement !== null && (
         <SettingsPageRow
           title={replacement.row}
@@ -36,7 +47,6 @@ export function DownloadsSettingsSection() {
           onPress={offer}
         />
       )}
-      <WifiOnlySwitch />
     </View>
   );
 }
@@ -50,7 +60,6 @@ function WifiOnlySwitch() {
   const on = useDownloadWifiOnly();
   return (
     <View style={{ marginTop: SECTION_GAP }}>
-      <SettingsSectionHeading>{strings.settings.downloadNetworkHead}</SettingsSectionHeading>
       <SettingsSwitch
         label={strings.settings.downloadOnlyOnWifi}
         value={on}

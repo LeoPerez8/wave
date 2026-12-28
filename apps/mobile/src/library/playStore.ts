@@ -299,7 +299,7 @@ export const playStore = (
       ).pipe(Effect.tap(() => Effect.sync(() => play.counted && countedPlaysChanged()))),
     removePlays: (ids) =>
       historyWrite("remove plays", () => removePlays(db, ids, Date.now()), lowestPlay).pipe(
-        Effect.tap((removed) => Effect.sync(() => removed.length > 0 && countedPlaysChanged())),
+        Effect.tap((plays) => Effect.sync(() => plays.length > 0 && countedPlaysChanged())),
       ),
     restorePlays: (ids) =>
       historyWrite(

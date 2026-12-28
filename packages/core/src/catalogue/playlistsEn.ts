@@ -127,6 +127,9 @@ export const playlistsEn = {
   addSongsHint: "Long-press a song, an album or an artist and choose Add to Playlist.",
   deleted: "It was deleted.",
   noPlaylists: "No playlists",
+  personalTab: "Personal",
+  smartTab: "Smart",
+  noSmartPlaylists: "Smart playlists appear here when they have songs.",
   playlistCount: (count: number): string =>
     plural("en", count, { one: `${n(count)} playlist`, other: `${n(count)} playlists` }),
   importPlaylists: "Import Playlists",

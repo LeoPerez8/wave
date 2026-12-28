@@ -1,5 +1,7 @@
 import { makeExternalStore, type ExternalStore } from "@wave/client/externalStore";
+import IconCheck from "@tabler/icons-react-native/IconCheck";
 import {
+  ICON,
   UNDERLINE_WAVE,
   UNKNOWN_SONG_TITLE,
   currentEntry,
@@ -567,6 +569,7 @@ function OrbitPicker({
   const { people, selected } = useSyncExternalStore(source.subscribe, source.get);
   const { strings } = useLocalisation();
   const text = strings.home.otherOrbits;
+  const accent = useThemeColor("accent");
   const { fontScale } = useWindowDimensions();
   const [query, search] = useState("");
   const term = foldAccentsAndCase(query);
@@ -615,17 +618,35 @@ function OrbitPicker({
             close();
           }}
           className="flex-row items-center"
-          style={{ gap: CELL * 1.5, minHeight: CELL * 7 }}
+          style={{ gap: CELL * 1.5, minHeight: CELL * 7, paddingRight: CELL }}
         >
           <AccountPhoto name={person.name} photoUrl={person.photo} size={HEAD_PHOTO} />
-          <Text
-            variant="subheadline"
-            weight={500}
-            tone={person.id === selected ? "accent" : "foreground"}
-            className="shrink"
+          <View
+            style={{
+              position: "relative",
+              alignSelf: "center",
+              flexShrink: 1,
+              minWidth: 0,
+            }}
           >
-            {person.name}
-          </Text>
+            <Text
+              variant="subheadline"
+              weight={500}
+              tone={person.live ? "highlight" : person.id === selected ? "accent" : "foreground"}
+              numberOfLines={1}
+            >
+              {person.name}
+            </Text>
+            {person.live && <LiveUnderline />}
+          </View>
+          {person.id === selected && (
+            <IconCheck
+              size={ICON.menu.size}
+              color={accent}
+              strokeWidth={ICON.menu.stroke}
+              style={{ marginLeft: "auto" }}
+            />
+          )}
         </Press>
       ))}
     </>

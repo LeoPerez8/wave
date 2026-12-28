@@ -1,5 +1,3 @@
-import { router } from "expo-router";
-
 import { madeUpPicture } from "./madeUpPicture";
 import { replacePlays } from "./madeUpPlays";
 import { releaseNoticeSaid } from "./screenScenarios";
@@ -54,8 +52,19 @@ const madeUpPlays = (monthsBack = 0): Promise<number[]> =>
       if (back === 3) continue;
       const middle = new Date(midnight);
       middle.setMonth(middle.getMonth() - back, 15);
-      for (let play = 0; play < 4; play++)
-        record(ids.length + back * 4 + play, middle.getTime() + (20 - play) * HOUR);
+      for (let play = 0; play < 4; play++) {
+        const at = ids.length + back * 4 + play;
+        recordPlay(
+          {
+            ...madeUpSong(at),
+            // not UI text: made-up song metadata shown as a History row in the canvas scenario.
+            title: `Earlier month ${back} track ${play}`,
+            videoId: `canvas-history-month-${back}-${play}`,
+          },
+          middle.getTime() + (20 - play) * HOUR,
+          180_000,
+        );
+      }
     }
     return ids;
   });
@@ -82,25 +91,49 @@ const history = (
   },
 });
 
-/**
- * Opens today's card of months next to its heading. A browser measures a press too late for the
- * card to find it, so the heading is measured here.
- */
-const openMonths = async (): Promise<void> => {
+/** Follows the visible month selector back one month and forward to the starting month. */
+const followMonthSelector = async (): Promise<void> => {
   const { currentLocalisation } = await import("@/localisation/localisation");
-  const { goToMonth, today } = currentLocalisation().strings.listeningHistory;
-  const head = await waitForControl(
-    () => document.querySelector<HTMLElement>(`[aria-label="${goToMonth(today)}"]`),
-    "history-months",
+  const { language, strings } = currentLocalisation();
+  const { historyMonthTitle } = await import("@wave/core");
+  const monthHeading = (title: string) =>
+    [...document.querySelectorAll<HTMLElement>('[role="heading"]')].find(
+      (heading) => heading.textContent?.trim() === title,
+    ) ?? null;
+  const initialDate = new Date();
+  initialDate.setDate(1);
+  const initialTitle = historyMonthTitle(initialDate.getTime(), language);
+  await waitForControl(() => monthHeading(initialTitle), "history-months selected month");
+  const previous = await waitForControl(
+    () =>
+      document.querySelector<HTMLElement>(
+        `[aria-label="${strings.listeningHistory.previousMonth}"]`,
+      ),
+    "history-months previous month",
   );
-  // The list settles before the heading is measured.
-  await new Promise((resolve) => setTimeout(resolve, 200));
-  const { openHistoryMonths } = await import("@/library/HistoryDayHead");
-  const { left, top, right, bottom } = head.firstElementChild!.getBoundingClientRect();
-  openHistoryMonths(
-    Date.now(),
-    (id) => router.push({ pathname: "/settings/history", params: { at: String(id) } }),
-    { left, top, right, bottom },
+  previous.click();
+  await waitForControl(() => {
+    const heading = [...document.querySelectorAll<HTMLElement>('[role="heading"]')].find(
+      (candidate) => candidate.textContent?.trim() !== initialTitle,
+    );
+    return heading?.textContent?.trim() &&
+      document.body.textContent?.includes("Earlier month 1 track 0")
+      ? heading
+      : null;
+  }, "history-months previous month destination");
+
+  const next = await waitForControl(
+    () =>
+      document.querySelector<HTMLElement>(`[aria-label="${strings.listeningHistory.nextMonth}"]`),
+    "history-months next month",
+  );
+  next.click();
+  await waitForControl(
+    () =>
+      monthHeading(initialTitle) && document.body.textContent?.includes(SONGS[0]![0])
+        ? monthHeading(initialTitle)
+        : null,
+    "history-months next month destination",
   );
 };
 
@@ -110,7 +143,7 @@ const remove = async (ids: readonly number[]): Promise<void> => {
   await removePlaysWithUndo(ids);
 };
 
-/** Listening History: removing plays (#2673) and going to a month (#2665). */
+/** Listening History: removing plays (#2673) and its visible month selector (#3032). */
 export const HISTORY_SCENARIOS: readonly UntargetedScenario[] = [
   history("history-plays", "Listening History's plays, ready for a pointer to swipe a row."),
   history("history-play-removed", "A play just removed: the toast with Undo.", (ids) =>
@@ -127,8 +160,8 @@ export const HISTORY_SCENARIOS: readonly UntargetedScenario[] = [
   }),
   history(
     "history-months",
-    "A day's heading pressed: the card of months with plays, the month of that day checked.",
-    openMonths,
+    "The visible month selector moves to the previous month and back to the starting month.",
+    followMonthSelector,
     8,
   ),
 ];

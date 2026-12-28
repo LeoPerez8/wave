@@ -20,7 +20,9 @@ export const smartRulesEn = {
   /** The page's menu, while the rules aren't Wave's own: back to them. */
   restoreOriginal: "Restore Original",
   /** The ✦ line's end, for screen readers: it opens the editor. */
-  lineHint: "Opens the rules",
+  lineHint: "Shows the criteria",
+  showCriteria: "View criteria",
+  hideCriteria: "Hide criteria",
   /** The editor's top left: leaves it. */
   cancel: "Cancel",
   save: "Save",

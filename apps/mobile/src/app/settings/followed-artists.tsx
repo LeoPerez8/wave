@@ -1,4 +1,7 @@
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
+import { ICON } from "@wave/core";
+import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
+import IconChevronUp from "@tabler/icons-react-native/IconChevronUp";
 import { useLegendListRef } from "@/lib/legendListRef";
 import { useListScroll } from "@/lib/useListScroll";
 
@@ -22,10 +25,16 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import { showError } from "@/overlay/alert";
 import { SearchField } from "@/search/SearchField";
 import { FollowCountryRow } from "@/settings/FollowCountryRow";
-import { FollowArtistRow, FollowIconLegend } from "@/settings/FollowLevelIcons";
+import { FollowArtistRow } from "@/settings/FollowLevelIcons";
 import { FollowSuggestions } from "@/settings/FollowSuggestions";
+import { useFollowCountryName } from "@/settings/followCountry";
 import { setFollowedArtistsEnabled, useFollowedArtistsEnabled } from "@/settings/followedArtists";
-import { SECTION_GAP, SettingsEditorScreen, SettingsSectionHeading } from "@/settings/SettingsPage";
+import {
+  SECTION_GAP,
+  SettingsEditorScreen,
+  SettingsPageRow,
+  SettingsSectionHeading,
+} from "@/settings/SettingsPage";
 
 const NO_FOLLOWS: readonly FollowedArtist[] = [];
 
@@ -40,22 +49,28 @@ const openArtist = (artist: Parameters<typeof openFollowedArtist>[0]) => () =>
 /** A followed artist's row; it draws again only when its own follow changes. */
 const FollowedArtistItem = memo(function FollowedArtistItem({
   follow,
+  country,
 }: {
   follow: FollowedArtist;
+  country: string;
 }) {
+  const { strings } = useLocalisation();
   return (
     <FollowArtistRow
       artist={follow}
       image={{ name: follow.name, thumbPath: null, artworkPath: null }}
       follow={follow}
       onOpen={openArtist(follow)}
+      line={
+        follow.level === "shows"
+          ? strings.shows.newReleasesAndShowsIn(country || strings.shows.phoneRegion)
+          : strings.shows.newReleases
+      }
     />
   );
 });
 
 const keyOf = (follow: FollowedArtist): string => follow.key;
-const renderItem = ({ item }: { item: FollowedArtist }) => <FollowedArtistItem follow={item} />;
-
 /**
  * The follows under [header], given to the list a few rows a frame until the
  * screen is filled. Only this list renders again on those frames, and the
@@ -64,15 +79,22 @@ const renderItem = ({ item }: { item: FollowedArtist }) => <FollowedArtistItem f
 function FollowList({
   follows,
   header,
+  footer,
+  country,
 }: {
   follows: readonly FollowedArtist[];
   header: ReactElement;
+  footer: ReactElement;
+  country: string;
 }) {
   const { height } = useWindowDimensions();
   // The Look preview bar floats at the bottom: the last row scrolls clear of it.
   const previewBarRoom = usePreviewBarRoom();
   const { legendProps } = useListScroll(0);
   const list = useLegendListRef();
+  const renderFollow = ({ item }: { item: FollowedArtist }) => (
+    <FollowedArtistItem follow={item} country={country} />
+  );
   const mounted = useStagedCount(
     listMounts({
       count: follows.length,
@@ -87,7 +109,8 @@ function FollowList({
       className="flex-1"
       data={mounted < follows.length ? follows.slice(0, mounted) : follows}
       keyExtractor={keyOf}
-      renderItem={renderItem}
+      renderItem={renderFollow}
+      ListFooterComponent={footer}
       estimatedItemSize={grid.row}
       recycleItems
       renderScrollComponent={heldAnimatedListScroll}
@@ -113,6 +136,8 @@ export default function FollowedArtistsSettingsScreen() {
   const enabled = useFollowedArtistsEnabled();
   const follows = useFollows();
   const [query, setQuery] = useState("");
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const country = useFollowCountryName();
   const { results, failed, pending } = useFollowArtistSearch(query, enabled);
   const searching = query.trim() !== "";
   const searchLine = followSearchLine(
@@ -123,17 +148,30 @@ export default function FollowedArtistsSettingsScreen() {
   const followed = searching ? new Map(follows.map((follow) => [follow.key, follow])) : null;
   const header = (
     <View style={{ gap: SECTION_GAP }}>
-      <View>
-        <SettingsSectionHeading>{strings.settings.followSettingsHead}</SettingsSectionHeading>
-        <SettingsSwitch
-          label={strings.settings.followedArtists}
-          value={enabled}
-          onValueChange={setFollowedArtistsEnabled}
-        />
-        <Hairline />
-        <FollowCountryRow />
-      </View>
-      <FollowIconLegend followsAtShows={follows.some((follow) => follow.level === "shows")} />
+      <SettingsPageRow
+        title={strings.settings.preferences}
+        summary={null}
+        trailing={
+          preferencesOpen ? (
+            <IconChevronUp size={ICON.small.size} />
+          ) : (
+            <IconChevronDown size={ICON.small.size} />
+          )
+        }
+        onPress={() => setPreferencesOpen((open) => !open)}
+      />
+      {preferencesOpen && (
+        <View>
+          <SettingsSectionHeading>{strings.settings.followSettingsHead}</SettingsSectionHeading>
+          <SettingsSwitch
+            label={strings.settings.followedArtists}
+            value={enabled}
+            onValueChange={setFollowedArtistsEnabled}
+          />
+          <Hairline />
+          <FollowCountryRow />
+        </View>
+      )}
       <View>
         <SearchField
           value={query}
@@ -163,7 +201,6 @@ export default function FollowedArtistsSettingsScreen() {
             {searchLine}
           </Text>
         )}
-        <FollowSuggestions enabled={enabled} hidden={searching} follows={follows} />
         {!searching && follows.length === 0 && (
           <Text variant="subheadline" tone="secondary" className="py-3">
             {strings.settings.youArentFollowingAnyArtistsYet}
@@ -177,7 +214,12 @@ export default function FollowedArtistsSettingsScreen() {
   );
   return (
     <SettingsEditorScreen page="followedArtists">
-      <FollowList follows={searching ? NO_FOLLOWS : follows} header={header} />
+      <FollowList
+        follows={searching ? NO_FOLLOWS : follows}
+        header={header}
+        footer={<FollowSuggestions enabled={enabled} hidden={searching} follows={follows} />}
+        country={country}
+      />
     </SettingsEditorScreen>
   );
 }

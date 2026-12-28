@@ -6,6 +6,7 @@ import {
   catalogueOf,
   formatTime,
   hasFindQuery,
+  historyMonthOf,
   listeningHistoryDays,
   listeningHistoryRowState,
   snapshotSongVideoId,
@@ -34,6 +35,7 @@ import { grid, CELL } from "@/catalog/grid";
 import { BACKDROP, useChromeInset } from "@/chrome/chrome";
 import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
+import { HistoryMonthSelector } from "@/library/HistoryMonthSelector";
 import type { ListeningHistoryRow } from "@wave/client/db/listeningHistory";
 import { FindFrame, FindHead, useFindInLegendList } from "@/library/FindInPlaylist";
 import { HistoryDayHead } from "@/library/HistoryDayHead";
@@ -198,6 +200,7 @@ export default function ListeningHistoryScreen() {
   const searching = hasFindQuery(find.query);
   const {
     rows: plays,
+    months,
     newer,
     loading,
     error,
@@ -219,7 +222,7 @@ export default function ListeningHistoryScreen() {
     listeningHistoryRowState(searchedPlay(play), ytMusic, refused, true);
   const rows = useMemo(
     () =>
-      listeningHistoryDays(plays, undefined, language).flatMap<Row>((day) => [
+      listeningHistoryDays(plays, undefined, language, searching).flatMap<Row>((day) => [
         {
           kind: "day",
           key: `day:${day.key}`,
@@ -228,7 +231,7 @@ export default function ListeningHistoryScreen() {
         },
         ...day.plays.map((play): Row => ({ kind: "play", key: `play:${play.id}`, play })),
       ]),
-    [plays, language],
+    [plays, language, searching],
   );
   // Selecting checks plays: the same song played twice is two rows, and the bar acts on it once.
   const checkableRows = useMemo(() => rows.filter(checkable), [rows]);
@@ -335,17 +338,25 @@ export default function ListeningHistoryScreen() {
                   keepsPlace || (around !== undefined && !searching) ? KEEP_PLACE : undefined
                 }
                 ListHeaderComponent={
-                  <FindHead
-                    find={find}
-                    of="history"
-                    header={null}
-                    allRead={false}
-                    lead={
-                      newer && !searching ? (
-                        <ActivityIndicator style={{ paddingVertical: CELL * 2 }} />
-                      ) : null
-                    }
-                  />
+                  <>
+                    <FindHead
+                      find={find}
+                      of="history"
+                      header={null}
+                      allRead={false}
+                      lead={
+                        newer && !searching ? (
+                          <ActivityIndicator style={{ paddingVertical: CELL * 2 }} />
+                        ) : null
+                      }
+                    />
+                    {!searching && plays.length > 0 && months.length > 0 && (
+                      <HistoryMonthSelector
+                        months={months}
+                        shown={historyMonthOf(plays[0]!.startedAt).start}
+                      />
+                    )}
+                  </>
                 }
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="on-drag"
@@ -365,13 +376,7 @@ export default function ListeningHistoryScreen() {
                 onRowAction={(row) => void removeRow(row)}
                 renderSlot={({ item, index }) =>
                   item.kind === "day" ? (
-                    <HistoryDayHead
-                      title={item.title}
-                      time={item.time}
-                      first={index === 0}
-                      selecting={selecting}
-                      goTo={goToPlay}
-                    />
+                    <HistoryDayHead title={item.title} first={index === 0} />
                   ) : null
                 }
                 slotType={slotType}

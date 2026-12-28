@@ -10,7 +10,8 @@ export const listeningHistoryPtBr: typeof listeningHistoryEn = {
   unknownSong: "Música desconhecida",
   goToMoment: "Ir para este momento",
   goTo: "Ir para",
-  goToMonth: (day) => `${day}, ir para um mês`,
+  previousMonth: "Mês anterior",
+  nextMonth: "Próximo mês",
   timeColumn: "Hora",
   playsRemoved: (count) =>
     count === 1 ? "Reprodução removida" : `${formatNumber("pt-BR", count)} reproduções removidas`,

@@ -25,7 +25,7 @@ import {
   playlistHealthRow,
   videoSwapProgress,
 } from "@wave/core";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -167,6 +167,7 @@ export function LibraryHealthPage() {
   const swaps = useEntrySwaps();
   const genres = useUpdatedGenres();
   const swapping = useVideoSwapRun() !== null;
+  const [showZero, setShowZero] = useState(false);
 
   const health = count.status === "ready" ? count.health : null;
   const { context, run, online, lookupsOn } = useHealthContext(health);
@@ -207,27 +208,37 @@ export function LibraryHealthPage() {
             <TextButton label={h.turnOn} onPress={() => setLyricsAndGenreLookupsEnabled(true)} />
           </View>
         )}
-        {allInOrder ? (
+        {allInOrder && (
           <Text variant="body" className="py-3">
             {h.allInOrderLine}
           </Text>
-        ) : (
-          <View>
-            {HEALTH_PROBLEMS.map((problem) => (
-              <ProblemRow
-                key={problem}
-                problem={problem}
-                count={health === null ? null : healthCount(health, problem)}
-                row={
-                  health === null || context === null
-                    ? null
-                    : healthRow(problem, healthCount(health, problem), context)
-                }
-                language={language}
-              />
-            ))}
-            <Hairline />
-          </View>
+        )}
+        <HealthProblemSection
+          kind="automatic"
+          problems={HEALTH_PROBLEMS.filter(
+            (problem) => problem !== "duplicates" && problem !== "videos",
+          )}
+          health={health}
+          context={context}
+          language={language}
+        />
+        <HealthProblemSection
+          kind="manual"
+          problems={HEALTH_PROBLEMS.filter(
+            (problem) => problem === "duplicates" || problem === "videos",
+          )}
+          health={health}
+          context={context}
+          language={language}
+        />
+        {health !== null && (
+          <ZeroCategories
+            health={health}
+            context={context}
+            language={language}
+            expanded={showZero}
+            onToggle={() => setShowZero((shown) => !shown)}
+          />
         )}
         <PlaylistsSection online={online} language={language} />
         {(left > 0 || swaps.length > 0 || genres.length > 0) && (
@@ -291,6 +302,92 @@ export function LibraryHealthPage() {
         </BottomAction>
       )}
     </SettingsEditorScreen>
+  );
+}
+
+function HealthProblemSection({
+  kind,
+  problems,
+  health,
+  context,
+  language,
+}: {
+  kind: "automatic" | "manual";
+  problems: readonly HealthProblem[];
+  health: LibraryHealth | null;
+  context: HealthContext | null;
+  language: Parameters<typeof formatNumber>[0];
+}) {
+  const { strings } = useLocalisation();
+  const h = strings.libraryHealth;
+  const active = problems.filter((problem) => health === null || healthCount(health, problem) > 0);
+  return (
+    <View>
+      <SettingsSectionHeading>{h.sections[kind]}</SettingsSectionHeading>
+      {active.map((problem) => (
+        <ProblemRow
+          key={problem}
+          problem={problem}
+          count={health === null ? null : healthCount(health, problem)}
+          row={
+            health === null || context === null
+              ? null
+              : healthRow(problem, healthCount(health, problem), context)
+          }
+          language={language}
+        />
+      ))}
+      <Hairline />
+    </View>
+  );
+}
+
+function ZeroCategories({
+  health,
+  context,
+  language,
+  expanded,
+  onToggle,
+}: {
+  health: LibraryHealth;
+  context: HealthContext | null;
+  language: Parameters<typeof formatNumber>[0];
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const { strings } = useLocalisation();
+  const h = strings.libraryHealth;
+  const clear = HEALTH_PROBLEMS.filter((problem) => healthCount(health, problem) === 0);
+  if (clear.length === 0) return null;
+  return (
+    <>
+      <Hairline />
+      <Press
+        accessibilityRole="button"
+        accessibilityLabel={`${expanded ? h.collapseClear : h.expandClear}: ${h.clearCategories(clear.length)}`}
+        accessibilityState={{ expanded }}
+        onPress={onToggle}
+        haptic="selection"
+        className="flex-row items-center justify-between py-3"
+      >
+        <Text variant="body" tone="secondary">
+          {h.clearCategories(clear.length)}
+        </Text>
+        <Text variant="body" tone="secondary">
+          {expanded ? "⌃" : "⌄"}
+        </Text>
+      </Press>
+      {expanded &&
+        clear.map((problem) => (
+          <ProblemRow
+            key={problem}
+            problem={problem}
+            count={0}
+            row={context === null ? null : healthRow(problem, 0, context)}
+            language={language}
+          />
+        ))}
+    </>
   );
 }
 
