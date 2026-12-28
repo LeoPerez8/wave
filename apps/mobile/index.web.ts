@@ -1,6 +1,7 @@
 import { canvasManifest, canvasParams } from "@wave/core";
 import ExpoLogBox from "@expo/log-box/LogBox";
 import { LoadSkiaWeb } from "@shopify/react-native-skia/lib/module/web";
+import { seedDiscoverMix } from "./src/canvas/approvedMix";
 import { loadCanvasDatabase } from "./src/canvas/canvasDatabase";
 import { canvasFailure } from "./src/canvas/canvasErrors";
 import { setCanvasParams } from "./src/canvas/params";
@@ -54,6 +55,7 @@ const boot = async (): Promise<void> => {
   }
   setCanvasParams(parsed.params);
   applyCanvasVariants(parsed.params);
+  if (parsed.params.state === "approved-discover-mix") seedDiscoverMix();
   const { CANVAS_SCENARIOS, canvasScenario, runCanvasScenario } =
     require("./src/canvas/scenarios") as typeof import("./src/canvas/scenarios");
   // The gallery and the smoke read the compiled registry, so a new scenario needs no second list.
@@ -61,6 +63,8 @@ const boot = async (): Promise<void> => {
     canvasManifest(CANVAS_SCENARIOS),
   );
   const scenario = canvasScenario(parsed.params.state);
+  const synthetic =
+    scenario?.name.startsWith("approved-") || scenario?.name.startsWith("home-most-played-");
 
   const { AppState, AccessibilityInfo, LogBox } =
     require("react-native") as typeof import("react-native");
@@ -106,7 +110,7 @@ const boot = async (): Promise<void> => {
   );
   await Promise.all([
     LoadSkiaWeb({ locateFile: () => "/canvas/data/canvaskit.wasm" }),
-    loadCanvasDatabase(parsed.params),
+    loadCanvasDatabase(synthetic ? { ...parsed.params, db: "empty" } : parsed.params),
   ]);
   const { endStackTransitions } =
     require("./src/canvas/stackTransitions") as typeof import("./src/canvas/stackTransitions");

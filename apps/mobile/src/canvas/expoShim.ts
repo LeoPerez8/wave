@@ -36,6 +36,11 @@ const answers: Record<string, (...args: never[]) => unknown> = {
   },
   "WaveNative.drawnTextSizes": (fontScale: number, largest: number) =>
     canvasTextSizes(fontScale, largest),
+  "WaveNative.songLinkHandling": () => ({
+    allowed: true,
+    hosts: { "open.spotify.com": 1, "music.youtube.com": 0 },
+  }),
+  "WaveNative.songLinkOpeners": () => null,
   "WaveNative.connectivity": () => canvasConnectivity(),
   "WaveNative.preferredLanguages": () => [canvasLanguage()],
   "WaveNative.backfillMediumCover": async () => true,

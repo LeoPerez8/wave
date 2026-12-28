@@ -61,7 +61,7 @@ const scenario = (
  * and its count reads the snapshot again, which holds none of it (no duplicates, every cover):
  * that count is undone. A count over the same songs (a Leave as Is tapped on the canvas) lands.
  */
-const holdCount = async (): Promise<void> => {
+export const holdCount = async (): Promise<void> => {
   const { healthCountStore } = await healthStores();
   let held = healthCountStore.get();
   healthCountStore.subscribe(() => {
@@ -85,7 +85,7 @@ const fixing = async (done: number, total: number): Promise<void> => {
  * Duplicates the snapshot lacks (it has none): its songs of the same title and credit, two by
  * two, as if they were the same recording on the same album.
  */
-const withDuplicates = async (): Promise<void> => {
+export const withDuplicates = async (): Promise<void> => {
   const { files, health } = await readyCount();
   const { showHealthOf } = await healthStores();
   const byName = new Map<string, number[]>();

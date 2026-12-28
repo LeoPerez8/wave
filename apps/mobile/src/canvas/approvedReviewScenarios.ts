@@ -1,0 +1,433 @@
+/** Deterministic, page-local data for reviewing the approved mobile screens (#3060). */
+import type { UntargetedScenario } from "./scenarios";
+import { replaceWithSongPlays } from "./madeUpSongPlays";
+import { waitForControl } from "./waitFor";
+import type { OrbitCoverFound, OrbitSong, ServedOrbit } from "@wave/core";
+
+const artists = ["The Harbor Lights", "Violet Lamp", "Ana Moura Lins", "Night Ferry"];
+const songs = Array.from({ length: 24 }, (_, place) => {
+  const artist = artists[place % artists.length]!;
+  return {
+    title:
+      place < 2
+        ? "Paper Moonrise"
+        : `${["Paper", "Glass", "Quiet", "Golden"][place % 4]} ${["Moonrise", "Harbor", "Garden", "Sunset", "Dawn", "Mist"][Math.floor(place / 4)]}`,
+    artist: place < 2 ? artists[0]! : artist,
+    album: place < 2 ? "Paper Skies" : `${artist} ${1 + Math.floor(place / 8)}`,
+    genre: ["Indie rock", "Pop", "MPB", "Electronic"][place % 4],
+    year: 2024 - (place % 4),
+    trackNumber: place + 1,
+    durationMs: 180_000,
+  } as const;
+});
+
+/** Seed synthetic rows into this Canvas page's in-memory database. */
+const readyLibrary = async (): Promise<void> => {
+  const { saveMadeUpSongs, madeUpSongsChanged } = await import("./madeUpSongs");
+  const { setCanvasOnline } = await import("./canvasConnectivity");
+  const { readLibrary } = await import("./libraryRead");
+
+  const { setYtMusicEnabled } = await import("@/settings/ytMusic");
+  const { setArtistPhotosEnabled } = await import("@/settings/artistPhotos");
+  const { setLyricsAndGenreLookupsEnabled } = await import("@/settings/lyricsAndGenre");
+  setCanvasOnline(false);
+  setLyricsAndGenreLookupsEnabled(false);
+  setYtMusicEnabled(true);
+  setArtistPhotosEnabled(false);
+  await saveMadeUpSongs("approved-review", songs);
+  await (await import("./madeUpLibrary")).madeUpSongsLookedUp();
+  const librarySongs = await readLibrary((store) => store.listSongs);
+  // Four different covers for Forgotten favorites and the personal playlist mosaic.
+  const picks = librarySongs.filter((song) => song.title.endsWith("Harbor"));
+  await readLibrary((store) =>
+    store.setFavorites(
+      picks.map(({ id }) => id),
+      true,
+    ),
+  );
+  await readLibrary((store) =>
+    store.createPlaylist(
+      "Noites de papel",
+      [...picks, ...librarySongs.filter((song) => !picks.includes(song)).slice(0, 4)].map(
+        ({ id }) => ({ source: "library", trackId: id }),
+      ),
+    ),
+  );
+
+  await madeUpSongsChanged();
+};
+
+const seedOtherOrbits = async () => {
+  const { signInCanvasAccount } = await import("./canvasAccount");
+  const { keepOrbitCovers, keepOtherOrbits, setOtherOrbitsChoice } =
+    await import("@/home/otherOrbitsStore");
+  const { showListening } = await import("./otherOrbitsFixture");
+  const { madeUpPicture } = await import("./madeUpPicture");
+  signInCanvasAccount({ email: "canvas-owner@example.com", name: "Alex", photoUrl: null });
+  const names = ["Marina", "Caio", "Teo", "Bia", "Lu", "Rafa"];
+  const now = Date.now();
+  const covers = new Map<string, OrbitCoverFound>();
+  const orbits: ServedOrbit[] = names.map((name, person) => ({
+    accountId: `canvas-${name.toLowerCase()}`,
+    name,
+    photo: null,
+    summary: {
+      at: now - (person + 1) * 86_400_000,
+      orbit: Array.from({ length: 9 }, (_, place): OrbitSong => {
+        const recordingKey = `canvas-orbit-${person}-${place}`;
+        const picture = madeUpPicture(person * 9 + place);
+        covers.set(recordingKey, { library: picture, lookedUp: picture });
+        return {
+          recordingKey,
+          videoId: null,
+          title: ["Paper Moonrise", "Soft Morning", "Glass Harbor"][place % 3]!,
+          credit: artists[(person + place) % artists.length]!,
+          album: `${name} ${place + 1}`,
+          albumArtist: artists[person % artists.length]!,
+          durationMs: 180_000,
+        };
+      }),
+      taste: { songs: [], artists: [], genres: [] },
+      disliked: [],
+    },
+  }));
+  keepOrbitCovers(covers);
+  keepOtherOrbits({ readAt: now, orbits });
+  setOtherOrbitsChoice(["canvas-marina", "canvas-caio", "canvas-teo", "canvas-bia"]);
+  // The first focus read can finish after sign-in. Replay the service answer once Home is mounted.
+  const listen = () => showListening(orbits, true);
+  listen();
+  return listen;
+};
+
+const homeMostPlayed = (
+  name: string,
+  selected: "songs" | "albums" | "artists" | "favorites",
+): UntargetedScenario => ({
+  name,
+  route: "/",
+  target: null,
+  shows: `Home's Most played section with its ${selected} tab selected and synthetic rows.`,
+  open: async () => {
+    (await import("@/settings/artistPhotos")).setArtistPhotosEnabled(false);
+    await replaceWithSongPlays(
+      "approved-review-plays",
+      songs,
+      songs.map((_, song) => ({
+        song,
+        startedAt: Date.now() - (songs.length - song) * 86_400_000,
+      })),
+    );
+    await (await import("./madeUpLibrary")).madeUpSongsLookedUp();
+    const { readLibrary } = await import("./libraryRead");
+    const rows = await readLibrary((store) => store.listSongs);
+    await (
+      await import("@/library/favorites")
+    ).setFavorites(
+      rows.slice(0, 4).map(({ id }) => id),
+      true,
+    );
+    await (await import("./madeUpSongs")).madeUpSongsChanged();
+    const { currentHomeArrangement, setHomeArrangement } =
+      await import("@/home/homeArrangementSetting");
+    const arrangement = currentHomeArrangement();
+    setHomeArrangement({
+      ...arrangement,
+      sections: ["most-played", ...arrangement.sections.filter((id) => id !== "most-played")],
+    });
+    const { strings } = (await import("@/localisation/localisation")).currentLocalisation();
+    const label =
+      selected === "favorites" ? strings.home.sections.favorites : strings.stats.facts[selected];
+    const tab = await waitForControl(() => {
+      const radios =
+        [...document.querySelectorAll<HTMLElement>('[role="radiogroup"]')]
+          .map((group) => [...group.querySelectorAll<HTMLElement>('[role="radio"]')])
+          .find((group) => group.length === 4) ?? [];
+      return radios.find((element) => element.getAttribute("aria-label") === label);
+    }, name);
+    tab.click();
+  },
+});
+
+export const APPROVED_REVIEW_SCENARIOS: readonly UntargetedScenario[] = [
+  homeMostPlayed("home-most-played-songs", "songs"),
+  homeMostPlayed("home-most-played-albums", "albums"),
+  homeMostPlayed("home-most-played-artists", "artists"),
+  homeMostPlayed("home-most-played-favorites", "favorites"),
+  {
+    name: "approved-dj-jam",
+    route: "/dj",
+    target: null,
+    shows: "DJ in Jam with synthetic public profiles and two people selected.",
+    open: async () => {
+      await seedOtherOrbits();
+      const { setYtMusicEnabled } = await import("@/settings/ytMusic");
+      const { djJamRemembered } = await import("@/dj/djJam");
+      setYtMusicEnabled(true);
+      djJamRemembered.set({ mode: "jam", picked: ["owner", "canvas-marina", "canvas-caio"] });
+    },
+  },
+  {
+    name: "approved-all-orbits-picker",
+    route: "/",
+    target: null,
+    shows: "All Orbits picker with synthetic people, selection and current listening state.",
+    open: async () => {
+      const listen = await seedOtherOrbits();
+      const { currentHomeArrangement, setHomeArrangement } =
+        await import("@/home/homeArrangementSetting");
+      const arrangement = currentHomeArrangement();
+      setHomeArrangement({
+        ...arrangement,
+        sections: ["in-your-orbit", ...arrangement.sections.filter((id) => id !== "in-your-orbit")],
+      });
+      const { strings } = (await import("@/localisation/localisation")).currentLocalisation();
+      const text = strings.home.otherOrbits;
+      const action = await waitForControl(
+        () =>
+          [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(
+            (element) =>
+              (element.getAttribute("aria-label") ?? element.textContent?.trim()) === text.all(4),
+          ),
+        "All Orbits picker action",
+      );
+      listen();
+      action.click();
+      await waitForControl(
+        () => document.querySelector(`input[aria-label="${text.search}"]`),
+        "All Orbits picker",
+      );
+      listen();
+      await waitForControl(
+        () =>
+          document.querySelectorAll(`[aria-label="${text.liveName("Teo")}"]`).length >= 2
+            ? true
+            : null,
+        "Listening now in All Orbits",
+      );
+    },
+  },
+  {
+    name: "approved-discover-mix",
+    route: "/",
+    target: null,
+    shows: "A saved Discover mix with fourteen songs.",
+    open: async () => {
+      await readyLibrary();
+      (await import("@/ytmusic/routes")).openDiscoverMix("artist:violet-lamp");
+    },
+  },
+  {
+    name: "approved-downloads",
+    route: "/settings/downloads",
+    target: null,
+    shows: "Downloads with three failed songs and two in progress.",
+    open: async () => {
+      await (await import("./screenScenarios")).releaseNoticeSaid();
+      (await import("@/settings/ytMusic")).setYtMusicEnabled(true);
+      const { madeUpDownloads } = await import("./undoScenarios");
+      (await import("@/ytmusic/downloadJournal")).journal.set(madeUpDownloads(5, 3));
+    },
+  },
+  {
+    name: "approved-music-folders",
+    route: "/music-folders",
+    target: null,
+    shows: "Music folders across two storage volumes with one excluded subfolder.",
+    open: async () => {
+      const { readLibrary } = await import("./libraryRead");
+      const roots = await readLibrary((store) => store.listRoots);
+      await readLibrary((store) =>
+        store.addRoot(
+          "/storage/emulated/0/Music",
+          roots.map((root) => root.path),
+        ),
+      );
+      await readLibrary((store) => store.addRoot("/storage/emulated/0/Downloads", []));
+      await readLibrary((store) => store.addRoot("/storage/1A2B-3C4D/Albums", []));
+      await readLibrary((store) =>
+        store.addExcludedFolder("/storage/emulated/0/Music/Recordings", []),
+      );
+      await readyLibrary();
+      (await import("@/library/libraryChanges")).publishLibraryChange({ kind: "folders" });
+    },
+  },
+  {
+    name: "approved-library-six-categories",
+    route: "/library",
+    target: null,
+    shows:
+      "The Library's six categories with synthetic songs, albums, artists, genres, favorites and playlists.",
+    open: async () => {
+      await readyLibrary();
+      const { scanState } = await import("@/library/LibraryScan");
+      await waitForControl(
+        () => (scanState.get().status === "scanning" ? null : true),
+        "Library scan",
+      );
+      const { libraryEntries } = await import("@/library/libraryEntriesSetting");
+      libraryEntries.set(["songs", "playlists", "albums", "artists", "favorites", "genres"]);
+    },
+  },
+  {
+    name: "approved-artist-detail",
+    route: "/library/artists",
+    target: null,
+    shows: "An artist page opened from a synthetic Library artist.",
+    open: async () => {
+      await readyLibrary();
+      const { openArtist } = await import("@/library/routes");
+      const artist = (
+        await (await import("./libraryRead")).readLibrary((store) => store.listArtists)
+      )[0];
+      if (!artist) throw new Error("Approved review fixture did not create an artist");
+      openArtist(artist.id, artist);
+    },
+  },
+  {
+    name: "approved-album-detail",
+    route: "/library/albums",
+    target: null,
+    shows: "An album page opened from a synthetic Library album.",
+    open: async () => {
+      await readyLibrary();
+      const { openAlbum } = await import("@/library/routes");
+      const album = (
+        await (await import("./libraryRead")).readLibrary((store) => store.listAlbums)
+      )[0];
+      if (!album) throw new Error("Approved review fixture did not create an album");
+      openAlbum(album.id, album);
+    },
+  },
+  {
+    name: "approved-search-results",
+    route: "/search",
+    target: null,
+    shows: "Search results with synthetic Library rows.",
+    open: async () => {
+      await readyLibrary();
+      (await import("@/search/queryRequest")).openSearch("Paper Moonrise");
+      const input = await waitForControl(
+        () => document.querySelector<HTMLInputElement>("input"),
+        "Approved Search",
+      );
+      input.blur();
+      await waitForControl(
+        () => (document.body.innerText.includes(artists[0]!) ? true : null),
+        "Search results",
+      );
+    },
+  },
+  {
+    name: "approved-followed-artists",
+    route: "/settings/followed-artists",
+    target: null,
+    shows: "Followed Artists populated with synthetic artists.",
+    open: async () => {
+      await readyLibrary();
+      const { readLibrary } = await import("./libraryRead");
+      for (const name of artists.slice(0, 3))
+        await readLibrary((store) =>
+          store.setFollow(
+            { name, ytBrowseId: `canvas-${name.toLowerCase().replaceAll(" ", "-")}` },
+            "releases",
+          ),
+        );
+      await (await import("@/library/follows")).reloadFollows();
+    },
+  },
+  {
+    name: "approved-playlists",
+    route: "/playlists",
+    target: null,
+    shows: "Personal playlists and a received invitation.",
+    open: async () => {
+      await readyLibrary();
+      const { readLibrary } = await import("./libraryRead");
+      const rows = await readLibrary((store) => store.listSongs);
+      for (const [i, name] of ["Late summer", "Quiet nights", "Sunrise"].entries())
+        await readLibrary((store) =>
+          store.createPlaylist(
+            name,
+            rows.slice(i, i + 6).map(({ id }) => ({ source: "library", trackId: id })),
+          ),
+        );
+      (await import("@/library/playlists")).playlistsChanged(
+        (await readLibrary((store) => store.listPlaylists)).map((row) => row.id),
+      );
+      await (await import("./collaborationScenarios")).seedReceivedInvite(-1);
+    },
+  },
+  {
+    name: "approved-smart-playlist",
+    route: "/",
+    target: null,
+    shows:
+      "An editable Forgotten favorites smart playlist with synthetic Library songs and its rules action.",
+    open: async () => {
+      await readyLibrary();
+      (await import("./canvasDatabase"))
+        .canvasDatabase()
+        .exec(`UPDATE song_stars SET added_at = ${Date.now() - 365 * 86400000}`);
+      await (await import("./madeUpSongs")).madeUpSongsChanged();
+      const { router } = await import("expo-router");
+      router.push("/library/smart/forgotten-favorites");
+      await waitForControl(
+        () => (location.pathname === "/library/smart/forgotten-favorites" ? true : null),
+        "Editable smart playlist",
+      );
+    },
+  },
+  {
+    name: "approved-library-health",
+    route: "/settings/library-health",
+    target: null,
+    shows: "Library Health counted over the synthetic Library files.",
+    open: async () => {
+      await readyLibrary();
+      const { showHealthOf } = await import("@/library/libraryHealth");
+      const files = await (
+        await import("./libraryRead")
+      ).readLibrary((store) => store.listLibraryHealthSongs);
+      await showHealthOf(files.map((file, i) => (i < 4 ? { ...file, thumbPath: null } : file)));
+      const { withDuplicates, holdCount } = await import("./libraryHealthScenarios");
+      await withDuplicates();
+      await holdCount();
+    },
+  },
+  {
+    name: "approved-collaboration",
+    route: "/library/playlists",
+    target: null,
+    shows: "The Collaboration screen with synthetic playlist members and pending invites.",
+    open: async () => {
+      await readyLibrary();
+      const { readLibrary } = await import("./libraryRead");
+      const playlist = (await readLibrary((store) => store.listPlaylists))[0];
+      if (!playlist) throw new Error("Approved review fixture did not create a playlist");
+      await (await import("./collaborationScenarios")).seedCollaboration(playlist);
+      (await import("@/collaboration/routes")).openCollaboration(playlist.id);
+    },
+  },
+  {
+    name: "approved-duplicates",
+    route: "/settings/library-health/duplicates",
+    target: null,
+    shows: "The duplicate copies state with synthetic matching recordings.",
+    open: async () => {
+      await readyLibrary();
+      const { readLibrary } = await import("./libraryRead");
+      const copy = (await readLibrary((store) => store.listSongs)).find(
+        (row) => row.title === "Paper Moonrise",
+      )!;
+      await readLibrary((store) => store.setFavorites([copy.id], true));
+      await readLibrary((store) =>
+        store.createPlaylist("Road trip", [{ source: "library", trackId: copy.id }]),
+      );
+      await (await import("@/library/libraryHealth")).countLibraryHealth();
+      const { withDuplicates, holdCount } = await import("./libraryHealthScenarios");
+      await withDuplicates();
+      await holdCount();
+    },
+  },
+];
