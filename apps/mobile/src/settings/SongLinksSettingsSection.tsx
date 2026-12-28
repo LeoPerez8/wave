@@ -35,6 +35,7 @@ export function SongLinksSettingsSection() {
   return (
     <DisclosureSection
       title={strings.settings.songLinks}
+      accountHeader
       leading={
         <AccountServiceMark>
           <IconLink size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />

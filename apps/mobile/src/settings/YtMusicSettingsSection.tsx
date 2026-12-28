@@ -109,6 +109,7 @@ export function YtMusicSettingsSection() {
   return (
     <DisclosureSection
       title="YT Music"
+      accountHeader
       leading={<AccountServiceMark>Y</AccountServiceMark>}
       detail={strings.settings.accountPurposeYtMusic}
       value={

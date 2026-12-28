@@ -181,6 +181,7 @@ export function WaveAccountSettingsSection() {
   return (
     <DisclosureSection
       title={strings.settings.waveAccount}
+      accountHeader
       leading={<AccountServiceMark>W</AccountServiceMark>}
       detail={strings.settings.accountPurposeWave}
       value={
