@@ -6,6 +6,7 @@ import IconX from "@tabler/icons-react-native/IconX";
 import {
   catalogueOf,
   discoverTrackId,
+  displayTag,
   joinArtists,
   ytAlbumDownloadButton,
   ytAlbumSongs,
@@ -444,7 +445,8 @@ interface YtMix {
 }
 
 function YtSongListPage({ id, head, songs, listed, artists }: YtMix) {
-  const { strings } = useLocalisation();
+  const { strings, language } = useLocalisation();
+  const artistLabel = (name: string) => displayTag(name, "artist", language);
   const [namesOnly, setNamesOnly] = useState(false);
   const { width } = useWindowDimensions();
   const gap = CELL * 1.5;
@@ -507,7 +509,11 @@ function YtSongListPage({ id, head, songs, listed, artists }: YtMix) {
               </View>
               {artists.length > 0 &&
                 (namesOnly ? (
-                  <Text variant="footnote" tone="secondary" accessibilityLabel={artists.join(", ")}>
+                  <Text
+                    variant="footnote"
+                    tone="secondary"
+                    accessibilityLabel={artists.map(artistLabel).join(", ")}
+                  >
                     {head.line}
                   </Text>
                 ) : (
@@ -525,7 +531,7 @@ function YtSongListPage({ id, head, songs, listed, artists }: YtMix) {
                           large
                         />
                         <Text variant="footnote" style={{ textAlign: "center" }}>
-                          {name}
+                          {artistLabel(name)}
                         </Text>
                       </View>
                     ))}

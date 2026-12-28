@@ -25,7 +25,8 @@ export const discoverEn = {
   participatingArtists: "Artists",
   artistsNamesOnly: "Names only",
   artistsShow: "Show artists",
-  andOthers: (names: string) => `${names} and others`,
+  andOthers: (names: readonly string[], more: boolean) =>
+    `${names.join(", ")}${more ? " and others" : ""}`,
   updating: "Updating…",
   buildingMixes: "Building your mixes",
   findingSongs: "Finding songs",

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement, type ComponentProps } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { loadWithStubs, nativeStubs, stubImports } from "../perf/renderHarness.ts";
+import { loadWithStubs, nativeStubs, stubImports, stubModule } from "../perf/renderHarness.ts";
 
 const playlist = {
   id: "forgotten-favorites",
@@ -62,6 +62,13 @@ const [{ default: SmartPlaylistScreen }, { YtSongList }] = await loadWithStubs<
     "@/pageGradient/PageGradient": { PageTopGradient: "() => null" },
   }),
   ...nativeStubs(),
+  "@/localisation/localisation": stubModule(`
+    import { catalogueOf } from ${JSON.stringify(import.meta.resolve("@wave/core"))};
+    export const useLocalisation = () => {
+      const language = globalThis.waveHeaderLanguage ?? "en";
+      return { language, strings: catalogueOf(language) };
+    };
+  `),
 });
 
 const lines = (tree: ReactTestRenderer) =>
@@ -105,6 +112,34 @@ test("a mix fits three portraits across, keeps the other artists and toggles to 
     assert.deepEqual(sizes(), [84, 84, 84, 84]);
   } finally {
     act(() => tree?.unmount());
+  }
+});
+
+test("a mix translates portrait and spoken names while looking up the original artist", () => {
+  const song = { videoId: "one", durationMs: 180_000 };
+  const props = {
+    id: "artist:a",
+    head: { title: "Mix de A", line: "A, Artista desconhecido, C e outros", artworkUrl: null },
+    artists: ["A", "Unknown Artist", "C", "D"],
+    listed: [{ source: "stream", song }],
+    songs: [song],
+  } as unknown as ComponentProps<typeof YtSongList>;
+  let tree!: ReactTestRenderer;
+  Object.assign(globalThis, { waveHeaderLanguage: "pt-BR" });
+  try {
+    act(() => {
+      tree = create(createElement(YtSongList, props));
+    });
+    assert.ok(lines(tree).includes("Artista desconhecido"));
+    const portraits = tree.root.findAllByType("portrait" as never);
+    assert.equal(portraits[1]!.props.artist.name, "Unknown Artist");
+    act(() => {
+      tree.root.findByProps({ label: "Só nomes" }).props.onPress();
+    });
+    assert.ok(tree.root.findByProps({ accessibilityLabel: "A, Artista desconhecido, C, D" }));
+  } finally {
+    act(() => tree?.unmount());
+    Reflect.deleteProperty(globalThis, "waveHeaderLanguage");
   }
 });
 
