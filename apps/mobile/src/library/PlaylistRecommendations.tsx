@@ -352,11 +352,13 @@ export function PlaylistRecommendations({
               )}
             </MotionSlot>
           ))}
-          {!state.loading && state.error === null && last < 0 && (
-            <Text variant="subheadline" tone="secondary">
-              {items.length === 0 ? text.addSongsForRecommendations : text.noMoreMatching}
-            </Text>
-          )}
+          <MotionSlot active={visible}>
+            {!state.loading && state.error === null && last < 0 && (
+              <Text variant="subheadline" tone="secondary">
+                {items.length === 0 ? text.addSongsForRecommendations : text.noMoreMatching}
+              </Text>
+            )}
+          </MotionSlot>
         </View>
       )}
       {(state.error === "save" || state.error === "load") && (

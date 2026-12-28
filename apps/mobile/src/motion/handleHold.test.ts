@@ -53,7 +53,11 @@ test("a playlist's grip keeps the row's swipe off it only while it shows", () =>
   // Always sent: left out of an update, a hit slop keeps its previous value on the native side.
   assert.match(swipeable, /usePanGesture\(\{[^}]*hitSlop: handleSwipeSlop\(handleWidth\),/);
   const row = readFileSync(join(src, "songs/SongRow.tsx"), "utf8");
-  assert.match(row, /<SwipeableRow swipe=\{swipe\}[^>]* handleWidth=\{props\.handleWidth\}>/);
+  const gesture = row.match(/<SwipeableRow\b[^>]*>/)?.[0];
+  assert.ok(gesture);
+  assert.match(gesture, /\senabled=\{!props\.selecting\}/);
+  assert.match(gesture, /\sswipe=\{props\.selecting \? NO_SWIPE : swipe\}/);
+  assert.match(gesture, /\shandleWidth=\{props\.handleWidth\}/);
   const playlist = readFileSync(join(src, "library/PlaylistItems.tsx"), "utf8");
   assert.match(playlist, /handleWidth: grip \? GRIP_WIDTH : 0/);
 });
