@@ -64,3 +64,25 @@ test("an unplayed playlist song qualifies until removed", async () => {
   db.run(sql`UPDATE playlist_items SET deleted = 1 WHERE playlist_id = ${playlistId}`);
   assert.equal(songArtwork(db, row).eligible, false);
 });
+
+import { artworkReferences } from "./artworkExpiry.ts";
+
+test("playlist and recent history protect covers, absent artists lose only old photos", async () => {
+  const db = await openTestDatabase();
+  createPlaylist(db, "Drive", [{ source: "stream", song: stream }], 1);
+  db.run(
+    sql`INSERT INTO artist_photos (artist_key,outcome,checked_at,path,thumb_path) VALUES ('old','found',1,'old.jpg','thumb.jpg'),('new','found',20,'new.jpg','thumb2.jpg')`,
+  );
+  const refs = artworkReferences(db, 10);
+  assert.ok(refs.keys.has("v:video"));
+  assert.deepEqual(refs.photos, ["new.jpg"]);
+  db.run(sql`UPDATE playlist_items SET deleted=1`);
+  assert.equal(artworkReferences(db, 10).keys.has("v:video"), false);
+  const { candidate, credit } = streamCandidate(stream, null);
+  const { songId } = linkToSong(db, candidate, credit);
+  db.run(
+    sql`INSERT INTO play_events (song_id,video_id,counted,started_at,listened_ms,end_reason) VALUES (${songId},'video',1,15,20000,'completed')`,
+  );
+  assert.ok(artworkReferences(db, 10).keys.has("v:video"));
+  assert.equal(artworkReferences(db, 16).keys.has("v:video"), false);
+});

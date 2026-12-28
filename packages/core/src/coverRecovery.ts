@@ -94,3 +94,32 @@ export const coverCandidates = (source: string, pixels: number) =>
     address,
     size: coverPixels(address, pixels),
   }));
+
+/** A file may have many aliases. Decide once for the whole group before dropping any. */
+export function expiredArtwork(
+  now: number,
+  modified: Readonly<Record<string, number>>,
+  saved: ReadonlyMap<string, string>,
+  keptKeys: ReadonlySet<string>,
+  keptHashes: ReadonlySet<string>,
+) {
+  const aliases = new Map<string, string[]>();
+  const protectedHashes = new Set(keptHashes);
+  for (const [key, path] of saved) {
+    const hash = path.match(/\/([a-f0-9]{40})(?:\.\w+)?$/)?.[1];
+    if (!hash) throw new Error("Unknown saved artwork path");
+    if (keptKeys.has(key)) protectedHashes.add(hash);
+    const list = aliases.get(hash) ?? [];
+    list.push(key);
+    aliases.set(hash, list);
+  }
+  const covers: string[] = [];
+  const keys: string[] = [];
+  for (const [hash, at] of Object.entries(modified)) {
+    const links = aliases.get(hash);
+    if (protectedHashes.has(hash) || !(at > 0 && now - at >= (links ? 30 : 7) * 86400000)) continue;
+    covers.push(hash);
+    if (links) keys.push(...links);
+  }
+  return { covers, keys };
+}

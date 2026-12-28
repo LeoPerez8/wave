@@ -1,0 +1,64 @@
+import { expiredArtwork, type StoredCover } from "@wave/core";
+import { Storage } from "expo-sqlite/kv-store";
+import { freeTurn } from "@/lib/backgroundWork";
+import { appLog } from "@/log/appLog";
+import { WaveNative } from "@/native/waveNative";
+import { queueTracks } from "@/playback/queueTracks";
+import { libraryChangeVersion } from "./libraryChanges";
+import { LibraryStore } from "./LibraryStore";
+import { appRuntime } from "./runtime";
+
+const DAY = 86_400_000;
+const LAST = "artwork.lastCleanup";
+const PREFIX = "covers.saved.";
+const turn = () => freeTurn("artwork expiry");
+
+async function clean() {
+  const now = Date.now();
+  if (!WaveNative.oldArtwork || !WaveNative.pruneArtwork) return;
+  const last = Number(await Storage.getItem(LAST));
+  if (last <= now && now - last < DAY) return;
+  const before = now - 7 * DAY;
+  const old = await WaveNative.oldArtwork(before);
+  const names = (await Storage.getAllKeys()).filter((key) => key.startsWith(PREFIX));
+  const paths = new Map<string, string>();
+  for (let i = 0; i < names.length; i += 64) {
+    await turn();
+    for (const [key, value] of await Storage.multiGet(names.slice(i, i + 64))) {
+      if (value) paths.set(key.slice(PREFIX.length), (JSON.parse(value) as StoredCover).path);
+    }
+  }
+  await turn();
+  const version = libraryChangeVersion();
+  const refs = await appRuntime.runPromise(
+    // oxlint-disable-next-line react/rules-of-hooks -- Effect resolves the service.
+    LibraryStore.use((store) => store.artworkReferences(now - 30 * DAY)),
+  );
+  const queue = queueTracks.get();
+  const keep = (path: string | null) => {
+    const hash = path?.match(/\/([a-f0-9]{40})(?:[.]\w+)?$/)?.[1];
+    if (hash) refs.hashes.add(hash);
+  };
+  refs.queue.forEach(keep);
+  for (const track of queue.values()) keep(track.artworkPath);
+  const { covers, keys } = expiredArtwork(now, old, paths, refs.keys, refs.hashes);
+  const changed = () => libraryChangeVersion() !== version || queueTracks.get() !== queue;
+  // Drop aliases first. A crash can leave an orphan, never a pointer to a deleted file.
+  for (let i = 0; i < keys.length; i += 32) {
+    await turn();
+    if (changed()) return;
+    for (const key of keys.slice(i, i + 32)) {
+      const raw = Storage.getItemSync(PREFIX + key);
+      if (raw && (JSON.parse(raw) as StoredCover).path === paths.get(key))
+        Storage.removeItemSync(PREFIX + key);
+    }
+  }
+  if (changed()) return;
+  const bytes = await WaveNative.pruneArtwork(covers, refs.photos, before);
+  appLog("info", "Artwork", "Reclaimed " + bytes + " bytes");
+  await Storage.setItem(LAST, String(now));
+}
+
+export function startArtworkExpiry() {
+  void clean().catch(() => appLog("warn", "Artwork", "Cleanup incomplete, retry on next launch"));
+}

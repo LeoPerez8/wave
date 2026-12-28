@@ -5380,6 +5380,7 @@ export type {
 export * from "./smartPlaylistPage.ts";
 
 export {
+  expiredArtwork,
   coverCandidates,
   coverKeys,
   coverSource,
