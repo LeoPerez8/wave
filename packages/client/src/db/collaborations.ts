@@ -9,6 +9,7 @@
  */
 import {
   membershipChanges,
+  mergePlaylistEntries,
   privateCopyId,
   readCollaborationMember,
   type Collaboration,
@@ -143,15 +144,40 @@ const copyPrivately = (tx: LibraryDatabase, syncId: string): void => {
       ),
     )
     .run();
+  const copyId = privateCopyId(syncId);
+  const existing = tx.select().from(playlists).where(eq(playlists.syncId, copyId)).get();
+  const target = existing?.id ?? playlist.id;
   const entries = tx
-    .select({ id: playlistItems.id, syncId: playlistItems.syncId })
+    .select()
     .from(playlistItems)
     .where(eq(playlistItems.playlistId, playlist.id))
     .all();
   for (const entry of entries) {
+    const id = privateCopyId(entry.syncId);
+    const held =
+      existing && tx.select().from(playlistItems).where(eq(playlistItems.syncId, id)).get();
+    if (held) {
+      // A rejoin can bring back a song edited on either side since the first copy.
+      if (mergePlaylistEntries([{ ...held, id }], [{ ...entry, id }]).accepted.length) {
+        tx.update(playlistItems)
+          .set({
+            orderKey: entry.orderKey,
+            deleted: entry.deleted,
+            removedAt: entry.removedAt,
+            restoredAt: entry.restoredAt,
+            changedAt: entry.changedAt,
+            phoneId: entry.phoneId,
+            pushed: false,
+          })
+          .where(eq(playlistItems.id, held.id))
+          .run();
+      }
+      continue;
+    }
     tx.update(playlistItems)
       .set({
-        syncId: privateCopyId(entry.syncId),
+        playlistId: target,
+        syncId: id,
         libraryEntry: null,
         addedBy: null,
         pushed: false,
@@ -159,13 +185,16 @@ const copyPrivately = (tx: LibraryDatabase, syncId: string): void => {
       .where(eq(playlistItems.id, entry.id))
       .run();
   }
-  const copyId = privateCopyId(syncId);
-  tx.update(playlists)
-    .set({ syncId: copyId, pushed: false })
-    .where(eq(playlists.id, playlist.id))
-    .run();
-  copyPlaylistTimeline(tx, playlist.id, copyId);
-  tx.insert(privateCopyNotices).values({ playlistId: playlist.id }).onConflictDoNothing().run();
+  copyPlaylistTimeline(tx, playlist.id, copyId, target);
+  if (existing) {
+    tx.delete(playlists).where(eq(playlists.id, playlist.id)).run();
+  } else {
+    tx.update(playlists)
+      .set({ syncId: copyId, pushed: false })
+      .where(eq(playlists.id, playlist.id))
+      .run();
+  }
+  tx.insert(privateCopyNotices).values({ playlistId: target }).onConflictDoNothing().run();
 };
 
 /**
