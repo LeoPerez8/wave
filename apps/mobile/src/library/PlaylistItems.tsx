@@ -153,7 +153,7 @@ const DRAG_ROWS = dragRowsThrough(entryOf, entryKey, checkable);
  * [inPlaylist] when its menu and swipes can remove it from the playlist shown (a removed song
  * isn't in it, and a playlist Wave doesn't own keeps its songs).
  */
-export const playlistEntrySong = (item: PlaylistPageEntry, inPlaylist: boolean): SongListEntry => {
+const playlistEntrySong = (item: PlaylistPageEntry, inPlaylist: boolean): SongListEntry => {
   switch (item.source) {
     case "library": {
       const entry = librarySongEntry(item.track);
@@ -177,7 +177,7 @@ export const playlistEntrySong = (item: PlaylistPageEntry, inPlaylist: boolean):
 };
 
 /** A playlist entry's menu, as its kind of song has it; [options]' `playlistItem` is its place. */
-export const openPlaylistEntryActions = (
+const openPlaylistEntryActions = (
   entry: PlaylistPageEntry,
   options: MenuOptions & { readonly playlistItem?: PlaylistPlace | undefined },
 ): void => {
