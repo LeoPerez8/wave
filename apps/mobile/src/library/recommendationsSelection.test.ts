@@ -328,3 +328,43 @@ test("a pending recommendation holds its place until exhausted, then closes only
     sectionSight.set(1);
   }
 });
+
+test("the exhausted message takes space as the final offer closes and yields to a refill", async () => {
+  const initial = session.get();
+  const one = { ...initial, slots: [null, null, SLOTS[2]!] };
+  const empty = { ...initial, slots: [null, null, null] };
+  session.set(one);
+  let tree!: ReactTestRenderer;
+  await act(() => {
+    tree = create(createElement(Screen, { shown: true }));
+  });
+  try {
+    const frames = tree.root.findAll(
+      (node) => typeof node.type === "string" && typeof node.props.onLayout === "function",
+    );
+    const message = "No more matching songs right now.";
+    const layout = (index: number, height: number) =>
+      frames[index]!.props.onLayout({ nativeEvent: { layout: { height } } });
+    resetTimedAnimations();
+    assert.equal(frames.length, 4, "the message has a measured place before dismissal");
+    layout(2, 84);
+    layout(3, 0);
+    await act(() => session.set({ ...empty, pendingSlots: [2] }));
+    assert.equal(tree.root.findAllByProps({ children: message }).length, 0);
+    assert.equal(timedAnimations(), 0);
+    await act(() => session.set(empty));
+    assert.ok(frames[3]!.findByProps({ children: message }));
+    layout(2, 0);
+    layout(3, 48);
+    assert.equal(timedAnimations(), 2);
+    await act(() => session.set(one));
+    assert.equal(tree.root.findAllByProps({ children: message }).length, 0);
+    assert.ok(frames[2]!.findByProps({ slot: "c" }));
+    layout(2, 84);
+    layout(3, 0);
+    assert.equal(timedAnimations(), 4);
+  } finally {
+    await act(() => tree.unmount());
+    session.set(initial);
+  }
+});
