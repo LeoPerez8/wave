@@ -379,8 +379,8 @@ export function* completeMagicRadioBatchSteps(
   fallback?: () => MagicRadioFallback,
   jam?: readonly JamMemberTaste[],
   transition?: () => MagicBatchTransitions | null,
+  size = batchSize(session),
 ): Generator<void, CompletedMagicRadioBatch> {
-  const size = batchSize(session);
   const fitting = {
     seed: yield* filterSteps(seed, fitsGenre),
     liked: yield* filterSteps(liked, fitsGenre),

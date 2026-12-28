@@ -38,6 +38,8 @@ export interface QueueEntry {
    * and shuffle and the next lap forget the drag (`undragged`).
    */
   readonly dragged?: "in" | "out" | undefined;
+  /** A Magic Queue recommendation positioned by hand must survive opening refinement. */
+  readonly magicMoved?: true;
   /**
    * The context's own entry this one plays (a playlist's item id), when the
    * play named them (`QueueContextItem`). Lined-up songs and Magic Queue's
@@ -68,6 +70,8 @@ export interface QueueState {
   readonly repeat: RepeatMode;
   /** The counter the next entry key is made from. */
   readonly nextKey: number;
+  /** Automatic removals in the most recent opening refinement, ignored by Magic Queue learning. */
+  readonly refinedOut?: readonly string[];
   /**
    * Up Next was cleared (`clearUpNext`): nothing fills it again (a Magic
    * Queue's batches, a play adding its songs, a queue continuing at its end)
@@ -187,6 +191,13 @@ export type QueueCommand =
    * aren't taken for songs lined up by hand. Nothing joins an empty queue.
    */
   | { readonly type: "append"; readonly trackIds: readonly string[] }
+  /** Replace only the opening slots prepared against this exact queue, retaining native ids. */
+  | {
+      readonly type: "refineMagic";
+      readonly from: QueueState;
+      readonly replaceKeys: ReadonlySet<string>;
+      readonly trackIds: readonly string[];
+    }
   /** Adopt a Magic Queue session without replacing playback; a changed queue refuses it. */
   | { readonly type: "continueMagicQueue"; readonly sessionId: string; readonly from: QueueState }
   /**
@@ -1263,6 +1274,35 @@ const append = (state: QueueState, trackIds: readonly string[]): QueueResult => 
   return result({ ...state, entries: [...state.entries, ...added], nextKey });
 };
 
+/** Reuse each returning song's key, but let it take the slot's position in context order. */
+const refineMagic = (
+  state: QueueState,
+  keys: ReadonlySet<string>,
+  trackIds: readonly string[],
+): QueueResult => {
+  const replace = state.entries.filter((entry) => keys.has(entry.key));
+  if (replace.length === trackIds.length && replace.every((e, i) => e.trackId === trackIds[i]))
+    return result(state);
+  const existing = new Map(replace.map((entry) => [entry.trackId, entry]));
+  const refinedOut = replace
+    .filter((entry) => !trackIds.includes(entry.trackId))
+    .map((entry) => entry.key);
+  let nextKey = state.nextKey;
+  let last = state.entries.reduce((most, entry) => Math.max(most, entry.contextIndex ?? -1), -1);
+  const entries: QueueEntry[] = [];
+  let index = 0;
+  const take = (trackId: string, contextIndex: number | null) => {
+    const key = existing.get(trackId)?.key ?? String(nextKey++);
+    entries.push({ key, trackId, contextIndex });
+  };
+  for (const entry of state.entries) {
+    if (!keys.has(entry.key)) entries.push(entry);
+    else if (index < trackIds.length) take(trackIds[index++]!, entry.contextIndex);
+  }
+  while (index < trackIds.length) take(trackIds[index++]!, ++last);
+  return result({ ...state, entries, nextKey, refinedOut });
+};
+
 /** How many songs a tap on More from this artist adds. */
 export const MORE_FROM_ARTIST = 3;
 
@@ -1379,7 +1419,7 @@ const move = (state: QueueState, { key, after, before, inside }: UpNextMove): Qu
   const to = placeIn(entries, state.index, { after, before });
   const moved = inside === undefined || state.shuffle ? entry! : dropped(entry!, inside);
   if (to === from && moved === entry) return result(state);
-  entries.splice(to, 0, moved);
+  entries.splice(to, 0, state.context?.kind === "magic" ? { ...moved, magicMoved: true } : moved);
   return result(keepingPlaces({ ...state, entries }));
 };
 
@@ -1811,6 +1851,10 @@ const reduceCommand = (
       return state.upNextCleared === true
         ? result(state)
         : append(state, playing(command.trackIds, passOver));
+    case "refineMagic":
+      return state !== command.from || state.upNextCleared || state.shuffle
+        ? result(state)
+        : refineMagic(state, command.replaceKeys, playing(command.trackIds, passOver));
     case "continueMagicQueue":
       return state !== command.from
         ? result(state)
