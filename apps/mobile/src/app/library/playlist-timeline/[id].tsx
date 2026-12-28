@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { HistoricalSongRow } from "@/songs/SongRow";
 import { Image, FlatList, View } from "react-native";
 import { router } from "@/lib/timingRouter";
 import { useLocalSearchParams } from "expo-router";
@@ -303,26 +304,14 @@ export default function PlaylistTimelineScreen() {
             case "song": {
               const { song } = item;
               return (
-                <View className="bg-elevated px-3 flex-row items-center gap-3 py-1">
-                  {song.artworkUri ? (
-                    <Image
-                      source={{ uri: song.artworkUri }}
-                      accessibilityIgnoresInvertColors
-                      className="h-10 w-10"
-                      style={{ borderRadius: RADIUS.row }}
-                    />
-                  ) : (
-                    <View style={{ borderRadius: RADIUS.row }} className="h-10 w-10 bg-fill" />
-                  )}
-                  <View className="flex-1">
-                    <Text variant="body">
-                      <Highlight text={song.title} query={query} />
-                    </Text>
-                    <Text variant="footnote" tone="secondary">
-                      <Highlight text={song.artists.join(", ")} query={query} />
-                    </Text>
-                  </View>
-                </View>
+                <HistoricalSongRow
+                  id={song.id}
+                  title={song.title}
+                  subtitle={song.artists.join(", ")}
+                  artworkUri={song.artworkUri ?? null}
+                  Highlight={Highlight}
+                  query={query}
+                />
               );
             }
             case "versions":

@@ -4,10 +4,12 @@ import type { PlaylistAddResult } from "@wave/client";
 import { LibraryStore, type LibraryStoreError } from "./LibraryStore";
 import {
   libraryQuery,
+  peekLibraryQuery,
   useLibraryQuery,
   keepRecentlyOpened,
   type LibraryQuery,
 } from "./sharedQueries";
+import { timelineVersionFromHistory } from "./playlistTimelinePresentation";
 import { appRuntime } from "./runtime";
 import { playlistsChanged } from "./playlists";
 
@@ -16,65 +18,80 @@ function useTimelineQuery<A>(query: LibraryQuery<A>) {
   return useLibraryQuery(query, undefined);
 }
 
+const openingQuery = (id: number) =>
+  libraryQuery(
+    `playlist-timeline-opening:${id}`,
+    { playlists: [id] },
+    Effect.flatMap(LibraryStore, (store) => store.playlistTimelineOpening(id)),
+  );
+
+const historyQuery = (id: number) =>
+  libraryQuery(
+    `playlist-timeline:${id}`,
+    { playlists: [id] },
+    Effect.flatMap(LibraryStore, (store) => store.playlistTimeline(id)),
+  );
+
+const currentQuery = (id: number) =>
+  libraryQuery(
+    `playlist-timeline-current:${id}`,
+    { playlists: [id], tracks: true },
+    Effect.flatMap(LibraryStore, (store) => store.currentPlaylistTimelineSongs(id)),
+  );
+
+export const preparePlaylistTimeline = (id: number) => keepRecentlyOpened(openingQuery(id));
+
 export const usePlaylistTimeline = (id: number) => {
-  const query = useMemo(
-    () =>
-      libraryQuery(
-        `playlist-timeline:${id}`,
-        { playlists: [id], tracks: true },
-        // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-        LibraryStore.use((store) => store.playlistTimeline(id)),
-      ),
-    [id],
-  );
-  return useTimelineQuery(query);
+  const opening = useMemo(() => openingQuery(id), [id]);
+  const history = useMemo(() => historyQuery(id), [id]);
+  const latest = useTimelineQuery(opening);
+  useEffect(() => keepRecentlyOpened(currentQuery(id)), [id]);
+  return useLibraryQuery(history, latest);
 };
 
-export const useCurrentPlaylistTimelineSongs = (id: number) => {
-  const query = useMemo(
-    () =>
-      libraryQuery(
-        `playlist-timeline-current:${id}`,
-        { playlists: [id], tracks: true },
-        // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-        LibraryStore.use((store) => store.currentPlaylistTimelineSongs(id)),
-      ),
-    [id],
-  );
-  return useTimelineQuery(query);
-};
+export const useCurrentPlaylistTimelineSongs = (id: number) =>
+  useTimelineQuery(useMemo(() => currentQuery(id), [id]));
 
-export const usePlaylistTimelineVersions = (id: number) => {
-  const query = useMemo(
-    () =>
-      libraryQuery(
-        `playlist-timeline-versions:${id}`,
-        { playlists: [id], tracks: true },
-        // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-        LibraryStore.use((store) => store.playlistTimelineVersions(id)),
-      ),
-    [id],
-  );
-  return useTimelineQuery(query);
-};
-
-export const usePlaylistTimelineVersionEntries = (
+export const usePlaylistTimelineVersion = (
   id: number,
   actionId: string,
   side: "before" | "after",
 ) => {
-  const query = useMemo(
+  const selected = useMemo(
     () =>
-      libraryQuery(
-        `playlist-timeline-version-entries:${id}:${actionId}:${side}`,
-        { playlists: [id], tracks: true },
-        // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-        LibraryStore.use((store) => store.playlistTimelineVersionEntries(id, actionId, side)),
+      timelineVersionFromHistory(
+        peekLibraryQuery(historyQuery(id)) ?? peekLibraryQuery(openingQuery(id)) ?? [],
+        actionId,
+        side,
       ),
     [id, actionId, side],
   );
-  return useTimelineQuery(query);
+  const query = useMemo(
+    () =>
+      selected
+        ? null
+        : libraryQuery(
+            `playlist-timeline-version:${id}:${actionId}:${side}`,
+            { playlists: [id] },
+            Effect.flatMap(LibraryStore, (store) =>
+              store.playlistTimelineVersion(id, actionId, side),
+            ),
+          ),
+    [selected, id, actionId, side],
+  );
+  return useLibraryQuery(query, selected);
 };
+
+export const playlistTimelineVersionEntries = (
+  id: number,
+  actionId: string,
+  side: "before" | "after",
+) =>
+  appRuntime.runPromise(
+    Effect.flatMap(LibraryStore, (store) =>
+      store.playlistTimelineVersionEntries(id, actionId, side),
+    ),
+  );
 
 export const useHiddenPlaylistTimelineActions = (id: number, accountId: string | null) => {
   const query = useMemo(
@@ -82,8 +99,7 @@ export const useHiddenPlaylistTimelineActions = (id: number, accountId: string |
       libraryQuery(
         `playlist-timeline-hidden:${id}:${accountId ?? "signed-out"}`,
         { playlists: [id] },
-        // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-        LibraryStore.use((store) =>
+        Effect.flatMap(LibraryStore, (store) =>
           accountId === null
             ? Effect.succeed([])
             : store.hiddenPlaylistTimelineActions(id, accountId),
@@ -98,9 +114,8 @@ const edit = <A>(
   run: (store: LibraryStore["Service"]) => Effect.Effect<A, LibraryStoreError>,
   playlistId?: number,
 ): Promise<A> =>
-  // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service.
   appRuntime
-    .runPromise(LibraryStore.use(run))
+    .runPromise(Effect.flatMap(LibraryStore, run))
     .finally(() => playlistsChanged(playlistId === undefined ? undefined : [playlistId]));
 
 export const hidePlaylistTimelineAction = (

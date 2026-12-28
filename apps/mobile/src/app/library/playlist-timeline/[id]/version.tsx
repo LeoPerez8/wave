@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
-import { Image, FlatList, View } from "react-native";
+import { useCallback, useMemo, useState } from "react";
+import { HistoricalSongRow } from "@/songs/SongRow";
+import { FlatList, View } from "react-native";
 import { router } from "@/lib/timingRouter";
 import { useLocalSearchParams } from "expo-router";
 import { Text } from "@/components/Text";
@@ -10,8 +11,8 @@ import {
   recoverPlaylistTimeline,
   savePlaylistTimelineCopy,
   useCurrentPlaylistTimelineSongs,
-  usePlaylistTimelineVersions,
-  usePlaylistTimelineVersionEntries,
+  usePlaylistTimelineVersion,
+  playlistTimelineVersionEntries,
 } from "@/library/playlistTimeline";
 import { useShownCollaborations } from "@/library/collaborativePlaylists";
 import { parseId } from "@/library/routes";
@@ -19,7 +20,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { usePlaylist } from "@/library/hooks";
 import { TextField } from "@/components/TextField";
 import { textStyle } from "@/components/textVariants";
-import { RADIUS, playlistAbilities } from "@wave/core";
+import { playlistAbilities } from "@wave/core";
 import { showError } from "@/overlay/alert";
 import { playPlaylistEntries } from "@/library/PlaylistItems";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -27,11 +28,8 @@ import {
   recoverableTimelineIds,
   reliableTimelineAuthorName,
 } from "@/library/playlistTimelinePresentation";
-import type { StoredTimelineVersion } from "@wave/client";
 
 const FIELD = `min-h-12 bg-fill px-4 ${textStyle("body").className}`;
-
-const noVersions: readonly StoredTimelineVersion[] = [];
 
 export default function PlaylistTimelineVersionScreen() {
   const params = useLocalSearchParams<{ id: string; actionId: string; side: "before" | "after" }>();
@@ -41,16 +39,17 @@ export default function PlaylistTimelineVersionScreen() {
   const { strings, language } = useLocalisation();
   const detail = usePlaylist(playlistId);
   const currentSongs = useCurrentPlaylistTimelineSongs(playlistId);
-  const versions = usePlaylistTimelineVersions(playlistId) ?? noVersions;
-  const version = versions.find(
-    (candidate) => candidate.actionId === actionId && candidate.side === side,
-  );
-  const playbackEntries = usePlaylistTimelineVersionEntries(playlistId, actionId, side);
+  const version = usePlaylistTimelineVersion(playlistId, actionId, side);
   const collaborations = useShownCollaborations();
   const accentColor = useThemeColor("accent");
   const abilities = playlistAbilities(collaborations.has(playlistId) ? "collaborative" : "owned");
   const editable = abilities.remove;
   const [selected, setSelected] = useState<readonly string[]>([]);
+  const toggle = useCallback(
+    (id: string) =>
+      setSelected((ids) => (ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id])),
+    [],
+  );
   const [editedName, setEditedName] = useState<string | null>(null);
   const name =
     editedName ??
@@ -106,12 +105,16 @@ export default function PlaylistTimelineVersionScreen() {
               <TextButton
                 label={strings.playlists.timelinePlay}
                 ink={accentColor}
-                disabled={playbackEntries === undefined}
+                disabled={!version}
                 onPress={() =>
-                  playPlaylistEntries(playbackEntries ?? [], undefined, {
-                    kind: "playlist",
-                    id: String(playlistId),
-                  })
+                  run(
+                    playlistTimelineVersionEntries(playlistId, actionId, side).then((entries) =>
+                      playPlaylistEntries(entries, undefined, {
+                        kind: "playlist",
+                        id: String(playlistId),
+                      }),
+                    ),
+                  )
                 }
               />
               <TextButton
@@ -134,43 +137,24 @@ export default function PlaylistTimelineVersionScreen() {
           </View>
         }
         renderItem={({ item: song, index }) => (
-          <View
-            style={{ borderRadius: RADIUS.choice }}
-            className="mt-3 min-h-14 flex-row items-center gap-3 bg-elevated px-3"
-          >
-            <Text variant="footnote" tone="secondary" className="w-6">
-              {index + 1}
-            </Text>
-            {song.artworkUri ? (
-              <Image
-                source={{ uri: song.artworkUri }}
-                accessibilityIgnoresInvertColors
-                className="h-11 w-11"
-                style={{ borderRadius: RADIUS.row }}
-              />
-            ) : (
-              <View style={{ borderRadius: RADIUS.row }} className="h-11 w-11 bg-fill" />
-            )}
-            <View className="flex-1">
-              <Text variant="body">{song.title}</Text>
-              <Text variant="footnote" tone="secondary">
-                {song.artists.join(", ")}
-                {song.source === "unavailable" ? ` · ${strings.playlists.unavailable(1)}` : ""}
-              </Text>
-            </View>
-            {editable && currentSongs !== undefined && missing.has(song.id) && (
-              <TextButton
-                label={selected.includes(song.id) ? "✓" : "+"}
-                ink={accentColor}
-                accessibilityLabel={strings.playlists.timelineSelectSong(song.title)}
-                onPress={() =>
-                  setSelected((ids) =>
-                    ids.includes(song.id) ? ids.filter((id) => id !== song.id) : [...ids, song.id],
-                  )
+          <HistoricalSongRow
+            id={song.id}
+            title={song.title}
+            subtitle={
+              song.artists.join(", ") +
+              (song.source === "unavailable" ? ` · ${strings.playlists.unavailable(1)}` : "")
+            }
+            artworkUri={song.artworkUri ?? null}
+            position={index + 1}
+            selected={selected.includes(song.id)}
+            {...(editable && currentSongs !== undefined && missing.has(song.id)
+              ? {
+                  onToggle: toggle,
+                  label: strings.playlists.timelineSelectSong(song.title),
+                  ink: accentColor,
                 }
-              />
-            )}
-          </View>
+              : {})}
+          />
         )}
         ListFooterComponent={
           <View className="mt-3">

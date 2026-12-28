@@ -27,6 +27,7 @@ import type { PlaylistPageModel } from "@/catalog/PlaylistPage";
 import { PERF_ENABLED, perfMark } from "@/perf/perf";
 import { openPlaylistActions } from "@/playback/ActionsMenu";
 import { useScreenSettled } from "@/lib/screenTiming";
+import { preparePlaylistTimeline } from "./playlistTimeline";
 import { playlistOpened } from "@/library/backgroundFill";
 import {
   CollaborativeMembers,
@@ -149,7 +150,8 @@ function LibraryPlaylistHead({
     count === 0
       ? songCount(0, strings)
       : `${playlistSongsLine(playlist.trackCount, playlist.unavailableCount, language)} · ${listDuration(playlist.durationMs, strings.library) ?? strings.library.minutes(1)}`;
-  const openMenu = () =>
+  const openMenu = () => {
+    preparePlaylistTimeline(playlist.id);
     openPlaylistActions(playlist, {
       extraEntries: [
         {
@@ -184,6 +186,7 @@ function LibraryPlaylistHead({
           : []),
       ],
     });
+  };
   const statusLine = (
     <>
       {statusKind === "releaseDates" && release && (

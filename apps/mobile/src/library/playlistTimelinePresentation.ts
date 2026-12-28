@@ -152,3 +152,20 @@ export const recoverableTimelineIds = (
     historical.filter((song) => canRecoverTimelineSong(song, ids, held)).map((song) => song.id),
   );
 };
+
+/** A version is immutable. Reuse the ordered songs already shown by the parent route. */
+export function timelineVersionFromHistory(
+  records: readonly StoredTimelineRecord[],
+  actionId: string,
+  side: "before" | "after",
+) {
+  const action = records.find((record) => record.id === actionId);
+  if (
+    !action?.complete ||
+    action.kind === "legacy" ||
+    (action.kind === "baseline" && side === "before")
+  )
+    return undefined;
+  const { at, kind, authorId } = action;
+  return { actionId, side, at, kind, authorId, songs: action[side] };
+}
