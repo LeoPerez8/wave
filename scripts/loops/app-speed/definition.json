@@ -184,7 +184,8 @@
     {
       "name": "screen /library/discover",
       "weight": 1,
-      "minSamples": 10
+      "minSamples": 10,
+      "justified": "Only sends an old link to Home: it has no content of its own to time"
     },
     {
       "name": "screen /library/discover-mix/[id]",

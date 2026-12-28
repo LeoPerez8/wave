@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { COUNTED_KIND_NAMES } from "../../../packages/core/src/interactions.ts";
 import {
@@ -9,7 +9,15 @@ import {
 } from "../../../packages/core/src/timing.ts";
 import { decideRound } from "../decide.ts";
 import { parseDefinition, parseReport, type Round } from "../format.ts";
-import { AT_LEAST_30, CONDITIONS, inventoryOf, ON_EMULATOR, speedReport, TIMED } from "./report.ts";
+import {
+  AT_LEAST_30,
+  CONDITIONS,
+  inventoryOf,
+  ON_EMULATOR,
+  speedReport,
+  TIMED,
+  UNTIMED_SCREENS,
+} from "./report.ts";
 import { screensOf } from "./screens.ts";
 import { summariesIn, type Summary, type Upload } from "./summaries.ts";
 
@@ -251,12 +259,17 @@ test("what only the emulator measures isn't covered, and the notes say so", () =
 });
 
 test("a round covers what no phone times, never what only needs more use", () => {
-  const night = (at: string, uploads: readonly Upload[], history: readonly Round[]) =>
+  const night = (
+    at: string,
+    uploads: readonly Upload[],
+    history: readonly Round[],
+    pages = screens,
+  ) =>
     decideRound({
       definition,
       report: speedReport({
         summaries: summariesIn(uploads),
-        screens,
+        screens: pages,
         inventory: definition.inventory,
         now: NOW,
       }),
@@ -278,6 +291,32 @@ test("a round covers what no phone times, never what only needs more use", () =>
   assert.ok(second.coverage < first.coverage);
   assert.ok(second.uncovered.find(({ name }) => name === "tab")?.why.endsWith(LATER));
   assert.equal(second.item, "scroll");
+  // A screen the app gained lowers coverage too, and only its line in the inventory is missing.
+  const more = night("2026-04-12T00:00:00Z", phones(30), [first], screensOf(["invented.tsx"]));
+  assert.ok(more.coverage < first.coverage);
+  assert.ok(more.uncovered.find(({ name }) => name === "screen /invented")?.why.endsWith(LATER));
+  assert.equal(more.item, "scroll");
+});
+
+test("a page that never says its content shows isn't waiting for more use", () => {
+  const app = "apps/mobile/src/app";
+  for (const screen of UNTIMED_SCREENS) {
+    const page = [`${app}${screen}.tsx`, `${app}${screen}/index.tsx`].find((path) =>
+      existsSync(new URL(`../../../${path}`, import.meta.url)),
+    );
+    assert.ok(page !== undefined, `${screen} is gone from the app`);
+    assert.ok(!read(page).includes("useScreenContent"), `${screen} is timed now`);
+  }
+  const { items } = parseReport(
+    speedReport({
+      summaries: summariesIn([upload("a", { measurements: [tab(40)] })]),
+      screens: screensOf(UNTIMED_SCREENS.map((screen) => `${screen.slice(1)}.tsx`)),
+      inventory: definition.inventory,
+      now: NOW,
+    }),
+  );
+  for (const screen of UNTIMED_SCREENS)
+    assert.equal(items.find(({ name }) => name === `screen ${screen}`)?.later, null);
 });
 
 test("a screen is judged by its content, from a route with any id", () => {
