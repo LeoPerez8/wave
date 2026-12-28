@@ -22,6 +22,9 @@ export interface MadeUpSong {
 
 const SLICE = 100;
 
+export const madeUpSongPath = (folder: string, place: number) =>
+  `/storage/emulated/0/Music/${folder}/${place}.m4a`;
+
 /** Saves [songs] in the made-up [folder], each artist with a cover of their own. */
 export const saveMadeUpSongs = async (
   folder: string,
@@ -41,7 +44,7 @@ export const saveMadeUpSongs = async (
       ...normalizeTrack({
         ...song,
         ...(genre === undefined ? {} : { genre }),
-        path: `/storage/emulated/0/Music/${folder}/${place}.m4a`,
+        path: madeUpSongPath(folder, place),
         year: String(year),
         releaseDate: `${year}-05-21`,
         trackNumber: String(trackNumber),

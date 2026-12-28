@@ -3,19 +3,16 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts";
+import { loadWithStubs, nativeStubs, stubImports, stubModule } from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const url = import.meta.resolve("./ArtistTabs.tsx");
-const [{ ArtistTabBar, ReleaseKindPills }] = await loadWithStubs<
-  [typeof import("./ArtistTabs.tsx")]
->([url], {
-  ...stubImports([url], /^(react|@\/components\/SegmentedControl)$/, {
-    "react-native": {
-      View: '"view"',
-      ScrollView: '"scroll-view"',
-    },
+const [{ ArtistTabBar, ReleaseKindPills }, held] = await loadWithStubs<
+  [typeof import("./ArtistTabs.tsx"), typeof import("../motion/heldTouchState.ts")]
+>([url, import.meta.resolve("../motion/heldTouchState.ts")], {
+  ...nativeStubs(),
+  ...stubImports([url], /^(react|react-native|@wave\/core|@\/components\/SegmentedControl)$/, {
     "@/components/FilterPill": { FilterPill: '"pill"', FILTER_PILL_SLOP: "8" },
     "@/catalog/grid": { CELL: "8", grid: "({ margin: 16 })" },
     "@/components/TextButton": { TextButton: '"button"' },
@@ -24,6 +21,10 @@ const [{ ArtistTabBar, ReleaseKindPills }] = await loadWithStubs<
         "() => ({ strings: { library: { artistTabs: 'Artist sections', artistHome: 'Home', discography: 'Discography', allReleases: 'All', albums: 'Albums' } } })",
     },
   }),
+  "react-native": stubModule(`
+    export const View = "view", ScrollView = "scroll-view", Animated = { ScrollView };
+    export const useWindowDimensions = () => ({ width: 400 });
+  `),
   "@/motion/Press": stubModule('export const Press = "press";'),
   "./Text": stubModule('export const Text = "text";'),
 });
@@ -54,8 +55,15 @@ test("artist sections mark the selected primary tab with an underline, not a pil
     assert.match(label.parent!.props.className, /border-b-2 border-accent/);
     assert.doesNotMatch(selected!.props.className ?? "", /border-accent|bg-fill/);
     assert.equal(tree.root.findByProps({ accessibilityRole: "tablist" }).props.horizontal, true);
+    const strip = tree.root.findByType("scroll-view" as never);
+    const point = { x: 10, y: 10 };
+    await act(() => held.holdTouch(point));
+    assert.equal(strip.props.scrollEnabled, false);
+    await act(() => held.releaseHeldTouch(point));
+    assert.equal(strip.props.scrollEnabled, true);
   } finally {
     await act(() => tree.unmount());
+    held.cancelHeldTouch();
   }
 });
 
