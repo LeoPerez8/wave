@@ -2,8 +2,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { YtAlbumSong } from "@wave/core";
+import { privateCopyId, type YtAlbumSong } from "@wave/core";
 import { eq, sql } from "drizzle-orm";
+
+import { makePrivateCopy } from "./collaborations.ts";
 
 import {
   addToPlaylist,
@@ -13,12 +15,19 @@ import {
   recoverPlaylistTimelineSongs,
   removePlaylistItems,
   restorePlaylistItems,
+  selectPlaylists,
   selectPlaylistEntries,
   selectPlaylistTimelinePlaybackEntries,
 } from "./playlists.ts";
 import { closeTestDatabase, migrateTestDatabase, openTestDatabase } from "./testDatabase.ts";
 import { playlists } from "./schema.ts";
 import {
+  keepPulledPlaylistTimelineRecord,
+  markPlaylistTimelineActionPushed,
+  keepPulledPlaylistTimelineHidden,
+  selectPlaylistTimelineHidden,
+  keepPlaylistTimelineCursor,
+  selectPlaylistTimelineCursor,
   hidePlaylistTimelineAction,
   planPlaylistTimelineRecovery,
   selectHiddenPlaylistTimelineActions,
@@ -69,6 +78,16 @@ test("upgrade keeps legacy removals as incomplete records and makes no historica
     assert.deepEqual(
       selectPlaylistTimelineVersions(db, 1).map(({ actionId }) => actionId),
       ["baseline:old-playlist"],
+    );
+    makePrivateCopy(db, "old-playlist");
+    const legacyId = "legacy:" + privateCopyId("old-entry");
+    assert.deepEqual(
+      selectHiddenPlaylistTimelineActions(db, privateCopyId("old-playlist"), "viewer"),
+      [legacyId],
+    );
+    assert.equal(
+      selectPlaylistTimelineRecords(db, 1, true).find(({ kind }) => kind === "legacy")?.id,
+      legacyId,
     );
   } finally {
     closeTestDatabase(db);
@@ -336,6 +355,117 @@ test("upgrade snapshots match live recording identities and tolerate unreadable 
     assert.equal(versions.length, 1);
     assert.deepEqual(versions[0]!.songs, selectCurrentPlaylistTimelineSongs(db, playlistId));
     assert.equal(versions[0]!.songs[0]!.songKey, "yt:old");
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("a private copy can play, save and recover the original order before a removal", async () => {
+  const db = await openTestDatabase();
+  try {
+    const { playlistId } = createPlaylist(
+      db,
+      "Shared",
+      ["a", "b", "c"].map((id) => ({ source: "stream" as const, song: song(id) })),
+      100,
+    );
+    const syncId = selectPlaylists(db)[0]!.syncId!;
+    removePlaylistItems(db, playlistId, [selectPlaylistEntries(db, playlistId)[1]!.itemId], 200);
+    makePrivateCopy(db, syncId);
+    const [baseline, removal] = selectPlaylistTimelineRecords(db, playlistId);
+    const current = selectCurrentPlaylistTimelineSongs(db, playlistId);
+    const ids = current.map(({ id }) => id);
+    assert.deepEqual(
+      removal!.after.map(({ id }) => id),
+      ids,
+    );
+    assert.deepEqual(
+      baseline!.after.map(({ id }) => id),
+      removal!.before.map(({ id }) => id),
+    );
+    const titles = (entries: ReturnType<typeof selectPlaylistEntries>) =>
+      entries.map((entry) => (entry.source === "library" ? entry.track.title : entry.song.title));
+    const expected = ["Song a", "Song b", "Song c"];
+    assert.deepEqual(
+      titles(selectPlaylistTimelinePlaybackEntries(db, playlistId, removal!.before)),
+      expected,
+    );
+    const saved = createPlaylistFromTimelineVersion(
+      db,
+      playlistId,
+      removal!.id,
+      "before",
+      "Saved",
+      300,
+    );
+    assert.deepEqual(titles(selectPlaylistEntries(db, saved.playlistId)), expected);
+    assert.equal(
+      recoverPlaylistTimelineSongs(
+        db,
+        playlistId,
+        removal!.id,
+        "before",
+        [removal!.before[1]!.id],
+        ids,
+        400,
+      ),
+      true,
+    );
+    assert.deepEqual(titles(selectPlaylistEntries(db, playlistId)), expected);
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("copied history syncs independently and the original actions can return on rejoin", async () => {
+  const db = await openTestDatabase();
+  try {
+    const { playlistId } = createPlaylist(db, "Shared", [], 100);
+    const syncId = selectPlaylists(db)[0]!.syncId!;
+    const copyId = privateCopyId(syncId);
+    addToPlaylist(db, playlistId, [{ source: "stream", song: song("a") }], 200);
+    const original = selectPlaylistTimelineRecords(db, playlistId);
+    for (const action of original) markPlaylistTimelineActionPushed(db, action.id, "editor");
+    const hidden = { actionId: original[1]!.id, hidden: true, changedAt: 300, phoneId: "phone" };
+    keepPulledPlaylistTimelineHidden(db, syncId, "viewer", hidden);
+    keepPlaylistTimelineCursor(db, copyId, "12");
+    makePrivateCopy(db, syncId);
+    const pending = selectPlaylistTimelineRecords(db, playlistId, true);
+    assert.deepEqual(
+      pending.map(({ kind }) => kind),
+      ["baseline", "add"],
+    );
+    assert.equal(selectPlaylistTimelineCursor(db, copyId), "0");
+    assert.deepEqual(selectPlaylistTimelineHidden(db, syncId, "viewer"), []);
+    const copied = pending[1]!;
+    assert.deepEqual(selectPlaylistTimelineHidden(db, copyId, "viewer"), [
+      { ...hidden, actionId: copied.id, pushed: false },
+    ]);
+    assert.deepEqual(selectPlaylistTimelineHidden(db, copyId, "other"), []);
+    // An acknowledgement identifies the uploader, who need not have made the original edit.
+    markPlaylistTimelineActionPushed(db, copied.id, "viewer");
+    assert.equal(selectPlaylistTimeline(db, playlistId)[0]!.authorId, null);
+    const shared = {
+      syncId,
+      name: "Rejoined",
+      createdAt: 100,
+      updatedAt: 200,
+      changedAt: 200,
+      phoneId: "phone",
+    };
+    const other = await openTestDatabase();
+    try {
+      const second = other.insert(playlists).values(shared).returning().get();
+      for (const action of original)
+        assert.ok(keepPulledPlaylistTimelineRecord(other, syncId, action));
+      makePrivateCopy(other, syncId);
+      assert.deepEqual(selectPlaylistTimelineRecords(other, second.id, true), pending);
+    } finally {
+      closeTestDatabase(other);
+    }
+    const rejoined = db.insert(playlists).values(shared).returning().get();
+    for (const action of original) assert.ok(keepPulledPlaylistTimelineRecord(db, syncId, action));
+    assert.equal(selectPlaylistTimeline(db, rejoined.id)[0]!.id, original[1]!.id);
   } finally {
     closeTestDatabase(db);
   }

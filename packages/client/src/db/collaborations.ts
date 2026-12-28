@@ -20,7 +20,7 @@ import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
-import { resetPlaylistTimelineCursor } from "./playlistTimeline.ts";
+import { copyPlaylistTimeline, resetPlaylistTimelineCursor } from "./playlistTimeline.ts";
 import { stamped } from "./sync.ts";
 
 /** A collaborative playlist of the account, as the device last heard of it. */
@@ -159,10 +159,12 @@ const copyPrivately = (tx: LibraryDatabase, syncId: string): void => {
       .where(eq(playlistItems.id, entry.id))
       .run();
   }
+  const copyId = privateCopyId(syncId);
   tx.update(playlists)
-    .set({ syncId: privateCopyId(syncId), pushed: false })
+    .set({ syncId: copyId, pushed: false })
     .where(eq(playlists.id, playlist.id))
     .run();
+  copyPlaylistTimeline(tx, playlist.id, copyId);
   tx.insert(privateCopyNotices).values({ playlistId: playlist.id }).onConflictDoNothing().run();
 };
 
