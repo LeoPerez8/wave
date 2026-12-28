@@ -114,7 +114,7 @@ Use `db=empty` so no owner snapshot is read. For example, open
 `/library?db=empty&device=xiaomi&lang=pt-BR&theme=dark&state=approved-library-six-categories`.
 Repeat with `theme=light`. Each new page starts with its own in-memory Library.
 
-The 18 approved screens have 21 states. The registry in `src/canvas/scenarios.tsx` gives each
+The 18 approved screens have 22 states. The registry in `src/canvas/scenarios.tsx` gives each
 state's starting route. The scenario opens the final screen and selects the requested tab itself.
 
 - On Home, `home-most-played-{songs,albums,artists,favorites}` selects one of four tabs in the
@@ -127,11 +127,13 @@ state's starting route. The scenario opens the final screen and selects the requ
   before the app reads its settings, then opens its 14-song page.
 - `history-plays` and `public-profile-switch` supply History and Accounts. The other states are
   `approved-followed-artists`, `approved-downloads` (three failures and two active jobs),
-  `approved-library-health`, `approved-duplicates`, `approved-collaboration` and
+  `downloads-single-failure` (one failure and no queue), `approved-library-health`,
+  `approved-duplicates`, `approved-collaboration` and
   `approved-music-folders`.
 
 Check the destination and visible rows before accepting a screenshot. In Downloads, also expand
-the failures and check that both recovery actions fit.
+the failures and check that both recovery actions fit. A single failure opens directly to the
+song, both audio lengths and its actions, with no group or bulk actions.
 
 ### The snapshot
 
