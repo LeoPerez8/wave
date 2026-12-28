@@ -95,7 +95,8 @@ export const useListeningHistory = (
   const opening = query === "" && around === undefined ? keptHead : EMPTY;
   const [result, setResult] = useState({ query, page: opening, keepsPlace: false });
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [failedQuery, setFailedQuery] = useState<string | null>(null);
+  const error = failedQuery === query;
   const whole = useRef(opening);
   const shown = useRef({ query, page: opening });
   const isScrolled = useRef(scrolled);
@@ -141,7 +142,7 @@ export const useListeningHistory = (
           setResult({ query, page: result, keepsPlace: edited && isScrolled.current() });
         },
         onLoading: setLoading,
-        onError: setError,
+        onError: (failed) => setFailedQuery(failed ? query : null),
       });
       const { schedule } = reads;
       request.current = reads.request;
@@ -216,7 +217,7 @@ export const useListeningHistory = (
     /** Plays newer than those shown are still to read, above them. */
     newer: page.newer !== null,
     older: page.next !== null,
-    loading: result.query !== query || loading,
+    loading: !error && (result.query !== query || loading),
     error,
     months,
     loadMore: useCallback(() => request.current("more"), []),
