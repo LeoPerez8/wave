@@ -112,7 +112,7 @@ const refusesIdToken = async (response: Response): Promise<boolean> => {
 
 // syncCycle reads a page or one part. Both action and visibility writes use the bare query.
 const TIMELINE =
-  /^\/v1\/timeline\?playlist=([^&]+)(&(?:since=\d{1,15}|sequence=\d{1,15}&part=\d{1,5}))?$/;
+  /^\/v1\/timeline\?playlist=([^&]+)(&(?:since=\d{1,15}(?:&hiddenSince=\d{1,15})?|sequence=\d{1,15}&part=\d{1,5}))?$/;
 const timelineRequest = (method: string, path: string, body: string | null): boolean => {
   const match = TIMELINE.exec(path);
   if (!match) return false;
