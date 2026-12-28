@@ -15,7 +15,6 @@ import {
   readPushAnswer,
   refusalEndsMembership,
   type CollaborationResult,
-  type PullMembership,
   type SliceResult,
   type SyncPullPage,
   type SyncLook,
@@ -327,12 +326,6 @@ const take = (seen: Seen, changes: PulledChanges): void => {
   seen.looks.push(...changes.looks);
 };
 
-/** The account's collaborative playlists as a pull page states them (`applyMembership`). */
-const keepMembership = (input: SyncCycleInput, seen: Seen, membership: PullMembership): void => {
-  // Always run: `||=` would pass over it once the cycle has seen a playlist change.
-  if (applyMembership(input.db, membership)) seen.playlists = true;
-};
-
 /**
  * Runs the database steps [run] makes in turns (`inTurns`), taking what each of their pieces
  * changed into [seen]. Once they end, or stop part way, the history hears of its changes
@@ -373,11 +366,19 @@ function* pageSteps(
 ): Generator<void, void> {
   // Before the page's rows, so a collaborative playlist's entries find their songs by their fields.
   const membership = input.collaboration === undefined ? null : readPullMembership(body);
+  const copies: string[] = [];
   if (membership !== null) {
-    keepMembership(input, seen, membership);
+    if (applyMembership(input.db, membership, copies)) seen.playlists = true;
     yield;
   }
   yield* applyPulledPageSteps(input.db, page, input.now(), applied);
+  // A later page can still delete the previous copy and change the next copy's ids.
+  // Every page repeats membership, so an interrupted pull can resume from its cursor.
+  if (page.more) return;
+  for (const syncId of copies) {
+    makePrivateCopy(input.db, syncId);
+    seen.playlists = true;
+  }
 }
 
 /** What pulling the account came to. */
