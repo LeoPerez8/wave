@@ -1,6 +1,7 @@
-import { cachedCoverHash, expiredArtwork, type StoredCover } from "@wave/core";
+import { expiredArtwork, type StoredCover } from "@wave/core";
 import { Storage } from "expo-sqlite/kv-store";
-import { freeTurn } from "@/lib/backgroundWork";
+import { runSteps, namedWork } from "@/lib/stepped";
+import { freeTurn, freeTurnEffect } from "@/lib/backgroundWork";
 import { appLog } from "@/log/appLog";
 import { WaveNative } from "@/native/waveNative";
 import { queueTracks } from "@/playback/queueTracks";
@@ -35,13 +36,16 @@ async function clean() {
     LibraryStore.use((store) => store.artworkReferences(now - 30 * DAY)),
   );
   const queue = queueTracks.get();
-  const keep = (path: string | null) => {
-    const hash = cachedCoverHash(path);
-    if (hash) refs.hashes.add(hash);
-  };
-  refs.queue.forEach(keep);
-  for (const track of queue.values()) keep(track.artworkPath);
-  const { covers, keys } = expiredArtwork(now, old, paths, refs.keys, refs.hashes);
+  function* queuePaths() {
+    yield* refs.queue;
+    for (const track of queue.values()) yield track.artworkPath;
+  }
+  const { covers, keys } = await appRuntime.runPromise(
+    runSteps(
+      expiredArtwork(now, old, paths, refs.keys, refs.hashes, queuePaths()),
+      freeTurnEffect,
+    ).pipe(namedWork("artwork expiry")),
+  );
   const changed = () => libraryChangeVersion() !== version || queueTracks.get() !== queue;
   // Drop aliases first. A crash can leave an orphan, never a pointer to a deleted file.
   for (let i = 0; i < keys.length; i += 32) {
