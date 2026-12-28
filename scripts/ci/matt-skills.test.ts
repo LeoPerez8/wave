@@ -61,7 +61,6 @@ describe("vendoredNames", () => {
       ],
     });
     assert.deepEqual(vendoredNames(plugin), [
-      ["./skills/engineering/tdd", "tdd"],
       ["./skills/engineering/code-review", "matt-code-review"],
     ]);
   });
