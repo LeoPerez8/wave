@@ -67,7 +67,15 @@ const setup = async (lookup: (title: string) => Promise<void> = async () => {}) 
 
 test("the opening is checked before the reserve, and a second visit uses the same stored hints", async () => {
   const { db, pass, options, events, asked } = await setup();
-  const result = await pass(options);
+  const checked: string[] = [];
+  const result = await pass({
+    ...options,
+    progress: (update, videoId) => {
+      options.progress(update);
+      if (videoId) checked.push(videoId);
+    },
+  });
+  assert.deepEqual(checked, ["Seed", "First", "Second", "Late"]);
   assert.deepEqual(asked, ["Seed", "First", "Second", "Late"]);
   assert.deepEqual(
     events.map((p) => [p.checked, p.openingDone]),

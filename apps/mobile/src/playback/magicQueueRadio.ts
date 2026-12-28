@@ -398,6 +398,7 @@ const rankMagicRadios = (
     let frozen: readonly SongRadioRead[] | undefined;
     let checkpoint: MagicSession | undefined;
     const streamPool: YtAlbumSong[] = [];
+    const knownVideos = new Set<string>();
     const initialSession = () => checkpoint ?? sessionNow?.() ?? session;
     const radioRanked = (
       group: readonly SongRadioSeed[],
@@ -441,12 +442,16 @@ const rankMagicRadios = (
           const audio = yield* runSteps(filterSteps(songs, isRadioAudio), freeTurnEffect);
           radios.push({ id: seeds[0]!.id, artists, songs, audio });
         }
+        const localFile = (song: YtAlbumSong) => {
+          const row = find(song);
+          return row !== null && songHasFile(row) ? row : null;
+        };
         if (opening && original && !start && !faithfulFallback && !checkpoint) {
           for (const radio of radios)
             streamPool.push(
               ...radio.audio
                 .slice(0, 50)
-                .filter((song) => !session.seedVideoIds.includes(song.videoId) && !find(song)),
+                .filter((song) => !session.seedVideoIds.includes(song.videoId) && !localFile(song)),
             );
         }
         const exclude = yield* runSteps(
@@ -468,6 +473,10 @@ const rankMagicRadios = (
         const streamGenres = yield* store
           .streamGenres(radioVideos)
           .pipe(Effect.orElseSucceed((): ReadonlyMap<string, StreamGenres> => new Map()));
+        if (opening && !start)
+          for (const [id, evidence] of streamGenres) {
+            if (evidence.genres?.length || evidence.genreHints?.length) knownVideos.add(id);
+          }
         const signals = current.radioSignals;
         // Ranked in background slices (#1350): a batch never holds the JS thread past 8 ms at a time.
         const ranked = rankRadioSongsSteps(
@@ -481,8 +490,8 @@ const rankMagicRadios = (
             streamGenresOf: (videoId) => streamGenres.get(videoId),
             library: original ? yield* libraryHalf(signals) : [],
             inLibrary: (song) => {
-              const local = find(song);
-              return local === null || !songHasFile(local) ? null : mapLibrary(local);
+              const local = localFile(song);
+              return local === null ? null : mapLibrary(local);
             },
             signals: signals ?? [],
             ...(popularityOf === undefined ? {} : { popularityOf }),
@@ -607,7 +616,13 @@ const rankMagicRadios = (
             ? () => unknown
             : undefined;
         found = [...candidates, ...likedCandidates, ...unknown.seed, ...unknown.liked];
-        return { seed: candidates, liked: likedCandidates, fallback, eligible: found.length };
+        return {
+          seed: candidates,
+          liked: likedCandidates,
+          fallback,
+          knownVideos,
+          eligible: found.length,
+        };
       });
     const { seed: candidates, liked: likedCandidates, fallback, eligible } = yield* refresh();
     const songs = read.reduce((sum, { page }) => sum + (page?.songs.length ?? 0), 0);

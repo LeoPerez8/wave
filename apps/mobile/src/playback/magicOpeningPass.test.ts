@@ -111,6 +111,9 @@ const flow = () => {
   let session = original;
   return {
     shown,
+    skipToLast: () => {
+      state = reduceQueue(state, { type: "jumpTo", key: state.entries.at(-1)!.key }).state;
+    },
     replace: () => {
       session = { ...session, id: "replacement" };
     },
@@ -262,4 +265,69 @@ test("a stream rejected on first sight can become eligible after classification"
   );
   assert.equal(result?.songs, 9);
   assert.deepEqual(shown, [5, 9]);
+});
+
+test("rapid skips get the remaining opening slots and release the next batch if those run dry", async () => {
+  const { settings, shown, skipToLast } = flow();
+  const gate = Promise.withResolvers<void>();
+  const result = await Effect.runPromise(
+    runMagicOpening({
+      ...settings,
+      urgent: Effect.promise(() => gate.promise),
+      classify: ({ progress: advance }) =>
+        Effect.callback(() => {
+          advance(progress(6));
+        }),
+      publish: (update) =>
+        settings.publish(update).pipe(
+          Effect.map((applied) => {
+            skipToLast();
+            gate.resolve();
+            return applied;
+          }),
+        ),
+    }),
+  );
+  assert.equal(result?.songs, 9);
+  assert.deepEqual(shown, [5, 9]);
+});
+
+test("before preparing a mismatch the pass waits for a checked neutral reserve", async () => {
+  const { settings, shown } = flow();
+  const mismatches = settings.initial.seed
+    .slice(0, 5)
+    .map((s) => ({ ...s, outOfGenre: true as const }));
+  const ranking = { ...settings.initial, seed: [...mismatches, ...settings.initial.seed.slice(5)] };
+  let checkReserve: () => void;
+  let finish: () => void;
+  let first: string | undefined;
+  const result = await Effect.runPromise(
+    runMagicOpening({
+      ...settings,
+      classify: ({ progress: report }) =>
+        Effect.callback((resume) => {
+          checkReserve = () => report(progress(7), "8");
+          finish = () => resume(Effect.succeed(progress(50)));
+          report(progress(6));
+        }),
+      rank: () => Effect.succeed(ranking),
+      select: (steps) =>
+        Effect.sync(() => {
+          const update = finishSteps(steps);
+          if (update?.needsAlternative) checkReserve();
+          return update;
+        }),
+      publish: (update) =>
+        settings.publish(update).pipe(
+          Effect.map((ok) => {
+            first ??= update.command.trackIds[0];
+            finish();
+            return ok;
+          }),
+        ),
+    }),
+  );
+  assert.equal(result?.songs, 9);
+  assert.deepEqual(shown, [5, 9]);
+  assert.equal(first, "yt:8");
 });

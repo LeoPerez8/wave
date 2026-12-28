@@ -267,9 +267,11 @@ const openingUrgent = Effect.callback<void>((resume) => {
     const state = queueState.get();
     const pos = positionState.get();
     if (
-      pos.item?.id === state.entries[state.index]?.key &&
-      (playbackState.get().status === "ended" ||
-        (pos.durationMs !== null && pos.durationMs - pos.positionMs <= 12_000))
+      (activeMagicSession(state)?.batches === 1 && state.entries.length - state.index <= 2) ||
+      (state.index === state.entries.length - 1 &&
+        pos.item?.id === state.entries[state.index]?.key &&
+        (playbackState.get().status === "ended" ||
+          (pos.durationMs !== null && pos.durationMs - pos.positionMs <= 12_000)))
     )
       resume(Effect.void);
   };
