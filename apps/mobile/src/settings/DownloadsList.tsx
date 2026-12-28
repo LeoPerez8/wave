@@ -543,7 +543,6 @@ export function DownloadsList({ header }: { header: ReactElement }) {
 
   const listHeader = (
     <View style={{ gap: SECTION_GAP }}>
-      {header}
       {summary !== null && (
         <View>
           <SettingsSectionHeading>{strings.settings.downloading}</SettingsSectionHeading>
@@ -554,6 +553,7 @@ export function DownloadsList({ header }: { header: ReactElement }) {
       )}
     </View>
   );
+  const listFooter = <View style={{ paddingTop: SECTION_GAP }}>{header}</View>;
 
   return (
     <View
@@ -582,6 +582,7 @@ export function DownloadsList({ header }: { header: ReactElement }) {
           paddingBottom: SECTION_GAP + previewBarRoom,
         }}
         ListHeaderComponent={listHeader}
+        ListFooterComponent={listFooter}
       />
       {drag !== null && (
         <Animated.View
