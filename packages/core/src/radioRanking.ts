@@ -263,6 +263,8 @@ const isPrepared = (
 ): library is RadioRankingLibrary => !Array.isArray(library);
 
 export interface RadioRankingOptions {
+  /** In the opening Magic Queue pool, confirmed stream mismatches fill only otherwise empty places. */
+  readonly reserveStreamMismatches?: boolean;
   /** A continued queue without online radios also weighs the rest of the Library. */
   readonly libraryFallback?: boolean;
   readonly faithfulness?: MixSliderStep;
@@ -279,8 +281,8 @@ export interface RankedRadioSong extends MagicSong {
   /** How its genre fits the seed's, as this ranking weighed it. */
   readonly genreFit?: GenreFit;
   /**
-   * A file of another genre than the seed's, at Same genres, Close or Balanced: a batch takes it
-   * only for a place no other song fills (`completeMagicRadioBatch`).
+   * A file (or opted-in stream) of another genre at Same genres, Close or Balanced. A batch
+   * takes it only for a place no other song fills (`completeMagicRadioBatch`).
    */
   readonly outOfGenre?: true;
   /**
@@ -379,8 +381,14 @@ export function* rankRadioSongsSteps(
   const penaltyOf = (incompatible: boolean): number =>
     incompatible ? { 1: 8, 2: 8, 3: 5, 4: 2, 5: 0 }[step] : 0;
   /** Keeps [candidate] at [score] unless its track is kept at a higher one. */
-  const keep = (candidate: RankedRadioSong, fit: GenreFit, score: number): void => {
-    const left = fit === "differs" && step <= 3 && candidate.source === "library";
+  const keep = (
+    candidate: RankedRadioSong,
+    fit: GenreFit,
+    score: number,
+    reserveStream = false,
+  ): void => {
+    const left =
+      fit === "differs" && step <= 3 && (candidate.source === "library" || reserveStream);
     const kept = left ? outside : ranked;
     const previous = kept.get(candidate.trackId);
     if (previous === undefined || score > previous.score)
@@ -416,7 +424,8 @@ export function* rankRadioSongsSteps(
         song.artists,
       );
       const incompatible = fit === "differs";
-      if (incompatible && step === 1 && candidate.source === "stream") continue;
+      const reserveStream = options.reserveStreamMismatches === true && knownKeys.genre !== null;
+      if (incompatible && step === 1 && candidate.source === "stream" && !reserveStream) continue;
       const session = signalWeight(signals, candidate.trackId, candidate.artists);
       // The default Popularity weighs it zero: it isn't asked for (#1582).
       const popularity = lean === 0 ? 0 : (sources.popularityOf?.(song.videoId) ?? 0);
@@ -428,6 +437,7 @@ export function* rankRadioSongsSteps(
           Math.max(-4, Math.min(4, session)) +
           tasteOf(sources.taste, candidate) +
           (lean * popularity) / 2,
+        reserveStream,
       );
     }
   }

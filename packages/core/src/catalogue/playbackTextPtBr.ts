@@ -260,6 +260,36 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   annotationOn: (fragment: string) => `Anotação do Genius sobre ${fragment}`,
   ofTime: "de",
   couldntLoadRecommendations: "Não foi possível carregar as recomendações.",
+  magicSearching: "Escolhendo as cinco primeiras músicas",
+  magicRefining: "Refinando sua Fila Mágica",
+  magicSearchLines: {
+    song: (title: string) => (title ? `Pegando o clima de ${title}` : "Pegando o clima da fila"),
+    act: (artist: string) =>
+      artist
+        ? `Trocando uma ideia com ${artistPtBr(artist)} pra ver quem combina com a fila`
+        : "Vendo quem combina com a fila",
+    generic: [
+      "Escolhendo as cinco primeiras músicas",
+      "Montando o show de abertura",
+      "Procurando uma boa sequência",
+    ],
+  },
+  magicRefineLines: {
+    song: (title: string) =>
+      title ? `Procurando companhia pra ${title}` : "Procurando uma boa mistura",
+    act: (artist: string) =>
+      artist
+        ? `Imaginando quem sairia em turnê com ${artistPtBr(artist)}`
+        : "Montando a escalação do show",
+    generic: [
+      "Dando uma chance pra quem tá lá no fim da fila",
+      "Garimpando uma pérola escondida",
+      "Vendo quem mais entra nessa vibe",
+      "Abrindo espaço pra uma surpresa",
+      "Desempatando duas que juram que são a próxima",
+      "Ajustando a ordem das músicas",
+    ],
+  },
   magicQueueFrom: (title: string) => `Fila Mágica · a partir de ${title}`,
   fromSong: (title: string) => `de ${title}`,
   relatedFrom: (title: string) => `Relacionadas · de ${title}`,

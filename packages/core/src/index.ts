@@ -3961,6 +3961,7 @@ export {
   type SnapshotVersions,
 } from "./recommendationSnapshot.ts";
 
+export { magicOpeningSteps, type MagicOpening, type MagicOpeningInput } from "./magicOpening.ts";
 export { homeMixBuildsDue } from "./homeMixBuilds.ts";
 export {
   completeMagicRadioBatch,

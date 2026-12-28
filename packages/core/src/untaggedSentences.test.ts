@@ -72,6 +72,8 @@ const AS_WRITTEN = [
   "playbackText.magicQueueJam",
   "playbackText.magicQueueOrbit",
   "playbackText.magicQueuePlaylistName",
+  "playbackText.magicRefineLines.song",
+  "playbackText.magicSearchLines.song",
   "playbackText.noSongsFoundLikeValue",
   "playbackText.nothingInYourLibraryMatchesValue",
   "playbackText.nowPlayingValueValue.value0",

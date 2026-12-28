@@ -1416,7 +1416,10 @@ export const magicQueueEdits = (
     .map((entry) => entry.trackId);
   const removed = before.entries
     .slice(before.index + 1)
-    .filter((entry) => recommended(entry) && !afterKeys.has(entry.key))
+    .filter(
+      (entry) =>
+        recommended(entry) && !afterKeys.has(entry.key) && !after.refinedOut?.includes(entry.key),
+    )
     .map((entry) => entry.trackId);
   return added.length + removed.length + restored.length === 0
     ? NO_EDITS

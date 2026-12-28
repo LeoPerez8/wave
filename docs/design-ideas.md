@@ -423,3 +423,11 @@ The owner approved the revised mock with the compact heading at both heights.
 | 8. Return from pickers to the same place                      | Not selected |
 | 9. Show queue position and copies                             | Not selected |
 | 10. Name the playlist and show the file size for deletion     | Accepted     |
+
+## 2026-12-27 · Magic Queue opening (#3038)
+
+**Accepted.** Check the first five recommendations before showing them. Keep the seed playing.
+Under the existing heading, a small equalizer and changing lines about the song or artist accompany
+five placeholders, then the first five songs while the rest of the radio competes for a place.
+The owner preferred playful, rotating copy to a single loading message. The indicator leaves when
+the songs settle. See the three `up-next-magic-*` [canvas states](canvas.md).

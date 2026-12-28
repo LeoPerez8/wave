@@ -265,6 +265,31 @@ export const playbackTextEn = {
   annotationOn: (fragment: string) => `Genius annotation on ${fragment}`,
   ofTime: "of",
   couldntLoadRecommendations: "Couldn't load recommendations.",
+  magicSearching: "Choosing the first five songs",
+  magicRefining: "Refining your Magic Queue",
+  magicSearchLines: {
+    song: (title: string) => (title ? `Catching the mood of ${title}` : "Catching the mood"),
+    act: (artist: string) =>
+      artist ? `Asking ${artist} who would fit in here` : "Seeing who belongs on the bill",
+    generic: [
+      "Picking the first five songs",
+      "Getting the opening act together",
+      "Looking for a good follow-up",
+    ],
+  },
+  magicRefineLines: {
+    song: (title: string) => (title ? `Finding company for ${title}` : "Finding a good mix"),
+    act: (artist: string) =>
+      artist ? `Wondering who should go on tour with ${artist}` : "Putting the lineup together",
+    generic: [
+      "Giving the back of the line a chance",
+      "Looking for a hidden gem",
+      "Checking who else fits the mood",
+      "Making room for a surprise",
+      "Breaking a tie between two contenders",
+      "Fine-tuning the running order",
+    ],
+  },
   magicQueueFrom: (title: string) => `Magic Queue · from ${title}`,
   /** Related's header, under its title: the playing song its songs come from. */
   fromSong: (title: string) => `from ${title}`,

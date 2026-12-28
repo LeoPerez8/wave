@@ -13,6 +13,8 @@ import IconRepeat from "@tabler/icons-react-native/IconRepeat";
 import IconRepeatOnce from "@tabler/icons-react-native/IconRepeatOnce";
 import IconX from "@tabler/icons-react-native/IconX";
 import {
+  MAGIC_QUEUE_CONTEXT,
+  MOTION_MS,
   addedByYou,
   currentEntry,
   followQueueLabel,
@@ -43,12 +45,14 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   lazy,
   Suspense,
 } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
+  FadeInDown,
   useAnimatedReaction,
   useAnimatedStyle,
   useReducedMotion,
@@ -106,6 +110,8 @@ import {
   useMagicQueueLabel,
   useMagicQueueLibraryOnly,
 } from "@/playback/MagicQueue";
+import { magicOpeningStatus, type MagicOpeningStatus } from "@/playback/magicOpeningStatus";
+import { MagicOpeningLine, magicLineHeight } from "./MagicOpeningLine";
 import { queueState } from "@/playback/Queue";
 import type { PlaybackState } from "@/playback/Player";
 import type { QueueTrack } from "@/playback/queueTracks";
@@ -612,6 +618,12 @@ type QueueRow =
   | { readonly kind: "history"; readonly entry: QueueEntry }
   | { readonly kind: "added"; readonly count: number }
   | { readonly kind: "bar"; readonly count: number; readonly second: boolean }
+  | {
+      readonly kind: "opening";
+      readonly status: MagicOpeningStatus;
+      readonly height: number;
+      readonly visible: boolean;
+    }
   /** A party's waiting requests, between History and Up Next (#48). */
   | { readonly kind: "requests" }
   | { readonly kind: "upNext"; readonly entry: QueueEntry; readonly index: number };
@@ -653,13 +665,15 @@ const rowKey = (row: QueueRow): string =>
 const rowType = (row: QueueRow): QueueRow["kind"] => row.kind;
 
 const rowSize = (row: QueueRow, rowHeight: number, requestsHeight: number): number =>
-  row.kind === "historyHead"
-    ? SECTION_HEAD
-    : row.kind === "bar" || row.kind === "added"
-      ? BAR
-      : row.kind === "requests"
-        ? requestsHeight
-        : rowHeight;
+  row.kind === "opening"
+    ? row.height
+    : row.kind === "historyHead"
+      ? SECTION_HEAD
+      : row.kind === "bar" || row.kind === "added"
+        ? BAR
+        : row.kind === "requests"
+          ? requestsHeight
+          : rowHeight;
 
 /**
  * Adds Up Next's rows from place [from] to [to]: its [entries], with the second heading over the
@@ -756,6 +770,11 @@ export const UpNextList = memo(function UpNextList({
   const tracks = useQueueTracks(queue.entries);
   const missingIds = idsOfMissing(useMissingSongs());
   const playingKey = currentEntry(queue)?.key ?? null;
+  const pass = useSyncExternalStore(magicOpeningStatus.subscribe, magicOpeningStatus.get);
+  const openingStatus =
+    queue.context?.kind === MAGIC_QUEUE_CONTEXT && queue.context.id === pass?.sessionId
+      ? pass
+      : null;
   const batchLoading = useMagicBatchLoading();
   const batchFailed = useMagicBatchFailed();
   const emptySeed = useMagicBatchEmptySeed();
@@ -769,7 +788,9 @@ export const UpNextList = memo(function UpNextList({
   const requestsHeight = partyRequestsHeight(requests.length, rowHeight);
   const barIndex = (history.length > 0 ? history.length + 1 : 0) + (requests.length > 0 ? 1 : 0);
   // With songs on both sides the second heading takes a place among Up Next's rows.
-  const split = added > 0 && added < entries.length;
+  const split = added > 0 && (added < entries.length || openingStatus !== null);
+  const statusLines = fontScale > 1.2 ? 3 : 2;
+  const statusHeight = openingStatus === null ? 0 : magicLineHeight(fontScale, statusLines);
   const upNextRows = entries.length + (split ? 1 : 0);
   // History sits above the start, out of sight, so only Up Next's rows are staged: a few a
   // frame until the screen and the draw distance under it are full, then the rest at once,
@@ -811,6 +832,18 @@ export const UpNextList = memo(function UpNextList({
   const drawn = useMemo(() => (whole ? rows : rows.slice(0, mounted)), [whole, rows, mounted]);
   const secondIndex = barIndex + 1 + added;
   const secondDrawn = split && drawn.length > secondIndex;
+  // A regular list item, so it can scroll away. Staging and drag keys count only real songs.
+  const data = useMemo(() => {
+    if (!openingStatus || (split && !secondDrawn)) return drawn;
+    const withStatus = drawn.slice();
+    withStatus.splice((split ? secondIndex : barIndex) + 1, 0, {
+      kind: "opening",
+      status: openingStatus,
+      height: statusHeight,
+      visible,
+    });
+    return withStatus;
+  }, [drawn, openingStatus, split, secondDrawn, secondIndex, barIndex, statusHeight, visible]);
   const sticky = useMemo(
     () => (secondDrawn ? [barIndex, secondIndex] : [barIndex]),
     [barIndex, secondDrawn, secondIndex],
@@ -892,7 +925,7 @@ export const UpNextList = memo(function UpNextList({
   const bottomInset = selecting ? paneInset + chrome.selectionBar + chrome.gap : paneInset;
   const endInset = bottomInset + FLOATING_PILL_ROOM;
   const endSpace = upNextEndSpace(listHeight, {
-    bar: BAR + requestsHeight + (secondDrawn ? BAR : 0),
+    bar: BAR + requestsHeight + (secondDrawn ? BAR : 0) + (data === drawn ? 0 : statusHeight),
     row: rowHeight,
     // While rows are still mounting, the room is for the ones drawn, so the start stays in reach.
     count: drawn.length - barIndex - 1 - (secondDrawn ? 1 : 0),
@@ -914,14 +947,14 @@ export const UpNextList = memo(function UpNextList({
       rowHeight,
       bottomInset: endInset,
       // Up Next opens at its start under the bar, which History scrolls no lower than.
-      lead: start + BAR,
+      lead: start + BAR + (split ? 0 : statusHeight),
       bar: BAR,
       keepLifted: true,
       scrollFloor: openAt,
       initialScroll: openAt,
       counter: "upNext",
       headingAt: split ? added : 0,
-      headingHeight: BAR,
+      headingHeight: BAR + (split ? statusHeight : 0),
       // Shuffled, a drop only changes the order, and right under the heading changes none.
       landsUnder: !shown.shuffle,
       onDrop: (key, _from, to, below) => {
@@ -1061,6 +1094,10 @@ export const UpNextList = memo(function UpNextList({
     void listRef.current?.scrollToOffset({ offset: openAt, animated: !reduceMotion });
   }, [listRef, openAt, reduceMotion]);
 
+  const openingShift = useAnimatedStyle(() => ({
+    transform: [{ translateY: headingOffset.get() }],
+  }));
+  const revealPicks = openingStatus?.phase === "refining" && !reduceMotion && visible;
   const renderItem = useCallback(
     ({ item }: { item: QueueRow }) => {
       if (item.kind === "historyHead") return <SectionHead label={strings.playbackText.history} />;
@@ -1068,6 +1105,18 @@ export const UpNextList = memo(function UpNextList({
       if (item.kind === "bar")
         return (
           <UpNextBar place={item.second ? "second" : "first"} added={false} count={item.count} />
+        );
+      if (item.kind === "opening")
+        return (
+          <Animated.View style={openingShift}>
+            <MagicOpeningLine
+              key={`${item.status.sessionId}:${item.status.phase}:${language}`}
+              phase={item.status.phase}
+              height={item.height}
+              visible={item.visible}
+              lines={statusLines}
+            />
+          </Animated.View>
         );
       if (item.kind === "requests")
         return (
@@ -1092,21 +1141,31 @@ export const UpNextList = memo(function UpNextList({
         item.entry.key,
       );
       if (played) return <HistoryRow shown={row} actions={actions} selecting={selecting} />;
+      // Keep the wrapper mounted through phase and visibility changes, including mid-gesture.
       return (
-        <UpNextRow
-          shown={row}
-          index={item.index}
-          title={track?.title ?? strings.playbackText.song}
-          up={item.index > 0}
-          // Only the last row's changes as Up Next grows or shrinks.
-          down={item.index < entries.length - 1}
-          lifted={drag?.key === item.entry.key}
-          drag={rowDrag}
-          actions={actions}
-          selecting={selecting}
-          adder={adder}
-          reservesAdder={adders.reserved}
-        />
+        <Animated.View
+          key={item.entry.key}
+          entering={
+            revealPicks && item.entry.contextIndex !== null
+              ? FadeInDown.duration(MOTION_MS.skipIn)
+              : undefined
+          }
+        >
+          <UpNextRow
+            shown={row}
+            index={item.index}
+            title={track?.title ?? strings.playbackText.song}
+            up={item.index > 0}
+            // Only the last row's changes as Up Next grows or shrinks.
+            down={item.index < entries.length - 1}
+            lifted={drag?.key === item.entry.key}
+            drag={rowDrag}
+            actions={actions}
+            selecting={selecting}
+            adder={adder}
+            reservesAdder={adders.reserved}
+          />
+        </Animated.View>
       );
     },
     [
@@ -1124,6 +1183,9 @@ export const UpNextList = memo(function UpNextList({
       selecting,
       adders,
       requests,
+      openingShift,
+      revealPicks,
+      statusLines,
       rowHeight,
     ],
   );
@@ -1165,21 +1227,24 @@ export const UpNextList = memo(function UpNextList({
       </View>
     ) : null;
 
-  const footer = batchLoading ? (
-    <UpNextSkeletons />
-  ) : entries.length > 0 ? (
-    (failure ?? footnoteLine)
-  ) : (
-    <View style={{ paddingTop: CELL * 2 }}>
-      {failure ?? (
-        <Text variant="subheadline" tone="secondary">
-          {playingKey === null
-            ? strings.playbackText.nothingIsPlaying
-            : strings.playbackText.nothingUpNext}
-        </Text>
-      )}
-    </View>
-  );
+  const footer =
+    openingStatus?.phase === "search" ? (
+      <TrackSkeletons count={5} trailing="queue" />
+    ) : openingStatus ? null : batchLoading ? (
+      <UpNextSkeletons />
+    ) : entries.length > 0 ? (
+      (failure ?? footnoteLine)
+    ) : (
+      <View style={{ paddingTop: CELL * 2 }}>
+        {failure ?? (
+          <Text variant="subheadline" tone="secondary">
+            {playingKey === null
+              ? strings.playbackText.nothingIsPlaying
+              : strings.playbackText.nothingUpNext}
+          </Text>
+        )}
+      </View>
+    );
 
   const liftedEntry = drag === null ? undefined : entries.find((entry) => entry.key === drag.key);
   const lifted =
@@ -1220,7 +1285,7 @@ export const UpNextList = memo(function UpNextList({
           renderScrollComponent={heldAnimatedListScroll}
           refScrollView={scrollRef}
           className="flex-1"
-          data={drawn}
+          data={data}
           keyExtractor={rowKey}
           getItemType={rowType}
           getFixedItemSize={fixedSize}
