@@ -16,6 +16,7 @@ import { backgroundReleaseStatus } from "@/library/releaseDates";
 import { useYtExportRunLine } from "@/library/ytExportRun";
 import { openYtExport } from "@/library/YtLibraryPickerHost";
 import { useLocalisation } from "@/localisation/localisation";
+import { DisclosureSection } from "@/components/DisclosureSection";
 
 import { AccountPhoto } from "./AccountPhoto";
 import { SignInRows } from "./SignInRows";
@@ -95,6 +96,8 @@ export function YtMusicSettingsSection() {
   const releaseLine = releaseBackgroundLine(backgroundReleaseStatus.useValue());
   const account = useYtAccount();
   const view = ytAccountView(account.state, enabled);
+  const connection = ytAccountView(account.state, true);
+  const [expanded, setExpanded] = useState(false);
   /** Turning it off waits for the warning: the switch shows off meanwhile, and Cancel puts it back. */
   const [askingOff, setAskingOff] = useState(false);
   const onSwitch = (on: boolean) => {
@@ -103,50 +106,59 @@ export function YtMusicSettingsSection() {
   };
 
   return (
-    <View>
-      <SettingsSectionHeading>YT Music</SettingsSectionHeading>
-      <SettingsSwitch
-        label={strings.settings.useYTMusic}
-        value={enabled && !askingOff}
-        onValueChange={onSwitch}
-      />
-      <Hairline />
-      <SettingsNote>{strings.settings.searchAlsoFindsSongsOnYouTubeMusic}</SettingsNote>
+    <DisclosureSection
+      title="YT Music"
+      detail={strings.settings.accountPurposeYtMusic}
+      value={
+        connection?.kind === "account" ? strings.settings.connected : strings.settings.notConnected
+      }
+      expanded={expanded}
+      onToggle={() => setExpanded((open) => !open)}
+    >
+      <View>
+        <SettingsSwitch
+          label={strings.settings.useYTMusic}
+          value={enabled && !askingOff}
+          onValueChange={onSwitch}
+        />
+        <Hairline />
+        <SettingsNote>{strings.settings.searchAlsoFindsSongsOnYouTubeMusic}</SettingsNote>
 
-      {enabled && (
-        <View style={{ marginTop: SECTION_GAP }}>
-          <SettingsSwitch
-            label={strings.settings.useMobileDataForYtMusic}
-            value={mobileData}
-            onValueChange={ytMobileData.set}
-          />
-          <Hairline />
-          <SettingsNote>{strings.settings.useMobileDataForYtMusicNote}</SettingsNote>
-          {releaseLine !== null && (
-            <SettingsNote>
-              {strings.settings.findingReleaseDates(releaseLine.done, releaseLine.total)}
-            </SettingsNote>
-          )}
-        </View>
-      )}
-
-      {view !== null && (
-        <View style={{ marginTop: SECTION_GAP }}>
-          <SettingsSectionHeading>{strings.settings.ytMusicAccountHead}</SettingsSectionHeading>
-          {view.kind === "account" ? (
-            <>
-              <AccountRow account={view.account} onSignOut={account.signOut} />
-              {enabled && <ExportRows />}
-            </>
-          ) : (
-            <SignInRows
-              action={view.action}
-              note={ytAccountNotes(strings)[view.note]}
-              onSignIn={account.signIn}
+        {enabled && (
+          <View style={{ marginTop: SECTION_GAP }}>
+            <SettingsSwitch
+              label={strings.settings.useMobileDataForYtMusic}
+              value={mobileData}
+              onValueChange={ytMobileData.set}
             />
-          )}
-        </View>
-      )}
-    </View>
+            <Hairline />
+            <SettingsNote>{strings.settings.useMobileDataForYtMusicNote}</SettingsNote>
+            {releaseLine !== null && (
+              <SettingsNote>
+                {strings.settings.findingReleaseDates(releaseLine.done, releaseLine.total)}
+              </SettingsNote>
+            )}
+          </View>
+        )}
+
+        {view !== null && (
+          <View style={{ marginTop: SECTION_GAP }}>
+            <SettingsSectionHeading>{strings.settings.ytMusicAccountHead}</SettingsSectionHeading>
+            {view.kind === "account" ? (
+              <>
+                <AccountRow account={view.account} onSignOut={account.signOut} />
+                {enabled && <ExportRows />}
+              </>
+            ) : (
+              <SignInRows
+                action={view.action}
+                note={ytAccountNotes(strings)[view.note]}
+                onSignIn={account.signIn}
+              />
+            )}
+          </View>
+        )}
+      </View>
+    </DisclosureSection>
   );
 }

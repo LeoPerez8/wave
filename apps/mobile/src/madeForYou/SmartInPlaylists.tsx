@@ -4,6 +4,7 @@ import {
   type MadeForYouId,
   type PlaylistLayout,
 } from "@wave/core";
+import type { ReactNode } from "react";
 import { View } from "react-native";
 
 import { PlaylistCard, PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
@@ -30,16 +31,20 @@ export function SmartInPlaylists({
   layout,
   tile,
   selecting,
+  empty,
 }: {
   layout: PlaylistLayout;
   tile: number;
   selecting: boolean;
+  empty?: ReactNode;
 }) {
   const { strings } = useLocalisation();
   const shown = smartPlaylistsShown.useValue();
   const ytMusic = useYtMusicEnabled();
-  const playlists = smartPlaylistsInPlaylists(useMadeForYou() ?? [], shown, ytMusic);
-  if (playlists.length === 0) return null;
+  const madeForYou = useMadeForYou();
+  const playlists = smartPlaylistsInPlaylists(madeForYou ?? [], shown, ytMusic);
+  if (madeForYou === undefined) return null;
+  if (playlists.length === 0) return empty ?? null;
   const detail = (count: number) => `${strings.madeForYou.mark} ${songCount(count, strings)}`;
   const open = (id: MadeForYouId) => () => {
     if (!selecting) openSmartPlaylist(id);

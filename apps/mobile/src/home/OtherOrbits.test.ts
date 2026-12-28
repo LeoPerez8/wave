@@ -101,6 +101,9 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
   [import.meta.resolve("./OtherOrbits.tsx")],
   {
     ...nativeStubs(),
+    "@tabler/icons-react-native/IconCheck": stubModule(
+      `import { createElement } from ${reactModule}; export default props => createElement("IconCheck", props);`,
+    ),
     "expo-router": stubModule(
       `export const useFocusEffect = effect => { ${shared}.blur = effect(); };`,
     ),
@@ -641,13 +644,14 @@ test("All finds a chosen person across accents and opens their grid without star
   };
   harness.shown = {
     carousels: [
-      { orbit: eva, line: null },
-      { orbit: luz, line: null },
+      { orbit: eva, line: { kind: "listening", song: playing } },
+      { orbit: luz, line: { kind: "listening", song: playing } },
     ],
     edit: [],
     invitation: false,
   };
   harness.queues = [];
+  harness.playback = { item: { id: "entry", title: "Now", artist: "Artist" }, isPlaying: true };
   const selection = homeSelection(false).selection;
   let home: ReturnType<typeof create> | undefined;
   let list: ReturnType<typeof create> | undefined;
@@ -675,9 +679,28 @@ test("All finds a chosen person across accents and opens their grid without star
     });
     const field = list!.root.findByType("TextField" as never);
     assert.ok(field.props.style.minHeight > 48, "the search field grows with larger text");
+    const selectedRow = list!.root
+      .findAllByType("Press" as never)
+      .find((row) => row.props.accessibilityState?.selected);
+    assert.ok(selectedRow, "All marks the person whose orbit is open");
+    assert.equal(selectedRow.findAllByType("IconCheck" as never).length, 1);
+    const name = selectedRow
+      .findAllByType("view" as never)
+      .find((view) => view.findAllByType("Text" as never).length > 0);
+    assert.equal(
+      name?.props.style.flex,
+      undefined,
+      "the name wrapper does not grow across the picker row",
+    );
+    assert.equal(name?.props.style.flexShrink, 1, "the selected name yields space to its check");
+    assert.equal(selectedRow.findByType("Text" as never).props.tone, "highlight");
+    assert.equal(selectedRow.findAllByType("NativeWaveUnderline" as never).length, 1);
     act(() => field.props.onChangeText("lUz"));
     const matches = list!.root.findAllByType("Press" as never);
     assert.equal(matches.length, 1);
+    assert.equal(matches[0]!.findByType("Text" as never).props.tone, "highlight");
+    assert.equal(matches[0]!.findAllByType("NativeWaveUnderline" as never).length, 1);
+    assert.equal(matches[0]!.findAllByType("IconCheck" as never).length, 0);
     act(() => matches[0]!.props.onPress());
     assert.equal(closed, true);
     assert.equal(songCards(home!)[0]!.props.title, "Luz song");
@@ -685,7 +708,7 @@ test("All finds a chosen person across accents and opens their grid without star
     act(() =>
       home!.root
         .findAllByType("Press" as never)
-        .find((p) => p.props.accessibilityLabel === "Mine")!
+        .find((p) => p.props.accessibilityLabel.startsWith("Mine"))!
         .props.onPress(),
     );
     assert.equal(songCards(home!).length, 0);
@@ -696,6 +719,7 @@ test("All finds a chosen person across accents and opens their grid without star
       list?.unmount();
     });
     harness.shown = original;
+    harness.playback = { item: null, isPlaying: false };
   }
 });
 

@@ -13,10 +13,10 @@ export default function AccountsSettingsScreen() {
   useScreenContent(true);
   return (
     <SettingsPageScreen page="accounts">
+      <WaveAccountSettingsSection />
       <YtMusicSettingsSection />
       <SpotifySettingsSection />
       <SongLinksSettingsSection />
-      <WaveAccountSettingsSection />
     </SettingsPageScreen>
   );
 }

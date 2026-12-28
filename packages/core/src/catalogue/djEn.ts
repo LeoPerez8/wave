@@ -60,9 +60,9 @@ export const djEn = {
   adjustSummary: (summary: string) => `Adjust, ${summary}`,
   /** What Up Next says over a queue started from DJ. */
   magicQueueFromDj: "Magic Queue · from DJ",
-  /** DJ Jam (spec #2118): the switch under the title, and its name for screen readers. */
-  modes: "DJ or Jam",
-  modeDj: "DJ",
+  /** Artists and Jam (spec #2118): the switch under the title, and its name for screen readers. */
+  modes: "Artists or Jam",
+  modeDj: "Artists",
   modeJam: "Jam",
   /** The owner's own tile in Jam's grid. */
   you: "You",

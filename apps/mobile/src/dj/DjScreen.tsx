@@ -724,6 +724,7 @@ export function DjScreen() {
                   <SegmentedControl<DjMode>
                     label={strings.dj.modes}
                     fill
+                    neutral
                     selected={mode}
                     onSelect={(next) => {
                       // The mode can't change while a start is loading.

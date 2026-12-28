@@ -1392,6 +1392,7 @@ test("Most played switches vertical lists without moving the next shelf or redra
     clock.drain();
     const control = () => tree.root.findByType("SegmentedControl" as never);
     const initial = control();
+    assert.equal(initial.props.underline, true);
     const queueRenders = totalRenders();
     const mounted = harness.scrollViewsMounted;
     const titled = () =>

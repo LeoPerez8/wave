@@ -184,6 +184,22 @@ test("the mobile editor names the combined mixes and playlists section", () => {
   }
 });
 
+test("the empty Home guide names today's sections in both languages", () => {
+  assert.match(catalogueOf("en").home.emptyMessage, /mixes, playlists and orbits/i);
+  assert.match(catalogueOf("pt-BR").home.emptyMessage, /mixes, playlists e órbitas/i);
+});
+
+test("DJ's neutral mode switch names artist selection in both languages", () => {
+  assert.deepEqual(
+    [catalogueOf("en").dj.modes, catalogueOf("en").dj.modeDj],
+    ["Artists or Jam", "Artists"],
+  );
+  assert.deepEqual(
+    [catalogueOf("pt-BR").dj.modes, catalogueOf("pt-BR").dj.modeDj],
+    ["Artistas ou Jam", "Artistas"],
+  );
+});
+
 test("saved playlists and releases join Made for you once at the first visible source", () => {
   const sources = ["new-releases", "made-for-you", "from-your-library", "artist-mixes"] as const;
   for (const first of sources) {
