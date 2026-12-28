@@ -27,7 +27,6 @@ import { SearchField } from "@/search/SearchField";
 import { FollowCountryRow } from "@/settings/FollowCountryRow";
 import { FollowArtistRow } from "@/settings/FollowLevelIcons";
 import { FollowSuggestions } from "@/settings/FollowSuggestions";
-import { useFollowCountryName } from "@/settings/followCountry";
 import { setFollowedArtistsEnabled, useFollowedArtistsEnabled } from "@/settings/followedArtists";
 import { SECTION_GAP, SettingsEditorScreen } from "@/settings/SettingsPage";
 
@@ -44,23 +43,15 @@ const openArtist = (artist: Parameters<typeof openFollowedArtist>[0]) => () =>
 /** A followed artist's row; it draws again only when its own follow changes. */
 const FollowedArtistItem = memo(function FollowedArtistItem({
   follow,
-  country,
 }: {
   follow: FollowedArtist;
-  country: string;
 }) {
-  const { strings } = useLocalisation();
   return (
     <FollowArtistRow
       artist={follow}
       image={{ name: follow.name, thumbPath: null, artworkPath: null }}
       follow={follow}
       onOpen={openArtist(follow)}
-      line={
-        follow.level === "shows"
-          ? strings.shows.newReleasesAndShowsIn(country || strings.shows.phoneRegion)
-          : strings.shows.newReleases
-      }
     />
   );
 });
@@ -76,21 +67,17 @@ function FollowList({
   follows,
   header,
   footer,
-  country,
 }: {
   list: ReturnType<typeof useLegendListRef>;
   follows: readonly FollowedArtist[];
   header: ReactElement;
   footer: ReactElement | null;
-  country: string;
 }) {
   const { height } = useWindowDimensions();
   // The Look preview bar floats at the bottom: the last row scrolls clear of it.
   const previewBarRoom = usePreviewBarRoom();
   const { legendProps } = useListScroll(0);
-  const renderFollow = ({ item }: { item: FollowedArtist }) => (
-    <FollowedArtistItem follow={item} country={country} />
-  );
+  const renderFollow = ({ item }: { item: FollowedArtist }) => <FollowedArtistItem follow={item} />;
   const mounted = useStagedCount(
     listMounts({
       count: follows.length,
@@ -136,7 +123,6 @@ export default function FollowedArtistsSettingsScreen() {
   const [query, setQuery] = useState("");
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [section, setSection] = useState<"following" | "suggestions">("following");
-  const country = useFollowCountryName();
   const { results, failed, pending } = useFollowArtistSearch(query, enabled);
   const searching = query.trim() !== "";
   const searchLine = followSearchLine(
@@ -180,13 +166,6 @@ export default function FollowedArtistsSettingsScreen() {
                 }
               }
               follow={followed?.get(artist.key) ?? null}
-              line={
-                followed?.get(artist.key)?.level === "shows"
-                  ? strings.shows.newReleasesAndShowsIn(country || strings.shows.phoneRegion)
-                  : followed?.has(artist.key)
-                    ? strings.shows.newReleases
-                    : undefined
-              }
               onOpen={openArtist(artist)}
             />
           ))}
@@ -245,7 +224,6 @@ export default function FollowedArtistsSettingsScreen() {
             <FollowSuggestions enabled={enabled} hidden={searching} follows={follows} />
           ) : null
         }
-        country={country}
       />
     </SettingsEditorScreen>
   );

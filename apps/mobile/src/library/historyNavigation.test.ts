@@ -10,6 +10,7 @@ const months = [11, 9, 8].map((month, i) => ({
   start: new Date(2025, month, 1).getTime(),
   latestPlayId: 6 - i * 2,
 }));
+const now = new Date(2026, 0, 15, 12).getTime();
 const rows = months.flatMap(({ start, latestPlayId }) =>
   [0, 1].map((i) => ({
     id: latestPlayId - i,
@@ -110,7 +111,8 @@ test("Go to this moment still centres the chosen play", async () => {
   await history.close();
 });
 
-test("Find keeps one month label while paging and follows the first play both ways", async () => {
+test("Find keeps one month label while paging and follows the first play both ways", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now });
   phone.params = {};
   phone.query = "song";
   phone.page.loading = true;
@@ -130,15 +132,16 @@ test("Find keeps one month label while paging and follows the first play both wa
   phone.query = "";
 });
 
-test("day headings total time heard only for complete days", async () => {
+test("day headings total time heard only for complete days", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now });
   phone.params = {};
   phone.page.newer = true;
   phone.page.older = true;
   const history = await draw();
   const { data } = history.list();
   assert.equal(data[0].title, "1");
-  assert.equal(data[3].title, "1 · 3 min");
-  assert.equal(data[6].title, "1");
+  assert.equal(data[3].title, "October 1, 2025 · 3 min");
+  assert.equal(data[6].title, "September 1, 2025");
   await history.close();
   phone.page.newer = false;
   phone.page.older = false;

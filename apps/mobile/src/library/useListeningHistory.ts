@@ -1,9 +1,10 @@
 import { useFocusEffect } from "expo-router";
 import * as Effect from "effect/Effect";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 import {
   findListeningHistory,
+  historyMonthOf,
   historyWithoutPlays,
   historyWithPlays,
   listeningHistoryReads,
@@ -64,6 +65,7 @@ export const useListeningHistory = (
     isScrolled.current = scrolled;
   });
   const request = useRef<(read: ListeningHistoryRead) => void>(() => {});
+  const checkMonth = useRef<(start: number) => void>(() => {});
 
   useFocusEffect(
     useCallback(() => {
@@ -94,6 +96,8 @@ export const useListeningHistory = (
         },
         onPage: (result, edited) => {
           shown.current = { query, page: result };
+          const first = result.rows[0];
+          if (first) checkMonth.current(historyMonthOf(first.startedAt).start);
           if (query === "") {
             whole.current = result;
             if (around === undefined) keepHead(result);
@@ -149,7 +153,7 @@ export const useListeningHistory = (
     }, [query, around]),
   );
 
-  const months = useHistoryMonths();
+  const months = useHistoryMonths(checkMonth);
   const page = result.query === query ? result.page : query === "" ? whole.current : EMPTY;
   return {
     rows: page.rows,
@@ -168,15 +172,19 @@ export const useListeningHistory = (
 };
 
 /** The month index covers all plays, independent of Find's query and the pages loaded. */
-function useHistoryMonths() {
+function useHistoryMonths(checkMonth: RefObject<(start: number) => void>) {
   const [months, setMonths] = useState<readonly ListeningHistoryMonth[]>([]);
   useFocusEffect(
     useCallback(() => {
       let version = 0;
+      let starts: Set<number> | undefined;
+      let pendingStart: number | undefined;
       let latest: Set<number> | undefined;
       let unchanged: Set<number> | undefined;
       const readMonths = () => {
         const reading = ++version;
+        starts = undefined;
+        pendingStart = undefined;
         latest = undefined;
         unchanged = undefined;
         void appRuntime
@@ -186,10 +194,21 @@ function useHistoryMonths() {
           )
           .then((result) => {
             if (version !== reading) return;
+            starts = new Set(result.map((month) => month.start));
             latest = new Set(result.map((month) => month.latestPlayId));
             setMonths(result);
+            if (pendingStart !== undefined && !starts.has(pendingStart)) readMonths();
           })
-          .catch(() => {});
+          .catch(() => {
+            // Let the next page retry a failed index read.
+            if (version === reading) starts = new Set();
+          });
+      };
+      // A progress write can put a new month at the head before a plays change arrives.
+      // Check fresh pages only, never the cached rows shown while a route opens.
+      checkMonth.current = (start) => {
+        if (!starts) pendingStart = start;
+        else if (!starts.has(start)) readMonths();
       };
       readMonths();
       const stop = onLibraryChange(({ kind, edited }) => {
@@ -212,9 +231,10 @@ function useHistoryMonths() {
       });
       return () => {
         version++;
+        checkMonth.current = () => {};
         stop();
       };
-    }, []),
+    }, [checkMonth]),
   );
   return months;
 }

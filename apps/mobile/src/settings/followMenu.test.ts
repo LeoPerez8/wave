@@ -2,9 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement, type ReactElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { loadWithStubs, nativeStubs, stubImports, stubModule } from "../perf/renderHarness.ts";
+import {
+  iconStubs,
+  loadWithStubs,
+  nativeStubs,
+  stubImports,
+  stubModule,
+} from "../perf/renderHarness.ts";
 
-const phone = { menu: null as ReactElement | null, actions: [] as string[] };
+const phone = {
+  menu: null as ReactElement | null,
+  actions: [] as string[],
+  country: "Brazil",
+  shows: "available",
+};
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, followMenu: phone });
 const row = import.meta.resolve("./FollowLevelIcons.tsx");
 const menu = import.meta.resolve("../overlay/MenuChoices.tsx");
@@ -12,15 +23,15 @@ const [{ FollowArtistRow }] = await loadWithStubs<[typeof import("./FollowLevelI
   [row],
   {
     ...stubImports(
-      [row, menu],
-      /^react$|^@wave\/core$|MenuChoices$|textVariants$|catalog\/grid$|sheetDrag$/,
+      [row, menu, import.meta.resolve("../overlay/MenuRow.tsx")],
+      /^react$|^@wave\/core$|MenuChoices$|MenuRow$|textVariants$|catalog\/grid$|sheetDrag$/,
       {
         "@/components/IconButton": { IconButton: '"button"' },
         "@/components/TextButton": { TextButton: '"press"' },
         "@/components/Text": { Text: '"text"' },
         "@/catalog/ArtistImage": { ArtistImage: '"image"' },
         "@/library/showNotifications": {
-          useShowsAvailability: '()=>"available"',
+          useShowsAvailability: "()=>globalThis.followMenu.shows",
           askShowNotifications: "async()=>{}",
           showsNotificationsEnabled: "()=>true",
         },
@@ -28,28 +39,31 @@ const [{ FollowArtistRow }] = await loadWithStubs<[typeof import("./FollowLevelI
           setArtistFollow: "async (_, level)=>globalThis.followMenu.actions.push(level)",
           unfollowWithUndo: 'async ()=>globalThis.followMenu.actions.push("unfollow")',
         },
-        "./followCountry": { useFollowCountryName: '()=>"Brazil"' },
+        "./followCountry": { useFollowCountryName: "()=>globalThis.followMenu.country" },
         "@/overlay/overlay": {
           openOverlay: "({render})=>{globalThis.followMenu.menu=render(()=>{})}",
         },
         "./CardEntries": { CardEntries: '"entries"' },
-        "./MenuRow": { MenuRow: '"entry"' },
+        "@/playback/actionIcons": { ACTION_ICONS: 'new Proxy({}, { get: () => "icon" })' },
+        "@/theme/useThemeColor": { useThemeColor: '()=>["foreground", "accent"]' },
+        "@/catalog/Hairline": { Hairline: '"hairline"' },
         "./flow": { useOverlayFlow: '()=>"down"' },
       },
     ),
     ...nativeStubs(),
+    ...iconStubs({ IconCheck: "check" }),
     "./overlay": stubModule(
       `import {createContext} from ${JSON.stringify(import.meta.resolve("react"))}; export const OverlayContentWidth=createContext(320);`,
     ),
   },
 );
 
-test("the follow menu has distinct rows for releases, shows and unfollow", async (t) => {
-  const warnings = t.mock.method(console, "error", () => {});
+const openMenu = (level: "shows" | "releases" | null, country: string, shows: string) => {
+  Object.assign(phone, { country, shows, menu: null, actions: [] });
   const artist = {
     key: "a",
     name: "Aster",
-    level: "shows" as const,
+    level: level ?? ("releases" as const),
     followedAt: 0,
     deezerId: null,
     ytBrowseId: null,
@@ -60,24 +74,72 @@ test("the follow menu has distinct rows for releases, shows and unfollow", async
       createElement(FollowArtistRow, {
         artist,
         image: { name: artist.name, thumbPath: null, artworkPath: null },
-        follow: artist,
+        follow: level === null ? null : artist,
         onOpen: () => {},
-        line: "New releases and shows in Brazil",
       }),
     );
   });
   assert.equal(tree.root.findAll((n) => n.props.style?.borderBottomWidth > 0).length, 1);
-  act(() => tree.root.findByType("button" as never).props.onPress());
-  const line = tree.root.findAllByType("text" as never)[1]!.props;
+  const button = tree.root.findByType("button" as never).props;
+  act(() => button.onPress());
+  const line = tree.root.findAllByType("text" as never)[1]?.props;
   act(() => tree.update(phone.menu!));
-  const entries = tree.root.findAllByType("entry" as never);
+  const entries = tree.root.findAllByType("pressable" as never);
+  return { button, line, entries, close: () => act(() => tree.unmount()) };
+};
+
+test("the follow menu has distinct rows for releases, shows and unfollow", async (t) => {
+  const warnings = t.mock.method(console, "error", () => {});
+  const { button, entries, line, close } = openMenu("shows", "Brazil", "available");
+  assert.equal(button.opensMenu, true);
+  assert.equal(button.accessibilityLabel, "Aster, Following, New releases and shows in Brazil");
   assert.deepEqual(
-    entries.map((n) => n.props.label),
+    entries.map((n) => n.props.accessibilityLabel),
     ["New releases", "New releases and shows in Brazil", "Unfollow"],
   );
+  assert.deepEqual(
+    entries.map((n) => n.props.accessibilityState?.selected),
+    [false, true, undefined],
+  );
+  assert.equal(entries[1]!.findAllByType("check" as never).length, 1);
+  assert.equal(entries[2]!.findByType("text" as never).props.tone, "foreground");
   assert.ok(!warnings.mock.calls.some((c) => String(c.arguments[0]).includes("same key")));
+  assert.ok(line);
+  assert.equal(line.children, "New releases and shows in Brazil");
   assert.equal(line.numberOfLines, undefined);
   for (const entry of entries) await act(async () => entry.props.onPress());
   assert.deepEqual(phone.actions, ["releases", "shows", "unfollow"]);
-  act(() => tree.unmount());
+  close();
+});
+
+test("a search result needs a country to offer a new shows follow", () => {
+  const { button, entries, line, close } = openMenu(null, "", "available");
+  assert.equal(button.accessibilityLabel, "Aster, Follow");
+  assert.equal(line, undefined);
+  assert.deepEqual(
+    entries.map((n) => n.props.accessibilityLabel),
+    ["New releases"],
+  );
+  close();
+});
+
+test("a synced shows follow stays selected without a country or service", () => {
+  const { button, entries, line, close } = openMenu("shows", "", "signIn");
+  assert.equal(button.accessibilityLabel, "Aster, Following, New releases and shows");
+  assert.equal(line?.children, "New releases and shows");
+  assert.equal(entries[1]!.props.accessibilityLabel, "New releases and shows");
+  assert.equal(entries[1]!.props.accessibilityState.selected, true);
+  close();
+});
+
+test("the releases level is named and checked while shows are unavailable", () => {
+  const { button, entries, line, close } = openMenu("releases", "Brazil", "signIn");
+  assert.equal(button.accessibilityLabel, "Aster, Following, New releases");
+  assert.equal(line?.children, "New releases");
+  assert.deepEqual(
+    entries.map((n) => n.props.accessibilityLabel),
+    ["New releases", "Unfollow"],
+  );
+  assert.equal(entries[0]!.props.accessibilityState.selected, true);
+  close();
 });

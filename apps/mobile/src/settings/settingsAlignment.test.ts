@@ -49,7 +49,7 @@ const [{ default: FollowedArtistsScreen }] = await loadWithStubs<
     "@/components/SettingsSwitch": { SettingsSwitch: `"switch"` },
     "@/catalog/Hairline": { Hairline: `"hairline"` },
     "@/localisation/localisation": {
-      useLocalisation: `() => ({strings:{settings:{preferences:"Preferences",close:"Close",followedArtists:"Followed artists",followedArtistsListHead:"Following",youArentFollowingAnyArtistsYet:"No follows"},followArtistSearch:{placeholder:"Find artists"},shows:{newReleases:"New releases",newReleasesAndShowsIn:country=>"New releases and shows in "+country,phoneRegion:"your country"}}})`,
+      useLocalisation: `() => ({strings:{settings:{preferences:"Preferences",close:"Close",followedArtists:"Followed artists",followedArtistsListHead:"Following",youArentFollowingAnyArtistsYet:"No follows"},followArtistSearch:{placeholder:"Find artists"}}})`,
       currentLocalisation: `() => ({strings:{library:{couldntOpenArtist:"error"}}})`,
     },
     "@/lib/legendListRef": {
@@ -60,7 +60,7 @@ const [{ default: FollowedArtistsScreen }] = await loadWithStubs<
     "@/chrome/previewBarRoom": { usePreviewBarRoom: `() => 0` },
     "@/motion/HeldScrollLock": { heldAnimatedListScroll: `"scroll"` },
     "@/library/followArtistSearch": {
-      useFollowArtistSearch: `() => ({results:[],failed:false,pending:false})`,
+      useFollowArtistSearch: `() => ({results:[{key:"b",name:"Boreal"},{key:"c",name:"Cora"}],failed:false,pending:false})`,
     },
     "@/library/follows": {
       useFollows: `() => [{key:"a",name:"Aster",level:"releases"},{key:"b",name:"Boreal",level:"shows"}]`,
@@ -78,7 +78,6 @@ const [{ default: FollowedArtistsScreen }] = await loadWithStubs<
     "@/settings/FollowSuggestions": {
       FollowSuggestions: `"suggestions"`,
     },
-    "@/settings/followCountry": { useFollowCountryName: `() => "Brazil"` },
     "@/settings/followedArtists": {
       useFollowedArtistsEnabled: `() => globalThis.__settingsAlignment.enabled`,
       setFollowedArtistsEnabled: `() => {}`,
@@ -136,9 +135,10 @@ test("followed artists switch between underlined tabs and expand preferences in 
   });
   const root = tree!.root;
   const rows = root.findAllByType("follow-row" as never);
+  const boreal = rows[1]!.props.follow;
   assert.deepEqual(
-    rows.map((row) => row.props.line),
-    ["New releases", "New releases and shows in Brazil"],
+    rows.map((row) => row.props.follow.level),
+    ["releases", "shows"],
   );
   assert.deepEqual(
     root
@@ -170,6 +170,11 @@ test("followed artists switch between underlined tabs and expand preferences in 
   const search = root.findByType("search" as never);
   act(() => search.props.onChange("a"));
   assert.equal(root.findAllByType("tabs" as never).length, 0);
+  const results = root.findAllByType("follow-row" as never);
+  assert.deepEqual(
+    results.map((row) => row.props.follow),
+    [boreal, null],
+  );
   act(() => search.props.onChange(""));
   assert.equal(root.findByType("tabs" as never).props.selected, "suggestions");
   act(() => tree!.unmount());

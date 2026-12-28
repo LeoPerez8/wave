@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import * as Effect from "effect/Effect";
 import { createElement, useEffect } from "react";
 import { act, create } from "react-test-renderer";
 import { catalogueOf, type PlayEvent } from "@wave/core";
@@ -153,6 +154,37 @@ const openHistory = async (db: TestDatabase, query = "", at?: number) => {
     close: () => act(async () => screen.unmount()),
   };
 };
+
+test("the first counted play in a new month joins the index before playback ends", async (t) => {
+  const db = await openTestDatabase();
+  const track = addTrack(db, { title: "Airbag" });
+  const january = recordPlay(db, play(track, new Date(2025, 0, 31, 23).getTime()));
+  const started = { ...play(track, new Date(2025, 1, 1).getTime()), counted: false, listenedMs: 0 };
+  const february = recordPlay(db, started);
+  const history = await openHistory(db);
+  t.after(history.close);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const progress = async (listenedMs: number, counted: boolean) => {
+    await act(async () => {
+      Effect.runSync(around.store!.updatePlay(february, { ...started, listenedMs, counted }));
+      t.mock.timers.tick(2000);
+    });
+  };
+  const latest = () => history.months().map((month) => month.latestPlayId);
+  history.asked();
+  await progress(10_000, false);
+  assert.deepEqual(latest(), [january]);
+  assert.ok(!history.asked().includes("listeningHistoryMonths"));
+
+  await progress(16_000, true);
+  assert.deepEqual(history.ids(), [february, january]);
+  assert.deepEqual(latest(), [february, january]);
+  assert.equal(history.asked().filter((name) => name === "listeningHistoryMonths").length, 1);
+  await progress(30_000, true);
+  await history.find("airbag");
+  assert.deepEqual(latest(), [february, january]);
+  assert.ok(!history.asked().includes("listeningHistoryMonths"));
+});
 
 test("Undo on a replacement History route restores the missing month and its latest play", async () => {
   const db = await openTestDatabase();

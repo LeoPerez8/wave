@@ -1,5 +1,11 @@
 import IconDots from "@tabler/icons-react-native/IconDots";
-import { type FollowedArtist, type FollowLevel, ICON } from "@wave/core";
+import {
+  type FollowedArtist,
+  type FollowLevel,
+  followLevelEntries,
+  followLevelLabel,
+  ICON,
+} from "@wave/core";
 import type { ComponentProps, ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -24,8 +30,8 @@ import { openOverlay } from "@/overlay/overlay";
 
 import { useFollowCountryName } from "./followCountry";
 
-/** What the level icons depend on: a signed-in Wave account (shows go through it) and the Country row. */
-const useIconOptions = () => {
+/** Shows depend on a signed-in Wave account and the Country row. */
+const useFollowOptions = () => {
   const { strings } = useLocalisation();
   const country = useFollowCountryName();
   const showsAvailable = useShowsAvailability() === "available";
@@ -75,50 +81,30 @@ export function FollowArtistRow({
   trailing?: ReactNode;
   actions?: boolean;
 }) {
-  const options = useIconOptions();
+  const options = useFollowOptions();
+  const { strings, country } = options;
+  const level = follow === null ? null : followLevelLabel(follow.level, strings, country);
+  const subtitle = line ?? level;
   const openActions = () =>
     openOverlay({
       label: artist.name,
       render: (close) => (
         <MenuChoices
           cards={[]}
-          entries={[
-            {
-              action: "follow",
-              label: options.strings.shows.newReleases,
+          entries={followLevelEntries(follow?.level ?? null, options).map(
+            ({ action, checked }) => ({
+              action:
+                action === "releases" ? "follow" : action === "shows" ? "followShows" : "unfollow",
+              label: followLevelLabel(action, strings, country),
+              selected: action === "unfollow" ? undefined : checked,
               onPress: () => {
                 close();
-                pickLevel(artist, "releases");
+                if (action !== "unfollow") pickLevel(artist, action);
+                else if (follow)
+                  void unfollowWithUndo(follow, strings.shows.unfollowed(follow.name));
               },
-            },
-            ...(options.showsAvailable
-              ? [
-                  {
-                    action: "followShows" as const,
-                    label: options.strings.shows.newReleasesAndShowsIn(
-                      options.country || options.strings.shows.phoneRegion,
-                    ),
-                    onPress: () => {
-                      close();
-                      pickLevel(artist, "shows");
-                    },
-                  },
-                ]
-              : []),
-            ...(follow === null
-              ? []
-              : [
-                  {
-                    action: "unfollow" as const,
-                    label: options.strings.library.unfollow,
-                    destructive: true,
-                    onPress: () => {
-                      close();
-                      void unfollowWithUndo(follow, options.strings.shows.unfollowed(follow.name));
-                    },
-                  },
-                ]),
-          ]}
+            }),
+          )}
         />
       ),
     });
@@ -138,9 +124,9 @@ export function FollowArtistRow({
             <Text numberOfLines={1} variant="subheadline" weight={500}>
               {artist.name}
             </Text>
-            {line !== undefined && (
+            {subtitle !== null && (
               <Text variant="footnote" tone="secondary">
-                {line}
+                {subtitle}
               </Text>
             )}
           </View>
@@ -151,7 +137,8 @@ export function FollowArtistRow({
           icon={IconDots}
           iconSize={ICON.button.size}
           tone="secondary"
-          accessibilityLabel={options.strings.library.more}
+          accessibilityLabel={strings.library.followState(artist.name, level)}
+          opensMenu
           onPress={openActions}
         />
       )}
