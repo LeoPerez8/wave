@@ -97,7 +97,7 @@ test("a Removed row opens the Before side of its latest removal", () => {
   assert.equal(latestMissingTimelineRemovals(actions, [])[0]?.actionId, "latest");
 });
 
-test("a recording re-added with a new entry ID is no longer recoverable", () => {
+test("Removed excludes a recording re-added with a new entry ID", () => {
   const held = new Set(["recording"]);
   assert.equal(missingFromPlaylist({ ...song("old"), songKey: "recording" }, held), false);
   assert.equal(missingFromPlaylist(song("absent"), held), true);

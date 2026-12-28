@@ -1,4 +1,5 @@
 import {
+  canRecoverTimelineSong,
   latestMissingTimelineRemovals,
   playlistTimelineDays,
   searchTimelineAction,
@@ -124,6 +125,7 @@ export function Timeline({
   const [records, setRecords] = useState<readonly DesktopTimelineRecord[]>([]);
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set());
   const [currentIds, setCurrentIds] = useState<readonly string[]>([]);
+  const currentIdSet = useMemo(() => new Set(currentIds), [currentIds]);
   const [canRecover, setCanRecover] = useState(false);
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
   const [days, setDays] = useState<ReturnType<typeof playlistTimelineDays>>([]);
@@ -675,24 +677,21 @@ export function Timeline({
                           {song.source === "unavailable" ? ` · ${labels.timelineUnavailable}` : ""}
                         </small>
                       </span>
-                      {canRecover &&
-                        song.source !== "unavailable" &&
-                        missingFromPlaylist(song, held) &&
-                        !currentIds.includes(song.id) && (
-                          <input
-                            type="checkbox"
-                            aria-label={song.title}
-                            checked={selected.has(song.id)}
-                            onChange={(event) =>
-                              setSelected((old) => {
-                                const next = new Set(old);
-                                if (event.target.checked) next.add(song.id);
-                                else next.delete(song.id);
-                                return next;
-                              })
-                            }
-                          />
-                        )}
+                      {canRecover && canRecoverTimelineSong(song, currentIdSet, held) && (
+                        <input
+                          type="checkbox"
+                          aria-label={song.title}
+                          checked={selected.has(song.id)}
+                          onChange={(event) =>
+                            setSelected((old) => {
+                              const next = new Set(old);
+                              if (event.target.checked) next.add(song.id);
+                              else next.delete(song.id);
+                              return next;
+                            })
+                          }
+                        />
+                      )}
                     </li>
                   );
                 }}
