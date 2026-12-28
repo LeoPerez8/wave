@@ -66,6 +66,8 @@ import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { openPlaylist, openStatsSeeAll } from "@/library/routes";
 import { songCount } from "@/library/TrackList";
 import type { PlayableSongRow, PlaylistRow } from "@wave/client";
+import { MotionSlot } from "@/motion/MotionSlot";
+import { ShelfSlot } from "./ShelfSlot";
 import { Crossfade } from "@/motion/Crossfade";
 import { menuLongPress } from "@/motion/menuLongPress";
 import { openPlaylistActions, openTrackActions } from "@/playback/ActionsMenu";
@@ -436,7 +438,7 @@ function MixRow({
   const artistCards = useMixCards(mixes, selection, onHome);
   const library = usePersonalCards(personal, selection, true);
   useHomeTiles(selection, showPlaylists ? library.items : artistCards.items);
-  if (section.kind === "hidden" && !showPlaylists && !mixCount) return null;
+  const hidden = section.kind === "hidden" && !showPlaylists && !mixCount;
   const label = showPlaylists
     ? strings.home.yourPlaylists
     : onHome
@@ -496,31 +498,35 @@ function MixRow({
       frame(section.kind === "skeleton" ? <DiscoverMixesSkeleton shortcuts={onHome} /> : null)
     );
   return (
-    <View style={{ marginTop: SECTION_GAP }}>
-      {both ? (
-        <DiscoverRow
-          label={selection.selecting ? label : strings.home.mixesAndPlaylists}
-          {...(showPlaylists && !selection.selecting && section.kind !== "hidden"
-            ? { reserveRefresh: strings.discover.refreshShort }
-            : {})}
-          status={status}
-          busy={!showPlaylists && updating}
-          refresh={action}
-        >
-          <ShortcutTabs
-            artists={cards}
-            playlists={library.cards ?? []}
-            selected={choice}
-            onSelect={choose}
-            selecting={selection.selecting}
-          >
-            {frame}
-          </ShortcutTabs>
-        </DiscoverRow>
-      ) : (
-        grid
+    <ShelfSlot>
+      {!hidden && (
+        <View style={{ marginTop: SECTION_GAP }}>
+          {both ? (
+            <DiscoverRow
+              label={selection.selecting ? label : strings.home.mixesAndPlaylists}
+              {...(showPlaylists && !selection.selecting && section.kind !== "hidden"
+                ? { reserveRefresh: strings.discover.refreshShort }
+                : {})}
+              status={status}
+              busy={!showPlaylists && updating}
+              refresh={action}
+            >
+              <ShortcutTabs
+                artists={cards}
+                playlists={library.cards ?? []}
+                selected={choice}
+                onSelect={choose}
+                selecting={selection.selecting}
+              >
+                {frame}
+              </ShortcutTabs>
+            </DiscoverRow>
+          ) : (
+            grid
+          )}
+        </View>
       )}
-    </View>
+    </ShelfSlot>
   );
 }
 
@@ -769,34 +775,30 @@ const MagicQueueRow = memo(function MagicQueueRow({
           if (measured > 0 && Math.abs(measured - available) >= 1) setAvailable(measured);
         }}
       >
-        {paged ? (
-          <MagicQueueCarousel
-            pages={Array.from({ length: count }, (_, place) => ({
-              key: `page-${place}`,
-              content: page(place),
-            }))}
-            index={index}
-            onIndex={show}
-            width={available}
-          />
-        ) : (
-          page(0)
-        )}
+        <MagicQueueCarousel
+          pages={Array.from({ length: count }, (_, place) => ({
+            key: `page-${place}`,
+            content: page(place),
+          }))}
+          index={index}
+          onIndex={show}
+          width={available}
+        />
       </View>
       <View
         className="flex-row items-center justify-between"
         style={{ minHeight: QUEUE_FOOTER, gap: CELL }}
       >
-        {paged ? (
-          <CarouselPageDots
-            count={count}
-            index={index}
-            label={magicQueueCarouselPageLabel(index, count, strings)}
-            onIndex={show}
-          />
-        ) : (
-          <View />
-        )}
+        <MotionSlot>
+          {paged && (
+            <CarouselPageDots
+              count={count}
+              index={index}
+              label={magicQueueCarouselPageLabel(index, count, strings)}
+              onIndex={show}
+            />
+          )}
+        </MotionSlot>
         {!selection.selecting && (
           <TextButton
             label={strings.discover.refreshPage}
@@ -1025,20 +1027,17 @@ function InYourOrbit({ title, selection }: SectionProps) {
 /** Hide the switch while selecting so the checked list stays in sight. */
 function HomeSwitch<Id extends string>({
   title,
-  selection,
   segments,
   selected,
   onSelect,
   iconsOnly = false,
 }: {
   title: string;
-  selection: HomeSelection;
   segments: readonly { id: Id; label: string }[];
   iconsOnly?: boolean;
   selected: Id;
   onSelect: (id: Id) => void;
 }) {
-  if (selection.selecting || segments.length < 2) return null;
   return (
     <View style={{ paddingVertical: CELL, marginBottom: CELL }}>
       <SegmentedControl
@@ -1221,14 +1220,17 @@ function MostPlayed({ title, selection, home, compact }: SectionProps) {
             : openStatsSeeAll(selected, "all"),
       }}
     >
-      <HomeSwitch
-        title={title}
-        selection={selection}
-        segments={segments}
-        selected={selected}
-        onSelect={choose}
-        iconsOnly={iconsOnly}
-      />
+      <MotionSlot>
+        {!selection.selecting && segments.length >= 2 && (
+          <HomeSwitch
+            title={title}
+            segments={segments}
+            selected={selected}
+            onSelect={choose}
+            iconsOnly={iconsOnly}
+          />
+        )}
+      </MotionSlot>
       <View style={compact ? undefined : { minHeight: rowCount * twoLineRowHeight(fontScale) }}>
         {selected === "favorites" ? (
           <MixedSongRows
@@ -1329,11 +1331,13 @@ const SECTIONS: Record<HomeSectionId, ComponentType<SectionProps>> = {
         <AlbumShelf albums={home.recentlyAdded} selection={selection} compact={compact} />
       </TitledSection>
     ),
-  "recently-played": ({ home, title, selection }) =>
-    home.recentlyPlayed !== undefined &&
-    home.recentlyPlayed.length > 0 && (
-      <RecentlyPlayedShelf title={title} entries={home.recentlyPlayed} selection={selection} />
-    ),
+  "recently-played": ({ home, title, selection }) => (
+    <ShelfSlot>
+      {home.recentlyPlayed !== undefined && home.recentlyPlayed.length > 0 && (
+        <RecentlyPlayedShelf title={title} entries={home.recentlyPlayed} selection={selection} />
+      )}
+    </ShelfSlot>
+  ),
   "most-played": MostPlayed,
   "most-played-albums": MostPlayedAlbums,
   "most-played-artists": MostPlayedArtists,

@@ -73,6 +73,8 @@ test("the main screens and every Settings route have named scenarios", () => {
   const routes = {
     home: "/",
     "home-title-hint": "/",
+    "dj-artists": "/dj",
+    "dj-artist-search": "/dj",
     "now-playing": "/",
     "mini-player-menu": "/",
     "now-playing-menu": "/",

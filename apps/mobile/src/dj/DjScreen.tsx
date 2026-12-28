@@ -59,7 +59,6 @@ import { IconButton } from "@/components/IconButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SegmentedControl } from "@/components/SegmentedControl";
-import { StagedSections } from "@/components/StagedSections";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { Glass } from "@/glass/Glass";
@@ -93,6 +92,7 @@ import {
   readDjOpening,
   type DjOpeningRead,
 } from "./djOpening";
+import { DjGrid } from "./DjGrid";
 import { DjSearch } from "./DjSearch";
 import { setDjMode, useDjMode, useJamGrid } from "./djJam";
 import { DjJamGrid, JamSelectionRow } from "./DjJamGrid";
@@ -161,7 +161,7 @@ const useDjGrid = () => {
   const artistMixes = useBuiltArtistMixes();
   const [keptGrid] = useState(() => djGridMemory.get());
   const [library, setLibrary] = useState<DjLibrary>(() => recommendationSnapshot.peek().library);
-  const [state, setState] = useState<DjState | null>(() =>
+  const [state, setState] = useState<(DjState & { appended?: ReadonlySet<string> }) | null>(() =>
     keptGrid === null ? null : djRestoredGrid(keptGrid, djRemembered.get().tiles),
   );
   const seen = useRef(new Set<DjTileKey>(keptGrid?.map((tile) => tile.key) ?? []));
@@ -327,14 +327,20 @@ const useDjGrid = () => {
         setState((current) => {
           if (current === null) return current;
           const page = djGridLoadMore(candidates, current.tiles, [...seen.current]);
-          return page.page.length === 0 ? current : { ...current, tiles: page.tiles };
+          return page.page.length === 0
+            ? current
+            : {
+                ...current,
+                tiles: page.tiles,
+                appended: new Set(page.page.map((tile) => tile.key)),
+              };
         });
       })
       .catch(() => undefined)
       .finally(() => {
+        setLoadingMore(false);
         requestAnimationFrame(() => {
           gridOperation.current = null;
-          setLoadingMore(false);
         });
       });
   }, [ensureCandidates, state]);
@@ -809,25 +815,24 @@ export function DjScreen() {
                   disabled={loading}
                   onToggle={onJamToggle}
                 />
-              ) : state === undefined && opening?.kind === "skeleton" ? (
-                <TilesSkeleton size={size} fontScale={fontScale} />
-              ) : state === undefined && opening?.kind === "nothing" ? (
-                <Text variant="subheadline" tone="secondary">
-                  {strings.dj.nothingToPick}
-                </Text>
               ) : (
-                <View
-                  style={{
-                    width: available,
-                    flexDirection: "row",
-                    flexWrap: "wrap",
-                    columnGap: CELL,
-                    rowGap: CELL * 2,
-                  }}
+                <DjGrid
+                  width={available}
+                  estimate={cellEstimate}
+                  loading={loadingMore}
+                  accent={accent}
+                  active={!searching && !adjusting}
+                  appended={state?.appended}
                 >
-                  <StagedSections name="DjCells" estimate={cellEstimate}>
-                    {cells.map((cell) => {
-                      if (cell.kind === "placeholder" || state === undefined)
+                  {state === undefined && opening?.kind === "skeleton" ? (
+                    <TilesSkeleton size={size} fontScale={fontScale} />
+                  ) : state === undefined && opening?.kind === "nothing" ? (
+                    <Text variant="subheadline" tone="secondary">
+                      {strings.dj.nothingToPick}
+                    </Text>
+                  ) : state === undefined ? null : (
+                    cells.map((cell) => {
+                      if (cell.kind === "placeholder")
                         return <PlaceholderTile key={cell.key} size={size} fontScale={fontScale} />;
                       const { tile } = cell;
                       if (tile.kind !== "artist") return null;
@@ -846,14 +851,9 @@ export function DjScreen() {
                           {...picking}
                         />
                       );
-                    })}
-                  </StagedSections>
-                  {loadingMore && (
-                    <View style={{ width: available, alignItems: "center", paddingVertical: CELL }}>
-                      <ActivityIndicator color={accent} />
-                    </View>
+                    })
                   )}
-                </View>
+                </DjGrid>
               )}
             </View>
           </Animated.ScrollView>

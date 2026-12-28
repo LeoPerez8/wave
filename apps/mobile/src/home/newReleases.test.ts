@@ -3,9 +3,10 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
+import { countingReanimated, loadWithStubs, stubImports } from "../perf/renderHarness.ts";
 
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+const releases = { visible: true };
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __releaseShelf: releases });
 
 const MODULES = [import.meta.resolve("./NewReleases.tsx")];
 const FAKES = {
@@ -27,7 +28,7 @@ const FAKES = {
     CardTitle: `"title"`,
     CardDetail: `"detail"`,
   },
-  "@/catalog/grid": { CELL: "8" },
+  "@/catalog/grid": { CELL: "8", grid: "{margin:16}" },
   "@/catalog/TitledSection": { TitledSection: `"section"` },
   "@/library/hooks": { useAlbumSongCounts: `() => new Map()` },
   "@/playback/mixedItems": { followReleaseItem: `() => null` },
@@ -42,7 +43,7 @@ const FAKES = {
         follows: [{ key: "ana", name: "Ana" }],
         refresh() {},
       };
-      return () => follow;
+      return () => globalThis.__releaseShelf.visible?follow:{...follow,releaseCards:[]};
     })()`,
   },
   "./ytAlbumSongCounts": { useYtAlbumSongCounts: `() => ({})` },
@@ -50,11 +51,18 @@ const FAKES = {
 
 const [{ NewReleases }] = await loadWithStubs<[typeof import("./NewReleases.tsx")]>(
   MODULES as never,
-  stubImports(
-    [...MODULES, import.meta.resolve("../lib/localDay.ts")],
-    /^(?:react|effect\/.*|@wave\/core|\.\/useLocalDay)$/,
-    FAKES,
-  ),
+  {
+    ...stubImports(
+      [
+        ...MODULES,
+        import.meta.resolve("../lib/localDay.ts"),
+        import.meta.resolve("./ShelfSlot.tsx"),
+      ],
+      /^(?:react|effect\/.*|@wave\/core|\.\/useLocalDay|\.\/ShelfSlot|@\/motion\/MotionSlot)$/,
+      FAKES,
+    ),
+    "react-native-reanimated": countingReanimated,
+  },
   { compiled: true },
 );
 
@@ -75,5 +83,31 @@ test("a release out today says Yesterday once midnight passes with Home open", (
   } finally {
     act(() => tree?.unmount());
     t.mock.timers.reset();
+  }
+});
+
+test("the first release enters with its heading and the next update keeps its recycled row", () => {
+  const selection = { selecting: false };
+  const shelf = () => createElement(NewReleases, { title: "", selection } as never);
+  let tree!: ReactTestRenderer;
+  releases.visible = false;
+  act(() => {
+    tree = create(shelf());
+  });
+  try {
+    assert.equal(tree.root.findAllByType("row" as never).length, 0);
+    releases.visible = true;
+    act(() => tree.update(shelf()));
+    const block = tree.root.find(
+      (node) => node.type === ("view" as never) && typeof node.props.entering === "function",
+    );
+    assert.equal(block.props.entering().initialValues.opacity, 0);
+    const row = block.findByType("section" as never).findByType("row" as never);
+    assert.ok(row.props.recycled);
+    act(() => tree.update(shelf()));
+    assert.equal(tree.root.findByType("row" as never), row);
+  } finally {
+    releases.visible = true;
+    act(() => tree.unmount());
   }
 });
