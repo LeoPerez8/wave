@@ -57,6 +57,7 @@ const madeUpPlays = (monthsBack = 0): Promise<number[]> =>
         recordPlay(
           {
             ...madeUpSong(at),
+            // not UI text: made-up song metadata shown as a History row in the canvas scenario.
             title: `Earlier month ${back} track ${play}`,
             videoId: `canvas-history-month-${back}-${play}`,
           },

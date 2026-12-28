@@ -10,7 +10,7 @@ import {
   type ListeningHistoryRead,
   type PlaysEdit,
 } from "@wave/core";
-import type { ListeningHistoryPage } from "@wave/client/db/listeningHistory";
+import type { ListeningHistoryMonth, ListeningHistoryPage } from "@wave/client/db/listeningHistory";
 import { onLibraryChange } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
 
@@ -57,6 +57,7 @@ export const useListeningHistory = (
   const [result, setResult] = useState({ query, page: opening, keepsPlace: false });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [months, setMonths] = useState<readonly ListeningHistoryMonth[]>([]);
   const whole = useRef(opening);
   const shown = useRef({ query, page: opening });
   const isScrolled = useRef(scrolled);
@@ -106,6 +107,18 @@ export const useListeningHistory = (
       const { schedule } = reads;
       request.current = reads.request;
       reads.request("refresh");
+      const readMonths = () => {
+        void appRuntime
+          .runPromise(
+            // oxlint-disable-next-line react/rules-of-hooks -- Effect resolves the store service.
+            LibraryStore.use((store) => store.listeningHistoryMonths),
+          )
+          .then((result) => {
+            if (active) setMonths(result);
+          })
+          .catch(() => {});
+      };
+      readMonths();
       const edit = ({ removed, plays }: PlaysEdit) => {
         if (!removed) return reads.restore(plays);
         const gone = new Set(plays);
@@ -114,6 +127,7 @@ export const useListeningHistory = (
         reads.remove(plays);
       };
       const stop = onLibraryChange(({ kind, burst, edited }) => {
+        if (kind === "plays") readMonths();
         if (edited !== undefined && edited !== "any") edit(edited);
         else if (kind === "tracks") schedule("refresh", 0);
         // Not a burst: a loaded row may have left, come back or changed (the Wave account removed
@@ -155,6 +169,7 @@ export const useListeningHistory = (
     newer: page.newer !== null,
     loading: result.query !== query || loading,
     error,
+    months,
     loadMore: useCallback(() => request.current("more"), []),
     loadNewer: useCallback(() => request.current("newer"), []),
     refresh: useCallback(() => request.current("refresh"), []),

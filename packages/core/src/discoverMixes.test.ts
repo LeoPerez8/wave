@@ -177,7 +177,13 @@ describe("A mix", () => {
     const mix = discoverMix(portishead, songs(12));
     assert.deepEqual(mix && { id: mix.id, caption: captionOf(mix) }, {
       id: "artist:portishead",
-      caption: { title: "Portishead mix", artists: "X", line: "12 songs", artworkUrl: null },
+      caption: {
+        title: "Portishead mix",
+        artists: "X",
+        artistNames: ["X"],
+        line: "12 songs",
+        artworkUrl: null,
+      },
     });
   });
 
@@ -220,6 +226,7 @@ describe("A mix", () => {
     assert.deepEqual(mix && captionOf(mix), {
       title: "Rock mix",
       artists: "Foo Fighters, Muse, Queen",
+      artistNames: ["Foo Fighters", "Muse", "Queen"],
       line: "12 songs",
       artworkUrl: null,
     });
