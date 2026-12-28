@@ -7,6 +7,7 @@ import {
   formatTime,
   hasFindQuery,
   historyMonthOf,
+  listDuration,
   listeningHistoryDays,
   listeningHistoryRowState,
   snapshotSongVideoId,
@@ -28,7 +29,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { ActivityIndicator, Keyboard, View } from "react-native";
+import { ActivityIndicator, Keyboard, useWindowDimensions, View } from "react-native";
 import { Text } from "@/components/Text";
 
 import { grid, CELL } from "@/catalog/grid";
@@ -59,7 +60,7 @@ import { SettingsEditorScreen } from "@/settings/SettingsPage";
 import { SelectionChrome } from "@/selection/SelectionChrome";
 import { useListSelection } from "@/selection/useListSelection";
 import { mixedSongEntry, runMixedSongSwipe, type ListedSong } from "@/songs/mixedSongs";
-import { SongList } from "@/songs/SongList";
+import { SongList, type SongListProps } from "@/songs/SongList";
 import type { SongRowActions } from "@/songs/SongRow";
 import type { SongListEntry } from "@/songs/songListSources";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -193,8 +194,10 @@ const historyEntry = (
  */
 export default function ListeningHistoryScreen() {
   const { language, strings } = useLocalisation();
-  const { at } = useLocalSearchParams<{ at?: string }>();
+  const { at, month } = useLocalSearchParams<{ at?: string; month?: string }>();
   const around = at === undefined || !/^\d+$/.test(at) ? undefined : Number(at);
+  const monthEnd = month === undefined ? undefined : historyMonthOf(Number(month)).end;
+  const { height } = useWindowDimensions();
   const list = useRef<LegendListRef>(null);
   const find = useFindInLegendList(list, NO_LOCAL_ROWS, noLocalText, true);
   const { listProps } = useListScroll(find.initialOffset);
@@ -204,6 +207,7 @@ export default function ListeningHistoryScreen() {
     noMatches,
     months,
     newer,
+    older,
     loading,
     error,
     loadMore,
@@ -222,19 +226,29 @@ export default function ListeningHistoryScreen() {
   );
   const stateOf = (play: ListeningHistoryRow) =>
     listeningHistoryRowState(searchedPlay(play), ytMusic, refused, true);
-  const rows = useMemo(
-    () =>
-      listeningHistoryDays(plays, undefined, language, searching).flatMap<Row>((day) => [
+  const showMonths = plays.length > 0 && months.length > 0;
+  const rows = useMemo(() => {
+    const days = listeningHistoryDays(plays, undefined, language, !showMonths);
+    return days.flatMap<Row>((day, index) => {
+      // Find and either page edge may have only part of a day.
+      const partial = searching || (newer && index === 0) || (older && index === days.length - 1);
+      const duration = partial
+        ? null
+        : listDuration(
+            day.plays.reduce((sum, play) => sum + play.listenedMs, 0),
+            strings.library,
+          );
+      return [
         {
           kind: "day",
           key: `day:${day.key}`,
-          title: day.title,
+          title: duration === null ? day.title : `${day.title} · ${duration}`,
           time: day.plays[0]!.startedAt,
         },
         ...day.plays.map((play): Row => ({ kind: "play", key: `play:${play.id}`, play })),
-      ]),
-    [plays, language, searching],
-  );
+      ];
+    });
+  }, [plays, language, showMonths, searching, newer, older, strings.library]);
   // Selecting checks plays: the same song played twice is two rows, and the bar acts on it once.
   const checkableRows = useMemo(() => rows.filter(checkable), [rows]);
   // A checked play stays checked while a search hides it (every play loaded on this screen).
@@ -263,13 +277,37 @@ export default function ListeningHistoryScreen() {
     const actions = [{ name: REMOVE_ACTION, label: removeLabel }];
     return swipes || selecting ? undefined : () => actions;
   }, [swipes, selecting, removeLabel]);
-  // The moment's row: where the list opens, tinted for a few seconds.
-  const momentIndex =
-    around === undefined || searching
-      ? -1
-      : rows.findIndex((row) => row.kind === "play" && row.play.id === around);
+  // Keep anchoring the month's first day even when the latest play is removed. If the
+  // month disappears altogether, the next older day takes its place until Undo.
+  const initialScrollIndex = useMemo(() => {
+    if (around === undefined || searching) return undefined;
+    if (monthEnd !== undefined) {
+      const index = rows.findIndex((row) => row.kind === "day" && row.time < monthEnd);
+      return index < 0 ? undefined : { index, viewPosition: 0 };
+    }
+    const index = rows.findIndex((row) => row.kind === "play" && row.play.id === around);
+    return index < 0 ? undefined : { index, viewPosition: 0.5 };
+  }, [around, searching, monthEnd, rows]);
+  const headingIndex = monthEnd === undefined ? -1 : (initialScrollIndex?.index ?? -1);
+  // Legend measures every row from the anchor down. Only a short tail can need the extra space:
+  // even the smallest day heading has four cells of padding.
+  const shortTail = headingIndex >= 0 && (rows.length - headingIndex) * 4 * CELL < height;
   const opening = around !== undefined && !searching && loading && plays.length === 0;
-  const [tinted, setTinted] = useState(around);
+  const [tinted, setTinted] = useState(monthEnd === undefined ? around : undefined);
+  const [visibleMonth, setVisibleMonth] = useState<{ query: string; start: number }>();
+  const lastMonth = useRef(visibleMonth);
+  const onFirstVisibleItemChanged = useCallback<
+    NonNullable<SongListProps<Row>["onFirstVisibleItemChanged"]>
+  >(
+    ({ item }) => {
+      const start = historyMonthOf(item.kind === "day" ? item.time : item.play.startedAt).start;
+      if (lastMonth.current?.query === find.query && lastMonth.current.start === start) return;
+      lastMonth.current = { query: find.query, start };
+      setVisibleMonth(lastMonth.current);
+    },
+    [find.query],
+  );
+  const first = rows[headingIndex] ?? rows[0];
   useEffect(() => {
     if (tinted === undefined || opening) return;
     const timer = setTimeout(() => setTinted(undefined), MOMENT_TINT_MS);
@@ -329,115 +367,123 @@ export default function ListeningHistoryScreen() {
             {opening ? (
               <ActivityIndicator style={{ paddingVertical: CELL * 2 }} />
             ) : (
-              <SongList
-                {...listProps}
-                ref={list}
-                initialScrollOffset={find.initialScrollOffset}
-                initialScrollIndex={
-                  momentIndex === -1 ? undefined : { index: momentIndex, viewPosition: 0.5 }
-                }
-                maintainVisibleContentPosition={
-                  keepsPlace || (around !== undefined && !searching) ? KEEP_PLACE : undefined
-                }
-                ListHeaderComponent={
-                  <>
-                    <FindHead
-                      find={find}
-                      of="history"
-                      header={null}
-                      allRead={false}
-                      lead={
-                        newer && !searching ? (
-                          <ActivityIndicator style={{ paddingVertical: CELL * 2 }} />
-                        ) : null
+              <>
+                <MotionSlot>
+                  {showMonths && (
+                    <HistoryMonthSelector
+                      months={months}
+                      shown={
+                        visibleMonth?.query === find.query
+                          ? visibleMonth.start
+                          : historyMonthOf(first?.kind === "day" ? first.time : plays[0]!.startedAt)
+                              .start
                       }
                     />
-                    <MotionSlot>
-                      {!searching && plays.length > 0 && months.length > 0 && (
-                        <HistoryMonthSelector
-                          months={months}
-                          shown={historyMonthOf(plays[0]!.startedAt).start}
-                        />
+                  )}
+                </MotionSlot>
+                <SongList
+                  {...listProps}
+                  ref={list}
+                  initialScrollOffset={find.initialScrollOffset}
+                  initialScrollIndex={initialScrollIndex}
+                  anchoredEndSpace={shortTail ? { anchorIndex: headingIndex } : undefined}
+                  maintainVisibleContentPosition={
+                    keepsPlace || (around !== undefined && !searching) ? KEEP_PLACE : undefined
+                  }
+                  ListHeaderComponent={
+                    <>
+                      <FindHead
+                        find={find}
+                        of="history"
+                        header={null}
+                        allRead={false}
+                        lead={
+                          newer && !searching ? (
+                            <ActivityIndicator style={{ paddingVertical: CELL * 2 }} />
+                          ) : null
+                        }
+                      />
+                      <MotionSlot>
+                        {(noMatches ||
+                          (!searching && !loading && !error && plays.length === 0)) && (
+                          <Text variant="body" tone="secondary" style={{ paddingTop: CELL * 3 }}>
+                            {searching
+                              ? strings.library.noMatch.history
+                              : strings.listeningHistory.empty}
+                          </Text>
+                        )}
+                      </MotionSlot>
+                    </>
+                  }
+                  onFirstVisibleItemChanged={onFirstVisibleItemChanged}
+                  keyboardShouldPersistTaps="handled"
+                  keyboardDismissMode="on-drag"
+                  className="flex-1"
+                  data={rows}
+                  keyExtractor={rowKey}
+                  song={(row) =>
+                    row.kind === "play"
+                      ? historyEntry(row.play, stateOf(row.play), language, selecting)
+                      : null
+                  }
+                  context={HISTORY_CONTEXT}
+                  selection={selection}
+                  onSongSwipe={swipeSong}
+                  onSongRemove={removeRow}
+                  rowActions={rowActions}
+                  onRowAction={(row) => void removeRow(row)}
+                  renderSlot={({ item, index }) =>
+                    item.kind === "day" ? (
+                      <HistoryDayHead title={item.title} first={index === 0} />
+                    ) : null
+                  }
+                  slotType={slotType}
+                  slotSize={slotSize}
+                  decorateRow={decorateRow}
+                  extraData={tinted}
+                  onPlay={(row) => {
+                    if (row.kind !== "play") return;
+                    const { song, streamedSong } = row.play;
+                    if (song !== null) void playSongs([song], 0, HISTORY_CONTEXT);
+                    else if (streamedSong !== null && stateOf(row.play).replays === "stream")
+                      void playYtSongs([streamedSong], 0, HISTORY_CONTEXT);
+                    else if (stateOf(row.play).replays === "search" && row.play.songId !== null)
+                      void playRankedSongs(
+                        [snapshotRow(row.play, row.play.songId)],
+                        0,
+                        HISTORY_CONTEXT,
+                      );
+                  }}
+                  onMenu={(row, options) => {
+                    if (row.kind !== "play") return;
+                    const { song, streamedSong } = row.play;
+                    if (song !== null) openTrackActions(song, options);
+                    else if (streamedSong !== null) openYtSongActions(streamedSong, options);
+                  }}
+                  contentContainerStyle={{
+                    paddingHorizontal: grid.margin,
+                    paddingBottom: bottom,
+                    minHeight: find.minHeight,
+                  }}
+                  onEndReached={loadMore}
+                  onEndReachedThreshold={0.5}
+                  onStartReached={newer && !searching ? loadNewer : undefined}
+                  onStartReachedThreshold={0.5}
+                  ListFooterComponent={
+                    <View style={{ paddingVertical: CELL * 2 }}>
+                      {loading && !noMatches && <ActivityIndicator />}
+                      {error && (
+                        <>
+                          <Text variant="body" tone="secondary">
+                            {strings.listeningHistory.failed}
+                          </Text>
+                          <TextButton label={strings.listeningHistory.tryAgain} onPress={refresh} />
+                        </>
                       )}
-                    </MotionSlot>
-                    <MotionSlot>
-                      {(noMatches || (!searching && !loading && !error && plays.length === 0)) && (
-                        <Text variant="body" tone="secondary" style={{ paddingTop: CELL * 3 }}>
-                          {searching
-                            ? strings.library.noMatch.history
-                            : strings.listeningHistory.empty}
-                        </Text>
-                      )}
-                    </MotionSlot>
-                  </>
-                }
-                keyboardShouldPersistTaps="handled"
-                keyboardDismissMode="on-drag"
-                className="flex-1"
-                data={rows}
-                keyExtractor={rowKey}
-                song={(row) =>
-                  row.kind === "play"
-                    ? historyEntry(row.play, stateOf(row.play), language, selecting)
-                    : null
-                }
-                context={HISTORY_CONTEXT}
-                selection={selection}
-                onSongSwipe={swipeSong}
-                onSongRemove={removeRow}
-                rowActions={rowActions}
-                onRowAction={(row) => void removeRow(row)}
-                renderSlot={({ item, index }) =>
-                  item.kind === "day" ? (
-                    <HistoryDayHead title={item.title} first={index === 0} />
-                  ) : null
-                }
-                slotType={slotType}
-                slotSize={slotSize}
-                decorateRow={decorateRow}
-                extraData={tinted}
-                onPlay={(row) => {
-                  if (row.kind !== "play") return;
-                  const { song, streamedSong } = row.play;
-                  if (song !== null) void playSongs([song], 0, HISTORY_CONTEXT);
-                  else if (streamedSong !== null && stateOf(row.play).replays === "stream")
-                    void playYtSongs([streamedSong], 0, HISTORY_CONTEXT);
-                  else if (stateOf(row.play).replays === "search" && row.play.songId !== null)
-                    void playRankedSongs(
-                      [snapshotRow(row.play, row.play.songId)],
-                      0,
-                      HISTORY_CONTEXT,
-                    );
-                }}
-                onMenu={(row, options) => {
-                  if (row.kind !== "play") return;
-                  const { song, streamedSong } = row.play;
-                  if (song !== null) openTrackActions(song, options);
-                  else if (streamedSong !== null) openYtSongActions(streamedSong, options);
-                }}
-                contentContainerStyle={{
-                  paddingHorizontal: grid.margin,
-                  paddingBottom: bottom,
-                  minHeight: find.minHeight,
-                }}
-                onEndReached={loadMore}
-                onEndReachedThreshold={0.5}
-                onStartReached={newer && !searching ? loadNewer : undefined}
-                onStartReachedThreshold={0.5}
-                ListFooterComponent={
-                  <View style={{ paddingVertical: CELL * 2 }}>
-                    {loading && !noMatches && <ActivityIndicator />}
-                    {error && (
-                      <>
-                        <Text variant="body" tone="secondary">
-                          {strings.listeningHistory.failed}
-                        </Text>
-                        <TextButton label={strings.listeningHistory.tryAgain} onPress={refresh} />
-                      </>
-                    )}
-                  </View>
-                }
-              />
+                    </View>
+                  }
+                />
+              </>
             )}
           </FindFrame>
         </SettingsEditorScreen>

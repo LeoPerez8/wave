@@ -66,6 +66,7 @@ import { PROGRESS_SCENARIOS } from "./progressScenarios";
 import { UNDO_SCENARIOS } from "./undoScenarios";
 import { typeInto } from "./typeInto";
 import { waitForControl } from "./waitFor";
+import { APPROVED_REVIEW_SCENARIOS } from "./approvedReviewScenarios";
 
 /** The Library row each target rule picks; a rule without its row type fails to compile. */
 interface TargetRows {
@@ -104,6 +105,7 @@ const NEWEST_PLAYED: SongSort = { key: "lastPlayed", descending: true };
 
 /** Every scenario uses the real route and the same openers as its controls. */
 export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
+  ...APPROVED_REVIEW_SCENARIOS,
   ...PLAYLIST_PRESENCE_SCENARIOS,
   ...DRAG_SELECT_SCENARIOS,
   ...DRAG_SELECT_PAGE_SCENARIOS,

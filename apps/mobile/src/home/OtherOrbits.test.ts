@@ -463,6 +463,11 @@ test("each live portrait has the native underline sized by its own name, even wh
     act(() => tree.unmount());
     harness.shown = original;
   });
+  const strip = tree.root.findByType("HeldScrollView" as never);
+  const portrait = strip.findByProps({ accessibilityLabel: "Luz (live)" });
+  const padding = portrait.props.style.paddingBottom;
+  assert.ok(padding >= 1);
+  assert.equal(padding + (strip.props.style?.marginBottom ?? 0), 0);
   const wave = () => tree.root.findAllByType("NativeWaveUnderline" as never);
   assert.equal(wave().length, 2);
   for (const mark of wave()) {
@@ -634,9 +639,17 @@ test("an open picker follows starts and pauses for Mine and friends without rese
   const names = () =>
     list.root.findAllByType("Press" as never).map((row) => row.props.accessibilityLabel);
   assert.deepEqual(names(), ["Mine", "Eva"]);
+  const mine = () => list.root.findAllByType("Press" as never)[0]!;
+  assert.equal(mine().findByType("AccountPhoto" as never).props.size, 36);
+  assert.equal(mine().findByType("Text" as never).props.tone, "foreground");
+  assert.equal(mine().findAllByType("NativeWaveUnderline" as never).length, 0);
+  assert.equal(mine().findAllByType("IconCheck" as never).length, 1);
   update(true);
   act(() => home.update(renderHome()));
   assert.deepEqual(names(), ["Mine (live)", "Eva (live)"]);
+  assert.equal(mine().findByType("Text" as never).props.tone, "highlight");
+  assert.equal(mine().findAllByType("NativeWaveUnderline" as never).length, 1);
+  assert.equal(mine().findAllByType("IconCheck" as never).length, 1);
   act(() => list.root.findByType("TextField" as never).props.onChangeText("ev"));
   update(false);
   act(() => home.update(renderHome()));

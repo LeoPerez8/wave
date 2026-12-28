@@ -122,9 +122,10 @@ export const playlistsPtBr: typeof playlistsEn = {
   addSongsHint: "Toque e segure uma música, um álbum ou um artista e escolha Adicionar à playlist.",
   deleted: "Ela foi apagada.",
   noPlaylists: "Nenhuma playlist",
-  personalTab: "Pessoais",
+  personalTab: "Suas playlists",
   smartTab: "Inteligentes",
-  noSmartPlaylists: "As playlists inteligentes aparecem aqui quando têm músicas.",
+  noSmartPlaylists:
+    "No menu de Playlists, toque em Playlists inteligentes e escolha quais aparecem aqui, mesmo vazias.",
   playlistCount: (count: number): string =>
     plural("pt-BR", count, {
       zero: "Nenhuma playlist",

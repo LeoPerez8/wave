@@ -53,7 +53,7 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
   },
   fixAll: (n) => `Corrigir ${songs(n)}`,
   cancel: "Cancelar",
-  lookupsOff: "Corrigir precisa de Corrigir músicas online, desligado em Letras e tags.",
+  lookupsOff: "Ative “Corrigir músicas online” para buscar os dados que faltam.",
   turnOn: "Ligar",
   allInOrderLine:
     "Toda música tem capa, gênero, letra, ano e número da faixa, nenhuma tem dois arquivos e nenhuma é um videoclipe no lugar da música.",
@@ -79,10 +79,19 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
   leaveAlbumAsIs: "Deixar como está no álbum",
   mergeNote:
     "Escolha a cópia que fica. Depois da confirmação, ela leva as reproduções, a favorita e as playlists das outras; os outros arquivos vão para a lixeira do Android.",
-  keepBestInAll: "Manter a melhor em todas",
-  keepChosen: "Manter estas cópias",
-  keepCopy: "Manter",
-  removeCopy: "Remover",
+  keepCopies: (groups, chosen) => {
+    if (groups === 1) return "Manter a cópia escolhida";
+    return chosen ? "Manter as escolhas em todas" : "Manter a melhor em todas";
+  },
+  stays: "Fica",
+  goes: "Sai",
+  selectCopyToKeep: (title, format) => `Selecionar a cópia ${format} de ${title} para manter`,
+  copyAlreadySelected:
+    "Esta cópia está selecionada para ficar. Confirme abaixo para resolver as duplicadas.",
+  copyWillBeKept:
+    "Seleciona esta cópia para ficar. Nenhum arquivo é apagado antes da confirmação abaixo.",
+  copyLabel: "Cópia",
+  compareCopies: "Deslize para o lado para comparar todas as cópias.",
   formatLabel: "Formato",
   qualityLabel: "Qualidade",
   sizeLabel: "Tamanho",

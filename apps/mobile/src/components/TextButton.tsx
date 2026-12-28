@@ -69,7 +69,7 @@ export function TextButton({
   const baseStyle = [
     { minHeight: TARGET, minWidth: TARGET, justifyContent: "center" as const },
     opensMenu && MENU_INSET,
-    variant === "pill" && {
+    variant !== "text" && {
       borderRadius: fullRadius(TARGET),
       paddingHorizontal: CELL * 1.5,
       backgroundColor: background,

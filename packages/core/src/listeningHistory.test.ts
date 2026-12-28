@@ -206,3 +206,39 @@ test("history day titles omit the repeated month when a visible month selector n
     ["12", "11"],
   );
 });
+
+test("compact History headings name each older month once even for identical day numbers", () => {
+  const plays = [at(2026, 11, 15), at(2026, 10, 15), at(2026, 10, 14)].map((startedAt) => ({
+    startedAt,
+  }));
+  const now = at(2026, 12, 5);
+  assert.deepEqual(
+    listeningHistoryDays(plays, now, "pt-BR", false).map((day) => day.title),
+    ["15", "15 de outubro", "14"],
+  );
+  assert.deepEqual(
+    listeningHistoryDays(plays, now, "en", false).map((day) => day.title),
+    ["15", "October 15", "14"],
+  );
+  assert.deepEqual(
+    listeningHistoryDays(plays, now, "en").map((day) => day.title),
+    ["November 15", "October 15", "October 14"],
+  );
+});
+
+test("compact History identifies the previous year even when the boundary is yesterday", () => {
+  const now = at(2027, 1, 1);
+  const plays = [now, at(2026, 12, 31), at(2026, 12, 30)].map((startedAt) => ({ startedAt }));
+  assert.deepEqual(
+    listeningHistoryDays(plays, now, "en", false).map((day) => day.title),
+    ["Today", "December 31, 2026", "Wednesday"],
+  );
+  assert.deepEqual(
+    listeningHistoryDays(plays, now, "pt-BR", false).map((day) => day.title),
+    ["Hoje", "31 de dezembro de 2026", "Quarta-feira"],
+  );
+  assert.deepEqual(
+    listeningHistoryDays(plays, now, "en").map((day) => day.title),
+    ["Today", "Yesterday", "Wednesday"],
+  );
+});

@@ -11,6 +11,8 @@ export const ICON = {
   choice: { size: 24, stroke: 1.75 },
   /** A menu entry's glyph, a little taller than its Body label. */
   menu: { size: 22, stroke: 1.75 },
+  /** A Library category's leading mark. */
+  libraryEntry: { size: 22, stroke: 1.65 },
   /** A Settings row's leading page glyph. */
   settings: { size: 20, stroke: 1.75 },
   /**

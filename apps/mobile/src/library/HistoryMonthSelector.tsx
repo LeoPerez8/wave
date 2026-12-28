@@ -1,4 +1,4 @@
-import { ICON, historyMonthTitle } from "@wave/core";
+import { ICON, RADIUS, historyMonthTitle } from "@wave/core";
 import type { ListeningHistoryMonth } from "@wave/client/db/listeningHistory";
 import IconChevronLeft from "@tabler/icons-react-native/IconChevronLeft";
 import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
@@ -12,24 +12,18 @@ import { measureRectNow } from "@/motion/measureRect";
 import { useLocalisation } from "@/localisation/localisation";
 import { openHistoryMonths } from "./HistoryDayHead";
 import { openHistoryMonthAt } from "./routes";
-import { CELL } from "@/catalog/grid";
+import { CELL, grid } from "@/catalog/grid";
 
 /** Visible month controls for Listening History, including its all-month picker. */
 export function HistoryMonthSelector({
   months,
   shown,
-  onOpenMonthPicker,
 }: {
   months: readonly ListeningHistoryMonth[];
   shown: number;
-  onOpenMonthPicker?: (time: number) => void;
 }) {
   const titleRef = useRef<ComponentRef<typeof View>>(null);
   const { language, strings } = useLocalisation();
-  const openMonthPicker =
-    onOpenMonthPicker ??
-    ((time: number) =>
-      openHistoryMonths(time, openHistoryMonthAt, measureRectNow(titleRef.current)));
   const index = Math.max(
     0,
     months.findIndex((month) => month.start === shown),
@@ -38,7 +32,15 @@ export function HistoryMonthSelector({
   if (month === undefined) return null;
   const title = historyMonthTitle(month.start, language);
   return (
-    <View className="flex-row items-center justify-between" style={{ paddingVertical: CELL }}>
+    <View
+      className="flex-row items-center justify-between bg-fill"
+      style={{
+        borderRadius: RADIUS.choice,
+        marginHorizontal: grid.margin,
+        marginVertical: CELL,
+        paddingHorizontal: CELL,
+      }}
+    >
       <IconButton
         icon={IconChevronLeft}
         size={ICON.button.size * 2}
@@ -46,17 +48,24 @@ export function HistoryMonthSelector({
         disabled={index >= months.length - 1}
         onPress={() => {
           const previous = months[index + 1];
-          if (previous) openHistoryMonthAt(previous.latestPlayId);
+          if (previous) openHistoryMonthAt(previous);
         }}
       />
-      <View ref={titleRef} className="min-h-12 flex-1">
+      <View ref={titleRef} className="flex-1">
         <Press
           accessibilityRole="button"
           accessibilityLabel={title}
-          className="h-full items-center justify-center"
-          onPress={() => openMonthPicker(month.start)}
+          className="min-h-12 items-center justify-center"
+          onPress={() =>
+            openHistoryMonths(
+              months,
+              month.start,
+              openHistoryMonthAt,
+              measureRectNow(titleRef.current),
+            )
+          }
         >
-          <Text variant="title3" accessibilityRole="header">
+          <Text variant="title3" accessibilityRole="header" className="text-center">
             {title}
           </Text>
         </Press>
@@ -68,7 +77,7 @@ export function HistoryMonthSelector({
         disabled={index === 0}
         onPress={() => {
           const next = months[index - 1];
-          if (next) openHistoryMonthAt(next.latestPlayId);
+          if (next) openHistoryMonthAt(next);
         }}
       />
     </View>

@@ -1,4 +1,4 @@
-/** A day's heading in Listening History and the card of months it opens (#2665). */
+/** Day headings and the month picker in Listening History (#2665). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement, type ReactElement } from "react";
@@ -15,7 +15,6 @@ interface Card {
 }
 const phone = {
   strings: catalogueOf("en"),
-  reads: 0,
   months: [] as readonly ListeningHistoryMonth[],
   cards: [] as Card[],
 };
@@ -34,7 +33,6 @@ const [{ HistoryDayHead, openHistoryMonths }] = await loadWithStubs<
     "@/overlay/CardEntries": { CardEntries: '"entries"' },
     "@/overlay/flow": { useOverlayFlow: '() => "down"' },
     "@/overlay/overlay": {
-      followUp: "(work) => work()",
       openOverlay: "(card) => void globalThis.historyDayHeadTest.cards.push(card)",
     },
     "@/motion/Press": { Press: '"press"' },
@@ -44,15 +42,6 @@ const [{ HistoryDayHead, openHistoryMonths }] = await loadWithStubs<
       useLocalisation: '() => ({ language: "en", strings: globalThis.historyDayHeadTest.strings })',
       currentLocalisation: "() => ({ strings: globalThis.historyDayHeadTest.strings })",
     },
-    "./LibraryStore": {
-      LibraryStore: `{ use: (read) => read({
-        get listeningHistoryMonths() {
-          globalThis.historyDayHeadTest.reads++;
-          return globalThis.historyDayHeadTest.months;
-        },
-      }) }`,
-    },
-    "./runtime": { appRuntime: "{ runPromise: async (read) => read }" },
   }),
 );
 
@@ -72,23 +61,26 @@ const all = (screen: ReactTestRenderer, type: string) => screen.root.findAllByTy
 const head = (_selecting: boolean) =>
   draw(
     createElement(HistoryDayHead, {
-      title: "December 14",
+      title: "14",
       first: true,
     }),
   );
 
-test("a tap reads the months then, and the one chosen goes to its latest play", async () => {
+test("the picker reuses the selector index and opens the chosen month at its latest play", async () => {
   phone.months = [month(2026, 12, 90), month(2026, 10, 40), month(2025, 12, 7)];
   const gone: number[] = [];
   const screen = await head(false);
   assert.equal(all(screen, "press").length, 0);
   assert.equal(all(screen, "line")[0]!.props["header"], true);
-  assert.equal(phone.reads, 0, "drawing a day heading reads nothing");
 
   await act(async () =>
-    openHistoryMonths(new Date(2026, 11, 14, 20).getTime(), (id) => gone.push(id), undefined),
+    openHistoryMonths(
+      phone.months,
+      month(2026, 12, 90).start,
+      ({ latestPlayId }) => gone.push(latestPlayId),
+      undefined,
+    ),
   );
-  assert.equal(phone.reads, 1);
   const card = phone.cards.pop()!;
   assert.deepEqual([card.label, card.anchor], ["Go to", undefined]);
   let closed = 0;
@@ -114,7 +106,7 @@ test("a day is a plain heading regardless of selection", async () => {
 test("with no play left to go to, no card opens", async () => {
   phone.months = [];
   await act(async () =>
-    openHistoryMonths(new Date(2026, 11, 14, 20).getTime(), () => {}, undefined),
+    openHistoryMonths(phone.months, month(2026, 12, 90).start, () => {}, undefined),
   );
   assert.equal(phone.cards.length, 0);
 });

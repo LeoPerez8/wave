@@ -355,10 +355,9 @@ export const libraryEn = {
   ytPlaylistRestOffline: "You're offline, so the rest of this playlist didn't load.",
   ytPlaylistRestFailed:
     "The rest of this playlist didn't load. Go back and open it again to try once more.",
-  /** What a YT Music playlist's result, or a Discover mix's page before its count, says it is. */
+  /** What a YT Music playlist's result says it is. */
   pageKind: {
     playlist: "Playlist",
-    mix: "Mix",
   },
   /** The explicit badge on a song's row. */
   explicitBadge: "E",

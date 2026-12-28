@@ -169,11 +169,14 @@ export const CarouselPageDots = memo(function CarouselPageDots({
   count,
   index,
   label,
+  inline = false,
   onIndex,
 }: {
   count: number;
   index: number;
   label: string;
+  /** Fit the 48dp target into a 26dp heading using the space above and below it. */
+  inline?: boolean;
   onIndex: (index: number) => void;
 }) {
   return (
@@ -188,7 +191,12 @@ export const CarouselPageDots = memo(function CarouselPageDots({
         if (next >= 0 && next < count) onIndex(next);
       }}
       className="flex-row items-center"
-      style={{ gap: CELL * 0.75, minHeight: CELL * 5.5, minWidth: CELL * 6 }}
+      style={{
+        gap: CELL * 0.75,
+        minWidth: CELL * 6,
+        minHeight: inline ? CELL * 6 : CELL * 5.5,
+        marginVertical: inline ? -11 : 0,
+      }}
     >
       {Array.from({ length: count }, (_, place) => (
         <View

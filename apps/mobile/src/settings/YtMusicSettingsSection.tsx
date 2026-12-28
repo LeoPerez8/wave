@@ -16,7 +16,7 @@ import { backgroundReleaseStatus } from "@/library/releaseDates";
 import { useYtExportRunLine } from "@/library/ytExportRun";
 import { openYtExport } from "@/library/YtLibraryPickerHost";
 import { useLocalisation } from "@/localisation/localisation";
-import { DisclosureSection } from "@/components/DisclosureSection";
+import { AccountDisclosure, AccountServiceMark, type AccountToggle } from "./AccountServiceMark";
 
 import { AccountPhoto } from "./AccountPhoto";
 import { SignInRows } from "./SignInRows";
@@ -89,7 +89,7 @@ function ExportRows() {
  * Settings › Accounts › YT Music: whether Search also looks on YouTube Music,
  * whether it does so on mobile data, and the account it uses.
  */
-export function YtMusicSettingsSection() {
+export function YtMusicSettingsSection(toggle: AccountToggle) {
   const { strings } = useLocalisation();
   const enabled = useYtMusicEnabled();
   const mobileData = ytMobileData.useValue();
@@ -97,7 +97,6 @@ export function YtMusicSettingsSection() {
   const account = useYtAccount();
   const view = ytAccountView(account.state, enabled);
   const connection = ytAccountView(account.state, true);
-  const [expanded, setExpanded] = useState(false);
   /** Turning it off waits for the warning: the switch shows off meanwhile, and Cancel puts it back. */
   const [askingOff, setAskingOff] = useState(false);
   const onSwitch = (on: boolean) => {
@@ -106,14 +105,14 @@ export function YtMusicSettingsSection() {
   };
 
   return (
-    <DisclosureSection
+    <AccountDisclosure
+      {...toggle}
       title="YT Music"
+      leading={<AccountServiceMark>Y</AccountServiceMark>}
       detail={strings.settings.accountPurposeYtMusic}
       value={
         connection?.kind === "account" ? strings.settings.connected : strings.settings.notConnected
       }
-      expanded={expanded}
-      onToggle={() => setExpanded((open) => !open)}
     >
       <View>
         <SettingsSwitch
@@ -159,6 +158,6 @@ export function YtMusicSettingsSection() {
           </View>
         )}
       </View>
-    </DisclosureSection>
+    </AccountDisclosure>
   );
 }

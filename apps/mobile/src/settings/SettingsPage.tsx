@@ -115,15 +115,19 @@ const pageTitle = (id: PageId, strings: Catalogue): string => {
 export function SettingsPageScreen({
   children,
   refreshControl,
+  contiguousRows = false,
   ...id
 }: PageId & {
   children: ReactNode;
+  /** Adjacent disclosure rows share dividers instead of section gaps. */
+  contiguousRows?: boolean;
   /** A pull's control (Version History's update check). */
   refreshControl?: ReactElement<RefreshControlProps>;
 }) {
   const { strings } = useLocalisation();
   // The Look preview bar floats at the bottom: the last row scrolls clear of it.
   const previewBarRoom = usePreviewBarRoom();
+  const gap = contiguousRows ? 0 : SECTION_GAP;
   // Its scroll moves the page-top gradient.
   const { scrollRef } = useListScroll(0);
   return (
@@ -137,10 +141,14 @@ export function SettingsPageScreen({
         contentContainerStyle={{
           paddingHorizontal: grid.margin,
           paddingBottom: SECTION_GAP + previewBarRoom,
-          gap: SECTION_GAP,
+          gap,
         }}
       >
-        <StagedSections name="SettingsSections" estimate={SECTION_ESTIMATE} gap={SECTION_GAP}>
+        <StagedSections
+          name="SettingsSections"
+          estimate={contiguousRows ? grid.row : SECTION_ESTIMATE}
+          gap={gap}
+        >
           {children}
         </StagedSections>
       </HeldAnimatedScrollView>
@@ -153,12 +161,16 @@ export function SettingsPageScreen({
  * header: an arrangement editor, whose drag holds the scrolling still, or
  * Settings › Downloads' virtualized list.
  */
-export function SettingsEditorScreen({ children, ...id }: PageId & { children: ReactNode }) {
+export function SettingsEditorScreen({
+  children,
+  actions,
+  ...id
+}: PageId & { children: ReactNode; actions?: ReactNode }) {
   const { strings } = useLocalisation();
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
-      <ScreenHeader title={pageTitle(id, strings)} />
+      <ScreenHeader title={pageTitle(id, strings)} actions={actions} />
       {children}
     </View>
   );

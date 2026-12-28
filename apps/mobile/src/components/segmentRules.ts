@@ -39,13 +39,14 @@ export function segmentSelects({
 /** The neutral switch uses a translucent foreground pill under the foreground label. */
 export function segmentLook(
   on: boolean,
-  neutral = false,
+  neutral?: "screen" | "card",
 ): {
-  pill: 0 | 0.2 | 1;
+  pill: 0 | 0.1 | 0.2 | 1;
   ink: ThemeColor;
   tone: TextTone;
 } {
-  if (neutral && on) return { pill: 0.2, ink: "foreground", tone: "foreground" };
+  if (neutral && on)
+    return { pill: neutral === "screen" ? 0.1 : 0.2, ink: "foreground", tone: "foreground" };
   return on
     ? { pill: 1, ink: "on-accent", tone: "onAccent" }
     : { pill: 0, ink: "secondary", tone: "secondary" };

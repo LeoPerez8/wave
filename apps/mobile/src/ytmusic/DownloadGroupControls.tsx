@@ -37,16 +37,24 @@ export const toggleDownloadGroup = (key: string, paused: boolean): void =>
  * `downloadGroupKey`. While the global Pause holds every download it offers Cancel alone: the
  * global Resume is what restarts them.
  */
-export function DownloadGroupControls({ group }: { group: string }) {
+export function DownloadGroupControls({
+  group,
+  compact = false,
+}: {
+  group: string;
+  compact?: boolean;
+}) {
   const { strings } = useLocalisation();
   const pause = useOwnerPause();
   const paused = pause.groups.includes(group);
   const { pauseDownloads, resumeDownloads } = strings.itemActions.labels;
+  const labelVariant = { variant: compact ? "subheadline" : "body" } as const;
   return (
-    <View className="flex-row items-center" style={{ gap: CELL * 3 }}>
+    <View className="flex-row flex-wrap items-center" style={{ columnGap: CELL * 3 }}>
       {!pause.all && (
         <TextButton
           motion="none"
+          labelVariant={labelVariant}
           label={paused ? resumeDownloads : pauseDownloads}
           onPress={() => toggleDownloadGroup(group, paused)}
         />
@@ -54,6 +62,7 @@ export function DownloadGroupControls({ group }: { group: string }) {
       <TextButton
         motion="none"
         tone="destructive"
+        labelVariant={labelVariant}
         label={strings.downloads.run.cancelGroup}
         onPress={() => void cancelDownloadGroup(group)}
       />

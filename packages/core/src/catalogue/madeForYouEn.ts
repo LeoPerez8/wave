@@ -34,7 +34,7 @@ export const madeForYouEn = {
     justArrived: "Just arrived",
     neverPlayed: "Never played",
   },
-  /** The one line under the name on its page: where the songs come from. */
+  /** Short summaries for cards and the fixed playlists' pages. */
   summary: {
     releasesForYou: "Every day · from your top 20 artists",
     globalTop: "Every week · YouTube Music's chart",
@@ -42,6 +42,15 @@ export const madeForYouEn = {
     justArrived: "Added in the last 30 days",
     neverPlayed: "Every day · 50 never played",
   },
+  /** On the page, explain the original rules in the space beside the mosaic. */
+  reason: {
+    "forgotten-favorites": "Favorites you haven't played in at least 6 months.",
+    "just-arrived": "Songs you added to your Library in the last 30 days.",
+    "never-played": "Each day, Wave picks up to 50 songs you hadn't played before today.",
+  },
+  favoriteCriterion: "★ Favorites",
+  /** The cutoff day counts, for Last played and Date added alike. */
+  cutoff: (field: string, period: string) => `${field} ${period} ago or earlier`,
   /** Why the page is empty, in one sentence. */
   empty: {
     releasesForYou: "The artists you play most haven't released anything in the last 30 days.",

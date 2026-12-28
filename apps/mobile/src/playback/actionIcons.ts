@@ -44,6 +44,7 @@ import IconTrash from "@tabler/icons-react-native/IconTrash";
 import IconTrashX from "@tabler/icons-react-native/IconTrashX";
 import IconUser from "@tabler/icons-react-native/IconUser";
 import IconUserCheck from "@tabler/icons-react-native/IconUserCheck";
+import IconUserMinus from "@tabler/icons-react-native/IconUserMinus";
 import IconUserPlus from "@tabler/icons-react-native/IconUserPlus";
 import IconUsers from "@tabler/icons-react-native/IconUsers";
 import IconUsersGroup from "@tabler/icons-react-native/IconUsersGroup";
@@ -91,6 +92,8 @@ export type MenuAction =
   | "unpublishLook"
   | "saveLookCopy"
   | "follow"
+  | "followShows"
+  | "unfollow"
   | "pauseDownloads"
   | "resumeDownloads"
   | "openTickets"
@@ -134,6 +137,8 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   removeRecognized: IconTrashX,
   clearRecognized: IconTrash,
   follow: IconUserPlus,
+  followShows: IconTicket,
+  unfollow: IconUserMinus,
   following: IconUserCheck,
   openTickets: IconTicket,
   pauseDownloads: IconPlayerPause,

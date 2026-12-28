@@ -33,6 +33,14 @@ export const madeForYouPtBr: typeof madeForYouEn = {
     justArrived: "Adicionadas nos últimos 30 dias",
     neverPlayed: "Todo dia · 50 nunca tocadas",
   },
+  reason: {
+    "forgotten-favorites": "Favoritas que você não ouve há pelo menos 6 meses.",
+    "just-arrived": "Músicas que você adicionou à Biblioteca nos últimos 30 dias.",
+    "never-played":
+      "Todo dia, o Wave sorteia até 50 músicas que você nunca tinha ouvido antes de hoje.",
+  },
+  favoriteCriterion: "★ Favoritas",
+  cutoff: (field, period) => `${field} há ${period} ou mais`,
   empty: {
     releasesForYou: "Os artistas que você mais ouviu não lançaram nada nos últimos 30 dias.",
     globalTop: "Nada na parada nesta semana.",

@@ -60,7 +60,7 @@ test("dismissal and Show More preserve surviving artist controls and animate the
     const button = more();
     assert.equal(rows().length, 5);
     await act(async () => {
-      rows()[0]!.props.trailing.props.onPress();
+      rows()[0]!.props.trailing.props.children[1].props.onPress();
       tree.update(render());
     });
     assert.ok(rows()[0] === second);

@@ -108,6 +108,38 @@ searches with YouTube Music results and with a spent allowance, and opens and cl
 Each screen is also checked for sideways scroll at 320 px. Set `WAVE_CANVAS_GUEST_SHOTS` to an
 output directory to save a PNG of each screen: `browse`, `search`, `requests` and `quota`.
 
+### Approved screen review fixtures (#3060)
+
+Use `db=empty` so no owner snapshot is read. For example, open
+`/library?db=empty&device=xiaomi&lang=pt-BR&theme=dark&state=approved-library-six-categories`.
+Repeat with `theme=light`. Each new page starts with its own in-memory Library.
+
+The 18 approved screens have 25 states. The registry in `src/canvas/scenarios.tsx` gives each
+state's starting route. The scenario opens the final screen and selects the requested tab itself.
+
+- On Home, `home-most-played-{songs,albums,artists,favorites}` selects one of four tabs in the
+  same ranking. `approved-all-orbits-picker` opens All with Teo selected and listening.
+  `approved-dj-jam` starts on DJ.
+- `approved-library-six-categories` shows all six counts. `approved-playlists` uses the Playlists
+  tab with an invitation and personal playlists. `approved-search-results`, `approved-artist-detail`
+  and `approved-album-detail` show indexed songs. Combine Songs and Artists on Search (try “Harbor”).
+  On Playlists, choose Smart, then use the title menu’s Smart playlists switches to show
+  Forgotten favorites, Just arrived and Never played. Close the card to see the rows.
+- `approved-library-recently-played` keeps the default entry order with a populated Recently
+  played shelf. `approved-artist-discography` opens Discography with both albums and singles.
+  `approved-album-long-title` exercises the centred layout with the title below the cover.
+- `approved-smart-playlist` opens Forgotten favorites. `approved-discover-mix` seeds a saved mix
+  before the app reads its settings, then opens its 14-song page.
+- `history-plays` and `public-profile-switch` supply History and Accounts. The other states are
+  `approved-followed-artists`, `approved-downloads` (three failures and two active jobs),
+  `downloads-single-failure` (one failure and no queue), `approved-library-health`,
+  `approved-duplicates`, `approved-collaboration` and
+  `approved-music-folders`.
+
+Check the destination and visible rows before accepting a screenshot. In Downloads, also expand
+the failures and check that both recovery actions fit. A single failure opens directly to the
+song, both audio lengths and its actions, with no group or bulk actions.
+
 ### The snapshot
 
 `canvas:snapshot` copies the desktop app's database, which is signed in to the owner's Wave

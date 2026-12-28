@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { SEARCH_FILTERS, toggleSearchFilter, type SearchFilter } from "@wave/core";
 
 import { loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts";
 
@@ -9,34 +10,27 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const url = import.meta.resolve("./FilterPill.tsx");
 const [{ FilterPill }] = await loadWithStubs<[typeof import("./FilterPill.tsx")]>([url], {
-  ...stubImports([url], /^react$/, {
+  ...stubImports([url], /^(react|@wave\/core|@\/components\/TextButton)$/, {
     "react-native": { View: '"view"' },
-    "@wave/core": { ICON: "({ small: { size: 16, stroke: 1.5 } })" },
     "@/catalog/grid": { CELL: "8" },
-    "@/theme/useThemeColor": { useThemeColor: 'name => name === "accent" ? "accent-ink" : name' },
+    "@/theme/useThemeColor": { useThemeColor: "name => name" },
   }),
   "@/components/Text": stubModule(`
     import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
     export const Text = props => createElement("text", props, props.children);
   `),
-  "@/components/TextButton": stubModule(`
-    import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
-    export const TextButton = ({ children, ...props }) => createElement("button", props,
-      typeof children === "function" ? children(props.tone === "secondary" ? "foreground" : "on-accent") : children);
-  `),
-  "@tabler/icons-react-native/IconCheck": stubModule(
-    `import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
-     export default props => createElement("check", props);`,
-  ),
+  "@tabler/icons-react-native/IconCheck": stubModule('export default "check";'),
+  "@/motion/Press": stubModule('export const Press = "button";'),
+  "./Text": stubModule('export const PlainText = "text";'),
 });
 
-const inspect = async (appearance?: "search") => {
+const inspect = async (appearance?: "search" | "discography", selected = true) => {
   let tree!: ReactTestRenderer;
   await act(() => {
     tree = create(
       createElement(FilterPill, {
         label: "Artists",
-        selected: true,
+        selected,
         onPress: () => {},
         ...(appearance === undefined ? {} : { appearance }),
       }),
@@ -44,23 +38,60 @@ const inspect = async (appearance?: "search") => {
   });
   const button = tree.root.findByType("button");
   const check = tree.root.findAll((node) => (node.type as unknown) === "check")[0];
-  const details = { tone: button.props.tone, checkColor: check?.props.color };
+  const style = Object.assign({}, ...button.props.style.flat(Infinity));
+  const details = {
+    background: style.backgroundColor,
+    ink: tree.root.findByType("text").props.style.color,
+    check: check?.props.color,
+    selected: button.props.accessibilityState.selected,
+  };
   await act(() => tree.unmount());
   return details;
 };
 
 test("filter pills keep their accent choice by default and Search opts into neutral fill", async () => {
-  assert.deepEqual(await inspect(), { tone: "primary", checkColor: "on-accent" });
-  assert.deepEqual(await inspect("search"), { tone: "secondary", checkColor: "accent-ink" });
+  assert.deepEqual(await inspect(), {
+    background: "accent",
+    ink: "on-accent",
+    check: "on-accent",
+    selected: true,
+  });
+  assert.deepEqual(await inspect("search"), {
+    background: "separator",
+    ink: "foreground",
+    check: "accent",
+    selected: true,
+  });
+  assert.deepEqual(await inspect("search", false), {
+    background: "fill",
+    ink: "secondary",
+    check: undefined,
+    selected: false,
+  });
 });
 
-test("SearchFilterPills opts each Search filter into the neutral appearance", async () => {
+test("Discography shows its single choice in neutral ink without a check", async () => {
+  assert.deepEqual(await inspect("discography"), {
+    background: "separator",
+    ink: "foreground",
+    check: undefined,
+    selected: true,
+  });
+  assert.deepEqual(await inspect("discography", false), {
+    background: "fill",
+    ink: "secondary",
+    check: undefined,
+    selected: false,
+  });
+});
+
+const loadSearch = async () => {
   const searchUrl = import.meta.resolve("../search/SearchFilterPills.tsx");
   const [{ SearchFilterPills }] = await loadWithStubs<
     [typeof import("../search/SearchFilterPills.tsx")]
   >([searchUrl], {
     ...stubImports([searchUrl], /^react$/, {
-      "react-native": { ScrollView: '"scroll"' },
+      "react-native": { ScrollView: '"scroll"', View: '"view"' },
       "@/catalog/grid": { CELL: "8", grid: "({ margin: 16 })" },
       "@/components/FilterPill": { FILTER_PILL_SLOP: "4" },
       "@/localisation/localisation": {
@@ -74,6 +105,11 @@ test("SearchFilterPills opts each Search filter into the neutral appearance", as
       export const FilterPill = props => createElement("pill", props);
     `),
   });
+  return SearchFilterPills;
+};
+
+test("SearchFilterPills opts each Search filter into the neutral appearance", async () => {
+  const SearchFilterPills = await loadSearch();
   let tree!: ReactTestRenderer;
   await act(() => {
     tree = create(
@@ -90,4 +126,82 @@ test("SearchFilterPills opts each Search filter into the neutral appearance", as
   } finally {
     await act(() => tree.unmount());
   }
+});
+
+// Native bounds after the check has been added, in scroll content coordinates.
+const afterToggle = async ({
+  width,
+  start,
+  songs,
+  artists,
+  on = ["songs"],
+  toggle = "artists",
+}: {
+  width: number;
+  start: number;
+  songs: readonly [number, number];
+  artists: readonly [number, number];
+  on?: SearchFilter[];
+  toggle?: SearchFilter;
+}) => {
+  const SearchFilterPills = await loadSearch();
+  let offset = start;
+  const strip = {
+    getBoundingClientRect: () => ({ left: 0, right: width, width }),
+    get scrollLeft() {
+      return offset;
+    },
+    scrollTo: ({ x }: { x: number }) => {
+      offset = x;
+    },
+  };
+  const row = (selected: SearchFilter[]) =>
+    createElement(SearchFilterPills, {
+      pills: SEARCH_FILTERS,
+      on: selected,
+      onToggle: () => {},
+    });
+  let tree!: ReactTestRenderer;
+  await act(() => {
+    tree = create(row(on), {
+      createNodeMock: ({ type, props }) => {
+        if (type === "scroll") return strip;
+        const { children } = props as { children: { props: { label: string } } };
+        const [left, right] = children.props.label === "Songs" ? songs : artists;
+        return { getBoundingClientRect: () => ({ left: left - offset, right: right - offset }) };
+      },
+    });
+  });
+  try {
+    await act(() => tree.update(row(toggleSearchFilter(on, toggle))));
+    return offset;
+  } finally {
+    await act(() => tree.unmount());
+  }
+};
+
+test("checking Artists reveals its expanded right edge with the least scroll", async () => {
+  assert.equal(
+    await afterToggle({ width: 360, start: 18, songs: [24, 116], artists: [313.6, 401.6] }),
+    42,
+  );
+});
+
+test("when both checks fit, bring Songs back into view alongside Artists", async () => {
+  assert.equal(
+    await afterToggle({ width: 360, start: 60, songs: [24, 112], artists: [294, 378] }),
+    24,
+  );
+});
+
+test("at 320 with large labels, reveal the new check on either side of the strip", async () => {
+  const large = { width: 320, songs: [24, 152], artists: [460, 582] } as const;
+  assert.equal(await afterToggle({ ...large, start: 240 }), 262);
+  assert.equal(await afterToggle({ ...large, start: 100, on: ["artists"], toggle: "songs" }), 24);
+});
+
+test("leave manual scrolling alone when the checks fit in view or one is removed", async () => {
+  const pair = { width: 360, songs: [24, 112], artists: [294, 378] } as const;
+  assert.equal(await afterToggle({ ...pair, start: 20 }), 20);
+  assert.equal(await afterToggle({ ...pair, start: 100, on: ["songs", "artists"] }), 100);
 });

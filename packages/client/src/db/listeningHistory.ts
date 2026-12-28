@@ -21,6 +21,7 @@ import { hasFile, trackQuery } from "./tracks.ts";
 export interface ListeningHistoryRow {
   readonly id: number;
   readonly startedAt: number;
+  readonly listenedMs: number;
   readonly snapshot: PlaySnapshot;
   readonly videoId: string | null;
   readonly recordingKey: string | null;
@@ -61,7 +62,7 @@ const readPlays = (
   return decodedValues(
     db,
     sql`
-    SELECT id, track_id, video_id, recording_key, streamed_song, started_at, snapshot, song_id, duration_ms
+    SELECT id, track_id, video_id, recording_key, streamed_song, started_at, snapshot, song_id, duration_ms, listened_ms
     FROM play_events ${index}
     WHERE counted = 1 AND imported_from IS NULL AND NOT removed ${where ? sql`AND ${where}` : sql.empty()}
     ORDER BY started_at ${by}, id ${by} LIMIT ${limit}`,
@@ -85,6 +86,7 @@ const historyPlay = (row: readonly unknown[]) => ({
       : (playEvents.snapshot.mapFromDriverValue(row[6] as string) as PlaySnapshot),
   songId: row[7] as number | null,
   durationMs: row[8] as number | null,
+  listenedMs: row[9] as number,
 });
 
 type Play = ReturnType<typeof readPlays>[number];
@@ -269,6 +271,7 @@ const hydrate = (db: LibraryDatabase, shown: readonly Play[]): ListeningHistoryR
     streamedSong: play.streamedSong,
     songId: play.songId,
     durationMs: play.durationMs,
+    listenedMs: play.listenedMs,
     song:
       byId.get(
         play.trackId ?? downloadedByVideo.get(play.videoId) ?? byKey.get(play.recordingKey) ?? -1,

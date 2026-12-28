@@ -26,28 +26,32 @@ export function FilterPill({
   selected: boolean;
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
-  /** Search's neutral fill and accent check; other filter pills keep their accent fill. */
-  appearance?: "default" | "search";
+  /** Search and Discography use neutral fills. Only multi-select Search adds an accent check. */
+  appearance?: "default" | "search" | "discography";
 }) {
-  const accent = useThemeColor("accent");
-  const search = appearance === "search";
+  const [accent, active] = useThemeColor(["accent", "separator"]);
+  const neutral = appearance !== "default";
   return (
     <TextButton
       variant="pill"
-      tone={search ? "secondary" : "primary"}
+      tone={neutral ? "secondary" : "primary"}
       label={label}
       accessibilityLabel={label}
       selected={selected}
       onPress={onPress}
       hitSlop={{ top: FILTER_PILL_SLOP, bottom: FILTER_PILL_SLOP }}
-      style={[{ minHeight: FILTER_PILL_HEIGHT, paddingHorizontal: CELL * 1.5 }, style]}
+      style={[
+        { minHeight: FILTER_PILL_HEIGHT, paddingHorizontal: neutral ? CELL : CELL * 1.5 },
+        neutral && selected && { backgroundColor: active },
+        style,
+      ]}
     >
       {(color) => (
         <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-          {selected && (
+          {selected && appearance !== "discography" && (
             <IconCheck
               size={ICON.small.size}
-              color={search ? accent : color}
+              color={neutral ? accent : color}
               strokeWidth={ICON.small.stroke}
             />
           )}

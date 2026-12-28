@@ -1275,7 +1275,7 @@ export {
   keptLineHeight,
   type DrawnTextSizes,
 } from "./drawnTextSize.ts";
-export { textEm } from "./textFit.ts";
+export { linesOf, textEm } from "./textFit.ts";
 export { CAPTION_INSET, fitActionBar, type ActionBarFit } from "./actionBarFit.ts";
 export {
   commonKind,

@@ -39,6 +39,8 @@ export interface MenuChoice {
   readonly onPress: () => void;
   /** Deletes something for good: drawn in the destructive colour. */
   readonly destructive?: boolean | undefined;
+  /** A choice with a visible check and a selected state for TalkBack. */
+  readonly selected?: boolean | undefined;
   /** A short word on the row's right, after the label (a Look's "4 of 20 published"). */
   readonly detail?: string | undefined;
   /** Supporting text under the label, read as the action's hint. */
@@ -243,6 +245,7 @@ export function MenuChoices({
           onPress={entry.onPress}
           divider={divider(entry, index)}
           destructive={entry.destructive === true}
+          selected={entry.selected}
           detail={entry.detail}
           line={entry.line}
           destination={entry.destination}

@@ -57,6 +57,7 @@ const [{ default: Playback }, { WaveAccountSettingsSection }, { default: Version
       "@/components/SettingsSlider": { SettingsSlider: '"slider"' },
       "@/components/SettingsSwitch": { SettingsSwitch: '"toggle"' },
       "@/components/TextButton": { TextButton: '"button"' },
+      "./AccountServiceMark": { AccountDisclosure: '"details"', AccountServiceMark: '"mark"' },
       "@/components/DisclosureSection": { DisclosureSection: '"details"' },
       "@/settings/smartCrossfade": {
         useBeatOffset: "()=>globalThis.__settingsPhone.beats",

@@ -126,9 +126,9 @@ const openCover = async (title: string): Promise<void> => {
   await press(currentLocalisation().strings.library.viewCover(title));
 };
 
-/** Waits for [tab] to be the one on, after it was pressed: its pill is filled. */
+/** Waits for [tab] to be the one on, after it was pressed: its label is underlined. */
 const tabOn = (tab: HTMLElement): Promise<true> =>
-  waitFor(() => (tab.querySelector(".bg-fill") === null ? null : true));
+  waitFor(() => (tab.querySelector(".border-accent") === null ? null : true));
 
 /** The list [element] is in, once it's tall enough to scroll past its head. */
 export const scrollingList = (element: HTMLElement): Promise<HTMLElement> =>
@@ -192,7 +192,7 @@ const playInPlaylist = async (playlistId: number, start: number): Promise<void> 
  * (`artistInLibraryFixture`) when [online], else the Library's alone. [tab] is pressed when
  * given, and [scrolled] scrolls the page down past its head.
  */
-const artistTabs = async (
+export const artistTabs = async (
   artist: ArtistRow,
   tab: "discography" | "inLibrary" | "about" | null,
   { online = true, scrolled = false }: { online?: boolean; scrolled?: boolean } = {},

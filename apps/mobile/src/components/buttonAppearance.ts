@@ -40,7 +40,7 @@ export function iconButtonAppearance({
   return { color: disabled ? disabledTone : INK[tone], size, iconSize, strokeWidth, haptic, depth };
 }
 
-export type TextButtonVariant = "text" | "pill";
+export type TextButtonVariant = "text" | "pill" | "primary";
 
 export function textButtonAppearance({
   variant = "text",
@@ -53,6 +53,10 @@ export function textButtonAppearance({
   disabled?: boolean;
   selected?: boolean;
 } = {}): { color: ThemeColor; background: ThemeColor | null } {
+  if (variant === "primary")
+    return disabled
+      ? { color: "secondary", background: "fill" }
+      : { color: "on-accent", background: "accent" };
   return {
     color: disabled
       ? "secondary"

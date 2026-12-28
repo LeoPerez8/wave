@@ -200,6 +200,7 @@ const homeStubs = {
   ),
   "./UpcomingShows": noop("UpcomingShows"),
   "@/localisation/localisation": stubModule(`
+    import { catalogueOf } from ${JSON.stringify(import.meta.resolve("@wave/core"))};
     const localisation = {
       strings: {
         library: { noSongs: "No songs",playlistLabel:(title,detail)=> title + ", " + detail },
@@ -208,6 +209,7 @@ const homeStubs = {
         playbackText: { communityPlaylists: "Community playlists" },
         newReleases:{playSection:name=>"Play "+name}, home: { followedArtistsMix:"Followed artists mix",newReleasesMix:"New releases mix",yourPlaylists:"Your playlists", playlists:"Playlists", artistMixes:"Made for you",mixesAndPlaylists:"Mixes and playlists", seeAll: "See all", recentlyPlayed:{mixes:{mix:"Mix"}}, sections: { favorites:"Favorites", "most-played":"Most played", "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" } },
         discover: {
+          andOthers: catalogueOf("en").discover.andOthers,
           mixTitle: name => name + " mix", songs: n => String(n), rows: { "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" },
           saved: name => "Saved " + name,
           otherSongs: "Other songs",
@@ -912,7 +914,7 @@ test("Home omits the retired community shelf and empty smart playlists", () => {
 
 test("Most played shows Favorites before history arrives and retains the migrated choice", () => {
   const width = harness.width;
-  harness.width = 300;
+  harness.width = 320;
   harness.firstSources = ["favorites"];
   const favorites = [{ source: "stream" as const, song: streamSong("x", "Favorite") }];
   let tree!: ReactTestRenderer;
@@ -938,8 +940,8 @@ test("Most played shows Favorites before history arrives and retains the migrate
     );
     assert.equal(switchFrame.props.exiting().animations.opacity, 0);
     assert.equal(control().selected, "favorites");
-    assert.equal(control().iconsOnly, true);
-    assert.ok(control().segments.every((segment: { icon: unknown }) => segment.icon));
+    assert.equal(control().role, "tab");
+    assert.ok(!control().iconsOnly);
     assert.deepEqual(
       control().segments.map((s: { label: string }) => s.label),
       ["Songs", "Albums", "Artists", "Favorites"],
@@ -1377,6 +1379,8 @@ test("Library keeps its single cover row and migrated smart-first order", (t) =>
 test("Most played switches vertical lists without moving the next shelf or redrawing the queue", () => {
   const clock = frameClock();
   const scale = harness.fontScale;
+  const width = harness.width;
+  harness.width = 360;
   const before = harness.magicQueue;
   harness.fontScale = 1.5;
   harness.magicQueue = { shown: { kind: "pages", pages: initialPages }, refresh: () => {} };
@@ -1407,6 +1411,14 @@ test("Most played switches vertical lists without moving the next shelf or redra
     const control = () => tree.root.findByType("SegmentedControl" as never);
     const initial = control();
     assert.equal(initial.props.underline, true);
+    assert.ok(!initial.props.iconsOnly);
+    const wrapper = initial.parent?.parent?.props.style;
+    const inset = (48 - 40) / 2;
+    assert.equal(
+      inset + (wrapper?.paddingVertical ?? 0) + (wrapper?.marginBottom ?? 0),
+      0,
+      "the underline leaves exactly the section gap above the first row",
+    );
     const queueRenders = totalRenders();
     const mounted = harness.scrollViewsMounted;
     const titled = () =>
@@ -1457,6 +1469,7 @@ test("Most played switches vertical lists without moving the next shelf or redra
     act(() => tree?.unmount());
     clock.restore();
     harness.magicQueue = before;
+    harness.width = width;
     harness.fontScale = scale;
     delete harness.ranking;
     delete harness.route;
