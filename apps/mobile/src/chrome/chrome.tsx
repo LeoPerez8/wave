@@ -120,6 +120,8 @@ export const useChromeInset = (): number => {
   const selecting = useIsSelecting();
   const room = usePreviewBarRoom();
   const miniPlayerHeight = useMiniPlayerHeight();
-  if (selecting) return insets.bottom + chrome.gap + chrome.selectionBar + room + CELL * 3;
-  return tabBarTop + (playing ? miniPlayerHeight + chrome.gap : 0) + room + CELL * 3;
+  // Shrinking the scroll range under a finger at the end of the list would move the last song.
+  const normal = tabBarTop + (playing ? miniPlayerHeight + chrome.gap : 0);
+  const selection = insets.bottom + chrome.gap + chrome.selectionBar;
+  return (selecting ? Math.max(normal, selection) : normal) + room + CELL * 3;
 };

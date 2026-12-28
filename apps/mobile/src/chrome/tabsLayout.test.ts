@@ -3,7 +3,12 @@ import { test } from "node:test";
 import { createContext, createElement, useSyncExternalStore, type ComponentType } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import {
+  countingReanimated,
+  loadWithStubs,
+  nativeStubs,
+  stubModule,
+} from "../perf/renderHarness.ts";
 
 // The tabs layout follows the route to know the tab showing. A screen pushed
 // over the tabs (Settings, an album from the Library) and popped again, or a
@@ -15,6 +20,8 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const harness = {
   pathname: "/",
+  selecting: false,
+  reduced: false,
   listeners: new Set<() => void>(),
   bar: ["index", "library", "albums", "search"] as readonly string[],
   /** Where the layout itself sent the owner. */
@@ -57,13 +64,18 @@ const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStub
   [typeof import("../app/(tabs)/_layout.tsx"), typeof import("./pathReads.ts")]
 >([import.meta.resolve("../app/(tabs)/_layout.tsx"), import.meta.resolve("./pathReads.ts")], {
   ...nativeStubs(),
+  "react-native-reanimated": stubModule(`
+    export * from "${countingReanimated}";
+    export { default } from "${countingReanimated}";
+    export const useReducedMotion = () => ${t}.reduced;
+  `),
   "expo-router": stubModule(
     `import { useSyncExternalStore } from ${react};
        const subscribe = (listener) => {
          ${t}.listeners.add(listener);
          return () => ${t}.listeners.delete(listener);
        };
-       export const usePathname = () => useSyncExternalStore(subscribe, () => ${t}.pathname);`,
+       export const useIsFocused = () => true; export const usePathname = () => useSyncExternalStore(subscribe, () => ${t}.pathname);`,
   ),
   "expo-router/react-navigation": stubModule(`export const LinkingContext = ${t}.LinkingContext;`),
   "expo-router/build/global-state/routerConfigContext": stubModule(
@@ -134,9 +146,13 @@ const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStub
   "@/perf/perf": stubModule(
     `export const useRenderCount = (name) => { if (name === "TabsLayout") ${t}.layoutRenders++; };`,
   ),
-  "@/playback/MiniPlayer": nothing("MiniPlayer"),
-  "@/selection/selection": stubModule(`export const useIsSelecting = () => false;`),
-  "@/selection/SelectionChrome": nothing("SelectionChrome"),
+  "@/playback/MiniPlayer": stubModule(`export const MiniPlayer = "player";`),
+  "@/selection/selection": stubModule(`import {useSyncExternalStore} from ${react};
+    export const useIsSelecting = () => useSyncExternalStore(listener => {
+      ${t}.listeners.add(listener);
+      return () => ${t}.listeners.delete(listener);
+    }, () => ${t}.selecting);`),
+  "@/selection/SelectionChrome": stubModule(`export const SelectionChrome = "toolbar";`),
   "@/settings/tabBar": stubModule(
     `import { useSyncExternalStore } from ${react};
        const subscribe = (listener) => {
@@ -172,7 +188,7 @@ const drawn = async () => {
   await act(() => {
     renderer = create(createElement(Route));
   });
-  return { close: () => act(() => renderer!.unmount()) };
+  return { root: renderer!.root, close: () => act(() => renderer!.unmount()) };
 };
 
 test("a screen pushed over the tabs and popped again doesn't draw the tabs again", async () => {
@@ -330,5 +346,33 @@ test("a tab taken off the bar under another page goes to Home on Back; Search op
   } finally {
     await setBar(all);
     await layout.close();
+  }
+});
+
+test("tabs and player exchange places with one active selection toolbar even on a quick reversal", async () => {
+  for (const reduced of [false, true]) {
+    harness.reduced = reduced;
+    const layout = await drawn();
+    try {
+      for (const selecting of [false, true, false, true]) {
+        await act(() => {
+          harness.selecting = selecting;
+          go("/");
+        });
+        const layers = layout.root.findAll(
+          (node) => typeof node.type === "string" && node.props.pointerEvents === "box-none",
+        );
+        assert.equal(layers.length, 1);
+        const layer = layers[0]!;
+        assert.equal(layer.findAllByType("toolbar" as never).length, Number(selecting));
+        assert.equal(layer.findAllByType("player" as never).length, Number(!selecting));
+        assert.equal(typeof layer.props.entering === "function", !reduced);
+        assert.equal(typeof layer.props.exiting === "function", !reduced);
+      }
+    } finally {
+      await layout.close();
+      harness.selecting = false;
+      harness.reduced = false;
+    }
   }
 });
