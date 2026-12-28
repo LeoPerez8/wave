@@ -15,7 +15,12 @@ const react = JSON.stringify(import.meta.resolve("react"));
 const core = JSON.stringify(import.meta.resolve("@wave/core"));
 
 /** What the stubs read and report: the album the list knew, its page once read, what played. */
-const page: { known: unknown; detail: unknown; played: unknown[] } = {
+const page: {
+  move?: (frame: Record<string, number>) => { initialValues: { originY?: number } };
+  known: unknown;
+  detail: unknown;
+  played: unknown[];
+} = {
   known: undefined,
   detail: undefined,
   played: [],
@@ -39,7 +44,11 @@ const [{ AlbumPage }, { useLibraryAlbumPage }] = await loadWithStubs<
   `),
   // The page's own parts: the list draws its head and foot, the rest their children.
   "@/songs/SongList": stubModule(
-    "export const SongList = ({ ListHeaderComponent: head, ListFooterComponent: foot }) => [head, foot];",
+    `import {createElement, Fragment} from ${react};
+    export const SongList = ({ ListHeaderComponent: head, ListFooterComponent: foot, data, decorateRow, keyExtractor, itemLayoutAnimation }) => {
+      globalThis.__albumPage.move = itemLayoutAnimation;
+      return createElement(Fragment, null, head, ...data.map((item,index)=>
+        createElement(Fragment, {key:keyExtractor(item,index)}, decorateRow(null,item,index))), foot); };`,
   ),
   "@/catalog/PlayShuffle": stubModule(`
     import { createElement } from ${react};
@@ -136,7 +145,26 @@ const album = {
 const track = (id: number) =>
   ({ id, trackNumber: id, discNumber: 1, durationMs: 210_000 }) as unknown as AlbumTrackRow;
 
-const AlbumScreen = () => createElement(AlbumPage, { model: useLibraryAlbumPage(album.id) });
+const AlbumScreen = ({ joined = false }: { joined?: boolean }) => {
+  const model = useLibraryAlbumPage(album.id);
+  if (!joined || !model.songs) return createElement(AlbumPage, { model });
+  const [first, ...rest] = model.songs;
+  return createElement(AlbumPage, {
+    model: {
+      ...model,
+      songs: [
+        first!,
+        {
+          song: { source: "stream", song: { videoId: "online" } as never },
+          number: 2,
+          disc: undefined,
+          headDisc: undefined,
+        },
+        ...rest,
+      ],
+    },
+  });
+};
 
 const texts = (tree: ReactTestRenderer): unknown[] =>
   tree.root
@@ -160,6 +188,30 @@ test("a known album shows its facts at once and keeps a Play pressed before its 
     await act(() => tree.update(createElement(AlbumScreen)));
     assert.deepEqual(page.played, [{ ids: [1, 2], shuffle: false }]);
     assert.ok(texts(tree).includes("MPB · 1972 · 2 songs · 7 min"));
+    const moving = () =>
+      tree.root.findAll(
+        (node) => typeof node.type === "string" && node.props.style?.opacity !== undefined,
+      );
+    assert.equal(moving().length, 2);
+    await act(() => tree.update(createElement(AlbumScreen, { joined: true })));
+    assert.equal(moving().length, 1, "existing tracks remain still");
+    const frame = {
+      currentOriginY: 50,
+      targetOriginY: 100,
+      currentGlobalOriginY: 300,
+      targetGlobalOriginY: 350,
+      currentHeight: 50,
+      targetHeight: 50,
+      windowHeight: 800,
+    };
+    assert.equal(page.move!(frame).initialValues.originY, 50);
+    assert.equal(
+      page.move!({ ...frame, currentGlobalOriginY: 900 }).initialValues.originY,
+      undefined,
+    );
+    assert.equal(tree.root.findByType("play-shuffle" as never), play);
+    await act(() => tree.update(createElement(AlbumScreen)));
+    assert.equal(moving().length, 0);
   } finally {
     await act(() => tree.unmount());
   }

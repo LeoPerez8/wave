@@ -25,6 +25,7 @@ const MODULES = ["./BrowseLists.tsx", "./LibraryReadFeedback.tsx", "./sharedQuer
 );
 const host = (name: string) => JSON.stringify(name);
 const FAKES = {
+  "@/motion/MotionSlot": { MotionSlot: "({children})=>children" },
   "react-native": {
     AppState: `{ currentState: "active", addEventListener: () => ({ remove() {} }) }`,
     ScrollView: host("scroll"),

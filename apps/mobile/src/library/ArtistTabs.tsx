@@ -73,11 +73,15 @@ export function ArtistHero({
       }}
     >
       <View style={{ position: "absolute", top: -(width - height) / 2, left: 0 }}>
-        {unknownImage ? (
-          <HiddenSkeletonBox width={width} height={width} />
-        ) : (
-          <ArtistImage artist={artist} size={width} large square />
-        )}
+        <ArtistImage
+          artist={artist}
+          size={width}
+          large
+          square
+          loadingPicture={
+            unknownImage ? <HiddenSkeletonBox width={width} height={width} /> : undefined
+          }
+        />
       </View>
       <View
         pointerEvents="none"

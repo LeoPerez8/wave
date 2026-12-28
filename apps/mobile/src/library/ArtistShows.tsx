@@ -1,3 +1,4 @@
+import { MotionSlot } from "@/motion/MotionSlot";
 import { useMemo } from "react";
 import { Linking, View } from "react-native";
 
@@ -34,27 +35,30 @@ const NO_SHOWS: readonly FollowShow[] = [];
 export function ArtistShowsList({ shows: visible }: { shows: readonly FollowShow[] }) {
   const countryName = useFollowCountryName();
   const { language, strings } = useLocalisation();
-  if (visible.length === 0) return null;
   return (
-    <View>
-      <TitleHead label={strings.shows.shelf(countryName)} wraps />
-      <View style={{ gap: CELL * 2 }}>
-        {visible.map((show) => (
-          <View key={show.id}>
-            <Text variant="body">{formatDate(language, new Date(show.startsAt))}</Text>
-            <Text variant="footnote" tone="secondary">
-              {show.city}, {show.venue}
-            </Text>
-            <TextButton
-              label={strings.shows.tickets}
-              accessibilityLabel={`${strings.shows.tickets}, ${show.city}, ${show.venue}`}
-              onPress={() => {
-                void Linking.openURL(show.ticketUrl).catch(() => {});
-              }}
-            />
+    <MotionSlot>
+      {visible.length === 0 ? null : (
+        <View>
+          <TitleHead label={strings.shows.shelf(countryName)} wraps />
+          <View style={{ gap: CELL * 2 }}>
+            {visible.map((show) => (
+              <View key={show.id}>
+                <Text variant="body">{formatDate(language, new Date(show.startsAt))}</Text>
+                <Text variant="footnote" tone="secondary">
+                  {show.city}, {show.venue}
+                </Text>
+                <TextButton
+                  label={strings.shows.tickets}
+                  accessibilityLabel={`${strings.shows.tickets}, ${show.city}, ${show.venue}`}
+                  onPress={() => {
+                    void Linking.openURL(show.ticketUrl).catch(() => {});
+                  }}
+                />
+              </View>
+            ))}
           </View>
-        ))}
-      </View>
-    </View>
+        </View>
+      )}
+    </MotionSlot>
   );
 }
