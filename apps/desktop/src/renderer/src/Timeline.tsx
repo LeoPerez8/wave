@@ -5,7 +5,15 @@ import {
   formatDate,
   type TimelineAction,
 } from "@wave/core";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useLayoutEffect,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type {
   DesktopTimelineRecord,
   DesktopTimelineSong,
@@ -17,11 +25,62 @@ import "./playlists.css";
 import { Artwork } from "./VirtualTable.tsx";
 import {
   desktopTimelineDays,
+  visibleLegacyRows,
+  readTimelinePage,
   timelineDayEnd,
   readLegacyPages,
   missingFromPlaylist,
 } from "./timelinePresentation.ts";
 
+// Both columns scroll independently. Measure relative to the list, below any version controls.
+const rowHeight = 48;
+function TimelineRows({
+  count,
+  render,
+  ordered = false,
+}: {
+  count: number;
+  render: (index: number) => ReactNode;
+  ordered?: boolean;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const [range, setRange] = useState({ start: 0, end: 30 });
+  useLayoutEffect(() => {
+    const list = host.current!;
+    const parent = list.parentElement!;
+    parent.scrollTop = 0;
+    const update = () => {
+      const top = parent.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      const start = Math.max(0, Math.floor(top / rowHeight) - 6);
+      const end = Math.ceil((top + parent.clientHeight) / rowHeight) + 6;
+      setRange((old) => (old.start === start && old.end === end ? old : { start, end }));
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(parent);
+    observer.observe(list);
+    parent.addEventListener("scroll", update);
+    update();
+    return () => {
+      observer.disconnect();
+      parent.removeEventListener("scroll", update);
+    };
+  }, []);
+  const List = ordered ? "ol" : "div";
+  const rows = [];
+  for (let i = range.start; i < Math.min(count, range.end); i++) {
+    rows.push(<Fragment key={i}>{render(i)}</Fragment>);
+  }
+  return (
+    <div ref={host} style={{ height: count * rowHeight }}>
+      <List
+        className="timeline-rows"
+        style={{ transform: `translateY(${range.start * rowHeight}px)` }}
+      >
+        {rows}
+      </List>
+    </div>
+  );
+}
 // Main has already extracted the changed rows, including moves. Match those rows verbatim.
 const matchingRows = (record: DesktopTimelineRecord, query: string) =>
   searchTimelineAction({ ...record, kind: "remove", before: record.songs, after: [] }, query);
@@ -34,6 +93,14 @@ const dayLabel = (day: string) => {
     day: "numeric",
   });
 };
+
+const loadPage = (playlistId: number, offset: number, active: () => boolean) =>
+  readTimelinePage(
+    offset,
+    (index, songOffset) =>
+      window.wave.playlists.timeline(playlistId, index, songOffset === 0 ? 25 : 1, songOffset),
+    active,
+  );
 
 export function Timeline({
   playlistId,
@@ -63,6 +130,7 @@ export function Timeline({
   const [more, setMore] = useState(false);
   const sentinel = useRef<HTMLDivElement>(null);
   const [nearEnd, setNearEnd] = useState(false);
+  const hasLegacy = records.some((row) => row.kind === "legacy");
   const [legacy, setLegacy] = useState<readonly GraveyardRow[]>([]);
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"changes" | "removed">("changes");
@@ -96,15 +164,26 @@ export function Timeline({
       if (last) setChosen((old) => old ?? { actionId: last.id, side: "after" });
     };
     void loadCalendar().catch(() => report.current());
-    void window.wave.playlists
-      .timeline(playlistId, 0, 25)
-      .then((next) => {
+    const loadCurrent = async () => {
+      const ids: string[] = [],
+        keys: string[] = [];
+      for (let offset = 0; active; offset += 200) {
+        const page = await window.wave.playlists.timelineCurrent(playlistId, offset);
+        ids.push(...page.currentIds);
+        keys.push(...page.currentKeys);
+        if (page.currentIds.length < 200) break;
+      }
+      if (active) {
+        setCurrentIds(ids);
+        setHeld(new Set(keys));
+      }
+    };
+    void Promise.all([loadPage(playlistId, 0, () => active), loadCurrent()])
+      .then(([next]) => {
         if (!active) return;
         setRecords(next.records);
-        setMore(next.records.length === 25);
+        setMore(next.records.length > 0);
         setHiddenIds(new Set(next.hiddenIds));
-        setCurrentIds(next.currentIds);
-        setHeld(new Set(next.currentKeys));
         setCanRecover(next.canRecover);
       })
       .catch(() => report.current());
@@ -125,13 +204,12 @@ export function Timeline({
   useEffect(() => {
     if (!more || (!scanAll && !nearEnd)) return;
     let active = true;
-    void window.wave.playlists
-      .timeline(playlistId, records.length, 25)
+    void loadPage(playlistId, records.length, () => active)
       .then((next) => {
         if (!active) return;
         setRecords((old) => [...old, ...next.records]);
         setHiddenIds((old) => new Set([...old, ...next.hiddenIds]));
-        setMore(next.records.length === 25);
+        setMore(next.records.length > 0);
       })
       .catch(() => report.current());
     return () => {
@@ -139,7 +217,7 @@ export function Timeline({
     };
   }, [playlistId, records, more, nearEnd, scanAll]);
   useEffect(() => {
-    if (view !== "removed") return;
+    if (!hasLegacy) return;
     let active = true;
     void readLegacyPages(
       (offset, limit) => window.wave.playlists.graveyard(playlistId, offset, limit),
@@ -152,12 +230,12 @@ export function Timeline({
     return () => {
       active = false;
     };
-  }, [playlistId, revision, view]);
+  }, [playlistId, revision, hasLegacy]);
   useEffect(() => {
     if (chosen === null) return;
     let active = true;
     void window.wave.playlists
-      .timelineVersion(playlistId, chosen.actionId, chosen.side)
+      .timelineVersion(playlistId, chosen.actionId, chosen.side, 0, 200)
       .then((next) => {
         if (active) {
           setVersion(next);
@@ -168,7 +246,32 @@ export function Timeline({
     return () => {
       active = false;
     };
-  }, [chosen, playlistId]);
+  }, [chosen, playlistId, revision]);
+  const versionEnd = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const end = versionEnd.current;
+    if (!end || !version || version.songs.length >= version.total) return;
+    let active = true;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        observer.disconnect();
+        void window.wave.playlists
+          .timelineVersion(playlistId, version.actionId, version.side, version.songs.length, 200)
+          .then((page) => {
+            if (active && page?.songs.length)
+              setVersion({ ...version, songs: [...version.songs, ...page.songs] });
+          })
+          .catch(() => report.current());
+      },
+      { rootMargin: "500px" },
+    );
+    observer.observe(end);
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [playlistId, version, chosen]);
   const byId = useMemo(() => new Map(records.map((row) => [row.id, row])), [records]);
   const visibleDays = useMemo(
     () =>
@@ -309,6 +412,158 @@ export function Timeline({
     chosen !== null && version?.actionId === chosen.actionId && version.side === chosen.side
       ? version
       : null;
+  const legacyRows = visibleLegacyRows(legacy, byId, hiddenIds, view, day, query).map(
+    (row) => () => (
+      <div className="timeline-song timeline-legacy" key={`legacy:${row.itemId}`}>
+        <Artwork hash={row.artworkHash} />
+        <span>
+          {title(row.title)}
+          <small>{artistName(row.artist)}</small>
+          <small>{labels.timelineLegacy}</small>
+        </span>
+        {view === "removed" && (
+          <>
+            {canRecover && (
+              <button
+                onClick={() =>
+                  void window.wave.playlists
+                    .restore(playlistId, row.itemId)
+                    .then(changed)
+                    .catch(() => failed())
+                }
+              >
+                {labels.restore}
+              </button>
+            )}
+            {viewerId !== null && (
+              <button onClick={() => void hide(row.timelineActionId)}>{labels.timelineHide}</button>
+            )}
+          </>
+        )}
+      </div>
+    ),
+  );
+  const history: (() => ReactNode)[] = [];
+  if (view === "removed") {
+    for (const render of removed
+      .filter(({ song }) => matchesQuery(song))
+      .map(({ song, actionId, at }) => () => (
+        <div className="timeline-song" key={song.id}>
+          {song.artworkUri ? (
+            <img className="timeline-cover" src={song.artworkUri} alt="" />
+          ) : (
+            <Artwork hash={song.artworkHash} />
+          )}
+          <span>
+            {title(song.title)}
+            <small>{artistName(song.artists.join(", "))}</small>
+          </span>
+
+          <small>
+            {new Intl.DateTimeFormat(language, {
+              dateStyle: "medium",
+              timeStyle: "short",
+            }).format(at)}
+          </small>
+          <button onClick={() => choose(actionId, "before")}>{labels.timelineBefore}</button>
+          {viewerId !== null && (
+            <button onClick={() => void hide(actionId)}>{labels.timelineHide}</button>
+          )}
+        </div>
+      )))
+      history.push(render);
+    for (const render of legacyRows) history.push(render);
+    for (const render of [...hiddenIds].map((actionId) => () => {
+      const record = byId.get(actionId);
+      if (record === undefined) return null;
+      const affected =
+        record.songs
+          .slice(0, 3)
+          .map((song) => song.title)
+          .join(", ") + (record.songs.length > 3 ? "…" : "");
+      return (
+        <article className="timeline-action timeline-hidden-action" key={`hidden:${actionId}`}>
+          <small>{labels.timelineHidden}</small>
+          <span>
+            {record.kind === "legacy" || record.kind === "baseline"
+              ? labels.timelineLegacy
+              : `${labels.timelineKinds[record.kind]} · ${affected}`}
+          </span>
+          <button
+            onClick={() =>
+              void window.wave.playlists
+                .timelineUnhide(playlistId, actionId)
+                .then(() => {
+                  setHiddenIds((old) => {
+                    const next = new Set(old);
+                    next.delete(actionId);
+                    return next;
+                  });
+                  changed();
+                })
+                .catch(() => failed())
+            }
+          >
+            {labels.timelineUnhide}
+          </button>
+        </article>
+      );
+    }))
+      history.push(render);
+  } else {
+    for (const group of visibleDays) {
+      history.push(() => (
+        <section className="timeline-day" key={group.day}>
+          <h3>{dayLabel(group.day)}</h3>
+          <button className="timeline-end" onClick={() => choose(group.endOfDay.id, "after")}>
+            {labels.timelineEndOfDay}
+          </button>
+        </section>
+      ));
+      for (const action of group.actions) {
+        const record = byId.get(action.id)!;
+        const allRows = record.songs;
+        history.push(() => (
+          <article className="timeline-action" key={action.id}>
+            <small>
+              {labels.timelineKinds[action.kind]} · {allRows.length} ·{" "}
+              {new Intl.DateTimeFormat(language, {
+                hour: "numeric",
+                minute: "2-digit",
+              }).format(action.at)}
+              {record.authorName ? ` · ${record.authorName}` : ""}
+            </small>
+          </article>
+        ));
+        for (const song of matchingRows(record, query)) {
+          history.push(() => (
+            <div className="timeline-action">
+              <div className="timeline-song" key={song.id}>
+                {song.artworkUri ? (
+                  <img className="timeline-cover" src={song.artworkUri} alt="" />
+                ) : (
+                  <Artwork hash={song.artworkHash} />
+                )}
+                <span>
+                  {title(song.title)}
+                  <small>{title(artistName(song.artists.join(", ")))}</small>
+                </span>
+              </div>
+            </div>
+          ));
+        }
+        history.push(() => (
+          <div className="timeline-action timeline-footer">
+            <div className="timeline-side-buttons">
+              <button onClick={() => choose(action.id, "before")}>{labels.timelineBefore}</button>
+              <button onClick={() => choose(action.id, "after")}>{labels.timelineAfter}</button>
+            </div>
+          </div>
+        ));
+      }
+    }
+    for (const render of legacyRows) history.push(render);
+  }
   return (
     <section className="playlist-timeline" aria-label={labels.timeline}>
       <header className="timeline-head">
@@ -350,173 +605,13 @@ export function Timeline({
       )}
       <div className="timeline-columns">
         <div className="timeline-history" aria-label={labels.timelineChanges}>
-          {view === "removed" ? (
-            <>
-              {removed
-                .filter(({ song }) => matchesQuery(song))
-                .map(({ song, actionId, at }) => (
-                  <div className="timeline-song" key={song.id}>
-                    {song.artworkUri ? (
-                      <img className="timeline-cover" src={song.artworkUri} alt="" />
-                    ) : (
-                      <Artwork hash={song.artworkHash} />
-                    )}
-                    <span>
-                      {title(song.title)}
-                      <small>{artistName(song.artists.join(", "))}</small>
-                    </span>
-
-                    <small>
-                      {new Intl.DateTimeFormat(language, {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      }).format(at)}
-                    </small>
-                    <button onClick={() => choose(actionId, "before")}>
-                      {labels.timelineBefore}
-                    </button>
-                    {viewerId !== null && (
-                      <button onClick={() => void hide(actionId)}>{labels.timelineHide}</button>
-                    )}
-                  </div>
-                ))}
-              {legacy
-                .filter(
-                  (row) =>
-                    byId.has(row.timelineActionId) &&
-                    !hiddenIds.has(row.timelineActionId) &&
-                    (query.trim() === "" ||
-                      searchTimelineAction(
-                        {
-                          id: "legacy-search",
-                          at: row.removedAt,
-                          kind: "remove",
-                          authorId: null,
-                          before: [
-                            { id: row.timelineActionId, title: row.title, artists: [row.artist] },
-                          ],
-                          after: [],
-                        },
-                        query,
-                      ).length > 0),
-                )
-                .map((row) => (
-                  <div className="timeline-song" key={`legacy:${row.itemId}`}>
-                    <Artwork hash={row.artworkHash} />
-                    <span>
-                      {title(row.title)}
-                      <small>{artistName(row.artist)}</small>
-                      <small>{labels.timelineLegacy}</small>
-                    </span>
-                    {viewerId !== null && row.timelineActionId !== "" && (
-                      <>
-                        {canRecover && (
-                          <button
-                            onClick={() =>
-                              void window.wave.playlists
-                                .restore(playlistId, row.itemId)
-                                .then(changed)
-                                .catch(() => failed())
-                            }
-                          >
-                            {labels.restore}
-                          </button>
-                        )}
-                        <button onClick={() => void hide(row.timelineActionId)}>
-                          {labels.timelineHide}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                ))}
-              {[...hiddenIds].map((actionId) => {
-                const record = byId.get(actionId);
-                if (record === undefined) return null;
-                const affected = record.songs.map((song) => song.title).join(", ");
-                return (
-                  <article
-                    className="timeline-action timeline-hidden-action"
-                    key={`hidden:${actionId}`}
-                  >
-                    <small>{labels.timelineHidden}</small>
-                    <span>
-                      {record.kind === "legacy" || record.kind === "baseline"
-                        ? labels.timelineLegacy
-                        : `${labels.timelineKinds[record.kind]} · ${affected}`}
-                    </span>
-                    <button
-                      onClick={() =>
-                        void window.wave.playlists
-                          .timelineUnhide(playlistId, actionId)
-                          .then(() => {
-                            setHiddenIds((old) => {
-                              const next = new Set(old);
-                              next.delete(actionId);
-                              return next;
-                            });
-                            changed();
-                          })
-                          .catch(() => failed())
-                      }
-                    >
-                      {labels.timelineUnhide}
-                    </button>
-                  </article>
-                );
-              })}
-            </>
-          ) : (
-            visibleDays.map((group) => (
-              <section className="timeline-day" key={group.day}>
-                <h3>{dayLabel(group.day)}</h3>
-                <button className="timeline-end" onClick={() => choose(group.endOfDay.id, "after")}>
-                  {labels.timelineEndOfDay}
-                </button>
-                {group.actions.map((action) => {
-                  const record = byId.get(action.id)!;
-                  const rows = matchingRows(record, query);
-                  const allRows = record.songs;
-                  return (
-                    <article className="timeline-action" key={action.id}>
-                      <small>
-                        {labels.timelineKinds[action.kind]} · {allRows.length} ·{" "}
-                        {new Intl.DateTimeFormat(language, {
-                          hour: "numeric",
-                          minute: "2-digit",
-                        }).format(action.at)}
-                        {record.authorName ? ` · ${record.authorName}` : ""}
-                      </small>
-                      {rows.map((song) => (
-                        <div className="timeline-song" key={song.id}>
-                          {song.artworkUri ? (
-                            <img className="timeline-cover" src={song.artworkUri} alt="" />
-                          ) : (
-                            <Artwork hash={song.artworkHash} />
-                          )}
-                          <span>
-                            {title(song.title)}
-                            <small>{title(artistName(song.artists.join(", ")))}</small>
-                          </span>
-                        </div>
-                      ))}
-                      <div className="timeline-side-buttons">
-                        <button onClick={() => choose(action.id, "before")}>
-                          {labels.timelineBefore}
-                        </button>
-                        <button onClick={() => choose(action.id, "after")}>
-                          {labels.timelineAfter}
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </section>
-            ))
-          )}
+          <TimelineRows
+            key={JSON.stringify([view, query, day])}
+            count={history.length}
+            render={(index) => history[index]!()}
+          />
           {more && <div ref={sentinel} />}
-          {view === "changes" && !more && visibleDays.length === 0 && (
-            <p>{labels.timelineNoChanges}</p>
-          )}
+          {view === "changes" && !more && history.length === 0 && <p>{labels.timelineNoChanges}</p>}
         </div>
         <div className="timeline-version" aria-label={labels.timeline}>
           {shownVersion && (
@@ -531,7 +626,7 @@ export function Timeline({
                 <p>
                   {shownVersion.side === "before" ? labels.timelineBefore : labels.timelineAfter}:{" "}
                   {labels.timelineKinds[shownVersion.kind as "add" | "remove" | "recover" | "move"]}{" "}
-                  · {shownVersion.songs.length}
+                  · {shownVersion.total}
                 </p>
               </header>
               <div className="timeline-version-actions">
@@ -556,46 +651,53 @@ export function Timeline({
                 />
                 <button onClick={() => void copy()}>{labels.timelineSaveCopy}</button>
               </div>
-              <ol>
-                {shownVersion.songs.map((song, index) => (
-                  <li
-                    key={song.id}
-                    className={song.source === "unavailable" ? "timeline-unavailable" : ""}
-                  >
-                    <span>{index + 1}.</span>
-                    {song.artworkUri ? (
-                      <img className="timeline-cover" src={song.artworkUri} alt="" />
-                    ) : (
-                      <Artwork hash={song.artworkHash} />
-                    )}
-                    <span>
-                      {song.title}
-                      <small>
-                        {artistName(song.artists.join(", "))}
-                        {song.source === "unavailable" ? ` · ${labels.timelineUnavailable}` : ""}
-                      </small>
-                    </span>
-                    {canRecover &&
-                      song.source !== "unavailable" &&
-                      missingFromPlaylist(song, held) &&
-                      !currentIds.includes(song.id) && (
-                        <input
-                          type="checkbox"
-                          aria-label={song.title}
-                          checked={selected.has(song.id)}
-                          onChange={(event) =>
-                            setSelected((old) => {
-                              const next = new Set(old);
-                              if (event.target.checked) next.add(song.id);
-                              else next.delete(song.id);
-                              return next;
-                            })
-                          }
-                        />
+              <TimelineRows
+                ordered
+                key={shownVersion.actionId + shownVersion.side}
+                count={shownVersion.songs.length}
+                render={(index) => {
+                  const song = shownVersion.songs[index]!;
+                  return (
+                    <li
+                      key={song.id}
+                      className={song.source === "unavailable" ? "timeline-unavailable" : ""}
+                    >
+                      <span>{index + 1}.</span>
+                      {song.artworkUri ? (
+                        <img className="timeline-cover" src={song.artworkUri} alt="" />
+                      ) : (
+                        <Artwork hash={song.artworkHash} />
                       )}
-                  </li>
-                ))}
-              </ol>
+                      <span>
+                        {song.title}
+                        <small>
+                          {artistName(song.artists.join(", "))}
+                          {song.source === "unavailable" ? ` · ${labels.timelineUnavailable}` : ""}
+                        </small>
+                      </span>
+                      {canRecover &&
+                        song.source !== "unavailable" &&
+                        missingFromPlaylist(song, held) &&
+                        !currentIds.includes(song.id) && (
+                          <input
+                            type="checkbox"
+                            aria-label={song.title}
+                            checked={selected.has(song.id)}
+                            onChange={(event) =>
+                              setSelected((old) => {
+                                const next = new Set(old);
+                                if (event.target.checked) next.add(song.id);
+                                else next.delete(song.id);
+                                return next;
+                              })
+                            }
+                          />
+                        )}
+                    </li>
+                  );
+                }}
+              />
+              <div ref={versionEnd} />
               {canRecover && selected.size > 0 && (
                 <button onClick={() => void recover()}>{labels.timelineRecoverSelected}</button>
               )}

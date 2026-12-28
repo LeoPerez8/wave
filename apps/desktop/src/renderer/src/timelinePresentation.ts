@@ -42,3 +42,74 @@ export const readLegacyPages = async <T extends { timelineActionId: string }>(
   }
   return rows;
 };
+
+/** A page may end inside a batch. Resume only that action before advancing the header cursor. */
+export async function readTimelinePage<T extends { id: string; songs: readonly unknown[] }>(
+  offset: number,
+  read: (
+    offset: number,
+    songOffset: number,
+  ) => Promise<{
+    records: readonly T[];
+    hiddenIds: readonly string[];
+    moreSongs: boolean;
+    canRecover: boolean;
+  }>,
+  active: () => boolean,
+) {
+  const first = await read(offset, 0);
+  const records = [...first.records];
+  const last = records.at(-1);
+  if (last && first.moreSongs) {
+    const songs = [...last.songs];
+    while (active()) {
+      const next = await read(offset + records.length - 1, songs.length);
+      const part = next.records[0];
+      if (!part || part.id !== last.id || !part.songs.length)
+        throw new Error("Timeline changed during read");
+      songs.push(...part.songs);
+      if (!next.moreSongs) break;
+    }
+    records[records.length - 1] = { ...last, songs };
+  }
+  return { ...first, records };
+}
+
+const localDate = (at: number) => {
+  const date = new Date(at);
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+};
+
+export const visibleLegacyRows = <
+  T extends { timelineActionId: string; removedAt: number; title: string; artist: string },
+>(
+  legacy: readonly T[],
+  byId: ReadonlyMap<string, unknown>,
+  hiddenIds: ReadonlySet<string>,
+  view: "changes" | "removed",
+  day: string | null,
+  query: string,
+) =>
+  legacy.filter(
+    (row) =>
+      byId.has(row.timelineActionId) &&
+      (view === "changes"
+        ? day === null || day === localDate(row.removedAt)
+        : !hiddenIds.has(row.timelineActionId)) &&
+      (query.trim() === "" ||
+        searchTimelineAction(
+          {
+            id: "legacy-search",
+            at: row.removedAt,
+            kind: "remove",
+            authorId: null,
+            before: [{ id: row.timelineActionId, title: row.title, artists: [row.artist] }],
+            after: [],
+          },
+          query,
+        ).length > 0),
+  );

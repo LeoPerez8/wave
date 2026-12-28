@@ -70,18 +70,29 @@ export const playlistHandlers = (
     id(playlistId) && (offset === 0 || id(offset))
       ? playlistsCall((p) => p.timelineCalendar(playlistId, offset))
       : refuse("playlists.timelineCalendar", "invalid page"),
-  "playlists.timeline": ([playlistId, offset, limit]) =>
-    id(playlistId) && (offset === 0 || id(offset)) && id(limit) && limit <= 200
+  "playlists.timelineCurrent": ([playlistId, offset]) =>
+    id(playlistId) && (offset === 0 || id(offset))
+      ? playlistsCall((p) => p.timelineCurrent(playlistId, offset))
+      : refuse("playlists.timelineCurrent", "invalid page"),
+  "playlists.timeline": ([playlistId, offset, limit, songOffset]) =>
+    (songOffset === 0 || id(songOffset)) &&
+    id(playlistId) &&
+    (offset === 0 || id(offset)) &&
+    id(limit) &&
+    limit <= 200
       ? Effect.flatMap(viewerId(), (viewer) =>
-          playlistsCall((p) => p.timeline(playlistId, viewer, offset, limit)),
+          playlistsCall((p) => p.timeline(playlistId, viewer, offset, limit, songOffset)),
         )
       : refuse("playlists.timeline", "invalid playlist"),
-  "playlists.timelineVersion": ([playlistId, actionId, side]) =>
+  "playlists.timelineVersion": ([playlistId, actionId, side, offset, limit]) =>
+    (offset === 0 || id(offset)) &&
+    id(limit) &&
+    limit <= 200 &&
     id(playlistId) &&
     typeof actionId === "string" &&
     actionId.length <= 200 &&
     (side === "before" || side === "after")
-      ? playlistsCall((p) => p.timelineVersion(playlistId, actionId, side))
+      ? playlistsCall((p) => p.timelineVersion(playlistId, actionId, side, offset, limit))
       : refuse("playlists.timelineVersion", "invalid version"),
   "playlists.timelinePlay": ([playlistId, actionId, side]) =>
     id(playlistId) &&

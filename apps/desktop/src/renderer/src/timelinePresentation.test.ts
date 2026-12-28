@@ -9,6 +9,8 @@ import {
 } from "@wave/core";
 import {
   desktopTimelineDays,
+  visibleLegacyRows,
+  readTimelinePage,
   timelineDayEnd,
   missingFromPlaylist,
   readLegacyPages,
@@ -110,4 +112,51 @@ test("legacy paging reaches older records even if a page contains only modern re
     () => true,
   );
   assert.deepEqual(rows, [{ timelineActionId: "legacy:old" }]);
+});
+
+test("a split action stays one searchable batch and resumes at the next header", async () => {
+  const calls: number[][] = [];
+  const page = await readTimelinePage(
+    4,
+    async (offset, songOffset) => {
+      calls.push([offset, songOffset]);
+      return {
+        records:
+          songOffset === 0
+            ? [
+                { id: "a", songs: ["one"] },
+                { id: "b", songs: ["two"] },
+              ]
+            : [{ id: "b", songs: ["three"] }],
+        hiddenIds: ["b"],
+        moreSongs: songOffset === 0,
+        canRecover: true,
+      };
+    },
+    () => true,
+  );
+  assert.deepEqual(calls, [
+    [4, 0],
+    [5, 1],
+  ]);
+  assert.deepEqual(page.records, [
+    { id: "a", songs: ["one"] },
+    { id: "b", songs: ["two", "three"] },
+  ]);
+});
+
+test("Changes searches legacy title and artist even when privately hidden from Removed", () => {
+  const row = {
+    timelineActionId: "legacy:one",
+    removedAt: new Date(2026, 0, 1).getTime(),
+    title: "Café",
+    artist: "Ana",
+  };
+  const ids = new Map([[row.timelineActionId, true]]);
+  const hidden = new Set([row.timelineActionId]);
+  assert.deepEqual(visibleLegacyRows([row], ids, hidden, "changes", "2026-01-01", "cafe an"), [
+    row,
+  ]);
+  assert.deepEqual(visibleLegacyRows([row], ids, hidden, "changes", null, "other"), []);
+  assert.deepEqual(visibleLegacyRows([row], ids, hidden, "removed", null, "cafe"), []);
 });

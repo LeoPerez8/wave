@@ -94,12 +94,21 @@ export const snapshotPlaylistTimeline = (
 export const selectCurrentPlaylistTimelineSongs = (
   db: LibraryDatabase,
   playlistId: number,
-): StoredTimelineSong[] => snapshotPlaylistTimeline(db, playlistId);
+  page?: { offset: number; limit: number },
+): StoredTimelineSong[] =>
+  page === undefined
+    ? snapshotPlaylistTimeline(db, playlistId)
+    : db
+        .all<{ song_json: string }>(
+          sql`${sql.raw(timelineSnapshotRows)} AND p.id = ${playlistId} ORDER BY position LIMIT ${page.limit} OFFSET ${page.offset}`,
+        )
+        .flatMap(({ song_json }) => readSnapshot(song_json));
 
 const sideSongs = (
   db: LibraryDatabase,
   actionId: string,
   side: "before" | "after",
+  page?: { offset: number; limit: number },
 ): StoredTimelineSong[] =>
   db
     .select({ songJson: schema.playlistTimelineItems.songJson })
@@ -111,6 +120,8 @@ const sideSongs = (
       ),
     )
     .orderBy(asc(schema.playlistTimelineItems.position))
+    .limit(page?.limit ?? -1)
+    .offset(page?.offset ?? 0)
     .all()
     .flatMap(({ songJson }) => readSnapshot(songJson));
 
@@ -408,7 +419,13 @@ export const selectPlaylistTimelineHeaders = (
 };
 
 // Compare ordered entry identities in Core. Only decode payloads for changed entries.
-const changedSongs = (db: LibraryDatabase, actionId: string, kind: TimelineAction["kind"]) => {
+const changedSongs = (
+  db: LibraryDatabase,
+  actionId: string,
+  kind: TimelineAction["kind"],
+  offset: number,
+  limit: number,
+) => {
   const items = schema.playlistTimelineItems;
   const side = (value: "before" | "after") =>
     db
@@ -422,16 +439,19 @@ const changedSongs = (db: LibraryDatabase, actionId: string, kind: TimelineActio
     { id: actionId, kind, at: 0, authorId: null, before: side("before"), after: side("after") },
     "",
   );
-  if (!rows.length) return [];
-  return db
+  const selected = rows.slice(offset, offset + limit);
+  if (!selected.length) return { songs: [], moreSongs: false };
+  const moreSongs = rows.length > offset + limit;
+  const songs = db
     .select({ songJson: items.songJson })
     .from(items)
     .where(
-      sql`${items.id} IN (SELECT value FROM json_each(${JSON.stringify(rows.map((row) => row.rowId))}))`,
+      sql`${items.id} IN (SELECT value FROM json_each(${JSON.stringify(selected.map((row) => row.rowId))}))`,
     )
     .orderBy(asc(items.position))
     .all()
     .flatMap(({ songJson }) => readSnapshot(songJson));
+  return { songs, moreSongs };
 };
 
 export const selectPlaylistTimelinePage = (
@@ -439,17 +459,29 @@ export const selectPlaylistTimelinePage = (
   playlistId: number,
   offset: number,
   limit: number,
-) =>
-  selectPlaylistTimelineHeaders(db, playlistId, offset, limit).map((row) => {
+  batch?: { offset: number; limit: number },
+) => {
+  let remaining = batch?.limit ?? Number.MAX_SAFE_INTEGER;
+  const page = [];
+  for (const row of selectPlaylistTimelineHeaders(db, playlistId, offset, limit)) {
     const kind = row.kind as TimelineAction["kind"] | "legacy";
-    return { ...row, kind, songs: kind === "legacy" ? [] : changedSongs(db, row.id, kind) };
-  });
+    const change: ReturnType<typeof changedSongs> =
+      kind === "legacy"
+        ? { songs: [], moreSongs: false }
+        : changedSongs(db, row.id, kind, page.length === 0 ? (batch?.offset ?? 0) : 0, remaining);
+    page.push({ ...row, kind, ...change });
+    remaining -= change.songs.length;
+    if (change.moreSongs || remaining === 0) break;
+  }
+  return page;
+};
 
 export const selectPlaylistTimelineVersion = (
   db: LibraryDatabase,
   playlistId: number,
   actionId: string,
   side: "before" | "after",
+  page?: { offset: number; limit: number },
 ): StoredTimelineVersion | undefined => {
   const a = schema.playlistTimelineActions;
   const row = db
@@ -465,7 +497,7 @@ export const selectPlaylistTimelineVersion = (
     at: row.at,
     kind: row.kind as TimelineKind,
     authorId: row.authorId,
-    songs: sideSongs(db, actionId, side),
+    songs: sideSongs(db, actionId, side, page),
   };
 };
 
