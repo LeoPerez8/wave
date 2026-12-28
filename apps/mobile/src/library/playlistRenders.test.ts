@@ -189,8 +189,8 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "@/components/LargeTitleScreen": stubModule("export const useLargeTitleTop=()=>0"),
       "@/components/EmptyState": stubModule("export const EmptyState=props=>props.action??null"),
       "@/components/TextButton": stubModule("export const TextButton='text-button'"),
-      "@/components/SegmentedControl": stubModule(
-        `import {createElement} from ${JSON.stringify(import.meta.resolve("react"))}; export const SegmentedControl=props=>{globalThis.playlistRenderTest.tabs=props;return createElement("playlist-tabs",props)}`,
+      "@/components/UnderlinedTabs": stubModule(
+        `import {createElement} from ${JSON.stringify(import.meta.resolve("react"))}; export const UnderlinedTabs=props=>{globalThis.playlistRenderTest.tabs=props;return createElement("playlist-tabs",props)}`,
       ),
       "./LibraryReadFeedback": stubModule("export const LibraryReadNote='read-note'"),
       "./FavoritesExportLine": stubModule("export const FavoritesExportLine='export-line'"),
@@ -799,7 +799,6 @@ test("both playlist tabs keep invitations, count and actions above underlined ta
       tabs?: {
         onSelect: (tab: string) => void;
         selected?: string;
-        underline?: boolean;
         segments: { label: string }[];
       };
     };
@@ -830,7 +829,6 @@ test("both playlist tabs keep invitations, count and actions above underlined ta
         tree!.root.findAllByType("text-button" as never).map((node) => node.props.label),
         ["Decline", "Accept", "Import", "New Playlist"],
       );
-      assert.equal(scope.playlistRenderTest.tabs?.underline, true);
     };
     assert.equal(scope.playlistRenderTest.tabs?.selected, "personal");
     assertHeaderOrder();

@@ -30,7 +30,7 @@ import { IconButton } from "@/components/IconButton";
 import { useLargeTitleTop } from "@/components/LargeTitleScreen";
 import { useChromeInset } from "@/chrome/chrome";
 import { TextButton } from "@/components/TextButton";
-import { SegmentedControl } from "@/components/SegmentedControl";
+import { UnderlinedTabs } from "@/components/UnderlinedTabs";
 import { openPlaylistActions } from "@/playback/ActionsMenu";
 import type { ActionItems } from "@/playback/actionTargets";
 import { selectableRow } from "@/selection/selectableRow";
@@ -412,7 +412,7 @@ function PlaylistsHeader({
 }) {
   const { strings } = useLocalisation();
   return (
-    <View style={{ paddingBottom: CELL }}>
+    <View>
       <LibraryInvites />
       <View className="flex-row flex-wrap items-center" style={{ columnGap: CELL * 2 }}>
         <View style={{ flexGrow: 1 }}>
@@ -420,10 +420,7 @@ function PlaylistsHeader({
         </View>
         <PlaylistsActions />
       </View>
-      <SegmentedControl
-        role="tab"
-        fill
-        underline
+      <UnderlinedTabs
         label={strings.tabs.playlists}
         selected={selected}
         onSelect={onSelect}

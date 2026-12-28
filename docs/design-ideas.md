@@ -468,3 +468,8 @@ the songs settle. See the three `up-next-magic-*` [canvas states](canvas.md).
 Tap the row for a read-only breakdown of the app, local songs and internal storage.
 
 **Rejected.** A storage summary on the Library browsing tab. Keep it with folder settings.
+
+## 2026-12-28 · Underlined tabs (#3091)
+
+**Accepted.** Use the Mixes and playlists row for every underlined tab on mobile. Keep its
+left alignment, type, spacing, rounded accent line and distance to the content below.

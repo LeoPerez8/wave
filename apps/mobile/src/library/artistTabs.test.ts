@@ -12,7 +12,7 @@ const [{ ArtistTabBar, ReleaseKindPills }, held] = await loadWithStubs<
   [typeof import("./ArtistTabs.tsx"), typeof import("../motion/heldTouchState.ts")]
 >([url, import.meta.resolve("../motion/heldTouchState.ts")], {
   ...nativeStubs(),
-  ...stubImports([url], /^(react|react-native|@wave\/core|@\/components\/SegmentedControl)$/, {
+  ...stubImports([url], /^(react|react-native|@wave\/core|@\/components\/UnderlinedTabs)$/, {
     "@/components/FilterPill": { FilterPill: '"pill"', FILTER_PILL_SLOP: "8" },
     "@/catalog/grid": { CELL: "8", grid: "({ margin: 16 })" },
     "@/components/TextButton": { TextButton: '"button"' },
@@ -26,7 +26,7 @@ const [{ ArtistTabBar, ReleaseKindPills }, held] = await loadWithStubs<
     export const useWindowDimensions = () => ({ width: 400 });
   `),
   "@/motion/Press": stubModule('export const Press = "press";'),
-  "./Text": stubModule('export const Text = "text";'),
+  "@/components/Text": stubModule('export const Text = "text";'),
 });
 
 test("artist sections mark the selected primary tab with an underline, not a pill", async () => {
@@ -44,18 +44,28 @@ test("artist sections mark the selected primary tab with an underline, not a pil
     );
   });
   try {
-    const [selected, inactive] = tree.root.findAll((node) => node.type === "button");
+    const [selected, inactive] = tree.root.findAllByType("press" as never);
     assert.equal(selected?.props.accessibilityState.selected, true);
     assert.equal(inactive?.props.accessibilityState.selected, false);
     assert.equal(selected?.props.style.minHeight, 48);
+    assert.equal(selected?.props.style.minWidth, 48);
+    assert.equal(selected?.props.style.paddingLeft, 0);
+    assert.equal(inactive?.props.style.minWidth, 48);
     const label = selected!.findByType("text");
     assert.equal(label.props.tone, "foreground");
     assert.equal(inactive!.findByType("text").props.tone, "secondary");
-    assert.equal(label.parent!.props.style.alignSelf, "center");
-    assert.match(label.parent!.props.className, /border-b-2 border-accent/);
-    assert.doesNotMatch(selected!.props.className ?? "", /border-accent|bg-fill/);
+    assert.equal(label.props.variant, "subheadline");
+    assert.equal(label.props.weight, 500);
+    const marker = selected!.findByProps({ pointerEvents: "none" });
+    assert.equal(marker.parent!.props.style.flexGrow, 1);
+    assert.equal(marker.props.style.bottom, 8);
+    assert.equal(marker.props.style.height, 3);
+    assert.equal(marker.props.style.borderRadius, 1.5);
+    assert.equal(inactive!.findAllByProps({ pointerEvents: "none" }).length, 0);
     assert.equal(tree.root.findByProps({ accessibilityRole: "tablist" }).props.horizontal, true);
     const strip = tree.root.findByType("scroll-view" as never);
+    assert.equal(selected!.props.style.paddingRight + inactive!.props.style.paddingLeft, 24);
+    assert.ok(!selected!.props.style.flexGrow);
     const point = { x: 10, y: 10 };
     await act(() => held.holdTouch(point));
     assert.equal(strip.props.scrollEnabled, false);
@@ -64,6 +74,41 @@ test("artist sections mark the selected primary tab with an underline, not a pil
   } finally {
     await act(() => tree.unmount());
     held.cancelHeldTouch();
+  }
+});
+
+test("a page swipe reveals the selected artist tab in a narrow strip", async () => {
+  const offsets: number[] = [];
+  const page = (current: "popular" | "discography") =>
+    createElement(ArtistTabBar, {
+      tabs: [
+        { tab: "popular", label: "artistHome" },
+        { tab: "discography", label: "discography" },
+      ],
+      current,
+      onChange: () => {},
+    });
+  let tree!: ReactTestRenderer;
+  await act(() => {
+    tree = create(page("popular"), {
+      createNodeMock: () => ({ scrollTo: ({ x }: { x: number }) => offsets.push(x) }),
+    });
+  });
+  try {
+    const strip = tree.root.findByType("scroll-view" as never);
+    const [first, last] = strip.findAllByType("press" as never);
+    const layout = (x: number, width: number) => ({ nativeEvent: { layout: { x, width } } });
+    strip.props.onLayout(layout(0, 160));
+    strip.props.onContentSizeChange(224);
+    first!.props.onLayout(layout(0, 92));
+    last!.props.onLayout(layout(92, 132));
+    assert.equal(offsets.at(-1), 0);
+    await act(() => tree.update(page("discography")));
+    assert.equal(offsets.at(-1), 64);
+    await act(() => tree.update(page("popular")));
+    assert.equal(offsets.at(-1), 0);
+  } finally {
+    await act(() => tree.unmount());
   }
 });
 
