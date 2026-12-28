@@ -248,7 +248,7 @@ class WaveAccountClient(
     const val LOGS_PATH = "/v1/logs"
     val ID_TOKEN_REFUSALS = setOf("invalid_id_token", "id_token_required")
     // syncCycle reads a page or one part. Both action and visibility writes use the bare query.
-    val TIMELINE = Regex("""/v1/timeline\?playlist=([^&]+)(&(?:since=[0-9]{1,15}|sequence=[0-9]{1,15}&part=[0-9]{1,5}))?""")
+    val TIMELINE = Regex("""/v1/timeline\?playlist=([^&]+)(&(?:since=[0-9]{1,15}(?:&hiddenSince=[0-9]{1,15})?|sequence=[0-9]{1,15}&part=[0-9]{1,5}))?""")
     fun timelineRequest(method: String, path: String, body: String?): Boolean {
       val match = TIMELINE.matchEntire(path) ?: return false
       if (match.groups[2] == null) {

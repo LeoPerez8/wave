@@ -151,6 +151,12 @@ test("Timeline exposes complete versions, plays and copies historical order, and
       before?.songs.map((song) => song.title),
       ["Parasite", "Pink Moon", "Road"],
     );
+    assert.deepEqual(
+      playlists
+        .timelineVersion(playlist.id, removal.id, "before", 1, 1)
+        ?.songs.map((song) => song.title),
+      ["Pink Moon"],
+    );
     await playlists.timelinePlay(playlist.id, removal.id, "before");
     const historicalPlay = played.at(-1);
     assert.ok(historicalPlay);
@@ -656,7 +662,7 @@ test("Timeline pages keep live recording identities when a synced re-add has no 
     const historical = second.records[0]!.songs[0]!;
     db.run(sql`INSERT INTO playlist_items (sync_id,playlist_id,track_id,order_key,added_at,changed_at,phone_id,deleted)
       VALUES ('new-entry',${id},${road!},'a',400,400,'phone',0)`);
-    const live = playlists.timeline(id, null, 0, 1);
+    const live = playlists.timelineCurrent(id, 0);
     assert.deepEqual(live.currentIds, ["new-entry"]);
     assert.deepEqual(live.currentKeys, [historical.songKey]);
     assert.equal(
@@ -669,5 +675,43 @@ test("Timeline pages keep live recording identities when a synced re-add has no 
       ),
       false,
     );
+  });
+});
+
+test("Timeline pages live identities and one oversized change independently", async () => {
+  await setUp(async ({ db, playlists }) => {
+    const ids = songs(db, ...Array.from({ length: 201 }, (_, i) => "Track " + i));
+    const { id } = playlists.create("Batch", { scope: { kind: "songs" }, ids });
+    const live = [
+      ...playlists.timelineCurrent(id, 0).currentIds,
+      ...playlists.timelineCurrent(id, 200).currentIds,
+    ];
+    assert.equal(playlists.timelineCurrent(id, 200).currentIds.length, 1);
+    playlists.removeSongs(id, ids);
+    const first = playlists.timeline(id, null, 0, 1);
+    assert.equal(first.records[0]?.songs.length, 200);
+    const tail = playlists.timeline(id, null, 0, 1, 200);
+    assert.equal(tail.records[0]?.songs.length, 1);
+    assert.deepEqual(
+      [...first.records[0]!.songs, ...tail.records[0]!.songs].map((song) => song.id),
+      live,
+    );
+  });
+});
+
+test("Legacy restore rechecks collaborative membership, while forget stays restricted", async () => {
+  await setUp(async ({ db, playlists }) => {
+    const ids = songs(db, "Road");
+    const { id } = playlists.create("Legacy", { scope: { kind: "songs" }, ids });
+    playlists.removeSongs(id, ids);
+    const item = playlists.graveyard(id, 0, 1).items[0]!.itemId;
+    db.run(
+      sql`INSERT INTO collaborations (playlist_sync_id,owned,members) SELECT sync_id,0,'[]' FROM playlists WHERE id=${id}`,
+    );
+    assert.throws(() => playlists.restore(id, item));
+    db.run(sql`UPDATE collaborations SET members='[{"accountId":"editor","self":true}]'`);
+    assert.throws(() => playlists.forget(id, item));
+    playlists.restore(id, item);
+    assert.deepEqual(pageTitles(db, id), ["Road"]);
   });
 });
