@@ -531,3 +531,18 @@ test("Timeline windows the calendar, batches, removals and historical playlist (
     );
   }
 });
+
+test("Timeline prepares local content before navigation and resolves playback only on demand (#3025)", () => {
+  for (const path of [
+    "library/libraryPlaylistPage.tsx",
+    "library/PlaylistViewportExperiment.tsx",
+  ]) {
+    assert.match(sources[path] ?? "", /preparePlaylistTimeline\(/, path);
+  }
+  const store = sources["library/playlistStore.ts"] ?? "";
+  assert.doesNotMatch(store, /selectPlaylistTimelineVersions\(/);
+  assert.match(store, /selectPlaylistTimelineVersion\(/);
+  const version = sources["app/library/playlist-timeline/[id]/version.tsx"] ?? "";
+  assert.doesNotMatch(version, /usePlaylistTimelineVersionEntries|<Image/);
+  assert.match(version, /<HistoricalSongRow/);
+});

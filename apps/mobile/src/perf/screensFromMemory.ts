@@ -76,9 +76,9 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   },
   "library/playlistTimeline.ts#usePlaylistTimeline": {
     kind: "recent",
-    name: "playlist-timeline:",
+    name: "playlist-timeline-opening:",
     reason:
-      "Ordered history is specific to a playlist and can span many versions. Keep only recently viewed queries.",
+      "Opening a playlist menu warms its latest actions. The full history belongs only to the mounted route.",
   },
   "library/playlistTimeline.ts#useHiddenPlaylistTimelineActions": {
     kind: "recent",
@@ -92,17 +92,11 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
     reason:
       "Ordered history is specific to a playlist and can span many versions. Keep only recently viewed queries.",
   },
-  "library/playlistTimeline.ts#usePlaylistTimelineVersions": {
+  "library/playlistTimeline.ts#usePlaylistTimelineVersion": {
     kind: "recent",
-    name: "playlist-timeline-versions:",
+    name: "playlist-timeline-version:",
     reason:
-      "Ordered history is specific to a playlist and can span many versions. Keep only recently viewed queries.",
-  },
-  "library/playlistTimeline.ts#usePlaylistTimelineVersionEntries": {
-    kind: "recent",
-    name: "playlist-timeline-version-entries:",
-    reason:
-      "Ordered history is specific to a playlist and can span many versions. Keep only recently viewed queries.",
+      "Normal pushes reuse the selected action in the open history. A direct route reads only that side.",
   },
   "library/hooks.ts#usePlaylistGraveyard": {
     kind: "recent",
@@ -349,8 +343,7 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
     draws: [
       "library/hooks.ts#usePlaylist",
       "library/playlistTimeline.ts#useCurrentPlaylistTimelineSongs",
-      "library/playlistTimeline.ts#usePlaylistTimelineVersions",
-      "library/playlistTimeline.ts#usePlaylistTimelineVersionEntries",
+      "library/playlistTimeline.ts#usePlaylistTimelineVersion",
     ],
   },
   "app/library/playlist-graveyard/[id].tsx": { draws: ["library/hooks.ts#usePlaylistGraveyard"] },

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  timelineVersionFromHistory,
   timelineChangeRows,
   legacyTimelineRows,
   recoverableTimelineIds,
@@ -189,4 +190,13 @@ test("a large Timeline batch has independently mountable songs between its headi
   assert.equal(rows.length, 1003);
   assert.equal(rows.at(-1)?.type, "versions");
   assert.equal(new Set(rows.map((row) => row.key)).size, rows.length);
+});
+
+test("opening a version reuses the selected side and never invents a legacy snapshot", () => {
+  const removal = storedRecord("remove", 2, "remove", [song("gone")], []);
+  const records = [legacyRecord("old", 1), removal];
+  assert.equal(timelineVersionFromHistory(records, "remove", "before")?.songs, removal.before);
+  assert.equal(timelineVersionFromHistory(records, "remove", "after")?.songs, removal.after);
+  assert.equal(timelineVersionFromHistory(records, "old", "after"), undefined);
+  assert.equal(timelineVersionFromHistory(records, "unknown", "before"), undefined);
 });

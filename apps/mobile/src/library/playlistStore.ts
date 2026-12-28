@@ -12,7 +12,8 @@ import {
   recoverPlaylistTimelineSongs,
   selectPlaylistTimelineRecords,
   selectCurrentPlaylistTimelineSongs,
-  selectPlaylistTimelineVersions,
+  selectPlaylistTimelineHeaders,
+  selectPlaylistTimelineVersion,
   selectHiddenPlaylistTimelineActions,
   selectPlaylistTimelinePlaybackEntries,
   unhidePlaylistTimelineAction,
@@ -158,9 +159,12 @@ export interface PlaylistStore {
   readonly currentPlaylistTimelineSongs: (
     id: number,
   ) => Effect.Effect<readonly StoredTimelineSong[], LibraryStoreError>;
-  readonly playlistTimelineVersions: (
+  readonly playlistTimelineOpening: PlaylistStore["playlistTimeline"];
+  readonly playlistTimelineVersion: (
     id: number,
-  ) => Effect.Effect<readonly StoredTimelineVersion[], LibraryStoreError>;
+    actionId: string,
+    side: "before" | "after",
+  ) => Effect.Effect<StoredTimelineVersion | undefined, LibraryStoreError>;
   readonly hiddenPlaylistTimelineActions: (
     playlistId: number,
     accountId: string,
@@ -554,13 +558,25 @@ export const playlistStore = ({
       attempt("read current playlist timeline songs", (db) =>
         selectCurrentPlaylistTimelineSongs(db, id),
       ),
-    playlistTimelineVersions: (id) =>
-      attempt("read playlist timeline versions", (db) => selectPlaylistTimelineVersions(db, id)),
+    // Warm only the latest batches for the menu, never the entire history.
+    playlistTimelineOpening: (id) =>
+      attempt("read latest playlist changes", (db) =>
+        selectPlaylistTimelineHeaders(db, id, 0, 2)
+          .reverse()
+          .map((action) => ({
+            ...action,
+            kind: action.kind as StoredTimelineRecord["kind"],
+            before: selectPlaylistTimelineVersion(db, id, action.id, "before")?.songs ?? [],
+            after: selectPlaylistTimelineVersion(db, id, action.id, "after")?.songs ?? [],
+          })),
+      ),
+    playlistTimelineVersion: (id, actionId, side) =>
+      attempt("read playlist timeline version", (db) =>
+        selectPlaylistTimelineVersion(db, id, actionId, side),
+      ),
     playlistTimelineVersionEntries: (playlistId, actionId, side) =>
       attempt("read playlist timeline playback entries", (db) => {
-        const version = selectPlaylistTimelineVersions(db, playlistId).find(
-          (item) => item.actionId === actionId && item.side === side,
-        );
+        const version = selectPlaylistTimelineVersion(db, playlistId, actionId, side);
         return version === undefined
           ? []
           : selectPlaylistTimelinePlaybackEntries(db, playlistId, version.songs);

@@ -101,6 +101,9 @@ const [{ PlaylistViewportExperiment, PlaylistDetailViewport }] = await loadWithS
   "./playlistsMenuFacts": stubModule(
     "export const usePlaylistsMenuFacts=()=>globalThis.viewportTest.facts",
   ),
+  "./playlistTimeline": stubModule(
+    "export const preparePlaylistTimeline=id=>globalThis.viewportTest.menus.push('timeline'+id)",
+  ),
   "./playlistRowMenus": stubModule(
     `export const playlistRowMenuEntries=(playlist,facts)=>[{action:"play"},
        ...(facts?.downloadable?[{action:"downloadPlaylist",label:"Download Playlist"}]:[]),{action:"select"}],
@@ -191,6 +194,10 @@ test("a menu row runs only on the plan the native host drew, and moves only in d
     tree = create(list([3, 2, 1]));
   });
   const view = () => tree.root.findByType("viewport" as never).props;
+  view().onMenuOpen({ nativeEvent: { id: 2 } });
+  view().onMenuOpen({ nativeEvent: { id: -5 } });
+  assert.deepEqual(state.menus, ["timeline2"]);
+  state.menus = [];
   const item = (id: number) => `playlist:${id}@${scope()}`;
   const send = (event: Record<string, unknown>) =>
     view().onCommand({ nativeEvent: { scope: scope(), atMs: 1, ...event } });
