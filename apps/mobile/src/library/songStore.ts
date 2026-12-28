@@ -48,6 +48,7 @@ import {
   selectPartyFiles,
   selectLibraryLookupSongs,
   selectLibraryHealthSongs,
+  selectLocalStorageUsage,
   selectPlayableSongs,
   selectSongGenres,
   selectSongWithVideo,
@@ -129,6 +130,10 @@ export interface SongStore {
    * whether it has lyrics, for the whole-Library run.
    */
   readonly listLibraryLookupSongs: Effect.Effect<readonly LibraryLookupSong[], LibraryStoreError>;
+  readonly localStorageUsage: Effect.Effect<
+    ReturnType<typeof selectLocalStorageUsage>,
+    LibraryStoreError
+  >;
   /** Every Library file as Library health counts it (Core's `libraryHealth`). */
   readonly listLibraryHealthSongs: Effect.Effect<
     ReturnType<typeof selectLibraryHealthSongs>,
@@ -281,6 +286,8 @@ export const songStore = (
     songsWritten: (names) => attempt("read songs", (db) => selectSongsWritten(db, names)),
 
     listLibraryLookupSongs: attempt("list songs to look up", (db) => selectLibraryLookupSongs(db)),
+
+    localStorageUsage: attempt("measure local songs", selectLocalStorageUsage),
 
     listLibraryHealthSongs: attempt("count Library health", (db) => selectLibraryHealthSongs(db)),
 

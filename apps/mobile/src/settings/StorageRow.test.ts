@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { catalogueOf } from "@wave/core";
+import { createElement, type ReactElement } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
+import { publishLibraryChange, publishScanFinished } from "../library/libraryChanges.ts";
+
+const device = {
+  strings: catalogueOf("en"),
+  focus: () => () => {},
+  state: (_state: string) => {},
+  sheet: null as null | { label: string; render: () => ReactElement },
+  reads: 0,
+  count: 0,
+  free: 48,
+};
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __storage: device });
+
+const [{ StorageRow }] = await loadWithStubs<[typeof import("./StorageRow.tsx")]>(
+  [import.meta.resolve("./StorageRow.tsx")],
+  {
+    "react-native": stubModule(
+      `export const View="view", AppState={addEventListener:(_, fn)=>{globalThis.__storage.state=fn;return {remove(){}}}};`,
+    ),
+    "expo-router": stubModule(`export const useFocusEffect=fn=>{globalThis.__storage.focus=fn};`),
+    "@/settings/SettingsPage": stubModule(`export const SECTION_GAP=40, SettingsPageRow="row";`),
+    "@/catalog/Hairline": stubModule(`export const Hairline="line";`),
+    "@/components/Text": stubModule(`export const Text="text";`),
+    "@/overlay/CardHeading": stubModule(`export const CardHeading="heading";`),
+    "@/overlay/overlay": stubModule(
+      `export const openOverlay=sheet=>{globalThis.__storage.sheet=sheet};`,
+    ),
+    "@/localisation/localisation": stubModule(
+      `export const useLocalisation=()=>({language:"en",strings:globalThis.__storage.strings});`,
+    ),
+    "@/library/libraryChanges": import.meta.resolve("../library/libraryChanges.ts"),
+    "@/settings/storageReadings": stubModule(`
+      const device = globalThis.__storage;
+      export const readPhoneStorage=async()=>{ device.reads++; return {app:120e6,dataIncludingCache:200e6,cache:50e6,free:device.free*1e9,capacity:256e9} };
+      export const readLocalStorage=async()=>({count:device.count,bytes:device.count*4e6});
+    `),
+  },
+);
+
+test("the row and open sheet follow focus, file changes, scan completion and resume together", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const flush = async () => {
+    await act(async () => {
+      t.mock.timers.tick(1000);
+    });
+  };
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(createElement(StorageRow));
+  });
+  const row = () => tree.root.findByType("row" as never).props;
+  const blur = device.focus();
+  assert.equal(device.reads, 0);
+  await flush();
+  assert.equal(row().summary, "Wave 320 MB · Songs 0 MB · Free 48 GB");
+  assert.equal(row().wrapSummary, true);
+  row().onPress();
+  assert.equal(device.sheet?.label, "Storage");
+  let sheet!: ReactTestRenderer;
+  act(() => {
+    sheet = create(device.sheet!.render());
+  });
+  const labels = () => sheet.root.findAllByType("text" as never).map((node) => node.props.children);
+  assert.deepEqual(labels(), [
+    "Storage",
+    "Wave",
+    "320 MB",
+    "App",
+    "120 MB",
+    "Data",
+    "150 MB",
+    "Cache",
+    "50 MB",
+    "No local songs",
+    "0 MB",
+    "Free",
+    "48 GB",
+    "Capacity",
+    "256 GB",
+  ]);
+  device.count = 1;
+  publishLibraryChange({ kind: "tracks", burst: true });
+  publishLibraryChange({ kind: "tracks", burst: true });
+  await flush();
+  assert.equal(device.reads, 2);
+  assert.ok(labels().includes("1 local song"));
+  assert.match(row().summary, /4 MB/);
+  device.count = 0;
+  publishLibraryChange({ kind: "tracks" });
+  await flush();
+  assert.ok(labels().includes("No local songs"));
+  device.free = 30;
+  publishScanFinished();
+  await flush();
+  assert.ok(labels().includes("30 GB"));
+  device.free = 22;
+  device.state("active");
+  await flush();
+  assert.ok(labels().includes("22 GB"));
+  blur();
+  device.free = 20;
+  publishScanFinished();
+  await flush();
+  assert.equal(device.reads, 5);
+  const leave = device.focus();
+  await flush();
+  assert.match(row().summary, /20 GB/);
+  leave();
+  act(() => {
+    sheet.unmount();
+    tree.unmount();
+  });
+});
