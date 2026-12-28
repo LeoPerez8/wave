@@ -52,7 +52,10 @@ import {
 import { View, useWindowDimensions } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
-  FadeInDown,
+  Easing,
+  scrollTo,
+  withTiming,
+  type LayoutAnimationFunction,
   useAnimatedReaction,
   useAnimatedStyle,
   useReducedMotion,
@@ -83,6 +86,8 @@ import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { useMissingSongs } from "@/library/hooks";
 import { IconButton } from "@/components/IconButton";
 import { FLOATING_PILL_ROOM, FloatingPillLook } from "@/components/FloatingPill";
+import { MotionSlot, enterContent, leaveContent } from "@/motion/MotionSlot";
+import { rowTransition } from "@/motion/rowTransition";
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import { usePerfVisible, useRenderCount } from "@/perf/perf";
 import {
@@ -225,6 +230,8 @@ type Heads = {
   readonly second: SharedValue<number | null>;
   /** How far a drag moves the second heading aside. */
   readonly shift: SharedValue<number>;
+  /** Residual travel of sticky headers, which Legend positions separately from its rows. */
+  readonly travel: SharedValue<number>;
 };
 
 /** Which of Up Next's headings a bar is: the one it opens with, or the one under "Added by you". */
@@ -294,7 +301,7 @@ function UpNextBar({ place, added, count }: { place: BarPlace; added: boolean; c
   const magic = useMagicQueueLabel();
   const text = strings.playbackText;
   const style = useAnimatedStyle(() => ({
-    transform: [{ translateY: placeOnList(place, heads).offset }],
+    transform: [{ translateY: placeOnList(place, heads).offset + heads.travel.get() }],
   }));
   return (
     <Animated.View className="overflow-hidden" style={[{ height: BAR }, style]}>
@@ -1026,6 +1033,9 @@ export const UpNextList = memo(function UpNextList({
 
   // The sticky bar's slice of the sheet's ground, placed where the bar sits.
   const [listTop, setListTop] = useState(0);
+  const reduceMotion = useReducedMotion();
+  const motion = visible && !reduceMotion && drag === null && pending.length === 0;
+  const travel = useSharedValue(0);
   const groundTop = useSharedValue(0);
   const firstHead = useSharedValue(start);
   const secondHead = useSharedValue(second);
@@ -1036,9 +1046,68 @@ export const UpNextList = memo(function UpNextList({
     secondHead.set(second);
     openStart.set(openAt);
   }, [groundTop, firstHead, secondHead, openStart, paneTop, listTop, start, second, openAt]);
+  // Sticky positions come from scroll transforms, so itemLayoutAnimation can't
+  // carry a heading when the last request or the Added by you group leaves.
+  const anchoredShift = useSharedValue(0);
+  const previousBars = useRef({ start, second, openAt, visible, statusHeight, playingKey });
+  useLayoutEffect(() => {
+    const before = previousBars.current;
+    previousBars.current = { start, second, openAt, visible, statusHeight, playingKey };
+    anchoredShift.set(0);
+    if (
+      !visible ||
+      !before.visible ||
+      openAt !== before.openAt ||
+      playingKey !== before.playingKey
+    ) {
+      travel.set(0);
+      return;
+    }
+    const from = before.second !== null && added === 0 ? before.second : before.start;
+    const removed = before.statusHeight - statusHeight;
+    if (from === start && removed === 0) return;
+    const end = removed !== 0 ? (before.second ?? before.start) + before.statusHeight : from;
+    scheduleOnUI(() => {
+      const top = scroll.get();
+      const gap = from - start + removed;
+      // When the entire gap is behind the sticky bar, compensate the scroll
+      // instead of moving the song under the finger. Keep drag and sticky
+      // offsets in step until Android delivers the scroll event.
+      if (top >= end && gap > 0) {
+        const next = top - gap;
+        anchoredShift.set(gap);
+        scrollTo(scrollRef, 0, next, false);
+        scroll.set(next);
+        stickyScroll.set(next);
+        travel.set(0);
+        return;
+      }
+      const distance = Math.max(top, from) - Math.max(top, start);
+      if (!motion || distance === 0 || Math.abs(distance) >= windowHeight) return;
+      travel.set(travel.get() + distance);
+      travel.set(withTiming(0, { duration: MOTION_MS.skipIn, easing: Easing.out(Easing.exp) }));
+    });
+  }, [
+    motion,
+    visible,
+    start,
+    second,
+    openAt,
+    added,
+    scroll,
+    travel,
+    statusHeight,
+    playingKey,
+    anchoredShift,
+    entries.length, // A subsequent removal of the same size must still move.
+    scrollRef,
+    stickyScroll,
+    windowHeight,
+  ]);
+
   const heads = useMemo<Heads>(
-    () => ({ scroll, first: firstHead, second: secondHead, shift: headingOffset }),
-    [scroll, firstHead, secondHead, headingOffset],
+    () => ({ scroll, first: firstHead, second: secondHead, shift: headingOffset, travel }),
+    [scroll, firstHead, secondHead, headingOffset, travel],
   );
   const barGround = useMemo<Ground>(
     () => ({ colors: ground, top: groundTop, heads }),
@@ -1089,7 +1158,6 @@ export const UpNextList = memo(function UpNextList({
       if (now !== before) scheduleOnRN(setPill, now);
     },
   );
-  const reduceMotion = useReducedMotion();
   const backToStart = useCallback(() => {
     void listRef.current?.scrollToOffset({ offset: openAt, animated: !reduceMotion });
   }, [listRef, openAt, reduceMotion]);
@@ -1097,7 +1165,29 @@ export const UpNextList = memo(function UpNextList({
   const openingShift = useAnimatedStyle(() => ({
     transform: [{ translateY: headingOffset.get() }],
   }));
-  const revealPicks = openingStatus?.phase === "refining" && !reduceMotion && visible;
+  // Keep a position component on the list even while hidden or dragging.
+  // Removing it remounts all cells, including the gesture under the finger.
+  const moveRow = useCallback<LayoutAnimationFunction>(
+    (frame) => {
+      "worklet";
+      return motion && frame.currentOriginY - frame.targetOriginY !== anchoredShift.get()
+        ? rowTransition(frame)
+        : { initialValues: {}, animations: {} };
+    },
+    [motion, anchoredShift],
+  );
+  const [batchAt, setBatchAt] = useState<number | null>(null);
+  // Remember where the placeholders began even if append and completion
+  // arrive together. Retire the marker after the replacement rows mount.
+  if (batchLoading && visible && (batchAt === null || batchAt > entries.length))
+    setBatchAt(entries.length);
+  if (!visible && batchAt !== null) setBatchAt(null);
+  useEffect(() => {
+    if (batchLoading || batchAt === null) return;
+    const timer = setTimeout(() => setBatchAt(null), MOTION_MS.skipIn);
+    return () => clearTimeout(timer);
+  }, [batchLoading, batchAt]);
+  const revealPicks = openingStatus?.phase === "refining" && motion;
   const renderItem = useCallback(
     ({ item }: { item: QueueRow }) => {
       if (item.kind === "historyHead") return <SectionHead label={strings.playbackText.history} />;
@@ -1108,7 +1198,7 @@ export const UpNextList = memo(function UpNextList({
         );
       if (item.kind === "opening")
         return (
-          <Animated.View style={openingShift}>
+          <Animated.View style={openingShift} exiting={motion ? leaveContent : undefined}>
             <MagicOpeningLine
               key={`${item.status.sessionId}:${language}`}
               status={item.status}
@@ -1120,9 +1210,11 @@ export const UpNextList = memo(function UpNextList({
         );
       if (item.kind === "requests")
         return (
-          <Suspense fallback={null}>
-            <PartyRequestsSection waiting={requests} height={rowHeight} />
-          </Suspense>
+          <Animated.View exiting={motion ? leaveContent : undefined}>
+            <Suspense fallback={null}>
+              <PartyRequestsSection waiting={requests} height={rowHeight} />
+            </Suspense>
+          </Animated.View>
         );
       const track = tracks.get(item.entry.trackId);
       const played = item.kind === "history";
@@ -1145,9 +1237,12 @@ export const UpNextList = memo(function UpNextList({
       return (
         <Animated.View
           key={item.entry.key}
+          exiting={motion ? leaveContent : undefined}
           entering={
-            revealPicks && item.entry.contextIndex !== null
-              ? FadeInDown.duration(MOTION_MS.skipIn)
+            motion &&
+            (revealPicks || (batchAt !== null && item.index >= batchAt)) &&
+            item.entry.contextIndex !== null
+              ? enterContent
               : undefined
           }
         >
@@ -1185,6 +1280,8 @@ export const UpNextList = memo(function UpNextList({
       requests,
       openingShift,
       revealPicks,
+      batchAt,
+      motion,
       statusLines,
       rowHeight,
     ],
@@ -1197,8 +1294,8 @@ export const UpNextList = memo(function UpNextList({
     [rowHeight, requestsHeight],
   );
   const rowState = useMemo(
-    () => ({ tracks, missingIds, drag, selection, adders, requests, rowHeight }),
-    [tracks, missingIds, drag, selection, adders, requests, rowHeight],
+    () => ({ tracks, missingIds, drag, selection, adders, requests, rowHeight, motion }),
+    [tracks, missingIds, drag, selection, adders, requests, rowHeight, motion],
   );
 
   const failure = batchFailed ? (
@@ -1286,6 +1383,7 @@ export const UpNextList = memo(function UpNextList({
           refScrollView={scrollRef}
           className="flex-1"
           data={data}
+          itemLayoutAnimation={moveRow}
           keyExtractor={rowKey}
           getItemType={rowType}
           getFixedItemSize={fixedSize}
@@ -1307,7 +1405,19 @@ export const UpNextList = memo(function UpNextList({
           // footer's room can shrink before they take its place, and Android would pull the
           // scroll back into History (#2755).
           contentContainerStyle={{ minHeight: openAt + listHeight, paddingBottom: endInset }}
-          ListFooterComponent={<View style={{ minHeight: endSpace }}>{whole ? footer : null}</View>}
+          ListFooterComponent={
+            <View style={{ minHeight: endSpace }}>
+              <MotionSlot
+                active={motion}
+                swapKey={
+                  openingStatus?.phase ??
+                  (batchLoading ? "batch" : failure ? "failure" : entries.length ? "note" : "empty")
+                }
+              >
+                {whole ? footer : null}
+              </MotionSlot>
+            </View>
+          }
         />
       </BarGroundContext>
       {pill !== null && drag === null && (
