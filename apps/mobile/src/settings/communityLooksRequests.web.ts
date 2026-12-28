@@ -1,3 +1,4 @@
+import { getCanvasParams } from "@/canvas/params";
 import {
   chooseCustomInk,
   DEFAULT_THEME_CHOICE,
@@ -67,8 +68,15 @@ const SAMPLES: readonly GalleryLook[] = [
 ];
 
 /** Web canvas: a fixed gallery, and nothing reaches the sync service (communityLooksRequests.ts). */
-export const fetchGalleryPage = async (_cursor: string | null): Promise<string> =>
-  JSON.stringify({ looks: SAMPLES, next: null });
+export const fetchGalleryPage = async (cursor: string | null): Promise<string> => {
+  const state = getCanvasParams().state;
+  if (state === "looks-next-page" || state === "looks-next-failed") {
+    if (cursor === null) return JSON.stringify({ looks: SAMPLES.slice(0, 2), next: "last" });
+    if (state === "looks-next-failed") throw new Error("Offline");
+    return JSON.stringify({ looks: SAMPLES.slice(2), next: null });
+  }
+  return JSON.stringify({ looks: SAMPLES, next: null });
+};
 
 /** Web canvas: an apply goes nowhere. */
 export const sendSignedOutApply = async (_path: string, _body: string): Promise<void> => {};
