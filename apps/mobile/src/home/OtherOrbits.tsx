@@ -685,6 +685,8 @@ function PersonStrip({
       horizontal
       showsHorizontalScrollIndicator={false}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      // Keep the wave inside the scroll view and count the portrait padding toward the section gap.
+      style={{ marginBottom: -CELL }}
       contentContainerStyle={{ gap: CELL }}
     >
       {people.map((person) => {

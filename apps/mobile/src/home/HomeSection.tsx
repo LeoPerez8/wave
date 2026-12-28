@@ -1034,7 +1034,8 @@ function HomeSwitch<Id extends string>({
 }) {
   if (selection.selecting || segments.length < 2) return null;
   return (
-    <View style={{ marginHorizontal: -CELL, marginBottom: CELL }}>
+    // The tabs already provide 48dp touch targets. Count their bottom inset toward the section gap.
+    <View style={{ marginHorizontal: -CELL, marginBottom: -CELL }}>
       <SegmentedControl
         fill
         underline
