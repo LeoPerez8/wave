@@ -19,7 +19,6 @@ import {
 import * as Haptics from "expo-haptics";
 import { memo, useCallback, useMemo, type ReactNode } from "react";
 import {
-  Image,
   useWindowDimensions,
   View,
   type AccessibilityActionEvent,
@@ -652,7 +651,7 @@ export const HistoricalSongRow = memo(function HistoricalSongRow({
   query?: string;
 }) {
   const batch = position === undefined;
-  const size = batch ? "h-10 w-10" : "h-11 w-11";
+  const size = batch ? 40 : 44;
   const line = (text: string) => (Highlight ? <Highlight text={text} query={query ?? ""} /> : text);
   return (
     <View
@@ -668,16 +667,7 @@ export const HistoricalSongRow = memo(function HistoricalSongRow({
           {position}
         </Text>
       )}
-      {artworkUri ? (
-        <Image
-          source={{ uri: artworkUri }}
-          accessibilityIgnoresInvertColors
-          className={size}
-          style={{ borderRadius: RADIUS.row }}
-        />
-      ) : (
-        <View style={{ borderRadius: RADIUS.row }} className={size + " bg-fill"} />
-      )}
+      <Artwork uri={artworkUri ?? undefined} size={size} radius={RADIUS.row} />
       <View className="flex-1">
         <Text variant="body">{line(title)}</Text>
         <Text variant="footnote" tone="secondary">

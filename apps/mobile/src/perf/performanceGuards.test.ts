@@ -546,3 +546,13 @@ test("Timeline prepares local content before navigation and resolves playback on
   assert.doesNotMatch(version, /usePlaylistTimelineVersionEntries|<Image/);
   assert.match(version, /<HistoricalSongRow/);
 });
+
+test("Timeline song covers use the sized artwork component (#3025)", () => {
+  const rows = sources["songs/SongRow.tsx"] ?? "";
+  const historical = rows.slice(rows.indexOf("export const HistoricalSongRow"));
+  const timeline = sources["app/library/playlist-timeline/[id].tsx"] ?? "";
+  for (const source of [historical, timeline]) {
+    assert.ok(!source.includes("<Image"));
+    assert.ok(source.includes("<Artwork"));
+  }
+});

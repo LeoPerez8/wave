@@ -12,7 +12,7 @@ import {
   recoverPlaylistTimelineSongs,
   selectPlaylistTimelineRecords,
   selectCurrentPlaylistTimelineSongs,
-  selectPlaylistTimelineHeaders,
+  selectPlaylistTimelineOpening,
   selectPlaylistTimelineVersion,
   selectHiddenPlaylistTimelineActions,
   selectPlaylistTimelinePlaybackEntries,
@@ -560,16 +560,7 @@ export const playlistStore = ({
       ),
     // Warm only the latest batches for the menu, never the entire history.
     playlistTimelineOpening: (id) =>
-      attempt("read latest playlist changes", (db) =>
-        selectPlaylistTimelineHeaders(db, id, 0, 2)
-          .reverse()
-          .map((action) => ({
-            ...action,
-            kind: action.kind as StoredTimelineRecord["kind"],
-            before: selectPlaylistTimelineVersion(db, id, action.id, "before")?.songs ?? [],
-            after: selectPlaylistTimelineVersion(db, id, action.id, "after")?.songs ?? [],
-          })),
-      ),
+      attempt("read latest playlist changes", (db) => selectPlaylistTimelineOpening(db, id)),
     playlistTimelineVersion: (id, actionId, side) =>
       attempt("read playlist timeline version", (db) =>
         selectPlaylistTimelineVersion(db, id, actionId, side),
