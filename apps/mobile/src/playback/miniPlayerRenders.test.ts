@@ -4,7 +4,15 @@ import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import type { PlaybackState } from "./playbackStores.ts";
-import { iconStubs, loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import {
+  resetTimedAnimations,
+  timedAnimations,
+  countingReanimated,
+  iconStubs,
+  loadWithStubs,
+  nativeStubs,
+  stubModule,
+} from "../perf/renderHarness.ts";
 
 // What a song change renders in the mini player (#1533): only the playing song's part (its
 // cover, title, artist and play button); the pill's glass, its gestures and its frame stay.
@@ -50,6 +58,13 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
   [import.meta.resolve("./MiniPlayer.tsx")],
   {
     ...nativeStubs(),
+    "expo-router": stubModule("export const useIsFocused = () => true"),
+    "react-native-reanimated": stubModule(`
+      export * from "${countingReanimated}";
+      export { default } from "${countingReanimated}";
+      export const LayoutAnimationConfig = ({children}) => children;
+      export const useReducedMotion = () => Boolean(globalThis.waveReduced);
+    `),
     "react-native-gesture-handler": stubModule(`
       export const GestureDetector = ({ children }) => children;
       export const usePanGesture = () => { ${count(`"usePanGesture"`)}; return {}; };
@@ -118,6 +133,7 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
     `),
     "@/nowPlaying/uiTap": stubModule(`export const useUiTap = () => ({});`),
     "@/nowPlaying/sheet": stubModule(`
+      export const useNowPlayingShown = () => false;
       export const beginNowPlayingDrag = () => {}, endNowPlayingDrag = () => {};
       export const beginNowPlayingDragOnUi = () => {}, endNowPlayingDragOnUi = () => {};
       export const pressFollowsUiTap = () => false, tapOpenNowPlayingOnUi = () => {};
@@ -135,8 +151,12 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
       };
     `),
     "./networkSignal": stubModule(`
-      const shown = { signal: "online" };
-      export const useNetworkSignal = () => shown;
+      import { useSyncExternalStore } from ${react};
+      const { playback } = ${shared};
+      export const useNetworkSignal = () => ({signal:useSyncExternalStore(
+        listener => { playback.listeners.add(listener); return () => playback.listeners.delete(listener); },
+        () => playback.state.waitingForConnection ? "offline" : "playing"
+      )});
     `),
     "./holdPlayingActions": stubModule(
       `export const holdPlayingActions = () => {}; ${shared}.shown.holdPlayingActions = holdPlayingActions;`,
@@ -231,7 +251,12 @@ test("the mini player shows nothing until something plays, and leaves when it st
   });
   try {
     assert.equal(renderer!.toJSON(), null);
+    resetTimedAnimations();
     await report({ status: "ready", item: song("a"), playWhenReady: true });
+    assert.equal(timedAnimations(), 1);
+    await report({ item: song("b") });
+    await report({ item: song("a") });
+    assert.equal(timedAnimations(), 1);
     assert.notEqual(renderer!.toJSON(), null);
     assert.equal(scope().shown.artwork, "file:///covers/a.jpg");
     await report({ status: "idle", item: null, playWhenReady: false });
@@ -251,6 +276,61 @@ test("holding Play, Pause or the song opens the playing song's menu with the lon
     assert.equal(scope().shown["play:hold"], shown.holdPlayingActions);
     assert.equal(shown["next:hold"], undefined, "holding Next does nothing");
     assert.equal(shown["song:hold"], shown.holdPlayingActions, "holding the song: the same hold");
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("the mini player restores the artist after a failure without replacing the tap target", async () => {
+  const renderer = await mount();
+  try {
+    const button = renderer.root.findByType("pressable" as never);
+    await report({ error: "error" });
+    assert.doesNotMatch(String(scope().shown.label), /Artist a/);
+    await report({ error: null });
+    assert.equal(button, renderer.root.findByType("pressable" as never));
+    assert.match(String(scope().shown.label), /Artist a/);
+    assert.equal(
+      renderer.root.findAll((node) => typeof node.type === "string" && !!node.props.entering)
+        .length,
+      1,
+    );
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("remove animations reveals the first song immediately", async () => {
+  scope().playback.state = idle;
+  Object.assign(globalThis, { waveReduced: true });
+  let renderer!: ReactTestRenderer;
+  try {
+    await act(() => {
+      renderer = create(createElement(MiniPlayer, { backdropId: "tabs", onOpen }));
+    });
+    resetTimedAnimations();
+    await report({ item: song("a") });
+    assert.equal(timedAnimations(), 0);
+    assert.match(String(scope().shown.label), /Artist a/);
+  } finally {
+    Object.assign(globalThis, { waveReduced: false });
+    await act(() => renderer.unmount());
+  }
+});
+
+test("a network wait and an interrupted reconnect only ease the thumbnail, keeping the artist", async () => {
+  resetTimedAnimations();
+  const renderer = await mount();
+  try {
+    assert.equal(timedAnimations(), 0);
+    const button = renderer.root.findByType("pressable" as never);
+    for (const waitingForConnection of [true, false, true, false]) {
+      await report({ waitingForConnection });
+      assert.match(String(scope().shown.label), /Artist a/);
+      assert.equal(renderer.root.findByType("pressable" as never), button);
+    }
+    await report({ waitingForConnection: false });
+    assert.equal(timedAnimations(), 4);
   } finally {
     await act(() => renderer.unmount());
   }

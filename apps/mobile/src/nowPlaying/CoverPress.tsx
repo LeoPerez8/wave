@@ -148,6 +148,8 @@ export function CoverPress({
   // ends with it (hidden behind the Queue or Lyrics, the switch turned off, or gone).
   const taps = useRef<CoverTaps | null>(null);
   useEffect(() => {
+    // The QR keeps the picture mounted beneath it, but a pending tap belongs to the cover.
+    if (!shown) return undefined;
     const cover = createCoverTaps({
       schedule: (ms, run) => {
         const timer = setTimeout(run, ms);
@@ -164,7 +166,7 @@ export function CoverPress({
       hideTimer.current = null;
       opacity.set(0);
     };
-  }, [opacity]);
+  }, [opacity, shown]);
 
   const starStyle = useAnimatedStyle(() => ({
     opacity: opacity.get(),

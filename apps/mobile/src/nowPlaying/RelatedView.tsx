@@ -24,6 +24,9 @@ import {
 } from "react";
 import { useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 
+import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-reanimated";
+import { rowTransition } from "@/motion/rowTransition";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { Artwork } from "@/catalog/Artwork";
 import { CardTile } from "@/catalog/cards/CardParts";
@@ -171,6 +174,9 @@ export function RelatedView({
           space.height - relatedHeadingHeight(fontScale) - under - BOTTOM,
           rowHeight,
         );
+  // A cached answer still needs measuring. Only a new answer swaps the content.
+  const waiting = shown.status === "loading" || fit === null;
+  const reserved = shown.status === "loading" ? fit : null;
   const { pageSize, shown: songsShown } = relatedPages(songs.length, fit ?? 0);
   const paged = useMemo(() => songs.slice(0, songsShown), [songs, songsShown]);
   // Selection in Now Playing: the sheet shows its header and bar, and closing it ends it.
@@ -190,6 +196,8 @@ export function RelatedView({
   });
   // Back on the player or the Queue, the checked rows are out of sight: selection ends.
   const here = pages.screen === "related";
+  const reduced = useReducedMotion();
+  const moving = here && !reduced;
   useEffect(() => {
     if (!here) end();
   }, [here, end]);
@@ -257,34 +265,49 @@ export function RelatedView({
             paddingBottom: selecting ? BOTTOM + chrome.selectionBar + chrome.gap : BOTTOM,
           }}
         >
-          {fit === null || space === null || shown.status === "loading" ? (
-            <>
-              <RelatedHeading label={strings.playbackText.songs} />
-              {fit !== null && shown.status === "loading" && <CompactTrackSkeletons count={fit} />}
-            </>
-          ) : (
-            <RelatedCarousel
-              // A new answer, or a new page size, starts on the first page.
-              key={`${keyOf(paged[0]!)}:${pageSize}`}
-              pageSize={pageSize}
-              screenWidth={space.width}
-              heading={strings.playbackText.songs}
-              compact
-              data={paged}
-              keyExtractor={keyOf}
-              song={entry}
-              context={RELATED}
-              onPlay={playNow}
-              onMenu={openMixedSongActions}
-              decorateRow={withPlus}
-              selection={listSelection}
-            />
-          )}
-          {headings.artists && (
-            <View onLayout={measureArtists}>
-              <RelatedArtists artists={artists} />
-            </View>
-          )}
+          <LayoutAnimationConfig skipEntering>
+            <Animated.View
+              key={shown.status}
+              entering={moving ? enterContent : undefined}
+              exiting={moving ? leaveContent : undefined}
+            >
+              {waiting ? (
+                <>
+                  <RelatedHeading label={strings.playbackText.songs} />
+                  {reserved !== null && <CompactTrackSkeletons count={reserved} />}
+                </>
+              ) : (
+                <RelatedCarousel
+                  // A new answer, or a new page size, starts on the first page.
+                  key={`${keyOf(paged[0]!)}:${pageSize}`}
+                  pageSize={pageSize}
+                  screenWidth={space?.width ?? 0}
+                  heading={strings.playbackText.songs}
+                  compact
+                  data={paged}
+                  keyExtractor={keyOf}
+                  song={entry}
+                  context={RELATED}
+                  onPlay={playNow}
+                  onMenu={openMixedSongActions}
+                  decorateRow={withPlus}
+                  selection={listSelection}
+                />
+              )}
+            </Animated.View>
+          </LayoutAnimationConfig>
+          <LayoutAnimationConfig skipEntering>
+            {headings.artists && (
+              <Animated.View
+                layout={moving ? rowTransition : undefined}
+                onLayout={measureArtists}
+                entering={moving ? enterContent : undefined}
+                exiting={moving ? leaveContent : undefined}
+              >
+                <RelatedArtists artists={artists} />
+              </Animated.View>
+            )}
+          </LayoutAnimationConfig>
         </HeldScrollView>
       )}
     </View>

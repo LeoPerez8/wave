@@ -47,10 +47,11 @@ const scope = (): Scope => {
 scope();
 const shared = `globalThis.${SCOPE_KEY}`;
 
-const [{ PinchableLyrics, useLyricsScaleValue }] = await loadWithStubs<
+const [{ PinchableLyrics, useLyricsScaleStyles, useLyricsScaleValue }] = await loadWithStubs<
   [typeof import("./LyricsPinch.tsx")]
 >([import.meta.resolve("./LyricsPinch.tsx")], {
   ...nativeStubs(),
+  "@/native/drawnTextSizes": stubModule("export const useDrawnTextSizes=()=>[0,2]"),
   "react-native-reanimated": stubModule(`
     import { useState, createElement } from ${react};
     export const makeMutable = initial => {
@@ -251,5 +252,23 @@ test("the sung line holds still while lines rewrap as they grow, not where the s
     assert.ok(runFrames(100) < 100, "the lyrics stop following once the line holds still");
   } finally {
     await act(() => renderer.unmount());
+  }
+});
+
+test("the translation placeholder reserves a full body line at large type and the pinched size", () => {
+  function Placeholder() {
+    const styles = useLyricsScaleStyles({ get: () => 1.5 } as ReturnType<
+      typeof useLyricsScaleValue
+    >);
+    return createElement("placeholder", { style: styles.placeholder });
+  }
+  let tree!: ReturnType<typeof create>;
+  act(() => {
+    tree = create(createElement(Placeholder));
+  });
+  try {
+    assert.equal(tree.root.findByType("placeholder" as never).props.style?.height, 66);
+  } finally {
+    act(() => tree.unmount());
   }
 });
