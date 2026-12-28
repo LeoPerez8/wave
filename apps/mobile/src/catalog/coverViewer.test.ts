@@ -13,12 +13,16 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 type Handlers = Record<string, (event: Record<string, unknown>) => void>;
 /** Whether TalkBack runs, what it was moved to, and the viewer's gestures. */
 const phone: {
+  width: number;
+  fontScale: number;
   reader: boolean;
   focused: unknown[];
   pan: Handlers;
   pinch: Handlers;
   tap?: { enabled: boolean; onActivate: () => void };
 } = {
+  width: 400,
+  fontScale: 1,
   reader: false,
   focused: [],
   pan: {},
@@ -49,7 +53,9 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
     "react-native": stubModule(`
       export const View = "view";
       export const StyleSheet = { absoluteFill: {}, create: styles => styles };
-      export const useWindowDimensions = () => ({ width: 400, height: 800, fontScale: 1 });
+      export const useWindowDimensions = () => ({
+        width: globalThis.__coverViewer.width, height: 800, fontScale: globalThis.__coverViewer.fontScale,
+      });
       export const AccessibilityInfo = {
         sendAccessibilityEvent: (view, event) => globalThis.__coverViewer.focused.push([view, event]),
       };
@@ -143,7 +149,7 @@ const mount = async (cover: string | null = COVER, title?: string): Promise<Reac
 afterEach(async () => {
   await act(() => tree?.unmount());
   for (const entry of overlay.hostCards().entries) overlay.removeOverlay(entry.id);
-  Object.assign(phone, { reader: false, focused: [] });
+  Object.assign(phone, { width: 400, fontScale: 1, reader: false, focused: [] });
 });
 
 const all = (root: ReactTestInstance, type: string) =>
@@ -185,14 +191,16 @@ test("a tap closes the menu preview", async () => {
   assert.equal(viewer(root).length, 0);
 });
 
-test("the album head puts its cover beside credits and the cover opens at that displayed size", async () => {
-  const root = await mount();
+test("a short title leaves room for the tracks with the small cover beside the credits", async () => {
+  const root = await mount(COVER, "After Hours");
   const [row] = root.findAll(
     (node) => node.type === "view" && node.props.className === "flex-row items-center",
   );
   const [cover] = all(root, "artwork");
   assert.ok(row, "cover and album credits share one row");
-  assert.equal(cover?.props.size, 136, "the cover uses 34% of the 400dp page width");
+  assert.equal(cover?.props.size, 103);
+  assert.equal(row.props.style.gap, 15);
+  assert.equal(root.findByProps({ accessibilityRole: "header" }).props.variant, "albumTitle");
   await tapCover(root);
   const [first] = viewer(root).flatMap((node) => all(node, "artwork"));
   assert.equal(
@@ -202,17 +210,53 @@ test("the album head puts its cover beside credits and the cover opens at that d
   );
 });
 
-test("a long album title keeps its full text in the credits column", async () => {
+test("a two-line title stays beside the cover on a 360dp phone and adapts on resize", async () => {
+  phone.width = 360;
+  const title = "The Dark Side of the Moon";
+  const root = await mount(COVER, title);
+  assert.equal(all(root, "artwork")[0]?.props.size, 103);
+  for (const width of [320, 360]) {
+    phone.width = width;
+    await act(() => tree!.update(createElement(Page, { cover: COVER, title })));
+    assert.deepEqual(
+      all(root, "artwork").map((cover) => cover.props.size),
+      [width === 320 ? 145 : 103],
+    );
+    assert.equal(all(root, "text").filter((node) => node.props.children === title).length, 1);
+  }
+});
+
+test("a long title wraps in full under one centred cover that still opens at its displayed size", async () => {
   const title = "An Album Title Long Enough to Wrap Beside the Cover";
   const root = await mount(COVER, title);
   const titleNode = all(root, "text").find((node) => node.props.children === title);
   assert.ok(titleNode, "the full album title remains in the rendered head");
+  assert.equal(titleNode.props.className, "text-center");
+  assert.equal(titleNode.props.variant, "largeTitle");
+  assert.deepEqual(
+    all(root, "artwork").map((cover) => cover.props.size),
+    [145],
+  );
   assert.equal(
     titleNode.props.numberOfLines,
     undefined,
     "the title is not clipped to a fixed line count",
   );
+  await tapCover(root);
+  assert.equal(viewer(root).flatMap((node) => all(node, "artwork"))[0]?.props.size, 145);
 });
+
+for (const [reason, width, fontScale] of [
+  ["large text", 400, 1.5],
+  ["a narrow window", 320, 1],
+] as const) {
+  test(`${reason} gives even a short title the full width under the cover`, async () => {
+    Object.assign(phone, { width, fontScale });
+    const root = await mount(COVER, "21");
+    assert.equal(all(root, "artwork")[0]?.props.size, 145);
+    assert.equal(root.findByProps({ accessibilityRole: "header" }).props.className, "text-center");
+  });
+}
 
 test("an album without a cover isn't tappable", async () => {
   const root = await mount(null);
