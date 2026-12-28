@@ -82,12 +82,6 @@ export const homeEn = {
   },
   /** Discover's sliders, from a tap on Home's title (#1696). */
   adjustRecommendations: "Adjust recommendations",
-  previewShorter: "Preview shorter Home",
-  applyPreview: "Apply",
-  cancelPreview: "Cancel",
-  undoPreview: "Undo",
-  abovePlayer: "Above the mini player",
-  partialSection: "Partly visible",
   notOnHome: "Not on Home",
   /** Other orbits (#1965): other accounts' orbits, one carousel per person chosen. */
   otherOrbits: {

@@ -118,14 +118,14 @@ export function RankingTabs({
 }
 
 /**
- * A ranked song: numbered by rank (the top one in ember), its counted plays in
+ * A ranked song: rank beside the cover (the top one in ember), its counted plays in
  * the length's cell, compact ("5×") and spoken in full. A streamed song is a plain
  * streamed row, dimmed with its tap doing nothing while it can't play.
  */
 const rankedSongEntry = (entry: Ranked<StatsSong>, rank: number) =>
   mixedSongEntry(
     entry.item,
-    { leading: { kind: "rank", number: rank }, countedPlays: entry.countedPlays },
+    { leading: { kind: "rankedCover", number: rank }, countedPlays: entry.countedPlays },
     true,
   );
 

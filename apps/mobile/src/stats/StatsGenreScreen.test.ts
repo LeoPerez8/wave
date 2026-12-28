@@ -26,6 +26,7 @@ const [{ StatsGenreScreen }] = await loadWithStubs<[typeof import("./StatsGenreS
         "@/chrome/chrome": { useChromeInset: "()=>0" },
         "@/lib/useListScroll": { useListScroll: "()=>({listProps:{}})" },
         "@/lib/usePositions": { usePositions: "()=>new Map()" },
+        "@/songs/mixedSongs": { mixedSongEntry: "(_item, state) => ({ state })" },
         "./rankingSelection": { selectableArtists: "()=>[]" },
         "@/selection/useListSelection": { useListSelection: "()=>({end:()=>{}})" },
         "react-native": { View: `"view"` },
@@ -57,7 +58,7 @@ const [{ StatsGenreScreen }] = await loadWithStubs<[typeof import("./StatsGenreS
     "react-native-reanimated": countingReanimated,
     "@/songs/SongList": stubModule(`
     import {createElement} from "${import.meta.resolve("react")}";
-    export const SongList = ({ListHeaderComponent,data})=>createElement("list",{data},ListHeaderComponent), SongPreview="preview";`),
+    export const SongList = ({ListHeaderComponent,data,song})=>createElement("list",{data,song},ListHeaderComponent), SongPreview="preview";`),
   },
 );
 
@@ -73,7 +74,12 @@ test("Play and Shuffle hold their place until the genre's songs are read, then p
     assert.equal(tree!.root.findAllByType("playShuffleSkeleton" as never).length, 1);
 
     const family = { key: "rock", name: "Rock" };
-    scope.page = { family, share: 0.5, songs: [{ item: "a song" }], artists: [{ item: "artist" }] };
+    scope.page = {
+      family,
+      share: 0.5,
+      songs: [{ item: "a song", countedPlays: 6 }],
+      artists: [{ item: "artist" }],
+    };
     act(() => tree!.update(screen()));
     assert.equal(tree!.root.findAllByType("playShuffleSkeleton" as never).length, 0);
     const buttons = tree!.root.findByType("playShuffle" as never);
@@ -87,6 +93,10 @@ test("Play and Shuffle hold their place until the genre's songs are read, then p
     ]);
     const tabs = tree!.root.findByType("tabs" as never);
     const list = tree!.root.findByType("list" as never);
+    assert.deepEqual(list.props.song(list.props.data[0]).state, {
+      leading: { kind: "rankedCover", number: 1 },
+      countedPlays: 6,
+    });
     for (const tab of ["artists", "songs", "artists"]) {
       act(() => tabs.props.onSelect(tab));
       assert.equal(tree!.root.findByType("tabs" as never) === tabs, true);

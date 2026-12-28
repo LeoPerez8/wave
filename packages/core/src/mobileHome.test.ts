@@ -6,7 +6,6 @@ import {
   parseHomeArrangement,
   parseMobileHome,
   mobileHomeHidden,
-  shortHomeArrangement,
   storedMobileHome,
   editMobileHome,
   catalogueOf,
@@ -56,23 +55,6 @@ test("new groups stay off customized Homes, including after unrelated edits, unt
   );
 });
 
-test("the shorter preset opts into five groups without overwriting the original", () => {
-  const old = parseMobileHome(JSON.stringify({ shown: ["most-played-albums", "favorites"] }));
-  assert.deepEqual(old.firstSources, ["most-played-albums"]);
-  const preset = shortHomeArrangement(old);
-  assert.ok(preset.firstSources?.includes("most-played-albums"));
-  assert.deepEqual(preset.sections, [
-    "artist-mixes",
-    "dj",
-    "magic-queue",
-    "in-your-orbit",
-    "most-played",
-  ]);
-  assert.deepEqual(parseMobileHome(storedMobileHome(preset)), preset);
-  assert.deepEqual(parseMobileHome(storedMobileHome(old)), old);
-  assert.deepEqual(preset.discoverRows, ["magic-queue", "artist-mixes"]);
-});
-
 test("a fresh install shows one shelf per group and a removed group stays removed", () => {
   const fresh = parseMobileHome(null);
   assert.deepEqual(fresh.sections, [
@@ -119,9 +101,6 @@ test("Favorites supplies the first visible tab and position, even if all ranking
     assert.ok(!mobileHomeHidden(home).includes("favorites"));
     const moved = editMobileHome(home, { move: { from: 1, to: 0 } });
     assert.deepEqual(parseMobileHome(storedMobileHome(moved)), moved);
-    const preset = shortHomeArrangement(home);
-    assert.ok(preset.firstSources?.includes("favorites"));
-    assert.deepEqual(parseMobileHome(storedMobileHome(preset)), preset);
   }
 });
 
@@ -223,9 +202,6 @@ test("saved playlists and releases join Made for you once at the first visible s
         { section: "artist-mixes" },
         { section: "dj" },
       ]);
-      const preset = shortHomeArrangement(home);
-      assert.deepEqual(parseMobileHome(storedMobileHome(preset)), preset);
-      assert.equal(preset.firstSources?.includes(first), first !== "artist-mixes");
     }
   }
   const hidden = parseMobileHome(JSON.stringify({ shown: ["stats"], hidden: sources }));

@@ -59,6 +59,7 @@ const coverOf = async (artworkUrl: string | null): Promise<unknown> => {
     renderer = create(createElement(StreamedTile, { song, size: 100, selection }));
   });
   try {
+    assert.equal(scope().card!.overlay, "compact");
     return scope().card!.artworkUri;
   } finally {
     await act(() => renderer!.unmount());

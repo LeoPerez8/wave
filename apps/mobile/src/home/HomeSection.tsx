@@ -10,7 +10,6 @@ import { useLocalisation } from "@/localisation/localisation";
 import { NewReleases } from "./NewReleases";
 import { UpcomingShows } from "./UpcomingShows";
 import {
-  ICON,
   discoverMixCaption,
   discoverMixRowsToBuild,
   discoverRowTitle,
@@ -49,7 +48,6 @@ import { AccessibilityInfo, View, useWindowDimensions } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
 import { COMPACT_SHELF, COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
-import { playHomeMix } from "./playHomeMix";
 import { PlaylistCard } from "@/catalog/cards/PlaylistCard";
 import { CrossfadeCoverRow } from "@/catalog/CrossfadeCoverRow";
 import { SongCard } from "@/catalog/cards/SongCard";
@@ -58,6 +56,7 @@ import { SkeletonGroup, SongCardSkeleton } from "@/catalog/Skeletons";
 import { TitledSection } from "@/catalog/TitledSection";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import { IconButton } from "@/components/IconButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { openPlaylist, openStatsSeeAll } from "@/library/routes";
 import { songCount } from "@/library/TrackList";
@@ -549,7 +548,6 @@ function useMixCards(
       checked: selection.selecting ? selection.isChecked(item) : undefined,
       onPress: () => {
         if (selection.selecting) selection.toggle(item);
-        else if (shortcuts) void playHomeMix(mix);
         else openDiscoverMix(mix.id);
       },
       onLongPress:
@@ -562,7 +560,6 @@ function useMixCards(
         <PlaylistCard
           {...actions}
           shortcut={shortcuts}
-          playBadge={shortcuts && !selection.selecting}
           name={caption.title}
           detail={caption.line}
           paths={caption.artworkUrl === null ? [] : [caption.artworkUrl]}
@@ -796,22 +793,14 @@ const MagicQueueRow = memo(function MagicQueueRow({
           )}
         </MotionSlot>
         {!selection.selecting && (
-          <TextButton
+          <IconButton
+            icon={IconRefresh}
+            size={QUEUE_FOOTER}
             label={strings.discover.refreshPage}
             disabled={skeleton}
             onPress={refresh}
             tone="secondary"
-            style={{ flexShrink: 1, minHeight: QUEUE_FOOTER }}
-          >
-            {(color) => (
-              <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-                <IconRefresh size={ICON.small.size} strokeWidth={ICON.small.stroke} color={color} />
-                <Text variant="subheadline" tone="none" style={{ color, flexShrink: 1 }}>
-                  {strings.discover.refreshPage}
-                </Text>
-              </View>
-            )}
-          </TextButton>
+          />
         )}
       </View>
     </View>
@@ -839,7 +828,7 @@ function LibraryTile({
   const item = trackItem(song);
   const card = (
     <SongCard
-      overlay
+      overlay="compact"
       title={song.title}
       artist={song.artist}
       identity={song}

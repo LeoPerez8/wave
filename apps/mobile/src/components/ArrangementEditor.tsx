@@ -277,7 +277,6 @@ export type ArrangementEditorProps<Id extends string> = {
   renderNested?: (id: Id, dragging: (value: boolean) => void) => ReactNode;
   /** Rows only, inside an existing editor's ScrollView. */
   inline?: boolean;
-  onPreviewMove?: (move: { from: number; to: number } | null) => void;
   onDraggingChange?: (dragging: boolean) => void;
   /** A fixed row above the shown items (`FixedRow`). */
   first?: ReactNode;
@@ -325,7 +324,6 @@ export function ArrangementEditor<Id extends string>({
   renderNested,
   inline = false,
   onDraggingChange,
-  onPreviewMove,
   first,
   last,
   note,
@@ -334,7 +332,6 @@ export function ArrangementEditor<Id extends string>({
   const { strings } = useLocalisation();
   const reorder = useRowReorder({
     ids: shown,
-    onPreviewMove,
     rowHeight: ROW,
     move: (from, to) => edit({ move: { from, to } }),
   });
