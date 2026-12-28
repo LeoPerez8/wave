@@ -260,7 +260,7 @@ const isBusy = (error: unknown): boolean =>
   );
 
 /** Runs [work] in a write transaction, again when another writer held the database. */
-const inWriteTransaction = async <T>(
+export const inWriteTransaction = async <T>(
   db: Client,
   work: (tx: Transaction) => Promise<T>,
 ): Promise<T> => {
@@ -989,6 +989,10 @@ export const deleteAccount = (db: Client, accountId: string): Promise<void> =>
       await tx.execute(passCollaboration(playlistId, heir));
     }
     await tx.batch([
+      // The playlist foreign keys carry history through transfer and deletion. Also remove
+      // this viewer's choices and unfinished uploads on other owners' playlists.
+      { sql: "DELETE FROM timeline_parts WHERE account_id = ?", args: [accountId] },
+      { sql: "DELETE FROM timeline_hidden WHERE account_id = ?", args: [accountId] },
       ...SYNC_TABLES.map((table) => ({
         sql: `DELETE FROM ${table.sqlName} WHERE account_id = ?`,
         args: [accountId],

@@ -109,7 +109,7 @@ import { appLog } from "@/log/appLog";
 import { currentStreamBufferMs, subscribeStreamBuffer } from "@/settings/streamBuffer";
 import { continueQueueOn, onContinueQueue } from "@/settings/continueQueue";
 import { ytMusicEnabled, subscribeYtMusicEnabled } from "@/settings/ytMusic";
-import { subscribeConnectivity } from "@/native/waveNative";
+import { online, subscribeConnectivity } from "@/native/waveNative";
 
 import {
   magicQueueDjLibraryRanking,
@@ -121,10 +121,13 @@ import {
 } from "./magicQueueRadio";
 import { MAGIC_RADIO_DEADLINE_MS } from "./songRadioSession";
 import { magicSignalsOf } from "./magicSongs";
-import { Player, playbackState } from "./Player";
+import { Player, playbackState, positionState } from "./Player";
 import { Storage } from "expo-sqlite/kv-store";
 
 import { createMagicDiscoveries } from "./magicDiscoveries";
+import { magicOpeningStatus } from "./magicOpeningStatus";
+import { openingNeedsRefill, runMagicOpening } from "./magicOpeningPass";
+import { radioGenreWork } from "@/library/radioGenreWork";
 import { logMagicGenres } from "./magicGenreLog";
 import { createMagicPlayLog } from "./magicPlayLog";
 import { onPlayEnded, onPlayStarted, playTracker } from "./PlayHistory";
@@ -240,6 +243,43 @@ const songLength: MagicSongLength = (trackId) => {
   return known != null && known > 0 ? known : queueLengths.of(trackId, tracks);
 };
 const failedBatch = makeExternalStore<MagicSession["id"] | null>(null);
+const opensWithGenres = (session: MagicSession) =>
+  session.batches === 0 &&
+  session.seed.kind === "track" &&
+  !session.continuation &&
+  !session.tasteMembers &&
+  !session.dj;
+
+const openingStopped = (id: string) =>
+  Effect.callback<{ kind: "dropped" }>((resume) => {
+    const check = () => {
+      const state = queueState.get();
+      if (activeMagicSession(state)?.id !== id || state.upNextCleared || state.shuffle)
+        resume(Effect.succeed({ kind: "dropped" }));
+    };
+    const stop = subscribeLabel(check);
+    check();
+    return Effect.sync(stop);
+  });
+
+const openingUrgent = Effect.callback<void>((resume) => {
+  const check = () => {
+    const state = queueState.get();
+    const pos = positionState.get();
+    if (
+      (activeMagicSession(state)?.batches === 1 && openingNeedsRefill(state)) ||
+      (state.index === state.entries.length - 1 &&
+        pos.item?.id === state.entries[state.index]?.key &&
+        (playbackState.get().status === "ended" ||
+          (pos.durationMs !== null && pos.durationMs - pos.positionMs <= 12_000)))
+    )
+      resume(Effect.void);
+  };
+  const stop = subscribeAll(positionState, playbackState, queueState)(check);
+  check();
+  return Effect.sync(stop);
+});
+
 /** The id of the session whose last pick found no songs (`magicBatchEmpty`, `magicPickDue`); null while none has. */
 const emptyBatch = makeExternalStore<MagicSession["id"] | null>(null);
 const retryBatch = makeExternalStore(0);
@@ -1073,7 +1113,12 @@ export const layer = Layer.effectDiscard(
      * Picks [wanted]'s next batch, weighing every signal so far, and adds it
      * while still wanted; gives how it ended, for the app log (`magicBatchLine`).
      */
-    const pick = (wanted: MagicSession, appended: (count: number) => void) => {
+    const pick = (
+      wanted: MagicSession,
+      opening: boolean,
+      startedAt: number,
+      appended: (count: number) => void,
+    ) => {
       const requestsBefore = captureEnabled ? soundRequestCount() : 0;
       const captureStartedAt = captureEnabled ? Date.now() : 0;
       return Effect.gen(function* () {
@@ -1116,6 +1161,7 @@ export const layer = Layer.effectDiscard(
             sliders,
             profileOf,
             sessionNow,
+            opening,
             radio,
           });
           return { yt, ownTaste };
@@ -1129,10 +1175,190 @@ export const layer = Layer.effectDiscard(
         // The radios' answer is handled on a free turn: their network wait isn't a slice.
         yield* freeTurnEffect;
         const session = activeMagicSession();
-        if (session?.id !== wanted.id || !wantsMagicBatch(session, queueState.get(), songLength))
+        if (
+          session?.id !== wanted.id ||
+          (!opening && !wantsMagicBatch(session, queueState.get(), songLength))
+        )
           return { kind: "dropped" } satisfies MagicBatchOutcome;
         const candidates = yt.candidates;
         const likedCandidates = yt.likedCandidates;
+        const evidence = (() => {
+          if (!captureEnabled || !isOrdinaryCaptureSession(session)) return;
+          const state = queueState.get();
+          const profiles = yt.transitionData;
+          const tail = state.entries.at(-1)?.trackId;
+          const track = tail ? queueTracks.get().get(tail) : undefined;
+          const featureOf = (id: string) =>
+            profiles ? mobileTransitionFeature(profiles, id) : undefined;
+          return {
+            ...captureTrail(state, featureOf),
+            tailSearch:
+              profiles && tail
+                ? mobileTailSteps(tail, profiles, (id) =>
+                    track
+                      ? magicStreamedSong({ id, artists: track.artists ?? [track.artist] })
+                      : undefined,
+                  )
+                : undefined,
+            tailArtists: [],
+            phase: session.batches === 0 ? "start" : "append",
+            sessionId: session.id,
+            seed: { id: session.seed.id, title: session.seed.title, artists: session.radioArtists },
+            seedFeatures: featureOf(session.seed.id) ?? {},
+            session,
+            settings: {
+              shuffle: state.shuffle,
+              faithfulness: sliders.faithfulness,
+              popularity: sliders.popularity,
+            },
+            candidates: captureCandidates(
+              { seed: candidates, liked: likedCandidates },
+              yt.fallback?.(),
+              profiles,
+            ),
+          } as const;
+        })();
+        const record = (trackIds: readonly string[]) => {
+          if (evidence && trackIds.length)
+            void captureQueue({
+              ...evidence,
+              capturedAt: Date.now(),
+              elapsedMs: Date.now() - captureStartedAt,
+              soundRequests: soundRequestCount() - requestsBefore,
+              accepted: trackIds,
+            });
+        };
+        const empty = Effect.gen(function* () {
+          return {
+            kind: "empty",
+            seedGenre: session.seedProfile !== null,
+            step: sliderStepLabel(GENRE_FAITHFULNESS_STEPS, sliders.faithfulness),
+            library: {
+              weighed: (yield* runSteps(filterSteps(library.songs, songHasFile), freeTurnEffect))
+                .length,
+              admitted: candidates.filter((song) => song.source === "library").length,
+            },
+            yt: { ranked: yt.ranked, eligible: yt.eligible },
+            refill: yt.refilled,
+          } satisfies MagicBatchOutcome;
+        });
+        if (yt.opening) {
+          const work = yt.opening;
+          const seed = session.radioSeed;
+          const knownStream = queueTracks.get().get(session.seed.id)?.ytSong;
+          const stream =
+            seed?.videoId && streamedTrackId(session.seed.id)
+              ? {
+                  title: seed.title,
+                  artists: seed.artists,
+                  durationMs: seed.durationMs,
+                  videoId: seed.videoId,
+                  album: knownStream?.album ?? null,
+                  albumId: knownStream?.albumId ?? null,
+                  artworkUrl: knownStream?.artworkUrl ?? null,
+                  explicit: knownStream?.explicit ?? false,
+                }
+              : null;
+          const protectedKeys = new Set<string>();
+          const protect = () => {
+            const state = queueState.get();
+            const now = state.entries[state.index];
+            if (now) protectedKeys.add(now.key);
+            const next = state.entries[state.index + 1];
+            if (next) protectedKeys.add(next.key);
+            const playing = playbackState.get().item;
+            if (playing) protectedKeys.add(playing.id);
+          };
+          const stop = subscribeAll(queueState, playbackState)(protect);
+          protect();
+          let visible: string[] = [];
+          const covers = new Set<string>();
+          const result = yield* runMagicOpening({
+            initial: { seed: candidates, liked: likedCandidates, fallback: yt.fallback },
+            sessionId: session.id,
+            stream,
+            pool: work.pool,
+            urgent: openingUrgent,
+            classify: (options) =>
+              store.classifyRadioGenres({
+                ...radioGenreWork,
+                ...options,
+                enabled: () => radioGenreWork.enabled() && online() && ytMusicEnabled(),
+              }),
+            snapshot: () => {
+              const state = queueState.get();
+              const live = activeMagicSession(state);
+              return live && !state.upNextCleared && !state.shuffle
+                ? { session: live, state, protectedKeys, dislikes: dislikedSongsNow() }
+                : null;
+            },
+            rank: (live) =>
+              Effect.andThen(
+                waitForSignals(),
+                work
+                  .refresh(live, recommendationSnapshot.peek().library ?? undefined)
+                  .pipe(Effect.provideService(LibraryStore, store)),
+              ),
+            select: (steps) => runSteps(steps, freeTurnEffect),
+            publish: (update, current) =>
+              Effect.gen(function* () {
+                const tracks = batchQueueTracks(update.batch, work.songs());
+                let applied = false;
+                if (tracks.length !== update.batch.trackIds.length)
+                  return yield* Effect.die("Missing opening track");
+                yield* queue.dispatch(update.command, tracks, {
+                  commitOpening: () => {
+                    if (
+                      activeMagicSession() !== current.session ||
+                      dislikedSongsNow() !== current.dislikes ||
+                      pendingSignals.size > 0
+                    )
+                      return false;
+                    applied = true;
+                    saveMagicSession(update.batch.session);
+                    return true;
+                  },
+                });
+                if (!applied) return false;
+                visible = [...update.opening.visible.values()].map((s) => s.trackId);
+                if (
+                  magicOpeningStatus.get()?.sessionId === session.id &&
+                  magicOpeningStatus.get()?.phase === "search"
+                )
+                  magicOpeningStatus.set({ sessionId: session.id, phase: "refining" });
+                const streams = batchStreams(update.batch).filter(
+                  (song) => !covers.has(song.videoId),
+                );
+                for (const song of streams) covers.add(song.videoId);
+                if (streams.length)
+                  fork(
+                    cacheYtCoversInBackground(streams).pipe(
+                      Effect.provideService(YtMusic, ytMusic),
+                      Effect.provideService(Player, player),
+                    ),
+                  );
+                return true;
+              }),
+          }).pipe(Effect.ensuring(Effect.sync(stop)));
+          if (result) {
+            const { checked, total, requests, failed } = result.progress;
+            appLog(
+              "info",
+              "MagicQueue",
+              `Opening genres: firstMs=${result.firstAt - startedAt} first=${result.firstSongs} early=${Number(result.escaped)} completeMs=${Date.now() - startedAt} songs=${result.songs} checked=${checked} total=${total} requests=${requests} failed=${failed}`,
+            );
+            record(visible);
+            fork(logMagicGenres(yt.rankings, visible));
+            return { kind: "appended", songs: result.songs } satisfies MagicBatchOutcome;
+          }
+          if (
+            activeMagicSession()?.id !== session.id ||
+            queueState.get().upNextCleared ||
+            queueState.get().shuffle
+          )
+            return { kind: "dropped" } satisfies MagicBatchOutcome;
+          return yield* empty;
+        }
         // Completed in slices (#1448): the Close fill re-ranks every candidate. No stand-in
         // joins meanwhile, so the batch saves a session that holds every song queued.
         completing = session.id;
@@ -1173,68 +1399,12 @@ export const layer = Layer.effectDiscard(
           (MAGIC_QUEUE_TRANSITIONS_EXPERIMENT && activeMagicSession() !== session)
         )
           return { kind: "dropped" } satisfies MagicBatchOutcome;
-        if (batch.trackIds.length === 0) {
-          return {
-            kind: "empty",
-            seedGenre: session.seedProfile !== null,
-            step: sliderStepLabel(GENRE_FAITHFULNESS_STEPS, sliders.faithfulness),
-            library: {
-              weighed: (yield* runSteps(filterSteps(library.songs, songHasFile), freeTurnEffect))
-                .length,
-              admitted: candidates.filter((song) => song.source === "library").length,
-            },
-            yt: { ranked: yt.ranked, eligible: yt.eligible },
-            refill: yt.refilled,
-          } satisfies MagicBatchOutcome;
-        }
-        const evidence = (() => {
-          if (!captureEnabled || !isOrdinaryCaptureSession(session)) return;
-          const state = queueState.get();
-          const profiles = yt.transitionData;
-          const tail = state.entries.at(-1)?.trackId;
-          const track = tail ? queueTracks.get().get(tail) : undefined;
-          const featureOf = (id: string) =>
-            profiles ? mobileTransitionFeature(profiles, id) : undefined;
-          return {
-            ...captureTrail(state, featureOf),
-            tailSearch:
-              profiles && tail
-                ? mobileTailSteps(tail, profiles, (id) =>
-                    track
-                      ? magicStreamedSong({ id, artists: track.artists ?? [track.artist] })
-                      : undefined,
-                  )
-                : undefined,
-            tailArtists: [],
-            phase: session.batches === 0 ? "start" : "append",
-            sessionId: session.id,
-            seed: { id: session.seed.id, title: session.seed.title, artists: session.radioArtists },
-            seedFeatures: featureOf(session.seed.id) ?? {},
-            session,
-            settings: {
-              shuffle: state.shuffle,
-              faithfulness: sliders.faithfulness,
-              popularity: sliders.popularity,
-            },
-            candidates: captureCandidates(
-              { seed: candidates, liked: likedCandidates },
-              yt.fallback?.(),
-              profiles,
-            ),
-          } as const;
-        })();
+        if (batch.trackIds.length === 0) return yield* empty;
         saveMagicSession(batch.session);
         const songs = batchQueueTracks(batch, library.songs);
         const trackIds = songs.map((song) => song.id);
         yield* queue.dispatch({ type: "append", trackIds }, songs);
-        if (evidence && trackIds.length)
-          void captureQueue({
-            ...evidence,
-            capturedAt: Date.now(),
-            elapsedMs: Date.now() - captureStartedAt,
-            soundRequests: soundRequestCount() - requestsBefore,
-            accepted: trackIds,
-          });
+        record(trackIds);
         completing = null;
         appended(songs.length);
         // On its own: the next batch never waits for the count.
@@ -1297,7 +1467,14 @@ export const layer = Layer.effectDiscard(
       // reads off the Library lanes until the batch has finished using them.
       const warmAfter = recommendationSnapshot.peek().library !== null;
       if (!warmAfter) fork(warmInputs, "Magic Queue inputs");
-      return pick(wanted, (songs) => log({ kind: "appended", songs })).pipe(
+      const opening = opensWithGenres(wanted) && !queueState.get().shuffle;
+      if (opening) magicOpeningStatus.set({ sessionId: wanted.id, phase: "search" });
+      const pickingBatch = pick(wanted, opening, timing.at, (songs) =>
+        log({ kind: "appended", songs }),
+      );
+      return (
+        opening ? Effect.raceFirst(pickingBatch, openingStopped(wanted.id)) : pickingBatch
+      ).pipe(
         Effect.tap((outcome) =>
           Effect.sync(() => {
             log(outcome);
@@ -1331,10 +1508,18 @@ export const layer = Layer.effectDiscard(
               queueState.get(),
               songLength,
             );
+            if (magicOpeningStatus.get()?.sessionId === wanted.id) magicOpeningStatus.set(null);
             picking.set(ended.picking);
             if (warmAfter && activeMagicSession()?.id === wanted.id)
               fork(warmInputs, "Magic Queue inputs");
-            again = ended.again || askedMeanwhile;
+            const live = activeMagicSession();
+            again =
+              ended.again ||
+              askedMeanwhile ||
+              (opening &&
+                live?.id === wanted.id &&
+                (live.batches > 0 || queueState.get().shuffle) &&
+                magicPickDue(live, emptyBatch.get(), queueState.get(), songLength));
           }),
         ),
         Effect.map(() => again),

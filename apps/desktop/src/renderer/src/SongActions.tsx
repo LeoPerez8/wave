@@ -1,3 +1,4 @@
+import { SelectionActions, useSelectionMenu } from "./SelectionActions.tsx";
 /**
  * A song's menu, the selection bar and what their entries do: the phone's entries (Core's
  * `desktopSongActions`, read through `window.wave.songs`) with the phone's toasts.
@@ -615,21 +616,7 @@ export function SelectionBar({
   readonly selectAll?: (() => TableSelection) | undefined;
 }) {
   const target = useMemo(() => selectionTarget(scope, selection), [scope, selection]);
-  const [about, setAbout] = useState<{ readonly target: SongTarget; readonly menu: SongMenu }>();
-  useEffect(() => {
-    if (target === null) return;
-    let current = true;
-    void window.wave.songs
-      .actions(target, "selection")
-      .then((menu) => {
-        if (current) setAbout({ target, menu });
-      })
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
-  }, [target, revision]);
-  const menu = target !== null && about?.target === target ? about.menu : undefined;
+  const menu = useSelectionMenu(target, revision, readSelection);
   const count = menu?.count ?? (selection.all ? 0 : selection.ids.size);
   if (!selection.checkboxes && count < 2) return null;
   const items =
@@ -646,46 +633,21 @@ export function SelectionBar({
     5,
   );
   return (
-    <div className="selection-bar" role="toolbar" aria-label={text.library.selectionActions}>
-      <span className="selection-count" role="status">
-        {text.library.selected(count)}
-      </span>
-      <div className="selection-actions">
-        {bar.map(({ item }) => (
-          <button
-            key={item.key}
-            className={item.destructive ? "destructive" : undefined}
-            disabled={item.disabled}
-            onClick={(event) =>
-              item.open
-                ? actions.openItems(item.submenu ?? item.label, item.open(), event.currentTarget)
-                : item.run?.()
-            }
-          >
-            {item.label}
-          </button>
-        ))}
-        {more.length > 0 && (
-          <button
-            aria-haspopup="menu"
-            onClick={(event) =>
-              actions.openItems(
-                text.library.more,
-                more.map(({ item }) => item),
-                event.currentTarget,
-              )
-            }
-          >
-            {text.library.more}
-          </button>
-        )}
-      </div>
+    <SelectionActions
+      bar={bar}
+      more={more}
+      openItems={actions.openItems}
+      count={count}
+      done={onDone}
+    >
+      {" "}
       <button onClick={() => onChange(selectAll?.() ?? allTableRows(selection.checkboxes))}>
         {text.library.selectAll}
       </button>
-      <button className="accent" onClick={onDone}>
-        {text.library.done}
-      </button>
-    </div>
+    </SelectionActions>
   );
+}
+
+function readSelection(target: SongTarget) {
+  return window.wave.songs.actions(target, "selection");
 }

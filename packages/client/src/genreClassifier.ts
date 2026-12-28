@@ -74,6 +74,7 @@ import {
 } from "@wave/core";
 import type { LibraryDatabase } from "./db/database.ts";
 import {
+  currentGenreVideos,
   genreAnswers,
   genreArtistAnswer,
   genreCopiesApart,
@@ -100,6 +101,9 @@ import {
   type PendingGenreTrack,
 } from "./db/genreClassifications.ts";
 import { streamedSongsOf } from "./db/streamedSongs.ts";
+
+/** Cancelled while waiting for a host. This is not a host failure. */
+class GenreLookupStopped extends Error {}
 
 /** A host that failed three times in a row is left alone for a while. */
 export class GenreHostPaused extends Error {
@@ -158,6 +162,7 @@ export interface GenreHostQueues {
     host: string,
     lookup: (request: GenreRequest) => Promise<T>,
     name?: string,
+    beforeRequest?: () => boolean,
   ) => Promise<T>;
   /** Whether the lookup [name] failed too recently to be made again (`genreLookupRetryMs`). */
   readonly waiting: (name: string) => boolean;
@@ -203,7 +208,7 @@ export const createGenreHostQueues = (options: GenreHostQueuesOptions = {}): Gen
     });
   };
   return {
-    run: (host, lookup, name) => {
+    run: (host, lookup, name, beforeRequest) => {
       const entry = hostOf(host);
       const gap = gaps[host] ?? HOST_GAP_MS;
       // The wait for the host's gap comes before the timer starts: only the request is timed.
@@ -212,6 +217,7 @@ export const createGenreHostQueues = (options: GenreHostQueuesOptions = {}): Gen
           const wait = entry.lastAt + gap - now();
           if (wait > 0) await sleep(wait);
         }
+        if (beforeRequest?.() === false) throw new GenreLookupStopped();
         entry.lastAt = now();
         return timed(made);
       };
@@ -223,6 +229,7 @@ export const createGenreHostQueues = (options: GenreHostQueuesOptions = {}): Gen
           if (name !== undefined) failed.delete(name);
           return value;
         } catch (cause) {
+          if (cause instanceof GenreLookupStopped) throw cause;
           if (name !== undefined && !(cause instanceof GenreHostRefused)) {
             const failures = (failed.get(name)?.failures ?? 0) + 1;
             failed.set(name, { failures, until: now() + genreLookupRetryMs(failures) });
@@ -741,11 +748,54 @@ export interface GenreClassifierOptions {
   readonly listenerGenre?: (copy: string) => string | null;
   /** Lookups may be made: checked before each one, so none follows a switch turned off midway. */
   readonly enabled?: () => boolean;
+  /** Called after the host gap. False cancels a queued lookup without charging a failure. */
+  readonly beforeRequest?: () => boolean;
   /** The listener asked for it: a lookup that failed lately is made again all the same. */
   readonly asked?: boolean;
   /** Hears a lookup that failed, for the log. */
   readonly failed?: (source: string, cause: unknown) => void;
 }
+
+/**
+ * Radio, the counted-play pass and Fix Songs can meet on one artist. Wait for the previous
+ * decision to be stored before asking what is missing for the next recording of that artist.
+ * The map holds only live work and is shared by every classifier on this Library connection.
+ */
+const classifying = new WeakMap<LibraryDatabase, Map<string, Promise<void>>>();
+const activeArtists = (db: LibraryDatabase) => {
+  let active = classifying.get(db);
+  if (active === undefined) {
+    active = new Map();
+    classifying.set(db, active);
+  }
+  return active;
+};
+
+const artistOfCopy = (item: GenreCopy) => genreArtistKey(item.recording) ?? item.copy;
+
+const oneAtATimeByArtist = (db: LibraryDatabase, classifier: GenreClassifier): GenreClassifier => {
+  const active = activeArtists(db);
+  return {
+    classify: async (item, batch) => {
+      const artist = artistOfCopy(item);
+      while (active.has(artist)) await active.get(artist);
+      const result = classifier.classify(item, batch);
+      // The caller receives any error. Other waiters only need to know when the turn ends.
+      active.set(
+        artist,
+        result.then(
+          () => undefined,
+          () => undefined,
+        ),
+      );
+      try {
+        return await result;
+      } finally {
+        active.delete(artist);
+      }
+    },
+  };
+};
 
 export const createGenreClassifier = (options: GenreClassifierOptions): GenreClassifier => {
   const { db, sources, queues } = options;
@@ -764,7 +814,7 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
       )
     );
   };
-  return {
+  return oneAtATimeByArtist(db, {
     classify: async ({ copy, recording, year = null }, batch = genreBatch(db)) => {
       await turn();
       const key = genreRecordingKey(recording) ?? `copy:${copy}`;
@@ -833,6 +883,7 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
             source.host,
             (request) => source.ask(recording, request, now(), artist),
             name,
+            options.beforeRequest,
           );
           await turn();
           const learned =
@@ -844,7 +895,7 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
               if (other !== copy) batch.reopened.add(other);
         } catch (cause) {
           incomplete = true;
-          if (!(cause instanceof GenreHostPaused)) {
+          if (!(cause instanceof GenreHostPaused || cause instanceof GenreLookupStopped)) {
             batch.failed.add(name);
             options.failed?.(wanted.source, cause);
           }
@@ -852,6 +903,8 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
         }
       }
       const step = classifyGenre(known(), versions);
+      if (incomplete && options.beforeRequest && options.enabled?.() === false)
+        return step.decision;
       if (incomplete) batch.incomplete.add(copy);
       if (trackId !== null && fileTag.length > 0) {
         keepTagged(trackId, step, incomplete);
@@ -872,7 +925,7 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
       for (const changed of edited) batch.edited.add(changed);
       return decision;
     },
-  };
+  });
 };
 
 /** The Library songs and streams whose genres a batch of the pass changed. */
@@ -921,6 +974,18 @@ const IDLE_CHECK_MS = 5_000;
 /** Copies whose songs are read at once; the pass reads more once they are classified. */
 const BATCH = 16;
 
+/** The same recording identity for an unplayed radio song and a counted stream. */
+const radioCopy = (song: YtAlbumSong) => ({
+  copy: videoGenreCopy(song.videoId),
+  recording: {
+    title: song.title,
+    credit: song.artists.join(", "),
+    album: song.album ?? null,
+    durationMs: song.durationMs ?? 0,
+  },
+  year: null,
+});
+
 /** [stream] as a copy to classify, or null without its song. */
 const streamCopy = (
   stream: PendingGenreStream,
@@ -929,14 +994,7 @@ const streamCopy = (
   const song = songs.get(stream.videoId);
   if (song === undefined) return null;
   return {
-    copy: videoGenreCopy(stream.videoId),
-    recording: {
-      title: song.title,
-      credit: song.artists.join(", "),
-      album: song.album ?? null,
-      durationMs: song.durationMs ?? 0,
-    },
-    year: null,
+    ...radioCopy(song),
     countedPlays: stream.countedPlays,
     lastCountedAt: stream.lastCountedAt,
   };
@@ -1250,4 +1308,121 @@ export const startDeviceGenres = (options: DeviceGenresOptions): GenrePass => {
     ...(options.edited === undefined ? {} : { edited: options.edited }),
     failed: (cause) => options.failed?.(null, cause),
   });
+};
+
+/** Anonymous counters for one radio. Checked includes cached decisions and failed attempts. */
+export interface RadioGenreProgress {
+  readonly checked: number;
+  readonly total: number;
+  readonly openingDone: boolean;
+  readonly requests: number;
+  readonly failed: number;
+}
+
+export interface RadioGenreOptions extends Pick<
+  DeviceGenresOptions,
+  "enabled" | "edited" | "turn"
+> {
+  /** Seed stream and preliminary picks first. Pass only the streams, Library tracks already have genres. */
+  readonly opening: readonly YtAlbumSong[];
+  /** All other radio songs, in priority order. Duplicate video IDs are ignored. */
+  readonly reserve: readonly YtAlbumSong[];
+  readonly signal: AbortSignal;
+  /** Read streamGenres at the opening boundary and the desired checkpoints. */
+  readonly progress: (progress: RadioGenreProgress, videoId?: string) => void;
+}
+
+const RADIO_WORKERS = 4;
+
+/** One pass per Library store. All lookups use the download classifier's device queues and cache. */
+export const createRadioGenrePass = (
+  db: LibraryDatabase,
+  {
+    sources = deviceSources,
+    queues = deviceQueues,
+  }: Partial<Pick<GenreClassifierOptions, "sources" | "queues">> = {},
+) => {
+  const version = genreClassificationVersion(sources.map((it) => it.source));
+  const active = activeArtists(db);
+  return async (options: RadioGenreOptions): Promise<RadioGenreProgress> => {
+    const seen = new Set<string>();
+    const unique = (songs: readonly YtAlbumSong[]) =>
+      songs.filter(({ videoId }) => {
+        if (seen.has(videoId)) return false;
+        seen.add(videoId);
+        return true;
+      });
+    const opening = unique(options.opening);
+    const reserve = unique(options.reserve);
+    let checked = 0;
+    let requests = 0;
+    let failed = 0;
+    const snapshot = () => ({
+      checked,
+      total: seen.size,
+      openingDone: checked >= opening.length,
+      requests,
+      failed,
+    });
+    const enabled = () => !options.signal.aborted && options.enabled();
+    const batch = genreBatch(db);
+    const classifier = createGenreClassifier({
+      db,
+      sources,
+      queues,
+      enabled,
+      ...(options.turn === undefined ? {} : { turn: options.turn }),
+      beforeRequest: () => {
+        if (!enabled()) return false;
+        requests++;
+        return true;
+      },
+      failed: () => {
+        failed++;
+      },
+    });
+    if (!enabled()) return snapshot();
+    await options.turn?.();
+    if (!enabled()) return snapshot();
+    const current = currentGenreVideos(db, [...seen], version);
+    const advance = (videoId: string) => {
+      checked++;
+      options.progress(snapshot(), videoId);
+    };
+    if (opening.length === 0) options.progress(snapshot());
+    const run = async (songs: readonly YtAlbumSong[]) => {
+      const pending: { copy: GenreCopy; artist: string; videoId: string }[] = [];
+      for (const song of songs) {
+        if (!enabled()) return;
+        if (current.has(song.videoId) && !batch.reopened.has(videoGenreCopy(song.videoId))) {
+          advance(song.videoId);
+          continue;
+        }
+        const copy = radioCopy(song);
+        pending.push({ copy, artist: artistOfCopy(copy), videoId: song.videoId });
+      }
+      const worker = async () => {
+        while (pending.length > 0 && enabled()) {
+          const index =
+            active.size < RADIO_WORKERS ? pending.findIndex((it) => !active.has(it.artist)) : -1;
+          if (index === -1) {
+            await Promise.race(active.values());
+            continue;
+          }
+          const { copy, videoId } = pending.splice(index, 1)[0]!;
+          await classifier.classify(copy, batch).catch(() => {
+            failed++;
+          });
+          if (!enabled()) return;
+          advance(videoId);
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(RADIO_WORKERS, pending.length) }, worker));
+    };
+    // Even when a slot is free, no reserve lookup gets ahead of an opening artist's next turn.
+    await run(opening);
+    await run(reserve);
+    if (batch.edited.size > 0) options.edited?.(genreCopiesApart(batch.edited));
+    return snapshot();
+  };
 };

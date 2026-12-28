@@ -128,7 +128,20 @@ describe("the playing song's card entries", () => {
     }
   });
 
-  test("keeps every other playing-song action after Song Details in its source order", () => {
+  test("the full card keeps playlist removal and device deletion together after Dislike", () => {
+    const entries = playingSongCard({
+      actions: ["delete", "removeFromPlaylist", "dislike", "cancelDownload"],
+      card: "full",
+      slots: [],
+      downloadKind: "downloaded",
+    });
+    assert.deepEqual(
+      entries.map(({ action }) => action),
+      ["editSong", "cancelDownload", "dislike", "removeFromPlaylist", "delete"],
+    );
+  });
+
+  test("other actions keep their source order before Dislike and removals", () => {
     assert.deepEqual(
       playingSongCard({
         actions: [
@@ -168,12 +181,12 @@ describe("the playing song's card entries", () => {
         "goToAlbum",
         "share",
         "editSong",
-        "removeFromPlaylist",
-        "removeFromLibrary",
         "cancelDownload",
         "retryDownload",
         "retryFailed",
         "dislike",
+        "removeFromPlaylist",
+        "removeFromLibrary",
         "delete",
       ],
     );

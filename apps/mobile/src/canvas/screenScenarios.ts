@@ -540,6 +540,20 @@ const playingCardJam = async (): Promise<void> => {
   openPlayingActions("full");
 };
 
+/** Hold a phase of the opening radio over the saved player song, without asking a provider. */
+const upNextMagic = (phase: "search" | "refining" | "ready") => async (playing: SongRow) => {
+  await releaseNoticeSaid();
+  const { showMagicOpening } = await import("./magicOpeningFixture");
+  showMagicOpening(playing, phase);
+  await nowPlaying();
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  const { playbackText } = currentLocalisation().strings;
+  await press(playbackText.queue);
+  await waitFor(() =>
+    document.body.textContent?.includes(playbackText.holdAButtonToEditThisScreen) ? null : true,
+  );
+};
+
 /** Saves a Magic Queue that [trackId] started, from the artist [title]; answers its queue's context. */
 const magicQueueOf = async (trackId: string, title: string): Promise<QueueContext> => {
   const { MAGIC_QUEUE_CONTEXT, startMagicQueue } = await import("@wave/core");
@@ -892,6 +906,39 @@ const streamedMenu = async (): Promise<void> => {
 
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   {
+    name: "playlist-timeline",
+    route: "/library/playlist-timeline/[id]",
+    shows:
+      "A populated Timeline with a two-song removal batch, one recovered song, search, calendar and End of day.",
+    target: null,
+    open: async () => {
+      await releaseNoticeSaid();
+      await (await import("./timelineScenarios")).openTimelineScenario("changes");
+    },
+  },
+  {
+    name: "playlist-timeline-removed",
+    route: "/library/playlist-timeline/[id]",
+    shows:
+      "Removed shows the latest absent song from a two-song removal batch with its historical links.",
+    target: null,
+    open: async () => {
+      await releaseNoticeSaid();
+      await (await import("./timelineScenarios")).openTimelineScenario("removed");
+    },
+  },
+  {
+    name: "playlist-timeline-version",
+    route: "/library/playlist-timeline/[id]/version",
+    shows:
+      "The Before version of a two-song removal batch, with the still-missing song selectable for recovery.",
+    target: null,
+    open: async () => {
+      await releaseNoticeSaid();
+      await (await import("./timelineScenarios")).openTimelineScenario("version");
+    },
+  },
+  {
     ...screen("dj-jam", "/dj", "DJ in Jam: You, Marina and Caio picked from the public profiles."),
     open: djJamScenario([JAM_OWNER, "canvas-marina", "canvas-caio"]),
   },
@@ -1078,6 +1125,33 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       const { currentLocalisation } = await import("@/localisation/localisation");
       await press(currentLocalisation().strings.playbackText.queue);
     },
+  },
+  {
+    ...screen(
+      "up-next-magic-search",
+      "/",
+      "Magic Queue checking its first five picks, with rotating copy and five placeholders.",
+    ),
+    target: "playing-song",
+    open: upNextMagic("search"),
+  },
+  {
+    ...screen(
+      "up-next-magic-refining",
+      "/",
+      "Magic Queue with five checked songs while the rest of the radio is ranked.",
+    ),
+    target: "playing-song",
+    open: upNextMagic("refining"),
+  },
+  {
+    ...screen(
+      "up-next-magic-ready",
+      "/",
+      "Magic Queue with a new second song and nine recommendations, the status gone.",
+    ),
+    target: "playing-song",
+    open: upNextMagic("ready"),
   },
   {
     ...screen("related", "/", "Now Playing's Related: the first of two pages of made-up songs."),

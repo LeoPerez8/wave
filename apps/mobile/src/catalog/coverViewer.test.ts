@@ -12,7 +12,13 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 type Handlers = Record<string, (event: Record<string, unknown>) => void>;
 /** Whether TalkBack runs, what it was moved to, and the viewer's gestures. */
-const phone: { reader: boolean; focused: unknown[]; pan: Handlers; pinch: Handlers } = {
+const phone: {
+  reader: boolean;
+  focused: unknown[];
+  pan: Handlers;
+  pinch: Handlers;
+  tap?: { enabled: boolean; onActivate: () => void };
+} = {
   reader: false,
   focused: [],
   pan: {},
@@ -23,17 +29,19 @@ Object.assign(globalThis, { __coverViewer: phone });
 const core = JSON.stringify(import.meta.resolve("@wave/core"));
 const react = JSON.stringify(import.meta.resolve("react"));
 
-const [{ AlbumBackCover }, overlay, { OverlayFill }] = await loadWithStubs<
+const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = await loadWithStubs<
   [
     typeof import("./AlbumBackCover.tsx"),
     typeof import("../overlay/overlay.ts"),
     typeof import("../overlay/OverlayFill.tsx"),
+    typeof import("./CoverViewer.tsx"),
   ]
 >(
   [
     import.meta.resolve("./AlbumBackCover.tsx"),
     import.meta.resolve("../overlay/overlay.ts"),
     import.meta.resolve("../overlay/OverlayFill.tsx"),
+    import.meta.resolve("./CoverViewer.tsx"),
   ],
   {
     ...nativeStubs(),
@@ -62,6 +70,7 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }] = await loadWithStubs<
       export const GestureDetector = ({ children }) => children;
       export const usePanGesture = config => (globalThis.__coverViewer.pan = config);
       export const usePinchGesture = config => (globalThis.__coverViewer.pinch = config);
+      export const useTapGesture = config => (globalThis.__coverViewer.tap = config);
       export const useSimultaneousGestures = () => null;
     `),
     "react-native-worklets": stubModule(
@@ -162,6 +171,18 @@ test("the page's cover is a button named for what it opens, with nothing mounted
   assert.equal(all(root, "artwork").length, 1);
   await tapCover(root);
   assert.equal(viewer(root).length, 1);
+  assert.equal(phone.tap?.enabled, false);
+});
+
+test("a tap closes the menu preview", async () => {
+  const root = await mount();
+  await act(() => {
+    openCoverViewer({ title: "Transa", uri: COVER, pageSide: 44, from: null, tapToClose: true });
+  });
+  assert.equal(viewer(root).length, 1);
+  assert.equal(phone.tap?.enabled, true);
+  await act(() => phone.tap!.onActivate());
+  assert.equal(viewer(root).length, 0);
 });
 
 test("the album head puts its cover beside credits and the cover opens at that displayed size", async () => {

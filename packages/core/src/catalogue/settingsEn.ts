@@ -35,6 +35,7 @@ export const settingsEn = {
     playlists: "Playlists",
     tabBar: "Tab bar",
     nowPlaying: "Now Playing",
+    songMenu: "Song menu",
   },
   layoutPageSummaries: {
     home: "Sections and order",
@@ -42,6 +43,7 @@ export const settingsEn = {
     playlists: "Sections and order",
     tabBar: "Buttons and order",
     nowPlaying: "Buttons and order",
+    songMenu: "Shortcuts and order",
   },
   layoutSearchHead: "Search",
   appearanceModeHead: "Mode",

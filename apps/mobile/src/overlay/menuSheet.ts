@@ -1,4 +1,9 @@
-import { menuLayout, type CollectionSubject, type MenuSubject } from "@wave/core";
+import {
+  menuLayout,
+  type CollectionSubject,
+  type MenuSubject,
+  type SongShortcut,
+} from "@wave/core";
 
 import type { MenuCardChoice, MenuChoice } from "./MenuChoices";
 
@@ -22,14 +27,15 @@ export interface MenuSheetPlay {
  * How [S]'s menu is laid out: a collection's needs [play] for its Play card and Shuffle row,
  * unless it's [empty] (no songs to play); a song's or an entry's has none to give.
  */
-export type MenuSheetOptions<S extends MenuSubject> = MenuSheetLast &
+export type MenuSheetOptions<S extends MenuSubject> = MenuSheetPlacement &
   ([S] extends [CollectionSubject]
     ? | { readonly empty?: false | undefined; readonly play: MenuSheetPlay }
       | { readonly empty: true; readonly play?: MenuSheetPlay | undefined }
     : { readonly empty?: boolean | undefined; readonly play?: MenuSheetPlay | undefined });
 
-/** Entries that end the menu's list, never behind More (Core's `menuLayout` `last`). */
-interface MenuSheetLast {
+interface MenuSheetPlacement {
+  readonly songShortcuts?: readonly SongShortcut[] | undefined;
+  /** Entries that end the menu's list, never behind More (Core's `menuLayout` `last`). */
   readonly last?: readonly MenuChoice[] | undefined;
 }
 
@@ -51,12 +57,12 @@ export const menuSheet = <S extends MenuSubject>(
     play,
     empty = false,
     last = [],
-  } = (options ?? {}) as {
+    songShortcuts,
+  } = (options ?? {}) as MenuSheetPlacement & {
     play?: MenuSheetPlay | undefined;
     empty?: boolean;
-    last?: readonly MenuChoice[] | undefined;
   };
-  const layout = menuLayout(subject, entries, { empty, last });
+  const layout = menuLayout(subject, entries, { empty, last, songShortcuts });
   return {
     cards: layout.cards.flatMap((card): MenuCardChoice[] => {
       if (card === "play")

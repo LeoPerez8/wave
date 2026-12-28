@@ -1,7 +1,6 @@
-import { RADIUS, type QueueContext } from "@wave/core";
+import { type QueueContext } from "@wave/core";
 
-import { Artwork } from "@/catalog/Artwork";
-import { CELL } from "@/catalog/grid";
+import { MenuArtwork } from "@/overlay/MenuArtwork";
 import { useLocalisation, currentLocalisation } from "@/localisation/localisation";
 import { pressedRect } from "@/motion/pressedRect";
 import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
@@ -83,7 +82,7 @@ function DiscActionsMenu({
   return (
     <>
       <CardHeading>
-        <Artwork uri={album.artworkUri} size={CELL * 5} radius={RADIUS.row} />
+        <MenuArtwork title={album.title} uri={album.artworkUri} />
         <CardHeadingLines title={strings.library.disc(disc)} subtitle={album.title} />
       </CardHeading>
       <MenuChoices {...sheet} />

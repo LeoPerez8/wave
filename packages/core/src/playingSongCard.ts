@@ -57,6 +57,17 @@ const ORDER: readonly PlayingSongCardAction[] = [
   "editSong",
 ];
 
+const LAST: readonly PlayingSongCardAction[] = [
+  "dislike",
+  "removeDislike",
+  "removeFromPlaylist",
+  "takeOut",
+  "removeFromQueue",
+  "removeFromHistory",
+  "removeFromLibrary",
+  "delete",
+];
+
 const NEVER: ReadonlySet<string> = new Set([
   "related",
   "queue",
@@ -102,11 +113,9 @@ export const playingSongCard = ({
       (action): action is PlayingSongCardAction =>
         !ORDER.includes(action as PlayingSongCardAction) &&
         !NEVER.has(action) &&
-        action !== "dislike" &&
-        action !== "delete",
+        !LAST.includes(action as PlayingSongCardAction),
     ),
-    "dislike",
-    "delete",
+    ...LAST,
   ];
   const entries = order.flatMap((action): PlayingSongCardEntry[] => {
     if (NEVER.has(action)) return [];

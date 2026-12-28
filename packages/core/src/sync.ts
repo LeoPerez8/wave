@@ -26,6 +26,7 @@ export const syncsPreference = (key: string): boolean => !RETIRED_PREFERENCES.ha
  */
 const PHONE_UI_PREFERENCES: ReadonlySet<string> = new Set([
   "settings.tabBar",
+  "settings.songShortcuts",
   "settings.swipeActions",
   "settings.longPressDelayMs",
   "settings.glass",

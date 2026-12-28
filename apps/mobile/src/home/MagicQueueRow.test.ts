@@ -291,6 +291,7 @@ const homeStubs = {
     export const CardHeadingLines = props => createElement("CardHeadingLines", props);
   `),
   "@/catalog/Artwork": host("Artwork"),
+  "@/overlay/MenuArtwork": host("MenuArtwork"),
   "@/motion/pressedRect": noop("pressedRect"),
   "@/overlay/alert": noop("showError", "showMessage"),
   "@/overlay/toast": stubModule(

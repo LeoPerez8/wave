@@ -436,3 +436,28 @@ all four Most played choices the thin accent underline used by Mixes and playlis
 | 16  | Accounts         | Accepted |
 | 17  | Collaboration    | Accepted |
 | 18  | Music folders    | Accepted |
+
+## Long-press menu (2026-12-27, #3028)
+
+The owner approved the revised mock with the compact heading at both heights.
+
+| Idea                                                          | Verdict      |
+| ------------------------------------------------------------- | ------------ |
+| 1. Tint the heading from artwork                              | Accepted     |
+| 2. Tap the cover to enlarge it                                | Accepted     |
+| 3. Keep a 44 dp cover beside title and artist at both heights | Accepted     |
+| 4. Separate action groups without titles                      | Accepted     |
+| 5. Choose and order song shortcuts                            | Accepted     |
+| 6. Hold, slide and release to choose                          | Not selected |
+| 7. Toggle favorite, dislike, shuffle mode and repeat in place | Accepted     |
+| 8. Return from pickers to the same place                      | Not selected |
+| 9. Show queue position and copies                             | Not selected |
+| 10. Name the playlist and show the file size for deletion     | Accepted     |
+
+## 2026-12-27 · Magic Queue opening (#3038)
+
+**Accepted.** Check the first five recommendations before showing them. Keep the seed playing.
+Under the existing heading, a small equalizer and changing lines about the song or artist accompany
+five placeholders, then the first five songs while the rest of the radio competes for a place.
+The owner preferred playful, rotating copy to a single loading message. The indicator leaves when
+the songs settle. See the three `up-next-magic-*` [canvas states](canvas.md).

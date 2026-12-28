@@ -517,3 +517,42 @@ test("planted offenders fail each shared-component guard, through the real APIs 
     "planted/Close.tsx#Link",
   ]);
 });
+
+test("Timeline windows the calendar, batches, removals and historical playlist (#3023)", () => {
+  for (const path of [
+    "app/library/playlist-timeline/[id].tsx",
+    "app/library/playlist-timeline/[id]/version.tsx",
+  ]) {
+    const page = sources[path] ?? "";
+    assert.ok(/<(?:FlatList|LegendList)\b/.test(page), path);
+    assert.doesNotMatch(
+      page.slice(page.indexOf("export default function")),
+      /<ScrollView|\.map\(\([^)]*\) => \(?\s*</,
+    );
+  }
+});
+
+test("Timeline prepares local content before navigation and resolves playback only on demand (#3025)", () => {
+  for (const path of [
+    "library/libraryPlaylistPage.tsx",
+    "library/PlaylistViewportExperiment.tsx",
+  ]) {
+    assert.match(sources[path] ?? "", /preparePlaylistTimeline\(/, path);
+  }
+  const store = sources["library/playlistStore.ts"] ?? "";
+  assert.doesNotMatch(store, /selectPlaylistTimelineVersions\(/);
+  assert.match(store, /selectPlaylistTimelineVersion\(/);
+  const version = sources["app/library/playlist-timeline/[id]/version.tsx"] ?? "";
+  assert.doesNotMatch(version, /usePlaylistTimelineVersionEntries|<Image/);
+  assert.match(version, /<HistoricalSongRow/);
+});
+
+test("Timeline song covers use the sized artwork component (#3025)", () => {
+  const rows = sources["songs/SongRow.tsx"] ?? "";
+  const historical = rows.slice(rows.indexOf("export const HistoricalSongRow"));
+  const timeline = sources["app/library/playlist-timeline/[id].tsx"] ?? "";
+  for (const source of [historical, timeline]) {
+    assert.ok(!source.includes("<Image"));
+    assert.ok(source.includes("<Artwork"));
+  }
+});

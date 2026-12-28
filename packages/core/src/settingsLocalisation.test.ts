@@ -59,6 +59,7 @@ test("Settings' pages and Layout's pages read in Portuguese", () => {
     "Playlists",
     "Barra de abas",
     "Tocando agora",
+    "Menu da música",
   ]);
   assert.deepEqual(Object.values(pt.settings.layoutPageSummaries), [
     "Seções e ordem",
@@ -66,6 +67,7 @@ test("Settings' pages and Layout's pages read in Portuguese", () => {
     "Seções e ordem",
     "Botões e ordem",
     "Botões e ordem",
+    "Atalhos e ordem",
   ]);
   assert.deepEqual(Object.values(en.settings.layoutPageSummaries), [
     "Sections and order",
@@ -73,6 +75,7 @@ test("Settings' pages and Layout's pages read in Portuguese", () => {
     "Sections and order",
     "Buttons and order",
     "Buttons and order",
+    "Shortcuts and order",
   ]);
   assert.deepEqual(
     [

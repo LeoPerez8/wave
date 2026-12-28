@@ -111,6 +111,24 @@ export type {
 export { trackRowTrailing } from "./trackRowTrailing.ts";
 export type { TrackRowTrailingInput } from "./trackRowTrailing.ts";
 export { trackRowDownloaded } from "./trackRowDownloaded.ts";
+export {
+  canRecoverTimelineSong,
+  latestMissingTimelineRemovals,
+  latestMissingTimelineSongs,
+  playlistTimelineDays,
+  playlistTimelineKind,
+  recoverTimelineSongs,
+  searchTimelineAction,
+  timelineCopySongs,
+  timelineRecoveryIsCurrent,
+} from "./playlistTimeline.ts";
+export type {
+  TimelineAction,
+  TimelineDay,
+  TimelineKind,
+  TimelineSong,
+  TimelineVersion,
+} from "./playlistTimeline.ts";
 export type { TrackRowDownloadedInput } from "./trackRowDownloaded.ts";
 export { songRowShape, songRowTrackId, songRowView } from "./songRowView.ts";
 export { songRowSwipeDirections } from "./songRowSwipeDirections.ts";
@@ -1238,7 +1256,7 @@ export {
   type SongDetailOpens,
   type SongDetailValue,
 } from "./songDetails.ts";
-export { songFileLines, type SongFile, type SongFileLines } from "./songFile.ts";
+export { songFileSize, songFileLines, type SongFile, type SongFileLines } from "./songFile.ts";
 export { groupSongs } from "./groupSongs.ts";
 export {
   confirmedRemoval,
@@ -3104,7 +3122,20 @@ export { applyJournalChanges } from "./journalChanges.ts";
 export type { JournalChanges } from "./journalChanges.ts";
 export { goToDestination } from "./goToDestination.ts";
 export type { GoToDestination, GoToEntry, GoToLookups, GoToSong } from "./goToDestination.ts";
-export { MENU_CARD_LABELS, PLAY_ACTION_LABELS, isPlayCard, menuLayout } from "./menuLayout.ts";
+export {
+  editSongShortcuts,
+  readSongShortcuts,
+  SONG_SHORTCUTS,
+  MAX_MENU_CARDS,
+  type SongShortcut,
+} from "./songShortcuts.ts";
+export {
+  MENU_CARD_LABELS,
+  PLAY_ACTION_LABELS,
+  isPlayCard,
+  isSongRemoval,
+  menuLayout,
+} from "./menuLayout.ts";
 export type {
   CollectionSubject,
   MenuCard,
@@ -3948,6 +3979,7 @@ export {
   type SnapshotVersions,
 } from "./recommendationSnapshot.ts";
 
+export { magicOpeningSteps, type MagicOpening, type MagicOpeningInput } from "./magicOpening.ts";
 export { homeMixBuildsDue } from "./homeMixBuilds.ts";
 export {
   completeMagicRadioBatch,

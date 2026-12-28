@@ -51,14 +51,14 @@ export interface DesktopAccountView {
 }
 
 /** Why a request with the session didn't go: its code is the native module's. */
-export type WaveAccountErrorCode =
+type WaveAccountErrorCode =
   | "ERR_WAVE_SIGNED_OUT"
   | "ERR_WAVE_SESSION_ENDED"
   | "ERR_WAVE_OFFLINE"
   | "ERR_WAVE_UNREACHABLE"
   | "ERR_WAVE_FORBIDDEN_REQUEST";
 
-export class WaveAccountError extends Error {
+class WaveAccountError extends Error {
   readonly code: WaveAccountErrorCode;
   constructor(code: WaveAccountErrorCode) {
     super(`Wave account: ${code}`);
@@ -108,6 +108,23 @@ const ID_TOKEN_REFUSALS: ReadonlySet<unknown> = new Set(["invalid_id_token", "id
 const refusesIdToken = async (response: Response): Promise<boolean> => {
   const answer = (await response.json().catch(() => ({}))) as { error?: unknown } | null;
   return ID_TOKEN_REFUSALS.has(answer?.error);
+};
+
+// syncCycle reads a page or one part. Both action and visibility writes use the bare query.
+const TIMELINE =
+  /^\/v1\/timeline\?playlist=([^&]+)(&(?:since=\d{1,15}(?:&hiddenSince=\d{1,15})?|sequence=\d{1,15}&part=\d{1,5}))?$/;
+const timelineRequest = (method: string, path: string, body: string | null): boolean => {
+  const match = TIMELINE.exec(path);
+  if (!match) return false;
+  if (match[2] === undefined) {
+    if (method !== "PUT" || body === null) return false;
+  } else if (method !== "GET" || body !== null) return false;
+  try {
+    const id = decodeURIComponent(match[1]!);
+    return id.length <= 16_384 && encodeURIComponent(id) === match[1];
+  } catch {
+    return false;
+  }
 };
 
 const PULL = /^\/v1\/pull(\?since=[0-9A-Za-z_-]*)?$/;
@@ -394,6 +411,7 @@ export const createWaveAccount = (deps: WaveAccountDeps): WaveAccountService => 
         (method === "POST" && path === "/v1/push") ||
         (method === "GET" &&
           (PULL.test(path) || ticketmaster(path) || (body === null && genius(path)))) ||
+        timelineRequest(method, path, body) ||
         isCollaborationRequest(method, path);
       if (!allowed) throw new WaveAccountError("ERR_WAVE_FORBIDDEN_REQUEST");
       const response = await send(method, path, body, signal);

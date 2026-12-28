@@ -30,7 +30,27 @@ interface Held {
   readonly changeNo: number;
 }
 
+interface TimelineAction {
+  readonly id: string;
+  readonly sequence: number;
+  readonly at: number;
+  readonly kind: string;
+  readonly authorId: string | null;
+  readonly complete: boolean;
+  readonly before: readonly unknown[];
+  readonly after: readonly unknown[];
+}
+
+interface TimelineHidden {
+  readonly actionId: string;
+  readonly hidden: boolean;
+  readonly changedAt: number;
+  readonly phoneId: string;
+}
+
 export interface TestSyncService extends SyncTransport {
+  /** A session-bound view of the same service, as each signed-in device uses. */
+  readonly asAccount: (accountId: string) => SyncTransport;
   /** The rows the account holds, by table (the winning change of each). */
   readonly rows: () => SyncTables;
   /** Every request made, as `METHOD path`. */
@@ -97,6 +117,8 @@ export const testSyncService = (
   const now = options.now ?? Date.now;
   const held = new Map<string, Held>();
   let changeSeq = 0;
+  const timelineActions = new Map<string, TimelineAction[]>();
+  const timelineHidden = new Map<string, TimelineHidden>();
 
   const rowsOf = (table: Table) =>
     [...held.values()].filter((entry) => entry.table === table).map((entry) => entry.row);
@@ -192,6 +214,102 @@ export const testSyncService = (
     };
   };
 
+  const requestFor = async (
+    accountId: string,
+    method: "GET" | "POST" | "PUT",
+    path: string,
+    body: string | null,
+  ) => {
+    service.requests.push(`${method} ${path}`);
+    if (service.offline) throw Object.assign(new Error("offline"), { code: "ERR_WAVE_OFFLINE" });
+    if (service.refuse > 0) {
+      service.refuse -= 1;
+      return { status: 429, body: '{"error":"limit","limit":"maxRequestsPerMinute"}' };
+    }
+    if (method === "POST" && path === "/v1/push") {
+      if (body === null) return { status: 400, body: '{"error":"bad_request"}' };
+      if (new TextEncoder().encode(body).length > MAX_BODY_BYTES) {
+        return { status: 413, body: '{"error":"limit","limit":"maxBodyBytes"}' };
+      }
+      const rows = JSON.parse(body) as Partial<SyncTables>;
+      const unknown = service.unknownTables.find((table) => table in rows);
+      if (unknown !== undefined) {
+        const detail = `${unknown} isn't a table`;
+        return { status: 400, body: JSON.stringify({ error: "bad_request", detail }) };
+      }
+      const pushed = push(rows);
+      if ("limit" in pushed) {
+        return { status: 413, body: JSON.stringify({ error: "limit", limit: pushed.limit }) };
+      }
+      return { status: 200, body: JSON.stringify(pushed) };
+    }
+    const since = /^\/v1\/pull\?since=(\d+)$/.exec(path)?.[1];
+    if (method === "GET" && since !== undefined) {
+      return {
+        status: 200,
+        body: JSON.stringify({ ...pull(Number(since)), ...options.pullExtras?.() }),
+      };
+    }
+    const timeline =
+      /^\/v1\/timeline\?playlist=([^&]+)(?:&since=(\d+)(?:&hiddenSince=\d+)?)?$/.exec(path);
+    if (timeline !== null) {
+      const playlistId = decodeURIComponent(timeline[1]!);
+      const cursor = Number(timeline[2] ?? "0");
+      if (method === "GET") {
+        const actions = timelineActions.get(playlistId) ?? [];
+        const page = actions.filter((action) => action.sequence > cursor).slice(0, 100);
+        const hidden = [...timelineHidden.entries()]
+          .filter(([key]) => key.startsWith(`${playlistId}:${accountId}:`))
+          .map(([, state]) => state);
+        const next = String(page.at(-1)?.sequence ?? cursor);
+        return {
+          status: 200,
+          body: JSON.stringify({
+            actions: page,
+            hidden,
+            cursor: next,
+            more: actions.some((action) => action.sequence > Number(next)),
+          }),
+        };
+      }
+      if (method === "PUT" && body !== null) {
+        const payload = JSON.parse(body) as { action?: TimelineAction } & Partial<TimelineHidden>;
+        if (payload.action !== undefined) {
+          const actions = timelineActions.get(playlistId) ?? [];
+          const existing = actions.find((action) => action.id === payload.action!.id);
+          if (existing) return { status: 200, body: JSON.stringify({ action: existing }) };
+          const action = { ...payload.action, sequence: actions.length + 1 };
+          actions.push(action);
+          timelineActions.set(playlistId, actions);
+          return { status: 200, body: JSON.stringify({ action }) };
+        }
+        if (
+          typeof payload.actionId === "string" &&
+          typeof payload.hidden === "boolean" &&
+          Number.isSafeInteger(payload.changedAt) &&
+          typeof payload.phoneId === "string"
+        ) {
+          const key = `${playlistId}:${accountId}:${payload.actionId}`;
+          const current = timelineHidden.get(key);
+          if (
+            current === undefined ||
+            current.changedAt < payload.changedAt! ||
+            (current.changedAt === payload.changedAt && current.phoneId < payload.phoneId)
+          ) {
+            timelineHidden.set(key, {
+              actionId: payload.actionId,
+              hidden: payload.hidden,
+              changedAt: payload.changedAt!,
+              phoneId: payload.phoneId,
+            });
+          }
+          return { status: 204, body: "" };
+        }
+      }
+    }
+    return { status: 404, body: '{"error":"not_found"}' };
+  };
+
   const service: TestSyncService = {
     offline: false,
     refuse: 0,
@@ -199,43 +317,14 @@ export const testSyncService = (
     publishedLooksLimit: undefined,
     unknownTables: [],
     requests: [],
+    asAccount: (accountId) => ({
+      request: (method, path, body) => requestFor(accountId, method, path, body),
+    }),
     pushTables: push,
     pullTables: pull,
     rows: () =>
       Object.fromEntries(TABLES.map((table) => [table, rowsOf(table)])) as unknown as SyncTables,
-    request: async (method, path, body) => {
-      service.requests.push(`${method} ${path}`);
-      if (service.offline) throw Object.assign(new Error("offline"), { code: "ERR_WAVE_OFFLINE" });
-      if (service.refuse > 0) {
-        service.refuse -= 1;
-        return { status: 429, body: '{"error":"limit","limit":"maxRequestsPerMinute"}' };
-      }
-      if (method === "POST" && path === "/v1/push") {
-        if (body === null) return { status: 400, body: '{"error":"bad_request"}' };
-        if (new TextEncoder().encode(body).length > MAX_BODY_BYTES) {
-          return { status: 413, body: '{"error":"limit","limit":"maxBodyBytes"}' };
-        }
-        const rows = JSON.parse(body) as Partial<SyncTables>;
-        const unknown = service.unknownTables.find((table) => table in rows);
-        if (unknown !== undefined) {
-          const detail = `${unknown} isn't a table`;
-          return { status: 400, body: JSON.stringify({ error: "bad_request", detail }) };
-        }
-        const pushed = push(rows);
-        if ("limit" in pushed) {
-          return { status: 413, body: JSON.stringify({ error: "limit", limit: pushed.limit }) };
-        }
-        return { status: 200, body: JSON.stringify(pushed) };
-      }
-      const since = /^\/v1\/pull\?since=(\d+)$/.exec(path)?.[1];
-      if (method === "GET" && since !== undefined) {
-        return {
-          status: 200,
-          body: JSON.stringify({ ...pull(Number(since)), ...options.pullExtras?.() }),
-        };
-      }
-      return { status: 404, body: '{"error":"not_found"}' };
-    },
+    request: (method, path, body) => requestFor("ana@example.com", method, path, body),
   };
   return service;
 };

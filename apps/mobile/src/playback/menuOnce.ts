@@ -1,7 +1,7 @@
 /**
  * A song's long-press menu, worked out once (#1643): its entries are planned
- * from what's in memory as it opens, and nothing it shows follows the stores
- * while it's open, so no entry joins, leaves or moves under a sliding finger.
+ * from what's in memory as it opens. Only the star and dislike can switch
+ * in place, so no entry joins, leaves or moves under a sliding finger.
  * A tap plans the menu again from the state at that moment and runs its own
  * entry as planned now: a song starred elsewhere since the menu opened isn't
  * starred again, and a YT Music song the Library has by now acts as that song.
@@ -16,37 +16,66 @@ export interface MenuOnceReads<E> {
     readonly entries: readonly E[];
     readonly run: (entry: E) => void;
   }>;
-  /** Closes the menu: a tap does it first. */
+  /** Closes the menu before a one-way action. */
   readonly finish: () => void;
+  /** Favorites' unresolved songs can be unstarred but cannot be starred again. */
+  readonly unstarOnly?: boolean;
   /** The state couldn't be read at the tap. */
   readonly failed: (error: unknown) => void;
 }
 
-/** One entry as the menu shows it, and what a tap on it does. */
-export interface OnceEntry<E> {
+/** The other direction of a reversible action, including its own tap-time check. */
+export interface MenuMark {
+  readonly reverse?:
+    | {
+        readonly action: "favorite" | "unfavorite" | "dislike" | "removeDislike";
+        readonly onPress: () => void;
+      }
+    | undefined;
+}
+
+export interface OnceEntry<E> extends MenuMark {
   readonly entry: E;
   readonly press: () => void;
 }
 
-/**
- * The menu's entries, planned once ([reads].open). A tap closes the menu, then
- * runs the entry with the same action as the menu is planned at the tap; none
- * when that entry has left the menu since (what it stood on changed), as a
- * row's swipe does (Core's `shownSwipeEntry`).
- */
+const opposite = (action: string) => {
+  switch (action) {
+    case "favorite":
+      return "unfavorite";
+    case "unfavorite":
+      return "favorite";
+    case "dislike":
+      return "removeDislike";
+    case "removeDislike":
+      return "dislike";
+    default:
+      return undefined;
+  }
+};
+
+/** A tap runs only the exact action shown, if still available. Marks keep their slot open. */
 export const entriesOnce = <E extends { readonly action: string }>(
   reads: MenuOnceReads<E>,
-): readonly OnceEntry<E>[] =>
-  reads.open().map((entry) => ({
-    entry,
-    press: () => {
-      reads.finish();
-      reads
-        .tap()
-        .then(({ entries, run }) => {
-          const now = entries.find(({ action }) => action === entry.action);
-          if (now !== undefined) run(now);
-        })
-        .catch(reads.failed);
-    },
-  }));
+): readonly OnceEntry<E>[] => {
+  const tap = (shown: string) => {
+    reads
+      .tap()
+      .then(({ entries, run }) => {
+        const now = entries.find(({ action }) => action === shown);
+        if (now !== undefined) run(now);
+      })
+      .catch(reads.failed);
+  };
+  return reads.open().map((entry) => {
+    const action = reads.unstarOnly ? undefined : opposite(entry.action);
+    return {
+      entry,
+      press: () => {
+        if (!action) reads.finish();
+        tap(entry.action);
+      },
+      reverse: action && { action, onPress: () => tap(action) },
+    };
+  });
+};

@@ -153,6 +153,10 @@ export const keepLibraryQuery = <A>(query: LibraryQuery<A>): (() => void) => {
   return registry.keep(definition.key, definition.reads, definition.traits);
 };
 
+/** Read an already mounted route's result without starting or retaining another query. */
+export const peekLibraryQuery = <A>(query: LibraryQuery<A>): A | undefined =>
+  registry.current(query.key)?.value as A | undefined;
+
 /** How many pushed screens opened last stay kept for a quick return (`keepRecentlyOpened`). */
 const RECENT_SCREENS_KEPT = 8;
 

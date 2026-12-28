@@ -17,7 +17,9 @@ interface Now {
 }
 const now = makeExternalStore<Now>({ download: null, release: undefined });
 const seen: {
-  menu?: { readonly extraEntries: readonly { readonly onPress: () => void }[] };
+  menu?: {
+    readonly extraEntries: readonly { readonly action: string; readonly onPress: () => void }[];
+  };
   card?: (finish: () => void) => ReactNode;
 } = {};
 const row = { id: 4, name: "Road", trackCount: 1, unavailableCount: 0, durationMs: 60_000 };
@@ -107,7 +109,7 @@ test("the open card's download and release-date progress move with the page's", 
   await act(() => {
     page = create(createElement(Screen));
   });
-  seen.menu!.extraEntries[0]!.onPress();
+  seen.menu!.extraEntries.find((entry) => entry.action === "playlistStatus")!.onPress();
   await act(() => {
     card = create(seen.card!(() => {}) as ReturnType<typeof createElement>);
   });

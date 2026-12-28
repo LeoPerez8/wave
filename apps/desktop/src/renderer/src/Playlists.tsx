@@ -47,7 +47,11 @@ type FramingAdjustment = Parameters<typeof adjustFraming>[2];
 
 interface Options {
   /** Opens a playlist's page, or its Graveyard. */
-  readonly go: (route: { readonly kind: "playlist" | "graveyard"; readonly id: number }) => void;
+  readonly go: (
+    route:
+      | { readonly kind: "playlist"; readonly id: number }
+      | { readonly kind: "timeline"; readonly id: number; readonly name: string },
+  ) => void;
   /** A playlist was deleted: leave its pages. */
   readonly deleted: (playlistId: number) => void;
   /** Says an edit failed, in the window's error line. */
@@ -59,7 +63,7 @@ interface Options {
 }
 
 /** The menu entries that change a collaborative playlist for every member. */
-const EDITS: ReadonlySet<string> = new Set(["renamePlaylist", "graveyard", "deletePlaylist"]);
+const EDITS: ReadonlySet<string> = new Set(["renamePlaylist", "deletePlaylist"]);
 
 type Naming =
   | { readonly kind: "create"; readonly initial: string; readonly target?: PlaylistCreateTarget }
@@ -138,7 +142,7 @@ export function usePlaylistEdits({ go, deleted, failed, changed, importStarted }
   };
 
   /**
-   * A playlist's menu: Rename, its Graveyard, sharing and Delete. A collaborative one keeps only
+   * A playlist's menu: Rename, its Timeline, sharing and Delete. A collaborative one keeps only
    * sharing: the desktop edits none of it. Its image is a click on its cover (`openCover`).
    */
   const playlistItems = async (playlistId: number): Promise<readonly MenuItem[]> => {
@@ -169,15 +173,11 @@ export function usePlaylistEdits({ go, deleted, failed, changed, importStarted }
         label: labels.renamePlaylist,
         run: () => setNaming({ kind: "rename", initial: info.name, playlistId }),
       },
-      ...(info.graveyard > 0
-        ? [
-            {
-              key: "graveyard",
-              label: text.playlists.graveyard,
-              run: () => go({ kind: "graveyard", id: playlistId }),
-            },
-          ]
-        : []),
+      {
+        key: "timeline",
+        label: text.playlists.timeline,
+        run: () => go({ kind: "timeline", id: playlistId, name: info.name }),
+      },
       ...(ytMusic
         ? [
             {

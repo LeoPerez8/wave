@@ -4,6 +4,7 @@ import {
   entryDivider,
   fitMenuCards,
   isPlayCard,
+  isSongRemoval,
   type MenuCard,
   RADIUS,
   ICON,
@@ -49,6 +50,32 @@ export interface MenuChoice {
   readonly waiting?: boolean | undefined;
   /** A song's Go to Album or Go to Artist: where it leads, under its label (#2377). */
   readonly destination?: MenuDestination | undefined;
+}
+
+/** Separate adjacent groups without adding rows or disturbing the sheet's measured height. */
+function group({ action, destructive }: MenuChoice) {
+  if (destructive || isSongRemoval(action)) return "removal";
+  switch (action) {
+    case "play":
+    case "playNext":
+    case "addToQueue":
+    case "magicQueue":
+    case "shuffle":
+    case "repeat":
+    case "lyrics":
+      return "playback";
+    case "goToAlbum":
+    case "goToArtist":
+    case "showInPlaylists":
+    case "related":
+      return "navigation";
+    case "removeFromPlaylists":
+    case "deletePlaylist":
+    case "leavePlaylist":
+      return "removal";
+    default:
+      return "tools";
+  }
 }
 
 const NO_MORE: readonly MenuChoice[] = [];
@@ -188,6 +215,12 @@ export function MenuChoices({
   const entries = expanded || expandable ? [...common, ...more] : common;
   const rows = entries.length + (showsMore ? 1 : 0);
 
+  const divider = (entry: MenuChoice, index: number) => {
+    if (!sheet) return entryDivider(index, rows, flow);
+    const next = entries[index + 1];
+    return next !== undefined && group(entry) !== group(next);
+  };
+
   const items = entries.map((entry, index) => (
     <View
       // A waiting row may stand for the entry the row above settled to.
@@ -200,7 +233,7 @@ export function MenuChoices({
           action={entry.action}
           label={entry.label.includes(" · ") ? entry.label : undefined}
           onPress={entry.onPress}
-          divider={entryDivider(index, rows, flow)}
+          divider={divider(entry, index)}
           accessibilityHint={accessibilityHint}
         />
       ) : (
@@ -208,7 +241,7 @@ export function MenuChoices({
           action={entry.action}
           label={entry.label}
           onPress={entry.onPress}
-          divider={entryDivider(index, rows, flow)}
+          divider={divider(entry, index)}
           destructive={entry.destructive === true}
           detail={entry.detail}
           line={entry.line}

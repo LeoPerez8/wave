@@ -11,6 +11,9 @@ import { streamGenres, streamedSongGenres } from "@wave/client/db/streamedGenres
 import { streamGenreHints, withBesideGenres } from "@wave/client/db/genreClassifications";
 import {
   confirmedTrackGenre,
+  createRadioGenrePass,
+  type RadioGenreOptions,
+  type RadioGenreProgress,
   type ConfirmedTrackGenreOptions,
   type GenrePass,
 } from "@wave/client/genreClassifier";
@@ -96,6 +99,10 @@ export interface SongDetailsStore {
    * read and write it makes waits for a free turn (`options.turn`).
    */
   readonly startGenres: (options: Omit<PhoneGenresOptions, "db">) => Effect.Effect<GenrePass>;
+  /** Checks the opening radio on free turns. Interrupting the Effect cancels the session's work. */
+  readonly classifyRadioGenres: (
+    options: Omit<RadioGenreOptions, "signal">,
+  ) => Effect.Effect<RadioGenreProgress, LibraryStoreError>;
   /** The genre Fix Songs writes into a file without one (`confirmedTrackGenre`). */
   readonly confirmedGenre: (
     options: Omit<ConfirmedTrackGenreOptions, "db">,
@@ -111,6 +118,7 @@ export const songDetailsStore = ({
 }: LibraryStoreAccess): SongDetailsStore => {
   // Taken as a read is asked for, not in it: off the JS thread it runs again and must ask the same.
   let now = 0;
+  const classifyRadio = createRadioGenrePass(db);
   const detailsRead = keptReads(
     (song: DetailedSong) => JSON.stringify(song),
     (song) => (db) => selectSongDetails(db, song, now),
@@ -159,6 +167,11 @@ export const songDetailsStore = ({
     streamGenres: (videoIds) =>
       attempt("read streamed songs' genres for Magic Queue", (db) => streamGenres(db, videoIds)),
     startGenres: (options) => Effect.promise(() => startPhoneGenres({ ...options, db })),
+    classifyRadioGenres: (options) =>
+      Effect.tryPromise({
+        try: (signal) => classifyRadio({ ...options, signal }),
+        catch: (cause) => new LibraryStoreError({ operation: "check radio genres", cause }),
+      }),
     confirmedGenre: (options) =>
       Effect.tryPromise({
         try: () => confirmedTrackGenre({ ...options, db }),

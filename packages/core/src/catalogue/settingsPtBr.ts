@@ -27,6 +27,7 @@ export const settingsPtBr: typeof settingsEn = {
     playlists: "Playlists",
     tabBar: "Barra de abas",
     nowPlaying: "Tocando agora",
+    songMenu: "Menu da música",
   },
   layoutPageSummaries: {
     home: "Seções e ordem",
@@ -34,6 +35,7 @@ export const settingsPtBr: typeof settingsEn = {
     playlists: "Seções e ordem",
     tabBar: "Botões e ordem",
     nowPlaying: "Botões e ordem",
+    songMenu: "Atalhos e ordem",
   },
   layoutSearchHead: "Busca",
   appearanceModeHead: "Modo",

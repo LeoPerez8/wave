@@ -108,8 +108,9 @@ export const playlistRowMenuEntries = (
         ? { action, label: strings.itemActions.labels.removeDownloads }
         : { action, label: strings.downloads.playlistActions[action] },
   );
-  const extras: NativeMenuEntry[] =
-    facts?.graveyard === true ? [{ action: "graveyard", label: strings.playlists.graveyard }] : [];
+  const extras: NativeMenuEntry[] = [
+    { action: "playlistTimeline", label: strings.playlists.timeline },
+  ];
   const planned = planOf(playlist, context).map(({ action }): NativeMenuEntry => ({
     action,
     waiting: action === "fixSongs",
@@ -153,9 +154,9 @@ export const runPlaylistRowMenu = (
   const target: ActionItems = { kind: "playlist", items: [playlist] };
   if (action === "play" || action === "shuffle") return playTarget(target, action === "shuffle");
   if (action === "select") return onSelect();
-  if (action === "graveyard") {
+  if (action === "playlistTimeline") {
     router.push({
-      pathname: "/library/playlist-graveyard/[id]",
+      pathname: "/library/playlist-timeline/[id]",
       params: { id: String(playlist.id) },
     });
     return;

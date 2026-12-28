@@ -91,7 +91,7 @@ export const playingSongCardRows = ({
           {
             action: entry.action,
             label: entry.label,
-            ...(action === "partyRequests" ? { line: labels.party.menuLine } : {}),
+            line: action === "partyRequests" ? labels.party.menuLine : entry.line,
             onPress: entry.onPress,
             destructive: entry.destructive,
             destination: entry.destination,

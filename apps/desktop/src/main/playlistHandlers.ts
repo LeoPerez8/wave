@@ -56,10 +56,88 @@ const playlistsCall = <A>(run: (playlists: PlaylistsShape) => A | Promise<A>) =>
     return yield* Effect.tryPromise({ try: async () => run(playlists), catch: (error) => error });
   });
 
+const viewerId = (): Effect.Effect<string | null, unknown, Account> =>
+  Effect.map(Account, (account) => {
+    const view = account.view().account;
+    return view.kind === "account" ? view.account.email : null;
+  });
+
 /** The playlist calls; [validTarget] is the bridge's check of a song target. */
 export const playlistHandlers = (
   validTarget: (value: unknown) => value is SongTarget,
 ): PlaylistHandlers => ({
+  "playlists.timelineCalendar": ([playlistId, offset]) =>
+    id(playlistId) && (offset === 0 || id(offset))
+      ? playlistsCall((p) => p.timelineCalendar(playlistId, offset))
+      : refuse("playlists.timelineCalendar", "invalid page"),
+  "playlists.timelineCurrent": ([playlistId, offset]) =>
+    id(playlistId) && (offset === 0 || id(offset))
+      ? playlistsCall((p) => p.timelineCurrent(playlistId, offset))
+      : refuse("playlists.timelineCurrent", "invalid page"),
+  "playlists.timeline": ([playlistId, offset, limit, songOffset]) =>
+    (songOffset === 0 || id(songOffset)) &&
+    id(playlistId) &&
+    (offset === 0 || id(offset)) &&
+    id(limit) &&
+    limit <= 200
+      ? Effect.flatMap(viewerId(), (viewer) =>
+          playlistsCall((p) => p.timeline(playlistId, viewer, offset, limit, songOffset)),
+        )
+      : refuse("playlists.timeline", "invalid playlist"),
+  "playlists.timelineVersion": ([playlistId, actionId, side, offset, limit]) =>
+    (offset === 0 || id(offset)) &&
+    id(limit) &&
+    limit <= 200 &&
+    id(playlistId) &&
+    typeof actionId === "string" &&
+    actionId.length <= 200 &&
+    (side === "before" || side === "after")
+      ? playlistsCall((p) => p.timelineVersion(playlistId, actionId, side, offset, limit))
+      : refuse("playlists.timelineVersion", "invalid version"),
+  "playlists.timelinePlay": ([playlistId, actionId, side]) =>
+    id(playlistId) &&
+    typeof actionId === "string" &&
+    actionId.length <= 200 &&
+    (side === "before" || side === "after")
+      ? playlistsCall((p) => p.timelinePlay(playlistId, actionId, side))
+      : refuse("playlists.timelinePlay", "invalid version"),
+  "playlists.timelineCopy": ([playlistId, actionId, side, copyName]) =>
+    id(playlistId) &&
+    typeof actionId === "string" &&
+    actionId.length <= 200 &&
+    (side === "before" || side === "after") &&
+    name(copyName)
+      ? playlistsCall((p) => p.timelineCopy(playlistId, actionId, side, copyName))
+      : refuse("playlists.timelineCopy", "invalid copy"),
+  "playlists.timelineRecover": ([playlistId, actionId, side, selected, current]) =>
+    id(playlistId) &&
+    typeof actionId === "string" &&
+    actionId.length <= 200 &&
+    (side === "before" || side === "after") &&
+    Array.isArray(selected) &&
+    selected.length <= 5000 &&
+    selected.every((value) => typeof value === "string") &&
+    Array.isArray(current) &&
+    current.length <= 5000 &&
+    current.every((value) => typeof value === "string")
+      ? playlistsCall((p) => p.timelineRecover(playlistId, actionId, side, selected, current))
+      : refuse("playlists.timelineRecover", "invalid selection"),
+  "playlists.timelineHide": ([playlistId, actionId]) =>
+    id(playlistId) && typeof actionId === "string" && actionId.length <= 200
+      ? Effect.flatMap(viewerId(), (viewer) =>
+          viewer === null
+            ? refuse("playlists.timelineHide", "viewer is signed out")
+            : playlistsCall((p) => p.timelineHide(playlistId, actionId, viewer)),
+        )
+      : refuse("playlists.timelineHide", "invalid action"),
+  "playlists.timelineUnhide": ([playlistId, actionId]) =>
+    id(playlistId) && typeof actionId === "string" && actionId.length <= 200
+      ? Effect.flatMap(viewerId(), (viewer) =>
+          viewer === null
+            ? refuse("playlists.timelineUnhide", "viewer is signed out")
+            : playlistsCall((p) => p.timelineUnhide(playlistId, actionId, viewer)),
+        )
+      : refuse("playlists.timelineUnhide", "invalid action"),
   "playlists.checkName": ([text, playlistId]) =>
     name(text) && (playlistId === undefined || id(playlistId))
       ? playlistsCall((p) => p.checkName(text, playlistId))
@@ -105,6 +183,10 @@ export const playlistHandlers = (
     id(playlistId) && id(itemId)
       ? playlistsCall((p) => p.restore(playlistId, itemId))
       : refuse("playlists.restore", "invalid playlist or song"),
+  "playlists.timelineRestoreLegacy": ([playlistId, itemId]) =>
+    id(playlistId) && id(itemId)
+      ? playlistsCall((p) => p.timelineRestoreLegacy(playlistId, itemId))
+      : refuse("playlists.timelineRestoreLegacy", "invalid playlist or song"),
   "playlists.forget": ([playlistId, itemId]) =>
     id(playlistId) && (itemId === undefined || id(itemId))
       ? playlistsCall((p) => p.forget(playlistId, itemId))

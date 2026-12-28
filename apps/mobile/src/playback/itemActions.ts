@@ -139,7 +139,7 @@ import {
   type TrackItem,
 } from "./actionTargets";
 import { addToQueue, playNext, queueDiscoverSongs, removeQueueEntries } from "./actions";
-import { entriesOnce } from "./menuOnce";
+import { entriesOnce, type MenuMark } from "./menuOnce";
 import { trackDestination, type MenuDestination } from "./menuDestinations";
 import { goToArtistPress } from "./goToArtistPress";
 import { startMagicQueue } from "./MagicQueue";
@@ -153,7 +153,8 @@ import { runMagicQueueStart, startMagicQueueFromStream } from "./magicQueueStart
  */
 
 /** One entry, as a menu row or a bar button shows it. */
-export interface ActionEntry {
+export interface ActionEntry extends MenuMark {
+  readonly line?: string | undefined;
   readonly action: ItemAction;
   readonly label: string;
   readonly onPress: () => void;
@@ -728,8 +729,8 @@ const nothing = (): void => undefined;
 
 /**
  * A song's long-press menu entries (a Library song, a missing one, a playlist's unsearched
- * entry), worked out once as it opens from what's in memory, with nothing followed while it
- * shows (#1643): no entry joins, leaves or moves after its first frame. Each tap plans the
+ * entry), planned from memory once as it opens (#1643). Only marks switch in place (#3028),
+ * so no entry joins, leaves or moves after its first frame. Each tap plans the
  * menu again from the state at that moment and runs its own entry as planned then
  * (`entriesOnce`), with the Library as read by then for a streamed song.
  */
@@ -760,6 +761,7 @@ export const songMenuActions = (
   const links = linkRowsAhead(goAlbumId, goArtistId);
   const once = entriesOnce<ItemActionEntry<ArtistRow>>({
     open: () => planned,
+    unstarOnly: target.kind === "track" && target.items.some(isUnsearchedTrack),
     tap: () =>
       (streams ? currentLibraryFinder() : Promise.resolve(noMatch)).then((find) => {
         // A press acts on the open page itself (it leaves a deleted playlist's), covered or not.
@@ -784,10 +786,9 @@ export const songMenuActions = (
     failed: (error: unknown) =>
       void showError(currentLocalisation().strings.playbackText.couldntLoadTheSong, error),
   });
-  const presses = new Map(once.map(({ entry, press }) => [entry, press]));
   const [only] = target.kind === "track" ? target.items : [];
-  return planned.map((plannedEntry) => {
-    const entry = actionEntry(plannedEntry, presses.get(plannedEntry) ?? nothing);
+  return once.map(({ entry: plannedEntry, press, reverse }) => {
+    const entry = { ...actionEntry(plannedEntry, press), reverse };
     // Go to Album and Go to Artist say where they lead (#2377).
     const destination =
       target.items.length !== 1 ? undefined : trackDestination(plannedEntry, only);

@@ -62,6 +62,7 @@ describe("desktopUsesPreference", () => {
   test("the desktop ignores the phone's own UI settings", () => {
     for (const key of [
       "settings.tabBar",
+      "settings.songShortcuts",
       "settings.swipeActions",
       "settings.longPressDelayMs",
       "settings.glass",

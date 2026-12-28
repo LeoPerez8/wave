@@ -17,6 +17,7 @@ import { openNowPlayingForLayout } from "@/nowPlaying/sheet";
 import { armAnchoredMenu } from "@/motion/menuRequest";
 import { shuffleKindChoice } from "@/nowPlaying/ShuffleMenu";
 import { ChoiceSection } from "@/settings/ChoiceRow";
+import { openSongShortcutEditor } from "@/settings/SongShortcutEditor";
 import { useShuffleKind } from "@/settings/shuffleKind";
 
 const layoutDestinations = {
@@ -37,12 +38,13 @@ const layoutDestinations = {
     router.push("/");
   },
   nowPlaying: openNowPlayingForLayout,
+  songMenu: openSongShortcutEditor,
 } as const;
 
 /**
  * Settings › Layout: under the head Customize, the options a long press
  * opens on Home's, the Library's and Playlists' titles and on the tab bar,
- * and Now Playing's buttons, a row each (Core's `LAYOUT_PAGES`), for whoever
+ * Now Playing's buttons and song shortcuts, a row each (Core's `LAYOUT_PAGES`), for whoever
  * doesn't know the long press; then the shuffle kind; then Keep Find Field
  * Visible.
  */
