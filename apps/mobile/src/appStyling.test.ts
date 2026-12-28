@@ -27,7 +27,7 @@ const RULES: readonly Rule[] = [
   {
     name: "sets a text size or weight class (use Text's variant and weight)",
     pattern:
-      /(?<![\w-])(?:text-(?:index|large-title|title[123]|body|subheadline|footnote|caption|catalog|spine|\[[^\]]*\])|font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black))(?![\w-])/,
+      /(?<![\w-])(?:text-(?:index|large-title|album-title|title[123]|body|subheadline|footnote|caption|catalog|spine|\[[^\]]*\])|font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black))(?![\w-])/,
     text: true,
   },
   {

@@ -40,6 +40,12 @@ typography:
     fontWeight: 300
     lineHeight: "34px"
     letterSpacing: "-0.4px"
+  album-title:
+    fontFamily: "Inter"
+    fontSize: "23px"
+    fontWeight: 300
+    lineHeight: "27px"
+    letterSpacing: "-0.55px"
   title2:
     fontFamily: "Inter"
     fontSize: "22px"
@@ -241,6 +247,7 @@ choice, not a new size token.
 | Index / `text-index`             | 56 / 64            | 300; A-Z plate letter only                                                                                                              |
 | Large title / `text-large-title` | 26 / 32            | 300; tab-screen title and Home's Wave mark line                                                                                         |
 | Title 1 / `text-title1`          | 28 / 34            | 300; pushed-screen and detail-page title                                                                                                |
+| Album title / `text-album-title` | 23 / 27            | 300, beside the cover on the Album page                                                                                                 |
 | Title 2 / `text-title2`          | 22 / 28            | 400 for card titles, 500 for lyrics                                                                                                     |
 | Title 3 / `text-title3`          | 20 / 26            | 400 for Library entry labels and dialog titles; 500 for the playing title and prominent inputs                                          |
 | Body / `text-body`               | 16 / 22            | 400 for secondary lines and settings, menu and card row labels; 500 for tile titles and text buttons; 600 for selected controls         |
@@ -251,7 +258,7 @@ choice, not a new size token.
 | Spine / `text-spine`             | 10 / 14            | 600, 0.7dp tracking; A-Z letters                                                                                                        |
 
 Use Inter throughout (bundled weights 300-800). Tabular figures align durations, counts
-and slider values. Title tracking is -0.6dp for Large title and -0.4dp for Title 1.
+and slider values. Title tracking is -0.6dp for Large title, -0.55dp for Album title and -0.4dp for Title 1.
 Recap uses these size roles with its own bold weights; it does not create a parallel scale.
 
 Sizes are in dp and scale with the system font size. From Android 14 the phone enlarges large text
