@@ -51,6 +51,7 @@ export function SearchFilterPills({
             label={labels[filter]}
             selected={selected}
             onPress={() => onToggle(filter)}
+            appearance="search"
           />
         );
       })}
