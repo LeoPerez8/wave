@@ -231,7 +231,7 @@ function DownloadGroupHeader({
         </View>
         <HandleSlot handle={handle} />
       </View>
-      <DownloadGroupControls group={group.key} />
+      <DownloadGroupControls group={group.key} compact />
       {progress !== undefined && (
         <View style={{ paddingTop: CELL, paddingBottom: CELL / 2 }}>
           <RunBar fraction={downloadRunLines(progress).fraction} />
@@ -578,7 +578,9 @@ export function DownloadsList({ header }: { header: ReactElement }) {
         scrollEnabled={drag === null}
         scrollEventThrottle={16}
         contentContainerStyle={{
-          paddingHorizontal: grid.margin,
+          // Legend List passes this style straight to a div on web, where paddingHorizontal is ignored.
+          paddingLeft: grid.margin,
+          paddingRight: grid.margin,
           paddingBottom: SECTION_GAP + previewBarRoom,
         }}
         ListHeaderComponent={listHeader}

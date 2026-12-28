@@ -55,6 +55,23 @@ const readyLibrary = async (): Promise<void> => {
   await madeUpSongsChanged();
 };
 
+const showDownloads = async (state: "queue" | "single-failure") => {
+  await (await import("./screenScenarios")).releaseNoticeSaid();
+  (await import("@/settings/ytMusic")).setYtMusicEnabled(true);
+  const { madeUpDownloads } = await import("./undoScenarios");
+  const { journal } = await import("@/ytmusic/downloadJournal");
+  if (state === "queue") {
+    // The app may still be starting. Subscribe before the fixture's only journal update.
+    (await import("@/ytmusic/downloadRun")).followDownloadRuns();
+    journal.set(madeUpDownloads(5, 3));
+    await waitForControl(() => document.querySelector('[role="progressbar"]'), "Download run");
+    return;
+  }
+  const { ytAudioRejection } = await import("@wave/core");
+  const job = madeUpDownloads(1, 1)[0]!;
+  journal.set([{ ...job, reason: "ytUnavailable", cause: ytAudioRejection(job.song, 242_000)! }]);
+};
+
 const seedOtherOrbits = async () => {
   const { signInCanvasAccount } = await import("./canvasAccount");
   const { keepOrbitCovers, keepOtherOrbits, setOtherOrbitsChoice } =
@@ -219,12 +236,14 @@ export const APPROVED_REVIEW_SCENARIOS: readonly UntargetedScenario[] = [
     route: "/settings/downloads",
     target: null,
     shows: "Downloads with three failed songs and two in progress.",
-    open: async () => {
-      await (await import("./screenScenarios")).releaseNoticeSaid();
-      (await import("@/settings/ytMusic")).setYtMusicEnabled(true);
-      const { madeUpDownloads } = await import("./undoScenarios");
-      (await import("@/ytmusic/downloadJournal")).journal.set(madeUpDownloads(5, 3));
-    },
+    open: () => showDownloads("queue"),
+  },
+  {
+    name: "downloads-single-failure",
+    route: "/settings/downloads",
+    target: null,
+    shows: "One failed download with a recorded cause and no active queue.",
+    open: () => showDownloads("single-failure"),
   },
   {
     name: "approved-music-folders",
