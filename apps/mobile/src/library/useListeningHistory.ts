@@ -1,10 +1,9 @@
-import { useFocusEffect } from "expo-router";
 import * as Effect from "effect/Effect";
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { AppState } from "react-native";
 
 import {
   findListeningHistory,
-  historyMonthOf,
   historyWithoutPlays,
   historyWithPlays,
   listeningHistoryReads,
@@ -12,12 +11,14 @@ import {
   type PlaysEdit,
 } from "@wave/core";
 import type { ListeningHistoryMonth, ListeningHistoryPage } from "@wave/client/db/listeningHistory";
+import { useScreenSight } from "@/lib/screenSight";
 import { onLibraryChange } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
 
 import { appRuntime } from "./runtime";
 
 const EMPTY: ListeningHistoryPage = { rows: [], next: null, newer: null };
+const HEAD_DELAY = 1500;
 
 /** At most this many plays of the history's head are kept for its next opening. */
 const HISTORY_KEPT_ROWS = 100;
@@ -35,11 +36,39 @@ const keepHead = (page: ListeningHistoryPage): void => {
 };
 
 /** Reads the history's newest page into what its next opening draws. */
-export const readListeningHistoryHead = (): Promise<void> =>
-  appRuntime
-    // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-    .runPromise(LibraryStore.use((store) => store.listeningHistory(undefined, "")))
-    .then(keepHead);
+export const readListeningHistoryHead = (): Promise<void> => {
+  // Startup's free turn can fall in the background. Opening History also reads this page.
+  if (AppState.currentState !== "active") return Promise.resolve();
+  return (
+    appRuntime
+      // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+      .runPromise(LibraryStore.use((store) => store.listeningHistory(undefined, "")))
+      .then(keepHead)
+  );
+};
+
+/** Stop reads synchronously when hidden, including an inactive app whose route still has focus. */
+function useHistoryWhileVisible(start: () => () => void) {
+  const sight = useScreenSight();
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    const update = () => {
+      if (sight.visible() && AppState.currentState === "active") stop ??= start();
+      else {
+        stop?.();
+        stop = undefined;
+      }
+    };
+    const unwatch = sight.subscribe(update);
+    const activity = AppState.addEventListener("change", update);
+    update();
+    return () => {
+      unwatch();
+      activity.remove();
+      stop?.();
+    };
+  }, [sight, start]);
+}
 
 /**
  * Pages history only while shown. Play progress refreshes its head; plays removed or brought back
@@ -65,9 +94,9 @@ export const useListeningHistory = (
     isScrolled.current = scrolled;
   });
   const request = useRef<(read: ListeningHistoryRead) => void>(() => {});
-  const checkMonth = useRef<(start: number) => void>(() => {});
+  const checkProgress = useRef<() => void>(() => {});
 
-  useFocusEffect(
+  useHistoryWhileVisible(
     useCallback(() => {
       let active = true;
       const reads = listeningHistoryReads({
@@ -96,8 +125,6 @@ export const useListeningHistory = (
         },
         onPage: (result, edited) => {
           shown.current = { query, page: result };
-          const first = result.rows[0];
-          if (first) checkMonth.current(historyMonthOf(first.startedAt).start);
           if (query === "") {
             whole.current = result;
             if (around === undefined) keepHead(result);
@@ -126,7 +153,7 @@ export const useListeningHistory = (
         // Not a burst: a loaded row may have left, come back or changed (the Wave account removed
         // plays, a song's video was found). Read at once, not with the head read the write itself scheduled.
         else if (kind === "plays" && burst !== true) reads.request("refresh");
-        else if (kind === "plays") schedule("head", 1500);
+        else if (kind === "plays") schedule("head", HEAD_DELAY);
       });
       // Progress writes cross the counted threshold before a play ends; they don't publish a plays change.
       let stopProgress: (() => void) | undefined;
@@ -136,9 +163,10 @@ export const useListeningHistory = (
           LibraryStore.use((store) =>
             Effect.sync(() => {
               if (active)
-                stopProgress = store.listeningHistoryVersion.subscribe(() =>
-                  schedule("head", 1500),
-                );
+                stopProgress = store.listeningHistoryVersion.subscribe(() => {
+                  schedule("head", HEAD_DELAY);
+                  checkProgress.current();
+                });
             }),
           ),
         )
@@ -153,7 +181,7 @@ export const useListeningHistory = (
     }, [query, around]),
   );
 
-  const months = useHistoryMonths(checkMonth);
+  const months = useHistoryMonths(checkProgress);
   const page = result.query === query ? result.page : query === "" ? whole.current : EMPTY;
   return {
     rows: page.rows,
@@ -172,19 +200,21 @@ export const useListeningHistory = (
 };
 
 /** The month index covers all plays, independent of Find's query and the pages loaded. */
-function useHistoryMonths(checkMonth: RefObject<(start: number) => void>) {
+function useHistoryMonths(checkProgress: RefObject<() => void>) {
   const [months, setMonths] = useState<readonly ListeningHistoryMonth[]>([]);
-  useFocusEffect(
+  useHistoryWhileVisible(
     useCallback(() => {
       let version = 0;
-      let starts: Set<number> | undefined;
-      let pendingStart: number | undefined;
-      let latest: Set<number> | undefined;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let pendingPlay: number | undefined;
+      // Undefined while reading, null after a failure. Neither can rule out a removal.
+      let latest: Set<number> | undefined | null;
       let unchanged: Set<number> | undefined;
       const readMonths = () => {
         const reading = ++version;
-        starts = undefined;
-        pendingStart = undefined;
+        clearTimeout(timer);
+        timer = undefined;
+        pendingPlay = undefined;
         latest = undefined;
         unchanged = undefined;
         void appRuntime
@@ -194,21 +224,34 @@ function useHistoryMonths(checkMonth: RefObject<(start: number) => void>) {
           )
           .then((result) => {
             if (version !== reading) return;
-            starts = new Set(result.map((month) => month.start));
             latest = new Set(result.map((month) => month.latestPlayId));
             setMonths(result);
-            if (pendingStart !== undefined && !starts.has(pendingStart)) readMonths();
+            if (pendingPlay !== undefined && !latest.has(pendingPlay)) readMonths();
           })
           .catch(() => {
-            // Let the next page retry a failed index read.
-            if (version === reading) starts = new Set();
+            // Let the next write retry a failed index read.
+            if (version === reading) latest = null;
           });
       };
-      // A progress write can put a new month at the head before a plays change arrives.
-      // Check fresh pages only, never the cached rows shown while a route opens.
-      checkMonth.current = (start) => {
-        if (!starts) pendingStart = start;
-        else if (!starts.has(start)) readMonths();
+      // Find can exclude the newest play, and a page around an older play skips head reads.
+      // Probe just the newest counted play once per burst, even if Find changes meanwhile.
+      checkProgress.current = () => {
+        if (timer !== undefined) return;
+        timer = setTimeout(() => {
+          timer = undefined;
+          const reading = version;
+          void appRuntime
+            .runPromise(
+              // oxlint-disable-next-line react/rules-of-hooks -- Effect resolves the store service.
+              LibraryStore.use((store) => store.latestListeningHistory),
+            )
+            .then((play) => {
+              if (version !== reading || !play) return;
+              if (latest === undefined) pendingPlay = play.id;
+              else if (!latest?.has(play.id)) readMonths();
+            })
+            .catch(() => {});
+        }, HEAD_DELAY);
       };
       readMonths();
       const stop = onLibraryChange(({ kind, edited }) => {
@@ -231,10 +274,11 @@ function useHistoryMonths(checkMonth: RefObject<(start: number) => void>) {
       });
       return () => {
         version++;
-        checkMonth.current = () => {};
+        clearTimeout(timer);
+        checkProgress.current = () => {};
         stop();
       };
-    }, [checkMonth]),
+    }, [checkProgress]),
   );
   return months;
 }

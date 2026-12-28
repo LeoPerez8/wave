@@ -24,6 +24,7 @@ import {
 
 import { loadLibraryStore } from "../../bench/fastAgain/store.ts";
 import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
+import { publishLibraryChange } from "./libraryChanges.ts";
 import type { LibraryStore } from "./LibraryStore.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -36,8 +37,21 @@ interface Phone {
   readonly lines: string[];
 }
 const around: Phone = { toasts: [], lines: [] };
+const activity = new Set<(state: string) => void>();
+const appState = {
+  currentState: "active",
+  addEventListener: (_event: string, listener: (state: string) => void) => {
+    activity.add(listener);
+    return { remove: () => activity.delete(listener) };
+  },
+  change(state: string) {
+    this.currentState = state;
+    for (const listener of activity) listener(state);
+  },
+};
+const navigation = { isFocused: () => true, addListener: () => () => {} };
 Object.assign(globalThis, {
-  openHistoryTest: { around, useEffect, strings: catalogueOf("en") },
+  openHistoryTest: { around, appState, navigation, strings: catalogueOf("en") },
 });
 
 const store = { LibraryStore: "{ use: (run) => run(globalThis.openHistoryTest.around.store) }" };
@@ -47,7 +61,7 @@ const modules = [
   import.meta.resolve("./removedPlays.ts"),
   import.meta.resolve("../sync/startSync.ts"),
 ] as const;
-const [{ useListeningHistory }, { removePlaysWithUndo }, { startSync }] = await loadWithStubs<
+const [historyModule, { removePlaysWithUndo }, { startSync }] = await loadWithStubs<
   [
     typeof import("./useListeningHistory.ts"),
     typeof import("./removedPlays.ts"),
@@ -56,12 +70,15 @@ const [{ useListeningHistory }, { removePlaysWithUndo }, { startSync }] = await 
 >(
   modules,
   stubImports(
-    [...modules, import.meta.resolve("../playback/PlayHistory.ts")],
-    /^(react$|effect\/|@wave\/|\.\/libraryChanges$|@\/library\/libraryChanges$|@\/playback\/PlayHistory$)/,
+    [
+      ...modules,
+      import.meta.resolve("../playback/PlayHistory.ts"),
+      import.meta.resolve("../lib/screenSight.ts"),
+    ],
+    /^(react$|effect\/|@wave\/|\.\/libraryChanges$|@\/library\/libraryChanges$|@\/playback\/PlayHistory$|@\/lib\/screenSight$|\.\/(screenKey|sight|storeSelector)$)/,
     {
-      "expo-router": {
-        useFocusEffect: "(run) => globalThis.openHistoryTest.useEffect(run, [run])",
-      },
+      "expo-router": { useNavigation: "() => globalThis.openHistoryTest.navigation" },
+      "react-native": { AppState: "globalThis.openHistoryTest.appState" },
       "./LibraryStore": store,
       "@/library/LibraryStore": store,
       "./runtime": runtime,
@@ -89,6 +106,7 @@ const [{ useListeningHistory }, { removePlaysWithUndo }, { startSync }] = await 
   ),
 );
 
+const { useListeningHistory, readListeningHistoryHead } = historyModule;
 const NOW = 1_792_929_700_000;
 const play = (trackId: number, startedAt: number): PlayEvent => ({
   trackId: String(trackId),
@@ -155,6 +173,68 @@ const openHistory = async (db: TestDatabase, query = "", at?: number) => {
   };
 };
 
+test("History cancels pending reads while away and catches up once when active again", async (t) => {
+  const db = await openTestDatabase();
+  const track = addTrack(db, { title: "Airbag" });
+  const january = recordPlay(db, play(track, new Date(2025, 0, 31).getTime()));
+  const started = { ...play(track, new Date(2025, 1, 1).getTime()), counted: false, listenedMs: 0 };
+  const february = recordPlay(db, started);
+  const history = await openHistory(db);
+  t.after(() => appState.change("active"));
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const progress = (listenedMs: number) =>
+    Effect.runSync(
+      around.store!.updatePlay(february, { ...started, listenedMs, counted: listenedMs > 15_000 }),
+    );
+  const advance = () =>
+    act(async () => {
+      t.mock.timers.tick(2000);
+    });
+  history.view.scrolled = true;
+  history.asked();
+  progress(10_000);
+  appState.change("inactive");
+  await advance();
+  assert.deepEqual(history.asked(), ["updatePlay"]);
+  appState.change("background");
+  progress(16_000);
+  publishLibraryChange({ kind: "plays" });
+  await readListeningHistoryHead();
+  history.view.shown!.refresh();
+  await advance();
+  assert.deepEqual(history.asked(), ["updatePlay"]);
+  assert.deepEqual(history.ids(), [january]);
+  assert.deepEqual(
+    history.months().map(({ latestPlayId }) => latestPlayId),
+    [january],
+  );
+
+  await act(async () => {
+    appState.change("active");
+    appState.change("active");
+  });
+  await advance();
+  assert.deepEqual(history.ids(), [february, january]);
+  assert.equal(history.view.shown!.keepsPlace, true);
+  assert.deepEqual(
+    history.months().map(({ latestPlayId }) => latestPlayId),
+    [february, january],
+  );
+  assert.deepEqual(history.asked().sort(), [
+    "listeningHistory",
+    "listeningHistoryMonths",
+    "listeningHistoryVersion",
+  ]);
+
+  progress(30_000);
+  await history.close();
+  assert.equal(activity.size, 0);
+  appState.change("background");
+  appState.change("active");
+  await advance();
+  assert.deepEqual(history.asked(), ["updatePlay"]);
+});
+
 test("the first counted play in a new month joins the index before playback ends", async (t) => {
   const db = await openTestDatabase();
   const track = addTrack(db, { title: "Airbag" });
@@ -185,6 +265,54 @@ test("the first counted play in a new month joins the index before playback ends
   assert.deepEqual(latest(), [february, january]);
   assert.ok(!history.asked().includes("listeningHistoryMonths"));
 });
+
+for (const searching of [true, false]) {
+  const context = searching ? "Find excludes the song" : "an older page has newer plays above it";
+  test(`the first counted play updates the month index when ${context}`, async (t) => {
+    const db = await openTestDatabase();
+    const airbag = addTrack(db, { title: "Airbag" });
+    const lucky = addTrack(db, { title: "Lucky" });
+    const first = recordPlay(db, play(airbag, new Date(2025, 0, 1).getTime()));
+    for (let day = 2; day <= 31; day++) {
+      recordPlay(db, play(lucky, new Date(2025, 0, day).getTime()));
+    }
+    const started = {
+      ...play(lucky, new Date(2025, 1, 1).getTime()),
+      counted: false,
+      listenedMs: 0,
+    };
+    const february = recordPlay(db, started);
+    const history = searching ? await openHistory(db, "airbag") : await openHistory(db, "", first);
+    t.after(history.close);
+    const rows = history.ids();
+    assert.equal(history.view.shown!.newer, !searching);
+    if (searching) assert.deepEqual(rows, [first]);
+    else assert.ok(rows.includes(first));
+    const january = history.months()[0]!;
+    history.asked();
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    for (const listenedMs of [16_000, 30_000]) {
+      await act(async () => {
+        Effect.runSync(
+          around.store!.updatePlay(february, { ...started, listenedMs, counted: true }),
+        );
+        t.mock.timers.tick(2000);
+      });
+      assert.deepEqual(history.ids(), rows);
+      assert.deepEqual(history.months(), [
+        { start: started.startedAt, latestPlayId: february },
+        january,
+      ]);
+    }
+    assert.equal(history.asked().filter((name) => name === "listeningHistoryMonths").length, 1);
+    await act(async () => {
+      appState.change("background");
+      appState.change("active");
+    });
+    assert.deepEqual(history.ids(), rows);
+    assert.equal(history.view.shown!.newer, !searching);
+  });
+}
 
 test("Undo on a replacement History route restores the missing month and its latest play", async () => {
   const db = await openTestDatabase();
