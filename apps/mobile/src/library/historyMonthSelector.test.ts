@@ -6,7 +6,10 @@ import type { ListeningHistoryMonth } from "@wave/client/db/listeningHistory";
 
 import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
 
-const phone = { picked: [] as number[], opened: [] as number[] };
+const phone = {
+  picked: [] as number[],
+  opened: [] as { months: readonly ListeningHistoryMonth[]; shown: number }[],
+};
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 Object.assign(globalThis, { historyMonthSelectorTest: phone });
 
@@ -20,13 +23,18 @@ const [{ HistoryMonthSelector }] = await loadWithStubs<
     "@/components/Text": { Text: '"text"' },
     "@/components/IconButton": { IconButton: '"icon-button"' },
     "@/motion/Press": { Press: '"press"' },
-    "@/catalog/grid": { CELL: "8" },
+    "@/catalog/grid": { CELL: "8", grid: "{ margin: 24 }" },
     "@/localisation/localisation": {
       useLocalisation:
         '() => ({ language: "en", strings: { listeningHistory: { previousMonth: "Previous month", nextMonth: "Next month" } } })',
     },
+    "./HistoryDayHead": {
+      openHistoryMonths:
+        "(months, shown) => globalThis.historyMonthSelectorTest.opened.push({ months, shown })",
+    },
     "./routes": {
-      openHistoryMonthAt: "(id) => globalThis.historyMonthSelectorTest.picked.push(id)",
+      openHistoryMonthAt:
+        "({ latestPlayId }) => globalThis.historyMonthSelectorTest.picked.push(latestPlayId)",
     },
   }),
 );
@@ -36,14 +44,14 @@ const month = (year: number, at: number, latestPlayId: number): ListeningHistory
   latestPlayId,
 });
 
+const months = [month(2026, 12, 90), month(2026, 10, 40), month(2025, 12, 7)];
 const draw = async (): Promise<ReactTestRenderer> => {
   let screen!: ReactTestRenderer;
   await act(() => {
     screen = create(
       createElement(HistoryMonthSelector, {
-        months: [month(2026, 12, 90), month(2026, 10, 40), month(2025, 12, 7)],
+        months,
         shown: new Date(2026, 9, 1).getTime(),
-        onOpenMonthPicker: (time: number) => phone.opened.push(time),
       }),
     );
   });
@@ -56,7 +64,7 @@ test("the month title opens the month picker at the visible month", async () => 
   const title = screen.root.findByType("press" as never);
   assert.equal(title.props.accessibilityRole, "button");
   await act(() => title.props.onPress());
-  assert.deepEqual(phone.opened, [new Date(2026, 9, 1).getTime()]);
+  assert.deepEqual(phone.opened, [{ months, shown: new Date(2026, 9, 1).getTime() }]);
 });
 
 test("visible arrows continue to open the adjacent month at its latest play", async () => {

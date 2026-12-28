@@ -7,6 +7,7 @@ import {
   formatTime,
   hasFindQuery,
   historyMonthOf,
+  listDuration,
   listeningHistoryDays,
   listeningHistoryRowState,
   snapshotSongVideoId,
@@ -28,7 +29,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { ActivityIndicator, Keyboard, View } from "react-native";
+import { ActivityIndicator, Keyboard, useWindowDimensions, View } from "react-native";
 import { Text } from "@/components/Text";
 
 import { grid, CELL } from "@/catalog/grid";
@@ -192,8 +193,10 @@ const historyEntry = (
  */
 export default function ListeningHistoryScreen() {
   const { language, strings } = useLocalisation();
-  const { at } = useLocalSearchParams<{ at?: string }>();
+  const { at, month } = useLocalSearchParams<{ at?: string; month?: string }>();
   const around = at === undefined || !/^\d+$/.test(at) ? undefined : Number(at);
+  const monthEnd = month === undefined ? undefined : historyMonthOf(Number(month)).end;
+  const { height } = useWindowDimensions();
   const list = useRef<LegendListRef>(null);
   const find = useFindInLegendList(list, NO_LOCAL_ROWS, noLocalText, true);
   const { listProps } = useListScroll(find.initialOffset);
@@ -202,6 +205,7 @@ export default function ListeningHistoryScreen() {
     rows: plays,
     months,
     newer,
+    older,
     loading,
     error,
     loadMore,
@@ -220,19 +224,29 @@ export default function ListeningHistoryScreen() {
   );
   const stateOf = (play: ListeningHistoryRow) =>
     listeningHistoryRowState(searchedPlay(play), ytMusic, refused, true);
-  const rows = useMemo(
-    () =>
-      listeningHistoryDays(plays, undefined, language, searching).flatMap<Row>((day) => [
+  const showMonths = plays.length > 0 && months.length > 0;
+  const rows = useMemo(() => {
+    const days = listeningHistoryDays(plays, undefined, language, !showMonths);
+    return days.flatMap<Row>((day, index) => {
+      // Find and either page edge may have only part of a day.
+      const partial = searching || (newer && index === 0) || (older && index === days.length - 1);
+      const duration = partial
+        ? null
+        : listDuration(
+            day.plays.reduce((sum, play) => sum + play.listenedMs, 0),
+            strings.library,
+          );
+      return [
         {
           kind: "day",
           key: `day:${day.key}`,
-          title: day.title,
+          title: duration === null ? day.title : `${day.title} · ${duration}`,
           time: day.plays[0]!.startedAt,
         },
         ...day.plays.map((play): Row => ({ kind: "play", key: `play:${play.id}`, play })),
-      ]),
-    [plays, language, searching],
-  );
+      ];
+    });
+  }, [plays, language, showMonths, searching, newer, older, strings.library]);
   // Selecting checks plays: the same song played twice is two rows, and the bar acts on it once.
   const checkableRows = useMemo(() => rows.filter(checkable), [rows]);
   // A checked play stays checked while a search hides it (every play loaded on this screen).
@@ -261,35 +275,37 @@ export default function ListeningHistoryScreen() {
     const actions = [{ name: REMOVE_ACTION, label: removeLabel }];
     return swipes || selecting ? undefined : () => actions;
   }, [swipes, selecting, removeLabel]);
-  // The moment's row: where the list opens, tinted for a few seconds.
-  const momentIndex =
-    around === undefined || searching
-      ? -1
-      : rows.findIndex((row) => row.kind === "play" && row.play.id === around);
+  // Keep anchoring the month's first day even when the latest play is removed. If the
+  // month disappears altogether, the next older day takes its place until Undo.
+  const initialScrollIndex = useMemo(() => {
+    if (around === undefined || searching) return undefined;
+    if (monthEnd !== undefined) {
+      const index = rows.findIndex((row) => row.kind === "day" && row.time < monthEnd);
+      return index < 0 ? undefined : { index, viewPosition: 0 };
+    }
+    const index = rows.findIndex((row) => row.kind === "play" && row.play.id === around);
+    return index < 0 ? undefined : { index, viewPosition: 0.5 };
+  }, [around, searching, monthEnd, rows]);
+  const headingIndex = monthEnd === undefined ? -1 : (initialScrollIndex?.index ?? -1);
+  // Legend measures every row from the anchor down. Only a short tail can need the extra space:
+  // even the smallest day heading has four cells of padding.
+  const shortTail = headingIndex >= 0 && (rows.length - headingIndex) * 4 * CELL < height;
   const opening = around !== undefined && loading && plays.length === 0;
-  const [tinted, setTinted] = useState(around);
-  const monthViewKey = `${around ?? ""}:${find.query}`;
-  const [visibleMonth, setVisibleMonth] = useState<
-    { readonly key: string; readonly start: number } | undefined
-  >(undefined);
-  const onViewableItemsChanged = useCallback<
-    NonNullable<SongListProps<Row>["onViewableItemsChanged"]>
+  const [tinted, setTinted] = useState(monthEnd === undefined ? around : undefined);
+  const [visibleMonth, setVisibleMonth] = useState<{ query: string; start: number }>();
+  const lastMonth = useRef(visibleMonth);
+  const onFirstVisibleItemChanged = useCallback<
+    NonNullable<SongListProps<Row>["onFirstVisibleItemChanged"]>
   >(
-    ({ viewableItems }) => {
-      const first = [...viewableItems]
-        .filter((token) => token.isViewable && token.item !== null)
-        .sort((left, right) => (left.index ?? 0) - (right.index ?? 0))[0]?.item as Row | undefined;
-      const time =
-        first?.kind === "day"
-          ? first.time
-          : first?.kind === "play"
-            ? first.play.startedAt
-            : undefined;
-      if (time !== undefined)
-        setVisibleMonth({ key: monthViewKey, start: historyMonthOf(time).start });
+    ({ item }) => {
+      const start = historyMonthOf(item.kind === "day" ? item.time : item.play.startedAt).start;
+      if (lastMonth.current?.query === find.query && lastMonth.current.start === start) return;
+      lastMonth.current = { query: find.query, start };
+      setVisibleMonth(lastMonth.current);
     },
-    [monthViewKey],
+    [find.query],
   );
+  const first = rows[headingIndex] ?? rows[0];
   useEffect(() => {
     if (tinted === undefined || opening) return;
     const timer = setTimeout(() => setTinted(undefined), MOMENT_TINT_MS);
@@ -350,13 +366,14 @@ export default function ListeningHistoryScreen() {
               <ActivityIndicator style={{ paddingVertical: CELL * 2 }} />
             ) : (
               <>
-                {!loading && plays.length > 0 && months.length > 0 && (
+                {showMonths && (
                   <HistoryMonthSelector
                     months={months}
                     shown={
-                      visibleMonth?.key === monthViewKey
+                      visibleMonth?.query === find.query
                         ? visibleMonth.start
-                        : historyMonthOf(plays[0]!.startedAt).start
+                        : historyMonthOf(first?.kind === "day" ? first.time : plays[0]!.startedAt)
+                            .start
                     }
                   />
                 )}
@@ -364,9 +381,8 @@ export default function ListeningHistoryScreen() {
                   {...listProps}
                   ref={list}
                   initialScrollOffset={find.initialScrollOffset}
-                  initialScrollIndex={
-                    momentIndex === -1 ? undefined : { index: momentIndex, viewPosition: 0.5 }
-                  }
+                  initialScrollIndex={initialScrollIndex}
+                  anchoredEndSpace={shortTail ? { anchorIndex: headingIndex } : undefined}
                   maintainVisibleContentPosition={
                     keepsPlace || (around !== undefined && !searching) ? KEEP_PLACE : undefined
                   }
@@ -383,7 +399,7 @@ export default function ListeningHistoryScreen() {
                       }
                     />
                   }
-                  onViewableItemsChanged={onViewableItemsChanged}
+                  onFirstVisibleItemChanged={onFirstVisibleItemChanged}
                   keyboardShouldPersistTaps="handled"
                   keyboardDismissMode="on-drag"
                   className="flex-1"

@@ -57,11 +57,6 @@ export const useListeningHistory = (
   const [result, setResult] = useState({ query, page: opening, keepsPlace: false });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [months, setMonths] = useState<readonly ListeningHistoryMonth[]>([]);
-  const monthsRef = useRef(months);
-  const latestRemoved = useRef(new Set<number>());
-  const monthReadVersion = useRef(0);
-  const monthIndexLoaded = useRef(false);
   const whole = useRef(opening);
   const shown = useRef({ query, page: opening });
   const isScrolled = useRef(scrolled);
@@ -111,42 +106,17 @@ export const useListeningHistory = (
       const { schedule } = reads;
       request.current = reads.request;
       reads.request("refresh");
-      const readMonths = () => {
-        const version = ++monthReadVersion.current;
-        void appRuntime
-          .runPromise(
-            // oxlint-disable-next-line react/rules-of-hooks -- Effect resolves the store service.
-            LibraryStore.use((store) => store.listeningHistoryMonths),
-          )
-          .then((result) => {
-            if (active && version === monthReadVersion.current) {
-              monthIndexLoaded.current = true;
-              monthsRef.current = result;
-              setMonths(result);
-            }
-          })
-          .catch(() => {});
-      };
-      readMonths();
       const edit = ({ removed, plays }: PlaysEdit) => {
         if (!removed) {
-          const affectsMonths = plays.some((id) => latestRemoved.current.delete(id));
           reads.restore(plays);
-          if (affectsMonths || !monthIndexLoaded.current) readMonths();
           return;
         }
-        for (const id of plays)
-          if (monthsRef.current.some((month) => month.latestPlayId === id))
-            latestRemoved.current.add(id);
-        if (!monthIndexLoaded.current || plays.some((id) => latestRemoved.current.has(id)))
-          readMonths();
         const gone = new Set(plays);
         whole.current = historyWithoutPlays(whole.current, gone);
         keptHead = historyWithoutPlays(keptHead, gone);
         reads.remove(plays);
       };
       const stop = onLibraryChange(({ kind, burst, edited }) => {
-        if (kind === "plays" && (edited === undefined || edited === "any")) readMonths();
         if (edited !== undefined && edited !== "any") edit(edited);
         else if (kind === "tracks") schedule("refresh", 0);
         // Not a burst: a loaded row may have left, come back or changed (the Wave account removed
@@ -179,6 +149,7 @@ export const useListeningHistory = (
     }, [query, around]),
   );
 
+  const months = useHistoryMonths();
   const page = result.query === query ? result.page : query === "" ? whole.current : EMPTY;
   return {
     rows: page.rows,
@@ -186,6 +157,7 @@ export const useListeningHistory = (
     keepsPlace: result.query === query && result.keepsPlace,
     /** Plays newer than those shown are still to read, above them. */
     newer: page.newer !== null,
+    older: page.next !== null,
     loading: result.query !== query || loading,
     error,
     months,
@@ -194,3 +166,55 @@ export const useListeningHistory = (
     refresh: useCallback(() => request.current("refresh"), []),
   };
 };
+
+/** The month index covers all plays, independent of Find's query and the pages loaded. */
+function useHistoryMonths() {
+  const [months, setMonths] = useState<readonly ListeningHistoryMonth[]>([]);
+  useFocusEffect(
+    useCallback(() => {
+      let version = 0;
+      let latest: Set<number> | undefined;
+      let unchanged: Set<number> | undefined;
+      const readMonths = () => {
+        const reading = ++version;
+        latest = undefined;
+        unchanged = undefined;
+        void appRuntime
+          .runPromise(
+            // oxlint-disable-next-line react/rules-of-hooks -- Effect resolves the store service.
+            LibraryStore.use((store) => store.listeningHistoryMonths),
+          )
+          .then((result) => {
+            if (version !== reading) return;
+            latest = new Set(result.map((month) => month.latestPlayId));
+            setMonths(result);
+          })
+          .catch(() => {});
+      };
+      readMonths();
+      const stop = onLibraryChange(({ kind, edited }) => {
+        if (kind !== "plays") return;
+        if (edited !== undefined && edited !== "any") {
+          const { removed, plays } = edited;
+          // Only skip Undo's read when this index saw the removal and it changed no month.
+          // The toast can outlive the route that offered it.
+          const index = latest;
+          if (removed && index && !plays.some((id) => index.has(id))) {
+            unchanged = new Set(plays);
+            return;
+          }
+          if (!removed && plays.every((id) => unchanged?.has(id))) {
+            unchanged = undefined;
+            return;
+          }
+        }
+        readMonths();
+      });
+      return () => {
+        version++;
+        stop();
+      };
+    }, []),
+  );
+  return months;
+}
