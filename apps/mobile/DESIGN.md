@@ -589,29 +589,33 @@ Sign In opens Google's own page full screen over Wave (a plain web view in the s
 
 ### Home and Discover
 
-The owner's saved section order and hidden choices stay. Change presentation without
-forcing an arrangement migration. Discover's position is the position of its new focal
-point: a large cover of the day that starts a Magic Queue in one tap. With YT Music off,
-it resumes the last played album or playlist; with neither available it has nothing to show.
-Do not turn an old standalone DJ placement into a second competing card.
+Home is a set of browsable sections in the owner's saved order. Edit Home controls that
+order and which sections are shown; preserve existing arrangements as the sections evolve.
+The title opens Adjust recommendations on tap and Edit Home on long press, with Settings
+as its trailing action. The section background follows the theme surface.
 
-DJ is a Discover entry row that opens the grid. Magic Queue, Artist mixes and Genre mixes
-have visible text refresh actions as well as their existing pull shortcuts. Keep the
-adjustments button and anchored level card: New music, Genre faithfulness and Popularity
-are five-step compact sliders, shared by the rows. Changes apply immediately, with no
-confirmation; YT Music off disables online adjustments.
+Mixes and playlists has Made for you and Your playlists pages, with two columns and three
+rows of shortcuts per page. Swiping crosses between the two lists, and each tab returns to
+the last page visited. Artist mixes use square playlist artwork and a play badge; tapping
+plays the mix and long pressing opens its menu. Personal playlist covers open their page.
+Most played switches in place between Songs, Albums, Artists and Favorites. Each filter
+shows up to five entries; switching filters keeps the section height stable. Album rows
+show counted plays, and See all opens the active ranking or full Favorites collection.
 
-Recently played, Upcoming Shows and New from artists you follow remain visual shelves.
-Recently added, In your orbit, From your library, Community playlists, Most played,
-Most played albums, Most played artists, Favorites and Stats become a typographic index
-of entry rows. Every entry opens a full page, including a new destination where needed;
-its existing data and ranking rules belong to that destination. Home should fit in about
-two screens, and its empty copy describes these forms.
+Orbits shows one person's 3-by-3 song grid at a time, with a portrait strip and an All
+picker. Choosing a person changes the grid without playing. Swiping the grid moves to the
+neighboring person; the selected portrait stays in view. A song starts a Magic Queue guided
+by that person's taste, and long press opens its menu. The current listening song appears
+under the person's name in the highlight colour with a native wave; the selected portrait
+keeps its ring. All uses the same live indicator and independently checks the person whose
+grid is open. The grid drops to two columns, then one, at large system text sizes. It is
+omitted when fewer than nine songs can show for the owner, while other people's grids may
+remain available.
 
-Loading uses still skeletons, never pulse or shimmer. A mix refresh keeps existing tiles
-and a quiet Updating line; a changed tile crossfades over 300 ms, with a plain swap under
-reduce motion. A pull beyond the leading edge retains its threshold, haptic and Undo toast;
-its visible refresh action performs the same work.
+Home keeps loading skeletons still, without pulse or shimmer. Pull to refresh updates the
+visible refreshable rows; refresh controls remain on their own rows. The playing queue
+doesn't change as recommendations refresh. See `docs/spec/home.md` for section behavior,
+empty states, refresh rules and the Home editor.
 
 ### YT Music list pages
 

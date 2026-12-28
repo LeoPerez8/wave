@@ -621,7 +621,14 @@ function OrbitPicker({
           style={{ gap: CELL * 1.5, minHeight: CELL * 7, paddingRight: CELL }}
         >
           <AccountPhoto name={person.name} photoUrl={person.photo} size={HEAD_PHOTO} />
-          <View style={{ position: "relative", alignSelf: "center", maxWidth: "80%" }}>
+          <View
+            style={{
+              position: "relative",
+              alignSelf: "center",
+              flexShrink: 1,
+              minWidth: 0,
+            }}
+          >
             <Text
               variant="subheadline"
               weight={500}
