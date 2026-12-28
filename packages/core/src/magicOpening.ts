@@ -1,3 +1,4 @@
+import { filterSteps } from "./buildSteps.ts";
 import { completeMagicRadioBatchSteps, type MagicRadioFallback } from "./magicRadioLearning.ts";
 import { isMagicQueue, magicSongKeys, type MagicSession } from "./magicQueue.ts";
 import { reduceQueue, type QueueState } from "./queue.ts";
@@ -17,6 +18,8 @@ export interface MagicOpeningInput extends MagicRadioFallback {
   readonly previous?: MagicOpening | undefined;
   /** Additional entries the player has already prepared or played. */
   readonly protectedKeys?: ReadonlySet<string>;
+  /** During the first publication, omit unchecked streams until playback needs them. */
+  readonly checkedVideos?: ReadonlySet<string> | undefined;
 }
 
 /** Run against the full refreshed rankings, with the pre-opening exclusions and live signals.
@@ -30,6 +33,7 @@ export function* magicOpeningSteps({
   fallback,
   previous,
   protectedKeys,
+  checkedVideos,
 }: MagicOpeningInput) {
   if (
     !isMagicQueue(session, state) ||
@@ -89,6 +93,20 @@ export function* magicOpeningSteps({
     used: [...session.used.filter((id) => !ids.has(id)), ...otherIds],
     usedSongs: (session.usedSongs ?? []).filter((key) => !keys.has(key)),
   };
+  if (checkedVideos && !previous) {
+    const eligible = (song: RankedRadioSong) =>
+      song.source === "library" || (song.song !== null && checkedVideos.has(song.song.videoId));
+    seed = yield* filterSteps(seed, eligible);
+    liked = yield* filterSteps(liked, eligible);
+    if (fallback) {
+      const fill = fallback();
+      const allowed = {
+        seed: yield* filterSteps(fill.seed, eligible),
+        liked: yield* filterSteps(fill.liked, eligible),
+      };
+      fallback = () => allowed;
+    }
+  }
   const batch = yield* completeMagicRadioBatchSteps(
     ranking,
     seed,
@@ -128,6 +146,8 @@ export function* magicOpeningSteps({
     usedSongs: [...new Set([...(session.usedSongs ?? []), ...(batch.session.usedSongs ?? [])])],
   };
   return {
+    // Give the next reserve checks a chance before a mismatch becomes the player's fixed next item.
+    needsAlternative: !!checkedVideos && !previous && batch.songs[0]?.outOfGenre === true,
     batch: { ...batch, session: updated },
     command,
     opening: { sessionId: session.id, visible, displaced },

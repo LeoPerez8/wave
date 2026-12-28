@@ -235,3 +235,22 @@ test("returning to the seed does not make an already skipped pick replaceable ag
   const after = reduceQueue(current.state, result.command).state;
   assert.equal(after.entries[4], current.state.entries[4]);
 });
+
+test("a checked reserve can displace all five mismatches before the next song is prepared", () => {
+  const opening = pool.slice(0, 5).map((song) => ({ ...song, outOfGenre: true as const }));
+  const checkedVideos = new Set(["1", "2", "3", "4", "5", "8"]);
+  const current = start();
+  const seed = [...opening, ...pool.slice(5)];
+  const result = finishSteps(magicOpeningSteps({ ...current, seed, liked: [], checkedVideos }))!;
+  assert.deepEqual(result.batch.trackIds, ["yt:8", "yt:1", "yt:2", "yt:3", "yt:4"]);
+  const fallback = finishSteps(
+    magicOpeningSteps({
+      ...current,
+      seed: opening,
+      liked: [],
+      fallback: () => ({ seed: pool.slice(5), liked: [] }),
+      checkedVideos,
+    }),
+  )!;
+  assert.equal(fallback.batch.trackIds[0], "yt:8");
+});

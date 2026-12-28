@@ -8,11 +8,16 @@ import {
 } from "@wave/core";
 import type { RadioGenreOptions, RadioGenreProgress } from "@wave/client/genreClassifier";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
+
+const CHECKPOINTS = [10, 25];
 
 type Steps = ReturnType<typeof magicOpeningSteps>;
 type Update = NonNullable<Steps extends Generator<void, infer Result> ? Result : never>;
-type Ranking = Pick<MagicOpeningInput, "seed" | "liked" | "fallback">;
+type Ranking = Pick<MagicOpeningInput, "seed" | "liked" | "fallback"> & {
+  readonly knownVideos?: ReadonlySet<string>;
+};
 interface Snapshot {
   readonly session: MagicSession;
   readonly state: QueueState;
@@ -63,14 +68,17 @@ export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
       openingDone: false,
     };
     let done = false;
+    const checkedVideos = new Set(opening.map((song) => song.videoId));
+    let seeking = false;
     let early = false;
     const notify = () => {
       Queue.offerUnsafe(wake, undefined);
     };
-    const progress = (next: RadioGenreProgress) => {
+    const progress = (next: RadioGenreProgress, videoId?: string) => {
+      if (videoId) checkedVideos.add(videoId);
       const boundary = !checked.openingDone && next.openingDone;
       checked = next;
-      if (boundary || next.checked === 10 || next.checked === 25) notify();
+      if (boundary || seeking || CHECKPOINTS.includes(next.checked)) notify();
     };
     yield* Effect.forkChild(
       pass.classify({ opening, reserve, progress }).pipe(
@@ -88,7 +96,7 @@ export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
         }),
       ),
     );
-    yield* Effect.forkChild(
+    const deadline = yield* Effect.forkChild(
       Effect.raceFirst(pass.urgent, Effect.sleep(45_000)).pipe(
         Effect.map(() => {
           early = true;
@@ -102,37 +110,33 @@ export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
     let firstSongs = 0;
     let escaped = false;
     checkpoints: for (;;) {
-      yield* Queue.take(wake);
+      // Rearm on each publication. An urgent pass with no room left gives the
+      // normal batch picker its turn instead of spinning on the same tail.
+      const urgent = previous
+        ? yield* Effect.raceFirst(Effect.as(Queue.take(wake), false), Effect.as(pass.urgent, true))
+        : yield* Effect.as(Queue.take(wake), false);
       const final = done;
       const refining = previous !== undefined;
       const count = checked.checked;
       const beforeChecks = !checked.openingDone;
-      if (previous && !final && ![10, 25].some((n) => lastCount < n && count >= n)) continue;
+      if (previous && !final && !urgent && !CHECKPOINTS.some((n) => lastCount < n && count >= n))
+        continue;
       if (!previous && !final && !early && !checked.openingDone) continue;
       for (;;) {
         const snapshot = pass.snapshot();
         if (!snapshot || snapshot.session.id !== pass.sessionId) return null;
         const ranking = yield* pass.rank(snapshot.session);
-        // The first frame only takes songs that had their turn in the high priority group.
-        const eligible = (songs: Ranking["seed"]) =>
-          songs.filter(
-            (song) =>
-              song.source === "library" || opening.some((s) => s.videoId === song.song?.videoId),
-          );
-        const choices =
-          previous || final || early
-            ? ranking
-            : {
-                seed: eligible(ranking.seed),
-                liked: eligible(ranking.liked),
-                fallback:
-                  ranking.fallback &&
-                  (() => {
-                    const fill = ranking.fallback!();
-                    return { seed: eligible(fill.seed), liked: eligible(fill.liked) };
-                  }),
-              };
-        const update = yield* pass.select(magicOpeningSteps({ ...snapshot, ...choices, previous }));
+        const limited = !previous && !final && !early;
+        const update = yield* pass.select(
+          magicOpeningSteps({
+            ...snapshot,
+            ...ranking,
+            previous,
+            checkedVideos: !limited
+              ? undefined
+              : new Set([...checkedVideos, ...(ranking.knownVideos ?? [])]),
+          }),
+        );
         const live = pass.snapshot();
         if (!live || live.session.id !== pass.sessionId) return null;
         if (
@@ -143,12 +147,16 @@ export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
           continue;
         if (!update) return null;
         // Edits or new evidence can rule out the entire priority group.
-        if (!previous && update.batch.songs.length === 0) {
-          if (final || early) return null;
+        if (update.needsAlternative || (!previous && update.batch.songs.length === 0)) {
+          if (!limited) return null;
+          seeking = true;
+          if (checked.checked > count) notify();
           continue checkpoints;
         }
         if (!(yield* pass.publish(update, snapshot))) continue;
         if (!previous) {
+          yield* Fiber.interrupt(deadline);
+          seeking = false;
           firstAt = Date.now();
           firstSongs = update.opening.visible.size;
           escaped = beforeChecks;
@@ -156,7 +164,9 @@ export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
         previous = update.opening;
         break;
       }
-      if (final && refining)
+      const state = pass.snapshot()?.state;
+      const exhausted = urgent && state && state.entries.length - state.index <= 2;
+      if ((final && refining) || exhausted)
         return { firstAt, firstSongs, escaped, songs: previous.visible.size, progress: checked };
       if (final) notify();
       lastCount = count;

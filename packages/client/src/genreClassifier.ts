@@ -1329,7 +1329,7 @@ export interface RadioGenreOptions extends Pick<
   readonly reserve: readonly YtAlbumSong[];
   readonly signal: AbortSignal;
   /** Read streamGenres at the opening boundary and the desired checkpoints. */
-  readonly progress: (progress: RadioGenreProgress) => void;
+  readonly progress: (progress: RadioGenreProgress, videoId?: string) => void;
 }
 
 const RADIO_WORKERS = 4;
@@ -1385,21 +1385,21 @@ export const createRadioGenrePass = (
     await options.turn?.();
     if (!enabled()) return snapshot();
     const current = currentGenreVideos(db, [...seen], version);
-    const advance = () => {
+    const advance = (videoId: string) => {
       checked++;
-      options.progress(snapshot());
+      options.progress(snapshot(), videoId);
     };
     if (opening.length === 0) options.progress(snapshot());
     const run = async (songs: readonly YtAlbumSong[]) => {
-      const pending: { copy: GenreCopy; artist: string }[] = [];
+      const pending: { copy: GenreCopy; artist: string; videoId: string }[] = [];
       for (const song of songs) {
         if (!enabled()) return;
         if (current.has(song.videoId) && !batch.reopened.has(videoGenreCopy(song.videoId))) {
-          advance();
+          advance(song.videoId);
           continue;
         }
         const copy = radioCopy(song);
-        pending.push({ copy, artist: artistOfCopy(copy) });
+        pending.push({ copy, artist: artistOfCopy(copy), videoId: song.videoId });
       }
       const worker = async () => {
         while (pending.length > 0 && enabled()) {
@@ -1409,12 +1409,12 @@ export const createRadioGenrePass = (
             await Promise.race(active.values());
             continue;
           }
-          const { copy } = pending.splice(index, 1)[0]!;
+          const { copy, videoId } = pending.splice(index, 1)[0]!;
           await classifier.classify(copy, batch).catch(() => {
             failed++;
           });
           if (!enabled()) return;
-          advance();
+          advance(videoId);
         }
       };
       await Promise.all(Array.from({ length: Math.min(RADIO_WORKERS, pending.length) }, worker));
