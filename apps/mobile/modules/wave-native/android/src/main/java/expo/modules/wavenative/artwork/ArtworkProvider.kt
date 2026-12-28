@@ -56,7 +56,9 @@ class ArtworkProvider : ContentProvider() {
       is ArtworkRequest.ScreenMosaic -> mosaics.forApp(request.hashes, request.side)
       null -> null
     } ?: throw FileNotFoundException(uri.toString())
-    return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    if (file.parentFile == directory) ArtworkStore.markUsed(file)
+    return descriptor
   }
 
   override fun getType(uri: Uri): String? =

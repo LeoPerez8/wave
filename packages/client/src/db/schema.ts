@@ -361,8 +361,7 @@ export const albumArtists = sqliteTable(
 
 /**
  * Artist photos downloaded from an online service, and lookups that found
- * none: one row per artist key (`artists.key`), kept when the artist leaves
- * the library so the photo isn't fetched again if they come back.
+ * none: one row per artist key (`artists.key`), kept until maintenance reclaims an absent artist's old photo.
  */
 export const artistPhotos = sqliteTable("artist_photos", {
   artistKey: text("artist_key").primaryKey(),

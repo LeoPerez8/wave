@@ -79,7 +79,13 @@ class ArtworkStore(private val directory: File, private val processor: ArtworkPr
   fun store(image: ByteArray): ArtworkInfo? {
     if (image.isEmpty() || image.size > MAX_IMAGE_BYTES) return null
     val hash = hash(image)
-    return entries.computeIfAbsent(hash) { Entry(loadOrCreate(hash, image)) }.info
+    return synchronized(lockFor(hash)) {
+      val cached = entries[hash]
+      if (cached == null || (cached.info != null && !File(cached.info.path).isFile)) {
+        entries[hash] = Entry(loadOrCreate(hash, image))
+      }
+      entries[hash]?.info?.also { markUsed(File(it.path)) }
+    }
   }
 
   private fun loadOrCreate(hash: String, image: ByteArray): ArtworkInfo? {
@@ -102,6 +108,15 @@ class ArtworkStore(private val directory: File, private val processor: ArtworkPr
   }
 
   companion object {
+    private val locks = Array(64) { Any() }
+    internal fun lockFor(hash: String): Any = locks[hash.hashCode() and 63]
+
+    /** Keep disk reads useful to retention without writing on every thumbnail hit. */
+    internal fun markUsed(file: File) {
+      val now = System.currentTimeMillis()
+      if (now - file.lastModified() >= 86_400_000L) file.setLastModified(now)
+    }
+
     /** Embedded pictures above this are almost certainly broken tags. */
     const val MAX_IMAGE_BYTES = 20 * 1024 * 1024
 

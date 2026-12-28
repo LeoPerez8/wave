@@ -10,6 +10,7 @@ import { scheduleFollowCheck } from "@/home/followCheckTask";
 import { afterFirstSettled } from "@/lib/backgroundWork";
 import { onSyncedSettingChange } from "@/lib/persistedSetting";
 import { LOOKS_KEY, onLookChange } from "@/settings/lookChanges";
+import { startArtworkExpiry } from "@/library/artworkExpiry";
 import { startBackgroundFill } from "@/library/backgroundFill";
 import { startAutoFix } from "@/library/autoFix";
 import { startOriginalSearch } from "@/library/originalSearch";
@@ -109,6 +110,7 @@ export const startServices = (by: ServicesStarter): void => {
   if (by === "app") afterFirstSettled("downloads", () => startDownloads(true));
   else startDownloads(false);
   // Registering is idempotent, so it doesn't matter who started the services first.
+  if (by === "app") afterFirstSettled("artworkExpiry", startArtworkExpiry);
   if (by === "app") afterFirstSettled("followCheck", scheduleFollowCheck);
   // Once per runtime, and only with the app: a headless start has no open to check on.
   // Called inside the arrow: naming it here would load expo-updates with the first screen (#727).

@@ -39,6 +39,7 @@ import expo.modules.wavenative.artwork.AndroidArtworkProcessor
 import expo.modules.wavenative.artwork.ArtistPhotoStore
 import expo.modules.wavenative.artwork.ArtworkInfo
 import expo.modules.wavenative.artwork.ArtworkProvider
+import expo.modules.wavenative.artwork.ArtworkExpiry
 import expo.modules.wavenative.artwork.ArtworkStore
 import expo.modules.wavenative.launch.LauncherShortcutInbox
 import expo.modules.wavenative.launch.OpenedLinkInbox
@@ -633,6 +634,12 @@ class WaveNativeModule : Module() {
     }
 
     /** Encodes at most one cached cover. JS calls again only on a free turn; no tag rescan. */
+    AsyncFunction("oldArtwork") { before: Double ->
+      ArtworkExpiry(File(context.filesDir, "artwork")).old(before.toLong())
+    }
+    AsyncFunction("pruneArtwork") { covers: List<String>, keptPhotos: List<String>, before: Double, photoBefore: Double ->
+      ArtworkExpiry(File(context.filesDir, "artwork")).prune(covers, keptPhotos, before.toLong(), photoBefore.toLong())
+    }
     AsyncFunction("backfillMediumCover") { mediumCovers.value.step() }
 
     Function("cancelScan") { scanId: Int -> scans.cancel(scanId) }

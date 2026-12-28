@@ -42,6 +42,7 @@ import {
   type UnsettledGenreChange,
   type UpdatedGenre,
 } from "@wave/client/db/genreChanges";
+import { artworkSteps, readArtwork, forgetArtwork } from "@wave/client/db/artworkExpiry";
 import { songArtwork } from "@wave/client/db/songArtwork";
 import { shuffleSongs } from "@wave/client/db/shuffleSongs";
 import {
@@ -240,6 +241,16 @@ export interface SongStore {
   readonly artworkPalette: (
     path: string,
   ) => Effect.Effect<ArtworkPalette | null, LibraryStoreError>;
+  readonly artworkReferences: (
+    since: number,
+  ) => Effect.Effect<
+    ReturnType<typeof artworkSteps> extends Generator<void, infer A> ? A : never,
+    LibraryStoreError
+  >;
+  readonly forgetArtwork: (
+    covers: string[],
+    since: number,
+  ) => Effect.Effect<void, LibraryStoreError>;
   readonly visibleArtwork: (
     input: Parameters<typeof songArtwork>[1],
   ) => Effect.Effect<ReturnType<typeof songArtwork>, LibraryStoreError>;
@@ -353,6 +364,15 @@ export const songStore = (
     shuffleSongs: (trackIds) =>
       attempt("read the songs' artists, genres and albums", (db) => shuffleSongs(db, trackIds)),
 
+    artworkReferences: (since) =>
+      attemptStepped(
+        "collect artwork references",
+        LIBRARY_READ_REPLAY,
+        (db) => readArtwork(db, since),
+        artworkSteps,
+      ),
+    forgetArtwork: (covers, since) =>
+      writeAttempt("forget unused artwork", () => forgetArtwork(db, covers, since)),
     visibleArtwork: (input) => attempt("read visible artwork", (db) => songArtwork(db, input)),
     streamedSongsByIds: (videoIds) =>
       attemptStepped(
