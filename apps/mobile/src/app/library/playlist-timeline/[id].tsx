@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 import { HistoricalSongRow } from "@/songs/SongRow";
-import { Image, FlatList, View } from "react-native";
+import { Artwork } from "@/catalog/Artwork";
+import { artworkUri } from "@wave/client/artworkUri";
+import { FlatList, View } from "react-native";
 import { router } from "@/lib/timingRouter";
 import { useLocalSearchParams } from "expo-router";
 import IconCalendarEvent from "@tabler/icons-react-native/IconCalendarEvent";
@@ -88,7 +90,11 @@ export default function PlaylistTimelineScreen() {
   const entries = graveyard.map((entry) => {
     const song =
       entry.source === "library"
-        ? { title: entry.track.title, artists: [entry.track.artist], artworkUri: null }
+        ? {
+            title: entry.track.title,
+            artists: [entry.track.artist],
+            artworkUri: artworkUri(entry.track),
+          }
         : {
             title: entry.song.title,
             artists: entry.song.artists,
@@ -365,16 +371,7 @@ export default function PlaylistTimelineScreen() {
                   className="mt-3 gap-1 bg-elevated p-3"
                 >
                   <View className="flex-row items-center gap-3">
-                    {song.artworkUri ? (
-                      <Image
-                        source={{ uri: song.artworkUri }}
-                        accessibilityIgnoresInvertColors
-                        className="h-10 w-10"
-                        style={{ borderRadius: RADIUS.row }}
-                      />
-                    ) : (
-                      <View style={{ borderRadius: RADIUS.row }} className="h-10 w-10 bg-fill" />
-                    )}
+                    <Artwork uri={song.artworkUri ?? undefined} size={40} radius={RADIUS.row} />
                     <View className="flex-1">
                       <Text variant="body">{song.title}</Text>
                       <Text variant="footnote" tone="secondary">

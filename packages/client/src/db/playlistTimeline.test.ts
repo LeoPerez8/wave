@@ -36,6 +36,7 @@ import {
   selectPlaylistTimeline,
   selectCurrentPlaylistTimelineSongs,
   selectPlaylistTimelineRecords,
+  selectPlaylistTimelineOpening,
   selectPlaylistTimelinePage,
   selectPlaylistTimelineVersion,
   selectPlaylistTimelineVersions,
@@ -85,6 +86,14 @@ test("upgrade keeps legacy removals as incomplete records and makes no historica
     assert.ok(removed);
     restoreGraveyardItem(db, 1, removed.itemId, 400);
     assert.deepEqual(selectPlaylistGraveyard(db, 1), []);
+    const opening = selectPlaylistTimelineOpening(db, 1);
+    const legacy = opening.find((row) => row.kind === "legacy");
+    assert.equal(legacy?.complete, false);
+    assert.deepEqual(
+      legacy?.before.map(({ title, artists }) => [title, artists]),
+      [["Old song", ["Artist"]]],
+    );
+    assert.deepEqual(legacy?.after, []);
     const marker = selectPlaylistTimelinePage(db, 1, 0, 10).find((row) => row.kind === "legacy");
     assert.deepEqual(
       marker?.songs.map(({ title, artists }) => [title, artists]),

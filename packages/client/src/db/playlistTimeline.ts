@@ -286,6 +286,26 @@ export interface StoredTimelineRecord {
   readonly after: readonly StoredTimelineSong[];
 }
 
+const timelineRecord = (
+  db: LibraryDatabase,
+  row: typeof schema.playlistTimelineActions.$inferSelect,
+): StoredTimelineRecord => ({
+  id: row.id,
+  sequence: row.sequence,
+  at: row.at,
+  kind: row.kind as TimelineKind | "legacy",
+  authorId: row.authorId,
+  complete: row.complete,
+  pushed: row.pushed,
+  before: row.complete || row.kind === "legacy" ? sideSongs(db, row.id, "before") : [],
+  after: row.complete ? sideSongs(db, row.id, "after") : [],
+});
+
+export const selectPlaylistTimelineOpening = (db: LibraryDatabase, playlistId: number) =>
+  selectPlaylistTimelineHeaders(db, playlistId, 0, 2)
+    .reverse()
+    .map((row) => timelineRecord(db, row));
+
 /** Includes retained legacy removals, marked incomplete so no old version is implied. */
 export const selectPlaylistTimelineRecords = (
   db: LibraryDatabase,
@@ -305,17 +325,7 @@ export const selectPlaylistTimelineRecords = (
     )
     .orderBy(asc(schema.playlistTimelineActions.at), asc(schema.playlistTimelineActions.sequence))
     .all()
-    .map((row) => ({
-      id: row.id,
-      sequence: row.sequence,
-      at: row.at,
-      kind: row.kind as TimelineKind | "legacy",
-      authorId: row.authorId,
-      complete: row.complete,
-      pushed: row.pushed,
-      before: row.complete || row.kind === "legacy" ? sideSongs(db, row.id, "before") : [],
-      after: row.complete ? sideSongs(db, row.id, "after") : [],
-    }));
+    .map((row) => timelineRecord(db, row));
 
 /** Keeps an immutable action received from the account, once its playlist is present locally. */
 export const keepPulledPlaylistTimelineRecord = (

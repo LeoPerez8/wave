@@ -12,6 +12,7 @@ export {
   selectPlaylistTimeline,
   selectPlaylistTimelineRecords,
   selectPlaylistTimelineHeaders,
+  selectPlaylistTimelineOpening,
   selectPlaylistTimelinePage,
   selectPlaylistTimelineVersion,
   selectPlaylistTimelineVersions,
