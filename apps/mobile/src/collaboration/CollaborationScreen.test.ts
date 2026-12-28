@@ -22,10 +22,10 @@ const [{ CollaborationScreen }] = await loadWithStubs<[typeof import("./Collabor
         ...member,
         initial: member.name[0],
         photoUrl: null,
-        detail: member.owner && member.self ? "Owner and you" : member.owner ? "Owner" : member.self ? "You" : "Collaborator",
+        detail: member.owner && member.self ? "Owner and you" : member.owner ? "Owner" : member.self ? "Collaborator · You" : "Collaborator",
         minutes: "0 min",
         label: member.name,
-        removable: false,
+        removable: member.accountId === "member",
       }))`,
         pendingInviteRows: `invites => invites.map(invite => ({
             ...invite,
@@ -45,10 +45,13 @@ const [{ CollaborationScreen }] = await loadWithStubs<[typeof import("./Collabor
       "@/components/ScreenHeader": { ScreenHeader: `"screenHeader"` },
       "@/components/Text": { Text: `"text"` },
       "@/components/TextButton": { TextButton: `"textButton"` },
+      "@/components/IconButton": { IconButton: `"iconButton"` },
+      "@tabler/icons-react-native/IconDots": { default: `"iconDots"` },
       "@/catalog/Hairline": { Hairline: `"hairline"` },
       "@/motion/Press": { Press: `"press"` },
       "@/components/DisclosureSection": { DisclosureSection: `"disclosure"` },
       "./PersonLine": { PersonLine: `"personLine"` },
+      "./memberCard": { openMemberCard: `() => {}` },
       "./invites": { usePendingInvites: `() => globalThis.__wavePendingInvites` },
     }),
     "react-native-reanimated": stubModule(
@@ -116,6 +119,27 @@ test("a member without cancellation rights sees no Cancel action", () => {
       /^Awaiting response . Invited by you$/,
     );
     assert.equal(renderer.root.findAllByType("personLine" as never)[2]!.props.end, null);
+  } finally {
+    act(() => renderer.unmount());
+  }
+});
+
+test("the owner gets one accessible member options button, and the row keeps its long press", () => {
+  const renderer = render(true);
+  try {
+    const memberRow = renderer.root
+      .findAllByType("press" as never)
+      .find((node) => typeof node.props.onLongPress === "function")!;
+    const people = renderer.root.findAllByType("personLine" as never);
+    const end = people[1]!.props.end as { props: { children: unknown[] } };
+    const action = end.props.children.find(
+      (child) => (child as { props?: { label?: string } }).props?.label === "Member actions",
+    ) as { props: { accessibilityRole: string; onPress: unknown } } | undefined;
+    assert.equal(action?.props.accessibilityRole, "button");
+    assert.equal(typeof action?.props.onPress, "function");
+    assert.equal(typeof memberRow.props.onLongPress, "function");
+    assert.equal(memberRow.props.accessible, false);
+    assert.equal(memberRow.props.accessibilityActions, undefined);
   } finally {
     act(() => renderer.unmount());
   }

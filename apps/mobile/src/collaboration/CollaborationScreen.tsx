@@ -1,3 +1,4 @@
+import IconDots from "@tabler/icons-react-native/IconDots";
 import Animated from "react-native-reanimated";
 import { useListScroll } from "@/lib/useListScroll";
 /**
@@ -25,6 +26,7 @@ import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { useChromeInset } from "@/chrome/chrome";
+import { IconButton } from "@/components/IconButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
@@ -180,7 +182,7 @@ export function CollaborationScreen({
   );
 }
 
-/** One member: their photo (else initial), name, Owner or You, and their minutes at the end. */
+/** One member: their photo (else initial), name and role, with their minutes at the end. */
 function MemberRow({
   row,
   onRemove,
@@ -190,15 +192,10 @@ function MemberRow({
   onRemove: (() => void) | undefined;
 }) {
   const { strings } = useLocalisation();
-  const remove = strings.collaborativeMenu.remove;
   return (
     <Press
-      accessible
+      accessible={!row.removable}
       accessibilityLabel={row.detail === null ? row.label : `${row.label}, ${row.detail}`}
-      accessibilityActions={
-        onRemove === undefined ? undefined : [{ name: "remove", label: remove }]
-      }
-      onAccessibilityAction={onRemove === undefined ? undefined : () => onRemove()}
       onLongPress={onRemove}
       disabled={onRemove === undefined}
       depth={0.015}
@@ -209,9 +206,22 @@ function MemberRow({
         name={row.name}
         line={row.detail}
         end={
-          <Text variant="footnote" tone="secondary" tabular>
-            {row.minutes}
-          </Text>
+          <View className="flex-row items-center" style={{ gap: CELL }}>
+            <Text variant="footnote" tone="secondary" tabular>
+              {row.minutes}
+            </Text>
+            {onRemove !== undefined && (
+              <IconButton
+                icon={IconDots}
+                label={strings.collaborativeMenu.memberActions}
+                accessibilityRole="button"
+                opensMenu
+                onPress={onRemove}
+                size={40}
+                style={{ marginRight: -CELL * 1.5 }}
+              />
+            )}
+          </View>
         }
       />
     </Press>
