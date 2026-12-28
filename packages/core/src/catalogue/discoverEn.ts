@@ -24,6 +24,8 @@ export const discoverEn = {
   otherSongs: "Get other songs",
   participatingArtists: "Artists",
   hideParticipatingArtists: "Hide artists",
+  artistsNamesOnly: "Names only",
+  artistsShowPortraits: "Show portraits",
   updating: "Updating…",
   buildingMixes: "Building your mixes",
   findingSongs: "Finding songs",

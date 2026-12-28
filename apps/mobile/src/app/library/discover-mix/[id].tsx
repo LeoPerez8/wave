@@ -40,7 +40,8 @@ function DiscoverMixScreen({ mixId }: { readonly mixId: string }) {
     const caption = discoverMixCaption(mix, strings);
     return {
       head: { title: caption.title, line: "", artworkUrl: caption.artworkUrl },
-      artists: caption.artists,
+      artists: caption.artistNames,
+      compactMix: true,
       songs: newSongsOf(mix),
       listed: placeDiscoverMixSongs(mix, {
         find,

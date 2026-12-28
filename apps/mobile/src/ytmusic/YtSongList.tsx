@@ -30,13 +30,14 @@ import {
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { ScrollView, useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 
 import { usePositions } from "@/lib/usePositions";
 import { Artwork } from "@/catalog/Artwork";
+import { ArtistImage } from "@/catalog/ArtistImage";
 import { CELL, grid } from "@/catalog/grid";
 import {
   HeadActionButton,
@@ -442,13 +443,15 @@ interface YtMix {
   readonly songs: readonly NativeYtSong[];
   /** The mix as it shows and plays: its Library songs among the new ones. */
   readonly listed: readonly ListedSong[];
-  /** The artists represented by this mix, initially tucked below its title. */
-  readonly artists?: string;
+  /** The credited artists represented by a Discover mix. */
+  readonly artists?: readonly string[];
+  /** Discover mix pages use the Home shortcut's compact cover. */
+  readonly compactMix?: boolean;
 }
 
-function YtSongListPage({ id, head, songs, listed, artists }: YtMix) {
+function YtSongListPage({ id, head, songs, listed, artists, compactMix = false }: YtMix) {
   const { strings } = useLocalisation();
-  const [artistsOpen, setArtistsOpen] = useState(false);
+  const [namesOnly, setNamesOnly] = useState(false);
   const { width } = useWindowDimensions();
   const cover = width - grid.margin * 2;
   const bottomInset = useChromeInset();
@@ -499,50 +502,110 @@ function YtSongListPage({ id, head, songs, listed, artists }: YtMix) {
         ListHeaderComponent={
           <CompactTitleHead>
             <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
-              <Artwork
-                uri={head.artworkUrl ?? undefined}
-                size={cover}
-                radius={largeCoverRadius(cover)}
-              />
-              <View style={{ gap: CELL / 2 }}>
-                <CompactTitleMark>
-                  <Text variant="title1" accessibilityRole="header">
-                    {head.title}
-                  </Text>
-                </CompactTitleMark>
-                {head.line !== "" && (
-                  <Text variant="body" weight={500} tone="secondary">
-                    {head.line}
-                  </Text>
-                )}
-                {artists !== undefined && artists !== "" && (
-                  <View>
-                    <TextButton
-                      label={
-                        artistsOpen
-                          ? strings.discover.hideParticipatingArtists
-                          : strings.discover.participatingArtists
-                      }
-                      accessibilityState={{ expanded: artistsOpen }}
-                      onPress={() => setArtistsOpen((open) => !open)}
-                      labelVariant={{ variant: "footnote" }}
-                    />
-                    {artistsOpen && (
-                      <Text variant="footnote" tone="secondary" style={{ paddingTop: CELL }}>
-                        {artists}
-                      </Text>
-                    )}
-                  </View>
-                )}
-                <LineWithActions
-                  actions={downloadAction && <HeadActionButton action={downloadAction} />}
-                >
-                  <Text variant="footnote" tone="secondary" tabular>
-                    {furniture}
-                  </Text>
-                </LineWithActions>
-                <DownloadProgressLine download={download} />
-              </View>
+              {compactMix ? (
+                <View className="flex-row items-start" style={{ gap: CELL * 2 }}>
+                  <Artwork
+                    uri={head.artworkUrl ?? undefined}
+                    size={grid.rowCover}
+                    radius={largeCoverRadius(grid.rowCover)}
+                  />
+                  <CompactTitleMark>
+                    <Text variant="title2" accessibilityRole="header">
+                      {head.title}
+                    </Text>
+                  </CompactTitleMark>
+                </View>
+              ) : (
+                <Artwork
+                  uri={head.artworkUrl ?? undefined}
+                  size={cover}
+                  radius={largeCoverRadius(cover)}
+                />
+              )}
+              {!compactMix && (
+                <View style={{ gap: CELL / 2 }}>
+                  <CompactTitleMark>
+                    <Text variant="title1" accessibilityRole="header">
+                      {head.title}
+                    </Text>
+                  </CompactTitleMark>
+                  {head.line !== "" && (
+                    <Text variant="body" weight={500} tone="secondary">
+                      {head.line}
+                    </Text>
+                  )}
+                  <LineWithActions
+                    actions={downloadAction && <HeadActionButton action={downloadAction} />}
+                  >
+                    <Text variant="footnote" tone="secondary" tabular>
+                      {furniture}
+                    </Text>
+                  </LineWithActions>
+                  <DownloadProgressLine download={download} />
+                </View>
+              )}
+              {compactMix && (
+                <View style={{ gap: CELL / 2 }}>
+                  {head.line !== "" && (
+                    <Text variant="body" weight={500} tone="secondary">
+                      {head.line}
+                    </Text>
+                  )}
+                  {artists !== undefined && artists.length > 0 && (
+                    <>
+                      <TextButton
+                        label={
+                          namesOnly
+                            ? strings.discover.artistsShowPortraits
+                            : strings.discover.artistsNamesOnly
+                        }
+                        accessibilityState={{ expanded: !namesOnly }}
+                        onPress={() => setNamesOnly((only) => !only)}
+                        labelVariant={{ variant: "footnote" }}
+                      />
+                      {namesOnly ? (
+                        <Text variant="footnote" tone="secondary">
+                          {artists.join(", ")}
+                        </Text>
+                      ) : (
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={{ gap: CELL, paddingTop: CELL / 2 }}
+                          accessibilityLabel={strings.discover.participatingArtists}
+                        >
+                          {artists.map((name) => (
+                            <View
+                              key={name}
+                              style={{ alignItems: "center", gap: CELL / 2, width: 76 }}
+                            >
+                              <ArtistImage
+                                artist={{ name, thumbPath: null, artworkPath: null }}
+                                size={40}
+                              />
+                              <Text
+                                variant="caption"
+                                numberOfLines={2}
+                                style={{ textAlign: "center" }}
+                              >
+                                {name}
+                              </Text>
+                            </View>
+                          ))}
+                        </ScrollView>
+                      )}
+                    </>
+                  )}
+                  <LineWithActions
+                    actions={downloadAction && <HeadActionButton action={downloadAction} />}
+                  >
+                    <Text variant="footnote" tone="secondary" tabular>
+                      {furniture}
+                    </Text>
+                  </LineWithActions>
+                  <DownloadProgressLine download={download} />
+                </View>
+              )}
               {listed.length > 0 && (
                 <PlayShuffle
                   onPlay={() => play(undefined)}
