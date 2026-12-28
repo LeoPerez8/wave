@@ -14,7 +14,7 @@ export const collaborationEn = {
     `Collaboration, ${plural("en", count, { one: "1 member", other: `${n(count)} members` })}`,
   /** Section heads, with how many. */
   members: (count: number): string => `Members · ${n(count)}`,
-  invited: (count: number): string => `Invited · ${n(count)}`,
+  invited: (count: number): string => `Pending invites · ${n(count)}`,
   invitePeople: "Invite People",
   /** A pending invite's line: who sent it. */
   invitedBy: (name: string): string => `Invited by ${name}`,

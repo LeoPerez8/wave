@@ -217,7 +217,7 @@ function MemberRow({
                 accessibilityRole="button"
                 opensMenu
                 onPress={onRemove}
-                size={40}
+                size={48}
                 style={{ marginRight: -CELL * 1.5 }}
               />
             )}

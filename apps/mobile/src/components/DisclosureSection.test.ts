@@ -94,7 +94,8 @@ test("account headers keep their spacing, wrap long states, and separate expande
     ["YouTube Music", "Busca, mixes e reprodução", "Desconectada"],
   );
   assert.equal(texts[2]!.props.numberOfLines, undefined);
-  assert.equal(texts[2]!.props.style?.fontSize, 13);
+  assert.equal(texts[2]!.props.variant, "footnote");
+  assert.equal(texts[2]!.props.style?.fontSize, undefined);
   assert.equal(texts[2]!.props.style?.flexShrink, 1);
   assert.equal(tree.root.findByProps({ testID: "account-status" }).props.style?.flexShrink, 1);
   assert.equal(tree.root.findAllByType("hairline" as never).length, 1);

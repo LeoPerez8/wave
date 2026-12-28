@@ -12,48 +12,38 @@ const [{ CollaborationScreen }] = await loadWithStubs<[typeof import("./Collabor
   [url],
   {
     ...nativeStubs(),
-    ...stubImports([url], /^react$|^@\/localisation\/localisation$/, {
-      "react-native": { View: `"view"` },
-      "react-native-reanimated": { Animated: `({ ScrollView: "scrollView" })` },
-      "expo-router": { useFocusEffect: `() => {}`, router: `{ back() {} }` },
-      "@wave/core": {
-        memberContributions: `() => new Map()`,
-        collaborationMemberRows: `members => members.map(member => ({
-        ...member,
-        initial: member.name[0],
-        photoUrl: null,
-        detail: member.owner && member.self ? "Owner and you" : member.owner ? "Owner" : member.self ? "Collaborator · You" : "Collaborator",
-        minutes: "0 min",
-        label: member.name,
-        removable: member.accountId === "member",
-      }))`,
-        pendingInviteRows: `invites => invites.map(invite => ({
-            ...invite,
-            initial: invite.name[0],
-            photoUrl: null,
-            name: invite.name,
-            line: "Invited by you",
-            cancellable: invite.cancellable,
-          }))`,
-        RADIUS: `{ row: 8 }`,
+    "@/localisation/localisation": stubModule(`
+      import { catalogueOf } from ${JSON.stringify(import.meta.resolve("@wave/core"))};
+      export const useLocalisation = () => {
+        const language = globalThis.waveLanguage;
+        return { language, strings: catalogueOf(language) };
+      };
+    `),
+    ...stubImports(
+      [url, import.meta.resolve("./PersonLine.tsx")],
+      /^(react|@wave\/core|.\/PersonLine|@\/localisation\/localisation)$/,
+      {
+        "react-native": { View: `"view"` },
+        "react-native-reanimated": { Animated: `({ ScrollView: "scrollView" })` },
+        "expo-router": { useFocusEffect: `() => {}`, router: `{ back() {} }` },
+        "@wave/client/db/playlists": { playlistEntryDurationMs: `entry => entry.durationMs` },
+        "@/catalog/CatalogLine": { CatalogLine: `"catalogLine"` },
+        "@/catalog/Mosaic": { Mosaic: `"mosaic"` },
+        "@/catalog/grid": { CELL: `8`, grid: `{ margin: 24, row: 56, rowCover: 48 }` },
+        "@/chrome/chrome": { useChromeInset: `() => 0` },
+        "@/components/ScreenHeader": { ScreenHeader: `"screenHeader"` },
+        "@/components/Text": { Text: `"text"` },
+        "@/components/TextButton": { TextButton: `"textButton"` },
+        "@/components/IconButton": { IconButton: `"iconButton"` },
+        "@tabler/icons-react-native/IconDots": { default: `"iconDots"` },
+        "@/catalog/Hairline": { Hairline: `"hairline"` },
+        "@/motion/Press": { Press: `"press"` },
+        "@/components/DisclosureSection": { DisclosureSection: `"disclosure"` },
+        "@/catalog/MemberCircle": { MemberCircle: `"circle"` },
+        "./memberCard": { openMemberCard: `() => {}` },
+        "./invites": { usePendingInvites: `() => globalThis.__wavePendingInvites` },
       },
-      "@wave/client/db/playlists": { playlistEntryDurationMs: `entry => entry.durationMs` },
-      "@/catalog/CatalogLine": { CatalogLine: `"catalogLine"` },
-      "@/catalog/Mosaic": { Mosaic: `"mosaic"` },
-      "@/catalog/grid": { CELL: `8`, grid: `{ margin: 24, row: 56, rowCover: 48 }` },
-      "@/chrome/chrome": { useChromeInset: `() => 0` },
-      "@/components/ScreenHeader": { ScreenHeader: `"screenHeader"` },
-      "@/components/Text": { Text: `"text"` },
-      "@/components/TextButton": { TextButton: `"textButton"` },
-      "@/components/IconButton": { IconButton: `"iconButton"` },
-      "@tabler/icons-react-native/IconDots": { default: `"iconDots"` },
-      "@/catalog/Hairline": { Hairline: `"hairline"` },
-      "@/motion/Press": { Press: `"press"` },
-      "@/components/DisclosureSection": { DisclosureSection: `"disclosure"` },
-      "./PersonLine": { PersonLine: `"personLine"` },
-      "./memberCard": { openMemberCard: `() => {}` },
-      "./invites": { usePendingInvites: `() => globalThis.__wavePendingInvites` },
-    }),
+    ),
     "react-native-reanimated": stubModule(
       `const Animated = { ScrollView: "scrollView" }; export default Animated;`,
     ),
@@ -65,9 +55,10 @@ const members = [
   { accountId: "member", name: "Ana", joinedAt: 1, owner: false, self: false },
 ];
 
-const render = (cancellable: boolean): ReactTestRenderer => {
+const render = (owned: boolean, language = "en"): ReactTestRenderer => {
+  Object.assign(globalThis, { waveLanguage: language, waveWindowWidth: 320 });
   (globalThis as unknown as { __wavePendingInvites: unknown[] }).__wavePendingInvites = [
-    { accountId: "invite", name: "Bia", cancellable },
+    { accountId: "invite", name: "Bia", photoUrl: null, invitedBy: "member" },
   ];
   let renderer!: ReactTestRenderer;
   act(() => {
@@ -80,7 +71,11 @@ const render = (cancellable: boolean): ReactTestRenderer => {
           artworkPaths: ["cover-a", "cover-b"],
         } as never,
         items: [],
-        collaboration: { members, owned: true, syncId: "sync-1" } as never,
+        collaboration: {
+          members: members.map((m) => ({ ...m, photoUrl: null, self: owned && m.owner })),
+          owned,
+          syncId: "sync-1",
+        } as never,
         overPlaylist: true,
       }),
     );
@@ -100,12 +95,32 @@ test("the collaboration screen shows playlist details and expanded pending invit
     assert.equal(renderer.root.findByType("mosaic" as never).props.paths[0], "cover-a");
     assert.match(text(renderer), /Road trip/);
     assert.match(text(renderer), /24 songs/);
-    const people = renderer.root.findAllByType("personLine" as never);
-    assert.equal(people[0]!.props.line, "Owner and you");
-    assert.equal(people[1]!.props.line, "Collaborator");
-    assert.match(people[2]!.props.line, /^Awaiting response . Invited by you$/);
+    assert.match(text(renderer), /Owner · You/);
+    assert.match(text(renderer), /Collaborator/);
+    assert.match(text(renderer), /Awaiting response · Invited by Ana/);
     assert.equal(renderer.root.findByType("disclosure" as never).props.expanded, true);
-    assert.equal((people[2]!.props.end as { type: string }).type, "textButton");
+    assert.equal(
+      renderer.root.findByType("disclosure" as never).props.title,
+      "Pending invites · 1",
+    );
+  } finally {
+    act(() => renderer.unmount());
+  }
+});
+
+test("Portuguese pending invites wrap the status and sender beside Cancel", () => {
+  const renderer = render(true, "pt-BR");
+  try {
+    const line = renderer.root
+      .findAllByType("text" as never)
+      .find((node) => String(node.props.children).startsWith("Aguardando resposta"));
+    assert.match(line?.props.children, /Ana/);
+    assert.equal(line?.props.numberOfLines, undefined);
+    assert.equal(
+      renderer.root.findByType("disclosure" as never).props.title,
+      "Convites pendentes · 1",
+    );
+    assert.ok(renderer.root.findByProps({ label: "Cancelar" }));
   } finally {
     act(() => renderer.unmount());
   }
@@ -114,11 +129,8 @@ test("the collaboration screen shows playlist details and expanded pending invit
 test("a member without cancellation rights sees no Cancel action", () => {
   const renderer = render(false);
   try {
-    assert.match(
-      renderer.root.findAllByType("personLine" as never)[2]!.props.line,
-      /^Awaiting response . Invited by you$/,
-    );
-    assert.equal(renderer.root.findAllByType("personLine" as never)[2]!.props.end, null);
+    assert.match(text(renderer), /Awaiting response · Invited by Ana/);
+    assert.equal(renderer.root.findAllByProps({ label: "Cancel" }).length, 0);
   } finally {
     act(() => renderer.unmount());
   }
@@ -130,11 +142,8 @@ test("the owner gets one accessible member options button, and the row keeps its
     const memberRow = renderer.root
       .findAllByType("press" as never)
       .find((node) => typeof node.props.onLongPress === "function")!;
-    const people = renderer.root.findAllByType("personLine" as never);
-    const end = people[1]!.props.end as { props: { children: unknown[] } };
-    const action = end.props.children.find(
-      (child) => (child as { props?: { label?: string } }).props?.label === "Member actions",
-    ) as { props: { accessibilityRole: string; onPress: unknown } } | undefined;
+    const action = renderer.root.findByProps({ label: "Member actions" });
+    assert.ok(action.props.size >= 48);
     assert.equal(action?.props.accessibilityRole, "button");
     assert.equal(typeof action?.props.onPress, "function");
     assert.equal(typeof memberRow.props.onLongPress, "function");

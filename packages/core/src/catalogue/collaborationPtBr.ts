@@ -9,7 +9,7 @@ export const collaborationPtBr: typeof collaborationEn = {
   membersButton: (count) =>
     `Colaboração, ${plural("pt-BR", count, { one: "1 membro", other: `${n(count)} membros` })}`,
   members: (count) => `Membros · ${n(count)}`,
-  invited: (count) => `Convidados · ${n(count)}`,
+  invited: (count) => `Convites pendentes · ${n(count)}`,
   invitePeople: "Convidar pessoas",
   invitedBy: (name) => `Convidado por ${name}`,
   invitedByYou: "Convidado por você",

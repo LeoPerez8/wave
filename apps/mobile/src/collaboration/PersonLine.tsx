@@ -7,7 +7,7 @@ import { Text } from "@/components/Text";
 
 /**
  * A person as the Collaboration screen and the invite search list them: a 36dp circle, the name
- * in Body 500 over a Body graphite line (one size per list), and what ends the row.
+ * in Body 500 over a wrapping detail, and what ends the row.
  */
 export function PersonLine({
   initial,
@@ -33,7 +33,7 @@ export function PersonLine({
           {name}
         </Text>
         {line !== null && (
-          <Text variant="body" tone="secondary" numberOfLines={1}>
+          <Text variant="footnote" tone="secondary">
             {line}
           </Text>
         )}

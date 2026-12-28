@@ -1,6 +1,5 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { ICON } from "@wave/core";
-import { useState } from "react";
 import { View } from "react-native";
 
 import { SettingsSwitch } from "@/components/SettingsSwitch";
@@ -12,10 +11,9 @@ import {
   SettingsNote,
 } from "@/settings/SettingsPage";
 import { WaveNative } from "@/native/waveNative";
-import { DisclosureSection } from "@/components/DisclosureSection";
 import IconLink from "@tabler/icons-react-native/IconLink";
 import { useThemeColor } from "@/theme/useThemeColor";
-import { AccountServiceMark } from "./AccountServiceMark";
+import { AccountDisclosure, AccountServiceMark, type AccountToggle } from "./AccountServiceMark";
 import { setOfferCopiedLinks, useOfferCopiedLinksSetting } from "./offerCopiedLinks";
 import { openAppLinkSettings, useSongLinkSetup } from "./songLinkHandling";
 
@@ -26,16 +24,15 @@ import { openAppLinkSettings, useSongLinkSetup } from "./songLinkHandling";
  * the row that opens Android's Open by default page for Wave; then Offer copied links, whether
  * coming back to Wave with a song link copied offers to open it.
  */
-export function SongLinksSettingsSection() {
+export function SongLinksSettingsSection(toggle: AccountToggle) {
   const { strings } = useLocalisation();
   const setup = useSongLinkSetup();
-  const [expanded, setExpanded] = useState(false);
   const secondary = useThemeColor("secondary");
   if (setup === null) return null;
   return (
-    <DisclosureSection
+    <AccountDisclosure
+      {...toggle}
       title={strings.settings.songLinks}
-      accountHeader
       leading={
         <AccountServiceMark>
           <IconLink size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />
@@ -43,8 +40,6 @@ export function SongLinksSettingsSection() {
       }
       detail={strings.settings.accountPurposeSongLinks}
       value={strings.settings.songLinksStatus[setup.handling]}
-      expanded={expanded}
-      onToggle={() => setExpanded((open) => !open)}
     >
       <View>
         {setup.turnOff.map((step) => (
@@ -64,7 +59,7 @@ export function SongLinksSettingsSection() {
         <SettingsNote>{setup.line}</SettingsNote>
         <OfferCopiedLinks />
       </View>
-    </DisclosureSection>
+    </AccountDisclosure>
   );
 }
 
