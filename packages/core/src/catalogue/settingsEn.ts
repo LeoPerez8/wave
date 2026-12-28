@@ -48,6 +48,7 @@ export const settingsEn = {
   layoutSearchHead: "Search",
   appearanceModeHead: "Mode",
   ytMusicAccountHead: "Account",
+  noFollowSuggestions: "No suggestions yet.",
   followSuggestionsHead: "Suggestions",
   followedArtistsListHead: "Following",
   followSettingsHead: "Follow settings",

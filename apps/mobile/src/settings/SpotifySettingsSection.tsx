@@ -6,15 +6,13 @@ import {
   type SpotifyAccountNote,
 } from "@wave/core";
 import { View } from "react-native";
-import { useState } from "react";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
-import { DisclosureSection } from "@/components/DisclosureSection";
-import { AccountServiceMark } from "./AccountServiceMark";
+import { AccountDisclosure, AccountServiceMark, type AccountToggle } from "./AccountServiceMark";
 
 import { AccountPhoto } from "./AccountPhoto";
 import { SignInRows } from "./SignInRows";
@@ -54,21 +52,18 @@ function AccountRow({ account, onSignOut }: { account: SpotifyAccount; onSignOut
 }
 
 /** Settings › Accounts › Spotify: the account Wave reads and shares your Spotify playlists with. */
-export function SpotifySettingsSection() {
+export function SpotifySettingsSection(toggle: AccountToggle) {
   const { strings } = useLocalisation();
   const account = useSpotifyAccount();
   const view = spotifyAccountView(account.state);
-  const [expanded, setExpanded] = useState(false);
 
   return (
-    <DisclosureSection
+    <AccountDisclosure
+      {...toggle}
       title="Spotify"
-      accountHeader
       leading={<AccountServiceMark>S</AccountServiceMark>}
       detail={strings.settings.accountPurposeSpotify}
       value={view.kind === "account" ? strings.settings.connected : strings.settings.notConnected}
-      expanded={expanded}
-      onToggle={() => setExpanded((open) => !open)}
     >
       {view.kind === "account" ? (
         <AccountRow account={view.account} onSignOut={account.signOut} />
@@ -79,6 +74,6 @@ export function SpotifySettingsSection() {
           onSignIn={account.signIn}
         />
       )}
-    </DisclosureSection>
+    </AccountDisclosure>
   );
 }

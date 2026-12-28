@@ -41,7 +41,8 @@ export function DisclosureSection({
     <View>
       <View className="flex-row items-center">
         <Press
-          className="flex-1"
+          className="flex-1 justify-center"
+          style={{ minHeight: grid.row }}
           accessibilityRole="button"
           accessibilityLabel={[title, detail, value].filter(Boolean).join(", ")}
           accessibilityState={{ expanded }}
@@ -74,7 +75,7 @@ export function DisclosureSection({
                   <Text
                     variant="footnote"
                     tone="secondary"
-                    style={{ fontSize: 13, flexShrink: 1, textAlign: "right" }}
+                    style={{ flexShrink: 1, textAlign: "right" }}
                   >
                     {value}
                   </Text>
@@ -84,6 +85,8 @@ export function DisclosureSection({
             </View>
           ) : (
             <SettingsRow
+              padding={CELL}
+              gap={CELL * 1.5}
               label={title}
               line={detail}
               value={value}

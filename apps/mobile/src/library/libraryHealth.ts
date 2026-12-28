@@ -639,6 +639,7 @@ export interface HealthCopy extends DuplicateCopy {
 
 /** A duplicate group as its rows show it. */
 export interface HealthDuplicate {
+  readonly thumbPath: string | null;
   readonly title: string;
   readonly artist: string;
   readonly album: string;
@@ -664,6 +665,8 @@ export const duplicateChoices = (
     if (copies.length < 2 || first === undefined) return [];
     return [
       {
+        thumbPath:
+          copies.map((copy) => files.get(copy.id)?.thumbPath).find((path) => path != null) ?? null,
         title: first.title,
         artist: first.artist,
         album: first.album,

@@ -10,6 +10,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const phone: {
   enabled: boolean;
   wifi: boolean;
+  offset?: number;
   disclosure?: {
     accountHeader?: boolean;
     title: string;
@@ -20,6 +21,7 @@ const phone: {
 } = { enabled: true, wifi: true };
 Object.assign(globalThis, { __settingsAlignment: phone });
 
+const react = `await import(${JSON.stringify(import.meta.resolve("react"))})`;
 const followModules = [import.meta.resolve("../app/settings/followed-artists.tsx")];
 const [{ default: FollowedArtistsScreen }] = await loadWithStubs<
   [typeof import("../app/settings/followed-artists.tsx")]
@@ -33,8 +35,8 @@ const [{ default: FollowedArtistsScreen }] = await loadWithStubs<
     "@tabler/icons-react-native/IconChevronDown": { default: `"chevron-down"` },
     "@tabler/icons-react-native/IconChevronUp": { default: `"chevron-up"` },
     "@legendapp/list/reanimated": {
-      AnimatedLegendList:
-        "({ListHeaderComponent,data,renderItem,ListFooterComponent}) => [ListHeaderComponent,...data.map(item=>renderItem({item})),ListFooterComponent]",
+      AnimatedLegendList: `(({createElement, cloneElement}) => ({ListHeaderComponent,data,renderItem,ListFooterComponent}) =>
+          createElement("list",null,ListHeaderComponent,data.map(item=>cloneElement(renderItem({item}),{key:item.key})),ListFooterComponent))(${react})`,
     },
     "react-native": { View: `"view"`, useWindowDimensions: `() => ({height: 1000})` },
     "@/components/Text": { Text: `"text"` },
@@ -43,12 +45,14 @@ const [{ default: FollowedArtistsScreen }] = await loadWithStubs<
     "@/components/SettingsSwitch": { SettingsSwitch: `"switch"` },
     "@/catalog/Hairline": { Hairline: `"hairline"` },
     "@/localisation/localisation": {
-      useLocalisation: `() => ({strings:{settings:{preferences:"Preferences",followSettingsHead:"Follow settings",followedArtists:"Followed artists",followedArtistsListHead:"Following",youArentFollowingAnyArtistsYet:"No follows"},followArtistSearch:{placeholder:"Find artists"},shows:{newReleases:"New releases",newReleasesAndShowsIn:country=>"New releases and shows in "+country,phoneRegion:"your country"}}})`,
+      useLocalisation: `() => ({strings:{settings:{preferences:"Preferences",close:"Close",followSettingsHead:"Follow settings",followedArtists:"Followed artists",followedArtistsListHead:"Following",youArentFollowingAnyArtistsYet:"No follows"},followArtistSearch:{placeholder:"Find artists"},shows:{newReleases:"New releases",newReleasesAndShowsIn:country=>"New releases and shows in "+country,phoneRegion:"your country"}}})`,
       currentLocalisation: `() => ({strings:{library:{couldntOpenArtist:"error"}}})`,
     },
-    "@/lib/legendListRef": { useLegendListRef: `() => null` },
+    "@/lib/legendListRef": {
+      useLegendListRef: `() => ({current:{scrollToOffset:({offset})=>{globalThis.__settingsAlignment.offset=offset}}})`,
+    },
     "@/lib/useListScroll": { useListScroll: `() => ({legendProps:{}})` },
-    "@/catalog/grid": { grid: `{margin:0,row:50}` },
+    "@/catalog/grid": { CELL: `8`, grid: `{margin:0,row:50}` },
     "@/chrome/previewBarRoom": { usePreviewBarRoom: `() => 0` },
     "@/motion/HeldScrollLock": { heldAnimatedListScroll: `"scroll"` },
     "@/library/followArtistSearch": {
@@ -77,7 +81,7 @@ const [{ default: FollowedArtistsScreen }] = await loadWithStubs<
     },
     "@/settings/SettingsPage": {
       SECTION_GAP: `8`,
-      SettingsEditorScreen: `({children}) => children`,
+      SettingsEditorScreen: `(({createElement}) => ({children,actions}) => createElement("page",null,actions,children))(${react})`,
       SettingsPageRow: `"network-row"`,
       SettingsSectionHeading: `"heading"`,
     },
@@ -145,9 +149,12 @@ test("followed artists switch between underlined tabs and expand preferences in 
     ["following", "suggestions"],
   );
   assert.equal(root.findAllByType("country" as never).length, 0);
-  act(() => root.findByType("network-row" as never).props.onPress());
+  assert.equal(root.findByType("button" as never).props.label, "Preferences");
+  act(() => root.findByType("button" as never).props.onPress());
   assert.equal(root.findAllByType("country" as never).length, 1);
-  act(() => root.findByType("network-row" as never).props.onPress());
+  assert.equal(root.findByType("button" as never).props.label, "Close");
+  assert.equal(phone.offset, 0);
+  act(() => root.findByType("button" as never).props.onPress());
   assert.equal(root.findAllByType("country" as never).length, 0);
   act(() => tabs.props.onSelect("suggestions"));
   assert.deepEqual(
@@ -156,7 +163,20 @@ test("followed artists switch between underlined tabs and expand preferences in 
       .map((node) => String(node.type)),
     ["suggestions"],
   );
+  const search = root.findByType("search" as never);
+  act(() => search.props.onChange("a"));
+  assert.equal(root.findAllByType("tabs" as never).length, 0);
+  act(() => search.props.onChange(""));
+  assert.equal(root.findByType("tabs" as never).props.selected, "suggestions");
   act(() => tree!.unmount());
+  phone.enabled = false;
+  act(() => {
+    tree = create(createElement(FollowedArtistsScreen));
+  });
+  assert.equal(tree!.root.findAllByType("tabs" as never).length, 0);
+  assert.equal(tree!.root.findAllByType("follow-row" as never).length, 2);
+  act(() => tree!.unmount());
+  phone.enabled = true;
 });
 
 test("download network preferences show the Wi-Fi setting state and explain it on expansion", () => {

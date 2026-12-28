@@ -5,9 +5,11 @@ import { currentLocalisation } from "@/localisation/localisation";
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import { describeFolder, ICON } from "@wave/core";
+import IconFolderMinus from "@tabler/icons-react-native/IconFolderMinus";
+import IconPlus from "@tabler/icons-react-native/IconPlus";
 import IconMinus from "@tabler/icons-react-native/IconMinus";
 import IconFolder from "@tabler/icons-react-native/IconFolder";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Text } from "@/components/Text";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -52,7 +54,7 @@ type FolderRowProps = {
   removeLabel: string;
   removable: boolean;
   onRemove: () => void;
-  indent?: number;
+  excluded?: boolean;
 };
 
 function FolderRow({
@@ -62,10 +64,11 @@ function FolderRow({
   removeLabel,
   removable,
   onRemove,
-  indent = 0,
+  excluded = false,
 }: FolderRowProps) {
   const { strings } = useLocalisation();
   const secondary = useThemeColor("secondary");
+  const Folder = excluded ? IconFolderMinus : IconFolder;
   const label = describeFolder(path, strings);
   const parent = label.relativePath.includes("/")
     ? label.relativePath.slice(0, label.relativePath.lastIndexOf("/"))
@@ -81,10 +84,9 @@ function FolderRow({
           minHeight: grid.row,
           gap: CELL * 1.5,
           paddingVertical: CELL,
-          paddingLeft: indent,
         }}
       >
-        <IconFolder size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />
+        <Folder size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />
         <View className="flex-1">
           <Text variant="body" weight={400}>
             {label.name}
@@ -104,7 +106,7 @@ function FolderRow({
           {value}
         </Text>
         <IconButton
-          icon={IconMinus}
+          icon={excluded ? IconPlus : IconMinus}
           label={`${removeLabel} ${label.name}`}
           disabled={!removable}
           opensMenu
@@ -178,16 +180,10 @@ function FolderLists({
     other: strings.settings.otherMusicLocations,
   });
   const secondary = useThemeColor("secondary");
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(
-    () =>
-      new Set(
-        groups.flatMap((group) =>
-          group.roots.filter((root) => root.exclusions.length > 0).map((root) => root.path),
-        ),
-      ),
-  );
+  // Roots and exclusions can arrive separately. Remember only explicit collapses.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (path: string) =>
-    setExpanded((current) => {
+    setCollapsed((current) => {
       const next = new Set(current);
       if (next.has(path)) next.delete(path);
       else next.add(path);
@@ -205,19 +201,19 @@ function FolderLists({
               ? label.relativePath.slice(0, label.relativePath.lastIndexOf("/"))
               : null;
             const summary = roots.find((candidate) => candidate.path === root.path);
+            const open = !collapsed.has(root.path);
             const detail =
               [
                 parent === null ? null : strings.settings.folderPath(parent),
                 summary?.lastScannedAt == null
                   ? null
                   : strings.library.songCount(summary.trackCount ?? 0),
-                root.exclusions.length === 0
+                open || root.exclusions.length === 0
                   ? null
                   : strings.settings.excludedFolderCount(root.exclusions.length),
               ]
                 .filter((part): part is string => part !== null)
                 .join(" · ") || undefined;
-            const open = expanded.has(root.path);
             const removeRoot = () => void confirmRemove(root.path, label.name);
             return root.exclusions.length === 0 ? (
               <FolderRow
@@ -258,21 +254,30 @@ function FolderLists({
                   />
                 }
               >
-                {root.exclusions.map((path) => (
-                  <FolderRow
-                    key={path}
-                    path={path}
-                    value={strings.settings.excluded}
-                    removeLabel={strings.settings.stopExcluding}
-                    removable={!scanning}
-                    indent={CELL * 2}
-                    onRemove={() => {
-                      includeMusicFolder(path).catch(
-                        failed(strings.settings.couldntIncludeTheFolder),
-                      );
-                    }}
-                  />
-                ))}
+                <View
+                  className="border-separator"
+                  style={{
+                    marginLeft: CELL * 1.5,
+                    paddingLeft: CELL * 1.5,
+                    borderLeftWidth: StyleSheet.hairlineWidth,
+                  }}
+                >
+                  {root.exclusions.map((path) => (
+                    <FolderRow
+                      key={path}
+                      path={path}
+                      value={strings.settings.excluded}
+                      removeLabel={strings.settings.stopExcluding}
+                      removable={!scanning}
+                      excluded
+                      onRemove={() => {
+                        includeMusicFolder(path).catch(
+                          failed(strings.settings.couldntIncludeTheFolder),
+                        );
+                      }}
+                    />
+                  ))}
+                </View>
               </DisclosureSection>
             );
           })}
@@ -282,6 +287,7 @@ function FolderLists({
                 key={path}
                 path={path}
                 value={strings.settings.excluded}
+                excluded
                 removeLabel={strings.settings.stopExcluding}
                 removable={!scanning}
                 onRemove={() => {
@@ -292,7 +298,6 @@ function FolderLists({
           })}
         </View>
       ))}
-      <Hairline />
       <View
         className="flex-row flex-wrap items-center"
         style={{ columnGap: CELL * 3, minHeight: grid.row }}

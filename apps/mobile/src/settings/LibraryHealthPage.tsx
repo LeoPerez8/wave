@@ -1,5 +1,10 @@
+import IconCheck from "@tabler/icons-react-native/IconCheck";
+import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
+import IconChevronUp from "@tabler/icons-react-native/IconChevronUp";
+import { useThemeColor } from "@/theme/useThemeColor";
 import {
   HEALTH_PROBLEMS,
+  ICON,
   PLAYLIST_PROBLEMS,
   formatNumber,
   formatStorageSize,
@@ -167,6 +172,9 @@ export function LibraryHealthPage() {
   const swaps = useEntrySwaps();
   const genres = useUpdatedGenres();
   const swapping = useVideoSwapRun() !== null;
+  const playlistState = usePlaylistHealth();
+  const playlists =
+    playlistState.status === "ready" && playlistState.health.entries > 0 ? playlistState : null;
   const [showZero, setShowZero] = useState(false);
 
   const health = count.status === "ready" ? count.health : null;
@@ -191,16 +199,18 @@ export function LibraryHealthPage() {
             ? h.headerCounting(count.total)
             : line}
         </Text>
-        <Text variant="footnote" tone="secondary">
-          {h.fixedHere(fixed)}
-        </Text>
+        {fixed > 0 && (
+          <Text variant="footnote" tone="secondary">
+            {h.fixedHere(fixed)}
+          </Text>
+        )}
         {alone > 0 && (
           <Text variant="footnote" tone="secondary">
             {h.fixedAlone(alone)}
           </Text>
         )}
         <ShareBar percent={healthBarPercent(health, run)} />
-        {health !== null && !lookupsOn && !allInOrder && (
+        {!lookupsOn && toFix.length > 0 && (
           <View className="flex-row items-center" style={{ gap: CELL * 2, marginBottom: CELL }}>
             <Text variant="footnote" tone="secondary" className="flex-1">
               {h.lookupsOff}
@@ -234,7 +244,7 @@ export function LibraryHealthPage() {
         {!swapping && run === null && health !== null && lookupsOn && toFix.length > 0 && (
           <View style={{ paddingVertical: CELL }}>
             <TextButton
-              variant="pill"
+              variant="primary"
               className="items-center"
               label={h.fixAll(toFix.length)}
               disabled={!online}
@@ -242,16 +252,17 @@ export function LibraryHealthPage() {
             />
           </View>
         )}
+        {playlists !== null && (
+          <PlaylistsSection state={playlists} online={online} language={language} />
+        )}
         {health !== null && (
           <ZeroCategories
             health={health}
-            context={context}
-            language={language}
+            playlists={playlists}
             expanded={showZero}
             onToggle={() => setShowZero((shown) => !shown)}
           />
         )}
-        <PlaylistsSection online={online} language={language} />
         {(left > 0 || swaps.length > 0 || genres.length > 0) && (
           <View style={{ marginTop: SECTION_GAP }}>
             {left > 0 && (
@@ -327,8 +338,9 @@ function HealthProblemSection({
   const { strings } = useLocalisation();
   const h = strings.libraryHealth;
   const active = problems.filter((problem) => health === null || healthCount(health, problem) > 0);
+  if (active.length === 0) return null;
   return (
-    <View>
+    <View style={{ paddingTop: CELL }}>
       <SettingsSectionHeading>{h.sections[kind]}</SettingsSectionHeading>
       {active.map((problem) => (
         <ProblemRow
@@ -350,48 +362,57 @@ function HealthProblemSection({
 
 function ZeroCategories({
   health,
-  context,
-  language,
+  playlists,
   expanded,
   onToggle,
 }: {
   health: LibraryHealth;
-  context: HealthContext | null;
-  language: Parameters<typeof formatNumber>[0];
+  playlists: PlaylistCount | null;
   expanded: boolean;
   onToggle: () => void;
 }) {
   const { strings } = useLocalisation();
   const h = strings.libraryHealth;
-  const clear = HEALTH_PROBLEMS.filter((problem) => healthCount(health, problem) === 0);
+  const [secondary, accent] = useThemeColor(["secondary", "accent"]);
+  const Chevron = expanded ? IconChevronUp : IconChevronDown;
+  const clear = [
+    ...HEALTH_PROBLEMS.filter((problem) => healthCount(health, problem) === 0).map(
+      (problem) => h.problems[problem],
+    ),
+    ...(playlists === null
+      ? []
+      : PLAYLIST_PROBLEMS.filter(
+          (problem) => playlistHealthCount(playlists.health, problem) === 0,
+        ).map((problem) => h.playlists.problems[problem])),
+  ];
   if (clear.length === 0) return null;
   return (
     <>
-      <Hairline />
       <Press
         accessibilityRole="button"
         accessibilityLabel={`${expanded ? h.collapseClear : h.expandClear}: ${h.clearCategories(clear.length)}`}
         accessibilityState={{ expanded }}
         onPress={onToggle}
         haptic="selection"
-        className="flex-row items-center justify-between py-3"
+        className="flex-row items-center py-3"
+        style={{ minHeight: grid.row }}
       >
-        <Text variant="body" tone="secondary">
+        <Text variant="body" tone="secondary" className="flex-1">
           {h.clearCategories(clear.length)}
         </Text>
-        <Text variant="body" tone="secondary">
-          {expanded ? "⌃" : "⌄"}
-        </Text>
+        <Chevron size={ICON.small.size} strokeWidth={ICON.small.stroke} color={secondary} />
       </Press>
       {expanded &&
-        clear.map((problem) => (
-          <ProblemRow
-            key={problem}
-            problem={problem}
-            count={0}
-            row={context === null ? null : healthRow(problem, 0, context)}
-            language={language}
-          />
+        clear.map((name) => (
+          <View key={name}>
+            <Hairline />
+            <View className="flex-row items-center py-3">
+              <Text variant="subheadline" className="flex-1">
+                {name}
+              </Text>
+              <IconCheck size={ICON.small.size} strokeWidth={ICON.small.stroke} color={accent} />
+            </View>
+          </View>
         ))}
     </>
   );
@@ -411,7 +432,7 @@ function ShareBar({ percent }: { percent: number }) {
 }
 
 /**
- * A problem's row: its count (a skeleton while counting, teal at zero), its name over where the
+ * A problem's row: its count (a skeleton while counting), its name over where the
  * fix comes from or how the run went, and its button. Tapping the count or the name opens the
  * list.
  */
@@ -428,14 +449,13 @@ function ProblemRow({
 }) {
   const { strings } = useLocalisation();
   const h = strings.libraryHealth;
-  const zero = count === 0;
   const source = row === null ? null : healthSourceLine(row, h);
   const figure = count === null ? null : formatNumber(language, count);
   const action = row?.action ?? null;
   return (
     <ProblemRowFrame
       label={[h.problems[problem], figure, source].filter(Boolean).join(", ")}
-      disabled={count === null || zero}
+      disabled={count === null}
       onOpen={() => openHealthList(problem)}
       figure={
         figure === null ? (
@@ -443,7 +463,7 @@ function ProblemRow({
             <SkeletonLine lineHeight={34} width="100%" />
           </View>
         ) : (
-          <Text variant="title1" tabular tone={zero ? "accent" : "foreground"}>
+          <Text variant="title1" tabular tone="foreground">
             {figure}
           </Text>
         )
@@ -538,25 +558,27 @@ function ProblemRowFrame({
  * in the secondary tone: it isn't a fault.
  */
 function PlaylistsSection({
+  state,
   online,
   language,
 }: {
+  state: PlaylistCount;
   online: boolean;
   language: Parameters<typeof formatNumber>[0];
 }) {
   const { strings } = useLocalisation();
   const p = strings.libraryHealth.playlists;
-  const state = usePlaylistHealth();
   const ytMusicOn = useYtMusicEnabled();
-  if (state.status !== "ready" || state.health.entries === 0) return null;
   const { health } = state;
+  const active = PLAYLIST_PROBLEMS.filter((problem) => playlistHealthCount(health, problem) > 0);
+  if (active.length === 0) return null;
   return (
-    <View style={{ marginTop: SECTION_GAP }}>
+    <View style={{ marginTop: CELL * 2 }}>
       <SettingsSectionHeading>{p.title}</SettingsSectionHeading>
       <Text variant="footnote" tone="secondary" style={{ marginBottom: CELL }}>
         {p.line(health.entries, health.playlists)}
       </Text>
-      {PLAYLIST_PROBLEMS.map((problem) => {
+      {active.map((problem) => {
         const count = playlistHealthCount(health, problem);
         return (
           <PlaylistProblemRow
@@ -588,9 +610,8 @@ const PLAYLIST_ACTION: {
 };
 
 /**
- * A Playlists row: as a Library row, its count (the secondary tone for Only Play Online, the
- * accent at zero), its name over its line, and its button. Tapping the count or the name opens
- * the list.
+ * A Playlists row has a count (secondary for Only Play Online), name, detail and action.
+ * Tapping the count or the name opens the list.
  */
 function PlaylistProblemRow({
   problem,
@@ -607,7 +628,6 @@ function PlaylistProblemRow({
 }) {
   const { strings } = useLocalisation();
   const p = strings.libraryHealth.playlists;
-  const zero = count === 0;
   const source =
     row.source === "download"
       ? p.sources.download(formatStorageSize(state.health.onlineOnlyBytes, language))
@@ -619,14 +639,10 @@ function PlaylistProblemRow({
   return (
     <ProblemRowFrame
       label={[p.problems[problem], figure, source].join(", ")}
-      disabled={zero}
+      disabled={false}
       onOpen={open}
       figure={
-        <Text
-          variant="title1"
-          tabular
-          tone={zero ? "accent" : row.neutral ? "secondary" : "foreground"}
-        >
+        <Text variant="title1" tabular tone={row.neutral ? "secondary" : "foreground"}>
           {figure}
         </Text>
       }

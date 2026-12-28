@@ -1,9 +1,24 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { View } from "react-native";
 
+import { Hairline } from "@/catalog/Hairline";
+import { DisclosureSection } from "@/components/DisclosureSection";
 import { Text } from "@/components/Text";
 
-/** A service's stable mark in Settings â€º Accounts; its name remains the spoken label. */
+type DisclosureProps = ComponentProps<typeof DisclosureSection>;
+export type AccountToggle = Pick<DisclosureProps, "expanded" | "onToggle">;
+
+/** Separate an open service's last note from the next header. */
+export function AccountDisclosure({ children, ...props }: DisclosureProps) {
+  return (
+    <DisclosureSection {...props} accountHeader>
+      <View className="pb-3">{children}</View>
+      <Hairline />
+    </DisclosureSection>
+  );
+}
+
+/** A service's stable mark in Settings › Accounts. Its name remains the spoken label. */
 export function AccountServiceMark({ children }: { children: ReactNode }) {
   return (
     <View

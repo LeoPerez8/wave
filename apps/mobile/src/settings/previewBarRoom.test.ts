@@ -4,14 +4,21 @@ import { libraryHealth } from "@wave/core";
 import { createElement, type ComponentType } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts";
+import { iconStubs, loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts";
 
 // The Look preview bar floats at the bottom of Library Health's pages and Music folders: their
 // last rows and fixed buttons stay clear of it (#2641).
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const phone = { room: 0, count: {}, copies: 2, selected: null as number | null };
+const phone = {
+  room: 0,
+  swapping: true,
+  width: 320,
+  count: {},
+  copies: 2,
+  selected: null as number | null,
+};
 Object.assign(globalThis, { __previewBar: phone });
 
 const MODULES = [
@@ -28,21 +35,29 @@ const FAKES = {
   "react-native": {
     ScrollView: `"scroll"`,
     View: `"view"`,
-    useWindowDimensions: `() => ({ width: 360, fontScale: 1 })`,
+    useWindowDimensions: `() => ({ width: globalThis.__previewBar.width, fontScale: 1 })`,
   },
   "@legendapp/list/react-native": { LegendList: `"scroll"` },
   "react-native-safe-area-context": { useSafeAreaInsets: `() => ({ bottom: 24 })` },
-  "@/catalog/grid": { CELL: "8", grid: `{ row: 56, margin: 16 }`, twoLineRowHeight: `() => 56` },
+  "@/catalog/grid": {
+    CELL: "8",
+    grid: `{ row: 56, margin: 24, rowCover:48 }`,
+    twoLineRowHeight: `() => 56`,
+  },
   "@/catalog/Hairline": { Hairline: `"hairline"` },
   "@/catalog/SkeletonLine": { SkeletonLine: `"skeletonLine"` },
   "@/chrome/previewBarRoom": { usePreviewBarRoom: `() => globalThis.__previewBar.room` },
   "@/components/IconButton": { IconButton: `"iconButton"` },
   "@tabler/icons-react-native/IconCheck": { default: `"check"` },
-  "@/theme/useThemeColor": { useThemeColor: `() => "accent"` },
+  "@/theme/useThemeColor": { useThemeColor: `color => color` },
   "@/components/ScanProgressBanner": { ScanProgressBanner: `"banner"` },
   "@/components/ScreenHeader": { ScreenHeader: `"header"` },
   "@/components/Text": { Text: `"words"` },
-  "@/components/TextButton": { TextButton: `"button"` },
+  "./Text": { PlainText: '"words"' },
+  "@/catalog/Artwork": { Artwork: '"artwork"' },
+  "@/settings/lyricsAndGenre": { useLyricsAndGenreLookupsEnabled: "()=>true" },
+  "@/library/genreUpdates": { useUpdatedGenres: "()=>[]" },
+  "@/library/autoFix": { useAutoFixWeek: "()=>0" },
   "@/lib/useListScroll": { useListScroll: `() => ({})` },
   "@/library/entrySwaps": { useEntrySwaps: `() => []` },
   "@/library/findLyricsAndGenre": {
@@ -55,7 +70,16 @@ const FAKES = {
     useScanStatus: `() => "idle"`,
   },
   "@/library/libraryHealth": {
-    duplicateChoices: `() => [{ title: "Example song", artist: "Example artist", album: "Example album", choice: { keep: { id: 1, path: "/Music/keep.flac", sizeBytes: 1000, bitrateKbps: 900, plays: 4, favorite: true, playlistNames: ["Favorites"] }, drop: Array.from({length: globalThis.__previewBar.copies-1},(_,i)=>({copy:{id:i+2,path:"/Music/copy"+i+".mp3",sizeBytes:2000+i,bitrateKbps:128+i,plays:i+1,favorite:false,playlistNames:[]}})) } }]`,
+    duplicateChoices: `() => {
+      const {selected, copies} = globalThis.__previewBar;
+      const files = [
+        {id:1,path:"/Music/keep.flac",sizeBytes:1000,bitrateKbps:900,plays:4,favorite:true,playlistNames:["Favorites"]},
+        ...Array.from({length:copies-1},(_,i)=>({id:i+2,path:"/Music/copy"+i+".mp3",sizeBytes:2000+i,bitrateKbps:128+i,plays:i+1,favorite:false,playlistNames:[]}))
+      ];
+      const keep = files.find(file=>file.id===selected) ?? files[0];
+      return [{thumbPath:"cover.jpg",title:"Example song",artist:"Example artist",album:"Example album",
+        choice:{keep,drop:files.filter(file=>file!==keep).map(copy=>({copy}))}}];
+    }`,
     keepCopy: `(_key,id) => { globalThis.__previewBar.selected=id; }`,
     healthContext: `() => ({ online: true, lookupsOn: true, running: false, videoSwap: null })`,
     healthRow: `() => ({ action: null, disabled: false })`,
@@ -64,14 +88,14 @@ const FAKES = {
     useHealthOnline: `() => true`,
     useHealthView: `() => ({ run: { sent: {}, lookedUp: {}, stopped: null }, kept: new Map(), resolvingDuplicates: false })`,
     // A swap running, so the page and Music Videos have their fixed button.
-    useVideoSwapRun: `() => ({ ids: [1], done: 0, swapped: [] })`,
+    useVideoSwapRun: `() => globalThis.__previewBar.swapping ? ({ ids: [1], done: 0, swapped: [] }) : null`,
   },
   "@/library/playlistHealth": {
     usePlaylistHealth: `() => ({
       status: "ready",
       byId: new Map(),
       onlineOnly: [],
-      health: { repeated: [{ ids: [1] }], ids: { notFound: [], unavailable: [], onlineOnly: [] } },
+      health: { entries:2, playlists:1, onlineOnlyBytes:0, repeated: [{ ids: [1] }], ids: { notFound: [], unavailable: [], onlineOnly: [] } },
     })`,
   },
   "@/localisation/localisation": {
@@ -107,10 +131,11 @@ const [page, duplicates, videos, list, playlists, folders] = await loadWithStubs
   MODULES as never,
   {
     ...stubImports(
-      MODULES,
-      /^(?:react|@wave\/core|\.\/LibraryHealthPage|\.\/BottomAction)$/,
+      [...MODULES, import.meta.resolve("../components/TextButton.tsx")],
+      /^(?:react|@\/components\/TextButton|\.\/textVariants|\.\/buttonAppearance|@wave\/core|\.\/LibraryHealthPage|\.\/BottomAction)$/,
       FAKES,
     ),
+    ...iconStubs({ IconCheck: "check", IconChevronUp: "up", IconChevronDown: "down" }),
     "react-native-reanimated": stubModule(`export default { ScrollView: "scroll" };`),
   },
   { compiled: true },
@@ -165,7 +190,16 @@ for (const [name, screen, props, count, places] of PAGES)
   });
 
 test("Library Health puts manual choices before automatic repairs and expands its zero summary", () => {
-  phone.count = COUNTED;
+  phone.swapping = false;
+  phone.count = {
+    ...COUNTED,
+    health: {
+      ...COUNTED.health,
+      total: 2,
+      duplicates: [{ ids: [1, 2] }],
+      counts: { ...COUNTED.health.counts, lyrics: { ids: [1], left: [] } },
+    },
+  };
   let tree: ReactTestRenderer | undefined;
   act(() => {
     tree = create(createElement(page.LibraryHealthPage));
@@ -180,38 +214,77 @@ test("Library Health puts manual choices before automatic repairs and expands it
   assert.ok(headings().includes("Automatic fixes"));
   assert.ok(headings().includes("Manual decisions"));
   assert.ok(headings().indexOf("Manual decisions") < headings().indexOf("Automatic fixes"));
-  assert.ok(labels().includes("6 categories clear"));
+  assert.ok(!labels().includes("0 songs fixed on this device"));
+  assert.ok(labels().includes("7 categories clear"));
+  assert.ok(!labels().includes("Not Found"));
+  const bulk = tree!.root.findByProps({ children: "Fix 1 song" }).parent!;
+  assert.equal(bulk.props.accessibilityState.selected, undefined);
+  assert.equal(Object.assign({}, ...bulk.props.style).backgroundColor, "accent");
   const summary = tree!.root
     .findAllByType("press" as never)
     .find((node) => String(node.props.accessibilityLabel).startsWith("Show clear categories"));
   assert.ok(summary);
   act(() => summary!.props.onPress());
   assert.ok(labels().includes("No Cover"));
-  assert.ok(labels().includes("No Lyrics"));
+  assert.ok(labels().includes("Not Found"));
+  assert.ok(!labels().includes("0"));
+  assert.equal(tree!.root.findAllByType("check" as never).length, 7);
+  phone.count = COUNTED;
+  act(() => tree!.update(createElement(page.LibraryHealthPage)));
+  assert.ok(!headings().includes("Automatic fixes"));
+  assert.ok(!headings().includes("Manual decisions"));
+  phone.swapping = true;
   act(() => tree!.unmount());
 });
 
 test("Duplicates compare two and three copies and selecting a copy only moves the keep choice", () => {
   phone.count = COUNTED;
-  for (const copies of [2, 3]) {
+  for (const [copies, width] of [
+    [2, 320],
+    [2, 360],
+    [3, 320],
+  ] as const) {
+    phone.width = width;
     phone.copies = copies;
     phone.selected = null;
-    let tree: ReactTestRenderer | undefined;
+    let tree!: ReactTestRenderer;
     act(() => {
       tree = create(createElement(duplicates.LibraryHealthDuplicates, { group: null }));
     });
-    assert.ok(tree!.root.findAllByType("scroll" as never).some((node) => node.props.horizontal));
-    const choices = tree!.root
-      .findAllByType("button" as never)
-      .filter((node) => node.props.accessibilityRole === "radio");
+    const presses = tree.root.findAllByType("press" as never);
+    const choices = presses.filter((node) => node.props.accessibilityRole === "radio");
     assert.equal(choices.length, copies);
-    assert.equal(choices.filter((node) => node.props.accessibilityState.selected).length, 1);
-    assert.ok(choices.every((node) => String(node.props.label).startsWith("Select the ")));
-    const facts = tree!.root.findAllByType("words" as never).map((node) => node.props.children);
+    assert.equal(choices.filter((node) => node.props.accessibilityState.checked).length, 1);
+    assert.ok(
+      choices.every((node) => String(node.props.accessibilityLabel).startsWith("Select the ")),
+    );
+    assert.equal(new Set(choices.map((c) => c.props.accessibilityLabel)).size, copies);
+    assert.match(choices[1]!.props.accessibilityLabel, /128 kbps/);
+    const facts = tree.root.findAllByType("words" as never).map((node) => node.props.children);
+    assert.ok(facts.includes("Copy"));
     assert.ok(facts.includes("Quality"));
     assert.ok(facts.includes("Favorite"));
-    act(() => choices.find((node) => !node.props.accessibilityState.selected)!.props.onPress());
+    assert.ok(facts.includes("4"));
+    assert.ok(facts.includes("Favorites"));
+    assert.equal(tree.root.findAllByType("artwork" as never).length, 1);
+    const table = tree.root.findAllByType("scroll" as never).find((n) => n.props.horizontal)!;
+    assert.equal(table.props.scrollEnabled, copies > 2);
+    assert.equal(table.props.contentContainerStyle.width > width - 48, copies > 2);
+    const primary = presses.find(
+      (n) => n.props.accessibilityRole === "button" && !n.props.accessibilityLabel,
+    )!;
+    assert.equal(primary.props.accessibilityState.selected, undefined);
+    assert.equal(Object.assign({}, ...primary.props.style).backgroundColor, "accent");
+    act(() => choices.find((node) => !node.props.accessibilityState.checked)!.props.onPress());
     assert.equal(phone.selected, 2);
-    act(() => tree!.unmount());
+    act(() => tree.update(createElement(duplicates.LibraryHealthDuplicates, { group: null })));
+    const radios = tree.root
+      .findAllByType("press" as never)
+      .filter((node) => node.props.accessibilityRole === "radio");
+    assert.deepEqual(
+      radios.map((node) => node.props.accessibilityState.checked),
+      copies === 2 ? [false, true] : [false, true, false],
+    );
+    act(() => tree.unmount());
   }
 });

@@ -64,7 +64,7 @@ export const libraryHealthEn = {
   /** The button at the bottom: one Fix Songs run on every online problem's songs. */
   fixAll: (n: number) => `Fix ${songs(n)}`,
   cancel: "Cancel",
-  lookupsOff: "Fix needs Fix Songs Online, which is off in Lyrics and Tags.",
+  lookupsOff: "Turn on Fix Songs Online to look up missing details.",
   turnOn: "Turn On",
   allInOrderLine:
     "Every song has a cover, a genre, lyrics, a year and a track number, none has two files and none is a music video in the song's place.",
@@ -102,6 +102,8 @@ export const libraryHealthEn = {
     `Select the ${format} copy of ${title} to keep`,
   copyAlreadySelected: "This copy is selected to keep. Confirm below to resolve the duplicates.",
   copyWillBeKept: "Selects this copy to keep. No files are removed until you confirm below.",
+  copyLabel: "Copy",
+  compareCopies: "Swipe sideways to compare all copies.",
   formatLabel: "Format",
   qualityLabel: "Quality",
   sizeLabel: "Size",

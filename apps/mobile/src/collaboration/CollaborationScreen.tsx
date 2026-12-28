@@ -112,7 +112,7 @@ export function CollaborationScreen({
         >
           <Mosaic paths={playlist.artworkPaths} size={grid.rowCover} radius={RADIUS.row} />
           <View className="flex-1">
-            <Text variant="body" weight={500} numberOfLines={1}>
+            <Text variant="subheadline" weight={500}>
               {playlist.name}
             </Text>
             <Text variant="footnote" tone="secondary" tabular>
@@ -120,7 +120,8 @@ export function CollaborationScreen({
             </Text>
           </View>
           <TextButton
-            label={t.invitePeople}
+            label={t.invite}
+            accessibilityLabel={t.invitePeople}
             onPress={() => openInviteSearch(playlist.id)}
             style={{ marginRight: -CELL * 1.5, paddingHorizontal: CELL * 1.5 }}
           />
@@ -217,7 +218,7 @@ function MemberRow({
                 accessibilityRole="button"
                 opensMenu
                 onPress={onRemove}
-                size={40}
+                size={48}
                 style={{ marginRight: -CELL * 1.5 }}
               />
             )}

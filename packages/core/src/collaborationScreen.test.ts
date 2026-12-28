@@ -113,7 +113,7 @@ describe("a member's minutes", () => {
       [
         ["leo", "Dono", false],
         ["caio", "Colaborador", false],
-        ["ana", "Você", false],
+        ["ana", "Colaborador · você", false],
         ["bia", "Colaborador", false],
       ],
     );

@@ -53,7 +53,7 @@ const pickLevel = (artist: FollowTarget, level: FollowLevel): void => {
 
 /**
  * One artist on Settings › Followed Artists: photo and name open the artist,
- * then the level icons (disc, ticket) as a group of options and, for a
+ * then a menu offers the available follow levels and, for a
  * followed artist, Unfollow. [line] and [trailing] let other sections (such
  * as suggestions) add a reason under the name and a control at the end.
  */
@@ -94,7 +94,7 @@ export function FollowArtistRow({
             ...(options.showsAvailable
               ? [
                   {
-                    action: "follow" as const,
+                    action: "followShows" as const,
                     label: options.strings.shows.newReleasesAndShowsIn(
                       options.country || options.strings.shows.phoneRegion,
                     ),
@@ -109,7 +109,7 @@ export function FollowArtistRow({
               ? []
               : [
                   {
-                    action: "follow" as const,
+                    action: "unfollow" as const,
                     label: options.strings.library.unfollow,
                     destructive: true,
                     onPress: () => {
@@ -123,7 +123,10 @@ export function FollowArtistRow({
       ),
     });
   return (
-    <View className="flex-row items-center" style={{ minHeight: grid.row }}>
+    <View
+      className="flex-row items-center"
+      style={{ minHeight: grid.row, paddingVertical: CELL / 2 }}
+    >
       <TextButton label={artist.name} tone="primary" className="flex-1" onPress={onOpen}>
         <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
           <ArtistImage artist={image} size={CELL * 5} />
@@ -132,7 +135,7 @@ export function FollowArtistRow({
               {artist.name}
             </Text>
             {line !== undefined && (
-              <Text numberOfLines={1} variant="footnote" tone="secondary">
+              <Text variant="footnote" tone="secondary">
                 {line}
               </Text>
             )}
