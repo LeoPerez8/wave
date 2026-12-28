@@ -1110,8 +1110,8 @@ export const UpNextList = memo(function UpNextList({
         return (
           <Animated.View style={openingShift}>
             <MagicOpeningLine
-              key={`${item.status.sessionId}:${item.status.phase}:${language}`}
-              phase={item.status.phase}
+              key={`${item.status.sessionId}:${language}`}
+              status={item.status}
               height={item.height}
               visible={item.visible}
               lines={statusLines}

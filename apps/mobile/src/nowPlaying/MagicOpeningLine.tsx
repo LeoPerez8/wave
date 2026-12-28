@@ -1,6 +1,6 @@
 import { drawnTextSize, MOTION_MS } from "@wave/core";
 import { drawnTextSizes } from "@/native/drawnTextSizes";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { AppState, View } from "react-native";
 import Animated, {
   cancelAnimation,
@@ -17,7 +17,9 @@ import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import type { MagicOpeningStatus } from "@/playback/magicOpeningStatus";
 import { magicSession } from "@/playback/magicSessionStore";
-import { magicLines } from "./magicLines";
+import { createMagicLines } from "./magicLines";
+
+const book = createMagicLines(() => Math.random());
 
 const foreground = () => AppState.currentState === "active";
 const watchForeground = (change: () => void) => {
@@ -75,23 +77,25 @@ function ChangingLine({
       <Text variant="footnote" tone="accent" weight={500} className="shrink" numberOfLines={lines}>
         {line}
       </Text>
-      <View className="flex-row" style={{ gap: 2, marginLeft: 3, paddingTop: CELL }}>
-        {[0, 1, 2].map((i) => (
-          <Pulse key={i} time={time} index={i} dot />
-        ))}
-      </View>
+      {!/[.!?]$/.test(line) && (
+        <View className="flex-row" style={{ gap: 2, marginLeft: 3, paddingTop: CELL }}>
+          {[0, 1, 2].map((i) => (
+            <Pulse key={i} time={time} index={i} dot />
+          ))}
+        </View>
+      )}
     </Animated.View>
   );
 }
 
 /** The phase is accessible. Decorative copy stays off the accessibility tree as it rotates. */
 export function MagicOpeningLine({
-  phase,
+  status,
   height,
   visible,
   lines,
 }: {
-  phase: MagicOpeningStatus["phase"];
+  status: MagicOpeningStatus;
   height: number;
   visible: boolean;
   lines: number;
@@ -101,26 +105,28 @@ export function MagicOpeningLine({
   const active = useSyncExternalStore(watchForeground, foreground);
   const reduced = useReducedMotion();
   const moving = visible && active && !reduced;
-  const [draw] = useState(() =>
-    magicLines(
+  const { phase, family } = status;
+  const [rotation] = useState(() =>
+    book.forOpening(
+      status.generation ?? status,
       text,
-      phase,
       session?.seed.title.trim() ?? "",
-      session?.radioSeed?.artists[0]?.trim() ?? "",
+      session?.radioSeed?.artists[0]?.trim() ?? session?.radioArtists?.[0]?.trim() ?? "",
     ),
   );
-  const [line, setLine] = useState(draw);
+  const [line, setLine] = useState(() => rotation.current(phase, family));
+  const draw = useEffectEvent(() => setLine(rotation.next(phase, family)));
   const time = useSharedValue(0);
   useEffect(() => {
     if (!moving) return;
     time.set(0);
     time.set(withRepeat(withTiming(Math.PI * 2, { duration: MOTION_MS.tileCrossfade * 4 }), -1));
-    const timer = setInterval(() => setLine(draw()), 3400);
+    const timer = setInterval(() => draw(), 3400);
     return () => {
       clearInterval(timer);
       cancelAnimation(time);
     };
-  }, [moving, draw, time]);
+  }, [moving, time]);
   const label = phase === "search" ? text.magicSearching : text.magicRefining;
   return (
     <View

@@ -125,7 +125,7 @@ import { Player, playbackState, positionState } from "./Player";
 import { Storage } from "expo-sqlite/kv-store";
 
 import { createMagicDiscoveries } from "./magicDiscoveries";
-import { magicOpeningStatus } from "./magicOpeningStatus";
+import { magicOpeningStatus, startOpening, updateOpening } from "./magicOpeningStatus";
 import { openingNeedsRefill, runMagicOpening } from "./magicOpeningPass";
 import { radioGenreWork } from "@/library/radioGenreWork";
 import { logMagicGenres } from "./magicGenreLog";
@@ -1244,6 +1244,12 @@ export const layer = Layer.effectDiscard(
         });
         if (yt.opening) {
           const work = yt.opening;
+          const showOpening = (phase: "search" | "refining") => {
+            const status = magicOpeningStatus.get();
+            if (status?.sessionId === session.id)
+              magicOpeningStatus.set(updateOpening(status, phase, work.profile()));
+          };
+          showOpening("search");
           const seed = session.radioSeed;
           const knownStream = queueTracks.get().get(session.seed.id)?.ytSong;
           const stream =
@@ -1321,11 +1327,7 @@ export const layer = Layer.effectDiscard(
                 });
                 if (!applied) return false;
                 visible = [...update.opening.visible.values()].map((s) => s.trackId);
-                if (
-                  magicOpeningStatus.get()?.sessionId === session.id &&
-                  magicOpeningStatus.get()?.phase === "search"
-                )
-                  magicOpeningStatus.set({ sessionId: session.id, phase: "refining" });
+                showOpening("refining");
                 const streams = batchStreams(update.batch).filter(
                   (song) => !covers.has(song.videoId),
                 );
@@ -1468,7 +1470,7 @@ export const layer = Layer.effectDiscard(
       const warmAfter = recommendationSnapshot.peek().library !== null;
       if (!warmAfter) fork(warmInputs, "Magic Queue inputs");
       const opening = opensWithGenres(wanted) && !queueState.get().shuffle;
-      if (opening) magicOpeningStatus.set({ sessionId: wanted.id, phase: "search" });
+      if (opening) magicOpeningStatus.set(startOpening(wanted.id, wanted.seedProfile));
       const pickingBatch = pick(wanted, opening, timing.at, (songs) =>
         log({ kind: "appended", songs }),
       );
