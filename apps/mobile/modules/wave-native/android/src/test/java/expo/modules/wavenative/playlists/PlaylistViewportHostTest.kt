@@ -28,6 +28,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], manifest = Config.NONE, qualifiers = "w360dp-h640dp")
@@ -75,7 +76,13 @@ class PlaylistViewportHostTest {
     settle()
   }
 
-  private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(40))
+  private fun settle() = repeat(4) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)) }
+
+  // Let the test drive each frame. Robolectric otherwise drains vsync to the last frame.
+  private fun stepMotion() {
+    ShadowChoreographer.setPaused(true)
+    ShadowChoreographer.setFrameDelay(Duration.ofMillis(10))
+  }
 
   private fun row(id: Long) = PlaylistViewportRow(id, "Song $id", "Artist", covers = listOf("/covers/$id.jpg"),
     left = removeSwipe, menu = menu, menuRevision = 1)
@@ -248,6 +255,7 @@ class PlaylistViewportHostTest {
   }
 
   @Test fun selectionCrossfadesTheGripWithoutMovingTheDurationOrChangingTheTapTarget() {
+    stepMotion()
     rows(20)
     val entry = rowView(2) as ViewGroup
     val controls = (0 until entry.childCount).map(entry::getChildAt)
@@ -264,29 +272,54 @@ class PlaylistViewportHostTest {
     publish(update(checked = PlaylistChecks(null)))
     assertFalse(entry.isSelected)
     assertTrue(check.alpha < 1f)
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+    repeat(10) { settle() }
     assertEquals(View.GONE, check.visibility)
     assertEquals(1f, grip.alpha, 0f)
     assertSame(entry, rowView(2))
     assertEquals(anchor, host.anchorNow())
   }
 
-  @Test fun aReadOnlySongsTitleGivesAndRecoversCheckSpaceWithoutReplayingOnProgress() {
-    publish(update(longArrayOf(1), listOf(row(1).copy(title = "Long title ".repeat(20))),
-      mode.copy(reorderable = false)))
-    val body = (rowView(1) as ViewGroup).getChildAt(1)
-    assertEquals(0, body.paddingEnd)
+  @Test fun aReadOnlySongsTitleGivesAndRecoversCheckSpaceWithoutMovingTheDuration() =
+    checkTitleSpace(mode.copy(reorderable = false))
+
+  @Test fun aFilteredSongsTitleGivesAndRecoversCheckSpaceWithoutMovingTheDuration() =
+    checkTitleSpace(mode.copy(finding = true, query = "long"))
+
+  private fun checkTitleSpace(songMode: PlaylistViewportMode) {
+    stepMotion()
+    val song = row(1).copy(title = "Long title ".repeat(20), trailing = "3:42")
+    publish(update(longArrayOf(1), listOf(song), songMode))
+    val entry = rowView(1) as ViewGroup
+    val body = entry.getChildAt(1) as ViewGroup
+    val title = (body.getChildAt(1) as ViewGroup).getChildAt(0)
+    val duration = body.getChildAt(2) as TextView
+    val check = (0 until entry.childCount).map(entry::getChildAt).filterIsInstance<CheckBox>().single()
+    val originalWidth = title.width
+    val originalLeft = duration.left
+    fun assertAnchored() {
+      assertEquals("3:42", duration.text.toString())
+      assertEquals(originalLeft, duration.left)
+      if (check.visibility == View.VISIBLE) {
+        assertTrue(check.right <= duration.left)
+        assertTrue(check.left >= (title.parent as View).left + title.right)
+      }
+    }
     publish(update(checked = PlaylistChecks(setOf(1L))))
-    val early = body.paddingEnd
-    assertTrue(early > 0)
-    publish(update(upserts = listOf(row(1).copy(progress = 10))))
-    assertTrue(body.paddingEnd > early)
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-    val full = body.paddingEnd
+    assertAnchored()
+    val early = title.width
+    assertTrue(early < originalWidth)
+    publish(update(upserts = listOf(song.copy(progress = 10))))
+    assertTrue(title.width < early)
+    repeat(10) { settle() }
+    assertAnchored()
+    val narrow = title.width
+    assertTrue(check.width > 0)
     publish(update(checked = PlaylistChecks(null)))
-    assertTrue(body.paddingEnd in 1 until full)
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-    assertEquals(0, body.paddingEnd)
+    assertAnchored()
+    assertTrue(title.width > narrow && title.width < originalWidth)
+    repeat(10) { settle() }
+    assertAnchored()
+    assertEquals(originalWidth, title.width)
   }
 
   @Test fun aCheckBindsOnlyTheRowItChecked() {
@@ -298,7 +331,32 @@ class PlaylistViewportHostTest {
     assertEquals(0, datasetChanges)
   }
 
+  @Test fun filteringTheLastSongFadesOnlyItsImageAndReversesIntoOneLiveRow() {
+    stepMotion()
+    rows(1)
+    assertEquals(1f, rowView(0).alpha, 0f)
+    publish(update(order = longArrayOf(), mode = mode.copy(finding = true, query = "none")))
+    assertTrue(shownRows().isEmpty())
+    assertEquals(2, host.childCount)
+    val image = host.getChildAt(1)
+    assertFalse(image.isClickable || image.isFocusable || image.isImportantForAccessibility)
+    settle()
+    assertTrue(image.alpha > 0f && image.alpha < 1f)
+    publish(update(order = longArrayOf(0), upserts = listOf(row(0)), mode = mode))
+    assertEquals(1, host.childCount)
+    assertEquals(1, shownRows().size)
+    assertTrue(rowView(0).alpha > 0f && rowView(0).alpha < 1f)
+    repeat(10) { settle() }
+    assertEquals(1f, rowView(0).alpha, 0f)
+    publish(update(order = longArrayOf(), mode = mode.copy(finding = true, query = "none")))
+    repeat(10) { settle() }
+    assertEquals(1, host.childCount)
+    publish(update(order = longArrayOf(0), upserts = listOf(row(0)), mode = mode))
+    assertTrue(rowView(0).alpha > 0f && rowView(0).alpha < 1f)
+  }
+
   @Test fun filteringEvenAWholeReplacementMovesOnlyVisibleSurvivorsAndReversesFromTheirShownPositions() {
+    stepMotion()
     rows(2000)
     val first = rowView(0)
     val song = rowView(3)
@@ -315,7 +373,7 @@ class PlaylistViewportHostTest {
     publish(update(order = LongArray(2000) { it.toLong() }, mode = mode))
     assertSame(song, rowView(3))
     assertTrue(song.y >= shown && song.y < original)
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+    repeat(10) { settle() }
     assertEquals(original.toFloat(), song.y, 0f)
     publish(update(upserts = listOf(row(3).copy(progress = 50))))
     assertEquals(0f, song.translationY, 0f)
@@ -329,6 +387,7 @@ class PlaylistViewportHostTest {
     try {
       scale.invoke(null, 0f)
       publish(update(order = longArrayOf(2, 4), mode = mode.copy(finding = true, query = "match")))
+      assertEquals(1, host.childCount)
       val song = rowView(2) as ViewGroup
       assertEquals(0f, song.translationY, 0f)
       publish(update(checked = PlaylistChecks(setOf(2L))))
@@ -343,6 +402,7 @@ class PlaylistViewportHostTest {
   }
 
   @Test fun refiningFindMovesTheSameSongButAnOrdinaryRemovalDoesNot() {
+    stepMotion()
     rows(8)
     publish(update(order = longArrayOf(0, 1, 2, 3), mode = mode.copy(finding = true, query = "a")))
     val song = rowView(3)
@@ -350,7 +410,7 @@ class PlaylistViewportHostTest {
     publish(update(order = longArrayOf(0, 3), mode = mode.copy(finding = true, query = "ab")))
     assertSame(song, rowView(3))
     assertTrue(song.translationY > 0f)
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+    repeat(10) { settle() }
     publish(update(order = longArrayOf(3)))
     assertEquals(0f, song.translationY, 0f)
   }
