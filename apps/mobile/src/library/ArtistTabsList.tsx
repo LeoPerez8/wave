@@ -337,7 +337,16 @@ export function ArtistTabsList<S extends ArtistPageSong>({
     () => artistTabItems({ ...tabInput, found, pageCount }),
     [tabInput, found, pageCount],
   );
-  const { items, tab, play } = view;
+  const { tab, play } = view;
+  // Keep the measured shows cell in About even while empty. Only the real
+  // result decides whether About itself belongs in the tab bar.
+  const items = useMemo(
+    () =>
+      tab === "about" && !tabInput.shows
+        ? artistTabItems({ ...tabInput, found, pageCount, shows: true }).items
+        : view.items,
+    [tab, tabInput, found, pageCount, view.items],
+  );
   // Songs key by id, a real duplicate by its occurrence, never by place.
   const songKeys = useMemo(() => occurrenceKeys(play, discoverTrackId), [play]);
   const itemKey = useCallback(

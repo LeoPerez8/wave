@@ -1,3 +1,4 @@
+import { ReadSong } from "./ReadSong";
 import { useListScroll } from "@/lib/useListScroll";
 import { useScreenContent } from "@/lib/screenTiming";
 import { type LegendListRef } from "@legendapp/list/react-native";
@@ -54,6 +55,7 @@ export function SongsList() {
   useRenderCount("SongsList");
   const sort = librarySongSort(useSongSort("songs"));
   const read = useSongOrder(sort);
+  const [readingAtOpen] = useState(read === null);
   // Another sort's order shows until this one's is read, rather than an empty screen.
   const [last, setLast] = useState<SongOrder | null>(null);
   if (read !== null && read !== last) setLast(read);
@@ -98,6 +100,7 @@ export function SongsList() {
   return (
     <PagedSongList
       order={order}
+      readingAtOpen={readingAtOpen}
       orderError={read === null && orderState === "error" ? queryKey : undefined}
     />
   );
@@ -114,12 +117,15 @@ const NO_ROWS: ReadonlyMap<number, SongRow> = new Map();
 function PagedSongList({
   order,
   orderError,
+  readingAtOpen,
 }: {
+  readingAtOpen: boolean;
   order: SongOrder;
   orderError: string | undefined;
 }) {
   const { strings } = useLocalisation();
   useRenderCount("PagedSongList");
+  const [opening, setOpening] = useState(readingAtOpen);
   const list = useRef<LegendListRef>(null);
   useTabScrollToTop(list);
   const bottomInset = useChromeInset();
@@ -248,6 +254,12 @@ function PagedSongList({
         ref={list}
         className="flex-1"
         song={source}
+        onLoad={() => setOpening(false)}
+        decorateRow={(row, id) => (
+          <ReadSong id={id} opening={opening} ready={pages.rowOf(id) !== undefined}>
+            {row}
+          </ReadSong>
+        )}
         extraData={version}
         context={SONGS_CONTEXT}
         selection={listSelection}
@@ -257,9 +269,11 @@ function PagedSongList({
         ListHeaderComponent={
           <SpineHead spine={spine}>
             <FindHead find={find} header={header} of="songs" allRead={findTexts !== null} />
-            {found !== null && findTexts === null && (
-              <LibraryReadNote queryKey="songFindTexts" state={findTextsState} list="songMatches" />
-            )}
+            <LibraryReadNote
+              queryKey="songFindTexts"
+              state={found !== null && findTexts === null ? findTextsState : "ready"}
+              list="songMatches"
+            />
           </SpineHead>
         }
       />

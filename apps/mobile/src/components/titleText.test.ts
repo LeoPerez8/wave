@@ -13,6 +13,7 @@ const phone = globalThis as {
   waveFontScale?: number;
   waveDrawnTextSizes?: readonly number[];
   __language?: string;
+  __portrait?: string;
 };
 
 const [{ Text }, { ArtistImage }, { RecommendationsFailed }] = await loadWithStubs<
@@ -34,7 +35,9 @@ const [{ Text }, { ArtistImage }, { RecommendationsFailed }] = await loadWithStu
       const language = () => globalThis.__language ?? "en";
       export const useLocalisation = () => ({ language: language(), strings: catalogueOf(language()) });
     `),
-    "@/library/artistPhotos": stubModule("export const useArtistPhoto = () => undefined;"),
+    "@/library/artistPhotos": stubModule(
+      "export const useArtistPhoto = () => ({path:globalThis.__portrait});",
+    ),
     "@/share/imageCapture": stubModule(`
       export const useInCapture = () => false;
       export const useCapturedImage = () => undefined;
@@ -44,6 +47,7 @@ const [{ Text }, { ArtistImage }, { RecommendationsFailed }] = await loadWithStu
     `),
     "@tabler/icons-react-native/IconUser": stubModule(`export default "user-icon";`),
     "expo-image": stubModule(`export const Image = "image";`),
+    "@/motion/Crossfade": stubModule('export const Crossfade = "fade";'),
     "@/motion/Press": stubModule(`export const Press = "press";`),
   },
 );
@@ -133,4 +137,27 @@ test("a failed read's message keeps room for its longest word, or Try Again goes
   assert.equal(message!.style.flexShrink, undefined);
   // A title without spaces, as in Japanese, can be longer than the row.
   assert.equal(message!.style.maxWidth, "100%");
+});
+
+test("only the artist hero changes picture when the downloaded photo replaces an initial", () => {
+  const artist = { name: "Ana", thumbPath: null, artworkPath: null };
+  const picture = (large: boolean) =>
+    createElement(ArtistImage, { artist, size: 300, large, square: large });
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(picture(true));
+  });
+  try {
+    const portrait = tree.root.findByType("fade" as never);
+    const initial = portrait.props.swapKey;
+    phone.__portrait = "/photo.jpg";
+    act(() => tree.update(picture(true)));
+    assert.notEqual(portrait.props.swapKey, initial);
+    assert.equal(tree.root.findByType("image" as never).props.source.uri, "file:///photo.jpg");
+    act(() => tree.update(picture(false)));
+    assert.equal(tree.root.findAllByType("fade" as never).length, 0);
+  } finally {
+    delete phone.__portrait;
+    act(() => tree.unmount());
+  }
 });

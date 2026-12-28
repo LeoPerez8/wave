@@ -1,3 +1,4 @@
+import { MotionSlot } from "@/motion/MotionSlot";
 import { formatNumber } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import { View } from "react-native";
@@ -15,11 +16,18 @@ import { startRescan } from "@/library/runtime";
  * it failed. Incremental rescans stay quiet unless there are files to read.
  */
 export function ScanProgressBanner() {
-  const { language, strings } = useLocalisation();
   const scan = useScanProgress();
+  return (
+    <MotionSlot swapKey={scan?.status}>
+      {scan?.status === "scanning" || scan?.status === "failed" ? <ScanLine scan={scan} /> : null}
+    </MotionSlot>
+  );
+}
+
+function ScanLine({ scan }: { scan: NonNullable<ReturnType<typeof useScanProgress>> }) {
+  const { language, strings } = useLocalisation();
   const count = (value: number) => formatNumber(language, value);
 
-  if (scan === null) return null;
   if (scan.status === "failed") {
     return (
       <View style={{ gap: CELL, paddingBottom: CELL * 2 }}>

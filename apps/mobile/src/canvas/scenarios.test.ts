@@ -107,6 +107,7 @@ test("the main screens and every Settings route have named scenarios", () => {
     "up-next-removed": "/",
     "up-next-removed-several": "/",
     library: "/library",
+    "library-scanning": "/library",
     "library-songs": "/library/songs",
     "library-albums": "/library/albums",
     "library-artists": "/library/artists",
