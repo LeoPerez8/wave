@@ -4,7 +4,7 @@ import { SettingsNote, SettingsSectionHeading } from "@/settings/SettingsPage";
 import { currentLocalisation } from "@/localisation/localisation";
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
-import { describeFolder, ICON } from "@wave/core";
+import { ICON } from "@wave/core";
 import IconFolderMinus from "@tabler/icons-react-native/IconFolderMinus";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import IconMinus from "@tabler/icons-react-native/IconMinus";
@@ -30,7 +30,7 @@ import { includeMusicFolder, removeMusicFolder } from "@/library/runtime";
 import { confirmAction, showError } from "@/overlay/alert";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { DisclosureSection } from "@/components/DisclosureSection";
-import { groupMusicFolders } from "@/library/musicFolderGroups";
+import { groupMusicFolders, type MusicFolderLabel } from "@/library/musicFolderGroups";
 
 const failed = (title: string) => (error: unknown) => showError(title, error);
 
@@ -47,7 +47,7 @@ const confirmRemove = async (path: string, name: string): Promise<void> => {
 };
 
 type FolderRowProps = {
-  path: string;
+  label: MusicFolderLabel;
   /** A line under the location, such as the song count. */
   detail?: string;
   value: string;
@@ -58,7 +58,7 @@ type FolderRowProps = {
 };
 
 function FolderRow({
-  path,
+  label,
   detail,
   value,
   removeLabel,
@@ -66,14 +66,8 @@ function FolderRow({
   onRemove,
   excluded = false,
 }: FolderRowProps) {
-  const { strings } = useLocalisation();
   const secondary = useThemeColor("secondary");
   const Folder = excluded ? IconFolderMinus : IconFolder;
-  const label = describeFolder(path, strings);
-  const parent = label.relativePath.includes("/")
-    ? label.relativePath.slice(0, label.relativePath.lastIndexOf("/"))
-    : null;
-  const where = parent === null ? null : strings.settings.folderPath(parent);
   // Name and location wrap: two folders can share a name, and only the full location tells
   // them apart. The count goes under them rather than squeezing them from the side.
   return (
@@ -91,9 +85,9 @@ function FolderRow({
           <Text variant="body" weight={400}>
             {label.name}
           </Text>
-          {where !== null && (
+          {label.location !== null && (
             <Text variant="footnote" tone="secondary">
-              {where}
+              {label.location}
             </Text>
           )}
           {detail !== undefined && (
@@ -107,7 +101,7 @@ function FolderRow({
         </Text>
         <IconButton
           icon={excluded ? IconPlus : IconMinus}
-          label={`${removeLabel} ${label.name}`}
+          label={`${removeLabel} ${label.actionName}`}
           disabled={!removable}
           opensMenu
           onPress={onRemove}
@@ -174,11 +168,7 @@ function FolderLists({
   scanning: boolean;
 }) {
   const { strings } = useLocalisation();
-  const groups = groupMusicFolders(roots, excluded, {
-    internal: strings.settings.internalStorage,
-    sd: strings.settings.sdCard,
-    other: strings.settings.otherMusicLocations,
-  });
+  const groups = groupMusicFolders(roots, excluded, strings);
   const secondary = useThemeColor("secondary");
   // Roots and exclusions can arrive separately. Remember only explicit collapses.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
@@ -196,15 +186,12 @@ function FolderLists({
         <View key={group.storage} style={{ marginTop: index === 0 ? 0 : CELL * 2 }}>
           <SettingsSectionHeading>{group.storage}</SettingsSectionHeading>
           {group.roots.map((root) => {
-            const label = describeFolder(root.path, strings);
-            const parent = label.relativePath.includes("/")
-              ? label.relativePath.slice(0, label.relativePath.lastIndexOf("/"))
-              : null;
+            const label = group.labelFor(root.path);
             const summary = roots.find((candidate) => candidate.path === root.path);
             const open = !collapsed.has(root.path);
             const detail =
               [
-                parent === null ? null : strings.settings.folderPath(parent),
+                label.location,
                 summary?.lastScannedAt == null
                   ? null
                   : strings.library.songCount(summary.trackCount ?? 0),
@@ -214,11 +201,11 @@ function FolderLists({
               ]
                 .filter((part): part is string => part !== null)
                 .join(" · ") || undefined;
-            const removeRoot = () => void confirmRemove(root.path, label.name);
+            const removeRoot = () => void confirmRemove(root.path, label.actionName);
             return root.exclusions.length === 0 ? (
               <FolderRow
                 key={root.path}
-                path={root.path}
+                label={label}
                 detail={
                   summary?.lastScannedAt == null
                     ? undefined
@@ -247,7 +234,7 @@ function FolderLists({
                 action={
                   <IconButton
                     icon={IconMinus}
-                    label={`${strings.settings.remove} ${label.name}`}
+                    label={`${strings.settings.remove} ${label.actionName}`}
                     disabled={roots.length <= 1 || scanning}
                     opensMenu
                     onPress={removeRoot}
@@ -265,7 +252,7 @@ function FolderLists({
                   {root.exclusions.map((path) => (
                     <FolderRow
                       key={path}
-                      path={path}
+                      label={group.labelFor(path)}
                       value={strings.settings.excluded}
                       removeLabel={strings.settings.stopExcluding}
                       removable={!scanning}
@@ -285,7 +272,7 @@ function FolderLists({
             return (
               <FolderRow
                 key={path}
-                path={path}
+                label={group.labelFor(path)}
                 value={strings.settings.excluded}
                 excluded
                 removeLabel={strings.settings.stopExcluding}
