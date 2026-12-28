@@ -14,8 +14,8 @@ import type { QueueState } from "./queue.ts";
  * The playlist entry the queue entry [key] plays: the playing song's, an Up
  * Next or History row's. Null when the queue doesn't play a playlist, the
  * entry didn't come from it, its item was removed from the playlist since
- * (`playlistItemsRemoved`), or the play named no items (a playlist's
- * Graveyard, which can't edit it).
+ * (`playlistItemsRemoved`), or the play named no items (such as playback
+ * from a historical version).
  */
 export const queuePlaylistPlace = (state: QueueState, key: string): PlaylistPlace | null => {
   const { context } = state;

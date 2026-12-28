@@ -59,7 +59,7 @@ const seed = (data: string) =>
   );
 
 test("Removed songs play without recovery and keep their Library and stream menus", async () => {
-  const data = mkdtempSync(join(tmpdir(), "wave-e2e-graveyard-"));
+  const data = mkdtempSync(join(tmpdir(), "wave-e2e-removed-"));
   const seeded = await seed(data);
   const app = await electron.launch({
     args: [appFolder, "--lang=en-US"],
@@ -70,15 +70,15 @@ test("Removed songs play without recovery and keep their Library and stream menu
     await expect(page.getByTestId("home")).toBeVisible();
     await app.evaluate(({ ipcMain }) => {
       const played: unknown[] = [];
-      (globalThis as { graveyardPlays?: unknown[] }).graveyardPlays = played;
-      ipcMain.removeHandler("playlists.playGraveyard");
-      ipcMain.handle("playlists.playGraveyard", (_event, ...args) => {
+      (globalThis as { removedPlays?: unknown[] }).removedPlays = played;
+      ipcMain.removeHandler("playlists.timelinePlayRemoved");
+      ipcMain.handle("playlists.timelinePlayRemoved", (_event, ...args) => {
         played.push(args);
         return { kind: "playing", streamed: 0, leftOut: 0 };
       });
     });
     const plays = () =>
-      app.evaluate(() => (globalThis as { graveyardPlays?: unknown[] }).graveyardPlays!);
+      app.evaluate(() => (globalThis as { removedPlays?: unknown[] }).removedPlays!);
     const labels = text.itemActions.labels;
 
     await page
@@ -111,9 +111,6 @@ test("Removed songs play without recovery and keep their Library and stream menu
       await expect(menu.getByRole("menuitem", { name: labels.addToQueue })).toBeVisible();
       await expect(before).toBeVisible();
       await expect(menu.getByRole("menuitem", { name: labels.select, exact: true })).toHaveCount(0);
-      await expect(menu.getByRole("menuitem", { name: strings.removeFromGraveyard })).toHaveCount(
-        0,
-      );
     };
     await local.click({ button: "right" });
     await checkSongMenu();

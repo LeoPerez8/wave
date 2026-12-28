@@ -31,7 +31,7 @@ import {
   removePlaylistItems,
   renamePlaylist,
   selectPlaylist,
-  selectPlaylistGraveyard,
+  selectPlaylistRemovals,
   selectPlaylists,
   undoPlaylistAdd,
 } from "../db/playlists.ts";
@@ -692,7 +692,7 @@ describe("the changed mark", () => {
 });
 
 describe("Undo of an add", () => {
-  test("a member's Undo takes only what they added from everyone, and nobody's Graveyard has it", async () => {
+  test("a member's Undo takes only what they added from everyone, and nobody's Timeline has it", async () => {
     const { ana, bea } = await shared();
     await bea.sync();
     const drive = bea.playlist("Drive").id;
@@ -714,7 +714,7 @@ describe("Undo of an add", () => {
     await ana.sync();
     for (const each of [ana, bea]) {
       assert.equal(playlists(each)[0]?.songs.length, 2);
-      assert.deepEqual(selectPlaylistGraveyard(each.db, each.playlist("Drive").id), []);
+      assert.deepEqual(selectPlaylistRemovals(each.db, each.playlist("Drive").id), []);
     }
     assert.deepEqual(playlists(ana), [{ name: "Drive", songs: ["Airbag", "Lucky"] }]);
   });

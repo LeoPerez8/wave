@@ -1,23 +1,17 @@
 /// <reference types="node" />
-/** Undo of an import's Replace and of forgetting Graveyard songs, here and for the other members. */
+/** Undo of an import's Replace, here and for the other members. */
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
-import { EMPTY_SYNC_TABLES, mergeTableRows, readPullPage, type PlaylistSong } from "@wave/core";
+import { EMPTY_SYNC_TABLES, readPullPage, type PlaylistSong } from "@wave/core";
 import { eq, sql } from "drizzle-orm";
 
 import {
   addToPlaylist,
   createPlaylist,
   deletePlaylist,
-  forgetGraveyardItems,
   movePlaylistItem,
-  removePlaylistItems,
   replacePlaylistSongs,
-  restoreGraveyardItem,
-  selectPlaylistGraveyard,
-  selectPlaylistMenuFacts,
-  undoForgetGraveyardItems,
   undoPlaylistReplacements,
 } from "./playlists.ts";
 import * as schema from "./schema.ts";
@@ -49,7 +43,7 @@ const send = (from: TestDatabase, to: TestDatabase, now: number): void => {
 };
 
 const { playlistItems, playlists } = schema;
-/** The playlist's entries in order, live and in the Graveyard: what every member must agree on. */
+/** The playlist's entries in order, live and in Timeline: what every member must agree on. */
 const entries = (db: TestDatabase, id = 1) => {
   const rows = db
     .select()
@@ -59,20 +53,11 @@ const entries = (db: TestDatabase, id = 1) => {
     .all();
   return {
     live: rows.flatMap((row) => (row.deleted ? [] : [[row.syncId, row.addedAt]])),
-    graveyard: rows.flatMap((row) =>
+    removals: rows.flatMap((row) =>
       row.deleted && row.removedAt !== null ? [[row.syncId, row.removedAt]] : [],
     ),
   };
 };
-const itemIds = (db: TestDatabase, id = 1): number[] =>
-  db
-    .select()
-    .from(playlistItems)
-    .where(eq(playlistItems.playlistId, id))
-    .orderBy(playlistItems.orderKey, playlistItems.syncId)
-    .all()
-    .flatMap((row) => (row.deleted ? [] : [row.id]));
-
 beforeEach(async () => {
   phone = await openTestDatabase();
   member = await openTestDatabase();
@@ -146,68 +131,4 @@ test("an entry taken out by a replace and changed since is left as it is", () =>
     .run();
   undoPlaylistReplacements(phone, [replacement], 600);
   assert.deepEqual(entries(phone).live, rest);
-});
-
-for (const all of [true, false])
-  test(`Undo puts ${all ? "an emptied Graveyard" : "the one song"} back with its dates, for every member too`, () => {
-    const [a, c] = itemIds(phone);
-    removePlaylistItems(phone, drive, [a!], 410);
-    removePlaylistItems(phone, drive, [c!], 420);
-    send(phone, member, 430);
-    const before = entries(phone);
-    assert.deepEqual(entries(member), before);
-
-    const forgotten = forgetGraveyardItems(phone, drive, all ? undefined : c!, 500);
-    assert.equal(forgotten.entries.length, all ? 2 : 1);
-    send(phone, member, 510);
-    assert.equal(entries(member).graveyard.length, all ? 0 : 1);
-    assert.equal(selectPlaylistMenuFacts(phone, drive).graveyard, !all);
-
-    undoForgetGraveyardItems(phone, forgotten);
-    assert.deepEqual(entries(phone), before);
-    assert.equal(selectPlaylistGraveyard(phone, drive).length, 2);
-    send(phone, member, 700);
-    assert.deepEqual(entries(member), before);
-    // Back in every sense: another member restores it to the playlist.
-    restoreGraveyardItem(member, 1, forgottenOn(member, before.graveyard[0]![0]), 800);
-    send(member, phone, 900);
-    assert.equal(entries(phone).live.length, 2);
-  });
-
-test("a song another member restored between its forgetting and the Undo stays in the playlist", () => {
-  const [a] = itemIds(phone);
-  removePlaylistItems(phone, drive, [a!], 410);
-  send(phone, member, 420);
-  const syncId = entries(phone).graveyard[0]![0];
-  const forgotten = forgetGraveyardItems(phone, drive, undefined, 500);
-  // The member hasn't received the forgetting, nor this phone the restore.
-  restoreGraveyardItem(member, 1, forgottenOn(member, syncId), 550);
-  undoForgetGraveyardItems(phone, forgotten);
-  const changes = [phone, member].map(
-    (db) => selectUnpushedPlaylist(db, playlistSyncId, 100).rows.playlistEntries,
-  );
-  for (const [held, arriving] of [changes, changes.toReversed()])
-    assert.deepEqual(
-      mergeTableRows("playlistEntries", held!, arriving!).rows.map((row) => [row.id, row.deleted]),
-      [[syncId, false]],
-    );
-});
-
-/** The row [syncId] has on [db]. */
-const forgottenOn = (db: TestDatabase, syncId: unknown): number =>
-  db
-    .select()
-    .from(playlistItems)
-    .where(eq(playlistItems.syncId, String(syncId)))
-    .get()!.id;
-
-test("a forgotten entry changed since stays forgotten, and forgetting nothing says so", () => {
-  const [a] = itemIds(phone);
-  assert.deepEqual(forgetGraveyardItems(phone, drive, undefined, 450).entries, []);
-  assert.deepEqual(forgetGraveyardItems(phone, drive, a!, 450).entries, []);
-  removePlaylistItems(phone, drive, [a!], 500);
-  const forgotten = forgetGraveyardItems(phone, drive, undefined, 510);
-  phone.update(playlistItems).set({ changedAt: 550 }).where(eq(playlistItems.id, a!)).run();
-  undoForgetGraveyardItems(phone, forgotten);
-  assert.deepEqual(entries(phone).graveyard, []);
 });

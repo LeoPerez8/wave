@@ -622,14 +622,14 @@ export const readListeningSums = storeQuery(
   KEEPS_SAME,
 );
 
-export const usePlaylistGraveyard = (id: number) => {
+export const usePlaylistRemovals = (id: number) => {
   const query = useMemo(
     () =>
       libraryQuery(
-        `playlist-graveyard:${id}`,
+        `playlist-removals:${id}`,
         { playlists: [id], tracks: true },
         // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-        LibraryStore.use((store) => store.playlistGraveyard(id)),
+        LibraryStore.use((store) => store.playlistRemovals(id)),
       ),
     [id],
   );

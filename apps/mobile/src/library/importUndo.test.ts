@@ -204,7 +204,7 @@ test("Undo while a link's import fills the playlist stops it, and nothing more a
   for (let turn = 0; turn < 20; turn++) await free();
   assert.deepEqual(items(), after);
   assert.deepEqual(
-    read((service) => service.playlistGraveyard(drive)),
+    read((service) => service.playlistRemovals(drive)),
     [],
   );
 });

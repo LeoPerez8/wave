@@ -223,7 +223,7 @@
   "packages/client/src/db/followShows.test.ts": 11,
   "packages/client/src/db/followSuggestionDismissals.test.ts": 12,
   "packages/client/src/db/genres.test.ts": 12,
-  "packages/client/src/db/graveyard.test.ts": 12,
+  "packages/client/src/db/playlistRemovals.test.ts": 12,
   "packages/client/src/db/groupedWrites.test.ts": 17,
   "packages/client/src/db/homeSeeAll.test.ts": 11,
   "packages/client/src/db/keptPlayTotals.test.ts": 63,

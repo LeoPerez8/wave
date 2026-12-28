@@ -59,7 +59,7 @@ export interface SongActionPorts {
   readonly changed: () => void;
   /** Fix Songs on the songs, one after another (`fixSongs`). */
   readonly fixSongs: (trackIds: readonly number[]) => Promise<FixSongsResult>;
-  /** Takes songs out of a playlist, as its Graveyard keeps them; how many came out. */
+  /** Takes songs out of a playlist, as its Timeline keeps them; how many came out. */
   readonly removeFromPlaylist: (playlistId: number, trackIds: readonly number[]) => number;
 }
 

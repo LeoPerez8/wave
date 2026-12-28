@@ -9,10 +9,8 @@ import {
   checkPlaylistName,
   compareStrings,
   finishSteps,
-  graveyardHasSongs,
-  graveyardRemovalsOf,
-  graveyardRestoreIndex,
-  graveyardSongs,
+  removalRestoreIndex,
+  removedPlaylistSongs,
   placeEntries,
   planPlaylistSongs,
   playlistArtwork,
@@ -36,7 +34,6 @@ import {
   type PlaylistItem,
   type PlaylistPlays,
   type PlaylistPresence,
-  type GraveyardItem,
   type PlaylistSong,
   type StoredPlaylistSong,
   type StreamedPlaylistEntry,
@@ -75,7 +72,7 @@ import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import { removedPlayIds } from "./playRemovals.ts";
 import { playlistAllDownloaded, selectAllDownloadedPlaylists } from "./removeDownloads.ts";
 import * as schema from "./schema.ts";
-import { stamped, stampedOnItsOwn, stillStamped } from "./sync.ts";
+import { stamped, stillStamped } from "./sync.ts";
 import { filePath, hasFile, inScope, songColumns, type TrackScope } from "./tracks.ts";
 import { uniqueVideosSteps, VIDEO_PAGE_ROWS, videoIdsOf, type VideoPage } from "./videoPages.ts";
 import {
@@ -562,7 +559,7 @@ export const appendPlaylistSongs = (
 
 /**
  * Removes the entries [itemIds] of a playlist (all of them if not given), leaving tombstones the
- * Graveyard doesn't list. Returns those that went, as Undo finds them.
+ * Timeline doesn't list. Returns those that went, as Undo finds them.
  */
 const tombstoneEntries = (
   db: LibraryDatabase,
@@ -587,7 +584,7 @@ const tombstoneEntries = (
 
 /**
  * Undo of an add: the entries [itemIds] it made (`PlaylistAddResult`) leave the playlist, for
- * every member of a collaborative one, and skip the Graveyard. One removed since stays as it is.
+ * every member of a collaborative one, and skip Timeline. One removed since stays as it is.
  */
 export const undoPlaylistAdd = (
   db: LibraryDatabase,
@@ -632,8 +629,8 @@ export interface PlaylistReplacement {
 }
 
 /**
- * Undo of [replacements], made in that order: the entries each put in leave the playlist, past
- * the Graveyard, and those it took out come back at their place and date, but for one changed
+ * Undo of [replacements], made in that order: the new entries leave without recording removals.
+ * The original entries come back at their place and date, but for one changed
  * since. What was added since stays, moved to the end.
  */
 export const undoPlaylistReplacements = (
@@ -2330,73 +2327,19 @@ const removedEntries = (
   );
 };
 
-/** Manually removed songs still absent from this playlist, newest removal first (Core's `graveyardSongs`). */
-export const selectPlaylistGraveyard = (
+/** Manually removed songs still absent from this playlist, newest removal first (Core's `removedPlaylistSongs`). */
+export const selectPlaylistRemovals = (
   db: LibraryDatabase,
   playlistId: number,
 ): (PlaylistEntry & { readonly removedAt: number; readonly syncId: string })[] => {
   const removed = removedEntries(db, playlistId);
-  return removed.length === 0 ? [] : graveyardSongs(selectPlaylistEntries(db, playlistId), removed);
-};
-
-/**
- * Whether the Graveyard has a row (#1641): read removed entries, then only live entries with a
- * matching indexed title or an unfilled title to rule out songs already added back. A large
- * playlist's other entries are not read once their titles are filled.
- */
-export const selectPlaylistHasGraveyard = (db: LibraryDatabase, playlistId: number): boolean => {
-  const removed = removedEntries(db, playlistId);
-  if (removed.length === 0) return false;
-  const { playlistItems } = schema;
-  const titles = [
-    ...new Set(
-      removed.map((entry) =>
-        recordingMatchTitle(entry.source === "library" ? entry.track.title : entry.song.title),
-      ),
-    ),
-  ];
-  const rows = db
-    .select()
-    .from(playlistItems)
-    .where(
-      and(
-        eq(playlistItems.playlistId, playlistId),
-        live,
-        or(
-          sql`${playlistItems.matchTitle} IN (SELECT value FROM json_each(${JSON.stringify(titles)}))`,
-          // Only stored songs carry a match title; a Library entry matches through its track.
-          and(isNotNull(playlistItems.ytSong), isNull(playlistItems.matchTitle)),
-          sql`${playlistItems.trackId} IN (
-            SELECT id FROM tracks
-            WHERE match_title IN (SELECT value FROM json_each(${JSON.stringify(titles)}))
-              OR match_title IS NULL
-          )`,
-        ),
-      ),
-    )
-    .all();
-  const tracks = new Map(
-    playlistTracks(
-      db,
-      playlistId,
-      rows.map((row) => row.id),
-      "library",
-    ).map(({ itemId, ...track }) => [itemId, track]),
-  );
-  const held = rows.flatMap((row): GraveyardItem[] => {
-    if (row.ytSong !== null) {
-      const song = readPlaylistEntrySong(row.ytSong);
-      return song === null ? [] : [song];
-    }
-    const track = tracks.get(row.id);
-    return track === undefined ? [] : [{ source: "library", track }];
-  });
-  return graveyardHasSongs(held, removed);
+  return removed.length === 0
+    ? []
+    : removedPlaylistSongs(selectPlaylistEntries(db, playlistId), removed);
 };
 
 /** What a playlist's long-press menu knows as it opens, without reading its entries (#1644). */
 export interface PlaylistMenuFactsRow {
-  readonly graveyard: boolean;
   /** It holds a YT Music or unsearched entry: its download entries have a reserved row. */
   readonly downloadable: boolean;
   /** It is all downloaded (`playlistAllDownloaded`): the row is Remove Downloads'. */
@@ -2404,9 +2347,8 @@ export interface PlaylistMenuFactsRow {
 }
 
 /**
- * Playlist [playlistId]'s menu facts: whether it has a Graveyard (`selectPlaylistHasGraveyard`),
- * and what its download entries' reserved rows wait for. One indexed row answers each, but for
- * a playlist with nothing left to download, whose entries' files are checked in one read.
+ * An indexed read answers whether anything can be downloaded. Otherwise, check the
+ * entries' files in one read to decide whether to offer Remove Downloads.
  */
 export const selectPlaylistMenuFacts = (
   db: LibraryDatabase,
@@ -2427,7 +2369,6 @@ export const selectPlaylistMenuFacts = (
     .limit(1)
     .get();
   return {
-    graveyard: selectPlaylistHasGraveyard(db, playlistId),
     downloadable: streamed !== undefined,
     allDownloaded: streamed === undefined && playlistAllDownloaded(db, playlistId),
   };
@@ -2436,8 +2377,7 @@ export const selectPlaylistMenuFacts = (
 /**
  * Every playlist's menu facts at once (#2252), for a list that publishes each playlist's whole
  * menu ahead of a hold: one grouped read for what each could download, one for those all
- * downloaded, and the Graveyard check only for playlists with a removed entry. Playlists with
- * none of these facts are left out.
+ * downloaded. Playlists with neither fact are left out.
  */
 export const selectPlaylistsMenuFacts = (
   db: LibraryDatabase,
@@ -2449,33 +2389,23 @@ export const selectPlaylistsMenuFacts = (
     .where(and(live, isNotNull(playlistItems.ytSong), sql`NOT ${storedUnavailable}`))
     .all()
     .map((row) => row.playlistId);
-  const removed = db
-    .selectDistinct({ playlistId: playlistItems.playlistId })
-    .from(playlistItems)
-    .where(and(eq(playlistItems.deleted, true), isNotNull(playlistItems.removedAt)))
-    .all()
-    .map((row) => row.playlistId);
   const facts = new Map<number, PlaylistMenuFactsRow>();
-  const none = { graveyard: false, downloadable: false, allDownloaded: false };
+  const none = { downloadable: false, allDownloaded: false };
   for (const id of downloadable) facts.set(id, { ...none, downloadable: true });
   for (const id of selectAllDownloadedPlaylists(db))
     facts.set(id, { ...none, allDownloaded: true });
-  for (const id of removed) {
-    if (!selectPlaylistHasGraveyard(db, id)) continue;
-    facts.set(id, { ...(facts.get(id) ?? none), graveyard: true });
-  }
   return facts;
 };
 
-/** Brings back a visible Graveyard song using the order retained by its tombstone. */
-export const restoreGraveyardItem = (
+/** Brings back a visible Timeline song using the order retained by its tombstone. */
+export const restoreRemovedPlaylistItem = (
   db: LibraryDatabase,
   playlistId: number,
   itemId: number,
   now: number,
 ): void =>
   db.transaction((tx) => {
-    if (!selectPlaylistGraveyard(tx, playlistId).some((entry) => entry.itemId === itemId)) return;
+    if (!selectPlaylistRemovals(tx, playlistId).some((entry) => entry.itemId === itemId)) return;
     const { playlistItems } = schema;
     const row = tx.select().from(playlistItems).where(eq(playlistItems.id, itemId)).get();
     if (row === undefined) return;
@@ -2494,7 +2424,7 @@ export const restoreGraveyardItem = (
       .where(eq(playlistItems.playlistId, playlistId))
       .orderBy(...IN_ORDER)
       .all();
-    const index = graveyardRestoreIndex(
+    const index = removalRestoreIndex(
       rows.map((entry) => ({
         itemId: entry.itemId,
         addedAt: entry.addedAt,
@@ -2660,87 +2590,6 @@ export const createPlaylistFromTimelineVersion = (
     if (songs.length !== version.songs.length)
       throw new Error("Some songs in that playlist version are no longer available to copy");
     return createPlaylist(tx, name, songs, now);
-  });
-
-/** What forgetting Graveyard songs did, kept only for its toast's lifetime. */
-export interface GraveyardForgotten {
-  readonly playlistId: number;
-  readonly entries: readonly {
-    readonly itemId: number;
-    /** When the song was removed from the playlist. */
-    readonly removedAt: number;
-    /** The forgetting's own stamp: an entry with another has changed since. */
-    readonly changedAt: number;
-  }[];
-}
-
-/**
- * Forgets a song's removal history (all of it when itemId is omitted; Core's
- * `graveyardRemovalsOf`), keeping tombstones for sync. Returns what Undo needs.
- */
-export const forgetGraveyardItems = (
-  db: LibraryDatabase,
-  playlistId: number,
-  itemId: number | undefined,
-  now: number,
-): GraveyardForgotten =>
-  db.transaction((tx) => {
-    const { playlistItems } = schema;
-    let which: SQL | undefined;
-    if (itemId !== undefined) {
-      const target = selectPlaylistGraveyard(tx, playlistId).find((e) => e.itemId === itemId);
-      if (target === undefined) return { playlistId, entries: [] };
-      const ids = graveyardRemovalsOf(removedEntries(tx, playlistId), target).map((e) => e.itemId);
-      which = sql`${playlistItems.id} IN ${jsonList(ids)}`;
-    }
-    const removed = and(
-      eq(playlistItems.playlistId, playlistId),
-      eq(playlistItems.deleted, true),
-      isNotNull(playlistItems.removedAt),
-      which,
-    );
-    // Read first: the update answers with what it wrote.
-    const removedAt = new Map(
-      tx
-        .select({ itemId: playlistItems.id, removedAt: playlistItems.removedAt })
-        .from(playlistItems)
-        .where(removed)
-        .all()
-        .map((row) => [row.itemId, row.removedAt]),
-    );
-    const entries = tx
-      .update(playlistItems)
-      .set({ removedAt: null, ...stamped(playlistItems, now) })
-      .where(removed)
-      .returning({ itemId: playlistItems.id, changedAt: playlistItems.changedAt })
-      .all()
-      .map((row) => ({ ...row, removedAt: removedAt.get(row.itemId) ?? now }));
-    return { playlistId, entries };
-  });
-
-/**
- * Undo of [forgotten]: each entry is back in the Graveyard with its removal's date, on
- * every device and for every member. Stamped just after the forgetting, so a change made since
- * wins, pulled already or not: a song another member restored stays in the playlist.
- */
-export const undoForgetGraveyardItems = (
-  db: LibraryDatabase,
-  forgotten: GraveyardForgotten,
-): void =>
-  db.transaction((tx) => {
-    const { playlistItems } = schema;
-    for (const { itemId, removedAt, changedAt } of forgotten.entries)
-      tx.update(playlistItems)
-        .set({ removedAt, ...stampedOnItsOwn(playlistItems) })
-        .where(
-          and(
-            eq(playlistItems.id, itemId),
-            eq(playlistItems.deleted, true),
-            isNull(playlistItems.removedAt),
-            stillStamped(playlistItems, changedAt),
-          ),
-        )
-        .run();
   });
 
 /** How many of the songs Add to Playlist checks per statement: every selection is checked, in batches. */

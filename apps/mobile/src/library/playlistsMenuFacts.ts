@@ -10,7 +10,7 @@ const readFacts = (): Promise<ReadonlyMap<number, PlaylistRowFacts>> =>
 const KINDS = ["playlists", "tracks"] as const;
 
 /**
- * Every playlist's menu facts (its Graveyard, anything to download), read once and again when
+ * Every playlist's menu facts (download availability), read once and again when
  * playlists or songs change: the native Playlists list plans each playlist's whole menu from
  * them (#2252). Undefined until read.
  */

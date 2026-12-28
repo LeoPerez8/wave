@@ -1,6 +1,6 @@
 /**
  * Playlists as the window edits them (`window.wave.playlists`): New Playlist, Rename, Delete,
- * the playlist's image, Move Up and Move Down, Undo of a removal, the Graveyard and the M3U
+ * the playlist's image, Move Up and Move Down, Undo of a removal, Timeline and the M3U
  * import. Main does the work; the window asks and shows.
  */
 import type {
@@ -47,15 +47,13 @@ export interface PlaylistInfo {
   readonly name: string;
   /** It shows an image of its own instead of its first song's cover. */
   readonly hasImage: boolean;
-  /** Songs in its Graveyard. */
-  readonly graveyard: number;
   /** Several Wave accounts edit it: the desktop offers none of its edits, only its image. */
   readonly collaborative: boolean;
 }
 
-/** A song removed from a playlist by hand, as its Graveyard lists it. */
-export interface GraveyardRow extends BrowseRow {
-  /** The playlist entry, which Restore and Remove from Graveyard name. */
+/** A song removed from a playlist by hand, as its Timeline lists it. */
+export interface TimelineRemovedRow extends BrowseRow {
+  /** The playlist entry, used for playback and legacy recovery. */
   readonly itemId: number;
   readonly removedAt: number;
   readonly timelineActionId: string;
@@ -194,27 +192,18 @@ export interface PlaylistContract {
     readonly args: readonly [playlistId: number, trackId: number, direction: MoveDirection];
     readonly result: void;
   };
-  readonly "playlists.graveyard": {
+  readonly "playlists.timelineRemoved": {
     readonly args: readonly [playlistId: number, offset: number, limit: number];
-    readonly result: Page<GraveyardRow>;
-  };
-  readonly "playlists.restore": {
-    readonly args: readonly [playlistId: number, itemId: number];
-    readonly result: void;
+    readonly result: Page<TimelineRemovedRow>;
   };
   readonly "playlists.timelineRestoreLegacy": {
     readonly args: readonly [playlistId: number, itemId: number];
     readonly result: void;
   };
-  /** Plays the Graveyard's songs from [itemId]'s; none of them is restored. */
-  readonly "playlists.playGraveyard": {
+  /** Plays removed songs starting at [itemId] without restoring them. */
+  readonly "playlists.timelinePlayRemoved": {
     readonly args: readonly [playlistId: number, itemId: number];
     readonly result: PlayStart;
-  };
-  /** Remove from Graveyard for one song, or Empty Graveyard without [itemId]. */
-  readonly "playlists.forget": {
-    readonly args: readonly [playlistId: number, itemId?: number];
-    readonly result: void;
   };
   /** Opens the file picker for M3U playlists; null when nothing was picked. */
   readonly "playlists.chooseImport": {
@@ -294,10 +283,8 @@ export const PLAYLIST_CALLS = [
   "playlists.info",
   "playlists.undoRemove",
   "playlists.move",
-  "playlists.graveyard",
-  "playlists.restore",
+  "playlists.timelineRemoved",
   "playlists.timelineRestoreLegacy",
-  "playlists.forget",
   "playlists.chooseImport",
   "playlists.runImport",
   "playlists.pickImage",
@@ -311,7 +298,7 @@ export const PLAYLIST_CALLS = [
   "playlists.sortList",
   "playlists.showListAs",
   "playlists.moveInList",
-  "playlists.playGraveyard",
+  "playlists.timelinePlayRemoved",
 ] as const satisfies readonly (keyof PlaylistContract)[];
 
 type Call<C extends keyof PlaylistContract> = (
@@ -337,10 +324,8 @@ export interface PlaylistBridge {
   readonly info: Call<"playlists.info">;
   readonly undoRemove: Call<"playlists.undoRemove">;
   readonly move: Call<"playlists.move">;
-  readonly graveyard: Call<"playlists.graveyard">;
-  readonly restore: Call<"playlists.restore">;
+  readonly timelineRemoved: Call<"playlists.timelineRemoved">;
   readonly timelineRestoreLegacy: Call<"playlists.timelineRestoreLegacy">;
-  readonly forget: Call<"playlists.forget">;
   readonly chooseImport: Call<"playlists.chooseImport">;
   readonly runImport: Call<"playlists.runImport">;
   readonly pickImage: Call<"playlists.pickImage">;
@@ -354,7 +339,7 @@ export interface PlaylistBridge {
   readonly sortList: Call<"playlists.sortList">;
   readonly showListAs: Call<"playlists.showListAs">;
   readonly moveInList: Call<"playlists.moveInList">;
-  readonly playGraveyard: Call<"playlists.playGraveyard">;
+  readonly timelinePlayRemoved: Call<"playlists.timelinePlayRemoved">;
 }
 
 export const playlistBridge = (invoke: Invoke): PlaylistBridge => ({
@@ -383,12 +368,10 @@ export const playlistBridge = (invoke: Invoke): PlaylistBridge => ({
   undoRemove: () => invoke("playlists.undoRemove"),
   move: (playlistId, trackId, direction) =>
     invoke("playlists.move", playlistId, trackId, direction),
-  graveyard: (playlistId, offset, limit) =>
-    invoke("playlists.graveyard", playlistId, offset, limit),
-  restore: (playlistId, itemId) => invoke("playlists.restore", playlistId, itemId),
+  timelineRemoved: (playlistId, offset, limit) =>
+    invoke("playlists.timelineRemoved", playlistId, offset, limit),
   timelineRestoreLegacy: (playlistId, itemId) =>
     invoke("playlists.timelineRestoreLegacy", playlistId, itemId),
-  forget: (playlistId, itemId) => invoke("playlists.forget", playlistId, itemId),
   chooseImport: () => invoke("playlists.chooseImport"),
   runImport: (answers) => invoke("playlists.runImport", answers),
   pickImage: (playlistId) => invoke("playlists.pickImage", playlistId),
@@ -402,5 +385,6 @@ export const playlistBridge = (invoke: Invoke): PlaylistBridge => ({
   sortList: (sort) => invoke("playlists.sortList", sort),
   showListAs: (layout) => invoke("playlists.showListAs", layout),
   moveInList: (playlistId, to) => invoke("playlists.moveInList", playlistId, to),
-  playGraveyard: (playlistId, itemId) => invoke("playlists.playGraveyard", playlistId, itemId),
+  timelinePlayRemoved: (playlistId, itemId) =>
+    invoke("playlists.timelinePlayRemoved", playlistId, itemId),
 });

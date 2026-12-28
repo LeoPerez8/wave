@@ -12,7 +12,7 @@ import {
   createPlaylist,
   deletePlaylist,
   removePlaylistItems,
-  selectPlaylistGraveyard,
+  selectPlaylistRemovals,
   selectPlaylist,
   selectPlaylistEntries,
   selectUnsearchedEntries,
@@ -112,7 +112,7 @@ test("the reset syncs as a new change while removed entries and deleted playlist
     const itemId = selectPlaylistEntries(db, removed.playlistId)[0]!.itemId;
     removePlaylistItems(db, removed.playlistId, [itemId], 200);
     deletePlaylist(db, gone.playlistId, 200);
-    const graveyard = selectPlaylistGraveyard(db, removed.playlistId);
+    const removals = selectPlaylistRemovals(db, removed.playlistId);
     // Read with SQL: `selectUnpushed` reads tables later migrations add.
     db.run(sql`UPDATE playlist_items SET pushed = true`);
     const before = db.all<{ id: string; changedAt: number; deleted: number; orderKey: string }>(
@@ -136,7 +136,7 @@ test("the reset syncs as a new change while removed entries and deleted playlist
       song: skyfall,
     });
     assert.deepEqual(selectUnsearchedEntries(db), [{ playlistId, songs: [skyfall] }]);
-    assert.deepEqual(selectPlaylistGraveyard(db, removed.playlistId), graveyard);
+    assert.deepEqual(selectPlaylistRemovals(db, removed.playlistId), removals);
   } finally {
     closeTestDatabase(db);
   }

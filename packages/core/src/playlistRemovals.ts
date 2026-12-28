@@ -1,20 +1,17 @@
-/**
- * A playlist's Graveyard (spec, Playlists › Graveyard): which removed songs it shows, which
- * removals forgetting one forgets, and where Restore puts a removed song back.
- */
-
 import { playlistSongKey, type PlaylistItem } from "./playlistEntries.ts";
 import { libraryFinder, type LibrarySongKey, type YtSong } from "./ytMusic.ts";
 
-/** A playlist entry as the Graveyard tells songs apart: a Library song by its Track. */
-export type GraveyardItem = PlaylistItem<YtSong, LibrarySongKey & { readonly id: number }>;
+/** A playlist entry as Timeline tells songs apart: a Library song by its Track. */
+export type RemovedPlaylistItem = PlaylistItem<YtSong, LibrarySongKey & { readonly id: number }>;
 
 /**
  * What tells [items]' songs apart: a Library song is its Track, and so is another song that
  * Track is (`libraryFinder`, among [items]' Library songs); any other is itself
  * (`playlistSongKey`).
  */
-const songKeys = (items: readonly GraveyardItem[]): ((item: GraveyardItem) => string) => {
+const songKeys = (
+  items: readonly RemovedPlaylistItem[],
+): ((item: RemovedPlaylistItem) => string) => {
   const find = libraryFinder(
     items.flatMap((item) => (item.source === "library" ? [item.track] : [])),
   );
@@ -26,10 +23,10 @@ const songKeys = (items: readonly GraveyardItem[]): ((item: GraveyardItem) => st
 };
 
 /**
- * The songs the Graveyard shows, of the playlist's [removed] entries (newest removal first):
+ * The songs Timeline shows in Removed, of the playlist's [removed] entries (newest removal first):
  * each song's newest removal, unless the playlist [held] holds the song again.
  */
-export const graveyardSongs = <H extends GraveyardItem, R extends GraveyardItem>(
+export const removedPlaylistSongs = <H extends RemovedPlaylistItem, R extends RemovedPlaylistItem>(
   held: readonly H[],
   removed: readonly R[],
 ): R[] => {
@@ -43,34 +40,8 @@ export const graveyardSongs = <H extends GraveyardItem, R extends GraveyardItem>
   });
 };
 
-/** Whether the Graveyard shows a song, without building its rows. */
-export const graveyardHasSongs = <H extends GraveyardItem, R extends GraveyardItem>(
-  held: readonly H[],
-  removed: readonly R[],
-): boolean => {
-  if (removed.length === 0) return false;
-  const key = songKeys([...held, ...removed]);
-  const seen = new Set(held.map(key));
-  return removed.some((item) => {
-    const song = key(item);
-    if (seen.has(song)) return false;
-    seen.add(song);
-    return true;
-  });
-};
-
-/** The removals among [removed] that forgetting [target]'s song forgets: every one of that song. */
-export const graveyardRemovalsOf = <R extends GraveyardItem>(
-  removed: readonly R[],
-  target: GraveyardItem,
-): R[] => {
-  const key = songKeys([target, ...removed]);
-  const song = key(target);
-  return removed.filter((item) => key(item) === song);
-};
-
 /** A playlist row as Restore weighs it, in playlist order, its removed rows among the others. */
-export interface GraveyardSlot {
+export interface RemovalSlot {
   readonly itemId: number;
   readonly addedAt: number;
   /** When it left the playlist; null while it's in it. */
@@ -83,14 +54,14 @@ export interface GraveyardSlot {
  * removed (songs added later and removed earlier aside) is still in the playlist, whatever
  * changed in them since; null, the end, once both have left.
  */
-export const graveyardRestoreIndex = (
-  rows: readonly GraveyardSlot[],
+export const removalRestoreIndex = (
+  rows: readonly RemovalSlot[],
   itemId: number,
   removedAt: number,
 ): number | null => {
   const at = rows.findIndex((row) => row.itemId === itemId);
   if (at < 0) return null;
-  const wasThere = (row: GraveyardSlot) =>
+  const wasThere = (row: RemovalSlot) =>
     row.addedAt <= removedAt && (row.goneAt === null || row.goneAt >= removedAt);
   const before = rows.slice(0, at).findLast(wasThere);
   const after = rows.slice(at + 1).find(wasThere);
