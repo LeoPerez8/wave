@@ -1,6 +1,6 @@
-import { useFocusEffect } from "expo-router";
 import * as Effect from "effect/Effect";
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { AppState } from "react-native";
 
 import {
   findListeningHistory,
@@ -11,6 +11,7 @@ import {
   type PlaysEdit,
 } from "@wave/core";
 import type { ListeningHistoryMonth, ListeningHistoryPage } from "@wave/client/db/listeningHistory";
+import { useScreenSight } from "@/lib/screenSight";
 import { onLibraryChange } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
 
@@ -35,11 +36,39 @@ const keepHead = (page: ListeningHistoryPage): void => {
 };
 
 /** Reads the history's newest page into what its next opening draws. */
-export const readListeningHistoryHead = (): Promise<void> =>
-  appRuntime
-    // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-    .runPromise(LibraryStore.use((store) => store.listeningHistory(undefined, "")))
-    .then(keepHead);
+export const readListeningHistoryHead = (): Promise<void> => {
+  // Startup's free turn can fall in the background. Opening History also reads this page.
+  if (AppState.currentState !== "active") return Promise.resolve();
+  return (
+    appRuntime
+      // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+      .runPromise(LibraryStore.use((store) => store.listeningHistory(undefined, "")))
+      .then(keepHead)
+  );
+};
+
+/** Stop reads synchronously when hidden, including an inactive app whose route still has focus. */
+function useHistoryWhileVisible(start: () => () => void) {
+  const sight = useScreenSight();
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    const update = () => {
+      if (sight.visible() && AppState.currentState === "active") stop ??= start();
+      else {
+        stop?.();
+        stop = undefined;
+      }
+    };
+    const unwatch = sight.subscribe(update);
+    const activity = AppState.addEventListener("change", update);
+    update();
+    return () => {
+      unwatch();
+      activity.remove();
+      stop?.();
+    };
+  }, [sight, start]);
+}
 
 /**
  * Pages history only while shown. Play progress refreshes its head; plays removed or brought back
@@ -67,7 +96,7 @@ export const useListeningHistory = (
   const request = useRef<(read: ListeningHistoryRead) => void>(() => {});
   const checkProgress = useRef<() => void>(() => {});
 
-  useFocusEffect(
+  useHistoryWhileVisible(
     useCallback(() => {
       let active = true;
       const reads = listeningHistoryReads({
@@ -173,7 +202,7 @@ export const useListeningHistory = (
 /** The month index covers all plays, independent of Find's query and the pages loaded. */
 function useHistoryMonths(checkProgress: RefObject<() => void>) {
   const [months, setMonths] = useState<readonly ListeningHistoryMonth[]>([]);
-  useFocusEffect(
+  useHistoryWhileVisible(
     useCallback(() => {
       let version = 0;
       let timer: ReturnType<typeof setTimeout> | undefined;
