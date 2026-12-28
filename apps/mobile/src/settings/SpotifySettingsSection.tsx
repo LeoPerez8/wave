@@ -14,6 +14,7 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { DisclosureSection } from "@/components/DisclosureSection";
+import { AccountServiceMark } from "./AccountServiceMark";
 
 import { AccountPhoto } from "./AccountPhoto";
 import { SignInRows } from "./SignInRows";
@@ -62,6 +63,7 @@ export function SpotifySettingsSection() {
   return (
     <DisclosureSection
       title="Spotify"
+      leading={<AccountServiceMark>S</AccountServiceMark>}
       detail={strings.settings.accountPurposeSpotify}
       value={view.kind === "account" ? strings.settings.connected : strings.settings.notConnected}
       expanded={expanded}

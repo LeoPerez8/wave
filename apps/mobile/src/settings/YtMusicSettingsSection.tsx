@@ -17,6 +17,7 @@ import { useYtExportRunLine } from "@/library/ytExportRun";
 import { openYtExport } from "@/library/YtLibraryPickerHost";
 import { useLocalisation } from "@/localisation/localisation";
 import { DisclosureSection } from "@/components/DisclosureSection";
+import { AccountServiceMark } from "./AccountServiceMark";
 
 import { AccountPhoto } from "./AccountPhoto";
 import { SignInRows } from "./SignInRows";
@@ -108,6 +109,7 @@ export function YtMusicSettingsSection() {
   return (
     <DisclosureSection
       title="YT Music"
+      leading={<AccountServiceMark>Y</AccountServiceMark>}
       detail={strings.settings.accountPurposeYtMusic}
       value={
         connection?.kind === "account" ? strings.settings.connected : strings.settings.notConnected

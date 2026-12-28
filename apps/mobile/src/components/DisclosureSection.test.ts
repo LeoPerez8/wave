@@ -14,9 +14,7 @@ const [{ DisclosureSection }] = await loadWithStubs<[typeof import("./Disclosure
     ...nativeStubs(),
     ...stubImports([url], /^react$/, {
       "react-native": { View: `({ children }) => children` },
-      "@/components/SettingsRow": {
-        SettingsRow: `({ label, line, value }) => [label, line, value].filter(Boolean).join(" ")`,
-      },
+      "@/components/SettingsRow": { SettingsRow: `"settingsRow"` },
       "@/catalog/Hairline": { Hairline: `() => null` },
       "@/theme/useThemeColor": { useThemeColor: `() => "secondary"` },
       "@/motion/Press": {
@@ -28,19 +26,18 @@ const [{ DisclosureSection }] = await loadWithStubs<[typeof import("./Disclosure
 );
 
 test("a disclosure starts closed and opens its details from the row", async () => {
+  const mark = createElement("serviceMark");
   function Harness() {
     const [expanded, setExpanded] = useState(false);
-    return createElement(
-      DisclosureSection,
-      {
-        title: "Spotify",
-        detail: "Import playlists",
-        value: "Connected",
-        expanded,
-        onToggle: () => setExpanded((open) => !open),
-      } as ComponentProps<typeof DisclosureSection>,
-      createElement("details-content", null, "Account actions"),
-    );
+    return createElement(DisclosureSection, {
+      title: "Spotify",
+      leading: mark,
+      detail: "Import playlists",
+      value: "Connected",
+      children: createElement("details-content", null, "Account actions"),
+      expanded,
+      onToggle: () => setExpanded((open) => !open),
+    } as ComponentProps<typeof DisclosureSection>);
   }
 
   let tree!: ReturnType<typeof create>;
@@ -48,6 +45,7 @@ test("a disclosure starts closed and opens its details from the row", async () =
     tree = create(createElement(Harness));
   });
   assert.equal(tree.root.findAllByType("details-content" as never).length, 0);
+  assert.equal(tree.root.findByType("settingsRow" as never).props.leading, mark);
   const row = tree.root.findByType("button" as never);
   assert.equal(row.props.accessibilityState.expanded, false);
   await act(async () => row.props.onPress());

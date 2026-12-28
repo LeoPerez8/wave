@@ -12,6 +12,8 @@ export type MusicFolderGroup = {
     readonly path: string;
     readonly exclusions: readonly string[];
   }[];
+  /** Excluded paths not covered by any scan root, kept visible so they can be included again. */
+  readonly unassigned: readonly string[];
 };
 
 /** Group roots by shared storage and attach each exclusion to its most specific covering root. */
@@ -22,25 +24,35 @@ export const groupMusicFolders = (
 ): MusicFolderGroup[] => {
   const groups = new Map<
     string,
-    { storage: string; roots: { path: string; exclusions: string[] }[] }
+    { storage: string; roots: { path: string; exclusions: string[] }[]; unassigned: string[] }
   >();
+  const storageFor = (path: string): string => {
+    const detected = describeFolder(path).storage;
+    return detected === "Internal storage"
+      ? labels.internal
+      : detected === "SD card"
+        ? labels.sd
+        : labels.other;
+  };
+  const groupFor = (storage: string) => {
+    const group = groups.get(storage) ?? { storage, roots: [], unassigned: [] };
+    groups.set(storage, group);
+    return group;
+  };
   const orderedRoots = [...roots].sort((a, b) => b.path.length - a.path.length);
   const assigned = new Map<string, string[]>();
+  const covered = new Set<string>();
   for (const path of excluded) {
     const root = orderedRoots.find((candidate) => isWithin(path, candidate.path));
-    if (root !== undefined) assigned.set(root.path, [...(assigned.get(root.path) ?? []), path]);
+    if (root === undefined) continue;
+    covered.add(path);
+    assigned.set(root.path, [...(assigned.get(root.path) ?? []), path]);
   }
   for (const root of roots) {
-    const detected = describeFolder(root.path).storage;
-    const storage =
-      detected === "Internal storage"
-        ? labels.internal
-        : detected === "SD card"
-          ? labels.sd
-          : labels.other;
-    const group = groups.get(storage) ?? { storage, roots: [] };
+    const group = groupFor(storageFor(root.path));
     group.roots.push({ path: root.path, exclusions: assigned.get(root.path) ?? [] });
-    groups.set(storage, group);
   }
+  for (const path of excluded)
+    if (!covered.has(path)) groupFor(storageFor(path)).unassigned.push(path);
   return [...groups.values()];
 };

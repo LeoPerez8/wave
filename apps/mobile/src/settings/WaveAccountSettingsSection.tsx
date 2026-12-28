@@ -19,6 +19,7 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { DisclosureSection } from "@/components/DisclosureSection";
+import { AccountServiceMark } from "./AccountServiceMark";
 import { runMissingSongsDownloadAction, useMissingSongsDownload } from "@/ytmusic/YtDownloads";
 
 import { AccountPhoto } from "./AccountPhoto";
@@ -180,6 +181,7 @@ export function WaveAccountSettingsSection() {
   return (
     <DisclosureSection
       title={strings.settings.waveAccount}
+      leading={<AccountServiceMark>W</AccountServiceMark>}
       detail={strings.settings.accountPurposeWave}
       value={
         view.kind === "account"

@@ -374,6 +374,7 @@ export const settingsPtBr: typeof settingsEn = {
   otherMusicLocations: "Outros locais",
   included: "Incluída",
   excluded: "Excluída",
+  folderPath: (path) => `Em ${path}`,
   excludedFolderCount: (count: number): string =>
     count === 1 ? "1 subpasta excluída" : `${formatNumber("pt-BR", count)} subpastas excluídas`,
   connected: "Conectada",

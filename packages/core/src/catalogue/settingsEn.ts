@@ -401,6 +401,7 @@ export const settingsEn = {
   otherMusicLocations: "Other locations",
   included: "Included",
   excluded: "Excluded",
+  folderPath: (path: string): string => `In ${path}`,
   excludedFolderCount: (count: number): string =>
     count === 1 ? "1 excluded subfolder" : `${formatNumber("en", count)} excluded subfolders`,
   connected: "Connected",

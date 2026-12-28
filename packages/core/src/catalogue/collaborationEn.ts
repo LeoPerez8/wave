@@ -19,6 +19,7 @@ export const collaborationEn = {
   /** A pending invite's line: who sent it. */
   invitedBy: (name: string): string => `Invited by ${name}`,
   invitedByYou: "Invited by you",
+  awaitingResponse: (invitedBy: string): string => `Awaiting response · ${invitedBy}`,
   cancel: "Cancel",
   cancelLabel: (name: string): string => `Cancel ${name}'s invite`,
   /** A member's minutes, for screen readers. */
