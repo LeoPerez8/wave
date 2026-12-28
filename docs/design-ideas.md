@@ -461,3 +461,10 @@ Under the existing heading, a small equalizer and changing lines about the song 
 five placeholders, then the first five songs while the rest of the radio competes for a place.
 The owner preferred playful, rotating copy to a single loading message. The indicator leaves when
 the songs settle. See the three `up-next-magic-*` [canvas states](canvas.md).
+
+## 2026-12-28 · Storage (#3061, #3062)
+
+**Accepted.** In Settings › Library, put Wave, Songs and Free below the Music folders note.
+Tap the row for a read-only breakdown of the app, local songs and internal storage.
+
+**Rejected.** A storage summary on the Library browsing tab. Keep it with folder settings.

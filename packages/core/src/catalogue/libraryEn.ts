@@ -19,6 +19,23 @@ type DetailNoun = "album" | "artist" | "genre" | "playlist";
 
 /** The Library tab, its lists and detail pages, Find, sort menus and selection mode. */
 export const libraryEn = {
+  storage: {
+    title: "Storage",
+    app: "App",
+    data: "Data",
+    cache: "Cache",
+    free: "Free",
+    capacity: "Capacity",
+    wave: "Wave",
+    local: (count: number | null): string =>
+      count === null
+        ? "Local songs"
+        : plural("en", count, {
+            zero: "No local songs",
+            one: "1 local song",
+            other: `${n(count)} local songs`,
+          }),
+  },
   /** Under each Library row's list when it has nothing in it. */
   sectionEmpty: {
     playlists: "Make a playlist, then add songs, albums or artists to it from their menus.",
