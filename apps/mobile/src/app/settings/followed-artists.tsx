@@ -133,6 +133,7 @@ export default function FollowedArtistsSettingsScreen() {
   useScreenContent(true);
   const followed = searching ? new Map(follows.map((follow) => [follow.key, follow])) : null;
   const suggestions = enabled && section === "suggestions";
+  const preferencesLabel = preferencesOpen ? strings.settings.close : strings.settings.preferences;
   const header = (
     <View style={{ gap: CELL }}>
       <View>
@@ -204,7 +205,8 @@ export default function FollowedArtistsSettingsScreen() {
       page="followedArtists"
       actions={
         <TextButton
-          label={preferencesOpen ? strings.settings.close : strings.settings.preferences}
+          label={preferencesLabel}
+          accessibilityLabel={preferencesLabel}
           accessibilityState={{ expanded: preferencesOpen }}
           style={{ marginLeft: CELL, marginRight: TITLE_CONTROL_OUTDENT }}
           labelVariant={{
