@@ -253,6 +253,9 @@ export const settingsPtBr: typeof settingsEn = {
   buffer: "Buffer",
   scanning: "Verificando…",
   couldntFreeSpace: "Não foi possível começar a liberar espaço. Tente novamente.",
+  downloadOnlyOnWifiCompact: "Só no Wi-Fi",
+  downloadOnlyOnWifiOn: "Ativado",
+  downloadOnlyOnWifiOff: "Desativado",
   downloadOnlyOnWifi: "Baixar só no Wi-Fi",
   downloadOnlyOnWifiFootnote:
     "Nos dados móveis, num roteador do celular ou num Wi-Fi limitado, os downloads aguardam e começam no Wi-Fi. Uma música que você toca baixa na hora.",
