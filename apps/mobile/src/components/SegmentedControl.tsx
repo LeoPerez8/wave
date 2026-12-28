@@ -1,8 +1,8 @@
-import { useRef, type ComponentRef, type ComponentType } from "react";
-import { View } from "react-native";
+import { useCallback, useEffect, useRef, type ComponentRef, type ComponentType } from "react";
+import { ScrollView, type ScrollViewInstance, View } from "react-native";
 
-import { fullRadius } from "@wave/core";
 import { CELL } from "@/catalog/grid";
+import { TextButton } from "@/components/TextButton";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -51,8 +51,8 @@ type Props<Id extends string> = {
   iconsOnly?: boolean;
   /** The control spans its row, the segments sharing it by their labels' widths. */
   fill?: boolean;
-  /** A compact, neutral switch on a themed surface, as on Home's DJ card. */
-  neutral?: boolean;
+  /** A neutral mode switch on DJ or its compact Home card. */
+  neutral?: "screen" | "card";
   /** Text tabs with a thin accent underline instead of a filled track and pill. */
   underline?: boolean;
   disabled?: boolean;
@@ -76,7 +76,7 @@ export function SegmentedControl<Id extends string>({
   role = "radio",
   iconsOnly = false,
   fill = false,
-  neutral = false,
+  neutral,
   underline = false,
   disabled = false,
   repeat = false,
@@ -86,6 +86,22 @@ export function SegmentedControl<Id extends string>({
   // and anchors the card to it (the control is one control).
   const track = useRef<ComponentRef<typeof View>>(null);
   const { group } = segmentAccessibility(role, false);
+  if (underline)
+    return (
+      <UnderlinedTabs
+        segments={segments}
+        selected={selected}
+        onSelect={onSelect}
+        label={label}
+        fill={fill}
+        disabled={disabled}
+        repeat={repeat}
+      />
+    );
+  const screen = neutral === "screen";
+  const inset = screen ? 3 : INSET;
+  const slop = screen ? (TARGET - HEIGHT - inset * 2) / 2 : SLOP;
+  const radius = screen ? HEIGHT / 2 + inset : RADIUS;
   return (
     // The group is as tall as the segments' targets, as Android delivers no touch outside a
     // parent's bounds; its negative margin keeps the row's layout at the drawn track's height.
@@ -93,22 +109,20 @@ export function SegmentedControl<Id extends string>({
       accessibilityRole={group}
       accessibilityLabel={label}
       className="flex-row items-center"
-      style={{ height: TARGET, marginVertical: -SLOP, paddingHorizontal: INSET }}
+      style={{ height: TARGET, marginVertical: -slop, paddingHorizontal: inset }}
     >
       <View
         ref={track}
         collapsable={false}
         className={
-          underline
-            ? "absolute left-0 right-0 bg-transparent"
-            : neutral
-              ? "absolute left-0 right-0 bg-background"
-              : "absolute left-0 right-0 bg-fill"
+          neutral === "card"
+            ? "absolute left-0 right-0 bg-background"
+            : "absolute left-0 right-0 bg-fill"
         }
         style={{
-          top: SLOP,
-          bottom: SLOP,
-          borderRadius: RADIUS,
+          top: slop,
+          bottom: slop,
+          borderRadius: radius,
         }}
       />
       {segments.map((segment) => {
@@ -126,18 +140,21 @@ export function SegmentedControl<Id extends string>({
               if (segmentSelects({ pressed: segment.id, selected, repeat })) onSelect(segment.id);
             }}
             onLongPress={onLongPress}
-            highlightAs={{ view: track, radius: RADIUS }}
+            highlightAs={{ view: track, radius }}
             haptic="selection"
             depth={0.1}
             className="justify-center"
             // Shared by the labels' widths, so the longest keeps its own ("12 meses" at font
             // scale 1.3 on the Xiaomi); they shrink only when the row can't hold them all.
-            style={[{ height: TARGET }, fill && { flexGrow: 1, flexShrink: 1, flexBasis: "auto" }]}
+            style={[
+              { height: TARGET },
+              fill && { flexGrow: 1, flexShrink: 1, flexBasis: screen ? 0 : "auto" },
+            ]}
           >
             <View
               className="flex-row items-center justify-center"
               style={{
-                height: HEIGHT - INSET * 2,
+                height: screen ? HEIGHT : HEIGHT - INSET * 2,
                 paddingHorizontal: iconsOnly ? CELL * 1.25 : fill ? CELL * 0.75 : CELL * 1.5,
                 gap: CELL * 0.75,
               }}
@@ -149,30 +166,16 @@ export function SegmentedControl<Id extends string>({
               <View
                 pointerEvents="none"
                 className={
-                  underline
-                    ? "absolute bottom-0 left-0 right-0 top-0 bg-transparent"
-                    : neutral
-                      ? "absolute bottom-0 left-0 right-0 top-0 bg-foreground"
-                      : "absolute bottom-0 left-0 right-0 top-0 bg-accent"
+                  neutral
+                    ? "absolute bottom-0 left-0 right-0 top-0 bg-foreground"
+                    : "absolute bottom-0 left-0 right-0 top-0 bg-accent"
                 }
                 style={{
-                  borderRadius: SEGMENT_RADIUS,
-                  opacity: underline ? 0 : segmentLook(on, neutral).pill,
+                  borderRadius: screen ? RADIUS : SEGMENT_RADIUS,
+                  opacity: segmentLook(on, neutral).pill,
                 }}
               />
-              <SegmentFace
-                neutral={neutral || underline}
-                segment={segment}
-                on={on}
-                iconsOnly={iconsOnly}
-              />
-              {underline && on && (
-                <View
-                  pointerEvents="none"
-                  className="absolute bottom-0 left-0 right-0 bg-accent"
-                  style={{ height: 3, borderRadius: fullRadius(3) }}
-                />
-              )}
+              <SegmentFace neutral={neutral} segment={segment} on={on} iconsOnly={iconsOnly} />
             </View>
           </Press>
         );
@@ -188,7 +191,7 @@ function SegmentFace<Id extends string>({
   iconsOnly,
 }: {
   segment: Segment<Id>;
-  neutral: boolean;
+  neutral: Props<Id>["neutral"];
   on: boolean;
   iconsOnly: boolean;
 }) {
@@ -211,5 +214,93 @@ function SegmentFace<Id extends string>({
         </Text>
       )}
     </>
+  );
+}
+
+/** Tab labels keep their natural widths. Only spare space goes to the touch targets.
+ * A swipe on the page or a remembered choice can select a tab beyond the viewport. */
+function UnderlinedTabs<Id extends string>({
+  segments,
+  selected,
+  onSelect,
+  label,
+  fill,
+  disabled,
+  repeat = false,
+}: Props<Id>) {
+  const strip = useRef<ScrollViewInstance>(null);
+  const bounds = useRef(new Map<Id, { x: number; width: number }>());
+  const viewport = useRef(0);
+  const content = useRef(0);
+  const reveal = useCallback(() => {
+    const tab = selected === null ? undefined : bounds.current.get(selected);
+    const overflow = content.current - viewport.current;
+    if (tab && viewport.current > 0 && overflow > 0)
+      strip.current?.scrollTo({
+        x: Math.min(overflow, Math.max(0, tab.x + (tab.width - viewport.current) / 2)),
+        animated: false,
+      });
+  }, [selected]);
+  useEffect(reveal, [reveal]);
+  return (
+    <ScrollView
+      ref={strip}
+      horizontal
+      accessibilityRole="tablist"
+      accessibilityLabel={label}
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      style={{ flexGrow: 0 }}
+      contentContainerStyle={{ flexGrow: 1, gap: fill ? CELL * 0.75 : CELL * 1.25 }}
+      onContentSizeChange={(width) => {
+        content.current = width;
+        reveal();
+      }}
+      onLayout={({ nativeEvent }) => {
+        viewport.current = nativeEvent.layout.width;
+        reveal();
+      }}
+    >
+      {segments.map(({ id, label: name, accessibilityLabel, hint }) => {
+        const on = selected === id;
+        return (
+          <TextButton
+            key={id}
+            label={name}
+            accessibilityRole="tab"
+            accessibilityLabel={accessibilityLabel ?? name}
+            accessibilityHint={hint}
+            accessibilityState={{ selected: on }}
+            disabled={disabled}
+            onLayout={({ nativeEvent }) => {
+              bounds.current.set(id, nativeEvent.layout);
+              if (on) reveal();
+            }}
+            onPress={() => {
+              if (segmentSelects({ pressed: id, selected, repeat })) onSelect(id);
+            }}
+            style={{ minHeight: TARGET, minWidth: TARGET, flexGrow: fill ? 1 : 0 }}
+          >
+            <View
+              className={
+                on
+                  ? "justify-center border-b-2 border-accent"
+                  : "justify-center border-b-2 border-transparent"
+              }
+              style={{ alignSelf: "center", minHeight: CELL * 5 }}
+            >
+              <Text
+                variant="footnote"
+                weight={500}
+                tone={on ? "foreground" : "secondary"}
+                numberOfLines={1}
+              >
+                {name}
+              </Text>
+            </View>
+          </TextButton>
+        );
+      })}
+    </ScrollView>
   );
 }
