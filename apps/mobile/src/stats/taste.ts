@@ -80,9 +80,24 @@ const rowsOf = (songs: readonly { readonly id: number; readonly countedPlays: nu
     });
   });
 
+const readRecapTaste = Effect.map(releasedSongs, (released) => ({
+  age: statsMusicalAge(released, new Date().getFullYear()),
+  decades: playsByDecade(released),
+}));
+
+/** Recap has no device rankings or Library coverage to read. */
+export const useRecapTaste = () => {
+  const { day } = useLocalDay();
+  const query = useMemo(
+    () => libraryQuery(`stats:recapTaste:${day}`, DATED_READS, readRecapTaste),
+    [day],
+  );
+  return useLastDefined(useLibraryQuery(query, undefined));
+};
+
 const readTaste = Effect.gen(function* () {
   const store = yield* LibraryStore;
-  const released = yield* releasedSongs;
+  const taste = yield* readRecapTaste;
   const now = Date.now();
   const history = yield* store.statsTasteHistory(now);
   const devices = yield* Effect.forEach(statsDevices(history.devices), (heard) =>
@@ -93,8 +108,7 @@ const readTaste = Effect.gen(function* () {
     })),
   );
   return {
-    age: statsMusicalAge(released, new Date(now).getFullYear()),
-    decades: playsByDecade(released),
+    ...taste,
     library: statsLibraryHeard(history.library),
     devices,
   };
