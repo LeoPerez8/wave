@@ -26,12 +26,13 @@ import { useRenderCost } from "@/lib/renderCost";
 import { SELECT_TO_HERE, withSelectToHere } from "@/selection/selectToHere";
 import type { useDragSelect } from "@/selection/useDragSelect";
 import { useStagedCount } from "@/lib/stagedCount";
-import { listMounts, ytTrackId } from "@wave/core";
+import { ytTrackId } from "@wave/core";
 
 import { RowChecksContext } from "./rowChecks";
 import { RowInsetContext } from "./rowInset";
 import type { SongRowActions } from "./SongRow";
 import { useSongRows, type SongRowsOptions } from "./useSongRows";
+import { previewMounts } from "./previewMounts";
 import { useStagedRows } from "./stagedRows";
 import { useMiniPlayerClearance } from "./miniPlayerClearance";
 import type { SongListEntry } from "./songListSources";
@@ -401,6 +402,8 @@ export function SongPreview<T>(
   props: SongRowsOptions<T> & {
     /** A filter switched on an already visible screen should fill its reserved rows at once. */
     immediate?: boolean | undefined;
+    /** How many rows start on screen in the first frame; absent, the usual preview staging. */
+    firstRows?: number | undefined;
   },
 ) {
   const { render } = useSongRows(props);
@@ -408,7 +411,7 @@ export function SongPreview<T>(
   const shown = useStagedCount(
     props.immediate
       ? [count]
-      : listMounts({ count, perFrame: SONG_PREVIEW_PER_FRAME, screen: count }),
+      : previewMounts(count, SONG_PREVIEW_PER_FRAME, count, props.firstRows),
   );
   return (
     <View>

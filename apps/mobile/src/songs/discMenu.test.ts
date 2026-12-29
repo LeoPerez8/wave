@@ -15,7 +15,7 @@ const [{ SongList, SongPreview }] = await loadWithStubs<[typeof import("./SongLi
   ...nativeStubs(),
   ...stubImports(
     [url],
-    /^react$|^@wave\/|^\.\/rowChecks$|^\.\/rowInset$|^@\/selection\/selectToHere$/,
+    /^react$|^@wave\/|^\.\/rowChecks$|^\.\/rowInset$|^\.\/previewMounts$|^@\/selection\/selectToHere$/,
     {
       "react-native": {
         View: '"view"',
