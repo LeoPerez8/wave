@@ -52,6 +52,13 @@ export function RecapStories({
   const copy = strings.recap;
   const insets = useSafeAreaInsets();
   const [poster, setPoster] = useState(0);
+  // Scroll events can cross the midpoint twice before the next render.
+  const centred = useRef(0);
+  const selectPoster = (id: number) => {
+    if (centred.current === id) return;
+    centred.current = id;
+    setPoster(id);
+  };
   const [area, setArea] = useState({ width: 0, height: 0 });
   const [expanded, setExpanded] = useState<Fullscreen | null>(null);
   const fullscreen = expanded !== null;
@@ -77,8 +84,37 @@ export function RecapStories({
     if (page < 0 || page >= pages.length) return;
     scroll.current?.scrollTo({ x: page * rail.interval, animated: false });
   };
+  // LiquidPager draws its two neighbours directly. Keep the six possible slots
+  // as native children, omitting cards with no listening data.
+  const posterAt = (page: number) => {
+    const id = pages[page];
+    if (!recap || id === undefined) return null;
+    return (
+      <Press
+        key={id}
+        motion="none"
+        hitSlop={inset}
+        collapsable={false}
+        className="items-center justify-center"
+        style={{ width: rail.interval - 2 * inset, height: area.height }}
+        importantForAccessibility={index === page ? "auto" : "no-hide-descendants"}
+        accessible={fullscreen}
+        accessibilityRole={fullscreen ? "button" : "none"}
+        accessibilityLabel={fullscreen ? copy.exitFullscreen : copy.fullscreen}
+        onPress={() => setExpanded(fullscreen ? null : {})}
+      >
+        <RecapPoster
+          recap={recap}
+          taste={taste}
+          index={id}
+          width={rail.width}
+          onExpandCover={fullscreen ? undefined : expandCover}
+        />
+      </Press>
+    );
+  };
   const closeShare = () => {
-    setPoster(selected);
+    selectPoster(selected);
     go(index);
     setSharedPoster(null);
   };
@@ -151,36 +187,18 @@ export function RecapStories({
                     }}
                     onScroll={(e) => {
                       if (sharing) return;
-                      const centred = pages[rail.indexAt(e.nativeEvent.contentOffset.x)]!;
-                      if (centred !== selected) setPoster(centred);
+                      selectPoster(pages[rail.indexAt(e.nativeEvent.contentOffset.x)]!);
                     }}
                     onContentSizeChange={() => go(index)}
                     style={{ height: area.height }}
                     contentContainerStyle={{ gap: inset * 2, paddingHorizontal: inset }}
                   >
-                    {pages.map((id, page) => (
-                      <Press
-                        key={id}
-                        motion="none"
-                        hitSlop={inset}
-                        collapsable={false}
-                        className="items-center justify-center"
-                        style={{ width: rail.interval - 2 * inset, height: area.height }}
-                        importantForAccessibility={index === page ? "auto" : "no-hide-descendants"}
-                        accessible={fullscreen}
-                        accessibilityRole={fullscreen ? "button" : "none"}
-                        accessibilityLabel={fullscreen ? copy.exitFullscreen : copy.fullscreen}
-                        onPress={() => setExpanded(fullscreen ? null : {})}
-                      >
-                        <RecapPoster
-                          recap={recap}
-                          taste={taste}
-                          index={id}
-                          width={rail.width}
-                          onExpandCover={fullscreen ? undefined : expandCover}
-                        />
-                      </Press>
-                    ))}
+                    {posterAt(0)}
+                    {posterAt(1)}
+                    {posterAt(2)}
+                    {posterAt(3)}
+                    {posterAt(4)}
+                    {posterAt(5)}
                   </ScrollView>
                 </LiquidPager>
               )}

@@ -71,7 +71,6 @@ export const recapEn = {
     "Your musical age",
     "Your album of the month",
   ],
-  sharePoster: "Share",
   fullscreen: "Full screen",
   exitFullscreen: "Exit full screen",
   expandCover: "Enlarge cover",
@@ -83,7 +82,7 @@ export const recapEn = {
   streak: "Longest streak",
   days: (n: number) => (n === 1 ? "1 day" : `${n} days`),
   monthlyMinutes: "Minutes by month",
-  monthInitials: MONTHS.map((name) => name.charAt(0)),
+  monthNames: MONTHS,
   peakMonth: (month: number, minutes: number) =>
     `${MONTHS[month]} led with ${formatNumber("en", minutes)} ${minutes === 1 ? "minute" : "minutes"}.`,
   byDecade: "Plays by decade",
