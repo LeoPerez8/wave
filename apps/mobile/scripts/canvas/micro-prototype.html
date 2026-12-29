@@ -1,0 +1,925 @@
+﻿<!doctype html>
+<!-- Canvas prototype: compare six interactions on captured Wave screens with ?variant= -->
+<html lang="pt-BR">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Wave · Microinterações</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font:
+        15px system-ui,
+        sans-serif;
+      color: var(--foreground, #e7eff0);
+    }
+    body.standalone {
+      background: #101416;
+    }
+    main {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      margin: auto;
+      max-width: 760px;
+    }
+    aside {
+      width: 244px;
+    }
+    h2 {
+      font-size: 22px;
+      letter-spacing: -0.8px;
+      margin: 6px 0 18px;
+    }
+    small {
+      font-size: 11px;
+      letter-spacing: 2px;
+      font-weight: 700;
+      color: #69bcb6;
+    }
+    button {
+      cursor: pointer;
+      background: none;
+      border: 0;
+      color: inherit;
+      font: inherit;
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    button:hover {
+      background: #85969c22;
+    }
+    nav button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      font-weight: 550;
+    }
+    nav span {
+      opacity: 0.6;
+      display: inline-block;
+      width: 32px;
+      font: 13px monospace;
+    }
+    .active {
+      background: #58d4ca25 !important;
+      color: #53b9b0;
+    }
+    p {
+      line-height: 1.55;
+      min-height: 70px;
+      font-size: 14px;
+    }
+    #actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    #actions button {
+      background: #89999c24;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    #actions button:first-child {
+      background: #b1eee5;
+      color: #092b29;
+    }
+    #frame {
+      position: relative;
+      overflow: hidden;
+      border-radius: 27px;
+      background: black;
+      box-shadow: 0 0 0 1px #86949950;
+    }
+    #app {
+      width: 384px;
+      height: 832px;
+      transform-origin: 0 0;
+      overflow: hidden;
+      position: relative;
+      background: #000;
+      color: #deebef;
+      user-select: none;
+      touch-action: none;
+      font-family: Arial, sans-serif;
+    }
+    #app * {
+      position: absolute;
+    }
+    #app img {
+      object-fit: cover;
+      pointer-events: none;
+    }
+    #app button {
+      padding: 0;
+    }
+    #bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 18px;
+      border-radius: 28px;
+      background: #8492971f;
+      font-size: 13px;
+    }
+    #bar button {
+      font-size: 20px;
+      padding: 6px 16px;
+    }
+    @media (max-width: 610px) {
+      main {
+        gap: 10px;
+      }
+      aside {
+        width: 100%;
+        max-width: 384px;
+      }
+      h2,
+      small,
+      nav span,
+      #bar {
+        display: none;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px;
+      }
+      nav button {
+        width: auto;
+        font-size: 13px;
+        padding: 6px 8px;
+      }
+      p {
+        min-height: 0;
+        margin: 7px 0;
+      }
+      #actions button {
+        padding: 6px 10px;
+      }
+    }
+  </style>
+  <main>
+    <aside>
+      <small>WAVE &nbsp; / &nbsp; CANVAS</small>
+      <h2>Microinterações</h2>
+      <nav></nav>
+      <p></p>
+      <div id="actions"></div>
+      <div id="bar">
+        <button aria-label="Anterior">←</button><b></b><button aria-label="Próximo">→</button>
+      </div>
+    </aside>
+    <div id="frame"><div id="app"></div></div>
+  </main>
+  <script>
+    const assets = ASSETS;
+    const $ = (s) => document.querySelector(s),
+      app = $("#app"),
+      box = $("#frame");
+    if (location.pathname.endsWith(".html")) document.body.className = "standalone";
+    const demos = [
+      [
+        2,
+        "Barra com ondas",
+        "Arraste a barra de progresso. A velocidade do gesto define a altura das ondas.",
+        wake,
+      ],
+      [
+        4,
+        "Créditos",
+        "Toque nas imagens abaixo do título para separar os artistas. Escolha um deles.",
+        credits,
+      ],
+      [
+        8,
+        "Desfazer",
+        "Remova uma faixa pelo ×. Toque em Desfazer antes da linha acabar ou arraste o aviso para baixo.",
+        undo,
+      ],
+      [
+        11,
+        "DJ e Jam",
+        "Alterne entre Artistas e Jam. O seletor se estica e se acomoda no destino.",
+        dj,
+      ],
+      [
+        13,
+        "Download",
+        "Toque na seta para baixar. O progresso se transforma em uma confirmação.",
+        download,
+      ],
+      [
+        20,
+        "Ingresso",
+        "Arraste o canhoto da data para a esquerda. Solte antes de rasgar para cancelar.",
+        ticket,
+      ],
+    ];
+    let idx = 0,
+      scale = 1,
+      replay,
+      run = 0;
+    function fit() {
+      scale = Math.min(
+        1,
+        (innerWidth - 20) / 384,
+        (innerHeight - (innerWidth < 611 ? 168 : 32)) / 832,
+      );
+      scale = Math.max(0.5, scale);
+      box.style.width = 384 * scale + "px";
+      box.style.height = 832 * scale + "px";
+      app.style.transform = "scale(" + scale + ")";
+    }
+    onresize = fit;
+    fit();
+    document.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (!e.target.closest("nav")) replay = null;
+      },
+      true,
+    );
+    function el(tag, x, y, w, h, css = "", parent = app) {
+      let e = document.createElement(tag);
+      parent.append(e);
+      e.style.cssText =
+        "left:" + x + "px;top:" + y + "px;width:" + w + "px;height:" + h + "px;" + css;
+      return e;
+    }
+    function label(t, x, y, w, size, bold = false, color = "#deebef", parent = app) {
+      let e = el(
+        "div",
+        x,
+        y,
+        w,
+        size + 5,
+        "white-space:nowrap;text-overflow:ellipsis;overflow:hidden;letter-spacing:-.3px;font-size:" +
+          size +
+          "px;font-weight:" +
+          (bold ? 600 : 400) +
+          ";color:" +
+          color,
+        parent,
+      );
+      e.textContent = t;
+      return e;
+    }
+    function pic(key, x = 0, y = 0, w = 384, h = 832, parent = app) {
+      let e = el("img", x, y, w, h, "", parent);
+      e.src = assets[key];
+      return e;
+    }
+    function hit(x, y, w, h, fn, name) {
+      let e = el("button", x, y, w, h);
+      e.onclick = fn;
+      e.ariaLabel = name;
+      return e;
+    }
+    function action(t, fn) {
+      let b = document.createElement("button");
+      b.textContent = t;
+      b.onclick = fn;
+      $("#actions").append(b);
+      replay ??= fn;
+    }
+    function anim(e, k, d = 450) {
+      return e.animate(k, { duration: d, easing: "cubic-bezier(.2,.7,.25,1)" });
+    }
+    function later(fn, ms) {
+      let r = run;
+      setTimeout(() => {
+        if (r === run) fn();
+      }, ms);
+    }
+    function show(i) {
+      idx = (i + 6) % 6;
+      run++;
+      replay = null;
+      app.replaceChildren();
+      $("#actions").replaceChildren();
+      let [id, title, desc, fn] = demos[idx];
+      $("p").textContent = desc;
+      $("#bar b").textContent = title;
+      [...$("nav").children].forEach((b, j) => (b.className = idx === j ? "active" : ""));
+      try {
+        history.replaceState({}, "", "?variant=" + id);
+      } catch {}
+      fn();
+      let demo = replay;
+      later(() => {
+        if (demo === replay) demo?.();
+      }, 850);
+    }
+    demos.forEach(([n, t], i) => {
+      let b = document.createElement("button");
+      b.innerHTML = "<span>" + String(n).padStart(2, "0") + "</span>" + t;
+      b.onclick = () => show(i);
+      $("nav").append(b);
+    });
+    $("#bar button").onclick = () => show(idx - 1);
+    $("#bar button:last-child").onclick = () => show(idx + 1);
+    onkeydown = (e) => {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft")
+        show(idx + (e.key === "ArrowRight" ? 1 : -1));
+    };
+
+    const muted = "#a1b1b5",
+      mint = "#7ae2cd";
+    function crop(key, x, y, w, h, sx, sy, parent = app) {
+      let a = el("div", x, y, w, h, "overflow:hidden", parent);
+      pic(key, -sx, -sy, 384, 832, a);
+      return a;
+    }
+    function playerBase() {
+      pic("now-playing");
+    }
+    function bottom() {
+      crop("stats-main", 24, 750, 336, 56, 24, 752).style.borderRadius = "34px";
+    }
+    function icon(x, y, w, h, t, fn, name) {
+      let e = hit(x, y, w, h, fn, name);
+      e.textContent = t;
+      e.style.fontSize = "22px";
+      return e;
+    }
+    function wake() {
+      playerBase();
+      let bg = el("div", 0, 582, 384, 81, "background:black"),
+        c = el("canvas", 24, 583, 336, 45, "cursor:ew-resize");
+      c.width = 1008;
+      c.height = 135;
+      let ctx = c.getContext("2d");
+      ctx.scale(3, 3);
+      let left = label("", 24, 631, 92, 14, false, muted),
+        right = label("", 270, 631, 90, 14, false, muted);
+      right.style.textAlign = "right";
+      let x = 84,
+        peaks = Array(84).fill(0),
+        frame = 0,
+        auto = 0,
+        time = 0;
+      function clock(s) {
+        return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+      }
+      function draw() {
+        frame = 0;
+        ctx.clearRect(0, 0, 336, 45);
+        ctx.lineCap = "round";
+        ctx.lineWidth = 2.6;
+        let live = false;
+        for (let i = 0; i < 84; i++) {
+          let px = i * 4 + 2,
+            h = 1.8 + peaks[i];
+          ctx.strokeStyle = px <= x ? "#efffff" : "#586469";
+          ctx.beginPath();
+          ctx.moveTo(px, 22 - h);
+          ctx.lineTo(px, 22 + h);
+          ctx.stroke();
+          peaks[i] *= 0.9;
+          if (peaks[i] > 0.12) live = true;
+        }
+        ctx.fillStyle = "white";
+        ctx.beginPath();
+        ctx.arc(Math.max(5, Math.min(x, 331)), 22, 5, 0, Math.PI * 2);
+        ctx.fill();
+        let sec = Math.round((190 * x) / 336);
+        left.textContent = clock(sec);
+        right.textContent = "− " + clock(190 - sec);
+        if (live && c.isConnected) frame = requestAnimationFrame(draw);
+      }
+      function update(v) {
+        v = Math.min(336, Math.max(0, v));
+        let now = performance.now(),
+          dist = Math.abs(v - x),
+          amp = Math.min(17, 5 + (dist * 28) / Math.max(10, now - time));
+        time = now;
+        peaks.forEach((h, i) => {
+          let dx = i * 4 + 2 - v;
+          if (Math.abs(dx) < 18 + Math.min(dist, 20))
+            peaks[i] = Math.max(h, amp * Math.exp((-dx * dx) / 195));
+        });
+        x = v;
+        if (!frame) frame = requestAnimationFrame(draw);
+      }
+      function manual(e) {
+        update((e.clientX - c.getBoundingClientRect().left) / scale);
+      }
+      c.onpointerdown = (e) => {
+        auto++;
+        c.setPointerCapture(e.pointerId);
+        manual(e);
+      };
+      c.onpointermove = (e) => {
+        if (c.hasPointerCapture(e.pointerId)) manual(e);
+      };
+      function play() {
+        let id = ++auto,
+          start = performance.now(),
+          from = x,
+          to = x > 165 ? 58 : 284;
+        function step(t) {
+          if (!c.isConnected || auto !== id) return;
+          let f = Math.min(1, (t - start) / 1600);
+          update(from + (to - from) * (0.5 - 0.5 * Math.cos(Math.PI * f)));
+          if (f < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      }
+      draw();
+      action("Simular arraste", play);
+    }
+    function credits() {
+      playerBase();
+      pic(892, 24, 128, 336, 336).style.borderRadius = "13px";
+      el("div", 12, 482, 312, 113, "background:black");
+      label("Kingslayer", 24, 483, 290, 22, true);
+      let compact = hit(24, 513, 310, 43, toggle, "Ver artistas");
+      let hint = label("Bring Me The Horizon, BABYMETAL ›", 88, 527, 277, 15);
+      hint.style.pointerEvents = "none";
+      let album = label("POST HUMAN: SURVIVAL HORROR", 24, 567, 330, 15, false, muted);
+      let pair = [
+          ["Bring Me The Horizon", "artist0"],
+          ["BABYMETAL", "artist1"],
+        ],
+        open = false;
+      let items = pair.map(([name, key], i) => {
+        let e = el(
+          "button",
+          24 + i * 21,
+          516,
+          40,
+          40,
+          "transition:transform .42s cubic-bezier(.2,.85,.3,1.22);border-radius:50%;border:2px solid black;overflow:hidden",
+        );
+        pic(key, 0, 0, 36, 36, e);
+        e.ariaLabel = name;
+        e.onclick = () => (open ? profile(i) : toggle());
+        return e;
+      });
+      let labels = pair.map(([name], i) => {
+        let e = label(name, 18 + 179 * i, 562, 169, 15, true);
+        e.style.textAlign = "center";
+        e.hidden = true;
+        e.style.cursor = "pointer";
+        e.onclick = () => profile(i);
+        return e;
+      });
+      function toggle() {
+        open = !open;
+        hint.hidden = album.hidden = open;
+        labels.forEach((e, i) => {
+          e.hidden = !open;
+          items[i].style.transform = open
+            ? "translate(" + (i ? 215 : 59) + "px,0) scale(1.18)"
+            : "none";
+          if (open) anim(e, { opacity: [0, 1], transform: ["translateY(-7px)", "none"] });
+        });
+      }
+      function profile(i) {
+        let e = el("button", 0, 0, 384, 832, "background:#000a");
+        let sheet = el("div", 0, 510, 384, 322, "background:#152022;border-radius:25px", e);
+        pic(pair[i][1], 124, 35, 136, 136, sheet).style.borderRadius = "50%";
+        label(pair[i][0], 12, 194, 360, 23, true, "white", sheet).style.textAlign = "center";
+        label("Fechar", 12, 258, 360, 16, false, mint, sheet).style.textAlign = "center";
+        let link = el(
+          "a",
+          24,
+          226,
+          336,
+          20,
+          "font-size:12px;color:#aabcc0;text-align:center",
+          sheet,
+        );
+        link.textContent = "Foto · Créditos e licença no Wikimedia Commons";
+        link.href =
+          "https://commons.wikimedia.org/wiki/File:" +
+          (i
+            ? "Babymetal_performing_at_AFAS_Live_in_Amsterdam_13_May_2025.jpg"
+            : "Bring_Me_The_Horizon_Tons_of_Rock_2026.jpg");
+        link.target = "_blank";
+        link.onclick = (p) => p.stopPropagation();
+        e.onclick = () => e.remove();
+        anim(sheet, { transform: ["translateY(100%)", "none"] });
+      }
+      action("Abrir / recolher", toggle);
+      replay = null;
+    }
+    function undo() {
+      let key = "up-next-added";
+      crop(key, 0, 0, 384, 226, 0, 0);
+      let count = label("3 músicas", 183, 201, 110, 16, false, muted);
+      count.style.cssText += ";background:black;text-align:right";
+      let rows = [0, 1, 2].map((i) => {
+        let e = crop(key, 0, 229 + i * 56, 384, 56, 0, 229 + i * 56);
+        e.style.transition = "top .28s";
+        e.dataset.n = i;
+        let b = el("button", 260, 0, 54, 56, "", e);
+        b.textContent = "";
+        b.ariaLabel = "Remover";
+        b.onclick = () => remove(e);
+        return e;
+      });
+      let tail = crop(key, 0, 397, 384, 190, 0, 397);
+      tail.style.transition = "top .28s";
+      let toast = null,
+        active = rows.slice();
+      function layout() {
+        active.forEach((e, i) => (e.style.top = 229 + i * 56 + "px"));
+        tail.style.top = 229 + 56 * active.length + "px";
+        count.textContent = active.length + (active.length === 1 ? " música" : " músicas");
+      }
+      function remove(e) {
+        if (!e) {
+          show(idx);
+          replay = null;
+          return;
+        }
+        toast?.remove();
+        let pos = active.indexOf(e);
+        active.splice(pos, 1);
+        e.hidden = true;
+        layout();
+        let t = (toast = el(
+          "div",
+          22,
+          715,
+          340,
+          62,
+          "background:#192628;border:1px solid #334346;border-radius:20px;overflow:hidden;cursor:grab",
+        ));
+        label("Música removida", 17, 20, 190, 16, true, "#e7f2f3", t);
+        let b = el("button", 222, 6, 108, 48, "color:" + mint + ";font-weight:bold", t);
+        b.textContent = "Desfazer";
+        b.onclick = () => {
+          active.splice(pos, 0, e);
+          e.hidden = false;
+          anim(e, { opacity: [0, 1], transform: ["translateX(-32px)", "none"] });
+          layout();
+          t.remove();
+        };
+        let strip = el("div", 10, 56, 318, 2, "background:" + mint + ";transform-origin:left", t);
+        anim(t, { transform: ["translateY(70px)", "none"], opacity: [0, 1] }, 300);
+        strip.animate(
+          { transform: ["scaleX(1)", "scaleX(0)"] },
+          { duration: 6000, fill: "forwards" },
+        ).onfinish = () => {
+          if (t.isConnected) {
+            anim(t, { opacity: [1, 0] }, 180);
+            later(() => t.remove(), 170);
+          }
+        };
+        let y;
+        t.onpointerdown = (p) => {
+          if (p.target === b) return;
+          y = p.clientY;
+          t.setPointerCapture(p.pointerId);
+        };
+        t.onpointermove = (p) => {
+          if (t.hasPointerCapture(p.pointerId))
+            t.style.transform = "translateY(" + Math.max(0, (p.clientY - y) / scale) + "px)";
+        };
+        t.onpointerup = (p) => {
+          if (!t.hasPointerCapture(p.pointerId)) return;
+          if (p.clientY - y > 28 * scale) t.remove();
+          else t.style.transform = "none";
+        };
+      }
+      action("Remover faixa", () => remove(active[0]));
+      action("Restaurar fila", () => {
+        toast?.remove();
+        active = rows.slice();
+        rows.forEach((e) => (e.hidden = false));
+        layout();
+      });
+      replay = null;
+    }
+
+    function dj() {
+      label("←  DJ", 24, 49, 300, 27);
+      el("div", 24, 104, 336, 40, "background:#151e20;border-radius:23px");
+      let pill = el(
+        "div",
+        27,
+        107,
+        165,
+        34,
+        "border-radius:22px;background:#edf5f6;transform-origin:left",
+      );
+      let mode = false,
+        content;
+      let tabs = ["Artistas", "Jam"].map((t, i) => {
+        let b = hit(24 + i * 168, 104, 168, 40, () => switchTo(!!i), t);
+        b.textContent = t;
+        b.style.fontWeight = "600";
+        return b;
+      });
+      function switchTo(v) {
+        if (content && mode === v) return;
+        let from = mode ? 192 : 27,
+          to = v ? 192 : 27;
+        mode = v;
+        pill.getAnimations().forEach((a) => a.cancel());
+        pill.style.left = to + "px";
+        if (content)
+          anim(
+            pill,
+            [
+              { left: from + "px", width: "165px" },
+              { left: (v ? 34 : 65) + "px", width: "262px", offset: 0.39 },
+              { left: (v ? 202 : 24) + "px", width: "153px", offset: 0.74 },
+              { left: to + "px", width: "165px" },
+            ],
+            530,
+          );
+        tabs.forEach((b, i) => (b.style.color = i === Number(mode) ? "black" : "#a2b2b6"));
+        content?.remove();
+        let g = (content = el("div", 0, 165, 384, 630));
+        label(
+          v ? "Quem vai participar?" : "Escolha os artistas",
+          24,
+          14,
+          340,
+          21,
+          true,
+          "white",
+          g,
+        );
+        label(
+          v ? "Misture o gosto musical de cada pessoa." : "Toque para incluir na seleção.",
+          24,
+          48,
+          340,
+          15,
+          false,
+          muted,
+          g,
+        );
+        let artists = [
+          [231, "Linkin Park"],
+          [400, "Bad Omens"],
+          [274, "Muse"],
+          [500, "The Beatles"],
+          [230, "Sleep Token"],
+          [254, "Royal Blood"],
+          [892, "Bring Me…"],
+          [257, "Motörhead"],
+          [1038, "Charlie Brown…"],
+        ];
+        let selected = new Set([0, 1]),
+          play = el(
+            "div",
+            87,
+            553,
+            210,
+            54,
+            "background:white;color:black;border-radius:30px;text-align:center;line-height:54px;font-weight:bold",
+            g,
+          );
+        function refresh() {
+          play.textContent = "▶   Reproduzir   ·   " + selected.size;
+        }
+        refresh();
+        for (let i = 0; i < (v ? 4 : 9); i++) {
+          let x = 24 + 116 * (i % 3),
+            y = 98 + 141 * Math.floor(i / 3),
+            b = el(
+              "button",
+              x,
+              y,
+              104,
+              104,
+              "border-radius:50%;overflow:hidden;background:" +
+                ["#693b56", "#195256", "#454270", "#715032"][i % 4],
+              g,
+            );
+          let t = v ? ["Você", "Lia", "Caio", "Ana"][i] : artists[i][1];
+          if (!v) pic(artists[i][0], 0, 0, 104, 104, b);
+          else {
+            b.textContent = t[0];
+            b.style.fontSize = "35px";
+          }
+          label(t, x - 3, y + 112, 110, 14, true, "#e5eeee", g).style.textAlign = "center";
+          function mark() {
+            b.style.outline = selected.has(i) ? "3px solid " + mint : "none";
+            b.style.outlineOffset = "2px";
+            refresh();
+          }
+          mark();
+          b.onclick = () => {
+            if (selected.has(i)) selected.delete(i);
+            else selected.add(i);
+            mark();
+          };
+        }
+        ["⌕", "☷"].forEach((t, i) => {
+          let e = el(
+            "div",
+            24 + i * 282,
+            553,
+            54,
+            54,
+            "border-radius:30px;background:#182124;font-size:26px;text-align:center;line-height:52px",
+            g,
+          );
+          e.textContent = t;
+        });
+        anim(g, { opacity: [0, 1], transform: ["translateY(6px)", "none"] }, 300);
+      }
+      switchTo(false);
+      action("Alternar modo", () => switchTo(!mode));
+      replay = null;
+    }
+    function download() {
+      playerBase();
+      let e = hit(161, 744, 62, 62, start, "Baixar música");
+      e.style.background = "#000";
+      let status = label("", 67, 668, 250, 16, true);
+      status.style.cssText +=
+        ";height:44px;border-radius:22px;background:#172124;text-align:center;line-height:44px;top:679px;pointer-events:none";
+      status.hidden = true;
+      let id = 0,
+        done = false;
+      function draw(p) {
+        let color = p >= 1 ? mint : "#e5f4f4";
+        e.innerHTML =
+          '<svg style="left:14px;top:14px" width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="' +
+          color +
+          '" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="17" cy="17" r="13" stroke-opacity=".18"/><circle cx="17" cy="17" r="13" pathLength="100" stroke-dasharray="' +
+          p * 100 +
+          ' 100" transform="rotate(-90 17 17)"/><path d="M11 16 L17 22 L23 16 M17 9V22" opacity="' +
+          Math.max(0, 1 - p * 8) +
+          '"/><path d="M10 17l5 5 9-10" pathLength="1" stroke-dasharray="1" stroke-dashoffset="' +
+          (p >= 1 ? 0 : 1) +
+          '"/></svg>';
+      }
+      function start() {
+        let token = ++id,
+          begin = performance.now();
+        done = false;
+        status.hidden = false;
+        status.style.top = "78px";
+        function tick(t) {
+          if (token !== id || !e.isConnected) return;
+          let p = Math.min(1, (t - begin) / 3300);
+          draw(p);
+          status.textContent = "Baixando · " + Math.floor(p * 100) + "%";
+          if (p < 1) requestAnimationFrame(tick);
+          else {
+            done = true;
+            status.textContent = "Disponível offline";
+            e.querySelector("path:last-child").animate({ strokeDashoffset: [1, 0] }, 380);
+            anim(e, { transform: ["scale(.8)", "scale(1.14)", "none"] });
+            later(() => {
+              if (id === token) status.hidden = true;
+            }, 1150);
+          }
+        }
+        requestAnimationFrame(tick);
+      }
+      draw(0);
+      action("Simular download", start);
+      action("Reiniciar", () => {
+        id++;
+        status.hidden = true;
+        draw(0);
+      });
+      replay = null;
+    }
+    function ticket() {
+      label("←  Shows", 24, 49, 350, 27);
+      label("Meus ingressos", 24, 121, 336, 21, true);
+      let g = el("div", 24, 171, 336, 169, "color:#071a1b");
+      let body = el(
+        "div",
+        86,
+        0,
+        250,
+        169,
+        "background:#95dfd3;border-radius:0 15px 15px 0;overflow:hidden",
+        g,
+      );
+      pic(231, 16, 20, 54, 54, body).style.borderRadius = "50%";
+      label("Linkin Park", 82, 26, 160, 22, true, "#102627", body);
+      label("São Paulo", 82, 53, 158, 15, false, "#275652", body);
+      label("Allianz Parque", 18, 94, 215, 18, true, "#102627", body);
+      let confirm = label("Puxe a data para destacar", 18, 126, 222, 15, false, "#235652", body);
+      let stub = el(
+        "button",
+        0,
+        0,
+        86,
+        169,
+        "border-radius:15px 0 0 15px;background:#95dfd3;color:#102627;transform-origin:100% 100%;cursor:grab",
+        g,
+      );
+      [
+        ["15", 17, 36],
+        ["NOV", 58, 16],
+        ["SEX", 104, 13],
+        ["20:00", 126, 14],
+      ].forEach(([t, y, s]) => {
+        label(t, 0, y, 85, s, true, "#102627", stub).style.textAlign = "center";
+      });
+      let seam = el(
+        "div",
+        82,
+        0,
+        8,
+        169,
+        "pointer-events:none;background:radial-gradient(circle,black 2px,transparent 2.4px) center/8px 10px",
+        g,
+      );
+      for (let y of [-7, 162])
+        el("div", 79, y, 14, 14, "border-radius:50%;background:black;pointer-events:none", g);
+      label("Próximos shows", 24, 389, 340, 21, true);
+      [
+        [274, "Muse", "Rio de Janeiro", "09", "MAR"],
+        [400, "Bad Omens", "São Paulo", "18", "ABR"],
+      ].forEach(([k, t, l, d, m], i) => {
+        let row = el("div", 24, 440 + i * 133, 336, 114, "background:#152022;border-radius:14px");
+        label(d, 17, 23, 56, 30, true, "#e7eeee", row);
+        label(m, 19, 64, 54, 14, true, muted, row);
+        el("div", 74, 0, 2, 114, "border-left:3px dashed black", row);
+        pic(k, 93, 31, 52, 52, row).style.borderRadius = "50%";
+        label(t, 158, 35, 170, 18, true, "white", row);
+        label(l, 158, 61, 154, 15, false, muted, row);
+      });
+      bottom();
+      let start,
+        dx = 0,
+        torn = false;
+      function drag(v) {
+        dx = Math.max(0, Math.min(v, 100));
+        stub.style.transform =
+          "translate(" + -dx * 0.045 + "px," + dx * 0.018 + "px) rotate(" + -dx * 0.148 + "deg)";
+        seam.style.clipPath = "inset(" + dx + "% 0 0)";
+        confirm.textContent = dx >= 62 ? "Solte para marcar presença" : "Puxe a data para destacar";
+      }
+      function finish() {
+        if (dx < 62) {
+          let t = stub.style.transform;
+          drag(0);
+          anim(stub, { transform: [t, "none"] }, 300);
+          return;
+        }
+        torn = true;
+        stub.style.pointerEvents = "none";
+        stub.animate(
+          [
+            { transform: stub.style.transform },
+            { transform: "translate(-118px,320px) rotate(-67deg)", opacity: 0 },
+          ],
+          { duration: 680, easing: "ease-in", fill: "forwards" },
+        );
+        seam.hidden = true;
+        body.style.borderRadius = "16px";
+        body.style.transform = "translateX(-43px)";
+        anim(body, { transform: ["none", "translateX(-43px)"] }, 540);
+        confirm.textContent = "✓  Eu fui  ·  15 de novembro";
+      }
+      stub.onpointerdown = (e) => {
+        start = e.clientX;
+        stub.setPointerCapture(e.pointerId);
+      };
+      stub.onpointermove = (e) => {
+        if (stub.hasPointerCapture(e.pointerId)) drag(((start - e.clientX) * 2.1) / scale);
+      };
+      stub.onpointerup = finish;
+      stub.onpointercancel = () => {
+        drag(0);
+        finish();
+      };
+      function simulate() {
+        if (torn) {
+          show(5);
+          return;
+        }
+        let t = performance.now();
+        function step(now) {
+          if (!g.isConnected || torn) return;
+          drag((now - t) / 12);
+          if (dx < 80) requestAnimationFrame(step);
+          else finish();
+        }
+        requestAnimationFrame(step);
+      }
+      action("Destacar", simulate);
+      action("Restaurar", () => show(5));
+      replay = null;
+    }
+    show(
+      Math.max(
+        0,
+        demos.findIndex(
+          (d) => d[0] === Number(new URLSearchParams(location.search).get("variant")),
+        ),
+      ),
+    );
+  </script>
+</html>
