@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { memo, useContext } from "react";
 import { Image, PixelRatio, View } from "react-native";
 
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg";
@@ -399,7 +399,7 @@ function AlbumField() {
 }
 
 /** The preview and the shared print share a single 360 x 640 artboard. */
-export function RecapPoster({
+export const RecapPoster = memo(function RecapPoster({
   recap,
   index,
   width,
@@ -465,4 +465,4 @@ export function RecapPoster({
       {line(recapTitle(recap.period, strings), 122, 20, 216, 18, 1, false, true)}
     </View>
   );
-}
+});
