@@ -307,16 +307,12 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     val a = pages.getChildAt(from) ?: return false
     val b = pages.getChildAt(to) ?: return false
     if (a.width == 0 || b.width == 0) return false
-    // The Recap rail leaves neighbouring posters peeking outside the centre.
+    // Only the resting rail shows neighbours. During a reveal its scrolling
+    // content would repeat both posters in the margins of the centred pair.
     val inset = (width - a.width) / 2
-    if (inset > 0) {
-      canvas.save()
-      canvas.clipOutRect(inset, 0, inset + a.width, height)
-      super.dispatchDraw(canvas)
-      canvas.restore()
-    }
     canvas.save()
     canvas.translate(inset.toFloat(), 0f)
+    canvas.clipRect(0, 0, a.width, height)
     when {
       frame != null -> drawPair(canvas, a, b, frame.amount, if (to < from) "right" else "left", touch, frame.velocity)
       jump -> drawPair(canvas, a, b, progress, movingDirection, .5f)
