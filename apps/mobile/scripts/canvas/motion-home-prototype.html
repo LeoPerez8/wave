@@ -1,0 +1,592 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>Wave · Início</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font:
+        15px system-ui,
+        sans-serif;
+      color: var(--foreground, #deebef);
+    }
+    body.local {
+      background: #101416;
+      padding-top: 12px;
+    }
+    main {
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    aside {
+      width: 226px;
+    }
+    aside p {
+      line-height: 1.55;
+      font-size: 14px;
+    }
+    small {
+      color: #62bdb7;
+      letter-spacing: 2px;
+      font-weight: bold;
+    }
+    h2 {
+      margin: 6px 0 20px;
+    }
+    button {
+      font: inherit;
+      border: 0;
+      border-radius: 14px;
+      background: #879aa226;
+      color: inherit;
+      cursor: pointer;
+      padding: 10px;
+    }
+    aside button {
+      font-size: 13px;
+      font-weight: 600;
+    }
+    button.active {
+      background: #b9eee5;
+      color: #102824;
+    }
+    #phone {
+      width: min(384px, 100%);
+      height: 810px;
+      border-radius: 26px;
+      position: relative;
+      background: black;
+      color: #deebef;
+      overflow: hidden;
+      font-family: Arial, sans-serif;
+      user-select: none;
+      box-shadow: 0 0 0 1px #77848844;
+    }
+    #scroll {
+      height: 100%;
+      overflow: auto;
+      scrollbar-width: none;
+      padding: 36px 0 172px;
+    }
+    header,
+    h3 {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 0 24px 15px;
+      font-weight: 600;
+      font-size: 21px;
+      letter-spacing: -0.6px;
+    }
+    header {
+      font-size: 27px;
+      font-weight: 400;
+      margin-bottom: 30px;
+    }
+    header svg {
+      vertical-align: middle;
+    }
+    h3 span {
+      font-size: 22px;
+      font-weight: 400;
+      color: #a8b7ba;
+    }
+    #stats {
+      margin: 0 24px 28px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px 6px;
+    }
+    #stats.compact {
+      grid-template-columns: 36% 1fr;
+      align-items: center;
+    }
+    #stats.compact #two,
+    #stats.compact #date {
+      display: none;
+    }
+    #date {
+      grid-column: 1/-1;
+      font-weight: bold;
+      font-size: 15px;
+    }
+    .val {
+      font-size: 25px;
+      letter-spacing: -0.7px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+    }
+    .val i {
+      font-style: normal;
+      display: inline-block;
+    }
+    .val small {
+      font-size: 15px;
+      font-weight: 400;
+      letter-spacing: 0;
+      color: #b4c4c7;
+    }
+    .sub {
+      font-size: 13px;
+      color: #a0b2b6;
+      margin-top: 4px;
+    }
+    .compact .val {
+      font-size: 21px;
+    }
+    .compact .sub {
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    #chart {
+      grid-column: 1/-1;
+      touch-action: pan-y;
+      cursor: ew-resize;
+    }
+    .compact #chart {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    #chart svg {
+      display: block;
+      width: 100%;
+      height: 92px;
+    }
+    .compact #chart svg {
+      height: 52px;
+    }
+    #axis {
+      display: flex;
+      justify-content: space-between;
+      color: #a1b3b6;
+      font-size: 12px;
+      font-weight: bold;
+      margin-top: 4px;
+    }
+    .compact #axis {
+      font-size: 11px;
+    }
+    #axis span {
+      text-align: center;
+      width: 14.28%;
+    }
+    #shelf {
+      display: flex;
+      gap: 13px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 12px 24px 24px;
+      margin-top: -10px;
+    }
+    article {
+      width: 134px;
+      flex: none;
+      cursor: pointer;
+      font-size: 16px;
+      letter-spacing: -0.4px;
+    }
+    article b,
+    article span {
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    article span {
+      color: #9cb0b3;
+      font-size: 14px;
+      margin-top: 4px;
+    }
+    .cover {
+      width: 134px;
+      height: 134px;
+      background-size: cover;
+      border-radius: 9px;
+      transition: transform 0.16s;
+      position: relative;
+      margin-bottom: 9px;
+      -webkit-touch-callout: none;
+    }
+    .cover:after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: radial-gradient(circle at var(--x) var(--y), #ffffff55, transparent 65%);
+      opacity: 0;
+    }
+    .held {
+      filter: brightness(1.35);
+    }
+    .held:after {
+      opacity: 1;
+    }
+    #played {
+      aspect-ratio: 384/357;
+      background-size: 100% auto;
+      background-position: 0 46%;
+      margin-top: 4px;
+    }
+    #bottom {
+      position: absolute;
+      box-shadow: 0 25px 25px 18px #0009;
+      bottom: 13px;
+      left: 6.25%;
+      width: 87.5%;
+      pointer-events: none;
+    }
+    #mini,
+    #tabs {
+      background-size: 114.286% auto;
+      border-radius: 40px;
+    }
+    #mini {
+      aspect-ratio: 336/56;
+      background-position: 50% 96.91%;
+      margin-bottom: 8px;
+    }
+    #tabs {
+      aspect-ratio: 336/63;
+      background-position: 50% top;
+    }
+    #veil {
+      position: absolute;
+      inset: 0;
+      background: #0005;
+      display: flex;
+      align-items: end;
+      transition: opacity 0.2s;
+    }
+    #veil[hidden] {
+      display: none;
+    }
+    #sheet {
+      background: #171f21;
+      border-radius: 26px 26px 0 0;
+      width: 100%;
+      padding: 10px 18px 32px;
+    }
+    #sheet:before {
+      content: "";
+      display: block;
+      width: 38px;
+      height: 4px;
+      background: #879599;
+      border-radius: 6px;
+      margin: 0 auto 18px;
+    }
+    #sheet button {
+      display: block;
+      background: none;
+      padding: 16px;
+      width: 100%;
+      text-align: left;
+      border-top: 1px solid #ffffff18;
+      border-radius: 0;
+      font-size: 17px;
+    }
+    #album {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 12px 18px;
+    }
+    #album img {
+      width: 60px;
+      border-radius: 8px;
+    }
+    #album div {
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    @media (max-width: 650px) {
+      main {
+        gap: 12px;
+      }
+      aside {
+        width: min(384px, 100%);
+      }
+      aside small,
+      aside h2 {
+        display: none;
+      }
+      aside p {
+        margin: 6px 0;
+        font-size: 13px;
+      }
+      aside button {
+        font-size: 12px;
+        padding: 8px;
+      }
+      #phone {
+        height: 755px;
+      }
+    }
+  </style>
+  <main>
+    <aside>
+      <small>WAVE / CANVAS</small>
+      <h2>Início</h2>
+      <button id="full" class="active">Curva aberta</button> <button id="short">Compacta</button>
+      <p>Deslize pelo gráfico para consultar um dia. Solte para voltar ao total.</p>
+      <p>Segure o canto de uma capa até o menu abrir. Deslizar antes disso só move a lista.</p>
+      <button id="demo">Simular toque longo</button>
+    </aside>
+    <div id="phone">
+      <div id="scroll">
+        <header>
+          <div>
+            <svg
+              width="26"
+              height="22"
+              viewBox="0 0 26 22"
+              fill="none"
+              stroke="white"
+              stroke-width="2"
+            >
+              <path d="M1 6Q7 12 13 7T25 8M1 14Q7 9 13 14T25 13" />
+            </svg>
+            Wave
+          </div>
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+          >
+            <path
+              d="M10 2h4l1 3 3 1 3-.2 1.5 3-2.5 3 1 3 1 2-3 3-3-1-2 3h-4l-2-3-3 1-3-3 2-4-2-4 2-3 4-.5Z"
+            />
+            <circle cx="12" cy="12" r="3.5" />
+          </svg>
+        </header>
+        <h3>Estatísticas<span>›</span></h3>
+        <section id="stats">
+          <div id="date"></div>
+          <div>
+            <div class="val" id="a"></div>
+            <div class="sub" id="aa"></div>
+          </div>
+          <div id="two">
+            <div class="val" id="b"></div>
+            <div class="sub" id="bb"></div>
+          </div>
+          <div id="chart"></div>
+        </section>
+        <h3>Álbuns recentes<span>›</span></h3>
+        <div id="shelf"></div>
+        <div id="played"></div>
+      </div>
+      <div id="bottom">
+        <div id="mini"></div>
+        <div id="tabs"></div>
+      </div>
+      <div id="veil" hidden>
+        <div id="sheet">
+          <div id="album"></div>
+          <button>▷　Reproduzir</button><button>⇄　Aleatório</button
+          ><button>≡　Tocar a seguir</button><button>＋　Adicionar à playlist</button>
+        </div>
+      </div>
+    </div>
+  </main>
+  <script>
+    const art = ASSETS,
+      $ = (id) => document.getElementById(id),
+      bg = (id, key) => ($(id).style.backgroundImage = "url(" + art[key] + ")");
+    bg("played", "home");
+    bg("tabs", "home");
+    bg("mini", "stats-main");
+    const data = [78, 28, 80, 95, 59, 89, 0],
+      days = ["Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo", "Segunda"],
+      x = (i) => 24 + i * 48,
+      y = (i) => 94 - data[i] * 0.9;
+    const line = data.reduce(
+      (s, v, i) =>
+        i
+          ? s +
+            " C" +
+            (x(i) - 24) +
+            " " +
+            y(i - 1) +
+            " " +
+            (x(i) - 24) +
+            " " +
+            y(i) +
+            " " +
+            x(i) +
+            " " +
+            y(i)
+          : "M24 " + y(0),
+      "",
+    );
+    $("chart").innerHTML =
+      '<svg viewBox="0 0 336 104" preserveAspectRatio="none"><defs><linearGradient id="grad" x2="0" y2="1"><stop stop-color="#74e8d5" stop-opacity=".36"/><stop offset="1" stop-color="#74e8d5" stop-opacity="0"/></linearGradient></defs><path d="' +
+      line +
+      ' V103H24Z" fill="url(#grad)"/><path d="' +
+      line +
+      '" fill="none" stroke="#79e5d4" stroke-linecap="round" stroke-width="3"/><g id="mark"></g></svg><div id="axis">' +
+      days.map((d) => "<span>" + d.slice(0, 3).toLowerCase() + "</span>").join("") +
+      "</div>";
+    let last = -2,
+      compact = false;
+    function number(id, v) {
+      let e = $(id),
+        before = e.textContent;
+      e.replaceChildren();
+      [...v].forEach((c, k) => {
+        let a = document.createElement(/\d/.test(c) ? "i" : "small");
+        a.textContent = c;
+        e.append(a);
+        if (before && a.tagName === "I" && before[k] !== c)
+          a.animate({ transform: ["translateY(85%)", "none"], opacity: [0.1, 1] }, 240);
+      });
+    }
+    function show(i) {
+      if (last === i) return;
+      last = i;
+      let rest = i < 0,
+        fmt = (n) => Math.floor(n / 60) + " h " + String(n % 60).padStart(2, "0") + " min";
+      $("date").textContent = rest
+        ? "22 a 28 de dezembro"
+        : days[i] + ", " + (22 + i) + " de dezembro";
+      number("a", fmt(rest ? 429 : data[i]));
+      number("b", rest ? "19" : fmt(data.slice(0, i + 1).reduce((a, b) => a + b, 0)));
+      $("aa").textContent = rest
+        ? "Total da semana"
+        : compact
+          ? 22 + i + " dez · " + fmt(data.slice(0, i + 1).reduce((a, b) => a + b, 0)) + " acum."
+          : "Tempo no dia";
+      $("bb").textContent = rest ? "Reproduções" : "Acumulado até o dia";
+      $("mark").innerHTML = rest
+        ? ""
+        : '<rect x="' +
+          x(i) +
+          '" width="336" height="104" opacity=".58"/><path stroke="#ffffff88" d="M' +
+          x(i) +
+          ' 0v104"/><circle cx="' +
+          x(i) +
+          '" cy="' +
+          y(i) +
+          '" r="6" stroke="black" fill="#8bf4e7" stroke-width="2"/>';
+      [...$("axis").children].forEach((e, k) => (e.style.color = k === i ? "#89f9ea" : ""));
+    }
+    let chart = $("chart");
+    function move(e) {
+      let r = chart.getBoundingClientRect();
+      show(Math.max(0, Math.min(6, Math.floor(((e.clientX - r.left) * 7) / r.width))));
+    }
+    chart.onpointermove = chart.onpointerdown = move;
+    chart.onpointercancel = chart.onpointerleave = () => show(-1);
+    chart.onpointerup = (e) => {
+      if (e.pointerType != "mouse") show(-1);
+    };
+    function variant(c) {
+      compact = c;
+      $("stats").classList.toggle("compact", c);
+      $("short").classList.toggle("active", c);
+      $("full").classList.toggle("active", !c);
+      last = -2;
+      show(-1);
+    }
+    $("full").onclick = () => variant(false);
+    $("short").onclick = () => variant(true);
+    variant(false);
+    let timer, held, origin;
+    const list = [
+      [231, "From Zero", "Linkin Park"],
+      [274, "Absolution", "Muse"],
+      [500, "Abbey Road", "The Beatles"],
+      [257, "Ace of Spades", "Motörhead"],
+      [400, "THE DEATH OF PEACE OF MIND", "Bad Omens"],
+    ];
+    function cancel() {
+      clearTimeout(timer);
+      origin = null;
+    }
+    function close() {
+      cancel();
+      $("veil").hidden = true;
+      if (held) {
+        held.style.transform = "";
+        held.classList.remove("held");
+        held = null;
+      }
+    }
+    function hold(e, row, u, v) {
+      cancel();
+      held = e;
+      e.classList.add("held");
+      e.style.setProperty("--x", u * 100 + "%");
+      e.style.setProperty("--y", v * 100 + "%");
+      e.style.transform =
+        "perspective(340px) rotateX(" +
+        (0.5 - v) * 15 +
+        "deg) rotateY(" +
+        (u - 0.5) * 15 +
+        "deg) scale(.95)";
+      $("album").innerHTML =
+        '<img src="' +
+        art[row[0]] +
+        '"><div><b>' +
+        row[1] +
+        '</b><div class="sub">' +
+        row[2] +
+        "</div></div>";
+      $("veil").hidden = false;
+      $("veil").animate({ background: ["#0000", "#0007"] }, 230);
+      $("sheet").animate(
+        { transform: ["translateY(100%)", "none"] },
+        { duration: 310, easing: "cubic-bezier(.17,.75,.2,1)" },
+      );
+    }
+    list.forEach((row) => {
+      let card = document.createElement("article");
+      card.innerHTML = '<div class="cover"></div><b>' + row[1] + "</b><span>" + row[2] + "</span>";
+      $("shelf").append(card);
+      let e = card.firstChild;
+      e.style.backgroundImage = "url(" + art[row[0]] + ")";
+      e.oncontextmenu = (p) => p.preventDefault();
+      e.onpointerdown = (p) => {
+        if (p.button !== 0) return;
+        cancel();
+        let r = e.getBoundingClientRect();
+        origin = [p.clientX, p.clientY];
+        e.setPointerCapture(p.pointerId);
+        timer = setTimeout(
+          () => hold(e, row, (p.clientX - r.left) / r.width, (p.clientY - r.top) / r.height),
+          450,
+        );
+      };
+      e.onpointermove = (p) => {
+        if (origin && Math.hypot(p.clientX - origin[0], p.clientY - origin[1]) > 8) cancel();
+      };
+      e.onpointercancel = e.onpointerup = e.onlostpointercapture = cancel;
+    });
+    $("shelf").onscroll = $("scroll").onscroll = cancel;
+    $("veil").onclick = close;
+    $("demo").onclick = () => {
+      close();
+      $("scroll").scrollTop = 0;
+      $("shelf").scrollLeft = 0;
+      hold(document.querySelector(".cover"), list[0], 0.93, 0.1);
+    };
+    onkeydown = (e) => {
+      if (e.key === "Escape") close();
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") variant(!compact);
+    };
+  </script>
+</html>

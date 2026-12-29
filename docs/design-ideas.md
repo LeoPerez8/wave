@@ -491,3 +491,9 @@ The owner reviewed six studies on the Canvas branch `feat/react-bits-motion-canv
 - Approved sparks on the favorite star and the double-tapped cover (#3119), and movement in Up Next (#3120).
 - Keep Mixes and playlists as it is. Save the stack for another use. Rediscovering once frequently played albums is a suggestion awaiting a verdict.
 - Rejected the initial Stats chart. Approved the revised listening curve (#3141). It rolls the numbers to the selected day’s time and the cumulative time through that day, returning to the weekly total on release or pointer exit.
+
+## 2026-12-29 · Home listening curve and long press
+
+Pending. Compare the expanded and compact seven-day curve in Home. Only tilt a cover once
+a long press has been recognized. Cancel the pending tilt when scrolling starts. Keep Mixes
+and playlists unchanged. The local Canvas study uses the earlier study's private artwork.
