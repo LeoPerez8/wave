@@ -3,6 +3,11 @@ import { plural } from "../plural.ts";
 import { formatNumber } from "../formatting.ts";
 import type { playbackTextEn } from "./playbackTextEn.ts";
 import { artistPtBr, namePtBr, UNTAGGED_PT_BR } from "./untaggedPtBr.ts";
+
+/** The sentence's article, unless the artist's name already starts with one. */
+const withPtBrArticle = (name: string): string =>
+  /^(?:o|a|os|as|the|an?)\s/iu.test(name) ? name : `o ${name}`;
+
 export const playbackTextPtBr: typeof playbackTextEn = {
   aboutGenius: "Sobre · Genius",
   loadingGeniusInsights: "Carregando informações do Genius…",
@@ -264,7 +269,8 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   magicSearching: "Escolhendo as cinco primeiras músicas",
   magicRefining: "Refinando sua Fila Mágica",
   magicBanter: magicBanterPtBr,
-  magicFollows: (artist: string) => `Tentando descobrir quem ${artistPtBr(artist)} segue`,
+  magicFollows: (artist: string) =>
+    `Tentando descobrir quem ${withPtBrArticle(artistPtBr(artist))} segue`,
   magicSearchLines: {
     song: [
       (title: string) => `Pegando o clima de ${title}`,
