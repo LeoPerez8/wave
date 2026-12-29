@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { catalogueOf } from "@wave/core";
+import { createElement } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
+
+const strings = catalogueOf("en");
+const state = {
+  strings,
+  taste: undefined as { age: number } | undefined,
+  back: undefined as (() => boolean) | undefined,
+};
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __viewer: state });
+
+const modules = [import.meta.resolve("./RecapStories.tsx")] as const;
+const [{ RecapStories }] = await loadWithStubs<[typeof import("./RecapStories.tsx")]>(
+  modules,
+  stubImports(modules, /^(react|@wave\/core|\.\/posterRail)$/, {
+    "react-native": { View: '"view"', ScrollView: '"scroll"' },
+    "react-native-safe-area-context": { useSafeAreaInsets: "() => ({ top: 0, bottom: 0 })" },
+    "expo-router": { Stack: '({Screen: "screen"})' },
+    "expo-status-bar": { StatusBar: '"status"' },
+    "@/catalog/grid": { CELL: "8", grid: "({ gutter: 16 })" },
+    "@/localisation/localisation": { useLocalisation: "() => globalThis.__viewer" },
+    "@/motion/Liquid": { LiquidPager: '"pager"' },
+    "@/motion/Press": { Press: '"press"' },
+    "@/components/IconButton": { IconButton: '"button"' },
+    "@/components/Text": { PlainText: '"text"' },
+    "@/overlay/back": {
+      addScreenBackHandler:
+        "(fn) => { globalThis.__viewer.back = fn; return () => { globalThis.__viewer.back = undefined; }; }",
+    },
+    "./recapFields": { useRecapPosterTint: "() => ({ ink: 'teal' })" },
+    "./recapMusic": { useRecapMusic: "() => ({ song: null, canMute: true })" },
+    "./taste": { useRecapTaste: "() => globalThis.__viewer.taste" },
+    "./RecapPoster": { RecapPoster: '"poster"' },
+    "./RecapShare": { RecapSharePreview: '"share"' },
+  }),
+);
+
+test("an expanded cover swipes to another poster, tap or Back restores controls, Share keeps the album when age arrives", () => {
+  const screen = () =>
+    createElement(RecapStories, {
+      recap: { period: { kind: "year", year: 2026 }, slides: [{ kind: "topAlbum" }] } as never,
+      onClose: () => assert.fail("the Recap should stay open"),
+    });
+  let tree!: ReactTestRenderer;
+  const all = (kind: string) => tree.root.findAllByType(kind as never);
+  const share = () => tree.root.findByProps({ label: strings.recap.shareSlide }).props.onPress();
+  let offset = 0;
+  const resize = (width: number, height: number) => {
+    act(() =>
+      all("view")
+        .find((v) => v.props.onLayout)!
+        .props.onLayout({ nativeEvent: { layout: { width, height } } }),
+    );
+    act(() => all("scroll")[0]!.props.onContentSizeChange());
+  };
+  try {
+    act(() => {
+      tree = create(screen(), {
+        createNodeMock: () => ({
+          scrollTo: ({ x }: { x: number }) => {
+            offset = x;
+          },
+        }),
+      });
+    });
+    resize(360, 640);
+    act(() => all("poster")[0]!.props.onExpandCover(() => "cover"));
+    assert.equal(all("poster")[0]!.props.onExpandCover, undefined);
+    act(() => all("press")[0]!.props.onPress());
+    assert.equal(all("status")[0]!.props.hidden, false);
+    act(() => all("poster")[0]!.props.onExpandCover(() => "cover"));
+    assert.equal(all("button").length, 0);
+    assert.equal(all("status")[0]!.props.hidden, true);
+    act(() => {
+      all("scroll")[0]!.props.onScrollBeginDrag();
+      all("scroll")[0]!.props.onScroll({ nativeEvent: { contentOffset: { x: 360 } } });
+    });
+    assert.equal(all("button").length, 0);
+    resize(800, 360);
+    assert.equal(offset, 800);
+    act(() => all("press")[1]!.props.onPress());
+    resize(360, 640);
+    assert.equal(offset, 360);
+    assert.equal(all("status")[0]!.props.hidden, false);
+    act(() => all("press")[1]!.props.onPress());
+    act(() => {
+      assert.equal(state.back?.(), true);
+    });
+    act(share);
+    state.taste = { age: 42 };
+    act(() => tree.update(screen()));
+    const exported = all("share")[0]!.props.renderPoster(360);
+    assert.equal(exported.props.index, 5);
+    assert.equal(exported.props.onExpandCover, undefined);
+    act(() => all("share")[0]!.props.onClose());
+    assert.equal(offset, 720);
+    assert.equal(tree.root.findByProps({ label: strings.recap.nextSlide }).props.disabled, true);
+  } finally {
+    act(() => tree.unmount());
+  }
+});

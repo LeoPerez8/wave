@@ -116,3 +116,14 @@ test("the page is read while the listener keeps touching it", async () => {
   assert.equal((shown.decades as { percent: number }).percent, 100);
   assert.equal(shown.age, new Date().getFullYear() - 2004 + 18);
 });
+
+test("Recap reads only release years for the same age and decade breakdown as Taste", async (t) => {
+  const history = t.mock.method(store, "statsTasteHistory");
+  const poster = await Effect.runPromise(queryOf(taste.useRecapTaste).read);
+  assert.equal(history.mock.callCount(), 0);
+  const { age, decades } = (await Effect.runPromise(queryOf(taste.useStatsTaste).read)) as Record<
+    string,
+    unknown
+  >;
+  assert.deepEqual(poster, { age, decades });
+});
