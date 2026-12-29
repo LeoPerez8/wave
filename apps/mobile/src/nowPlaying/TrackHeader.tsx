@@ -1,7 +1,14 @@
-import { RADIUS, spokenWithAdder } from "@wave/core";
+import { MOTION_MS, RADIUS, spokenWithAdder } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import type { ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
+import Animated, {
+  LayoutAnimationConfig,
+  withTiming,
+  type EntryAnimationsValues,
+} from "react-native-reanimated";
+import { enterContent } from "@/motion/MotionSlot";
+import { layoutDuration, timingConfig } from "@/motion/motionDuration";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
@@ -11,6 +18,19 @@ import { Press } from "@/motion/Press";
 import type { PlaybackState } from "@/playback/Player";
 
 import { usePlayingAdder } from "./playingAdder";
+
+function rise(frame: EntryAnimationsValues) {
+  "worklet";
+  const fade = enterContent(frame);
+  if (fade.initialValues.opacity === undefined) return fade;
+  return {
+    initialValues: { opacity: 0, transform: [{ translateY: CELL * 3 }] },
+    animations: {
+      ...fade.animations,
+      transform: [{ translateY: withTiming(0, timingConfig(layoutDuration(MOTION_MS.skipIn))) }],
+    },
+  };
+}
 
 /**
  * What's playing, small: the artwork, title and artist in one row. Tops the
@@ -22,15 +42,30 @@ export function TrackHeader({
   onShowPlayer,
   trailing,
   showsAdder = false,
+  animateChange,
 }: {
   item: NonNullable<PlaybackState["item"]>;
   onShowPlayer: () => void;
   trailing?: ReactNode;
   showsAdder?: boolean;
+  animateChange?: boolean;
 }) {
   const { strings, language } = useLocalisation();
   const { fontScale } = useWindowDimensions();
   const adder = usePlayingAdder(showsAdder);
+  const details = (
+    <>
+      <Artwork uri={item.artworkUri ?? undefined} size={grid.row} radius={RADIUS.row} />
+      <View className="flex-1">
+        <Text verbatim numberOfLines={1} variant="body" weight={500}>
+          {item.title ?? strings.playbackText.unknownTitle}
+        </Text>
+        <Text numberOfLines={1} variant="body" tone="secondary">
+          {item.artist ?? strings.playbackText.unknownArtist}
+        </Text>
+      </View>
+    </>
+  );
   return (
     <View
       className="flex-row items-center"
@@ -45,15 +80,20 @@ export function TrackHeader({
         className="min-w-0 flex-1 flex-row items-center"
         style={{ gap: CELL * 1.5 }}
       >
-        <Artwork uri={item.artworkUri ?? undefined} size={grid.row} radius={RADIUS.row} />
-        <View className="flex-1">
-          <Text verbatim numberOfLines={1} variant="body" weight={500}>
-            {item.title ?? strings.playbackText.unknownTitle}
-          </Text>
-          <Text numberOfLines={1} variant="body" tone="secondary">
-            {item.artist ?? strings.playbackText.unknownArtist}
-          </Text>
-        </View>
+        {animateChange === undefined ? (
+          details
+        ) : (
+          <LayoutAnimationConfig skipEntering>
+            <Animated.View
+              key={item.id}
+              className="flex-1 flex-row items-center"
+              style={{ gap: CELL * 1.5 }}
+              entering={animateChange ? rise : undefined}
+            >
+              {details}
+            </Animated.View>
+          </LayoutAnimationConfig>
+        )}
       </Press>
       {adder !== undefined && (
         // Up Next's rows have no gap before their X, so the circle takes back the row's gap to sit

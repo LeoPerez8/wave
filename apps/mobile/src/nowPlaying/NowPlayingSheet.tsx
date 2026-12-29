@@ -154,7 +154,7 @@ const QueuePane = memo(function QueuePane({
   return (
     <View className="flex-1">
       <DismissArea>
-        <QueueHeader item={item} onShowPlayer={onShowPlayer} />
+        <QueueHeader item={item} onShowPlayer={onShowPlayer} visible={visible} />
       </DismissArea>
       <UpNextList
         active={active}
