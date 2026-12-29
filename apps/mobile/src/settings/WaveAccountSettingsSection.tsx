@@ -22,15 +22,15 @@ import { useLocalisation } from "@/localisation/localisation";
 import { AccountDisclosure, AccountServiceMark, type AccountToggle } from "./AccountServiceMark";
 import { runMissingSongsDownloadAction, useMissingSongsDownload } from "@/ytmusic/YtDownloads";
 
-import { AccountPhoto } from "./AccountPhoto";
+import { AccountIdentity } from "./AccountIdentity";
 import { setPublicProfile, usePublicProfile } from "./publicProfile";
 import { useWaveAccount, waveAccountAvailable } from "./waveAccount";
 
 type AccountView = Extract<WaveAccountView, { kind: "account" }>;
 
 /**
- * The signed-in account: its picture, name and email, Sign Out, Sign Out on
- * All Phones and Delete Account.
+ * The signed-in account: its identity row, Sign Out, Sign Out on All Phones
+ * and Delete Account.
  */
 function AccountRow({
   account,
@@ -51,27 +51,15 @@ function AccountRow({
   const name = account.name ?? account.email;
   return (
     <>
-      <View
-        accessible
+      <AccountIdentity
+        name={name}
+        email={account.name === null ? null : account.email}
+        photoUrl={account.photoUrl}
         accessibilityLabel={strings.settings.signedIn(
           name,
           account.name === null ? null : account.email,
         )}
-        className="flex-row items-center"
-        style={{ minHeight: grid.row, gap: CELL * 1.5 }}
-      >
-        <AccountPhoto name={name} photoUrl={account.photoUrl} />
-        <View className="flex-1 justify-center">
-          <Text numberOfLines={1} variant="body" weight={500}>
-            {name}
-          </Text>
-          {account.name !== null && (
-            <Text numberOfLines={1} variant="body" tone="secondary">
-              {account.email}
-            </Text>
-          )}
-        </View>
-      </View>
+      />
       <Hairline />
       <View className="mt-4 flex-row flex-wrap items-center" style={{ columnGap: CELL * 3 }}>
         <TextButton

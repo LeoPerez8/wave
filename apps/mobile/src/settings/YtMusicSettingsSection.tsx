@@ -18,36 +18,24 @@ import { openYtExport } from "@/library/YtLibraryPickerHost";
 import { useLocalisation } from "@/localisation/localisation";
 import { AccountDisclosure, AccountServiceMark, type AccountToggle } from "./AccountServiceMark";
 
-import { AccountPhoto } from "./AccountPhoto";
+import { AccountIdentity } from "./AccountIdentity";
 import { SignInRows } from "./SignInRows";
 import { useYtAccount } from "./ytAccount";
 import { ytMobileData } from "./ytMobileData";
 import { useYtMusicEnabled } from "./ytMusic";
 import { switchYtMusic } from "./ytMusicSwitch";
 
-/** The signed-in account: its picture, name and email, and Sign Out. */
+/** The signed-in account: its identity row and Sign Out. */
 function AccountRow({ account, onSignOut }: { account: YtAccount; onSignOut: () => void }) {
   const { strings } = useLocalisation();
   return (
     <>
-      <View
-        accessible
+      <AccountIdentity
+        name={account.name}
+        email={account.email}
+        photoUrl={account.photoUrl}
         accessibilityLabel={strings.settings.signedIn(account.name, account.email)}
-        className="flex-row items-center"
-        style={{ minHeight: grid.row, gap: CELL * 1.5 }}
-      >
-        <AccountPhoto name={account.name} photoUrl={account.photoUrl} />
-        <View className="flex-1 justify-center">
-          <Text numberOfLines={1} variant="body" weight={500}>
-            {account.name}
-          </Text>
-          {account.email !== null && (
-            <Text numberOfLines={1} variant="body" tone="secondary">
-              {account.email}
-            </Text>
-          )}
-        </View>
-      </View>
+      />
       <SettingsActionRow
         label={strings.settings.signOut}
         onPress={onSignOut}
