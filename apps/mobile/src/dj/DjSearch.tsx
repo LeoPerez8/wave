@@ -17,7 +17,6 @@ import { CELL, grid } from "@/catalog/grid";
 import { TrackSkeletons } from "@/catalog/Skeletons";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
-import { MotionSlot } from "@/motion/MotionSlot";
 import { SearchField } from "@/search/SearchField";
 import { useSearchIndex } from "@/search/searchIndex";
 import { useYtMusicSection, type YtSearchScope } from "@/search/ytMusicSearch";
@@ -87,11 +86,6 @@ export function DjSearch({
     Keyboard.dismiss();
     onPick(tile);
   };
-  // The Library prefix stays mounted as the online tail replaces its skeletons.
-  const firstOnline = results.findIndex(
-    ({ tile }) => tile.kind === "artist" && tile.libraryId === null,
-  );
-  const local = firstOnline < 0 ? results.length : firstOnline;
   const rows = results.map(({ tile, image }, at) => {
     const enabled = addable(tile);
     return (
@@ -152,23 +146,19 @@ export function DjSearch({
             {strings.playbackText.gettingYourLibraryReadyToSearch}
           </Text>
         )}
-        {rows.slice(0, local)}
-        <MotionSlot swapKey={loading ? "loading" : "answer"}>
-          {loading ? (
-            <TrackSkeletons label={strings.playbackText.loadingOnlineResults} leading="card" />
-          ) : local < rows.length ? (
-            rows.slice(local)
-          ) : typed && library !== null && deferredQuery === query && results.length === 0 ? (
-            <Text
-              accessibilityLiveRegion="polite"
-              variant="subheadline"
-              tone="secondary"
-              style={{ paddingTop: CELL * 3 }}
-            >
-              {strings.dj.searchNoMatches}
-            </Text>
-          ) : null}
-        </MotionSlot>
+        {rows}
+        {loading ? (
+          <TrackSkeletons label={strings.playbackText.loadingOnlineResults} leading="card" />
+        ) : typed && library !== null && deferredQuery === query && results.length === 0 ? (
+          <Text
+            accessibilityLiveRegion="polite"
+            variant="subheadline"
+            tone="secondary"
+            style={{ paddingTop: CELL * 3 }}
+          >
+            {strings.dj.searchNoMatches}
+          </Text>
+        ) : null}
       </ScrollView>
     </View>
   );
