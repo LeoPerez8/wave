@@ -26,13 +26,16 @@ internal class LiquidLens {
     val span = (if (vertical) a.width else a.height).toFloat()
     val amount = min(1f, min(progress, 1f - progress) * 6f).coerceAtLeast(0f)
     val radius = length * amount * (if (subtle) .055f else .085f)
-    val centre = length * (if (reverse) progress else 1f - progress)
+    // Anchor the contour in screen space. Swapping pages and complementing
+    // progress on reversal must leave every point of the edge in place.
+    val position = if (reverse) progress else 1f - progress
+    val centre = length * position
     edge.rewind()
     for (i in 0..32) {
       val t = i / 32f
       val d = (t - focus) * 4f
-      val bow = exp(-d * d) * (if (reverse) 1f else -1f)
-      val wave = sin(2 * PI * (t + progress * .34)).toFloat()
+      val bow = -exp(-d * d)
+      val wave = sin(2 * PI * (t + (1f - position) * .34)).toFloat()
       val x = centre + radius * (bow + .34f * wave)
       val y = t * span
       val px = if (vertical) y else x
