@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.RuntimeShader
+import kotlin.math.roundToInt
 
 /** Both display lists are inputs to one pixel shader. They stay on the render
  * thread, including when album art finishes loading during a gesture. */
@@ -14,14 +15,20 @@ internal class LiquidShader {
   private val atlas = RenderNode("Liquid pages")
 
   fun draw(canvas: Canvas, a: RenderNode, b: RenderNode, progress: Float,
-           direction: String, focus: Float, velocity: Float) {
-    val width = a.width
-    val height = a.height
+           direction: String, focus: Float, velocity: Float, insetPager: Boolean) {
+    // Bound the two-page offscreen texture for tall posters only. The resting
+    // rail and the share capture both draw the original views at full resolution.
+    if (a.width <= 0 || a.height <= 0) return
+    val width = if (insetPager) liquidRasterWidth(a.width, a.height) else a.width
+    val height = (a.height * (width.toFloat() / a.width)).roundToInt().coerceAtLeast(1)
+    val sx = width.toFloat() / a.width
+    val sy = height.toFloat() / a.height
     atlas.setPosition(0, 0, width * 2, height)
     val input = atlas.beginRecording()
     try {
+      input.scale(sx, sy)
       input.drawRenderNode(a)
-      input.translate(width.toFloat(), 0f)
+      input.translate(a.width.toFloat(), 0f)
       input.drawRenderNode(b)
     } finally {
       atlas.endRecording()
@@ -32,7 +39,10 @@ internal class LiquidShader {
     shader.setFloatUniform("motion", progress, velocity, focus, if (reverse) -1f else 1f)
     shader.setFloatUniform("vertical", if (vertical) 1f else 0f)
     atlas.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"))
+    canvas.save()
+    canvas.scale(1f / sx, 1f / sy)
     canvas.drawRenderNode(atlas)
+    canvas.restore()
   }
 
   fun release() {

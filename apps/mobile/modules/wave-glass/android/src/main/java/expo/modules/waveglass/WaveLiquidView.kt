@@ -325,11 +325,15 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
 
   private fun drawPair(canvas: Canvas, a: View, b: View, fraction: Float, axis: String, focus: Float, velocity: Float = speed) {
     val amount = fraction.coerceIn(0f, 1f)
+    if (amount == 0f || amount == 1f) {
+      (if (amount == 0f) a else b).draw(canvas)
+      return
+    }
     record(first, a)
     record(second, b)
     if (Build.VERSION.SDK_INT >= 33) {
       val effect = shader ?: LiquidShader().also { shader = it }
-      effect.draw(canvas, first, second, amount, axis, focus, velocity)
+      effect.draw(canvas, first, second, amount, axis, focus, velocity, interval > 0 && a.width < width)
     } else {
       lens.draw(canvas, first, second, amount, axis, focus, subtle)
     }

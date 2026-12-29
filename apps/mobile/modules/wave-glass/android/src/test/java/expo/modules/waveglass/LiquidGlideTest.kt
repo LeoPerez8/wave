@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LiquidGlideTest {
+  @Test fun limitsOnlyLargePortraitFrames() {
+    assertEquals(540, liquidRasterWidth(864, 1536))
+    assertEquals(360, liquidRasterWidth(360, 640))
+    assertEquals(1080, liquidRasterWidth(1080, 1080))
+    assertEquals(1080, liquidRasterWidth(1080, 380))
+  }
+
   @Test fun pausedDragFollowsTheNativeReturn() {
     val glide = LiquidGlide(0, 1, .4f, .472f, 0f, 550f)
     assertTrue(glide.update(.4f, false, 10))
