@@ -1,3 +1,4 @@
+import { ArtistStack } from "./ArtistStack";
 import { FavoriteSparks } from "./FavoriteSparks";
 import { useReducedMotion } from "@/motion/motionDuration";
 import { useRenderCost } from "@/lib/renderCost";
@@ -534,11 +535,13 @@ export function PlayerView({ item, details }: Props) {
   const marquee = useMarqueeGroup([title, artist, notice === null ? album : null]);
   // Read ahead, so the screens open header-first; only while the sheet is
   // shown, so track changes behind a closed Now Playing don't pay for it.
-  // One artist opens straight away, several open the choice Go to Artist
-  // offers (Core's `artistLink`); a page already open underneath is only uncovered.
+  // Keep a single artist and the cold link live while portraits load.
   const currentTrackId = useVisibleTrackId(shown);
   const parsedTrack = currentTrackId === null ? null : parseTrackId(currentTrackId);
-  const artistTo = details === null ? undefined : artistLink(details.artistIds, COVERED_PATH);
+  const artistTo = useMemo(
+    () => (details === null ? undefined : artistLink(details.artistIds, COVERED_PATH)),
+    [details],
+  );
   const links = useLinkRows(
     shown ? details?.albumId : undefined,
     shown && artistTo?.kind === "open" ? artistTo.artistId : undefined,
@@ -589,6 +592,38 @@ export function PlayerView({ item, details }: Props) {
             },
           }).open();
         };
+  const spoken = adder === undefined ? undefined : spokenWithAdder(artist, adder.name, language);
+  const direct = (
+    <MetaLink
+      label={artist}
+      spoken={spoken}
+      open={
+        openLocalArtist !== null
+          ? openLocalArtist
+          : streamedTo !== undefined
+            ? () => followStreamedArtistLink(streamedTo)
+            : null
+      }
+      hint={strings.playbackText.opensTheArtist}
+      timingKind="artistLink"
+      marquee={marquee}
+      line={1}
+    />
+  );
+  const credits =
+    artistTo?.kind === "choose"
+      ? { ids: artistTo.artistIds }
+      : streamedTo?.kind === "choose"
+        ? { targets: streamedTo.targets }
+        : null;
+  const artistCredit =
+    shown && credits ? (
+      <ArtistStack key={item.id} label={spoken ?? artist} fallback={direct} {...credits}>
+        <MarqueeText text={artist} group={marquee} index={1} kind="detail" standalone={false} />
+      </ArtistStack>
+    ) : (
+      direct
+    );
   return (
     <View className="flex-1" style={{ gap: CELL * 4 }}>
       <NowPlayingArtwork
@@ -630,25 +665,7 @@ export function PlayerView({ item, details }: Props) {
         </View>
         {/* Who added the song ends the artist line, in the star's column; the artist shrinks first. */}
         <View className="flex-row items-center" style={{ gap: CELL }}>
-          <View className="min-w-0 flex-1">
-            <MetaLink
-              label={artist}
-              spoken={
-                adder === undefined ? undefined : spokenWithAdder(artist, adder.name, language)
-              }
-              open={
-                openLocalArtist !== null
-                  ? openLocalArtist
-                  : streamedTo !== undefined
-                    ? () => followStreamedArtistLink(streamedTo)
-                    : null
-              }
-              hint={strings.playbackText.opensTheArtist}
-              timingKind="artistLink"
-              marquee={marquee}
-              line={1}
-            />
-          </View>
+          <View className="min-w-0 flex-1">{artistCredit}</View>
           {adder !== undefined && (
             <View className="items-center" style={{ width: ADDER_COLUMN }}>
               <MemberCircle initial={adder.initial} photoUrl={adder.photoUrl} />

@@ -47,6 +47,8 @@ export interface OverlayRequest {
    * a veil (`OverlayFill`). Its content is rendered once, as with `keepsContent`.
    */
   readonly fills?: boolean;
+  /** A full-window transition that drives its own opacity and movement. */
+  readonly fillMotionMs?: number;
 }
 
 export interface OverlayHandle {
