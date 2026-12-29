@@ -892,23 +892,27 @@ function OrbitSwipe({
           focus={focus}
           step={next?.step ?? 0}
         >
-          <View key={page} collapsable={false}>
-            <LiquidSwap identity={current ?? "own"} order={index}>
-              {render(current)}
-            </LiquidSwap>
-          </View>
-          {next && (
-            <View
-              key={page + next.step}
-              collapsable={false}
-              pointerEvents="none"
-              importantForAccessibility="no-hide-descendants"
-              style={{ position: "absolute", left: 0, right: 0, top: 0 }}
-            >
-              <LiquidSwap identity={next.id ?? "own"} order={index + next.step}>
-                {render(next.id)}
+          {/* A tile exit fade would retain the old native page in the two-child lens. */}
+          <LayoutAnimationConfig key={page} skipExiting>
+            <View collapsable={false}>
+              <LiquidSwap identity={current ?? "own"} order={index}>
+                {render(current)}
               </LiquidSwap>
             </View>
+          </LayoutAnimationConfig>
+          {next && (
+            <LayoutAnimationConfig key={page + next.step} skipExiting>
+              <View
+                collapsable={false}
+                pointerEvents="none"
+                importantForAccessibility="no-hide-descendants"
+                style={{ position: "absolute", left: 0, right: 0, top: 0 }}
+              >
+                <LiquidSwap identity={next.id ?? "own"} order={index + next.step}>
+                  {render(next.id)}
+                </LiquidSwap>
+              </View>
+            </LayoutAnimationConfig>
           )}
         </LiquidDrag>
       </View>

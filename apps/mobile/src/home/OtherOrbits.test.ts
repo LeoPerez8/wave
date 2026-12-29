@@ -901,9 +901,14 @@ test("a grid swipe follows the photo order, includes Mine and keeps a single gri
   delete harness.held;
   assert.deepEqual(selected(), ["Mine"]);
   act(() => pan().onUpdate({ translationX: -190, velocityX: -650, y: 82 }));
+  const incoming = songCards(tree)[0];
+  const pages = detector().findAll((node) => node.props.skipExiting === true);
+  assert.equal(pages.length, 2, "neither grid can linger in the lens for a tile exit fade");
+  assert.equal(pages[0]!.findAllByType("own-grid" as never).length, 1);
   swipe(-200);
   finishDrag();
   assert.deepEqual(selected(), ["Eva"]);
+  assert.ok(songCards(tree)[0] === incoming, "the preview becomes the active grid in place");
   assert.equal(songCards(tree).length, 9);
   assert.equal(tree.root.findAllByType("own-grid" as never).length, 0);
   act(() => pan().onUpdate({ translationX: 145, velocityX: 210, y: 70 }));
