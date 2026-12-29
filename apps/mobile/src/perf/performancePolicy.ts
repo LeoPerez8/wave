@@ -243,9 +243,9 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
   },
   "stats/recapAvailabilityLive.ts#getRecapAvailability": {
     howOften:
-      "Once per changed history/calendar version requested by settled visible Home or Stats; unchanged returns reuse the cache.",
+      "Once per changed history/calendar version after settlement or during background playback.",
     reason:
-      "One retained availability cache calls bounded Stats.recaps only for visible settled Home/Stats, sharing in-flight work and retaining the last usable answer. Real store/cache tests verify zero return SQL, hidden coalescing, cancellation and stale-result rejection.",
+      "The player and Stats share one bounded Stats.recaps read, retaining qualifying periods for Home before release. Real store/cache tests verify zero return SQL, hidden coalescing, cancellation and stale-result rejection.",
     capabilities: ["stats/Stats.ts#recaps"],
   },
   "app/library/discover-mix/[id].tsx#DiscoverMixScreen": {

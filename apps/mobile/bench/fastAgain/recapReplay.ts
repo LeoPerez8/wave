@@ -56,7 +56,7 @@ export const createRecapReplay = async (root: string, fixture: FastAgainFixture)
   const read = (now: number, signal?: AbortSignal) => {
     work.reads++;
     open();
-    const effect = typeof source === "function" ? source(now, turn) : source;
+    const effect = typeof source === "function" ? source(now, turn, "includePending") : source;
     pending = Effect.runPromise(effect as Effect.Effect<readonly RecapPeriod[], unknown>, {
       signal,
     });

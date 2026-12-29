@@ -250,7 +250,7 @@ AppState.addEventListener("change", (state) => {
 });
 
 // Headless starts (Android Auto with no activity) report "background" too.
-const settledOrAway = openWhileBackgrounded(
+export const settledOrAway = openWhileBackgrounded(
   { settled: isScreenSettled, subscribe: onScreenSettled },
   {
     backgrounded,
