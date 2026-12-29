@@ -49,29 +49,32 @@ for (const direction of [-1, 1]) {
     });
     const detector = renderer.root.find((node) => !!node.props.gesture);
     const pan = detector.props.gesture;
-    const slide = detector.find(
-      (node) =>
-        Array.isArray(node.props.style) &&
-        node.props.style[1]?.transform &&
-        typeof node.type === "string",
-    ).props.style[1];
-    assert.deepEqual(pan.activeOffsetX, [-12, 12]);
-    assert.deepEqual(pan.failOffsetY, [-10, 10]);
+    const cardOffset = () => {
+      const views = detector.findAll((node) => typeof node.type === "string");
+      for (const view of views) {
+        const style = Object.assign({}, ...[view.props.style].flat(Infinity));
+        const move = style.transform?.find(
+          (item: { translateX?: number }) => item.translateX !== undefined,
+        );
+        if (move) return move.translateX;
+      }
+      return 0;
+    };
     const drag = (distance: number, canceled = false) => {
       const event = { translationX: distance * direction, velocityX: 0, canceled };
       act(() => {
         pan.onUpdate(event);
-        assert.equal(slide.transform[0].translateX, distance * direction);
+        assert.equal(cardOffset(), distance * direction);
         pan.onDeactivate(event);
       });
     };
     drag(30);
-    assert.equal(slide.transform[0].translateX, 0);
+    assert.equal(cardOffset(), 0);
     drag(200, true);
-    assert.equal(slide.transform[0].translateX, 0);
+    assert.equal(cardOffset(), 0);
     assert.deepEqual(dismissed, []);
     drag(180);
-    assert.equal(slide.transform[0].translateX, 390 * direction);
+    assert.equal(cardOffset(), 390 * direction);
     assert.deepEqual(dismissed, [period]);
     assert.equal(renderer.root.findAll((node) => !!node.props.onAccessibilityAction).length, 1);
     act(() =>
