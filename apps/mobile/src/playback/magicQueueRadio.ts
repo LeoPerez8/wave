@@ -29,7 +29,6 @@ import {
   MAGIC_QUEUE_TRANSITIONS_EXPERIMENT,
   magicQueueRunsWithoutYtMusic,
   magicSessionDisliked,
-  magicSessionOrbit,
   availableMagicSongsSteps,
   filterSteps,
   mapSteps,
@@ -71,7 +70,7 @@ import { YtMusic } from "@/ytmusic/YtMusic";
 import type { SongRadioSeed } from "./songRadioSession";
 import type { SongRadioRead } from "./songRadioReaders";
 import { createAppSongRadioReaders } from "./songRadioSetup";
-import { openingGenreSnapshot } from "./magicOpeningPass";
+import { followsOrbitSong, openingGenreSnapshot } from "./magicOpeningPass";
 import { releaseCandidates } from "./releaseCandidates";
 import { sessionOrbitLibraryId } from "./orbitLibrary";
 
@@ -399,11 +398,7 @@ const rankMagicRadios = (
     const rankings: MagicRanking[] = [];
     let frozen: readonly SongRadioRead[] | undefined;
     let checkpoint: MagicSession | undefined;
-    const orbitSong =
-      session.seed.kind === "track" &&
-      !session.continuation &&
-      !session.dj &&
-      magicSessionOrbit(session) !== null;
+    const orbitSong = followsOrbitSong(session);
     const streamPool: YtAlbumSong[] = [];
     const initialSession = () => checkpoint ?? sessionNow?.() ?? session;
     const radioPages = (group: readonly SongRadioSeed[], original: boolean, start: boolean) =>

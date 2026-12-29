@@ -13,12 +13,14 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 
+const singleSong = (session: MagicSession) =>
+  session.seed.kind === "track" && !session.continuation && !session.dj;
+
+export const followsOrbitSong = (session: MagicSession) =>
+  singleSong(session) && magicSessionOrbit(session) !== null;
+
 export const opensWithGenres = (session: MagicSession) =>
-  session.batches === 0 &&
-  session.seed.kind === "track" &&
-  !session.continuation &&
-  (!session.tasteMembers || magicSessionOrbit(session) !== null) &&
-  !session.dj;
+  session.batches === 0 && (session.tasteMembers ? followsOrbitSong(session) : singleSong(session));
 
 const CHECKPOINTS = [10, 25];
 
@@ -76,6 +78,86 @@ interface OpeningPass<E, R> {
   readonly publish: (update: Update, current: Snapshot) => Effect.Effect<boolean, E, R>;
 }
 
+const sameSnapshot = (a: Snapshot, b: Snapshot) =>
+  a.session === b.session && a.state === b.state && a.dislikes === b.dislikes;
+
+const openingStreams = (update: Update) =>
+  update.batch.songs.slice(0, 5).flatMap((p) => (p.source === "stream" && p.song ? [p.song] : []));
+
+const openingDeadline = (urgent: Effect.Effect<void>) =>
+  Effect.raceFirst(urgent, Effect.sleep(45_000));
+
+/** One publication. If a check changes the first five, check only newcomers under the same deadline. */
+const runOrbitOpening = <E, R>(pass: OpeningPass<E, R>, preview: Update) =>
+  Effect.gen(function* () {
+    const attempted = new Set<string>();
+    const deadline = yield* Effect.forkScoped(openingDeadline(pass.urgent));
+    let escaped = false;
+    let checked = 0;
+    let requests = 0;
+    let failed = 0;
+    const untried = ({ videoId }: YtAlbumSong) => {
+      if (attempted.has(videoId)) return false;
+      attempted.add(videoId);
+      return true;
+    };
+    let opening = [...(pass.stream ? [pass.stream] : []), ...openingStreams(preview)].filter(
+      untried,
+    );
+    for (;;) {
+      if (opening.length) {
+        let latest: RadioGenreProgress | undefined;
+        const classify = pass
+          .classify({
+            opening,
+            reserve: [],
+            progress: (next) => {
+              latest = next;
+            },
+          })
+          .pipe(
+            Effect.match({
+              onSuccess: (result) => {
+                latest = result;
+              },
+              onFailure: () => {
+                failed++;
+              },
+            }),
+          );
+        escaped = yield* Effect.raceFirst(
+          Effect.as(classify, false),
+          Effect.as(Fiber.join(deadline), true),
+        );
+        checked += latest?.checked ?? 0;
+        requests += latest?.requests ?? 0;
+        failed += latest?.failed ?? 0;
+      }
+      const snapshot = pass.snapshot();
+      if (!snapshot || snapshot.session.id !== pass.sessionId) return null;
+      const ranking = yield* pass.rank(snapshot.session);
+      const update = yield* pass.select(magicOpeningSteps({ ...snapshot, ...ranking }));
+      const live = pass.snapshot();
+      if (!live || live.session.id !== pass.sessionId) return null;
+      opening = [];
+      if (!sameSnapshot(live, snapshot)) continue;
+      if (!update || !update.batch.songs.length) return null;
+      if (!escaped) {
+        opening = openingStreams(update).filter(untried);
+        if (opening.length) continue;
+      }
+      if (!(yield* pass.publish(update, snapshot))) continue;
+      const songs = update.opening.visible.size;
+      return {
+        firstAt: Date.now(),
+        firstSongs: songs,
+        escaped,
+        songs,
+        progress: { checked, total: attempted.size, requests, failed, openingDone: !escaped },
+      };
+    }
+  }).pipe(Effect.scoped);
+
 /** A single classifier pass, with a single consumer so checkpoints cannot overtake one another. */
 export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
   Effect.gen(function* () {
@@ -83,20 +165,17 @@ export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
     if (!first || first.session.id !== pass.sessionId) return null;
     const preview = yield* pass.select(magicOpeningSteps({ ...first, ...pass.initial }));
     if (!preview) return null;
+    if (magicSessionOrbit(first.session)) return yield* runOrbitOpening(pass, preview);
     const seen = new Set<string>();
     const unique = ({ videoId }: YtAlbumSong) => {
       if (seen.has(videoId) || seen.size >= (pass.stream ? 50 : 49)) return false;
       seen.add(videoId);
       return true;
     };
-    const orbit = magicSessionOrbit(first.session) !== null;
-    const opening = [
-      ...(pass.stream ? [pass.stream] : []),
-      ...preview.batch.songs
-        .slice(0, 5)
-        .flatMap((p) => (p.source === "stream" && p.song ? [p.song] : [])),
-    ].filter(unique);
-    const reserve = orbit ? [] : pass.pool.filter(unique);
+    const opening = [...(pass.stream ? [pass.stream] : []), ...openingStreams(preview)].filter(
+      unique,
+    );
+    const reserve = pass.pool.filter(unique);
     const wake = yield* Queue.sliding<void>(1);
     let checked: RadioGenreProgress = {
       checked: 0,
@@ -135,7 +214,7 @@ export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
       ),
     );
     const deadline = yield* Effect.forkChild(
-      Effect.raceFirst(pass.urgent, Effect.sleep(45_000)).pipe(
+      openingDeadline(pass.urgent).pipe(
         Effect.map(() => {
           early = true;
           notify();
@@ -164,8 +243,7 @@ export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
         const snapshot = pass.snapshot();
         if (!snapshot || snapshot.session.id !== pass.sessionId) return null;
         // A check finishing mid-rank may be newer than the genres that rank read.
-        const eligible =
-          !orbit && !previous && !final && !early ? new Set(checkedVideos) : undefined;
+        const eligible = !previous && !final && !early ? new Set(checkedVideos) : undefined;
         const ranking = yield* pass.rank(snapshot.session);
         if (eligible && ranking.knownVideos) for (const id of ranking.knownVideos) eligible.add(id);
         const update = yield* pass.select(
@@ -178,12 +256,7 @@ export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
         );
         const live = pass.snapshot();
         if (!live || live.session.id !== pass.sessionId) return null;
-        if (
-          live.session !== snapshot.session ||
-          live.state !== snapshot.state ||
-          live.dislikes !== snapshot.dislikes
-        )
-          continue;
+        if (!sameSnapshot(live, snapshot)) continue;
         if (!update) return null;
         // Edits or new evidence can rule out the entire priority group.
         if (update.needsAlternative || (!previous && update.batch.songs.length === 0)) {
@@ -205,7 +278,7 @@ export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
       }
       const state = pass.snapshot()?.state;
       const exhausted = urgent && state && openingNeedsRefill(state);
-      if (orbit || (final && refining) || exhausted)
+      if ((final && refining) || exhausted)
         return { firstAt, firstSongs, escaped, songs: previous.visible.size, progress: checked };
       if (final) notify();
       lastCount = count;
