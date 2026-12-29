@@ -175,6 +175,22 @@ describe("yearly Recaps", () => {
     assert.equal(recap({ period: year2026, listening, songs: [] }).minutesListened, 120);
   });
 
+  test("highlights count plays, local days and whole minutes per month across the year", () => {
+    const listening = [
+      listened(at(2025, 12, 31, 23, 59), HOUR),
+      listened(at(2026, 1, 1), 40_000),
+      listened(at(2026, 1, 1, 23), 40_000),
+      listened(at(2026, 12, 31, 23, 30), HOUR),
+      listened(at(2027, 1, 1, 0), HOUR),
+    ];
+    const songs = [song(1, 2, 80_000), song(2, 1, HOUR)];
+    assert.deepEqual(recap({ period: year2026, listening, songs }).highlights, {
+      plays: 3,
+      days: 2,
+      months: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 60],
+    });
+  });
+
   test("in Portuguese, a month's title names the month before the year", () => {
     const pt = catalogueOf("pt-BR");
     assert.equal(recapTitle({ kind: "month", year: 2026, month: 3 }, pt), "Março de 2026");
