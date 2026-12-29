@@ -35,7 +35,7 @@ import { appRuntime } from "@/library/runtime";
 import { playHistoryVersion } from "@/playback/PlayHistory";
 import { useScreenSight } from "@/lib/screenSight";
 
-import { getOpenedRecaps } from "./openedRecaps";
+import { getDismissedRecaps } from "./dismissedRecaps";
 import { knownRecaps, useRecapAvailability } from "./recapAvailabilityLive";
 import { Stats, type ArtistStats, type LoadedRecap, type Ranked, type StatsSong } from "./Stats";
 
@@ -210,9 +210,8 @@ export const useTopArtists = (
 export const useRecaps = useRecapAvailability;
 
 /** Home adopts new availability only when it becomes visible, keeping this visit's layout. */
-export const useRecapToAnnounce = (painted: boolean): RecapPeriod | null => {
+export const useRecapToAnnounce = (): RecapPeriod | null => {
   const sight = useScreenSight();
-  useRecapAvailability(painted);
   const readVisible = useCallback(
     () => sight.visible() && AppState.currentState === "active",
     [sight],
@@ -222,7 +221,7 @@ export const useRecapToAnnounce = (painted: boolean): RecapPeriod | null => {
   const [first] = useState(() =>
     startHomeRecap({
       available: knownRecaps(),
-      opened: getOpenedRecaps(),
+      opened: getDismissedRecaps(),
       visible: readVisible(),
     }),
   );
@@ -233,7 +232,7 @@ export const useRecapToAnnounce = (painted: boolean): RecapPeriod | null => {
       const input = {
         visible: readVisible(),
         available: knownRecaps(),
-        opened: getOpenedRecaps(),
+        opened: getDismissedRecaps(),
       };
       const next = homeRecapVisibility(announcement.current, input);
       announcement.current = next;

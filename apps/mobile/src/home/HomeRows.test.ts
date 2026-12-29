@@ -79,7 +79,7 @@ const [{ default: Home }] = await loadWithStubs<[typeof import("../app/(tabs)/in
     ),
     "@/perf/perf": noop("useRenderCount"),
     "@/stats/hooks": noop("useRecapToAnnounce"),
-    "@/stats/RecapEntry": noop("RecapCard"),
+    "@/home/HomeRecap": noop("HomeRecap"),
     "@/motion/menuRequest": noop("openArmedAnchoredMenu"),
   },
 );

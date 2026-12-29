@@ -138,10 +138,10 @@ const builds = await reactCompilerBuilds<Hooks>(new URL("./hooks.ts", import.met
        };
        export const libraryQueryResult = async (query) => t().results.get(query.key);`,
   ),
-  "./openedRecaps": stubModule(`export const getOpenedRecaps = () => [];`),
+  "./dismissedRecaps": stubModule(`export const getDismissedRecaps = () => [];`),
   "./recapAvailabilityLive": stubModule(
     `export const knownRecaps = () => globalThis.__statsHooksTest.recaps();
-       export const useRecapAvailability = () => undefined;`,
+       export const useRecapAvailability = () => { throw Error("Home started discovery"); };`,
   ),
 });
 
@@ -388,7 +388,7 @@ for (const [build, hooks] of Object.entries(builds)) {
     let announced: unknown;
     function Home() {
       renders++;
-      announced = hooks.useRecapToAnnounce(true);
+      announced = hooks.useRecapToAnnounce();
       return null;
     }
     let renderer: ReactTestRenderer | undefined;

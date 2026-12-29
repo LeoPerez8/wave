@@ -101,10 +101,10 @@ function FieldCrop({
 
 /**
  * Home's card for a new Recap (Core's `recapToAnnounce`), shown until it's
- * opened: a banner on the Recap's field with the month (or year) large, in the
+ * dismissed: a banner on the Recap's field with the month (or year) large, in the
  * field's pastel ink. Tapping it plays its stories.
  */
-export function RecapCard({ period }: { period: RecapPeriod }) {
+export function RecapCard({ period, onDismiss }: { period: RecapPeriod; onDismiss: () => void }) {
   const { strings } = useLocalisation();
   const sizes = useDrawnTextSizes();
   const { fontScale } = useWindowDimensions();
@@ -116,6 +116,14 @@ export function RecapCard({ period }: { period: RecapPeriod }) {
     <Press
       accessibilityRole="button"
       accessibilityLabel={`${ready}: ${recapTitle(period, strings)}`}
+      accessibilityActions={[
+        { name: "activate" },
+        { name: "dismiss", label: strings.imports.dismiss },
+      ]}
+      onAccessibilityAction={({ nativeEvent }) => {
+        if (nativeEvent.actionName === "dismiss") onDismiss();
+        if (nativeEvent.actionName === "activate") openRecap(period);
+      }}
       onPress={() => openRecap(period)}
       haptic="selection"
       onLayout={({ nativeEvent }) =>
