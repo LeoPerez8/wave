@@ -70,7 +70,12 @@ import { YtMusic } from "@/ytmusic/YtMusic";
 import type { SongRadioSeed } from "./songRadioSession";
 import type { SongRadioRead } from "./songRadioReaders";
 import { createAppSongRadioReaders } from "./songRadioSetup";
-import { followsOrbitSong, openingGenreSnapshot, radioLibraryFallback } from "./magicOpeningPass";
+import {
+  followsOrbitSong,
+  openingGenreSnapshot,
+  radioLibraryFallback,
+  radioOnline,
+} from "./magicOpeningPass";
 import { releaseCandidates } from "./releaseCandidates";
 import { sessionOrbitLibraryId } from "./orbitLibrary";
 
@@ -170,7 +175,9 @@ export const startMagicRadioRead = (
   {
     sessionNow,
     deadlineAt,
+    opening = false,
   }: {
+    readonly opening?: boolean;
     readonly sessionNow?: () => MagicSession;
     /** When the radio reads stop (epoch ms), if they share a deadline with what came before them. */
     readonly deadlineAt?: number;
@@ -196,7 +203,7 @@ export const startMagicRadioRead = (
         ),
     );
     const readers = radioReaders(yt, context);
-    const connected = ytMusicEnabled() && online();
+    const connected = ytMusicEnabled() && radioOnline(session, opening, online());
     const before = yield* readers.current(session.id, [...seeds, ...liked]);
     const plan = yield* Deferred.make<MagicRadioLow>();
     const originalIds = new Set(seeds.map((seed) => seed.id));
@@ -255,6 +262,7 @@ export const magicQueueYtCandidates = (
       radio !== undefined
         ? radio
         : yield* startMagicRadioRead(session, drawn, {
+            opening,
             ...(sessionNow === undefined ? {} : { sessionNow }),
             ...(deadlineAt === undefined ? {} : { deadlineAt }),
           });
@@ -397,6 +405,11 @@ const rankMagicRadios = (
     let frozen: readonly SongRadioRead[] | undefined;
     let checkpoint: MagicSession | undefined;
     const orbitSong = followsOrbitSong(session);
+    const availability = () => ({
+      online: radioOnline(session, !!opening, online()),
+      ytMusic: ytMusicEnabled(),
+      cachedVideos,
+    });
     const streamPool: YtAlbumSong[] = [];
     const initialSession = () => checkpoint ?? sessionNow?.() ?? session;
     const radioPages = (group: readonly SongRadioSeed[], original: boolean, start: boolean) =>
@@ -533,10 +546,7 @@ const rankMagicRadios = (
             exclude,
             preferOrbitMatches: orbitSong,
             reserveStreamMismatches: !!opening && !session.continuation,
-            libraryFallback: radioLibraryFallback(current, {
-              online: online(),
-              ytMusic: ytMusicEnabled(),
-            }),
+            libraryFallback: radioLibraryFallback(current, availability()),
           },
         );
         const songs = yield* runSteps(
@@ -548,11 +558,7 @@ const rankMagicRadios = (
                     song.source === "stream" ? !song.song?.explicit : !explicit.has(song.trackId),
                   )
                 : all;
-            return yield* availableMagicSongsSteps(current, songs, {
-              online: online(),
-              ytMusic: ytMusicEnabled(),
-              cachedVideos,
-            });
+            return yield* availableMagicSongsSteps(current, songs, availability());
           })(),
           freeTurnEffect,
         );

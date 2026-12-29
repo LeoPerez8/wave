@@ -19,6 +19,7 @@ import {
 import type { RadioGenreProgress } from "@wave/client/genreClassifier";
 import {
   radioLibraryFallback,
+  radioOnline,
   openingGenreSnapshot,
   opensWithGenres,
   runMagicOpening,
@@ -152,6 +153,38 @@ test("a shuffled continuation checks online picks, but offline files need no cla
   assert.equal(opensWithGenres(continuation, true, true), true);
   assert.equal(opensWithGenres(continuation, false, false), false);
   assert.equal(opensWithGenres(session, true, true), false);
+});
+
+test("a continuation started without streaming sticks to files until the next batch", () => {
+  for (const loss of ["online", "ytMusic"] as const) {
+    const { session: original } = fixture(true);
+    const session = { ...original, continuation: true };
+    const access = { online: true, ytMusic: true };
+    access[loss] = false;
+    const opening = opensWithGenres(session, false, access.online && access.ytMusic);
+    access[loss] = true;
+    const picks = (batches: number) => {
+      const current = { ...session, batches };
+      const where = {
+        online: radioOnline(current, opening, access.online),
+        ytMusic: access.ytMusic,
+        cachedVideos: null,
+      };
+      const ranked = rankRadioSongs(
+        { artists: ["Seed"] },
+        {
+          pages: [{ id: "radio", artists: [], songs: [song(1)] }],
+          library: [
+            { trackId: "local", artists: [magicArtistKey("Unrelated")], genre: null, style: null },
+          ],
+        },
+        { libraryFallback: radioLibraryFallback(current, where) },
+      );
+      return availableMagicSongs(current, ranked, where).map((s) => s.trackId);
+    };
+    assert.deepEqual(picks(0), ["local"]);
+    assert.deepEqual(picks(1), ["yt:1"]);
+  }
 });
 
 for (const phase of ["checks", "final selection"] as const)

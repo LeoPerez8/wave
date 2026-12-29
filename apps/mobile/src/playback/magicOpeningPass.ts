@@ -27,6 +27,10 @@ export const opensWithGenres = (session: MagicSession, shuffle = false, canStrea
     ? canStream && !session.tasteMembers && !session.dj
     : !shuffle && (session.tasteMembers ? followsOrbitSong(session) : singleSong(session)));
 
+/** If checks never started, a reconnect may supply streams only from the next batch. */
+export const radioOnline = (session: MagicSession, opening: boolean, online: boolean) =>
+  online && (!session.continuation || session.batches > 0 || opening);
+
 /** Each ranking reads current availability. An opening can outlive its radio connection. */
 export const radioLibraryFallback = (
   session: MagicSession,
