@@ -94,6 +94,7 @@ const readRecapAvailability = (
   kept: KeptRecapPages,
   now: number,
   between: Turn,
+  scope: "released" | "includePending",
 ): Effect.Effect<readonly RecapPeriod[], LibraryStoreError, BackgroundWorkName> =>
   Effect.gen(function* () {
     // Taken before any page is read: a write after it is one the next read re-reads.
@@ -106,7 +107,7 @@ const readRecapAvailability = (
       const page = yield* store.countedListeningPage(after);
       kept.pages.add({ after, rows: page.rows, next: page.next });
     }
-    return yield* runSteps(kept.pages.finish(now), between);
+    return yield* runSteps(kept.pages.finish(now, scope), between);
   });
 
 /** Stats over the Library's play history (`Stats`'s layer builds it on first use). */
@@ -122,8 +123,8 @@ export const make = Effect.gen(function* () {
     genre: (key, period) => statsGenrePage(store, includeStreamedGenres, key, period),
     listening: (period) => Effect.suspend(() => store.statsListening(period, Date.now())),
     artist: (artistId, strings) => artistListeningStats(store, artistId, strings),
-    recaps: (now, between) =>
-      readRecapAvailability(store, keptRecapPages, now, between).pipe(
+    recaps: (now, between, scope = "released") =>
+      readRecapAvailability(store, keptRecapPages, now, between, scope).pipe(
         namedWork("Recap availability"),
       ),
     recapHistoryVersion: store.listeningHistoryVersion,

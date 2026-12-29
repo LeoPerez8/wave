@@ -124,6 +124,11 @@ export const startServices = (by: ServicesStarter): void => {
   void connectPlayer();
   // Each song that starts goes up while the profile is public, with the app or without it.
   startListeningNow();
+  afterFirstSettled("recapAvailability", () => {
+    void import("@/stats/recapAvailabilityLive")
+      .then(({ startRecapAvailability }) => startRecapAvailability())
+      .catch((error: unknown) => console.warn("[wave] Could not start Recap availability", error));
+  });
   startPlayingSearches();
   // It reads every playlist's unsearched songs: in the app, after the first screen.
   if (by === "app") afterFirstSettled("backgroundFill", startBackgroundFill);

@@ -75,10 +75,11 @@ export class Stats extends Context.Service<
       artistId: number,
       strings: Catalogue,
     ) => Effect.Effect<ArtistStats, LibraryStoreError>;
-    /** Every period with a Recap now, newest first (Core's `availableRecaps`). */
+    /** Newest first. Only the shared availability store asks for pending periods too. */
     readonly recaps: (
       now: number,
       between: Turn,
+      scope?: "released" | "includePending",
     ) => Effect.Effect<readonly RecapPeriod[], LibraryStoreError>;
     readonly recapHistoryVersion: RecapHistoryVersion;
     /** `period`'s Recap, its slides' rows loaded; null when the period has no Recap now. */

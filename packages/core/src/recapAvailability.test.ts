@@ -7,6 +7,7 @@ import {
   createKeptRecapAvailability,
   createRecapAvailability,
   recapToAnnounce,
+  releasedRecaps,
 } from "./index.ts";
 
 // Register here so node:test attributes the timing to this file.
@@ -53,6 +54,22 @@ const finished = <A>(steps: Generator<void, A>): A => {
   while (!next.done) next = steps.next();
   return next.value;
 };
+
+test("kept history prepares both releases before December 17", () => {
+  const kept = createKeptRecapAvailability();
+  kept.add({
+    after: 0,
+    rows: [{ startedAt: at(2026, 12, 10), listenedMs: 20 * hour }],
+    next: null,
+  });
+  const eligible = finished(kept.finish(at(2026, 12, 16), "includePending"));
+  const year = { kind: "year", year: 2026 };
+  const december = { kind: "month", year: 2026, month: 12 };
+  assert.deepEqual(eligible, [year, december]);
+  assert.deepEqual(releasedRecaps(eligible, at(2026, 12, 16, 23, 59)), []);
+  assert.deepEqual(releasedRecaps(eligible, at(2026, 12, 17)), [year]);
+  assert.deepEqual(releasedRecaps(eligible, at(2027, 1, 1)), [year, december]);
+});
 
 /** A play table as `countedListeningPage` pages it: [size] plays a page, by id. */
 const pagesOf = (

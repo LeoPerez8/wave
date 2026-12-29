@@ -677,6 +677,7 @@ export {
   recapBack,
   recapBarFill,
   recapCalendarStep,
+  releasedRecaps,
   recapCardFileName,
   recapForward,
   recapHourLabel,
