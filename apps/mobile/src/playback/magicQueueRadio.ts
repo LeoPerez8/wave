@@ -364,13 +364,11 @@ const rankMagicRadios = (
       });
     // A streamed seed can acquire a confirmed genre between checkpoints.
     const streamId =
-      opening && streamedTrackId(session.seed.id) ? session.radioSeed?.videoId : undefined;
-    const seedRanking = {
-      artists,
-      profile: session.faithful
-        ? magicFaithfulGenreProfile(session, profileOf)
-        : magicSeedProfile(session, profileOf),
-    };
+      opening && !session.continuation && streamedTrackId(session.seed.id)
+        ? session.radioSeed?.videoId
+        : undefined;
+    const seedProfile = session.faithful ? magicFaithfulGenreProfile : magicSeedProfile;
+    const seedRanking = { artists, profile: seedProfile(session, profileOf) };
     // The Library half of the original rankings, weighed once for the signals it was weighed
     // with: a batch ranks its radios several times (#1584).
     let prepared: {
@@ -466,7 +464,15 @@ const rankMagicRadios = (
           const row = find(song);
           return row !== null && songHasFile(row) ? row : null;
         };
-        if (opening && !orbitSong && original && !start && !faithfulFallback && !checkpoint) {
+        if (
+          opening &&
+          !session.continuation &&
+          !orbitSong &&
+          original &&
+          !start &&
+          !faithfulFallback &&
+          !checkpoint
+        ) {
           for (const radio of radios)
             streamPool.push(
               ...radio.audio
@@ -526,7 +532,7 @@ const rankMagicRadios = (
             popularity,
             exclude,
             preferOrbitMatches: orbitSong,
-            reserveStreamMismatches: !!opening,
+            reserveStreamMismatches: !!opening && !session.continuation,
             libraryFallback: magicQueueRunsWithoutYtMusic(session) && !connected,
           },
         );
@@ -601,7 +607,7 @@ const rankMagicRadios = (
           library = latest;
           ({ playableMagic, mapLibrary, explicit, find } = yield* prepareLibrary(library));
           profileOf = yield* runSteps(magicProfileOfSteps(library), freeTurnEffect);
-          seedRanking.profile = magicSeedProfile(session, profileOf);
+          seedRanking.profile = seedProfile(session, profileOf);
           prepared = null;
         }
         if (opening) snapshot = yield* readOpening();
