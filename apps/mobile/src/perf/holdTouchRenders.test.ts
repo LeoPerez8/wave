@@ -40,6 +40,7 @@ const [{ LargeTitleScreen }, { SwipeableRow }, held] = await loadWithStubs<
   {
     ...natives,
     "react-native": stubModule(`
+      export const findNodeHandle = () => null;
       export const Text = "text", View = "view", Pressable = "pressable", ScrollView = "scrollView";
       export const StyleSheet = { hairlineWidth: 1, absoluteFill: {}, create: styles => styles };
       export const AppState = { currentState: "active", addEventListener: () => ({ remove() {} }) };

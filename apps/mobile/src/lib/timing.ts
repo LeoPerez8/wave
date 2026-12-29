@@ -14,7 +14,12 @@ import { WaveAppLog } from "@/native/waveAppLog";
 import { online } from "@/native/waveNative";
 import { PERF_ENABLED, perfMark, registerInputLoad } from "@/perf/perf";
 
-import { interactionCounter, showInteractionSurface } from "./interactionCounts";
+import {
+  registerScrollTiming,
+  endScroll,
+  interactionCounter,
+  showInteractionSurface,
+} from "./interactionCounts";
 import { createTransitionFrames } from "./transitionFrames";
 import { createLinkTapMonitor } from "./linkTapMonitor";
 import { menuPress as menuRowPress } from "./menuPress";
@@ -27,7 +32,12 @@ export const registerPerfPlayback = (read: () => boolean): void => {
   perfPlaying = read;
   registerInputLoad(() => JSON.stringify(observedLoad(activeWork(), read())));
 };
+registerScrollTiming({
+  begin: (id, screen, tag) => WaveAppLog?.beginScroll?.(id, screen, tag),
+  end: (id) => WaveAppLog?.endScroll?.(id),
+});
 const session = createTimingSession({
+  takeScrolls: () => WaveAppLog?.takeScrolls?.() ?? [],
   ...(PERF_ENABLED ? { attempt: (stamp) => perfMark("interaction", JSON.stringify(stamp)) } : {}),
   now: () => performance.now(),
   wallNow: Date.now,
@@ -72,13 +82,15 @@ export const timingBackgroundChanged = (): void => session.backgroundChanged();
  * NativePerformance::now, std::chrono::steady_clock since boot (also CLOCK_MONOTONIC). Same
  * clock, so a touch JS hears late behind a blocked thread still counts its wait (#1347).
  */
-export const timingTouch = ({ nativeEvent }: GestureResponderEvent): void =>
+export const timingTouch = ({ nativeEvent }: GestureResponderEvent): void => {
+  if (nativeEvent.touches.length <= 1) endScroll();
   session.touch(
     nativeEvent.timestamp,
     nativeEvent.touches.length <= 1,
     nativeEvent.pageX,
     nativeEvent.pageY,
   );
+};
 /** The lift's native timestamp, on the same clock: what the press's step counts from (#1600). */
 export const timingTouchEnded = ({ nativeEvent }: GestureResponderEvent): void => {
   // Another finger still down keeps the touch going.
@@ -334,6 +346,7 @@ AppState.addEventListener("change", (state) => {
     for (const hitch of WaveAppLog?.takeTimingHitches?.() ?? []) session.hitch(hitch);
     session.cancel();
     // Before the summary, which can wait for the frames past a touch on Wave opened again.
+    endScroll();
     session.forgetTouch();
     // A settled UI result may still be crossing the bridge. Include it before resetting the window.
     if (frameCollection === null) session.leave();

@@ -27,6 +27,9 @@ type WaveAppLogEvents = {
 
 declare class WaveAppLogModule extends NativeModule<WaveAppLogEvents> {
   /** Appends formatted entries off the JS thread; resolves the log's size in bytes. */
+  beginScroll?(id: number, screen: string, tag: number): void;
+  endScroll?(id: number): void;
+  takeScrolls?(): { screen: string; lostMsPerSecond: number }[];
   timingFrameIntervalMs?(): number;
   backgroundTurn?(): Promise<void>;
   startTimingFrames?(id: number, ageMs: number): void;

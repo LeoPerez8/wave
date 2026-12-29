@@ -26,6 +26,7 @@ export const TIMING_BUDGETS = {
   lateFrameFactor: 1.5,
   hitchMs: 500,
   freezeMs: 3000,
+  scroll: { lostMsPerSecond: 5 },
   summaryIntervalMs: 5 * 60_000,
 } as const;
 
@@ -180,6 +181,7 @@ export interface TimingWindow {
   readonly lostTaps?: number;
   readonly hitches?: readonly number[];
   /** What was counted but not timed (#2786). Without it the line leaves out the interactions. */
+  readonly scrolls?: readonly { readonly screen: string; readonly lostMsPerSecond: number }[];
   readonly interactions?: readonly InteractionCount[];
 }
 
@@ -379,12 +381,12 @@ export const longPressMenuLine = (menu: TimingLongPressMenu): string => {
 };
 
 /** Median averages the two middle values; p90 uses nearest rank (including one sample). */
-const distribution = (values: readonly number[]): string => {
+const distribution = (values: readonly number[], format = timingDuration): string => {
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
   const median =
     sorted.length % 2 === 0 ? (sorted[middle - 1]! + sorted[middle]!) / 2 : sorted[middle]!;
-  return `median ${timingDuration(median)} p90 ${timingDuration(sorted[Math.ceil(sorted.length * 0.9) - 1]!)}`;
+  return `median ${format(median)} p90 ${format(sorted[Math.ceil(sorted.length * 0.9) - 1]!)}`;
 };
 
 /** "push on /albums 9, tab on / 3", most first: the timed kinds by the screen they began on. */
@@ -407,13 +409,34 @@ const timedByScreen = (measurements: readonly TimingMeasurements[]): string => {
  */
 const interactionParts = (
   measurements: readonly TimingMeasurements[],
-  counted: readonly InteractionCount[],
+  interactions: readonly InteractionCount[],
+  scrolls: TimingWindow["scrolls"],
 ): string[] => {
+  const byScreen = new Map<string, number[]>();
+  for (const { screen, lostMsPerSecond } of scrolls ?? []) {
+    if (!Number.isFinite(lostMsPerSecond) || lostMsPerSecond < 0) continue;
+    const samples = byScreen.get(screen) ?? [];
+    samples.push(lostMsPerSecond);
+    byScreen.set(screen, samples);
+  }
+  const parts: string[] = [];
+  const timed = [timedByScreen(measurements)].filter(Boolean);
+  let total = measurements.length;
+  const rate = (value: number) => Math.round(value) + " ms/s";
+  const counted = interactions.flatMap((entry) => {
+    if (entry.kind !== "scroll") return [entry];
+    const values = byScreen.get(entry.screen)?.slice(0, entry.count);
+    if (!values?.length) return [entry];
+    const group = `scroll on ${entry.screen} ${values.length}`;
+    parts.push(`${group} ${distribution(values, rate)}`);
+    timed.push(group);
+    total += values.length;
+    const count = entry.count - values.length;
+    return count ? [{ ...entry, count }] : [];
+  });
   const untimed = counted.reduce((sum, { count }) => sum + count, 0);
-  const timed = timedByScreen(measurements);
-  const parts = [
-    `timed ${measurements.length} of ${measurements.length + untimed} interactions${timed && `: ${timed}`}`,
-  ];
+  const names = timed.join(", ");
+  parts.push(`timed ${total} of ${total + untimed} interactions${names && `: ${names}`}`);
   if (untimed > 0)
     parts.push(
       `counted only ${untimed}: ${counted.map(({ kind, screen, count }) => `${COUNTED_KIND_NAMES[kind]} on ${screen} ${count}`).join(", ")}`,
@@ -474,7 +497,9 @@ export const speedSummaryLine = (window: TimingWindow): string | null => {
   const hitches = window.hitches ?? [];
   parts.push(
     `slow ${measurements.filter(timingBudgetExceeded).length}, lost ${window.lostTaps ?? 0}, hitches ${hitches.length} (longest ${timingDuration(hitches.reduce((max, ms) => Math.max(max, ms), 0))})`,
-    ...(window.interactions === undefined ? [] : interactionParts(measurements, counted)),
+    ...(window.interactions === undefined
+      ? []
+      : interactionParts(measurements, counted, window.scrolls)),
   );
   return parts.join("; ");
 };

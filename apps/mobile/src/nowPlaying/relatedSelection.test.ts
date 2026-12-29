@@ -66,6 +66,7 @@ const [{ RelatedView }, selection] = await loadWithStubs<
     export const LayoutAnimationConfig = ({children}) => children;
   `),
   "react-native": stubModule(`
+    export const findNodeHandle = () => null;
     export const Text = "text", View = "view", Pressable = "pressable", ScrollView = "scrollview";
     export const StyleSheet = { hairlineWidth: 1, absoluteFill: {}, create: styles => styles };
     export const Animated = { ScrollView: "scrollview" };

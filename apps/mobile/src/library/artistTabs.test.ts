@@ -22,6 +22,7 @@ const [{ ArtistTabBar, ReleaseKindPills }, held] = await loadWithStubs<
     },
   }),
   "react-native": stubModule(`
+    export const findNodeHandle = () => null;
     export const View = "view", ScrollView = "scroll-view", Animated = { ScrollView };
     export const useWindowDimensions = () => ({ width: 400 });
   `),

@@ -18,7 +18,9 @@ const setup = (
   const events: string[] = [];
   const timers: (() => void)[] = [];
   const interactions = createInteractionCounter(() => now);
+  const scrolls: { screen: string; lostMsPerSecond: number }[] = [];
   const session = createTimingSession({
+    takeScrolls: () => scrolls.splice(0),
     ...(counting ? { interactions } : {}),
     attempt: (event) => attempts.push(event),
     now: () => now,
@@ -31,6 +33,7 @@ const setup = (
   session.onTransition((event) => events.push(`${event.id}:${event.phase}`));
   return {
     session,
+    scrolls,
     interactions,
     lines,
     events,
@@ -1073,6 +1076,26 @@ test("a window with only counted interactions writes its summary, and starts the
   wallAt(wall() + 300_000);
   session.leave();
   assert.equal(lines.length, 1);
+});
+
+test("a short return keeps scroll readings until the summary that counts their drags", () => {
+  const { session, interactions, scrolls, lines, wallAt, wall } = setup(undefined, {
+    counting: true,
+  });
+  interactions.count("typing");
+  session.leave();
+  interactions.showing("/albums");
+  interactions.claim("scroll");
+  scrolls.push({ screen: "/albums", lostMsPerSecond: 7 });
+  session.leave();
+  assert.equal(lines.length, 1);
+  wallAt(wall() + 300_000);
+  session.leave();
+  assert.ok(lines.at(-1)?.includes("scroll on /albums 1 median 7 ms/s p90 7 ms/s"));
+  interactions.claim("scroll");
+  wallAt(wall() + 300_000);
+  session.leave();
+  assert.ok(lines.at(-1)?.endsWith("counted only 1: scroll on /albums 1"));
 });
 
 test("a tap, Back's gesture and a drag that opened something count as timed alone", () => {

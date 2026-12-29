@@ -17,7 +17,32 @@ export const interactionCounter: InteractionCounter = createInteractionCounter((
 
 let route = "/";
 let surface: string | undefined;
-const show = (): void => interactionCounter.showing(surface ?? route);
+let scrollPort:
+  { begin(id: number, screen: string, tag: number): void; end(id: number): void } | undefined;
+export const registerScrollTiming = (port: NonNullable<typeof scrollPort>): void => {
+  scrollPort = port;
+};
+let serial = 0;
+let active: number | undefined;
+export const endScroll = (id = active): void => {
+  if (id === undefined || id !== active) return;
+  active = undefined;
+  scrollPort?.end(id);
+};
+export const beginScroll = (tag: number | null): number => {
+  endScroll();
+  interactionCounter.claim("scroll");
+  active = ++serial;
+  if (tag !== null) scrollPort?.begin(active, surface ?? route, tag);
+  return active;
+};
+let shown = "/";
+const show = (): void => {
+  const next = surface ?? route;
+  if (shown !== next) endScroll();
+  shown = next;
+  interactionCounter.showing(next);
+};
 
 /** The route in front, from its [segments], so its interactions count under its pattern. */
 export const showInteractionRoute = (segments: readonly string[]): void => {

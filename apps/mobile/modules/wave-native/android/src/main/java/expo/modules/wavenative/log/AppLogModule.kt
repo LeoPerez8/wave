@@ -35,6 +35,7 @@ class AppLogModule : Module() {
   private val context: Context get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
   private val log: AppLogFile get() = AppLogFile.of(context)
   private val timingFrames = AndroidTransitionFrames { context }
+  private val scrolls = AndroidScrollFrames { appContext.currentActivity }
   private val firstFrames = AndroidFirstFrames({ appContext.currentActivity }) { id, atMs ->
     sendEvent("timingFirstFrame", mapOf("id" to id, "atMs" to atMs))
   }
@@ -80,6 +81,7 @@ class AppLogModule : Module() {
     OnActivityEntersForeground { timingFrames.foreground() }
     OnActivityEntersBackground {
       timingFrames.background()
+      scrolls.stop()
       firstFrames.background()
     }
 
@@ -87,6 +89,7 @@ class AppLogModule : Module() {
       Handler(Looper.getMainLooper()).post { timingFrames.background() }
       fabric?.removeUIManagerEventListener(commits)
       fabric = null
+      scrolls.dispose()
       firstFrames.dispose()
       unwatchJs?.invoke()
       unwatchJs = null
@@ -97,6 +100,11 @@ class AppLogModule : Module() {
     // Resolve from Expo's async queue so JS yields without Android's screen-off timer tick.
     AsyncFunction("backgroundTurn") { -> Unit }
 
+    Function("beginScroll") { id: Int, screen: String, tag: Int ->
+      scrolls.begin(id, screen, tag)
+    }
+    Function("endScroll") { id: Int -> scrolls.stop(id) }
+    Function("takeScrolls") { scrolls.take() }
     Function("timingFrameIntervalMs") { timingFrames.intervalMs() }
     Function("startTimingFrames") { id: Int, ageMs: Double ->
       listenToCommits()

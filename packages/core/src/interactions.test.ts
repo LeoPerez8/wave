@@ -219,6 +219,31 @@ describe("interaction counts", () => {
 });
 
 describe("interactions in the speed summary", () => {
+  test("only measured scrolls move from counted to timed, once per screen", () => {
+    const line = speedSummaryLine({
+      ...window,
+      interactions: [
+        { kind: "scroll", screen: "/artist/[id]", count: 3 },
+        { kind: "scroll", screen: "/", count: 1 },
+      ],
+      scrolls: [
+        { screen: "/artist/[id]", lostMsPerSecond: 0 },
+        { screen: "/artist/[id]", lostMsPerSecond: 20 },
+        { screen: "/", lostMsPerSecond: 5 },
+      ],
+    });
+    assert.ok(
+      line?.includes(
+        "scroll on /artist/[id] 2 median 10 ms/s p90 20 ms/s; scroll on / 1 median 5 ms/s p90 5 ms/s",
+      ),
+    );
+    assert.ok(
+      line?.endsWith(
+        "timed 3 of 4 interactions: scroll on /artist/[id] 2, scroll on / 1; counted only 1: scroll on /artist/[id] 1",
+      ),
+    );
+  });
+
   test("timed and counted-only kinds are told apart, each with its screens", () => {
     assert.equal(
       speedSummaryLine({
