@@ -80,7 +80,7 @@ const queueModules = [
   import.meta.resolve("../lib/interactionCounts.ts"),
 ] as const;
 const [
-  { UpNextList },
+  { UpNextList, QueueHeader },
   { useSelectedTarget, currentSelection, startSelection, endSelectionOf },
   { interactionCounter },
 ] = await loadWithStubs<
@@ -268,8 +268,11 @@ const [
     `${nothing("FloatingPillLook")} export const FLOATING_PILL_ROOM = 64;`,
   ),
   "./Background": stubModule(nothing("Background")),
-  "./ShuffleMenu": stubModule(nothing("useShuffleControl")),
-  "./TrackHeader": stubModule(nothing("TrackHeader")),
+  "./ShuffleMenu": stubModule("export const useShuffleControl = () => ({});"),
+  "@/catalog/Artwork": stubModule('export const Artwork = "artwork";'),
+  "@/catalog/MemberCircle": stubModule(nothing("MemberCircle")),
+  "@/motion/Press": stubModule('export const Press = "press";'),
+  "./playingAdder": stubModule("export const usePlayingAdder = () => undefined;"),
 });
 
 /** A queue of ten songs, "k0" to "k9", playing the one at [index]. */
@@ -286,6 +289,40 @@ const show = (state: QueueState) => {
   scope().queue.state = state;
   for (const listener of scope().queue.listeners) listener();
 };
+
+test("a new song rises into the visible Queue header without replacing the player button", async () => {
+  const header = (id: string, visible: boolean) =>
+    createElement(QueueHeader, {
+      item: { id, title: id } as never,
+      onShowPlayer: () => {},
+      visible,
+    });
+  let renderer!: ReactTestRenderer;
+  await act(() => {
+    renderer = create(header("a", true));
+  });
+  try {
+    const press = renderer.root.findByType("press" as never);
+    const entrance = () =>
+      press.findAll(
+        (node) => String(node.type) === "view" && typeof node.props.entering === "function",
+      );
+    await act(() => renderer.update(header("b", true)));
+    assert.equal(press, renderer.root.findByType("press" as never));
+    assert.equal(entrance().length, 1);
+    const rise = entrance()[0]!.props.entering({});
+    assert.ok(rise.initialValues.transform[0].translateY > 0);
+    assert.equal(rise.animations.transform[0].translateY, 0);
+    await act(() => renderer.update(header("c", false)));
+    assert.equal(entrance().length, 0);
+    scope().reduced = true;
+    await act(() => renderer.update(header("d", true)));
+    assert.equal(entrance().length, 0);
+  } finally {
+    scope().reduced = false;
+    await act(() => renderer.unmount());
+  }
+});
 
 /**
  * Frames on demand: Up Next mounts its rows a few a frame, so a test runs the frames itself.
@@ -1447,6 +1484,64 @@ test("finishing a Magic Queue above the sticky heading keeps the song under the 
     assert.equal(scope().scrolledTo, 268);
   } finally {
     scope().opening = null;
+    await act(() => renderer.unmount());
+  }
+});
+
+test("only a fresh lined-up song enters from the side and briefly lights up", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const list = withAdded(1, 3);
+  const renderer = await drawQueue(list);
+  const entering = () =>
+    renderer.root
+      .findAll((node) => String(node.type) === "view" && typeof node.props.entering === "function")
+      .map((node) => node.props.entering);
+  try {
+    assert.equal(entering().length, 0);
+    const next = {
+      ...list,
+      nextKey: 11,
+      entries: [
+        ...list.entries.slice(0, 2),
+        { key: "10", trackId: "t10", contextIndex: null },
+        ...list.entries.slice(2),
+      ],
+    };
+    await act(() => show(next));
+    const visible = { targetGlobalOriginY: 220, targetHeight: 56, windowHeight: 800 };
+    const effects = entering();
+    assert.equal(effects.length, 2);
+    const [slide, glow] = effects.map((effect) => effect(visible));
+    assert.ok(slide.initialValues.transform[0].translateX < 0);
+    assert.equal(slide.animations.transform[0].translateX, 0);
+    assert.ok(glow.initialValues.opacity > 0);
+    assert.equal(glow.animations.opacity, 0);
+    for (const effect of effects)
+      assert.deepEqual(effect({ ...visible, targetGlobalOriginY: 910 }).animations, {});
+    await act(() => t.mock.timers.tick(1500));
+    assert.equal(entering().length, 0);
+    const view = (visible: boolean) =>
+      createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0, visible });
+    await act(() => renderer.update(view(false)));
+    const another = {
+      ...next,
+      nextKey: 12,
+      entries: [...next.entries, { key: "11", trackId: "t10", contextIndex: null }],
+    };
+    await act(() => show(another));
+    await act(() => renderer.update(view(true)));
+    assert.equal(entering().length, 0, "reopening skips additions made out of sight");
+    scope().reduced = true;
+    await act(() =>
+      show({
+        ...another,
+        nextKey: 13,
+        entries: [...another.entries, { key: "12", trackId: "t10", contextIndex: null }],
+      }),
+    );
+    assert.equal(entering().length, 0, "reduced motion skips both the slide and the tint");
+  } finally {
+    scope().reduced = false;
     await act(() => renderer.unmount());
   }
 });

@@ -59,6 +59,7 @@ import { View, useWindowDimensions } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   Easing,
+  type EntryAnimationsValues,
   scrollTo,
   withTiming,
   type LayoutAnimationFunction,
@@ -158,11 +159,14 @@ export const repeatLabel = (mode: RepeatMode, strings: Catalogue): string =>
 export function QueueHeader({
   item,
   onShowPlayer,
+  visible,
 }: {
   item: NonNullable<PlaybackState["item"]>;
   onShowPlayer: () => void;
+  visible: boolean;
 }) {
   const { strings } = useLocalisation();
+  const reduced = useReducedMotion();
   const queue = { shuffle: useQueueShuffle(), repeat: useQueueRepeat() };
   const shuffle = useShuffleControl();
   return (
@@ -171,6 +175,7 @@ export function QueueHeader({
         item={item}
         onShowPlayer={onShowPlayer}
         showsAdder
+        animateChange={visible && !reduced}
         trailing={
           <View className="flex-row">
             <IconButton
@@ -677,6 +682,56 @@ const rowKey = (row: QueueRow): string =>
 
 const rowType = (row: QueueRow): QueueRow["kind"] => row.kind;
 
+function enterQueuedSong(frame: EntryAnimationsValues) {
+  "worklet";
+  const fade = enterContent(frame);
+  if (fade.initialValues.opacity === undefined) return fade;
+  return {
+    initialValues: { opacity: 0, transform: [{ translateX: -CELL * 6 }] },
+    animations: {
+      ...fade.animations,
+      transform: [{ translateX: withTiming(0, timingConfig(layoutDuration(MOTION_MS.skipIn))) }],
+    },
+  };
+}
+
+function lightQueuedSong(frame: EntryAnimationsValues) {
+  "worklet";
+  const fade = enterContent(frame);
+  if (fade.initialValues.opacity === undefined) return fade;
+  return {
+    initialValues: { opacity: 0.22 },
+    animations: {
+      opacity: withTiming(0, timingConfig(layoutDuration(MOTION_MS.artworkCrossfade))),
+    },
+  };
+}
+
+// Queue keys are monotonic. A counter boundary tags even duplicate tracks without
+// diffing a long queue. Retire it so scrolling a new cell into view cannot replay it.
+function useNewQueueKeys(nextKey: number, playingKey: string | null, motion: boolean) {
+  const [previous, setPrevious] = useState({ nextKey, playingKey, motion });
+  const [first, setFirst] = useState<number | null>(null);
+  if (
+    previous.nextKey !== nextKey ||
+    previous.playingKey !== playingKey ||
+    previous.motion !== motion
+  ) {
+    setPrevious({ nextKey, playingKey, motion });
+    setFirst(
+      motion && previous.motion && previous.playingKey === playingKey && previous.nextKey < nextKey
+        ? previous.nextKey
+        : null,
+    );
+  }
+  useEffect(() => {
+    if (first === null) return;
+    const timer = setTimeout(() => setFirst(null), motionDuration(MOTION_MS.artworkCrossfade));
+    return () => clearTimeout(timer);
+  }, [first]);
+  return first;
+}
+
 const rowSize = (row: QueueRow, rowHeight: number, requestsHeight: number): number =>
   row.kind === "opening"
     ? row.height
@@ -1052,6 +1107,7 @@ export const UpNextList = memo(function UpNextList({
   const [listTop, setListTop] = useState(0);
   const reduceMotion = useReducedMotion();
   const motion = visible && !reduceMotion && drag === null && pending.length === 0;
+  const newKeys = useNewQueueKeys(queue.nextKey, playingKey, motion);
   const travel = useSharedValue(0);
   const groundTop = useSharedValue(0);
   const firstHead = useSharedValue(start);
@@ -1255,17 +1311,21 @@ export const UpNextList = memo(function UpNextList({
         item.entry.key,
       );
       if (played) return <HistoryRow shown={row} actions={actions} selecting={selecting} />;
+      const justAdded =
+        newKeys !== null && item.entry.contextIndex === null && Number(item.entry.key) >= newKeys;
       // Keep the wrapper mounted through phase and visibility changes, including mid-gesture.
       return (
         <Animated.View
           key={item.entry.key}
           exiting={motion ? leaveContent : undefined}
           entering={
-            motion &&
-            (revealPicks || (batchAt !== null && item.index >= batchAt)) &&
-            item.entry.contextIndex !== null
-              ? enterContent
-              : undefined
+            justAdded
+              ? enterQueuedSong
+              : motion &&
+                  (revealPicks || (batchAt !== null && item.index >= batchAt)) &&
+                  item.entry.contextIndex !== null
+                ? enterContent
+                : undefined
           }
         >
           <UpNextRow
@@ -1282,6 +1342,14 @@ export const UpNextList = memo(function UpNextList({
             adder={adder}
             reservesAdder={adders.reserved}
           />
+          {justAdded && (
+            <Animated.View
+              pointerEvents="none"
+              className="absolute inset-0 bg-accent"
+              style={{ opacity: 0 }}
+              entering={lightQueuedSong}
+            />
+          )}
         </Animated.View>
       );
     },
@@ -1302,6 +1370,7 @@ export const UpNextList = memo(function UpNextList({
       requests,
       openingShift,
       revealPicks,
+      newKeys,
       batchAt,
       motion,
       statusLines,
@@ -1316,8 +1385,8 @@ export const UpNextList = memo(function UpNextList({
     [rowHeight, requestsHeight],
   );
   const rowState = useMemo(
-    () => ({ tracks, missingIds, drag, selection, adders, requests, rowHeight, motion }),
-    [tracks, missingIds, drag, selection, adders, requests, rowHeight, motion],
+    () => ({ tracks, missingIds, drag, selection, adders, requests, rowHeight, motion, newKeys }),
+    [tracks, missingIds, drag, selection, adders, requests, rowHeight, motion, newKeys],
   );
 
   const failure = batchFailed ? (
