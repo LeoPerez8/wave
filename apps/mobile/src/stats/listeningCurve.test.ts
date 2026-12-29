@@ -6,7 +6,7 @@ import { listeningSpans } from "@wave/core";
 import { loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts";
 
 const opened: number[] = [];
-const settings = { reduced: true };
+const settings = { reduced: true, os: "web", changes: 0, fontScale: 1 };
 Object.assign(globalThis, {
   __curveSettings: settings,
   IS_REACT_ACT_ENVIRONMENT: true,
@@ -15,11 +15,11 @@ Object.assign(globalThis, {
 const url = import.meta.resolve("./StatsTotal.tsx");
 const curve = import.meta.resolve("./ListeningCurve.tsx");
 const [{ StatsTotal }] = await loadWithStubs<[typeof import("./StatsTotal.tsx")]>([url], {
-  ...stubImports([url, curve], /^(?:react|@wave\/core|\.\/ListeningCurve)$/, {
+  ...stubImports([url, curve], /^(?:react|@wave\/core|\.\/ListeningCurve|\.\/chartActions)$/, {
     "react-native": {
-      Platform: '{OS:"web"}',
+      Platform: "{get OS(){return globalThis.__curveSettings.os}}",
       View: '"view"',
-      useWindowDimensions: "()=>({width:360,fontScale:1})",
+      useWindowDimensions: "()=>({width:360,fontScale:globalThis.__curveSettings.fontScale})",
     },
     "@/catalog/grid": { CELL: "8", grid: "{margin:24}" },
     "@/catalog/TitledSection": { TitledSection: '"section"' },
@@ -37,8 +37,14 @@ const [{ StatsTotal }] = await loadWithStubs<[typeof import("./StatsTotal.tsx")]
     },
     "./ChartParts": { ChartAxis: '"axis"' },
   }),
+  "react-native-gesture-handler": stubModule(
+    'export const GestureDetector="detector",usePanGesture=p=>p,useTapGesture=t=>t,useExclusiveGestures=(pan,tap)=>({pan,tap});',
+  ),
+  "react-native-worklets": stubModule(
+    "export const scheduleOnRN=(fn,...args)=>{globalThis.__curveSettings.changes++;fn(...args)}",
+  ),
   "react-native-reanimated": stubModule(
-    'export default { View: "rolling" }; export const FadeInDown={ duration:ms=>ms },FadeOutUp=FadeInDown;',
+    'export const useSharedValue=value=>({get:()=>value,set:v=>{value=v}});export default { View: "rolling" }; export const FadeInDown={ duration:ms=>ms },FadeOutUp=FadeInDown;',
   ),
   "react-native-svg": stubModule(
     'export default "svg"; export const Path="path",Defs="defs",LinearGradient="gradient",Stop="stop",Circle="circle",Line="line",Rect="rect"',
@@ -134,6 +140,47 @@ test("a 360 dp phone rolls digits unless motion is reduced", async () => {
     assert.equal(animated().length, 0);
   } finally {
     settings.reduced = true;
+    await act(() => r.unmount());
+  }
+});
+
+test("native scrub sends only changed points, fails vertically and clears on cancellation", async () => {
+  const spans = listeningSpans("week", new Date(2026, 11, 25).getTime(), null).map((s, i) => ({
+    ...s,
+    listenedMs: i * 60000,
+    latestPlayId: i || null,
+  }));
+  const listening = { period: "week" as const, spans, plays: 6, listenedMs: 21 * 60000 };
+  let r!: ReactTestRenderer;
+  settings.os = "android";
+  settings.fontScale = 1.8;
+  try {
+    await act(() => {
+      r = create(createElement(StatsTotal, { listening }));
+    });
+    const { pan, tap } = r.root.find((n) => String(n.type) === "detector").props.gesture;
+    const section = () => r.root.find((n) => String(n.type) === "section").props;
+    const rest = section().title;
+    assert.ok(section().titleLines >= 2);
+    assert.deepEqual(pan.failOffsetY, [-8, 8]);
+    assert.equal(tap.maxDuration, 350);
+    await act(() => {
+      pan.onBegin({ x: 150 });
+      pan.onUpdate({ x: 151 });
+      pan.onUpdate({ x: 152 });
+    });
+    assert.equal(settings.changes, 1);
+    assert.notEqual(section().title, rest);
+    await act(() => pan.onUpdate({ x: 248 }));
+    assert.equal(settings.changes, 2);
+    await act(() => pan.onFinalize());
+    assert.equal(settings.changes, 3);
+    assert.equal(section().title, rest);
+    await act(() => tap.onActivate({ x: 150 }));
+    assert.equal(opened.at(-1), 3);
+  } finally {
+    settings.os = "web";
+    settings.fontScale = 1;
     await act(() => r.unmount());
   }
 });

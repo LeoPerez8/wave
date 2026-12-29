@@ -1355,6 +1355,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "stats/GenreShares.tsx#GenreShares": {
     reason: "A genre family's name, share and bar as one target that opens its page.",
   },
+  "stats/ListeningCurve.tsx#ListeningCurve": {
+    reason: "The web chart distinguishes a tap into History from inspecting a point by dragging.",
+  },
   "stats/BarChart.tsx#BarChart": {
     reason: "Stats' chart: one press over all its bars opens the bar under the finger.",
   },

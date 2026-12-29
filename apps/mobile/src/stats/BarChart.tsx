@@ -14,6 +14,7 @@ import { grid } from "@/catalog/grid";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { chartActions } from "./chartActions";
 import { ChartAxis } from "./ChartParts";
 
 /** A bar's top corners, tighter once the bars are thin. */
@@ -113,10 +114,7 @@ export function BarChart({
   const top = Math.max(0, ...bars.map((bar) => bar.value));
   const radius = bars.length > THIN_FROM ? RADIUS_THIN : RADIUS_WIDE;
   const quiet = chartShade(accent, background, 0.5);
-  const actions = bars.flatMap(({ openLabel }, index) =>
-    openLabel === undefined ? [] : [{ name: `bar-${index}`, label: openLabel, index }],
-  );
-  const last = actions.at(-1);
+  const actions = onOpen && chartActions(bars, onOpen);
 
   const cell = (width + GAP) / bars.length;
   const barWidth = Math.min(BAR_MAX, Math.max(0, cell - GAP));
@@ -160,26 +158,14 @@ export function BarChart({
     </View>
   );
 
-  if (onOpen === undefined || last === undefined)
+  if (onOpen === undefined || actions === undefined)
     return (
       <View accessible accessibilityRole="image" accessibilityLabel={summary}>
         {drawn}
       </View>
     );
   return (
-    <View
-      accessible
-      accessibilityLabel={summary}
-      accessibilityActions={[
-        { name: "activate", label: last.label },
-        ...actions.map(({ name, label }) => ({ name, label })),
-      ]}
-      onAccessibilityAction={({ nativeEvent: { actionName } }) => {
-        const action =
-          actionName === "activate" ? last : actions.find(({ name }) => name === actionName);
-        if (action !== undefined) onOpen(action.index);
-      }}
-    >
+    <View accessible accessibilityLabel={summary} {...actions}>
       <Press
         accessible={false}
         motion="none"
