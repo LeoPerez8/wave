@@ -1,3 +1,4 @@
+import { formatNumber } from "../formatting.ts";
 import { plural } from "../plural.ts";
 import type { RecapPeriod } from "../recap.ts";
 
@@ -54,14 +55,41 @@ export const recapEn = {
     month: "Your Recap is ready",
     year: "Your year in music is ready",
   } satisfies Record<RecapPeriod["kind"], string>,
-  posterTitles: ["Your year in music", "Your artist of the year", "Your album of the year"],
+  posterTitles: [
+    "Your year in music",
+    "Your artist of the year",
+    "Your most played song",
+    "Your rhythm",
+    "Your musical age",
+    "Your album of the year",
+  ],
   monthlyPosterTitles: [
     "Your month in music",
     "Your artist of the month",
+    "Your most played song",
+    "Your rhythm",
+    "Your musical age",
     "Your album of the month",
   ],
   sharePoster: "Share",
-  posterArtist: "Your top artist",
+  fullscreen: "Full screen",
+  exitFullscreen: "Exit full screen",
+  expandCover: "Enlarge cover",
+  daysWithMusic: "Days with music",
+  listeningTime: "Time listening",
+  discoveriesList: "Among your discoveries",
+  peakDay: "Favorite day",
+  dayNames: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+  streak: "Longest streak",
+  days: (n: number) => (n === 1 ? "1 day" : `${n} days`),
+  monthlyMinutes: "Minutes by month",
+  monthInitials: MONTHS.map((name) => name.charAt(0)),
+  peakMonth: (month: number, minutes: number) =>
+    `${MONTHS[month]} led with ${formatNumber("en", minutes)} ${minutes === 1 ? "minute" : "minutes"}.`,
+  byDecade: "Plays by decade",
+  peakDecade: (percent: number, decade: number) =>
+    `${percent}% of plays with a known release year were songs from the ${decade}s.`,
+  datedPlays: (plays: string) => `${plays} with a known release year`,
   posterPlays: "Plays",
   posterDiscoveries: "New artists",
   posterHour: "Peak listening hour",

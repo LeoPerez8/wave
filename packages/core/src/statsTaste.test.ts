@@ -168,10 +168,12 @@ describe("plays by decade", () => {
       ],
       strongest: 4,
       percent: 55,
+      total: 20,
     });
   });
 
   test("a stray play or two from long before doesn't start the chart", () => {
+    assert.equal(playsByDecade(plays({ 1925: 1, 1968: 2, 1975: 9, 2004: 400 }))?.total, 412);
     const first = (years: Readonly<Record<number, number>>) =>
       playsByDecade(plays(years))?.bars[0]?.decade;
     assert.equal(first({ 1925: 1, 1968: 2, 1975: 9, 2004: 400 }), 1960);
