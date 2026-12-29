@@ -3,7 +3,7 @@
 // and a `pnpm` that records its calls instead of installing or typechecking. The tests run side
 // by side, each on its own copy.
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { copyTree, exec, fixture, git, gitEnv, pathSeparator, slash } from "./test-repo.ts";
@@ -22,6 +22,19 @@ const bash = (dir: string, script: string, ...args: string[]) =>
     cwd: `${dir}/main`,
     env: envFor(dir),
   });
+const bashTimed = (dir: string, seconds: number, script: string, ...args: string[]) =>
+  exec("bash", ["-c", `timeout ${seconds} bash "$@"`, "timed", `${scripts}/${script}`, ...args], {
+    cwd: `${dir}/main`,
+    env: envFor(dir),
+  });
+const waitForFile = async (path: string, timeoutMs = 5000) => {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (existsSync(path)) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.fail(`timed out waiting for ${path}`);
+};
 
 /** The origin, the main checkout cloned from it and the pnpm stub. */
 const bare = fixture("wave-merge-", async (dir) => {
@@ -95,7 +108,7 @@ const setup = async (makeRepo = laned) => {
     bash(dir, "merge-ticket.sh", branch, "feat/9-int", `Merge ${branch}`);
   const worktrees = async () =>
     (await git(main, "worktree", "list", "--porcelain")).split("\n\n").length;
-  return { main, lane, ticket, merge, pnpmCalls, worktrees };
+  return { dir, main, lane, ticket, merge, pnpmCalls, worktrees };
 };
 
 describe("merge-ticket.sh", { concurrency: true }, () => {
@@ -239,5 +252,61 @@ describe("merge-ticket.sh", { concurrency: true }, () => {
     assert.equal(status, 64);
     assert.match(stderr, /scripts\/lane\.sh take feat\/9-int/);
     assert.equal(await worktrees(), 1);
+  });
+
+  it("ignores a lock left behind by a merge process that is gone", async () => {
+    const { dir, lane, merge } = await setup(ticketed);
+    const gitDir = await git(lane, "rev-parse", "--absolute-git-dir");
+    // A killed older merge left its lock directory; a stale owner file is ignored too.
+    mkdirSync(`${gitDir}/wave-merge.lock`, { recursive: true });
+    writeFileSync(`${gitDir}/wave-merge.lock/owner`, "999999 0\n");
+    const result = await bashTimed(
+      dir,
+      20,
+      "merge-ticket.sh",
+      "feat/1-a",
+      "feat/9-int",
+      "Merge feat/1-a",
+    );
+    assert.notEqual(result.status, 124, "the merge waited on a stale lock");
+    assert.equal(result.status, 0, result.stderr);
+  });
+
+  it("never overlaps when a lock directory disappears during a merge", async () => {
+    const { dir, lane, ticket, merge, pnpmCalls } = await setup(ticketed);
+    await ticket("feat/2-b", { "packages/core/b.ts": "export const b = 2;\n" });
+    writeFileSync(
+      `${dir}/bin/pnpm`,
+      `#!/bin/sh\necho "$(basename "$PWD") $*" >> "${dir}/pnpm-calls"\nif [ -e typecheck-hold ]; then\n  : > typecheck-started\n  while [ -e typecheck-hold ]; do sleep 0.05; done\nfi\nmkdir -p node_modules\nexit 0\n`,
+    );
+    chmodSync(`${dir}/bin/pnpm`, 0o755);
+    writeFileSync(`${lane}/typecheck-hold`, "");
+    const first = merge("feat/1-a");
+    let second: ReturnType<typeof merge> | undefined;
+    let beforeRelease: string[] = [];
+    const calls = () => readFileSync(`${dir}/pnpm-calls`, "utf8").split("\n").filter(Boolean);
+    try {
+      await waitForFile(`${lane}/typecheck-started`);
+      const gitDir = await git(lane, "rev-parse", "--absolute-git-dir");
+      rmSync(`${gitDir}/wave-merge.lock`, { recursive: true, force: true });
+      second = merge("feat/2-b");
+      // Wait long enough for a second merge to reach its own typecheck if it got in.
+      const deadline = Date.now() + 2500;
+      while (Date.now() < deadline && calls().length < 2)
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      beforeRelease = calls();
+    } finally {
+      rmSync(`${lane}/typecheck-hold`, { force: true });
+      await first;
+      if (second) await second;
+    }
+    const [one, two] = await Promise.all([first, second!]);
+    assert.equal(
+      beforeRelease.length,
+      1,
+      `a second merge ran while the first held the lock: ${beforeRelease.join(" | ")}`,
+    );
+    assert.deepEqual([one.status, two.status], [0, 0], `${one.stderr}\n${two.stderr}`);
+    assert.equal(pnpmCalls().length, 2);
   });
 });

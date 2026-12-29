@@ -26,30 +26,27 @@ if [ -z "$lane" ]; then
 fi
 cd "$lane"
 # One merge at a time per lane: a second one waits, since a failed first one resets the lane.
+# The lock is an flock on a file in the worktree's git directory, held through rollback and
+# released by the system when this script ends, killed or not. Through perl, as lane.sh does,
+# since Git Bash has no flock command. A lock file left behind never blocks a later merge, and
+# the old wave-merge.lock directory some runs left is no longer used.
 git_dir="$(git rev-parse --absolute-git-dir)"
 before=""
-lock=""
+lock="$git_dir/wave-merge.flock"
 cleanup() {
   local status=$?
   if [ "$status" -ne 0 ] && [ -n "$before" ]; then
     git reset -q --hard "$before"
   fi
-  if [ -n "$lock" ]; then rmdir "$lock"; fi
+  exec 9>&- 2>/dev/null || true
 }
 
-if command -v flock >/dev/null; then
-  # Hold the worktree's git directory open through rollback. No lock path to remove.
-  exec 9<"$git_dir"
-  flock -x 9
-else
-  # Git Bash on Windows has no flock.
-  lock="$git_dir/wave-merge.lock"
-  until mkdir "$lock" 2>/dev/null; do
-    [ -n "${waited:-}" ] || echo "Waiting for the merge already running in $lane ($lock)." >&2
-    waited=1
-    sleep 2
-  done
-fi
+exec 9>>"$lock"
+perl -MFcntl=:flock -e '
+  open(my $lock, ">&=", 9) or die "merge-ticket.sh: $!\n";
+  exit if flock($lock, LOCK_EX | LOCK_NB);
+  print STDERR "Waiting for the merge already running in this lane.\n";
+  flock($lock, LOCK_EX) or die "merge-ticket.sh: $!\n"'
 trap cleanup EXIT
 if ! git diff --quiet HEAD; then
   echo "$lane has uncommitted changes; commit or discard them first." >&2
