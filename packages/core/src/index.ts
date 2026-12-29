@@ -4338,6 +4338,7 @@ export type {
 } from "./nowPlayingButtons.ts";
 
 export * from "./followedArtists.ts";
+export * from "./showSources.ts";
 export * from "./followPlay.ts";
 export * from "./followArtistSearch.ts";
 export * from "./followSuggestions.ts";

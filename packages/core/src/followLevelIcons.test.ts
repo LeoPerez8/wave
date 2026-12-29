@@ -33,7 +33,7 @@ test("an artist the owner doesn't follow shows the two levels, neither filled, a
   );
 });
 
-test("without Ticketmaster's key or a country there's no ticket icon", () => {
+test("without a signed-in account or a country there's no ticket icon", () => {
   assert.deepEqual(
     followLevelIcons("releases", { artist: "Aurora" }).map((icon) => [icon.action, icon.filled]),
     [
@@ -49,7 +49,7 @@ test("without Ticketmaster's key or a country there's no ticket icon", () => {
   );
 });
 
-test("the legend says what each icon does, the ticket's line only with Ticketmaster's key", () => {
+test("the legend says what each icon does, the ticket's line only with a signed-in account", () => {
   assert.deepEqual(followIconLegend({ showsAvailable: true, country: "Brazil" }), [
     { action: "releases", label: "New releases" },
     { action: "shows", label: "New releases and shows in Brazil" },
@@ -73,7 +73,7 @@ test("the icons and legend read in Portuguese", () => {
   );
 });
 
-test("a follow at shows keeps its filled ticket without Ticketmaster's key or a country", () => {
+test("a follow at shows keeps its filled ticket without a signed-in account or a country", () => {
   assert.deepEqual(followLevelIcons("shows", { artist: "Aurora", country: "Brazil" }), [
     { action: "releases", filled: false, accessibilityLabel: "New releases, Aurora" },
     {
