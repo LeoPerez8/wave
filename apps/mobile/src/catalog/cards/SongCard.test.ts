@@ -24,40 +24,44 @@ const [{ SongCard }] = await loadWithStubs<[typeof import("./SongCard.tsx")]>(
   },
 );
 
-test("square grid cards give the title two lines and the credit one while preserving the full spoken label", () => {
-  const title = "A song title that needs a second line";
-  const artist = "One long artist credit with several names";
-  let view: ReturnType<typeof create> | undefined;
-  act(() => {
-    view = create(
-      createElement(SongCard, {
-        title,
-        artist,
-        size: 100,
-        overlay: true,
-        checked: true,
-        onPress: () => {},
-      }),
-    );
+for (const overlay of [true, "compact"] as const) {
+  test(`grid overlay ${overlay} truncates captions but preserves the full spoken label`, () => {
+    const title = "A song title that needs a second line";
+    const artist = "One long artist credit with several names";
+    let view: ReturnType<typeof create> | undefined;
+    act(() => {
+      view = create(
+        createElement(SongCard, {
+          title,
+          artist,
+          size: 100,
+          overlay,
+          checked: true,
+          onPress: () => {},
+        }),
+      );
+    });
+    try {
+      const tile = view!.root.findByType("Press" as never);
+      assert.equal(tile.props.accessibilityLabel, title + ", " + artist);
+      const cover = tile.findByType("View" as never);
+      assert.equal(cover.props.style.width, 100);
+      assert.equal(cover.props.style.height, 100);
+      assert.deepEqual(
+        cover
+          .findAllByType("Text" as never)
+          .map((t) => [t.props.children, t.props.numberOfLines, t.props.ellipsizeMode]),
+        [
+          [title, overlay === "compact" ? 1 : 2, "tail"],
+          [artist, 1, "tail"],
+        ],
+      );
+      assert.equal(tile.findByType("TileCheck" as never).props.checked, true);
+    } finally {
+      act(() => view?.unmount());
+    }
   });
-  try {
-    const tile = view!.root.findByType("Press" as never);
-    assert.equal(tile.props.accessibilityLabel, title + ", " + artist);
-    const cover = tile.findByType("View" as never);
-    assert.equal(cover.props.style.width, 100);
-    assert.equal(cover.props.style.height, 100);
-    assert.deepEqual(
-      cover.findAllByType("Text" as never).map((t) => [t.props.children, t.props.numberOfLines]),
-      [
-        [title, 2],
-        [artist, 1],
-      ],
-    );
-    assert.equal(tile.findByType("TileCheck" as never).props.checked, true);
-  } finally {
-    act(() => view?.unmount());
-  }
-});
+}
 
 test("recent shortcuts and ordinary shelves both show the song title with its artist beneath", () => {
   for (const shortcut of [true, false]) {

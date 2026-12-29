@@ -76,7 +76,6 @@ interface Harness {
   route?: string;
   stats?: [string, string];
   openedMix?: string;
-  playedMix?: unknown;
   mixMenu?: { id: string; onSelect: () => void };
   community?: {
     read: (target: unknown) => unknown[];
@@ -253,6 +252,7 @@ const homeStubs = {
   "@/components/Text": host("Text"),
   "@/motion/Press": host("Press"),
   "@/components/TextButton": host("TextButton"),
+  "@/components/IconButton": host("IconButton"),
   "@/components/RecommendationsFailed": host("RecommendationsFailed"),
   "@/library/routes": stubModule(
     `export const currentPath = () => null, openStatsSeeAll = (...args) => { ${shared}.stats = args; }, prefetchPlaylist = () => null; export const openPlaylist = id => { ${shared}.openedPlaylist = id; };`,
@@ -329,7 +329,6 @@ const homeStubs = {
   "./discoverMixes": stubModule(
     `export const refreshMixes = () => {}, useDiscoverMixes = () => ${shared}.artistMixes, useDiscoverMixesFocus = () => {};`,
   ),
-  "./playHomeMix": stubModule(`export const playHomeMix = mix => { ${shared}.playedMix = mix; };`),
   "./DiscoverMixActions": stubModule(
     `export const openDiscoverMixActions = (mix,{onSelect}) => { ${shared}.mixMenu={id:mix.id,onSelect}; };`,
   ),
@@ -530,8 +529,10 @@ test("MagicQueueRow stages first-frame tiles, ignores subpixel onLayout rounding
       "first frame mounts only the first row (3 tiles) of the visible page",
     );
 
-    assert.equal(renderer!.root.findAllByType("SongCard" as never)[0]!.props.overlay, true);
-    assert.equal(renderer!.root.findByType("TextButton" as never).props.label, "Refresh this page");
+    assert.equal(renderer!.root.findAllByType("SongCard" as never)[0]!.props.overlay, "compact");
+    const refreshButton = renderer!.root.findByType("IconButton" as never);
+    assert.equal(refreshButton.props.label, "Refresh this page");
+    assert.equal(refreshButton.props.caption, undefined);
     // 2. Subpixel onLayout rounding (and 0-width collapse) must not remount the carousel or re-render tiles.
     const layoutView = renderer!.root.find(
       (node) =>
@@ -623,7 +624,7 @@ test("pulling Home down draws every Magic Queue page again, whichever is in sigh
     });
     clock.drain();
     act(() => harness.lastScrollHandler!({ contentOffset: { x: harness.width } }));
-    act(() => renderer!.root.findByType("TextButton" as never).props.onPress());
+    act(() => renderer!.root.findByType("IconButton" as never).props.onPress());
     assert.deepEqual(asked.splice(0), [[1]], "the footer refreshes only the page in sight");
     act(() => harness.offered.get("magic-queue")!.run());
     assert.deepEqual(asked, [["all", false]]);
@@ -705,7 +706,7 @@ const artistMixes = (length: number) =>
     ],
   }));
 
-test("Artist mixes keep two columns at fractional widths, play the artist mix directly, and clamp the page after refresh", () => {
+test("Artist mixes keep two columns at fractional widths, open the mix page, and clamp the page after refresh", () => {
   const clock = frameClock();
   const previous = harness.artistMixes;
   const mixes = artistMixes(7);
@@ -730,15 +731,14 @@ test("Artist mixes keep two columns at fractional widths, play the artist mix di
     assert.equal(renderer.root.findAllByType(UnderlinedTabs).length, 0);
     assert.ok(
       cards().every(
-        (card) => card.props.shortcut && card.props.size === 48 && card.props.playBadge,
+        (card) => card.props.shortcut && card.props.size === 48 && !card.props.playBadge,
       ),
     );
     assert.equal(cards()[6]!.props.name, "Artist 6 mix");
     assert.match(cards()[6]!.props.label, /^Artist 6 mix,/);
     assert.deepEqual(cards()[6]!.props.paths, ["https://example.org/6"]);
     act(() => cards()[6]!.props.onPress());
-    assert.equal(harness.playedMix, mixes[6]);
-    assert.equal(harness.openedMix, undefined);
+    assert.equal(harness.openedMix, mixes[6]!.id);
     const dots = () =>
       renderer.root.findByProps({
         accessibilityRole: "adjustable",
@@ -760,7 +760,7 @@ test("Artist mixes keep two columns at fractional widths, play the artist mix di
   } finally {
     act(() => renderer?.unmount());
     harness.artistMixes = previous;
-    delete harness.playedMix;
+    delete harness.openedMix;
     clock.restore();
   }
 });
@@ -1013,6 +1013,7 @@ test("the Artists ranking links only to mixes built for its artists", () => {
     act(() => link.props.onPress());
     assert.equal(harness.openedMix, "alice");
   } finally {
+    delete harness.openedMix;
     act(() => renderer?.unmount());
     harness.artistMixes = previous;
     delete harness.ranking;
@@ -1075,8 +1076,8 @@ test("Home swipes across the two shortcut lists and restores each page on a tab 
   const pager = () => tree.root.findByProps({ accessibilityRole: "adjustable" }).props;
   const shortcuts = () =>
     tree.root.findAllByType("PlaylistCard" as never).filter((card) => card.props.shortcut);
-  const playlists = () => shortcuts().filter((card) => !card.props.playBadge);
-  const artists = () => shortcuts().filter((card) => card.props.playBadge);
+  const playlists = () => shortcuts().filter((card) => card.props.name.startsWith("Playlist "));
+  const artists = () => shortcuts().filter((card) => card.props.name.startsWith("Artist "));
   const registered = () => Array.from(harness.registered).flat();
   const nextPage = () =>
     act(() => pager().onAccessibilityAction({ nativeEvent: { actionName: "increment" } }));
@@ -1102,10 +1103,10 @@ test("Home swipes across the two shortcut lists and restores each page on a tab 
   act(() => harness.mixMenu!.onSelect());
   act(() => tree.update(render(true)));
   assert.equal(shortcuts()[1]!.props.checked, true);
-  assert.equal(shortcuts()[1]!.props.playBadge, false);
+  assert.ok(!shortcuts()[1]!.props.playBadge);
   assert.equal(shortcuts()[1]!.props.onLongPress, undefined);
   act(() => shortcuts()[1]!.props.onPress());
-  assert.equal(harness.playedMix, undefined);
+  assert.equal(harness.openedMix, undefined);
   assert.deepEqual(selected.splice(0), [
     { kind: "mix", id: "0" },
     { kind: "mix", id: "1" },
@@ -1288,7 +1289,11 @@ test("release mixes lead the existing grid, play their separate sources and disa
   );
   assert.deepEqual(cards()[0]!.paths, ["art0", "art1", "art2", "art3"]);
   assert.deepEqual(cards()[1]!.paths, ["top"]);
-  assert.ok(cards().every((c) => c.shortcut && c.playBadge));
+  assert.ok(cards().every((c) => c.shortcut));
+  assert.deepEqual(
+    cards().map((c) => !!c.playBadge),
+    [true, true, false],
+  );
   await act(async () => {
     cards()[0]!.onPress();
   });
@@ -1502,10 +1507,9 @@ test("Library artist mixes still open the mix page without starting playback", (
     });
     const card = tree.root.findByType("PlaylistCard" as never);
     assert.equal(card.props.shortcut, false);
-    assert.equal(card.props.playBadge, false);
+    assert.ok(!card.props.playBadge);
     act(() => card.props.onPress());
     assert.equal(harness.openedMix, mixes[0]!.id);
-    assert.equal(harness.playedMix, undefined);
   } finally {
     act(() => tree?.unmount());
     delete harness.openedMix;

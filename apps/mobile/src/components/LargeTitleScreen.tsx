@@ -169,7 +169,7 @@ export function LargeTitle({
     <HiddenWhileSelecting>
       <View
         className="flex-row items-center justify-between pb-4"
-        style={{ paddingHorizontal: grid.margin, paddingTop: line.paddingTop }}
+        style={{ paddingHorizontal: grid.margin, paddingTop: waves ? 8 : line.paddingTop }}
       >
         <View className="flex-shrink flex-row items-center">
           {leading != null && (
@@ -229,7 +229,8 @@ export function LargeTitleScreen({
   refreshControl,
 }: Props) {
   useRenderCount("LargeTitleScreen");
-  const top = useLargeTitleTop();
+  // Home's 48 dp gear starts at the safe inset, centred on the 32 dp wordmark.
+  const top = useSafeAreaInsets().top + (waves ? 0 : 16);
   const bottom = useChromeInset();
   const scroll = useRef<ScrollViewInstance>(null);
   useTabScrollToTop(scroll);

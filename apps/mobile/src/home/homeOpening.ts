@@ -151,12 +151,10 @@ export const homePlaceholderHeight = (
 export const SECTION_GAP = CELL * 5;
 
 /**
- * What sits over Home's sections in its scroll (`LargeTitleScreen`): 16 dp over the
- * large title, 16 dp more for the ⋯'s 48 dp target, the title's 32 dp line, and 16 dp under it. The
- * first section is then pulled up to a cell under the title, where its estimate
- * counts a section's gap.
+ * Home's 32 dp title starts 8 dp below the safe inset, with 16 dp below it.
+ * The first section starts one cell lower instead of the estimated section gap.
  */
-const HOME_TITLE = CELL * 2 + CELL * 6 + CELL * 2 + (CELL - SECTION_GAP);
+const HOME_TITLE = CELL + CELL * 4 + CELL * 2 + (CELL - SECTION_GAP);
 
 /**
  * The room Home's first frame has for its sections (`StagedSections`'s viewport,

@@ -1,4 +1,3 @@
-import { recordHomeHeight } from "@/home/homeHeights";
 import { useRenderCost } from "@/lib/renderCost";
 import { HomeFollowProvider } from "@/home/useHomeFollow";
 import { useLocalisation } from "@/localisation/localisation";
@@ -279,7 +278,6 @@ function StagedShelf({
       collapsable={false}
       pointerEvents="box-none"
       style={{ marginBottom: -overlap, paddingHorizontal: grid.margin }}
-      onLayout={(event) => recordHomeHeight(id, event.nativeEvent.layout.height - overlap)}
     >
       {HomeNativeSection && id === "upcoming-shows" ? (
         <HomeNativeSection id={id} />

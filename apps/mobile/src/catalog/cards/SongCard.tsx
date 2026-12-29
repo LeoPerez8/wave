@@ -63,8 +63,8 @@ const TILE = { size: CELL * 13, disc: CELL * 3.5, inset: CELL } as const;
 
 type Props = {
   shortcut?: boolean | undefined;
-  /** Home grid: place both lines inside the cover. */
-  overlay?: boolean;
+  /** Home grid: compact limits the title to one line, as in Magic Queue. */
+  overlay?: boolean | "compact";
   title: string;
   /** The line under the title, the artist credit unless the caller says otherwise. */
   artist: string;
@@ -114,6 +114,7 @@ export function SongCard({
     >
       {overlay ? (
         <GridCover
+          titleLines={overlay === "compact" ? 1 : 2}
           size={size}
           title={title}
           artist={artist}
@@ -148,12 +149,16 @@ const scrim =
 
 /** A full-width scrim follows the caption when text size or title length grows. */
 function GridCover({
+  titleLines,
   size,
   title,
   artist,
   artworkUri,
   identity,
-}: Pick<Props, "title" | "artist" | "artworkUri" | "identity"> & { size: number }) {
+}: Pick<Props, "title" | "artist" | "artworkUri" | "identity"> & {
+  size: number;
+  titleLines: 1 | 2;
+}) {
   return (
     <View style={{ width: size, height: size, borderRadius: RADIUS.tile, overflow: "hidden" }}>
       <Artwork
@@ -178,7 +183,8 @@ function GridCover({
           variant="caption"
           tone="none"
           weight={600}
-          numberOfLines={2}
+          numberOfLines={titleLines}
+          ellipsizeMode="tail"
           verbatim
           style={{ color: "#fff" }}
         >
@@ -188,6 +194,7 @@ function GridCover({
           variant="caption"
           tone="none"
           numberOfLines={1}
+          ellipsizeMode="tail"
           weight={500}
           style={{ color: "#ddd" }}
         >

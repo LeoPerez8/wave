@@ -110,20 +110,3 @@ export function editMobileHome(home: MobileHome, edit: HomeArrangementEdit): Mob
     newSections: (home.newSections ?? []).filter((id) => !sections.includes(id)),
   });
 }
-
-export const shortHomeArrangement = (home: MobileHome): MobileHome => {
-  const sections: HomeSectionId[] = [
-    "artist-mixes",
-    "dj",
-    "magic-queue",
-    "in-your-orbit",
-    "most-played",
-  ];
-  return layout(sections, {
-    ...home,
-    firstSources: sections.flatMap(
-      (id) => home.firstSources?.filter((source) => group(source) === id) ?? [],
-    ),
-    newSections: (home.newSections ?? []).filter((id) => !sections.includes(id)),
-  });
-};

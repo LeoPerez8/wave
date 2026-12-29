@@ -24,10 +24,9 @@ const firstFrame = (items: readonly HomeItem[], fontScale = 1, ytMusic = true) =
 const named = (items: readonly HomeItem[], count: number) =>
   items.slice(0, count).map((item) => (typeof item === "string" ? item : item.section));
 
-test("Home's sections start under the status bar and the large title's 80 dp, a cell under it", () => {
-  // 16 dp over the title, its 48 dp line (the ⋯'s target), 16 dp under it; the first
-  // section then sits a cell down where its estimate counts a section's 40 dp gap.
-  assert.equal(homeSectionsViewport(HEIGHT, STATUS_BAR), 800 - 24 - (16 + 48 + 16 + 8 - 40));
+test("Home's sections start under the status bar and the large title's 56 dp, a cell under it", () => {
+  // The title starts 8 dp below the safe inset, centred on the gear.
+  assert.equal(homeSectionsViewport(HEIGHT, STATUS_BAR), 800 - 24 - (8 + 32 + 16 + 8 - 40));
 });
 
 test("Home's first frame mounts the sections that start on screen: DJ, Magic Queue and Artist mixes", () => {
