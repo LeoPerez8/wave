@@ -1,0 +1,849 @@
+﻿<!doctype html>
+<!-- Canvas prototype: compare six interactions on captured Wave screens with ?variant= -->
+<html lang="pt-BR">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Wave · Movimento</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font:
+        15px system-ui,
+        sans-serif;
+      color: var(--foreground, #e7eff0);
+    }
+    body.standalone {
+      background: #101416;
+    }
+    main {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      margin: auto;
+      max-width: 760px;
+    }
+    aside {
+      width: 244px;
+    }
+    h2 {
+      font-size: 22px;
+      letter-spacing: -0.8px;
+      margin: 6px 0 18px;
+    }
+    small {
+      font-size: 11px;
+      letter-spacing: 2px;
+      font-weight: 700;
+      color: #69bcb6;
+    }
+    button {
+      cursor: pointer;
+      background: none;
+      border: 0;
+      color: inherit;
+      font: inherit;
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    button:hover {
+      background: #85969c22;
+    }
+    nav button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      font-weight: 550;
+    }
+    nav span {
+      opacity: 0.6;
+      display: inline-block;
+      width: 32px;
+      font: 13px monospace;
+    }
+    .active {
+      background: #58d4ca25 !important;
+      color: #53b9b0;
+    }
+    p {
+      line-height: 1.55;
+      min-height: 70px;
+      font-size: 14px;
+    }
+    #actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    #actions button {
+      background: #89999c24;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    #actions button:first-child {
+      background: #b1eee5;
+      color: #092b29;
+    }
+    #frame {
+      position: relative;
+      overflow: hidden;
+      border-radius: 27px;
+      background: black;
+      box-shadow: 0 0 0 1px #86949950;
+    }
+    #app {
+      width: 384px;
+      height: 832px;
+      transform-origin: 0 0;
+      overflow: hidden;
+      position: relative;
+      background: #000;
+      color: #deebef;
+      user-select: none;
+      touch-action: none;
+      font-family: Arial, sans-serif;
+    }
+    #app * {
+      position: absolute;
+    }
+    #app img {
+      object-fit: cover;
+      pointer-events: none;
+    }
+    #app button {
+      padding: 0;
+    }
+    #bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 18px;
+      border-radius: 28px;
+      background: #8492971f;
+      font-size: 13px;
+    }
+    #bar button {
+      font-size: 20px;
+      padding: 6px 16px;
+    }
+    @media (max-width: 610px) {
+      main {
+        gap: 10px;
+      }
+      aside {
+        width: 100%;
+        max-width: 384px;
+      }
+      h2,
+      small,
+      nav span,
+      #bar {
+        display: none;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px;
+      }
+      nav button {
+        width: auto;
+        font-size: 13px;
+        padding: 6px 8px;
+      }
+      p {
+        min-height: 0;
+        margin: 7px 0;
+      }
+      #actions button {
+        padding: 6px 10px;
+      }
+    }
+  </style>
+  <main>
+    <aside>
+      <small>WAVE &nbsp; / &nbsp; CANVAS</small>
+      <h2>Movimento</h2>
+      <nav></nav>
+      <p></p>
+      <div id="actions"></div>
+      <div id="bar">
+        <button aria-label="Anterior">←</button><b></b><button aria-label="Próximo">→</button>
+      </div>
+    </aside>
+    <div id="frame"><div id="app"></div></div>
+  </main>
+  <script>
+    const assets = ASSETS;
+    const $ = (s) => document.querySelector(s),
+      app = $("#app"),
+      box = $("#frame");
+    if (location.pathname.endsWith(".html")) document.body.className = "standalone";
+    const demos = [
+      [1, "Aurora", "Avance a música e observe as cores da capa se espalharem atrás dela.", player],
+      [
+        2,
+        "Capas 3D",
+        "Pressione um canto da capa e deslize até o outro. Solte para ver o retorno.",
+        albums,
+      ],
+      [
+        5,
+        "Faíscas",
+        "Toque na estrela ou dê dois toques na capa para comparar os dois efeitos.",
+        player,
+      ],
+      [
+        6,
+        "Pilha de mixes",
+        "Arraste a capa para o lado. Experimente soltar no meio do gesto.",
+        stack,
+      ],
+      [
+        7,
+        "Fila",
+        "Arraste pelas alças para reordenar ou deslize a faixa para a esquerda para remover.",
+        queue,
+      ],
+      [
+        8,
+        "Estatísticas",
+        "Deslize pelo gráfico para comparar o tempo ouvido com o dia anterior.",
+        stats,
+      ],
+    ];
+    let idx = 0,
+      scale = 1,
+      replay,
+      run = 0;
+    function fit() {
+      scale = Math.min(
+        1,
+        (innerWidth - 20) / 384,
+        (innerHeight - (innerWidth < 611 ? 168 : 32)) / 832,
+      );
+      scale = Math.max(0.5, scale);
+      box.style.width = 384 * scale + "px";
+      box.style.height = 832 * scale + "px";
+      app.style.transform = "scale(" + scale + ")";
+    }
+    onresize = fit;
+    fit();
+    document.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (!e.target.closest("nav")) replay = null;
+      },
+      true,
+    );
+    function el(tag, x, y, w, h, css = "", parent = app) {
+      let e = document.createElement(tag);
+      parent.append(e);
+      e.style.cssText =
+        "left:" + x + "px;top:" + y + "px;width:" + w + "px;height:" + h + "px;" + css;
+      return e;
+    }
+    function label(t, x, y, w, size, bold = false, color = "#deebef", parent = app) {
+      let e = el(
+        "div",
+        x,
+        y,
+        w,
+        size + 5,
+        "white-space:nowrap;text-overflow:ellipsis;overflow:hidden;letter-spacing:-.3px;font-size:" +
+          size +
+          "px;font-weight:" +
+          (bold ? 600 : 400) +
+          ";color:" +
+          color,
+        parent,
+      );
+      e.textContent = t;
+      return e;
+    }
+    function pic(key, x = 0, y = 0, w = 384, h = 832, parent = app) {
+      let e = el("img", x, y, w, h, "", parent);
+      e.src = assets[key];
+      return e;
+    }
+    function hit(x, y, w, h, fn, name) {
+      let e = el("button", x, y, w, h);
+      e.onclick = fn;
+      e.ariaLabel = name;
+      return e;
+    }
+    function action(t, fn) {
+      let b = document.createElement("button");
+      b.textContent = t;
+      b.onclick = fn;
+      $("#actions").append(b);
+      replay ??= fn;
+    }
+    function anim(e, k, d = 450) {
+      return e.animate(k, { duration: d, easing: "cubic-bezier(.2,.7,.25,1)" });
+    }
+    function later(fn, ms) {
+      let r = run;
+      setTimeout(() => {
+        if (r === run) fn();
+      }, ms);
+    }
+    function show(i) {
+      idx = (i + 6) % 6;
+      run++;
+      replay = null;
+      app.replaceChildren();
+      $("#actions").replaceChildren();
+      let [id, title, desc, fn] = demos[idx];
+      $("p").textContent = desc;
+      $("#bar b").textContent = title;
+      [...$("nav").children].forEach((b, j) => (b.className = idx === j ? "active" : ""));
+      try {
+        history.replaceState({}, "", "?variant=" + id);
+      } catch {}
+      fn();
+      let demo = replay;
+      later(() => {
+        if (demo === replay) demo?.();
+      }, 850);
+    }
+    demos.forEach(([n, t], i) => {
+      let b = document.createElement("button");
+      b.innerHTML = "<span>" + (i === 5 ? "＋" : "0" + n) + "</span>" + t;
+      b.onclick = () => show(i);
+      $("nav").append(b);
+    });
+    $("#bar button").onclick = () => show(idx - 1);
+    $("#bar button:last-child").onclick = () => show(idx + 1);
+    onkeydown = (e) => {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft")
+        show(idx + (e.key === "ArrowRight" ? 1 : -1));
+    };
+
+    const songs = [
+      [231, "The Emptiness Machine", "Linkin Park", "From Zero", "#cb5aa2", "#937ae1", "3:10"],
+      [
+        400,
+        "bad decisions",
+        "Bad Omens",
+        "THE DEATH OF PEACE OF MIND",
+        "#d33311",
+        "#ff9334",
+        "4:21",
+      ],
+      [274, "Hysteria", "Muse", "Absolution", "#416aaa", "#c3c8ed", "3:47"],
+      [500, "Come Together", "The Beatles", "Abbey Road", "#579454", "#becca1", "4:19"],
+    ];
+
+    function player() {
+      pic("now-playing");
+      let pool = el(
+        "div",
+        0,
+        0,
+        384,
+        500,
+        "mix-blend-mode:screen;pointer-events:none;overflow:hidden;mask-image:linear-gradient(black 40%,transparent)",
+      );
+      let art = el("div", 24, 128, 336, 336, "overflow:hidden;border-radius:14px;background:black"),
+        n = 0;
+      let info = el("div", 16, 490, 298, 99, "background:black");
+      let time = label("", 318, 632, 62, 14, false, "#a6b7b9");
+      time.style.cssText += ";" + "background:black;text-align:right";
+      function change(dir) {
+        n = (n + dir + 4) % 4;
+        let [id, t, a, l, c, d, len] = songs[n];
+        info.replaceChildren();
+        label(t + "  ›", 8, 7, 288, 21, true, "#deebef", info);
+        label(a, 8, 43, 285, 16, false, "#deebef", info);
+        label(l, 8, 72, 285, 16, false, "#a6b7b9", info);
+        time.textContent = "- " + len;
+        let old = art.lastChild,
+          im = pic(id, 0, 0, 336, 336, art);
+        if (old) {
+          anim(
+            im,
+            { opacity: [0, 1], transform: ["translateX(" + dir * 32 + "px)", "translateX(0)"] },
+            460,
+          );
+          later(() => old.remove(), 480);
+        }
+        let prev = pool.lastChild,
+          g = el("div", 0, 0, 384, 500, "", pool);
+        if (prev) {
+          anim(prev, { opacity: [1, 0] }, 750);
+          later(() => prev.remove(), 750);
+        }
+        [c, d].forEach((color, j) => {
+          let e = el(
+            "div",
+            j ? 90 : -290,
+            -215,
+            590,
+            660,
+            "opacity:.6;background:radial-gradient(ellipse," + color + ",transparent 69%)",
+            g,
+          );
+          if (dir)
+            anim(
+              e,
+              [
+                { opacity: 0, transform: "translate(" + (j ? -170 : 170) + "px,260px) scale(.45)" },
+                {
+                  opacity: 0.96,
+                  transform: "translate(" + (j ? 55 : -55) + "px,36px) rotate(30deg) scale(1.24)",
+                  offset: 0.57,
+                },
+                { opacity: 0.6, transform: "none" },
+              ],
+              j ? 1550 : 1250,
+            );
+        });
+      }
+      change(0);
+      if (idx === 0) {
+        hit(68, 665, 68, 68, () => change(-1), "Anterior");
+        hit(245, 665, 68, 68, () => change(1), "Próxima");
+        action("Próxima música", () => change(1));
+        action("Anterior", () => change(-1));
+        art.onclick = () => change(1);
+        return;
+      }
+      let fav = false,
+        star = hit(324, 486, 46, 46, () => spark(false), "Favoritar");
+      star.style.cssText += "background:black;font-size:29px;color:#ff9967";
+      star.textContent = "☆";
+      function spark(big, force = false) {
+        fav = big || force || !fav;
+        star.textContent = fav ? "★" : "☆";
+        if (!fav) return;
+        let x = big ? 192 : 347,
+          y = big ? 296 : 509;
+        let icon = big ? label("★", 142, 239, 100, 92, false, "#ff9967") : star;
+        icon.style.textAlign = "center";
+        anim(
+          icon,
+          {
+            transform: ["scale(.6)", "scale(1.32)", "scale(1)"],
+            opacity: big ? [0, 1, 1, 0] : [1, 1],
+          },
+          big ? 760 : 380,
+        );
+        if (big) later(() => icon.remove(), 750);
+        for (let i = 0; i < (big ? 15 : 5); i++) {
+          let r = (i * Math.PI * 2) / (big ? 15 : 5),
+            dist = big ? 75 + (i % 3) * 18 : 32;
+          let e = el(
+            "div",
+            x - 1.5,
+            y - 5,
+            3,
+            big ? 13 : 9,
+            "pointer-events:none;border-radius:6px;background:" + (i % 2 ? "#ffe0ac" : "#ff985d"),
+          );
+          anim(
+            e,
+            {
+              transform: [big ? 32 : 10, dist * 0.78, dist].map(
+                (l, k) =>
+                  "rotate(" + r + "rad) translateY(-" + l + "px) scale(" + (k === 2 ? 0 : 1) + ")",
+              ),
+              opacity: [0, 1, 0],
+            },
+            big ? 690 : 480,
+          );
+          later(() => e.remove(), big ? 675 : 470);
+        }
+      }
+      let last = 0;
+      art.onclick = () => {
+        if (Date.now() - last < 350) spark(true);
+        last = Date.now();
+      };
+      action("Estrela", () => spark(false, true));
+      action("Toque duplo", () => spark(true));
+    }
+    function albums() {
+      pic("library-albums");
+      let first;
+      [500, 274, 257, 400, 774, 1038].forEach((id, i) => {
+        let x = 24 + (i % 2) * 152,
+          y = 196 + Math.floor(i / 2) * 212;
+        let e = el(
+          "div",
+          x,
+          y,
+          136,
+          136,
+          "border-radius:6px;overflow:hidden;cursor:pointer;transition:transform .14s;background:#13191a",
+        );
+        el("div", x, y, 136, 136, "background:black;z-index:0");
+        e.style.zIndex = 1;
+        if (assets[id]) pic(id, 0, 0, 136, 136, e);
+        else pic("library-albums", -x, -y, 384, 832, e);
+        if (i === 3) {
+          el("div", 176, 552, 142, 52, "background:black");
+          label("THE DEATH OF…", 176, 558, 140, 16, true);
+          label("Bad Omens", 176, 580, 140, 14, false, "#a5b5b9");
+        }
+        let shine = el("div", 0, 0, 136, 136, "opacity:0;transition:opacity .2s", e);
+        function tilt(a, b) {
+          e.style.transform =
+            "perspective(320px) rotateX(" + -b * 6 + "deg) rotateY(" + a * 6 + "deg) scale(.955)";
+          shine.style.opacity = 1;
+          shine.style.background =
+            "radial-gradient(circle at " +
+            (50 + a * 50) +
+            "% " +
+            (50 + b * 50) +
+            "%,#ffffff68,transparent 74%)";
+        }
+        function end() {
+          shine.style.opacity = 0;
+          e.style.transform = "none";
+        }
+        e.onpointerdown = (p) => {
+          e.setPointerCapture(p.pointerId);
+          e.onpointermove(p);
+        };
+        e.onpointermove = (p) => {
+          if (e.hasPointerCapture(p.pointerId)) {
+            let r = e.getBoundingClientRect();
+            tilt(
+              ((p.clientX - r.left) / r.width) * 2 - 1,
+              ((p.clientY - r.top) / r.height) * 2 - 1,
+            );
+          }
+        };
+        e.onlostpointercapture = () => later(end, 100);
+        if (!i)
+          first = () => {
+            tilt(-1, -1);
+            later(() => tilt(1, 0.85), 480);
+            later(end, 1050);
+          };
+      });
+      action("Inclinar capa", first);
+    }
+
+    function crop(key, x, y, w, h, srcX, srcY, parent = app) {
+      let a = el("div", x, y, w, h, "overflow:hidden", parent);
+      pic(key, -srcX, -srcY, 384, 832, a);
+      return a;
+    }
+    function stack() {
+      label("∿  Wave", 24, 43, 210, 28);
+      label("⚙", 334, 46, 35, 23);
+      label("Mixes e playlists", 24, 105, 330, 22, true);
+      label("Feito para você", 24, 152, 160, 16, true);
+      label("Suas playlists", 176, 152, 150, 16, false, "#98aab0");
+      el("div", 24, 179, 117, 2, "background:white");
+      crop("home", 0, 573, 384, 92, 0, 216);
+      crop("home", 24, 744, 336, 64, 24, 0).style.borderRadius = "32px";
+      crop("stats-main", 24, 680, 336, 56, 24, 752).style.borderRadius = "32px";
+      let cards = [
+        [231, 400, 599, 892, "Mix de artistas seguidos", "Linkin Park, Bad Omens, Justice"],
+        [274, 500, 257, 1038, "Mix de rock", "Muse, The Beatles, Motörhead"],
+        [230, 254, 400, 892, "Mix de metal", "Sleep Token, Royal Blood, Bad Omens"],
+      ].map((data) => {
+        let e = el(
+          "div",
+          70,
+          228,
+          244,
+          244,
+          "border-radius:15px;overflow:hidden;box-shadow:0 8px 26px #000c;cursor:grab;background:#172023",
+        );
+        data.slice(0, 4).forEach((id, i) => pic(id, (i % 2) * 122, i > 1 ? 122 : 0, 122, 122, e));
+        e.data = data;
+        return e;
+      });
+      let title = label("", 18, 507, 348, 20, true),
+        desc = label("", 18, 534, 348, 15, false, "#9dadb1");
+      title.style.textAlign = desc.style.textAlign = "center";
+      let busy = false;
+      function layout() {
+        cards.forEach((e, i) => {
+          e.style.zIndex = 3 - i;
+          e.style.transform = [
+            "none",
+            "translate(22px,-11px) rotate(7deg) scale(.95)",
+            "translate(-22px,-15px) rotate(-8deg) scale(.92)",
+          ][i];
+          e.style.transition = "transform .38s";
+          e.style.pointerEvents = i ? "none" : "auto";
+        });
+        title.textContent = cards[0].data[4];
+        desc.textContent = cards[0].data[5];
+        anim(title, { opacity: [0, 1] });
+      }
+      function next(dx = -1) {
+        if (busy) return;
+        busy = true;
+        let e = cards[0];
+        e.style.transition = "transform .24s ease-in";
+        e.style.transform = "translateX(" + dx * 300 + "px) rotate(" + dx * 22 + "deg)";
+        later(() => {
+          cards.push(cards.shift());
+          layout();
+          later(() => (busy = false), 380);
+        }, 240);
+      }
+      layout();
+      cards.forEach((e) => {
+        let x, dx;
+        e.onpointerdown = (p) => {
+          if (busy) return;
+          x = p.clientX;
+          dx = 0;
+          e.setPointerCapture(p.pointerId);
+          e.style.transition = "none";
+        };
+        e.onpointermove = (p) => {
+          if (!e.hasPointerCapture(p.pointerId)) return;
+          dx = (p.clientX - x) / scale;
+          e.style.transform = "translateX(" + dx + "px) rotate(" + dx * 0.07 + "deg)";
+        };
+        e.onpointerup = () => (Math.abs(dx) > 58 ? next(Math.sign(dx)) : layout());
+        e.onpointercancel = layout;
+      });
+      action("Próximo mix", () => next());
+    }
+    function queue() {
+      const key = "up-next-added";
+      crop(key, 0, 0, 384, 228, 0, 0);
+      let count = label("", 192, 201, 104, 16, false, "#a6b6ba");
+      count.style.cssText += "background:black;text-align:right;padding-right:4px";
+      let rows = [],
+        tail = crop(key, 0, 397, 384, 190, 0, 397),
+        serial = 0;
+      function layout(drag) {
+        count.textContent = rows.length + (rows.length === 1 ? " música" : " músicas");
+        rows.forEach((e, i) => {
+          if (e !== drag) e.style.transform = "translateY(" + i * 56 + "px)";
+        });
+        tail.style.transition = "top .32s";
+        tail.style.top = 229 + 56 * rows.length + "px";
+      }
+      function remove(e) {
+        if (!e || !rows.includes(e)) return;
+        rows.splice(rows.indexOf(e), 1);
+        e.style.transition = "transform .22s,opacity .22s";
+        e.style.transform += " translateX(-330px)";
+        e.style.opacity = 0;
+        later(() => e.remove(), 230);
+        layout();
+      }
+      function row(i) {
+        let e = el(
+          "div",
+          0,
+          229,
+          384,
+          56,
+          "background:black;transition:transform .32s;cursor:grab",
+        );
+        if (i < 3) crop(key, 0, 0, 384, 56, 0, 229 + i * 56, e);
+        else {
+          let [id, t, a] = songs[(serial++ % 2) + 2];
+          pic(id, 24, 4, 48, 48, e).style.borderRadius = "5px";
+          label(t, 84, 10, 180, 16, true, "#deebef", e);
+          label(a, 84, 31, 180, 14, false, "#a8b8bc", e);
+          crop(key, 267, 0, 117, 56, 267, 229, e);
+        }
+        let start, y, x, handle, del;
+        e.onpointerdown = (p) => {
+          e.setPointerCapture(p.pointerId);
+          x = p.clientX;
+          y = p.clientY;
+          start = rows.indexOf(e);
+          let local = (x - e.getBoundingClientRect().left) / scale;
+          handle = local > 310;
+          del = local > 265 && !handle;
+          e.style.transition = "none";
+          e.style.zIndex = 5;
+          e.style.filter = "brightness(1.4)";
+        };
+        e.onpointermove = (p) => {
+          if (!e.hasPointerCapture(p.pointerId)) return;
+          let dy = (p.clientY - y) / scale;
+          if (handle) {
+            let dest = Math.max(0, Math.min(rows.length - 1, Math.round(start + dy / 56)));
+            rows.splice(rows.indexOf(e), 1);
+            rows.splice(dest, 0, e);
+            layout(e);
+          }
+          e.style.transform =
+            "translate(" +
+            (handle ? 0 : Math.min(0, (p.clientX - x) / scale)) +
+            "px," +
+            (start * 56 + (handle ? dy : 0)) +
+            "px)";
+        };
+        e.onpointerup = (p) => {
+          e.style.transition = "transform .3s";
+          e.style.filter = "";
+          e.style.zIndex = "";
+          if (del || (!handle && (p.clientX - x) / scale < -60)) remove(e);
+          else layout();
+        };
+        e.onpointercancel = () => {
+          e.style.filter = "";
+          e.style.zIndex = "";
+          layout();
+        };
+        return e;
+      }
+      rows = [0, 1, 2].map(row);
+      layout();
+      function add() {
+        if (rows.length >= 7) remove(rows.at(-1));
+        let e = row(3);
+        rows.unshift(e);
+        layout();
+        anim(e, { transform: ["translateX(-130px)", "none"], opacity: [0, 1] }, 530);
+        let flash = el(
+          "div",
+          14,
+          0,
+          356,
+          56,
+          "background:#5ed6c7;border-radius:8px;pointer-events:none;opacity:0",
+          e,
+        );
+        anim(flash, { opacity: [0, 0.24, 0] }, 1100);
+      }
+      action("Adicionar", add);
+      action("Remover", () => remove(rows[0]));
+      action("Embaralhar", () => {
+        rows.reverse();
+        layout();
+      });
+      action("Avançar", () => {
+        if (!rows.length) return;
+        let e = rows[0];
+        let now = crop(key, 24, 99, 235, 60, 24, 99);
+        now.style.background = "black";
+        let clone = e.cloneNode(true);
+        clone.style.cssText = "left:-24px;top:0;width:384px;height:56px;background:black";
+        now.replaceChildren(clone);
+        anim(now, { opacity: [0, 1], transform: ["translateY(35px)", "none"] });
+        remove(e);
+      });
+      hit(300, 187, 65, 40, () => [...rows].forEach(remove), "Limpar");
+      hit(
+        262,
+        100,
+        52,
+        52,
+        () => {
+          rows.reverse();
+          layout();
+        },
+        "Embaralhar",
+      );
+    }
+
+    function stats() {
+      pic("week");
+      let data = [78, 28, 80, 95, 59, 89, 0],
+        x = (i) => 24 + i * 48,
+        y = (i) => 111 - data[i] * 0.79;
+      let graph = el("div", 24, 474, 336, 120, "background:black;cursor:ew-resize");
+      let path = "M24 " + y(0);
+      for (let i = 1; i < 7; i++)
+        path +=
+          " C" +
+          (x(i) - 24) +
+          " " +
+          y(i - 1) +
+          " " +
+          (x(i) - 24) +
+          " " +
+          y(i) +
+          " " +
+          x(i) +
+          " " +
+          y(i);
+      graph.innerHTML =
+        '<svg width="336" height="120"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#66ded4" stop-opacity=".36"/><stop offset="1" stop-color="#66ded4" stop-opacity="0"/></linearGradient></defs><path d="' +
+        path +
+        ' V118 H24Z" fill="url(#fade)"/><path d="' +
+        path +
+        '" fill="none" stroke="#77dcd2" stroke-width="2.7" stroke-linecap="round"/></svg>';
+      let line = el("div", 0, 27, 1, 91, "background:#e7fffe66;transition:left .09s", graph),
+        dot = el(
+          "div",
+          0,
+          0,
+          12,
+          12,
+          "background:#88f1dd;border:2px solid black;border-radius:100%;box-shadow:0 0 0 5px #83e8de30;transition:all .09s",
+          graph,
+        ),
+        readout = label("", 0, 0, 336, 14, true, "#ecf6f7", graph);
+      let token = 0;
+      function select(i) {
+        line.style.left = x(i) + "px";
+        dot.style.left = x(i) - 6 + "px";
+        dot.style.top = y(i) - 6 + "px";
+        let v = data[i],
+          delta = v - data[i - 1];
+        readout.textContent = 22 + i + " dez   ·   " + (v >= 60 ? "1 h " : "") + (v % 60) + " min";
+        let diff = label(
+          i ? (delta > 0 ? "+" : "−") + Math.abs(delta) + " min vs. dia anterior" : "",
+          120,
+          0,
+          214,
+          14,
+          false,
+          delta > 0 ? "#75d9c8" : "#ffaf91",
+          readout,
+        );
+        diff.style.textAlign = "right";
+      }
+      function move(e) {
+        token++;
+        select(
+          Math.min(
+            6,
+            Math.max(
+              0,
+              Math.round(((e.clientX - graph.getBoundingClientRect().left) / scale - 24) / 48),
+            ),
+          ),
+        );
+      }
+      graph.onpointerdown = (e) => {
+        graph.setPointerCapture(e.pointerId);
+        move(e);
+      };
+      graph.onpointermove = move;
+      select(3);
+      action("Percorrer semana", () => {
+        let k = ++token;
+        data.forEach((_, i) =>
+          later(() => {
+            if (token === k) select(i);
+          }, i * 470),
+        );
+      });
+      action("Ver barras", () => {
+        graph.hidden = !graph.hidden;
+        $("#actions button:last-child").textContent = graph.hidden ? "Ver curva" : "Ver barras";
+      });
+    }
+    show(
+      Math.max(
+        0,
+        demos.findIndex(
+          (d) => d[0] === Number(new URLSearchParams(location.search).get("variant")),
+        ),
+      ),
+    );
+  </script>
+</html>
