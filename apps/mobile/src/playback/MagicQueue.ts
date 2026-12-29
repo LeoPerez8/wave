@@ -1146,7 +1146,10 @@ export const layer = Layer.effectDiscard(
           return current?.id === wanted.id ? current : drawn.session;
         };
         // Read from the tap, so the network answers while the Library is weighed (#1584).
-        const radio = yield* startMagicRadioRead(drawn.session, drawn.seeds, { sessionNow }).pipe(
+        const radio = yield* startMagicRadioRead(drawn.session, drawn.seeds, {
+          sessionNow,
+          opening,
+        }).pipe(
           Effect.provideService(LibraryStore, store),
           Effect.provideService(YtMusic, ytMusic),
         );
