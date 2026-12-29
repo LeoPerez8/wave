@@ -12,6 +12,8 @@ import {
   GestureDetector,
   useExclusiveGestures,
   usePanGesture,
+  useHoverGesture,
+  useSimultaneousGestures,
   useTapGesture,
 } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
@@ -118,24 +120,24 @@ function NativeInspection({
     point.set(next);
     scheduleOnRN(select, next);
   };
+  const inspect = (event: { x: number }) => {
+    "worklet";
+    follow(event.x);
+  };
+  const clear = () => {
+    "worklet";
+    if (point.get() !== null) {
+      point.set(null);
+      scheduleOnRN(select, null);
+    }
+  };
+  const hover = useHoverGesture({ onBegin: inspect, onUpdate: inspect, onFinalize: clear });
   const pan = usePanGesture({
     activeOffsetX: [-TAP_SLOP, TAP_SLOP],
     failOffsetY: [-TAP_SLOP, TAP_SLOP],
-    onBegin: (event) => {
-      "worklet";
-      follow(event.x);
-    },
-    onUpdate: (event) => {
-      "worklet";
-      follow(event.x);
-    },
-    onFinalize: () => {
-      "worklet";
-      if (point.get() !== null) {
-        point.set(null);
-        scheduleOnRN(select, null);
-      }
-    },
+    onBegin: inspect,
+    onUpdate: inspect,
+    onFinalize: clear,
   });
   const tap = useTapGesture({
     maxDuration: INSPECTION_MS,
@@ -143,7 +145,8 @@ function NativeInspection({
     runOnJS: true,
     onActivate: (event) => openAt(event.x),
   });
-  const gesture = useExclusiveGestures(pan, tap);
+  const touch = useExclusiveGestures(pan, tap);
+  const gesture = useSimultaneousGestures(touch, hover);
   return (
     <GestureDetector gesture={gesture}>
       <View collapsable={false}>{children}</View>
@@ -298,7 +301,7 @@ export function ListeningCurve({
               openAt(t.x);
             }}
           >
-            {drawn}{" "}
+            {drawn}
           </Press>
         ) : (
           <NativeInspection width={width} count={points.length} select={setIndex} openAt={openAt}>
