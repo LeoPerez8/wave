@@ -9,6 +9,11 @@ import type { SpringShape } from "./bounce.ts";
 export const MOTION_MS = {
   /** Now Playing's play or pause star showing over the cover as it's tapped. */
   coverStar: 90,
+  /** Now Playing's artist portraits expanding and collapsing. */
+  artistStack: 320,
+  /** Scrubber pressure and speed ease over seven time constants each. */
+  scrubPressure: 7 * 68,
+  scrubSpeedDecay: 7 * 125,
   /** The mini player's song leaving the way a skip swipe pushed it. */
   skipOut: 120,
   /** A press's sink and dim, a card or toast coming in, the A–Z spine's plate. */
