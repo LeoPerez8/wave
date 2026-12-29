@@ -144,7 +144,7 @@ import {
   tasteProfileForBatch,
   tasteProfileForRecommendation,
 } from "./TasteProfile";
-import { cacheYtCoversInBackground, ytQueueTrack } from "./ytQueueTracks";
+import { cacheYtCoversInBackground } from "./ytQueueTracks";
 
 /**
  * The Magic Queue (docs/spec.md, Magic Queue): Core's engine picks the songs
@@ -590,7 +590,7 @@ export const startMagicQueue = (
         ? streamed.find((song) => ytTrackId(song.videoId) === started.first)
         : undefined;
     if (first === undefined && firstStreamed === undefined) return false;
-    const track = first === undefined ? yield* ytQueueTrack(firstStreamed!) : toQueueTrack(first);
+    const track = first === undefined ? toYtQueueTrack(firstStreamed!, null) : toQueueTrack(first);
     if (aborted(closed)) return false;
     startingLibrary = { songs: playable, artists };
     yield* begin(started.session, startedAt, track, startPositionMs);
@@ -643,7 +643,7 @@ export const startStreamedMagicQueue = (
     const track =
       libraryTrack !== undefined && songHasFile(libraryTrack)
         ? toQueueTrack(libraryTrack)
-        : yield* ytQueueTrack(song);
+        : toYtQueueTrack(song, null);
     yield* begin(session, startedAt, track, startPositionMs);
     yield* cacheYtCoversInBackground(track.thumbPath === null ? [song] : []);
   }).pipe(namedWork("Magic Queue start"));

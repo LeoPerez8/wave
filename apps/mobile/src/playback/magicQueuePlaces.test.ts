@@ -49,6 +49,7 @@ const harness = {
   lines: [] as string[],
   /** When the plays started that were marked as the listener's choice. */
   chosen: [] as number[],
+  covers: [] as string[],
   queueTracks: makeExternalStore<ReadonlyMap<string, unknown>>(new Map()),
   trackOf: (ytSong: { videoId: string; title: string; durationMs: number }) => ({
     id: `yt:${ytSong.videoId}`,
@@ -187,8 +188,8 @@ const FAKES = {
     tasteProfileForRecommendation: `() => Effect.void`,
   },
   "./ytQueueTracks": {
-    cacheYtCoversInBackground: `() => Effect.void`,
-    ytQueueTrack: `(ytSong) => Effect.succeed(${shared}.trackOf(ytSong))`,
+    cacheYtCoversInBackground: `(songs) => Effect.sync(() => { for (const song of songs) ${shared}.covers.push(song.videoId); })`,
+    ytQueueTrack: `() => Effect.die("playback waited for artwork")`,
   },
 };
 
@@ -406,6 +407,34 @@ test("a batch waits for the taste an edit put out of date, and ranks with it", a
   derived!();
   await learned();
   assert.equal(harness.ranked[0]?.taste, taste);
+});
+
+test("a streamed start dispatches before caching the cover", async () => {
+  await lastSongPlaying();
+  const song = {
+    videoId: "cover",
+    title: "Test",
+    artists: ["Artist"],
+    album: null,
+    durationMs: 180000,
+    artworkUrl: "https://example.org/cover",
+    explicit: false,
+  };
+  harness.covers.length = 0;
+  let dispatched = false;
+  harness.queued = () => {
+    dispatched = true;
+    assert.deepEqual(harness.covers, []);
+  };
+  try {
+    await Effect.runPromise(
+      magicQueue.startStreamedMagicQueue(song, { startedFrom: "menu" }) as Effect.Effect<unknown>,
+    );
+    assert.ok(dispatched);
+    assert.deepEqual(harness.covers, ["cover"]);
+  } finally {
+    harness.queued = () => {};
+  }
 });
 
 test("a Magic Queue started from the song playing marks that play, and one from another song doesn't", async () => {

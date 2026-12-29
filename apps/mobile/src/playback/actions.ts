@@ -39,7 +39,7 @@ import type { YtMusic } from "@/ytmusic/YtMusic";
 import { Player, playbackState, positionState } from "./Player";
 import { Queue, currentPositionMs, queueState, toQueueTrack } from "./Queue";
 import { toUnsearchedQueueTrack, toYtQueueTrack, type QueueTrack } from "./queueTracks";
-import { cacheYtCoversInBackground, ytQueueTrack } from "./ytQueueTracks";
+import { cacheYtCoversInBackground } from "./ytQueueTracks";
 
 /** Shows a playback action's failure. */
 const reportError = (error: unknown): void =>
@@ -126,30 +126,20 @@ const nowPlayingFirst = (songs: readonly YtSong[]): YtSong[] => {
   return [...playing, ...songs.filter((song) => !playing.includes(song))];
 };
 
-/**
- * Applies [command] to the queue, adding [tracks] and YT Music [songs]. Only
- * [first]'s cover (the song that starts playing) is waited for, briefly (see
- * `ytQueueTrack`); the others' are cached afterwards, in the background.
- */
+/** Start playback before fetching covers, with the actual playing track first even on shuffle. */
 const dispatchWithYt = (
   command: QueueCommand,
   songs: readonly YtSong[],
-  first: YtSong | undefined,
   tracks: readonly QueueTrack[] = [],
 ): Promise<void> =>
   run(
     Effect.gen(function* () {
-      const firstTrack = first === undefined ? [] : [yield* ytQueueTrack(first)];
-      const rest = songs.filter((song) => song !== first);
       const queue = yield* Queue;
       yield* queue.dispatch(command, [
         ...tracks,
-        ...firstTrack,
-        ...rest.map((song) => toYtQueueTrack(song, null)),
+        ...songs.map((song) => toYtQueueTrack(song, null)),
       ]);
-      // The first song's cover, if it didn't cache in time, is cached with the others.
-      const firstUncached = first !== undefined && firstTrack[0]?.thumbPath === null ? [first] : [];
-      yield* cacheYtCoversInBackground([...firstUncached, ...nowPlayingFirst(rest)]);
+      yield* cacheYtCoversInBackground(nowPlayingFirst(songs));
     }),
   );
 
@@ -197,7 +187,6 @@ const startMixed = (
   context: QueueContext,
   options: PlayOptions,
 ): Promise<void> => {
-  const start = startIndex === undefined ? undefined : songs[startIndex];
   return dispatchWithYt(
     {
       type: "play",
@@ -209,7 +198,6 @@ const startMixed = (
       startPositionMs: options.startPositionMs,
     },
     streamedSongs(songs),
-    start?.source === "stream" ? start.song : undefined,
     libraryQueueTracks(songs),
   );
 };
@@ -286,11 +274,7 @@ export const playYtSongs = (
   startIndex: number,
   context: QueueContext,
 ): Promise<void> =>
-  dispatchWithYt(
-    { type: "play", trackIds: ytTrackIds(songs), startIndex, context },
-    songs,
-    songs[startIndex],
-  );
+  dispatchWithYt({ type: "play", trackIds: ytTrackIds(songs), startIndex, context }, songs);
 
 /**
  * Leaves the missing songs out of [listed] (a tapped one downloads instead),
@@ -381,10 +365,10 @@ export const playPlaylist = async (
 };
 
 export const playYtNext = (songs: readonly YtSong[]): Promise<void> =>
-  dispatchWithYt({ type: "playNext", trackIds: ytTrackIds(songs) }, songs, undefined);
+  dispatchWithYt({ type: "playNext", trackIds: ytTrackIds(songs) }, songs);
 
 export const addYtToQueue = (songs: readonly YtSong[]): Promise<void> =>
-  dispatchWithYt({ type: "addToQueue", trackIds: ytTrackIds(songs) }, songs, undefined);
+  dispatchWithYt({ type: "addToQueue", trackIds: ytTrackIds(songs) }, songs);
 
 /**
  * Plays a mixed list's [songs] next, or adds them to the end of the queue: the
@@ -399,7 +383,6 @@ export const queueDiscoverSongs = (
   return dispatchWithYt(
     { type: where, trackIds: songs.map(queueSongTrackId) },
     streamedSongs(songs),
-    undefined,
     libraryQueueTracks(songs),
   );
 };
@@ -414,7 +397,6 @@ export const appendDiscoverSongs = (listed: readonly QueuedSong[]): Promise<void
   return dispatchWithYt(
     { type: "append", trackIds: songs.map(queueSongTrackId) },
     streamedSongs(songs),
-    undefined,
     libraryQueueTracks(songs),
   );
 };
@@ -434,7 +416,6 @@ export const playListedNow = (song: ListedSong): Promise<void> => {
   return dispatchWithYt(
     { type: "playNow", trackIds: [queueSongTrackId(song)] },
     streamedSongs([song]),
-    song.source === "stream" ? song.song : undefined,
     libraryQueueTracks([song]),
   );
 };
@@ -487,11 +468,7 @@ export const queuePartyStream = (
   song: YtSong,
   at: import("@wave/core").UpNextPlace,
 ): Promise<void> =>
-  dispatchWithYt(
-    { type: "addToQueue", trackIds: ytTrackIds([song]), at, party: true },
-    [song],
-    undefined,
-  );
+  dispatchWithYt({ type: "addToQueue", trackIds: ytTrackIds([song]), at, party: true }, [song]);
 
 export const queuePartySong = (
   trackId: string,
