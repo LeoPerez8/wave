@@ -497,3 +497,28 @@ The owner reviewed six studies on the Canvas branch `feat/react-bits-motion-canv
 Pending. Compare the expanded and compact seven-day curve in Home. Only tilt a cover once
 a long press has been recognized. Cancel the pending tilt when scrolling starts. Keep Mixes
 and playlists unchanged. The local Canvas study uses the earlier study's private artwork.
+
+## 2026-12-29 · React Bits micro interactions
+
+Pending owner review. Each effect is limited to a gesture or a state change.
+
+1. Chapter Rail: preview nearby songs by cover when scrubbing an album timeline.
+2. Wake Slider: leave a short wake behind the seek position while dragging.
+3. Flip Card: turn a Recap card over to see its top songs.
+4. Source Stack: expand a song's artist credits into individual artist links.
+5. Focus Lens: magnify details in the full artwork viewer.
+6. Folder Float: fan the first covers out of a Library folder when opening it.
+7. Ghost Complete: complete a known artist name inline in Search.
+8. Swipe Toast: show the remaining Undo time with a shrinking line.
+9. Spring Check: draw the check on each manually selected song.
+10. Glide Select: move the sort highlight as the finger crosses options.
+11. Rubber Segment: stretch the selected background between DJ Artists and Jam.
+12. Fold Send: fold a guest request into a paper plane once accepted by the host.
+13. Status Mark: morph a download ring into a check upon completion.
+14. Context Meter: explore the storage breakdown by touching segments.
+15. Rewrite Diff: highlight changed metadata before accepting a correction.
+16. Scrub Field: drag the crossfade duration to change it or tap to type.
+17. Hold Button: fill a reset control during confirmation and cancel on release.
+18. Refine Frame: transition between Looks previews with the sample artwork anchored.
+19. Warm Tooltip: follow the finger with time and play counts on the listening heatmap.
+20. Tear Ticket: tear a souvenir stub when marking a concert as attended.
