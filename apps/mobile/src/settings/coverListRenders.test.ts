@@ -109,7 +109,9 @@ const [{ LibraryHealthList }] = await loadWithStubs<[typeof import("./LibraryHea
     `),
     "@/playback/actions": stubModule(`export const playSongs = async () => {};`),
     "@/overlay/alert": stubModule(`export const showError = () => {};`),
-    "@/songs/SongList": stubModule(`export const SongPreview = () => null;`),
+    "@/songs/SongList": stubModule(
+      `export const SongList = () => null;\nexport const SongPreview = () => null;`,
+    ),
     "@/songs/songListSources": stubModule(`export const librarySongEntry = () => null;`),
     "./LibraryHealthPage": stubModule(`export const useHealthContext = () => ({ context: null });`),
     "./SettingsPage": stubModule(`

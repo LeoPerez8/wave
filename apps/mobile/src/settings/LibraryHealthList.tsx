@@ -32,11 +32,11 @@ import {
 } from "@/library/libraryHealth";
 import { openAlbum, prefetchAlbum } from "@/library/routes";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import { heldListScroll, HeldScrollView } from "@/motion/HeldScrollLock";
+import { heldListScroll } from "@/motion/HeldScrollLock";
 import { type MenuOptions, openAlbumActions, openTrackActions } from "@/playback/ActionsMenu";
 import { playSongs } from "@/playback/actions";
 import { showError } from "@/overlay/alert";
-import { SongPreview } from "@/songs/SongList";
+import { SongList as SongRows } from "@/songs/SongList";
 import { librarySongEntry, type SongListEntry } from "@/songs/songListSources";
 import { useStagedRows } from "@/songs/stagedRows";
 
@@ -61,22 +61,14 @@ export function LibraryHealthList({
   useEffect(() => ensureLibraryHealth(), []);
   const health = count.status === "ready" ? count.health : null;
   useScreenContent(health !== null);
-  const bottomRoom = useListBottomRoom();
   return (
     <SettingsEditorScreen title={list === "left" ? h.left : h.problems[list]}>
       {health === null ? null : list === "cover" ? (
         <CoverList health={health} />
+      ) : list === "left" ? (
+        <LeftList health={health} />
       ) : (
-        <HeldScrollView
-          className="flex-1"
-          contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomRoom }}
-        >
-          {list === "left" ? (
-            <LeftList health={health} />
-          ) : (
-            <SongList health={health} problem={list} />
-          )}
-        </HeldScrollView>
+        <HealthSongList health={health} problem={list} />
       )}
     </SettingsEditorScreen>
   );
@@ -234,7 +226,7 @@ const openHealthAlbumMenu = (album: AlbumRow): void =>
   });
 
 /** No Genre, No Lyrics, No Year or Track: the songs, each with its usual menu. */
-function SongList({
+function HealthSongList({
   health,
   problem,
 }: {
@@ -250,6 +242,7 @@ function SongList({
     [count, ids],
   );
   const context = useMemo((): QueueContext => ({ kind: HEALTH_CONTEXT, id: problem }), [problem]);
+  const bottomRoom = useListBottomRoom();
   // A tap plays the list from the song, as any song list does.
   const play = (song: LibrarySong) => {
     const songs = rows ?? NO_SONGS;
@@ -260,17 +253,20 @@ function SongList({
   const menu = (song: LibrarySong, options?: MenuOptions) =>
     openHealthSongMenu(problem, song, options);
   return (
-    <>
-      <ListHead problem={problem} health={health} ids={ids} line={h.listLine.songs(ids.length)} />
-      <SongPreview
-        data={rows ?? NO_SONGS}
-        keyExtractor={songKey}
-        song={songEntry}
-        context={context}
-        onPlay={play}
-        onMenu={menu}
-      />
-    </>
+    <SongRows
+      className="flex-1"
+      data={rows ?? NO_SONGS}
+      keyExtractor={songKey}
+      song={songEntry}
+      context={context}
+      onPlay={play}
+      onMenu={menu}
+      stagedRows
+      ListHeaderComponent={
+        <ListHead problem={problem} health={health} ids={ids} line={h.listLine.songs(ids.length)} />
+      }
+      contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomRoom }}
+    />
   );
 }
 
@@ -314,6 +310,41 @@ const songKey = (song: LibrarySong): string => String(song.id);
 const songEntry = (song: LibrarySong): SongListEntry =>
   librarySongEntry(song, { leading: { kind: "cover" } });
 
+/** One row of Left as Is: its song, the problems it was left for, and Undo. */
+interface LeftRow {
+  readonly id: number;
+  readonly problems: ReturnType<typeof healthLeftSongs>[number]["problems"];
+  readonly file: HealthFile;
+}
+
+const leftRowKey = ({ id }: LeftRow): string => String(id);
+const renderLeftRow = ({ item }: { item: LeftRow }) => <LeftSongRow {...item} />;
+
+const LeftSongRow = memo(function LeftSongRow({ id, problems, file }: LeftRow) {
+  const { strings } = useLocalisation();
+  const h = strings.libraryHealth;
+  return (
+    <View>
+      <Hairline />
+      <View className="flex-row items-center py-2" style={{ minHeight: grid.row, gap: CELL }}>
+        <View className="flex-1" accessible>
+          <Text numberOfLines={1} variant="subheadline" weight={500}>
+            {file.title}
+          </Text>
+          <Text numberOfLines={1} variant="footnote" tone="secondary">
+            {h.leftLine(problems, file.artist)}
+          </Text>
+        </View>
+        <TextButton
+          label={h.undo}
+          accessibilityLabel={h.undoFor(file.title)}
+          onPress={() => undoLeaveAsIs(id)}
+        />
+      </View>
+    </View>
+  );
+});
+
 /** Left as Is: the songs set aside, the problems each was left for first, and Undo. */
 function LeftList({ health }: { health: LibraryHealth }) {
   const { strings } = useLocalisation();
@@ -325,36 +356,34 @@ function LeftList({ health }: { health: LibraryHealth }) {
     () => new Map(all.map((file): [number, HealthFile] => [file.id, file])),
     [all],
   );
-  return (
-    <>
-      <Text variant="body" tone="secondary" style={{ paddingBottom: CELL }}>
-        {h.leftCount(left.length)}
-      </Text>
-      {left.map(({ id, problems }) => {
+  const rows = useMemo(
+    () =>
+      left.flatMap(({ id, problems }): LeftRow[] => {
         const file = files.get(id);
-        if (file === undefined) return null;
-        return (
-          <View key={id}>
-            <Hairline />
-            <View className="flex-row items-center py-2" style={{ minHeight: grid.row, gap: CELL }}>
-              <View className="flex-1" accessible>
-                <Text numberOfLines={1} variant="subheadline" weight={500}>
-                  {file.title}
-                </Text>
-                <Text numberOfLines={1} variant="footnote" tone="secondary">
-                  {h.leftLine(problems, file.artist)}
-                </Text>
-              </View>
-              <TextButton
-                label={h.undo}
-                accessibilityLabel={h.undoFor(file.title)}
-                onPress={() => undoLeaveAsIs(id)}
-              />
-            </View>
-          </View>
-        );
-      })}
-      <Hairline />
-    </>
+        return file === undefined ? [] : [{ id, problems, file }];
+      }),
+    [left, files],
+  );
+  const { height, fontScale } = useWindowDimensions();
+  const shown = useStagedRows(rows, true, height, fontScale);
+  const bottomRoom = useListBottomRoom();
+  const list = useLegendListRef();
+  return (
+    <LegendList
+      ref={list}
+      className="flex-1"
+      renderScrollComponent={heldListScroll}
+      data={shown}
+      keyExtractor={leftRowKey}
+      renderItem={renderLeftRow}
+      estimatedItemSize={twoLineRowHeight(fontScale)}
+      contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomRoom }}
+      ListHeaderComponent={
+        <Text variant="body" tone="secondary" style={{ paddingBottom: CELL }}>
+          {h.leftCount(left.length)}
+        </Text>
+      }
+      ListFooterComponent={<Hairline />}
+    />
   );
 }

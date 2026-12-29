@@ -26,7 +26,7 @@ const phone = {
   copies: 2,
   selected: null as number | null,
 };
-Object.assign(globalThis, { __previewBar: phone });
+Object.assign(globalThis, { __previewBar: phone, __previewCreateElement: createElement });
 
 const MODULES = [
   "./LibraryHealthPage.tsx",
@@ -42,9 +42,15 @@ const FAKES = {
   "react-native": {
     ScrollView: `"scroll"`,
     View: `"view"`,
-    useWindowDimensions: `() => ({ width: globalThis.__previewBar.width, fontScale: 1 })`,
+    useWindowDimensions: `() => ({ width: globalThis.__previewBar.width, height: 800, fontScale: 1 })`,
   },
-  "@legendapp/list/react-native": { LegendList: `"scroll"` },
+  "@legendapp/list/react-native": {
+    LegendList: `({ data = [], renderItem, keyExtractor, ListHeaderComponent, ListFooterComponent, ...rest }) => {
+      const createElement = globalThis.__previewCreateElement;
+      return createElement("scroll", rest, ListHeaderComponent, data.map((item, index) =>
+        createElement("row", { key: keyExtractor ? keyExtractor(item, index) : index }, renderItem({ item, index }))), ListFooterComponent);
+    }`,
+  },
   "react-native-safe-area-context": { useSafeAreaInsets: `() => ({ bottom: 24 })` },
   "@/catalog/grid": {
     CELL: "8",
@@ -115,7 +121,7 @@ const FAKES = {
   "@/motion/Press": { Press: `"press"` },
   "@/motion/HeldScrollLock": { HeldScrollView: `"scroll"` },
   "@/pageGradient/PageGradient": { PageTopGradient: `"gradient"` },
-  "@/songs/SongList": { SongPreview: `"songs"` },
+  "@/songs/SongList": { SongList: `"songs"`, SongPreview: `"songs"` },
   "@/songs/stagedRows": { useStagedRows: `(rows) => rows` },
   "./SettingsPage": {
     SECTION_GAP: "40",
