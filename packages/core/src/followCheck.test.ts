@@ -57,7 +57,7 @@ test("shows-level follows are also due on their shows check and a changed countr
     followCheckDue({ ...shows, showChecks: [{ key: "abba", country: "BR", checkedAt: 0 }] }),
     true,
   );
-  // Without a country (or a Ticketmaster key) shows can't be checked, so they make nothing due.
+  // Without a country (or a signed-in account) shows can't be checked, so they make nothing due.
   assert.equal(followCheckDue({ ...shows, showChecks: [], country: "" }), false);
   // A releases-level follow never waits on shows.
   assert.equal(followCheckDue({ ...shows, follows: [follow("abba")], showChecks: [] }), false);

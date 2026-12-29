@@ -4,7 +4,7 @@
  * the release opening the phone uses (`@wave/client/follows`). This file gives them the
  * desktop's settings, session and YT Music reads. Follows, hidden releases and the two switches
  * come with the account; each device keeps its own release and show answers, so the desktop
- * runs the checks itself. It posts no show notification: the phone does.
+ * runs the checks itself.
  */
 import { Database } from "@wave/client";
 import { askWaveService, type WaveServiceRequest } from "@wave/client/askWaveService";

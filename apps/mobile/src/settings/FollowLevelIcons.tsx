@@ -16,15 +16,9 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import type { FollowTarget } from "@wave/client/db/follows";
 import { setArtistFollow, unfollowWithUndo } from "@/library/follows";
-import {
-  askShowNotifications,
-  showsNotificationsEnabled,
-  useShowsAvailability,
-} from "@/library/showNotifications";
+import { useShowsAvailability } from "@/library/showsAvailability";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import { WaveNative } from "@/native/waveNative";
 import { showError } from "@/overlay/alert";
-import { showToast } from "@/overlay/toast";
 import { MenuChoices } from "@/overlay/MenuChoices";
 import { openOverlay } from "@/overlay/overlay";
 
@@ -38,23 +32,10 @@ const useFollowOptions = () => {
   return { showsAvailable, country, strings };
 };
 
-/**
- * Follows at [level], asking for notifications before the first shows-level
- * follow. With show notifications off, a toast says so and opens Android's
- * notification settings, as the level card's line and button do.
- */
 const pickLevel = (artist: FollowTarget, level: FollowLevel): void => {
-  void (async () => {
-    if (level === "shows") await askShowNotifications();
-    await setArtistFollow(artist, level);
-    if (level === "shows" && !showsNotificationsEnabled()) {
-      const { strings } = currentLocalisation();
-      void showToast(strings.shows.notificationsOff, {
-        label: strings.shows.notificationSettings,
-        run: () => WaveNative.openShowNotificationSettings?.(),
-      });
-    }
-  })().catch((error) => showError(currentLocalisation().strings.library.couldntFollow, error));
+  void setArtistFollow(artist, level).catch((error) =>
+    showError(currentLocalisation().strings.library.couldntFollow, error),
+  );
 };
 
 /**

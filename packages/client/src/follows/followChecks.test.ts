@@ -68,6 +68,7 @@ test("a show check saves a shows-level artist's shows from the service's Ticketm
     assert.deepEqual(calls, [
       "/v1/ticketmaster/attractions?keyword=ABBA",
       "/v1/ticketmaster/events?attractionId=K1&countryCode=BR",
+      "/v1/shows?artist=ABBA&countryCode=BR",
     ]);
     const saved = readFollowShows(db).artists;
     assert.deepEqual(
@@ -75,7 +76,7 @@ test("a show check saves a shows-level artist's shows from the service's Ticketm
       [["abba", "K1", "BR", ["São Paulo"]]],
     );
     assert.equal(await run(), false, "checked a moment ago: nothing is due");
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 3);
   } finally {
     closeTestDatabase(db);
   }
@@ -97,11 +98,13 @@ test("a show check asks nothing signed out, offline or with the switch off, and 
       assert.equal(await run(), false);
       assert.deepEqual(calls, []);
     }
-    const refused = shows(store, () => {
-      throw new WaveServiceRefusal(429, "ticketmaster");
-    });
-    assert.equal(await refused.run(), false);
-    assert.equal(refused.calls.length, 1, "the second artist isn't asked about");
+    for (const limit of ["ticketmaster", null]) {
+      const refused = shows(store, () => {
+        throw new WaveServiceRefusal(429, limit);
+      });
+      assert.equal(await refused.run(), false);
+      assert.equal(refused.calls.length, 1, "the second artist isn't asked about");
+    }
   } finally {
     closeTestDatabase(db);
   }
@@ -380,6 +383,72 @@ test("a Follows check saves a follow's YT Music artist when it has none", async 
     await Effect.runPromise(check(store, second.yt, "home"));
     assert.deepEqual(second.artistSearches, []);
     assert.equal(selectFollow(db, "ABBA")?.ytBrowseId, "UCabba");
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("a Brazilian ticket is saved even when Ticketmaster has no attraction", async () => {
+  const db = await openTestDatabase();
+  try {
+    const store = databaseFollowStore(db);
+    await Effect.runPromise(store.setFollow({ name: "ABBA" }, "shows"));
+    const show = {
+      id: "eventim:123",
+      artistKey: "abba",
+      country: "BR",
+      startsAt: "2099-06-01T20:00:00Z",
+      city: "Recife",
+      venue: "Hall",
+      ticketUrl: "https://www.eventim.com.br/event/123/",
+    };
+    const check = shows(store, (path) =>
+      path.startsWith("/v1/shows?")
+        ? { shows: [show], failed: [] }
+        : { page: { totalElements: 0 } },
+    );
+    assert.equal(await check.run(), true);
+    assert.deepEqual(readFollowShows(db).artists[0]?.shows, [show]);
+    assert.equal(await check.run(), false);
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("a partial outage keeps only failed providers' saved tickets", async () => {
+  const db = await openTestDatabase();
+  try {
+    const store = databaseFollowStore(db);
+    await Effect.runPromise(store.setFollow({ name: "ABBA" }, "shows"));
+    const saved = (id: string, day: string) => ({
+      id,
+      artistKey: "abba",
+      country: "BR",
+      startsAt: "2099-05-" + day + "T20:00:00Z",
+      city: "Recife",
+      venue: "Hall",
+      ticketUrl: "https://tickets.example/" + id,
+    });
+    await Effect.runPromise(
+      store.saveFollowShows({
+        key: "abba",
+        country: "BR",
+        attractionId: "K1",
+        checkedAt: 0,
+        shows: [saved("tm1", "01"), saved("songkick:1", "02"), saved("eventim:2", "03")],
+      }),
+    );
+    const check = shows(store, (path) => {
+      if (path.startsWith("/v1/ticketmaster/")) throw new Error("upstream");
+      return { shows: [saved("bandsintown:3", "04")], failed: ["songkick"] };
+    });
+    assert.equal(await check.run(), true);
+    assert.deepEqual(
+      readFollowShows(db)
+        .artists[0]?.shows.map((s) => s.id)
+        .sort(),
+      ["bandsintown:3", "songkick:1", "tm1"],
+    );
   } finally {
     closeTestDatabase(db);
   }

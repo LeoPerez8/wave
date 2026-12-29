@@ -1,16 +1,17 @@
 /**
- * The show check: asks the sync service's Ticketmaster routes about each shows-level artist
+ * The show check: asks the sync service's show routes about each shows-level artist
  * whose shows are due and saves the answers. The phone and the desktop run this one check;
  * each gives its own settings, session and way to reach the service.
  */
 import {
   dueShowChecks,
-  followFeed,
+  mergeShows,
+  showProvider,
+  showsPath,
+  showsResponse,
   showCheckDay,
   showChecksLeftToday,
   type FollowCheckContext,
-  type FollowedArtist,
-  type FollowShow,
 } from "@wave/core";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -39,26 +40,17 @@ export interface FollowShowsPorts {
   readonly ask: (path: string) => Promise<unknown>;
   /** Waits for a quiet moment before each request. */
   readonly settle?: Effect.Effect<void>;
-  /** The gap before each request; 250 ms unless a test shortens it. */
+  /** 600 ms keeps checks below 100 of the session's 120 requests/minute. */
   readonly pause?: Duration.Input;
   /** Hears each save of an artist's shows. */
   readonly saved?: () => void;
-  /** Show notifications, where the device posts them. */
-  readonly notifications?: {
-    readonly enabled: () => boolean;
-    readonly post: (artist: FollowedArtist, show: FollowShow) => void;
-  };
 }
 
 /** A refusal that stops the whole check, so no other artist is asked. */
 class CheckStops extends Error {}
 const stops = (cause: unknown): boolean => {
-  const { code, status, limit } = (cause ?? {}) as Record<string, unknown>;
-  return (
-    code === "ERR_WAVE_SIGNED_OUT" ||
-    code === "ERR_WAVE_SESSION_ENDED" ||
-    (status === 429 && typeof limit === "string")
-  );
+  const { code, status } = (cause ?? {}) as Record<string, unknown>;
+  return code === "ERR_WAVE_SIGNED_OUT" || code === "ERR_WAVE_SESSION_ENDED" || status === 429;
 };
 
 /**
@@ -75,7 +67,7 @@ export const followShowsCheck = (ports: FollowShowsPorts) => {
     Effect.tryPromise({
       try: () => ports.ask(path),
       catch: (cause) => (stops(cause) ? new CheckStops() : cause),
-    }).pipe(Effect.timeout("20 seconds"), Effect.delay(ports.pause ?? "250 millis"));
+    }).pipe(Effect.timeout("20 seconds"));
   const count = Effect.sync(() => {
     const day = showCheckDay(Date.now());
     const asked = ports.checksToday.get();
@@ -114,45 +106,66 @@ export const followShowsCheck = (ports: FollowShowsPorts) => {
                   const previous = cache.artists.find((a) => a.key === follow.key);
                   let counted = false;
                   yield* Effect.gen(function* () {
-                    const found = yield* checkArtistShows(
-                      {
-                        key: follow.key,
-                        name: follow.name,
-                        attractionId: previous?.attractionId ?? null,
-                      },
+                    const ask = (path: string) =>
+                      Effect.gen(function* () {
+                        if (!ports.online()) return yield* Effect.fail(new Error("Offline"));
+                        yield* Effect.sleep(ports.pause ?? "600 millis");
+                        if (ports.settle) yield* ports.settle;
+                        if (stopped || !allowed(country))
+                          return yield* Effect.fail(new Error("Not allowed"));
+                        // Offline it fails without asking, so it doesn't count.
+                        if (!ports.online()) return yield* Effect.fail(new Error("Offline"));
+                        if (!counted) {
+                          counted = true;
+                          yield* count;
+                        }
+                        return yield* request(path).pipe(
+                          Effect.tapError((error) =>
+                            Effect.sync(() => {
+                              if (error instanceof CheckStops) stopped = true;
+                            }),
+                          ),
+                        );
+                      });
+                    const cached = previous?.country === country ? previous.shows : [];
+                    // Older databases require a string. An empty id retries the lookup next time.
+                    let attractionId = previous?.attractionId ?? "";
+                    const tm = yield* checkArtistShows(
+                      { key: follow.key, name: follow.name, attractionId: attractionId || null },
                       country,
                       {
-                        request: (path) =>
-                          Effect.gen(function* () {
-                            if (ports.settle) yield* ports.settle;
-                            if (!allowed(country))
-                              return yield* Effect.fail(new Error("Not allowed"));
-                            // Offline it fails without asking, so it doesn't count.
-                            if (!ports.online()) return yield* Effect.fail(new Error("Offline"));
-                            if (!counted) {
-                              counted = true;
-                              yield* count;
-                            }
-                            return yield* request(path).pipe(
-                              Effect.tapError((error) =>
-                                Effect.sync(() => {
-                                  if (error instanceof CheckStops) stopped = true;
-                                }),
-                              ),
-                            );
-                          }),
-                        keepAttraction: (attractionId) =>
-                          store.saveFollowShows({
+                        request: (path) => ask(path).pipe(Effect.orElseSucceed(() => null)),
+                        keepAttraction: (id) => {
+                          attractionId = id;
+                          return store.saveFollowShows({
                             key: follow.key,
                             attractionId,
                             country,
-                            shows: previous?.country === country ? previous.shows : [],
+                            shows: cached,
                             checkedAt: 0,
-                          }),
+                          });
+                        },
                       },
                     );
-                    if (found === null) return;
-                    const { attractionId, shows } = found;
+                    if (stopped) return;
+                    const extra = showsResponse(
+                      yield* ask(showsPath(follow.name, country)).pipe(
+                        Effect.orElseSucceed(() => null),
+                      ),
+                      follow.key,
+                    );
+                    if (tm === null && extra === null) return;
+                    const retained = cached.filter((show) => {
+                      const provider = showProvider(show.id);
+                      return provider === "ticketmaster"
+                        ? tm === null
+                        : extra === null || extra.failed.includes(provider);
+                    });
+                    const shows = mergeShows(
+                      [...(tm?.shows ?? []), ...(extra?.shows ?? []), ...retained],
+                      country,
+                      Date.now(),
+                    );
                     if (!allowed(country)) return;
                     const current = yield* store.getFollow(follow.name);
                     if (current?.level !== "shows" || current.followedAt !== follow.followedAt)
@@ -166,24 +179,6 @@ export const followShowsCheck = (ports: FollowShowsPorts) => {
                     });
                     changed = true;
                     yield* Effect.sync(() => ports.saved?.());
-                    const notifications = ports.notifications;
-                    if (!notifications) return;
-                    const latest = yield* store.followShowCache;
-                    const feed = followFeed({
-                      follows: [current],
-                      releases: [],
-                      hidden: [],
-                      countedPlays: [],
-                      shows,
-                      notified: latest.notified,
-                      country,
-                      now: Date.now(),
-                    });
-                    for (const show of feed.toNotify) {
-                      if (!allowed(country) || !notifications.enabled()) return;
-                      if (yield* store.markShowNotified(show.id))
-                        yield* Effect.sync(() => notifications.post(current, show));
-                    }
                   }).pipe(Effect.ignore);
                 }
               }),

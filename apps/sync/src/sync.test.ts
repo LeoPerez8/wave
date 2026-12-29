@@ -766,6 +766,7 @@ describe("removed plays", () => {
       "0033_playlist_timeline_cursor",
       "0034_playlist_timeline_parts",
       "0035_timeline_owners",
+      "0036_show_budgets",
     ]);
     const service = await harness({ limits: { maxPlayRemovals: 1 } }, db);
     const session = await service.signIn();

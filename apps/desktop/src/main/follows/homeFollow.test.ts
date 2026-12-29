@@ -244,6 +244,21 @@ test("Home's check asks Deezer and the service's Ticketmaster routes, and saves 
     ytEnabled: () => false,
     ask: async (path) => {
       asked.push(path);
+      if (path.startsWith("/v1/shows?"))
+        return {
+          shows: [
+            {
+              id: "eventim:2",
+              artistKey: "abba",
+              country: "BR",
+              startsAt: "2099-06-01T20:00:00Z",
+              venue: "Club",
+              city: "Salvador",
+              ticketUrl: "https://www.eventim.com.br/event/2/",
+            },
+          ],
+          failed: [],
+        };
       return path.includes("/attractions")
         ? {
             _embedded: {
@@ -288,7 +303,7 @@ test("Home's check asks Deezer and the service's Ticketmaster routes, and saves 
   const view = await service.view();
   assert.deepEqual(
     [view.releases.map((r) => r.title), view.shows.map((s) => s.city)],
-    [[], ["Recife"]],
+    [[], ["Recife", "Salvador"]],
   );
   const count = asked.length;
   assert.equal(await service.check(), false, "checked a moment ago: nothing is due");

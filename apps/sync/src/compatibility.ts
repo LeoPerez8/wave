@@ -26,7 +26,7 @@ const SELECTED_LIMITS = {
   /** Usage warnings that can be kept: two kinds a day over `usageWarningDays`. */
   usageWarnings: 2 * WARNING_DAYS_KEPT,
   /** Provider-usage rows one account holds: one per counted category. */
-  providerUsagePerAccount: 3,
+  providerUsagePerAccount: 4,
 } as const;
 
 /** What only the owner can see on a phone with the installed Wave. */
@@ -234,7 +234,7 @@ const blockers = (inventory: Inventory): Finding[] => {
     found.push({ code: "accounts-over-limit", count: accounts.count, limit: accounts.limit });
   }
   for (const { label, sessions, retained, providerUsage } of inventory.perAccount) {
-    // The categories are fixed, so all three in use is normal; more is a row the limit doesn't expect.
+    // One per category, even if a phone uses every provider.
     if (providerUsage.rows > providerUsage.limit) {
       found.push({
         code: "provider-usage-over-limit",

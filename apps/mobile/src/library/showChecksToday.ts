@@ -3,7 +3,7 @@ import { SHOW_CHECKS_TODAY_SETTING } from "@wave/core";
 import { persistedSetting } from "@/lib/persistedSetting";
 
 /**
- * The artists show checks asked Ticketmaster about on [day] (a UTC day,
+ * The artists show checks asked the service about on [day] (a UTC day,
  * Core's `showCheckDay`), so a check stops at the service's daily limit
  * without asking (`showChecksLeftToday`). Null before any. Never synced: the
  * service counts per account, and a second phone only finds its limit sooner.
