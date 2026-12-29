@@ -16,7 +16,11 @@ const url = import.meta.resolve("./StatsTotal.tsx");
 const curve = import.meta.resolve("./ListeningCurve.tsx");
 const [{ StatsTotal }] = await loadWithStubs<[typeof import("./StatsTotal.tsx")]>([url], {
   ...stubImports([url, curve], /^(?:react|@wave\/core|\.\/ListeningCurve)$/, {
-    "react-native": { View: '"view"', useWindowDimensions: "()=>({width:360,fontScale:1})" },
+    "react-native": {
+      Platform: '{OS:"web"}',
+      View: '"view"',
+      useWindowDimensions: "()=>({width:360,fontScale:1})",
+    },
     "@/catalog/grid": { CELL: "8", grid: "{margin:24}" },
     "@/catalog/TitledSection": { TitledSection: '"section"' },
     "@/components/Text": { Text: '"text"' },
@@ -91,6 +95,15 @@ test("drag and hover inspect the curve without opening history, then release and
     await act(() => target().onPointerMove(event(170)));
     assert.equal(title(), "Tuesday, December 22");
     await act(() => target().onPointerLeave());
+    assert.equal(title(), initial);
+    const finger = { nativeEvent: { pointerType: "touch", offsetX: 170, offsetY: 50 } };
+    await act(() => target().onPointerDown(finger));
+    assert.equal(title(), "Tuesday, December 22");
+    await act(() =>
+      target().onPointerMove({ nativeEvent: { ...finger.nativeEvent, offsetX: 240 } }),
+    );
+    assert.equal(title(), "Thursday, December 24");
+    await act(() => target().onPointerUp(finger));
     assert.equal(title(), initial);
     await act(() => target().onAccessibilityAction({ nativeEvent: { actionName: "bar-5" } }));
     assert.deepEqual(opened, [3, 5]);
