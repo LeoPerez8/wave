@@ -154,49 +154,63 @@ test("a shuffled continuation checks online picks, but offline files need no cla
   assert.equal(opensWithGenres(session, true, true), false);
 });
 
-test("a continuation can switch to an unrelated file when streaming stops during checks", async () => {
-  for (const loss of ["online", "ytMusic"] as const) {
-    const { settings } = flow(true);
-    const { session: original, state } = settings.snapshot();
-    const session = { ...original, continuation: true };
-    const where = { online: true, ytMusic: true, cachedVideos: null };
-    const rank = () => {
-      const ranked = rankRadioSongs(
-        { artists: ["Seed"] },
-        {
-          pages: [{ id: "radio", artists: [], songs: pool.slice(1) }],
-          library: [
-            { trackId: "local", artists: [magicArtistKey("Unrelated")], genre: null, style: null },
-          ],
-        },
-        { libraryFallback: radioLibraryFallback(session, where) },
+for (const phase of ["checks", "final selection"] as const)
+  test(`a continuation switches to an unrelated file when streaming stops during ${phase}`, async () => {
+    for (const loss of ["online", "ytMusic"] as const) {
+      const { settings } = flow(true);
+      const { session: original, state } = settings.snapshot();
+      const session = { ...original, continuation: true };
+      const where = { online: true, ytMusic: true, cachedVideos: null };
+      let checked = false;
+      const rank = () => {
+        const ranked = rankRadioSongs(
+          { artists: ["Seed"] },
+          {
+            pages: [{ id: "radio", artists: [], songs: pool.slice(1) }],
+            library: [
+              {
+                trackId: "local",
+                artists: [magicArtistKey("Unrelated")],
+                genre: null,
+                style: null,
+              },
+            ],
+          },
+          { libraryFallback: radioLibraryFallback(session, where) },
+        );
+        return { seed: availableMagicSongs(session, ranked, where), liked: [] };
+      };
+      const shown: string[][] = [];
+      await Effect.runPromise(
+        runMagicOpening({
+          ...settings,
+          initial: rank(),
+          stream: null,
+          snapshot: () => ({ session, state, canStream: where.online && where.ytMusic }),
+          select: (steps) =>
+            Effect.sync(() => {
+              const selected = finishSteps(steps);
+              if (checked && phase === "final selection") where[loss] = false;
+              return selected;
+            }),
+          classify: ({ opening }) =>
+            Effect.sync(() => {
+              assert.equal(opening.length, 5);
+              checked = true;
+              if (phase === "checks") where[loss] = false;
+              return progress(5);
+            }),
+          rank: () => Effect.sync(rank),
+          publish: ({ batch }) =>
+            Effect.sync(() => {
+              shown.push([...batch.trackIds]);
+              return true;
+            }),
+        }),
       );
-      return { seed: availableMagicSongs(session, ranked, where), liked: [] };
-    };
-    const shown: string[][] = [];
-    await Effect.runPromise(
-      runMagicOpening({
-        ...settings,
-        initial: rank(),
-        stream: null,
-        snapshot: () => ({ session, state }),
-        classify: ({ opening }) =>
-          Effect.sync(() => {
-            assert.equal(opening.length, 5);
-            where[loss] = false;
-            return progress(5);
-          }),
-        rank: () => Effect.sync(rank),
-        publish: ({ batch }) =>
-          Effect.sync(() => {
-            shown.push([...batch.trackIds]);
-            return true;
-          }),
-      }),
-    );
-    assert.deepEqual(shown, [["local"]]);
-  }
-});
+      assert.deepEqual(shown, [["local"]]);
+    }
+  });
 
 test("every automatic source checks just the first five and appends ten once", async () => {
   for (const kind of ["track", "album", "artist", "playlist", "list"] as const) {

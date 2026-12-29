@@ -71,6 +71,7 @@ interface Snapshot {
   readonly state: QueueState;
   readonly protectedKeys?: ReadonlySet<string>;
   readonly dislikes?: ReadonlySet<string>;
+  readonly canStream?: boolean;
 }
 
 interface OpeningPass<E, R> {
@@ -90,7 +91,10 @@ interface OpeningPass<E, R> {
 }
 
 const sameSnapshot = (a: Snapshot, b: Snapshot) =>
-  a.session === b.session && a.state === b.state && a.dislikes === b.dislikes;
+  a.session === b.session &&
+  a.state === b.state &&
+  a.dislikes === b.dislikes &&
+  a.canStream === b.canStream;
 
 const openingStreams = (update: Update) =>
   update.batch.songs.slice(0, 5).flatMap((p) => (p.source === "stream" && p.song ? [p.song] : []));
