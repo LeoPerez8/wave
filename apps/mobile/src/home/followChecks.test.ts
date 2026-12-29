@@ -44,7 +44,6 @@ const boundary = `data:text/javascript,${encodeURIComponent(`
   export const waveSignedIn = async () => (await WaveAccount.session()).status === "signedIn";
   export const waveAccountErrorCode = (error) =>
     typeof error?.code === "string" && error.code.startsWith("ERR_WAVE_") ? error.code : null;
-  export const showsNotificationsEnabled = () => false;
   export const ytMusicEnabled = () => false;
   export const dontPlayExplicit = () => false;
   export const online = () => true;
@@ -185,7 +184,6 @@ const showsStore = (
         if (index === -1) rows.push({ ...kept, checkedAt: row.checkedAt });
         else rows[index] = { ...kept, checkedAt: row.checkedAt };
       }),
-    markShowNotified: () => Effect.succeed(false),
   };
   const run = (effect: Effect.Effect<unknown, unknown, unknown>) =>
     Effect.runPromise(
@@ -201,6 +199,7 @@ test("a show check asks the sync service's Ticketmaster routes with the Wave acc
   assert.deepEqual(io.WaveAccount.calls, [
     "GET /v1/ticketmaster/attractions?keyword=ABBA",
     "GET /v1/ticketmaster/events?attractionId=K1&countryCode=BR",
+    "GET /v1/shows?artist=ABBA&countryCode=BR",
   ]);
   assert.deepEqual(saved, ["abba"]);
 });
@@ -298,7 +297,7 @@ test("a show check asks 200 artists a UTC day at most, then stops without asking
   assert.deepEqual(saved, ["abba"]);
   assert.deepEqual(io.showChecksToday.value, { day, count: 200 });
   assert.equal(await run(checkFollowShows("background", false)), false);
-  assert.equal(io.WaveAccount.calls.length, 1);
+  assert.equal(io.WaveAccount.calls.length, 2);
 
   io.showChecksToday.value = { day: day - 1, count: 200 };
   assert.equal(await run(checkFollowShows("background", false)), true);

@@ -30,10 +30,8 @@ const [{ FollowArtistRow }] = await loadWithStubs<[typeof import("./FollowLevelI
         "@/components/TextButton": { TextButton: '"press"' },
         "@/components/Text": { Text: '"text"' },
         "@/catalog/ArtistImage": { ArtistImage: '"image"' },
-        "@/library/showNotifications": {
+        "@/library/showsAvailability": {
           useShowsAvailability: "()=>globalThis.followMenu.shows",
-          askShowNotifications: "async()=>{}",
-          showsNotificationsEnabled: "()=>true",
         },
         "@/library/follows": {
           setArtistFollow: "async (_, level)=>globalThis.followMenu.actions.push(level)",

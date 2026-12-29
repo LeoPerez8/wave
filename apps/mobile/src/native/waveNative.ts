@@ -242,15 +242,6 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
   drawnTextSizes?(fontScale: number, largest: number): number[];
   phoneCountry?(): string;
   showCountries?(language: string): { code: string; name: string }[];
-  showNotificationsEnabled?(): boolean;
-  openShowNotificationSettings?(): void;
-  postShowNotification?(
-    id: string,
-    title: string,
-    body: string,
-    url: string,
-    channel: string,
-  ): boolean;
   /**
    * Posts a new invite's notification on the Playlist invites channel, a tap opening its
    * preview; false when notifications are off. Absent from an APK built before it.

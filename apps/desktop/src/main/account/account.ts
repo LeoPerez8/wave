@@ -10,6 +10,7 @@ import {
   isCollaborationRequest,
   stepWaveAccount,
   ticketmasterUpstreamUrl,
+  showsParams,
   waveAccountView,
   WAVE_ACCOUNT_SIGNED_OUT,
   type WaveAccountEvent,
@@ -128,13 +129,13 @@ const timelineRequest = (method: string, path: string, body: string | null): boo
 };
 
 const PULL = /^\/v1\/pull(\?since=[0-9A-Za-z_-]*)?$/;
-/** A show check's request, exactly as the service's Ticketmaster routes take it. */
-const ticketmaster = (path: string): boolean => {
+/** A show check's request, exactly as the service's show routes take it. */
+const showRequest = (path: string): boolean => {
   const at = path.indexOf("?");
   if (at < 0 || path.includes("#")) return false;
-  return (
-    ticketmasterUpstreamUrl(path.slice(0, at), new URLSearchParams(path.slice(at + 1))) !== null
-  );
+  return path.slice(0, at) === "/v1/shows"
+    ? showsParams(new URLSearchParams(path.slice(at + 1))) !== null
+    : ticketmasterUpstreamUrl(path.slice(0, at), new URLSearchParams(path.slice(at + 1))) !== null;
 };
 
 /** Genius's fixed routes, with the same parameters the Worker validates. */
@@ -410,7 +411,7 @@ export const createWaveAccount = (deps: WaveAccountDeps): WaveAccountService => 
       const allowed =
         (method === "POST" && path === "/v1/push") ||
         (method === "GET" &&
-          (PULL.test(path) || ticketmaster(path) || (body === null && genius(path)))) ||
+          (PULL.test(path) || (body === null && (showRequest(path) || genius(path))))) ||
         timelineRequest(method, path, body) ||
         isCollaborationRequest(method, path);
       if (!allowed) throw new WaveAccountError("ERR_WAVE_FORBIDDEN_REQUEST");

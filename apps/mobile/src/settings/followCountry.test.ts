@@ -55,7 +55,7 @@ const [{ FollowCountryRow }, { followCountry, useFollowCountryName }, { useArtis
         const localisation = { language: "en", strings: catalogueOf("en") };
         export const useLocalisation = () => localisation;
       `),
-      "@/library/showNotifications": stubModule("export const showsConfigured = true;"),
+      "@/library/showsAvailability": stubModule("export const showsConfigured = true;"),
       "@/overlay/overlay": stubModule(
         `export const openOverlay = ({ render }) => { ${shared}.picker = render; };`,
       ),

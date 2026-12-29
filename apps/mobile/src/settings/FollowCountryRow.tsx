@@ -1,5 +1,5 @@
 import { ScrollView } from "react-native";
-import { showsConfigured } from "@/library/showNotifications";
+import { showsConfigured } from "@/library/showsAvailability";
 import { SettingsPageRow } from "@/settings/SettingsPage";
 import { ChoiceRow } from "@/settings/ChoiceRow";
 import { openOverlay } from "@/overlay/overlay";

@@ -1,14 +1,7 @@
-import { useEffect, useState } from "react";
-import { AppState } from "react-native";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { useFollowCountryName } from "@/settings/followCountry";
-import {
-  askShowNotifications,
-  showsNotificationsEnabled,
-  useShowsAvailability,
-} from "./showNotifications";
+import { useShowsAvailability } from "./showsAvailability";
 import { WaveSignInButton } from "@/sync/WaveSignInButton";
-import { WaveNative } from "@/native/waveNative";
 import { MenuChoices } from "@/overlay/MenuChoices";
 import { CardHeading } from "@/overlay/CardHeading";
 import IconUserCheck from "@tabler/icons-react-native/IconUserCheck";
@@ -40,11 +33,6 @@ function FollowCard({ artist, close }: { artist: FollowTarget; close: () => void
   const { strings } = useLocalisation();
   const country = useFollowCountryName();
   const shows = useShowsAvailability();
-  const [denied, setDenied] = useState(!showsNotificationsEnabled());
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", () => setDenied(!showsNotificationsEnabled()));
-    return () => sub.remove();
-  }, []);
   return (
     <View>
       <Text variant="title3" className="mb-2">
@@ -53,7 +41,6 @@ function FollowCard({ artist, close }: { artist: FollowTarget; close: () => void
       {followLevelEntries(follow?.level ?? null, {
         showsAvailable: shows === "available",
         country,
-        notificationsDenied: denied,
         strings,
       }).map((entry) =>
         entry.action === "unfollow" ? (
@@ -71,22 +58,14 @@ function FollowCard({ artist, close }: { artist: FollowTarget; close: () => void
             key={entry.action}
             label={entry.label}
             chosen={entry.checked}
-            line={entry.line}
             onPress={() => {
               close();
-              void (async () => {
-                if (entry.action === "shows") await askShowNotifications();
-                await setArtistFollow(artist, entry.action === "unfollow" ? null : entry.action);
-              })().catch((error) => showError(strings.library.couldntFollow, error));
+              void setArtistFollow(artist, entry.action === "unfollow" ? null : entry.action).catch(
+                (error) => showError(strings.library.couldntFollow, error),
+              );
             }}
           />
         ),
-      )}
-      {shows === "available" && denied && (
-        <TextButton
-          label={strings.shows.notificationSettings}
-          onPress={() => WaveNative.openShowNotificationSettings?.()}
-        />
       )}
       {shows === "signIn" && (
         <WaveSignInButton look="row" message={strings.shows.signInForShows} beforeOpen={close} />

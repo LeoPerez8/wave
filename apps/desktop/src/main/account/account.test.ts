@@ -444,19 +444,21 @@ test("account sync rejects unknown routes and invalid Timeline queries", async (
     });
 });
 
-test("a show check's Ticketmaster routes go out with the session, and nothing else of theirs", async () => {
+test("a show check's routes go out with the session, and nothing else of theirs", async () => {
   const app = await desktop();
   const asked: string[] = [];
   const account = app.open({
     fetch: async (input, init) => {
       const url = String(input);
-      if (!url.includes("/v1/ticketmaster/")) return app.fetch(input, init);
+      if (!url.includes("/v1/ticketmaster/") && !url.includes("/v1/shows?"))
+        return app.fetch(input, init);
       asked.push(new URL(url).pathname + new URL(url).search);
       return new Response("{}", { status: 200 });
     },
   });
   await account.signIn();
   const routes = [
+    "/v1/shows?artist=Sigur%20R%C3%B3s&countryCode=BR",
     "/v1/ticketmaster/attractions?keyword=Sigur%20R%C3%B3s",
     "/v1/ticketmaster/events?attractionId=K8vZ9171o-f&countryCode=BR",
   ];
@@ -468,6 +470,8 @@ test("a show check's Ticketmaster routes go out with the session, and nothing el
     ["GET", "/v1/ticketmaster/events?attractionId=../x&countryCode=BR"],
     ["GET", "/v1/ticketmaster/events?attractionId=K1&countryCode=BR&size=9"],
     ["GET", "/v1/ticketmaster/venues?keyword=x"],
+    ["GET", "/v1/shows?artist=A&countryCode=br"],
+    ["GET", "/v1/shows?artist=A&countryCode=BR&url=x"],
   ] as const)
     await assert.rejects(account.request(method, path, null), {
       code: "ERR_WAVE_FORBIDDEN_REQUEST",
