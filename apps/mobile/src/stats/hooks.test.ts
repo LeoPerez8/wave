@@ -87,7 +87,7 @@ const showHome = (visible: boolean): void => {
 };
 Object.assign(statsHooksTest, {
   sight,
-  recaps: () => [{ kind: "month", year: 2026, month: 9 }],
+  recaps: () => [{ kind: "year", year: 2026 }],
 });
 Object.assign(globalThis, { __statsHooksTest: statsHooksTest });
 
@@ -138,10 +138,10 @@ const builds = await reactCompilerBuilds<Hooks>(new URL("./hooks.ts", import.met
        };
        export const libraryQueryResult = async (query) => t().results.get(query.key);`,
   ),
-  "./openedRecaps": stubModule(`export const getOpenedRecaps = () => [];`),
+  "./dismissedRecaps": stubModule(`export const getDismissedRecaps = () => [];`),
   "./recapAvailabilityLive": stubModule(
     `export const knownRecaps = () => globalThis.__statsHooksTest.recaps();
-       export const useRecapAvailability = () => undefined;`,
+       export const useRecapAvailability = () => { throw Error("Home started discovery"); };`,
   ),
 });
 
@@ -388,7 +388,7 @@ for (const [build, hooks] of Object.entries(builds)) {
     let announced: unknown;
     function Home() {
       renders++;
-      announced = hooks.useRecapToAnnounce(true);
+      announced = hooks.useRecapToAnnounce();
       return null;
     }
     let renderer: ReactTestRenderer | undefined;
@@ -397,7 +397,7 @@ for (const [build, hooks] of Object.entries(builds)) {
         renderer = create(createElement(Home));
       });
       const first = announced;
-      assert.deepEqual(first, { kind: "month", year: 2026, month: 9 });
+      assert.deepEqual(first, { kind: "year", year: 2026 });
       const drawn = renders;
       await act(() => showHome(false));
       await act(() => showHome(true));

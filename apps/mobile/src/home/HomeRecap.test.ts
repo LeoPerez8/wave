@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createElement } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+
+const dismissed: unknown[] = [];
+const opened: unknown[] = [];
+Object.assign(globalThis, {
+  IS_REACT_ACT_ENVIRONMENT: true,
+  __dismissed: dismissed,
+  __opened: opened,
+});
+const [{ HomeRecap }] = await loadWithStubs<[typeof import("./HomeRecap.tsx")]>(
+  [import.meta.resolve("./HomeRecap.tsx")],
+  {
+    ...nativeStubs(),
+    "react-native-gesture-handler": stubModule(`
+      export const GestureDetector = "gesture", usePanGesture = options => options;`),
+    "react-native-worklets": stubModule("export const scheduleOnRN = (fn,...args) => fn(...args);"),
+    "@/catalog/grid": stubModule("export const CELL = 8, grid = { margin: 24 };"),
+    "@/motion/MotionSlot": stubModule('export const MotionSlot = "slot";'),
+    "@/motion/bounce": stubModule("export const useBounceSpring = () => ({});"),
+    "@/stats/RecapEntry": import.meta.resolve("../stats/RecapEntry.tsx"),
+    "@/library/routes": stubModule(
+      "export const openRecap = period => globalThis.__opened.push(period);",
+    ),
+    "@/motion/Press": stubModule('export const Press = "press";'),
+    "@/components/Text": stubModule('export const PlainText = "text";'),
+    "@/components/textVariants": stubModule("export const titleLine = () => ({});"),
+    "./recapFields": stubModule(
+      "export const useRecapTint = () => ({ ink: '#fff' }), useRecapFieldUri = () => undefined;",
+    ),
+    "react-native": stubModule(`export const ScrollView = "scroll", Image = "image", View = "view";
+      export const useWindowDimensions = () => ({ width: 390, fontScale: 1 });`),
+    "@/stats/dismissedRecaps": stubModule(
+      "export const dismissRecap = period => globalThis.__dismissed.push(period);",
+    ),
+    "./homeOpening": stubModule("export const SECTION_GAP = 40;"),
+  },
+);
+const period = { kind: "year", year: 2026 } as const;
+for (const direction of [-1, 1]) {
+  test(`drag ${direction}: short and canceled drags return, a swipe dismisses and collapses`, () => {
+    dismissed.length = 0;
+    let renderer!: ReactTestRenderer;
+    act(() => {
+      renderer = create(createElement(HomeRecap, { period }));
+    });
+    const detector = renderer.root.find((node) => !!node.props.gesture);
+    const pan = detector.props.gesture;
+    const slide = detector.find(
+      (node) =>
+        Array.isArray(node.props.style) &&
+        node.props.style[1]?.transform &&
+        typeof node.type === "string",
+    ).props.style[1];
+    assert.deepEqual(pan.activeOffsetX, [-12, 12]);
+    assert.deepEqual(pan.failOffsetY, [-10, 10]);
+    const drag = (distance: number, canceled = false) => {
+      const event = { translationX: distance * direction, velocityX: 0, canceled };
+      act(() => {
+        pan.onUpdate(event);
+        assert.equal(slide.transform[0].translateX, distance * direction);
+        pan.onDeactivate(event);
+      });
+    };
+    drag(30);
+    assert.equal(slide.transform[0].translateX, 0);
+    drag(200, true);
+    assert.equal(slide.transform[0].translateX, 0);
+    assert.deepEqual(dismissed, []);
+    drag(180);
+    assert.equal(slide.transform[0].translateX, 390 * direction);
+    assert.deepEqual(dismissed, [period]);
+    assert.equal(renderer.root.findAll((node) => !!node.props.onAccessibilityAction).length, 1);
+    act(() =>
+      (globalThis as unknown as { __waveTimingDone: (done: boolean) => void }).__waveTimingDone(
+        true,
+      ),
+    );
+    assert.equal(renderer.root.findAll((node) => !!node.props.onAccessibilityAction).length, 0);
+    act(() => renderer.unmount());
+  });
+}
+
+test("tap and screen reader activation open the stories, only Dismiss removes the card", () => {
+  dismissed.length = 0;
+  let renderer!: ReactTestRenderer;
+  act(() => {
+    renderer = create(createElement(HomeRecap, { period }));
+  });
+  const button = renderer.root.findByProps({ accessibilityRole: "button" }).props;
+  const action = (actionName: string) =>
+    button.onAccessibilityAction({ nativeEvent: { actionName } });
+  act(() => {
+    button.onPress();
+    action("activate");
+  });
+  assert.deepEqual(opened, [period, period]);
+  assert.deepEqual(dismissed, []);
+  assert.ok(button.accessibilityActions.some((a: { name: string }) => a.name === "dismiss"));
+  act(() => {
+    action("dismiss");
+  });
+  assert.deepEqual(dismissed, [period]);
+  assert.equal(opened.length, 2);
+  act(() => renderer.unmount());
+});

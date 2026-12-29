@@ -23,7 +23,7 @@ test("a Recap discovered during a visit is shown on the first render after resta
       stored = storedKnownRecaps(value);
     },
   };
-  let answer: readonly RecapPeriod[] = [{ kind: "month", year: 2026, month: 9 }];
+  let answer: readonly RecapPeriod[] = [{ kind: "year", year: 2025 }];
   const jobs: (() => void)[] = [];
   const session = () =>
     shareRecapAvailability({
@@ -43,29 +43,28 @@ test("a Recap discovered during a visit is shown on the first render after resta
     client.detach();
   };
   const first = session();
-  const visit = startHomeRecap({ available: first.get(), opened: [], visible: true });
+  const visit = startHomeRecap({ available: first.get(), dismissed: [], visible: true });
   await refresh(first);
   assert.equal(
-    homeRecapVisibility(visit, { visible: true, available: first.get(), opened: [] }).period,
+    homeRecapVisibility(visit, { visible: true, available: first.get(), dismissed: [] }).period,
     null,
   );
   const restarted = session();
   assert.deepEqual(
-    startHomeRecap({ available: restarted.get(), opened: [], visible: true }).period,
+    startHomeRecap({ available: restarted.get(), dismissed: [], visible: true }).period,
     {
-      kind: "month",
-      year: 2026,
-      month: 9,
+      kind: "year",
+      year: 2025,
     },
   );
   assert.equal(
-    startHomeRecap({ available: restarted.get(), opened: ["2026-09"], visible: true }).period,
+    startHomeRecap({ available: restarted.get(), dismissed: ["2025"], visible: true }).period,
     null,
   );
   answer = [];
   await refresh(restarted);
   assert.equal(
-    startHomeRecap({ available: session().get(), opened: [], visible: true }).period,
+    startHomeRecap({ available: session().get(), dismissed: [], visible: true }).period,
     null,
     "an empty refresh replaces previously discovered availability for the next launch",
   );

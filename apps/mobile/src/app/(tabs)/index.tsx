@@ -39,26 +39,12 @@ import { useHomeWorkSight } from "@/home/useHomeWorkSight";
 import { type HomeSelection, useHomeSelection } from "@/selection/useHomeSelection";
 import { useRenderCount } from "@/perf/perf";
 import { useRecapToAnnounce } from "@/stats/hooks";
-import { RecapCard } from "@/stats/RecapEntry";
+import { HomeRecap } from "@/home/HomeRecap";
 import { openArmedAnchoredMenu } from "@/motion/menuRequest";
 import { router } from "@/lib/timingRouter";
 
-/** The first section sits a cell under the large title, not a section's gap. */
-const FIRST_SECTION = { marginTop: CELL - SECTION_GAP } as const;
-
-/** A new Recap's card sits a cell under the large title, a section's gap above the sections. */
-const RECAP_CARD = { marginTop: CELL, paddingHorizontal: grid.margin } as const;
-
 /** The debug-only link to the glass spike: a dev screen's, so it stays in English. */
 const DEV_GLASS_LABEL = "Developer: glass spike";
-
-function HomeRecap({ period }: { period: RecapPeriod | null }) {
-  return period === null ? null : (
-    <View style={RECAP_CARD}>
-      <RecapCard period={period} />
-    </View>
-  );
-}
 
 /** A quiet line in Home's flow (no sections, nothing played yet). */
 function HomeLine({ children, top }: { children: string; top: number }) {
@@ -100,11 +86,11 @@ export default function HomeScreen() {
   // Home's mixes and sections build only while Home is in sight (#1351).
   useHomeWorkSight();
   const [drawn, setDrawn] = useState(false);
-  const newRecap = useRecapToAnnounce(drawn);
+  const newRecap = useRecapToAnnounce();
   // The waves flow on the first three opens on Home, to show the title opens something (#1998).
   const wavesFlow = useHomeTitleFlow();
   // The first frame draws Home's sections from memory or the cold-start snapshot (#1353);
-  // the follow cards' and Recap's reads, Home's mixes and its lower sections wait until
+  // the follow cards' reads, Home's mixes and its lower sections wait until
   // its first content is drawn (#1487).
   return (
     <HomeFollowProvider reading={drawn}>
@@ -185,7 +171,6 @@ function HomeContent({
       >
         <HomeRecap period={newRecap} />
         {/* Sections with nothing to show draw nothing, so whichever shows first is pulled up. */}
-        {newRecap === null && <View style={FIRST_SECTION} />}
         <Added.Provider value={home.recentlyAdded}>
           <Recent.Provider value={home.recentlyPlayed}>
             <Most.Provider value={home.mostPlayed}>
