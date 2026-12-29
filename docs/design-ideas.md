@@ -332,7 +332,7 @@ The owner opened 2.44.0 and couldn't find the new pages, four rows at the very e
 - Improve the recommendation engine for Other orbits and DJ's Jam mode together.
 - Refresh all three Magic Queue pages when the user pulls down to refresh Home. Accepted
   (2026-12-25): the row's own button still refreshes only the page in sight.
-- Improve how Magic Queue identifies genres and subgenres and uses them to recommend songs.
+- ~~Improve how Magic Queue identifies genres and subgenres and uses them to recommend songs.~~ Completed (#3038), confirmed by the owner on 2026-12-28.
 
 ## Orbits (2026-12-27, #3011)
 
