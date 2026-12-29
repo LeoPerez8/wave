@@ -3,13 +3,8 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { motionDevice, motionStubs, resize } from "./settingsMotionHarness.ts";
-import {
-  loadWithStubs,
-  stubImports,
-  resetTimedAnimations,
-  timedAnimations,
-} from "../perf/renderHarness.ts";
+import { motionDevice, motionStubs } from "./settingsMotionHarness.ts";
+import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -225,7 +220,7 @@ test("download network preferences show the Wi-Fi setting state and explain it o
   }
 });
 
-test("opening and reversing preferences moves the list under the same search field", () => {
+test("preferences open at natural height without waiting for a second Android layout", () => {
   for (const reduced of [false, true]) {
     motionDevice.reduced = reduced;
     let tree!: ReactTestRenderer;
@@ -235,14 +230,21 @@ test("opening and reversing preferences moves the list under the same search fie
     const search = () => tree.root.findByType("search" as never);
     const field = search();
     const toggle = () => act(() => tree.root.findByType("button" as never).props.onPress());
-    resetTimedAnimations();
-    resize(tree.root, 0);
-    assert.equal(timedAnimations(), 0);
+    // Android can report the collapsed height without another measurement on open.
+    for (const view of tree.root.findAllByType("view" as never)) {
+      view.props.onLayout?.({ nativeEvent: { layout: { height: 0 } } });
+    }
     toggle();
-    resize(tree.root, 190);
+    const country = tree.root.findByType("country" as never);
+    assert.equal(tree.root.findByType("switch" as never).props.value, true);
+    for (let parent = country.parent; parent; parent = parent.parent) {
+      const style = Object.assign({}, ...[parent.props.style].flat());
+      assert.notEqual(style.height, 0, "preferences are clipped to the collapsed height");
+    }
+    assert.equal(Boolean(country.parent?.props.entering), !reduced);
     toggle();
-    resize(tree.root, 0);
-    assert.equal(timedAnimations(), reduced ? 0 : 2);
+    assert.equal(tree.root.findAllByType("country" as never).length, 0);
+    assert.equal(tree.root.findAllByType("switch" as never).length, 0);
     assert.ok(field === search());
     act(() => tree.unmount());
   }
