@@ -457,6 +457,12 @@ The owner approved the revised mock with the compact heading at both heights.
 | 9. Show queue position and copies                             | Not selected |
 | 10. Name the playlist and show the file size for deletion     | Accepted     |
 
+## 2026-12-28 · Automatic continuations (#3110)
+
+**Accepted.** Use the Magic Queue loading line and placeholders for all automatic continuations.
+Keep preparation silent while songs remain ahead. Show the indicator only if suggestions are
+still pending on the last song. Publish the batch once without later refinement.
+
 ## 2026-12-27 · Magic Queue opening (#3038)
 
 **Accepted.** Check the first five recommendations before showing them. Keep the seed playing.

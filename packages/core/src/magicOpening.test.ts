@@ -49,6 +49,43 @@ const pool = Array.from({ length: 12 }, (_, i): RankedRadioSong => {
     },
   };
 });
+test("a shuffled playlist continues once after all original tracks, even with a manual addition", () => {
+  const base = start();
+  const session = {
+    ...base.session,
+    continuation: true,
+    faithful: true,
+    seed: { ...base.session.seed, kind: "playlist" as const },
+  };
+  const state = {
+    ...reduceQueue(base.state, { type: "append", trackIds: ["last"] }).state,
+    shuffle: true,
+  };
+  const input = { session, state, seed: pool, liked: [] };
+  const update = finishSteps(magicOpeningSteps(input));
+  assert.ok(update);
+  const joined = reduceQueue(state, update.command).state;
+  assert.equal(joined.shuffle, true);
+  assert.deepEqual(joined.entries.slice(0, 2), state.entries);
+  assert.equal(joined.entries.length, 12);
+  assert.equal(update.opening.visible.size, 10);
+  assert.equal(
+    finishSteps(
+      magicOpeningSteps({
+        ...input,
+        state: joined,
+        session: update.batch.session,
+        previous: update.opening,
+      }),
+    ),
+    null,
+  );
+  const edited = reduceQueue(state, { type: "append", trackIds: ["manual"] }).state;
+  assert.equal(reduceQueue(edited, update.command).state, edited);
+  for (const repeat of ["one", "all"] as const)
+    assert.equal(finishSteps(magicOpeningSteps({ ...input, state: { ...state, repeat } })), null);
+});
+
 const first = () => {
   const initial = start();
   const result = finishSteps(magicOpeningSteps({ ...initial, seed: pool, liked: [] }))!;

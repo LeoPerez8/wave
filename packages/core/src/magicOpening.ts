@@ -37,10 +37,10 @@ export function* magicOpeningSteps({
 }: MagicOpeningInput) {
   if (
     !isMagicQueue(session, state) ||
-    session.seed.kind !== "track" ||
-    session.continuation ||
+    (session.continuation
+      ? previous !== undefined || state.repeat !== "off"
+      : session.seed.kind !== "track" || state.shuffle) ||
     state.upNextCleared ||
-    state.shuffle ||
     state.index < 0 ||
     (previous ? previous.sessionId !== session.id || session.batches !== 1 : session.batches !== 0)
   )
@@ -80,11 +80,15 @@ export function* magicOpeningSteps({
   // A missing entry was removed by the listener. Its id and aliases remain excluded.
   const ids = new Set(available.flatMap(aliases));
   const keys = new Set(available.flatMap((s) => magicSongKeys(s.song ?? s)));
-  // Other orbits publishes the whole batch once. Nothing reopens those slots.
-  const size = previous ? 9 - fixed.size : magicSessionOrbit(session) ? 9 : 5;
+  // Single-pass openings take the normal first batch, including ten for a continuation.
+  const size = previous
+    ? 9 - fixed.size
+    : session.continuation || magicSessionOrbit(session)
+      ? undefined
+      : 5;
   const streams = [...fixed.values()].filter((song) => song.source === "stream").length;
   const ytShare =
-    previous && size > 0
+    previous && size !== undefined && size > 0
       ? Math.max(0, Math.min(1, (Math.round(9 * session.ytShare) - streams) / size))
       : session.ytShare;
   const ranking = {

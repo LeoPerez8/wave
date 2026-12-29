@@ -19,8 +19,11 @@ const singleSong = (session: MagicSession) =>
 export const followsOrbitSong = (session: MagicSession) =>
   singleSong(session) && magicSessionOrbit(session) !== null;
 
-export const opensWithGenres = (session: MagicSession) =>
-  session.batches === 0 && (session.tasteMembers ? followsOrbitSong(session) : singleSong(session));
+export const opensWithGenres = (session: MagicSession, shuffle = false, canStream = true) =>
+  session.batches === 0 &&
+  (session.continuation
+    ? canStream && !session.tasteMembers && !session.dj
+    : !shuffle && (session.tasteMembers ? followsOrbitSong(session) : singleSong(session)));
 
 const CHECKPOINTS = [10, 25];
 
@@ -88,7 +91,7 @@ const openingDeadline = (urgent: Effect.Effect<void>) =>
   Effect.raceFirst(urgent, Effect.sleep(45_000));
 
 /** One publication. If a check changes the first five, check only newcomers under the same deadline. */
-const runOrbitOpening = <E, R>(pass: OpeningPass<E, R>, preview: Update) =>
+const runSinglePassOpening = <E, R>(pass: OpeningPass<E, R>, preview: Update) =>
   Effect.gen(function* () {
     const attempted = new Set<string>();
     const deadline = yield* Effect.forkScoped(openingDeadline(pass.urgent));
@@ -165,7 +168,8 @@ export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
     if (!first || first.session.id !== pass.sessionId) return null;
     const preview = yield* pass.select(magicOpeningSteps({ ...first, ...pass.initial }));
     if (!preview) return null;
-    if (magicSessionOrbit(first.session)) return yield* runOrbitOpening(pass, preview);
+    if (first.session.continuation || magicSessionOrbit(first.session))
+      return yield* runSinglePassOpening(pass, preview);
     const seen = new Set<string>();
     const unique = ({ videoId }: YtAlbumSong) => {
       if (seen.has(videoId) || seen.size >= (pass.stream ? 50 : 49)) return false;

@@ -139,6 +139,47 @@ test("only a single song opens with genre checks in another person's orbit", () 
   );
 });
 
+test("a shuffled continuation checks online picks, but offline files need no classification", () => {
+  const { session } = fixture(true);
+  const continuation = { ...session, continuation: true };
+  assert.equal(opensWithGenres(continuation, true, true), true);
+  assert.equal(opensWithGenres(continuation, false, false), false);
+  assert.equal(opensWithGenres(session, true, true), false);
+});
+
+test("every automatic source checks just the first five and appends ten once", async () => {
+  for (const kind of ["track", "album", "artist", "playlist", "list"] as const) {
+    const { settings } = flow(true);
+    const { session: original, state } = settings.snapshot();
+    const session = { ...original, continuation: true, seed: { ...original.seed, kind } };
+    assert.equal(opensWithGenres(session), true);
+    assert.equal(opensWithGenres({ ...session, batches: 1 }), false);
+    if (kind !== "track") assert.equal(opensWithGenres({ ...session, continuation: false }), false);
+    const checked: string[] = [];
+    const shown: number[] = [];
+    const result = await Effect.runPromise(
+      runMagicOpening({
+        ...settings,
+        stream: null,
+        snapshot: () => ({ session, state }),
+        classify: ({ opening, reserve }) => {
+          assert.equal(reserve.length, 0);
+          checked.push(...opening.map((s) => s.videoId));
+          return Effect.succeed(progress(5));
+        },
+        publish: ({ batch }) =>
+          Effect.sync(() => {
+            shown.push(batch.songs.length);
+            return true;
+          }),
+      }),
+    );
+    assert.deepEqual(checked, ["1", "2", "3", "4", "5"]);
+    assert.deepEqual(shown, [10]);
+    assert.equal(result?.songs, 10);
+  }
+});
+
 const flow = (faithful = false, orbit?: MagicTasteAccount) => {
   const { initial, shown, session: original, state: queue } = fixture(faithful);
   let state = queue;
@@ -171,6 +212,36 @@ const flow = (faithful = false, orbit?: MagicTasteAccount) => {
     } satisfies Parameters<typeof runMagicOpening<never, never>>[0],
   };
 };
+
+test("the last song ending releases a continuation, but a repeat edit cancels publication", async () => {
+  for (const repeat of ["off", "all"] as const) {
+    const { settings, shown } = flow(true);
+    const { session, state } = settings.snapshot();
+    const continuation = { ...session, continuation: true };
+    let live = state;
+    const result = await Effect.runPromise(
+      runMagicOpening({
+        ...settings,
+        stream: null,
+        urgent: Effect.void,
+        snapshot: () => ({ session: continuation, state: live }),
+        classify: () => Effect.never,
+        rank: () =>
+          Effect.sync(() => {
+            if (live.repeat !== repeat) live = { ...live, repeat };
+            return settings.initial;
+          }),
+      }),
+    );
+    if (repeat === "off") {
+      assert.equal(result?.escaped, true);
+      assert.deepEqual(shown, [10]);
+    } else {
+      assert.equal(result, null);
+      assert.deepEqual(shown, []);
+    }
+  }
+});
 
 test("an orbit checks only the seed and first five, publishing a full batch once", async () => {
   const { settings, shown } = flow(false, dani);

@@ -245,11 +245,14 @@ const songLength: MagicSongLength = (trackId) => {
 };
 const failedBatch = makeExternalStore<MagicSession["id"] | null>(null);
 
-const openingStopped = (id: string) =>
+const openingAllowed = (session: MagicSession, state: QueueState) =>
+  !state.upNextCleared && (session.continuation ? state.repeat === "off" : !state.shuffle);
+
+const openingStopped = (session: MagicSession) =>
   Effect.callback<{ kind: "dropped" }>((resume) => {
     const check = () => {
       const state = queueState.get();
-      if (activeMagicSession(state)?.id !== id || state.upNextCleared || state.shuffle)
+      if (activeMagicSession(state)?.id !== session.id || !openingAllowed(session, state))
         resume(Effect.succeed({ kind: "dropped" }));
     };
     const stop = subscribeLabel(check);
@@ -1248,7 +1251,7 @@ export const layer = Layer.effectDiscard(
           const seed = session.radioSeed;
           const knownStream = queueTracks.get().get(session.seed.id)?.ytSong;
           const stream =
-            seed?.videoId && streamedTrackId(session.seed.id)
+            !session.continuation && seed?.videoId && streamedTrackId(session.seed.id)
               ? {
                   title: seed.title,
                   artists: seed.artists,
@@ -1289,7 +1292,7 @@ export const layer = Layer.effectDiscard(
             snapshot: () => {
               const state = queueState.get();
               const live = activeMagicSession(state);
-              return live && !state.upNextCleared && !state.shuffle
+              return live && openingAllowed(live, state)
                 ? { session: live, state, protectedKeys, dislikes: dislikedSongsNow() }
                 : null;
             },
@@ -1322,7 +1325,7 @@ export const layer = Layer.effectDiscard(
                 });
                 if (!applied) return false;
                 visible = [...update.opening.visible.values()].map((s) => s.trackId);
-                if (!magicSessionOrbit(session)) showOpening("refining");
+                if (!session.continuation && !magicSessionOrbit(session)) showOpening("refining");
                 const streams = batchStreams(update.batch).filter(
                   (song) => !covers.has(song.videoId),
                 );
@@ -1348,11 +1351,7 @@ export const layer = Layer.effectDiscard(
             fork(logMagicGenres(yt.rankings, visible));
             return { kind: "appended", songs: result.songs } satisfies MagicBatchOutcome;
           }
-          if (
-            activeMagicSession()?.id !== session.id ||
-            queueState.get().upNextCleared ||
-            queueState.get().shuffle
-          )
+          if (activeMagicSession()?.id !== session.id || !openingAllowed(session, queueState.get()))
             return { kind: "dropped" } satisfies MagicBatchOutcome;
           return yield* empty;
         }
@@ -1464,14 +1463,16 @@ export const layer = Layer.effectDiscard(
       // reads off the Library lanes until the batch has finished using them.
       const warmAfter = recommendationSnapshot.peek().library !== null;
       if (!warmAfter) fork(warmInputs, "Magic Queue inputs");
-      const opening = opensWithGenres(wanted) && !queueState.get().shuffle;
+      const opening = opensWithGenres(
+        wanted,
+        queueState.get().shuffle,
+        !wanted.continuation || (ytMusicEnabled() && online()),
+      );
       if (opening) magicOpeningStatus.set(startOpening(wanted.id, wanted.seedProfile));
       const pickingBatch = pick(wanted, opening, timing.at, (songs) =>
         log({ kind: "appended", songs }),
       );
-      return (
-        opening ? Effect.raceFirst(pickingBatch, openingStopped(wanted.id)) : pickingBatch
-      ).pipe(
+      return (opening ? Effect.raceFirst(pickingBatch, openingStopped(wanted)) : pickingBatch).pipe(
         Effect.tap((outcome) =>
           Effect.sync(() => {
             log(outcome);
@@ -1515,7 +1516,7 @@ export const layer = Layer.effectDiscard(
               askedMeanwhile ||
               (opening &&
                 live?.id === wanted.id &&
-                (live.batches > 0 || queueState.get().shuffle) &&
+                (live.batches > 0 || (!live.continuation && queueState.get().shuffle)) &&
                 magicPickDue(live, emptyBatch.get(), queueState.get(), songLength));
           }),
         ),
