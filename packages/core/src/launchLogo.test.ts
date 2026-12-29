@@ -4,6 +4,8 @@ import { describe, test } from "node:test";
 import {
   LAUNCH_LOGO,
   LOGO_WAVES,
+  MOTION_MS,
+  launchLogoExit,
   launchLogoWaves,
   logoWaveY,
   type LaunchLogoTrim,
@@ -147,5 +149,12 @@ describe("launchLogoWaves", () => {
   test("the still logo reaches as far as the shipped splash's; flowing, it stays in Android's circle", () => {
     close(reach(0), LAUNCH_LOGO.radius, 0.1);
     for (let t = 0; t <= 1; t += 0.05) assert.ok(reach(t) <= 96, `${reach(t)}dp at t ${t}`);
+  });
+});
+
+describe("launchLogoExit", () => {
+  test("fades at once over 120 ms, pinned in Core", () => {
+    assert.equal(MOTION_MS.splashExit, 120);
+    assert.deepEqual(launchLogoExit(), { delayMs: 0, fadeMs: 120 });
   });
 });

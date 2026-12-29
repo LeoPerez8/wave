@@ -7,6 +7,7 @@ import org.junit.Test
 class LaunchLogoExitTest {
   @Test
   fun fadesImmediatelyWhenWaveIsReady() {
-    assertEquals(LaunchLogoExit(0, 400), LaunchLogoExit.plan())
+    assertEquals(120L, LaunchLogoExit.FADE_MS)
+    assertEquals(LaunchLogoExit(0, 120), LaunchLogoExit.plan())
   }
 }

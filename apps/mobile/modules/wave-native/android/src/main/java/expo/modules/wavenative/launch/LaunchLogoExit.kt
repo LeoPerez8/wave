@@ -10,7 +10,7 @@ package expo.modules.wavenative.launch
 data class LaunchLogoExit(val delayMs: Long, val fadeMs: Long) {
   companion object {
     /** The splash's fade-out (`LAUNCH_LOGO.fadeMs`). */
-    const val FADE_MS = 400L
+    const val FADE_MS = 120L
 
     /** Starts fading as soon as Wave is ready. Android applies the system animator scale. */
     fun plan(): LaunchLogoExit = LaunchLogoExit(0, FADE_MS)
