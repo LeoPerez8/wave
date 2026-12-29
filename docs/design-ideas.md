@@ -508,3 +508,5 @@ The owner requested full-screen cover viewing on tap and an animated study of th
 The owner kept six cards, requested denser listening data including musical age, rejected the animation button, and requested full-screen paging with sound and sharing restored. The next private study is manually paged. Discoveries sit with the artist, leaving a card for all-time musical age and release decades. Monthly minutes sit with habits. A tap on artwork opens it, and swiping there continues through the posters. Sharing exports the selected poster without controls. Pending review.
 
 The owner specified that full screen hides every control and page indicator. One tap anywhere exits to the current card. A horizontal swipe changes cards while staying in full screen. Sound and sharing remain available in the regular viewer.
+
+The owner approved the six-card study with tap to exit full screen and swipe to change posters. It replaces the first two studies for implementation.
