@@ -35,6 +35,7 @@ import {
   MAGIC_QUEUE_TRANSITIONS_EXPERIMENT,
   magicQueueLibraryOnlyLine,
   magicSessionAccounts,
+  magicSessionOrbit,
   magicSessionDisliked,
   magicSessionMemberTastes,
   magicSessionTaste,
@@ -126,7 +127,7 @@ import { Storage } from "expo-sqlite/kv-store";
 
 import { createMagicDiscoveries } from "./magicDiscoveries";
 import { magicOpeningStatus, startOpening, updateOpening } from "./magicOpeningStatus";
-import { openingNeedsRefill, runMagicOpening } from "./magicOpeningPass";
+import { openingNeedsRefill, opensWithGenres, runMagicOpening } from "./magicOpeningPass";
 import { radioGenreWork } from "@/library/radioGenreWork";
 import { logMagicGenres } from "./magicGenreLog";
 import { createMagicPlayLog } from "./magicPlayLog";
@@ -243,12 +244,6 @@ const songLength: MagicSongLength = (trackId) => {
   return known != null && known > 0 ? known : queueLengths.of(trackId, tracks);
 };
 const failedBatch = makeExternalStore<MagicSession["id"] | null>(null);
-const opensWithGenres = (session: MagicSession) =>
-  session.batches === 0 &&
-  session.seed.kind === "track" &&
-  !session.continuation &&
-  !session.tasteMembers &&
-  !session.dj;
 
 const openingStopped = (id: string) =>
   Effect.callback<{ kind: "dropped" }>((resume) => {
@@ -1327,7 +1322,7 @@ export const layer = Layer.effectDiscard(
                 });
                 if (!applied) return false;
                 visible = [...update.opening.visible.values()].map((s) => s.trackId);
-                showOpening("refining");
+                if (!magicSessionOrbit(session)) showOpening("refining");
                 const streams = batchStreams(update.batch).filter(
                   (song) => !covers.has(song.videoId),
                 );

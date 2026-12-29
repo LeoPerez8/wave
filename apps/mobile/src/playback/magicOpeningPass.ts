@@ -1,5 +1,6 @@
 import {
   magicOpeningSteps,
+  magicSessionOrbit,
   type MagicOpening,
   type MagicOpeningInput,
   type MagicSession,
@@ -11,6 +12,13 @@ import type { RadioGenreOptions, RadioGenreProgress } from "@wave/client/genreCl
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
+
+export const opensWithGenres = (session: MagicSession) =>
+  session.batches === 0 &&
+  session.seed.kind === "track" &&
+  !session.continuation &&
+  (!session.tasteMembers || magicSessionOrbit(session) !== null) &&
+  !session.dj;
 
 const CHECKPOINTS = [10, 25];
 
@@ -81,11 +89,14 @@ export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
       seen.add(videoId);
       return true;
     };
+    const orbit = magicSessionOrbit(first.session) !== null;
     const opening = [
       ...(pass.stream ? [pass.stream] : []),
-      ...preview.batch.songs.flatMap((p) => (p.source === "stream" && p.song ? [p.song] : [])),
+      ...preview.batch.songs
+        .slice(0, 5)
+        .flatMap((p) => (p.source === "stream" && p.song ? [p.song] : [])),
     ].filter(unique);
-    const reserve = pass.pool.filter(unique);
+    const reserve = orbit ? [] : pass.pool.filter(unique);
     const wake = yield* Queue.sliding<void>(1);
     let checked: RadioGenreProgress = {
       checked: 0,
@@ -153,7 +164,8 @@ export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
         const snapshot = pass.snapshot();
         if (!snapshot || snapshot.session.id !== pass.sessionId) return null;
         // A check finishing mid-rank may be newer than the genres that rank read.
-        const eligible = !previous && !final && !early ? new Set(checkedVideos) : undefined;
+        const eligible =
+          !orbit && !previous && !final && !early ? new Set(checkedVideos) : undefined;
         const ranking = yield* pass.rank(snapshot.session);
         if (eligible && ranking.knownVideos) for (const id of ranking.knownVideos) eligible.add(id);
         const update = yield* pass.select(
@@ -193,7 +205,7 @@ export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
       }
       const state = pass.snapshot()?.state;
       const exhausted = urgent && state && openingNeedsRefill(state);
-      if ((final && refining) || exhausted)
+      if (orbit || (final && refining) || exhausted)
         return { firstAt, firstSongs, escaped, songs: previous.visible.size, progress: checked };
       if (final) notify();
       lastCount = count;

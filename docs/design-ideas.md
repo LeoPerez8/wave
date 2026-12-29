@@ -329,7 +329,10 @@ The owner opened 2.44.0 and couldn't find the new pages, four rows at the very e
 ## Ideas from @LeoPerez8 (2026-12-20, pending evaluation)
 
 - Automatically sync liked songs and playlists with YouTube Music.
-- Improve the recommendation engine for Other orbits and DJ's Jam mode together.
+- Improve the recommendation engine for Other orbits and DJ's Jam mode together. Accepted in
+  part (2026-12-28, #3106). Other orbits follows the selected person alone and reuses Jam's
+  strong-match rule. Reuse the Magic Queue loading line and five placeholders (#3038), then
+  show the batch once. The owner ruled out ongoing refinement and kept taste blending in Jam.
 - Refresh all three Magic Queue pages when the user pulls down to refresh Home. Accepted
   (2026-12-25): the row's own button still refreshes only the page in sight.
 - ~~Improve how Magic Queue identifies genres and subgenres and uses them to recommend songs.~~ Completed (#3038), confirmed by the owner on 2026-12-28.

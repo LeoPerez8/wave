@@ -197,7 +197,7 @@ const MODULES = ["./MagicQueue.ts", "./magicSessionStore.ts", "./magicGenreLog.t
 );
 /** Loaded for real: the session, its log and what runs them. */
 const REAL =
-  /^(react|effect\/.*|@wave\/core|@wave\/client\/externalStore|\.\/magic(SessionStore|PlayLog|GenreLog)|@\/lib\/(oneAtATime|stepped)|@\/library\/backgroundReads)$/;
+  /^(react|effect\/.*|@wave\/core|@wave\/client\/externalStore|\.\/magic(SessionStore|PlayLog|GenreLog|OpeningPass)|@\/lib\/(oneAtATime|stepped)|@\/library\/backgroundReads)$/;
 const [magicQueue, { magicSession }] = await loadWithStubs<
   [typeof import("./MagicQueue.ts"), typeof import("./magicSessionStore.ts")]
 >(MODULES as never, stubImports(MODULES, REAL, FAKES));

@@ -14,6 +14,7 @@ import {
   type MagicSignal,
   type StreamGenres,
 } from "./magicQueue.ts";
+import { jamTurnMatch } from "./jamTaste.ts";
 import type { MixSliderStep } from "./mixSliders.ts";
 import { popularityLean } from "./radioPopularity.ts";
 import { tasteWeight, type TasteProfile } from "./tasteProfile.ts";
@@ -263,6 +264,8 @@ const isPrepared = (
 ): library is RadioRankingLibrary => !Array.isArray(library);
 
 export interface RadioRankingOptions {
+  /** Other orbits uses Jam's strong-match threshold for the one profile it follows. */
+  readonly preferOrbitMatches?: boolean;
   /** In the opening Magic Queue pool, confirmed stream mismatches fill only otherwise empty places. */
   readonly reserveStreamMismatches?: boolean;
   /** A continued queue without online radios also weighs the rest of the Library. */
@@ -503,13 +506,18 @@ export function* rankRadioSongsSteps(
     recordings.set(title, previous);
     kept.push(candidate);
   }
-  if (!replaced.size) return kept;
+  const matches = options.preferOrbitMatches && sources.taste ? jamTurnMatch(sources.taste) : null;
+  if (!replaced.size && !matches) return kept;
+  const strong: RankedRadioSong[] = [];
   const result: RankedRadioSong[] = [];
   for (const candidate of kept) {
-    if (!candidate.song || !replaced.has(candidate.song)) result.push(candidate);
     yield;
+    if (candidate.song && replaced.has(candidate.song)) continue;
+    // Preserve score order within each group. A genre mismatch never jumps the queue.
+    if (matches && candidate.genreFit !== "differs" && matches(candidate)) strong.push(candidate);
+    else result.push(candidate);
   }
-  return result;
+  return strong.length ? strong.concat(result) : result;
 }
 
 /** Blend ranked pools at New music's share, filling either short pool from the other. */
