@@ -43,6 +43,6 @@ internal class LiquidGlide(
   }
 }
 
-/** A 540 x 960 moving poster keeps its two-page texture below four MiB. */
+/** Bound both axes during a poster swipe, including tall full-screen rails. */
 internal fun liquidRasterWidth(width: Int, height: Int): Int =
-  if (height > width * 3 / 2) minOf(width, 540) else width
+  if (height > width * 3 / 2) minOf(width, 360, (720 * width / height).coerceAtLeast(1)) else width

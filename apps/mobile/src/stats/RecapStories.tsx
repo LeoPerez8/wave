@@ -9,13 +9,9 @@ import { TONES, recapTitle } from "@wave/core";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  ActivityIndicator,
-  Platform,
-  ScrollView,
-  View,
-  type ScrollViewInstance,
-} from "react-native";
+import { ActivityIndicator, Platform, View } from "react-native";
+import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -52,13 +48,7 @@ export function RecapStories({
   const copy = strings.recap;
   const insets = useSafeAreaInsets();
   const [poster, setPoster] = useState(0);
-  // Scroll events can cross the midpoint twice before the next render.
-  const centred = useRef(0);
-  const selectPoster = (id: number) => {
-    if (centred.current === id) return;
-    centred.current = id;
-    setPoster(id);
-  };
+  const centred = useSharedValue(0);
   const [area, setArea] = useState({ width: 0, height: 0 });
   const [expanded, setExpanded] = useState<Fullscreen | null>(null);
   const fullscreen = expanded !== null;
@@ -66,7 +56,7 @@ export function RecapStories({
   const [sharedPoster, setSharedPoster] = useState<number | null>(null);
   const sharing = sharedPoster !== null;
   const music = useRecapMusic(recap, sharing);
-  const scroll = useRef<ScrollViewInstance>(null);
+  const scroll = useRef<Animated.ScrollView>(null);
   const sizes = useDrawnTextSizes();
   const ink = useThemeColor("on-recap");
   const backdrop = TONES[11];
@@ -77,6 +67,17 @@ export function RecapStories({
   const tint = useRecapPosterTint(selected).ink;
   const titles = recap?.period.kind === "month" ? copy.monthlyPosterTitles : copy.posterTitles;
   const rail = posterRail(area.width, area.height, pages.length);
+  const indexAt = rail.indexAt;
+  const onScroll = useAnimatedScrollHandler(
+    (event) => {
+      if (sharing) return;
+      const id = pages[indexAt(event.contentOffset.x)];
+      if (id === undefined || centred.get() === id) return;
+      centred.set(id);
+      scheduleOnRN(setPoster, id);
+    },
+    [sharing, pages, indexAt, centred],
+  );
   // Web snaps to the start of each child. Android snaps by viewport and
   // needs the inset around the liquid layer to limit the transition texture.
   const inset = Platform.OS === "web" ? 0 : rail.inset;
@@ -114,7 +115,8 @@ export function RecapStories({
     );
   };
   const closeShare = () => {
-    selectPoster(selected);
+    centred.set(selected);
+    setPoster(selected);
     go(index);
     setSharedPoster(null);
   };
@@ -172,8 +174,8 @@ export function RecapStories({
               }) => setArea({ width, height })}
             >
               {rail.width > 0 && (
-                <LiquidPager key={rail.interval} interval={rail.interval} durationMs={750}>
-                  <ScrollView
+                <LiquidPager key={rail.interval} interval={rail.interval} durationMs={550}>
+                  <Animated.ScrollView
                     ref={scroll}
                     horizontal
                     pagingEnabled
@@ -185,10 +187,7 @@ export function RecapStories({
                     onScrollBeginDrag={() => {
                       if (expanded?.cover) setExpanded({});
                     }}
-                    onScroll={(e) => {
-                      if (sharing) return;
-                      selectPoster(pages[rail.indexAt(e.nativeEvent.contentOffset.x)]!);
-                    }}
+                    onScroll={onScroll}
                     onContentSizeChange={() => go(index)}
                     style={{ height: area.height }}
                     contentContainerStyle={{ gap: inset * 2, paddingHorizontal: inset }}
@@ -199,7 +198,7 @@ export function RecapStories({
                     {posterAt(3)}
                     {posterAt(4)}
                     {posterAt(5)}
-                  </ScrollView>
+                  </Animated.ScrollView>
                 </LiquidPager>
               )}
               {expanded?.cover && (

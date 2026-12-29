@@ -3,20 +3,20 @@ import { test } from "node:test";
 import { catalogueOf } from "@wave/core";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
+import { loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts";
 
 const strings = catalogueOf("en");
 const state = {
   strings,
+  crossings: [] as number[],
   taste: undefined as { age: number } | undefined,
   back: undefined as (() => boolean) | undefined,
 };
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __viewer: state });
 
 const modules = [import.meta.resolve("./RecapStories.tsx")] as const;
-const [{ RecapStories }] = await loadWithStubs<[typeof import("./RecapStories.tsx")]>(
-  modules,
-  stubImports(modules, /^(react|@wave\/core|\.\/posterRail)$/, {
+const [{ RecapStories }] = await loadWithStubs<[typeof import("./RecapStories.tsx")]>(modules, {
+  ...stubImports(modules, /^(react|@wave\/core|\.\/posterRail)$/, {
     "react-native": { Platform: '{ OS: "web" }', View: '"view"', ScrollView: '"scroll"' },
     "react-native-safe-area-context": { useSafeAreaInsets: "() => ({ top: 0, bottom: 0 })" },
     "expo-router": { Stack: '({Screen: "screen"})' },
@@ -37,7 +37,21 @@ const [{ RecapStories }] = await loadWithStubs<[typeof import("./RecapStories.ts
     "./RecapPoster": { RecapPoster: '"poster"' },
     "./RecapShare": { RecapSharePreview: '"share"' },
   }),
-);
+  "react-native-reanimated": stubModule(`
+      import { useRef } from ${JSON.stringify(import.meta.resolve("react"))};
+      export default { ScrollView: "scroll" };
+      export const useAnimatedScrollHandler = fn => e => fn(e.nativeEvent);
+      export const useSharedValue = initial => useRef({
+        get: () => initial, set: value => { initial = value; }
+      }).current;
+    `),
+  "react-native-worklets": stubModule(`
+      export const scheduleOnRN = (fn, id) => {
+        globalThis.__viewer.crossings.push(id);
+        fn(id);
+      };
+    `),
+});
 
 test("an expanded cover swipes to another poster, tap or Back restores controls, Share keeps the album when age arrives", () => {
   const screen = () =>
@@ -79,6 +93,7 @@ test("an expanded cover swipes to another poster, tap or Back restores controls,
       const { onScroll } = all("scroll")[0]!.props;
       for (const x of [150, 200, 211, 170, 0]) onScroll({ nativeEvent: { contentOffset: { x } } });
     });
+    assert.deepEqual(state.crossings, [5, 0]);
     assert.equal(
       tree.root.findByProps({ label: strings.recap.previousSlide }).props.disabled,
       true,
