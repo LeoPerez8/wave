@@ -42,3 +42,12 @@ describe("elapsedWavePath", () => {
     }
   });
 });
+
+test("a drag raises the wave next to the dot, keeping the far end still and the join centred", () => {
+  const shape = { length: 127, wavelength: 16, amplitude: 2.5 };
+  const d = elapsedWavePath({ ...shape, lift: 8.1 });
+  assert.ok(d.startsWith("M0 2.5Q4 -2.5 8 2.5T16 2.5"));
+  // The crest or trough 19 dp behind the dot reaches 10.6 dp at full speed.
+  assert.match(d, /Q108 23.7 112 2.5/);
+  assert.match(d, /Q123.5 [\d.]+ 127 2.5$/);
+});
