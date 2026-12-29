@@ -5429,6 +5429,7 @@ export { songStats, songStatsYear } from "./songStats.ts";
 export type { SongPlay, SongStats, SongStatsChart, SongStatsInput } from "./songStats.ts";
 export {
   homeListeningWeek,
+  listeningReadouts,
   listeningSpans,
   statsListening,
   statsTimeListened,

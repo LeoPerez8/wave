@@ -2,6 +2,16 @@ import type { StatsPeriod } from "../stats.ts";
 
 /** Stats' chart of time listened, under the chosen period's total. */
 export const statsListeningEn = {
+  range: (from: string, to: string) => `${from} to ${to}`,
+  clock: (hours: string, minutes: string) => `${hours} h ${minutes} min`,
+  total: { week: "Week total", month: "Period total", year: "Period total", all: "All time" },
+  span: { week: "Day total", month: "Day total", year: "Month total", all: "Year total" },
+  through: {
+    week: "Through this day",
+    month: "Through this day",
+    year: "Through this month",
+    all: "Through this year",
+  },
   title: "Time listened",
   /** A day under the chart: "Nov 26". */
   axisDay: (month: string, day: number) => `${month} ${day}`,

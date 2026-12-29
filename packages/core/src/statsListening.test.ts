@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   homeListeningWeek,
+  listeningReadouts,
   listeningSpans,
   statsListening,
   statsTimeListened,
@@ -309,4 +310,31 @@ test("Home keeps all seven days, including silent ones, and speaks each day's ti
     empty.days.map((day) => day.ratio),
     [0, 0, 0, 0, 0, 0, 0],
   );
+});
+
+test("the listening curve includes the selected day, including silence, and keeps imports in the total alone", () => {
+  const spans = listeningSpans("week", NOW, null).map((span, i) => ({
+    ...span,
+    listenedMs: [78, 28, 80, 95, 59, 89, 0][i]! * MINUTE,
+    latestPlayId: i === 6 ? null : i,
+  }));
+  const input = { period: "week" as const, spans, listenedMs: 440 * MINUTE, plays: 19 };
+  const { total, points } = listeningReadouts(input, "pt-BR");
+  assert.equal(total.title, "19 a 25 de dezembro");
+  assert.deepEqual(
+    total.facts.map((f) => f.value),
+    ["7 h 20 min", "19"],
+  );
+  assert.deepEqual(
+    points[3]!.facts.map((f) => f.value),
+    ["1 h 35 min", "4 h 41 min"],
+  );
+  assert.deepEqual(
+    points[6]!.facts.map((f) => f.value),
+    ["0 h 00 min", "7 h 09 min"],
+  );
+  assert.equal(points[6]!.title, "Sexta-feira, 25 de dezembro");
+  const english = listeningReadouts(input, "en");
+  assert.equal(english.points[0]!.title, "Saturday, December 19");
+  assert.equal(english.points[0]!.facts[1]!.spoken, "1 hour 18 minutes");
 });
