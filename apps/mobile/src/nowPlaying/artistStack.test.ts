@@ -29,7 +29,7 @@ const [{ ArtistStack }, overlay, { OverlayFill }] = await loadWithStubs<
     "react-native-reanimated": stubModule(`
       export * from ${JSON.stringify(countingReanimated)};
       import Animated, { withTiming as time } from ${JSON.stringify(countingReanimated)};
-      export default { ...Animated, ScrollView: "scroll" };
+      export default { ...Animated, View: "animated-view", ScrollView: "scroll" };
       export const useAnimatedScrollHandler = handler => handler;
       export const withTiming = (...args) => {
         const target = time(...args);
@@ -171,6 +171,38 @@ test("a long credit keeps names in reach beyond the three stacked portraits", as
   assert.deepEqual(events, ["leave", { kind: "open", artistId: 16 }]);
   await finishExit();
   await act(() => tree.unmount());
+});
+
+test("short and scrolling credits fade together with only the stacked portraits animated inside", async () => {
+  const frame = globalThis as typeof globalThis & { pickerFrame?: number };
+  for (const count of [2, 16]) {
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(
+        createElement(Player, { local: Array.from({ length: count }, (_, i) => i + 1) }),
+      );
+    });
+    frame.pickerFrame = 0.25;
+    await act(() =>
+      tree.root.findByProps({ accessibilityLabel: "Artist 3, Artist 8" }).props.onPress(),
+    );
+    const viewport = tree.root.findByProps({ accessibilityLabel: "Artist 1" }).parent!;
+    assert.equal(viewport.props.style?.opacity, 0.5);
+    assert.equal(viewport.findAllByProps({ accessibilityRole: "link" }).length, count);
+    const animated = viewport.findAll(
+      (node) => node !== viewport && String(node.type) === "animated-view",
+    );
+    assert.deepEqual(
+      animated.map((node) => node.findByProps({ size: 46 }).props.artist.name),
+      count === 2 ? ["Artist 1", "Artist 2"] : ["Artist 1", "Artist 2", "Artist 3"],
+    );
+    delete frame.pickerFrame;
+    await act(() => {
+      overlay.dismissTopOverlay();
+    });
+    await finishExit();
+    await act(() => tree.unmount());
+  }
 });
 
 test("stacked portraits travel outside the scroll clip and return from the scrolled row", async () => {
