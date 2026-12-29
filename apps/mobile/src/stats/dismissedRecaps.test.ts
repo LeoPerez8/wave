@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { test } from "node:test";
 import { startHomeRecap } from "@wave/core";
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
@@ -18,14 +18,14 @@ test("a legacy open still announces, and a dismissal survives restart for only t
     },
   );
   const year = { kind: "year", year: 2026 } as const;
-  const month = { kind: "month", year: 2026, month: 12 } as const;
-  const visit = (available: (typeof year | typeof month)[]) =>
-    startHomeRecap({ available, opened: settings.getDismissedRecaps(), visible: true }).period;
+  const nextYear = { kind: "year", year: 2027 } as const;
+  const visit = (available: (typeof year | typeof nextYear)[]) =>
+    startHomeRecap({ available, dismissed: settings.getDismissedRecaps(), visible: true }).period;
   assert.deepEqual(visit([year]), year);
   settings.dismissRecap(year);
   assert.equal(visit([year]), null);
-  assert.deepEqual(visit([year, month]), month);
-  settings.dismissRecap(month);
-  assert.equal(visit([year, month]), null);
+  assert.deepEqual(visit([year, nextYear]), nextYear);
+  settings.dismissRecap(nextYear);
+  assert.equal(visit([year, nextYear]), null);
   assert.equal(visit([year]), null);
 });

@@ -1,6 +1,6 @@
-﻿import type { RecapPeriod } from "@wave/core";
+import type { RecapPeriod } from "@wave/core";
 import { getCanvasParams } from "@/canvas/params";
-import { HomeRecap as Card } from "./HomeRecap.tsx";
+import { HomeRecap as Card } from "./RecapAnnouncement";
 
 /** Freeze the approved Home frames independently of the snapshot's play history. */
 export function HomeRecap({ period }: { period: RecapPeriod | null }) {

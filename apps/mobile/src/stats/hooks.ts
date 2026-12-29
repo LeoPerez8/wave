@@ -221,7 +221,7 @@ export const useRecapToAnnounce = (): RecapPeriod | null => {
   const [first] = useState(() =>
     startHomeRecap({
       available: knownRecaps(),
-      opened: getDismissedRecaps(),
+      dismissed: getDismissedRecaps(),
       visible: readVisible(),
     }),
   );
@@ -232,7 +232,7 @@ export const useRecapToAnnounce = (): RecapPeriod | null => {
       const input = {
         visible: readVisible(),
         available: knownRecaps(),
-        opened: getDismissedRecaps(),
+        dismissed: getDismissedRecaps(),
       };
       const next = homeRecapVisibility(announcement.current, input);
       announcement.current = next;
