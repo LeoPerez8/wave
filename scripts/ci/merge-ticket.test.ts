@@ -6,12 +6,21 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { copyTree, exec, fixture, git, gitEnv, pathSeparator, slash } from "./test-repo.ts";
+import {
+  cleanGitEnv,
+  copyTree,
+  exec,
+  fixture,
+  git,
+  gitEnv,
+  pathSeparator,
+  slash,
+} from "./test-repo.ts";
 
 const scripts = slash(fileURLToPath(new URL("..", import.meta.url)));
 
 const envFor = (dir: string) => ({
-  ...process.env,
+  ...cleanGitEnv(),
   ...gitEnv,
   PATH: `${dir}/bin${pathSeparator}${process.env.PATH}`,
   WAVE_LANE_ROOT: `${dir}/w`,

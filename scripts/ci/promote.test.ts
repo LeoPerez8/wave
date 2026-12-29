@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { exec, fixture, git, gitEnv, slash } from "./test-repo.ts";
+import { cleanGitEnv, exec, fixture, git, gitEnv, slash } from "./test-repo.ts";
 import { fixtureArguments } from "./test-shell.ts";
 
 const here = slash(fileURLToPath(new URL(".", import.meta.url)));
@@ -131,7 +131,7 @@ const run = async (
   const result = await exec("bash", fixtureArguments(`${dir}/bin`, `${here}${script}`, ...args), {
     cwd: `${dir}/repo`,
     env: {
-      ...process.env,
+      ...cleanGitEnv(),
       ...gitEnv,
       GH_TOKEN: "x",
       GITHUB_REPOSITORY: "o/r",

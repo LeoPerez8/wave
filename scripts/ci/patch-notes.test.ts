@@ -8,6 +8,10 @@ import { fileURLToPath } from "node:url";
 import { fixtureArguments, fixtureShell } from "./test-shell.ts";
 import { patchNotes, type MergedPr } from "./patch-notes.ts";
 
+const clean = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)),
+);
+
 const pr = (number: number, fields: Partial<MergedPr> = {}): MergedPr => ({
   number,
   title: `PR ${number}`,
@@ -327,7 +331,11 @@ describe("patch-notes.sh for the desktop", () => {
   const notes = (desktopSince: string) => {
     const dir = mkdtempSync(join(tmpdir(), "wave-patch-notes-"));
     const git = (...args: string[]) =>
-      execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", windowsHide: true });
+      execFileSync("git", ["-C", dir, ...args], {
+        encoding: "utf8",
+        env: clean,
+        windowsHide: true,
+      });
     git("init", "-q");
     for (const name of ["one", "two"]) {
       writeFileSync(join(dir, `${name}.txt`), `${name}\n`);
@@ -343,7 +351,7 @@ describe("patch-notes.sh for the desktop", () => {
       cwd: dir,
       encoding: "utf8",
       env: {
-        ...process.env,
+        ...clean,
         GITHUB_REPOSITORY: "o/r",
         IS_TI: "true",
         DESKTOP_NOTES_FILE: localized,
