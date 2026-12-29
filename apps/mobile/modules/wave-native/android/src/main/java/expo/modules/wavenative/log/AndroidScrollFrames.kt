@@ -5,7 +5,6 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.view.FrameMetrics
-import android.view.MotionEvent
 import android.view.View
 import android.view.Window
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -15,7 +14,7 @@ class AndroidScrollFrames(private val activity: () -> Activity?) {
   private val main = Handler(Looper.getMainLooper())
   private var thread: HandlerThread? = null
   private var active: Int? = null
-  private var detach: (() -> Unit)? = null
+  private var detach: ((Boolean) -> Unit)? = null
   @Volatile private var readings = ConcurrentLinkedQueue<Map<String, Any>>()
 
   fun begin(id: Int, tag: Int) {
@@ -48,42 +47,31 @@ class AndroidScrollFrames(private val activity: () -> Activity?) {
         }
         if (moved) scroll.frame(start / 1e6, end / 1e6)
       }
-      // Observe only this list. Stop receiving window frames during a stationary hold.
-      // A new movement re-arms the listener, without a polling loop or a frame request.
-      var listening = false
-      fun disarm() {
-        if (!listening) return
-        listening = false
-        runCatching { window.removeOnFrameMetricsAvailableListener(listener) }
+      // RN normally confirms rest after three stable frames. A parent can cancel the
+      // drag before JS even hears it began, without any momentum-end event. Expire
+      // the whole observation after a quiet spell, including one with no movement.
+      // An ambiguous pause stays counted only, never a smooth partial reading.
+      val expire = Runnable { finish(measured = false) }
+      fun awaitRest() {
+        main.removeCallbacks(expire)
+        main.postDelayed(expire, 200)
       }
-      val pause = Runnable { disarm() }
+      var listening = false
       view.setOnScrollChangeListener { _, _, _, _, _ ->
         if (!listening) {
           listening = runCatching { window.addOnFrameMetricsAvailableListener(listener, handler) }.isSuccess
         }
-        if (listening) {
-          moves.add(System.nanoTime())
-          main.removeCallbacks(pause)
-          main.postDelayed(pause, 100)
-        }
+        if (listening) moves.add(System.nanoTime())
+        awaitRest()
       }
-      // RN starts its momentum-end detection on UP only. A parent can instead cancel
-      // the drag. Do not consume the event or change how the list handles it.
-      view.setOnTouchListener { _, event ->
-        when (event.actionMasked) {
-          MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_DOWN -> finish()
-          MotionEvent.ACTION_UP -> view.setOnTouchListener(null)
-        }
-        false
-      }
+      awaitRest()
       active = id
-      detach = {
-        view.setOnTouchListener(null)
+      detach = { measured ->
         view.setOnScrollChangeListener(null)
-        main.removeCallbacks(pause)
-        disarm()
+        main.removeCallbacks(expire)
+        if (listening) runCatching { window.removeOnFrameMetricsAvailableListener(listener) }
         handler.post {
-          if (!incomplete && moves.isEmpty()) scroll.rate()?.let {
+          if (measured && !incomplete && moves.isEmpty()) scroll.rate()?.let {
             windowReadings.add(mapOf("id" to id, "lostMsPerSecond" to it))
           }
         }
@@ -91,8 +79,8 @@ class AndroidScrollFrames(private val activity: () -> Activity?) {
     }
   }
 
-  private fun finish() {
-    detach?.invoke()
+  private fun finish(measured: Boolean = true) {
+    detach?.invoke(measured)
     detach = null
     active = null
   }

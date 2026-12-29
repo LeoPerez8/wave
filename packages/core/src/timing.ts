@@ -180,7 +180,7 @@ export interface TimingWindow {
   readonly screens: readonly TimingScreen[];
   readonly lostTaps?: number;
   readonly hitches?: readonly number[];
-  /** What was counted but not timed (#2786). Without it the line leaves out the interactions. */
+  /** Interaction counts and any measured scroll rates. Older callers omit this section. */
   readonly interactions?: readonly InteractionCount[];
 }
 

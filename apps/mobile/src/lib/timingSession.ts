@@ -71,7 +71,7 @@ interface Ports {
   readonly later: (ms: number, run: () => void) => void;
   /** Completed native measurements in this summary window. */
   readonly takeScrolls?: () => readonly ScrollReading[];
-  /** Counts what isn't timed (#2786); without it the summary leaves the interactions out. */
+  /** Counts interactions and matches completed readings to their drags. */
   readonly interactions?: InteractionCounter;
 }
 interface Pending {
