@@ -55,6 +55,7 @@ export type MagicQueueShown = CoreMagicQueueShown<PlayableSongRow>;
 
 export interface MagicQueueSection {
   readonly shown: MagicQueueShown;
+  readonly undoPage?: number | undefined;
   /**
    * Draws the page at [index] again, or all of them (the mixes' songs, with an
    * empty pool), with a "New songs" toast and Undo, or without them when
@@ -291,6 +292,7 @@ export const useMagicQueueSection = (
   artistMixes: DiscoverMixesSection,
 ): MagicQueueSection => {
   const { pages, setRead } = usePoolPages(ytMusic);
+  const [undoPage, setUndoPage] = useState<number>();
   // Null until the mixes are first drawn from.
   const [mixPicks, setMixPicks] = useState<MagicQueueMixPicks | null>(null);
   // Memoized, as the section it returns: Discover renders often, and its rows take it (#1423).
@@ -309,6 +311,7 @@ export const useMagicQueueSection = (
   const refresh = useCallback(
     (index: number | "all", toast = true) => {
       const { strings } = currentLocalisation();
+      setUndoPage(undefined);
       if (row.kind === "mixes") {
         const { mixes } = row;
         const previous = videoIdsOf(picks?.songs ?? []);
@@ -317,12 +320,14 @@ export const useMagicQueueSection = (
         if (!toast) return;
         void showToast(strings.discover.newSongs, {
           label: strings.discover.undo,
-          run: () =>
+          run: () => {
+            setUndoPage(0);
             setMixPicks((current) =>
               current === next
                 ? { mixes, songs: magicQueueMixPicks(mixes, Math.random, previous) }
                 : current,
-            ),
+            );
+          },
         });
         return;
       }
@@ -335,6 +340,7 @@ export const useMagicQueueSection = (
       void showToast(strings.discover.newSongs, {
         label: strings.discover.undo,
         run: () => {
+          setUndoPage(index === "all" ? undefined : index);
           setRead((current) =>
             current === next
               ? magicQueuePagesRead(Math.random, { kind: "keep", pages: previous })
@@ -345,7 +351,7 @@ export const useMagicQueueSection = (
     },
     [row, picks, pages, setRead],
   );
-  return useMemo(() => ({ shown, refresh }), [shown, refresh]);
+  return useMemo(() => ({ shown, refresh, undoPage }), [shown, refresh, undoPage]);
 };
 
 /** The Home sections whose songs start a Magic Queue at a tap. */

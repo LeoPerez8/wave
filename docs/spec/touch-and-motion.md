@@ -2,6 +2,15 @@
 
 Part of [Wave's spec](../spec.md), which has the glossary and the map of sections.
 
+## Liquid transitions (#3099)
+
+A curved edge bends the artwork as a page changes. It follows the swipe in Magic Queue,
+Mixes and playlists and the Recap viewer. In Magic Queue, refreshing brings the new grid up
+from below and Undo runs the reveal in reverse. Picking a person in Orbits replaces the grid
+under the portraits. A track change moves only the mini player's artwork so the controls stay
+steady. The effect stops when the content settles and respects Remove animations. It stays
+out of the Library's recent shortcuts, DJ, Now Playing and exported posters.
+
 ## Title in Back's row
 
 On the phone, a pushed page with a fixed title opens with that title beside Back (#2072). As the list scrolls, the title shrinks to a compact size; pulling down to reveal Find keeps it full size. Long titles shrink to fit before truncating on one line. Long press and the menu button still open the page's options. Sort sits at the end of the row on Songs, Favorites, a genre and a Library playlist. Library tabs keep their own headers.

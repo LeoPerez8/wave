@@ -1,0 +1,78 @@
+import { useState, type ReactNode } from "react";
+import { View } from "react-native";
+import { LiquidHost } from "./LiquidHost";
+
+export function LiquidPager({ interval, children }: { interval: number; children: ReactNode }) {
+  return LiquidHost && interval > 0 ? (
+    <LiquidHost interval={interval}>{children}</LiquidHost>
+  ) : (
+    children
+  );
+}
+
+interface Layer {
+  identity: string;
+  order?: number;
+  children?: ReactNode;
+}
+
+interface Swap extends Layer {
+  vertical?: boolean;
+  undo?: boolean;
+  subtle?: boolean;
+  disabled?: boolean;
+}
+
+interface Frame {
+  current: Layer;
+  outgoing?: Layer;
+  sequence: number;
+}
+
+/** Move the mounted content into an inert layer for one reveal. Sequence numbers
+ * keep late native completions from discarding a newer outgoing layer. */
+export function LiquidSwap(props: Swap) {
+  return LiquidHost && !props.disabled ? <Layers {...props} /> : props.children;
+}
+
+function Layers(props: Swap) {
+  const [frame, setFrame] = useState<Frame>({ current: props, sequence: 0 });
+  const { current, outgoing, sequence } = frame;
+  if (current.identity !== props.identity) {
+    setFrame({ current: props, outgoing: current, sequence: sequence + 1 });
+  } else if (current.children !== props.children || current.order !== props.order) {
+    setFrame({ ...frame, current: props });
+  }
+  const back = (current.order ?? 0) < (outgoing?.order ?? 0);
+  const direction = props.vertical ? (props.undo ? "down" : "up") : back ? "right" : "left";
+  const Host = LiquidHost!;
+  return (
+    <Host
+      direction={direction}
+      sequence={sequence}
+      subtle={props.subtle ?? false}
+      onSettled={({ nativeEvent }) =>
+        setFrame((latest) =>
+          latest.sequence === nativeEvent.sequence
+            ? { current: latest.current, sequence: latest.sequence }
+            : latest,
+        )
+      }
+    >
+      {outgoing && (
+        <View
+          key={sequence - 1}
+          collapsable={false}
+          pointerEvents="none"
+          importantForAccessibility="no-hide-descendants"
+          style={{ position: "absolute", left: 0, right: 0, top: 0 }}
+        >
+          {outgoing.children}
+        </View>
+      )}
+      <View key={sequence} collapsable={false}>
+        {current.children}
+      </View>
+    </Host>
+  );
+}

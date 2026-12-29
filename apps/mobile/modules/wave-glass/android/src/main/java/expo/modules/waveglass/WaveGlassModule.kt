@@ -65,6 +65,15 @@ class WaveGlassModule : Module() {
       Prop("coalesce") { view: WaveGlassView, enabled: Boolean -> view.coalesce = enabled }
     }
 
+    View(WaveLiquidView::class) {
+      Name("WaveLiquid")
+      Events("onSettled")
+      Prop("interval") { view: WaveLiquidView, dp: Double -> view.interval = dp }
+      Prop("sequence") { view: WaveLiquidView, token: Int -> view.sequence = token }
+      Prop("direction") { view: WaveLiquidView, axis: String -> view.direction = axis }
+      Prop("subtle") { view: WaveLiquidView, enabled: Boolean -> view.subtle = enabled }
+    }
+
     View(WaveCoverView::class) {
       Name("WaveCover")
       Prop("coveredNativeId") { view: WaveCoverView, id: String? -> view.coveredNativeId = id }

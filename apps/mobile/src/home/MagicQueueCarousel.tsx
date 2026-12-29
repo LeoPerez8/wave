@@ -1,3 +1,4 @@
+import { LiquidPager } from "@/motion/Liquid";
 import { memo, useEffect, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import Animated, {
@@ -45,7 +46,9 @@ export function MagicQueueCarousel({
   onIndex,
   width,
   position,
+  liquid = false,
 }: {
+  liquid?: boolean;
   pages: readonly CarouselPage[];
   index: number;
   onIndex: (index: number) => void;
@@ -71,14 +74,16 @@ export function MagicQueueCarousel({
     setRow({ shown: nextShown, starts });
   return (
     <View style={{ marginHorizontal: -grid.margin }}>
-      <CarouselScrollView
-        key={starts}
-        pages={pages}
-        index={index}
-        onIndex={onIndex}
-        pageWidth={stablePageWidth}
-        position={position}
-      />
+      <LiquidPager interval={liquid ? stablePageWidth : 0}>
+        <CarouselScrollView
+          key={starts}
+          pages={pages}
+          index={index}
+          onIndex={onIndex}
+          pageWidth={stablePageWidth}
+          position={position}
+        />
+      </LiquidPager>
     </View>
   );
 }
@@ -148,6 +153,7 @@ function CarouselScrollView({
       {pages.map((page, place) => (
         <View
           key={page.key}
+          collapsable={false}
           importantForAccessibility={place === index ? "auto" : "no-hide-descendants"}
           style={{ width: pageWidth, paddingHorizontal: grid.margin }}
         >

@@ -146,7 +146,13 @@ export function ShortcutPages({
   if (page !== index) setPage(index);
   if (!recent && pages.length === 1) return children(pages[0]!.content);
   return children(
-    <MagicQueueCarousel pages={pages} index={index} onIndex={setPage} width={pageWidth} />,
+    <MagicQueueCarousel
+      liquid={!recent}
+      pages={pages}
+      index={index}
+      onIndex={setPage}
+      width={pageWidth}
+    />,
     pages.length > 1 && (
       <CarouselPageDots
         inline={compact}

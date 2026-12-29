@@ -1,3 +1,4 @@
+import { LiquidPager } from "@/motion/Liquid";
 import IconChevronLeft from "@tabler/icons-react-native/IconChevronLeft";
 import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
 import IconShare3 from "@tabler/icons-react-native/IconShare3";
@@ -80,6 +81,7 @@ export function RecapStories({
     return (
       <View
         key={poster}
+        collapsable={false}
         importantForAccessibility={index === page ? "auto" : "no-hide-descendants"}
         style={{ opacity: index === page ? 1 : 0.48 }}
       >
@@ -185,32 +187,34 @@ export function RecapStories({
               }) => setArea({ width, height })}
             >
               {rail.width > 0 && (
-                <ScrollView
-                  key={rail.interval}
-                  ref={scroll}
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  snapToInterval={rail.interval}
-                  disableIntervalMomentum
-                  decelerationRate="fast"
-                  scrollEventThrottle={16}
-                  onScroll={(e) => {
-                    if (!sharing) selectPage(rail.indexAt(e.nativeEvent.contentOffset.x));
-                  }}
-                  onContentSizeChange={() =>
-                    scroll.current?.scrollTo({ x: index * rail.interval, animated: false })
-                  }
-                  style={{ flexGrow: 0 }}
-                  contentContainerStyle={{
-                    gap: rail.gap,
-                    paddingHorizontal: rail.inset,
-                    alignItems: "center",
-                  }}
-                >
-                  {posterAt(0)}
-                  {posterAt(1)}
-                  {posterAt(2)}
-                </ScrollView>
+                <LiquidPager interval={rail.interval}>
+                  <ScrollView
+                    key={rail.interval}
+                    ref={scroll}
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    snapToInterval={rail.interval}
+                    disableIntervalMomentum
+                    decelerationRate="fast"
+                    scrollEventThrottle={16}
+                    onScroll={(e) => {
+                      if (!sharing) selectPage(rail.indexAt(e.nativeEvent.contentOffset.x));
+                    }}
+                    onContentSizeChange={() =>
+                      scroll.current?.scrollTo({ x: index * rail.interval, animated: false })
+                    }
+                    style={{ flexGrow: 0 }}
+                    contentContainerStyle={{
+                      gap: rail.gap,
+                      paddingHorizontal: rail.inset,
+                      alignItems: "center",
+                    }}
+                  >
+                    {posterAt(0)}
+                    {posterAt(1)}
+                    {posterAt(2)}
+                  </ScrollView>
+                </LiquidPager>
               )}
             </View>
             <View className="flex-row justify-center">
