@@ -18,7 +18,9 @@ export const useEnterAndLeave = ({
   leaving,
   remove,
   entered,
+  duration = MOTION_MS.tap,
 }: {
+  readonly duration?: number | undefined;
   readonly id: number;
   readonly ready: boolean;
   readonly leaving: boolean;
@@ -33,11 +35,11 @@ export const useEnterAndLeave = ({
     const target = leaving ? 0 : 1;
     const gone = () => remove(id);
     progress.set(
-      withTiming(target, { duration: MOTION_MS.tap, easing: EASE }, (finished) => {
+      withTiming(target, { duration, easing: EASE }, (finished) => {
         if (finished && target === 0) scheduleOnRN(gone);
         if (finished && target === 1 && entered !== undefined) scheduleOnRN(entered);
       }),
     );
-  }, [id, ready, leaving, remove, entered, progress]);
+  }, [id, ready, leaving, remove, entered, progress, duration]);
   return progress;
 };
