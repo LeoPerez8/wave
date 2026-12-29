@@ -69,7 +69,6 @@ export const recapPtBr: typeof recapEn = {
     "Sua idade musical",
     "Seu álbum do mês",
   ],
-  sharePoster: "Compartilhar",
   fullscreen: "Tela cheia",
   exitFullscreen: "Sair da tela cheia",
   expandCover: "Ampliar capa",
@@ -89,7 +88,7 @@ export const recapPtBr: typeof recapEn = {
   streak: "Maior sequência",
   days: (n) => (n === 1 ? "1 dia" : `${n} dias`),
   monthlyMinutes: "Minutos por mês",
-  monthInitials: MONTHS.map((name) => name.charAt(0).toUpperCase()),
+  monthNames: MONTHS,
   peakMonth: (month, minutes) =>
     `${capitalised(MONTHS[month]!)} liderou com ${formatNumber("pt-BR", minutes)} ${minutes === 1 ? "minuto" : "minutos"}.`,
   byDecade: "Reproduções por década",

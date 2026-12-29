@@ -74,6 +74,15 @@ test("an expanded cover swipes to another poster, tap or Back restores controls,
     const segments = all("press").filter((p) => p.props.accessibilityState);
     assert.equal(segments[0]!.props.style.height, 48);
     resize(360, 640);
+    // A single native batch can cross the midpoint and come back before React renders.
+    act(() => {
+      const { onScroll } = all("scroll")[0]!.props;
+      for (const x of [150, 200, 211, 170, 0]) onScroll({ nativeEvent: { contentOffset: { x } } });
+    });
+    assert.equal(
+      tree.root.findByProps({ label: strings.recap.previousSlide }).props.disabled,
+      true,
+    );
     act(() => all("poster")[0]!.props.onExpandCover(() => "cover"));
     assert.equal(all("poster")[0]!.props.onExpandCover, undefined);
     act(() => all("press")[0]!.props.onPress());

@@ -494,6 +494,7 @@ function Bars({
   layout,
   values,
   labels,
+  initials = false,
   peak,
   bottom,
   height,
@@ -501,6 +502,7 @@ function Bars({
   layout: Layout;
   values: readonly number[];
   labels: readonly string[];
+  initials?: boolean;
   peak: number;
   bottom: number;
   height: number;
@@ -511,10 +513,11 @@ function Bars({
   const max = values[peak]!;
   return (
     <>
-      {values.map((value, i) => {
+      {labels.map((label, i) => {
+        const value = values[i]!;
         const h = value === 0 ? 0 : Math.max(2, (height * value) / max);
         return (
-          <View key={i} style={box(21 + i * step, bottom - height, width, height + 28)}>
+          <View key={label} style={box(21 + i * step, bottom - height, width, height + 28)}>
             <View
               style={{
                 ...box(0, height - h, width, h),
@@ -522,7 +525,17 @@ function Bars({
                 opacity: i === peak ? 1 : 0.45,
               }}
             />
-            {line(labels[i]!, 0, height + 8, width, 12, 1, false, "center")}
+            {line(
+              initials ? label.charAt(0).toUpperCase() : label,
+              0,
+              height + 8,
+              width,
+              12,
+              1,
+              false,
+              "center",
+              label,
+            )}
           </View>
         );
       })}
@@ -568,7 +581,8 @@ function HabitsPoster({
           <Bars
             layout={layout}
             values={months}
-            labels={copy.monthInitials}
+            labels={copy.monthNames}
+            initials
             peak={peakIndex}
             height={97}
             bottom={544}
@@ -633,6 +647,37 @@ function PosterField({ tint }: { tint: RecapTint }) {
   );
 }
 
+function PosterHeading({
+  layout,
+  period,
+  allTime,
+}: {
+  layout: Layout;
+  period: LoadedRecap["period"];
+  allTime: boolean;
+}) {
+  const { strings } = useLocalisation();
+  const { box, line, scale, ink } = layout;
+  return (
+    <View pointerEvents="none" style={box(0, 0, 360, 56)}>
+      <View style={box(20, 18, 25, 25)}>
+        <WaveMark size={25 * scale} colour={ink} />
+      </View>
+      {line(strings.home.title, 51, 18, 70, 19)}
+      {line(
+        allTime ? strings.stats.periods.all.label : recapTitle(period, strings),
+        122,
+        allTime ? 23 : 18,
+        217,
+        allTime ? 14 : 19,
+        1,
+        false,
+        true,
+      )}
+    </View>
+  );
+}
+
 /** The preview and the shared print share a single 360 x 640 artboard. */
 export const RecapPoster = memo(function RecapPoster({
   recap,
@@ -663,7 +708,6 @@ export const RecapPoster = memo(function RecapPoster({
     onExpandCover,
     copy.expandCover,
   );
-  const { box, line } = layout;
   const titles = recap.period.kind === "month" ? copy.monthlyPosterTitles : copy.posterTitles;
   return (
     <View
@@ -690,22 +734,7 @@ export const RecapPoster = memo(function RecapPoster({
         <AlbumPoster layout={layout} content={content} title={titles[5]!} tint={tint} />
       )}
       {index === 0 && <SummaryPoster content={content} layout={layout} ink={ink} />}
-      <View pointerEvents="none" style={box(0, 0, 360, 56)}>
-        <View style={box(20, 18, 25, 25)}>
-          <WaveMark size={25 * scale} colour={print} />
-        </View>
-        {line(strings.home.title, 51, 18, 70, 19)}
-        {line(
-          index === 4 ? strings.stats.periods.all.label : recapTitle(recap.period, strings),
-          122,
-          index === 4 ? 23 : 18,
-          217,
-          index === 4 ? 14 : 19,
-          1,
-          false,
-          true,
-        )}
-      </View>
+      <PosterHeading layout={layout} period={recap.period} allTime={index === 4} />
     </View>
   );
 });
