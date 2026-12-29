@@ -522,3 +522,20 @@ Pending owner review. Each effect is limited to a gesture or a state change.
 18. Refine Frame: transition between Looks previews with the sample artwork anchored.
 19. Warm Tooltip: follow the finger with time and play counts on the listening heatmap.
 20. Tear Ticket: tear a souvenir stub when marking a concert as attended.
+
+## 2026-12-29 · React Bits follow-up after #3148
+
+Pending owner feedback. These are interaction studies only.
+
+1. Comet Dial — mark each five-second jump around the held transport button.
+2. Voice Pill — expand the five Recognize bars from Search into the listening card.
+3. Trim Range — adjust a shared lyric selection at either end, snapping to lines.
+4. Gradual Blur — soften lyrics at the scrolling edges only.
+5. Branched Menu — trace the current folder path in the folder picker.
+6. Option Wheel — magnify adjacent letters while scrubbing the Library index.
+7. Swipe Row — show the configured action crossing its commit threshold.
+8. Call Chip — show real batch progress inside Fix Songs.
+9. Bell Toggle — ring once when enabling release notifications for an artist.
+10. Accordion Gallery — expand one of the top five albums in Recap.
+11. Split Flap Text — reveal the peak listening hour in Recap.
+12. Pin Cluster — separate overlapping venues on a concert map.
