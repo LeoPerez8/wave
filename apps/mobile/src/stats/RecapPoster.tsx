@@ -119,9 +119,9 @@ function posterLayout(
     </PlainText>
   );
   const stat = (label: string, value: string, x: number) => (
-    <View style={box(x, 484, 150, 76)}>
+    <View style={box(x, 477, 150, 88)}>
       {line(label, 0, 0, 150, 12.5, 1, true)}
-      {line(value, 0, 19, 150, 34, value.length > 9 ? 2 : 1)}
+      {line(value, 0, 19, 150, value.length > 9 ? 21 : 32, value.length > 9 ? 2 : 1)}
     </View>
   );
   const ranks = (
@@ -132,7 +132,7 @@ function posterLayout(
     compact = false,
   ) =>
     names.length > 0 && (
-      <View style={box(x, 298, w, 157)}>
+      <View style={box(x, 311, w, 157)}>
         {line(heading, 0, 0, w, 12.5, 1, true)}
         {names.map(({ id, title: name }, i) => {
           const label = compact ? recapSongTitle(name) : name;
@@ -189,7 +189,7 @@ function ArtistCovers({
   first?: string | undefined;
 }) {
   const [choice, ...rest] = choices;
-  const size = first ? 145 : 147;
+  const size = 124;
   const uri = useSongArtwork(
     choice?.cover,
     choice?.identity,
@@ -199,7 +199,7 @@ function ArtistCovers({
   return (
     <>
       {show &&
-        (first ? layout.cover(uri, size, 265, 142, 14) : layout.cover(uri, size, 94, 150, -14))}
+        (first ? layout.cover(uri, size, 276, 170, 9) : layout.cover(uri, size, 84, 170, -9))}
       {rest.length > 0 && !(show && first) && (
         <ArtistCovers
           choices={rest}
@@ -244,27 +244,40 @@ function ArtistPoster({
   return (
     <>
       <ArtistCovers choices={choices} portrait={portrait} layout={layout} scale={scale} />
-      <View style={{ ...box(94, 78, 172, 172), transform: [{ rotate: "-3deg" }] }}>
+      <View style={{ ...box(68, 37, 224, 224), borderRadius: 112 * scale, overflow: "hidden" }}>
         <ArtistImage
           artist={"online" in artist.item ? { ...artist.item, placeholder: !yt } : artist.item}
-          size={172 * scale}
+          size={224 * scale}
           large
           shareScale
           square
         />
       </View>
-      {line(copy.posterArtist, 23, 298, 314, 13, 1, true)}
+      {line(copy.posterArtist, 23, 278, 314, 13, 1, true)}
       {line(
         artist.item.name,
         21,
-        315,
+        298,
         318,
         artist.item.name.length > 13 ? 32 : 53,
         artist.item.name.length > 13 ? 2 : 1,
       )}
-      {line(copy.posterTime(Math.floor(artist.listenedMs / 60000)), 23, 401, 314, 16, 2, true)}
+      {line(copy.posterTime(Math.floor(artist.listenedMs / 60000)), 23, 383, 314, 16, 2, true)}
       {stat(copy.posterPlays, number(artist.countedPlays), 23)}
       {stat(copy.posterDiscoveries, number(discoveries?.count ?? 0), 184)}
+      {discoveries &&
+        line(
+          discoveries.artists
+            .slice(0, 3)
+            .map(({ item }) => item.name)
+            .join(" · "),
+          23,
+          545,
+          314,
+          13,
+          1,
+          true,
+        )}
     </>
   );
 }
@@ -279,17 +292,22 @@ function SummaryPoster({
   const { strings, language } = useLocalisation();
   const copy = strings.recap;
   const { songs, artists, summary, albumCover } = content;
-  const { cover, ranks, stat } = layout;
+  const { cover, ranks, stat, line } = layout;
+  const streak = content.habits?.longestStreakDays;
   return (
     <>
+      {songs[2] && cover(songs[2].cover, 132, 266, 110, 12)}
+      {songs[1] && cover(songs[1].cover, 132, 94, 110, -12)}
       {cover(
-        songs.length ? songs[0]?.cover : albumCover,
-        224,
+        songs[0]?.cover ?? albumCover,
+        162,
         180,
-        151,
+        111,
         0,
         songs[0]?.identity ?? content.albumIdentity,
       )}
+      {line(formatNumber(language, summary?.minutes ?? 0), 20, 198, 316, 66)}
+      {line(copy.minutesListened, 24, 275, 310, 13, 1, true)}
       {ranks(copy.summaryTopArtists, artists, 23, songs.length ? 150 : 314)}
       {ranks(
         copy.summaryTopSongs,
@@ -298,7 +316,12 @@ function SummaryPoster({
         artists.length ? 153 : 314,
         true,
       )}
-      {stat(copy.minutesListened, formatNumber(language, summary?.minutes ?? 0), 23)}
+      {streak !== undefined &&
+        stat(
+          copy.longestStreak,
+          [formatNumber(language, streak), copy.streakDays(streak)].join(" "),
+          23,
+        )}
       {summary?.genre && stat(copy.topGenre, genreFamilyName(summary.genre.name, strings), 184)}
     </>
   );
@@ -354,12 +377,22 @@ export function RecapPoster({
         <ArtistPoster artist={artist} content={content} layout={layout} scale={scale} yt={yt} />
       ) : index === 2 && album ? (
         <>
-          {cover(albumCover, 238, 180, 153, 0, content.albumIdentity)}
-          {line(copy.topAlbum, 23, 298, 314, 13, 1, true)}
-          {line(album.item.title, 22, 320, 316, 36, 2)}
+          {cover(albumCover, 248, 180, 154, -5, content.albumIdentity)}
+          {line(copy.topAlbum, 23, 308, 314, 13, 1, true)}
+          {line(album.item.title, 22, 329, 316, 34, 2)}
           {line(album.item.albumArtist, 23, 413, 314, 17, 2, true)}
           {stat(copy.posterPlays, number(album.countedPlays), 23)}
           {habits && stat(copy.posterHour, copy.hour(habits.peakHour), 184)}
+          {habits &&
+            line(
+              [copy.listenedMost, copy.onWeekday(habits.peakWeekday)].join(" "),
+              23,
+              545,
+              314,
+              13,
+              1,
+              true,
+            )}
         </>
       ) : (
         <SummaryPoster content={content} layout={layout} />

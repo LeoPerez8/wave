@@ -496,3 +496,7 @@ The owner reviewed six studies on the Canvas branch `feat/react-bits-motion-canv
 
 - Approved the original Wave scrubber curve with a local response to drag speed.
 - Approved the revised artist stack (#3151). Keep the names beside the overlapping portraits. The portraits separate into a compact glass picker and return to the credit on dismissal, leaving the player in place.
+
+## Recap posters (#3157, 2026-12-29)
+
+Pending owner review. Keep three manually paged 9:16 posters and use the same composition for sharing. Carry the same artwork position through the liquid reveal. The summary fans up to three song covers above listening minutes, rankings, longest streak and leading genre. The artist poster pairs a circular portrait and related covers with time, plays, discovery count and up to three discoveries. The album poster pairs the record and its plays with the period's peak hour and busiest weekday. Omit missing highlights. The private Canvas captures for approval stay in the owner's thread.
