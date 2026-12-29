@@ -4,6 +4,9 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import {
   EMPTY_QUEUE,
+  OWNER_TASTE_MEMBER,
+  startMagicQueue,
+  type MagicTasteAccount,
   finishSteps,
   reduceQueue,
   rankRadioSongs,
@@ -12,7 +15,7 @@ import {
   type StreamGenres,
 } from "@wave/core";
 import type { RadioGenreProgress } from "@wave/client/genreClassifier";
-import { openingGenreSnapshot, runMagicOpening } from "./magicOpeningPass.ts";
+import { openingGenreSnapshot, opensWithGenres, runMagicOpening } from "./magicOpeningPass.ts";
 
 const song = (i: number): YtAlbumSong => ({
   title: "Track " + i,
@@ -106,10 +109,40 @@ test("checks the seed and five, then lets a late winner pass the automatic picks
   );
   assert.equal(session.batches, 1);
 });
-const flow = (faithful = false) => {
+const dani: MagicTasteAccount = {
+  accountId: "dani",
+  name: "Dani",
+  summary: {
+    at: 1,
+    orbit: [],
+    taste: { songs: [["yt:7", 5]], artists: [], genres: [] },
+    disliked: ["yt:2"],
+  },
+};
+
+test("only a single song opens with genre checks in another person's orbit", () => {
+  const start = { id: "test", startedFrom: "other-orbit", tasteMembers: [dani] } as const;
+  const { session } = startStreamedMagicQueue(song(0), start);
+  const local = startMagicQueue(
+    { kind: "track", id: "1", title: "Local" },
+    [{ trackId: "1", artists: [], genre: null, style: null }],
+    { ...start, random: () => 0 },
+  )!;
+  assert.equal(opensWithGenres(session), true);
+  assert.equal(opensWithGenres(local.session), true);
+  assert.equal(opensWithGenres({ ...session, batches: 1 }), false);
+  assert.equal(opensWithGenres({ ...session, continuation: true }), false);
+  assert.equal(opensWithGenres({ ...session, tasteMembers: [dani, OWNER_TASTE_MEMBER] }), false);
+  assert.equal(
+    opensWithGenres({ ...session, seed: { kind: "list", id: "all", title: "All" } }),
+    false,
+  );
+});
+
+const flow = (faithful = false, orbit?: MagicTasteAccount) => {
   const { initial, shown, session: original, state: queue } = fixture(faithful);
   let state = queue;
-  let session = original;
+  let session = orbit ? { ...original, tasteMembers: [orbit] } : original;
   return {
     shown,
     skipToLast: () => {
@@ -138,6 +171,48 @@ const flow = (faithful = false) => {
     } satisfies Parameters<typeof runMagicOpening<never, never>>[0],
   };
 };
+
+test("an orbit checks only the seed and first five, publishing a full batch once", async () => {
+  const { settings, shown } = flow(false, dani);
+  const checks: string[][] = [];
+  const result = await Effect.runPromise(
+    runMagicOpening({
+      ...settings,
+      classify: ({ opening, reserve }) => {
+        checks.push(
+          opening.map((s) => s.videoId),
+          reserve.map((s) => s.videoId),
+        );
+        return Effect.succeed(progress(6));
+      },
+    }),
+  );
+  assert.deepEqual(checks, [["0", "1", "2", "3", "4", "5"], []]);
+  assert.deepEqual(shown, [9]);
+  assert.equal(result?.songs, 9);
+});
+
+test("when an orbit seed ends early the opening releases the batch and stops checking", async () => {
+  const { settings, shown } = flow(false, dani);
+  let stopped = false;
+  const result = await Effect.runPromise(
+    runMagicOpening({
+      ...settings,
+      urgent: Effect.void,
+      classify: () =>
+        Effect.never.pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              stopped = true;
+            }),
+          ),
+        ),
+    }),
+  );
+  assert.equal(result?.escaped, true);
+  assert.equal(stopped, true);
+  assert.deepEqual(shown, [9]);
+});
 
 test("cache hits coalesce the two intermediate passes", async () => {
   const { settings, shown } = flow();

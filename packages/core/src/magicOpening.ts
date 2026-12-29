@@ -1,6 +1,6 @@
 import { filterSteps } from "./buildSteps.ts";
 import { completeMagicRadioBatchSteps, type MagicRadioFallback } from "./magicRadioLearning.ts";
-import { isMagicQueue, magicSongKeys, type MagicSession } from "./magicQueue.ts";
+import { isMagicQueue, magicSessionOrbit, magicSongKeys, type MagicSession } from "./magicQueue.ts";
 import { reduceQueue, type QueueState } from "./queue.ts";
 import type { RankedRadioSong } from "./radioRanking.ts";
 import { ytTrackId } from "./ytMusic.ts";
@@ -80,7 +80,8 @@ export function* magicOpeningSteps({
   // A missing entry was removed by the listener. Its id and aliases remain excluded.
   const ids = new Set(available.flatMap(aliases));
   const keys = new Set(available.flatMap((s) => magicSongKeys(s.song ?? s)));
-  const size = previous ? 9 - fixed.size : 5;
+  // Other orbits publishes the whole batch once. Nothing reopens those slots.
+  const size = previous ? 9 - fixed.size : magicSessionOrbit(session) ? 9 : 5;
   const streams = [...fixed.values()].filter((song) => song.source === "stream").length;
   const ytShare =
     previous && size > 0

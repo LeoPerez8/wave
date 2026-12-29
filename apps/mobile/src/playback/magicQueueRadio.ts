@@ -29,6 +29,7 @@ import {
   MAGIC_QUEUE_TRANSITIONS_EXPERIMENT,
   magicQueueRunsWithoutYtMusic,
   magicSessionDisliked,
+  magicSessionOrbit,
   availableMagicSongsSteps,
   filterSteps,
   mapSteps,
@@ -398,6 +399,11 @@ const rankMagicRadios = (
     const rankings: MagicRanking[] = [];
     let frozen: readonly SongRadioRead[] | undefined;
     let checkpoint: MagicSession | undefined;
+    const orbitSong =
+      session.seed.kind === "track" &&
+      !session.continuation &&
+      !session.dj &&
+      magicSessionOrbit(session) !== null;
     const streamPool: YtAlbumSong[] = [];
     const initialSession = () => checkpoint ?? sessionNow?.() ?? session;
     const radioPages = (group: readonly SongRadioSeed[], original: boolean, start: boolean) =>
@@ -465,7 +471,7 @@ const rankMagicRadios = (
           const row = find(song);
           return row !== null && songHasFile(row) ? row : null;
         };
-        if (opening && original && !start && !faithfulFallback && !checkpoint) {
+        if (opening && !orbitSong && original && !start && !faithfulFallback && !checkpoint) {
           for (const radio of radios)
             streamPool.push(
               ...radio.audio
@@ -524,6 +530,7 @@ const rankMagicRadios = (
             faithfulness: current.faithful ? (faithfulFallback ? 2 : 1) : sliders.faithfulness,
             popularity,
             exclude,
+            preferOrbitMatches: orbitSong,
             reserveStreamMismatches: !!opening,
             libraryFallback: magicQueueRunsWithoutYtMusic(session) && !connected,
           },

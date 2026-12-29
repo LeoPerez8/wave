@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   rankRadioSongs,
+  magicSessionTaste,
+  magicSessionDisliked,
+  type MagicTasteAccount,
   magicRadioPagesSteps,
   finishSteps,
   startMagicQueue,
@@ -49,6 +52,46 @@ test("Magic Queue can rank a release by a radio artist without adding unrelated 
     ["yt:single", "yt:fresh"],
   );
   assert.deepEqual(radio, [known]);
+});
+
+test("Other orbits puts strong guest matches first without importing the listener's favorites", () => {
+  const guest: MagicTasteAccount = {
+    accountId: "guest",
+    name: "Guest",
+    summary: {
+      at: 1,
+      orbit: [],
+      taste: {
+        songs: [
+          ["yt:top", 10],
+          ["yt:half", 5],
+          ["yt:weak", 1],
+        ],
+        artists: [],
+        genres: [],
+      },
+      disliked: ["yt:guest-dislike"],
+    },
+  };
+  const own = {
+    at: 1,
+    songs: new Map([["yt:owner", 100]]),
+    artists: new Map(),
+    genres: new Map(),
+  };
+  const session = { tasteMembers: [guest] };
+  const ids = ["owner", "weak", "guest-dislike", "own-dislike", "top", "half"];
+  const sources = {
+    pages: [{ id: "radio", artists: [], songs: ids.map((id) => song(id)) }],
+    taste: magicSessionTaste(session, own, () => undefined),
+    disliked: magicSessionDisliked(session, new Set(["yt:own-dislike"]), () => undefined),
+  };
+  const seed = { artists: [] };
+  assert.equal(rankRadioSongs(seed, sources)[0]?.trackId, "yt:owner");
+  assert.deepEqual(
+    rankRadioSongs(seed, sources, { preferOrbitMatches: true }).map((s) => s.trackId),
+    ["yt:top", "yt:half", "yt:owner", "yt:weak"],
+  );
 });
 
 test("a music video in the radio cannot return as audio through a release missing the video flag", () => {
