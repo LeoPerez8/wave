@@ -8,13 +8,15 @@ import {
   type CountedListening,
   type EntityPlayTotals,
   type GenreFamily,
+  type Recap,
   type RecapPeriod,
+  type TrackRef,
   type RecapSlide,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import type { SongRow } from "../types.ts";
 import type { PlayedAlbum, PlayedArtist, RecapPlays } from "./playedEntities.ts";
-import { rankSongs, type Ranked, type StatsSong } from "./statsQueries.ts";
+import { songRows, type Ranked, type StatsSong } from "./statsQueries.ts";
 import type { YtAlbumSong } from "@wave/core";
 
 /** A Recap slide with the rows it shows loaded. */
@@ -46,6 +48,10 @@ export type LoadedRecapSlide =
 export interface LoadedRecap {
   readonly period: RecapPeriod;
   readonly title: string;
+  readonly highlights?: Recap["highlights"] & {
+    readonly songMinutes: number;
+    readonly albumMinutes: number;
+  };
   readonly slides: readonly LoadedRecapSlide[];
 }
 
@@ -62,6 +68,7 @@ const DISCOVERED_SHOWN = 5;
 
 /** The rows a Recap's slides show, by the ids Core ranked them by. */
 interface RecapRows {
+  readonly songs: readonly Ranked<StatsSong>[];
   readonly artists: ReadonlyMap<number | string, PlayedArtist>;
   readonly albums: ReadonlyMap<number | string, PlayedAlbum>;
 }
@@ -79,58 +86,52 @@ const withItems = <A>(
   });
 
 /** A Recap's song ranking as Stats ranks songs: a Library song by its id, a streamed one by its video id. */
-const recapSongs = <E>(
-  store: RecapSongReads<E>,
-  ranking: readonly EntityPlayTotals[],
-): Effect.Effect<readonly Ranked<StatsSong>[], E> =>
-  rankSongs(
-    store,
-    ranking.map(({ id, ...totals }) => ({
-      ...totals,
-      song: typeof id === "number" ? { kind: "library", id } : { kind: "yt", videoId: id },
-    })),
+const recapSongs = <E>(store: RecapSongReads<E>, ranking: readonly EntityPlayTotals[]) => {
+  const refs = ranking.map(({ id }): TrackRef =>
+    typeof id === "number" ? { kind: "library", id } : { kind: "yt", videoId: id },
   );
+  return Effect.map(songRows(store, refs), (rowOf) =>
+    ranking.flatMap(({ countedPlays, listenedMs }, index) => {
+      const item = rowOf(refs[index]!);
+      return item === undefined ? [] : [{ item, countedPlays, listenedMs }];
+    }),
+  );
+};
 
-/** Loads a slide's rows; a slide whose songs, artists or album all left the library is dropped. */
-const loadSlide = <E>(
-  store: RecapSongReads<E>,
-  rows: RecapRows,
-  slide: RecapSlide,
-): Effect.Effect<readonly LoadedRecapSlide[], E> => {
+/** A slide whose songs, artists or album all left the library is dropped. */
+const loadSlide = (rows: RecapRows, slide: RecapSlide): LoadedRecapSlide[] => {
   switch (slide.kind) {
     case "minutes":
-      return Effect.succeed([slide]);
+      return [slide];
     case "topSongs":
-      return Effect.map(recapSongs(store, slide.songs), (songs) =>
-        songs.length === 0 ? [] : [{ kind: "topSongs", songs }],
-      );
+      return rows.songs.length === 0 ? [] : [{ kind: "topSongs", songs: rows.songs }];
     case "topArtists": {
       const artists = withItems(slide.artists, rows.artists);
-      return Effect.succeed(artists.length === 0 ? [] : [{ kind: "topArtists", artists }]);
+      return artists.length === 0 ? [] : [{ kind: "topArtists", artists }];
     }
     case "topAlbum": {
       const [album] = withItems([slide.album], rows.albums);
-      return Effect.succeed(album === undefined ? [] : [{ kind: "topAlbum", album }]);
+      return album === undefined ? [] : [{ kind: "topAlbum", album }];
     }
     case "discovered": {
       const artists = withItems(slide.artists.slice(0, DISCOVERED_SHOWN), rows.artists);
-      return Effect.succeed(
-        artists.length === 0 ? [] : [{ kind: "discovered", count: slide.artists.length, artists }],
-      );
+      return artists.length === 0
+        ? []
+        : [{ kind: "discovered", count: slide.artists.length, artists }];
     }
     case "summary":
-      return Effect.map(recapSongs(store, slide.songs), (songs) => [
+      return [
         {
           kind: "summary",
           minutes: slide.minutes,
-          songs,
+          songs: rows.songs,
           artists: withItems(slide.artists, rows.artists),
           genre: slide.genre,
         },
-      ]);
+      ];
     case "topGenres":
     case "habits":
-      return Effect.succeed([slide]);
+      return [slide];
   }
 };
 
@@ -152,12 +153,20 @@ export const loadRecapStories = <E>(
 ): Effect.Effect<LoadedRecap, E> =>
   Effect.gen(function* () {
     const computed = recap({ period, listening, ...plays });
+    const songs = yield* recapSongs(store, computed.topSongs);
     const rows: RecapRows = {
+      songs,
       artists: new Map(plays.artists.map((entry) => [entry.id, entry.item])),
       albums: new Map(plays.albums.map((entry) => [entry.id, entry.item])),
     };
-    const slides = yield* Effect.forEach(recapSlides(computed), (slide) =>
-      loadSlide(store, rows, slide),
-    );
-    return { period, title: computed.title, slides: slides.flat() };
+    return {
+      period,
+      title: computed.title,
+      slides: recapSlides(computed).flatMap((slide) => loadSlide(rows, slide)),
+      highlights: {
+        ...computed.highlights,
+        songMinutes: Math.floor((songs[0]?.listenedMs ?? 0) / 60_000),
+        albumMinutes: Math.floor((computed.topAlbum?.listenedMs ?? 0) / 60_000),
+      },
+    };
   });

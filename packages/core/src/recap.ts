@@ -250,6 +250,12 @@ export interface Recap {
   readonly title: string;
   /** Whole minutes of counted listening in the period. */
   readonly minutesListened: number;
+  readonly highlights: {
+    readonly plays: number;
+    readonly days: number;
+    /** Whole minutes by local month, January through December, zero outside the period. */
+    readonly months: readonly number[];
+  };
   /** The period's most played songs, the top one first, as `rankPlays` orders them. */
   readonly topSongs: readonly EntityPlayTotals[];
   /** The period's most played artists, the top one first. */
@@ -281,16 +287,20 @@ const DAY_MS = 24 * HOUR_MS;
 const peak = (sums: readonly number[]): number =>
   sums.reduce((best, sum, index) => (sum > sums[best]! ? index : best), 0);
 
-/** `listening`'s habits (all of it within one period), or null for none. */
-const habitsOf = (listening: readonly CountedListening[]): RecapHabits | null => {
-  if (listening.length === 0) return null;
+/** Calendar figures for one period. Quarter-hour sums preserve dates but not play counts. */
+const listeningStats = (
+  listening: readonly CountedListening[],
+  songs: readonly EntityPlayTotals[],
+): Pick<Recap, "habits" | "highlights"> => {
   const hours = Array.from({ length: 24 }, () => 0);
   const weekdays = Array.from({ length: 7 }, () => 0);
+  const months = Array.from({ length: 12 }, () => 0);
   const days = new Set<number>();
   for (const { startedAt, listenedMs } of listening) {
     const date = new Date(startedAt);
     hours[date.getHours()]! += listenedMs;
     weekdays[date.getDay()]! += listenedMs;
+    months[date.getMonth()]! += listenedMs;
     // A day number from the local date, so a DST change doesn't break a run.
     days.add(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS);
   }
@@ -301,7 +311,17 @@ const habitsOf = (listening: readonly CountedListening[]): RecapHabits | null =>
     run = index > 0 && day === ordered[index - 1]! + 1 ? run + 1 : 1;
     longest = Math.max(longest, run);
   });
-  return { peakHour: peak(hours), peakWeekday: peak(weekdays), longestStreakDays: longest };
+  return {
+    habits:
+      listening.length === 0
+        ? null
+        : { peakHour: peak(hours), peakWeekday: peak(weekdays), longestStreakDays: longest },
+    highlights: {
+      plays: songs.reduce((sum, song) => sum + song.countedPlays, 0),
+      days: days.size,
+      months: months.map((ms) => Math.floor(ms / MINUTE_MS)),
+    },
+  };
 };
 
 /**
@@ -382,7 +402,7 @@ export const recap = ({
     topArtists: rankEntityPlays(artists, RECAP_TOP_ARTISTS),
     topAlbum: rankEntityPlays(albums, 1)[0] ?? null,
     topGenres: genrePlayShares(songs, songGenres),
-    habits: habitsOf(within),
+    ...listeningStats(within, songs),
     discoveredArtists: rankEntityPlays(
       artists.filter((artist) => discovered.has(artist.id)),
       Number.POSITIVE_INFINITY,
