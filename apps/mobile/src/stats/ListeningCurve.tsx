@@ -7,7 +7,7 @@ import {
   type StatsFigure,
 } from "@wave/core";
 import { useMemo, useRef, useState } from "react";
-import { View, useWindowDimensions } from "react-native";
+import { Platform, View, useWindowDimensions } from "react-native";
 import Animated, { FadeInDown, FadeOutUp } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Stop, Path, Line, Circle, Rect } from "react-native-svg";
 
@@ -147,7 +147,7 @@ export function ListeningCurve({
         ))}
       </View>
       <View
-        style={{ marginTop: CELL * 2 }}
+        style={{ marginTop: CELL * 2, ...(Platform.OS === "web" ? { touchAction: "pan-y" } : {}) }}
         accessible
         accessibilityLabel={chart.summary}
         accessibilityActions={[
@@ -160,18 +160,26 @@ export function ListeningCurve({
           if (action) open(action.index);
         }}
         onPointerDown={({ nativeEvent: e }) => {
-          if (e.pointerType === "mouse") start(e.offsetX, e.offsetY);
+          if (Platform.OS === "web" || e.pointerType === "mouse") start(e.offsetX, e.offsetY);
         }}
         onPointerMove={({ nativeEvent: e }) => {
-          if (e.pointerType === "mouse") move(e.offsetX, e.offsetY);
+          if (Platform.OS === "web" || e.pointerType === "mouse") move(e.offsetX, e.offsetY);
         }}
+        onPointerUp={({ nativeEvent: e }) => {
+          if (e.pointerType !== "mouse") reset();
+        }}
+        onPointerCancel={reset}
         onPointerLeave={reset}
       >
         <Press
           motion="none"
           accessible={false}
-          onTouchStart={({ nativeEvent: e }) => start(e.locationX, e.locationY)}
-          onTouchMove={({ nativeEvent: e }) => move(e.locationX, e.locationY)}
+          onTouchStart={({ nativeEvent: e }) => {
+            if (Number.isFinite(e.locationX)) start(e.locationX, e.locationY);
+          }}
+          onTouchMove={({ nativeEvent: e }) => {
+            if (Number.isFinite(e.locationX)) move(e.locationX, e.locationY);
+          }}
           onTouchEnd={reset}
           onTouchCancel={() => {
             touch.current.moved = true;
