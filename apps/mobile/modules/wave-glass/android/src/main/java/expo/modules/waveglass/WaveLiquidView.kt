@@ -34,7 +34,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   override val pointerEvents: PointerEvents
     get() {
       val betweenPages = interval > 0 && !atRest(scroll?.scrollX ?: 0, stride)
-      return if (!subtle && (progress < 1f || betweenPages)) PointerEvents.BOX_ONLY else PointerEvents.AUTO
+      return if (!subtle && (progress < 1f || glide != null || betweenPages || (direct && childCount == 2))) PointerEvents.BOX_ONLY else PointerEvents.AUTO
     }
 
   var durationMs = 0
@@ -47,6 +47,12 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   private var speed = 0f
   private var sampleTime = 0L
   private var fromRight = false
+  private class Glide(val from: Int, val to: Int, val start: Float, val speed: Float,
+                      val time: Long, val end: Float) {
+    var amount = start
+    var velocity = speed
+  }
+  private var glide: Glide? = null
   var direct = false
   var dragAmount = 0f
     set(value) { field = value; invalidate() }
@@ -67,6 +73,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     set(value) {
       if (field == value) return
       field = value
+      glide = null
       lastScroll = -1
       observe()
     }
@@ -100,6 +107,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
       if (lastScroll >= 0 && step > 0 && abs(x - lastScroll) >= step - 1 &&
         atRest(x, step) && atRest(lastScroll, step)
       ) {
+        glide = null
         val target = (x / step).roundToInt()
         val previous = (lastScroll / step).roundToInt()
         when {
@@ -160,6 +168,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
 
   override fun onDetachedFromWindow() {
     unobserve()
+    glide = null
     lastScroll = -1
     stop()
     super.onDetachedFromWindow()
@@ -172,10 +181,27 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     }
     val row = scroll ?: return super.dispatchTouchEvent(event)
     if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+      glide = null
       sampleTime = event.eventTime
       speed = 0f
       startOffset = if (atRest(row.scrollX, stride)) row.scrollX
         else ((row.scrollX / stride).roundToInt() * stride).roundToInt()
+    }
+    if ((event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) &&
+        !atRest(row.scrollX, stride) && jumpFrom < 0 && ValueAnimator.areAnimatorsEnabled()) {
+      val position = row.scrollX / stride
+      val from = position.toInt() + if (fromRight) 1 else 0
+      val to = from + if (fromRight) -1 else 1
+      val start = (abs(position - from) * 1.18f).coerceAtMost(1f)
+      val velocity = when {
+        event.eventTime - sampleTime > 90L -> 0f
+        fromRight -> -speed
+        else -> speed
+      }
+      val advance = event.actionMasked == MotionEvent.ACTION_UP &&
+        (start > .39f || (start > .08f && velocity > .85f))
+      glide = Glide(from, to, start, velocity, event.eventTime, if (advance) 1f else 0f)
+      invalidate()
     }
     val handled = super.dispatchTouchEvent(event)
     if (event.actionMasked == MotionEvent.ACTION_CANCEL && row.scrollX != startOffset) {
@@ -255,9 +281,39 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
         return
       }
     }
+    glide = null
     releasePages()
     if (interval == 0.0 && childCount == 2) drawChild(canvas, getChildAt(if (direct) 0 else 1), drawingTime)
     else super.dispatchDraw(canvas)
+  }
+
+  // Keep native snap, selection and accessibility authoritative. The lens can
+  // finish its smoothstep after the scroll view has already reached its stop.
+  private fun glideFrame(position: Float, resting: Boolean): Glide? {
+    val frame = glide ?: return null
+    val offset = (position - frame.from) * (frame.to - frame.from)
+    if (offset !in -.01f..1.01f) {
+      glide = null
+      return null
+    }
+    if (resting && frame.end != offset.roundToInt().toFloat()) {
+      val corrected = Glide(frame.from, frame.to, frame.amount, frame.velocity,
+        SystemClock.uptimeMillis(), offset.roundToInt().toFloat())
+      glide = corrected
+      postInvalidateOnAnimation()
+      return corrected
+    }
+    val distance = frame.end - frame.start
+    val duration = durationMs * abs(distance).coerceAtLeast(.28f)
+    val t = ((SystemClock.uptimeMillis() - frame.time) / duration).coerceIn(0f, 1f)
+    if (t >= 1f && resting) {
+      glide = null
+      return null
+    }
+    if (t < 1f) postInvalidateOnAnimation()
+    frame.amount = frame.start + distance * t * t * (3f - 2f * t)
+    frame.velocity = (1f - t) * (frame.speed + 6f * t * distance)
+    return frame
   }
 
   private fun drawPager(canvas: Canvas): Boolean {
@@ -267,9 +323,11 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     if (lastScroll < 0) lastScroll = row.scrollX
     val position = row.scrollX / step
     val jump = jumpFrom >= 0
-    if (!jump && atRest(row.scrollX, step)) return false
-    val from = if (jump) jumpFrom else position.toInt()
-    val to = if (jump) position.roundToInt() else from + 1
+    val resting = atRest(row.scrollX, step)
+    val frame = glideFrame(position, resting)
+    if (!jump && frame == null && resting) return false
+    val from = frame?.from ?: if (jump) jumpFrom else position.toInt()
+    val to = frame?.to ?: if (jump) position.roundToInt() else from + 1
     val a = pages.getChildAt(from) ?: return false
     val b = pages.getChildAt(to) ?: return false
     if (a.width == 0 || b.width == 0) return false
@@ -284,6 +342,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     canvas.save()
     canvas.translate(inset.toFloat(), 0f)
     when {
+      frame != null -> drawPair(canvas, a, b, frame.amount, if (to < from) "right" else "left", touch, frame.velocity)
       jump -> drawPair(canvas, a, b, progress, movingDirection, .5f)
       fromRight -> drawPair(canvas, b, a, (to - position) * 1.18f, "right", touch, -speed)
       else -> drawPair(canvas, a, b, (position - from) * 1.18f, "left", touch)

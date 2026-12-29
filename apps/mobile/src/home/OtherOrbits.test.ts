@@ -879,6 +879,14 @@ test("a grid swipe follows the photo order, includes Mine and keeps a single gri
   finishDrag();
   assert.deepEqual(selected(), ["Mine"]);
   assert.equal(songCards(tree).length, 0);
+  act(() => pan().onUpdate({ translationX: -190, velocityX: -650, y: 82 }));
+  swipe(-200);
+  act(() => {
+    harness.blur?.();
+  });
+  finishDrag();
+  assert.deepEqual(selected(), ["Mine"]);
+  assert.equal(songCards(tree).length, 0);
   swipe(200);
   swipe(-30);
   swipe(-200, 0, true);

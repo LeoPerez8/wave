@@ -1,5 +1,5 @@
 import { LiquidDrag } from "@/motion/LiquidDrag";
-import { LiquidSwap } from "@/motion/Liquid";
+import { LiquidSwap, ORBIT_DURATION } from "@/motion/Liquid";
 import { useReducedMotion } from "@/motion/motionDuration";
 import { makeExternalStore, type ExternalStore } from "@wave/client/externalStore";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
@@ -762,6 +762,15 @@ function OrbitSwipe({
   const { width } = useWindowDimensions();
   const [available, setAvailable] = useState(width - 2 * grid.margin);
   const reduced = useReducedMotion();
+  const elapsed = useSharedValue(0);
+  const target = useSharedValue(0);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const progress = useSharedValue(0);
   const speed = useSharedValue(0);
   const focus = useSharedValue(0.5);
@@ -787,7 +796,7 @@ function OrbitSwipe({
   }, []);
   const finish = useCallback((step: number, origin: string | null) => {
     const { people, current, index, pick, selecting, preview } = latest.current;
-    if (current !== origin) return;
+    if (!mounted.current || current !== origin) return;
     setPreview(null);
     const target = people[index + step];
     if (!step || selecting || index < 0 || !target || !heldTouchFree.get()) return;
@@ -810,15 +819,25 @@ function OrbitSwipe({
       }
       const to = step === preview.step ? step : 0;
       const remaining = Math.abs(to - progress.get());
-      speed.set(withTiming(0, { duration: 210 }));
-      progress.set(
-        withTiming(to, { duration: 630 * Math.max(0.28, remaining) }, (done) => {
-          "worklet";
-          if (done) scheduleOnRN(finish, to, origin);
-        }),
+      target.set(to);
+      elapsed.set(
+        withTiming(
+          1,
+          {
+            duration: ORBIT_DURATION * Math.max(0.28, remaining),
+            easing: (t) => {
+              "worklet";
+              return t;
+            },
+          },
+          (done) => {
+            "worklet";
+            if (done) scheduleOnRN(finish, to, origin);
+          },
+        ),
       );
     },
-    [available, finish, progress, reduced, speed],
+    [available, elapsed, finish, progress, reduced, target],
   );
   const pan = usePanGesture({
     enabled: !selecting && people.length > 1 ? heldTouchFree : false,
@@ -832,6 +851,7 @@ function OrbitSwipe({
         side.set(step);
         scheduleOnRN(neighbour, step);
       }
+      elapsed.set(0);
       progress.set(step * Math.min(1, (1.18 * Math.abs(event.translationX)) / available));
       speed.set(-event.velocityX / available);
       focus.set(Math.min(1, Math.max(0, event.y / height.get())));
@@ -859,7 +879,14 @@ function OrbitSwipe({
           height.set(Math.max(1, event.nativeEvent.layout.height));
         }}
       >
-        <LiquidDrag progress={progress} speed={speed} focus={focus} step={next?.step ?? 0}>
+        <LiquidDrag
+          elapsed={elapsed}
+          target={target}
+          progress={progress}
+          speed={speed}
+          focus={focus}
+          step={next?.step ?? 0}
+        >
           <View key={page} collapsable={false}>
             <LiquidSwap identity={current ?? "own"} order={index}>
               {render(current)}
@@ -899,7 +926,16 @@ export function OtherOrbitsSection({
   const signedIn = useWaveSignedIn();
   const { shown, covers } = useOtherOrbits();
   const [chosen, pick] = useState<string | null>(null);
-  useFocusEffect(useCallback(() => () => pick(null), []));
+  const [visit, setVisit] = useState(0);
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        pick(null);
+        setVisit((previous) => previous + 1);
+      },
+      [],
+    ),
+  );
   const [fallback, setFallback] = useState<string | null>(null);
   const others = signedIn === false ? [] : shown.carousels;
   const hasOwn = ownGrid != null;
@@ -957,6 +993,7 @@ export function OtherOrbitsSection({
         )}
         {(selected || hasOwn) && <ListeningSlot selected={selected} activity={activity} />}
         <OrbitSwipe
+          key={visit}
           people={people}
           current={current}
           pick={pick}

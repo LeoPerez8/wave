@@ -2,6 +2,8 @@ import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { LiquidHost } from "./LiquidHost";
 
+export const ORBIT_DURATION = 630;
+
 export function LiquidPager({
   interval,
   children,
@@ -71,7 +73,7 @@ function Layers(props: Swap) {
   return (
     <Host
       direction={direction}
-      durationMs={props.subtle ? 470 : props.vertical ? 700 : 630}
+      durationMs={props.subtle ? 470 : props.vertical ? 700 : ORBIT_DURATION}
       sequence={sequence}
       subtle={props.subtle ?? false}
       onSettled={({ nativeEvent }) =>
