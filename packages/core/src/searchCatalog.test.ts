@@ -82,6 +82,18 @@ describe("search catalog", () => {
       assert.deepEqual(names(catalog.index()!.search(query)), names(whole.search(query)), query);
   });
 
+  test("finds a title with one wrong letter in a three-word query", () => {
+    const rows: Row[] = [{ name: "Stranger Than Heaven", by: "Sleep Token" }];
+    const catalog = createSearchCatalog<"songs", Hit>(["songs"]);
+    catalog.update("songs", rows, songOf);
+    finish(catalog);
+    const whole = createSearchIndex(rows.map(songOf));
+    for (const query of ["stranger then heaven", "xtranger than heaven", "stranger than heavan"]) {
+      assert.deepEqual(names(catalog.index()!.search(query)), names(whole.search(query)), query);
+      assert.deepEqual(names(catalog.index()!.search(query)), ["Stranger Than Heaven"], query);
+    }
+  });
+
   test("searches prepared source arrays together without changing cross-source ranking", () => {
     const normalize = normalizeSearchText;
     const artists = ARTISTS.map((row, order) =>

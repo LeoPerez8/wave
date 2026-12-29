@@ -52,6 +52,34 @@ describe("search matching", () => {
     assert.deepEqual(names(index.search("massive attack x")), []);
   });
 
+  test("three or more words forgive one wrong letter in a title word", () => {
+    const heaven = entry("song", "Stranger Than Heaven", ["Sleep Token", "Even In Arcadia"]);
+    const index = createSearchIndex([heaven, entry("artist", "Sleep Token")]);
+    for (const query of [
+      "stranger then heaven",
+      "stranger than heavan",
+      "xtranger than heaven",
+      "stranger thn heaven",
+    ])
+      assert.equal(index.search(query).top, heaven, query);
+    assert.deepEqual(index.search("stranger then"), { top: null, groups: [] });
+
+    const typed = createSearchIndex([heaven]);
+    assert.equal(typed.search("stranger then").top, null);
+    assert.equal(typed.search("stranger then h").top, heaven);
+  });
+
+  test("an exact title ranks above a spelled-near title", () => {
+    const exact = entry("song", "Stranger Then Heaven", ["Artist"]);
+    const near = entry("song", "Stranger Than Heaven", ["Artist"]);
+    const index = createSearchIndex([near, exact]);
+    assert.equal(index.search("stranger then heaven").top, exact);
+    assert.deepEqual(names(index.search("stranger then heaven")), [
+      "Stranger Then Heaven",
+      "Stranger Than Heaven",
+    ]);
+  });
+
   test("a query without letters or digits finds nothing", () => {
     const index = createSearchIndex([artist("!!!"), artist("Beyoncé")]);
     assert.deepEqual(names(index.search("")), []);
