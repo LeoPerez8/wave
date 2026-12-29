@@ -70,7 +70,7 @@ import { YtMusic } from "@/ytmusic/YtMusic";
 import type { SongRadioSeed } from "./songRadioSession";
 import type { SongRadioRead } from "./songRadioReaders";
 import { createAppSongRadioReaders } from "./songRadioSetup";
-import { followsOrbitSong, openingGenreSnapshot } from "./magicOpeningPass";
+import { followsOrbitSong, openingGenreSnapshot, radioLibraryFallback } from "./magicOpeningPass";
 import { releaseCandidates } from "./releaseCandidates";
 import { sessionOrbitLibraryId } from "./orbitLibrary";
 
@@ -533,7 +533,10 @@ const rankMagicRadios = (
             exclude,
             preferOrbitMatches: orbitSong,
             reserveStreamMismatches: !!opening && !session.continuation,
-            libraryFallback: magicQueueRunsWithoutYtMusic(session) && !connected,
+            libraryFallback: radioLibraryFallback(current, {
+              online: online(),
+              ytMusic: ytMusicEnabled(),
+            }),
           },
         );
         const songs = yield* runSteps(
