@@ -86,6 +86,7 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
   [typeof import("./PlayerView.tsx"), typeof import("./CoverPress.tsx")]
 >([import.meta.resolve("./PlayerView.tsx"), import.meta.resolve("./CoverPress.tsx")], {
   ...nativeStubs(),
+  "./ArtistStack": stubModule("export const ArtistStack = ({fallback}) => fallback;"),
   "@/playback/actions": stubModule(`export const togglePlayPause = () => {};`),
   "@/playback/holdPlayingActions": stubModule(
     `export const holdPlayingActionsWithoutSlots = () => {};`,

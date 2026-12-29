@@ -491,3 +491,8 @@ The owner reviewed six studies on the Canvas branch `feat/react-bits-motion-canv
 - Approved sparks on the favorite star and the double-tapped cover (#3119), and movement in Up Next (#3120).
 - Keep Mixes and playlists as it is. Save the stack for another use. Rediscovering once frequently played albums is a suggestion awaiting a verdict.
 - Rejected the initial Stats chart. Approved the revised listening curve (#3141). It rolls the numbers to the selected day’s time and the cumulative time through that day, returning to the weekly total on release or pointer exit.
+
+## 2026-12-29 · Now Playing interactions (#3148)
+
+- Approved the original Wave scrubber curve with a local response to drag speed.
+- Approved the revised artist stack (#3151). Keep the names beside the overlapping portraits. The portraits separate into a compact glass picker and return to the credit on dismissal, leaving the player in place.
