@@ -101,83 +101,29 @@
     }
     #stats {
       margin: 0 24px 28px;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px 6px;
-    }
-    #stats.compact {
-      grid-template-columns: 36% 1fr;
+      display: flex;
       align-items: center;
-    }
-    #stats.compact #two,
-    #stats.compact #date {
-      display: none;
-    }
-    #date {
-      grid-column: 1/-1;
-      font-weight: bold;
-      font-size: 15px;
+      justify-content: space-between;
+      gap: 18px;
     }
     .val {
-      font-size: 25px;
-      letter-spacing: -0.7px;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.6px;
       white-space: nowrap;
-      font-variant-numeric: tabular-nums;
-      overflow: hidden;
-    }
-    .val i {
-      font-style: normal;
-      display: inline-block;
-    }
-    .val small {
-      font-size: 15px;
-      font-weight: 400;
-      letter-spacing: 0;
-      color: #b4c4c7;
     }
     .sub {
       font-size: 13px;
       color: #a0b2b6;
       margin-top: 4px;
     }
-    .compact .val {
-      font-size: 21px;
-    }
-    .compact .sub {
-      font-size: 12px;
-      line-height: 1.4;
-    }
     #chart {
-      grid-column: 1/-1;
-      touch-action: pan-y;
-      cursor: ew-resize;
-    }
-    .compact #chart {
-      grid-column: 2;
-      grid-row: 1;
+      width: 56%;
     }
     #chart svg {
       display: block;
       width: 100%;
-      height: 92px;
-    }
-    .compact #chart svg {
-      height: 52px;
-    }
-    #axis {
-      display: flex;
-      justify-content: space-between;
-      color: #a1b3b6;
-      font-size: 12px;
-      font-weight: bold;
-      margin-top: 4px;
-    }
-    .compact #axis {
-      font-size: 11px;
-    }
-    #axis span {
-      text-align: center;
-      width: 14.28%;
+      height: 42px;
     }
     #shelf {
       display: flex;
@@ -338,8 +284,6 @@
     <aside>
       <small>WAVE / CANVAS</small>
       <h2>Início</h2>
-      <button id="full" class="active">Curva aberta</button> <button id="short">Compacta</button>
-      <p>Deslize pelo gráfico para consultar um dia. Solte para voltar ao total.</p>
       <p>Segure o canto de uma capa até o menu abrir. Deslizar antes disso só move a lista.</p>
       <button id="demo">Simular toque longo</button>
     </aside>
@@ -375,14 +319,9 @@
         </header>
         <h3>Estatísticas<span>›</span></h3>
         <section id="stats">
-          <div id="date"></div>
           <div>
-            <div class="val" id="a"></div>
-            <div class="sub" id="aa"></div>
-          </div>
-          <div id="two">
-            <div class="val" id="b"></div>
-            <div class="sub" id="bb"></div>
+            <div class="val">7 h 09 min</div>
+            <div class="sub">&Uacute;ltimos 7 dias</div>
           </div>
           <div id="chart"></div>
         </section>
@@ -411,7 +350,6 @@
     bg("tabs", "home");
     bg("mini", "stats-main");
     const data = [78, 28, 80, 95, 59, 89, 0],
-      days = ["Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo", "Segunda"],
       x = (i) => 24 + i * 48,
       y = (i) => 94 - data[i] * 0.9;
     const line = data.reduce(
@@ -434,77 +372,11 @@
       "",
     );
     $("chart").innerHTML =
-      '<svg viewBox="0 0 336 104" preserveAspectRatio="none"><defs><linearGradient id="grad" x2="0" y2="1"><stop stop-color="#74e8d5" stop-opacity=".36"/><stop offset="1" stop-color="#74e8d5" stop-opacity="0"/></linearGradient></defs><path d="' +
+      '<svg viewBox="19 0 298 104" preserveAspectRatio="none"><defs><linearGradient id="grad" x2="0" y2="1"><stop stop-color="#74e8d5" stop-opacity=".22"/><stop offset="1" stop-color="#74e8d5" stop-opacity="0"/></linearGradient></defs><path d="' +
       line +
       ' V103H24Z" fill="url(#grad)"/><path d="' +
       line +
-      '" fill="none" stroke="#79e5d4" stroke-linecap="round" stroke-width="3"/><g id="mark"></g></svg><div id="axis">' +
-      days.map((d) => "<span>" + d.slice(0, 3).toLowerCase() + "</span>").join("") +
-      "</div>";
-    let last = -2,
-      compact = false;
-    function number(id, v) {
-      let e = $(id),
-        before = e.textContent;
-      e.replaceChildren();
-      [...v].forEach((c, k) => {
-        let a = document.createElement(/\d/.test(c) ? "i" : "small");
-        a.textContent = c;
-        e.append(a);
-        if (before && a.tagName === "I" && before[k] !== c)
-          a.animate({ transform: ["translateY(85%)", "none"], opacity: [0.1, 1] }, 240);
-      });
-    }
-    function show(i) {
-      if (last === i) return;
-      last = i;
-      let rest = i < 0,
-        fmt = (n) => Math.floor(n / 60) + " h " + String(n % 60).padStart(2, "0") + " min";
-      $("date").textContent = rest
-        ? "22 a 28 de dezembro"
-        : days[i] + ", " + (22 + i) + " de dezembro";
-      number("a", fmt(rest ? 429 : data[i]));
-      number("b", rest ? "19" : fmt(data.slice(0, i + 1).reduce((a, b) => a + b, 0)));
-      $("aa").textContent = rest
-        ? "Total da semana"
-        : compact
-          ? 22 + i + " dez · " + fmt(data.slice(0, i + 1).reduce((a, b) => a + b, 0)) + " acum."
-          : "Tempo no dia";
-      $("bb").textContent = rest ? "Reproduções" : "Acumulado até o dia";
-      $("mark").innerHTML = rest
-        ? ""
-        : '<rect x="' +
-          x(i) +
-          '" width="336" height="104" opacity=".58"/><path stroke="#ffffff88" d="M' +
-          x(i) +
-          ' 0v104"/><circle cx="' +
-          x(i) +
-          '" cy="' +
-          y(i) +
-          '" r="6" stroke="black" fill="#8bf4e7" stroke-width="2"/>';
-      [...$("axis").children].forEach((e, k) => (e.style.color = k === i ? "#89f9ea" : ""));
-    }
-    let chart = $("chart");
-    function move(e) {
-      let r = chart.getBoundingClientRect();
-      show(Math.max(0, Math.min(6, Math.floor(((e.clientX - r.left) * 7) / r.width))));
-    }
-    chart.onpointermove = chart.onpointerdown = move;
-    chart.onpointercancel = chart.onpointerleave = () => show(-1);
-    chart.onpointerup = (e) => {
-      if (e.pointerType != "mouse") show(-1);
-    };
-    function variant(c) {
-      compact = c;
-      $("stats").classList.toggle("compact", c);
-      $("short").classList.toggle("active", c);
-      $("full").classList.toggle("active", !c);
-      last = -2;
-      show(-1);
-    }
-    $("full").onclick = () => variant(false);
-    $("short").onclick = () => variant(true);
-    variant(false);
+      '" fill="none" stroke="#79e5d4" stroke-linecap="round" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>';
     let timer, held, origin;
     const list = [
       [231, "From Zero", "Linkin Park"],
@@ -586,7 +458,6 @@
     };
     onkeydown = (e) => {
       if (e.key === "Escape") close();
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight") variant(!compact);
     };
   </script>
 </html>
