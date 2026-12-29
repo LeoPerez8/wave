@@ -1,6 +1,6 @@
 import { LiquidDrag } from "@/motion/LiquidDrag";
 import { LiquidSwap, ORBIT_DURATION } from "@/motion/Liquid";
-import { useReducedMotion } from "@/motion/motionDuration";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { makeExternalStore, type ExternalStore } from "@wave/client/externalStore";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import {
@@ -762,6 +762,7 @@ function OrbitSwipe({
   const { width } = useWindowDimensions();
   const [available, setAvailable] = useState(width - 2 * grid.margin);
   const reduced = useReducedMotion();
+  const lastMove = useSharedValue(0);
   const elapsed = useSharedValue(0);
   const target = useSharedValue(0);
   const mounted = useRef(false);
@@ -824,7 +825,7 @@ function OrbitSwipe({
         withTiming(
           1,
           {
-            duration: ORBIT_DURATION * Math.max(0.28, remaining),
+            ...timingConfig(motionDuration(ORBIT_DURATION * Math.max(0.28, remaining))),
             easing: (t) => {
               "worklet";
               return t;
@@ -851,6 +852,7 @@ function OrbitSwipe({
         side.set(step);
         scheduleOnRN(neighbour, step);
       }
+      lastMove.set(Date.now());
       elapsed.set(0);
       progress.set(step * Math.min(1, (1.18 * Math.abs(event.translationX)) / available));
       speed.set(-event.velocityX / available);
@@ -859,7 +861,10 @@ function OrbitSwipe({
     onDeactivate: (event) => {
       "worklet";
       side.set(0);
-      scheduleOnRN(settle, event.translationX, event.velocityX, event.canceled);
+      const paused = lastMove.get() > 0 && Date.now() - lastMove.get() > 90;
+      if (paused) speed.set(0);
+      lastMove.set(0);
+      scheduleOnRN(settle, event.translationX, paused ? 0 : event.velocityX, event.canceled);
     },
   });
   const next =

@@ -47,12 +47,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   private var speed = 0f
   private var sampleTime = 0L
   private var fromRight = false
-  private class Glide(val from: Int, val to: Int, val start: Float, val speed: Float,
-                      val time: Long, val end: Float) {
-    var amount = start
-    var velocity = speed
-  }
-  private var glide: Glide? = null
+  private var glide: LiquidGlide? = null
   var direct = false
   var dragAmount = 0f
     set(value) { field = value; invalidate() }
@@ -198,9 +193,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
         fromRight -> -speed
         else -> speed
       }
-      val advance = event.actionMasked == MotionEvent.ACTION_UP &&
-        (start > .39f || (start > .08f && velocity > .85f))
-      glide = Glide(from, to, start, velocity, event.eventTime, if (advance) 1f else 0f)
+      glide = LiquidGlide(from, to, position, start, velocity, durationMs * animatorScale(context))
       invalidate()
     }
     val handled = super.dispatchTouchEvent(event)
@@ -289,30 +282,13 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
 
   // Keep native snap, selection and accessibility authoritative. The lens can
   // finish its smoothstep after the scroll view has already reached its stop.
-  private fun glideFrame(position: Float, resting: Boolean): Glide? {
+  private fun glideFrame(position: Float, resting: Boolean): LiquidGlide? {
     val frame = glide ?: return null
-    val offset = (position - frame.from) * (frame.to - frame.from)
-    if (offset !in -.01f..1.01f) {
+    if (!frame.update(position, resting, SystemClock.uptimeMillis())) {
       glide = null
       return null
     }
-    if (resting && frame.end != offset.roundToInt().toFloat()) {
-      val corrected = Glide(frame.from, frame.to, frame.amount, frame.velocity,
-        SystemClock.uptimeMillis(), offset.roundToInt().toFloat())
-      glide = corrected
-      postInvalidateOnAnimation()
-      return corrected
-    }
-    val distance = frame.end - frame.start
-    val duration = durationMs * abs(distance).coerceAtLeast(.28f)
-    val t = ((SystemClock.uptimeMillis() - frame.time) / duration).coerceIn(0f, 1f)
-    if (t >= 1f && resting) {
-      glide = null
-      return null
-    }
-    if (t < 1f) postInvalidateOnAnimation()
-    frame.amount = frame.start + distance * t * t * (3f - 2f * t)
-    frame.velocity = (1f - t) * (frame.speed + 6f * t * distance)
+    if (frame.animating) postInvalidateOnAnimation()
     return frame
   }
 

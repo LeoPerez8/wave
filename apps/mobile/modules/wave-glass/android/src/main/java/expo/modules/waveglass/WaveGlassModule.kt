@@ -11,6 +11,14 @@ import android.view.Window
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
+internal fun animatorScale(context: android.content.Context?): Float = when {
+  !ValueAnimator.areAnimatorsEnabled() -> 0f
+  Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> ValueAnimator.getDurationScale()
+  else -> context?.let {
+    Settings.Global.getFloat(it.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+  } ?: 1f
+}
+
 /**
  * The native glass view (the tab bar and mini player material), the view that
  * hides the screen under a settled Now Playing (issue #721), the edge fade of
@@ -42,13 +50,7 @@ class WaveGlassModule : Module() {
 
     // Battery saver can disable animators independently of the user's duration scale.
     Function("animatorDurationScale") {
-      when {
-        !ValueAnimator.areAnimatorsEnabled() -> 0f
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> ValueAnimator.getDurationScale()
-        else -> appContext.reactContext?.let {
-          Settings.Global.getFloat(it.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        } ?: 1f
-      }
+      animatorScale(appContext.reactContext)
     }
 
     OnDestroy { stopFrameStats() }
