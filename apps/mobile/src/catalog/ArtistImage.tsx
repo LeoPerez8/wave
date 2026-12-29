@@ -26,6 +26,7 @@ export interface ArtistImageSource {
 }
 
 type Props = {
+  fit?: "cover" | "contain";
   artist: ArtistImageSource;
   size: number;
   /** Full-size image (the artist page); rows and menus use the thumbnail. */
@@ -48,6 +49,7 @@ type Props = {
 export function ArtistImage({
   artist,
   size,
+  fit = "cover",
   large = false,
   shareScale = false,
   square = false,
@@ -60,7 +62,11 @@ export function ArtistImage({
     ? undefined
     : artworkUri(
         { ...artist, photo },
-        inCapture ? "original" : large ? PixelRatio.getPixelSizeForLayoutSize(size) : "thumbnail",
+        inCapture || fit === "contain"
+          ? "original"
+          : large
+            ? PixelRatio.getPixelSizeForLayoutSize(size)
+            : "thumbnail",
       );
   const circle = { width: size, height: size, borderRadius: square ? 0 : fullRadius(size) };
   const captured = useCapturedImage(uri);
@@ -70,7 +76,7 @@ export function ArtistImage({
       <SoftwareImage
         source={{ uri }}
         style={[circle, { backgroundColor: fill }]}
-        resizeMode="cover"
+        resizeMode={fit}
         onLoadEnd={captured}
         accessibilityIgnoresInvertColors
       />
@@ -87,7 +93,7 @@ export function ArtistImage({
         // List rows are recycled; the key stops the previous artist's image flashing.
         recyclingKey={uri}
         style={[circle, { backgroundColor: fill }]}
-        contentFit="cover"
+        contentFit={fit}
         accessibilityIgnoresInvertColors
       />
     ) : (

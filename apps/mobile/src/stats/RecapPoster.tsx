@@ -5,6 +5,7 @@ import { Svg, Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg"
 import { PlainText } from "@/components/Text";
 import {
   formatNumber,
+  RADIUS,
   ytSongArtist,
   genreFamilyName,
   recapTitle,
@@ -166,7 +167,7 @@ function posterLayout(
       </View>
     );
   const picture = (
-    render: (edge: number) => ReactNode,
+    render: (edge: number, fit: "cover" | "contain") => ReactNode,
     x: number,
     y: number,
     size: number,
@@ -181,9 +182,14 @@ function posterLayout(
         transform: [{ rotate: `${angle}deg` as const }],
       }}
     >
-      {render(size * scale)}
+      {render(size * scale, "cover")}
       {expand && (
-        <TextButton label={label} className="absolute inset-0" onPress={() => expand(render)}>
+        <TextButton
+          label={label}
+          accessibilityLabel={label}
+          className="absolute inset-0"
+          onPress={() => expand((size) => render(size, "contain"))}
+        >
           <View />
         </TextButton>
       )}
@@ -199,7 +205,16 @@ function posterLayout(
     round = false,
   ) =>
     picture(
-      (edge) => <Artwork identity={identity} {...(identity && lead)} uri={uri} size={edge} />,
+      (edge, fit) => (
+        <Artwork
+          fit={fit}
+          radius={RADIUS.none}
+          identity={identity}
+          {...(identity && lead)}
+          uri={uri}
+          size={edge}
+        />
+      ),
       x,
       y,
       size,
@@ -265,7 +280,7 @@ function SummaryPoster({
       </View>
       {songs[0] || content.album
         ? cover(
-            songs[0]?.cover ?? albumCover,
+            songs[0] ? songs[0].cover : albumCover,
             songs[0]?.identity ?? content.albumIdentity,
             282,
             146,
@@ -336,8 +351,8 @@ function ArtistPoster({
   return (
     <>
       {picture(
-        (edge) => (
-          <ArtistImage artist={source} size={edge} large shareScale square />
+        (edge, fit) => (
+          <ArtistImage fit={fit} artist={source} size={edge} large shareScale square />
         ),
         -23,
         -45,
@@ -430,7 +445,7 @@ function SongPoster({
       {songs.slice(1, 3).map(({ id, title: name }, i) => (
         <View key={id} style={box(21, 572 + i * 27, 318, 24)}>
           {line(String(i + 2).padStart(2, "0"), 0, 0, 26, 16)}
-          {line(name, 32, 0, 286, 16)}
+          {line(recapSongTitle(name), 32, 0, 286, 16, 1, false, false, name)}
         </View>
       ))}
     </>

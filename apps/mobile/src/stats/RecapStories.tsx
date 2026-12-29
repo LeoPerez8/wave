@@ -9,7 +9,13 @@ import { TONES, recapTitle } from "@wave/core";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, ScrollView, View, type ScrollViewInstance } from "react-native";
+import {
+  ActivityIndicator,
+  Platform,
+  ScrollView,
+  View,
+  type ScrollViewInstance,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -64,6 +70,9 @@ export function RecapStories({
   const tint = useRecapPosterTint(selected).ink;
   const titles = recap?.period.kind === "month" ? copy.monthlyPosterTitles : copy.posterTitles;
   const rail = posterRail(area.width, area.height, pages.length);
+  // Web snaps to the start of each child. Android snaps by viewport and
+  // needs the inset around the liquid layer to limit the transition texture.
+  const inset = Platform.OS === "web" ? 0 : rail.inset;
   const go = (page: number) => {
     if (page < 0 || page >= pages.length) return;
     scroll.current?.scrollTo({ x: page * rail.interval, animated: false });
@@ -147,19 +156,19 @@ export function RecapStories({
                     }}
                     onContentSizeChange={() => go(index)}
                     style={{ height: area.height }}
-                    contentContainerStyle={{ gap: rail.inset * 2, paddingHorizontal: rail.inset }}
+                    contentContainerStyle={{ gap: inset * 2, paddingHorizontal: inset }}
                   >
                     {pages.map((id, page) => (
                       <Press
                         key={id}
                         motion="none"
-                        hitSlop={rail.inset}
+                        hitSlop={inset}
                         collapsable={false}
                         className="items-center justify-center"
-                        style={{ width: rail.width, height: area.height }}
+                        style={{ width: rail.interval - 2 * inset, height: area.height }}
                         importantForAccessibility={index === page ? "auto" : "no-hide-descendants"}
                         accessible={fullscreen}
-                        accessibilityRole="button"
+                        accessibilityRole={fullscreen ? "button" : "none"}
                         accessibilityLabel={fullscreen ? copy.exitFullscreen : copy.fullscreen}
                         onPress={() => setExpanded(fullscreen ? null : {})}
                       >
@@ -187,12 +196,12 @@ export function RecapStories({
             </View>
             {!fullscreen && (
               <View style={{ paddingHorizontal: grid.gutter }}>
-                <View className="flex-row" style={{ gap: CELL }}>
+                <View className="flex-row">
                   {pages.map((id, page) => (
                     <Press
                       key={id}
                       className="flex-1 justify-center"
-                      style={{ height: 36 }}
+                      style={{ height: 48, paddingHorizontal: CELL / 2 }}
                       accessibilityRole="button"
                       accessibilityLabel={`${titles[id]}, ${copy.slidePosition(recap.period, page + 1, pages.length)}`}
                       accessibilityState={{ selected: page === index }}

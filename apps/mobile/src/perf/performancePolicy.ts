@@ -1364,6 +1364,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "stats/GenrePodium.tsx#GenrePodium": {
     reason: "Stats' genre podium: a bar or its name opens that genre's page.",
   },
+  "stats/RecapStories.tsx#RecapStories": {
+    reason: "The poster changes viewing mode on tap and each segment selects a page.",
+  },
   "stats/RecapEntry.tsx#RecapCard": { reason: "Home's Recap banner opens that Recap." },
   "stats/RecapEntry.tsx#RecapTile": { reason: "A Recap's tile on Stats opens that Recap." },
   "stats/StatsPageCards.tsx#PageCard": {
