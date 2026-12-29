@@ -26,7 +26,7 @@ const TAP_SLOP = 8;
 const INSPECTION_MS = 350;
 
 /** Keep each number in one accessible group. Only the changed digits roll. */
-function Figure({ fact, compact }: { fact: StatsFigure; compact: boolean }) {
+function Figure({ fact, compact, wrap }: { fact: StatsFigure; compact: boolean; wrap: boolean }) {
   const reduced = useReducedMotion();
   const duration = motionDuration(MOTION_MS.tabSwitch);
   return (
@@ -35,7 +35,7 @@ function Figure({ fact, compact }: { fact: StatsFigure; compact: boolean }) {
       accessibilityLabel={fact.label + ", " + fact.spoken}
       style={{ width: "50%", paddingRight: CELL }}
     >
-      {compact || reduced ? (
+      {wrap || reduced ? (
         <Text tabular variant={compact ? "title2" : "title1"}>
           {fact.value}
         </Text>
@@ -49,7 +49,7 @@ function Figure({ fact, compact }: { fact: StatsFigure; compact: boolean }) {
                   entering={FadeInDown.duration(duration)}
                   exiting={FadeOutUp.duration(duration)}
                 >
-                  <Text variant="title1" tabular>
+                  <Text variant={compact ? "title2" : "title1"} tabular>
                     {c}
                   </Text>
                 </Animated.View>
@@ -129,8 +129,9 @@ export function ListeningCurve({
     [chart],
   );
   const last = actions.at(-1);
-  const compact =
-    window.fontScale > 1.1 || width < 320 || readouts.total.facts.some((f) => f.value.length > 11);
+  const wrap =
+    window.fontScale > 1.1 || width < 288 || readouts.total.facts.some((f) => f.value.length > 12);
+  const compact = wrap || width < 320 || readouts.total.facts.some((f) => f.value.length > 10);
   return (
     <TitledSection
       title={current.title}
@@ -142,7 +143,7 @@ export function ListeningCurve({
     >
       <View className="flex-row">
         {current.facts.map((fact, i) => (
-          <Figure key={i} fact={fact} compact={compact} />
+          <Figure key={i} fact={fact} compact={compact} wrap={wrap} />
         ))}
       </View>
       <View
