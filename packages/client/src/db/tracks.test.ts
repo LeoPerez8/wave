@@ -212,6 +212,7 @@ describe("selectLibraryLookupSongs", () => {
     addTrack(db, { title: "Airbag", artist: "Radiohead", album: "OK Computer" });
     assert.deepEqual(selectLibraryLookupSongs(db), [
       {
+        id: 2,
         path: "/Music/OK Computer/Airbag.mp3",
         videoId: null,
         title: "Airbag",
@@ -228,6 +229,7 @@ describe("selectLibraryLookupSongs", () => {
         albumless: null,
       },
       {
+        id: 1,
         path: "/Music/Mezzanine/Teardrop.mp3",
         videoId: null,
         title: "Teardrop",

@@ -79,6 +79,7 @@ export interface ScanRootSummary extends ScanRoot {
 
 /** A song as Fix Songs on the whole Library sees it (Core's `songsToFix`). */
 export interface LibraryLookupSong {
+  readonly id: number;
   readonly videoId?: string | null;
   readonly path: string;
   readonly title: string;
