@@ -244,3 +244,13 @@ describe("Genius About's description", () => {
     assert.ok(!en.includes(catalogueOf("en").playbackText.aboutGenius));
   });
 });
+
+test("Recap names the period on the album and scopes the age to all listening", () => {
+  const en = catalogueOf("en").recap;
+  const pt = catalogueOf("pt-BR").recap;
+  assert.equal(en.monthlyPosterTitles[5], "Your album of the month");
+  assert.equal(pt.posterTitles[5], "Seu álbum do ano");
+  assert.equal(pt.monthlyPosterTitles[4], "Sua idade musical");
+  assert.equal(pt.peakMonth(10, 2037), "Novembro liderou com 2.037 minutos.");
+  assert.equal(en.peakMonth(0, 1), "January led with 1 minute.");
+});
