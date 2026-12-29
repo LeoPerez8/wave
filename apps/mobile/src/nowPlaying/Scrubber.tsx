@@ -58,6 +58,7 @@ import { queueState } from "@/playback/Queue";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { playhead, usePlayheadDuration } from "./playhead";
+import { scrubDecay, scrubLift, SPEED_LIFT, TOUCH_LIFT } from "./scrubMotion";
 
 /** How far a screen reader's increment / decrement moves the playhead. */
 const STEP_MS = 10_000;
@@ -78,7 +79,10 @@ const DOT_RADIUS_SCRUBBING = CELL;
 /** Room past the biggest dot, so its anti-aliased edge isn't cut. */
 const DOT_SLACK = 1;
 /** Box tall enough for crest, trough and the boldest stroke around them, and for the biggest dot. */
-const HEIGHT = Math.max(AMPLITUDE * 2 + BAR_SCRUBBING, (DOT_RADIUS_SCRUBBING + DOT_SLACK) * 2);
+const HEIGHT = Math.max(
+  Math.ceil(AMPLITUDE + TOUCH_LIFT + SPEED_LIFT) * 2 + BAR_SCRUBBING,
+  (DOT_RADIUS_SCRUBBING + DOT_SLACK) * 2,
+);
 const CENTRE = HEIGHT / 2;
 /**
  * How far the drawing reaches past each end of the bar, so a dot at 0:00 or
@@ -158,6 +162,18 @@ export function Scrubber() {
   const entry = useSharedValue(entryKey);
   // Where the finger points while it's down.
   const scrub = useSharedValue(NONE);
+  const pressure = useSharedValue(0);
+  const speedLift = useSharedValue(0);
+  const press = useCallback(
+    (down: boolean) => {
+      "worklet";
+      const target = Number(down);
+      pressure.set(
+        reduceMotion ? target : withTiming(target, { duration: 7 * 68, easing: scrubDecay }),
+      );
+    },
+    [pressure, reduceMotion],
+  );
   // The entry the finger went down on.
   const grabbed = useSharedValue<string | null>(null);
   // Where the finger let go, shown until JavaScript has seeked there or dropped the seek.
@@ -209,22 +225,30 @@ export function Scrubber() {
         onActivate: (event: { x: number }) => {
           "worklet";
           grabbed.set(entry.get());
+          press(true);
           scrub.set(at(event.x));
         },
-        onUpdate: (event: { x: number }) => {
+        onUpdate: (event: { x: number; velocityX: number }) => {
           "worklet";
           scrub.set(at(event.x));
+          // A slower move lets the previous peak keep fading, even past release.
+          const lift = scrubLift(event.velocityX, reduceMotion);
+          if (lift > 0 && lift >= speedLift.get()) {
+            speedLift.set(lift);
+            speedLift.set(withTiming(0, { duration: 7 * 125, easing: scrubDecay }));
+          }
         },
         onDeactivate: (event: { x: number; canceled: boolean }) => {
           "worklet";
           scrub.set(NONE);
+          press(false);
           if (event.canceled) return;
           const target = at(event.x);
           released.set(target);
           scheduleOnRN(commit, target, grabbed.get());
         },
       };
-    }, [enabled, at, entry, grabbed, scrub, released, commit]),
+    }, [enabled, at, entry, grabbed, scrub, released, commit, press, speedLift, reduceMotion]),
   );
   // The pan starts on the finger's first movement, so a finger that lifts
   // without moving never starts it: that touch is a tap, and seeks as a release does.
@@ -265,15 +289,22 @@ export function Scrubber() {
     const x = join.get();
     return {
       d: x < barWidth ? `M${x} ${CENTRE}H${barWidth}` : "",
-      strokeWidth: scrubbing.get() ? BAR_SCRUBBING : BAR,
+      strokeWidth: BAR + (BAR_SCRUBBING - BAR) * pressure.get(),
     };
   });
   const waveProps = useAnimatedProps<PathProps>(() => {
     const length = join.get();
     return {
       d:
-        length > 0 ? elapsedWavePath({ length, wavelength: WAVELENGTH, amplitude: AMPLITUDE }) : "",
-      strokeWidth: scrubbing.get() ? BAR_SCRUBBING : BAR,
+        length > 0
+          ? elapsedWavePath({
+              length,
+              wavelength: WAVELENGTH,
+              amplitude: AMPLITUDE,
+              lift: TOUCH_LIFT * pressure.get() + speedLift.get(),
+            })
+          : "",
+      strokeWidth: BAR + (BAR_SCRUBBING - BAR) * pressure.get(),
     };
   });
   const ghostProps = useAnimatedProps<PathProps>(() => {
@@ -291,7 +322,10 @@ export function Scrubber() {
   const dotProps = useAnimatedProps<CircleProps>(() => ({
     cx: join.get(),
     // No length, no playhead to mark.
-    r: bar.get().durationMs > 0 ? (scrubbing.get() ? DOT_RADIUS_SCRUBBING : DOT_RADIUS) : 0,
+    r:
+      bar.get().durationMs > 0
+        ? DOT_RADIUS + (DOT_RADIUS_SCRUBBING - DOT_RADIUS) * pressure.get()
+        : 0,
   }));
 
   // Native text props follow the same UI-thread position, including during a drag.
