@@ -1,5 +1,7 @@
 import {
   magicOpeningSteps,
+  magicQueueRunsWithoutYtMusic,
+  type MagicSongsWhere,
   magicSessionOrbit,
   type MagicOpening,
   type MagicOpeningInput,
@@ -24,6 +26,12 @@ export const opensWithGenres = (session: MagicSession, shuffle = false, canStrea
   (session.continuation
     ? canStream && !session.tasteMembers && !session.dj
     : !shuffle && (session.tasteMembers ? followsOrbitSong(session) : singleSong(session)));
+
+/** Each ranking reads current availability. An opening can outlive its radio connection. */
+export const radioLibraryFallback = (
+  session: MagicSession,
+  where: Pick<MagicSongsWhere, "online" | "ytMusic">,
+) => magicQueueRunsWithoutYtMusic(session) && (!where.online || !where.ytMusic);
 
 const CHECKPOINTS = [10, 25];
 
