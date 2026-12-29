@@ -192,6 +192,26 @@ test("an orbit checks only the seed and first five, publishing a full batch once
   assert.equal(result?.songs, 9);
 });
 
+test("an orbit checks promoted streams before publication, without retrying unknowns", async () => {
+  const { settings, shown } = flow(false, dani);
+  const checks: string[][] = [];
+  const result = await Effect.runPromise(
+    runMagicOpening({
+      ...settings,
+      classify: ({ opening }) => {
+        assert.deepEqual(shown, []);
+        checks.push(opening.map((song) => song.videoId));
+        return checks.length === 1 ? Effect.succeed(progress(6)) : Effect.fail("unknown");
+      },
+      // The original first pick no longer fits. The sixth now takes a visible place.
+      rank: () => Effect.succeed({ seed: settings.initial.seed.slice(1), liked: [] }),
+    }),
+  );
+  assert.deepEqual(checks, [["0", "1", "2", "3", "4", "5"], ["6"]]);
+  assert.deepEqual(shown, [9]);
+  assert.equal(result?.progress.failed, 1);
+});
+
 test("when an orbit seed ends early the opening releases the batch and stops checking", async () => {
   const { settings, shown } = flow(false, dani);
   let stopped = false;
