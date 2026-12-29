@@ -28,3 +28,10 @@ test("Add Songs' songs-only search doesn't stand in for Search's whole answer", 
   assert.equal(keptYtSearch("Justice", "artistsAlbums"), undefined);
   assert.deepEqual(keptYtSearch("Justice", "songs"), answer);
 });
+test("DJ can use just the artists from a completed Search without leaking its other rows", () => {
+  const artists = [{ name: "Zimbra", browseId: "artist", audience: null }];
+  keepYtSearch("zimbra", "all", { ...answer, artists, videos: [] });
+  assert.deepEqual(keptYtSearch("zimbra", "artistsAlbums"), { ...answer, artists });
+  keepYtSearch("empty", "all", answer);
+  assert.equal(keptYtSearch("empty", "artistsAlbums"), undefined);
+});

@@ -28,11 +28,17 @@ const SEARCHES = knownPages<KeptYtSearch>(24);
 
 type SearchKind = "all" | "artistsAlbums" | "songs";
 
-/** Search scopes keep separate answers because each asks different endpoints. */
+/** Only the Artists endpoint is shared by DJ and a full Search. */
 const searchKey = (query: string, kind: SearchKind): string => `${kind}:${query}`;
 
-export const keptYtSearch = (query: string, kind: SearchKind): KeptYtSearch | undefined =>
-  SEARCHES.get(searchKey(query, kind));
+export const keptYtSearch = (query: string, kind: SearchKind): KeptYtSearch | undefined => {
+  const exact = SEARCHES.get(searchKey(query, kind));
+  if (kind !== "artistsAlbums" || exact?.artists.length) return exact;
+  const artists = SEARCHES.get(searchKey(query, "all"))?.artists;
+  return artists?.length
+    ? { artists, songs: [], albums: [], playlists: [], videos: undefined }
+    : exact;
+};
 
 export const keepYtSearch = (query: string, kind: SearchKind, answer: KeptYtSearch): void =>
   SEARCHES.set(searchKey(query, kind), answer);
