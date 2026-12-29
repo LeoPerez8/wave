@@ -38,7 +38,7 @@ const [{ StatsTotal }] = await loadWithStubs<[typeof import("./StatsTotal.tsx")]
     "./ChartParts": { ChartAxis: '"axis"' },
   }),
   "react-native-gesture-handler": stubModule(
-    'export const GestureDetector="detector",usePanGesture=p=>p,useTapGesture=t=>t,useExclusiveGestures=(pan,tap)=>({pan,tap});',
+    'export const GestureDetector="detector",useHoverGesture=h=>h,useSimultaneousGestures=(touch,hover)=>({...touch,hover}),usePanGesture=p=>p,useTapGesture=t=>t,useExclusiveGestures=(pan,tap)=>({pan,tap});',
   ),
   "react-native-worklets": stubModule(
     "export const scheduleOnRN=(fn,...args)=>{globalThis.__curveSettings.changes++;fn(...args)}",
@@ -77,6 +77,7 @@ test("drag and hover inspect the curve without opening history, then release and
   const title = () => r.root.find((node) => String(node.type) === "section").props.title;
   const initial = title();
   try {
+    assert.ok(!Array.isArray(press().children));
     await act(() => press().onTouchStart(event(10)));
     await act(() => press().onTouchMove(event(170)));
     assert.equal(title(), "Tuesday, December 22");
@@ -158,7 +159,7 @@ test("native scrub sends only changed points, fails vertically and clears on can
     await act(() => {
       r = create(createElement(StatsTotal, { listening }));
     });
-    const { pan, tap } = r.root.find((n) => String(n.type) === "detector").props.gesture;
+    const { pan, tap, hover } = r.root.find((n) => String(n.type) === "detector").props.gesture;
     const section = () => r.root.find((n) => String(n.type) === "section").props;
     const rest = section().title;
     assert.ok(section().titleLines >= 2);
@@ -178,6 +179,16 @@ test("native scrub sends only changed points, fails vertically and clears on can
     assert.equal(section().title, rest);
     await act(() => tap.onActivate({ x: 150 }));
     assert.equal(opened.at(-1), 3);
+    await act(() => {
+      hover.onBegin({ x: 150 });
+      hover.onUpdate({ x: 151 });
+    });
+    assert.equal(settings.changes, 4);
+    assert.notEqual(section().title, rest);
+    await act(() => hover.onUpdate({ x: 250 }));
+    assert.equal(settings.changes, 5);
+    await act(() => hover.onFinalize());
+    assert.equal(section().title, rest);
   } finally {
     settings.os = "web";
     settings.fontScale = 1;
