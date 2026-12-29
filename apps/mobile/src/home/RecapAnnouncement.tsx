@@ -1,4 +1,4 @@
-﻿import { recapId, resolveSkipSwipe, RETURN_SPRINGS, type RecapPeriod } from "@wave/core";
+﻿import { MOTION_MS, recapId, resolveSkipSwipe, RETURN_SPRINGS, type RecapPeriod } from "@wave/core";
 import { useRef, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
@@ -47,7 +47,7 @@ function Announcement({ period, initialOffset }: { period: RecapPeriod; initialO
     leaving.current = true;
     dismissRecap(period);
     offset.set(
-      withTiming(Math.sign(translationX) * width, { duration: 160 }, () => {
+      withTiming(Math.sign(translationX) * width, { duration: MOTION_MS.rowRemoval }, () => {
         "worklet";
         scheduleOnRN(collapse);
       }),

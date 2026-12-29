@@ -102,10 +102,12 @@ test("the app keeps pending eligibility without a screen and resolves it before 
   let changes = 0;
   const app = cache.attach(true, () => changes++);
   await drain();
+  const beforeRelease = cache.get();
   answer = [year, december];
   version.set(1);
   await drain();
   assert.deepEqual(cache.get(), []);
+  assert.equal(cache.get(), beforeRelease);
   assert.equal(changes, 1, "pending periods alone do not change Stats");
   wall = new Date(2026, 11, 17).getTime();
   assert.deepEqual(session().get(), [year]);

@@ -52,8 +52,6 @@ export const shareRecapAvailability = (options: {
   const zone = options.zone ?? (() => monthZone(now()));
   const clients = new Set<{ active: boolean; changed: () => void }>();
   let eligible = options.retained?.get();
-  const get = () => eligible && releasedRecaps(eligible, now());
-  let published = get();
   let cachedFor: string | undefined;
   let wanted: string;
   let clockVersion = 0;
@@ -84,6 +82,22 @@ export const shareRecapAvailability = (options: {
         period.year === next[i]!.year &&
         (period.kind !== "month" || (next[i]!.kind === "month" && period.month === next[i]!.month)),
     );
+
+  let snapshot: readonly RecapPeriod[] | undefined;
+  let snapshotStep: number | undefined;
+  const get = () => {
+    if (!eligible) return undefined;
+    const at = now();
+    const step = recapCalendarStep(at);
+    if (step !== snapshotStep) {
+      const released = releasedRecaps(eligible, at);
+      if (!same(snapshot, released)) snapshot = released;
+      snapshotStep = step;
+    }
+    return snapshot;
+  };
+  // A visit can see a new calendar period before the observer finishes its refresh.
+  let published = get();
 
   const update = (): void => {
     if (!active()) {
@@ -132,10 +146,11 @@ export const shareRecapAvailability = (options: {
             failedFor = undefined;
             if (!same(eligible, next)) {
               eligible = next;
+              snapshotStep = undefined;
               options.retained?.set(next);
             }
-            const released = releasedRecaps(next, now());
-            if (!same(published, released)) {
+            const released = get();
+            if (released && !same(published, released)) {
               published = released;
               for (const client of clients) client.changed();
             }
