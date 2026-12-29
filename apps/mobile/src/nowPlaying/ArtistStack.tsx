@@ -188,38 +188,47 @@ function Picker({
   // At rest the rows own their portraits so the viewport clips them normally.
   const settled = useAnimatedStyle(() => ({ opacity: (progress?.get() ?? 1) === 1 ? 1 : 0 }));
   const scroll = total > cardHeight;
-  const rows = choices.map((choice, i) => (
-    <Press
-      key={choice.image.name}
-      accessibilityRole="link"
-      accessibilityLabel={choice.image.name}
-      onPress={() => {
-        close();
-        beginTiming("artistLink", choice.image.name);
-        closeNowPlayingForLink(choice.open);
-      }}
-      className="flex-row items-center"
-      style={{ zIndex: choices.length - i, height: rowHeight, paddingHorizontal: ROW_PAD, gap: 12 }}
-    >
-      <Animated.View
-        importantForAccessibility="no-hide-descendants"
-        style={anchor && i < STACK_LIMIT ? settled : fade}
+  const rows = choices.map((choice, i) => {
+    const travels = anchor && i < STACK_LIMIT;
+    const Portrait = travels ? Animated.View : View;
+    return (
+      <Press
+        key={choice.image.name}
+        accessibilityRole="link"
+        accessibilityLabel={choice.image.name}
+        onPress={() => {
+          close();
+          beginTiming("artistLink", choice.image.name);
+          closeNowPlayingForLink(choice.open);
+        }}
+        className="flex-row items-center"
+        style={{
+          zIndex: choices.length - i,
+          height: rowHeight,
+          paddingHorizontal: ROW_PAD,
+          gap: 12,
+        }}
       >
-        <ArtistImage artist={choice.image} size={SIZE} />
-      </Animated.View>
-      <Animated.View className="flex-1 justify-center" style={[fade, { height: rowHeight }]}>
-        {i > 0 && (
-          <View
-            className="absolute left-0 right-0 top-0 bg-separator"
-            style={{ height: StyleSheet.hairlineWidth }}
-          />
-        )}
-        <Text variant="body" weight={500} numberOfLines={2}>
-          {choice.image.name}
-        </Text>
-      </Animated.View>
-    </Press>
-  ));
+        <Portrait
+          importantForAccessibility="no-hide-descendants"
+          style={travels ? settled : undefined}
+        >
+          <ArtistImage artist={choice.image} size={SIZE} />
+        </Portrait>
+        <View className="flex-1 justify-center" style={{ height: rowHeight }}>
+          {i > 0 && (
+            <View
+              className="absolute left-0 right-0 top-0 bg-separator"
+              style={{ height: StyleSheet.hairlineWidth }}
+            />
+          )}
+          <Text variant="body" weight={500} numberOfLines={2}>
+            {choice.image.name}
+          </Text>
+        </View>
+      </Press>
+    );
+  });
   return (
     <>
       <Animated.View style={[StyleSheet.absoluteFill, fade]}>
@@ -250,11 +259,11 @@ function Picker({
           <Glass backdropId={BACKDROP.root} cornerRadius={RADIUS.overlay} />
         </Animated.View>
         {scroll ? (
-          <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16}>
+          <Animated.ScrollView style={fade} onScroll={onScroll} scrollEventThrottle={16}>
             {rows}
           </Animated.ScrollView>
         ) : (
-          rows
+          <Animated.View style={fade}>{rows}</Animated.View>
         )}
       </View>
       {anchor &&
