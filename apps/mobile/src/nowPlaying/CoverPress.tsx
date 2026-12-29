@@ -14,12 +14,13 @@ import { AccessibilityInfo, View } from "react-native";
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
 } from "react-native-reanimated";
 
+import { FavoriteSparks } from "./FavoriteSparks";
+import { useReducedMotion } from "@/motion/motionDuration";
 import { Press } from "@/motion/Press";
 import { togglePlayPause } from "@/playback/actions";
 import { holdPlayingActionsWithoutSlots } from "@/playback/holdPlayingActions";
@@ -75,6 +76,7 @@ export function CoverPress({
     () => playbackState.get().playWhenReady,
     shown,
   );
+  const sparks = useRef<() => void>(null);
   const opacity = useSharedValue(0);
   const scale = useSharedValue(1);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -116,6 +118,7 @@ export function CoverPress({
       opacity.set(
         withTiming(1, { duration: MOTION_MS.coverStar, reduceMotion: ReduceMotion.Never }),
       );
+      sparks.current?.();
       scale.set(0.6);
       scale.set(withSpring(1, { ...SPRINGS.pop, reduceMotion: ReduceMotion.Never }));
     }
@@ -219,6 +222,7 @@ export function CoverPress({
         className="absolute inset-0 items-center justify-center"
         importantForAccessibility="no-hide-descendants"
       >
+        {shown && !reduceMotion && <FavoriteSparks ref={sparks} color={highlight} cover />}
         <Animated.View style={starStyle}>
           <IconStarFilled size={Math.round(size * STAR_SCALE)} color={highlight} />
         </Animated.View>

@@ -1,3 +1,4 @@
+import { FavoriteSparks } from "./FavoriteSparks";
 import { useReducedMotion } from "@/motion/motionDuration";
 import { useRenderCost } from "@/lib/renderCost";
 import {
@@ -388,10 +389,12 @@ function FavoriteStar({ title }: { title: string }) {
   const { strings } = useLocalisation();
   const reduceMotion = useReducedMotion();
   const { song, favorite, disabled, star } = useNowPlayingStar();
+  const sparks = useRef<() => void>(null);
   const scale = useSharedValue(1);
   useEffect(() => {
     // Told every song and fill the star shows, so a fill asked for is forgotten with its song.
     if (!starPop.show(song, favorite) || reduceMotion) return;
+    sparks.current?.();
     scale.set(STAR_POP_FROM);
     scale.set(withSpring(1, { ...SPRINGS.pop, reduceMotion: ReduceMotion.Never }));
   }, [song, favorite, reduceMotion, scale]);
@@ -413,13 +416,22 @@ function FavoriteStar({ title }: { title: string }) {
       haptic="impact"
     >
       {(highlight) => (
-        <Animated.View style={popStyle}>
-          {favorite ? (
-            <IconStarFilled size={ICON.button.size} color={highlight} />
-          ) : (
-            <IconStar size={ICON.button.size} color={highlight} strokeWidth={ICON.button.stroke} />
+        <View>
+          {favorite && !reduceMotion && (
+            <FavoriteSparks key={song} color={highlight} ref={sparks} />
           )}
-        </Animated.View>
+          <Animated.View style={popStyle}>
+            {favorite ? (
+              <IconStarFilled size={ICON.button.size} color={highlight} />
+            ) : (
+              <IconStar
+                size={ICON.button.size}
+                color={highlight}
+                strokeWidth={ICON.button.stroke}
+              />
+            )}
+          </Animated.View>
+        </View>
       )}
     </IconButton>
   );

@@ -82,21 +82,25 @@ const storeAdapter = (field: string) => `
   const get = () => store.state;
 `;
 
-const [{ PlayerView }] = await loadWithStubs<[typeof import("./PlayerView.tsx")]>(
-  [import.meta.resolve("./PlayerView.tsx")],
-  {
-    ...nativeStubs(),
-    "@/party/party": stubModule(`
+const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
+  [typeof import("./PlayerView.tsx"), typeof import("./CoverPress.tsx")]
+>([import.meta.resolve("./PlayerView.tsx"), import.meta.resolve("./CoverPress.tsx")], {
+  ...nativeStubs(),
+  "@/playback/actions": stubModule(`export const togglePlayPause = () => {};`),
+  "@/playback/holdPlayingActions": stubModule(
+    `export const holdPlayingActionsWithoutSlots = () => {};`,
+  ),
+  "@/party/party": stubModule(`
       import { createContext } from ${react};
       export const PartyCoverScreen = createContext("player");
       export const useParty = () => null;
     `),
-    "react-native-reanimated": stubModule(`
+  "react-native-reanimated": stubModule(`
       import { useState, createElement } from ${react};
       export const LayoutAnimationConfig = ({children}) => children;
       export const Easing = { out: x => x, exp: x => x };
       export const ReduceMotion = { Never: "never" };
-      export const useReducedMotion = () => false;
+      export const useReducedMotion = () => !!${shared}.shown.reduced;
       export const useSharedValue = (initial) => useState(() => {
         let v = initial;
         return { get: () => v, set: (n) => { v = n; } };
@@ -110,7 +114,7 @@ const [{ PlayerView }] = await loadWithStubs<[typeof import("./PlayerView.tsx")]
       const View = (props) => createElement("view", props);
       export default { View };
     `),
-    "expo-image": stubModule(`
+  "expo-image": stubModule(`
       import { createElement } from ${react};
       export const Image = (props) => {
         ${shared}.shown.image = {
@@ -122,46 +126,49 @@ const [{ PlayerView }] = await loadWithStubs<[typeof import("./PlayerView.tsx")]
         return createElement("image", props);
       };
     `),
-    ...iconStubs({
-      IconChevronRight: "chevron",
-      IconMusic: "music",
-      IconStar: "star",
-      IconStarFilled: "starFilled",
-    }),
-    "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
-    "@/lib/timing": stubModule(
-      `export const beginTiming = () => 0; export const activeTiming = () => null; export const noteTimingLinkFailure = () => {};`,
-    ),
-    "@/perf/perf": stubModule(`export const useRenderCount = (name) => { ${count("name")}; };`),
-    "@/localisation/localisation": stubModule(`
+  ...iconStubs({
+    IconChevronRight: "chevron",
+    IconMusic: "music",
+    IconStar: "star",
+    IconStarFilled: "starFilled",
+  }),
+  "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
+  "@/lib/timing": stubModule(
+    `export const beginTiming = () => 0; export const activeTiming = () => null; export const noteTimingLinkFailure = () => {};`,
+  ),
+  "@/perf/perf": stubModule(`export const useRenderCount = (name) => { ${count("name")}; };`),
+  "@/localisation/localisation": stubModule(`
       import { catalogueOf } from ${core};
       const localisation = { language: "en", strings: catalogueOf("en") };
       export const useLocalisation = () => localisation;
     `),
-    "@/catalog/grid": stubModule(`export const CELL = 8;`),
-    "@/catalog/WavyUnderline": stubModule(`
+  "@/catalog/grid": stubModule(`export const CELL = 8;`),
+  "@/catalog/WavyUnderline": stubModule(`
       export const HELD_UP_EASE_MS = 1000;
       export const useHeldUpTitleStyle = (_tone, heldUp, shown = true) => {
         ${shared}.shown.titleHeldUp = { heldUp, shown };
         return {};
       };
     `),
-    "@/catalog/MemberCircle": stubModule(`export const MemberCircle = () => null;`),
-    "@/catalog/songArtwork": stubModule(`export const useSongArtwork = () => undefined;`),
-    "@/components/Text": stubModule(`
+  "@/catalog/MemberCircle": stubModule(`export const MemberCircle = () => null;`),
+  "@/catalog/songArtwork": stubModule(`export const useSongArtwork = () => undefined;`),
+  "@/components/Text": stubModule(`
       export const Text = ({ children }) => { ${shared}.shown.notice = children; return null; };
     `),
-    "@/components/IconButton": stubModule(`
-      export const IconButton = ({ children, label }) => {
+  "@/components/IconButton": stubModule(`
+      export const IconButton = ({ children, label, onPress, accessibilityState }) => {
+        if (accessibilityState?.selected !== undefined) ${shared}.shown.toggle = onPress;
         ${shared}.shown.iconLabels = [...(${shared}.shown.iconLabels ?? []), label];
         return typeof children === "function" ? children("#fff") : null;
       };
     `),
-    "@/motion/Press": stubModule(`export const Press = ({ children }) => children;`),
-    "@/library/ArtistChoice": stubModule(
-      `export const followArtistLink = () => {}, followStreamedArtistLink = () => {};`,
-    ),
-    "@/library/favorites": stubModule(`
+  "@/motion/Press": stubModule(
+    `export const Press = ({children, onPress}) => { if(onPress) ${shared}.shown.press = onPress; return children; };`,
+  ),
+  "@/library/ArtistChoice": stubModule(
+    `export const followArtistLink = () => {}, followStreamedArtistLink = () => {};`,
+  ),
+  "@/library/favorites": stubModule(`
       import { useSyncExternalStore } from ${react};
       ${storeAdapter("favorites")}
       export const subscribeSongStars = subscribe;
@@ -171,36 +178,36 @@ const [{ PlayerView }] = await loadWithStubs<[typeof import("./PlayerView.tsx")]
         return useSyncExternalStore(sub, () => id !== null && get().has(id));
       };
     `),
-    "@/library/hooks": stubModule(`export const useLinkRows = () => ({});`),
-    "@/library/LibraryStore": stubModule(`export const LibraryStore = { use: () => null };`),
-    "@/library/runtime": stubModule(`export const appRuntime = { runPromise: async () => null };`),
-    "@/library/routes": stubModule(
-      `export const openAlbum = () => {}; export const useCurrentPath = () => "/";`,
-    ),
-    "@/overlay/alert": stubModule(`export const showError = () => {};`),
-    "@/settings/coverGestures": stubModule(`export const useCoverGestures = () => false;`),
-    "./CoverPress": stubModule(`export const CoverPress = ({ children }) => children;`),
-    "@/settings/ytMusic": stubModule(`export const useYtMusicEnabled = () => true;`),
-    "@/theme/useThemeColor": stubModule(
-      `export const useThemeColor = (names) => Array.isArray(names) ? names.map(() => "#ffffff") : "#ffffff";`,
-    ),
-    "@/ytmusic/streamedArtist": stubModule(`export const useStreamedArtistLink = () => undefined;`),
-    "@/collaboration/queueAdders": stubModule(
-      `const empty = { byKey: new Map() }; export const useQueueAdders = () => empty;`,
-    ),
-    "@/playback/Player": stubModule(`
+  "@/library/hooks": stubModule(`export const useLinkRows = () => ({});`),
+  "@/library/LibraryStore": stubModule(`export const LibraryStore = { use: () => null };`),
+  "@/library/runtime": stubModule(`export const appRuntime = { runPromise: async () => null };`),
+  "@/library/routes": stubModule(
+    `export const openAlbum = () => {}; export const useCurrentPath = () => "/";`,
+  ),
+  "@/overlay/alert": stubModule(`export const showError = () => {};`),
+  "@/settings/coverGestures": stubModule(`export const useCoverGestures = () => false;`),
+
+  "@/settings/ytMusic": stubModule(`export const useYtMusicEnabled = () => true;`),
+  "@/theme/useThemeColor": stubModule(
+    `export const useThemeColor = (names) => Array.isArray(names) ? names.map(() => "#ffffff") : "#ffffff";`,
+  ),
+  "@/ytmusic/streamedArtist": stubModule(`export const useStreamedArtistLink = () => undefined;`),
+  "@/collaboration/queueAdders": stubModule(
+    `const empty = { byKey: new Map() }; export const useQueueAdders = () => empty;`,
+  ),
+  "@/playback/Player": stubModule(`
       ${storeAdapter("playback")}
       export const playbackState = { get, subscribe };
     `),
-    "@/playback/Queue": stubModule(`
+  "@/playback/Queue": stubModule(`
       ${storeAdapter("queue")}
       export const queueState = { get, subscribe };
     `),
-    "@/playback/queueTracks": stubModule(`
+  "@/playback/queueTracks": stubModule(`
       ${storeAdapter("queueTracks")}
       export const queueTracks = { get, subscribe };
     `),
-    "@/playback/hooks": stubModule(`
+  "@/playback/hooks": stubModule(`
       import { useSyncExternalStore } from ${react};
       ${storeAdapter("queue")}
       export const useCurrentTrackId = () =>
@@ -211,22 +218,22 @@ const [{ PlayerView }] = await loadWithStubs<[typeof import("./PlayerView.tsx")]
       export const useQueueContext = () =>
         useSyncExternalStore(subscribe, () => get().context);
     `),
-    "@/playback/networkSignal": stubModule(`
+  "@/playback/networkSignal": stubModule(`
       import { useSyncExternalStore } from ${react};
       ${storeAdapter("networkSignal")}
       export const networkSignalState = { get, subscribe };
       export const useNetworkSignal = () => useSyncExternalStore(subscribe, get);
     `),
-    "./Marquee": stubModule(`
+  "./Marquee": stubModule(`
       const group = { still: true, plan: null, clock: { get: () => 0 }, report: () => {} };
       export const useMarqueeGroup = (texts) => { ${shared}.shown.marquee = texts; return group; };
       export const MarqueeText = ({ text, index }) => { ${shared}.shown[\`line\${index}\`] = text; return null; };
     `),
-    "./openRelated": stubModule(`export const openRelated = () => {};`),
-    "./artistLink": stubModule(
-      `export const nowPlayingLibraryArtistLink = () => ({ open: () => {} });`,
-    ),
-    "./hooks": stubModule(`
+  "./openRelated": stubModule(`export const openRelated = () => {};`),
+  "./artistLink": stubModule(
+    `export const nowPlayingLibraryArtistLink = () => ({ open: () => {} });`,
+  ),
+  "./hooks": stubModule(`
       import { useSyncExternalStore } from ${react};
       ${storeAdapter("queueTracks")}
       export const usePlayingYtSong = (trackId, shown = true) =>
@@ -235,7 +242,7 @@ const [{ PlayerView }] = await loadWithStubs<[typeof import("./PlayerView.tsx")]
           () => (trackId === null ? null : (get().get(trackId)?.ytSong ?? null)),
         );
     `),
-    "./playingSong": stubModule(`
+  "./playingSong": stubModule(`
       import { useSyncExternalStore } from ${react};
       ${storeAdapter("starLookup")}
       export const nowPlayingSongActions = { star: async () => {} };
@@ -248,7 +255,7 @@ const [{ PlayerView }] = await loadWithStubs<[typeof import("./PlayerView.tsx")]
           () => (target === null ? undefined : get()[target.trackId]),
         );
     `),
-    "./sheet": stubModule(`
+  "./sheet": stubModule(`
       import { useSyncExternalStore } from ${react};
       export const closeNowPlaying = () => {}, closeNowPlayingForLink = () => {};
       export const failNowPlayingLink = () => {}, revealNowPlayingLink = () => {};
@@ -258,8 +265,7 @@ const [{ PlayerView }] = await loadWithStubs<[typeof import("./PlayerView.tsx")]
           () => ${shared}.sheetShown,
         );
     `),
-  },
-);
+});
 
 const song = (id: string): NonNullable<PlaybackState["item"]> => ({
   id,
@@ -434,6 +440,76 @@ test("shown, the player shows why playback stopped in the album's place", async 
       renderer!.root.findAll((node) => typeof node.type === "string" && !!node.props.entering)
         .length > 0,
     );
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("a requested fill briefly shows five sparks, a saved star and reduced motion show none", async () => {
+  const s = scope();
+  s.sheetShown = true;
+  s.shown = {};
+  s.starLookup.state = {};
+  s.favorites.state = new Set([1]);
+  s.queue.state = { entries, index: 0, context: { kind: "allSongs" } };
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(createElement(PlayerView, playerProps("a")));
+  });
+  const sparks = () =>
+    renderer!.root.findAll(
+      (node) => node.type === ("view" as never) && node.props.style?.backgroundColor === "#fff",
+    ).length;
+  const tap = async (filled: boolean) => {
+    await act(() => {
+      (s.shown.toggle as () => void)();
+      emit(s.favorites, new Set(filled ? [1] : []));
+    });
+  };
+  try {
+    assert.equal(sparks(), 0);
+    await tap(false);
+    assert.equal(sparks(), 0);
+    await tap(true);
+    assert.equal(sparks(), 5);
+    await act(() => mock.timers.tick(800));
+    assert.equal(sparks(), 0);
+    s.shown.reduced = true;
+    await tap(false);
+    await tap(true);
+    assert.equal(sparks(), 0);
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+test("a cover double-tap bursts even for an existing favorite, then hides with the cover", async () => {
+  const s = scope();
+  s.shown = {};
+  const props = {
+    size: 336,
+    shown: true,
+    heldUp: false,
+    starred: true,
+    canStar: true,
+    addFavorite: () => assert.fail("already a favorite"),
+    children: null,
+  };
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(createElement(CoverPress, props));
+  });
+  const rays = () =>
+    renderer!.root.findAll(
+      (node) => node.type === ("view" as never) && node.props.style?.backgroundColor === "#ffffff",
+    ).length;
+  const tap = () => (s.shown.press as () => void)();
+  try {
+    await act(tap);
+    assert.equal(rays(), 0);
+    await act(tap);
+    assert.equal(rays(), 15);
+    await act(() => renderer!.update(createElement(CoverPress, { ...props, shown: false })));
+    assert.equal(rays(), 0);
   } finally {
     await act(() => renderer?.unmount());
   }
