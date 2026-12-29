@@ -1,5 +1,7 @@
 import {
   magicOpeningSteps,
+  magicQueueRunsWithoutYtMusic,
+  type MagicSongsWhere,
   magicSessionOrbit,
   type MagicOpening,
   type MagicOpeningInput,
@@ -19,8 +21,21 @@ const singleSong = (session: MagicSession) =>
 export const followsOrbitSong = (session: MagicSession) =>
   singleSong(session) && magicSessionOrbit(session) !== null;
 
-export const opensWithGenres = (session: MagicSession) =>
-  session.batches === 0 && (session.tasteMembers ? followsOrbitSong(session) : singleSong(session));
+export const opensWithGenres = (session: MagicSession, shuffle = false, canStream = true) =>
+  session.batches === 0 &&
+  (session.continuation
+    ? canStream && !session.tasteMembers && !session.dj
+    : !shuffle && (session.tasteMembers ? followsOrbitSong(session) : singleSong(session)));
+
+/** If checks never started, a reconnect may supply streams only from the next batch. */
+export const radioOnline = (session: MagicSession, opening: boolean, online: boolean) =>
+  online && (!session.continuation || session.batches > 0 || opening);
+
+/** Each ranking reads current availability. An opening can outlive its radio connection. */
+export const radioLibraryFallback = (
+  session: MagicSession,
+  where: Pick<MagicSongsWhere, "online" | "ytMusic">,
+) => magicQueueRunsWithoutYtMusic(session) && (!where.online || !where.ytMusic);
 
 const CHECKPOINTS = [10, 25];
 
@@ -60,6 +75,7 @@ interface Snapshot {
   readonly state: QueueState;
   readonly protectedKeys?: ReadonlySet<string>;
   readonly dislikes?: ReadonlySet<string>;
+  readonly canStream?: boolean;
 }
 
 interface OpeningPass<E, R> {
@@ -79,7 +95,10 @@ interface OpeningPass<E, R> {
 }
 
 const sameSnapshot = (a: Snapshot, b: Snapshot) =>
-  a.session === b.session && a.state === b.state && a.dislikes === b.dislikes;
+  a.session === b.session &&
+  a.state === b.state &&
+  a.dislikes === b.dislikes &&
+  a.canStream === b.canStream;
 
 const openingStreams = (update: Update) =>
   update.batch.songs.slice(0, 5).flatMap((p) => (p.source === "stream" && p.song ? [p.song] : []));
@@ -88,7 +107,7 @@ const openingDeadline = (urgent: Effect.Effect<void>) =>
   Effect.raceFirst(urgent, Effect.sleep(45_000));
 
 /** One publication. If a check changes the first five, check only newcomers under the same deadline. */
-const runOrbitOpening = <E, R>(pass: OpeningPass<E, R>, preview: Update) =>
+const runSinglePassOpening = <E, R>(pass: OpeningPass<E, R>, preview: Update) =>
   Effect.gen(function* () {
     const attempted = new Set<string>();
     const deadline = yield* Effect.forkScoped(openingDeadline(pass.urgent));
@@ -165,7 +184,8 @@ export const runMagicOpening = <E, R>(pass: OpeningPass<E, R>) =>
     if (!first || first.session.id !== pass.sessionId) return null;
     const preview = yield* pass.select(magicOpeningSteps({ ...first, ...pass.initial }));
     if (!preview) return null;
-    if (magicSessionOrbit(first.session)) return yield* runOrbitOpening(pass, preview);
+    if (first.session.continuation || magicSessionOrbit(first.session))
+      return yield* runSinglePassOpening(pass, preview);
     const seen = new Set<string>();
     const unique = ({ videoId }: YtAlbumSong) => {
       if (seen.has(videoId) || seen.size >= (pass.stream ? 50 : 49)) return false;

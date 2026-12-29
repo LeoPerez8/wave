@@ -25,6 +25,8 @@ const reanimated = JSON.stringify(countingReanimated);
  */
 interface Scope {
   reduced?: boolean;
+  continuation?: { id: string; continuation: true; batches: number; seed: { title: string } };
+  loading?: boolean;
   opening?: {
     generation?: object;
     family?: string;
@@ -183,13 +185,13 @@ const [
     `export const magicOpeningStatus = { subscribe: () => () => {}, get: () => ${shared}.opening ?? null };`,
   ),
   "@/playback/magicSessionStore": stubModule(
-    `const session = { id: "session", seed: { title: "Caramel" }, radioSeed: { artists: ["Sleep Token"] } }; export const magicSession = { subscribe: () => () => {}, get: () => session };`,
+    `const session = { id: "session", seed: { title: "Caramel" }, radioSeed: { artists: ["Sleep Token"] } }; export const magicSession = { subscribe: () => () => {}, get: () => ${shared}.continuation ?? session };`,
   ),
   "@/playback/MagicQueue": stubModule(`
       export const retryMagicBatch = () => {};
       export const useMagicBatchEmptySeed = () => null;
       export const useMagicBatchFailed = () => false;
-      export const useMagicBatchLoading = () => false;
+      export const useMagicBatchLoading = () => ${shared}.loading ?? false;
       export const useMagicQueueFootnote = () => false;
       export const useMagicQueueLibraryOnly = () => false;
       export const useMagicQueueLabel = () => null;
@@ -1196,6 +1198,47 @@ test("the sticky heading moves in the frame a drag scrolls the list", async () =
     }
     await act(() => drag.move(0));
   } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("automatic loading stays hidden until the last song, including before smart status arrives", async () => {
+  const state = (index: number): QueueState => ({
+    ...queueAt(index),
+    context: { kind: "magic", id: "session" },
+  });
+  scope().continuation = { id: "session", continuation: true, batches: 0, seed: { title: "Mix" } };
+  scope().loading = true;
+  const renderer = await drawQueue(state(7));
+  try {
+    const skeletons = () => renderer.root.findAllByType("skeletons" as never);
+    const status = () => (scope().list!.data as Head[]).some((row) => row.kind === "opening");
+    assert.equal(skeletons().length, 0);
+    scope().opening = { sessionId: "session", phase: "search" };
+    await act(() => show(state(8)));
+    assert.equal(status(), false);
+    assert.equal(skeletons().length, 0);
+    await act(() => show(state(9)));
+    assert.equal(status(), true);
+    assert.equal(skeletons()[0]?.props.count, 5);
+    scope().loading = false;
+    scope().continuation = {
+      id: "session",
+      continuation: true,
+      batches: 1,
+      seed: { title: "Mix" },
+    };
+    await act(() => show(state(8)));
+    assert.equal(status(), false, "the batch has landed before its status is cleared");
+    assert.equal(skeletons().length, 0);
+    scope().opening = null;
+    scope().loading = true;
+    await act(() => show(state(7)));
+    assert.equal(skeletons().length, 1, "later batches show ordinary loading");
+  } finally {
+    delete scope().continuation;
+    delete scope().loading;
+    scope().opening = null;
     await act(() => renderer.unmount());
   }
 });

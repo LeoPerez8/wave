@@ -1852,9 +1852,13 @@ const reduceCommand = (
         ? result(state)
         : append(state, playing(command.trackIds, passOver));
     case "refineMagic":
-      return state !== command.from || state.upNextCleared || state.shuffle
-        ? result(state)
-        : refineMagic(state, command.replaceKeys, playing(command.trackIds, passOver));
+      if (state !== command.from || state.upNextCleared) return result(state);
+      // Appending the first continuation preserves even a shuffled queue's order.
+      if (state.shuffle)
+        return command.replaceKeys.size === 0
+          ? append(state, playing(command.trackIds, passOver))
+          : result(state);
+      return refineMagic(state, command.replaceKeys, playing(command.trackIds, passOver));
     case "continueMagicQueue":
       return state !== command.from
         ? result(state)

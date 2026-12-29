@@ -121,6 +121,7 @@ import {
   useMagicQueueLibraryOnly,
 } from "@/playback/MagicQueue";
 import { magicOpeningStatus, type MagicOpeningStatus } from "@/playback/magicOpeningStatus";
+import { magicSession } from "@/playback/magicSessionStore";
 import { MagicOpeningLine, magicLineHeight } from "./MagicOpeningLine";
 import { queueState } from "@/playback/Queue";
 import type { PlaybackState } from "@/playback/Player";
@@ -783,11 +784,22 @@ export const UpNextList = memo(function UpNextList({
   const missingIds = idsOfMissing(useMissingSongs());
   const playingKey = currentEntry(queue)?.key ?? null;
   const pass = useSyncExternalStore(magicOpeningStatus.subscribe, magicOpeningStatus.get);
-  const openingStatus =
-    queue.context?.kind === MAGIC_QUEUE_CONTEXT && queue.context.id === pass?.sessionId
-      ? pass
-      : null;
-  const batchLoading = useMagicBatchLoading();
+  const sessionId = queue.context?.kind === MAGIC_QUEUE_CONTEXT ? queue.context.id : null;
+  const continuation = useStoreSelector(
+    magicSession,
+    useCallback(
+      (session: ReturnType<typeof magicSession.get>) => {
+        if (!session?.continuation || session.id !== sessionId) return null;
+        return session.batches === 0 ? "starting" : "started";
+      },
+      [sessionId],
+    ),
+  );
+  // The first batch can land just before playback clears its opening status.
+  const showOpening = !continuation || (continuation === "starting" && entries.length === 0);
+  const openingStatus = showOpening && sessionId === pass?.sessionId ? pass : null;
+  const batchLoading =
+    useMagicBatchLoading() && (continuation !== "starting" || entries.length === 0);
   const batchFailed = useMagicBatchFailed();
   const emptySeed = useMagicBatchEmptySeed();
   const footnote = useMagicQueueFootnote();
