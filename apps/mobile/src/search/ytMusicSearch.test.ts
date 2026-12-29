@@ -8,6 +8,8 @@ import { reactCompilerBuilds, stubModule } from "../perf/reactCompilerBuilds.ts"
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 // The phone's connectivity, which a test turns off and on, and what YT Music was asked.
+const replies = { video: undefined as Promise<void> | undefined };
+Object.assign(globalThis, { __searchReplies: replies });
 const phone = stubModule(
   `export const asked = [];
    export const endpoints = [];
@@ -43,15 +45,21 @@ const builds = await reactCompilerBuilds<typeof import("./ytMusicSearch.ts")>(
     // Asked, never answered: the test counts requests without resolving them.
     "@/ytmusic/askYtMusic": stubModule(
       `import { asked, endpoints } from ${JSON.stringify(phone)};
+       import * as Effect from ${JSON.stringify(import.meta.resolve("effect/Effect"))};
        const pending = { pipe: () => pending };
        const ytMusic = new Proxy({}, {
          get: (_, name) => () => {
            endpoints.push(String(name));
-           return pending;
+           const video = globalThis.__searchReplies.video;
+         if (!video) return pending;
+         if (name === "searchVideos") return Effect.promise(async () => {await video; return {songs: []};});
+         if (name === "searchArtists") return Effect.succeed([{name:"Zimbra",browseId:"z",audience:1}]);
+         return Effect.succeed(name === "searchSongs" ? {songs: []} : []);
          },
        });
        export const askYtMusic = (ask) => {
          asked.push(1);
+         if (globalThis.__searchReplies.video) return Effect.runPromise(Effect.result(ask(ytMusic)));
          try {
            ask(ytMusic);
          } catch {}
@@ -218,6 +226,68 @@ for (const [build, { useYtMusicSection, useYtMusicSongsSection }] of Object.entr
     } finally {
       await act(() => renderer?.unmount());
       network.mobileDataOff = false;
+    }
+  });
+
+  test(`${build}: Search shows artists before Videos and DJ reuses the completed result`, async () => {
+    const gate = Promise.withResolvers<void>();
+    replies.video = gate.promise;
+    const query = "zimbra " + build;
+    function Results({ dj }: { dj: boolean }) {
+      const [section] = useYtMusicSection(query, true, dj ? { artistsOnly: true } : undefined);
+      return createElement("view", {
+        artist: section.status === "results" ? section.artists[0]?.name : undefined,
+      });
+    }
+    let tree!: ReactTestRenderer;
+    try {
+      await act(() => {
+        tree = create(createElement(Results, { dj: false }));
+      });
+      await pause();
+      assert.equal(tree.root.findByType("view" as never).props.artist, "Zimbra");
+      await act(async () => {
+        gate.resolve();
+        await gate.promise;
+      });
+      endpoints.length = 0;
+      await act(() => tree.update(createElement(Results, { dj: true, key: "dj" })));
+      assert.equal(tree.root.findByType("view" as never).props.artist, "Zimbra");
+      await pause();
+      assert.deepEqual(endpoints, []);
+    } finally {
+      gate.resolve();
+      replies.video = undefined;
+      await act(() => tree?.unmount());
+    }
+  });
+
+  test(`${build}: Search after DJ still requests songs, albums and videos but not artists again`, async () => {
+    replies.video = Promise.resolve();
+    const query = "reverse " + build;
+    function Results({ dj }: { dj: boolean }) {
+      const [section] = useYtMusicSection(query, true, dj ? { artistsOnly: true } : undefined);
+      return createElement("view", { status: section.status });
+    }
+    let tree!: ReactTestRenderer;
+    try {
+      await act(() => {
+        tree = create(createElement(Results, { dj: true }));
+      });
+      await pause();
+      endpoints.length = 0;
+      await act(() => tree.update(createElement(Results, { dj: false, key: "search" })));
+      await pause();
+      assert.deepEqual([...endpoints].sort(), [
+        "searchAlbums",
+        "searchCommunityPlaylists",
+        "searchSongs",
+        "searchVideos",
+      ]);
+      assert.equal(tree.root.findByType("view" as never).props.status, "results");
+    } finally {
+      replies.video = undefined;
+      await act(() => tree?.unmount());
     }
   });
 }

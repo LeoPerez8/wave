@@ -19,7 +19,7 @@ import {
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import { useEffect, useLayoutEffect, useReducer, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useReducer, useState, useSyncExternalStore } from "react";
 
 import { appLog } from "@/log/appLog";
 import { online, phoneLanguages, subscribeConnectivity } from "@/native/waveNative";
@@ -63,7 +63,7 @@ type YtSectionStep = Parameters<typeof stepYtSection<NativeYtSong>>[1];
 const searchAll = (
   query: string,
   songless: boolean,
-  step: (event: YtSectionStep) => void,
+  step: (event: YtSectionStep, preview?: boolean) => void,
   artistsOnly = false,
   canSend: () => boolean = sendAlways,
 ) =>
@@ -72,28 +72,51 @@ const searchAll = (
     Effect.all(
       {
         found: Effect.gen(function* () {
-          const found = yield* Effect.all(
+          const known = artistsOnly ? undefined : keptYtSearch(query, "artistsAlbums")?.artists;
+          let videosReady = songless;
+          const { found, videos } = yield* Effect.all(
             {
-              songs: songless
-                ? Effect.succeed({ songs: [] as NativeYtSong[] })
-                : inTurn(query, ytMusic.searchSongs(query), canSend).pipe(
-                    Effect.tap((page) => Effect.sync(() => logSongs(query, page.songs))),
-                  ),
-              artists: inTurn(query, ytMusic.searchArtists(query), canSend),
-              albums: artistsOnly
-                ? Effect.succeed([] as readonly YtArtistAlbum[])
-                : inTurn(query, ytMusic.searchAlbums(query), canSend),
+              found: Effect.all(
+                {
+                  songs: songless
+                    ? Effect.succeed({ songs: [] as NativeYtSong[] })
+                    : inTurn(query, ytMusic.searchSongs(query), canSend).pipe(
+                        Effect.tap((page) => Effect.sync(() => logSongs(query, page.songs))),
+                      ),
+                  artists: known?.length
+                    ? Effect.succeed(known)
+                    : inTurn(query, ytMusic.searchArtists(query), canSend),
+                  albums: artistsOnly
+                    ? Effect.succeed([] as readonly YtArtistAlbum[])
+                    : inTurn(query, ytMusic.searchAlbums(query), canSend),
+                },
+                { concurrency: "unbounded" },
+              ).pipe(
+                Effect.tap(({ songs, artists, albums }) =>
+                  Effect.sync(() => {
+                    // Do not show a false empty state while Videos can still add a match.
+                    if (!videosReady && (songs.songs.length || artists.length || albums.length)) {
+                      step({ type: "found", query, songs: songs.songs, artists, albums }, true);
+                    }
+                  }),
+                ),
+              ),
               // A failed Videos search shows no video and leaves the rest.
               videos: songless
                 ? Effect.succeed(undefined)
                 : inTurn(query, ytMusic.searchVideos(query), canSend).pipe(
                     Effect.map((page): readonly NativeYtSong[] | undefined => page.songs),
                     Effect.orElseSucceed(() => []),
+                    Effect.tap(() =>
+                      Effect.sync(() => {
+                        videosReady = true;
+                      }),
+                    ),
                   ),
             },
             { concurrency: "unbounded" },
           );
-          const { videos } = found;
+
           const initial = found.songs.songs;
           const lookup = ytSearchVideoAudioTrack(query, initial, videos);
           const songs =
@@ -141,7 +164,7 @@ const searchAll = (
   );
 
 /** Add Songs has no category picker: after the shared section settles, ask only Songs. */
-const searchSongsOnly = (query: string, step: (event: YtSectionStep) => void) =>
+const searchSongsOnly = (query: string, step: (event: YtSectionStep, preview?: boolean) => void) =>
   askYtMusic((ytMusic) =>
     inTurn(query, ytMusic.searchSongs(query)).pipe(
       Effect.map((found) => {
@@ -165,14 +188,14 @@ type YtSearchKind = Parameters<typeof keptYtSearch>[1];
 /** DJ's artists and albums, sent whatever the network. */
 const searchArtistsAlbums = (
   query: string,
-  step: (event: YtSectionStep) => void,
+  step: (event: YtSectionStep, preview?: boolean) => void,
   artistsOnly: boolean,
 ) => searchAll(query, true, step, artistsOnly, sendAlways);
 
 /** Search's everything, rechecking the network as each search goes. */
 const searchEverything = (
   query: string,
-  step: (event: YtSectionStep) => void,
+  step: (event: YtSectionStep, preview?: boolean) => void,
   artistsOnly: boolean,
 ) => searchAll(query, false, step, artistsOnly, searchMaySend);
 
@@ -182,7 +205,7 @@ const searchEverything = (
  */
 type YtSearch = (
   query: string,
-  step: (event: YtSectionStep) => void,
+  step: (event: YtSectionStep, preview?: boolean) => void,
   artistsOnly: boolean,
 ) => ReturnType<typeof searchSongsOnly>;
 
@@ -236,8 +259,11 @@ const useYtSearchAnswers = (
   kind: YtSearchKind,
   search: YtSearch,
   artistsOnly: boolean,
-): void => {
-  const loading = section.status === "loading" ? section.query : null;
+): YtSection<NativeYtSong> => {
+  // A preview belongs to this exact request, even if the same text is typed again later.
+  const [preview, setPreview] = useState<{ request: typeof section; answer: typeof section }>();
+  const request = section.status === "loading" ? section : null;
+  const loading = request?.query ?? null;
   const delayMs = section.status === "loading" ? section.delayMs : 0;
   // A query answered this session shows its answer before the frame is drawn, with no request.
   useLayoutEffect(() => {
@@ -249,7 +275,11 @@ const useYtSearchAnswers = (
     if (loading === null || keptYtSearch(loading, kind) !== undefined) return undefined;
     const timer = setTimeout(() => {
       let found: Extract<YtSectionStep, { type: "found" }> | null = null;
-      const step = (event: YtSectionStep) => {
+      const step = (event: YtSectionStep, provisional = false) => {
+        if (provisional && request) {
+          setPreview({ request, answer: stepYtSection(request, event) });
+          return;
+        }
         if (event.type === "found") found = event;
         dispatch(event);
       };
@@ -271,7 +301,8 @@ const useYtSearchAnswers = (
       });
     }, delayMs);
     return () => clearTimeout(timer);
-  }, [loading, delayMs, kind, search, artistsOnly, dispatch]);
+  }, [loading, request, delayMs, kind, search, artistsOnly, dispatch]);
+  return preview?.request === request ? preview.answer : section;
 };
 
 /**
@@ -324,7 +355,7 @@ export const useYtMusicSection = (
     [query, enabled, libraryHasResults],
   );
 
-  useYtSearchAnswers(
+  const shown = useYtSearchAnswers(
     section,
     dispatch,
     searchKind,
@@ -332,7 +363,7 @@ export const useYtMusicSection = (
     artistsOnly,
   );
 
-  return [section, on && scope === undefined ? block : null] as const;
+  return [shown, on && scope === undefined ? block : null] as const;
 };
 
 /**
