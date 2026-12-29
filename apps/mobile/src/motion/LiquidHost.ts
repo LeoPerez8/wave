@@ -3,6 +3,10 @@ import type { NativeSyntheticEvent, ViewProps } from "react-native";
 
 export interface LiquidProps extends ViewProps {
   durationMs: number;
+  direct?: boolean;
+  dragAmount?: number;
+  dragSpeed?: number;
+  dragFocus?: number;
   interval?: number;
   sequence?: number;
   direction?: "left" | "right" | "up" | "down";

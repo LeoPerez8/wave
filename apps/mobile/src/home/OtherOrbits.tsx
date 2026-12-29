@@ -1,3 +1,4 @@
+import { LiquidDrag } from "@/motion/LiquidDrag";
 import { LiquidSwap } from "@/motion/Liquid";
 import { useReducedMotion } from "@/motion/motionDuration";
 import { makeExternalStore, type ExternalStore } from "@wave/client/externalStore";
@@ -36,7 +37,11 @@ import {
 } from "react";
 import { type ScrollViewInstance, useWindowDimensions, View } from "react-native";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
-import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
+import Animated, {
+  LayoutAnimationConfig,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
@@ -739,57 +744,141 @@ function PersonStrip({
   );
 }
 
-/** Only the visible grid mounts. A horizontal drag selects the neighboring portrait on release. */
+/** Keep the neighbour inert until the finger commits. Only direction changes
+ * cross to React; the lens reads each frame on the UI thread. */
 function OrbitSwipe({
   people,
   current,
   pick,
   selecting,
-  children,
+  render,
 }: {
   people: readonly Person[];
   current: string | null;
   pick: (id: string | null) => void;
   selecting: boolean;
-  children: ReactNode;
+  render: (id: string | null) => ReactNode;
 }) {
   const { width } = useWindowDimensions();
-  const available = useRef(width - 2 * grid.margin);
-  const latest = useRef({ people, current, pick, selecting });
+  const [available, setAvailable] = useState(width - 2 * grid.margin);
+  const reduced = useReducedMotion();
+  const progress = useSharedValue(0);
+  const speed = useSharedValue(0);
+  const focus = useSharedValue(0.5);
+  const side = useSharedValue(0);
+  const height = useSharedValue(1);
+  const [preview, setPreview] = useState<{
+    from: string | null;
+    id: string | null;
+    step: number;
+  } | null>(null);
+  const [page, setPage] = useState(0);
+  const index = people.findIndex((person) => person.id === current);
+  const latest = useRef({ people, current, pick, selecting, index, preview });
   useLayoutEffect(() => {
-    latest.current = { people, current, pick, selecting };
+    latest.current = { people, current, pick, selecting, index, preview };
   });
-  const settle = useCallback((translationX: number, velocityX: number) => {
-    const { people, current, pick, selecting } = latest.current;
-    if (selecting || available.current <= 0) return;
-    const turn = resolveSkipSwipe({ translationX, velocityX, width: available.current });
-    if (!turn) return;
-    const index = people.findIndex((person) => person.id === current);
-    const target = people[index + (turn === "next" ? 1 : -1)];
-    if (index < 0 || !target) return;
+  const neighbour = useCallback((step: number) => {
+    const { people, current, index, selecting } = latest.current;
+    const target = people[index + step];
+    setPreview(
+      step && !selecting && index >= 0 && target ? { from: current, id: target.id, step } : null,
+    );
+  }, []);
+  const finish = useCallback((step: number, origin: string | null) => {
+    const { people, current, index, pick, selecting, preview } = latest.current;
+    if (current !== origin) return;
+    setPreview(null);
+    const target = people[index + step];
+    if (!step || selecting || index < 0 || !target || !heldTouchFree.get()) return;
+    if (preview && (preview.from !== current || preview.id !== target.id)) return;
+    if (preview) setPage((p) => p + step);
     countInteraction("swipe");
     pick(target.id);
   }, []);
+  const settle = useCallback(
+    (x: number, v: number, canceled: boolean) => {
+      const { preview, selecting, current: origin } = latest.current;
+      const turn =
+        canceled || selecting || !heldTouchFree.get()
+          ? null
+          : resolveSkipSwipe({ translationX: x, velocityX: v, width: available });
+      const step = turn === "next" ? 1 : turn ? -1 : 0;
+      if (!preview || reduced) {
+        finish(step, origin);
+        return;
+      }
+      const to = step === preview.step ? step : 0;
+      const remaining = Math.abs(to - progress.get());
+      speed.set(withTiming(0, { duration: 210 }));
+      progress.set(
+        withTiming(to, { duration: 630 * Math.max(0.28, remaining) }, (done) => {
+          "worklet";
+          if (done) scheduleOnRN(finish, to, origin);
+        }),
+      );
+    },
+    [available, finish, progress, reduced, speed],
+  );
   const pan = usePanGesture({
     enabled: !selecting && people.length > 1 ? heldTouchFree : false,
-    // As on artist tabs, leave vertical drags to the list and taps to the songs.
     activeOffsetX: [-24, 24],
     failOffsetY: [-12, 12],
+    onUpdate: (event) => {
+      "worklet";
+      if (reduced || !heldTouchFree.get() || available <= 0) return;
+      const step = -Math.sign(event.translationX);
+      if (step !== side.get()) {
+        side.set(step);
+        scheduleOnRN(neighbour, step);
+      }
+      progress.set(step * Math.min(1, (1.18 * Math.abs(event.translationX)) / available));
+      speed.set(-event.velocityX / available);
+      focus.set(Math.min(1, Math.max(0, event.y / height.get())));
+    },
     onDeactivate: (event) => {
       "worklet";
-      if (!event.canceled && heldTouchFree.get())
-        scheduleOnRN(settle, event.translationX, event.velocityX);
+      side.set(0);
+      scheduleOnRN(settle, event.translationX, event.velocityX, event.canceled);
     },
   });
+  const next =
+    preview &&
+    !selecting &&
+    preview.from === current &&
+    people[index + preview.step]?.id === preview.id
+      ? preview
+      : null;
+  if (preview && !next) setPreview(null);
   return (
     <GestureDetector gesture={pan}>
       <View
         collapsable={false}
         onLayout={(event) => {
-          available.current = event.nativeEvent.layout.width;
+          setAvailable(event.nativeEvent.layout.width);
+          height.set(Math.max(1, event.nativeEvent.layout.height));
         }}
       >
-        {children}
+        <LiquidDrag progress={progress} speed={speed} focus={focus} step={next?.step ?? 0}>
+          <View key={page} collapsable={false}>
+            <LiquidSwap identity={current ?? "own"} order={index}>
+              {render(current)}
+            </LiquidSwap>
+          </View>
+          {next && (
+            <View
+              key={page + next.step}
+              collapsable={false}
+              pointerEvents="none"
+              importantForAccessibility="no-hide-descendants"
+              style={{ position: "absolute", left: 0, right: 0, top: 0 }}
+            >
+              <LiquidSwap identity={next.id ?? "own"} order={index + next.step}>
+                {render(next.id)}
+              </LiquidSwap>
+            </View>
+          )}
+        </LiquidDrag>
       </View>
     </GestureDetector>
   );
@@ -867,23 +956,25 @@ export function OtherOrbitsSection({
           />
         )}
         {(selected || hasOwn) && <ListeningSlot selected={selected} activity={activity} />}
-        <OrbitSwipe people={people} current={current} pick={pick} selecting={selection.selecting}>
-          <LiquidSwap
-            identity={current ?? "own"}
-            order={people.findIndex((person) => person.id === current)}
-          >
-            {selected ? (
+        <OrbitSwipe
+          people={people}
+          current={current}
+          pick={pick}
+          selecting={selection.selecting}
+          render={(id) => {
+            const person = others.find(({ orbit }) => orbit.accountId === id);
+            return person ? (
               <OrbitSongs
-                key={selected.orbit.accountId}
-                orbit={selected.orbit}
+                key={person.orbit.accountId}
+                orbit={person.orbit}
                 covers={covers}
                 selection={selection}
               />
             ) : (
               (ownGrid ?? <Invitation edit={shown.edit} />)
-            )}
-          </LiquidSwap>
-        </OrbitSwipe>
+            );
+          }}
+        />
       </View>
     </TitledSection>
   );

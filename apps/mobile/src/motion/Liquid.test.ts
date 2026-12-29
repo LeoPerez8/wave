@@ -28,6 +28,7 @@ test("refresh brings the grid up and Undo returns it from above", () => {
   try {
     act(() => tree.update(grid("new")));
     const host = () => tree.root.findByType("liquid" as never);
+    assert.equal(host().props.durationMs, 700);
     assert.equal(host().props.direction, "up");
     const old = tree.root.findAllByType("view" as never)[0]!;
     assert.equal(old.props.pointerEvents, "none");
@@ -77,6 +78,7 @@ test("a rapid second change retargets the moving edge, and ignores the first com
     assert.deepEqual(labels(), ["Updated"]);
     act(() => tree.update(render("b", 2, "B")));
     assert.deepEqual(labels(), ["Updated", "B"]);
+    assert.equal(host().props.durationMs, 630);
     assert.equal(host().props.direction, "left");
     const first = host().props.sequence;
     act(() => tree.update(render("c", 0, "C")));

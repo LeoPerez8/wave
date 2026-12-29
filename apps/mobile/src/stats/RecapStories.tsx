@@ -13,7 +13,6 @@ import { ActivityIndicator, ScrollView, View, type ScrollViewInstance } from "re
 import { PlainText } from "@/components/Text";
 import { titleLine } from "@/components/textVariants";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
-import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 
@@ -54,7 +53,6 @@ export function RecapStories({
   const sharing = sharedPoster !== null;
   const music = useRecapMusic(recap, sharing);
   const scroll = useRef<ScrollViewInstance>(null);
-  const still = useReducedMotion();
   const sizes = useDrawnTextSizes();
   const ink = useThemeColor("on-recap");
   const backdrop = TONES[11];
@@ -72,7 +70,7 @@ export function RecapStories({
   };
   const go = (page: number) => {
     if (page < 0 || page >= pages.length) return;
-    scroll.current?.scrollTo({ x: page * rail.interval, animated: !still });
+    scroll.current?.scrollTo({ x: page * rail.interval, animated: false });
   };
   // One fixed slot each for the summary, artist and album. Sparse periods omit missing pages.
   const posterAt = (page: number) => {
@@ -187,7 +185,7 @@ export function RecapStories({
               }) => setArea({ width, height })}
             >
               {rail.width > 0 && (
-                <LiquidPager interval={rail.interval}>
+                <LiquidPager interval={rail.interval} durationMs={750}>
                   <ScrollView
                     key={rail.interval}
                     ref={scroll}
