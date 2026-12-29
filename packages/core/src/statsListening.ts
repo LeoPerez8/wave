@@ -275,3 +275,58 @@ export const homeListeningWeek = (
     })),
   };
 };
+
+/** The opening chart counts imports in its total only. Add raw time before rounding. */
+export function listeningReadouts(
+  { period, spans, listenedMs, plays }: StatsListeningInput,
+  language: AppLanguage,
+) {
+  const strings = catalogueOf(language);
+  const words = strings.statsListening;
+  const { spoken } = lengths(language);
+  const duration = (ms: number, label: string): StatsFigure => {
+    const minutes = ms > 0 ? Math.max(1, Math.round(ms / 60000)) : 0;
+    return {
+      value: words.clock(
+        formatNumber(language, Math.floor(minutes / 60)),
+        String(minutes % 60).padStart(2, "0"),
+      ),
+      spoken: spoken(ms),
+      label,
+    };
+  };
+  const daily = period === "week" || period === "month";
+  const first = spans[0]?.start;
+  const last = spans.at(-1)?.start;
+  const name = (start: number) => spanName(period, start, language);
+  function range() {
+    if (first === undefined || last === undefined) return words.title;
+    const sameMonth = daily && new Date(first).getMonth() === new Date(last).getMonth();
+    return words.range(
+      sameMonth && language === "pt-BR" ? String(new Date(first).getDate()) : name(first),
+      name(last),
+    );
+  }
+  const count = formatNumber(language, plays);
+  let sum = 0;
+  return {
+    total: {
+      title: range(),
+      facts: [
+        duration(listenedMs, words.total[period]),
+        { value: count, spoken: count, label: strings.stats.facts.plays },
+      ],
+    },
+    points: spans.map(({ start, listenedMs: ms }) => {
+      sum += ms;
+      const weekday = daily ? formatDate(language, start, { weekday: "long" }) : "";
+      const title = weekday
+        ? weekday.charAt(0).toUpperCase() + weekday.slice(1) + ", " + name(start)
+        : name(start);
+      return {
+        title,
+        facts: [duration(ms, words.span[period]), duration(sum, words.through[period])],
+      };
+    }),
+  };
+}

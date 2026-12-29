@@ -1,0 +1,237 @@
+import {
+  chartBarAt,
+  listeningReadouts,
+  MOTION_MS,
+  type StatsListeningChart,
+  type StatsListeningInput,
+  type StatsFigure,
+} from "@wave/core";
+import { useMemo, useRef, useState } from "react";
+import { View, useWindowDimensions } from "react-native";
+import Animated, { FadeInDown, FadeOutUp } from "react-native-reanimated";
+import Svg, { Defs, LinearGradient, Stop, Path, Line, Circle, Rect } from "react-native-svg";
+
+import { CELL, grid } from "@/catalog/grid";
+import { TitledSection } from "@/catalog/TitledSection";
+import { Text } from "@/components/Text";
+import { openHistoryAt, openStatsTimeListened } from "@/library/routes";
+import { useLocalisation } from "@/localisation/localisation";
+import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
+import { Press } from "@/motion/Press";
+import { useThemeColor } from "@/theme/useThemeColor";
+import { ChartAxis } from "./ChartParts";
+
+const HEIGHT = 128;
+const TAP_SLOP = 8;
+const INSPECTION_MS = 350;
+
+/** Keep each number in one accessible group. Only the changed digits roll. */
+function Figure({ fact, compact, wrap }: { fact: StatsFigure; compact: boolean; wrap: boolean }) {
+  const reduced = useReducedMotion();
+  const duration = motionDuration(MOTION_MS.tabSwitch);
+  return (
+    <View
+      accessible
+      accessibilityLabel={fact.label + ", " + fact.spoken}
+      style={{ width: "50%", paddingRight: CELL }}
+    >
+      {wrap || reduced ? (
+        <Text tabular variant={compact ? "title2" : "title1"}>
+          {fact.value}
+        </Text>
+      ) : (
+        <View className="flex-row items-baseline">
+          {Array.from(fact.value, (c, i) =>
+            /\d/.test(c) ? (
+              <View key={i} className="overflow-hidden">
+                <Animated.View
+                  key={c}
+                  entering={FadeInDown.duration(duration)}
+                  exiting={FadeOutUp.duration(duration)}
+                >
+                  <Text variant={compact ? "title2" : "title1"} tabular>
+                    {c}
+                  </Text>
+                </Animated.View>
+              </View>
+            ) : (
+              <Text key={i} variant="body" tone="secondary">
+                {c}
+              </Text>
+            ),
+          )}
+        </View>
+      )}
+      <Text variant="footnote" tone="secondary">
+        {fact.label}
+      </Text>
+    </View>
+  );
+}
+
+/** Midpoint controls keep the curve inside its neighbours, including zero days. */
+function geometry(chart: StatsListeningChart, width: number) {
+  const peak = Math.max(1, ...chart.bars.map((b) => b.value));
+  const pitch = width / chart.bars.length;
+  const points = chart.bars.map(({ value }, i) => ({
+    x: (i + 0.5) * pitch,
+    y: HEIGHT - 8 - (value / peak) * (HEIGHT - 16),
+  }));
+  const first = points[0]!;
+  let line = "M" + first.x + " " + first.y;
+  for (let i = 1; i < points.length; i++) {
+    const prev = points[i - 1]!,
+      next = points[i]!,
+      mid = (prev.x + next.x) / 2;
+    line += " C" + mid + " " + prev.y + " " + mid + " " + next.y + " " + next.x + " " + next.y;
+  }
+  return { line, fill: line + " V" + HEIGHT + " H" + first.x + " Z", points };
+}
+
+export function ListeningCurve({
+  listening,
+  chart,
+}: {
+  listening: StatsListeningInput;
+  chart: StatsListeningChart;
+}) {
+  const { language, strings } = useLocalisation();
+  const window = useWindowDimensions();
+  const width = window.width - 2 * grid.margin;
+  const [accent, background] = useThemeColor(["accent", "background"]);
+  const readouts = useMemo(() => listeningReadouts(listening, language), [listening, language]);
+  const { line, fill, points } = useMemo(() => geometry(chart, width), [chart, width]);
+  const [index, setIndex] = useState<number | null>(null);
+  const selected = index === null ? undefined : points[index];
+  const current = index === null ? readouts.total : (readouts.points[index] ?? readouts.total);
+  const touch = useRef({ x: 0, y: 0, moved: false, at: 0 });
+  const reset = () => setIndex(null);
+  const inspect = (x: number) =>
+    setIndex(Math.max(0, Math.min(points.length - 1, Math.floor((x / width) * points.length))));
+  function start(x: number, y: number) {
+    touch.current = { x, y, at: Date.now(), moved: false };
+    inspect(x);
+  }
+  function move(x: number, y: number) {
+    const t = touch.current;
+    if (Math.abs(x - t.x) > TAP_SLOP || Math.abs(y - t.y) > TAP_SLOP) t.moved = true;
+    inspect(x);
+  }
+  function open(i: number) {
+    const id = chart.bars[i]?.playId;
+    if (id != null) openHistoryAt(id);
+  }
+  const actions = useMemo(
+    () =>
+      chart.bars.flatMap(({ openLabel }, i) =>
+        openLabel ? [{ name: "bar-" + i, label: openLabel, index: i }] : [],
+      ),
+    [chart],
+  );
+  const last = actions.at(-1);
+  const wrap =
+    window.fontScale > 1.1 || width < 288 || readouts.total.facts.some((f) => f.value.length > 12);
+  const compact = wrap || width < 320 || readouts.total.facts.some((f) => f.value.length > 10);
+  return (
+    <TitledSection
+      title={current.title}
+      top={CELL * 2}
+      open={{
+        hint: strings.stats.opens(strings.statsListening.title),
+        onPress: () => openStatsTimeListened(listening.period),
+      }}
+    >
+      <View className="flex-row">
+        {current.facts.map((fact, i) => (
+          <Figure key={i} fact={fact} compact={compact} wrap={wrap} />
+        ))}
+      </View>
+      <View
+        style={{ marginTop: CELL * 2 }}
+        accessible
+        accessibilityLabel={chart.summary}
+        accessibilityActions={[
+          ...(last ? [{ name: "activate", label: last.label }] : []),
+          ...actions.map(({ name, label }) => ({ name, label })),
+        ]}
+        onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+          const action =
+            actionName === "activate" ? last : actions.find((a) => a.name === actionName);
+          if (action) open(action.index);
+        }}
+        onPointerDown={({ nativeEvent: e }) => {
+          if (e.pointerType === "mouse") start(e.offsetX, e.offsetY);
+        }}
+        onPointerMove={({ nativeEvent: e }) => {
+          if (e.pointerType === "mouse") move(e.offsetX, e.offsetY);
+        }}
+        onPointerLeave={reset}
+      >
+        <Press
+          motion="none"
+          accessible={false}
+          onTouchStart={({ nativeEvent: e }) => start(e.locationX, e.locationY)}
+          onTouchMove={({ nativeEvent: e }) => move(e.locationX, e.locationY)}
+          onTouchEnd={reset}
+          onTouchCancel={() => {
+            touch.current.moved = true;
+            reset();
+          }}
+          onPress={() => {
+            const t = touch.current;
+            if (t.moved || Date.now() - t.at > INSPECTION_MS) return;
+            const i = chartBarAt(
+              chart.bars.map((b) => b.playId != null),
+              width,
+              t.x,
+            );
+            if (i !== null) open(i);
+          }}
+        >
+          <View pointerEvents="none">
+            <Svg width={width} height={HEIGHT}>
+              <Defs>
+                <LinearGradient id="listeningFill" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <Stop offset="0%" stopColor={accent} stopOpacity={0.3} />
+                  <Stop offset="100%" stopColor={accent} stopOpacity={0} />
+                </LinearGradient>
+              </Defs>
+              <Path d={fill} fill="url(#listeningFill)" />
+              <Path d={line} fill="none" stroke={accent} strokeWidth={3} strokeLinecap="round" />
+              {selected && (
+                <>
+                  <Rect
+                    x={selected.x}
+                    y={0}
+                    height={HEIGHT}
+                    width={width - selected.x}
+                    fill={background}
+                    opacity={0.55}
+                  />
+                  <Line
+                    x1={selected.x}
+                    x2={selected.x}
+                    y1={0}
+                    y2={HEIGHT}
+                    stroke={accent}
+                    opacity={0.55}
+                  />
+                  <Circle cx={selected.x} cy={selected.y} r={10} fill={accent} opacity={0.18} />
+                  <Circle
+                    cx={selected.x}
+                    cy={selected.y}
+                    r={6}
+                    fill={accent}
+                    stroke={background}
+                    strokeWidth={2}
+                  />
+                </>
+              )}
+            </Svg>
+            <ChartAxis labels={chart.axis} bars={points.length} width={width} />
+          </View>
+        </Press>
+      </View>
+    </TitledSection>
+  );
+}
