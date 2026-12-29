@@ -212,7 +212,7 @@
       [
         8,
         "Estatísticas",
-        "Deslize pelo gráfico para comparar o tempo ouvido com o dia anterior.",
+        "Passe pelo gráfico para ver o dia e o acumulado. Saia da curva para voltar ao total da semana.",
         stats,
       ],
     ];
@@ -750,61 +750,124 @@
 
     function stats() {
       pic("week");
-      let data = [78, 28, 80, 95, 59, 89, 0],
-        x = (i) => 24 + i * 48,
-        y = (i) => 111 - data[i] * 0.79;
-      let graph = el("div", 24, 474, 336, 120, "background:black;cursor:ew-resize");
-      let path = "M24 " + y(0);
-      for (let i = 1; i < 7; i++)
-        path +=
-          " C" +
-          (x(i) - 24) +
-          " " +
-          y(i - 1) +
-          " " +
-          (x(i) - 24) +
-          " " +
-          y(i) +
-          " " +
-          x(i) +
-          " " +
-          y(i);
-      graph.innerHTML =
-        '<svg width="336" height="120"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#66ded4" stop-opacity=".36"/><stop offset="1" stop-color="#66ded4" stop-opacity="0"/></linearGradient></defs><path d="' +
+      const data = [78, 28, 80, 95, 59, 89, 0],
+        days = ["Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo", "Segunda"];
+      const sums = data.map((v, i) => data.slice(0, i + 1).reduce((a, b) => a + b, 0));
+      el("div", 0, 343, 384, 306, "background:#000");
+      const date = label("", 24, 360, 336, 16, true);
+      const primary = el("div", 24, 393, 174, 42, "overflow:hidden");
+      const secondary = el("div", 204, 393, 168, 42, "overflow:hidden");
+      const caption = label("", 24, 435, 175, 14, false, "#a0adb0");
+      const caption2 = label("", 204, 435, 173, 14, false, "#a0adb0");
+      const x = (i) => 16 + i * 50.5,
+        y = (i) => 119 - data[i] * 1.08;
+      const g = el("div", 24, 472, 336, 160, "cursor:ew-resize;touch-action:none");
+      const path = data
+        .slice(1)
+        .reduce(
+          (s, v, k) =>
+            s +
+            " C" +
+            (x(k) + 25) +
+            " " +
+            y(k) +
+            " " +
+            (x(k) + 25) +
+            " " +
+            y(k + 1) +
+            " " +
+            x(k + 1) +
+            " " +
+            y(k + 1),
+          "M16 " + y(0),
+        );
+      g.innerHTML =
+        '<svg width="336" height="132"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#74ddd0" stop-opacity=".29"/><stop offset="1" stop-color="#74ddd0" stop-opacity="0"/></linearGradient></defs><path d="' +
         path +
-        ' V118 H24Z" fill="url(#fade)"/><path d="' +
+        ' V126 H16Z" fill="url(#fade)"/><path d="' +
         path +
-        '" fill="none" stroke="#77dcd2" stroke-width="2.7" stroke-linecap="round"/></svg>';
-      let line = el("div", 0, 27, 1, 91, "background:#e7fffe66;transition:left .09s", graph),
-        dot = el(
-          "div",
-          0,
-          0,
-          12,
-          12,
-          "background:#88f1dd;border:2px solid black;border-radius:100%;box-shadow:0 0 0 5px #83e8de30;transition:all .09s",
-          graph,
-        ),
-        readout = label("", 0, 0, 336, 14, true, "#ecf6f7", graph);
-      let token = 0;
+        '" fill="none" stroke="#75dfd2" stroke-width="3" stroke-linecap="round"/></svg>';
+      const shade = el("div", 0, 0, 0, 128, "background:#0009;transition:width .12s,left .12s", g);
+      const line = el("div", 0, 2, 1, 125, "background:#d4fffc80;transition:left .12s", g);
+      const dot = el(
+        "div",
+        0,
+        0,
+        12,
+        12,
+        "background:#86f9e4;border:2px solid #101616;border-radius:50%;box-shadow:0 0 0 5px #83e8de30;transition:all .12s",
+        g,
+      );
+      const ticks = days.map((d, i) => {
+        let t = label(d.slice(0, 3).toLowerCase(), x(i) - 16, 135, 32, 13, true, "#98abad", g);
+        t.style.textAlign = "center";
+        return t;
+      });
+      function number(container, value) {
+        if (container.dataset.value === value) return;
+        const old = container.dataset.value || "";
+        container.dataset.value = value;
+        container.replaceChildren();
+        let offset = 0;
+        [...value].forEach((c, i) => {
+          const digit = /\d/.test(c),
+            width = digit ? 19 : c === " " ? 6 : c === "m" ? 19 : c === "i" ? 5 : 13;
+          const slot = el("div", offset, 0, width, 41, "overflow:hidden", container);
+          const glyph = (text) =>
+            label(
+              text,
+              0,
+              digit ? 0 : 10,
+              width,
+              digit ? 32 : 20,
+              true,
+              digit ? "#eff8fa" : "#b2c4c6",
+              slot,
+            );
+          const next = glyph(c);
+          if (
+            digit &&
+            old[i] !== c &&
+            old &&
+            !matchMedia("(prefers-reduced-motion: reduce)").matches
+          ) {
+            const dir = Number(c) < Number(old[i]) ? -1 : 1;
+            anim(next, { transform: ["translateY(" + dir * 38 + "px)", "none"] }, 270);
+            if (/\d/.test(old[i])) {
+              const prev = glyph(old[i]);
+              prev.style.opacity = 0;
+              anim(
+                prev,
+                { opacity: [1, 0], transform: ["none", "translateY(" + -dir * 38 + "px)"] },
+                240,
+              );
+            }
+          }
+          offset += width;
+        });
+      }
+      const fmt = (m) => Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") + " min";
+      let selected,
+        token = 0;
       function select(i) {
+        if (i === selected) return;
+        selected = i;
+        const rest = i === -1;
+        date.textContent = rest
+          ? "22 a 28 de dezembro"
+          : days[i] + ", " + (22 + i) + " de dezembro";
+        number(primary, fmt(rest ? sums[6] : data[i]));
+        number(secondary, rest ? "19" : fmt(sums[i]));
+        caption.textContent = rest ? "Total da semana" : "Tempo no dia";
+        caption2.textContent = rest ? "Reproduções" : "Acumulado até o dia";
+        ticks.forEach((t, j) => (t.style.color = j === i ? "#85f7e6" : "#98abad"));
+        for (const e of [line, dot, shade]) e.hidden = rest;
+        if (rest) return;
         line.style.left = x(i) + "px";
         dot.style.left = x(i) - 6 + "px";
         dot.style.top = y(i) - 6 + "px";
-        let v = data[i],
-          delta = v - data[i - 1];
-        readout.textContent = 22 + i + " dez   ·   " + (v >= 60 ? "1 h " : "") + (v % 60) + " min";
-        let diff = label(
-          i ? (delta > 0 ? "+" : "−") + Math.abs(delta) + " min vs. dia anterior" : "",
-          120,
-          0,
-          214,
-          14,
-          false,
-          delta > 0 ? "#75d9c8" : "#ffaf91",
-          readout,
-        );
-        diff.style.textAlign = "right";
+        shade.style.left = x(i) + "px";
+        shade.style.width = 336 - x(i) + "px";
       }
       function move(e) {
         token++;
@@ -813,29 +876,35 @@
             6,
             Math.max(
               0,
-              Math.round(((e.clientX - graph.getBoundingClientRect().left) / scale - 24) / 48),
+              Math.round(((e.clientX - g.getBoundingClientRect().left) / scale - 16) / 50.5),
             ),
           ),
         );
       }
-      graph.onpointerdown = (e) => {
-        graph.setPointerCapture(e.pointerId);
+      function reset() {
+        token++;
+        select(-1);
+      }
+      g.onpointerdown = (e) => {
+        if (e.pointerType !== "mouse") g.setPointerCapture(e.pointerId);
         move(e);
       };
-      graph.onpointermove = move;
-      select(3);
+      g.onpointermove = g.onpointerenter = move;
+      g.onpointerleave = g.onpointercancel = reset;
+      g.onpointerup = (e) => {
+        if (e.pointerType !== "mouse") reset();
+      };
+      select(-1);
       action("Percorrer semana", () => {
-        let k = ++token;
-        data.forEach((_, i) =>
+        const k = ++token;
+        [0, 1, 2, 3, 4, 5, 6, -1].forEach((i, j) =>
           later(() => {
-            if (token === k) select(i);
-          }, i * 470),
+            if (k === token) select(i);
+          }, j * 710),
         );
       });
-      action("Ver barras", () => {
-        graph.hidden = !graph.hidden;
-        $("#actions button:last-child").textContent = graph.hidden ? "Ver curva" : "Ver barras";
-      });
+      action("Ver total", reset);
+      replay = null;
     }
     show(
       Math.max(
