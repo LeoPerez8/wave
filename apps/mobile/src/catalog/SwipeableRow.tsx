@@ -233,8 +233,8 @@ function Edges({
  * of [demo] after the first render plays one short swipe and spring by
  * itself (Core's `bounceDemoSwipe`; none under reduce motion).
  *
- * A list that recycles its rows names the row shown ([rowKey]): one that slid out to leave
- * returns to its place once another takes it over.
+ * A list that recycles its rows names the row shown ([rowKey]): a reused slot starts
+ * unswiped in place for another song, including one that slid out to leave.
  *
  * Under `ClearRowsContext` the row and what it uncovers have no background.
  */
@@ -291,8 +291,11 @@ export function SwipeableRow({
 
   /** The slide that took the row shown out, until another row takes its view or it comes back. */
   const slidOut = useRef<object | null>(null);
+  /** The row the offset belongs to; a recycled view resets to rest for the next one (#2364). */
+  const shownKey = useRef(rowKey);
   useLayoutEffect(() => {
-    if (slidOut.current === null) return;
+    if (shownKey.current === rowKey) return;
+    shownKey.current = rowKey;
     slidOut.current = null;
     offsetX.set(0);
   }, [rowKey, offsetX]);
