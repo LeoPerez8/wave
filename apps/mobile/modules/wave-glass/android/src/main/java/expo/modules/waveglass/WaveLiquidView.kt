@@ -57,6 +57,8 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     set(value) { field = value; invalidate() }
   private val first = RenderNode("Wave outgoing")
   private val second = RenderNode("Wave incoming")
+  private var outgoingPoster: View? = null
+  private var incomingPoster: View? = null
   private var animator: ValueAnimator? = null
   private var progress = 1f
   private var touch = .5f
@@ -205,6 +207,8 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   private fun releasePages() {
+    outgoingPoster = null
+    incomingPoster = null
     if (Build.VERSION.SDK_INT >= 33) shader?.release()
     if (first.hasDisplayList()) first.discardDisplayList()
     if (second.hasDisplayList()) second.discardDisplayList()
@@ -324,25 +328,45 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   private fun drawPair(canvas: Canvas, a: View, b: View, fraction: Float, axis: String, focus: Float, velocity: Float = speed) {
+    if (a.width <= 0 || b.width <= 0) return
     val amount = fraction.coerceIn(0f, 1f)
     if (amount == 0f || amount == 1f) {
       (if (amount == 0f) a else b).draw(canvas)
       return
     }
-    record(first, a)
-    record(second, b)
+    // Recap pages are static until the gesture settles. Keep only the two
+    // visible GPU layers and replace either one when crossing a page boundary.
+    val poster = interval > 0 && a.width < width && height > a.width * 3 / 2
+    val w = if (poster) liquidRasterWidth(a.width, height) else a.width
+    val h = (height * (w.toFloat() / a.width)).roundToInt().coerceAtLeast(1)
+    if (!poster || outgoingPoster !== a || !matches(first, w, h)) {
+      record(first, a, w, h, poster)
+      outgoingPoster = if (poster) a else null
+    }
+    if (!poster || incomingPoster !== b || !matches(second, w, h)) {
+      record(second, b, if (poster) w else b.width, h, poster)
+      incomingPoster = if (poster) b else null
+    }
+    canvas.save()
+    canvas.scale(a.width.toFloat() / w, height.toFloat() / h)
     if (Build.VERSION.SDK_INT >= 33) {
       val effect = shader ?: LiquidShader().also { shader = it }
-      effect.draw(canvas, first, second, amount, axis, focus, velocity, interval > 0 && a.width < width)
+      effect.draw(canvas, first, second, amount, axis, focus, velocity)
     } else {
       lens.draw(canvas, first, second, amount, axis, focus, subtle)
     }
+    canvas.restore()
   }
 
-  private fun record(node: RenderNode, page: View) {
-    node.setPosition(0, 0, page.width, height)
+  private fun matches(node: RenderNode, w: Int, h: Int) =
+    node.hasDisplayList() && node.width == w && node.height == h
+
+  private fun record(node: RenderNode, page: View, w: Int, h: Int, poster: Boolean) {
+    node.setPosition(0, 0, w, h)
+    node.setUseCompositingLayer(poster, null)
     val target = node.beginRecording()
     try {
+      if (poster) target.scale(w.toFloat() / page.width, h.toFloat() / height)
       page.draw(target)
     } finally {
       node.endRecording()

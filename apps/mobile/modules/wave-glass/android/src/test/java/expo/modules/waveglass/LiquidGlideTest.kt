@@ -5,7 +5,9 @@ import org.junit.Test
 
 class LiquidGlideTest {
   @Test fun limitsOnlyLargePortraitFrames() {
-    assertEquals(540, liquidRasterWidth(864, 1536))
+    assertEquals(360, liquidRasterWidth(864, 1536))
+    assertEquals(324, liquidRasterWidth(1080, 2400))
+    assertEquals(240, liquidRasterWidth(240, 480))
     assertEquals(360, liquidRasterWidth(360, 640))
     assertEquals(1080, liquidRasterWidth(1080, 1080))
     assertEquals(1080, liquidRasterWidth(1080, 380))

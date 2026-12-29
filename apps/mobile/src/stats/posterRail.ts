@@ -20,6 +20,9 @@ export function posterRail(viewport: number, height: number, count: number) {
     width,
     interval: viewport,
     inset: (viewport - width) / 2,
-    indexAt: (offset: number) => Math.min(count - 1, Math.max(0, Math.round(offset / viewport))),
+    indexAt: (offset: number) => {
+      "worklet";
+      return Math.min(count - 1, Math.max(0, Math.round(offset / viewport)));
+    },
   };
 }
