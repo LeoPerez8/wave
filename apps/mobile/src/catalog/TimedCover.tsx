@@ -22,16 +22,21 @@ export function TimedCover({
 }) {
   const load = useRef<CoverLoad | undefined>(undefined);
   const shown = useRef<{ key: string; address: string } | undefined>(undefined);
-  /** The address the timed one replaced: its load may still be told after the row moved on. */
-  const replaced = useRef<string | undefined>(undefined);
+  /** The addresses used for the song on screen since its wait began. */
+  const used = useRef<ReadonlySet<string>>(new Set());
   useLayoutEffect(() => {
     const before = shown.current;
     shown.current = { key: recyclingKey, address };
     // A screen shown again runs this again with nothing changed.
-    if (before?.key === recyclingKey || before?.address === address) return;
+    if (before?.key === recyclingKey && before?.address === address) return;
+    // A better address of the same cover, or another song with the same address, keeps the wait.
+    if (before && (before.key === recyclingKey || before.address === address)) {
+      used.current = new Set([...used.current, address]);
+      return;
+    }
     load.current?.left();
     load.current = coverAsked();
-    replaced.current = before?.address;
+    used.current = new Set([address]);
   }, [recyclingKey, address]);
   useLayoutEffect(() => () => load.current?.left(), []);
   return (
@@ -43,7 +48,7 @@ export function TimedCover({
       cachePolicy={address.startsWith("content://") ? "memory" : "memory-disk"}
       onLoadStart={() => load.current?.started()}
       onLoad={({ cacheType, source }) => {
-        if (source.url !== replaced.current) load.current?.loaded(source.url, cacheType);
+        if (used.current.has(source.url)) load.current?.loaded(source.url, cacheType);
         onLoad();
       }}
       onError={() => load.current?.failed()}
