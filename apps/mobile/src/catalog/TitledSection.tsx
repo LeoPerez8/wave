@@ -23,6 +23,7 @@ function SectionNote({ note }: { note: string }) {
 /** A section of a scrolling screen (Home, Stats, a playlist): its Title 3 title (or, with `label`, its catalog line), an optional action, then its content. */
 export function TitledSection({
   title,
+  titleLines,
   action,
   open,
   note,
@@ -35,6 +36,8 @@ export function TitledSection({
   children,
 }: {
   title: string;
+  /** Keep enough room for changing dates while inspecting a chart. */
+  titleLines?: number;
   action?: { label: string; onPress: () => void };
   /**
    * The whole page the section is part of: its title line is one button with a chevron at its
@@ -83,11 +86,16 @@ export function TitledSection({
         >
           <View
             className="flex-row items-center"
-            style={{ minHeight: actionLineHeight + 2 * reach, gap: CELL }}
+            style={{ minHeight: actionLineHeight * (titleLines ?? 1) + 2 * reach, gap: CELL }}
           >
             {/* A period too long to stand beside the title at large text goes under it. */}
             <View className="flex-1 flex-row flex-wrap items-baseline" style={{ columnGap: CELL }}>
-              <Text variant="title3" weight={500} numberOfLines={1} className="shrink">
+              <Text
+                variant="title3"
+                weight={500}
+                numberOfLines={titleLines ? undefined : 1}
+                className="shrink"
+              >
                 {title}
               </Text>
               {note !== undefined && <SectionNote note={note} />}
