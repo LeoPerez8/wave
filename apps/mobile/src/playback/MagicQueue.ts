@@ -245,6 +245,10 @@ const songLength: MagicSongLength = (trackId) => {
 };
 const failedBatch = makeExternalStore<MagicSession["id"] | null>(null);
 
+// A continuation can switch to files while the first batch is being ranked or committed.
+const continuationCanStream = (session: MagicSession) =>
+  !session.continuation || (ytMusicEnabled() && online());
+
 const openingAllowed = (session: MagicSession, state: QueueState) =>
   !state.upNextCleared && (session.continuation ? state.repeat === "off" : !state.shuffle);
 
@@ -1293,7 +1297,13 @@ export const layer = Layer.effectDiscard(
               const state = queueState.get();
               const live = activeMagicSession(state);
               return live && openingAllowed(live, state)
-                ? { session: live, state, protectedKeys, dislikes: dislikedSongsNow() }
+                ? {
+                    session: live,
+                    state,
+                    protectedKeys,
+                    dislikes: dislikedSongsNow(),
+                    canStream: continuationCanStream(live),
+                  }
                 : null;
             },
             rank: (live) =>
@@ -1315,6 +1325,7 @@ export const layer = Layer.effectDiscard(
                     if (
                       activeMagicSession() !== current.session ||
                       dislikedSongsNow() !== current.dislikes ||
+                      continuationCanStream(current.session) !== current.canStream ||
                       pendingSignals.size > 0
                     )
                       return false;
@@ -1466,7 +1477,7 @@ export const layer = Layer.effectDiscard(
       const opening = opensWithGenres(
         wanted,
         queueState.get().shuffle,
-        !wanted.continuation || (ytMusicEnabled() && online()),
+        continuationCanStream(wanted),
       );
       if (opening) magicOpeningStatus.set(startOpening(wanted.id, wanted.seedProfile));
       const pickingBatch = pick(wanted, opening, timing.at, (songs) =>
