@@ -10,11 +10,14 @@ import { loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 interface Drawn {
+  readonly key: string;
   readonly reads: LibraryReads;
   readonly read: Effect.Effect<unknown>;
   readonly traits?: LibraryQueryTraits<unknown>;
 }
 const drawn: Drawn[] = [];
+const visible = new Set<string>();
+const turns = { free: 0, screen: 0 };
 /** 60 songs of 2004, each played once on the phone. */
 const store = {
   playedReleases: () =>
@@ -38,7 +41,8 @@ const store = {
 Object.assign(globalThis, {
   __tasteQueries: drawn,
   __tasteStore: Effect.succeed(store),
-  __turns: { free: Effect.never, screen: Effect.void },
+  __tasteVisible: visible,
+  __tasteTurns: turns,
 });
 
 const MODULES = [import.meta.resolve("./taste.ts")];
@@ -51,13 +55,13 @@ const [taste] = await loadWithStubs<[typeof import("./taste.ts")]>(
     ...stubImports(MODULES, /^(?:react|effect\/.*|@wave\/.*|@\/home\/useLocalDay)$/, {
       "@/library/sharedQueries": {
         libraryQuery: `(key, reads, read, traits) => ({ key, reads, read, traits })`,
+        libraryQueryInSight: `(key) => globalThis.__tasteVisible.has(key)`,
         useLibraryQuery: `(query) => void globalThis.__tasteQueries.push(query)`,
       },
       "@/library/LibraryStore": { LibraryStore: `globalThis.__tasteStore` },
-      // As under a finger that never lifts: no free turn comes.
       "@/lib/backgroundWork": {
-        freeTurnEffect: `globalThis.__turns.free`,
-        screenTurnEffect: `globalThis.__turns.screen`,
+        freeTurnEffect: `Effect.sync(() => { globalThis.__tasteTurns.free++; })`,
+        screenTurnEffect: `Effect.sync(() => { globalThis.__tasteTurns.screen++; })`,
       },
       "@/lib/stepped": {
         namedWork: `() => (effect) => effect`,
@@ -108,11 +112,28 @@ test("a decade's songs and Never played pace their reads as other long lists do"
     assert.equal(queryOf(useList).traits?.burstPace?.(Array(2000)), longListBurstPace(2000));
 });
 
-test("the page is read while the listener keeps touching it", async () => {
-  const shown = (await Promise.race([
-    Effect.runPromise(queryOf(taste.useStatsTaste).read),
-    new Promise((resolve) => setTimeout(resolve, 1000, "still blank")),
-  ])) as Record<string, unknown>;
-  assert.equal((shown.decades as { percent: number }).percent, 100);
-  assert.equal(shown.age, new Date().getFullYear() - 2004 + 18);
+test("the page is read on screen turns while the listener keeps touching it", async () => {
+  const query = queryOf(taste.useStatsTaste);
+  visible.add(query.key);
+  turns.free = 0;
+  turns.screen = 0;
+  try {
+    const shown = (await Effect.runPromise(query.read)) as Record<string, unknown>;
+    assert.equal((shown.decades as { percent: number }).percent, 100);
+    assert.equal(shown.age, new Date().getFullYear() - 2004 + 18);
+    assert.ok(turns.screen > 0, "the visible page read on screen turns");
+    assert.equal(turns.free, 0, "the visible page took no free turn");
+  } finally {
+    visible.delete(query.key);
+  }
+});
+
+test("a kept page off screen waits for a free turn before its re-read", async () => {
+  const query = queryOf(taste.useStatsTaste);
+  visible.delete(query.key);
+  turns.free = 0;
+  turns.screen = 0;
+  await Effect.runPromise(query.read);
+  assert.ok(turns.free > 0, "the off-screen re-read took a free turn");
+  assert.equal(turns.screen, 0, "the off-screen re-read took no screen turn");
 });

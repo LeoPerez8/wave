@@ -5,6 +5,7 @@ import { plural } from "../plural.ts";
 /** Stats' Taste and Library page. */
 export const statsTasteEn = {
   title: "Taste and Library",
+  loading: "Loading taste and library",
   notEnough: "Not enough plays yet",
   age: "Your musical age",
   /** What stands after the age, a number alone. */

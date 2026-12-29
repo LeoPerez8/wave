@@ -17,11 +17,16 @@ import * as Effect from "effect/Effect";
 import { useEffect, useMemo } from "react";
 
 import { useLastDefined, useLocalDay } from "@/home/useLocalDay";
-import { screenTurnEffect } from "@/lib/backgroundWork";
+import { freeTurnEffect, screenTurnEffect } from "@/lib/backgroundWork";
 import { namedWork, runSteps } from "@/lib/stepped";
 import { LibraryStore } from "@/library/LibraryStore";
 import { releaseAnswers } from "@/library/releaseAnswers";
-import { keepRecentlyOpened, libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
+import {
+  keepRecentlyOpened,
+  libraryQuery,
+  libraryQueryInSight,
+  useLibraryQuery,
+} from "@/library/sharedQueries";
 import { typedReleaseDates } from "@/library/typedReleaseDates";
 
 /** What was heard on a device, its top songs' rows loaded. */
@@ -46,26 +51,35 @@ const DATED_READS = { ...READS, releaseDates: true } as const;
 const LONG_LIST = { burstPace: (songs: readonly unknown[]) => longListBurstPace(songs.length) };
 
 /**
+ * The turn between slices of [key]'s read: a screen in sight is waiting for it, so it takes the
+ * next turn while the listener keeps touching the page (#2957); a kept query off screen waits for
+ * a free turn again (#2961).
+ */
+const readTurn = (key: string) =>
+  Effect.suspend(() => (libraryQueryInSight(key) ? screenTurnEffect : freeTurnEffect));
+
+/**
  * Every song heard with the year it came out (Core's `releaseYearsSteps`), over all time. A song's
  * names are folded to find its date, so thousands go in slices, a turn each: the page is blank
  * until they are done, so they never wait for the listener to stop touching it (#2957).
  */
-const releasedSongs = Effect.gen(function* () {
-  const store = yield* LibraryStore;
-  const now = Date.now();
-  const played = yield* store.playedReleases(statsWindow("all", now));
-  const keys = yield* runSteps(playedReleaseKeysSteps(played), screenTurnEffect);
-  yield* Effect.promise(() => releaseAnswers.warm(keys, () => true).catch(() => false));
-  return yield* runSteps(
-    releaseYearsSteps(
-      played,
-      typedReleaseDates.get(),
-      releaseAnswers.read,
-      new Date(now).getFullYear(),
-    ),
-    screenTurnEffect,
-  );
-}).pipe(namedWork("Stats release years"));
+const releasedSongs = (key: string) =>
+  Effect.gen(function* () {
+    const store = yield* LibraryStore;
+    const now = Date.now();
+    const played = yield* store.playedReleases(statsWindow("all", now));
+    const keys = yield* runSteps(playedReleaseKeysSteps(played), readTurn(key));
+    yield* Effect.promise(() => releaseAnswers.warm(keys, () => true).catch(() => false));
+    return yield* runSteps(
+      releaseYearsSteps(
+        played,
+        typedReleaseDates.get(),
+        releaseAnswers.read,
+        new Date(now).getFullYear(),
+      ),
+      readTurn(key),
+    );
+  }).pipe(namedWork("Stats release years"));
 
 /** The rows of [songs], in their order, each with its counted plays. */
 const rowsOf = (songs: readonly { readonly id: number; readonly countedPlays: number }[]) =>
@@ -80,25 +94,26 @@ const rowsOf = (songs: readonly { readonly id: number; readonly countedPlays: nu
     });
   });
 
-const readTaste = Effect.gen(function* () {
-  const store = yield* LibraryStore;
-  const released = yield* releasedSongs;
-  const now = Date.now();
-  const history = yield* store.statsTasteHistory(now);
-  const devices = yield* Effect.forEach(statsDevices(history.devices), (heard) =>
-    Effect.map(rowsOf(heard.songs), (songs): HeardOnDevice => ({
-      ...heard,
-      songs,
-      context: { kind: "stats", id: `device-${heard.device}` },
-    })),
-  );
-  return {
-    age: statsMusicalAge(released, new Date(now).getFullYear()),
-    decades: playsByDecade(released),
-    library: statsLibraryHeard(history.library),
-    devices,
-  };
-});
+const readTaste = (key: string) =>
+  Effect.gen(function* () {
+    const store = yield* LibraryStore;
+    const released = yield* releasedSongs(key);
+    const now = Date.now();
+    const history = yield* store.statsTasteHistory(now);
+    const devices = yield* Effect.forEach(statsDevices(history.devices), (heard) =>
+      Effect.map(rowsOf(heard.songs), (songs): HeardOnDevice => ({
+        ...heard,
+        songs,
+        context: { kind: "stats", id: `device-${heard.device}` },
+      })),
+    );
+    return {
+      age: statsMusicalAge(released, new Date(now).getFullYear()),
+      decades: playsByDecade(released),
+      library: statsLibraryHeard(history.library),
+      devices,
+    };
+  });
 
 /**
  * What Taste and Library shows, or undefined while first read: once its card or the page shows. The age is
@@ -106,9 +121,10 @@ const readTaste = Effect.gen(function* () {
  */
 export const useStatsTaste = (): StatsTaste | undefined => {
   const { day } = useLocalDay();
+  const key = `stats:taste:${day}`;
   const tasteQuery = useMemo(
-    () => libraryQuery<StatsTaste>(`stats:taste:${day}`, DATED_READS, readTaste),
-    [day],
+    () => libraryQuery<StatsTaste>(key, DATED_READS, readTaste(key)),
+    [key],
   );
   useEffect(() => keepRecentlyOpened(tasteQuery), [tasteQuery]);
   return useLastDefined(useLibraryQuery<StatsTaste | undefined>(tasteQuery, undefined));
@@ -118,17 +134,18 @@ export const useStatsTaste = (): StatsTaste | undefined => {
 export const useStatsDecade = (
   decade: number | undefined,
 ): readonly Ranked<StatsSong>[] | undefined => {
+  const key = `stats:decade:${decade}`;
   const decadeQuery = useMemo(
     () =>
       libraryQuery<readonly Ranked<StatsSong>[]>(
-        `stats:decade:${decade}`,
+        key,
         DATED_READS,
         decade === undefined
           ? Effect.succeed([])
-          : Effect.flatMap(releasedSongs, (songs) => rowsOf(decadeSongs(songs, decade))),
+          : Effect.flatMap(releasedSongs(key), (songs) => rowsOf(decadeSongs(songs, decade))),
         LONG_LIST,
       ),
-    [decade],
+    [key, decade],
   );
   useEffect(() => keepRecentlyOpened(decadeQuery), [decadeQuery]);
   return useLibraryQuery<readonly Ranked<StatsSong>[] | undefined>(decadeQuery, undefined);

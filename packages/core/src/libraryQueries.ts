@@ -233,6 +233,8 @@ export interface LibraryQueries<V> {
   /** The query's current result, or undefined before its first read. The same box until it changes. */
   readonly current: (key: string) => LibraryQueryResult<V> | undefined;
   readonly state: (key: string) => LibraryQueryState;
+  /** Whether a screen in sight shows [key]'s query right now. */
+  readonly inSight: (key: string) => boolean;
   /** Retries only a failed first read, sharing an existing attempt and asking no other query. */
   readonly retry: (key: string) => void;
   /** Something in the Library changed: the queries it reaches re-read, now or when shown. */
@@ -599,6 +601,10 @@ export const createLibraryQueries = <V>(options: {
     state: (key) => {
       const entry = entries.get(key);
       return entry === undefined ? "loading" : stateOf(entry);
+    },
+    inSight: (key) => {
+      const entry = entries.get(key);
+      return entry !== undefined && inSight(entry);
     },
     retry: (key) => {
       const entry = entries.get(key);

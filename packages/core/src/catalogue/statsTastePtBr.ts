@@ -4,6 +4,7 @@ import type { statsTasteEn } from "./statsTasteEn.ts";
 
 export const statsTastePtBr: typeof statsTasteEn = {
   title: "Gosto e biblioteca",
+  loading: "Carregando gosto e biblioteca",
   notEnough: "Ainda há poucas reproduções",
   age: "Sua idade musical",
   yearsOld: "anos",

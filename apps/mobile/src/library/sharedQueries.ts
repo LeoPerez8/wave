@@ -182,6 +182,9 @@ export const keepRecentlyOpened = <A>(query: LibraryQuery<A>): void => {
   recentKeeps.touch(query.key);
 };
 
+/** Whether a screen in sight shows [key]'s shared query right now. */
+export const libraryQueryInSight = (key: string): boolean => registry.inSight(key);
+
 /**
  * [query]'s result once it is read, without showing it: what a kept query
  * that others are picked from (Library › Playlists) holds. Undefined when its
