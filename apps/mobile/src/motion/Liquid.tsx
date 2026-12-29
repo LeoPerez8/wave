@@ -1,10 +1,13 @@
+import { MOTION_MS } from "@wave/core";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { LiquidHost } from "./LiquidHost";
 
 export function LiquidPager({ interval, children }: { interval: number; children: ReactNode }) {
   return LiquidHost && interval > 0 ? (
-    <LiquidHost interval={interval}>{children}</LiquidHost>
+    <LiquidHost interval={interval} durationMs={MOTION_MS.tileCrossfade}>
+      {children}
+    </LiquidHost>
   ) : (
     children
   );
@@ -25,7 +28,8 @@ interface Swap extends Layer {
 
 interface Frame {
   current: Layer;
-  outgoing?: Layer;
+  outgoing?: Layer & { key: number };
+  backward?: boolean;
   sequence: number;
 }
 
@@ -39,16 +43,24 @@ function Layers(props: Swap) {
   const [frame, setFrame] = useState<Frame>({ current: props, sequence: 0 });
   const { current, outgoing, sequence } = frame;
   if (current.identity !== props.identity) {
-    setFrame({ current: props, outgoing: current, sequence: sequence + 1 });
+    // Retarget the moving edge in place. Only a return to its origin reverses it.
+    const continuing = outgoing && outgoing.identity !== props.identity;
+    setFrame({
+      current: props,
+      outgoing: continuing ? outgoing : { ...current, key: sequence },
+      backward: continuing ? Boolean(frame.backward) : (props.order ?? 0) < (current.order ?? 0),
+      sequence: sequence + 1,
+    });
   } else if (current.children !== props.children || current.order !== props.order) {
     setFrame({ ...frame, current: props });
   }
-  const back = (current.order ?? 0) < (outgoing?.order ?? 0);
+  const back = frame.backward;
   const direction = props.vertical ? (props.undo ? "down" : "up") : back ? "right" : "left";
   const Host = LiquidHost!;
   return (
     <Host
       direction={direction}
+      durationMs={props.subtle ? MOTION_MS.skipIn : MOTION_MS.tileCrossfade}
       sequence={sequence}
       subtle={props.subtle ?? false}
       onSettled={({ nativeEvent }) =>
@@ -61,7 +73,7 @@ function Layers(props: Swap) {
     >
       {outgoing && (
         <View
-          key={sequence - 1}
+          key={outgoing.key}
           collapsable={false}
           pointerEvents="none"
           importantForAccessibility="no-hide-descendants"

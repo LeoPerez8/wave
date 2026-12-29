@@ -68,6 +68,7 @@ class WaveGlassModule : Module() {
     View(WaveLiquidView::class) {
       Name("WaveLiquid")
       Events("onSettled")
+      Prop("durationMs") { view: WaveLiquidView, ms: Int -> view.durationMs = ms }
       Prop("interval") { view: WaveLiquidView, dp: Double -> view.interval = dp }
       Prop("sequence") { view: WaveLiquidView, token: Int -> view.sequence = token }
       Prop("direction") { view: WaveLiquidView, axis: String -> view.direction = axis }

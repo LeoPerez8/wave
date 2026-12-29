@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import type { NativeSyntheticEvent, ViewProps } from "react-native";
 
 export interface LiquidProps extends ViewProps {
+  durationMs: number;
   interval?: number;
   sequence?: number;
   direction?: "left" | "right" | "up" | "down";

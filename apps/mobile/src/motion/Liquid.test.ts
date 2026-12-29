@@ -39,7 +39,7 @@ test("refresh brings the grid up and Undo returns it from above", () => {
   }
 });
 
-test("a rapid second change keeps just the latest pair, and ignores the first completion", () => {
+test("a rapid second change retargets the moving edge, and ignores the first completion", () => {
   let tree!: ReactTestRenderer;
   const render = (id: string, order: number, caption: string) =>
     createElement(
@@ -64,12 +64,12 @@ test("a rapid second change keeps just the latest pair, and ignores the first co
     assert.equal(host().props.direction, "left");
     const first = host().props.sequence;
     act(() => tree.update(render("c", 0, "C")));
-    assert.deepEqual(labels(), ["B", "C"]);
-    assert.equal(host().props.direction, "right");
+    assert.deepEqual(labels(), ["Updated", "C"]);
+    assert.equal(host().props.direction, "left");
     const finish = (sequence: number) =>
       act(() => host().props.onSettled({ nativeEvent: { sequence } }));
     finish(first);
-    assert.deepEqual(labels(), ["B", "C"]);
+    assert.deepEqual(labels(), ["Updated", "C"]);
     finish(host().props.sequence);
     assert.deepEqual(labels(), ["C"]);
   } finally {

@@ -5,12 +5,15 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.graphics.RenderNode
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.HorizontalScrollView
+import com.facebook.react.uimanager.PointerEvents
+import com.facebook.react.uimanager.ReactPointerEventsView
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
@@ -22,7 +25,19 @@ import kotlin.math.roundToInt
  * its two page views at the same origin through the lens. For a replacement,
  * React keeps two keyed children until the native animation settles.
  */
-class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(context, appContext), ReactPointerEventsView {
+  // React resolves targets separately from Android's dispatch. A partially
+  // covered tile must never open the song underneath the visible one.
+  override val pointerEvents: PointerEvents
+    get() {
+      val betweenPages = interval > 0 && !atRest(scroll?.scrollX ?: 0, stride)
+      return if (!subtle && (progress < 1f || betweenPages)) PointerEvents.BOX_ONLY else PointerEvents.AUTO
+    }
+
+  var durationMs = 0
+  private var startOffset = 0
+  private var movingDirection = "left"
+  private val visibleArea = Rect()
   private val onSettled by EventDispatcher()
   private val lens = LiquidLens()
   private val first = RenderNode("Wave outgoing")
@@ -47,14 +62,20 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
       if (field == value) return
       field = value
       if (value > 0) {
-        progress = 0f
+        if (animator == null) progress = 0f
         post {
           if (sequence == value) animateReveal(value)
         }
       }
     }
 
-  private val stride get() = (interval * resources.displayMetrics.density).toFloat()
+  // RN truncates snapToInterval to pixels. Paging uses the measured viewport instead.
+  private val stride: Float
+    get() {
+      val viewport = scroll?.width ?: width
+      val snap = (interval.toFloat() * resources.displayMetrics.density).toInt()
+      return (if (abs(viewport - snap) <= 1) viewport else snap).coerceAtLeast(1).toFloat()
+    }
   private val scroll get() = getChildAt(0) as? HorizontalScrollView
   private var observer: ViewTreeObserver? = null
   private val moved = ViewTreeObserver.OnScrollChangedListener {
@@ -79,7 +100,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   private fun atRest(x: Int, step: Float) = abs(x - (x / step).roundToInt() * step) <= 1f
 
   private fun observe() {
-    observer?.let { if (it.isAlive) it.removeOnScrollChangedListener(moved) }
+    unobserve()
     observer = if (isAttachedToWindow && interval > 0)
       viewTreeObserver.also { it.addOnScrollChangedListener(moved) } else null
   }
@@ -89,9 +110,13 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     observe()
   }
 
-  override fun onDetachedFromWindow() {
+  private fun unobserve() {
     observer?.let { if (it.isAlive) it.removeOnScrollChangedListener(moved) }
     observer = null
+  }
+
+  override fun onDetachedFromWindow() {
+    unobserve()
     lastScroll = -1
     stop()
     super.onDetachedFromWindow()
@@ -102,12 +127,21 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
         event.actionMasked == MotionEvent.ACTION_MOVE)) {
       touch = (event.y / height).coerceIn(0f, 1f)
     }
-    return super.dispatchTouchEvent(event)
+    val row = scroll ?: return super.dispatchTouchEvent(event)
+    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+      startOffset = ((row.scrollX / stride).roundToInt() * stride).roundToInt()
+    }
+    val handled = super.dispatchTouchEvent(event)
+    if (event.actionMasked == MotionEvent.ACTION_CANCEL && !atRest(row.scrollX, stride)) {
+      if (ValueAnimator.areAnimatorsEnabled()) row.smoothScrollTo(startOffset, 0)
+      else row.scrollTo(startOffset, 0)
+    }
+    return handled
   }
 
   private fun releasePages() {
-    first.discardDisplayList()
-    second.discardDisplayList()
+    if (first.hasDisplayList()) first.discardDisplayList()
+    if (second.hasDisplayList()) second.discardDisplayList()
   }
 
   private fun stop() {
@@ -117,15 +151,28 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   private fun animateReveal(token: Int) {
+    val continuing = animator != null
+    val start = when {
+      !continuing -> 0f
+      direction == movingDirection -> progress
+      else -> 1f - progress
+    }
+    movingDirection = direction
+    animator?.removeAllListeners()
     animator?.cancel()
-    if (!ValueAnimator.areAnimatorsEnabled() || !isAttachedToWindow) {
+    if (!ValueAnimator.areAnimatorsEnabled() || !isAttachedToWindow ||
+      !isShown || !getGlobalVisibleRect(visibleArea)) {
       finish(token)
       return
     }
-    progress = 0f
-    animator = ValueAnimator.ofFloat(0f, 1f).apply {
-      duration = if (subtle) 300L else 460L
+    progress = start
+    animator = ValueAnimator.ofFloat(start, 1f).apply {
+      duration = (durationMs * (1f - start)).toLong()
       addUpdateListener {
+        if (!getGlobalVisibleRect(visibleArea)) {
+          it.cancel()
+          return@addUpdateListener
+        }
         progress = it.animatedValue as Float
         invalidate()
       }
