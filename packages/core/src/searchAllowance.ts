@@ -18,6 +18,7 @@ export type SearchAsker =
   | "tryAgain"
   | "share"
   | "discover"
+  | "artistPhoto"
   | "artistPage"
   | "lyricResults"
   | "newReleases"
@@ -62,6 +63,8 @@ const ASKERS: Readonly<Record<SearchAsker, AskerTurn>> = {
   artistPage: { rank: 2, most: SEARCH_ALLOWANCE, name: "an artist page" },
   // The songs of Search's Genius results, looked up before they show: whatever was tapped goes first.
   lyricResults: { rank: 2, most: SEARCH_ALLOWANCE, name: "Search's lyric results" },
+  // A grid may show hundreds of faces. Leave the last 200 turns for foreground work.
+  artistPhoto: { rank: 3, most: 800, name: "an artist photo" },
   // A Follows check looking for new releases on YT Music: nobody waits on it, so last, as the fill.
   newReleases: { rank: 3, most: 800, name: "the New releases check" },
   // Unsearched entries searched while Wave runs: last, and never the 200 kept for playing and downloads.

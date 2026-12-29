@@ -22,6 +22,14 @@ const spent = (count: number, at = 0): SearchAllowance => ({
 });
 
 describe("the YouTube Music search allowance", () => {
+  test("artist photos leave the last 200 searches for foreground requests", () => {
+    let allowance = searchTurnWanted(spent(799), { id: 1, asker: "artistPhoto" }, 1);
+    allowance = searchTurnWanted(allowance, { id: 2, asker: "search" }, 2);
+    const turns = searchTurns(allowance, 3);
+    assert.deepEqual(turns.go, [2]);
+    assert.deepEqual(searchTurns(turns.allowance, SEARCH_WINDOW_MS).go, [1]);
+  });
+
   test("a download waiting is served before a Discover mix, whoever asked first", () => {
     // One search asked at 0, the other 999 a second later: one is free again at the window's end.
     const searchesAt = [0, ...spent(SEARCH_ALLOWANCE - 1, 1000).searchesAt];

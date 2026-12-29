@@ -470,6 +470,7 @@ function SelectableTile({
  * Memoized with a stable `onToggle`, so a tap redraws the tiles it changes.
  */
 const ArtistTile = memo(function ArtistTile({
+  active,
   tile,
   artist,
   size,
@@ -477,6 +478,7 @@ const ArtistTile = memo(function ArtistTile({
   selectable,
   onToggle,
 }: {
+  active: boolean;
   tile: DjArtistTile;
   artist: ArtistRow | undefined;
   size: number;
@@ -487,6 +489,7 @@ const ArtistTile = memo(function ArtistTile({
   const { strings } = useLocalisation();
   const { image } = usePlayedArtist(
     artist ?? { id: tile.key, online: true, name: tile.name, thumbPath: null, artworkPath: null },
+    active,
   );
   return (
     <SelectableTile
@@ -855,6 +858,7 @@ export function DjScreen() {
                       };
                       return (
                         <ArtistTile
+                          active={!searching && !adjusting}
                           key={cell.key}
                           tile={tile}
                           artist={tile.libraryId === null ? undefined : artists.get(tile.libraryId)}
