@@ -460,6 +460,10 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
       readonly replaceCover: boolean;
       /** Lyrics and a genre the file has stay too, instead of being replaced. */
       readonly keepOwn?: boolean;
+      /** The genre replaces the file's even with `keepOwn` (a replacement the listener asked for). */
+      readonly replaceGenre?: boolean;
+      /** Refuse a write that can't be done whole (Wave fixing on its own); default true with `keepOwn`. */
+      readonly wholeOnly?: boolean;
     } | null,
   ): Promise<NativeTagWrite | NativeTagWriteFailed>;
   /** A song file's genres as a scan reads them; null when Wave can't read or write its tags. */

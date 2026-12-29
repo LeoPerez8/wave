@@ -613,7 +613,8 @@ const indexWritten = (
  * why (Core's `tagWriteFailureLine`: the step, the file, the song's [origin]
  * and the native exception); an index update failing is logged and left to
  * the next scan. With [keepOwn], lyrics or a genre the file turns out to have (tagged by another
- * app since the last scan) stay too.
+ * app since the last scan) stay too, unless [replaceGenre] replaces the genre the listener asked
+ * for; [wholeOnly] keeps an asked-for write from going in place when it can't be whole.
  */
 export const writeLyricsAndGenre = (
   path: string,
@@ -621,6 +622,8 @@ export const writeLyricsAndGenre = (
   origin: TagWriteOrigin,
   announce: (trackIds?: readonly number[]) => void = libraryEdited,
   keepOwn = false,
+  replaceGenre = false,
+  wholeOnly = keepOwn,
 ): Effect.Effect<TagWriteReport, TagWriteFailed, LibraryStore> =>
   Effect.gen(function* () {
     const { lyrics, genre, trackNumber, discNumber, year } = found;
@@ -657,6 +660,8 @@ export const writeLyricsAndGenre = (
               replaceCover: found.replaceCover === true,
               // Only when asked: an APK from before it knows no such field.
               ...(keepOwn ? { keepOwn } : {}),
+              ...(keepOwn && replaceGenre ? { replaceGenre } : {}),
+              ...(keepOwn && !wholeOnly ? { wholeOnly: false } : {}),
             },
       ),
     );
@@ -784,10 +789,11 @@ interface FixSongOptions {
 /**
  * Fix Song for one song: looks up what it lacks and writes only that (Core's
  * `missingTags`), never replacing (unless Library Health moves the song to its album) lyrics, a genre, a track number, a year, an
- * explicit flag or a cover it has. A song with nothing missing (Core's `canFixSong`) makes no request. A
+ * explicit flag or a cover it has. Lyrics or a genre another app added since the scan stay too,
+ * except a genre replacement Library Health asked for. A song with nothing missing (Core's `canFixSong`) makes no request. A
  * failure is an outcome (the file is left as it was; a failed write is logged
  * with the song's [origin]); only `LookupsOff` fails. With [fillOnly] (Wave fixing on its own) the
- * song never moves to another album, and whatever its file has stays.
+ * song never moves to another album, and a write that can't be whole is refused.
  */
 const fixSong = (
   song: TaggableSong,
@@ -898,7 +904,15 @@ const lookUpAndWrite = (
       answered,
       health && song.genreReplacement ? { ...song, genre: null } : song,
     );
-    const write = writeLyricsAndGenre(song.path, found, origin, announce, fillOnly).pipe(
+    const write = writeLyricsAndGenre(
+      song.path,
+      found,
+      origin,
+      announce,
+      true,
+      health && song.genreReplacement !== undefined && song.genreReplacement !== null,
+      fillOnly,
+    ).pipe(
       Effect.map((written) => songTagOutcome(found, written)),
       Effect.tap((outcome) =>
         Effect.sync(() => (outcome.kind === "updated" ? onWritten?.(outcome) : undefined)),

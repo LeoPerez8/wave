@@ -19,11 +19,14 @@ test("Health retries a miss once and counts a successful file once across runs",
       return Result.succeed({songs: known.songs, continuation: null});
     }});
     export const withSearchTurn = (_asker, _query, answer) => answer;
-    export const kept = [], failed = [];
+    export const kept = [], failed = [], savedTracks = [], files = new Map();
     export const LibraryStore = Effect.succeed({keepFixAttempts: ({path, attempts}) => Effect.sync(() => {
       kept.push([path, attempts[0].rules, ...attempts.map(({problem}) => problem)]);
     }), keepFailedFix: ({path, problems}) => Effect.sync(() => {
       failed.push([path, ...problems]);
+    }), saveTagEdit: (tracks) => Effect.sync(() => {
+      savedTracks.push(tracks);
+      return {starred: new Set(), trackIds: []};
     }), albumMates: () => Effect.succeed({years: known.years, alone: known.alone}), confirmedGenre: ({path, lookUp, edited}) => {
       decided.asked.push([path, lookUp()]);
       edited({trackIds: decided.edited, videoIds: decided.edited.map(String)});
@@ -52,13 +55,27 @@ test("Health retries a miss once and counts a successful file once across runs",
     export const places = [];
     export const lyricsAndGenreLookupsEnabled = () => true;
     export const leaveNowPlayingFor = (go) => go();
-    export const libraryEdited = (ids) => { if (ids) announced.push(ids); }, streamedGenresEdited = () => announced.push("streams"), songsFilledIn = () => {}, toIndexedArtwork = () => {}, toIndexedTrack = () => {}, publishSavedStars = () => {}, lyricsWritten = () => {};
+    export const libraryEdited = (ids) => { if (ids && ids.length > 0) announced.push(ids); }, streamedGenresEdited = () => announced.push("streams"), songsFilledIn = () => {}, toIndexedArtwork = () => {}, toIndexedTrack = (track) => track, publishSavedStars = () => {}, lyricsWritten = () => {};
     export const writtenGenres = [], written = [];
     export const WaveNative = {writeLyricsAndGenre:async(path,lyrics,genre,track,disc,year,advisory,release)=>{
-      if(track||year) places.push(release ? [track,year,release.album,release.albumArtist] : [track,year]);
-      if(genre) writtenGenres.push(genre);
+      if(track||year) places.push(release?.album || release?.albumArtist ? [track,year,release.album,release.albumArtist] : [track,year]);
+      const own = files.get(path);
+      const keepLyrics = release?.keepOwn === true;
+      const keepGenre = release?.keepOwn === true && release?.replaceGenre !== true;
+      const wroteLyrics = lyrics != null && !(keepLyrics && own && (own.hasLyrics || own.lyrics != null));
+      const wroteGenre = genre != null && !(keepGenre && own && own.genre != null);
+      if (own) {
+        if (wroteLyrics) { own.lyrics = lyrics; own.hasLyrics = true; }
+        if (wroteGenre) own.genre = genre;
+        if (track != null) own.trackNumber = track;
+        if (year != null) own.year = year;
+      }
+      if (wroteGenre) writtenGenres.push(genre);
       written.push({path, lyrics, genre, track, year, release});
-      return {track:null,lyrics:"tags",genre:genre?"tags":"none",trackNumber:"none",year:"none",explicit:"none"};
+      const indexed = own && (wroteLyrics || wroteGenre || keepLyrics || track != null || year != null)
+        ? {path, id: 0, hasLyrics: own.hasLyrics ?? own.lyrics != null, genre: own.genre ?? null}
+        : null;
+      return {track:indexed,lyrics:wroteLyrics?"tags":"none",genre:wroteGenre?"tags":"none",trackNumber:track!=null?"tags":"none",year:year!=null?"tags":"none",explicit:"none"};
     }};
   `);
   const runner = new URL("./findLyricsAndGenre.ts", import.meta.url).href;
@@ -164,8 +181,19 @@ test("Health retries a miss once and counts a successful file once across runs",
   decided.down = false;
   decided.asked.length = 0;
   const replaced = { ...korn, genre: "Rock", genreReplacement: "Nu Metal", path: "complete.mp3" };
+  const { files: ownFiles, savedTracks } = (await import(boundary)) as unknown as {
+    files: Map<string, { lyrics?: string | null; hasLyrics?: boolean; genre?: string | null }>;
+    savedTracks: unknown[];
+  };
+  ownFiles.set("complete.mp3", { lyrics: "Kept words", hasLyrics: true, genre: "Rock" });
   await api.fixSongs([replaced], "health");
   assert.deepEqual(writtenGenres, ["Nu Metal"]);
+  assert.equal(
+    ownFiles.get("complete.mp3")?.genre,
+    "Nu Metal",
+    "a requested replacement still replaces",
+  );
+  assert.equal(ownFiles.get("complete.mp3")?.lyrics, "Kept words", "the rest of the file stays");
   assert.deepEqual(decided.asked, [], "a replaced tag is already decided");
   assert.equal(calls, beforeLocal);
   for (const album of ["Album", "Album (Deluxe)", "Other", null]) {
@@ -312,7 +340,13 @@ test("Health retries a miss once and counts a successful file once across runs",
   // a lookup no service answered isn't.
   const { kept, written } = (await import(boundary)) as unknown as {
     kept: [string, number, ...string[]][];
-    written: { path: string; lyrics: unknown; genre: unknown; year: unknown; release: unknown }[];
+    written: {
+      path: string;
+      lyrics: unknown;
+      genre: unknown;
+      year: unknown;
+      release: { keepOwn?: boolean; replaceGenre?: boolean } | null;
+    }[];
   };
   const keptOf = (path: string) => kept.filter(([file]) => file === path);
   assert.deepEqual(keptOf("1.mp3"), [
@@ -358,6 +392,32 @@ test("Health retries a miss once and counts a successful file once across runs",
   assert.equal(down.outcome.kind, "failed");
   assert.deepEqual(down.answered, []);
   assert.deepEqual(written, []);
+
+  // Fix Songs started by hand keeps a value another app added since the scan, and indexes it.
+  written.length = 0;
+  savedTracks.length = 0;
+  decided.genre = "Nu Metal";
+  ownFiles.set("gained.mp3", { lyrics: "Added elsewhere", hasLyrics: true, genre: "Shoegaze" });
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json([
+      {
+        trackName: "Song",
+        artistName: "Artist",
+        albumName: "Album",
+        duration: 200,
+        plainLyrics: "Words",
+      },
+    ]),
+  );
+  await api.fixSongs([{ ...song, path: "gained.mp3", hasLyrics: false, genre: null }]);
+  assert.equal(ownFiles.get("gained.mp3")?.lyrics, "Added elsewhere", "lyrics stay");
+  assert.equal(ownFiles.get("gained.mp3")?.genre, "Shoegaze", "genre stays");
+  const lastWritten = (written as unknown as { release?: { keepOwn?: boolean } | null }[]).at(-1);
+  assert.equal(lastWritten?.release?.keepOwn, true);
+  assert.deepEqual(savedTracks, [
+    [{ path: "gained.mp3", id: 0, hasLyrics: true, genre: "Shoegaze" }],
+  ]);
+  decided.genre = null;
 
   // Too full to write safely: the outcome says so, and what was found counts as failed.
   const { WaveNative } = (await import(boundary)) as unknown as {
