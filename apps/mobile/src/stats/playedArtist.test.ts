@@ -13,6 +13,8 @@ import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const harness = {
+  onLoad: undefined as (() => void) | undefined,
+  hold: undefined as Promise<void> | undefined,
   visible: true,
   settled: false,
   sightListeners: new Set<(visible: boolean) => void>(),
@@ -73,6 +75,8 @@ const [{ usePlayedArtist }] = await loadWithStubs<[typeof import("./PlayedEntity
     "./playedEntityOpening": stubModule(
       `export const loadPlayedArtistImage = async (name) => {
          ${t}.loads.push(name);
+         ${t}.onLoad?.();
+         await ${t}.hold;
          return "photo:" + name;
        };
        export const openPlayedRelease = async () => "opened";`,
@@ -95,6 +99,9 @@ const [{ usePlayedArtist }] = await loadWithStubs<[typeof import("./PlayedEntity
       `export const useYtMusicEnabled = () => true, ytMusicEnabled = () => true;`,
     ),
     "@/library/pageOpening": stubModule(`export const openPageFor = async () => true;`),
+    "@/ytmusic/searchAllowance": stubModule(
+      "export const withSearchTurn = (_, __, effect) => effect;",
+    ),
     "@/ytmusic/YtMusic": stubModule(`export const YtMusic = {};`),
   },
 );
@@ -172,3 +179,55 @@ test("an online artist gets its photo once settled, then isn't drawn again for a
     settle(false);
   }
 });
+
+test(
+  "a large DJ grid leaves room for Search and drops unseen photo work",
+  { timeout: 10000 },
+  async () => {
+    harness.loads.length = 0;
+    const hold = Promise.withResolvers<void>();
+    harness.hold = hold.promise;
+    const resumed = Promise.withResolvers<void>();
+    harness.onLoad = () => {
+      if (harness.loads.length === 120) resumed.resolve();
+    };
+    let grid!: ReactTestRenderer;
+    function Face({ id, active }: { id: number; active: boolean }) {
+      usePlayedArtist({ name: "Grid " + id, online: true } as unknown as Artist, active);
+      return null;
+    }
+    const tiles = (active: boolean) =>
+      createElement(
+        "grid",
+        null,
+        Array.from({ length: 120 }, (_, id) => createElement(Face, { id, active, key: id })),
+      );
+    try {
+      await act(() => {
+        grid = create(tiles(true));
+      });
+      await act(() => settle(true));
+      await answered();
+      assert.equal(harness.loads.length, 2);
+      // The DJ search covers the grid while the route stays visible.
+      await act(() => grid.update(tiles(false)));
+      await act(async () => {
+        hold.resolve();
+        await hold.promise;
+      });
+      assert.equal(harness.loads.length, 2);
+      await act(async () => {
+        grid.update(tiles(true));
+      });
+      await act(() => resumed.promise);
+      assert.equal(new Set(harness.loads).size, 120);
+    } finally {
+      hold.resolve();
+      harness.hold = undefined;
+      harness.onLoad = undefined;
+      await act(() => grid.unmount());
+      settle(false);
+      show(true);
+    }
+  },
+);

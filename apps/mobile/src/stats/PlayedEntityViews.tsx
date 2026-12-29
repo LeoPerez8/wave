@@ -4,6 +4,8 @@ import { online } from "@/native/waveNative";
 import { loadPlayedArtistImage, openPlayedRelease } from "./playedEntityOpening";
 import { searchYtAlbums } from "./searchYtAlbums";
 import { artistPhotoName, knownPages } from "@wave/core";
+import { withSearchTurn } from "@/ytmusic/searchAllowance";
+import * as Semaphore from "effect/Semaphore";
 import * as Effect from "effect/Effect";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
@@ -54,8 +56,11 @@ const openOnlineAlbum = async (album: OnlineAlbum): Promise<void> => {
 /** Artist photos looked up this session, by artist: a screen or two of Stats' rankings (Performance rules, 12). */
 const artistImages = knownPages<Promise<string | null>>(64);
 
+// One shared limit for mounted grids and shelves. Typed searches never wait for a photo permit.
+const photos = Semaphore.makeUnsafe(2);
+
 /** Artist photos are requested only while online entries are visible and YT Music is enabled. */
-export const usePlayedArtist = (artist: PlayedArtist) => {
+export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
   const enabled = useYtMusicEnabled();
   const isOnlineArtist = "online" in artist;
   const sight = useScreenSight();
@@ -64,34 +69,59 @@ export const usePlayedArtist = (artist: PlayedArtist) => {
   // screen settling changes nothing an artist shows (#1439). Only an online
   // artist waits on them, for its photo.
   useEffect(() => {
-    if (!isOnlineArtist || !enabled) return;
+    if (!isOnlineArtist || !enabled || !active || photo?.name === artist.name) return;
     let current = true;
     let asked = false;
-    const ask = () => {
-      if (asked || !current || !sight.visible() || !isScreenSettled() || !online()) return;
-      asked = true;
-      const key = artistPhotoName(artist.name);
+    const key = artistPhotoName(artist.name);
+    const ready = () =>
+      current && sight.visible() && isScreenSettled() && online() && ytMusicEnabled();
+    const load = () => {
+      if (!ready()) {
+        asked = false;
+        return Promise.resolve();
+      }
+
       let pending = artistImages.get(key);
       if (pending === undefined) {
         pending = loadPlayedArtistImage(
           artist.name,
           { enabled: ytMusicEnabled, settled: isScreenSettled, visible: sight.visible, online },
-          (name) => appRuntime.runPromise(Effect.flatMap(YtMusic, (yt) => yt.searchArtists(name))),
+          (name) =>
+            appRuntime.runPromise(
+              Effect.flatMap(YtMusic, (yt) =>
+                withSearchTurn(
+                  "artistPhoto",
+                  name,
+                  Effect.suspend(() => (ready() ? yt.searchArtists(name) : Effect.interrupt)),
+                ),
+              ),
+            ),
         );
         artistImages.set(key, pending);
         void pending.catch(() => artistImages.forget(key));
       }
-      void pending
-        .then((url) => {
-          if (!current) return;
-          setPhoto((shown) =>
-            shown?.name === artist.name && shown.url === url ? shown : { name: artist.name, url },
-          );
-        })
-        // A failed lookup is asked again on the next return to the screen.
-        .catch(() => {
-          asked = false;
-        });
+      return (
+        pending
+          .then((url) => {
+            if (!current) return;
+            setPhoto((shown) =>
+              shown?.name === artist.name && shown.url === url ? shown : { name: artist.name, url },
+            );
+          })
+          // A failed lookup is asked again on the next return to the screen.
+          .catch(() => {
+            asked = false;
+          })
+      );
+    };
+    const ask = () => {
+      if (asked || !ready()) return;
+      asked = true;
+      if (artistImages.get(key) !== undefined) {
+        void load();
+        return;
+      }
+      void Effect.runPromise(Semaphore.withPermit(photos, Effect.promise(load)));
     };
     const stopSight = sight.subscribe(ask);
     const stopSettled = onScreenSettled(ask);
@@ -101,7 +131,7 @@ export const usePlayedArtist = (artist: PlayedArtist) => {
       stopSight();
       stopSettled();
     };
-  }, [artist.name, enabled, isOnlineArtist, sight]);
+  }, [active, artist.name, enabled, isOnlineArtist, photo?.name, sight]);
   return {
     unavailable: isOnlineArtist && !enabled,
     image: isOnlineArtist
