@@ -1,4 +1,4 @@
-import { nextRecapCalendarStep, recapCalendarStep } from "@wave/core";
+import { nextRecapCalendarStep, recapCalendarStep, releasedRecaps } from "@wave/core";
 import type { RecapPeriod } from "@wave/core";
 
 /** Years back whose months mark the zone: two zones that agree this far are taken as one. */
@@ -34,7 +34,7 @@ export interface RecapAvailability {
   readonly check: () => void;
 }
 
-/** Shared retained availability; only visible, settled consumers acquire refresh work. */
+/** Reads and retains qualifying periods. Only released periods reach consumers. */
 export const shareRecapAvailability = (options: {
   readonly version: RecapHistoryVersion;
   readonly read: (now: number, signal: AbortSignal) => Promise<readonly RecapPeriod[]>;
@@ -51,7 +51,9 @@ export const shareRecapAvailability = (options: {
   const monotonic = options.monotonic ?? (() => performance.now());
   const zone = options.zone ?? (() => monthZone(now()));
   const clients = new Set<{ active: boolean; changed: () => void }>();
-  let value: readonly RecapPeriod[] | undefined = options.retained?.get();
+  let eligible = options.retained?.get();
+  const get = () => eligible && releasedRecaps(eligible, now());
+  let published = get();
   let cachedFor: string | undefined;
   let wanted: string;
   let clockVersion = 0;
@@ -73,7 +75,7 @@ export const shareRecapAvailability = (options: {
     return `${options.version.get()}/${recapCalendarStep(at)}/${date.getTimezoneOffset()}/${zone()}/${clockVersion}`;
   };
   wanted = key();
-  const same = (next: readonly RecapPeriod[]) =>
+  const same = (value: readonly RecapPeriod[] | undefined, next: readonly RecapPeriod[]) =>
     value !== undefined &&
     value.length === next.length &&
     value.every(
@@ -128,9 +130,13 @@ export const shareRecapAvailability = (options: {
             if (entry.key !== wanted) return;
             cachedFor = entry.key;
             failedFor = undefined;
-            if (!same(next)) {
-              value = next;
+            if (!same(eligible, next)) {
+              eligible = next;
               options.retained?.set(next);
+            }
+            const released = releasedRecaps(next, now());
+            if (!same(published, released)) {
+              published = released;
               for (const client of clients) client.changed();
             }
           },
@@ -145,7 +151,7 @@ export const shareRecapAvailability = (options: {
     });
   };
   return {
-    get: () => value,
+    get,
     check: () => {
       failedFor = undefined;
       update();
