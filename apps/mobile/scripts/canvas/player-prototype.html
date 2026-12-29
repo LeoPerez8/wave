@@ -1,0 +1,488 @@
+<!doctype html>
+<!-- Canvas prototype: try both player interactions on captured Wave screens with injected Canvas assets -->
+<html lang="pt-BR">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Wave · Tocando agora</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font:
+        15px system-ui,
+        sans-serif;
+      color: var(--foreground, #e7eff0);
+    }
+    body.standalone {
+      background: #101416;
+    }
+    main {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      margin: auto;
+      max-width: 760px;
+    }
+    aside {
+      width: 244px;
+    }
+    h2 {
+      font-size: 22px;
+      letter-spacing: -0.8px;
+      margin: 6px 0 18px;
+    }
+    small {
+      font-size: 11px;
+      letter-spacing: 2px;
+      font-weight: 700;
+      color: #69bcb6;
+    }
+    button {
+      cursor: pointer;
+      background: none;
+      border: 0;
+      color: inherit;
+      font: inherit;
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    button:hover {
+      background: #85969c22;
+    }
+    nav button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      font-weight: 550;
+    }
+    nav span {
+      opacity: 0.6;
+      display: inline-block;
+      width: 32px;
+      font: 13px monospace;
+    }
+    .active {
+      background: #58d4ca25 !important;
+      color: #53b9b0;
+    }
+    p {
+      line-height: 1.55;
+      min-height: 70px;
+      font-size: 14px;
+    }
+    #actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    #actions button {
+      background: #89999c24;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    #actions button:first-child {
+      background: #b1eee5;
+      color: #092b29;
+    }
+    #frame {
+      position: relative;
+      overflow: hidden;
+      border-radius: 27px;
+      background: black;
+      box-shadow: 0 0 0 1px #86949950;
+    }
+    #app {
+      width: 384px;
+      height: 832px;
+      transform-origin: 0 0;
+      overflow: hidden;
+      position: relative;
+      background: #000;
+      color: #deebef;
+      user-select: none;
+      touch-action: none;
+      font-family: Arial, sans-serif;
+    }
+    #app * {
+      position: absolute;
+    }
+    #app img {
+      object-fit: cover;
+      pointer-events: none;
+    }
+    #app button {
+      padding: 0;
+    }
+    #bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 18px;
+      border-radius: 28px;
+      background: #8492971f;
+      font-size: 13px;
+    }
+    #bar button {
+      font-size: 20px;
+      padding: 6px 16px;
+    }
+    @media (max-width: 660px) {
+      main {
+        gap: 10px;
+      }
+      aside {
+        width: 100%;
+        max-width: 384px;
+      }
+      h2,
+      small,
+      nav span,
+      #bar {
+        display: none;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px;
+      }
+      nav button {
+        width: auto;
+        font-size: 13px;
+        padding: 6px 8px;
+      }
+      p {
+        min-height: 0;
+        margin: 7px 0;
+      }
+      #actions button {
+        padding: 6px 10px;
+      }
+    }
+    #actions button:hover {
+      filter: brightness(1.15);
+    }
+    #app button:focus-visible {
+      outline: 2px solid #76e2cd;
+    }
+    #app .row:hover,
+    #app .row:focus-visible {
+      background: #ffffff17;
+    }
+    #app .row {
+      text-align: left;
+      padding-left: 65px;
+      font-weight: 500;
+      font-size: 16px;
+    }
+    #app .row:after {
+      content: "›";
+      position: absolute;
+      right: 15px;
+      color: #bdcaca;
+      font-size: 22px;
+      top: 14px;
+    }
+    @media (max-width: 660px) {
+      main {
+        flex-direction: column;
+      }
+      aside {
+        max-width: min(384px, 95%);
+      }
+    }
+  </style>
+  <main>
+    <aside>
+      <small>WAVE &nbsp; / &nbsp; CANVAS</small>
+      <h2>Tocando agora</h2>
+      <p>Toque nos artistas abaixo do título ou arraste a onda em velocidades diferentes.</p>
+      <div id="actions">
+        <button id="artists">Ver artistas</button><button id="simulate">Simular arraste</button>
+      </div>
+    </aside>
+    <div id="frame"><div id="app"></div></div>
+  </main>
+  <script>
+    const assets = {
+      ...ASSETS,
+      artist0:
+        "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages116/v4/d3/e7/94/d3e794ee-55c4-2fca-223e-7286d82c60cd/0639d658-7d94-467e-b2f8-f5e97289a3cf_ami-identity-82f37e93ca0320f79c8cd58e647f7a6b-2024-01-11T18-32-49.462Z_cropped.png/320x320bb.jpg",
+      artist1:
+        "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/88/03/d4/8803d4d4-a6ae-8c5d-9306-51ab69e79ba7/file_cropped.png/320x320bb.jpg",
+    };
+    const $ = (s) => document.querySelector(s),
+      app = $("#app"),
+      box = $("#frame");
+    if (location.protocol === "file:") document.body.className = "standalone";
+    let scale = 1;
+    function fit() {
+      scale = Math.min(
+        1,
+        (innerWidth - 20) / 384,
+        (location.protocol !== "file:" ? 832 : innerHeight - (innerWidth < 661 ? 144 : 32)) / 832,
+      );
+      scale = Math.max(0.5, scale);
+      box.style.width = 384 * scale + "px";
+      box.style.height = 832 * scale + "px";
+      app.style.transform = "scale(" + scale + ")";
+    }
+    onresize = fit;
+    fit();
+    function el(tag, x, y, w, h, css = "", parent = app) {
+      let e = document.createElement(tag);
+      parent.append(e);
+      e.style.cssText =
+        "left:" + x + "px;top:" + y + "px;width:" + w + "px;height:" + h + "px;" + css;
+      return e;
+    }
+    function label(t, x, y, w, size, bold = false, color = "#deebef", parent = app) {
+      let e = el(
+        "div",
+        x,
+        y,
+        w,
+        size + 5,
+        "white-space:nowrap;text-overflow:ellipsis;overflow:hidden;letter-spacing:-.3px;font-size:" +
+          size +
+          "px;font-weight:" +
+          (bold ? 600 : 400) +
+          ";color:" +
+          color,
+        parent,
+      );
+      e.textContent = t;
+      return e;
+    }
+    function pic(key, x = 0, y = 0, w = 384, h = 832, parent = app) {
+      let e = el("img", x, y, w, h, "", parent);
+      e.src = assets[key];
+      return e;
+    }
+    function hit(x, y, w, h, fn, name) {
+      let e = el("button", x, y, w, h);
+      e.onclick = fn;
+      e.ariaLabel = name;
+      return e;
+    }
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    pic("now-playing");
+    pic("892", 24, 128, 336, 336).style.borderRadius = "14px";
+    el("div", 12, 476, 307, 118, "background:black");
+    label("Kingslayer", 24, 497, 180, 21, true);
+    label("›", 135, 494, 22, 24);
+    label("POST HUMAN: SURVIVAL HORROR", 24, 563, 325, 16, false, "#a1b1b5");
+    const names = ["Bring Me The Horizon", "BABYMETAL"];
+    const anchor = hit(18, 523, 348, 37, () => menu(!opened), "Ver artistas da música");
+    anchor.style.cssText +=
+      ";font-size:16px;color:#a1b1b5;letter-spacing:-.4px;padding-left:54px;text-align:left";
+    anchor.textContent = names.join(", ") + "  ›";
+    const shade = hit(0, 0, 384, 832, () => menu(false), "Fechar");
+    shade.style.cssText += ";z-index:1;background:#0003;border-radius:0";
+    const glass = el(
+      "div",
+      23,
+      330,
+      308,
+      136,
+      "z-index:2;background:linear-gradient(135deg,#293237bc,#141a1ded);backdrop-filter:blur(26px) saturate(145%);border:1px solid #ffffff25;box-shadow:0 10px 38px #0008; border-radius:24px;transform-origin:24px 100%",
+    );
+    el("div", 73, 67, 217, 1, "background:#ffffff22", glass);
+    const rows = names.map((name, i) => {
+      const b = el("button", 6, 6 + 62 * i, 294, 60, "border-radius:18px", glass);
+      b.className = "row";
+      b.textContent = name;
+      b.onclick = () => profile(i);
+      return b;
+    });
+    const portraits = names.map((name, i) => {
+      const p = el(
+        "div",
+        23 + i * 16,
+        529,
+        26,
+        26,
+        "border-radius:50%;overflow:hidden;border:1.25px solid black;pointer-events:none;z-index:" +
+          (4 - i),
+      );
+      pic("artist" + i, -4, -2, 32, 32, p);
+      return p;
+    });
+    let opened = false,
+      detail;
+    function menu(active) {
+      if (detail) {
+        detail.remove();
+        detail = null;
+      }
+      opened = active;
+      anchor.style.background = "transparent";
+      anchor.setAttribute("aria-expanded", String(active));
+      $("#artists").textContent = active ? "Fechar menu" : "Ver artistas";
+      for (const layer of [shade, glass]) {
+        layer.style.pointerEvents = active ? "auto" : "none";
+        layer.style.opacity = active ? 1 : 0;
+        layer.inert = !active;
+      }
+      glass.style.transform = active ? "none" : "translateY(12px) scale(.84)";
+      portraits.forEach((p, i) => {
+        p.style.transform = active
+          ? "translate(" + (24 - i * 16) + "px," + (-175 + 62 * i) + "px) scale(1.77)"
+          : "none";
+        p.style.borderColor = active ? "#ffffff28" : "black";
+      });
+    }
+    menu(false);
+    for (const e of [glass, shade, ...portraits])
+      if (!reduced)
+        e.style.transition =
+          "transform .32s cubic-bezier(.2,.83,.22,1),opacity .2s,border-color .22s";
+    $("#artists").onclick = () => menu(!opened);
+    function profile(i) {
+      menu(false);
+      detail = hit(0, 0, 384, 832, () => menu(true), "Voltar aos artistas");
+      detail.style.cssText += ";background:#06090aff;z-index:6";
+      pic("artist" + i, 0, 0, 384, 384, detail);
+      el("div", 0, 246, 384, 140, "background:linear-gradient(transparent,#06090a)", detail);
+      label(names[i], 20, 362, 344, 29, true, "white", detail);
+      label("Aparece em", 24, 451, 280, 20, true, "white", detail);
+      pic("892", 24, 496, 64, 64, detail).style.borderRadius = "8px";
+      label("Kingslayer", 100, 506, 260, 18, true, "white", detail);
+      label(names.join(", "), 100, 534, 264, 14, false, "#a1b1b5", detail);
+      label("‹  Voltar aos artistas", 50, 718, 284, 17, false, "#79e0cd", detail);
+      if (!reduced)
+        detail.animate(
+          { opacity: [0, 1], transform: ["translateX(36px)", "none"] },
+          { duration: 220 },
+        );
+    }
+    document.onkeydown = (e) => {
+      if (e.key === "Escape") menu(!!detail);
+    };
+    const c = el("canvas", 14, 578, 356, 56, "background:black;cursor:ew-resize;touch-action:none");
+    c.width = 1068;
+    c.height = 168;
+    c.tabIndex = 0;
+    c.role = "slider";
+    c.ariaLabel = "Posição na música";
+    c.setAttribute("aria-valuemax", "160");
+    const ctx = c.getContext("2d");
+    ctx.scale(3, 3);
+    ctx.translate(10, 28);
+    el("div", 0, 634, 384, 23, "background:black;pointer-events:none");
+    const left = label("", 24, 632, 88, 14, false, "#a1b1b5"),
+      right = label("", 268, 632, 92, 14, false, "#a1b1b5");
+    right.style.textAlign = "right";
+    let x = 144,
+      drag = false,
+      power = 0,
+      pressure = 0,
+      last = 0,
+      frame = 0,
+      auto = 0;
+    function clock(s) {
+      return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    }
+    function draw(now) {
+      frame = 0;
+      const delta = Math.max(1, Math.min(45, now - last));
+      last = now;
+      pressure = reduced
+        ? Number(drag)
+        : Number(drag) + (pressure - Number(drag)) * Math.exp(-delta / 68);
+      power = reduced ? 0 : power * Math.exp(-delta / 125);
+      ctx.clearRect(-10, -28, 356, 56);
+      ctx.lineWidth = 2 + pressure * 2;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#596b70";
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(336, 0);
+      ctx.stroke();
+      ctx.strokeStyle = ctx.fillStyle = "#70dbcb";
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      for (let i = 0; i < x; i += 8) {
+        const width = Math.min(8, x - i),
+          dist = x - i - width / 2;
+        const amp = 2.5 + (1.4 * pressure + power * 6.7) * Math.exp(-(((dist - 19) / 25) ** 2));
+        ctx.quadraticCurveTo(i + width / 2, ((i % 16 ? 1 : -1) * amp * width) / 4, i + width, 0);
+      }
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, 0, 6 + pressure * 2, 0, Math.PI * 2);
+      ctx.fill();
+      const sec = Math.round((x * 160) / 336);
+      left.textContent = clock(sec);
+      right.textContent = "− " + clock(160 - sec);
+      c.setAttribute("aria-valuenow", sec);
+      c.setAttribute("aria-valuetext", clock(sec));
+      if (power > 0.002 || Math.abs(Number(drag) - pressure) > 0.002) request();
+    }
+    function request() {
+      if (!frame) frame = requestAnimationFrame(draw);
+    }
+    let moved = 0;
+    function move(v, initial = false) {
+      const next = Math.min(336, Math.max(0, v)),
+        now = performance.now();
+      if (!initial)
+        power = Math.max(power, Math.min(1, Math.abs(next - x) / Math.max(7, now - moved) / 0.85));
+      moved = now;
+      x = next;
+      request();
+    }
+    function manual(e, start) {
+      move((e.clientX - c.getBoundingClientRect().left) / scale - 10, start);
+    }
+    c.onpointerdown = (e) => {
+      auto++;
+      drag = true;
+      c.setPointerCapture(e.pointerId);
+      manual(e, true);
+    };
+    c.onpointermove = (e) => {
+      if (c.hasPointerCapture(e.pointerId)) manual(e, false);
+    };
+    c.onlostpointercapture = () => {
+      drag = false;
+      request();
+    };
+    c.onkeydown = (e) => {
+      if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+        auto++;
+        drag = false;
+        move(x + (e.key === "ArrowLeft" ? -10.5 : 10.5), true);
+      }
+    };
+    $("#simulate").onclick = () => {
+      menu(false);
+      const id = ++auto,
+        start = performance.now(),
+        from = x,
+        to = x > 235 ? 85 : 301;
+      drag = true;
+      function step(now) {
+        if (id !== auto) return;
+        const t = reduced ? 1 : Math.min(1, (now - start) / 1450);
+        move(
+          from +
+            (to - from) * (0.5 - 0.5 * Math.cos(t * Math.PI)) +
+            32 * Math.sin(4 * Math.PI * t) * Math.sin(Math.PI * t),
+        );
+        if (t < 1) requestAnimationFrame(step);
+        else {
+          drag = false;
+          request();
+        }
+      }
+      requestAnimationFrame(step);
+    };
+    draw(performance.now());
+  </script>
+</html>
