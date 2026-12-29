@@ -411,9 +411,11 @@ Use bold Inter for the main figures and titles and lighter labels for ranks and 
 The regular viewer carries the controls and segments. Full screen hides them all.
 Swipe to turn the page and tap to return. Nothing advances on a timer.
 
-The fields follow the theme (#2361): Core's `recapTint` turns each field's hue to the primary
-(summary, album, a month's entry) or the secondary (artist, a year's entry), with a pastel ink of
-that hue; a white or grey theme ink gives Wave's teal or ember. Entry tiles and the ready card are
+The neutral theme uses mint for the summary, peach for the artist, orange for the
+song and lavender for musical age. Keep the original iridescent fields for habits and
+album. A custom primary tints the summary, habits, album and monthly entries, and a
+custom secondary tints the artist and yearly entries (#2361).
+Entry tiles and the ready card are
 crops of the same fields with a dark scrim at the foot and the 16dp `recap` corner: a month's
 tile is square, a year's spans two, and the ready card is a banner with the month large. A
 monthly tile separates month and year into two localized lines.
