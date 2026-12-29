@@ -682,6 +682,46 @@ answer (its over-quota error names the key), nothing cached, and a log line that
 `ticketmaster answered <status>`. A Worker without `TICKETMASTER_API_KEY` or
 `TICKETMASTER_LIMITER` answers `503 { "error": "unavailable" }`.
 
+### `GET /v1/shows?artist=<name>&countryCode=<cc>`
+
+This signed-in lookup supplements the existing Ticketmaster routes. The two parameters
+are required exactly once, with no extras. The artist must be nonblank and at most 500
+characters, the country two uppercase letters. A bad request gets 400. The response
+is `{ "shows": [...], "failed": [...] }`, with Core's `FollowShow` rows and the names of
+sources that failed or ran out of budget. The phone can retain their previous shows and
+combine fresh results with Ticketmaster in local time. Disabled sources are skipped.
+With none enabled, both lists are empty and no provider allowance is charged.
+
+**Activation (#3168).** Deploy migration `0036_show_budgets` with this Worker before
+the phone release. Each source is off until the owner has permission covering Wave's
+use, including ticket links, attribution, storage and which artists may be requested.
+Set only approved secrets with `pnpm exec wrangler secret put <name>` from `apps/sync`.
+
+- `BANDSINTOWN_APP_ID` requires permission to request any followed artist, beyond
+  access limited to one artist. One [upcoming events request](https://help.artists.bandsintown.com/en/articles/9186477-api-documentation).
+- `SONGKICK_API_KEY` requires licensed access. One [artist search](https://www.songkick.com/developer/artist-search),
+  then the first page of the matching artist's [calendar](https://www.songkick.com/developer/upcoming-events-for-artist).
+- `EVENTIM_BR_ARTISTS` is a JSON map of approved artist names to exact authorized pages,
+  for example `{"Example":"https://www.eventim.com.br/artist/example/"}`. Only Brazilian
+  lookups use it. The Worker reads JSON-LD from that page alone. No redirects are followed.
+- Set `SHOW_LIMITS` last. Include only authorized sources, named `bandsintown`, `songkick`
+  or `eventim`. An example shape is `{"songkick":{"perDay":100,"spacingMs":1500,"ttlSeconds":3600}}`.
+  Choose values within the grant, including any quota used elsewhere. Leave a source off
+  when its terms cannot be met. Removing its entry disables it.
+
+All three numbers must be integers. Wave accepts 1–1,000 outbound requests per UTC day,
+1,000–86,400,000 ms minimum spacing after each response and 0–43,200 seconds of shared
+cache time (0 disables caching). Songkick needs at least two calls a day and at most
+5,000 ms spacing so both calls fit the wait limit. Missing or invalid settings disable
+that source. These bounds describe Wave's implementation. Provider terms may be stricter.
+
+Each uncached request, even a failed one, takes a turn in Turso across accounts and
+Worker instances. A busy source waits at most five seconds for a turn. A provider's
+429 defers further calls until its `Retry-After` (seconds or HTTP date, one hour
+without a usable value). The cache holds parsed results only, keyed by a hash without
+credentials or account details. The phone receives no upstream errors, credentials or
+raw pages. Account limits include cache hits and are independent of Ticketmaster.
+
 ### `GET /v1/looks?sort=<popular|new>&cursor=<cursor>`
 
 The community gallery (docs/spec.md, Looks), for anyone: the published, live Looks of every
@@ -892,6 +932,7 @@ wrong clock changes nothing. One query returns at most one row per other account
 | 429    | `{ "error": "limit", "limit": "maxTicketmasterRequestsPerMinute" }`, with `Retry-After`        |
 | 429    | `{ "error": "limit", "limit": "maxTicketmasterAttractionSearchesPerDay" }`, with `Retry-After` |
 | 429    | `{ "error": "limit", "limit": "maxTicketmasterEventLookupsPerDay" }`, with `Retry-After`       |
+| 429    | `{ "error": "limit", "limit": "maxShowLookupsPerDay" }`, with `Retry-After`                    |
 | 429    | `{ "error": "limit", "limit": "maxLogBytesPerDay" }`, with `Retry-After`                       |
 | 500    | `{ "error": "internal" }`                                                                      |
 | 502    | `{ "error": "upstream_failed" }`                                                               |
@@ -937,6 +978,7 @@ wrong clock changes nothing. One query returns at most one row per other account
 | `maxTicketmasterRequestsPerMinute`        | 300       | the Ticketmaster routes, per account                 |
 | `maxTicketmasterAttractionSearchesPerDay` | 200       | attraction searches, cached or not, per account      |
 | `maxTicketmasterEventLookupsPerDay`       | 200       | event lookups, cached or not, per account            |
+| `maxShowLookupsPerDay`                    | 200       | extra show lookups, cached or not, per account       |
 | `maxLogBytesPerRequest`                   | 512 KiB   | an app log upload's gzip body                        |
 | `maxLogBytesPerDay`                       | 5 MiB     | app log bytes per account and UTC day                |
 | `maxOrbitSummaryBytes`                    | 64 KiB    | a public orbit summary (`PUT /v1/orbit`)             |
@@ -1059,7 +1101,8 @@ The rows the service keeps for itself, apart from the synced Library, and what b
 | Table                   | Bound                                                                                      |
 | ----------------------- | ------------------------------------------------------------------------------------------ |
 | `usage_warnings`        | today and the 29 UTC days before, deleted by the usage watch                               |
-| `upstream_usage`        | one row per account and provider count (three today), reset by the next UTC day's request  |
+| `upstream_usage`        | one row per account and provider count (four today), reset by the next UTC day's request   |
+| `show_budgets`          | one row per additional show source with its daily count and next allowed request           |
 | `log_usage`             | one row per account, overwritten by the next UTC day's upload; deleted with the account    |
 | `sign_in_windows`       | `maxSignInKeysPerMinute` keys of the current minute; a sign-in deletes older minutes' rows |
 | `sessions`              | ended by sign-out, 90 idle days or account deletion (`POST /v1/session`)                   |
@@ -1094,7 +1137,7 @@ It compares, against the limits it's checking (`SELECTED_LIMITS` in `src/compati
 - per account and synced table, rows held with tombstones counted, against the table's limit;
 - this minute's sign-in counters against `maxSignInKeysPerMinute`, and older ones apart;
 - `usage_warnings` rows against 60, and those older than the 30 days kept;
-- `upstream_usage` rows, and the most one account holds, against three.
+- `upstream_usage` rows, and the most one account holds, against four.
 
 The result is `compatible`, `incompatible` or `insufficient-evidence`, dated, with the
 environment's name, the revision checked and the reasons. Over `maxAccounts`, `maxSessionsPerAccount`
@@ -1142,6 +1185,10 @@ invocation logs off):
 | `ALLOWED_EMAILS`             | secret | optional: emails that may sign in, separated by commas                      |
 | `GENIUS_ACCESS_TOKEN`        | secret | Genius's client access token, for the Genius routes                         |
 | `TICKETMASTER_API_KEY`       | secret | Ticketmaster Discovery's API key, for the Ticketmaster routes               |
+| `BANDSINTOWN_APP_ID`         | secret | optional authorized Bandsintown app ID                                      |
+| `SONGKICK_API_KEY`           | secret | optional licensed Songkick key                                              |
+| `EVENTIM_BR_ARTISTS`         | secret | optional authorized artist page map                                         |
+| `SHOW_LIMITS`                | secret | optional grants for the extra show sources, see Activation above            |
 | `UPDATE_PASS_SIGNING_KEY`    | secret | optional Ed25519 PKCS#8 private key for update passes, as PEM or base64     |
 | `CLOUDFLARE_ACCOUNT_ID`      | secret | optional, for the usage watch: the Cloudflare account id                    |
 | `CLOUDFLARE_ANALYTICS_TOKEN` | secret | optional, for the usage watch: a token with only Account Analytics Read     |

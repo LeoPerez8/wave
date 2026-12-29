@@ -16,9 +16,10 @@ import {
 import { runMaintenance } from "./maintenance.ts";
 import { tursoDatabase, tursoStatements } from "./turso.ts";
 import type { UsageSecrets } from "./usage.ts";
+import type { ShowSecrets } from "./shows.ts";
 import { warmUp } from "./warmup.ts";
 
-export interface Env extends UsageSecrets {
+export interface Env extends UsageSecrets, ShowSecrets {
   readonly UPDATE_PASS_SIGNING_KEY?: string;
   readonly TURSO_DATABASE_URL?: string;
   readonly TURSO_AUTH_TOKEN?: string;
@@ -113,6 +114,7 @@ const serviceFor = (env: Env): SyncService | null => {
     googleKeys: keys,
     memory,
     upstream,
+    shows: env,
     ...(geniusAccess === undefined ? {} : { genius: geniusAccess }),
     ...(ticketmasterAccess === undefined ? {} : { ticketmaster: ticketmasterAccess }),
     ...(env.ALLOWED_EMAILS === undefined ? {} : { allowedEmails: env.ALLOWED_EMAILS }),

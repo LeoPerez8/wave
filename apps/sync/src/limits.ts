@@ -129,6 +129,8 @@ export const SYNC_LIMITS = {
    */
   maxTicketmasterAttractionSearchesPerDay: 200,
   maxTicketmasterEventLookupsPerDay: 200,
+  /** One additional lookup per checked artist, independently of Ticketmaster. */
+  maxShowLookupsPerDay: 200,
   /**
    * The largest app log upload (`POST /v1/logs`), in bytes of the gzip body as sent: Core's
    * `LOG_UPLOAD_MAX_BYTES` caps the text before it's compressed, so a phone stays under it.

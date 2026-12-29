@@ -19,6 +19,7 @@ import {
   parseListeningStart,
   parseOrbitSummary,
   sha256Hex,
+  showsParams,
   ticketmasterUpstreamUrl,
 } from "@wave/core";
 import {
@@ -54,6 +55,7 @@ import { galleryOffset, gallerySort, listGallery, recordApply } from "./looksGal
 import { keepListening, servedListening } from "./listening.ts";
 import { keepOrbit, removeOrbit, servedOrbits } from "./orbits.ts";
 import { SESSION_UNUSED_MS } from "./sessions.ts";
+import { type ShowSecrets, showSources, lookupShows } from "./shows.ts";
 import {
   type PushBatch,
   inWriteTransaction,
@@ -135,6 +137,7 @@ export interface SyncServiceOptions {
    * without it the Ticketmaster routes answer 503.
    */
   readonly ticketmaster?: ProviderAccess;
+  readonly shows?: ShowSecrets;
   /** Waits [ms] for a provider's turn (`setTimeout` by default). */
   readonly wait?: (ms: number) => Promise<void>;
   /** Where app logs go (`LOGS`); without it `POST /v1/logs` answers 503. */
@@ -1257,6 +1260,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
   });
 
   const upstream: Upstream = options.upstream ?? { fetch: timedFetch, cache: null };
+  const sources = showSources(options.shows ?? {});
 
   /**
    * Counts one of [accountId]'s requests on its `upstream_usage` [row] today
@@ -1550,6 +1554,24 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     "GET /v1/genius/referents": genius,
     "GET /v1/ticketmaster/attractions": ticketmaster,
     "GET /v1/ticketmaster/events": ticketmaster,
+    "GET /v1/shows": withSession(async ({ url }, session) => {
+      const params = showsParams(url.searchParams);
+      if (!params) throw failure(400, "bad_request");
+      if (sources.length === 0) return proxiedAnswer(JSON.stringify({ shows: [], failed: [] }));
+      await countUpstream(session.accountId, "shows", "maxShowLookupsPerDay");
+      return proxiedAnswer(
+        JSON.stringify(
+          await lookupShows(sources, {
+            ...params,
+            origin: url.origin,
+            upstream,
+            db,
+            now,
+            wait,
+          }),
+        ),
+      );
+    }),
     "GET /v1/looks": lookGallery,
     "POST /v1/looks/apply": applyLook,
     "POST /v1/logs": uploadLog,

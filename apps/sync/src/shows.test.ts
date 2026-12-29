@@ -1,0 +1,247 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { harness } from "./testing.ts";
+
+const path = "/v1/shows?artist=Ana&countryCode=BR";
+
+test("extra shows need a session and a fixed query even with all sources disabled", async () => {
+  const service = await harness();
+  assert.equal((await service.request("GET", path)).status, 401);
+  const session = await service.signIn();
+  for (const invalid of [path + "&url=x", path + "&artist=x", "/v1/shows?artist=Ana"]) {
+    assert.equal((await service.request("GET", invalid, { session })).status, 400);
+  }
+  const response = await service.request("GET", path, { session });
+  assert.deepEqual(await response.json(), { shows: [], failed: [] });
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.deepEqual(service.upstream.calls, []);
+});
+
+const limits = { perDay: 2, spacingMs: 1000, ttlSeconds: 3600 };
+const bands = {
+  BANDSINTOWN_APP_ID: "worker-only",
+  SHOW_LIMITS: JSON.stringify({ bandsintown: limits }),
+};
+const event = {
+  id: "456",
+  lineup: ["Ana"],
+  datetime: "2028-01-20T20:00:00",
+  venue: { city: "Rio", name: "Arena", country: "Brazil" },
+  url: "https://www.bandsintown.com/e/456",
+};
+
+test("two accounts share successful lookups and a daily budget across artists", async () => {
+  const service = await harness({ shows: bands });
+  service.upstream.answer = () => Response.json([event]);
+  const session = await service.signIn();
+  const bo = await service.signIn({ sub: "google-sub-2", email: "bo@example.com" });
+  const get = async (artist: string, token: string) =>
+    (await service.request("GET", path.replace("Ana", artist), { session: token })).json();
+  for (const token of [session, bo]) {
+    const reply = await get("Ana", token);
+    assert.equal(reply.shows[0].ticketUrl, event.url);
+    assert.deepEqual(reply.failed, []);
+  }
+  assert.equal(service.upstream.calls.length, 1);
+  assert.equal(
+    service.upstream.calls[0]?.url,
+    "https://rest.bandsintown.com/artists/Ana/events?date=upcoming&app_id=worker-only",
+  );
+  await get("Another", bo);
+  assert.deepEqual(await get("Third", session), { shows: [], failed: ["bandsintown"] });
+  assert.equal(service.upstream.calls.length, 2);
+  assert.ok(service.upstream.calls[1]!.at - service.upstream.calls[0]!.at >= 1000);
+  service.now += 86400000;
+  await get("Ana", bo);
+  assert.equal(service.upstream.calls.length, 3);
+});
+
+const artistPage = "https://www.eventim.com.br/artist/ana/";
+const all = {
+  ...bands,
+  SONGKICK_API_KEY: "secret-key",
+  EVENTIM_BR_ARTISTS: JSON.stringify({
+    Ana: artistPage,
+    Other: "https://www.eventim.com.br.example/artist/other/",
+  }),
+  SHOW_LIMITS: JSON.stringify({ bandsintown: limits, songkick: limits, eventim: limits }),
+};
+
+test("a Bandsintown outage leaves Songkick and authorized Eventim Brazil tickets available", async () => {
+  const service = await harness({ shows: all });
+  const session = await service.signIn();
+  service.upstream.answer = (url) => {
+    if (url === artistPage)
+      return new Response(
+        '<script type="application/ld+json">' +
+          JSON.stringify({
+            "@type": "MusicEvent",
+            startDate: "2028-02-20",
+            location: { name: "Arena", address: { addressLocality: "Rio", addressCountry: "BR" } },
+            url: "https://www.eventim.com.br/event/456",
+          }) +
+          "</script>",
+        { headers: { "content-type": "text/html" } },
+      );
+    if (url === "https://api.songkick.com/api/3.0/search/artists.json?query=Ana&apikey=secret-key")
+      return Response.json({
+        resultsPage: { status: "ok", results: { artist: [{ id: 54, displayName: "Ana" }] } },
+      });
+    if (url === "https://api.songkick.com/api/3.0/artists/54/calendar.json?apikey=secret-key")
+      return Response.json({
+        resultsPage: {
+          status: "ok",
+          results: {
+            event: [
+              {
+                id: 88,
+                start: { date: "2028-02-19" },
+                venue: {
+                  displayName: "Arena",
+                  metroArea: { displayName: "Rio", country: { displayName: "Brazil" } },
+                },
+                uri: "https://www.songkick.com/concerts/88",
+              },
+            ],
+          },
+        },
+      });
+    return new Response("worker-only", { status: 429, headers: { "retry-after": "600" } });
+  };
+  const ask = async () => (await service.request("GET", path, { session })).json();
+  const result = await ask();
+  assert.deepEqual(result.failed, ["bandsintown"]);
+  assert.deepEqual(
+    result.shows.map((s: { ticketUrl: string }) => s.ticketUrl),
+    ["https://www.songkick.com/concerts/88", "https://www.eventim.com.br/event/456"],
+  );
+  assert.equal(service.upstream.calls.length, 4);
+  assert.equal(service.upstream.cached(), 3);
+  assert.deepEqual(await ask(), result);
+  assert.equal(service.upstream.calls.length, 4);
+  service.now += 600000;
+  await ask();
+  assert.equal(service.upstream.calls.length, 5);
+});
+
+test("the phone cannot choose a different host, follow a redirect or request Eventim outside Brazil", async () => {
+  const service = await harness({
+    shows: { SHOW_LIMITS: all.SHOW_LIMITS, EVENTIM_BR_ARTISTS: all.EVENTIM_BR_ARTISTS },
+  });
+  const session = await service.signIn();
+  service.upstream.answer = () => Response.redirect("https://other.test");
+  for (const query of [
+    path.replace("Ana", "Other"),
+    path.replace("BR", "US"),
+    path.replace("Ana", "Unlisted"),
+  ]) {
+    assert.deepEqual(await (await service.request("GET", query, { session })).json(), {
+      shows: [],
+      failed: [],
+    });
+  }
+  assert.deepEqual(await (await service.request("GET", path, { session })).json(), {
+    shows: [],
+    failed: ["eventim"],
+  });
+  assert.deepEqual(
+    service.upstream.calls.map((c) => c.url),
+    [artistPage],
+  );
+});
+
+test("limits must be explicit and malformed or disabled grants cost no calls", async () => {
+  for (const shows of [
+    { BANDSINTOWN_APP_ID: bands.BANDSINTOWN_APP_ID },
+    { SHOW_LIMITS: all.SHOW_LIMITS },
+    { ...bands, SHOW_LIMITS: "invalid" },
+    { ...bands, SHOW_LIMITS: JSON.stringify({ bandsintown: { ...limits, perDay: 0 } }) },
+  ]) {
+    const service = await harness({ shows });
+    const session = await service.signIn();
+    assert.deepEqual(await (await service.request("GET", path, { session })).json(), {
+      shows: [],
+      failed: [],
+    });
+    assert.deepEqual(service.upstream.calls, []);
+  }
+});
+
+test("different Worker instances cannot spend the same last call", async () => {
+  const shows = {
+    ...bands,
+    SHOW_LIMITS: JSON.stringify({ bandsintown: { ...limits, perDay: 1 } }),
+  };
+  const a = await harness({ shows });
+  const b = await harness({ shows }, a.db);
+  a.upstream.answer = b.upstream.answer = () => Response.json([]);
+  const session = await a.signIn();
+  const bo = await b.signIn({ sub: "google-sub-2", email: "bo@example.com" });
+  const replies = await Promise.all([
+    a.request("GET", path, { session }),
+    b.request("GET", path, { session: bo }),
+  ]);
+  assert.equal(a.upstream.calls.length + b.upstream.calls.length, 1);
+  const results = await Promise.all(replies.map((r) => r.json()));
+  assert.deepEqual(
+    results.flatMap((r) => r.failed),
+    ["bandsintown"],
+  );
+});
+
+test("a cached lookup counts against the account's allowance independently of Ticketmaster", async () => {
+  const service = await harness({ shows: bands, limits: { maxShowLookupsPerDay: 2 } });
+  service.upstream.answer = () => Response.json([]);
+  const session = await service.signIn();
+  const ask = () => service.request("GET", path, { session });
+  assert.equal((await ask()).status, 200);
+  assert.equal((await ask()).status, 200);
+  const limited = await ask();
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("retry-after"), "43200");
+  assert.equal(service.upstream.calls.length, 1);
+  assert.equal(
+    (await service.request("GET", "/v1/ticketmaster/attractions?keyword=Ana", { session })).status,
+    200,
+  );
+});
+
+test("no cache or reply holds a reflected credential", async () => {
+  const service = await harness({ shows: bands });
+  service.upstream.answer = () =>
+    Response.json([{ ...event, url: "https://tickets.example/?app_id=worker-only" }]);
+  const session = await service.signIn();
+  const result = await service.request("GET", path, { session });
+  assert.deepEqual(await result.json(), { shows: [], failed: ["bandsintown"] });
+  assert.equal(service.upstream.cached(), 0);
+});
+
+test("a shared cache keeps the country's filtered results separate", async () => {
+  const service = await harness({ shows: bands });
+  service.upstream.answer = () => Response.json([event]);
+  const session = await service.signIn();
+  const br = await service.request("GET", path, { session });
+  assert.equal((await br.json()).shows.length, 1);
+  const pt = await service.request("GET", path.replace("BR", "PT"), { session });
+  assert.deepEqual(await pt.json(), { shows: [], failed: [] });
+});
+
+test("Songkick needs a grant that fits both search and calendar without caching", async () => {
+  for (const grant of [
+    { ...limits, spacingMs: 6000 },
+    { ...limits, perDay: 1 },
+  ]) {
+    const service = await harness({
+      shows: {
+        SONGKICK_API_KEY: all.SONGKICK_API_KEY,
+        SHOW_LIMITS: JSON.stringify({ songkick: { ...grant, ttlSeconds: 0 } }),
+      },
+    });
+    const session = await service.signIn();
+    assert.deepEqual(await (await service.request("GET", path, { session })).json(), {
+      shows: [],
+      failed: [],
+    });
+    assert.deepEqual(service.upstream.calls, []);
+  }
+});
