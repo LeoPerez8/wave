@@ -126,7 +126,9 @@ describe("tokens in Now Playing, menus, DJ, Recognize and sharing", () => {
     );
     const named = [...literalMs].join("|") || "$^";
     assert.deepEqual(
-      offending(new RegExp(`duration: ([1-9]|(${named})\\b)|\\b(damping|stiffness): \\d`)),
+      offending(
+        new RegExp(`(?:duration|fillMotionMs): ([1-9]|(${named})\\b)|\\b(damping|stiffness): \\d`),
+      ),
       [],
     );
   });

@@ -1,6 +1,7 @@
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import {
   GHOST_WAVE,
+  MOTION_MS,
   UNDERLINE_WAVE,
   currentEntry,
   ghostWaveFrame,
@@ -169,7 +170,9 @@ export function Scrubber() {
       "worklet";
       const target = Number(down);
       pressure.set(
-        reduceMotion ? target : withTiming(target, { duration: 7 * 68, easing: scrubDecay }),
+        reduceMotion
+          ? target
+          : withTiming(target, { duration: MOTION_MS.scrubPressure, easing: scrubDecay }),
       );
     },
     [pressure, reduceMotion],
@@ -235,7 +238,9 @@ export function Scrubber() {
           const lift = scrubLift(event.velocityX, reduceMotion);
           if (lift > 0 && lift >= speedLift.get()) {
             speedLift.set(lift);
-            speedLift.set(withTiming(0, { duration: 7 * 125, easing: scrubDecay }));
+            speedLift.set(
+              withTiming(0, { duration: MOTION_MS.scrubSpeedDecay, easing: scrubDecay }),
+            );
           }
         },
         onDeactivate: (event: { x: number; canceled: boolean }) => {

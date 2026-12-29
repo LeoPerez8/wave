@@ -2,7 +2,13 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { View, ScrollView, StyleSheet, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { RADIUS, fullRadius, type OverlayRect, type StreamedArtistTarget } from "@wave/core";
+import {
+  MOTION_MS,
+  RADIUS,
+  fullRadius,
+  type OverlayRect,
+  type StreamedArtistTarget,
+} from "@wave/core";
 import { BACKDROP } from "@/chrome/chrome";
 import { Glass } from "@/glass/Glass";
 import { pressedRect } from "@/motion/pressedRect";
@@ -73,7 +79,7 @@ export function ArtistStack({ ids, targets, label, children, fallback }: Props) 
     setExpanded(true);
     handle.current = openOverlay({
       fills: true,
-      fillMotionMs: 320,
+      fillMotionMs: MOTION_MS.artistStack,
       label: strings.library.goToArtist,
       onClosed: () => {
         handle.current = null;
