@@ -94,8 +94,7 @@ test("a fling ends once on rest, interruption, leaving the route or unmount", as
   const started: number[] = [];
   const stopped: number[] = [];
   registerScrollTiming({
-    begin(id, screen, tag) {
-      assert.equal(screen, "/artist/[id]");
+    begin(id, tag) {
       assert.equal(tag, 7);
       started.push(id);
     },

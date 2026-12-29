@@ -100,8 +100,8 @@ class AppLogModule : Module() {
     // Resolve from Expo's async queue so JS yields without Android's screen-off timer tick.
     AsyncFunction("backgroundTurn") { -> Unit }
 
-    Function("beginScroll") { id: Int, screen: String, tag: Int ->
-      scrolls.begin(id, screen, tag)
+    Function("beginScroll") { id: Int, tag: Int ->
+      scrolls.begin(id, tag)
     }
     Function("endScroll") { id: Int -> scrolls.stop(id) }
     Function("takeScrolls") { scrolls.take() }

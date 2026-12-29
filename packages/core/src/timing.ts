@@ -181,7 +181,6 @@ export interface TimingWindow {
   readonly lostTaps?: number;
   readonly hitches?: readonly number[];
   /** What was counted but not timed (#2786). Without it the line leaves out the interactions. */
-  readonly scrolls?: readonly { readonly screen: string; readonly lostMsPerSecond: number }[];
   readonly interactions?: readonly InteractionCount[];
 }
 
@@ -410,22 +409,14 @@ const timedByScreen = (measurements: readonly TimingMeasurements[]): string => {
 const interactionParts = (
   measurements: readonly TimingMeasurements[],
   interactions: readonly InteractionCount[],
-  scrolls: TimingWindow["scrolls"],
 ): string[] => {
-  const byScreen = new Map<string, number[]>();
-  for (const { screen, lostMsPerSecond } of scrolls ?? []) {
-    if (!Number.isFinite(lostMsPerSecond) || lostMsPerSecond < 0) continue;
-    const samples = byScreen.get(screen) ?? [];
-    samples.push(lostMsPerSecond);
-    byScreen.set(screen, samples);
-  }
   const parts: string[] = [];
   const timed = [timedByScreen(measurements)].filter(Boolean);
   let total = measurements.length;
   const rate = (value: number) => Math.round(value) + " ms/s";
   const counted = interactions.flatMap((entry) => {
     if (entry.kind !== "scroll") return [entry];
-    const values = byScreen.get(entry.screen)?.slice(0, entry.count);
+    const values = entry.scrollRates;
     if (!values?.length) return [entry];
     const group = `scroll on ${entry.screen} ${values.length}`;
     parts.push(`${group} ${distribution(values, rate)}`);
@@ -497,9 +488,7 @@ export const speedSummaryLine = (window: TimingWindow): string | null => {
   const hitches = window.hitches ?? [];
   parts.push(
     `slow ${measurements.filter(timingBudgetExceeded).length}, lost ${window.lostTaps ?? 0}, hitches ${hitches.length} (longest ${timingDuration(hitches.reduce((max, ms) => Math.max(max, ms), 0))})`,
-    ...(window.interactions === undefined
-      ? []
-      : interactionParts(measurements, counted, window.scrolls)),
+    ...(window.interactions === undefined ? [] : interactionParts(measurements, counted)),
   );
   return parts.join("; ");
 };

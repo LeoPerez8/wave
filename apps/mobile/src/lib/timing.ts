@@ -33,7 +33,7 @@ export const registerPerfPlayback = (read: () => boolean): void => {
   registerInputLoad(() => JSON.stringify(observedLoad(activeWork(), read())));
 };
 registerScrollTiming({
-  begin: (id, screen, tag) => WaveAppLog?.beginScroll?.(id, screen, tag),
+  begin: (id, tag) => WaveAppLog?.beginScroll?.(id, tag),
   end: (id) => WaveAppLog?.endScroll?.(id),
 });
 const session = createTimingSession({

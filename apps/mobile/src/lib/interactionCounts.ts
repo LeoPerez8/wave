@@ -17,8 +17,7 @@ export const interactionCounter: InteractionCounter = createInteractionCounter((
 
 let route = "/";
 let surface: string | undefined;
-let scrollPort:
-  { begin(id: number, screen: string, tag: number): void; end(id: number): void } | undefined;
+let scrollPort: { begin(id: number, tag: number): void; end(id: number): void } | undefined;
 export const registerScrollTiming = (port: NonNullable<typeof scrollPort>): void => {
   scrollPort = port;
 };
@@ -31,9 +30,10 @@ export const endScroll = (id = active): void => {
 };
 export const beginScroll = (tag: number | null): number => {
   endScroll();
-  interactionCounter.claim("scroll");
-  active = ++serial;
-  if (tag !== null) scrollPort?.begin(active, surface ?? route, tag);
+  const id = ++serial;
+  if (!interactionCounter.claimScroll(id) || tag === null) return 0;
+  active = id;
+  scrollPort?.begin(id, tag);
   return active;
 };
 let shown = "/";

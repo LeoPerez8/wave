@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createInteractionCounter } from "@wave/core";
+import { createInteractionCounter, type ScrollReading } from "@wave/core";
 import { createTimingSession, type InteractionStamp } from "./timingSession.ts";
 
 const setup = (
@@ -18,7 +18,7 @@ const setup = (
   const events: string[] = [];
   const timers: (() => void)[] = [];
   const interactions = createInteractionCounter(() => now);
-  const scrolls: { screen: string; lostMsPerSecond: number }[] = [];
+  const scrolls: ScrollReading[] = [];
   const session = createTimingSession({
     takeScrolls: () => scrolls.splice(0),
     ...(counting ? { interactions } : {}),
@@ -1085,8 +1085,8 @@ test("a short return keeps scroll readings until the summary that counts their d
   interactions.count("typing");
   session.leave();
   interactions.showing("/albums");
-  interactions.claim("scroll");
-  scrolls.push({ screen: "/albums", lostMsPerSecond: 7 });
+  interactions.claimScroll(1);
+  scrolls.push({ id: 1, lostMsPerSecond: 7 });
   session.leave();
   assert.equal(lines.length, 1);
   wallAt(wall() + 300_000);

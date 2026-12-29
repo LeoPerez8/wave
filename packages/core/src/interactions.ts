@@ -33,7 +33,14 @@ export const COUNTED_KIND_NAMES: Readonly<Record<CountedKind, string>> = {
   unknown: "unknown",
 };
 
+/** Temporary drag id, local to the runtime. Only the rate reaches the log. */
+export interface ScrollReading {
+  readonly id: number;
+  readonly lostMsPerSecond: number;
+}
+
 export interface InteractionCount {
+  readonly scrollRates?: readonly number[];
   readonly kind: CountedKind;
   readonly screen: string;
   readonly count: number;
@@ -69,6 +76,8 @@ export interface InteractionCounter {
   readonly touchLifted: (x: number, y: number) => void;
   /** A native scroll, a gesture or the system took the touch over. */
   readonly touchTaken: () => void;
+  /** Only a drag that claimed its own touch can supply a scroll reading. */
+  readonly claimScroll: (id: number) => boolean;
   /** The open touch was a [kind]; with none open (a screen reader's action), one is counted. */
   readonly claim: (kind: CountedKind) => void;
   /** One more [kind], which no touch on Wave made (a key of the keyboard). */
@@ -85,7 +94,7 @@ export interface InteractionCounter {
    */
   readonly left: () => void;
   /** The totals so far, most first, and starts over. A touch still open counts in the next ones. */
-  readonly take: () => readonly InteractionCount[];
+  readonly take: (readings?: readonly ScrollReading[]) => readonly InteractionCount[];
 }
 
 /** [now] is a clock in ms, read as each touch ends and as something claims one. */
@@ -111,8 +120,12 @@ export const createInteractionCounter = (now: () => number): InteractionCounter 
     if (kinds === undefined) totals.set(on, (kinds = new Map()));
     kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
   };
+  const drags = new Map<number, string>();
+  let drag: number | undefined;
   const settle = (): void => {
     if (open && !timed) add(claimed ?? (dragged ? "drag" : "unknown"), touchScreen);
+    if (open && !timed && drag !== undefined) drags.set(drag, touchScreen);
+    drag = undefined;
     open = false;
   };
   const live = (): boolean => endedAt === null || now() - endedAt < TOUCH_GRACE_MS;
@@ -152,6 +165,17 @@ export const createInteractionCounter = (now: () => number): InteractionCounter 
       taken = true;
       dragged = true;
     },
+    claimScroll: (id) => {
+      if (!touched()) {
+        add("scroll", screen);
+        drags.set(id, screen);
+      } else {
+        if (claimed !== null || timed) return false;
+        claimed = "scroll";
+        drag = id;
+      }
+      return true;
+    },
     claim: (kind) => {
       if (touched()) claimed ??= kind;
       else add(kind, screen);
@@ -173,9 +197,24 @@ export const createInteractionCounter = (now: () => number): InteractionCounter 
       if (systemGesture()) open = false;
       else settle();
     },
-    take: () => {
+    take: (readings = []) => {
+      const rates = new Map<string, number[]>();
+      for (const { id, lostMsPerSecond } of readings) {
+        const on = drags.get(id);
+        if (on === undefined || !Number.isFinite(lostMsPerSecond) || lostMsPerSecond < 0) continue;
+        drags.delete(id);
+        const samples = rates.get(on) ?? [];
+        samples.push(lostMsPerSecond);
+        rates.set(on, samples);
+      }
+      drags.clear();
       const counts = [...totals].flatMap(([on, kinds]) =>
-        [...kinds].map(([kind, count]) => ({ kind, screen: on, count })),
+        [...kinds].map(([kind, count]) => ({
+          kind,
+          screen: on,
+          count,
+          ...(kind === "scroll" && rates.has(on) ? { scrollRates: rates.get(on)! } : {}),
+        })),
       );
       totals.clear();
       return counts.sort((a, b) => b.count - a.count);
