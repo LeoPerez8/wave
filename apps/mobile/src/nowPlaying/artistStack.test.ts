@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import {
+  countingReanimated,
+  loadWithStubs,
+  nativeStubs,
+  stubModule,
+} from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const events: unknown[] = [];
@@ -21,9 +26,19 @@ const [{ ArtistStack }, overlay, { OverlayFill }] = await loadWithStubs<
   ],
   {
     ...nativeStubs(),
+    "react-native-reanimated": stubModule(`
+      export * from ${JSON.stringify(countingReanimated)};
+      import Animated, { withTiming as time } from ${JSON.stringify(countingReanimated)};
+      export default { ...Animated, ScrollView: "scroll" };
+      export const useAnimatedScrollHandler = handler => handler;
+      export const withTiming = (...args) => {
+        const target = time(...args);
+        return globalThis.pickerFrame ?? target;
+      };
+    `),
     "@/theme/useThemeColor": stubModule("export const useThemeColor = () => 'black';"),
     "react-native": stubModule(
-      "export const View='view',ScrollView='scroll',StyleSheet={absoluteFill:{},hairlineWidth:1},useWindowDimensions=()=>({width:384,height:832,fontScale:1});",
+      "export const View='view',ScrollView='scroll',StyleSheet={absoluteFill:{},hairlineWidth:1},useWindowDimensions=()=>({width:384,height:832,fontScale:2});",
     ),
     "@/library/ArtistChoice": stubModule(`
 export const artistRows = async ids => ids.map(id => ({id, name: "Artist "+id}));
@@ -145,8 +160,46 @@ test("a long credit keeps names in reach beyond the three stacked portraits", as
   await act(() =>
     tree.root.findByProps({ accessibilityLabel: "Artist 3, Artist 8" }).props.onPress(),
   );
-  await act(() => tree.root.findByProps({ accessibilityLabel: "Artist 16" }).props.onPress());
+  const last = tree.root.findByProps({ accessibilityLabel: "Artist 16" });
+  const viewport = tree.root.findByProps({ scrollEventThrottle: 16 });
+  assert.ok(viewport.findAllByProps({ accessibilityRole: "link" }).includes(last));
+  const card = viewport.parent?.props.style;
+  assert.ok(card.top >= 46);
+  assert.ok(card.top + card.height <= 473);
+  assert.ok(card.height >= last.props.style.height);
+  await act(() => last.props.onPress());
   assert.deepEqual(events, ["leave", { kind: "open", artistId: 16 }]);
+  await finishExit();
+  await act(() => tree.unmount());
+});
+
+test("stacked portraits travel outside the scroll clip and return from the scrolled row", async () => {
+  const frame = globalThis as typeof globalThis & { pickerFrame?: number };
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = create(createElement(Player, { local: [1, 2, 3, 4, 5] }));
+  });
+  frame.pickerFrame = 0.5;
+  await act(() =>
+    tree.root.findByProps({ accessibilityLabel: "Artist 3, Artist 8" }).props.onPress(),
+  );
+  const moving = tree.root
+    .findAllByProps({ size: 46 })
+    .filter((image) => image.parent?.props.style?.transform);
+  assert.equal(moving.length, 3);
+  const first = moving[0]!;
+  const scroll = tree.root.findByProps({ scrollEventThrottle: 16 });
+  assert.ok(!scroll.findAllByProps({ size: 46 }).includes(first));
+  // Halfway from the credit (36,542) to the first row (60,104).
+  const transform = () => first.parent?.props.style.transform;
+  assert.deepEqual(transform(), [{ translateX: 25 }, { translateY: 300 }, { scale: 35 / 46 }]);
+  scroll.props.onScroll({ contentOffset: { y: 20 } });
+  frame.pickerFrame = 0.25;
+  await act(() => {
+    overlay.dismissTopOverlay();
+  });
+  assert.deepEqual(transform(), [{ translateX: 19 }, { translateY: 404.5 }, { scale: 29.5 / 46 }]);
+  delete frame.pickerFrame;
   await finishExit();
   await act(() => tree.unmount());
 });

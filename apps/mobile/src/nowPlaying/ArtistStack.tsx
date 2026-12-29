@@ -1,6 +1,11 @@
 import { useThemeColor } from "@/theme/useThemeColor";
-import { View, ScrollView, StyleSheet, useWindowDimensions } from "react-native";
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import { View, StyleSheet, useWindowDimensions } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useAnimatedScrollHandler,
+  useSharedValue,
+  type SharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   MOTION_MS,
@@ -104,21 +109,25 @@ export function ArtistStack({ ids, targets, label, children, fallback }: Props) 
     >
       <View
         importantForAccessibility="no-hide-descendants"
-        style={{ width: 24 + (stack.length - 1) * 16, marginRight: 8, opacity: expanded ? 0 : 1 }}
+        style={{
+          width: STACK_SIZE + (stack.length - 1) * STEP,
+          marginRight: 8,
+          opacity: expanded ? 0 : 1,
+        }}
       >
         {stack.map((choice, i) => (
           <View
             key={choice.image.name}
             className="absolute bg-background"
             style={{
-              borderRadius: fullRadius(26),
-              left: i * 16,
-              top: -13,
-              padding: 1,
+              borderRadius: fullRadius(OUTER),
+              left: i * STEP,
+              top: -OUTER / 2,
+              padding: RIM,
               zIndex: stack.length - i,
             }}
           >
-            <ArtistImage artist={choice.image} size={24} />
+            <ArtistImage artist={choice.image} size={STACK_SIZE} />
           </View>
         ))}
       </View>
@@ -128,6 +137,12 @@ export function ArtistStack({ ids, targets, label, children, fallback }: Props) 
 }
 
 const STACK_LIMIT = 3;
+const STACK_SIZE = 24;
+const RIM = 1;
+const OUTER = STACK_SIZE + 2 * RIM;
+const STEP = 16;
+const INSET = 6;
+const ROW_PAD = 8;
 const ROW = 62;
 const SIZE = 46;
 
@@ -150,15 +165,14 @@ function Picker({
     Math.min(anchor?.left ?? 24, width - safe.right - cardWidth - 12),
   );
   const rowHeight = Math.max(ROW, Math.ceil(46 * fontScale) + 12);
-  const total = choices.length * rowHeight + 12;
-  const cardHeight = Math.min(total, height - safe.top - safe.bottom - 32);
-  const top = Math.max(
-    safe.top + 16,
-    Math.min(
-      (anchor?.top ?? height * 0.7) - 56 - cardHeight,
-      height - safe.bottom - 16 - cardHeight,
-    ),
-  );
+  const total = choices.length * rowHeight + 2 * INSET;
+  const ceiling = safe.top + 16;
+  const creditTop = anchor?.top ?? height * 0.7;
+  // Keep the prototype gap unless it would cost the last full row on a short screen.
+  const gap = Math.min(56, Math.max(0, creditTop - ceiling - rowHeight - 2 * INSET));
+  const bottom = Math.min(creditTop - gap, height - safe.bottom - 16);
+  const cardHeight = Math.min(total, Math.max(0, bottom - ceiling));
+  const top = bottom - cardHeight;
   const progress = useContext(OverlayFillProgress);
   const fade = useAnimatedStyle(() => ({ opacity: Math.min(1, (progress?.get() ?? 1) * 2) }));
   const glass = useAnimatedStyle(() => ({
@@ -167,7 +181,12 @@ function Picker({
       { scale: 0.84 + 0.16 * (progress?.get() ?? 1) },
     ],
   }));
-  // A scroll viewport clips portraits outside its bounds. Fade those rows in place.
+  const offset = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((event) => {
+    offset.set(event.contentOffset.y);
+  });
+  // At rest the rows own their portraits so the viewport clips them normally.
+  const settled = useAnimatedStyle(() => ({ opacity: (progress?.get() ?? 1) === 1 ? 1 : 0 }));
   const scroll = total > cardHeight;
   const rows = choices.map((choice, i) => (
     <Press
@@ -180,14 +199,14 @@ function Picker({
         closeNowPlayingForLink(choice.open);
       }}
       className="flex-row items-center"
-      style={{ zIndex: choices.length - i, height: rowHeight, paddingHorizontal: 8, gap: 12 }}
+      style={{ zIndex: choices.length - i, height: rowHeight, paddingHorizontal: ROW_PAD, gap: 12 }}
     >
-      <Portrait
-        image={choice.image}
-        dx={(anchor?.left ?? left) + 13 + i * 16 - (left + 14 + SIZE / 2)}
-        dy={anchor ? (anchor.top + anchor.bottom) / 2 - (top + 6 + (i + 0.5) * rowHeight) : 0}
-        moves={!scroll && anchor !== undefined && i < STACK_LIMIT}
-      />
+      <Animated.View
+        importantForAccessibility="no-hide-descendants"
+        style={anchor && i < STACK_LIMIT ? settled : fade}
+      >
+        <ArtistImage artist={choice.image} size={SIZE} />
+      </Animated.View>
       <Animated.View className="flex-1 justify-center" style={[fade, { height: rowHeight }]}>
         {i > 0 && (
           <View
@@ -221,7 +240,7 @@ function Picker({
           top,
           width: cardWidth,
           height: cardHeight,
-          padding: 6,
+          padding: INSET,
         }}
       >
         <Animated.View
@@ -230,39 +249,80 @@ function Picker({
         >
           <Glass backdropId={BACKDROP.root} cornerRadius={RADIUS.overlay} />
         </Animated.View>
-        {scroll ? <ScrollView>{rows}</ScrollView> : rows}
+        {scroll ? (
+          <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16}>
+            {rows}
+          </Animated.ScrollView>
+        ) : (
+          rows
+        )}
       </View>
+      {anchor &&
+        choices
+          .slice(0, STACK_LIMIT)
+          .map((choice, i) => (
+            <MovingPortrait
+              key={choice.image.name}
+              image={choice.image}
+              index={i}
+              anchor={anchor}
+              rowX={left + INSET + ROW_PAD + SIZE / 2}
+              rowY={top + INSET + (i + 0.5) * rowHeight}
+              viewportTop={top + INSET}
+              viewportBottom={bottom - INSET}
+              offset={offset}
+            />
+          ))}
     </>
   );
 }
 
-function Portrait({
+function MovingPortrait({
   image,
-  dx,
-  dy,
-  moves,
+  index,
+  anchor,
+  rowX,
+  rowY,
+  viewportTop,
+  viewportBottom,
+  offset,
 }: {
   image: ArtistImageSource;
-  dx: number;
-  dy: number;
-  moves: boolean;
+  index: number;
+  anchor: OverlayRect;
+  rowX: number;
+  rowY: number;
+  viewportTop: number;
+  viewportBottom: number;
+  offset: SharedValue<number>;
 }) {
   const progress = useContext(OverlayFillProgress);
+  const startX = anchor.left + OUTER / 2 + index * STEP;
+  const startY = (anchor.top + anchor.bottom) / 2;
   const style = useAnimatedStyle(() => {
     const p = progress?.get() ?? 1;
-    const back = 1 - p;
-    return moves
-      ? {
-          transform: [
-            { translateX: dx * back },
-            { translateY: dy * back },
-            { scale: 1 - back * (1 - 24 / SIZE) },
-          ],
-        }
-      : { opacity: p };
+    const y = rowY - offset.get();
+    // A scrolled-away portrait rejoins from the nearest edge, fading in as it leaves it.
+    const endY = Math.max(viewportTop, Math.min(viewportBottom, y));
+    return {
+      position: "absolute",
+      left: 0,
+      top: 0,
+      zIndex: STACK_LIMIT - index,
+      opacity: p === 1 ? 0 : y === endY ? 1 : 1 - p,
+      transform: [
+        { translateX: startX + (rowX - startX) * p - SIZE / 2 },
+        { translateY: startY + (endY - startY) * p - SIZE / 2 },
+        { scale: (STACK_SIZE + (SIZE - STACK_SIZE) * p) / SIZE },
+      ],
+    };
   });
   return (
-    <Animated.View importantForAccessibility="no-hide-descendants" style={style}>
+    <Animated.View
+      pointerEvents="none"
+      importantForAccessibility="no-hide-descendants"
+      style={style}
+    >
       <ArtistImage artist={image} size={SIZE} />
     </Animated.View>
   );
