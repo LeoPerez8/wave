@@ -38,6 +38,7 @@ const [songStats, songLists, discovery, habits, taste, genreMonths] = await load
     ...stubImports(MODULES, /^(?:react|effect\/.*|@wave\/.*|@\/home\/useLocalDay)$/, {
       "@/library/sharedQueries": {
         libraryQuery: `(key) => ({ key })`,
+        libraryQueryInSight: `() => true`,
         useLibraryQuery: `({ key }) => {
         globalThis.__pageDays.drawn.push(key);
         return globalThis.__pageDays.results.get(key);

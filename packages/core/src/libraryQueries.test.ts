@@ -139,6 +139,22 @@ describe("shared Library queries", () => {
     assert.equal(told, 2);
   });
 
+  test("a query reports whether a screen in sight shows it", () => {
+    const { queries } = setup();
+    assert.equal(queries.inSight("songs"), false);
+    const keep = queries.keep("songs", SONGS);
+    assert.equal(queries.inSight("songs"), false, "a kept query with no screen is not in sight");
+    const screen = queries.attach("songs", SONGS, { visible: false, onChange: () => {} });
+    assert.equal(queries.inSight("songs"), false, "a hidden screen is not in sight");
+    screen.show();
+    assert.equal(queries.inSight("songs"), true);
+    screen.hide();
+    assert.equal(queries.inSight("songs"), false);
+    screen.detach();
+    keep();
+    assert.equal(queries.inSight("songs"), false);
+  });
+
   test("a screen opened later starts from the current result without reading again", () => {
     const { queries, answer, readsOf } = setup();
     queries.attach("songs", SONGS, { visible: true, onChange: () => {} });
