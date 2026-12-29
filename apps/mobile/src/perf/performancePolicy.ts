@@ -1372,6 +1372,12 @@ export const OWN_PRESS: Record<string, Exception> = {
   "chrome/TabBar.tsx#TabFace": {
     reason: "A tab bar control: selected state and the long press that edits the tab bar.",
   },
+  "nowPlaying/ArtistStack.tsx#ArtistStack": {
+    reason: "Overlapping portraits and the scrolling artist credit open the same picker.",
+  },
+  "nowPlaying/ArtistStack.tsx#Picker": {
+    reason: "Artist rows receive the expanding portraits and the surrounding scrim dismisses them.",
+  },
   "nowPlaying/CoverPress.tsx#CoverPress": {
     reason:
       "Now Playing's cover with Cover gestures on: a tap plays or pauses, a double-tap favorites, a hold opens the song's menu.",
