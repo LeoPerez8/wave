@@ -1,35 +1,46 @@
-import { LiquidPager } from "@/motion/Liquid";
 import IconChevronLeft from "@tabler/icons-react-native/IconChevronLeft";
 import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
+import IconMaximize from "@tabler/icons-react-native/IconMaximize";
 import IconShare3 from "@tabler/icons-react-native/IconShare3";
 import IconVolume from "@tabler/icons-react-native/IconVolume";
 import IconVolumeOff from "@tabler/icons-react-native/IconVolumeOff";
 import IconX from "@tabler/icons-react-native/IconX";
-import { ICON, TONES, recapPosterField, recapTitle } from "@wave/core";
+import { TONES, recapTitle } from "@wave/core";
+import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, View, type ScrollViewInstance } from "react-native";
-
-import { PlainText } from "@/components/Text";
-import { titleLine } from "@/components/textVariants";
-import { useDrawnTextSizes } from "@/native/drawnTextSizes";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  ActivityIndicator,
+  Platform,
+  ScrollView,
+  View,
+  type ScrollViewInstance,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 
 import { CELL, grid } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
-import { TextButton } from "@/components/TextButton";
+import { PlainText } from "@/components/Text";
+import { titleLine } from "@/components/textVariants";
 import { useLocalisation } from "@/localisation/localisation";
+import { LiquidPager } from "@/motion/Liquid";
+import { Press } from "@/motion/Press";
+import { useDrawnTextSizes } from "@/native/drawnTextSizes";
+import { addScreenBackHandler } from "@/overlay/back";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { posterPages, posterRail, sharedPageIndex } from "./posterRail";
+import { useRecapPosterTint } from "./recapFields";
 import { useRecapMusic } from "./recapMusic";
 import { RecapPoster } from "./RecapPoster";
-import { useRecapTint } from "./recapFields";
 import { RecapSharePreview } from "./RecapShare";
 import type { LoadedRecap } from "./Stats";
+import { useRecapTaste } from "./taste";
 
-/** A manual carousel. The page under the centre of the viewport owns the title and export. */
+type Cover = (size: number) => ReactNode;
+type Fullscreen = { cover?: Cover };
+
+/** The selected poster can move along the rail as the all-time release years arrive. */
 export function RecapStories({
   recap,
   onClose,
@@ -40,15 +51,18 @@ export function RecapStories({
   const { strings } = useLocalisation();
   const copy = strings.recap;
   const insets = useSafeAreaInsets();
-  const [index, setIndex] = useState(0);
-  // React owns the selected page, never the per-frame scroll position.
-  const centredPage = useRef(0);
-  const selectPage = (page: number) => {
-    if (centredPage.current === page) return;
-    centredPage.current = page;
-    setIndex(page);
+  const [poster, setPoster] = useState(0);
+  // Scroll events can cross the midpoint twice before the next render.
+  const centred = useRef(0);
+  const selectPoster = (id: number) => {
+    if (centred.current === id) return;
+    centred.current = id;
+    setPoster(id);
   };
   const [area, setArea] = useState({ width: 0, height: 0 });
+  const [expanded, setExpanded] = useState<Fullscreen | null>(null);
+  const fullscreen = expanded !== null;
+  const expandCover = useCallback((cover: Cover) => setExpanded({ cover }), []);
   const [sharedPoster, setSharedPoster] = useState<number | null>(null);
   const sharing = sharedPoster !== null;
   const music = useRecapMusic(recap, sharing);
@@ -56,82 +70,80 @@ export function RecapStories({
   const sizes = useDrawnTextSizes();
   const ink = useThemeColor("on-recap");
   const backdrop = TONES[11];
-  const pages = posterPages(recap?.slides.map((slide) => slide.kind) ?? []);
-  const selected = pages[index] ?? 0;
-  const tint = useRecapTint(recapPosterField(selected)).ink;
+  const taste = useRecapTaste();
+  const pages = posterPages(recap?.slides.map((slide) => slide.kind) ?? [], taste?.age != null);
+  const index = sharedPageIndex(pages, sharedPoster ?? poster);
+  const selected = pages[index]!;
+  const tint = useRecapPosterTint(selected).ink;
   const titles = recap?.period.kind === "month" ? copy.monthlyPosterTitles : copy.posterTitles;
   const rail = posterRail(area.width, area.height, pages.length);
-  const returnIndex = sharedPageIndex(pages, sharedPoster ?? 0);
-  const closeShare = () => {
-    centredPage.current = returnIndex;
-    setIndex(returnIndex);
-    scroll.current?.scrollTo({ x: returnIndex * rail.interval, animated: false });
-    setSharedPoster(null);
-  };
+  // Web snaps to the start of each child. Android snaps by viewport and
+  // needs the inset around the liquid layer to limit the transition texture.
+  const inset = Platform.OS === "web" ? 0 : rail.inset;
   const go = (page: number) => {
     if (page < 0 || page >= pages.length) return;
     scroll.current?.scrollTo({ x: page * rail.interval, animated: false });
   };
-  // One fixed slot each for the summary, artist and album. Sparse periods omit missing pages.
+  // LiquidPager draws its two neighbours directly. Keep the six possible slots
+  // as native children, omitting cards with no listening data.
   const posterAt = (page: number) => {
-    const poster = pages[page];
-    if (!recap || poster === undefined) return null;
+    const id = pages[page];
+    if (!recap || id === undefined) return null;
     return (
-      <View
-        key={poster}
+      <Press
+        key={id}
+        motion="none"
+        hitSlop={inset}
         collapsable={false}
+        className="items-center justify-center"
+        style={{ width: rail.interval - 2 * inset, height: area.height }}
         importantForAccessibility={index === page ? "auto" : "no-hide-descendants"}
-        style={{ opacity: index === page ? 1 : 0.48 }}
+        accessible={fullscreen}
+        accessibilityRole={fullscreen ? "button" : "none"}
+        accessibilityLabel={fullscreen ? copy.exitFullscreen : copy.fullscreen}
+        onPress={() => setExpanded(fullscreen ? null : {})}
       >
-        <RecapPoster recap={recap} index={poster} width={rail.width} />
-        {index !== page && (
-          <TextButton
-            className="absolute inset-0"
-            label={copy.slidePosition(recap.period, page + 1, pages.length)}
-            onPress={() => go(page)}
-          >
-            <View />
-          </TextButton>
-        )}
-      </View>
+        <RecapPoster
+          recap={recap}
+          taste={taste}
+          index={id}
+          width={rail.width}
+          onExpandCover={fullscreen ? undefined : expandCover}
+        />
+      </Press>
     );
   };
+  const closeShare = () => {
+    selectPoster(selected);
+    go(index);
+    setSharedPoster(null);
+  };
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    return addScreenBackHandler(() => {
+      setExpanded(null);
+      return true;
+    });
+  }, [fullscreen]);
+
   return (
     <View className="flex-1" style={{ backgroundColor: backdrop }}>
-      <StatusBar style="light" />
-      <View className="absolute inset-0" pointerEvents="none">
-        <Svg width="100%" height="100%">
-          <Defs>
-            <RadialGradient id="haze" cx="50%" cy="32%" rx="68%" ry="57%">
-              <Stop offset="0" stopColor={tint} stopOpacity={0.23} />
-              <Stop offset="1" stopColor={tint} stopOpacity={0} />
-            </RadialGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill="url(#haze)" />
-        </Svg>
-      </View>
+      <Stack.Screen options={{ navigationBarHidden: fullscreen }} />
+      <StatusBar style="light" hidden={fullscreen} />
       <View
         className="flex-1"
         importantForAccessibility={sharing ? "no-hide-descendants" : "auto"}
-        style={{ paddingTop: insets.top, paddingBottom: insets.bottom + CELL }}
+        style={
+          fullscreen ? undefined : { paddingTop: insets.top, paddingBottom: insets.bottom + CELL }
+        }
       >
-        <View className="flex-row items-center" style={{ paddingHorizontal: CELL }}>
-          <IconButton label={copy.close} icon={IconX} ink={ink} onPress={onClose} />
-          <View className="flex-1 flex-row items-center justify-center" style={{ gap: CELL }}>
-            {music.song !== null && (
-              <View className="flex-row items-center" style={{ gap: 2 }}>
-                {[8, 16, 11, 6].map((height) => (
-                  <View
-                    key={height}
-                    className="rounded-full"
-                    style={{ width: 2, height, backgroundColor: tint }}
-                  />
-                ))}
-              </View>
-            )}
+        {!fullscreen && (
+          <View className="flex-row items-center" style={{ paddingHorizontal: CELL }}>
+            <IconButton label={copy.close} icon={IconX} ink={ink} onPress={onClose} />
             <PlainText
               numberOfLines={1}
-              className="shrink font-sans text-footnote font-bold text-on-recap"
+              className="flex-1 text-center font-sans text-footnote font-bold text-on-recap"
             >
               {music.song === null ? (
                 recap ? (
@@ -146,36 +158,11 @@ export function RecapStories({
                 </>
               )}
             </PlainText>
-          </View>
-          {recap && music.canMute ? (
-            <IconButton
-              label={music.muted ? copy.unmuteMusic : copy.muteMusic}
-              icon={music.muted ? IconVolumeOff : IconVolume}
-              accessibilityHint={music.muted ? copy.unmuteMusicHint : copy.muteMusicHint}
-              accessibilityState={{ selected: music.muted }}
-
-              ink={ink}
-              onPress={music.toggleMute}
-            />
-          ) : (
             <View style={{ width: 48 }} />
-          )}
-        </View>
+          </View>
+        )}
         {recap ? (
           <>
-            <PlainText
-              accessibilityRole="header"
-              accessibilityLiveRegion="polite"
-              className="text-center font-sans text-title2 font-bold text-on-recap"
-              numberOfLines={2}
-              adjustsFontSizeToFit
-              style={[
-                titleLine("title2", sizes),
-                { color: tint, paddingVertical: CELL, paddingHorizontal: grid.margin },
-              ]}
-            >
-              {titles[selected]}
-            </PlainText>
             <View
               className="flex-1 justify-center"
               onLayout={({
@@ -185,98 +172,126 @@ export function RecapStories({
               }) => setArea({ width, height })}
             >
               {rail.width > 0 && (
-                <LiquidPager interval={rail.interval} durationMs={750}>
+                <LiquidPager key={rail.interval} interval={rail.interval} durationMs={750}>
                   <ScrollView
-                    key={rail.interval}
                     ref={scroll}
                     horizontal
+                    pagingEnabled
+                    removeClippedSubviews={false}
                     showsHorizontalScrollIndicator={false}
-                    snapToInterval={rail.interval}
                     disableIntervalMomentum
                     decelerationRate="fast"
                     scrollEventThrottle={16}
+                    onScrollBeginDrag={() => {
+                      if (expanded?.cover) setExpanded({});
+                    }}
                     onScroll={(e) => {
-                      if (!sharing) selectPage(rail.indexAt(e.nativeEvent.contentOffset.x));
+                      if (sharing) return;
+                      selectPoster(pages[rail.indexAt(e.nativeEvent.contentOffset.x)]!);
                     }}
-                    onContentSizeChange={() =>
-                      scroll.current?.scrollTo({ x: index * rail.interval, animated: false })
-                    }
-                    style={{ flexGrow: 0 }}
-                    contentContainerStyle={{
-                      gap: rail.gap,
-                      paddingHorizontal: rail.inset,
-                      alignItems: "center",
-                    }}
+                    onContentSizeChange={() => go(index)}
+                    style={{ height: area.height }}
+                    contentContainerStyle={{ gap: inset * 2, paddingHorizontal: inset }}
                   >
                     {posterAt(0)}
                     {posterAt(1)}
                     {posterAt(2)}
+                    {posterAt(3)}
+                    {posterAt(4)}
+                    {posterAt(5)}
                   </ScrollView>
                 </LiquidPager>
               )}
-            </View>
-            <View className="flex-row justify-center">
-              {pages.length > 1 &&
-                pages.map((poster, page) => (
-                  <IconButton
-                    key={poster}
-                    label={copy.slidePosition(recap.period, page + 1, pages.length)}
-                    accessibilityState={{ selected: page === index }}
-                    onPress={() => go(page)}
-                  >
-                    <View
-                      className="rounded-full bg-on-recap"
-                      style={{ width: CELL, height: CELL, opacity: page === index ? 1 : 0.32 }}
-                    />
-                  </IconButton>
-                ))}
-            </View>
-            <View
-              className="flex-row justify-center items-center"
-              style={{ gap: grid.gutter, paddingHorizontal: grid.gutter }}
-            >
-              <IconButton
-                className="rounded-full bg-on-recap/10"
-                icon={IconChevronLeft}
-                label={copy.previousSlide}
-                ink={ink}
-                disabled={index === 0}
-                onPress={() => go(index - 1)}
-              />
-              <TextButton
-                className="rounded-full bg-on-recap flex-row items-center shrink"
-                style={{ paddingHorizontal: grid.margin, gap: CELL }}
-                label={copy.sharePoster}
-                accessibilityLabel={copy.shareSlide}
-                onPress={() => {
-                  // Stop any swipe still in flight behind the preview.
-                  scroll.current?.scrollTo({ x: index * rail.interval, animated: false });
-                  setSharedPoster(selected);
-                }}
-              >
-                <IconShare3
-                  size={ICON.small.size}
-                  strokeWidth={ICON.small.stroke}
-                  color={backdrop}
-                />
-                <PlainText
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  className="shrink font-sans text-subheadline font-bold text-on-recap"
-                  style={{ color: backdrop }}
+              {expanded?.cover && (
+                <View
+                  pointerEvents="none"
+                  className="absolute inset-0 items-center justify-center"
+                  style={{ backgroundColor: backdrop }}
                 >
-                  {copy.sharePoster}
-                </PlainText>
-              </TextButton>
-              <IconButton
-                className="rounded-full bg-on-recap/10"
-                icon={IconChevronRight}
-                label={copy.nextSlide}
-                ink={ink}
-                disabled={index === pages.length - 1}
-                onPress={() => go(index + 1)}
-              />
+                  {expanded.cover(Math.min(area.width, area.height))}
+                </View>
+              )}
             </View>
+            {!fullscreen && (
+              <View style={{ paddingHorizontal: grid.gutter }}>
+                <View className="flex-row">
+                  {pages.map((id, page) => (
+                    <Press
+                      key={id}
+                      className="flex-1 justify-center"
+                      style={{ height: 48, paddingHorizontal: CELL / 2 }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${titles[id]}, ${copy.slidePosition(recap.period, page + 1, pages.length)}`}
+                      accessibilityState={{ selected: page === index }}
+                      onPress={() => go(page)}
+                    >
+                      <View
+                        className="rounded-full"
+                        style={{
+                          height: 3,
+                          backgroundColor: page === index ? tint : ink,
+                          opacity: page === index ? 1 : 0.22,
+                        }}
+                      />
+                    </Press>
+                  ))}
+                </View>
+                <View className="flex-row justify-between items-center">
+                  <IconButton
+                    className="rounded-full bg-on-recap/10"
+                    icon={IconChevronLeft}
+                    label={copy.previousSlide}
+                    ink={ink}
+                    disabled={index === 0}
+                    onPress={() => go(index - 1)}
+                  />
+                  <PlainText
+                    accessibilityLiveRegion="polite"
+                    accessibilityLabel={`${titles[selected]}, ${copy.slidePosition(recap.period, index + 1, pages.length)}`}
+                    className="shrink font-sans text-footnote text-on-recap/70"
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >{`${index + 1} / ${pages.length}`}</PlainText>
+                  <IconButton
+                    className="rounded-full bg-on-recap/10"
+                    icon={IconChevronRight}
+                    label={copy.nextSlide}
+                    ink={ink}
+                    disabled={index === pages.length - 1}
+                    onPress={() => go(index + 1)}
+                  />
+                  {music.canMute && (
+                    <IconButton
+                      className="rounded-full bg-on-recap/10"
+                      label={music.muted ? copy.unmuteMusic : copy.muteMusic}
+                      icon={music.muted ? IconVolumeOff : IconVolume}
+                      accessibilityHint={music.muted ? copy.unmuteMusicHint : copy.muteMusicHint}
+                      accessibilityState={{ selected: music.muted }}
+                      ink={ink}
+                      onPress={music.toggleMute}
+                    />
+                  )}
+                  <IconButton
+                    className="rounded-full"
+                    style={{ backgroundColor: tint }}
+                    icon={IconShare3}
+                    label={copy.shareSlide}
+                    ink={backdrop}
+                    onPress={() => {
+                      go(index);
+                      setSharedPoster(selected);
+                    }}
+                  />
+                  <IconButton
+                    className="rounded-full bg-on-recap/10"
+                    icon={IconMaximize}
+                    label={copy.fullscreen}
+                    ink={ink}
+                    onPress={() => setExpanded({})}
+                  />
+                </View>
+              </View>
+            )}
           </>
         ) : (
           <View className="flex-1 items-center justify-center" style={{ padding: grid.margin }}>
@@ -302,7 +317,9 @@ export function RecapStories({
           title={recapTitle(recap.period, strings)}
           colour={backdrop}
           onClose={closeShare}
-          renderPoster={(width) => <RecapPoster recap={recap} index={sharedPoster} width={width} />}
+          renderPoster={(width) => (
+            <RecapPoster recap={recap} taste={taste} index={sharedPoster} width={width} />
+          )}
         />
       )}
     </View>

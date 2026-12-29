@@ -9,10 +9,17 @@
 import { hexToHsv, hsvToHex, rgbToHsv, toOklch } from "./colour.ts";
 import { DEFAULT_THEME } from "./theme.ts";
 
-/** The three poster fields, in the posters' order. */
+/** Three fields shared by the six posters. */
 export type RecapField = "summary" | "artist" | "album";
 
-const POSTER_FIELDS: readonly RecapField[] = ["summary", "artist", "album"];
+const POSTER_FIELDS: readonly RecapField[] = [
+  "summary",
+  "artist",
+  "artist",
+  "summary",
+  "summary",
+  "album",
+];
 
 /** Each field image's band colour: the mean of its saturated pixels, as drawn in its JPG. */
 export const RECAP_FIELD_COLOURS: Readonly<Record<RecapField, string>> = {
@@ -126,9 +133,29 @@ const turnTo = (colour: string, hue: number): number => {
   return best;
 };
 
-/** The field of the poster at `index` (summary, artist, album). */
+/** The field of the poster at `index` (summary, artist, song, habits, age, album). */
 export const recapPosterField = (index: number): RecapField =>
   POSTER_FIELDS[index] ?? POSTER_FIELDS[0]!;
+
+/** The original poster palette on Wave's colours and on themes without a hue.
+ * The song and age have their own solid papers in every theme. */
+export function recapPosterTint(index: number, theme: RecapThemeInks): RecapTint {
+  const field = recapPosterField(index);
+  const token = field === "artist" ? "highlight" : "accent";
+  const colour = theme[token];
+  if (
+    index !== 2 &&
+    index !== 4 &&
+    colour !== DEFAULT_THEME.dark[token] &&
+    colour !== DEFAULT_THEME.light[token] &&
+    toOklch(colour).c >= GREY
+  ) {
+    return recapTint(field, theme);
+  }
+  const ink =
+    index === 2 ? "#ffad85" : index === 4 ? "#dfc8ff" : field === "artist" ? "#ffce98" : "#9bffec";
+  return { field, ink, hue: hexToHsv(ink).h, rotation: 0 };
+}
 
 /** The field a Recap's tile and Home card show: a month's summary, a year's artist field. */
 export const recapEntryField = (kind: "month" | "year"): RecapField =>

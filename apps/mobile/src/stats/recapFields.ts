@@ -1,5 +1,11 @@
 import { ImageFormat, loadData, Skia } from "@shopify/react-native-skia";
-import { hueRotateMatrix, recapTint, type RecapField, type RecapTint } from "@wave/core";
+import {
+  hueRotateMatrix,
+  recapTint,
+  recapPosterTint,
+  type RecapField,
+  type RecapTint,
+} from "@wave/core";
 import { useEffect, useMemo, useState } from "react";
 
 import { appLog } from "@/log/appLog";
@@ -84,6 +90,11 @@ export function useRecapTint(field: RecapField): RecapTint {
   const accent = useThemeColor("accent");
   const highlight = useThemeColor("highlight");
   return useMemo(() => recapTint(field, { accent, highlight }), [field, accent, highlight]);
+}
+
+export function useRecapPosterTint(index: number): RecapTint {
+  const [accent, highlight] = useThemeColor(["accent", "highlight"]);
+  return useMemo(() => recapPosterTint(index, { accent, highlight }), [index, accent, highlight]);
 }
 
 /** A field being drawn, drawn (its URI) or failed: the dark ground stays then. */

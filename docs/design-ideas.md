@@ -496,3 +496,17 @@ The owner reviewed six studies on the Canvas branch `feat/react-bits-motion-canv
 
 - Approved the original Wave scrubber curve with a local response to drag speed.
 - Approved the revised artist stack (#3151). Keep the names beside the overlapping portraits. The portraits separate into a compact glass picker and return to the credit on dismissal, leaving the player in place.
+
+## Recap posters (#3157, 2026-12-29)
+
+Rejected as too close to the existing design. Keep three manually paged 9:16 posters and use the same composition for sharing. Carry the same artwork position through the liquid reveal. The summary fans up to three song covers above listening minutes, rankings, longest streak and leading genre. The artist poster pairs a circular portrait and related covers with time, plays, discovery count and up to three discoveries. The album poster pairs the record and its plays with the period's peak hour and busiest weekday. Omit missing highlights. The private Canvas captures for approval stay in the owner's thread.
+
+Second study, pending review. A vinyl record enters from the right on the light summary. The artist fills the frame above the name and discovery credits. A record slips out of the album sleeve against the iridescent field. Period and Wave mark stay at the top throughout. Wider posters and three short segments keep manual navigation and the liquid transition.
+
+The owner requested full-screen cover viewing on tap and an animated study of the liquid transition, with room for additional cards. The private six-card prototype adds top song, listening habits and discoveries. A tap opens the full artwork, while the expand control opens the entire poster. Playback in the prototype demonstrates the motion only. Pending owner review.
+
+The owner kept six cards, requested denser listening data including musical age, rejected the animation button, and requested full-screen paging with sound and sharing restored. The next private study is manually paged. Discoveries sit with the artist, leaving a card for all-time musical age and release decades. Monthly minutes sit with habits. A tap on artwork opens it, and swiping there continues through the posters. Sharing exports the selected poster without controls. Pending review.
+
+The owner specified that full screen hides every control and page indicator. One tap anywhere exits to the current card. A horizontal swipe changes cards while staying in full screen. Sound and sharing remain available in the regular viewer.
+
+The owner approved the six-card study with tap to exit full screen and swipe to change posters. It replaces the first two studies for implementation.

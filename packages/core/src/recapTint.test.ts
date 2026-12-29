@@ -12,6 +12,7 @@ import {
   hueRotateMatrix,
   recapEntryField,
   recapPosterField,
+  recapPosterTint,
   recapTint,
 } from "./index.ts";
 
@@ -105,8 +106,15 @@ describe("a field's turn", () => {
 });
 
 describe("Recap fields", () => {
-  test("posters run summary, artist, album; months take the summary field and years the artist's", () => {
-    assert.deepEqual([0, 1, 2].map(recapPosterField), ["summary", "artist", "album"]);
+  test("song shares the artist field, habits and age use the primary, album closes the set", () => {
+    assert.deepEqual([0, 1, 2, 3, 4, 5].map(recapPosterField), [
+      "summary",
+      "artist",
+      "artist",
+      "summary",
+      "summary",
+      "album",
+    ]);
     assert.equal(recapPosterField(7), "summary");
     assert.equal(recapEntryField("month"), "summary");
     assert.equal(recapEntryField("year"), "artist");
@@ -124,4 +132,16 @@ describe("hueRotateMatrix", () => {
       assert.ok(Math.abs(m[row]! + m[row + 1]! + m[row + 2]! - 1) < 1e-9);
     }
   });
+});
+
+test("neutral inks keep the artwork's colours, custom inks turn the fields", () => {
+  const neutral = { accent: "#ffffff", highlight: "#121b1d" };
+  assert.deepEqual(
+    [0, 1, 2, 3, 4, 5].map((index) => recapPosterTint(index, neutral).ink),
+    ["#9bffec", "#ffce98", "#ffad85", "#9bffec", "#dfc8ff", "#9bffec"],
+  );
+  assert.equal(recapPosterTint(3, neutral).rotation, 0);
+  const custom = { accent: "#7aaef5", highlight: "#e8c454" };
+  assert.deepEqual(recapPosterTint(5, custom), recapTint("album", custom));
+  assert.deepEqual(recapPosterTint(1, custom), recapTint("artist", custom));
 });

@@ -24,6 +24,8 @@ export interface ReleasedPlays {
 
 /** Plays by decade of release, oldest first, each one between the first and the last. */
 export interface PlaysByDecade {
+  /** Every dated play, including any before the first displayed decade. */
+  readonly total: number;
   readonly bars: readonly { readonly decade: number; readonly plays: number }[];
   /** The index of the decade played most, and its share of the plays with a known year. */
   readonly strongest: number;
@@ -155,7 +157,7 @@ export const playsByDecade = (released: readonly ReleasedPlays[]): PlaysByDecade
     (best, { plays }, at) => (plays >= bars[best]!.plays ? at : best),
     0,
   );
-  return { bars, strongest, percent: Math.round((bars[strongest]!.plays / total) * 100) };
+  return { bars, total, strongest, percent: Math.round((bars[strongest]!.plays / total) * 100) };
 };
 
 /** The songs released in the decade starting in [decade], ranked as Stats ranks songs. */

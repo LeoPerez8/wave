@@ -1,3 +1,4 @@
+import { formatNumber } from "../formatting.ts";
 import { plural } from "../plural.ts";
 import type { RecapPeriod } from "../recap.ts";
 import type { recapEn } from "./recapEn.ts";
@@ -52,10 +53,48 @@ export const recapPtBr: typeof recapEn = {
     month: "Sua Retrospectiva está pronta",
     year: "Seu ano na música está pronto",
   },
-  posterTitles: ["Seu ano na música", "Seu artista do ano", "Seu álbum do ano"],
-  monthlyPosterTitles: ["Seu mês na música", "Seu artista do mês", "Seu álbum do mês"],
-  sharePoster: "Compartilhar",
-  posterArtist: "Seu artista mais ouvido",
+  posterTitles: [
+    "Seu ano na música",
+    "Seu artista do ano",
+    "Sua faixa mais ouvida",
+    "Seu ritmo",
+    "Sua idade musical",
+    "Seu álbum do ano",
+  ],
+  monthlyPosterTitles: [
+    "Seu mês na música",
+    "Seu artista do mês",
+    "Sua faixa mais ouvida",
+    "Seu ritmo",
+    "Sua idade musical",
+    "Seu álbum do mês",
+  ],
+  fullscreen: "Tela cheia",
+  exitFullscreen: "Sair da tela cheia",
+  expandCover: "Ampliar capa",
+  daysWithMusic: "Dias com música",
+  listeningTime: "Tempo ouvindo",
+  discoveriesList: "Entre as suas descobertas",
+  peakDay: "Dia favorito",
+  dayNames: [
+    "Domingo",
+    "Segunda-feira",
+    "Terça-feira",
+    "Quarta-feira",
+    "Quinta-feira",
+    "Sexta-feira",
+    "Sábado",
+  ],
+  streak: "Maior sequência",
+  days: (n) => (n === 1 ? "1 dia" : `${n} dias`),
+  monthlyMinutes: "Minutos por mês",
+  monthNames: MONTHS,
+  peakMonth: (month, minutes) =>
+    `${capitalised(MONTHS[month]!)} liderou com ${formatNumber("pt-BR", minutes)} ${minutes === 1 ? "minuto" : "minutos"}.`,
+  byDecade: "Reproduções por década",
+  peakDecade: (percent, decade) =>
+    `${percent}% das reproduções com data conhecida são de músicas dos anos ${decade}.`,
+  datedPlays: (plays) => `${plays} com ano de lançamento`,
   posterPlays: "Reproduções",
   posterDiscoveries: "Novos artistas",
   posterHour: "Horário favorito",

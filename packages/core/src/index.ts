@@ -927,6 +927,7 @@ export {
   hueRotateMatrix,
   recapEntryField,
   recapPosterField,
+  recapPosterTint,
   recapTint,
 } from "./recapTint.ts";
 export type { RecapField, RecapThemeInks, RecapTint } from "./recapTint.ts";

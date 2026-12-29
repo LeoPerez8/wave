@@ -12,6 +12,7 @@ import { useShownCover, type CoverIdentity } from "./songArtwork";
 import { TimedCover } from "./TimedCover";
 
 type Props = {
+  fit?: "cover" | "contain";
   identity?: CoverIdentity | undefined;
   onReady?: ((uri: string | undefined) => void) | undefined;
   retry?: number | undefined;
@@ -40,10 +41,12 @@ const PLACEHOLDER_STROKE = 1.25;
  */
 function SharpCover({
   addresses,
+  fit,
   radius,
   onLoad,
 }: {
   addresses: readonly string[];
+  fit: "cover" | "contain";
   radius: number;
   onLoad: (address: string) => void;
 }) {
@@ -58,7 +61,7 @@ function SharpCover({
       onLoad={() => onLoad(uri)}
       onError={() => setFailed((before) => [...before, uri])}
       style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
-      contentFit="cover"
+      contentFit={fit}
       accessibilityIgnoresInvertColors
     />
   );
@@ -71,6 +74,7 @@ export function Artwork({
   onReady,
   retry,
   size,
+  fit = "cover",
   radius = RADIUS.none,
   sharp = false,
   onDrawn,
@@ -80,7 +84,7 @@ export function Artwork({
   const [tertiary, fill] = useThemeColor(["tertiary", "fill"]);
   const inCapture = useInCapture();
   const pixels = PixelRatio.getPixelSizeForLayoutSize(size);
-  const given = artworkUri(input, inCapture ? "original" : pixels);
+  const given = artworkUri(input, inCapture || fit === "contain" ? "original" : pixels);
   const found = useShownCover(given, identity, pixels, retry);
   const { uri, stored } = hold ? { uri: found.address, stored: found.address } : found;
   const ready = useRef(onReady);
@@ -100,7 +104,7 @@ export function Artwork({
         onLoad={() => onReady?.(uri)}
         source={{ uri }}
         style={{ width: size, height: size, borderRadius: radius, backgroundColor: fill }}
-        resizeMode="cover"
+        resizeMode={fit}
         onLoadEnd={captured}
         accessibilityIgnoresInvertColors
       />
@@ -125,7 +129,7 @@ export function Artwork({
       // List rows are recycled; the key stops the previous track's artwork flashing.
       recyclingKey: coverKey,
       style: { width: size, height: size, borderRadius: radius, backgroundColor: fill },
-      contentFit: "cover",
+      contentFit: fit,
       accessibilityIgnoresInvertColors: true,
     } as const;
     const cover = timed ? (
@@ -150,6 +154,7 @@ export function Artwork({
         {/* Mounted anew per cover: recycled rows don't inherit another's picture or failures. */}
         <SharpCover
           key={coverKey}
+          fit={fit}
           addresses={under === uri ? sharper : [uri, ...sharper]}
           radius={radius}
           onLoad={loaded}

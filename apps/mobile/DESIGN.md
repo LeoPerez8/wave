@@ -208,7 +208,7 @@ A cool, low-chroma tonal ramp carrying two small, saturated voices: teal and emb
 
 ### Recap
 
-- **Recap colours** (`recap-*`): Stats tiles and Home's ready card use purple for a year and indigo for a month with white ink. The viewer and shared 9:16 posters pair the dark grainy artwork with Core's `RECAP_POSTER_INKS` (peach for summary, lilac for artist and mint for album), independent of the app theme.
+- **Recap colours** (`recap-*`) follow the Recap experience voice below.
 
 The full ramp lives in `packages/theme/colours.css`, imported by `global.css`, as `tone-0` (lightest, `#eff4f6`) to `tone-11` (darkest, `#0a1113`); each semantic token is a step on it, in both themes. Light mode uses `tone-0` to `tone-10` (its ink is `tone-10`); `tone-11` is used by dark mode only. On the black dark ground, grouped areas sit on `tone-11`, cards and fills on `tone-10` and hairlines on `tone-9`, so each stands off the ground and light mode never changes when dark mode gets darker. The ground dark mode shipped with before, Night Slate (`tone-11`, with grouped areas sharing it), is kept in Core as `NIGHT_SLATE` and offered as the Slate swatch. Core's `packages/core/src/theme.ts` holds the same values (`DEFAULT_THEME`, `TONES`) and checks WCAG AA for every pair the app draws (`themeContrastIssues`); an app test fails if the shared CSS or the launch splash drift from it. `surface` is the tint laid over the glass of the floating chrome (at about 72%); `scrim` is the veil behind dialog and menu cards, laid at a quarter strength: the ink in light mode, the ground in dark. `grouped` separates grouped content from the ground; `on-accent` supplies readable ink on an accent fill, including a selected segment. Both are active semantic tokens.
 
@@ -401,16 +401,21 @@ the theme ground. This is separate from Now Playing's longer artwork gradient.
 
 ## Recap experience voice
 
-Recap is a full-screen collection of three manually paged music posters. Keep the 9:16
-composition identical in the viewer and export. Anchor the artwork in a grainy iridescent
-field above a dark, quiet reading area. Use one pastel ink per poster, from its field's theme hue, bold Inter for the
-main figures and titles, lighter labels and ranks, and the Wave mark and period at the foot.
-A hint of the neighbouring posters, dots and arrows show where to go. Nothing advances on a
-timer. Keep playback and sharing as specified in the Recap section of the product spec.
+Recap is a manually paged sequence of up to six music posters. Keep each 9:16 print
+identical in the viewer and export. Keep the Wave mark and period aligned at the top
+through the liquid reveal. Pair an oversized vinyl record with listening minutes on
+a pale ground, a full-width artist portrait with discoveries, and a centred song cover
+with its play count. Follow with listening habits and a musical age print with release
+decades. Finish with a record sliding out of its sleeve on the iridescent album field.
+Use bold Inter for the main figures and titles and lighter labels for ranks and axes.
+The regular viewer carries the controls and segments. Full screen hides them all.
+Swipe to turn the page and tap to return. Nothing advances on a timer.
 
-The fields follow the theme (#2361): Core's `recapTint` turns each field's hue to the primary
-(summary, album, a month's entry) or the secondary (artist, a year's entry), with a pastel ink of
-that hue; a white or grey theme ink gives Wave's teal or ember. Entry tiles and the ready card are
+The neutral theme uses mint for the summary, peach for the artist, orange for the
+song and lavender for musical age. Keep the original iridescent fields for habits and
+album. A custom primary tints the summary, habits, album and monthly entries, and a
+custom secondary tints the artist and yearly entries (#2361).
+Entry tiles and the ready card are
 crops of the same fields with a dark scrim at the foot and the 16dp `recap` corner: a month's
 tile is square, a year's spans two, and the ready card is a banner with the month large. A
 monthly tile separates month and year into two localized lines.
