@@ -1,6 +1,7 @@
 import { useContext } from "react";
 import { Image, PixelRatio, View } from "react-native";
 
+import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { PlainText } from "@/components/Text";
 import {
   formatNumber,
@@ -119,9 +120,9 @@ function posterLayout(
     </PlainText>
   );
   const stat = (label: string, value: string, x: number) => (
-    <View style={box(x, 477, 150, 88)}>
-      {line(label, 0, 0, 150, 12.5, 1, true)}
-      {line(value, 0, 19, 150, value.length > 9 ? 21 : 32, value.length > 9 ? 2 : 1)}
+    <View style={box(x, 531, 150, 92)}>
+      {line(label, 0, 0, 150, 13, 1, true)}
+      {line(value, 0, 19, 150, value.length > 9 ? 20 : 35, value.length > 9 ? 2 : 1)}
     </View>
   );
   const ranks = (
@@ -132,7 +133,7 @@ function posterLayout(
     compact = false,
   ) =>
     names.length > 0 && (
-      <View style={box(x, 311, w, 157)}>
+      <View style={box(x, 332, w, 175)}>
         {line(heading, 0, 0, w, 12.5, 1, true)}
         {names.map(({ id, title: name }, i) => {
           const label = compact ? recapSongTitle(name) : name;
@@ -140,7 +141,7 @@ function posterLayout(
           const units = label.length * 0.55 + (label.match(/[A-Z]/g)?.length ?? 0) * 0.15;
           const size = Math.min(15, Math.max(11.5, (w - 17) / Math.max(1, units)));
           return (
-            <View key={id} style={box(0, 25 + 24 * i, w, 24)}>
+            <View key={id} style={box(0, 30 + 26 * i, w, 24)}>
               {line(number(i + 1), 0, 1, 14, 13, 1, true)}
               {line(label, 16, (15 - size) / 2, w - 16, size, 1, false, false, name)}
             </View>
@@ -174,6 +175,38 @@ function posterLayout(
   return { box, line, stat, ranks, cover };
 }
 
+/** One vector surface for the grooves, with artwork in the centre label. */
+function RecordArt({ size, colour }: { size: number; colour: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 320 320">
+      <Defs>
+        <LinearGradient id="vinyl" x1="0%" y1="10%" x2="100%" y2="90%">
+          <Stop offset="0" stopColor="#080809" />
+          <Stop offset="0.3" stopColor="#353539" />
+          <Stop offset="0.48" stopColor="#09090a" />
+          <Stop offset="0.7" stopColor="#222224" />
+          <Stop offset="1" stopColor="#080809" />
+        </LinearGradient>
+      </Defs>
+      <Circle cx={160} cy={160} r={160} fill="url(#vinyl)" />
+      {Array.from({ length: 22 }, (_, i) => (
+        <Circle
+          key={i}
+          cx={160}
+          cy={160}
+          r={66 + i * 4.25}
+          fill="none"
+          stroke={colour}
+          strokeWidth={i % 5 === 0 ? 1 : 0.5}
+          opacity={i % 5 === 0 ? 0.32 : 0.16}
+        />
+      ))}
+      <Circle cx={160} cy={160} r={62} fill={colour} />
+      <Circle cx={160} cy={160} r={6} fill={RECAP_FIELD_GROUND} />
+    </Svg>
+  );
+}
+
 /** A missing result leaves its position open for the next credited record. */
 function ArtistCovers({
   choices,
@@ -189,7 +222,7 @@ function ArtistCovers({
   first?: string | undefined;
 }) {
   const [choice, ...rest] = choices;
-  const size = 124;
+  const size = 40;
   const uri = useSongArtwork(
     choice?.cover,
     choice?.identity,
@@ -199,7 +232,7 @@ function ArtistCovers({
   return (
     <>
       {show &&
-        (first ? layout.cover(uri, size, 276, 170, 9) : layout.cover(uri, size, 84, 170, -9))}
+        (first ? layout.cover(uri, size, 309, 410, 6) : layout.cover(uri, size, 274, 410, -6))}
       {rest.length > 0 && !(show && first) && (
         <ArtistCovers
           choices={rest}
@@ -229,7 +262,7 @@ function ArtistPoster({
   const { strings, language } = useLocalisation();
   const copy = strings.recap;
   const number = (value: number) => formatNumber(language, value);
-  const { box, line, stat } = layout;
+  const { box, line } = layout;
   const { songs, albumIdentity, albumCover, discoveries } = content;
   const photo = useArtistPhoto(artist.item.name);
   const portrait =
@@ -243,40 +276,47 @@ function ArtistPoster({
   );
   return (
     <>
-      <ArtistCovers choices={choices} portrait={portrait} layout={layout} scale={scale} />
-      <View style={{ ...box(68, 37, 224, 224), borderRadius: 112 * scale, overflow: "hidden" }}>
+      <View style={box(-22, -45, 404, 404)}>
         <ArtistImage
           artist={"online" in artist.item ? { ...artist.item, placeholder: !yt } : artist.item}
-          size={224 * scale}
+          size={404 * scale}
           large
           shareScale
           square
         />
       </View>
-      {line(copy.posterArtist, 23, 278, 314, 13, 1, true)}
-      {line(
-        artist.item.name,
-        21,
-        298,
-        318,
-        artist.item.name.length > 13 ? 32 : 53,
-        artist.item.name.length > 13 ? 2 : 1,
-      )}
-      {line(copy.posterTime(Math.floor(artist.listenedMs / 60000)), 23, 383, 314, 16, 2, true)}
-      {stat(copy.posterPlays, number(artist.countedPlays), 23)}
-      {stat(copy.posterDiscoveries, number(discoveries?.count ?? 0), 184)}
+      <View style={box(0, 0, 360, 360)}>
+        <Svg width={360 * scale} height={360 * scale}>
+          <Defs>
+            <LinearGradient id="portrait" x1="0%" y1="0%" x2="0%" y2="100%">
+              <Stop offset="0" stopColor={RECAP_FIELD_GROUND} stopOpacity={0.8} />
+              <Stop offset="0.28" stopColor={RECAP_FIELD_GROUND} stopOpacity={0} />
+              <Stop offset="0.5" stopColor={RECAP_FIELD_GROUND} stopOpacity={0} />
+              <Stop offset="1" stopColor={RECAP_FIELD_GROUND} />
+            </LinearGradient>
+          </Defs>
+          <Rect width="100%" height="100%" fill="url(#portrait)" />
+        </Svg>
+      </View>
+      {line(copy.posterArtist, 21, 275, 318, 14, 1, true)}
+      {line(artist.item.name, 18, 294, 324, artist.item.name.length > 11 ? 34 : 54, 2)}
+      <ArtistCovers choices={choices} portrait={portrait} layout={layout} scale={scale} />
+      {line(copy.posterTime(Math.floor(artist.listenedMs / 60000)), 21, 394, 222, 16, 2, true)}
+      {line(number(artist.countedPlays), 18, 456, 154, 43)}
+      {line(copy.posterPlays, 21, 510, 154, 14, 1, true)}
+      {line(number(discoveries?.count ?? 0), 185, 456, 152, 43)}
+      {line(copy.posterDiscoveries, 188, 510, 150, 14, 1, true)}
       {discoveries &&
         line(
           discoveries.artists
             .slice(0, 3)
             .map(({ item }) => item.name)
             .join(" · "),
-          23,
-          545,
-          314,
-          13,
-          1,
-          true,
+          21,
+          561,
+          318,
+          17,
+          2,
         )}
     </>
   );
@@ -285,29 +325,40 @@ function ArtistPoster({
 function SummaryPoster({
   content,
   layout,
+  scale,
+  ink,
 }: {
   content: ReturnType<typeof posterContent>;
   layout: ReturnType<typeof posterLayout>;
+  scale: number;
+  ink: string;
 }) {
   const { strings, language } = useLocalisation();
   const copy = strings.recap;
   const { songs, artists, summary, albumCover } = content;
-  const { cover, ranks, stat, line } = layout;
+  const { cover, ranks, stat, line, box } = layout;
   const streak = content.habits?.longestStreakDays;
+  const total = formatNumber(language, summary?.minutes ?? 0);
   return (
     <>
-      {songs[2] && cover(songs[2].cover, 132, 266, 110, 12)}
-      {songs[1] && cover(songs[1].cover, 132, 94, 110, -12)}
-      {cover(
-        songs[0]?.cover ?? albumCover,
-        162,
-        180,
-        111,
-        0,
-        songs[0]?.identity ?? content.albumIdentity,
-      )}
-      {line(formatNumber(language, summary?.minutes ?? 0), 20, 198, 316, 66)}
-      {line(copy.minutesListened, 24, 275, 310, 13, 1, true)}
+      <View style={box(216, 74, 228, 228)}>
+        <RecordArt size={228 * scale} colour={ink} />
+      </View>
+      <View style={{ ...box(288, 146, 84, 84), borderRadius: 42 * scale, overflow: "hidden" }}>
+        {cover(
+          songs[0]?.cover ?? albumCover,
+          84,
+          42,
+          42,
+          0,
+          songs[0]?.identity ?? content.albumIdentity,
+        )}
+      </View>
+      {line(copy.minutesListened, 22, 137, 212, 16, 1, true)}
+      {line(total, 17, 156, 192, Math.min(62, 336 / total.length))}
+      <View
+        style={{ ...box(22, 516, 316, 1), backgroundColor: RECAP_FIELD_GROUND, opacity: 0.45 }}
+      />
       {ranks(copy.summaryTopArtists, artists, 23, songs.length ? 150 : 314)}
       {ranks(
         copy.summaryTopSongs,
@@ -327,6 +378,26 @@ function SummaryPoster({
   );
 }
 
+function AlbumField() {
+  const tint = useRecapTint(recapPosterField(2));
+  const image = useRecapFieldImage(tint);
+  const field = image.state === "drawn" ? image.uri : undefined;
+  // Registers the field by its hue while it's drawing or drawn, so a capture waits for it to
+  // load; a field that failed to draw lets the capture go on its dark ground.
+  const loaded = useCapturedImage(
+    image.state === "failed" ? null : `recap:${tint.field}:${tint.rotation}`,
+  );
+  return field === undefined ? null : (
+    <Image
+      source={{ uri: field }}
+      style={{ position: "absolute", width: "100%", height: "100%" }}
+      resizeMode="stretch"
+      onLoadEnd={loaded}
+      accessible={false}
+    />
+  );
+}
+
 /** The preview and the shared print share a single 360 x 640 artboard. */
 export function RecapPoster({
   recap,
@@ -343,17 +414,11 @@ export function RecapPoster({
   const scale = width / 360;
   const tint = useRecapTint(recapPosterField(index));
   const { ink } = tint;
-  const image = useRecapFieldImage(tint);
-  const field = image.state === "drawn" ? image.uri : undefined;
-  // Registers the field by its hue while it's drawing or drawn, so a capture waits for it to
-  // load; a field that failed to draw lets the capture go on its dark ground.
-  const loaded = useCapturedImage(
-    image.state === "failed" ? null : `recap:${tint.field}:${tint.rotation}`,
-  );
   const content = posterContent(recap);
   const { artist, album, habits, albumCover } = content;
   const number = (value: number) => formatNumber(language, value);
-  const layout = posterLayout(scale, ink, number, useContext(ImageCaptureContext)?.lead);
+  const print = index === 0 ? RECAP_FIELD_GROUND : ink;
+  const layout = posterLayout(scale, print, number, useContext(ImageCaptureContext)?.lead);
   const { box, line, stat, cover } = layout;
   return (
     <View
@@ -361,47 +426,43 @@ export function RecapPoster({
         width,
         height: 640 * scale,
         overflow: "hidden",
-        backgroundColor: RECAP_FIELD_GROUND,
+        backgroundColor: index === 0 ? ink : RECAP_FIELD_GROUND,
       }}
     >
-      {field !== undefined && (
-        <Image
-          source={{ uri: field }}
-          style={box(0, 0, 360, 640)}
-          resizeMode="stretch"
-          onLoadEnd={loaded}
-          accessible={false}
-        />
-      )}
+      {index === 2 && <AlbumField />}
       {index === 1 && artist ? (
         <ArtistPoster artist={artist} content={content} layout={layout} scale={scale} yt={yt} />
       ) : index === 2 && album ? (
         <>
-          {cover(albumCover, 248, 180, 154, -5, content.albumIdentity)}
-          {line(copy.topAlbum, 23, 308, 314, 13, 1, true)}
-          {line(album.item.title, 22, 329, 316, 34, 2)}
-          {line(album.item.albumArtist, 23, 413, 314, 17, 2, true)}
-          {stat(copy.posterPlays, number(album.countedPlays), 23)}
-          {habits && stat(copy.posterHour, copy.hour(habits.peakHour), 184)}
+          <View style={box(128, 89, 252, 252)}>
+            <RecordArt size={252 * scale} colour={ink} />
+          </View>
+          {cover(albumCover, 233, 137, 215, -6, content.albumIdentity)}
+          {line(copy.topAlbum, 22, 362, 316, 14, 1, true)}
+          {line(album.item.title, 19, 386, 322, album.item.title.length > 20 ? 31 : 39, 2)}
+          {line(album.item.albumArtist, 22, 484, 316, 17, 1, true)}
+          <View style={{ ...box(22, 517, 316, 1), backgroundColor: ink, opacity: 0.5 }} />
+          {stat(copy.posterPlays, number(album.countedPlays), 22)}
+          {habits && stat(copy.posterHour, copy.hour(habits.peakHour), 188)}
           {habits &&
             line(
               [copy.listenedMost, copy.onWeekday(habits.peakWeekday)].join(" "),
-              23,
-              545,
-              314,
+              22,
+              604,
+              316,
               13,
               1,
               true,
             )}
         </>
       ) : (
-        <SummaryPoster content={content} layout={layout} />
+        <SummaryPoster content={content} layout={layout} scale={scale} ink={ink} />
       )}
-      <View style={box(23, 585, 28, 28)}>
-        <WaveMark size={28 * scale} colour={ink} />
+      <View style={box(21, 19, 25, 25)}>
+        <WaveMark size={25 * scale} colour={print} />
       </View>
-      {line(strings.home.title, 58, 588, 66, 18)}
-      {line(recapTitle(recap.period, strings), 125, 588, 211, 18, 1, false, true)}
+      {line(strings.home.title, 52, 20, 70, 18)}
+      {line(recapTitle(recap.period, strings), 122, 20, 216, 18, 1, false, true)}
     </View>
   );
 }

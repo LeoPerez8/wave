@@ -12,8 +12,8 @@ export const sharedPageIndex = (pages: readonly number[], poster: number): numbe
 
 /** Snap the three 9:16 Recap posters at the viewport centre, leaving a glimpse of neighbours. */
 export function posterRail(viewport: number, height: number, count = 3) {
-  const width = Math.floor(Math.min(viewport * 0.8, (height * 9) / 16));
-  const gap = Math.round(width * 0.05);
+  const width = Math.floor(Math.min(viewport * 0.91, (height * 9) / 16));
+  const gap = Math.round(width * 0.025);
   const interval = width + gap;
   return {
     width,

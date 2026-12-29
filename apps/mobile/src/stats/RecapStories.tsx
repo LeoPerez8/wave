@@ -226,7 +226,12 @@ export function RecapStories({
                   >
                     <View
                       className="rounded-full bg-on-recap"
-                      style={{ width: CELL, height: CELL, opacity: page === index ? 1 : 0.32 }}
+                      style={{
+                        width: CELL * 4,
+                        height: 3,
+                        backgroundColor: page === index ? tint : ink,
+                        opacity: page === index ? 1 : 0.25,
+                      }}
                     />
                   </IconButton>
                 ))}
