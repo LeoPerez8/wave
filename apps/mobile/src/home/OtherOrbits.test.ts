@@ -867,6 +867,32 @@ test("a grid swipe follows the photo order, includes Mine and keeps a single gri
   assert.deepEqual(pan().failOffsetY, [-12, 12]);
   assert.equal(pan().enabled.get(), true);
   assert.deepEqual(selected(), ["Mine"]);
+  act(() => pan().onUpdate?.({ translationX: -140, velocityX: -450, y: 85 }));
+  assert.deepEqual(selected(), ["Mine"]);
+  assert.equal(songCards(tree).length, 9, "the next grid is visible before release");
+  assert.equal(tree.root.findAllByType("own-grid" as never).length, 1);
+  const finishDrag = () =>
+    act(() =>
+      (globalThis as unknown as { __waveTimingDone: (ok: boolean) => void }).__waveTimingDone(true),
+    );
+  const clock = t.mock.method(Date, "now", () => 1000);
+  act(() => pan().onUpdate({ translationX: -140, velocityX: -650, y: 85 }));
+  clock.mock.mockImplementation(() => 1100);
+  swipe(-140, 0, true);
+  clock.mock.restore();
+  const surface = tree.root.find((node) => node.props.speed?.get != null);
+  assert.equal(surface.props.speed.get(), 0, "a pause clears the last flick velocity");
+  finishDrag();
+  assert.deepEqual(selected(), ["Mine"]);
+  assert.equal(songCards(tree).length, 0);
+  act(() => pan().onUpdate({ translationX: -190, velocityX: -650, y: 82 }));
+  swipe(-200);
+  act(() => {
+    harness.blur?.();
+  });
+  finishDrag();
+  assert.deepEqual(selected(), ["Mine"]);
+  assert.equal(songCards(tree).length, 0);
   swipe(200);
   swipe(-30);
   swipe(-200, 0, true);
@@ -874,11 +900,19 @@ test("a grid swipe follows the photo order, includes Mine and keeps a single gri
   swipe(-200);
   delete harness.held;
   assert.deepEqual(selected(), ["Mine"]);
+  act(() => pan().onUpdate({ translationX: -190, velocityX: -650, y: 82 }));
   swipe(-200);
+  finishDrag();
   assert.deepEqual(selected(), ["Eva"]);
   assert.equal(songCards(tree).length, 9);
   assert.equal(tree.root.findAllByType("own-grid" as never).length, 0);
+  act(() => pan().onUpdate({ translationX: 145, velocityX: 210, y: 70 }));
+  assert.equal(tree.root.findAllByType("own-grid" as never).length, 1);
+  act(() => pan().onUpdate({ translationX: -140, velocityX: -700, y: 70 }));
+  assert.equal(tree.root.findAllByType("own-grid" as never).length, 0);
+  assert.equal(songCards(tree).length, 10);
   swipe(-32, -700);
+  finishDrag();
   assert.deepEqual(selected(), ["Luz"]);
   assert.deepEqual(
     songCards(tree).map((card) => card.props.title),

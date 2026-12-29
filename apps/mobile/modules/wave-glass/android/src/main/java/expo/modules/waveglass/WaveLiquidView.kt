@@ -7,7 +7,10 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.RenderNode
+import android.os.Build
+import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.animation.LinearInterpolator
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -31,7 +34,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   override val pointerEvents: PointerEvents
     get() {
       val betweenPages = interval > 0 && !atRest(scroll?.scrollX ?: 0, stride)
-      return if (!subtle && (progress < 1f || betweenPages)) PointerEvents.BOX_ONLY else PointerEvents.AUTO
+      return if (!subtle && (progress < 1f || glide != null || betweenPages || (direct && childCount == 2))) PointerEvents.BOX_ONLY else PointerEvents.AUTO
     }
 
   var durationMs = 0
@@ -40,6 +43,18 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   private val visibleArea = Rect()
   private val onSettled by EventDispatcher()
   private val lens = LiquidLens()
+  private var shader: LiquidShader? = null
+  private var speed = 0f
+  private var sampleTime = 0L
+  private var fromRight = false
+  private var glide: LiquidGlide? = null
+  var direct = false
+  var dragAmount = 0f
+    set(value) { field = value; invalidate() }
+  var dragSpeed = 0f
+    set(value) { field = value; invalidate() }
+  var dragFocus = .5f
+    set(value) { field = value; invalidate() }
   private val first = RenderNode("Wave outgoing")
   private val second = RenderNode("Wave incoming")
   private var animator: ValueAnimator? = null
@@ -53,6 +68,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     set(value) {
       if (field == value) return
       field = value
+      glide = null
       lastScroll = -1
       observe()
     }
@@ -86,6 +102,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
       if (lastScroll >= 0 && step > 0 && abs(x - lastScroll) >= step - 1 &&
         atRest(x, step) && atRest(lastScroll, step)
       ) {
+        glide = null
         val target = (x / step).roundToInt()
         val previous = (lastScroll / step).roundToInt()
         when {
@@ -103,6 +120,14 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
       } else if (jumpFrom >= 0) {
         stop()
       }
+      val now = SystemClock.uptimeMillis()
+      if (lastScroll >= 0 && !atRest(x, step)) {
+        val elapsed = (now - sampleTime).coerceAtLeast(8L)
+        if (atRest(lastScroll, step)) fromRight = x < lastScroll
+        val delta = (x - lastScroll) / step
+        speed = .55f * speed + .45f * delta * 1000f / elapsed
+      } else if (jumpFrom < 0) speed = 0f
+      sampleTime = now
       lastScroll = x
       invalidate()
     }
@@ -138,6 +163,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
 
   override fun onDetachedFromWindow() {
     unobserve()
+    glide = null
     lastScroll = -1
     stop()
     super.onDetachedFromWindow()
@@ -150,8 +176,25 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     }
     val row = scroll ?: return super.dispatchTouchEvent(event)
     if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+      glide = null
+      sampleTime = event.eventTime
+      speed = 0f
       startOffset = if (atRest(row.scrollX, stride)) row.scrollX
         else ((row.scrollX / stride).roundToInt() * stride).roundToInt()
+    }
+    if ((event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) &&
+        !atRest(row.scrollX, stride) && jumpFrom < 0 && ValueAnimator.areAnimatorsEnabled()) {
+      val position = row.scrollX / stride
+      val from = position.toInt() + if (fromRight) 1 else 0
+      val to = from + if (fromRight) -1 else 1
+      val start = (abs(position - from) * 1.18f).coerceAtMost(1f)
+      val velocity = when {
+        event.eventTime - sampleTime > 90L -> 0f
+        fromRight -> -speed
+        else -> speed
+      }
+      glide = LiquidGlide(from, to, position, start, velocity, durationMs * animatorScale(context))
+      invalidate()
     }
     val handled = super.dispatchTouchEvent(event)
     if (event.actionMasked == MotionEvent.ACTION_CANCEL && row.scrollX != startOffset) {
@@ -162,6 +205,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   private fun releasePages() {
+    if (Build.VERSION.SDK_INT >= 33) shader?.release()
     if (first.hasDisplayList()) first.discardDisplayList()
     if (second.hasDisplayList()) second.discardDisplayList()
   }
@@ -188,14 +232,17 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
       return
     }
     progress = start
-    animator = ValueAnimator.ofFloat(start, 1f).apply {
-      duration = (durationMs * (1f - start)).toLong()
+    animator = ValueAnimator.ofFloat(0f, 1f).apply {
+      interpolator = LinearInterpolator()
+      duration = (durationMs * (1f - start).coerceAtLeast(.28f)).toLong()
       addUpdateListener {
         if (!getGlobalVisibleRect(visibleArea)) {
           it.cancel()
           return@addUpdateListener
         }
-        progress = it.animatedValue as Float
+        val t = it.animatedValue as Float
+        progress = start + (1f - start) * t * t * (3f - 2f * t)
+        speed = 6f * t * (1f - t) * (1f - start)
         invalidate()
       }
       addListener(object : AnimatorListenerAdapter() {
@@ -208,6 +255,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   private fun finish(token: Int) {
     animator = null
     progress = 1f
+    speed = 0f
     jumpFrom = -1
     releasePages()
     invalidate()
@@ -216,15 +264,32 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
 
   override fun dispatchDraw(canvas: Canvas) {
     if (canvas.isHardwareAccelerated && width > 0 && height > 0 && ValueAnimator.areAnimatorsEnabled()) {
+      if (direct && childCount == 2) {
+        drawPair(canvas, getChildAt(0), getChildAt(1), dragAmount, direction, dragFocus, dragSpeed)
+        return
+      }
       if (interval > 0 && drawPager(canvas)) return
       if (interval == 0.0 && childCount == 2 && progress < 1f) {
         drawPair(canvas, getChildAt(0), getChildAt(1), progress, direction, .5f)
         return
       }
     }
+    glide = null
     releasePages()
-    if (interval == 0.0 && childCount == 2) drawChild(canvas, getChildAt(1), drawingTime)
+    if (interval == 0.0 && childCount == 2) drawChild(canvas, getChildAt(if (direct) 0 else 1), drawingTime)
     else super.dispatchDraw(canvas)
+  }
+
+  // Keep native snap, selection and accessibility authoritative. The lens can
+  // finish its smoothstep after the scroll view has already reached its stop.
+  private fun glideFrame(position: Float, resting: Boolean): LiquidGlide? {
+    val frame = glide ?: return null
+    if (!frame.update(position, resting, SystemClock.uptimeMillis())) {
+      glide = null
+      return null
+    }
+    if (frame.animating) postInvalidateOnAnimation()
+    return frame
   }
 
   private fun drawPager(canvas: Canvas): Boolean {
@@ -234,9 +299,11 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     if (lastScroll < 0) lastScroll = row.scrollX
     val position = row.scrollX / step
     val jump = jumpFrom >= 0
-    if (!jump && atRest(row.scrollX, step)) return false
-    val from = if (jump) jumpFrom else position.toInt()
-    val to = if (jump) position.roundToInt() else from + 1
+    val resting = atRest(row.scrollX, step)
+    val frame = glideFrame(position, resting)
+    if (!jump && frame == null && resting) return false
+    val from = frame?.from ?: if (jump) jumpFrom else position.toInt()
+    val to = frame?.to ?: if (jump) position.roundToInt() else from + 1
     val a = pages.getChildAt(from) ?: return false
     val b = pages.getChildAt(to) ?: return false
     if (a.width == 0 || b.width == 0) return false
@@ -250,17 +317,26 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     }
     canvas.save()
     canvas.translate(inset.toFloat(), 0f)
-    drawPair(canvas, a, b, if (jump) progress else position - from,
-      if (jump) movingDirection else "left", if (jump) .5f else touch)
+    when {
+      frame != null -> drawPair(canvas, a, b, frame.amount, if (to < from) "right" else "left", touch, frame.velocity)
+      jump -> drawPair(canvas, a, b, progress, movingDirection, .5f)
+      fromRight -> drawPair(canvas, b, a, (to - position) * 1.18f, "right", touch, -speed)
+      else -> drawPair(canvas, a, b, (position - from) * 1.18f, "left", touch)
+    }
     canvas.restore()
     return true
   }
 
-  private fun drawPair(canvas: Canvas, a: View, b: View, fraction: Float, axis: String, focus: Float) {
-    // Record once per page, reusing its display list for every refracted strip.
+  private fun drawPair(canvas: Canvas, a: View, b: View, fraction: Float, axis: String, focus: Float, velocity: Float = speed) {
+    val amount = fraction.coerceIn(0f, 1f)
     record(first, a)
     record(second, b)
-    lens.draw(canvas, first, second, fraction, axis, focus, subtle)
+    if (Build.VERSION.SDK_INT >= 33) {
+      val effect = shader ?: LiquidShader().also { shader = it }
+      effect.draw(canvas, first, second, amount, axis, focus, velocity)
+    } else {
+      lens.draw(canvas, first, second, amount, axis, focus, subtle)
+    }
   }
 
   private fun record(node: RenderNode, page: View) {

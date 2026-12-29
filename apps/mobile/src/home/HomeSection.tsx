@@ -779,7 +779,7 @@ const MagicQueueRow = memo(function MagicQueueRow({
         }}
       >
         <MagicQueueCarousel
-          liquid
+          liquid="magic"
           pages={Array.from({ length: count }, (_, place) => ({
             key: `page-${place}`,
             content: page(place),

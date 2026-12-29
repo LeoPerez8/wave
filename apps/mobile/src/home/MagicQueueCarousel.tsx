@@ -46,9 +46,9 @@ export function MagicQueueCarousel({
   onIndex,
   width,
   position,
-  liquid = false,
+  liquid,
 }: {
-  liquid?: boolean;
+  liquid?: "magic" | "mixes" | false;
   pages: readonly CarouselPage[];
   index: number;
   onIndex: (index: number) => void;
@@ -74,7 +74,10 @@ export function MagicQueueCarousel({
     setRow({ shown: nextShown, starts });
   return (
     <View style={{ marginHorizontal: -grid.margin }}>
-      <LiquidPager interval={liquid ? stablePageWidth : 0}>
+      <LiquidPager
+        interval={liquid ? stablePageWidth : 0}
+        durationMs={liquid === "mixes" ? 540 : 550}
+      >
         <CarouselScrollView
           key={starts}
           pages={pages}

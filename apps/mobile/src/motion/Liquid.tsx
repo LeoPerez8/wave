@@ -1,11 +1,20 @@
-import { MOTION_MS } from "@wave/core";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { LiquidHost } from "./LiquidHost";
 
-export function LiquidPager({ interval, children }: { interval: number; children: ReactNode }) {
+export const ORBIT_DURATION = 630;
+
+export function LiquidPager({
+  interval,
+  children,
+  durationMs,
+}: {
+  interval: number;
+  children: ReactNode;
+  durationMs: number;
+}) {
   return LiquidHost && interval > 0 ? (
-    <LiquidHost interval={interval} durationMs={MOTION_MS.tileCrossfade}>
+    <LiquidHost interval={interval} durationMs={durationMs}>
       {children}
     </LiquidHost>
   ) : (
@@ -64,7 +73,7 @@ function Layers(props: Swap) {
   return (
     <Host
       direction={direction}
-      durationMs={props.subtle ? MOTION_MS.skipIn : MOTION_MS.tileCrossfade}
+      durationMs={props.subtle ? 470 : props.vertical ? 700 : ORBIT_DURATION}
       sequence={sequence}
       subtle={props.subtle ?? false}
       onSettled={({ nativeEvent }) =>

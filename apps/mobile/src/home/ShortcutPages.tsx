@@ -147,7 +147,7 @@ export function ShortcutPages({
   if (!recent && pages.length === 1) return children(pages[0]!.content);
   return children(
     <MagicQueueCarousel
-      liquid={!recent}
+      liquid={!recent && "mixes"}
       pages={pages}
       index={index}
       onIndex={setPage}
