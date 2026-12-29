@@ -58,6 +58,7 @@ const harness = {
   /** Whether pool reads are still on their way (the first frame of a cold start). */
   pending: false,
   toasts: 0,
+  undo: undefined as (() => void) | undefined,
   /** How often the row asked for a taste profile to be ready. */
   tastes: 0,
   /** The phone's store, for the tests that draw from one; null: the canned pages above. */
@@ -155,7 +156,7 @@ const startApp = () => {
        });`,
       ),
       "@/overlay/toast": stubModule(
-        `export const showToast = async () => { globalThis.__magicQueueSectionTest.toasts++; };`,
+        `export const showToast = async (_, action) => { globalThis.__magicQueueSectionTest.toasts++; globalThis.__magicQueueSectionTest.undo=action.run; };`,
       ),
       "@/lib/backgroundWork": stubModule(
         `import * as Effect from ${effect};
@@ -343,6 +344,11 @@ for (const [build, hooks] of Object.entries(builds)) {
       assert.equal(harness.loads.length, 2, "a new read");
       assert.notDeepEqual(row.section().shown, before);
       assert.equal(harness.toasts, 1);
+      assert.equal(row.section().undoPage, undefined);
+      act(() => harness.undo!());
+      assert.equal(row.section().undoPage, 0);
+      act(() => row.section().refresh(0));
+      assert.equal(row.section().undoPage, undefined);
     } finally {
       row.close();
     }

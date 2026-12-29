@@ -37,6 +37,7 @@ A song row swipes sideways to run an entry of its own long-press menu (#529), on
     its size changes, ease the surrounding content into place as the old content fades out or
     the new content appears. For example, when Magic Queue finishes refining, its message and
     equalizer fade away while the songs close the gap together under the stationary heading.
+  - Liquid reveals (#3099) join Magic Queue pages, Orbits, mixes and playlists, Recap posters and mini player covers. Undo reverses the refresh.
   - Keep the reader's place when changes happen above the viewport. Preserve focus and the
     item under the finger. If another update arrives, continue from the current visual position
     toward the latest state without flashing, replaying intermediate states or delaying input.

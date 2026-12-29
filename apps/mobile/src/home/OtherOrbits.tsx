@@ -1,3 +1,4 @@
+import { LiquidSwap } from "@/motion/Liquid";
 import { useReducedMotion } from "@/motion/motionDuration";
 import { makeExternalStore, type ExternalStore } from "@wave/client/externalStore";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
@@ -867,16 +868,21 @@ export function OtherOrbitsSection({
         )}
         {(selected || hasOwn) && <ListeningSlot selected={selected} activity={activity} />}
         <OrbitSwipe people={people} current={current} pick={pick} selecting={selection.selecting}>
-          {selected ? (
-            <OrbitSongs
-              key={selected.orbit.accountId}
-              orbit={selected.orbit}
-              covers={covers}
-              selection={selection}
-            />
-          ) : (
-            (ownGrid ?? <Invitation edit={shown.edit} />)
-          )}
+          <LiquidSwap
+            identity={current ?? "own"}
+            order={people.findIndex((person) => person.id === current)}
+          >
+            {selected ? (
+              <OrbitSongs
+                key={selected.orbit.accountId}
+                orbit={selected.orbit}
+                covers={covers}
+                selection={selection}
+              />
+            ) : (
+              (ownGrid ?? <Invitation edit={shown.edit} />)
+            )}
+          </LiquidSwap>
         </OrbitSwipe>
       </View>
     </TitledSection>

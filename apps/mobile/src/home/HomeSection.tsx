@@ -1,3 +1,4 @@
+import { LiquidSwap } from "@/motion/Liquid";
 import IconRefresh from "@tabler/icons-react-native/IconRefresh";
 import { useSmartCaption } from "@/madeForYou/smartRules";
 import { useMadeForYouCards } from "@/madeForYou/madeForYou";
@@ -602,6 +603,7 @@ const seedTiles = (
  * sight, not the pages' songs, so their tiles aren't drawn again (#1380).
  */
 const MagicQueuePage = memo(function MagicQueuePage({
+  undo,
   seeds,
   songs,
   skeleton,
@@ -609,6 +611,7 @@ const MagicQueuePage = memo(function MagicQueuePage({
   width,
   selection,
 }: {
+  undo: boolean;
   seeds?: readonly MagicQueueSeed<PlayableSongRow>[] | undefined;
   songs?: readonly YtAlbumSong[] | undefined;
   skeleton: boolean;
@@ -653,14 +656,20 @@ const MagicQueuePage = memo(function MagicQueuePage({
       </SkeletonGroup>
     );
   return (
-    <HomeSongGrid columns={columns} width={width} minHeight={mounted < count ? height : undefined}>
-      {tiles.slice(0, mounted).map(({ key, tile }, place) => (
-        // A place crossfades between its previous and next song.
-        <Crossfade key={place} swapKey={key}>
-          {tile}
-        </Crossfade>
-      ))}
-    </HomeSongGrid>
+    <LiquidSwap identity={tiles.map((t) => t.key).join("|")} vertical undo={undo}>
+      <HomeSongGrid
+        columns={columns}
+        width={width}
+        minHeight={mounted < count ? height : undefined}
+      >
+        {tiles.slice(0, mounted).map(({ key, tile }, place) => (
+          // A place crossfades between its previous and next song.
+          <Crossfade key={place} swapKey={key}>
+            {tile}
+          </Crossfade>
+        ))}
+      </HomeSongGrid>
+    </LiquidSwap>
   );
 });
 
@@ -740,6 +749,7 @@ const MagicQueueRow = memo(function MagicQueueRow({
       />
     ) : (
       <MagicQueuePage
+        undo={section.undoPage === place}
         seeds={shown.kind === "pages" ? shown.pages[place] : undefined}
         songs={shown.kind === "mixes" ? shown.songs : undefined}
         skeleton={skeleton}
@@ -769,6 +779,7 @@ const MagicQueueRow = memo(function MagicQueueRow({
         }}
       >
         <MagicQueueCarousel
+          liquid
           pages={Array.from({ length: count }, (_, place) => ({
             key: `page-${place}`,
             content: page(place),

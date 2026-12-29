@@ -62,6 +62,7 @@ export function ShortcutTabs({
       )}
       {children(
         <MagicQueueCarousel
+          liquid
           pages={selecting ? active : [...mixes, ...personal]}
           index={index}
           onIndex={show}

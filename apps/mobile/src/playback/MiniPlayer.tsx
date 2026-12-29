@@ -1,3 +1,4 @@
+import { LiquidSwap } from "@/motion/Liquid";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { countInteraction } from "@/lib/interactionCounts";
 import { useOwnRenderCost } from "@/lib/renderCost";
@@ -435,7 +436,9 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
         >
           {/* Held up by the network, the thumbnail loses its colour, at its full size. */}
           <Animated.View style={thumbnail}>
-            <Artwork uri={item.artworkUri ?? undefined} size={ART} radius={ART_RADIUS} />
+            <LiquidSwap identity={String(item.id)} disabled={!active} subtle>
+              <Artwork uri={item.artworkUri ?? undefined} size={ART} radius={ART_RADIUS} />
+            </LiquidSwap>
           </Animated.View>
           <View className="flex-1">
             <Text verbatim numberOfLines={1} variant="body" weight={500}>

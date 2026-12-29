@@ -41,7 +41,8 @@ test("Library history and Home artist mixes share the staged pager for six short
   assert.match(source("home/RecentlyPlayedShelf.tsx"), /<ShortcutPages/);
   assert.match(source("home/HomeSection.tsx"), /<ShortcutPages/);
   const recent = source("home/ShortcutPages.tsx");
-  assert.match(recent, /<MagicQueueCarousel pages=\{pages\}/);
+  assert.match(recent, /<MagicQueueCarousel\b[^>]*\bpages=\{pages\}/);
+  assert.match(recent, /<MagicQueueCarousel\b[^>]*\bliquid=\{!recent\}/);
   assert.match(recent, /const PER_PAGE = 6/);
   assert.doesNotMatch(recent, /<ScrollView[^>]*\bhorizontal\b/);
 });

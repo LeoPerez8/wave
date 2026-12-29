@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createElement } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+const [{ LiquidSwap }] = await loadWithStubs<[typeof import("./Liquid.tsx")]>(
+  [import.meta.resolve("./Liquid.tsx")],
+  { ...nativeStubs(), "./LiquidHost": stubModule('export const LiquidHost="liquid";') },
+);
+
+test("refresh brings the grid up and Undo returns it from above", () => {
+  let tree!: ReactTestRenderer;
+  const grid = (id: string, undo = false) =>
+    createElement(
+      LiquidSwap,
+      {
+        identity: id,
+        vertical: true,
+        undo,
+      },
+      createElement("text", null, id),
+    );
+  act(() => {
+    tree = create(grid("first"));
+  });
+  try {
+    act(() => tree.update(grid("new")));
+    const host = () => tree.root.findByType("liquid" as never);
+    assert.equal(host().props.direction, "up");
+    const old = tree.root.findAllByType("view" as never)[0]!;
+    assert.equal(old.props.pointerEvents, "none");
+    assert.equal(old.props.importantForAccessibility, "no-hide-descendants");
+    act(() => tree.update(grid("first", true)));
+    assert.equal(host().props.direction, "down");
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
+test("skipping back mid-reveal reverses the mini cover without a page number", () => {
+  let tree!: ReactTestRenderer;
+  const cover = (identity: string) =>
+    createElement(LiquidSwap, { identity, subtle: true }, createElement("text", null, identity));
+  act(() => {
+    tree = create(cover("A"));
+  });
+  try {
+    act(() => tree.update(cover("B")));
+    act(() => tree.update(cover("A")));
+    assert.equal(tree.root.findByType("liquid" as never).props.direction, "right");
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
+test("a rapid second change retargets the moving edge, and ignores the first completion", () => {
+  let tree!: ReactTestRenderer;
+  const render = (id: string, order: number, caption: string) =>
+    createElement(
+      LiquidSwap,
+      {
+        identity: id,
+        order,
+      },
+      createElement("text", null, caption),
+    );
+  const host = () => tree.root.findByType("liquid" as never);
+  const labels = () => tree.root.findAllByType("text" as never).map((node) => node.children[0]);
+  act(() => {
+    tree = create(render("a", 1, "A"));
+  });
+  try {
+    assert.deepEqual(labels(), ["A"]);
+    act(() => tree.update(render("a", 1, "Updated")));
+    assert.deepEqual(labels(), ["Updated"]);
+    act(() => tree.update(render("b", 2, "B")));
+    assert.deepEqual(labels(), ["Updated", "B"]);
+    assert.equal(host().props.direction, "left");
+    const first = host().props.sequence;
+    act(() => tree.update(render("c", 0, "C")));
+    assert.deepEqual(labels(), ["Updated", "C"]);
+    assert.equal(host().props.direction, "left");
+    const finish = (sequence: number) =>
+      act(() => host().props.onSettled({ nativeEvent: { sequence } }));
+    finish(first);
+    assert.deepEqual(labels(), ["Updated", "C"]);
+    finish(host().props.sequence);
+    assert.deepEqual(labels(), ["C"]);
+  } finally {
+    act(() => tree.unmount());
+  }
+});
