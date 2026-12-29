@@ -24,7 +24,9 @@ const [{ RecapPoster }] = await loadWithStubs<[typeof import("./RecapPoster.tsx"
     "@/components/TextButton": { TextButton: '"button"' },
     "@/catalog/Artwork": { Artwork: '"art"' },
     "@/catalog/ArtistImage": { ArtistImage: '"portrait"' },
-    "@wave/client/artworkUri": { artworkUri: '() => "file://cover"' },
+    "@wave/client/artworkUri": {
+      artworkUri: '(item) => item.id === 23 ? undefined : "file://cover"',
+    },
     "@/share/imageCapture": {
       ImageCaptureContext: `(await import(${JSON.stringify(import.meta.resolve("react"))})).createContext(null)`,
       useCapturedImage: "() => undefined",
@@ -55,6 +57,10 @@ const recap = {
         {
           item: { source: "library", track: { id: 23, title: "Soleil", artist: "Sol" } },
           countedPlays: 45,
+        },
+        {
+          item: { source: "library", track: { id: 24, title: "Moon (Unplugged)", artist: "Sol" } },
+          countedPlays: 32,
         },
       ],
       artists: [],
@@ -114,6 +120,56 @@ test("the artist, song and album each get their own monthly counts and listening
     /Sua faixa mais ouvida Soleil Sol Reproduções 45 Tempo ouvindo 3 h 05 min/,
   );
   assert.match(poster(5), /Seu álbum do mês Summer Sol Reproduções 52 Tempo ouvindo 4 h 02 min/);
+});
+
+test("the summary never borrows another album's picture for a missing cover", () => {
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(createElement(RecapPoster, { recap, index: 0, width: 360 }));
+  });
+  const art = tree.root.findByType("art" as never);
+  assert.equal(art.props.identity.id, 23);
+  assert.equal(art.props.uri, undefined);
+  act(() => tree.unmount());
+});
+
+test("the top song poster compacts runners-up while keeping their full spoken titles", () => {
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(createElement(RecapPoster, { recap, index: 2, width: 360 }));
+  });
+  assert.equal(
+    tree.root.findByProps({ accessibilityLabel: "Moon (Unplugged)" }).props.children,
+    "Moon",
+  );
+  act(() => tree.unmount());
+});
+
+test("enlarging an artist or album shows the entire picture without changing its poster crop", () => {
+  for (const [index, type] of [
+    [1, "portrait"],
+    [5, "art"],
+  ] as const) {
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = create(
+        createElement(RecapPoster, {
+          recap,
+          index,
+          width: 360,
+          onExpandCover: (render) => {
+            tree.update(createElement("view", null, render(500)));
+          },
+        }),
+      );
+    });
+    assert.equal(tree.root.findByType(type as never).props.fit, "cover");
+    const button = tree.root.findByType("button" as never);
+    assert.equal(button.props.accessibilityLabel, "Ampliar capa");
+    act(() => button.props.onPress());
+    assert.equal(tree.root.findByType(type as never).props.fit, "contain");
+    act(() => tree.unmount());
+  }
 });
 
 test("only yearly habits name a leading month", () => {

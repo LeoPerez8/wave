@@ -17,7 +17,7 @@ const modules = [import.meta.resolve("./RecapStories.tsx")] as const;
 const [{ RecapStories }] = await loadWithStubs<[typeof import("./RecapStories.tsx")]>(
   modules,
   stubImports(modules, /^(react|@wave\/core|\.\/posterRail)$/, {
-    "react-native": { View: '"view"', ScrollView: '"scroll"' },
+    "react-native": { Platform: '{ OS: "web" }', View: '"view"', ScrollView: '"scroll"' },
     "react-native-safe-area-context": { useSafeAreaInsets: "() => ({ top: 0, bottom: 0 })" },
     "expo-router": { Stack: '({Screen: "screen"})' },
     "expo-status-bar": { StatusBar: '"status"' },
@@ -67,6 +67,12 @@ test("an expanded cover swipes to another poster, tap or Back restores controls,
         }),
       });
     });
+    resize(320, 480);
+    const [firstPage] = all("scroll")[0]!.findAllByType("press" as never);
+    assert.equal(firstPage!.props.style.width, 320);
+    assert.notEqual(firstPage!.props.accessibilityRole, "button");
+    const segments = all("press").filter((p) => p.props.accessibilityState);
+    assert.equal(segments[0]!.props.style.height, 48);
     resize(360, 640);
     act(() => all("poster")[0]!.props.onExpandCover(() => "cover"));
     assert.equal(all("poster")[0]!.props.onExpandCover, undefined);
