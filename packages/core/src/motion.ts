@@ -22,6 +22,8 @@ export const MOTION_MS = {
   tabSwitch: 180,
   /** How long Now Playing's popped star stays before it fades. */
   starHold: 700,
+  /** The burst around a newly filled favorite star. */
+  starSparks: 480,
   /** How long the lyrics size pill stays once a pinch's fingers leave, before it fades as the star does. */
   lyricsSizeHold: 1000,
   /** The popped star's fade. */

@@ -476,3 +476,12 @@ Tap the row for a read-only breakdown of the app, local songs and internal stora
 
 **Accepted.** Use the Mixes and playlists row for every underlined tab on mobile. Keep its
 left alignment, type, spacing, rounded accent line and distance to the content below.
+
+## 2026-12-28 · React Bits motion studies
+
+The owner reviewed six studies on the Canvas branch `feat/react-bits-motion-canvas`.
+
+- Rejected the aurora on song changes and the 3D cover tilt. The tilt would be hard to distinguish from a scroll.
+- Approved sparks on the favorite star and the double-tapped cover (#3119), and movement in Up Next (#3120).
+- Keep Mixes and playlists as it is. Save the stack for another use. Rediscovering once frequently played albums is a suggestion awaiting a verdict.
+- Rejected the initial Stats chart. The revision rolls the numbers to the selected day’s time and the cumulative time through that day, returning to the weekly total on release or pointer exit. Awaiting a verdict.
