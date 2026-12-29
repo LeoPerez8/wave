@@ -48,7 +48,11 @@ function Layers(props: Swap) {
     setFrame({
       current: props,
       outgoing: continuing ? outgoing : { ...current, key: sequence },
-      backward: continuing ? Boolean(frame.backward) : (props.order ?? 0) < (current.order ?? 0),
+      backward: outgoing
+        ? continuing
+          ? Boolean(frame.backward)
+          : !frame.backward
+        : (props.order ?? 0) < (current.order ?? 0),
       sequence: sequence + 1,
     });
   } else if (current.children !== props.children || current.order !== props.order) {

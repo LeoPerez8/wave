@@ -86,9 +86,20 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
       if (lastScroll >= 0 && step > 0 && abs(x - lastScroll) >= step - 1 &&
         atRest(x, step) && atRest(lastScroll, step)
       ) {
-        stop()
-        jumpFrom = (lastScroll / step).roundToInt()
-        animateReveal(0)
+        val target = (x / step).roundToInt()
+        val previous = (lastScroll / step).roundToInt()
+        when {
+          jumpFrom < 0 -> {
+            jumpFrom = previous
+            animateReveal(0, if (target < previous) "right" else "left")
+          }
+          target == jumpFrom -> {
+            jumpFrom = previous
+            animateReveal(0, if (movingDirection == "left") "right" else "left")
+          }
+          // A third destination replaces only the incoming page.
+          else -> animateReveal(0, movingDirection)
+        }
       } else if (jumpFrom >= 0) {
         stop()
       }
@@ -97,7 +108,17 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     }
   }
 
-  private fun atRest(x: Int, step: Float) = abs(x - (x / step).roundToInt() * step) <= 1f
+  private fun atRest(x: Int, step: Float): Boolean {
+    val page = (x / step).roundToInt()
+    if (abs(x - page * step) <= 1f) return true
+    // A direct scroll rounds the whole offset, unlike a fling which first
+    // truncates one snap interval. The final slide can also hit the rail end.
+    val row = scroll ?: return false
+    val end = (row.getChildAt(0)?.width ?: 0) - row.width
+    if (end > 0 && x == end) return true
+    val requested = (page * interval * resources.displayMetrics.density).roundToInt()
+    return abs(x - requested) <= 1
+  }
 
   private fun observe() {
     unobserve()
@@ -129,10 +150,11 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     }
     val row = scroll ?: return super.dispatchTouchEvent(event)
     if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-      startOffset = ((row.scrollX / stride).roundToInt() * stride).roundToInt()
+      startOffset = if (atRest(row.scrollX, stride)) row.scrollX
+        else ((row.scrollX / stride).roundToInt() * stride).roundToInt()
     }
     val handled = super.dispatchTouchEvent(event)
-    if (event.actionMasked == MotionEvent.ACTION_CANCEL && !atRest(row.scrollX, stride)) {
+    if (event.actionMasked == MotionEvent.ACTION_CANCEL && row.scrollX != startOffset) {
       if (ValueAnimator.areAnimatorsEnabled()) row.smoothScrollTo(startOffset, 0)
       else row.scrollTo(startOffset, 0)
     }
@@ -150,14 +172,14 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     releasePages()
   }
 
-  private fun animateReveal(token: Int) {
+  private fun animateReveal(token: Int, axis: String = direction) {
     val continuing = animator != null
     val start = when {
       !continuing -> 0f
-      direction == movingDirection -> progress
+      axis == movingDirection -> progress
       else -> 1f - progress
     }
-    movingDirection = direction
+    movingDirection = axis
     animator?.removeAllListeners()
     animator?.cancel()
     if (!ValueAnimator.areAnimatorsEnabled() || !isAttachedToWindow ||
@@ -229,7 +251,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     canvas.save()
     canvas.translate(inset.toFloat(), 0f)
     drawPair(canvas, a, b, if (jump) progress else position - from,
-      if (from > to) "right" else "left", if (jump) .5f else touch)
+      if (jump) movingDirection else "left", if (jump) .5f else touch)
     canvas.restore()
     return true
   }

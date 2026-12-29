@@ -39,6 +39,22 @@ test("refresh brings the grid up and Undo returns it from above", () => {
   }
 });
 
+test("skipping back mid-reveal reverses the mini cover without a page number", () => {
+  let tree!: ReactTestRenderer;
+  const cover = (identity: string) =>
+    createElement(LiquidSwap, { identity, subtle: true }, createElement("text", null, identity));
+  act(() => {
+    tree = create(cover("A"));
+  });
+  try {
+    act(() => tree.update(cover("B")));
+    act(() => tree.update(cover("A")));
+    assert.equal(tree.root.findByType("liquid" as never).props.direction, "right");
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
 test("a rapid second change retargets the moving edge, and ignores the first completion", () => {
   let tree!: ReactTestRenderer;
   const render = (id: string, order: number, caption: string) =>
