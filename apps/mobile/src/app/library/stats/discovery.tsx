@@ -1,5 +1,5 @@
 import IconChartBar from "@tabler/icons-react-native/IconChartBar";
-import { useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 
 import { grid } from "@/catalog/grid";
@@ -21,6 +21,11 @@ import { useRankedSongRows } from "@/stats/StatsViews";
 const PREVIEW = 5;
 const context = { kind: "stats", id: "discovery" } as const;
 type Ranking = "songs" | "artists";
+type Page = NonNullable<ReturnType<typeof useDiscovery>>;
+type ArtistRow = Page["artists"][number];
+type Row = Page["songs"][number] | ArtistRow;
+
+const isArtist = (row: Row): row is ArtistRow => "stayed" in row;
 
 /** Stats › Discovery: what was new in the last 30 days, and where the plays came from. */
 export default function StatsDiscoveryScreen() {
@@ -43,7 +48,35 @@ export default function StatsDiscoveryScreen() {
     true,
     songs,
   );
-  const endSelection = songRows.selection.end;
+  // One list draws both tabs, keeping its head and scroll. While its data changes it can ask the
+  // old tab's functions about the new tab's rows, so each of them takes either kind (#3212).
+  const { keyExtractor: songKey, song: songEntry, selection: songSelection } = songRows;
+  const keyExtractor = useCallback(
+    (row: Row) => (isArtist(row) ? "artist:" + row.item.id : songKey(row)),
+    [songKey],
+  );
+  const song = useCallback((row: Row) => (isArtist(row) ? null : songEntry(row)), [songEntry]);
+  // Kept apart from the selection: a new one draws every mounted row again on each check.
+  const { checkable: songCheckable } = songSelection;
+  const checkable = useCallback(
+    (row: Row) => !isArtist(row) && songCheckable(row),
+    [songCheckable],
+  );
+  const selection = useMemo(
+    () => ({
+      selecting: songSelection.selecting,
+      isChecked: (row: Row) => !isArtist(row) && songSelection.isChecked(row),
+      toggle: (row: Row) => {
+        if (!isArtist(row)) songSelection.toggle(row);
+      },
+      start: (row: Row) => {
+        if (!isArtist(row)) songSelection.start(row);
+      },
+      checkable,
+    }),
+    [songSelection, checkable],
+  );
+  const endSelection = songSelection.end;
   useLayoutEffect(() => {
     if (selected === "artists") endSelection();
   }, [selected, endSelection]);
@@ -96,35 +129,40 @@ export default function StatsDiscoveryScreen() {
       )}
     </View>
   );
-  const common = {
-    ...listProps,
-    className: "flex-1",
-    contentContainerStyle: { paddingHorizontal: grid.margin, paddingBottom: bottom },
-    ListHeaderComponent: header,
-    ListFooterComponent: shown?.sources.length ? (
-      <TitledSection title={text.sources}>
-        <PlaySources sources={shown.sources} />
-      </TitledSection>
-    ) : null,
-  };
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
       <ScreenHeader title={text.title} />
-      {selected === "songs" ? (
-        <SongList {...common} {...songRows} />
-      ) : (
-        <SongList
-          {...common}
-          data={all ? artists : artists.slice(0, PREVIEW)}
-          keyExtractor={(entry) => "artist:" + entry.item.id}
-          context={context}
-          song={() => null}
-          onPlay={() => {}}
-          onMenu={() => {}}
-          renderSlot={({ item, index }) => <DiscoveredArtistRow entry={item} index={index} />}
-        />
-      )}
+      <SongList<Row>
+        {...listProps}
+        className="flex-1"
+        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom }}
+        ListHeaderComponent={header}
+        ListFooterComponent={
+          shown?.sources.length ? (
+            <TitledSection title={text.sources}>
+              <PlaySources sources={shown.sources} />
+            </TitledSection>
+          ) : null
+        }
+        data={selected === "songs" ? songRows.data : all ? artists : artists.slice(0, PREVIEW)}
+        keyExtractor={keyExtractor}
+        context={context}
+        song={song}
+        selection={selection}
+        onPlay={(row) => {
+          if (!isArtist(row)) songRows.onPlay(row);
+        }}
+        onMenu={(row, options) => {
+          if (!isArtist(row)) songRows.onMenu(row, options);
+        }}
+        onSongSwipe={(row, action) => {
+          if (!isArtist(row)) songRows.onSongSwipe(row, action);
+        }}
+        renderSlot={({ item, index }) =>
+          isArtist(item) ? <DiscoveredArtistRow entry={item} index={index} /> : null
+        }
+      />
     </View>
   );
 }
