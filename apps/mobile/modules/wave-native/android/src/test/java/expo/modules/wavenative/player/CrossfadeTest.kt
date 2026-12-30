@@ -112,11 +112,11 @@ class CrossfadeTest {
       second = null
     }
 
-    /** Each overlap begun: its length, the entry it moved to and its beat. */
-    val fadesStarted = mutableListOf<List<Any?>>()
+    /** Each join: its overlap, the entry it moved to and its beat. */
+    val joins = mutableListOf<List<Any?>>()
 
-    override fun fadeStarted(lengthMs: Long, beatInMs: Double?, periodMs: Double?) {
-      fadesStarted += listOf(lengthMs, currentKey, beatInMs, periodMs)
+    override fun songsJoined(overlapMs: Long, beatInMs: Double?, periodMs: Double?) {
+      joins += listOf(overlapMs, currentKey, beatInMs, periodMs)
     }
 
     override fun fadeEnded(key: String?) {
@@ -256,15 +256,51 @@ class CrossfadeTest {
     }
   }
 
+  @Test fun aSongEndingOnItsOwnIsAJoinHoweverLittleTheyOverlap() {
+    // Back to back in Smart Crossfade, and an overlap missed: the playlist moves on by itself.
+    for (beats in listOf(2, null)) {
+      val service = Service()
+      val fade = crossfade(service).apply { smartBeats = beats }
+      fade.moved("a")
+      service.nextReady = false
+      fade.playTo(service, 179_900)
+      service.currentKey = "b"
+      service.main.positionMs = 0
+      fade.moved("b", cause = CrossfadeCause.SongEnded)
+      assertEquals(listOf(listOf<Any?>(0L, "b", null, null)), service.joins)
+      // A skip isn't one.
+      fade.moved("c", cause = CrossfadeCause.fromApp("next"))
+      assertEquals(1, service.joins.size)
+    }
+    val off = Service()
+    val fade = crossfade(off).apply { overlapMs = 0 }
+    fade.moved("a")
+    fade.moved("b", cause = CrossfadeCause.SongEnded)
+    assertEquals(0, off.joins.size)
+  }
+
+  @Test fun aBeatJoinWithNothingToFadeStillTellsItsBeat() {
+    val service = Service().apply {
+      tail = BeatEdge(180_000.0, 179_500.0, 500.0, .9)
+      head = BeatEdge(0.0, 0.0, 500.0, .9)
+    }
+    val fade = crossfade(service).apply { smartBeats = 0 }
+    fade.moved("a")
+    fade.playTo(service, 170_000)
+    fade.playTo(service, 180_000)
+    assertEquals(1, service.joins.size)
+    assertEquals(listOf<Any?>(0L, "b", 0.0, 500.0), service.joins.single())
+  }
+
   @Test fun anOverlapTellsItsLengthOnceItMoved() {
     val service = Service()
     val fade = crossfade(service)
     fade.moved("a")
     fade.playTo(service, 170_000)
-    assertEquals(0, service.fadesStarted.size)
+    assertEquals(0, service.joins.size)
     fade.playTo(service, 180_000 - fade.overlapMs)
     fade.tick()
-    assertEquals(listOf(listOf<Any?>(fade.overlapMs, "b", null, null)), service.fadesStarted)
+    assertEquals(listOf(listOf<Any?>(fade.overlapMs, "b", null, null)), service.joins)
   }
 
   @Test fun theMixTellsWhenTheIncomingSongsNextBeatFalls() {

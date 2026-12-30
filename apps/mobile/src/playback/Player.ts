@@ -16,7 +16,7 @@ import type * as Scope from "effect/Scope";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { askForNotifications } from "@/lib/askForNotifications";
 import { perfCount } from "@/perf/perf";
-import { mixEnded, mixStarted, mixState } from "./mix";
+import { mixEnded, mixMoved, mixStarted } from "./mix";
 import { makePlaybackStores } from "./playbackStores";
 import type { SongGainUpdate } from "./songGains";
 import {
@@ -154,8 +154,10 @@ const syncState = Effect.acquireRelease(
         stores.reportPosition(position);
       }),
       WavePlayer.addListener("onPlayerError", stores.reportError),
-      WavePlayer.addListener("onCrossfadeStart", mixStarted),
-      WavePlayer.addListener("onCrossfade", mixEnded),
+      WavePlayer.addListener("onSongsJoined", mixStarted),
+      WavePlayer.addListener("onItemTransition", mixMoved),
+      WavePlayer.addListener("onSeek", mixEnded),
+      WavePlayer.addListener("onPlayerError", mixEnded),
     ];
     WavePlayer.getAutoLyrics()
       .then((event) => {
@@ -172,7 +174,7 @@ const syncState = Effect.acquireRelease(
       autoReported = true;
       for (const subscription of subscriptions) subscription.remove();
       autoState.set(null);
-      mixState.set(null);
+      mixEnded();
     };
   }),
   (stop) => Effect.sync(stop),

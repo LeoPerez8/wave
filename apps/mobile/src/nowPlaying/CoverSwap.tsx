@@ -14,7 +14,7 @@ import { playbackState } from "@/playback/Player";
 
 import { useFollowWhileShown } from "./closedFollow";
 
-/** The longest a crossfade's change of cover takes, however long the songs overlap. */
+/** The longest the covers fade with a crossfade, however long the songs overlap. */
 const MIX_MS = 2000;
 
 /**
@@ -43,20 +43,22 @@ export function CoverSwap({
   const arrived = mix?.itemId === song;
   // Only a mix's change draws the cover anew: any other lands in place.
   const [faded, setFaded] = useState(0);
-  if (reduceMotion && arrived && faded !== mix.fade) setFaded(mix.fade);
+  if (reduceMotion && arrived && faded !== mix.startedAt) setFaded(mix.startedAt);
   if (shown && reduceMotion) {
-    const duration = mix === null ? 0 : Math.min(mix.lengthMs, MIX_MS);
+    const duration = mix === null ? 0 : Math.min(mix.overlapMs, MIX_MS);
     return (
       <LayoutAnimationConfig skipEntering>
         <Animated.View
           key={faded}
           style={{ flex: 1 }}
           entering={
-            arrived ? FadeIn.duration(duration).reduceMotion(ReduceMotion.Never) : undefined
+            arrived && duration > 0
+              ? FadeIn.duration(duration).reduceMotion(ReduceMotion.Never)
+              : undefined
           }
           // The mix is told before its song shows, so the cover leaving already knows to fade.
           exiting={
-            mix !== null && !arrived
+            !arrived && duration > 0
               ? FadeOut.duration(duration).reduceMotion(ReduceMotion.Never)
               : undefined
           }

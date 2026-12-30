@@ -3,10 +3,8 @@ import type { NativeSyntheticEvent, ViewProps } from "react-native";
 
 /** The crossfade a change goes with: the view keeps its clock and turns on its beat. */
 export interface LiquidMix {
-  readonly fade: number;
-  /** When it began, on Android's uptime clock. */
+  /** When it joined the songs, on Android's uptime clock. */
   readonly startedAt: number;
-  readonly lengthMs: number;
   readonly beatInMs: number | null;
   readonly periodMs: number | null;
 }

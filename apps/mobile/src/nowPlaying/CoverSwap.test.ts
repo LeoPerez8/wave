@@ -39,11 +39,10 @@ const [{ CoverSwap }, { mixStarted, mixEnded }] = await loadWithStubs<
   `),
 });
 
-const mix = (itemId: string, fade: number, lengthMs = 7000) => ({
+const mix = (itemId: string, startedAt: number, overlapMs = 7000) => ({
   itemId,
-  fade,
-  startedAt: 0,
-  lengthMs,
+  startedAt,
+  overlapMs,
   beatInMs: null,
   periodMs: null,
 });
@@ -68,14 +67,14 @@ test("the liquid gets the mix with its own song, holds with a pause and loses it
     act(() => mixStarted(mix("b", 1)));
     assert.equal(liquid().mix, undefined, "the song leaving isn't the mix's");
     act(() => tree.update(cover("b")));
-    assert.equal(liquid().mix.fade, 1);
+    assert.equal(liquid().mix.startedAt, 1);
     assert.equal(liquid().held, false);
     act(() => {
       scope.playing = false;
       for (const listener of scope.listeners) listener();
     });
     assert.equal(liquid().held, true);
-    act(() => mixEnded({ fade: 1 }));
+    act(() => mixEnded());
     assert.equal(liquid().mix, undefined);
     scope.playing = true;
   });
@@ -94,9 +93,14 @@ test("with animations removed a mix fades, for 2 s at most, and any other change
       act(() => tree.update(cover("c")));
       assert.equal(fading().props.entering, "in 2000");
       assert.equal(fading().props.exiting, undefined);
-      act(() => mixEnded({ fade: 2 }));
+      act(() => mixEnded());
       act(() => tree.update(cover("d")));
       assert.equal(fading().props.entering, undefined);
+      // Songs that only meet have no time to fade over.
+      act(() => mixStarted(mix("e", 3, 0)));
+      act(() => tree.update(cover("e")));
+      assert.equal(fading().props.entering, undefined);
+      act(() => mixEnded());
     });
   } finally {
     scope.reduced = false;

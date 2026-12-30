@@ -28,11 +28,8 @@ import kotlin.math.roundToInt
 
 /** The crossfade a change goes with, as the player reports it. */
 class LiquidMixRecord : Record {
-  /** The overlap's number. */
-  @Field val fade: Int = 0
-  /** When it began, on the uptime clock. */
+  /** When it joined the songs, on the uptime clock. */
   @Field val startedAt: Double = 0.0
-  @Field val lengthMs: Double = 0.0
   /** When a beat falls after its start, and how far apart they are; null when none is known. */
   @Field val beatInMs: Double? = null
   @Field val periodMs: Double? = null
@@ -88,7 +85,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   /** The crossfade the next change goes with. Taken away mid-turn (a skip, a seek), the turn ends quickly. */
   var mix: LiquidMixRecord? = null
     set(value) {
-      if (field?.fade == value?.fade) return
+      if (field?.startedAt == value?.startedAt) return
       field = value
       if (following) animateReveal(sequence, movingDirection)
     }
@@ -332,7 +329,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     progress = start
     if (!continuing) mix?.let {
       val now = AnimationUtils.currentAnimationTimeMillis()
-      turn = LiquidMix.of(it.lengthMs, now - it.startedAt, it.beatInMs, it.periodMs, durationMs)
+      turn = LiquidMix.of(now - it.startedAt, it.beatInMs, it.periodMs)
       turnStart = it.startedAt.toLong()
     }
     turn?.takeIf { !continuing }?.let {

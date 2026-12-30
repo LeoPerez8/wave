@@ -3,24 +3,19 @@ package expo.modules.waveglass
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
- * The cover's turn over a crossfade: it gathers at the edge, creeps in on each beat, then crosses
- * the rest and ends on a beat. The owner's approved study at 2 s ("Junta e vira na batida"): a
- * longer mix still takes 2 s, a shorter one fits its own length. Times are ms since the mix began.
+ * The cover's turn as a crossfade joins two songs: it gathers at the edge, creeps in on each beat,
+ * then crosses the rest and ends on a beat. The owner's approved study at 2 s ("Junta e vira na
+ * batida"), however long the songs overlap. Times are ms since the join.
  */
 internal class LiquidMix private constructor(
-  spanMs: Double,
   private val lateMs: Double,
   beatInMs: Double?,
   periodMs: Double?,
 ) {
-  private val pace = spanMs / SPAN_MS
-  private val crossMs = CROSS_MS * pace
-
   /** When the next cover is whole. */
   val endMs: Double
 
@@ -31,18 +26,18 @@ internal class LiquidMix private constructor(
   private val gathered: Double
 
   init {
-    val soonest = lateMs + crossMs
-    val wanted = max(TURN * spanMs, soonest)
+    val soonest = lateMs + CROSS_MS
+    val wanted = max(TURN * SPAN_MS, soonest)
     fun landing(first: Double, period: Double): Double {
       val at = first + ((wanted - first) / period).roundToInt() * period
       return if (at < soonest) at + period else at
     }
     val measured = if (beatInMs != null && periodMs != null && periodMs > 0)
-      landing(beatInMs, periodMs).takeIf { it <= spanMs } else null
+      landing(beatInMs, periodMs).takeIf { it <= SPAN_MS } else null
     val first = if (measured == null) 0.0 else beatInMs!!
-    this.periodMs = if (measured == null) STUDY_BEAT_MS * pace else periodMs!!
+    this.periodMs = if (measured == null) STUDY_BEAT_MS else periodMs!!
     endMs = measured ?: landing(first, this.periodMs)
-    goMs = endMs - crossMs
+    goMs = endMs - CROSS_MS
     val beats = generateSequence(floor((lateMs - first) / this.periodMs) + 1) { it + 1 }
       .map { first + it * this.periodMs }
       .takeWhile { it < goMs }
@@ -55,21 +50,21 @@ internal class LiquidMix private constructor(
     ms <= lateMs -> 0f
     ms >= endMs -> 1f
     ms < goMs -> (EDGE * (steps(ms) / gathered).pow(CREEP)).toFloat()
-    else -> (EDGE + (1 - EDGE) * ease((ms - goMs) / crossMs)).toFloat()
+    else -> (EDGE + (1 - EDGE) * ease((ms - goMs) / CROSS_MS)).toFloat()
   }
 
   /** The speed the liquid's shape shows. */
   fun speedAt(ms: Double): Float {
     if (ms >= endMs) return 0f
     if (ms < goMs) return push(ms).toFloat()
-    val k = (ms - goMs) / crossMs
+    val k = (ms - goMs) / CROSS_MS
     return ((1 - k) * (push(goMs) + 6 * k * (1 - EDGE))).toFloat()
   }
 
   private fun steps(ms: Double) = pushes.sumOf { ease((ms - it) / (STEP * periodMs)) }
 
   private fun push(ms: Double) = REST + BEAT_PUSH * pushes.maxOf {
-    val x = (ms - it) / (PULSE_MS * pace)
+    val x = (ms - it) / PULSE_MS
     if (x <= 0) 0.0 else x * exp(1 - x)
   }
 
@@ -77,10 +72,10 @@ internal class LiquidMix private constructor(
     private const val SPAN_MS = 2000.0
     private const val CROSS_MS = 550.0
 
-    /** Where in the mix the beat it ends on is looked for. */
+    /** Where in the 2 s the beat it ends on is looked for. */
     private const val TURN = .64
 
-    /** The study's 120 BPM, for a mix with no beat known. */
+    /** The study's 120 BPM, for a join with no beat known. */
     private const val STUDY_BEAT_MS = 500.0
 
     /** How far it creeps before crossing, the curve it creeps on, and the part of a beat each step takes. */
@@ -93,15 +88,13 @@ internal class LiquidMix private constructor(
     private const val PULSE_MS = 90.0
 
     /**
-     * The turn for a mix of [lengthMs] first drawn [lateMs] into it. [beatInMs] is when a beat falls
-     * and [periodMs] how far apart they are, null when none is known. Null leaves the change to the
-     * ordinary liquid: a mix shorter than [ordinaryMs], or one already half gone.
+     * The turn first drawn [lateMs] after the join. [beatInMs] is when a beat falls and [periodMs]
+     * how far apart they are, null when none is known. Null, too late for it, leaves the change to
+     * the ordinary liquid.
      */
-    fun of(lengthMs: Double, lateMs: Double, beatInMs: Double?, periodMs: Double?, ordinaryMs: Int): LiquidMix? {
-      val span = min(lengthMs, SPAN_MS)
+    fun of(lateMs: Double, beatInMs: Double?, periodMs: Double?): LiquidMix? {
       val late = max(0.0, lateMs)
-      if (span < ordinaryMs || late > span / 2) return null
-      return LiquidMix(span, late, beatInMs, periodMs)
+      return if (late > SPAN_MS / 2) null else LiquidMix(late, beatInMs, periodMs)
     }
 
     private fun ease(x: Double): Double {

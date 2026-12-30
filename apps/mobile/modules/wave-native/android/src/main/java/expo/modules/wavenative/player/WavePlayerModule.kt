@@ -130,7 +130,7 @@ private class ControllerPlaylist(private val player: Player) : PlaylistEditor<Me
  * queue engine) and keeps the item list in step with `applySync`; the player
  * plays it gaplessly (or with a crossfade, [Crossfade]) and reports
  * `onPlaybackState` (on any change), `onPosition` (every 500 ms while
- * playing with JS demand), `onItemTransition`, `onSeek`, `onCrossfadeStart` (an overlap began),
+ * playing with JS demand), `onItemTransition`, `onSeek`, `onSongsJoined` (by crossfade),
  * `onCrossfade` (the song fading out went silent) and `onPlayerError`. The controller is only touched on the
  * main thread.
  */
@@ -246,7 +246,7 @@ class WavePlayerModule : Module() {
       "onPlayerError",
       "onBeatWindow",
       "onCrossfade",
-      "onCrossfadeStart",
+      "onSongsJoined",
       "onAutoRequest",
       "onAutoLyrics",
     )
@@ -600,7 +600,7 @@ class WavePlayerModule : Module() {
         stopAutoLyrics?.invoke()
         stopAutoLyrics = null
         if (BeatWindows.request === beatRequest) BeatWindows.request = null
-        if (CrossfadeLink.onFadeStarted === fadeStarted) CrossfadeLink.onFadeStarted = null
+        if (CrossfadeLink.onSongsJoined === songsJoined) CrossfadeLink.onSongsJoined = null
         if (CrossfadeLink.onFadeEnded === fadeEnded) CrossfadeLink.onFadeEnded = null
         if (Repeats.session.listener === repeats) Repeats.session.listener = null
         positionReporting.stop()
@@ -613,14 +613,13 @@ class WavePlayerModule : Module() {
   }
 
   private val beatRequest: (Map<String, Any>) -> Unit = { sendEvent("onBeatWindow", it) }
-  private val fadeStarted: (CrossfadeStart) -> Unit = {
+  private val songsJoined: (SongsJoined) -> Unit = {
     sendEvent(
-      "onCrossfadeStart",
+      "onSongsJoined",
       mapOf(
         "itemId" to it.key,
-        "fade" to it.fade,
         "startedAt" to it.startedAt.toDouble(),
-        "lengthMs" to it.lengthMs.toDouble(),
+        "overlapMs" to it.overlapMs.toDouble(),
         "beatInMs" to it.beatInMs,
         "periodMs" to it.periodMs,
       ),
@@ -631,13 +630,13 @@ class WavePlayerModule : Module() {
   }
 
   /**
-   * Reports the start and end of each crossfade's fade to JS. A handoff from before this
+   * Reports each join crossfade makes and the end of its fade to JS. A handoff from before this
    * module was made went unreported, so it isn't taken for a later one.
    */
   private fun followCrossfade() {
     CrossfadeLink.handoff.clear()
     BeatWindows.request = beatRequest
-    CrossfadeLink.onFadeStarted = fadeStarted
+    CrossfadeLink.onSongsJoined = songsJoined
     CrossfadeLink.onFadeEnded = fadeEnded
   }
 

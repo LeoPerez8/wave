@@ -129,7 +129,7 @@ test("skipping back mid-reveal reverses the mini cover without a page number", (
 });
 
 test("a mix's change goes on from the last song to the first, and holds while playback does", () => {
-  const mix = { fade: 3, startedAt: 9, lengthMs: 7000, beatInMs: null, periodMs: null };
+  const mix = { startedAt: 9, beatInMs: null, periodMs: null };
   let tree!: ReactTestRenderer;
   const cover = (identity: string, order: number, props: object) =>
     createElement(

@@ -848,9 +848,9 @@ class PlaybackService : MediaLibraryService() {
         secondPlayer = null
       }
 
-      override fun fadeStarted(lengthMs: Long, beatInMs: Double?, periodMs: Double?) {
-        CrossfadeLink.onFadeStarted?.invoke(
-          CrossfadeStart(currentKey, CrossfadeLink.handoff.fade, SystemClock.uptimeMillis(), lengthMs, beatInMs, periodMs),
+      override fun songsJoined(overlapMs: Long, beatInMs: Double?, periodMs: Double?) {
+        CrossfadeLink.onSongsJoined?.invoke(
+          SongsJoined(currentKey, SystemClock.uptimeMillis(), overlapMs, beatInMs, periodMs),
         )
       }
 

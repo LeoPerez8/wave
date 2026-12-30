@@ -1,12 +1,26 @@
 import { makeExternalStore } from "@wave/client/externalStore";
 
-import type { CrossfadeEndedEvent, CrossfadeStartedEvent } from "@/native/wavePlayer";
+import type { ItemTransitionEvent, SongsJoinedEvent } from "@/native/wavePlayer";
 
-/** The crossfade under way, which the player's cover turns with; null while none is. */
-export const mixState = makeExternalStore<CrossfadeStartedEvent | null>(null);
+/**
+ * How crossfade brought the playing song in, which the player's cover turns with; null once
+ * something else moves playback. It outlasts the overlap: the cover may still be turning.
+ */
+export const mixState = makeExternalStore<SongsJoinedEvent | null>(null);
 
-export const mixStarted = (mix: CrossfadeStartedEvent): void => mixState.set(mix);
+/** Whether the player reported the move to its song: moves before that are older than the mix. */
+let arrived = false;
 
-/** Its outgoing song went silent or was cut off. The end of an earlier mix leaves this one. */
-export const mixEnded = ({ fade }: Pick<CrossfadeEndedEvent, "fade">): void =>
-  mixState.update((mix) => (mix?.fade === fade ? null : mix));
+export const mixStarted = (mix: SongsJoinedEvent): void => {
+  arrived = false;
+  mixState.set(mix);
+};
+
+/** The player moved: the mix ends once playback leaves its song. */
+export const mixMoved = ({ itemId }: Pick<ItemTransitionEvent, "itemId">): void => {
+  if (mixState.get()?.itemId === itemId) arrived = true;
+  else if (arrived) mixEnded();
+};
+
+/** A seek or a failure in the song. */
+export const mixEnded = (): void => mixState.set(null);

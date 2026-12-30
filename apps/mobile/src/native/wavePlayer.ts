@@ -183,16 +183,18 @@ export interface AutoLyricsEvent {
   readonly carConnected: boolean;
 }
 
-/** A crossfade began. It comes before the player's report of the song it moved to. */
-export interface CrossfadeStartedEvent {
-  /** The entry fading in. */
+/**
+ * A song ending on its own gave way to the next with crossfade on. It comes before the player's
+ * report of the song it moved to.
+ */
+export interface SongsJoinedEvent {
+  /** The entry coming in. */
   readonly itemId: string | null;
-  /** The overlap's number, as `onCrossfade` tells its end. */
-  readonly fade: number;
-  /** When it began, on Android's uptime clock, as its frames are timed. */
+  /** When they joined, on Android's uptime clock, as its frames are timed. */
   readonly startedAt: number;
-  readonly lengthMs: number;
-  /** When the first beat falls after the start, and how far apart they are; null with none known. */
+  /** How long they overlap; 0 for a join with none. */
+  readonly overlapMs: number;
+  /** When the first beat falls after the join, and how far apart they are; null with none known. */
   readonly beatInMs: number | null;
   readonly periodMs: number | null;
 }
@@ -220,7 +222,7 @@ interface BeatRequest {
 type WavePlayerEvents = {
   onBeatWindow: (request: BeatRequest) => void;
   onCrossfade: (event: CrossfadeEndedEvent) => void;
-  onCrossfadeStart: (event: CrossfadeStartedEvent) => void;
+  onSongsJoined: (event: SongsJoinedEvent) => void;
   onPlaybackState: (state: NativePlayerState) => void;
   onPosition: (position: PlayerPosition) => void;
   onItemTransition: (event: ItemTransitionEvent) => void;
