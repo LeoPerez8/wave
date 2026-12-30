@@ -179,6 +179,9 @@ export const DISCOVER_ROW_HEAD = {
   gap: CELL * 1.5,
 } as const;
 
+/** Fits a control's 48dp target into the title line, over the space above and below it. */
+export const HEADING_TARGET_MARGIN = (SHELF_TITLE_LINE - CELL * 6) / 2;
+
 /** Discover has no heading (#1696): its first row's head over its tiles. */
 const DISCOVER_TOP = DISCOVER_ROW_HEAD.lead + DISCOVER_ROW_HEAD.line + DISCOVER_ROW_HEAD.gap;
 
@@ -218,9 +221,7 @@ export const homeItemEstimate = (
   const available = width - grid.margin * 2;
   if (section === "dj") return ytMusic ? SECTION_GAP + DJ_CARD : 0;
   if (section === "magic-queue")
-    return ytMusic
-      ? DISCOVER_TOP + homeSongGrid(available, fontScale).height + QUEUE_FOOTER - QUEUE_OVERLAP
-      : 0;
+    return ytMusic ? DISCOVER_TOP + homeSongGrid(available, fontScale).height : 0;
   // The 48dp tabs share 8dp with the gap on either side.
   if (section === "artist-mixes" && ytMusic && personal)
     return SECTION_HEADING + CELL * 4 + DISCOVER_ROW_HEAD.gap + shortcutHeight(fontScale, 6);
@@ -267,9 +268,6 @@ export const magicQueueGrid = (available: number, fontScale: number, count = 9) 
   tileGrid(available, fontScale, count, CELL, CELL + 40 * Math.max(1, fontScale));
 
 export const SONG_GRID_GAP = CELL / 2;
-export const QUEUE_FOOTER = CELL * 6;
-/** Share the lower half of the touch area with the following heading's lead-in. */
-export const QUEUE_OVERLAP = QUEUE_FOOTER / 2;
 
 /** The two Home grids put the title and credit inside square covers. */
 export const homeSongGrid = (available: number, fontScale: number, count = 9) =>

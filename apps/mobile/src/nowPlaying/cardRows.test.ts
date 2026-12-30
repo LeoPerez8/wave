@@ -51,7 +51,8 @@ const [{ useShuffleControl, openShuffleMenu }, { openChangeSlotMenu }, { savedNo
       "react-native-gesture-handler": stubModule('export const ScrollView = "gesture-scroll";'),
       "@/catalog/ArtistImage": stubModule(`export const ArtistImage = "ArtistImage";`),
       "@/catalog/Mosaic": stubModule(`export const Mosaic = "Mosaic";`),
-      "react-native": stubModule(`
+      "react-native":
+        stubModule(` export const useWindowDimensions = () => ({ width: 400, height: 800, fontScale: 1 });
     export const Text = "text", View = "view", Pressable = "pressable", ScrollView = "scroll-view";
     export const TextInput = "text-input";
     export const StyleSheet = { hairlineWidth: 1, absoluteFill: {} };
@@ -181,7 +182,7 @@ const rows = (renderer: ReactTestRenderer) => renderer.root.findAllByType("press
 const rowIcons = (renderer: ReactTestRenderer) =>
   rows(renderer).map((row) => {
     const view = row.findAllByType("view" as never)[0]!;
-    return String(view.children.find((child) => typeof child !== "string")!.type);
+    return String(view.findAll((node) => node !== view && typeof node.type === "string")[0]!.type);
   });
 
 test("Shuffle uses menu rows, keeps its checks and hints, and picks by tap or slide", async () => {

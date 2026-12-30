@@ -86,7 +86,7 @@ The code cites this file by a section's name, a bold lead or a story's number. T
 - [visual-design.md](spec/visual-design.md): Visual design (colour, type, Theme, glass, cards); Further Notes (Glass on Android); Look and feel. Stories 60 to 66.
 - [navigation-motion.md](spec/navigation-motion.md): Title in Back's row; Compact title; Shared flights.
 - [touch-and-motion.md](spec/touch-and-motion.md): Swipe actions; Visual design (press, bounce, long press, drag handles).
-- [state-changes.md](spec/state-changes.md): Shared controls and rows; Theme, history and Stats changes.
+- [state-changes.md](spec/state-changes.md): Shared controls and rows; Theme, history and Stats changes; Now Playing, party requests and sharing.
 - [looks.md](spec/looks.md): Looks.
 - [home.md](spec/home.md): YT Music (pull to refresh); Visual design (Home's sections, cards and editor); Home tab and play history. Stories 57 to 59b.
 - [library.md](spec/library.md): Artist photos; A title's version in sight; YT Music (selecting songs and rows); Visual design (the A–Z spine, sort buttons on lists, tab bar, Library shelf); Further Notes (Track identity); Sort menus; First run and library; Browsing (Library tab). Stories 1 to 20.

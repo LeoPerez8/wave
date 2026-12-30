@@ -7,6 +7,7 @@ import { View } from "react-native";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { MotionMark, usePresence, type Presence } from "@/motion/MotionPresence";
 import { MotionSwap } from "@/motion/MotionSwap";
+import { selectionDelay } from "@/selection/selectionSpread";
 
 import { CELL, grid } from "./grid";
 
@@ -78,7 +79,13 @@ export function CheckSpace({
   className?: string;
 }) {
   return (
-    <MotionMark at={check.at} space={grid.stateCell} gap={gap} className={className}>
+    <MotionMark
+      at={check.at}
+      space={grid.stateCell}
+      gap={gap}
+      wait={selectionDelay}
+      className={className}
+    >
       <CheckCell checked={check.checked} owner={check.owner} />
     </MotionMark>
   );
@@ -94,6 +101,7 @@ export function TileCheck({ check }: { check: Check }) {
   return (
     <MotionMark
       at={check.at}
+      wait={selectionDelay}
       className="absolute items-center justify-center rounded-full bg-background"
       style={{ top: CELL, right: CELL, width: MARK + 4, height: MARK + 4 }}
     >

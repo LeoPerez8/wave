@@ -347,6 +347,9 @@ export interface PlaylistQuiet {
   readonly retry: () => void;
 }
 
+/** Its rows fade in as they are sorted or come back; Find has a motion of its own (`moveMatch`). */
+const FOLLOWED = {};
+
 /**
  * A playlist's head and songs as its page draws them, whatever they were read from
  * (`PlaylistPageModel`).
@@ -1205,6 +1208,7 @@ export function PlaylistItems({
           scrollEventThrottle={16}
           className="flex-1"
           stagedRows
+          motion={FOLLOWED}
           data={data}
           keyExtractor={itemKey}
           song={song}

@@ -113,7 +113,7 @@ const [{ SongList }, { useDragSelect }, { useListSelection }, { AccessibilityInf
     ...nativeStubs(),
     ...stubImports(
       [...listUrls, import.meta.resolve("./useSongRows.tsx"), import.meta.resolve("./SongRow.tsx")],
-      /^react$|^@wave\/|^\.\/(?!useRowDirections|stagedRows)|^@\/selection\/|^@\/catalog\/grid$|^@\/localisation\/|^@\/components\/textVariants$|^@\/native\/drawnTextSizes$/,
+      /^react$|^@wave\/|^\.\/(?!useRowDirections|stagedRows|useRowMotion)|^@\/selection\/|^@\/catalog\/grid$|^@\/localisation\/|^@\/components\/textVariants$|^@\/native\/drawnTextSizes$|^@\/motion\/Motion(Presence|Swap)$/,
       {
         "react-native": {
           View: '"view"',
@@ -123,6 +123,7 @@ const [{ SongList }, { useDragSelect }, { useListSelection }, { AccessibilityInf
         "react-native-gesture-handler": { GestureDetector: "({ children }) => children" },
         "@/library/SpineHead": { SpineRow: "({ children }) => children" },
         "./stagedRows": { useStagedRows: "(data) => data" },
+        "./useRowMotion": { useRowMotion: "() => ({ wrap: (row) => row })" },
         "./useRowDirections": { useRowDirections: "() => ({})" },
         "@/library/favorites": { useFavoriteIds: none, useFavoriteWithoutFileVideos: none },
         "@/lib/screenSight": { useSightedStore: "(_, get) => get()" },

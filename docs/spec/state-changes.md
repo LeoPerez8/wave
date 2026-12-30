@@ -19,6 +19,27 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
   step. Rows step aside for a dragged one, which settles into its place before the order is saved.
   No other row can be picked up while it settles.
 
+## Songs, their menu and playlists (#3311)
+
+- **Held song.** Holding a song sends its cover, title and artist to the head of the menu as the card
+  rises, and closing the card without choosing sends them home from wherever it was dragged. The menu
+  never waits for them: its entries answer from the first frame. Choosing an entry ends the trip on
+  the spot, since the entry may open another screen. A song scrolled out of its row, a dimmed one and
+  Remove animations get the plain card.
+- **Into a playlist.** The song is added on the tap, and the motion only shows it: the cover drops into
+  the chosen playlist's mosaic, its count steps up and the card closes. Another tap anywhere closes the
+  card at once and never adds the song twice. The card closes straight away for several songs, a song
+  already there, an add that failed, and a cover not loaded in time.
+- **Selection.** Check circles open from the held row outwards and close back towards it, over the few
+  rows nearest, so a long screen isn't waited for. The mini player's glass becomes the bar of actions,
+  which arrive one after another; with no song loaded the bar fades in. Leaving halfway runs the same
+  motion back from where it was.
+- **A song list's rows.** A new order fades in, because nearly every row is elsewhere and movement would
+  be noise. Find, a song removed and a few songs added slide the rows that stay; new ones fade in. More
+  songs at once, as a scan or a sync brings, are another list and change at once.
+- A song that becomes unavailable changes its text's tone gradually and its cover at once: fading the
+  cover would cost every row of every list an animated value.
+
 ## Theme, history and Stats changes (#3246)
 
 - Choosing a theme colour starts a radial reveal at the selected swatch. The new theme reaches the app's surfaces and controls; artwork keeps its original colours. Swatch marks change with a short crossfade.
@@ -48,6 +69,25 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
   its place. A first answer fades in.
 - In the rules editor, rules, groups and the second year open and close their own space. Filtering a
   rule's values slides the ones that stay; scrolling them never animates.
+
+## Now Playing, party requests and sharing (#3309)
+
+The cover, title and artist are the song, so a screen that shows the same song receives them instead
+of drawing them again. A right-to-left or two-line title fades instead, since a copy travels by its
+left edge.
+
+- **Player to Lyrics.** The three fly to Lyrics' header and back, and the verses rise after them.
+- **Player to Queue.** A finger turns these pages, so the player's own parts move with the pages'
+  position. A copy drawn from the app's code would trail the finger.
+- **Player to Share Song.** The three land on the card, the Story grows from behind the cover and the
+  destinations rise one after another. Close gives them back, unless the song changed: then the
+  sheet fades. Sharing any other song, or from another screen, fades too. From a menu the cover
+  doesn't wait for the menu to go down, because a tap acts at once.
+- **An accepted party request** goes down to its song's row and turns into it on the way. A place out
+  of sight takes it to the edge of the list, where it fades. Scrolling or dragging ends the flight
+  and shows the row. One accepted by a swipe has already left sideways, so its song fades in.
+- An image being shared never holds a change half way: colours and copies land before it's drawn.
+- A destination that can say why it's disabled keeps that line's room, so the answer moves nothing.
 
 ## Mini player, tab bar, toasts and menus (#3310)
 

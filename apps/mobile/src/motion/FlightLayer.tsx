@@ -41,6 +41,7 @@ import {
   type FlightPlace,
 } from "./flight";
 import { flightAt, flightFrame, type FlightLeg } from "./flightPath";
+import type { Measurable } from "./measureRect";
 
 /** The standard crossfade, for an end whose copy could not fly. */
 const FADE_MS = MOTION_MS.tileCrossfade;
@@ -374,6 +375,7 @@ export function FlightEnd({
   fixed,
   colour,
   opacity,
+  place,
   stays = false,
   style,
   children,
@@ -381,6 +383,8 @@ export function FlightEnd({
   flight: string;
   part: string;
   end?: "from" | "to";
+  /** Where it rests, for an end that is itself moving as the flight lands on it (a rising sheet). */
+  place?: ((node: Measurable | null) => OverlayRect | undefined) | undefined;
   stays?: boolean;
   style?: StyleProp<ViewStyle>;
   children?: ReactNode;
@@ -394,8 +398,15 @@ export function FlightEnd({
   const ms = flight?.ms ?? 0;
   const land = useCallback(() => {
     if (end === "to")
-      landFlight(key, part, { at: () => view.current, radius, size, fixed, colour, opacity });
-  }, [key, part, end, radius, size, fixed, colour, opacity]);
+      landFlight(key, part, {
+        at: () => (place === undefined ? view.current : place(view.current)),
+        radius,
+        size,
+        fixed,
+        colour,
+        opacity,
+      });
+  }, [key, part, end, radius, size, fixed, colour, opacity, place]);
   useLayoutEffect(land, [land, awaited]);
   // An insertion effect ends only as the view is removed. A layout effect would also end when a
   // deeper page freezes this one, and send the copy home under it.

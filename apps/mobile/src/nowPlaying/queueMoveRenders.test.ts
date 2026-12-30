@@ -98,6 +98,9 @@ const [
       const window = { width: 400, height: 800 }, large = { ...window, fontScale: 2 };
       export const useWindowDimensions = () => (globalThis.waveFontScale === 2 ? large : window);
     `),
+  "./useRequestLanding": stubModule(
+    `const none = new Set(); export const useRequestLanding = () => ({ landing: none, end() {} });`,
+  ),
   "@/motion/MotionSwap": stubModule(`export const MotionSwap = ({ children }) => children;`),
   "react-native-reanimated": stubModule(`
       export * from ${reanimated};

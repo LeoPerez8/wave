@@ -1,4 +1,7 @@
-import { MotionSlot } from "@/motion/MotionSlot";
+import { enterContent, MotionSlot } from "@/motion/MotionSlot";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { useState, type ReactNode } from "react";
+import Animated from "react-native-reanimated";
 import type { Catalogue, LibraryQueryState } from "@wave/core";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 
@@ -94,6 +97,25 @@ export function LibraryReadFeedback({
     </ScrollView>
   );
 }
+
+/**
+ * The list that takes the feedback's place. [waited]: the feedback was on screen, so the list
+ * fades in; one read by the screen's first frame is simply there.
+ */
+export function ReadList({ waited, children }: { waited: boolean; children: ReactNode }) {
+  const reduced = useReducedMotion();
+  // Settled as it mounts, so the list under it never mounts again.
+  const [fades] = useState(waited && !reduced);
+  if (!fades) return children;
+  return (
+    <Animated.View className="flex-1" entering={enterContent}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/** Whether a screen's first frame showed the feedback, its [read] not in yet. */
+export const useWaited = (waiting: boolean): boolean => useState(waiting)[0];
 
 /** Inline feedback keeps Find's field, query and keyboard reachable during a read or retry. */
 export function LibraryReadNote({

@@ -534,6 +534,10 @@ The owner approved the refined ticket stack for Android. The original tearing ge
 
 The owner approved the Canvas ticket study with a slightly tilted front, two tickets angled in opposite directions behind it and a visible return arc underneath. The next ticket accepts a swipe as soon as the previous swipe ends. Keep the date under the artist, the festival above the city and the eye-off button over the portrait with Undo for one ticket. The early study that ignored touches during the return was rejected.
 
+## Concert ticket tilt on hold (#3335)
+
+The owner asked for the lean of React Bits' Tear Ticket, without its tearing: the held front ticket tilts towards the finger. The long-press menu goes, and an artist button sits beside the eye-off one. The owner approved the Canvas study, `/?db=empty&state=home-ticket-tilt`.
+
 ## New stamp on concert tickets (#3219)
 
 The owner chose a tilted stamp on the ticket's stub over a pill on the portrait and a word beside the date. A stamp in the primary colour was tried and rejected for plain black and white contrast. New tickets go on top of the seen pile, and each keeps its stamp until the owner interacts with that ticket.
@@ -581,11 +585,42 @@ they are rarely seen: duplicates folding into the kept copy, Timeline's Before a
 list, and tabs travelling after an edit.
 
 The owner discarded the two mocked studies still open from the React Bits rounds of 29 December
-2026: the Undo time line and the stretching DJ and Jam selector. The 25 text ideas of those rounds
-without a verdict are being mocked and stay pending.
+2026: the Undo time line and the stretching DJ and Jam selector.
 
-## Progress bar at rest (2026-12-30)
+## Motion studies, rounds three to five (2026-12-30, #3306)
 
-The owner wants the remaining part of Now Playing's bar straight at rest. It becomes a wave only
-where and while a drag, play or a reconnection animates it. A study refining those animations is
-pending review.
+The owner saw interactive studies of the ideas below. What isn't listed as accepted is rejected.
+
+**Progress bar, accepted (#3322).** Straight after the dot at rest, a wave only where a drag, play, a
+skip or a reconnection moves it. The packet has three crests, a skip carries the dot past the end,
+and the played part keeps its wave while paused.
+
+**Accepted.** In the player: the cover turns in Wave's liquid with Crossfade, always in 2 s and
+ending on a beat (#3340); the next song rises to the Queue's header and a removed cover waits in the
+toast (#3328); a lyric line becomes its note's title (#3329); the player lands on the album page
+(#3333); a held skip leaves a trail and the lyrics fade at the edges (#3337); a party request flies
+as a paper plane (#3341). In lists and Search: rows walk to a new order, only without a performance
+cost (#3330); the sort highlight slides and a swiped row shows its limit (#3338); a curve on every
+side index (#3343); a chosen filter comes to the front with the others in sight (#3331); the
+artist completes itself and Recognize grows from its button (#3339); a playlist opens from its
+mosaic and a Library row becomes its page (#3332); offline, playable songs rise in Wave's own lists
+(#3327). In Stats and Settings: a decade's bar opens into covers (#3326), an hour opens into its
+songs (#3324), a label follows the finger over the hour map (#3344), the Recap hour on a station
+board (#3342), storage's ring unrolls and music folders branch out (#3345), and each correction
+shows on its row (#3346). On opening, the logo's wave becomes the mini player (#3325).
+
+**Rejected.** The light landing on the sung line, the playing wave jumping between rows, an album
+cover colouring as it downloads, an orbit coming from behind its owner, a person joining a running
+Jam, twelve months becoming the year, a rail of songs on the held bar, handles on a lyric excerpt, a
+magnifier on the cover, covers fanning out of a playlist, a bell on follow, shows on a map, the
+Recap cover's back, an accordion of albums, a number to drag, hold to restore, and your own cover in
+the Look preview.
+
+DJ's three similar artists pass under their neighbours, not over them as the study drew it.
+
+## Carousel controls on Home (2026-12-30, #3320)
+
+**Accepted.** One place for a carousel's controls: title on the left, page dots and Refresh at the
+right end of the heading, nothing under the grid. Refresh takes the corner, with its drawing flush
+with the grid's edge; without it, the dots do. Refresh is an icon everywhere, Mixes and playlists
+included. This moves Magic Queue's dots and Refresh out of the footer it had since #3010.

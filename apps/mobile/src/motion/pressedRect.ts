@@ -58,6 +58,9 @@ export const pressedElement = (): PressedElement | undefined => {
   return current;
 };
 
+/** Which `Press`'s handler is running, for what opens no card itself. */
+export const pressedKey = (): number | undefined => current?.key;
+
 /** The window rect of the `Press` whose handler is running, if one is. */
 export const pressedRect = (): OverlayRect | undefined => pressedElement()?.rect;
 

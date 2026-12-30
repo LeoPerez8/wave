@@ -41,6 +41,8 @@ import type { SongListEntry } from "@/songs/songListSources";
 const slotType = (row: RecognizedRow): string => row.kind;
 /** Day headings size themselves. */
 const slotSize = (): undefined => undefined;
+/** A song just recognized fades in and the others make room. */
+const FOLLOWED = {};
 /** Nothing here plays from the list: a tap opens the Recognize card on its match. */
 const RECOGNIZED_CONTEXT = { kind: "search", id: null } as const;
 
@@ -131,6 +133,7 @@ export default function RecognizedSongsScreen() {
         ref={list}
         className="flex-1"
         data={rows}
+        motion={FOLLOWED}
         keyExtractor={recognizedRowKey}
         song={(row) => (row.kind === "song" ? songEntry(row.song, language) : null)}
         context={RECOGNIZED_CONTEXT}
