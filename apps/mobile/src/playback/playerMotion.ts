@@ -24,11 +24,17 @@ export const playPausePolygons = (progress: number): readonly [string, string] =
   ) as [string, string];
 };
 
-/** SVG paths interpolate reliably on Android, where animating Polygon.points is inconsistent. */
-export const playPausePaths = (progress: number): readonly [string, string] => {
+/**
+ * Both pieces as one SVG path. Drawn as two paths, each piece softens its own edge and the
+ * background shows through where they meet in the play triangle. A path also interpolates reliably
+ * on Android, where animating Polygon.points is inconsistent.
+ */
+export const playPausePath = (progress: number): string => {
   "worklet";
-  return playPausePolygons(progress).map((polygon) => {
-    const points = polygon.split(" ").map((point) => point.replace(",", " "));
-    return `M${points.join("L")}Z`;
-  }) as [string, string];
+  return playPausePolygons(progress)
+    .map((polygon) => {
+      const points = polygon.split(" ").map((point) => point.replace(",", " "));
+      return `M${points.join("L")}Z`;
+    })
+    .join("");
 };
