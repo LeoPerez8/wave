@@ -68,6 +68,10 @@ const brazilStateOf = (city: string): BrazilState | undefined => {
   return isState(written) ? written : citiesRead().get(brazilCityKey(city));
 };
 
+/** Whether [states] narrow the shows of [country]: some are chosen, and it is Brazil. */
+export const statesNarrow = (country: string, states: readonly BrazilState[]): boolean =>
+  country === "BR" && states.length > 0;
+
 /**
  * Whether [show] is wanted with [states] chosen. With none chosen, outside Brazil, or in a city
  * whose state can't be told, it is.
@@ -76,7 +80,7 @@ export const showInStates = (
   show: { readonly country: string; readonly city: string },
   states: readonly BrazilState[],
 ): boolean => {
-  if (states.length === 0 || show.country !== "BR") return true;
+  if (!statesNarrow(show.country, states)) return true;
   const state = brazilStateOf(show.city);
   return state === undefined || states.includes(state);
 };

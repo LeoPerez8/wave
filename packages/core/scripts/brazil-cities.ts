@@ -3,7 +3,7 @@
  * `node packages/core/scripts/brazil-cities.ts`.
  *
  * A name in several states is left out, since it can't tell the state, unless one of them has it
- * as its capital.
+ * as its capital. So is one a Federal District region shares, as IBGE lists only Brasília there.
  */
 import { writeFileSync } from "node:fs";
 import { BRAZIL_STATES, brazilCityKey, type BrazilState } from "../src/brazilStates.ts";
@@ -18,6 +18,9 @@ const SHARED_CAPITALS: Readonly<Record<string, BrazilState>> = {
   palmas: "TO",
   "rio branco": "AC",
 };
+
+/** Federal District regions with the name of a city elsewhere: a show there may be in either. */
+const DISTRICT_REGIONS = new Set(["cruzeiro", "guara", "itapoa", "planaltina", "taguatinga"]);
 
 interface Municipality {
   readonly nome: string;
@@ -41,7 +44,11 @@ for (const municipality of municipalities) {
 const ambiguous = [...statesOf].filter(([, states]) => states.size > 1);
 const lines = BRAZIL_STATES.map(({ code }) => {
   const cities = [...statesOf]
-    .filter(([key, states]) => (states.size > 1 ? SHARED_CAPITALS[key] === code : states.has(code)))
+    .filter(
+      ([key, states]) =>
+        !DISTRICT_REGIONS.has(key) &&
+        (states.size > 1 ? SHARED_CAPITALS[key] === code : states.has(code)),
+    )
     .map(([key]) => key)
     .sort();
   return `  ${code}: ${JSON.stringify(cities.join("|"))},`;

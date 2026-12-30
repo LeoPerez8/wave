@@ -87,6 +87,12 @@ test("Brasília is the Federal District's", () => {
   assert.deepEqual(kept(["Brasília", "Goiânia"], ["DF"]), ["Brasília"]);
 });
 
+test("a Federal District region named like a city elsewhere stays, unless its state is written", () => {
+  const regions = ["Taguatinga", "Planaltina", "Guará", "Cruzeiro", "Itapoã"];
+  assert.deepEqual(kept(regions, ["DF"]), regions);
+  assert.deepEqual(kept(["Taguatinga - DF", "Taguatinga - TO"], ["DF"]), ["Taguatinga - DF"]);
+});
+
 test("a city Wave doesn't know stays", () => {
   const unknown = ["Springfield", "", "Jurerê - Florianópolis", "Somewhere - XX"];
   assert.deepEqual(kept(unknown, ["RJ"]), unknown);

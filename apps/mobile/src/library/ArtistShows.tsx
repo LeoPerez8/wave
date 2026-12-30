@@ -5,7 +5,7 @@ import { Linking, View } from "react-native";
 import { Text } from "@/components/Text";
 import { TitleHead } from "@/catalog/TitleHead";
 import { CELL } from "@/catalog/grid";
-import { formatDate, showInStates, type FollowShow } from "@wave/core";
+import { formatDate, showInStates, statesNarrow, type FollowShow } from "@wave/core";
 import { useFollow } from "./follows";
 import { useShowCards } from "@/home/upcomingShowCards";
 import { useFollowedArtistsEnabled } from "@/settings/followedArtists";
@@ -42,10 +42,9 @@ export function ArtistShowsList({ shows: visible }: { shows: readonly FollowShow
   const country = useFollowCountry();
   const states = showStates.useValue();
   const { language, strings } = useLocalisation();
-  const title =
-    country === "BR" && states.length > 0
-      ? strings.shows.statesShelf
-      : strings.shows.shelf(countryName);
+  const title = statesNarrow(country, states)
+    ? strings.shows.statesShelf
+    : strings.shows.shelf(countryName);
   const action = (show: FollowShow) =>
     show.announcement ? strings.upcomingShows.openAnnouncement : strings.shows.tickets;
   return (
