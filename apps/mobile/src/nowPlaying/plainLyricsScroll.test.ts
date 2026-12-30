@@ -19,6 +19,8 @@ const scroll = {
   searching: false,
   translation: null as unknown,
   genius: null as unknown,
+  shown: null as unknown,
+  seeks: [] as Array<{ positionMs: number; source: string }>,
 };
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __plainLyrics: scroll });
 const url = import.meta.resolve("./LyricsView.tsx");
@@ -37,6 +39,17 @@ const [{ LyricsView }] = await loadWithStubs<[typeof import("./LyricsView.tsx")]
     "@/settings/karaoke": { useKaraokeOn: "() => false" },
     "@/settings/lyricsTranslation": { useLyricsTranslationOn: "() => false" },
     "@/overlay/back": { addScreenBackHandler: "() => () => {}" },
+    "@/playback/actions": {
+      seekTo: `(positionMs, source) => globalThis.__plainLyrics.seeks.push({ positionMs, source })`,
+    },
+    "@/playback/Player": {
+      positionState: `{ get: () => ({ positionMs: 0, durationMs: 30000, at: Date.now(), isPlaying: false }) }`,
+    },
+    "./playhead": {
+      isPlayheadLive: "() => false",
+      playhead: `{ live: { get: () => false }, positionMs: { get: () => 0 } }`,
+      playheadVisibility: `{ subscribe: () => () => {}, get: () => true }`,
+    },
     "@/share/lyricCard": { closeLyricCard: "() => {}" },
     "./KaraokeScreenOn": { KaraokeScreenOn: "() => null" },
     "./DismissArea": { DismissArea: `"dismiss"` },
@@ -64,7 +77,7 @@ const [{ LyricsView }] = await loadWithStubs<[typeof import("./LyricsView.tsx")]
     },
     "./useLibraryLyrics": {
       useLibraryLyrics: `(id) => ({
-        shown: globalThis.__plainLyrics.searching ? {kind:"searching"} : { kind: "unsynced", lines: ["Words of " + id] }, retry() {},
+        shown: globalThis.__plainLyrics.shown ?? (globalThis.__plainLyrics.searching ? {kind:"searching"} : { kind: "unsynced", lines: ["Words of " + id] }), retry() {},
       })`,
     },
     "./useLyricsTranslation": {
@@ -141,6 +154,7 @@ test("lyrics, translation retries and Genius keep the same words and scroll in s
     refresh();
     const translated = tree.root.findByProps({ children: "Palavras" });
     const enter = translated.parent!.props.entering;
+    assert.ok(tree.root.findAll((node) => node.props.layout !== undefined).length > 0);
     const frame = { targetGlobalOriginY: 120, targetHeight: 40, windowHeight: 750 };
     assert.equal(enter(frame).initialValues.opacity, 0);
     assert.deepEqual(enter({ ...frame, targetGlobalOriginY: 800 }).animations, {});
@@ -150,5 +164,29 @@ test("lyrics, translation retries and Genius keep the same words and scroll in s
     assert.equal(scroll.mounts, mounts);
   } finally {
     act(() => tree.unmount());
+  }
+});
+
+test("tapping a synced lyric seeks with the lyric source for the scrubber pulse", () => {
+  let tree!: ReactTestRenderer;
+  scroll.searching = false;
+  scroll.shown = {
+    kind: "synced",
+    lines: [
+      { timeMs: 12_000, text: "The line under my finger", words: [] },
+      { timeMs: 18_500, text: "The next line", words: [] },
+    ],
+  };
+  scroll.seeks = [];
+  try {
+    act(() => {
+      tree = create(view(9));
+    });
+    const line = tree.root.findByProps({ accessibilityLabel: "The next line" });
+    act(() => line.props.onPress());
+    assert.deepEqual(scroll.seeks, [{ positionMs: 18_500, source: "lyric" }]);
+  } finally {
+    act(() => tree.unmount());
+    scroll.shown = null;
   }
 });

@@ -66,6 +66,7 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { MotionSlot, enterContent, leaveContent } from "@/motion/MotionSlot";
 import { Press } from "@/motion/Press";
+import { rowTransition } from "@/motion/rowTransition";
 import { addScreenBackHandler } from "@/overlay/back";
 import { seekTo } from "@/playback/actions";
 import { positionState, type PlaybackState } from "@/playback/Player";
@@ -93,6 +94,7 @@ import { geniusAboutKey, useGenius, type GeniusAboutCard } from "./useGenius";
 import { useLibraryLyrics, type LibraryLyricsShown } from "./useLibraryLyrics";
 import { useLyricsTranslation, type TranslationShown } from "./useLyricsTranslation";
 import { useNonDLyrics, type NonDLyricsShown } from "./useNonDLyrics";
+import { lyricAnchorScrollOffset } from "./lyricsMotion";
 
 /** Where the sung line rests, as a fraction of the view's height from its top. */
 const ANCHOR = 0.3;
@@ -331,7 +333,7 @@ type LineProps = {
   highlights: readonly GeniusHighlight[];
   onSeek: (line: LyricLine, index: number) => void;
   onPick: (index: number) => void;
-  onLayoutLine: (index: number, y: number) => void;
+  onLayoutLine: (index: number, y: number, height: number) => void;
   /** This line carries [sungMark]: the sung one, or the one a pinch holds still. */
   marked: boolean;
   /** Where a pinch measures the sung line. */
@@ -414,6 +416,7 @@ const SyncedLine = memo(function SyncedLine({
   sungMark,
   sizes,
 }: LineProps) {
+  const moving = useContext(LyricsMoving);
   const { strings } = useLocalisation();
   const [foreground, secondary] = useThemeColor(["foreground", "secondary"]);
   const translationLit = withOpacity(foreground, 0.72);
@@ -436,7 +439,12 @@ const SyncedLine = memo(function SyncedLine({
   }));
 
   return (
-    <View onLayout={(event) => onLayoutLine(index, event.nativeEvent.layout.y)}>
+    <Animated.View
+      layout={moving ? rowTransition : undefined}
+      onLayout={(event) =>
+        onLayoutLine(index, event.nativeEvent.layout.y, event.nativeEvent.layout.height)
+      }
+    >
       {marked && (
         <View ref={sungMark} collapsable={false} pointerEvents="none" style={SUNG_MARK_STYLE} />
       )}
@@ -500,7 +508,7 @@ const SyncedLine = memo(function SyncedLine({
           </LineTranslation>
         </Animated.View>
       </Press>
-    </View>
+    </Animated.View>
   );
 });
 
@@ -587,7 +595,9 @@ function SyncedLyrics({
   const reduceMotion = useReducedMotion();
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const [height, setHeight] = useState(0);
-  const offsets = useRef<number[]>([]);
+  const offsets = useRef<Array<{ readonly y: number; readonly height: number }>>([]);
+  const scrollOffset = useRef(0);
+  const pendingAnchor = useRef<{ readonly index: number; readonly y: number } | null>(null);
   // Where the sung line and the first line sit, for a pinch on the UI thread (`PinchableLyrics`).
   const sungTop = useSharedValue(-1);
   const linesTop = useSharedValue(0);
@@ -614,7 +624,7 @@ function SyncedLyrics({
       follow.current = state;
       if (move === "stay" || pinching.current || !isPlayheadLive() || height === 0) return;
       const at = currentIndex.current;
-      const y = at < 0 ? 0 : offsets.current[at];
+      const y = at < 0 ? 0 : offsets.current[at]?.y;
       if (y === undefined) return;
       scrollLyricsTo(scroll, Math.max(0, y - height * ANCHOR), move === "slide" && !reduceMotion);
       if (move === "place") follow.current = lyricsFollowStep(state, "placed").state;
@@ -631,9 +641,20 @@ function SyncedLyrics({
   /** Tells a pinch where the sung line and the first line sit now. */
   const publishTops = useCallback((): void => {
     const at = currentIndex.current;
-    sungTop.set(at < 0 ? -1 : (offsets.current[at] ?? -1));
-    linesTop.set(offsets.current[0] ?? 0);
+    sungTop.set(at < 0 ? -1 : (offsets.current[at]?.y ?? -1));
+    linesTop.set(offsets.current[0]?.y ?? 0);
   }, [sungTop, linesTop]);
+
+  // Translation can add or remove height above the sung line. Remember its old
+  // content coordinate so the layout callback can compensate the scroll once.
+  const previousTranslation = useRef(translation);
+  useLayoutEffect(() => {
+    if (previousTranslation.current === translation) return;
+    previousTranslation.current = translation;
+    const at = currentIndex.current;
+    const line = offsets.current[at];
+    pendingAnchor.current = line === undefined ? null : { index: at, y: line.y };
+  }, [translation]);
 
   // Follow the song from line to line.
   useEffect(() => {
@@ -688,11 +709,24 @@ function SyncedLyrics({
   );
 
   const onLayoutLine = useCallback(
-    (at: number, y: number) => {
-      offsets.current[at] = y;
+    (at: number, y: number, lineHeight: number) => {
+      const previous = offsets.current[at];
+      offsets.current[at] = { y, height: lineHeight };
+      const anchor = pendingAnchor.current;
+      if (anchor?.index === at) {
+        pendingAnchor.current = null;
+        const corrected = lyricAnchorScrollOffset({
+          previousLineY: anchor.y,
+          nextLineY: y,
+          lineHeight: previous?.height ?? lineHeight,
+          scrollOffset: scrollOffset.current,
+          viewportHeight: height,
+        });
+        if (corrected !== null) scrollLyricsTo(scroll, corrected, false);
+      }
       if (!pinching.current && (at === 0 || at === currentIndex.current)) publishTops();
     },
-    [publishTops],
+    [height, publishTops, scroll],
   );
 
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -749,6 +783,10 @@ function SyncedLyrics({
       style={{ flex: 1 }}
       showsVerticalScrollIndicator={false}
       onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
+      onScroll={(event) => {
+        scrollOffset.current = event.nativeEvent.contentOffset.y;
+      }}
+      scrollEventThrottle={16}
       // Lines laid out (or the view resized): put the sung line in place without a slide.
       onContentSizeChange={() => step("laidOut")}
       onScrollBeginDrag={() => {
@@ -828,6 +866,7 @@ function UnsyncedLyrics({
   scale: SharedValue<number>;
 }) {
   const { strings } = useLocalisation();
+  const moving = useContext(LyricsMoving);
   const selectedFill = useSelectedFill();
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const linesTop = useSharedValue(0);
@@ -850,7 +889,13 @@ function UnsyncedLyrics({
       {lines.map((line, at) => {
         if (line === "") {
           // A blank line between stanzas.
-          return <Animated.View key={at} style={sizes.stanzaGap} />;
+          return (
+            <Animated.View
+              key={at}
+              layout={moving ? rowTransition : undefined}
+              style={sizes.stanzaGap}
+            />
+          );
         }
         const under = lineTranslation(translation, at, line);
         if (picking === null) {
@@ -878,61 +923,63 @@ function UnsyncedLyrics({
           // A tap can't seek here, so only a line with highlights takes a touch: a long press.
           if (highlights.length === 0) {
             return (
-              <View key={at} style={style}>
-                {shown}
-              </View>
+              <Animated.View key={at} layout={moving ? rowTransition : undefined}>
+                <View style={style}>{shown}</View>
+              </Animated.View>
             );
           }
           return (
-            <Press
-              key={at}
-              verbatim
-              accessibilityLabel={
-                under.translation === null ? line : `${line}. ${under.translation}`
-              }
-              accessibilityHint={strings.playbackText.longPressForGeniussAnnotations}
-              {...lineAnnotations(highlights)}
-              depth={0.015}
-              style={style}
-            >
-              {shown}
-            </Press>
+            <Animated.View key={at} layout={moving ? rowTransition : undefined}>
+              <Press
+                verbatim
+                accessibilityLabel={
+                  under.translation === null ? line : `${line}. ${under.translation}`
+                }
+                accessibilityHint={strings.playbackText.longPressForGeniussAnnotations}
+                {...lineAnnotations(highlights)}
+                depth={0.015}
+                style={style}
+              >
+                {shown}
+              </Press>
+            </Animated.View>
           );
         }
         const selected = picking.isSelected(at);
         return (
-          <Press
-            key={at}
-            verbatim
-            accessibilityRole="button"
-            accessibilityLabel={line}
-            accessibilityHint={strings.playbackText.selectsThisLineToShare}
-            accessibilityState={{ selected }}
-            onPress={() => picking.onTap(at)}
-            depth={0.015}
-            style={[
-              LINE_INSET,
-              { minHeight: CELL * 6, justifyContent: "center" },
-              under.translation !== null && { paddingBottom: CELL },
-              selected && { backgroundColor: selectedFill },
-            ]}
-          >
-            <Text
+          <Animated.View key={at} layout={moving ? rowTransition : undefined}>
+            <Press
               verbatim
-              variant="title2"
-              weight={500}
-              tone={selected ? "foreground" : "secondary"}
-              animated
-              style={sizes.words}
+              accessibilityRole="button"
+              accessibilityLabel={line}
+              accessibilityHint={strings.playbackText.selectsThisLineToShare}
+              accessibilityState={{ selected }}
+              onPress={() => picking.onTap(at)}
+              depth={0.015}
+              style={[
+                LINE_INSET,
+                { minHeight: CELL * 6, justifyContent: "center" },
+                under.translation !== null && { paddingBottom: CELL },
+                selected && { backgroundColor: selectedFill },
+              ]}
             >
-              {line}
-            </Text>
-            {under.translation !== null && (
-              <Text verbatim variant="body" tone="secondary" animated style={sizes.translation}>
-                {under.translation}
+              <Text
+                verbatim
+                variant="title2"
+                weight={500}
+                tone={selected ? "foreground" : "secondary"}
+                animated
+                style={sizes.words}
+              >
+                {line}
               </Text>
-            )}
-          </Press>
+              {under.translation !== null && (
+                <Text verbatim variant="body" tone="secondary" animated style={sizes.translation}>
+                  {under.translation}
+                </Text>
+              )}
+            </Press>
+          </Animated.View>
         );
       })}
       {picking === null && annotations !== null && (
@@ -1331,39 +1378,41 @@ export function LyricsView({
       {/* Not the lyrics: a drag up here raises Related, as from the rest of the player. */}
       <RelatedRiseArea>
         <DismissArea>
-          {isPicking ? (
-            <PickingBar count={shared.length} onCancel={() => setPicked(null)} onNext={next} />
-          ) : (
-            <View className="flex-row items-center">
-              <View className="flex-1">
-                <TrackHeader item={item} onShowPlayer={onShowPlayer} />
-              </View>
-              {lines !== null && (
-                // The icon's 48dp target reaches past the margin, so the glyph lines up with it.
-                <View className="flex-row" style={{ marginRight: -12 }}>
-                  {shown?.kind === "synced" && (
-                    <IconButton
-                      icon={IconMicrophone2}
-                      label={strings.playbackText.karaoke}
-                      accessibilityRole="switch"
-                      accessibilityState={{ checked: karaokeOn }}
-                      tone={karaokeOn ? "accent" : "secondary"}
-                      onPress={() => setKaraokeOn(!karaokeOn)}
-                    />
-                  )}
-                  <TranslateButton
-                    on={translationOn}
-                    onPress={() => setLyricsTranslationOn(!translationOn)}
-                  />
-                  <IconButton
-                    icon={IconShare3}
-                    label={strings.playbackText.shareLyrics}
-                    onPress={() => setPicked({ song, selection: null })}
-                  />
+          <MotionSlot active={moving} swapKey={isPicking ? "picking" : "track"}>
+            {isPicking ? (
+              <PickingBar count={shared.length} onCancel={() => setPicked(null)} onNext={next} />
+            ) : (
+              <View className="flex-row items-center">
+                <View className="flex-1">
+                  <TrackHeader item={item} onShowPlayer={onShowPlayer} />
                 </View>
-              )}
-            </View>
-          )}
+                {lines !== null && (
+                  // The icon's 48dp target reaches past the margin, so the glyph lines up with it.
+                  <View className="flex-row" style={{ marginRight: -12 }}>
+                    {shown?.kind === "synced" && (
+                      <IconButton
+                        icon={IconMicrophone2}
+                        label={strings.playbackText.karaoke}
+                        accessibilityRole="switch"
+                        accessibilityState={{ checked: karaokeOn }}
+                        tone={karaokeOn ? "accent" : "secondary"}
+                        onPress={() => setKaraokeOn(!karaokeOn)}
+                      />
+                    )}
+                    <TranslateButton
+                      on={translationOn}
+                      onPress={() => setLyricsTranslationOn(!translationOn)}
+                    />
+                    <IconButton
+                      icon={IconShare3}
+                      label={strings.playbackText.shareLyrics}
+                      onPress={() => setPicked({ song, selection: null })}
+                    />
+                  </View>
+                )}
+              </View>
+            )}
+          </MotionSlot>
         </DismissArea>
       </RelatedRiseArea>
       <LyricsMoving value={moving}>
