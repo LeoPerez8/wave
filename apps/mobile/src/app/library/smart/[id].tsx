@@ -69,6 +69,7 @@ import { takeOutOfSmartPlaylist } from "@/madeForYou/takeOutSongs";
 import { useTakenOutLists } from "@/madeForYou/takenOut";
 import { useSmartRules } from "@/madeForYou/smartRules";
 import { TextButton } from "@/components/TextButton";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { online, subscribeConnectivity } from "@/native/waveNative";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
@@ -441,12 +442,14 @@ function SmartPlaylistSongs({
               }
         }
       />
-      {criteriaExpanded && rulesId !== null && (
-        <SmartCriteria
-          id={rulesId}
-          details={stored?.kind === "rules" ? stored.rules : smartRulesOriginal(rulesId)}
-        />
-      )}
+      <MotionSlot swapKey={criteriaExpanded ? "criteria" : "hidden"}>
+        {criteriaExpanded && rulesId !== null && (
+          <SmartCriteria
+            id={rulesId}
+            details={stored?.kind === "rules" ? stored.rules : smartRulesOriginal(rulesId)}
+          />
+        )}
+      </MotionSlot>
       {offlineLine !== null && (
         <Text variant="footnote" tone="secondary">
           {offlineLine}
