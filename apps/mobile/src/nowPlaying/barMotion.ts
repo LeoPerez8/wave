@@ -227,18 +227,18 @@ export function useBarMotion({
       if (next.turned === "stay") scheduleOnUI(stay);
       else if (next.turned !== null) scheduleOnUI(turned, next.turned);
     };
-    const stops = [
-      queueState.subscribe(follow),
-      playbackState.subscribe(follow),
-      seekSignal.subscribe(() => {
-        const { source: from } = seekSignal.get();
-        if (from === "previousRestart") scheduleOnUI(turned, -1);
-        // The finger's own seeks moved the bar as it lifted.
-        else if (from !== "scrubber") scheduleOnUI(seek, from === "lyric");
-      }),
-    ];
+    const stopQueue = queueState.subscribe(follow);
+    const stopPlayback = playbackState.subscribe(follow);
+    const stopSeeks = seekSignal.subscribe(() => {
+      const { source: from } = seekSignal.get();
+      if (from === "previousRestart") scheduleOnUI(turned, -1);
+      // The finger's own seeks moved the bar as it lifted.
+      else if (from !== "scrubber") scheduleOnUI(seek, from === "lyric");
+    });
     return () => {
-      for (const stop of stops) stop();
+      stopQueue();
+      stopPlayback();
+      stopSeeks();
     };
   }, [shape, skip, stay, seek]);
 

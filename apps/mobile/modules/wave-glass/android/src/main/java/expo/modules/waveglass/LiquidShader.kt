@@ -18,11 +18,12 @@ internal class LiquidShader {
   private var lastFocus = Float.NaN
   private var lastReverse = false
   private var lastVertical = false
+  private var lastOutline = false
   private var left: RenderNode? = null
   private var right: RenderNode? = null
 
   fun draw(canvas: Canvas, a: RenderNode, b: RenderNode, progress: Float,
-           direction: String, focus: Float, velocity: Float) {
+           direction: String, focus: Float, velocity: Float, keepOutline: Boolean) {
     val width = a.width
     val height = a.height
     // Display lists reference the live child nodes, including late artwork.
@@ -46,13 +47,15 @@ internal class LiquidShader {
     val reverse = direction == "right" || direction == "down"
     val vertical = direction == "up" || direction == "down"
     val moved = progress != lastProgress || velocity != lastVelocity ||
-      focus != lastFocus || reverse != lastReverse
+      focus != lastFocus || reverse != lastReverse || keepOutline != lastOutline
     if (rebuild || moved) {
       shader.setFloatUniform("motion", progress, velocity, focus, if (reverse) -1f else 1f)
       lastProgress = progress
       lastVelocity = velocity
       lastFocus = focus
       lastReverse = reverse
+      shader.setFloatUniform("outline", if (keepOutline) 1f else 0f)
+      lastOutline = keepOutline
     }
     if (rebuild || vertical != lastVertical || moved) {
       if (rebuild || vertical != lastVertical) {
@@ -81,6 +84,7 @@ uniform shader content;
 uniform float2 size;
 uniform float4 motion;
 uniform float vertical;
+uniform float outline;
 
 float bell(float x) { return exp(-x*x); }
 
@@ -140,6 +144,11 @@ half4 main(float2 pixel) {
   gleam += mix(0.052, 0.223, glint) * bell((ridge - 0.134) * 92.0);
   gleam += 0.075 * bell((ridge - 0.207) * 52.0) + 0.061 * bell((ridge + 0.174) * 44.0);
   color += sampleColor.a * amount * effects.z * (gleam * (1.0 - color * 0.62) + 0.13 * band * (0.53 - color));
-  return half4(min(color,float3(sampleColor.a)), sampleColor.a);
+  half4 bent = half4(min(color,float3(sampleColor.a)), sampleColor.a);
+  if (outline < 0.5) return bent;
+  // The lens would drag a rounded corner's empty pixels into the cover: keep
+  // the still cover's outline and let it show through where the bent one is empty.
+  half4 still = samplePage(step(0.0,d),coord);
+  return bent * still.a + still * (1.0 - bent.a);
 }
 """

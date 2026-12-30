@@ -79,6 +79,8 @@ class WaveGlassModule : Module() {
       Prop("sequence") { view: WaveLiquidView, token: Int -> view.sequence = token }
       Prop("direction") { view: WaveLiquidView, axis: String -> view.direction = axis }
       Prop("subtle") { view: WaveLiquidView, enabled: Boolean -> view.subtle = enabled }
+      Prop("mix") { view: WaveLiquidView, mix: LiquidMixRecord? -> view.mix = mix }
+      Prop("held") { view: WaveLiquidView, held: Boolean -> view.held = held }
     }
 
     View(WaveCoverView::class) {
