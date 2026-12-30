@@ -15,6 +15,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
 import { LargeTitleScreen } from "@/components/LargeTitleScreen";
+import { homeTitleSlop } from "@/components/titleMenu";
 import { StagedSections } from "@/components/StagedSections";
 import { Text } from "@/components/Text";
 import { useHomeArrangement, homeTitleLongPress } from "@/home/homeArrangement";
@@ -106,6 +107,7 @@ export default function HomeScreen() {
           <IconButton
             icon={IconSettings}
             label={strings.settings.settings}
+            hitSlop={homeTitleSlop(grid.margin).gear}
             onPress={() => router.push("/settings")}
           />
         }

@@ -31,6 +31,7 @@ import { WaveMark, type WaveFlow } from "./WaveMark";
 import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
 import {
   largeTitleLine,
+  homeTitleSlop,
   TITLE_CONTROL,
   TITLE_CONTROL_OUTDENT,
   TITLE_LEADING_OUTDENT,
@@ -182,7 +183,10 @@ export function LargeTitle({
               {leading}
             </View>
           )}
-          <TitlePress titleLongPress={titleLongPress}>
+          <TitlePress
+            titleLongPress={titleLongPress}
+            hitSlop={waves ? homeTitleSlop(grid.margin).title : undefined}
+          >
             {waves ? (
               <WavesTitle
                 title={title}
