@@ -1,4 +1,5 @@
-import { useSharedValue } from "react-native-reanimated";
+import { GestureDetector } from "react-native-gesture-handler";
+import Animated, { useSharedValue } from "react-native-reanimated";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { ShelfSlot } from "./ShelfSlot";
 import {
@@ -16,6 +17,7 @@ import { Linking, View, useWindowDimensions } from "react-native";
 
 import { IconButton } from "@/components/IconButton";
 import IconEyeOff from "@tabler/icons-react-native/IconEyeOff";
+import IconUser from "@tabler/icons-react-native/IconUser";
 import { showUndoToast } from "@/overlay/undoToast";
 import { persistedSetting } from "@/lib/persistedSetting";
 import { useScreenSight } from "@/lib/screenSight";
@@ -28,21 +30,24 @@ import { Text } from "@/components/Text";
 import { openFollowedArtist } from "@/library/openFollowedArtist";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
-import { pressedRect } from "@/motion/pressedRect";
 import { showMessage } from "@/overlay/alert";
-import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
-import { openOverlay } from "@/overlay/overlay";
 
 import { appLog } from "@/log/appLog";
 import { useHomeRefresh } from "./HomeRefreshControl";
 import { afterLeaving } from "./afterLeaving";
 import { markTicketSeen, seenTickets } from "./seenTickets";
+import { useTicketTilt } from "./ticketTilt";
 import { useHomeFollow } from "./useHomeFollow";
+
+/** The buttons over the portrait. */
+const BUTTON = 36;
 
 /** A fixed date strip beside the artist portrait. */
 const ShowCard = memo(function ShowCard({
   next,
   fresh,
+  front,
+  onHide,
   fontScale,
   remaining,
   show,
@@ -53,6 +58,9 @@ const ShowCard = memo(function ShowCard({
   next: () => void;
   /** Not dealt with yet: the stub carries the New stamp. */
   fresh: boolean;
+  /** On top of the pile: it carries the buttons and leans under a held finger. */
+  front: boolean;
+  onHide: (id: string) => void;
   fontScale: number;
   remaining: number;
   show: FollowShow;
@@ -74,9 +82,24 @@ const ShowCard = memo(function ShowCard({
     .map((part) => String(part).padStart(2, "0"))
     .join("");
   const touchX = useRef<number | null>(null);
-  const { openTickets, menu, names, city, hint } = showActions(show, artist, copy);
-  return (
+  const iconInk = useThemeColor("on-recap");
+  const { openTickets, goToArtist, names, city, hint } = showActions(show, artist, copy);
+  const {
+    gesture,
+    held,
+    press,
+    height,
+    plane,
+    portrait: slide,
+    ink: float,
+  } = useTicketTilt({
+    enabled: front,
+    width: cardWidth,
+  });
+  const ticket = (
     <Press
+      // The hold took this touch: lifting the finger opens nothing.
+      disabled={held}
       accessibilityRole="link"
       accessibilityLiveRegion="polite"
       accessibilityLabel={`${fresh ? copy.new + ", " : ""}${names}, ${date.spoken}, ${show.festivalName ? show.festivalName + ", " : ""}${city}, ${show.venue}${remaining ? ", " + copy.more(remaining) : ""}`}
@@ -89,19 +112,21 @@ const ShowCard = memo(function ShowCard({
       }}
       onPressIn={(event) => {
         touchX.current = event.nativeEvent.pageX;
+        press(true);
       }}
+      onPressOut={() => press(false)}
       onPress={(event) => {
         const x = touchX.current;
         touchX.current = null;
         if (x !== null && Math.abs(event.nativeEvent.pageX - x) > 8) return;
         openTickets();
       }}
-      onLongPress={menu}
       haptic="selection"
-      depth={0.02}
+      motion="none"
     >
       <View
         pointerEvents="none"
+        onLayout={(event) => height.set(event.nativeEvent.layout.height)}
         className="flex-row overflow-hidden"
         style={{
           width: cardWidth,
@@ -119,11 +144,13 @@ const ShowCard = memo(function ShowCard({
               borderRadius: RADIUS.recap - CELL,
             }}
           >
-            <OnlinePortrait key={artist.name} name={artist.name} square size={portrait} />
+            <Animated.View style={slide}>
+              <OnlinePortrait key={artist.name} name={artist.name} square size={portrait} />
+            </Animated.View>
           </View>
-          <View
+          <Animated.View
             className="items-start"
-            style={{ paddingHorizontal: 5, paddingVertical: 6, gap: 1 }}
+            style={[{ paddingHorizontal: 5, paddingVertical: 6, gap: 1 }, float]}
           >
             <View style={{ flexShrink: 1 }}>
               <Text
@@ -139,16 +166,19 @@ const ShowCard = memo(function ShowCard({
             <Text variant="caption" weight={500} tone="none" style={muted} tabular>
               {date.weekday} {date.day} {date.month}
             </Text>
-          </View>
+          </Animated.View>
         </View>
-        <View
+        <Animated.View
           className="justify-between"
-          style={{
-            width: stubWidth,
-            paddingHorizontal: fontScale > 1.6 ? CELL : stubWidth * 0.12,
-            paddingVertical: 14,
-            gap: 10,
-          }}
+          style={[
+            {
+              width: stubWidth,
+              paddingHorizontal: fontScale > 1.6 ? CELL : stubWidth * 0.12,
+              paddingVertical: 14,
+              gap: 10,
+            },
+            float,
+          ]}
         >
           <View style={{ gap: 5 }}>
             {show.festivalName && (
@@ -220,10 +250,48 @@ const ShowCard = memo(function ShowCard({
               {serial}
             </Text>
           </View>
-        </View>
+        </Animated.View>
         <Perforation at={cardWidth - stubWidth - 2} />
       </View>
     </Press>
+  );
+  const button = {
+    ink: iconInk,
+    iconSize: ICON.small.size,
+    strokeWidth: ICON.small.stroke,
+    size: BUTTON,
+    hitSlop: 4,
+    style: { borderRadius: fullRadius(BUTTON) },
+    className: "border border-white/20 bg-black/65",
+  };
+  return (
+    <GestureDetector gesture={gesture}>
+      <View collapsable={false}>
+        <Animated.View style={plane}>
+          {ticket}
+          {front && (
+            <View
+              pointerEvents="box-none"
+              className="absolute left-3 top-3 flex-row"
+              style={{ gap: CELL }}
+            >
+              <IconButton
+                {...button}
+                accessibilityLabel={copy.hide}
+                icon={IconEyeOff}
+                onPress={() => onHide(show.id)}
+              />
+              <IconButton
+                {...button}
+                accessibilityLabel={copy.goToArtist}
+                icon={IconUser}
+                onPress={goToArtist}
+              />
+            </View>
+          )}
+        </Animated.View>
+      </View>
+    </GestureDetector>
   );
 });
 
@@ -289,7 +357,6 @@ export function UpcomingShows({
   );
   const { strings } = useLocalisation();
   const copy = strings.upcomingShows;
-  const iconInk = useThemeColor("on-recap");
   const hidden = hiddenTickets.useValue();
   const seen = seenTickets.useValue();
   // The order holds through a visit, so a ticket just dealt with stays where the swipe left it.
@@ -326,8 +393,8 @@ export function UpcomingShows({
     const index = visible.findIndex(({ show }) => show.id === pile.first);
     return index > 0 ? [...visible.slice(index), ...visible.slice(0, index)] : visible;
   }, [cards, followsByKey, pile.first, pile.seen, hidden]);
-  const hide = (index: number) => {
-    const id = rows[index]!.show.id;
+  const hide = (id: string) => {
+    const index = rows.findIndex(({ show }) => show.id === id);
     const first = rows[(index + 1) % rows.length]?.show.id;
     setPile((pile) => ({ ...pile, first }));
     markTicketSeen(id);
@@ -369,32 +436,18 @@ export function UpcomingShows({
             {(index, next, front) => {
               const { artist, show } = rows[index]!;
               return (
-                <>
-                  <ShowCard
-                    next={next}
-                    fresh={!seen.has(show.id)}
-                    fontScale={fontScale}
-                    remaining={rows.length - 1}
-                    show={show}
-                    artist={artist}
-                    cardWidth={cardWidth}
-                    stubWidth={stubWidth}
-                  />
-                  {front && (
-                    <IconButton
-                      accessibilityLabel={copy.hide}
-                      icon={IconEyeOff}
-                      ink={iconInk}
-                      iconSize={ICON.small.size}
-                      strokeWidth={ICON.small.stroke}
-                      size={36}
-                      hitSlop={6}
-                      style={{ borderRadius: fullRadius(36) }}
-                      className="absolute left-3 top-3 border border-white/20 bg-black/65"
-                      onPress={() => hide(index)}
-                    />
-                  )}
-                </>
+                <ShowCard
+                  next={next}
+                  fresh={!seen.has(show.id)}
+                  front={front}
+                  onHide={hide}
+                  fontScale={fontScale}
+                  remaining={rows.length - 1}
+                  show={show}
+                  artist={artist}
+                  cardWidth={cardWidth}
+                  stubWidth={stubWidth}
+                />
               );
             }}
           </ShowStack>
@@ -422,32 +475,5 @@ function showActions(
     markTicketSeen(show.id);
     void openFollowedArtist(artist).catch(() => {});
   };
-  // Keep the artist destination and the event link in the same order.
-  const entries: readonly MenuChoice[] = [
-    { action: "goToArtist", label: copy.goToArtist, onPress: goToArtist },
-    {
-      action: "openTickets",
-      label: show.announcement ? copy.openAnnouncement : copy.openTickets,
-      onPress: openTickets,
-    },
-  ];
-  const menu = () => {
-    openOverlay({
-      label: artist.name,
-      anchor: pressedRect(),
-      render: (close) => (
-        <MenuChoices
-          cards={[]}
-          entries={entries.map((entry) => ({
-            ...entry,
-            onPress: () => {
-              close();
-              entry.onPress();
-            },
-          }))}
-        />
-      ),
-    });
-  };
-  return { openTickets, menu, names, city, hint };
+  return { openTickets, goToArtist, names, city, hint };
 }
