@@ -1,0 +1,106 @@
+import { createElement } from "react";
+import { createAnimatedComponent } from "react-native-reanimated";
+import Svg, {
+  Circle,
+  ClipPath,
+  Defs,
+  G,
+  Path,
+  Rect,
+  type CircleProps,
+  type PathProps,
+  type RectProps,
+} from "react-native-svg";
+
+const AnimatedPath = createAnimatedComponent(Path);
+const AnimatedCircle = createAnimatedComponent(Circle);
+const AnimatedRect = createAnimatedComponent(Rect);
+
+/** ViewBox height for the biggest combined touch, speed and pulse lift. */
+export const scrubberWaveHeight = (
+  amplitude: number,
+  touchLift: number,
+  speedLift: number,
+  pulseLift: number,
+  strokeWidth: number,
+  minimumHeight: number,
+): number =>
+  Math.max(
+    Math.ceil(amplitude + 2 * (amplitude + touchLift + speedLift + pulseLift)) * 2 + strokeWidth,
+    minimumHeight,
+  );
+
+type ScrubberWaveLayersProps = {
+  width: number;
+  height: number;
+  centre: number;
+  overhang: number;
+  waveProps: Partial<PathProps>;
+  clipProps: Partial<RectProps>;
+  ghostProps: Partial<PathProps>;
+  dotProps: Partial<CircleProps>;
+  accent: string;
+  tertiary: string;
+};
+
+/** Wave, elapsed clip, ghost and marker use one centred coordinate frame. */
+export function ScrubberWaveLayers({
+  width,
+  height,
+  centre,
+  overhang,
+  waveProps,
+  clipProps,
+  ghostProps,
+  dotProps,
+  accent,
+  tertiary,
+}: ScrubberWaveLayersProps) {
+  return createElement(
+    Svg,
+    {
+      width: width + overhang * 2,
+      height,
+      pointerEvents: "none",
+      style: { marginHorizontal: -overhang },
+    },
+    createElement(
+      G,
+      { transform: `translate(${overhang} ${centre})` },
+      createElement(AnimatedPath, {
+        animatedProps: waveProps,
+        stroke: tertiary,
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+        fill: "none",
+      }),
+      createElement(
+        Defs,
+        null,
+        createElement(
+          ClipPath,
+          { id: "scrubber-elapsed" },
+          createElement(AnimatedRect, {
+            animatedProps: clipProps,
+          }),
+        ),
+      ),
+      createElement(AnimatedPath, {
+        animatedProps: waveProps,
+        clipPath: "url(#scrubber-elapsed)",
+        stroke: accent,
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+        fill: "none",
+      }),
+      createElement(AnimatedPath, {
+        animatedProps: ghostProps,
+        stroke: accent,
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+        fill: "none",
+      }),
+      createElement(AnimatedCircle, { animatedProps: dotProps, cy: 0, fill: accent }),
+    ),
+  );
+}
