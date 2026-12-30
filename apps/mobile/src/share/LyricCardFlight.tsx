@@ -11,7 +11,7 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { Text } from "@/components/Text";
 import { motionDuration, timingConfig } from "@/motion/motionDuration";
-import { lyricCardInk } from "@wave/core";
+import { lyricCardInk, RADIUS } from "@wave/core";
 
 import type { LyricCardContent } from "./lyricCard";
 import type { LyricMotionItem } from "@/nowPlaying/lyricsMotion";
@@ -65,12 +65,12 @@ function FlyingPart({
     >
       {lineIndex === null ? (
         content.artworkUri === undefined ? (
-          <View className="flex-1 rounded-md bg-fill" />
+          <View className="flex-1 bg-fill" style={{ borderRadius: RADIUS.row }} />
         ) : (
           <Image
             source={{ uri: content.artworkUri }}
             resizeMode="cover"
-            style={[StyleSheet.absoluteFill, { borderRadius: 4 }]}
+            style={[StyleSheet.absoluteFill, { borderRadius: RADIUS.row }]}
           />
         )
       ) : (

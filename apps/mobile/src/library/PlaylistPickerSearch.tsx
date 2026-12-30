@@ -42,7 +42,9 @@ export function PlaylistPickerHeading({ search }: { search: Search }) {
               style={{ padding: 0, minWidth: 0 }}
             />
           ) : (
-            <CatalogLine header>{strings.playlists.addToPlaylist}</CatalogLine>
+            <CatalogLine header className="flex-1">
+              {strings.playlists.addToPlaylist}
+            </CatalogLine>
           )}
         </MotionSlot>
       </View>

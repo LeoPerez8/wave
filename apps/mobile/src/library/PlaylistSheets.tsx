@@ -1,6 +1,7 @@
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import {
   ICON,
+  RADIUS,
   MOTION_MS,
   checkPlaylistName,
   confirmPlaylistDeletion,
@@ -432,7 +433,7 @@ function PlaylistCreationMosaic({ playlistId }: { playlistId: number }) {
             top: covers.length === 4 ? Math.floor(index / 2) * cell : 0,
           }}
         >
-          <Artwork uri={path} size={cell} sharp />
+          <Artwork uri={path} size={cell} radius={RADIUS.badge} sharp />
         </Animated.View>
       ))}
     </View>
