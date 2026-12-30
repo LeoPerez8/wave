@@ -1,4 +1,4 @@
-import { largeCoverRadius } from "@wave/core";
+import { largeCoverRadius, MOTION_MS } from "@wave/core";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import {
   LISTENING_WAVE,
@@ -12,20 +12,28 @@ import {
   SPRINGS,
   ICON,
 } from "@wave/core";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import IconStar from "@tabler/icons-react-native/IconStar";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
-import { AppState, Linking, View } from "react-native";
+import { AppState, Linking, PixelRatio, View } from "react-native";
 import Animated, {
   ReduceMotion,
+  Easing,
+  cancelAnimation,
+  createAnimatedComponent,
   useAnimatedStyle,
-  useReducedMotion,
+  useAnimatedProps,
   useSharedValue,
   withSpring,
+  withTiming,
 } from "react-native-reanimated";
+import Svg, { ClipPath, Defs, Image as SvgImage, Rect } from "react-native-svg";
 
 import { MotionSlot } from "@/motion/MotionSlot";
+import { recognizedCoverCanReveal, recognizedCoverClipRect } from "@/motion/discoveryMotion";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { Artwork } from "@/catalog/Artwork";
+import { useSongArtwork } from "@/catalog/songArtwork";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
@@ -81,6 +89,7 @@ import {
 } from "./recognizedSongActions";
 
 const COVER = CELL * 9;
+const AnimatedRect = createAnimatedComponent(Rect);
 
 /**
  * What isn't a menu row: the card's own buttons, Listen Again (a button under the rows) and the
@@ -436,13 +445,7 @@ export function RecognizeCardContent({
           <MotionSlot swapKey={card.kind === "resolving" ? "resolved" : card.kind}>
             <View style={{ gap: CELL * 1.5 }}>
               <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
-                {view.cover && (
-                  <Artwork
-                    uri={view.coverUrl ?? undefined}
-                    size={COVER}
-                    radius={largeCoverRadius(COVER)}
-                  />
-                )}
+                {view.cover && <RecognizedCover uri={view.coverUrl ?? undefined} />}
                 <View className="flex-1" style={{ gap: CELL / 2 }}>
                   <Text accessibilityLiveRegion="polite" numberOfLines={2} variant="title3">
                     {view.title}
@@ -511,6 +514,112 @@ export function RecognizeCardContent({
         )}
       </MotionSlot>
     </>
+  );
+}
+
+/** One resolved cover image clipped into vertical bars that grow from the listening waveform. */
+function RecognizedCover({ uri }: { uri: string | undefined }) {
+  const reduced = useReducedMotion();
+  const source = useSongArtwork(uri, undefined, PixelRatio.getPixelSizeForLayoutSize(COVER));
+  const [artworkReadyUri, setArtworkReadyUri] = useState<string | undefined>();
+  const [staticFallbackUri, setStaticFallbackUri] = useState<string | undefined>();
+  const progress = useSharedValue(0);
+  const reveal = recognizedCoverCanReveal({
+    matched: true,
+    uri: source,
+    readyUri: artworkReadyUri,
+    reducedMotion: reduced,
+  });
+  const artworkReady = source !== undefined && artworkReadyUri === source;
+  const onArtworkReady = useCallback((drawn: string | undefined) => {
+    setArtworkReadyUri((previous) => (previous === drawn ? previous : drawn));
+    if (drawn === undefined) setStaticFallbackUri(undefined);
+  }, []);
+  useEffect(() => {
+    if (!reveal) {
+      cancelAnimation(progress);
+      progress.set(0);
+      return;
+    }
+    progress.set(
+      withTiming(1, {
+        ...timingConfig(motionDuration(MOTION_MS.tileCrossfade)),
+        easing: Easing.out(Easing.cubic),
+      }),
+    );
+    return () => cancelAnimation(progress);
+  }, [progress, reveal]);
+  useEffect(() => {
+    if (!reveal || source === undefined || artworkReadyUri !== source) return;
+    const timeout = setTimeout(
+      () => setStaticFallbackUri(source),
+      motionDuration(MOTION_MS.tileCrossfade) * 3,
+    );
+    return () => clearTimeout(timeout);
+  }, [artworkReadyUri, reveal, source]);
+  const keepArtwork = !reveal || staticFallbackUri === source;
+  return (
+    <View
+      style={{
+        width: COVER,
+        height: COVER,
+        borderRadius: largeCoverRadius(COVER),
+        overflow: "hidden",
+      }}
+    >
+      {keepArtwork && (
+        <Artwork uri={uri} size={COVER} radius={largeCoverRadius(COVER)} onReady={onArtworkReady} />
+      )}
+      {source !== undefined && artworkReady && !reduced && staticFallbackUri !== source && (
+        <Svg
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          width={COVER}
+          height={COVER}
+          viewBox={`0 0 ${COVER} ${COVER}`}
+          style={{ position: "absolute", left: 0, top: 0 }}
+        >
+          <Defs>
+            <ClipPath id="recognized-cover-reveal">
+              {Array.from({ length: 33 }, (_, index) => (
+                <RecognizedCoverClip key={index} index={index} progress={progress} />
+              ))}
+            </ClipPath>
+          </Defs>
+          <SvgImage
+            href={{ uri: artworkReadyUri! }}
+            x={0}
+            y={0}
+            width={COVER}
+            height={COVER}
+            preserveAspectRatio="xMidYMid slice"
+            clipPath="url(#recognized-cover-reveal)"
+          />
+        </Svg>
+      )}
+    </View>
+  );
+}
+
+function RecognizedCoverClip({
+  index,
+  progress,
+}: {
+  index: number;
+  progress: ReturnType<typeof useSharedValue<number>>;
+}) {
+  const animatedProps = useAnimatedProps(() =>
+    recognizedCoverClipRect(progress.get(), COVER, index),
+  );
+  return (
+    <AnimatedRect
+      x={index * (COVER / 33)}
+      y={0}
+      width={COVER / 33}
+      height={0}
+      animatedProps={animatedProps}
+    />
   );
 }
 
