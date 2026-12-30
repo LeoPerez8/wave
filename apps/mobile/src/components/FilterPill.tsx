@@ -1,5 +1,5 @@
 import IconCheck from "@tabler/icons-react-native/IconCheck";
-import { ICON, MOTION_MS } from "@wave/core";
+import { ICON } from "@wave/core";
 import { useEffect } from "react";
 import { View } from "react-native";
 import Animated, {
@@ -14,8 +14,9 @@ import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import type { PressStyle } from "@/motion/Press";
-import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
+import { useReducedMotion } from "@/motion/motionDuration";
 import { useThemeColor } from "@/theme/useThemeColor";
+import { selectionTiming } from "./selectionTiming";
 
 /** A filter pill's drawn height; its touch target reaches 48dp through slop. */
 export const FILTER_PILL_HEIGHT = CELL * 4;
@@ -54,8 +55,7 @@ export function FilterPill({
   useEffect(() => {
     progress.set(
       withTiming(selected ? 1 : 0, {
-        ...timingConfig(reduced ? 0 : motionDuration(MOTION_MS.tabSwitch)),
-        easing: PILL_EASE,
+        ...selectionTiming(reduced, PILL_EASE),
       }),
     );
   }, [progress, reduced, selected]);

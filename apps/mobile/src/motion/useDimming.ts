@@ -9,7 +9,7 @@ import {
 
 import { motionDuration, timingConfig } from "./motionDuration";
 
-export const EDITING_OPACITY = 0.45;
+const EDITING_OPACITY = 0.45;
 
 /** Keeps edit-mode dimming responsive while the control semantics change immediately. */
 export function useDimming(dimmed: boolean) {

@@ -52,6 +52,7 @@ const stubs: Record<string, string> = {
     export const askYtMusic = async () => Result.succeed([]);
   `),
   "./PickerSheetFrame": stubModule('export const PickerSheetFrame = "frame";'),
+  "./PickerCheckRow": stubModule('export const PickerCheckRow = "pickerRow";'),
   "./ytLibraryImport": stubModule(`
     export const currentYtLibraryOrigins = async () => new Map();
     export const importYtLibrary = () => globalThis.pickerTest.importing();

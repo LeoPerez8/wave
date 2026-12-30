@@ -9,7 +9,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { motionDuration, timingConfig, useReducedMotion } from "./motionDuration";
-import { whenFree } from "@/lib/backgroundWork";
+import { scheduleWhenFree } from "../lib/backgroundWorkTurns";
 
 type IconProps = { size?: number; color?: string; strokeWidth?: number };
 type Glyph = {
@@ -57,12 +57,16 @@ export function MotionGlyph({
   const [outgoing, setOutgoing] = useState<readonly Glyph[]>([]);
 
   useEffect(() => {
+    const clearReducedLayers = (): (() => void) | undefined => {
+      if (outgoingRef.current.length === 0) return undefined;
+      outgoingRef.current = [];
+      return scheduleWhenFree(() => setOutgoing([]), "Motion glyph cleanup");
+    };
     const before = previous.current;
     if (before.icon === Icon && before.color === color) {
       if (reduced) {
         progress.set(1);
-        outgoingRef.current = [];
-        return whenFree(() => setOutgoing([]), "Motion glyph cleanup");
+        return clearReducedLayers();
       }
       return;
     }
@@ -71,8 +75,7 @@ export function MotionGlyph({
     const duration = reduced ? 0 : motionDuration(180);
     if (duration === 0) {
       progress.set(1);
-      outgoingRef.current = [];
-      return whenFree(() => setOutgoing([]), "Motion glyph cleanup");
+      return clearReducedLayers();
     }
 
     // Keep the currently visible blend as weighted glyph snapshots if another change interrupts.

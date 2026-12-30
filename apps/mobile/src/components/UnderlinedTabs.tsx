@@ -1,4 +1,4 @@
-import { fullRadius } from "@wave/core";
+import { fullRadius, MOTION_MS } from "@wave/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type ScrollViewInstance, View } from "react-native";
 import Animated, {
@@ -9,13 +9,14 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
-import { MOTION_MS } from "@wave/core";
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { Press } from "@/motion/Press";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { useThemeColor } from "@/theme/useThemeColor";
+import { selectionTiming } from "./selectionTiming";
+import { measuredBounds } from "./measuredBounds";
 
 // Home sections already supply 12dp above and below each child. Apply this outside
 // the motion slot so clipping its contents never cuts into the touch targets.
@@ -150,12 +151,7 @@ export function UnderlinedTabs<Id extends string>({
                 const x = (pressX.current.get(id) ?? 0) + nativeEvent.layout.x;
                 const width = nativeEvent.layout.width;
                 bounds.current.set(id, { x, width });
-                measure((previous) => {
-                  if (previous[index]?.x === x && previous[index]?.width === width) return previous;
-                  const next = [...previous];
-                  next[index] = { x, width };
-                  return next;
-                });
+                measure((previous) => measuredBounds(previous, index, x, width));
                 if (on) reveal();
               }}
               style={{
@@ -196,8 +192,7 @@ function UnderlinedLabel({
   useEffect(() => {
     progress.set(
       withTiming(selected ? 1 : 0, {
-        ...timingConfig(reduced ? 0 : motionDuration(MOTION_MS.tabSwitch)),
-        easing: TINT_EASE,
+        ...selectionTiming(reduced, TINT_EASE),
       }),
     );
   }, [progress, reduced, selected]);

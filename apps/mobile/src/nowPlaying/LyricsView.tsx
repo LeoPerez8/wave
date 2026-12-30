@@ -539,6 +539,19 @@ const scrollLyricsTo = (
  * where the finger leaves them. Tapping a line seeks there. Core's
  * `lyricsFollowStep` decides when they move.
  */
+type LyricsInsightsProps = {
+  picking: Picking | null;
+  translation: TranslationShown | null;
+  retryTranslation: () => void;
+  about: GeniusAboutCard | null;
+  loadingNote: boolean;
+  noInsights: boolean;
+  failed: boolean;
+  retryGenius: () => void;
+  annotations: GeniusPlacement | null;
+  scale: SharedValue<number>;
+};
+
 function SyncedLyrics({
   lines: sourceLines,
   karaoke,
@@ -557,17 +570,7 @@ function SyncedLyrics({
   lines: readonly LyricLine[];
   karaoke: boolean;
   dimTone: string;
-  picking: Picking | null;
-  translation: TranslationShown | null;
-  retryTranslation: () => void;
-  about: GeniusAboutCard | null;
-  loadingNote: boolean;
-  noInsights: boolean;
-  failed: boolean;
-  retryGenius: () => void;
-  annotations: GeniusPlacement | null;
-  scale: SharedValue<number>;
-}) {
+} & LyricsInsightsProps) {
   useRenderCount("SyncedLyrics");
   const lines = useMemo(
     () => (karaoke ? karaokeLyricLines(sourceLines) : sourceLines),
@@ -889,17 +892,7 @@ function UnsyncedLyrics({
   scale,
 }: {
   lines: readonly string[];
-  picking: Picking | null;
-  translation: TranslationShown | null;
-  retryTranslation: () => void;
-  about: GeniusAboutCard | null;
-  loadingNote: boolean;
-  noInsights: boolean;
-  failed: boolean;
-  retryGenius: () => void;
-  annotations: GeniusPlacement | null;
-  scale: SharedValue<number>;
-}) {
+} & LyricsInsightsProps) {
   const { strings } = useLocalisation();
   const moving = useContext(LyricsMoving);
   const selectedFill = useSelectedFill();
@@ -1146,18 +1139,8 @@ function LyricsBody({
   song: string | null;
   karaoke: boolean;
   dimTone: string;
-  picking: Picking | null;
   retry: () => void;
-  translation: TranslationShown | null;
-  retryTranslation: () => void;
-  about: GeniusAboutCard | null;
-  loadingNote: boolean;
-  noInsights: boolean;
-  failed: boolean;
-  retryGenius: () => void;
-  annotations: GeniusPlacement | null;
-  scale: SharedValue<number>;
-}) {
+} & LyricsInsightsProps) {
   const { strings } = useLocalisation();
   // Reading takes a moment; an empty field avoids flashing the empty state.
   if (shown === null) {

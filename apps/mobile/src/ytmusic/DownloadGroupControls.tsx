@@ -22,7 +22,7 @@ import {
  * A group's Cancel: asks "Cancel 12 downloads?" for its songs waiting or downloading now (Core's
  * `downloadGroupControls`), then cancels those. Downloaded songs stay.
  */
-export const cancelDownloadGroup = async (key: string): Promise<void> => {
+const cancelDownloadGroup = async (key: string): Promise<void> => {
   const ids = downloadGroupControlsNow(key)?.toCancel ?? [];
   if (ids.length === 0) return;
   if (await confirmAction(cancelGroupDownloadsAlert(ids.length, currentLocalisation().language)))

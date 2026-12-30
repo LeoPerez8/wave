@@ -1,4 +1,4 @@
-import { Easing, FadeIn, Keyframe, ReduceMotion } from "react-native-reanimated";
+import { Easing } from "react-native-reanimated";
 
 /**
  * How content that a tap brings in arrives: it slides a short way from where
@@ -10,24 +10,13 @@ export const ENTRY = {
   /** A tab switch hints at its direction with a short 8dp travel. */
   slide: 8,
   slideMs: 180,
+  riseMs: 220,
   /**
    * The opacity a tapped tab starts from. Not 0: the tab's content is there
    * from the first frame (at once for a kept tab), and fading it up from
    * nothing hid it behind near-blank first frames on every switch.
    */
   tabOpacity: 0.5,
-  /** Content that swaps in place rises this far. */
-  rise: 8,
-  riseMs: 220,
   /** The reduce-motion fade. */
   fadeMs: 150,
 } as const;
-
-/** Content swapping in place rises into it. */
-export const rise = new Keyframe({
-  0: { opacity: 0, transform: [{ translateY: ENTRY.rise }] },
-  100: { opacity: 1, transform: [{ translateY: 0 }], easing: ENTRY.ease },
-}).duration(ENTRY.riseMs);
-
-/** The same arrival with reduce motion on: a short fade, nothing moves. */
-export const riseReduced = FadeIn.duration(ENTRY.fadeMs).reduceMotion(ReduceMotion.Never);

@@ -37,11 +37,9 @@ import { Text } from "@/components/Text";
 import { ThemedSwitch } from "@/components/ThemedSwitch";
 
 import { Artwork } from "@/catalog/Artwork";
-import { CheckCell } from "@/catalog/CheckCell";
 import { CELL, grid } from "@/catalog/grid";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { TextButton } from "@/components/TextButton";
-import { Press } from "@/motion/Press";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
 import { useReducedMotion } from "@/motion/motionDuration";
 import { signInToSpotify } from "@/settings/spotifyAccount";
@@ -53,6 +51,7 @@ import { askYtMusic } from "@/ytmusic/askYtMusic";
 import { PickerSheetFrame, type PickerSheetClose } from "./PickerSheetFrame";
 import type { LibraryService } from "./YtLibraryPickerHost";
 import { currentYtLibraryOrigins, importYtLibrary } from "./ytLibraryImport";
+import { PickerCheckRow } from "./PickerCheckRow";
 
 // ---------------------------------------------------------------------------
 // Reading the library
@@ -271,41 +270,24 @@ function PickerRow({ row, toggle }: { row: YtLibraryRow; toggle: () => void }) {
     .filter((part) => part !== null)
     .join(", ");
   return (
-    <Press
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: row.ticked }}
-      accessibilityLabel={label}
-      onPress={toggle}
-      haptic="selection"
-    >
-      <View
-        className="flex-row items-center"
-        style={{
-          minHeight: grid.row + CELL,
-          paddingLeft: grid.margin - CELL,
-          paddingRight: grid.margin,
-          gap: CELL * 1.5,
-        }}
-      >
-        <CheckCell checked={row.ticked} />
-        <Artwork uri={row.artworkUrl ?? undefined} size={COVER} radius={RADIUS.row} />
-        <View className="flex-1" style={{ gap: CELL / 4 }}>
-          <Text variant="subheadline" weight={500} numberOfLines={1}>
-            {row.title}
-          </Text>
-          {row.line !== null && (
-            <Text variant="footnote" tone="secondary" numberOfLines={1}>
-              {row.line}
-            </Text>
-          )}
-        </View>
-        {row.imported && (
-          <Text variant="footnote" tone="secondary">
-            {strings.imports.imported}
+    <PickerCheckRow checked={row.ticked} label={label} onPress={toggle}>
+      <Artwork uri={row.artworkUrl ?? undefined} size={COVER} radius={RADIUS.row} />
+      <View className="flex-1" style={{ gap: CELL / 4 }}>
+        <Text variant="subheadline" weight={500} numberOfLines={1}>
+          {row.title}
+        </Text>
+        {row.line !== null && (
+          <Text variant="footnote" tone="secondary" numberOfLines={1}>
+            {row.line}
           </Text>
         )}
       </View>
-    </Press>
+      {row.imported && (
+        <Text variant="footnote" tone="secondary">
+          {strings.imports.imported}
+        </Text>
+      )}
+    </PickerCheckRow>
   );
 }
 

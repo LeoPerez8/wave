@@ -83,7 +83,7 @@ export const clearArtworkReturnTarget = (key: string): void => {
 };
 
 /** Run one return only when the originating grid regains focus. */
-export const returnArtworkToSource = (key: string): boolean => {
+const returnArtworkToSource = (key: string): boolean => {
   const candidate = artworkReturnTarget(key, returnTarget?.uri);
   if (candidate?.returnTo?.(candidate.frame) !== true) return false;
   clearArtworkReturnTarget(key);

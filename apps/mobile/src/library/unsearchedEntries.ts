@@ -21,8 +21,8 @@ import { searchRecordingInTurn } from "@/ytmusic/askYtMusic";
 
 import { LibraryStore } from "./LibraryStore";
 
-import { playlistsChanged } from "./playlists";
 import { appRuntime } from "./runtime";
+import { announcePlaylistChange } from "./playlistChangeEvents";
 
 /**
  * Settles [song] by [answer], a Songs search for it (`unsearchedSearchQuery`)
@@ -42,7 +42,7 @@ export const settleUnsearchedSong = async (
   // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
   const write = LibraryStore.use((store) => store.settleUnsearched(song, settlement.becomes));
   const { playlistIds } = await appRuntime.runPromise(write);
-  if (playlistIds.length > 0) playlistsChanged(playlistIds, burst);
+  if (playlistIds.length > 0) announcePlaylistChange({ playlistIds, burst });
   return settlement;
 };
 
