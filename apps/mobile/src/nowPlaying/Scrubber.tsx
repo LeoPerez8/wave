@@ -60,6 +60,7 @@ import { queueState } from "@/playback/Queue";
 import { seekSignal } from "@/playback/seekSignal";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { nextEntryPulse } from "./entryPulse";
 import { playhead, usePlayheadDuration } from "./playhead";
 import { scrubDecay, scrubLift, SPEED_LIFT, TOUCH_LIFT } from "./scrubMotion";
 import { SCRUBBER_BAR_WIDTH, ScrubberWaveLayers, scrubberWaveHeight } from "./ScrubberWaveLayers";
@@ -157,6 +158,7 @@ export function Scrubber() {
   const pulseLift = useSharedValue(0);
   const wasPlaying = useRef(playing);
   const seenSeek = useRef(seek.sequence);
+  const entryPulse = useRef({ entryKey, pending: false });
   useLayoutEffect(() => {
     const started = playing && !wasPlaying.current;
     wasPlaying.current = playing;
@@ -176,6 +178,33 @@ export function Scrubber() {
       }),
     );
   }, [playing, reduceMotion, pulsePosition, pulseLift]);
+  useLayoutEffect(() => {
+    const next = nextEntryPulse(
+      entryPulse.current,
+      entryKey,
+      playing,
+      width > 0 && duration > 0,
+      reduceMotion,
+    );
+    entryPulse.current = next.state;
+    if (!next.start) return;
+    cancelAnimation(pulsePosition);
+    cancelAnimation(pulseLift);
+    pulseLift.set(PULSE_LIFT);
+    pulsePosition.set(-0.3);
+    pulsePosition.set(
+      withTiming(
+        1.3,
+        {
+          ...timingConfig(motionDuration(MOTION_MS.progressPulse)),
+          easing: Easing.linear,
+        },
+        (finished) => {
+          if (finished) pulseLift.set(0);
+        },
+      ),
+    );
+  }, [entryKey, playing, width, duration, reduceMotion, pulsePosition, pulseLift]);
   useLayoutEffect(() => {
     if (seenSeek.current === seek.sequence) return;
     seenSeek.current = seek.sequence;

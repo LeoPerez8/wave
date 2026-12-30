@@ -8,13 +8,13 @@ import {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Polygon, type PolygonProps } from "react-native-svg";
+import Svg, { Path, type PathProps } from "react-native-svg";
 
 import { motionDuration, timingConfig } from "@/motion/motionDuration";
 
-import { playPausePolygons } from "./playerMotion";
+import { playPausePaths } from "./playerMotion";
 
-const AnimatedPolygon = createAnimatedComponent(Polygon);
+const AnimatedPath = createAnimatedComponent(Path);
 
 /** A two-piece play/pause glyph that can reverse cleanly if playback changes mid-transition. */
 export function PlayPauseGlyph({
@@ -34,20 +34,20 @@ export function PlayPauseGlyph({
         ? Number(playing)
         : withTiming(Number(playing), {
             ...timingConfig(motionDuration(MOTION_MS.playerControl)),
-            easing: Easing.out(Easing.cubic),
+            easing: Easing.inOut(Easing.cubic),
           }),
     );
   }, [playing, progress, reduceMotion]);
-  const left = useAnimatedProps<PolygonProps>(() => ({
-    points: playPausePolygons(progress.get())[0],
+  const left = useAnimatedProps<PathProps>(() => ({
+    d: playPausePaths(progress.get())[0],
   }));
-  const right = useAnimatedProps<PolygonProps>(() => ({
-    points: playPausePolygons(progress.get())[1],
+  const right = useAnimatedProps<PathProps>(() => ({
+    d: playPausePaths(progress.get())[1],
   }));
   return (
     <Svg width={size} height={size} viewBox="0 0 48 48" accessible={false}>
-      <AnimatedPolygon animatedProps={left} fill={color} />
-      <AnimatedPolygon animatedProps={right} fill={color} />
+      <AnimatedPath animatedProps={left} fill={color} />
+      <AnimatedPath animatedProps={right} fill={color} />
     </Svg>
   );
 }
