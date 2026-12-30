@@ -29,7 +29,12 @@ const urls = [
   "../playback/actions.ts",
   "../library/dislikeSongs.ts",
 ].map((url) => import.meta.resolve(url));
-const [{ interactionCounter }, { HeldScrollView }, actions, { dislikeSongs }] = await loadWithStubs<
+const [
+  { interactionCounter, registerScrollTiming, endScroll, showInteractionRoute },
+  { HeldScrollView },
+  actions,
+  { dislikeSongs },
+] = await loadWithStubs<
   [
     typeof import("./interactionCounts.ts"),
     typeof import("../motion/HeldScrollLock.tsx"),
@@ -39,7 +44,11 @@ const [{ interactionCounter }, { HeldScrollView }, actions, { dislikeSongs }] = 
 >(
   urls as never,
   stubImports(urls, /^(react$|@wave\/|effect\/|@\/lib\/interactionCounts$|@\/playback\/actions$)/, {
-    "react-native": { ScrollView: '"scroll"', Animated: '{ ScrollView: "scroll" }' },
+    "react-native": {
+      findNodeHandle: "(target) => target",
+      ScrollView: '"scroll"',
+      Animated: '{ ScrollView: "scroll" }',
+    },
     "./heldTouchState": { heldTouchStart: "() => null", subscribeHeldTouch: "() => () => {}" },
     "@/library/runtime": { appRuntime: "{ runPromise: (work) => Effect.runPromise(work) }" },
     "./Queue": {
@@ -79,6 +88,41 @@ beforeEach(() => {
     trackIds: ["video1", "video2"].map(ytTrackId),
     context: { kind: "songs", id: null },
   });
+});
+
+test("a fling ends once on rest, interruption, leaving the route or unmount", async () => {
+  const started: number[] = [];
+  const stopped: number[] = [];
+  registerScrollTiming({
+    begin(id, tag) {
+      assert.equal(tag, 7);
+      started.push(id);
+    },
+    end: (id) => stopped.push(id),
+  });
+  showInteractionRoute(["(tabs)", "artist", "[id]"]);
+  let screen!: ReturnType<typeof create>;
+  let ended = 0;
+  await act(async () => {
+    screen = create(createElement(HeldScrollView, { onMomentumScrollEnd: () => void ended++ }));
+  });
+  const props = screen.root.findByType("scroll" as never).props;
+  for (const reason of ["rest", "touch", "route", "unmount"]) {
+    interactionCounter.touchStarted(0, 0);
+    props["onScrollBeginDrag"]({ currentTarget: 7 });
+    assert.equal(started.length, stopped.length + 1);
+    if (reason === "rest") props["onMomentumScrollEnd"]({});
+    if (reason === "touch") endScroll();
+    if (reason === "route") {
+      showInteractionRoute([]);
+      showInteractionRoute(["artist", "[id]"]);
+    }
+    if (reason === "unmount") await act(async () => screen.unmount());
+    assert.deepEqual(stopped, started);
+  }
+  assert.equal(ended, 1);
+  assert.deepEqual(counted(), ["scroll 4"]);
+  showInteractionRoute([]);
 });
 
 test("a drag of any shared scroll view is a scroll, and the screen still hears it", async () => {

@@ -14,6 +14,7 @@ import {
   timingSplit,
   type InteractionCounter,
   type TimedInteraction,
+  type ScrollReading,
   type TimingFrames,
   type TimingKind,
   type TimingLongPressMenu,
@@ -68,7 +69,9 @@ interface Ports {
   readonly build: () => { readonly version: string; readonly commit: string };
   /** Runs [run] [ms] from now: a slow tap's line waits for its window's JS blocks (#1446). */
   readonly later: (ms: number, run: () => void) => void;
-  /** Counts what isn't timed (#2786); without it the summary leaves the interactions out. */
+  /** Completed native measurements in this summary window. */
+  readonly takeScrolls?: () => readonly ScrollReading[];
+  /** Counts interactions and matches completed readings to their drags. */
   readonly interactions?: InteractionCounter;
 }
 interface Pending {
@@ -785,7 +788,7 @@ export const createTimingSession = (ports: Ports) => {
       for (const entry of menus.splice(0)) ports.write(longPressMenuLine(entry.menu));
       const now = ports.wallNow();
       if (lastSummary !== null && now - lastSummary < TIMING_BUDGETS.summaryIntervalMs) return;
-      const interactions = ports.interactions?.take();
+      const interactions = ports.interactions?.take(ports.takeScrolls?.());
       if (measurements.length === 0 && !interactions?.length) return;
       write(
         speedSummaryLine({

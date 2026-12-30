@@ -219,6 +219,57 @@ describe("interaction counts", () => {
 });
 
 describe("interactions in the speed summary", () => {
+  test("a drag claimed by another interaction cannot supply a missing reading", () => {
+    const counter = createInteractionCounter(() => 0);
+    counter.touchStarted(0, 0);
+    counter.claim("swipe");
+    assert.equal(counter.claimScroll(1), false);
+    counter.touchStarted(0, 0);
+    counter.claimScroll(2);
+    counter.timed();
+    counter.touchStarted(0, 0);
+    counter.claimScroll(3);
+    counter.left();
+    assert.deepEqual(
+      counter.take([
+        { id: 1, lostMsPerSecond: 0 },
+        { id: 2, lostMsPerSecond: 0 },
+      ]),
+      [
+        { kind: "swipe", screen: "/", count: 1 },
+        { kind: "scroll", screen: "/", count: 1 },
+      ],
+    );
+  });
+
+  test("only measured scrolls move from counted to timed, once per screen", () => {
+    const counter = createInteractionCounter(() => 0);
+    counter.showing("/artist/[id]");
+    counter.claimScroll(1);
+    counter.claimScroll(2);
+    counter.claimScroll(3);
+    counter.showing("/");
+    counter.claimScroll(4);
+    const line = speedSummaryLine({
+      ...window,
+      interactions: counter.take([
+        { id: 1, lostMsPerSecond: 0 },
+        { id: 2, lostMsPerSecond: 20 },
+        { id: 4, lostMsPerSecond: 5 },
+      ]),
+    });
+    assert.ok(
+      line?.includes(
+        "scroll on /artist/[id] 2 median 10 ms/s p90 20 ms/s; scroll on / 1 median 5 ms/s p90 5 ms/s",
+      ),
+    );
+    assert.ok(
+      line?.endsWith(
+        "timed 3 of 4 interactions: scroll on /artist/[id] 2, scroll on / 1; counted only 1: scroll on /artist/[id] 1",
+      ),
+    );
+  });
+
   test("timed and counted-only kinds are told apart, each with its screens", () => {
     assert.equal(
       speedSummaryLine({

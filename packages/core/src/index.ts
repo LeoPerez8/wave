@@ -3896,6 +3896,7 @@ export {
   TOUCH_GRACE_MS,
   type CountedKind,
   type InteractionCount,
+  type ScrollReading,
   type InteractionCounter,
   type TimedInteraction,
 } from "./interactions.ts";

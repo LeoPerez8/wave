@@ -1,4 +1,4 @@
-import type { LogDevice, TimingFrames } from "@wave/core";
+import type { LogDevice, ScrollReading, TimingFrames } from "@wave/core";
 import { NativeModule, requireOptionalNativeModule } from "expo";
 
 /**
@@ -26,7 +26,9 @@ type WaveAppLogEvents = {
 };
 
 declare class WaveAppLogModule extends NativeModule<WaveAppLogEvents> {
-  /** Appends formatted entries off the JS thread; resolves the log's size in bytes. */
+  beginScroll?(id: number, tag: number): void;
+  endScroll?(id: number): void;
+  takeScrolls?(): ScrollReading[];
   timingFrameIntervalMs?(): number;
   backgroundTurn?(): Promise<void>;
   startTimingFrames?(id: number, ageMs: number): void;
@@ -56,6 +58,7 @@ declare class WaveAppLogModule extends NativeModule<WaveAppLogEvents> {
    * screen, by the freeze watchdog's own thread (#2735). Missing in older builds.
    */
   pausedMs?(fromMs: number, toMs: number): number;
+  /** Appends formatted entries off the JS thread; resolves the log's size in bytes. */
   append(text: string): Promise<number>;
   /** Appends at once, on the JS thread, for a fatal error; returns the log's size in bytes. */
   appendNow(text: string): number;

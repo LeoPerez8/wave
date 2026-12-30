@@ -1,7 +1,7 @@
 import {
   createElement,
   useEffect,
-  useMemo,
+  useCallback,
   useRef,
   useSyncExternalStore,
   type ComponentPropsWithRef,
@@ -12,13 +12,14 @@ import {
 import {
   Animated as NativeAnimated,
   ScrollView,
+  findNodeHandle,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type ScrollViewProps,
 } from "react-native";
 import Animated from "react-native-reanimated";
 
-import { countInteraction } from "@/lib/interactionCounts";
+import { beginScroll, endScroll } from "@/lib/interactionCounts";
 
 import { heldTouchStart, subscribeHeldTouch } from "./heldTouchState";
 import { traceLongPress } from "./longPressTrace";
@@ -44,31 +45,41 @@ const useScrollFree = (): boolean => {
   return free;
 };
 
-/** A drag of the finger scrolls: counted once as it begins, never per frame (#2786). */
-const countScroll = (): void => countInteraction("scroll");
-
 const lockedWhileHeld = <C extends ElementType>(Scroll: C, name: string) => {
   function Locked(props: ComponentPropsWithRef<C>): ReactElement {
     const free = useScrollFree();
-    const { scrollEnabled: own, onScrollBeginDrag: began } = props as Pick<
-      ScrollViewProps,
-      "scrollEnabled" | "onScrollBeginDrag"
-    >;
-    const onScrollBeginDrag = useMemo(
-      () =>
-        began === undefined
-          ? countScroll
-          : (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-              countScroll();
-              began(event);
-            },
+    const {
+      scrollEnabled: own,
+      onScrollBeginDrag: began,
+      onMomentumScrollEnd: ended,
+    } = props as ScrollViewProps;
+    const drag = useRef(0);
+    useEffect(() => () => endScroll(drag.current), []);
+    const onScrollBeginDrag = useCallback(
+      (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        drag.current = beginScroll(
+          event.currentTarget == null ? null : (findNodeHandle(event.currentTarget) ?? null),
+        );
+        began?.(event);
+      },
       [began],
     );
-    return createElement(Scroll as ComponentType<ScrollViewProps>, {
-      ...(props as object),
-      scrollEnabled: free && own !== false,
-      onScrollBeginDrag,
-    });
+    const onMomentumScrollEnd = useCallback(
+      (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        endScroll(drag.current);
+        ended?.(event);
+      },
+      [ended],
+    );
+    const View = Scroll as ComponentType<ScrollViewProps>;
+    return (
+      <View
+        {...(props as object)}
+        scrollEnabled={free && own !== false}
+        onScrollBeginDrag={onScrollBeginDrag}
+        onMomentumScrollEnd={onMomentumScrollEnd}
+      />
+    );
   }
   Locked.displayName = name;
   return Locked;
