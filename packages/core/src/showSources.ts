@@ -45,6 +45,7 @@ const valid = (v: unknown): v is FollowShow =>
   text(v.city) &&
   text(v.venue) &&
   date(v.startsAt) &&
+  (v.venueStart === undefined || date(v.venueStart)) &&
   ticket(v.ticketUrl);
 export const showsResponse = (
   value: unknown,
@@ -269,15 +270,18 @@ export const mergeShows = (
         followArtistKey(show.venue),
       ]);
       const time = show.startsAt;
+      const wall = (show.venueStart ?? time).replace(/(?:Z|[+-]\d\d:?\d\d)$/, "");
       return {
         show,
-        day: place + time.slice(0, 10),
+        day: place + wall.slice(0, 10),
         instant: place + Date.parse(time),
-        local: place + time.slice(0, 19),
+        local: place + (wall.length === 16 ? wall + ":00" : wall.slice(0, 19)),
         unknown: time.endsWith("T23:59:59"),
       };
     });
-  const zoned = rows.filter((r) => /[+-]\d\d:?\d\d$/.test(r.show.startsAt));
+  const zoned = rows.filter(
+    (r) => r.show.venueStart !== undefined || /[+-]\d\d:?\d\d$/.test(r.show.startsAt),
+  );
   const offsets = new Map(zoned.map((r) => [r.local, r.instant]));
   const venueDays = new Map(zoned.map((r) => [r.instant, r.day]));
   const timed = new Set(
@@ -288,7 +292,7 @@ export const mergeShows = (
     if (r.unknown && timed.has(r.day)) return [];
     const key = /(?:Z|[+-]\d\d:?\d\d)$/.test(r.show.startsAt.slice(11))
       ? r.instant
-      : (offsets.get(r.local) ?? r.instant);
+      : (offsets.get(r.local) ?? r.local);
     if (seen.has(key)) return [];
     seen.add(key);
     return [r.show];

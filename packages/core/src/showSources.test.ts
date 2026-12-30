@@ -1,3 +1,4 @@
+import { ticketmasterShows } from "./followedArtists.ts";
 import {
   showsPath,
   showsParams,
@@ -184,4 +185,41 @@ test("an offset listing pins the venue day when a UTC listing crosses midnight",
   const local = { ...utc, id: "songkick:2", startsAt: "2028-01-20T22:00:00-03:00" };
   const next = { ...utc, id: "eventim:3", startsAt: "2028-01-21T23:59:59" };
   assert.deepEqual(mergeShows([utc, local, next], "BR", Date.parse("2028-01-01")), [utc, next]);
+});
+
+test("Ticketmaster's venue clock matches Bandsintown independently of the phone time zone", () => {
+  for (const [localTime, datetime] of [
+    ["20:00", bit.datetime],
+    ["20:00:00", "2028-01-20T20:00"],
+  ]) {
+    const start = { dateTime: "2028-01-20T23:00:00Z", localDate: "2028-01-20", localTime };
+    const venue = {
+      name: bit.venue.name,
+      city: { name: bit.venue.city },
+      country: { countryCode: "BR" },
+    };
+    const event = {
+      id: "tm",
+      url: "https://ticketmaster.com.br/1",
+      dates: { start },
+      _embedded: { venues: [venue] },
+    };
+    const tm = ticketmasterShows({ _embedded: { events: [event] } }, "joao")!;
+    const extra = bandsintownShows(
+      [
+        { ...bit, datetime },
+        { ...bit, id: "late", datetime: "2028-01-20T23:00:00" },
+      ],
+      artist,
+      "BR",
+    )!;
+    const result = mergeShows([...tm, ...extra], "BR", Date.parse("2028-01-01"));
+    assert.deepEqual(
+      result.map((s) => [s.id, s.startsAt]),
+      [
+        ["tm", start.dateTime],
+        ["bandsintown:late", "2028-01-20T23:00:00"],
+      ],
+    );
+  }
 });
