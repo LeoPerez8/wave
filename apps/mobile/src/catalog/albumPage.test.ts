@@ -45,6 +45,11 @@ const [{ AlbumPage }, { useLibraryAlbumPage }] = await loadWithStubs<
   [typeof import("./AlbumPage.tsx"), typeof import("../library/libraryAlbumPage.ts")]
 >([import.meta.resolve("./AlbumPage.tsx"), import.meta.resolve("../library/libraryAlbumPage.ts")], {
   ...nativeStubs(),
+  "expo-router": stubModule(`
+    export const usePathname = () => "/";
+    export const useIsFocused = () => true;
+    export const useFocusEffect = () => {};
+  `),
   "react-native-reanimated": stubModule(`
     export * from "${countingReanimated}";
     export { default } from "${countingReanimated}";

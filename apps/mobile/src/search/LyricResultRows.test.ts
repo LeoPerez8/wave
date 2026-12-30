@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
+import { countingReanimated } from "../perf/renderHarness.ts";
 import { stubModule } from "../perf/reactCompilerBuilds.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -19,14 +20,57 @@ const stubs: Record<string, string> = {
   "@/native/drawnTextSizes": stubModule(
     "export const drawnTextSizes = (scale) => [0, scale], useDrawnTextSizes = () => [0, 1];",
   ),
+  "@/motion/motionDuration": stubModule(`
+    export const motionDuration = ms => ms, layoutDuration = ms => ms;
+    export const timingConfig = duration => ({ duration });
+    export const useReducedMotion = () => false;
+  `),
   "react-native": stubModule(`
     export const Text = "span", View = "div", Pressable = "button";
     export const ActivityIndicator = "spinner";
     export const useWindowDimensions = () =>
       globalThis.lyricRowWindow ?? { width: 384, height: 832, fontScale: 1 };
+    export const Platform = { OS: "web" };
+    export const AppState = { currentState: "active", addEventListener: () => ({ remove() {} }) };
+  `),
+  uniwind: stubModule(`
+    export const useCSSVariable = names => names.map(() => "#ffffff");
+    export const withUniwind = component => component;
+  `),
+  "@/native/waveAppLog": stubModule("export const WaveAppLog = {};"),
+  "@/log/appLog": stubModule("export const appLog = () => {};"),
+  "expo-sqlite/kv-store": stubModule(`
+    export const Storage = {
+      getItemSync: () => null,
+      setItemSync: () => {},
+      removeItemSync: () => {},
+    };
+  `),
+  "expo-haptics": stubModule(`
+    export const selectionAsync = async () => {};
+    export const impactAsync = async () => {};
+    export const ImpactFeedbackStyle = { Light: "light" };
+  `),
+  expo: stubModule(`
+    export default {};
+    export const registerRootComponent = () => {};
+    export const NativeModule = class {};
+    export const requireOptionalNativeModule = () => null;
+  `),
+  "expo-modules-core": stubModule(`
+    export const requireNativeModule = () => ({});
+    export const requireOptionalNativeModule = () => null;
+  `),
+  "expo-router": stubModule(`
+    export const usePathname = () => "/";
+    export const useIsFocused = () => true;
+    export const useFocusEffect = () => {};
   `),
   // The rows set their text through the real Text, which draws an animated text only on request.
-  "react-native-reanimated": stubModule("export const createAnimatedComponent = (c) => c;"),
+  "react-native-reanimated": stubModule(`
+    export * from ${JSON.stringify(countingReanimated)};
+    export { default } from ${JSON.stringify(countingReanimated)};
+  `),
   "@/catalog/Artwork": stubModule('export const Artwork = "img";'),
   "@wave/client/artworkUri": stubModule("export const artworkUri = () => undefined;"),
   "@/catalog/grid": stubModule(
@@ -77,6 +121,12 @@ const hooks = registerHooks({
     return nextResolve(specifier, context);
   },
   load(url, context, nextLoad) {
+    if (url.startsWith("data:text/javascript,"))
+      return {
+        format: "module",
+        source: decodeURIComponent(url.slice("data:text/javascript,".length)),
+        shortCircuit: true,
+      };
     if (url.startsWith(src.href) && url.endsWith(".tsx")) {
       return {
         format: "module",
