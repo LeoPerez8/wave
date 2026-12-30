@@ -11,17 +11,12 @@ export const MOTION_MS = {
   coverStar: 90,
   /** Now Playing's artist portraits expanding and collapsing. */
   artistStack: 320,
-  /** Scrubber pressure and speed ease over seven time constants each. */
-  scrubPressure: 7 * 68,
-  scrubSpeedDecay: 7 * 125,
   /** The mini player's song leaving the way a skip swipe pushed it. */
   skipOut: 120,
   /** The player glyph changing between Play and Pause. */
   playerControl: 170,
   /** The Now Playing artwork trading across a directional curved boundary. */
   artworkSwap: 390,
-  /** One pulse passing along the existing Now Playing progress wave. */
-  progressPulse: 520,
   /** A press's sink and dim, a card or toast coming in, the A–Z spine's plate. */
   tap: 140,
   /**
