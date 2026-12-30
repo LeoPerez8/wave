@@ -44,6 +44,7 @@ const valid = (v: unknown): v is FollowShow =>
   /^[A-Z]{2}$/.test(v.country) &&
   text(v.city) &&
   text(v.venue) &&
+  (v.festivalName === undefined || text(v.festivalName)) &&
   date(v.startsAt) &&
   (v.venueStart === undefined || date(v.venueStart)) &&
   (v.soldOut === undefined || typeof v.soldOut === "boolean") &&

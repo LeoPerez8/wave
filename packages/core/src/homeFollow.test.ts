@@ -74,6 +74,17 @@ test("new cards wait while Home is visible, then appear on the next opening", ()
   );
 });
 
+test("a saved festival keeps its name even with one followed artist", () => {
+  const show = { ...known.shows[0]!, festivalName: "Festival do Sol" };
+  const saved = storedHomeFollowSnapshot({ ...known, shows: [show] });
+  assert.equal(
+    homeFollowCards(parseHomeFollowSnapshot(saved), { now }).showCards[0]?.festivalName,
+    show.festivalName,
+  );
+  const malformed = JSON.stringify({ ...known, shows: [{ ...show, festivalName: {} }] });
+  assert.equal(parseHomeFollowSnapshot(malformed), undefined);
+});
+
 test("cached cards survive restart and malformed storage is ignored", () => {
   assert.deepEqual(parseHomeFollowSnapshot(storedHomeFollowSnapshot(known)), known);
   for (const value of [null, "bad json", "{}", '{"follows":[null]}'])

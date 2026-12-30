@@ -1,6 +1,8 @@
 /** Home's Upcoming Shows section and its show cards. */
 export const upcomingShowsEn = {
   title: "Upcoming Shows",
+  hide: "Hide this ticket",
+  hidden: "Ticket hidden",
   soldOut: "Sold out",
   openAnnouncement: "Open Announcement",
   opensAnnouncement: "Opens the official announcement",

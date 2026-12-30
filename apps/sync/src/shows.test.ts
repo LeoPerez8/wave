@@ -7,6 +7,7 @@ const calendar = "/v1/shows/calendar";
 
 const concert = {
   id: "weekly:festival",
+  festivalName: "Festival do Rio",
   artistKey: "ana",
   country: "BR",
   startsAt: "2027-01-22T21:00:00-03:00",
@@ -146,6 +147,8 @@ test("bad calendar data fails only that source, without disclosing invalid links
     { ticketUrl: "https://127.0.0.1/show" },
     { ticketUrl: "https://[::1]/show" },
     { id: "weekly:" },
+    { festivalName: 7 },
+    { festivalName: " " },
   ]) {
     await service.db.execute({
       sql: "INSERT OR REPLACE INTO weekly_shows (artist_key, week, state, shows, suppressed) VALUES ('ana', '2026-10-12', '{}', ?, '[]')",

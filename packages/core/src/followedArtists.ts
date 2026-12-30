@@ -301,8 +301,11 @@ export const followFeed = (
   }
   const artistShows = Object.fromEntries(byArtist);
   for (const show of eligibleShows) {
-    if (!cards.has(show.id)) cards.set(show.id, show);
+    const card = cards.get(show.id);
+    if (!card) cards.set(show.id, show);
     if (show.country !== "BR") continue;
+    if (card && !card.festivalName && show.festivalName)
+      cards.set(show.id, { ...card, festivalName: show.festivalName });
     const names = performers.get(show.id) ?? new Set<string>();
     names.add(follows.get(show.artistKey)!.name);
     performers.set(show.id, names);
@@ -663,6 +666,8 @@ export const releaseCaptionLine = (
 export interface FollowShow {
   /** Only on a shared Home ticket, derived from this listener's follows. */
   readonly artistNames?: string;
+  /** The official festival name, even when only one performer is followed. */
+  readonly festivalName?: string;
   readonly soldOut?: boolean;
   readonly announcement?: boolean;
   /** Kept on device across calendar outages, never drawn. */

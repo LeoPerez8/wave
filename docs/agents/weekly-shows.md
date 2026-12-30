@@ -31,8 +31,9 @@ after processing and keep work lists, research and reports out of Git.
    festival, promoter, venue or authorized ticketing page. A snippet, aggregator,
    resale listing or an undated festival lineup is insufficient. Publish confirmed
    appearances automatically. Use one stable ID per performance. For each festival
-   day repeat the same ID, date, venue and city under each confirmed followed
-   performer's key. The phone joins those names. Reuse IDs across corrections and
+   day repeat the same ID, date, venue, city and official `festivalName` under each confirmed followed
+   performer's key. Include the festival name even for a single followed performer.
+   Omit it for standalone shows. The phone joins the performer names. Reuse IDs across corrections and
    moves. Separate distinct performances, including multiple sessions on one day.
 5. Apply results as each artist or small group finishes. Include **all** still
    confirmed shows in a completed result. A completed search with no matches uses
@@ -60,6 +61,7 @@ Use the exact week and artist keys from the list. The following is fictional.
       "events": [
         {
           "id": "summer-2027-day-1",
+          "festivalName": "Summer Festival",
           "status": "confirmed",
           "source": "https://festival.example/day-1",
           "start": "2027-01-20",

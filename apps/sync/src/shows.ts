@@ -270,6 +270,7 @@ const publicShows = (value: unknown, key: string) => {
       city,
       venue,
       ticketUrl,
+      ...(show.festivalName && { festivalName: show.festivalName }),
       ...(show.soldOut === true && { soldOut: true }),
       ...(show.announcement === true && { announcement: true }),
     };
