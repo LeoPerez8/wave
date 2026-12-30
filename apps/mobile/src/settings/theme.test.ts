@@ -41,12 +41,14 @@ const loadTheme = async (
       setLauncherIcon: async alias => { device.alias = alias; },
       setRecentsIcon: async alias => { device.recents = alias; },
       setLaunchTheme: async theme => { device.launch = theme; },
+      revealThemeAt: () => true,
       hasLaunchTheme: () => ${launchThemeSaved},
       appliedLauncherAlias: () => ${JSON.stringify(appliedAlias)},
     };
     export const phoneLanguages = () => [];
     export const subscribePhoneLanguages = () => () => {};
     export const WavePlayer = { setNotificationAccent: async () => {} };
+    export const motionDuration = ms => ms;
     export const AppState = { addEventListener: () => ({ remove: () => {} }) };
     export const useColorScheme = () => "dark";
     export const showError = async () => {};
@@ -61,6 +63,7 @@ const loadTheme = async (
           "expo-sqlite/kv-store",
           "@/native/waveNative",
           "@/native/wavePlayer",
+          "@/motion/motionDuration",
           "@/overlay/alert",
         ].includes(specifier)
       )

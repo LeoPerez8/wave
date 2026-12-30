@@ -876,6 +876,12 @@ class WaveNativeModule : Module() {
     /** Whether a launch theme was ever saved: Wave ran before on this phone's data. */
     Function("hasLaunchTheme") { LaunchThemeStore.isSaved(context) }
 
+    /** Captures the current frame in memory and reveals the next applied theme from a swatch. */
+    Function("revealThemeAt") { x: Double, y: Double, durationMs: Double ->
+      val activity = appContext.currentActivity ?: return@Function false
+      ThemeReveal.start(activity, x, y, durationMs)
+    }.runOnQueue(Queues.MAIN)
+
     /** Saves Core's `launchTheme` for the next cold start and picks its splash (Android 13+). */
     AsyncFunction("setLaunchTheme") { theme: Map<String, Any?> ->
       val launch = LaunchTheme.fromJs(theme) ?: throw IllegalArgumentException("Malformed launch theme: $theme")

@@ -10,6 +10,7 @@ import Animated, {
 } from "react-native-reanimated";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { useEffect } from "react";
+import type { GestureResponderEvent } from "react-native";
 import {
   MOTION_MS,
   isDefaultThemeState,
@@ -37,6 +38,7 @@ import { openOverlay } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
 import { WaveNative } from "@/native/waveNative";
 import { appLog } from "@/log/appLog";
+import { rememberThemeRevealOrigin } from "./themeReveal";
 
 import { HUE_STOPS, openColourPicker } from "./ColourPicker";
 import { removeSavedInk, resetTheme, setSavedInk, setThemeSwatch, useThemeState } from "./theme";
@@ -69,6 +71,9 @@ function SwatchDot({ swatch }: { swatch: { colour: string; mark: string; selecte
         swatch.selected ? "border-2 border-foreground" : "border border-separator"
       }`}
       style={[{ width: SWATCH, height: SWATCH }, animatedStyle]}
+      onTouchStart={(event: GestureResponderEvent) =>
+        rememberThemeRevealOrigin(event.nativeEvent.pageX, event.nativeEvent.pageY)
+      }
     >
       {swatch.selected ? (
         <MotionSlot swapKey="selected">
