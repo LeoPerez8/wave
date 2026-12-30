@@ -690,7 +690,22 @@ characters, the country two uppercase letters. A bad request gets 400. The respo
 is `{ "shows": [...], "failed": [...] }`, with Core's `FollowShow` rows and the names of
 sources that failed or ran out of budget. The phone can retain their previous shows and
 combine fresh results with Ticketmaster in local time. Disabled sources are skipped.
-With none enabled, both lists are empty and no provider allowance is charged.
+Outside Brazil, with none enabled, both lists are empty and no allowance is charged.
+
+**Weekly calendar (#3176).** Deploy migration `0037_weekly_shows` before publishing
+the first calendar. For Brazil, this lookup counts toward the account's daily
+limit even with all external sources off. It reads the latest publication by
+normalized artist name, independently of the account. No provider key is needed.
+One row holds the publication week, private research state and two public lists,
+updated together by the local publisher. The Worker reads only those lists.
+Account deletion removes the account's follows and leaves the shared calendar intact.
+
+Confirmed rows in `shows` have a `weekly:` ID shared by every performer on the
+same bill. The HTTPS `ticketUrl` leads to an official announcement when
+`announcement` is true. A sold-out show sets `soldOut`. On success, `suppressed`
+lists former performances in the same format so the phone can discard stale
+provider matches. A failed calendar read sets `weeklyFailed` instead, preserving
+the other providers' results. Older phones ignore these additional fields.
 
 **Activation (#3168).** Deploy migration `0036_show_budgets` with this Worker before
 the phone release. Each source is off until the owner has permission covering Wave's

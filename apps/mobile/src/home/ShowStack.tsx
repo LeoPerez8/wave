@@ -1,45 +1,63 @@
-import { Children, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { useReducedMotion, timingConfig } from "@/motion/motionDuration";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 const REVEAL = 7;
 
-export function ShowStack({ children, width }: { children: ReactNode; width: number }) {
+/** Mount only the ticket being read and the next two behind it. */
+export function ShowStack({
+  ids,
+  width,
+  children,
+}: {
+  ids: readonly string[];
+  width: number;
+  children: (index: number, next: () => void) => ReactNode;
+}) {
   const ground = useThemeColor("background");
-  const cards = Children.toArray(children);
+  const reduced = useReducedMotion();
   const [cursor, setCursor] = useState(0);
   const offset = useSharedValue(0);
   const busy = useSharedValue(false);
-  const size = cards.length;
-  const next = () => {
-    setCursor((i) => (i + 1) % size);
+  const size = ids.length;
+  const next = useCallback(() => setCursor((i) => (i + 1) % size), [size]);
+  // Reset the outgoing transform only once the new ticket is on top.
+  useLayoutEffect(() => {
     offset.set(0);
     busy.set(false);
-  };
+  }, [cursor, offset, busy]);
   const pan = usePanGesture({
     enabled: size > 1,
     activeOffsetX: [-8, 8],
     failOffsetY: [-10, 10],
     onUpdate: (event) => {
       "worklet";
-      if (!busy.get()) offset.set(event.translationX);
+      if (!busy.get() && !reduced) offset.set(event.translationX);
     },
     onDeactivate: (event) => {
       "worklet";
       if (busy.get()) return;
       if (event.canceled || Math.abs(event.translationX) < width * 0.17) {
-        offset.set(withTiming(0, { duration: 160 }));
+        if (!reduced) offset.set(withTiming(0, timingConfig(160)));
         return;
       }
       busy.set(true);
+      if (reduced) {
+        scheduleOnRN(next);
+        return;
+      }
       offset.set(
-        withTiming(Math.sign(event.translationX) * (width + 40), { duration: 175 }, (finished) => {
+        withTiming(Math.sign(event.translationX) * (width + 40), timingConfig(175), (finished) => {
           if (finished) scheduleOnRN(next);
-          else busy.set(false);
+          else {
+            busy.set(false);
+            offset.set(0);
+          }
         }),
       );
     },
@@ -54,7 +72,7 @@ export function ShowStack({ children, width }: { children: ReactNode; width: num
           const index = (cursor + layer) % size;
           return (
             <Animated.View
-              key={index}
+              key={ids[index]}
               accessibilityElementsHidden={layer !== 0}
               importantForAccessibility={layer ? "no-hide-descendants" : "auto"}
               pointerEvents={layer ? "none" : "auto"}
@@ -74,7 +92,7 @@ export function ShowStack({ children, width }: { children: ReactNode; width: num
                   : front
               }
             >
-              {cards[index]}
+              {children(index, next)}
               {layer > 0 && (
                 <View
                   pointerEvents="none"

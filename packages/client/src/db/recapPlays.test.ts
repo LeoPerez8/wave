@@ -81,6 +81,24 @@ const listening = (db: TestDatabase): CountedListening[] => {
   }
 };
 
+test("period pages seek by time, including equal timestamps across a page boundary", async () => {
+  const db = await openTestDatabase();
+  const window = recapWindow(september);
+  stream(db, airbag, window.to + 1);
+  stream(db, airbag, window.to);
+  stream(db, airbag, window.from! - 1);
+  for (let i = 0; i < 513; i++) stream(db, airbag, window.from!);
+  const first = countedListeningPage(db, 0, window);
+  assert.deepEqual(first.rows, [{ startedAt: window.from, listenedMs: 512 * 6 * MINUTE }]);
+  assert.notEqual(first.next, null);
+  const last = countedListeningPage(db, first.next!, window);
+  assert.equal(last.next, null);
+  assert.deepEqual(last.rows, [
+    { startedAt: window.from, listenedMs: 6 * MINUTE },
+    { startedAt: window.to + 1 - 15 * MINUTE, listenedMs: 6 * MINUTE },
+  ]);
+});
+
 /** [period]'s Recap from the store, as Stats computes it. */
 const recapOf = (db: TestDatabase, period: RecapPeriod) => {
   const plays = recapPlays(db, recapWindow(period));

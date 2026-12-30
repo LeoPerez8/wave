@@ -1,7 +1,7 @@
 import { memo, useContext, type ReactNode } from "react";
 import { Image, View } from "react-native";
 
-import { Svg, Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { Svg, Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { PlainText } from "@/components/Text";
 import {
   formatNumber,
@@ -18,7 +18,8 @@ import { ArtistImage } from "@/catalog/ArtistImage";
 import { Artwork } from "@/catalog/Artwork";
 import { WaveMark } from "@/components/WaveMark";
 import { useLocalisation } from "@/localisation/localisation";
-import { useYtMusicEnabled } from "@/settings/ytMusic";
+import { useArtistPhotosEnabled } from "@/settings/artistPhotos";
+import { usePlayedArtist } from "./PlayedEntityViews";
 import type { StatsTaste } from "./taste";
 import type { CoverIdentity } from "@/catalog/songArtwork";
 import { ImageCaptureContext, useCapturedImage, type ImageCapture } from "@/share/imageCapture";
@@ -228,6 +229,16 @@ type Layout = ReturnType<typeof posterLayout>;
 type Content = ReturnType<typeof posterContent>;
 
 /** One vector surface for the grooves, with artwork in the centre label. */
+// Two disjoint paths share the same geometry at every poster size.
+const grooves = (major: boolean) =>
+  Array.from({ length: 22 }, (_, i) => {
+    if ((i % 5 === 0) !== major) return "";
+    const r = 66 + i * 4.25;
+    return `M${160 - r} 160a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+  }).join("");
+const majorGrooves = grooves(true);
+const minorGrooves = grooves(false);
+
 function RecordArt({ size, colour }: { size: number; colour: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 320 320">
@@ -241,18 +252,8 @@ function RecordArt({ size, colour }: { size: number; colour: string }) {
         </LinearGradient>
       </Defs>
       <Circle cx={160} cy={160} r={160} fill="url(#vinyl)" />
-      {Array.from({ length: 22 }, (_, i) => (
-        <Circle
-          key={i}
-          cx={160}
-          cy={160}
-          r={66 + i * 4.25}
-          fill="none"
-          stroke={colour}
-          strokeWidth={i % 5 === 0 ? 1 : 0.5}
-          opacity={i % 5 === 0 ? 0.32 : 0.16}
-        />
-      ))}
+      <Path d={majorGrooves} fill="none" stroke={colour} strokeWidth={1} opacity={0.32} />
+      <Path d={minorGrooves} fill="none" stroke={colour} strokeWidth={0.5} opacity={0.16} />
       <Circle cx={160} cy={160} r={62} fill={colour} />
       <Circle cx={160} cy={160} r={6} fill={GROUND} />
     </Svg>
@@ -333,6 +334,33 @@ function Fade({ layout, artist = false }: { layout: Layout; artist?: boolean }) 
   );
 }
 
+function RankedPortrait({
+  item,
+  edge,
+  fit,
+}: {
+  item: NonNullable<Content["artist"]>["item"];
+  edge: number;
+  fit: "cover" | "contain";
+}) {
+  const photos = useArtistPhotosEnabled();
+  const { image, awaitingPhoto } = usePlayedArtist(item, photos);
+  const lead = useContext(ImageCaptureContext)?.lead;
+  const source = photos ? image : { ...image, imageUrl: null };
+  return (
+    <ArtistImage
+      fit={fit}
+      artist={source}
+      size={edge}
+      large
+      shareScale
+      square
+      awaitingPhoto={awaitingPhoto}
+      onReady={lead?.onReady}
+    />
+  );
+}
+
 function ArtistPoster({
   content,
   layout,
@@ -343,16 +371,14 @@ function ArtistPoster({
   title: string;
 }) {
   const copy = useLocalisation().strings.recap;
-  const yt = useYtMusicEnabled();
   const { artist, discoveries } = content;
   if (!artist) return null;
   const { picture, line, stat, number, rule } = layout;
-  const source = "online" in artist.item ? { ...artist.item, placeholder: !yt } : artist.item;
   return (
     <>
       {picture(
         (edge, fit) => (
-          <ArtistImage fit={fit} artist={source} size={edge} large shareScale square />
+          <RankedPortrait item={artist.item} edge={edge} fit={fit} />
         ),
         -23,
         -45,
@@ -630,7 +656,7 @@ function AgePoster({ layout, taste }: { layout: Layout; taste: Taste }) {
 
 function PosterField({ tint }: { tint: RecapTint }) {
   const image = useRecapFieldImage(tint);
-  const field = image.state === "drawn" ? image.uri : undefined;
+  const field = image.state === "drawn" ? image.source : undefined;
   // Registers the field by its hue while it's drawing or drawn, so a capture waits for it to
   // load; a field that failed to draw lets the capture go on its dark ground.
   const loaded = useCapturedImage(
@@ -638,7 +664,7 @@ function PosterField({ tint }: { tint: RecapTint }) {
   );
   return field === undefined ? null : (
     <Image
-      source={{ uri: field }}
+      source={field}
       style={{ position: "absolute", width: "100%", height: "100%" }}
       resizeMode="stretch"
       onLoadEnd={loaded}

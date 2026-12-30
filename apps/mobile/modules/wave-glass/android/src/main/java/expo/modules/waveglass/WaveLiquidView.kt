@@ -50,11 +50,11 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   private var glide: LiquidGlide? = null
   var direct = false
   var dragAmount = 0f
-    set(value) { field = value; invalidate() }
+    set(value) { if (field != value) { field = value; invalidate() } }
   var dragSpeed = 0f
-    set(value) { field = value; invalidate() }
+    set(value) { if (field != value) { field = value; invalidate() } }
   var dragFocus = .5f
-    set(value) { field = value; invalidate() }
+    set(value) { if (field != value) { field = value; invalidate() } }
   private val first = RenderNode("Wave outgoing")
   private val second = RenderNode("Wave incoming")
   private var outgoingPoster: View? = null
@@ -95,6 +95,35 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
       return (if (abs(viewport - snap) <= 1) viewport else snap).coerceAtLeast(1).toFloat()
     }
   private val scroll get() = getChildAt(0) as? HorizontalScrollView
+  // The row is not drawn during a reveal. A tree scroll callback only fires
+  // inside a traversal, so it cannot wake us after an idle frame.
+  private var observedRow: HorizontalScrollView? = null
+  private val wakeOnScroll = View.OnScrollChangeListener { _, x, _, oldX, _ ->
+    if (x != oldX) invalidate()
+  }
+
+  private fun bindRow(row: HorizontalScrollView?) {
+    if (observedRow === row) return
+    observedRow?.setOnScrollChangeListener(null)
+    observedRow = row
+    row?.setOnScrollChangeListener(wakeOnScroll)
+  }
+
+  override fun onViewAdded(child: View) {
+    super.onViewAdded(child)
+    if (isAttachedToWindow && interval > 0) bindRow(scroll)
+  }
+
+  override fun onViewRemoved(child: View) {
+    super.onViewRemoved(child)
+    if (child === observedRow) {
+      bindRow(scroll)
+      lastScroll = -1
+      glide = null
+      releasePages()
+    }
+  }
+
   private var observer: ViewTreeObserver? = null
   private val moved = ViewTreeObserver.OnScrollChangedListener {
     val x = scroll?.scrollX ?: return@OnScrollChangedListener
@@ -125,7 +154,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
       val now = SystemClock.uptimeMillis()
       if (lastScroll >= 0 && !atRest(x, step)) {
         val elapsed = (now - sampleTime).coerceAtLeast(8L)
-        if (atRest(lastScroll, step)) fromRight = x < lastScroll
+        fromRight = liquidFromRight(lastScroll, x, step, atRest(lastScroll, step), fromRight)
         val delta = (x - lastScroll) / step
         speed = .55f * speed + .45f * delta * 1000f / elapsed
       } else if (jumpFrom < 0) speed = 0f
@@ -149,6 +178,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
 
   private fun observe() {
     unobserve()
+    if (isAttachedToWindow && interval > 0) bindRow(scroll)
     observer = if (isAttachedToWindow && interval > 0)
       viewTreeObserver.also { it.addOnScrollChangedListener(moved) } else null
   }
@@ -159,6 +189,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   private fun unobserve() {
+    bindRow(null)
     observer?.let { if (it.isAlive) it.removeOnScrollChangedListener(moved) }
     observer = null
   }
@@ -198,7 +229,11 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
       glide = LiquidGlide(from, to, position, start, velocity, durationMs * animatorScale(context))
       invalidate()
     }
+    val before = row.scrollX
     val handled = super.dispatchTouchEvent(event)
+    // We draw the posters in place of the row. A dirty child may coalesce
+    // further invalidations until it draws again, so wake the host directly.
+    if (row.scrollX != before) invalidate()
     if (event.actionMasked == MotionEvent.ACTION_CANCEL && row.scrollX != startOffset) {
       if (ValueAnimator.areAnimatorsEnabled()) row.smoothScrollTo(startOffset, 0)
       else row.scrollTo(startOffset, 0)
@@ -288,11 +323,15 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   // finish its smoothstep after the scroll view has already reached its stop.
   private fun glideFrame(position: Float, resting: Boolean): LiquidGlide? {
     val frame = glide ?: return null
-    if (!frame.update(position, resting, SystemClock.uptimeMillis())) {
+    val previousSnap = frame.snapPage
+    val active = frame.update(position, resting, SystemClock.uptimeMillis())
+    if (previousSnap == null) frame.snapPage?.let { scroll?.scrollTo((it * stride).roundToInt(), 0) }
+    if (!active) {
       glide = null
       return null
     }
-    if (frame.animating) postInvalidateOnAnimation()
+    // Keep sampling even before the first native offset change.
+    postInvalidateOnAnimation()
     return frame
   }
 
@@ -301,11 +340,13 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     val pages = row.getChildAt(0) as? ViewGroup ?: return false
     val step = stride
     if (lastScroll < 0) lastScroll = row.scrollX
+    // Progress OverScroller even for non-touch paging (e.g. TalkBack).
+    if (glide != null || !atRest(row.scrollX, step)) row.computeScroll()
     val position = row.scrollX / step
     val jump = jumpFrom >= 0
     val resting = atRest(row.scrollX, step)
     val frame = glideFrame(position, resting)
-    if (!jump && frame == null && resting) return false
+    if (!jump && frame == null && (resting || row.scrollX / step != position)) return false
     val from = frame?.from ?: if (jump) jumpFrom else position.toInt()
     val to = frame?.to ?: if (jump) position.roundToInt() else from + 1
     val a = pages.getChildAt(from) ?: return false

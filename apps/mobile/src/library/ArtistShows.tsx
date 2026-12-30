@@ -35,6 +35,8 @@ const NO_SHOWS: readonly FollowShow[] = [];
 export function ArtistShowsList({ shows: visible }: { shows: readonly FollowShow[] }) {
   const countryName = useFollowCountryName();
   const { language, strings } = useLocalisation();
+  const action = (show: FollowShow) =>
+    show.announcement ? strings.upcomingShows.openAnnouncement : strings.shows.tickets;
   return (
     <MotionSlot>
       {visible.length === 0 ? null : (
@@ -45,11 +47,12 @@ export function ArtistShowsList({ shows: visible }: { shows: readonly FollowShow
               <View key={show.id}>
                 <Text variant="body">{formatDate(language, new Date(show.startsAt))}</Text>
                 <Text variant="footnote" tone="secondary">
+                  {show.soldOut && strings.upcomingShows.soldOut + " · "}
                   {show.city}, {show.venue}
                 </Text>
                 <TextButton
-                  label={strings.shows.tickets}
-                  accessibilityLabel={`${strings.shows.tickets}, ${show.city}, ${show.venue}`}
+                  label={action(show)}
+                  accessibilityLabel={`${action(show)}, ${show.city}, ${show.venue}`}
                   onPress={() => {
                     void Linking.openURL(show.ticketUrl).catch(() => {});
                   }}

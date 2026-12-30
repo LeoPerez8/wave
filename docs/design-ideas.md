@@ -520,3 +520,5 @@ The owner rejected the small portrait and the standalone HTML mockup. The revise
 The owner flagged the tinted ticket colour. The current Canvas study uses the reference graphite with neutral text and barcode ink, scoped to tickets. Pending review.
 
 The typography pass groups the weekday with the date and moves them below the artist at larger text sizes. The stack now exposes only the upper edges of the rear tickets. Checked in Canvas with sample shows, including 150% and 200% text. Pending review.
+
+The owner approved the refined ticket stack for Android. The original tearing gesture and standalone HTML study were rejected.

@@ -20,11 +20,9 @@ import { openOverlay } from "@/overlay/overlay";
 
 import { useHomeFollow } from "./useHomeFollow";
 
-/** A stub's width at the standard font size; it grows with the text. */
-const STUB = CELL * 10;
 /** A fixed date strip beside the artist portrait. */
 const ShowCard = memo(function ShowCard({
-  imageUrl,
+  next,
   fontScale,
   remaining,
   show,
@@ -32,7 +30,7 @@ const ShowCard = memo(function ShowCard({
   cardWidth,
   stubWidth,
 }: {
-  imageUrl?: string | undefined;
+  next: () => void;
   fontScale: number;
   remaining: number;
   show: FollowShow;
@@ -44,8 +42,8 @@ const ShowCard = memo(function ShowCard({
   const copy = strings.upcomingShows;
   const date = useMemo(() => showCardDate(language, show.startsAt), [language, show.startsAt]);
   const artistImage = useMemo(
-    () => ({ name: artist.name, imageUrl, thumbPath: null, artworkPath: null }),
-    [artist.name, imageUrl],
+    () => ({ name: artist.name, thumbPath: null, artworkPath: null }),
+    [artist.name],
   );
   const ground = useThemeColor("background");
   const dark = contrastRatio(ground, "#ffffff") > contrastRatio(ground, "#000000");
@@ -54,14 +52,23 @@ const ShowCard = memo(function ShowCard({
   const muted = { color: dark ? "#b9b9bd" : "#535357" };
   const portrait = cardWidth - stubWidth - 17;
   const stackedCaption = portrait / fontScale < 195;
-  const serial = show.startsAt.slice(0, 10).replaceAll("-", "").slice(2);
+  const local = new Date(show.startsAt);
+  const serial = [local.getFullYear() % 100, local.getMonth() + 1, local.getDate()]
+    .map((part) => String(part).padStart(2, "0"))
+    .join("");
   const touchX = useRef<number | null>(null);
-  const { openTickets, menu } = showActions(show, artist, copy);
+  const { openTickets, menu, names, city, hint } = showActions(show, artist, copy);
   return (
     <Press
       accessibilityRole="link"
-      accessibilityLabel={`${artist.name}, ${date.spoken}, ${show.city}, ${show.venue}${remaining ? ", " + copy.more(remaining) : ""}`}
-      accessibilityHint={copy.opensTickets}
+      accessibilityLabel={`${names}, ${date.spoken}, ${city}, ${show.venue}${remaining ? ", " + copy.more(remaining) : ""}`}
+      accessibilityHint={hint}
+      accessibilityActions={
+        remaining ? [{ name: "next", label: strings.playbackText.next }] : undefined
+      }
+      onAccessibilityAction={({ nativeEvent }) => {
+        if (remaining && nativeEvent.actionName === "next") next();
+      }}
       onPressIn={(event) => {
         touchX.current = event.nativeEvent.pageX;
       }}
@@ -108,7 +115,7 @@ const ShowCard = memo(function ShowCard({
                 tone="none"
                 style={ink}
               >
-                {artist.name}
+                {names}
               </Text>
             </View>
             <Text variant="caption" weight={500} tone="none" style={muted} tabular>
@@ -131,9 +138,9 @@ const ShowCard = memo(function ShowCard({
               style={ink}
               variant="caption"
               weight={600}
-              numberOfLines={stackedCaption ? 3 : 2}
+              numberOfLines={show.soldOut ? 4 : 3}
             >
-              {show.city}
+              {city}
             </Text>
             <Text
               variant={fontScale > 1.15 ? "caption" : "footnote"}
@@ -171,23 +178,10 @@ const ShowCard = memo(function ShowCard({
 });
 
 /** The nearest ticket fills the shelf between the page margins. */
-export const showCardWidth = (width: number): number => width - grid.margin * 2;
+const showCardWidth = (width: number): number => width - grid.margin * 2;
 
 export function UpcomingShows({ title }: { title: string }) {
   const { showCards: cards, follows } = useHomeFollow();
-  return <ShowShelf title={title} cards={cards} follows={follows} />;
-}
-export function ShowShelf({
-  title,
-  cards,
-  follows,
-  imageUrl,
-}: {
-  title: string;
-  cards: readonly FollowShow[];
-  follows: readonly FollowedArtist[];
-  imageUrl?: string;
-}) {
   const { width, fontScale } = useWindowDimensions();
   const cardWidth = showCardWidth(width);
   const stubWidth = Math.round(
@@ -197,53 +191,65 @@ export function ShowShelf({
     () => new Map(follows.map((follow) => [follow.key, follow])),
     [follows],
   );
-  const items = useMemo(
+  const rows = useMemo(
     () =>
-      cards
-        .filter((show) => followsByKey.has(show.artistKey))
-        .map((show, _index, rows) => {
-          const artist = followsByKey.get(show.artistKey);
-          return (
-            <ShowCard
-              fontScale={fontScale}
-              imageUrl={imageUrl}
-              remaining={rows.length - 1}
-              key={show.id}
-              show={show}
-              artist={artist!}
-              cardWidth={cardWidth}
-              stubWidth={stubWidth}
-            />
-          );
-        }),
-    [cards, followsByKey, cardWidth, stubWidth, imageUrl, fontScale],
+      cards.flatMap((show) => {
+        const artist = followsByKey.get(show.artistKey);
+        return artist ? [{ show, artist }] : [];
+      }),
+    [cards, followsByKey],
   );
+  const ids = useMemo(() => rows.map((row) => row.show.id), [rows]);
   return (
     <ShelfSlot>
-      {items.length > 0 && (
+      {rows.length > 0 && (
         <TitledSection title={title}>
-          <ShowStack width={cardWidth}>{items}</ShowStack>
+          <ShowStack key={JSON.stringify(ids)} width={cardWidth} ids={ids}>
+            {(index, next) => {
+              const { artist, show } = rows[index]!;
+              return (
+                <ShowCard
+                  next={next}
+                  fontScale={fontScale}
+                  remaining={rows.length - 1}
+                  show={show}
+                  artist={artist}
+                  cardWidth={cardWidth}
+                  stubWidth={stubWidth}
+                />
+              );
+            }}
+          </ShowStack>
         </TitledSection>
       )}
     </ShelfSlot>
   );
 }
 
-export function showActions(
+function showActions(
   show: FollowShow,
   artist: FollowedArtist,
   copy: ReturnType<typeof useLocalisation>["strings"]["upcomingShows"],
 ) {
+  const names = show.artistNames ?? artist.name;
+  const city = show.soldOut ? copy.soldOut + " · " + show.city : show.city;
+  const hint = show.announcement ? copy.opensAnnouncement : copy.opensTickets;
   const openTickets = () => {
-    void Linking.openURL(show.ticketUrl).catch(() => showMessage(artist.name, copy.openFailed));
+    void Linking.openURL(show.ticketUrl).catch(() =>
+      showMessage(names, show.announcement ? copy.announcementFailed : copy.openFailed),
+    );
   };
   const goToArtist = () => {
     void openFollowedArtist(artist).catch(() => {});
   };
-  // The long-press menu's entries, in order: the React overlay and the native host's plan.
+  // Keep the artist destination and the event link in the same order.
   const entries: readonly MenuChoice[] = [
     { action: "goToArtist", label: copy.goToArtist, onPress: goToArtist },
-    { action: "openTickets", label: copy.openTickets, onPress: openTickets },
+    {
+      action: "openTickets",
+      label: show.announcement ? copy.openAnnouncement : copy.openTickets,
+      onPress: openTickets,
+    },
   ];
   const menu = () => {
     openOverlay({
@@ -263,7 +269,5 @@ export function showActions(
       ),
     });
   };
-  return { openTickets, entries, menu };
+  return { openTickets, menu, names, city, hint };
 }
-
-export const showStubWidth = (fontScale: number) => STUB * Math.min(Math.max(1, fontScale), 1.5);

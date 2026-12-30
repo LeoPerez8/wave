@@ -5,6 +5,7 @@ import { en } from "./catalogueEn.ts";
 import { ptBR } from "./cataloguePtBr.ts";
 
 import {
+  genreFamilyName,
   genrePlayShares,
   statsGenre,
   statsGenreRoute,
@@ -39,6 +40,21 @@ const tags: RecapSongGenre[] = [
 ];
 
 describe("statsGenre", () => {
+  test("Alternative has its own share and page, while Alternative Rock stays in Rock", () => {
+    const songs = [played(library(1), 4), played(streamed("alt"), 2), played(library(2), 2)];
+    const genres = [
+      { id: 1, genre: "Alternativo", genres: ["Alternativo", "Alternative"] },
+      { id: "alt", genre: "Alternative" },
+      { id: 2, genre: "Alternative Rock" },
+    ];
+    const alternative = statsGenre(songs, genres, "alternative");
+    assert.equal(alternative?.share, 0.75);
+    assert.deepEqual(alternative.songs, songs.slice(0, 2));
+    assert.deepEqual(statsGenre(songs, genres, "rock")?.songs, songs.slice(2));
+    assert.equal(genreFamilyName(alternative.family.name, en), "Alternative");
+    assert.equal(genreFamilyName(alternative.family.name, ptBR), "Alternativo");
+  });
+
   test("a family's songs, streamed ones included, most played first with their whole counts", () => {
     assert.deepEqual(
       statsGenre(totals, tags, "rock")?.songs.map(({ song, countedPlays }) => [song, countedPlays]),

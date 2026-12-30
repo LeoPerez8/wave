@@ -436,7 +436,22 @@ export interface CountedListeningPage {
   readonly next: number | null;
 }
 
-export const countedListeningPage = (db: LibraryDatabase, after: number): CountedListeningPage => {
+export const countedListeningPage = (
+  db: LibraryDatabase,
+  after: number,
+  window?: StatsWindow,
+): CountedListeningPage => {
+  // Availability follows insertion order. For a single Recap, seek the time
+  // index instead. The id breaks ties, including imports with identical times.
+  const range = window?.from != null;
+  const scan = range
+    ? sql`${after === 0 ? sql`started_at >= ${window.from}` : sql`(started_at, id) > (SELECT started_at, id FROM play_events WHERE id = ${after})`}
+      AND started_at <= ${window.to}
+      AND ${libraryOrStreamed} ORDER BY started_at, id`
+    : sql`id > ${after} AND ${libraryOrStreamed} ORDER BY id`;
+  const cursorId = range
+    ? sql`(SELECT id FROM page ORDER BY started_at DESC, id DESC LIMIT 1)`
+    : sql`max(id)`;
   // A removed play keeps its place in its page, so removing one moves no page's bounds.
   // Materialization bounds the aggregate itself: no grouped whole-history scan or OFFSET.
   const rows = db.all<{
@@ -447,12 +462,12 @@ export const countedListeningPage = (db: LibraryDatabase, after: number): Counte
   }>(sql`
     WITH page AS MATERIALIZED (
       SELECT id, started_at, listened_ms, counted AND NOT removed AS counts FROM play_events
-      WHERE id > ${after} AND ${libraryOrStreamed} ORDER BY id LIMIT 512
+      WHERE ${scan} LIMIT 512
     )
     SELECT (started_at / ${QUARTER_HOUR_MS}) * ${QUARTER_HOUR_MS} AS "startedAt",
       sum(listened_ms) AS "listenedMs", NULL AS next, 0 AS size
     FROM page WHERE counts GROUP BY (started_at / ${QUARTER_HOUR_MS}) * ${QUARTER_HOUR_MS}
-    UNION ALL SELECT NULL, 0, max(id), count(*) FROM page`);
+    UNION ALL SELECT NULL, 0, ${cursorId}, count(*) FROM page`);
   const cursor = rows.pop()!;
   return {
     rows: rows.map(({ startedAt, listenedMs }) => ({ startedAt: startedAt!, listenedMs })),

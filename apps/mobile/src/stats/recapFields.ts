@@ -100,7 +100,7 @@ export function useRecapPosterTint(index: number): RecapTint {
 /** A field being drawn, drawn (its URI) or failed: the dark ground stays then. */
 export type RecapFieldImage =
   | { readonly state: "drawing" }
-  | { readonly state: "drawn"; readonly uri: string }
+  | { readonly state: "drawn"; readonly source: number | { uri: string } }
   | { readonly state: "failed" };
 
 const DRAWING: RecapFieldImage = { state: "drawing" };
@@ -118,14 +118,16 @@ export function useRecapFieldImage(tint: RecapTint): RecapFieldImage {
     settled?.key === key
       ? settled.image
       : cached !== undefined
-        ? { state: "drawn", uri: cached }
+        ? { state: "drawn", source: { uri: cached } }
         : DRAWING;
   const { field, rotation } = tint;
   useEffect(() => {
+    // Untinted artwork already has its final pixels in the bundled JPEG.
+    if (rotation === 0) return;
     let live = true;
     // Resolves at once from the cache too, so the URI stays held if the cache later drops it.
     fieldUri({ field, rotation }).then(
-      (uri) => live && setSettled({ key, image: { state: "drawn", uri } }),
+      (uri) => live && setSettled({ key, image: { state: "drawn", source: { uri } } }),
       (error: unknown) => {
         appLog("warn", "recap", `Recap field not drawn: ${String(error)}`);
         if (live) setSettled({ key, image: { state: "failed" } });
@@ -135,11 +137,10 @@ export function useRecapFieldImage(tint: RecapTint): RecapFieldImage {
       live = false;
     };
   }, [key, field, rotation]);
-  return image;
+  return rotation === 0 ? { state: "drawn", source: SOURCES[field] } : image;
 }
 
-/** The field's URI once drawn (`useRecapFieldImage`), else undefined. */
-export function useRecapFieldUri(tint: RecapTint): string | undefined {
+export function useRecapFieldSource(tint: RecapTint) {
   const image = useRecapFieldImage(tint);
-  return image.state === "drawn" ? image.uri : undefined;
+  return image.state === "drawn" ? image.source : undefined;
 }

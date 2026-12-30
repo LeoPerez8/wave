@@ -140,7 +140,7 @@ const rankedSongCheckable = (entry: Ranked<StatsSong>): boolean => !isSnapshotSo
  * songs' menus offer Select, which checks songs in this ranking only. A tap
  * queues [queued], which starts with the ranking's songs.
  */
-const useRankedSongRows = (
+export const useRankedSongRows = (
   ranking: readonly Ranked<StatsSong>[],
   context: QueueContext,
   numbered = true,

@@ -18,11 +18,13 @@ import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
-import { useFollowArtistSearch } from "@/library/followArtistSearch";
+import type { ArtistRow } from "@wave/client";
+import { useFollowArtistSearch, useFollowPortrait } from "@/library/followArtistSearch";
 import { useFollows } from "@/library/follows";
 import { openFollowedArtist } from "@/library/openFollowedArtist";
 import { useRenderCost } from "@/lib/renderCost";
-import { useScreenContent } from "@/lib/screenTiming";
+import { useScreenContent, useScreenSettled } from "@/lib/screenTiming";
+import { useArtistPhotosEnabled } from "@/settings/artistPhotos";
 import { useStagedCount } from "@/lib/stagedCount";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { showError } from "@/overlay/alert";
@@ -46,16 +48,18 @@ const openArtist = (artist: Parameters<typeof openFollowedArtist>[0]) => () =>
 /** A followed artist's row; it draws again only when its own follow changes. */
 const FollowedArtistItem = memo(function FollowedArtistItem({
   follow,
+  local,
+  portraits,
+  settled,
 }: {
   follow: FollowedArtist;
+  local: ArtistRow | undefined;
+  portraits: boolean;
+  settled: boolean;
 }) {
+  const image = useFollowPortrait(follow, local, portraits, settled);
   return (
-    <FollowArtistRow
-      artist={follow}
-      image={{ name: follow.name, thumbPath: null, artworkPath: null }}
-      follow={follow}
-      onOpen={openArtist(follow)}
-    />
+    <FollowArtistRow artist={follow} image={image} follow={follow} onOpen={openArtist(follow)} />
   );
 });
 
@@ -68,19 +72,32 @@ const keyOf = (follow: FollowedArtist): string => follow.key;
 function FollowList({
   list,
   follows,
+  enabled,
+  libraryByKey,
   header,
   footer,
 }: {
   list: ReturnType<typeof useLegendListRef>;
   follows: readonly FollowedArtist[];
+  enabled: boolean;
+  libraryByKey: ReadonlyMap<string, ArtistRow>;
   header: ReactElement;
   footer: ReactElement | null;
 }) {
   const { height } = useWindowDimensions();
+  const portraits = useArtistPhotosEnabled() && enabled;
+  const settled = useScreenSettled();
   // The Look preview bar floats at the bottom: the last row scrolls clear of it.
   const previewBarRoom = usePreviewBarRoom();
   const { legendProps } = useListScroll(0);
-  const renderFollow = ({ item }: { item: FollowedArtist }) => <FollowedArtistItem follow={item} />;
+  const renderFollow = ({ item }: { item: FollowedArtist }) => (
+    <FollowedArtistItem
+      follow={item}
+      local={libraryByKey.get(item.key)}
+      portraits={portraits}
+      settled={settled}
+    />
+  );
   const mounted = useStagedCount(
     listMounts({
       count: follows.length,
@@ -127,7 +144,7 @@ export default function FollowedArtistsSettingsScreen() {
   const [query, setQuery] = useState("");
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [section, setSection] = useState<"following" | "suggestions">("following");
-  const { results, failed, pending } = useFollowArtistSearch(query, enabled);
+  const { results, failed, pending, libraryByKey } = useFollowArtistSearch(query, enabled);
   const searching = query.trim() !== "";
   const searchLine = followSearchLine(
     { query, pending, failed, results: results.length },
@@ -226,6 +243,8 @@ export default function FollowedArtistsSettingsScreen() {
     >
       <FollowList
         list={list}
+        enabled={enabled}
+        libraryByKey={libraryByKey}
         follows={searching || suggestions ? NO_FOLLOWS : follows}
         header={header}
         footer={

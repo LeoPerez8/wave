@@ -276,13 +276,15 @@ export const followFeed = (
   },
 ) => {
   const follows = new Map(input.follows.map((f) => [f.key, f]));
-  const showIds = new Set<string>();
+  const cards = new Map<string, FollowShow>();
+  const performers = new Map<string, Set<string>>();
   const eligibleShows =
     input.enabled === false
       ? []
       : [...(input.shows ?? [])]
           .filter((s) => {
             const eligible =
+              !s.suppressed &&
               follows.get(s.artistKey)?.level === "shows" &&
               s.country === input.country &&
               Date.parse(s.startsAt) > input.now;
@@ -298,10 +300,16 @@ export const followFeed = (
     byArtist.set(show.artistKey, shows);
   }
   const artistShows = Object.fromEntries(byArtist);
-  const showCards = eligibleShows.filter((show) => {
-    if (showIds.has(show.id)) return false;
-    showIds.add(show.id);
-    return true;
+  for (const show of eligibleShows) {
+    if (!cards.has(show.id)) cards.set(show.id, show);
+    if (show.country !== "BR") continue;
+    const names = performers.get(show.id) ?? new Set<string>();
+    names.add(follows.get(show.artistKey)!.name);
+    performers.set(show.id, names);
+  }
+  const showCards = [...cards.values()].map((show) => {
+    const names = performers.get(show.id);
+    return names && names.size > 1 ? { ...show, artistNames: [...names].join(", ") } : show;
   });
   const ytMusic = input.ytMusic !== false;
   return {
@@ -653,6 +661,12 @@ export const releaseCaptionLine = (
   `${strings.newReleases[release.type]} · ${releaseDateLine(release.releaseDate, now, strings)}`;
 
 export interface FollowShow {
+  /** Only on a shared Home ticket, derived from this listener's follows. */
+  readonly artistNames?: string;
+  readonly soldOut?: boolean;
+  readonly announcement?: boolean;
+  /** Kept on device across calendar outages, never drawn. */
+  readonly suppressed?: boolean;
   /** Venue wall time when a source also supplies the absolute start. */
   readonly venueStart?: string;
   readonly id: string;

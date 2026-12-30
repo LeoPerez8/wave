@@ -8,7 +8,7 @@ import IconX from "@tabler/icons-react-native/IconX";
 import { TONES, recapTitle } from "@wave/core";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -61,12 +61,19 @@ export function RecapStories({
   const ink = useThemeColor("on-recap");
   const backdrop = TONES[11];
   const taste = useRecapTaste();
-  const pages = posterPages(recap?.slides.map((slide) => slide.kind) ?? [], taste?.age != null);
+  const hasAge = taste?.age != null;
+  const pages = useMemo(
+    () => posterPages(recap?.slides.map((slide) => slide.kind) ?? [], hasAge),
+    [recap?.slides, hasAge],
+  );
   const index = sharedPageIndex(pages, sharedPoster ?? poster);
   const selected = pages[index]!;
   const tint = useRecapPosterTint(selected).ink;
   const titles = recap?.period.kind === "month" ? copy.monthlyPosterTitles : copy.posterTitles;
-  const rail = posterRail(area.width, area.height, pages.length);
+  const rail = useMemo(
+    () => posterRail(area.width, area.height, pages.length),
+    [area.width, area.height, pages.length],
+  );
   const indexAt = rail.indexAt;
   const onScroll = useAnimatedScrollHandler(
     (event) => {
@@ -106,7 +113,7 @@ export function RecapStories({
       >
         <RecapPoster
           recap={recap}
-          taste={taste}
+          taste={id === 4 ? taste : undefined}
           index={id}
           width={rail.width}
           onExpandCover={fullscreen ? undefined : expandCover}

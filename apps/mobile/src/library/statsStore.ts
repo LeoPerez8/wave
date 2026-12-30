@@ -195,6 +195,7 @@ export interface StatsStore {
   /** At most 512 raw events per indexed read, with Core's historical quarter-hour projection. */
   readonly countedListeningPage: (
     after: number,
+    window?: StatsWindow,
   ) => Effect.Effect<CountedListeningPage, LibraryStoreError>;
   /** Library tags and cached streamed answers by ranking id; pass the Fix songs online setting. */
   readonly songGenres: (
@@ -371,10 +372,10 @@ export const statsStore = ({
 
     listeningSums: attempt("sum up listening", (db) => listeningSums(db)),
 
-    countedListeningPage: (after) =>
+    countedListeningPage: (after, window) =>
       attempt(
         "read counted listening page",
-        (db) => countedListeningPage(db, after),
+        (db) => countedListeningPage(db, after, window),
         (page) => page.rows.length,
       ),
     countedListening: attempt("sum up counted listening", (db) => countedListening(db)),

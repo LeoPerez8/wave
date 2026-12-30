@@ -13,7 +13,9 @@ internal class LiquidGlide(
     private set
   var velocity = speed
     private set
-  var animating = false
+  private var lastPosition = release
+  private var lastMove = -1L
+  var snapPage: Int? = null
     private set
   private var time = 0L
   private var end: Float? = null
@@ -21,8 +23,19 @@ internal class LiquidGlide(
   fun update(position: Float, resting: Boolean, now: Long): Boolean {
     val offset = (position - from) * (to - from)
     if (offset !in -.01f..1.01f || duration <= 0f) return false
+    // A skipped ScrollView draw can leave a release between pages. Give the
+    // native snap the first move, then recover only if it stops advancing.
+    if (lastMove < 0 || position != lastPosition) {
+      lastPosition = position
+      lastMove = now
+    }
+    if (!resting && now - lastMove >= 120L && snapPage == null) {
+      val target = end ?: offset.roundToInt().toFloat()
+      snapPage = if (target == 1f) to else from
+    }
     val destination = when {
       resting -> offset.roundToInt().toFloat()
+      snapPage != null -> if (snapPage == to) 1f else 0f
       end != null -> end!!
       position == release -> return true
       (position - release) * (to - from) > 0f -> 1f
@@ -38,10 +51,14 @@ internal class LiquidGlide(
     val t = ((now - time) / (duration * abs(distance).coerceAtLeast(.28f))).coerceIn(0f, 1f)
     amount = start + distance * t * t * (3f - 2f * t)
     velocity = (1f - t) * (speed + 6f * t * distance)
-    animating = t < 1f
-    return animating || !resting
+    return t < 1f || (!resting && snapPage == null)
   }
 }
+
+/** A reversal within a page keeps the lens attached to its original side.
+ * A drag can cross the origin without sampling its exact resting pixel. */
+internal fun liquidFromRight(previous: Int, current: Int, step: Float, wasAtRest: Boolean, fromRight: Boolean): Boolean =
+  if (wasAtRest || (previous / step).toInt() != (current / step).toInt()) current < previous else fromRight
 
 /** Bound both axes during a poster swipe, including tall full-screen rails. */
 internal fun liquidRasterWidth(width: Int, height: Int): Int =

@@ -53,6 +53,7 @@ const SHOWS: readonly FollowShow[] = [
 interface Harness {
   showCards: readonly FollowShow[];
   follows: readonly FollowedArtist[];
+  reduced?: boolean;
   fontScale: number;
   windowDimensionReads: number;
   artistImageRenders: number;
@@ -83,7 +84,7 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
   {
     ...nativeStubs(),
     "react-native": stubModule(`
-      export const View = "view";
+      export const View = "view", StyleSheet={absoluteFill:{}};
       export const Linking = {
         openURL: async (url) => { ${shared}.openedUrls.push(url); },
       };
@@ -103,10 +104,13 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
       'export const Barcode="Barcode";export const Perforation="Perforation";',
     ),
     "@/theme/useThemeColor": stubModule('export const useThemeColor=()=>"black";'),
-    "./ShowStack": stubModule(`
-      import { createElement } from ${reactModule};
-      export const ShowStack = (props) => createElement("ShowStack", props, props.children);
-    `),
+    "react-native-gesture-handler": stubModule(
+      `export const GestureDetector="GestureDetector",usePanGesture=config=>config;`,
+    ),
+    "react-native-worklets": stubModule("export const scheduleOnRN=(fn,...args)=>fn(...args);"),
+    "@/motion/motionDuration": stubModule(
+      `export const useReducedMotion=()=>${shared}.reduced===true,layoutDuration=x=>x,motionDuration=x=>x,timingConfig=duration=>({duration});`,
+    ),
     "@/catalog/grid": stubModule(
       `export const CELL = 8; export const grid = { margin: 16, gutter: 12 };`,
     ),
@@ -119,9 +123,9 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
       const localisation = {
         language: "en",
         strings: {
-          upcomingShows: {
+          playbackText:{next:"Next"},upcomingShows: {
             more: (n) => n + " more shows", openFailed: "Could not open tickets",
-            goToArtist: "Go to Artist",
+            soldOut:"Sold out", opensAnnouncement:"Opens the official announcement",goToArtist: "Go to Artist",
             openTickets: "Open Tickets",
             opensTickets: "Opens ticket page",
           },
@@ -160,9 +164,9 @@ test("each Upcoming Shows ticket keeps its stub, portrait, perforation, barcode 
     act(() => {
       renderer = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
     });
-    const cards = renderer!.root.findAllByType("Press" as never);
+    const cards = renderer!.root.findAllByType("Press" as never).reverse();
     assert.equal(cards.length, SHOWS.length);
-    assert.equal(renderer!.root.findByType("ShowStack" as never).props.width, 379);
+
     assert.match(cards[0]!.props.accessibilityLabel, /2 more shows/);
     assert.match(cards[2]!.props.accessibilityLabel, /more shows/);
 
@@ -260,7 +264,10 @@ test("large text keeps the calendar together and lets the artist use a separate 
     act(() => {
       tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
     });
-    const rows = tree.root.findAllByType("Press" as never)[0]!.findAllByType("Text" as never);
+    const rows = tree.root
+      .findAllByType("Press" as never)
+      .at(-1)!
+      .findAllByType("Text" as never);
     assert.ok(
       rows.some((row) => row.props.children === "Radiohead" && row.props.numberOfLines === 3),
     );
@@ -271,6 +278,67 @@ test("large text keeps the calendar together and lets the artist use a separate 
     );
   } finally {
     harness.fontScale = 1;
+    act(() => tree?.unmount());
+  }
+});
+
+test("a festival names the followed artists, reads availability and opens the announcement", () => {
+  harness.showCards = [
+    { ...SHOWS[0]!, artistNames: "Radiohead, Bjork", soldOut: true },
+    { ...SHOWS[1]!, announcement: true },
+  ];
+  harness.openedUrls = [];
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
+  });
+  try {
+    const [second, first] = tree.root.findAllByType("Press" as never);
+    assert.match(first!.props.accessibilityLabel, /Radiohead, Bjork.*Sold out/);
+    assert.equal(second!.props.accessibilityHint, "Opens the official announcement");
+    act(() => second!.props.onPress());
+    assert.deepEqual(harness.openedUrls, ["https://tickets.example/show-2"]);
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
+test("a bounded stack cycles both ways and by accessibility action without opening links", () => {
+  harness.reduced = true;
+  harness.showCards = [...SHOWS, { ...SHOWS[0]!, id: "last", city: "Recife" }];
+  harness.openedUrls = [];
+  let tree!: ReactTestRenderer;
+  const cards = () => tree.root.findAllByType("Press" as never);
+  const front = () => cards().at(-1)!.props;
+  const gesture = () => tree.root.findByType("GestureDetector" as never).props.gesture;
+  const swipe = (translationX: number, canceled = false) =>
+    act(() => gesture().onDeactivate({ translationX, canceled }));
+  const render = () => createElement(UpcomingShows, { title: "Upcoming shows" });
+  try {
+    act(() => {
+      tree = create(render());
+    });
+    assert.equal(cards().length, 3);
+    assert.match(front().accessibilityLabel, /Sao Paulo/);
+    swipe(15);
+    swipe(150, true);
+    assert.match(front().accessibilityLabel, /Sao Paulo/);
+    swipe(-100);
+    assert.match(front().accessibilityLabel, /Bjork/);
+    swipe(100);
+    assert.match(front().accessibilityLabel, /Daft Punk/);
+    assert.equal(front().accessibilityActions[0].label, "Next");
+    act(() => front().onAccessibilityAction({ nativeEvent: { actionName: "next" } }));
+    assert.match(front().accessibilityLabel, /Recife/);
+    swipe(120);
+    assert.match(front().accessibilityLabel, /Sao Paulo/);
+    assert.deepEqual(harness.openedUrls, []);
+    harness.showCards = SHOWS.slice(0, 1);
+    act(() => tree.update(render()));
+    assert.equal(gesture().enabled, false);
+    assert.equal(front().accessibilityActions, undefined);
+  } finally {
+    harness.reduced = false;
     act(() => tree?.unmount());
   }
 });

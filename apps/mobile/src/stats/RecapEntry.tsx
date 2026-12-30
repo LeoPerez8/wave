@@ -20,7 +20,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 
 import { recapCardHeight } from "./recapAnnouncement";
-import { useRecapFieldUri, useRecapTint } from "./recapFields";
+import { useRecapFieldSource, useRecapTint } from "./recapFields";
 
 /** A month's square tile; a year's spans two of them and the gap between. */
 const TILE = CELL * 18;
@@ -57,7 +57,7 @@ function FieldCrop({
   height: number;
   crop: Crop;
 }) {
-  const uri = useRecapFieldUri(useRecapTint(recapEntryField(kind)));
+  const source = useRecapFieldSource(useRecapTint(recapEntryField(kind)));
   const fieldWidth = width * crop.zoom;
   const fieldHeight = (fieldWidth * 16) / 9;
   return (
@@ -65,9 +65,9 @@ function FieldCrop({
       pointerEvents="none"
       style={{ position: "absolute", inset: 0, backgroundColor: RECAP_FIELD_GROUND }}
     >
-      {uri !== undefined && width > 0 && (
+      {source !== undefined && width > 0 && (
         <Image
-          source={{ uri }}
+          source={source}
           accessible={false}
           resizeMode="stretch"
           style={{
