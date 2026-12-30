@@ -40,7 +40,7 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { useThemeColor } from "@/theme/useThemeColor";
-import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
+import { layoutDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import type { FollowTarget } from "@wave/client/db/follows";
 
 import { useFollowAction } from "./FollowButton";
@@ -215,7 +215,7 @@ export function PinnedArtistTabBar({
   const fade = useAnimatedStyle(() => ({
     opacity: withTiming(
       pinned.get() ? 1 : 0,
-      timingConfig(reduceMotion ? 0 : motionDuration(MOTION_MS.tabSwitch)),
+      timingConfig(reduceMotion ? 0 : layoutDuration(MOTION_MS.tabSwitch)),
     ),
   }));
   return (
