@@ -1,9 +1,12 @@
 import { memo } from "react";
 import { View } from "react-native";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL } from "@/catalog/grid";
 import { BACKDROP } from "@/chrome/chrome";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { useReducedMotion } from "@/motion/motionDuration";
 import { SelectionBar, SelectionHeaderRow } from "@/selection/SelectionChrome";
 import { useIsSelecting } from "@/selection/selection";
 
@@ -27,17 +30,26 @@ export const NowPlayingSelectionChrome = memo(function NowPlayingSelectionChrome
 }) {
   const insets = useSafeAreaInsets();
   const selecting = useIsSelecting("nowPlaying");
-  if (!selecting) return null;
+  const reduced = useReducedMotion();
   return (
-    <>
-      <View
-        className="absolute left-0 right-0 top-0 justify-center overflow-hidden"
-        style={{ height: insets.top + NOW_PLAYING_HEADER, paddingTop: insets.top }}
-      >
-        <Background colors={ground} />
-        <SelectionHeaderRow />
-      </View>
-      <SelectionBar backdropId={BACKDROP.nowPlaying} />
-    </>
+    <LayoutAnimationConfig skipEntering skipExiting>
+      {selecting && (
+        <Animated.View
+          className="absolute inset-0"
+          pointerEvents="box-none"
+          entering={reduced ? undefined : enterContent}
+          exiting={reduced ? undefined : leaveContent}
+        >
+          <View
+            className="absolute left-0 right-0 top-0 justify-center overflow-hidden"
+            style={{ height: insets.top + NOW_PLAYING_HEADER, paddingTop: insets.top }}
+          >
+            <Background colors={ground} />
+            <SelectionHeaderRow />
+          </View>
+          <SelectionBar backdropId={BACKDROP.nowPlaying} />
+        </Animated.View>
+      )}
+    </LayoutAnimationConfig>
   );
 });
