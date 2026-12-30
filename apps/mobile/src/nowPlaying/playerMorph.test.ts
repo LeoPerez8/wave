@@ -5,6 +5,7 @@ import { act, create } from "react-test-renderer";
 
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
 import { easedTo, onUi, threadedReanimated } from "../perf/uiThreadStub.ts";
+import { windowRelativePillTop } from "./playerMorphGeometry.ts";
 
 // The mini player's and the player's parts as Reanimated keeps them: a property a style stops
 // returning would stay as it was (#3265), so each style is read frame by frame over the last one.
@@ -90,6 +91,21 @@ test("a finger's travel carries the container's top edge with it, on either mini
   morph.placeMiniPlayer(library, LIBRARY);
   assert.equal(travel(-LIBRARY.y, false), -HEIGHT);
   assert.equal(travel(-100, true), -100, "a plain sheet moves with the finger");
+});
+
+test("the opening starts at the mini player's window position through intermediate frames", () => {
+  const windowTop = windowRelativePillTop(HEIGHT, 72, 56);
+  morph.placeMiniPlayer(tabs, { ...TABS, y: windowTop });
+  state.offset = HEIGHT / 2;
+  const frame = container(HEIGHT / 2);
+  const transform = frame.top["transform"] as {
+    translateX?: number;
+    translateY?: number;
+    scale?: number;
+  }[];
+  assert.ok(Math.abs(transform[0]!.translateX!) < 0.001);
+  assert.equal(transform[1]!.translateY, 312);
+  assert.equal(transform[2]!.scale, 0.94);
 });
 
 test("the mini player of the screen in sight counts, however the two hear of the change", () => {

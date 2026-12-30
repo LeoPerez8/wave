@@ -25,7 +25,7 @@ import {
   type ComponentRef,
   type RefObject,
 } from "react";
-import { View } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   Easing,
@@ -70,6 +70,7 @@ import {
   sheetTravel,
 } from "@/nowPlaying/playerMorph";
 import type { Rect } from "@/nowPlaying/playerMorphGeometry";
+import { windowRelativePillTop } from "@/nowPlaying/playerMorphGeometry";
 import { useUiTap } from "@/nowPlaying/uiTap";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 
@@ -133,6 +134,7 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
   const heldUp = networkSignalHoldsUp(signal);
   const accent = useThemeColor("accent");
   const bottom = useTabBarTop();
+  const { height: windowHeight } = useWindowDimensions();
   const height = useMiniPlayerHeight();
   const radius = fullRadius(height);
   const reduceMotion = useReducedMotion();
@@ -169,6 +171,18 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
     placeMiniPlayer(place, place.current);
     return () => placeMiniPlayer(place, null);
   }, [inSight, place]);
+  // Window and safe-area changes move the bottom-anchored pill without changing its owner.
+  useLayoutEffect(() => {
+    if (!inSight) return;
+    const current = place.current;
+    if (current === null) return;
+    const anchor = {
+      ...current,
+      y: windowRelativePillTop(windowHeight, bottom, current.height),
+    };
+    place.current = anchor;
+    placeMiniPlayer(place, anchor);
+  }, [inSight, place, bottom, windowHeight]);
 
   const width = useSharedValue(1);
   const widthRef = useRef(1);
@@ -312,7 +326,7 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
               const { layout } = event.nativeEvent;
               place.current = {
                 x: layout.x,
-                y: layout.y,
+                y: windowRelativePillTop(windowHeight, bottom, layout.height),
                 width: layout.width,
                 height: layout.height,
               };
