@@ -1327,9 +1327,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "dj/DjAdjust.tsx#DjAdjustScrim": {
     reason: "The scrim behind DJ's Adjust sheet: a tap anywhere on it closes the sheet.",
   },
-  "home/UpcomingShows.tsx#ShowCard": {
+  "home/UpcomingShows.tsx#TicketFace": {
     reason:
-      "An Upcoming Shows ticket card: the whole card opens the tickets, its long press opens the show's menu.",
+      "An Upcoming Shows ticket card: the whole card opens the tickets, and holding it tilts it.",
   },
   "search/LyricResultRows.tsx#LyricResultRow": {
     reason:
