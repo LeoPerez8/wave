@@ -7,8 +7,9 @@
 import type { CollaborativePlaylist } from "@wave/client/db/collaborations";
 import { collaborativePageMembers, collaborativePagePull, SYSTEM_SYNC_CLOCK } from "@wave/core";
 import type * as Effect from "effect/Effect";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, type ComponentRef, type RefObject } from "react";
 import { View } from "react-native";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { Text } from "@/components/Text";
 
@@ -17,7 +18,11 @@ import { Hairline } from "@/catalog/Hairline";
 import { MemberCircle } from "@/catalog/MemberCircle";
 import { useCollaborations } from "@/collaboration/collaborativePlaylists";
 import { TextButton } from "@/components/TextButton";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
+import { tileTransition } from "@/motion/rowTransition";
 import { useScreenSight } from "@/lib/screenSight";
 import { useLocalisation } from "@/localisation/localisation";
 import { syncCollaborativePage } from "@/sync/startSync";
@@ -139,33 +144,51 @@ export const useCollaborativePage = (
 export function CollaborativeMembers({
   collaboration,
   onPress,
+  you,
 }: {
   collaboration: Pick<CollaborativePlaylist, "members">;
   /** Opens the Collaboration screen; without it the line is only read (an invite's preview). */
   onPress?: (() => void) | undefined;
+  /** Your own circle, as an accepted invite lands on it; hidden while its copy is on the way. */
+  you?: { readonly ref: RefObject<ComponentRef<typeof View> | null>; readonly away: boolean };
 }) {
   const { strings } = useLocalisation();
-  const { initials, photoUrls, firstNames } = useMemo(
+  const { ids, initials, photoUrls, firstNames } = useMemo(
     () => collaborativePageMembers(collaboration.members),
     [collaboration.members],
   );
+  const reduced = useReducedMotion();
   if (firstNames.length === 0) return null;
   const names = strings.collaborativePage.memberNames(firstNames);
   const line = (
     <View className="flex-row items-center" style={{ gap: CELL }}>
       <View className="flex-row">
-        {initials.slice(0, 3).map((initial, index) => (
-          <MemberCircle
-            key={index}
-            initial={initial}
-            photoUrl={photoUrls[index]}
-            stacked={index > 0}
-          />
-        ))}
+        <LayoutAnimationConfig skipEntering>
+          {initials.slice(0, 3).map((initial, index) => {
+            const own = ids[index] === "self" ? you : undefined;
+            return (
+              <Animated.View
+                key={ids[index]}
+                layout={reduced ? undefined : tileTransition}
+                // Your copy flies in: fading its place in too would show it twice.
+                entering={reduced || own !== undefined ? undefined : enterContent}
+                exiting={reduced ? undefined : leaveContent}
+              >
+                <View ref={own?.ref} collapsable={false} style={{ opacity: own?.away ? 0 : 1 }}>
+                  <MemberCircle initial={initial} photoUrl={photoUrls[index]} stacked={index > 0} />
+                </View>
+              </Animated.View>
+            );
+          })}
+        </LayoutAnimationConfig>
       </View>
-      <Text variant="footnote" tone="secondary" className="flex-1" numberOfLines={1}>
-        {names}
-      </Text>
+      <View className="flex-1">
+        <MotionSwap swapKey={names} wraps>
+          <Text variant="footnote" tone="secondary" numberOfLines={1}>
+            {names}
+          </Text>
+        </MotionSwap>
+      </View>
     </View>
   );
   if (onPress === undefined)

@@ -24,7 +24,9 @@ const firstNameOf = (name: string): string => name.split(/\s+/)[0] ?? name;
 
 /** The members a playlist's page names under its name. */
 export interface CollaborativePageMembers {
-  /** One per named member, in the record's order (the owner first). */
+  /** Who each one is, for a list that follows them; "self" for you, known before the service says. */
+  readonly ids: readonly string[];
+  /** One per named member, you first, then in the record's order (the owner first). */
   readonly initials: readonly string[];
   /** Each initial's member's photo, at the same place; null where the initial shows. */
   readonly photoUrls: readonly (string | null)[];
@@ -32,17 +34,21 @@ export interface CollaborativePageMembers {
 }
 
 /**
- * The initials, photos and first names of [members] (the owner first, then the others in the
- * order they joined). A member the service has no name for shows none of them.
+ * The initials, photos and first names of [members]: you, the owner, then the others in the
+ * order they joined. A member the service has no name for shows none of them.
  */
 export const collaborativePageMembers = (
   members: readonly CollaborationMember[],
 ): CollaborativePageMembers => {
-  const named = members.flatMap((member) => {
+  const youFirst = [...members.filter(({ self }) => self), ...members.filter(({ self }) => !self)];
+  const named = youFirst.flatMap((member) => {
     const name = nameOf(member.name);
-    return name === null ? [] : [{ name, photoUrl: member.photoUrl }];
+    return name === null
+      ? []
+      : [{ id: member.self ? "self" : member.accountId, name, photoUrl: member.photoUrl }];
   });
   return {
+    ids: named.map(({ id }) => id),
     initials: named.map(({ name }) => initialOf(name)),
     photoUrls: named.map(({ photoUrl }) => photoUrl),
     firstNames: named.map(({ name }) => firstNameOf(name)),

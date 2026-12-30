@@ -1,6 +1,6 @@
 import type { ImportRing } from "@wave/core";
-import { useEffect, type ReactNode } from "react";
-import { View } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -12,6 +12,7 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 
+import { MotionPresence } from "@/motion/MotionPresence";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CELL } from "./grid";
@@ -112,5 +113,27 @@ export function CoverRing({ ring, cover }: { ring: ImportRing; cover: number }) 
     >
       {ring.pulses ? <Pulse>{drawn}</Pulse> : drawn}
     </View>
+  );
+}
+
+/** A `CoverRing` that fades in and out as [ring] comes and goes over [owner]'s cover. */
+export function FadingCoverRing({
+  owner,
+  ring,
+  cover,
+}: {
+  owner: string | number;
+  ring: ImportRing | null;
+  cover: number;
+}) {
+  // The ring as last drawn, which is what fades out.
+  const [last, setLast] = useState(ring);
+  if (ring !== null && (ring.fraction !== last?.fraction || ring.pulses !== last.pulses))
+    setLast(ring);
+  const drawn = ring ?? last;
+  return (
+    <MotionPresence owner={owner} shown={ring !== null} style={StyleSheet.absoluteFill}>
+      {drawn !== null && <CoverRing ring={drawn} cover={cover} />}
+    </MotionPresence>
   );
 }

@@ -8,6 +8,7 @@ import { CompactTitleFrame } from "@/components/CompactTitle";
 import { EmptyState } from "@/components/EmptyState";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { useLocalisation } from "@/localisation/localisation";
+import { Crossfade } from "@/motion/Crossfade";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 
 type Props<A> = {
@@ -59,21 +60,26 @@ export function DetailFrame<A>({
         actions={detail != null && actions?.(detail)}
         title={detail != null && title !== undefined ? title(detail) : undefined}
       />
-      {detail === null ? (
-        <View style={{ paddingHorizontal: grid.margin }}>
-          <EmptyState
-            icon={IconStack2}
-            title={strings.library.gone[noun]}
-            message={goneMessage ?? strings.library.filesGone}
-          />
-        </View>
-      ) : detail === undefined ? (
-        <View style={{ paddingHorizontal: grid.margin }}>
-          <TrackSkeletons label={strings.library.loadingDetail[noun]} />
-        </View>
-      ) : (
-        children(detail)
-      )}
+      <Crossfade
+        swapKey={detail === null ? "gone" : detail === undefined ? "loading" : "shown"}
+        style={{ flex: 1 }}
+      >
+        {detail === null ? (
+          <View style={{ paddingHorizontal: grid.margin }}>
+            <EmptyState
+              icon={IconStack2}
+              title={strings.library.gone[noun]}
+              message={goneMessage ?? strings.library.filesGone}
+            />
+          </View>
+        ) : detail === undefined ? (
+          <View style={{ paddingHorizontal: grid.margin }}>
+            <TrackSkeletons label={strings.library.loadingDetail[noun]} />
+          </View>
+        ) : (
+          children(detail)
+        )}
+      </Crossfade>
     </View>
   );
   return compactTitle === undefined ? (

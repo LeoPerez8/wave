@@ -149,6 +149,7 @@ function Hit({
         <ArtistCardRow
           name={hit.name}
           artist={hit.artist}
+          opens={selecting ? undefined : hit.artist.id}
           onPress={press}
           onLongPress={menu(() => openArtistActions(hit.artist))}
         />

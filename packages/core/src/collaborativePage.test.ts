@@ -27,15 +27,27 @@ const CAIO = member("caio", "caio lima");
 describe("collaborativePageMembers", () => {
   test("gives each member's initial and first name, the owner first as the record keeps them", () => {
     assert.deepEqual(collaborativePageMembers([LEO, ANA, CAIO]), {
+      ids: ["self", "ana", "caio"],
       initials: ["L", "A", "C"],
       photoUrls: [null, ANA_PHOTO, null],
       firstNames: ["Leo", "Ana", "caio"],
     });
   });
 
+  test("puts you before the owner, so you're among the circles shown", () => {
+    const { ids, firstNames } = collaborativePageMembers([
+      member("leo", "Leo Perez", true),
+      CAIO,
+      member("ana", "Ana Souza", false, true),
+    ]);
+    assert.deepEqual(ids, ["self", "leo", "caio"]);
+    assert.deepEqual(firstNames, ["Ana", "Leo", "caio"]);
+  });
+
   test("leaves out a member the service has no name for", () => {
     const unnamed = member("x", null, false, false, ANA_PHOTO);
     assert.deepEqual(collaborativePageMembers([LEO, unnamed, member("y", "   ")]), {
+      ids: ["self"],
       initials: ["L"],
       photoUrls: [null],
       firstNames: ["Leo"],
