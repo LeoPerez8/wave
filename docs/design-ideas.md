@@ -556,3 +556,26 @@ Taste data appears in reserved space; Look states crossfade and YouTube Music se
 existing track favorite response. Search's in-place crossfade, a queue entry that opens space and
 fades in, and 8 dp of main-tab travel are approved replacements tracked in #3245 and #3241.
 Suggestion travel remains conditional on #3248.
+
+## Signature transitions and motion coverage (2026-12-30)
+
+The owner approved the first nine studies below and rejected the tenth, pull to refresh drawing the
+Wave line. A reading of the code found 314 visible changes that still snap and 228 that
+animate; `docs/motion-coverage.json` lists them. Ten interactive studies over private captures were
+shown in the owner's thread: Now Playing's cover landing in the Lyrics and Queue header; an artist's
+portrait growing into the page photo; the search glyph travelling into the field (it would replace
+the approved 8 dp tab travel for Search only); a held song's cover rising into its menu; a song's
+cover joining the chosen playlist's mosaic; selection spreading from the held row while the mini
+player becomes its actions; a genre's name, count and bar becoming the page header; the Recap card
+growing into the first poster; a Habits day opening into History; and pull to refresh drawing the
+Wave line.
+
+The owner asked for more of the same kind and approved all eight further studies. The first is
+the owner's own idea: tapping an artist in DJ sends three similar artists out from behind it, each
+sliding to its place while the rest of the grid slides to its new one. The others: accepting a
+playlist invite folds the bar into your picture, which joins the members; an accepted party request
+travels to its place in Up Next; a genre family's bar splits into its genres; the tapped podium bar
+grows into the genre page's header; Home's seven bars spread into the Stats curve; the cover lands
+in the Share Song card; and a Look's card grows into the whole app. Left without a study because
+they are rarely seen: duplicates folding into the kept copy, Timeline's Before and After in one
+list, and tabs travelling after an edit.
