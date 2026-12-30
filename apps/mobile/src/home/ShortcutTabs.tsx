@@ -66,7 +66,6 @@ export function ShortcutTabs({
               {active.length > 1 && (
                 <CarouselPageDots
                   count={active.length}
-                  trailing
                   index={page}
                   label={labels[selected]}
                   onIndex={(next) => show(offset + next)}

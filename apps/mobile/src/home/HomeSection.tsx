@@ -88,7 +88,7 @@ import { useHomeDiscoverRows } from "./homeDiscoverRows";
 import { UnderlinedTabs, sectionTabMargins } from "@/components/UnderlinedTabs";
 import { useFromYourLibrary } from "./fromYourLibrary";
 import { CarouselPageDots, MagicQueueCarousel } from "./MagicQueueCarousel";
-import { RefreshPageButton } from "./RefreshPageButton";
+import { REFRESH_WIDTH, RefreshButton } from "./RefreshButton";
 import { useReleaseMixes } from "./useReleaseMixes";
 import { useHomeArrangement } from "./homeArrangement";
 import { tapInYourOrbit, useInYourOrbit } from "./inYourOrbit";
@@ -122,7 +122,6 @@ import {
   sameHomeSection,
   DISCOVER_ROW_HEAD,
   homeSongGrid,
-  QUEUE_FOOTER,
   SECTION_GAP,
   type HomeContent,
 } from "./homeOpening";
@@ -245,28 +244,6 @@ function QueueShelf({
 }
 
 /**
- * A Discover row's refresh at the label's right (#1696): "Refresh" in the
- * secondary tone, so the label leads, named for screen readers as the row's own refresh.
- */
-function RefreshButton({ refresh }: { refresh: DiscoverRefresh }) {
-  const { strings } = useLocalisation();
-  const { fontScale } = useWindowDimensions();
-  const lineHeight = DISCOVER_ROW_HEAD.line * Math.max(1, fontScale);
-  return (
-    <TextButton
-      label={strings.discover.refreshShort}
-      tone="secondary"
-      accessibilityLabel={refresh.label}
-      disabled={!refresh.enabled}
-      onPress={refresh.run}
-      hitSlop={{ top: CELL * 2, bottom: CELL * 2 }}
-      labelProps={{ style: { lineHeight } }}
-      style={{ minHeight: lineHeight, height: lineHeight, minWidth: CELL * 6 }}
-    />
-  );
-}
-
-/**
  * The label over a row of Discover, one level below the section's title,
  * with a quiet [status] after it ("Updating…" while mixes rebuild), read
  * out as it changes.
@@ -315,12 +292,13 @@ function DiscoverRowLabel({
 }
 
 /**
- * A row of Discover: its label over its tiles, its Refresh button at the
- * label's right while [refresh] is given (not while Home's items are selected).
+ * A row of Discover: its label over its tiles, with its controls at the row's
+ * right end (#3320): [control] (its page dots), then Refresh in the corner while
+ * [refresh] is given (not while Home's items are selected).
  */
 function DiscoverRow({
   control,
-  reserveRefresh,
+  reserveRefresh = false,
   label,
   status,
   refresh,
@@ -328,7 +306,8 @@ function DiscoverRow({
   children,
 }: {
   control?: ReactNode;
-  reserveRefresh?: string;
+  /** Keeps Refresh's room, and the status's, while they don't show. */
+  reserveRefresh?: boolean;
   label: string;
   status?: string | undefined;
   refresh?: DiscoverRefresh | undefined;
@@ -341,31 +320,30 @@ function DiscoverRow({
         className="flex-row items-center justify-between"
         style={{ minHeight: DISCOVER_ROW_HEAD.line, gap: CELL }}
       >
-        <View className="flex-row items-center" style={{ flexShrink: 1, gap: CELL * 1.5 }}>
-          <View style={{ flexShrink: 1 }}>
-            <DiscoverRowLabel
-              status={status}
-              reserveStatus={Boolean(reserveRefresh)}
-              refresh={refresh}
-              busy={busy}
-            >
-              {label}
-            </DiscoverRowLabel>
-          </View>
-          {control}
-        </View>
-        <Appear>{refresh !== undefined && <RefreshButton refresh={refresh} />}</Appear>
-        {reserveRefresh && (
-          // Keep the heading's line breaks when switching to personal playlists.
-          <View
-            importantForAccessibility="no-hide-descendants"
-            style={{ opacity: 0, minWidth: CELL * 6 }}
+        <View style={{ flexShrink: 1 }}>
+          <DiscoverRowLabel
+            status={status}
+            reserveStatus={reserveRefresh}
+            refresh={refresh}
+            busy={busy}
           >
-            <Text variant="body" weight={500}>
-              {reserveRefresh}
-            </Text>
-          </View>
-        )}
+            {label}
+          </DiscoverRowLabel>
+        </View>
+        <View className="flex-row items-center">
+          {control}
+          <Appear>
+            {refresh !== undefined && (
+              <RefreshButton
+                label={refresh.label}
+                disabled={!refresh.enabled}
+                onPress={refresh.run}
+              />
+            )}
+          </Appear>
+          {/* Keep the heading's line breaks when switching to personal playlists. */}
+          {reserveRefresh && <View style={{ width: REFRESH_WIDTH }} />}
+        </View>
       </View>
       {children}
     </View>
@@ -488,9 +466,7 @@ function MixRow({
           {both ? (
             <DiscoverRow
               label={selection.selecting ? label : strings.home.mixesAndPlaylists}
-              {...(showPlaylists && !selection.selecting && section.kind !== "hidden"
-                ? { reserveRefresh: strings.discover.refreshShort }
-                : {})}
+              reserveRefresh={showPlaylists && !selection.selecting && section.kind !== "hidden"}
               status={status}
               busy={!showPlaylists && updating}
               refresh={action}
@@ -747,19 +723,28 @@ const MagicQueueRow = memo(function MagicQueueRow({
       />
     );
   return (
-    <View>
-      <View style={{ marginBottom: DISCOVER_ROW_HEAD.gap }}>
-        <DiscoverRowLabel
-          busy={skeleton}
-          refresh={
-            selection.selecting
-              ? undefined
-              : { label: strings.discover.otherSongs, run: refresh, enabled: !skeleton }
-          }
-        >
-          {strings.discover.rows["magic-queue"]}
-        </DiscoverRowLabel>
-      </View>
+    <DiscoverRow
+      label={strings.discover.rows["magic-queue"]}
+      busy={skeleton}
+      control={
+        <Appear>
+          {paged && (
+            <CarouselPageDots
+              inline
+              count={count}
+              index={index}
+              label={magicQueueCarouselPageLabel(index, count, strings)}
+              onIndex={show}
+            />
+          )}
+        </Appear>
+      }
+      refresh={
+        selection.selecting
+          ? undefined
+          : { label: strings.discover.refreshPage, run: refresh, enabled: !skeleton }
+      }
+    >
       <View
         onLayout={(event) => {
           const measured = event.nativeEvent.layout.width;
@@ -777,29 +762,7 @@ const MagicQueueRow = memo(function MagicQueueRow({
           width={available}
         />
       </View>
-      <View
-        className="flex-row items-center justify-between"
-        style={{ minHeight: QUEUE_FOOTER, gap: CELL }}
-      >
-        <MotionSlot>
-          {paged && (
-            <CarouselPageDots
-              count={count}
-              index={index}
-              label={magicQueueCarouselPageLabel(index, count, strings)}
-              onIndex={show}
-            />
-          )}
-        </MotionSlot>
-        {!selection.selecting && (
-          <RefreshPageButton
-            label={strings.discover.refreshPage}
-            disabled={skeleton}
-            onPress={refresh}
-          />
-        )}
-      </View>
-    </View>
+    </DiscoverRow>
   );
 });
 

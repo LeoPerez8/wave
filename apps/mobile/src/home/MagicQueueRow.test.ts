@@ -209,8 +209,7 @@ const homeStubs = {
           andOthers: catalogueOf("en").discover.andOthers,
           mixTitle: name => name + " mix", songs: n => String(n), rows: { "magic-queue": "Magic Queue", "artist-mixes": "Artist mixes" },
           saved: name => "Saved " + name,
-          otherSongs: "Other songs",
-          refreshShort: "Refresh", refreshPage: "Refresh this page",
+          refreshPage: "Refresh this page",
           findingSongs: "Finding songs",
           updating: "Updating",
           refresh: { "artist-mixes": "Refresh artist mixes" },
@@ -534,6 +533,18 @@ test("MagicQueueRow stages first-frame tiles, ignores subpixel onLayout rounding
     const refreshButton = renderer!.root.findByType("IconButton" as never);
     assert.equal(refreshButton.props.label, "Refresh this page");
     assert.equal(refreshButton.props.caption, undefined);
+    // The dots and Refresh share the heading's row, Refresh last, in the corner.
+    const head = renderer!.root.find(
+      (node) =>
+        node.type === "view" &&
+        /justify-between/.test(node.props.className ?? "") &&
+        node.findAllByProps({ accessibilityRole: "header" }).length > 0,
+    );
+    const roles = head
+      .findAll((node) => node.props.accessibilityRole === "adjustable" || node === refreshButton)
+      .map((node) => (node === refreshButton ? "refresh" : "dots"));
+    assert.equal(roles.at(-1), "refresh");
+    assert.ok(roles.includes("dots"));
     // 2. Subpixel onLayout rounding (and 0-width collapse) must not remount the carousel or re-render tiles.
     const layoutView = renderer!.root.find(
       (node) =>
@@ -1081,10 +1092,7 @@ test("Home swipes across the two shortcut lists and restores each page on a tab 
   const heading = () => tree.root.findByProps({ accessibilityRole: "header" });
   assert.equal(heading().props.children, "Mixes and playlists");
   assert.equal(heading().props.variant, "title3");
-  assert.equal(
-    tree.root.findByType("TextButton" as never).props.accessibilityLabel,
-    "Refresh artist mixes",
-  );
+  assert.equal(tree.root.findByType("IconButton" as never).props.label, "Refresh artist mixes");
   assert.equal(tabs()[0]?.props.accessibilityState.selected, true);
   assert.ok(tabs().every((tab) => tab.props.haptic === "selection"));
   assert.deepEqual(
@@ -1143,7 +1151,7 @@ test("Home swipes across the two shortcut lists and restores each page on a tab 
   swipe(2);
   clock.drain();
   assert.equal(heading().props.children, "Mixes and playlists");
-  assert.equal(tree.root.findAllByType("TextButton" as never).length, 0);
+  assert.equal(tree.root.findAllByType("IconButton" as never).length, 0);
   assert.equal(tabs()[1]?.props.accessibilityState.selected, true);
   assert.deepEqual(
     playlists().map((card) => card.props.name),
