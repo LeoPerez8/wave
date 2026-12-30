@@ -73,16 +73,18 @@ const GATE_FIRST: readonly RegExp[] = [
   /^(?:\.github|scripts\/ci)\//,
   // The Workers, whose folders hold the sync service, its migrations and the updates' signing.
   /^apps\/(?:sync|updates)\//,
-  // The Library's migrations, on the phone and the desktop.
-  /^packages\/client\/src\/(?:db\/)?(?:database|migrations|\w+Migration|playlistItemSongs|songListRevision|releaseAnswerStore)\.ts$/,
-  /^apps\/desktop\/src\/main\/database\.ts$/,
+  // The Core code the Workers run (changes.test.ts checks it against their imports).
+  /^packages\/core\/src\/(?:accountName|accountPhoto|followedArtists|geniusProxy|library|listeningNow|looks|orbitSummary|publicOrbit|recentWindow|sha256|showSources|ticketmasterProxy|updatePass|updatePolicy)\.ts$/,
+  // The Library's schema and migrations, with the steps migrations.ts runs from other files.
+  /^packages\/client\/src\/(?:db\/)?(?:database|schema|migrations|\w+Migration|playlistItemSongs|songListRevision|playlistTimelineSnapshot|leftCredits|duplicateSongs|streamedCounter)\.ts$/,
+  /^apps\/(?:desktop\/src\/main\/database|mobile\/src\/library\/releaseAnswerStore)\.ts$/,
   // Sync in the apps, less the phone's screens for it (.tsx) and the queue's playerSync.
   /^(?:packages\/client|apps\/mobile|apps\/desktop)\/src\/(?:main\/)?sync\/.+\.ts$/,
-  /^packages\/(?:client\/src\/db|core\/src)\/(?:sync|collaborativeSync)\w*\.ts$/,
+  /^packages\/(?:client\/src\/db|core\/src)\/(?:sync|collaborat|heldDeletes|songStars|playlistEntries)\w*\.ts$/,
   // Signing, and the checks of what was signed.
-  /^apps\/mobile\/(?:certs\/|plugins\/updateSigning\.ts$)/,
+  /^apps\/mobile\/(?:certs\/|app\.config\.ts$|plugins\/updateSigning\.ts$)/,
   /\/selfinstall\/[^/]+\.kt$/,
-  /^apps\/desktop\/(?:src\/main\/updates\/|scripts\/(?:authenticode-payload|package-release|verify-authenticode)\.)/,
+  /^apps\/desktop\/(?:electron\.vite\.config\.ts$|src\/main\/updates\/|scripts\/(?:authenticode-payload|package-release|verify-authenticode)\.)/,
 ];
 
 /** Whether a change needs the quality gate before it merges, even from a fast/ branch. */

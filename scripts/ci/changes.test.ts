@@ -100,6 +100,8 @@ describe("changes", () => {
       "packages/client/src/db/syncRows.ts",
       "packages/client/src/db/starsMigration.ts",
       "packages/core/src/syncWire.ts",
+      "packages/client/src/db/collaborations.ts",
+      "apps/desktop/electron.vite.config.ts",
     ])
       assert.ok(needsGateFirst(["apps/mobile/src/view.tsx", path]), path);
     for (const path of [
@@ -112,17 +114,47 @@ describe("changes", () => {
     ])
       assert.ok(!needsGateFirst([path]), path);
   });
-  it("knows every file that changes the Library's tables", () => {
-    const root = fileURLToPath(new URL("../../", import.meta.url));
-    const files = globSync("packages/client/src/**/*.ts", { cwd: root })
+  const root = fileURLToPath(new URL("../../", import.meta.url));
+  const read = (path: string) => readFileSync(join(root, path), "utf8");
+  const sources = (pattern: string) =>
+    globSync(pattern, { cwd: root })
       .map((path) => path.replaceAll("\\", "/"))
-      .filter((path) => !/\.test\.ts$|\/testDatabase\.ts$/.test(path))
-      .filter((path) => /(?:CREATE|ALTER) TABLE/.test(readFileSync(join(root, path), "utf8")));
-    assert.ok(files.length > 5);
-    assert.deepEqual(
-      files.filter((path) => !needsGateFirst([path])),
-      [],
+      .filter((path) => !/\.test\.ts$|\/test[A-Z]\w*\.ts$/.test(path));
+  const missed = (paths: readonly string[]) => paths.filter((path) => !needsGateFirst([path]));
+  it("knows every file that changes the Library's tables or runs in a migration", () => {
+    const folder = "packages/client/src/db/";
+    const tables = sources("packages/client/src/**/*.ts").filter((path) =>
+      /(?:CREATE|ALTER) TABLE/.test(read(path)),
     );
+    const steps = importSpecifiers(read(`${folder}migrations.ts`))
+      .filter((from) => from.startsWith("./"))
+      .map((from) => folder + from.slice(2));
+    assert.ok(tables.length > 5 && steps.length > 5);
+    assert.deepEqual(missed([...tables, ...steps]), []);
+  });
+  it("knows the Core code the Workers run", () => {
+    const declared = new Map(
+      sources("packages/core/src/**/*.ts").flatMap((path) =>
+        [
+          ...read(path).matchAll(
+            /^export (?:async )?(?:const|function\*?|class|type|interface|enum) (\w+)/gm,
+          ),
+        ].map((match) => [match[1]!, path] as const),
+      ),
+    );
+    const imported = sources("apps/{sync,updates}/src/**/*.ts").flatMap((path) =>
+      [...read(path).matchAll(/^import \{([^}]*)\} from "@wave\/core";/gm)].flatMap((match) =>
+        match[1]!
+          .split(",")
+          .map((name) => name.trim())
+          .filter((name) => name !== "" && !name.startsWith("type "))
+          .map((name) => name.split(" as ")[0]!),
+      ),
+    );
+    assert.ok(imported.length > 10);
+    const unknown = imported.filter((name) => !declared.has(name));
+    assert.deepEqual(unknown, [], "Core exports not found");
+    assert.deepEqual(missed([...new Set(imported.map((name) => declared.get(name)!))]), []);
   });
 
   it("keeps test modules out of runtime imports and re-exports", () => {
