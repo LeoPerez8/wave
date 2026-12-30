@@ -145,7 +145,7 @@ export function HeadActionButton({ action }: { action: HeadAction }) {
 }
 
 /**
- * A head's count or furniture line with the list's other actions at its end
+ * A head's count or furniture line, or an album's title, with the list's other actions at its end
  * as 48dp icons (the last glyph on the right margin, as Back sits on the
  * left). The targets reach past the line rather than make it taller.
  */
