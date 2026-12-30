@@ -24,6 +24,7 @@ import {
   mixRefreshAvoid,
   libraryCanSeedArtistMixes,
   libraryMixProfilesSteps,
+  FOLLOWED_MIX_ID,
   mixSectionOfId,
   parseDiscoverMixes,
   parseMixesShown,
@@ -888,6 +889,7 @@ export const useDiscoverMixTitle = (id: string | null): string | null => {
   const { strings } = useLocalisation();
   const enabled = useYtMusicEnabled();
   const mixes = SECTIONS[mixSectionOfId(id ?? "")].saved.useValue();
+  if (id === FOLLOWED_MIX_ID) return strings.home.followedArtistsMix;
   const mix = enabled && id !== null ? mixes?.mixes.find((saved) => saved.id === id) : undefined;
   return mix === undefined ? null : strings.discover.mixTitle(discoverMixName(mix.seed, strings));
 };

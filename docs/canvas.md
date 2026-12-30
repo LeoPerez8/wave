@@ -446,6 +446,7 @@ every other counted play in a step's week goes), or make up New releases for you
 | `smart-forgotten-favorites`   | Forgotten favorites' page: favorites unplayed for 6 months, oldest first                    |
 | `smart-never-played`          | Never played's page: today's pick of 50 songs never played                                  |
 | `smart-empty`                 | Just arrived with nothing added in 30 days: no cover, the name, its line and why            |
+| `home-your-playlists`         | Home's Mixes and playlists first, with the release mixes and every personal playlist        |
 | `smart-releases`              | New releases for you: a line before each release, the Library's album played from its files |
 | `smart-releases-loading`      | New releases for you before its first lookup: "Procurando lançamentos…", no skeleton        |
 | `smart-releases-offline`      | Offline with a kept list: streams greyed, "Sem conexão: tocam só as 7 da Biblioteca"        |

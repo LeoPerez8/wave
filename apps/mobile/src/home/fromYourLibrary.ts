@@ -22,12 +22,10 @@ export const fromYourLibraryQuery = (day: string) =>
   );
 
 /**
- * Home's From your library: the owner's playlists, those played in the last
- * 14 days first and the rest by their plays of all time (Core's
- * `fromYourLibrary`), or undefined while it first loads. Re-read after plays
- * and playlist edits, as `useMostPlayedOfAllTime` is, and when the local day
- * changes, so the 14 days move on with nothing played. At a cold start, the
- * snapshot's until the first read answers.
+ * Home's Your playlists: every playlist the owner has, the most played of all
+ * time first (Core's `fromYourLibrary`), or undefined while it first loads.
+ * Re-read after plays and playlist edits, as `useMostPlayedOfAllTime` is. At a
+ * cold start, the snapshot's until the first read answers.
  */
 export const useFromYourLibrary = (): readonly PlaylistRow[] | undefined => {
   const { day } = useLocalDay();

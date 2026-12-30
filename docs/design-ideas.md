@@ -404,6 +404,13 @@ tab labels and let a thin accent underline follow a swipe across the grid. Tappi
 switches lists. Keep each list's page and the section's height so returning to a list preserves
 the listener's place.
 
+## Mixes and playlists as pages (2026-12-30, #3225)
+
+**Accepted.** The release mixes lose the play badge and open a page, like the other mixes. Your
+playlists lists every playlist by plays of all time, six per page. The owner moved the page dots
+from under the grid to the right end of the tab row, and asked for Refresh and the dots to animate
+in and out: a short slide from the right edge with a fade.
+
 ## DJ on Home (2026-12-27, #3017)
 
 **Accepted.** Use the theme surface in Artists and Jam so the photos carry the colour.

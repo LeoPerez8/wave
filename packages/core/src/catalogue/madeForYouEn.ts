@@ -28,7 +28,7 @@ export const madeForYouEn = {
      */
     throwback: (unit: "month" | "year", count: number) =>
       `Throwbacks · ${count}\u00a0${unit}${count === 1 ? "" : "s"}\u00a0ago`,
-    releasesForYou: "New releases for you",
+    releasesForYou: "New releases mix",
     globalTop: "Global top",
     forgottenFavorites: "Forgotten favorites",
     justArrived: "Just arrived",

@@ -14,7 +14,6 @@ import {
   type FollowPlaySource,
   type FollowRelease,
   type MixedSong,
-  type YtSong,
 } from "@wave/core";
 import { songHasFile, type SongRow } from "@wave/client";
 import * as Effect from "effect/Effect";
@@ -30,12 +29,16 @@ import { followedArtistsEnabled } from "@/settings/followedArtists";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { askYtMusic } from "@/ytmusic/askYtMusic";
 import { withSearchTurn } from "@/ytmusic/searchAllowance";
+import type { NativeYtSong } from "@/native/waveYtMusic";
 import { YtMusicError } from "@/ytmusic/YtMusic";
 
-type Listed = MixedSong<YtSong, SongRow>;
+type Listed = MixedSong<NativeYtSong, SongRow>;
 
 /** [source]'s songs in album order, or null when they couldn't be read. */
-const songsOf = async (source: FollowPlaySource, title: string): Promise<Listed[] | null> => {
+export const releaseSongsOf = async (
+  source: FollowPlaySource,
+  title: string,
+): Promise<Listed[] | null> => {
   if (source.kind === "library") {
     const album = await appRuntime
       .runPromise(Effect.flatMap(LibraryStore, (store) => store.getAlbum(source.albumId)))
@@ -101,7 +104,7 @@ const addReleases = async (
   let started = false;
   for (const source of sources) {
     const title = cards.find((r) => r.key === source.key)?.title ?? "";
-    const songs = await songsOf(source, title);
+    const songs = await releaseSongsOf(source, title);
     // Once the first release plays, the rest are added in the background, each on a free turn.
     if (started) await freeTurn("new-release play");
     const step = followPlayStep(

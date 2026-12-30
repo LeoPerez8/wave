@@ -11,6 +11,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { NewReleases } from "./NewReleases";
 import { UpcomingShows } from "./UpcomingShows";
 import {
+  FROM_YOUR_LIBRARY_PLAYLISTS,
   discoverMixCaption,
   discoverMixRowsToBuild,
   discoverRowTitle,
@@ -1016,7 +1017,8 @@ type PersonalCardProps = {
 };
 
 function PersonalPlaylists({ selection, shortcut, children }: PersonalCardProps) {
-  const playlists = useFromYourLibrary();
+  const all = useFromYourLibrary();
+  const playlists = useMemo(() => all?.slice(0, FROM_YOUR_LIBRARY_PLAYLISTS), [all]);
   const { cards, items } = usePersonalCards(playlists, selection, shortcut);
   useHomeTiles(selection, items);
   return children(cards);

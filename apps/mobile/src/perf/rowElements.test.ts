@@ -17,22 +17,21 @@ const natives = Object.fromEntries(
 const host = (...names: string[]) =>
   stubModule(names.map((name) => `export const ${name} = "${name}";`).join("\n"));
 
-const [{ SongRow }, { PlaylistCardRow, PlaylistCard }, { default: IconGripVertical }] =
-  await loadWithStubs<
-    [
-      typeof import("../songs/SongRow.tsx"),
-      typeof import("../catalog/cards/PlaylistCard.tsx"),
-      typeof import("@tabler/icons-react-native/IconGripVertical"),
-    ]
-  >(
-    [
-      import.meta.resolve("../songs/SongRow.tsx"),
-      import.meta.resolve("../catalog/cards/PlaylistCard.tsx"),
-      import.meta.resolve("@tabler/icons-react-native/IconGripVertical"),
-    ],
-    {
-      ...natives,
-      "react-native": stubModule(`
+const [{ SongRow }, { PlaylistCardRow }, { default: IconGripVertical }] = await loadWithStubs<
+  [
+    typeof import("../songs/SongRow.tsx"),
+    typeof import("../catalog/cards/PlaylistCard.tsx"),
+    typeof import("@tabler/icons-react-native/IconGripVertical"),
+  ]
+>(
+  [
+    import.meta.resolve("../songs/SongRow.tsx"),
+    import.meta.resolve("../catalog/cards/PlaylistCard.tsx"),
+    import.meta.resolve("@tabler/icons-react-native/IconGripVertical"),
+  ],
+  {
+    ...natives,
+    "react-native": stubModule(`
         export const Text = "text", View = "view", Pressable = "pressable", Image = "image";
         export const StyleSheet = { hairlineWidth: 1, absoluteFill: {}, create: styles => styles };
         export const PixelRatio = { getPixelSizeForLayoutSize: size => size * 3 };
@@ -41,38 +40,38 @@ const [{ SongRow }, { PlaylistCardRow, PlaylistCard }, { default: IconGripVertic
         export const useWindowDimensions = () => ({ width: 400, height: 800, fontScale: 1 });
         export const useColorScheme = () => "dark";
       `),
-      "expo-image": host("Image"),
-      "react-native-svg": stubModule(`
+    "expo-image": host("Image"),
+    "react-native-svg": stubModule(`
         export const Svg = "Svg", Path = "Path", Circle = "Circle";
         export default Svg;
       `),
-      "react-native-gesture-handler": stubModule(`
+    "react-native-gesture-handler": stubModule(`
         export const usePanGesture = config => config;
         export const GestureDetector = ({ children }) => children;
       `),
-      "react-native-worklets": stubModule(
-        "export const scheduleOnRN = (fn, ...args) => fn(...args);",
-      ),
-      "@/localisation/localisation": stubModule(`
+    "react-native-worklets": stubModule(
+      "export const scheduleOnRN = (fn, ...args) => fn(...args);",
+    ),
+    "@/localisation/localisation": stubModule(`
         import { catalogueOf } from ${JSON.stringify(import.meta.resolve("@wave/core"))};
         export const useLocalisation = () => ({ language: "en", strings: catalogueOf("en") });
       `),
-      "@/theme/useThemeColor": stubModule(
-        `export const useThemeColor = names => (Array.isArray(names) ? names.map(() => "#ffffff") : "#ffffff");`,
-      ),
-      "@/perf/perf": stubModule("export const useRenderCount = () => {};"),
-      // Their own cost is counted as one element each.
-      "@/catalog/WavyUnderline": stubModule(`
+    "@/theme/useThemeColor": stubModule(
+      `export const useThemeColor = names => (Array.isArray(names) ? names.map(() => "#ffffff") : "#ffffff");`,
+    ),
+    "@/perf/perf": stubModule("export const useRenderCount = () => {};"),
+    // Their own cost is counted as one element each.
+    "@/catalog/WavyUnderline": stubModule(`
         export const usePlayingTitleStyle = () => ({});
         export const WavyUnderline = () => null;
       `),
-      "@/motion/Press": host("Press"),
-      "@/components/Text": host("Text", "PlainText"),
-      "@/catalog/Artwork": host("Artwork"),
-      "../Mosaic": host("Mosaic"),
-      "../CoverRing": host("CoverRing"),
-    },
-  );
+    "@/motion/Press": host("Press"),
+    "@/components/Text": host("Text", "PlainText"),
+    "@/catalog/Artwork": host("Artwork"),
+    "../Mosaic": host("Mosaic"),
+    "../CoverRing": host("CoverRing"),
+  },
+);
 
 const mount = async (element: ReactElement) => {
   let renderer!: ReactTestRenderer;
@@ -168,28 +167,6 @@ test("a playlist's row and its grip mount exactly their budget", async () => {
       { shapes: count(row, "Path"), elements: count(row) },
       { shapes: 1, elements: 17 },
     );
-  } finally {
-    await act(() => row.unmount());
-  }
-});
-
-test("only a playable mix shortcut adds the play glyph to a playlist mosaic", async () => {
-  const shortcut = (playBadge: boolean) =>
-    createElement(PlaylistCard, {
-      name: "Mix",
-      detail: "5 songs",
-      paths: ["file://cover"],
-      size: 48,
-      shortcut: true,
-      playBadge,
-      onPress: () => {},
-    });
-  const row = await mount(shortcut(false));
-  try {
-    assert.equal(count(row, "Svg"), 0);
-    await act(() => row.update(shortcut(true)));
-    assert.equal(count(row, "Svg"), 1);
-    assert.equal(count(row, "Mosaic"), 1);
   } finally {
     await act(() => row.unmount());
   }

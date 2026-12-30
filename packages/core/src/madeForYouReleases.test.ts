@@ -362,8 +362,8 @@ test("the release line names its kind and day in both languages", () => {
 });
 
 test("its name, summary, empty sentence, loading and offline lines read in both languages", () => {
-  assert.equal(madeForYouName("releases-for-you", en), "New releases for you");
-  assert.equal(madeForYouName("releases-for-you", ptBR), "Lançamentos pra você");
+  assert.equal(madeForYouName("releases-for-you", en), "New releases mix");
+  assert.equal(madeForYouName("releases-for-you", ptBR), "Mix de novidades");
   assert.equal(madeForYouSummary("releases-for-you", en), "Every day · from your top 20 artists");
   assert.equal(madeForYouSummary("releases-for-you", ptBR), "Todo dia · dos seus 20 artistas");
   assert.equal(

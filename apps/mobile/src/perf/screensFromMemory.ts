@@ -457,7 +457,7 @@ export const NOT_LOCAL_SCREENS: Record<string, string> = {
   "app/library/yt-playlist/[id].tsx":
     "An online YT Music playlist page: #1356 opens it from known data.",
   "app/library/discover-mix/[id].tsx":
-    "A saved Artist mix's page, drawn from the mixes saved on the phone; Genre mix links lead to Home.",
+    "A saved Artist mix's or Followed artists mix's page, drawn from the mixes and releases saved on the phone; Genre mix links lead to Home.",
   "app/library/discover.tsx": "A redirect to Home, which draws nothing itself.",
   "app/+not-found.tsx":
     "A link that names no page: a redirect to Home, which draws nothing itself.",
