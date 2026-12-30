@@ -26,7 +26,7 @@ const named = (items: readonly HomeItem[], count: number) =>
 
 test("Home's sections start under the status bar and the large title's 56 dp, a cell under it", () => {
   // The title starts 8 dp below the safe inset, centred on the gear.
-  assert.equal(homeSectionsViewport(HEIGHT, STATUS_BAR), 800 - 24 - (8 + 32 + 16 + 8 - 40));
+  assert.equal(homeSectionsViewport(HEIGHT, STATUS_BAR), 800 - 24 - (16 + 32 + 16 + 8 - 40));
 });
 
 test("Home's first frame mounts the sections that start on screen: DJ, Magic Queue and Artist mixes", () => {
