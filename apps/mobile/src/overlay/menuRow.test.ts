@@ -147,3 +147,25 @@ test("Go to Artist without a portrait in memory keeps its icon (#2377)", async (
   assert.equal(renderer!.root.findAllByType("ArtistImage" as never).length, 0);
   await act(() => renderer!.unmount());
 });
+
+test("a row's label and a line that comes later change in place (#3310)", async () => {
+  resetAnimationCounts();
+  let renderer!: ReturnType<typeof create>;
+  const draw = (label: string, line?: string) =>
+    createElement(MenuRow, { action: "shuffle", label, line, onPress() {} });
+  const words = () =>
+    renderer.root.findAllByType("text" as never).map((node) => node.props.children as string);
+  await act(() => {
+    renderer = create(draw("Shuffle Off"));
+  });
+  assert.deepEqual(animationCounts(), { sharedValues: 0, animatedStyles: 0 });
+  await act(() => renderer.update(draw("Shuffle On", "Up to date")));
+  assert.deepEqual(words(), ["Shuffle Off", "Shuffle On", "Up to date"]);
+  // Its room opens from nothing.
+  const holder = renderer.root.find(
+    (node) =>
+      (node.type as unknown) === "view" && String(node.props.className).includes("overflow-hidden"),
+  );
+  assert.equal((holder.props.style as { height?: number }).height, 0);
+  await act(() => renderer.unmount());
+});

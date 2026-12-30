@@ -12,7 +12,11 @@ import {
   timedAnimations,
 } from "../perf/renderHarness.ts";
 
-const session = { card: null as ReactElement | null, show: (_value: unknown) => {} };
+const session = {
+  card: null as ReactElement | null,
+  show: (_value: unknown) => {},
+  status: null as object | null,
+};
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __recognition: session });
 const [{ openRecognize }] = await loadWithStubs<[typeof import("./RecognizeCard.tsx")]>(
   [import.meta.resolve("./RecognizeCard.tsx")],
@@ -26,9 +30,11 @@ const [{ openRecognize }] = await loadWithStubs<[typeof import("./RecognizeCard.
       'export default "svg"; export const ClipPath="clipPath", Defs="defs", Image="svgImage", Rect="rect";',
     ),
     "react-native": stubModule(
-      'export const View="view", Linking={}, PixelRatio={getPixelSizeForLayoutSize:n=>n}, AppState={currentState:"active",addEventListener:()=>({remove(){}})};',
+      'export const View="view", Linking={}, PixelRatio={getPixelSizeForLayoutSize:n=>n}, useWindowDimensions=()=>({width:400,height:800}), AppState={currentState:"active",addEventListener:()=>({remove(){}})};',
     ),
-    "@/motion/MotionSlot": stubModule('export const MotionSlot="slot";'),
+    "@/motion/MotionSlot": stubModule(
+      'export const MotionSlot="slot", enterContent=null, leaveContent=null;',
+    ),
     "@/catalog/Artwork": stubModule('export const Artwork="cover";'),
     "@/catalog/songArtwork": stubModule("export const useSongArtwork=uri=>uri;"),
     "@/catalog/CatalogLine": stubModule('export const CatalogLine="line";'),
@@ -49,7 +55,7 @@ const [{ openRecognize }] = await loadWithStubs<[typeof import("./RecognizeCard.
     "@/settings/ytMusic": stubModule("export const useYtMusicEnabled=()=>true;"),
     "@/ytmusic/libraryFinder": stubModule("export const useLoadedInLibrary=()=>()=>false;"),
     "@/ytmusic/YtDownloads": stubModule(
-      "export const cancelYtDownload=null, downloadYtSong=null, useYtDownloadStatus=()=>null;",
+      "export const cancelYtDownload=null, downloadYtSong=null, useYtDownloadStatus=()=>globalThis.__recognition.status??null;",
     ),
     "@/overlay/overlay": stubModule(
       "export const openOverlay=({render})=>{globalThis.__recognition.card=render(()=>{});return {};};",
@@ -202,5 +208,36 @@ test("cover changes, missing artwork, and reduced motion never reveal a stale or
     act(() => tree.unmount());
     globalThis.setTimeout = originalSetTimeout;
     globalThis.clearTimeout = originalClearTimeout;
+  }
+});
+
+test("the Download row changes in place through its steps (#3310)", () => {
+  openRecognize();
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(session.card!);
+  });
+  const stream = () => ({
+    kind: "resolved",
+    result: {
+      kind: "stream",
+      song: { videoId: "v", title: "Song", artists: ["Artist"], album: null, artworkUrl: null },
+    },
+  });
+  const step = () =>
+    tree.root
+      .findAllByType("menu" as never)
+      .find((node) => /download/i.test(String(node.props.action)));
+  try {
+    act(() => session.show(stream()));
+    const row = step();
+    assert.equal(row?.props.action, "download");
+    session.status = { kind: "downloading", percent: 5 };
+    act(() => session.show(stream()));
+    assert.equal(step()?.props.action, "cancelDownload");
+    assert.equal(step(), row, "one row, whose label and icon fade");
+  } finally {
+    session.status = null;
+    act(() => tree.unmount());
   }
 });
