@@ -4,6 +4,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LiquidGlideTest {
+  @Test fun rapidReversalsReanchorOnlyWhenCrossingTheOrigin() {
+    var right = liquidFromRight(1000, 1150, 1000f, true, true)
+    assertFalse(right)
+    right = liquidFromRight(1150, 1030, 1000f, false, right)
+    assertFalse(right)
+    right = liquidFromRight(1030, 970, 1000f, false, right)
+    assertTrue(right)
+    right = liquidFromRight(970, 990, 1000f, false, right)
+    assertTrue(right)
+    assertFalse(liquidFromRight(990, 1030, 1000f, false, right))
+  }
+
   @Test fun releaseKeepsRequestingFramesUntilNativeSnapStarts() {
     val glide = LiquidGlide(3, 4, 3.6f, .708f, 0f, 550f)
     assertTrue(glide.update(3.6f, false, 10))

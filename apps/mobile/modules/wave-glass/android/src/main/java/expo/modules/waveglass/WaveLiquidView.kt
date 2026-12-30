@@ -154,7 +154,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
       val now = SystemClock.uptimeMillis()
       if (lastScroll >= 0 && !atRest(x, step)) {
         val elapsed = (now - sampleTime).coerceAtLeast(8L)
-        if (atRest(lastScroll, step)) fromRight = x < lastScroll
+        fromRight = liquidFromRight(lastScroll, x, step, atRest(lastScroll, step), fromRight)
         val delta = (x - lastScroll) / step
         speed = .55f * speed + .45f * delta * 1000f / elapsed
       } else if (jumpFrom < 0) speed = 0f

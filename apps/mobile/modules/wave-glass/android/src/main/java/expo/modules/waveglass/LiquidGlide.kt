@@ -55,6 +55,11 @@ internal class LiquidGlide(
   }
 }
 
+/** A reversal within a page keeps the lens attached to its original side.
+ * A drag can cross the origin without sampling its exact resting pixel. */
+internal fun liquidFromRight(previous: Int, current: Int, step: Float, wasAtRest: Boolean, fromRight: Boolean): Boolean =
+  if (wasAtRest || (previous / step).toInt() != (current / step).toInt()) current < previous else fromRight
+
 /** Bound both axes during a poster swipe, including tall full-screen rails. */
 internal fun liquidRasterWidth(width: Int, height: Int): Int =
   if (height > width * 3 / 2) minOf(width, 360, (720 * width / height).coerceAtLeast(1)) else width
