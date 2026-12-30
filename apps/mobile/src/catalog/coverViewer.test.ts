@@ -248,7 +248,7 @@ test("a two-line title stays beside the cover on a 360dp phone and adapts on res
 });
 
 test("the download icon ends the title's line beside the cover, and the info line when the title needs the width", async () => {
-  const furniture = "2026 Â· 8 songs Â· 31 min";
+  const furniture = "2026 · 8 songs · 31 min";
   const download: HeadAction = {
     icon: () => null,
     label: "Download",
