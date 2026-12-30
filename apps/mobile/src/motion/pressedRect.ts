@@ -68,14 +68,6 @@ export const pressedRect = (): OverlayRect | undefined => pressedElement()?.rect
 export const pressedMenuAllowed = (): (() => boolean) =>
   pressedElement()?.menuAllowed ?? (() => true);
 
-let readCardOrigin = (): OverlayRect | undefined => undefined;
-/** Where the element whose press opened the top card sits, if a card is open. */
-export const cardOriginRect = (): OverlayRect | undefined => readCardOrigin();
-/** The overlay says how: what asks for it needn't load the cards. */
-export const readCardOriginWith = (read: () => OverlayRect | undefined): void => {
-  readCardOrigin = read;
-};
-
 /**
  * Runs a press handler with `rect` as the pressed rect (of the `Press` known as
  * `key`, on the floating chrome or not, its highlight's corners rounded by

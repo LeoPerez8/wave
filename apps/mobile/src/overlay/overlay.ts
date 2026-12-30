@@ -4,12 +4,8 @@ import type { ReactNode } from "react";
 import { createContext, useSyncExternalStore } from "react";
 
 import { makeExternalStore } from "@wave/client/externalStore";
-import {
-  pressedElement,
-  type PressedElement,
-  type PreparedHold,
-  readCardOriginWith,
-} from "@/motion/pressedRect";
+import { readCardOriginWith } from "@/motion/cardOrigin";
+import { pressedElement, type PressedElement, type PreparedHold } from "@/motion/pressedRect";
 import type { Measurable } from "@/motion/measureRect";
 import { traceLongPress } from "@/motion/longPressTrace";
 import { cancelHeldTouch } from "@/motion/heldTouchState";

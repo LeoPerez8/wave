@@ -1,7 +1,7 @@
 import { isSelected, withSelectedKept, type Selection } from "@wave/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { cardOriginRect } from "@/motion/pressedRect";
+import { cardOriginRect } from "@/motion/cardOrigin";
 import { addScreenBackHandler } from "@/overlay/back";
 import type { ActionItems } from "@/playback/actionTargets";
 

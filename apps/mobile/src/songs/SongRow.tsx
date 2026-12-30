@@ -34,7 +34,6 @@ import {
 import {
   useWindowDimensions,
   View,
-  type Text as NativeText,
   type AccessibilityActionEvent,
   type AccessibilityActionInfo,
   type TextStyle,
@@ -269,7 +268,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   }, [rowKey]);
   const coverView = useRef<ComponentRef<typeof View>>(null);
   const titleView = useRef<ComponentRef<typeof View>>(null);
-  const lineView = useRef<ComponentRef<typeof NativeText>>(null);
+  const lineView = useRef<ComponentRef<typeof Text>>(null);
   const shownCover = useRef<string | undefined>(undefined);
   const coverReady = useCallback((uri: string | undefined) => {
     shownCover.current = uri;
@@ -710,7 +709,7 @@ function LeadSong({
   /** The parts in the held song's menu, by name. */
   away: string;
   coverView: Ref<ComponentRef<typeof View>>;
-  lineView: Ref<ComponentRef<typeof NativeText>>;
+  lineView: Ref<ComponentRef<typeof Text>>;
   onCoverReady: (uri: string | undefined) => void;
 }) {
   const secondary = useThemeColor("secondary");
