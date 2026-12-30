@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import type { LibraryDatabase } from "../db/database.ts";
 import {
   followReleaseListening,
+  readArtistReleases,
   readFollowReleases,
   readReleaseDeezerIds,
   saveFollowReleases,
@@ -19,6 +20,9 @@ export interface FollowStore<E = unknown> {
   readonly listFollows: Effect.Effect<readonly FollowedArtist[], E>;
   readonly getFollow: (name: string) => Effect.Effect<FollowedArtist | null, E>;
   readonly setFollow: (target: FollowTarget, level: FollowLevel) => Effect.Effect<void, E>;
+  readonly artistReleases?: (
+    key: string,
+  ) => Effect.Effect<ReturnType<typeof readArtistReleases>, E>;
   readonly followReleaseCache: Effect.Effect<FollowReleaseCache, E>;
   /** Replaces [key]'s kept releases; [deezerId], when given, is kept with them. */
   readonly saveFollowReleases: (
@@ -49,6 +53,7 @@ export const databaseFollowStore = (
     Effect.sync(() => {
       if (saveFollow(db, target, level, Date.now())) saved?.();
     }),
+  artistReleases: (key) => Effect.sync(() => readArtistReleases(db, key)),
   followReleaseCache: Effect.sync(() => readFollowReleases(db)),
   saveFollowReleases: (key, releases, checkedAt, deezerId) =>
     Effect.sync(() => saveFollowReleases(db, key, releases, checkedAt, deezerId)),

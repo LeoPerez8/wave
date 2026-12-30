@@ -1,5 +1,5 @@
 import {
-  findListeningHistory,
+  createFindMatcher,
   hasFindQuery,
   historyMonthsBetween,
   startingAt,
@@ -101,31 +101,62 @@ const cursorOf = ({ id, startedAt }: Play): ListeningHistoryCursor => ({ id, sta
 export const latestListeningHistory = (db: LibraryDatabase): ListeningHistoryRow | null =>
   hydrate(db, readPlays(db, undefined, "newest", 1))[0] ?? null;
 
+/** The last query's row test: one function per query, so a replayed read tests each play once. */
+let finding: { query: string; decode: (row: readonly unknown[]) => FoundPlay } | undefined;
+interface FoundPlay {
+  readonly id: number;
+  readonly startedAt: number;
+  readonly found: boolean;
+}
+const findingPlays = (query: string) => {
+  if (finding?.query === query) return finding.decode;
+  const finds = createFindMatcher(query)!;
+  const decode = (row: readonly unknown[]): FoundPlay => ({
+    id: row[0] as number,
+    startedAt: row[1] as number,
+    found: finds(row[2] === null ? UNKNOWN : (JSON.parse(row[2] as string) as PlaySnapshot)),
+  });
+  finding = { query, decode };
+  return decode;
+};
+
+/** Reads only what the query looks at, in pages that grow, then the plays it shows. */
+const matchingPlays = (
+  db: LibraryDatabase,
+  before: ListeningHistoryCursor | undefined,
+  query: string,
+) => {
+  const decode = findingPlays(query);
+  const ids: number[] = [];
+  let cursor = before;
+  for (let limit = PAGE + 1; ; limit = Math.min(limit * 8, 8192)) {
+    const rows = decodedValues(
+      db,
+      sql`
+    SELECT id, started_at, snapshot
+    FROM play_events INDEXED BY play_events_history_idx
+    WHERE counted = 1 AND imported_from IS NULL AND NOT removed ${cursor ? sql`AND ${olderThan(cursor)}` : sql.empty()}
+    ORDER BY started_at DESC, id DESC LIMIT ${limit}`,
+      decode,
+    );
+    for (const row of rows) if (row.found && ids.length <= PAGE) ids.push(row.id);
+    if (ids.length > PAGE || rows.length < limit) break;
+    cursor = rows.at(-1)!;
+  }
+  return ids.length === 0
+    ? []
+    : readPlays(db, inArray(playEvents.id, ids), "newest", PAGE + 1, true);
+};
+
 /** Counted plays, including streamed and removed songs and a current play once counted. */
 export const listeningHistory = (
   db: LibraryDatabase,
   before?: ListeningHistoryCursor,
   query = "",
 ): ListeningHistoryPage => {
-  const read = (cursor: ListeningHistoryCursor | undefined) =>
-    readPlays(db, cursor === undefined ? undefined : olderThan(cursor), "newest", PAGE + 1);
-  // Scan saved snapshots in bounded pages, hydrating only the 50 displayed matches.
-  // Filtering a loaded screen page would miss older plays and removed Library songs.
-  let batch = read(before);
-  const plays = [] as typeof batch;
-  const searching = hasFindQuery(query);
-  for (;;) {
-    const matches = searching
-      ? findListeningHistory(
-          batch.map((play) => ({ ...play, snapshot: play.snapshot ?? UNKNOWN })),
-          query,
-        )
-      : batch;
-    plays.push(...matches.slice(0, PAGE + 1 - plays.length));
-    const lastScanned = batch.at(-1);
-    if (plays.length > PAGE || batch.length <= PAGE || lastScanned === undefined) break;
-    batch = read(lastScanned);
-  }
+  const plays = hasFindQuery(query)
+    ? matchingPlays(db, before, query)
+    : readPlays(db, before === undefined ? undefined : olderThan(before), "newest", PAGE + 1);
   const shown = plays.slice(0, PAGE);
   const last = shown.at(-1);
   return {

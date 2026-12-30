@@ -356,6 +356,7 @@ function* djGenreTilesSteps(
   scored.sort((a, b) => b.score - a.score);
   if (scored.length === 0) return [];
   const library = yield* djLibraryArtistTilesSteps(artists);
+  gridArtists.set(artists, library);
   const records = yield* albumTilesSteps(albums);
   const known = (name: string): DjArtistTile | null => {
     const tile = djArtistTile(name);
@@ -599,6 +600,9 @@ export interface DjState {
 /** The Library's artists, for the tiles a selection opens to show theirs. */
 type DjLibraryArtists = readonly { readonly id: number; readonly name: string }[];
 
+// Reuse the completed grid index only for the exact same immutable Library snapshot.
+const gridArtists = new WeakMap<DjLibraryArtists, ReadonlyMap<string, DjArtistTile>>();
+
 /** What the owner does in DJ, and what DJ reads for it. */
 export type DjAction =
   | {
@@ -688,6 +692,11 @@ const tilesToOpen = (
     const tile = djArtistTile(name);
     if (tile === null || shown.has(tile.key)) continue;
     shown.add(tile.key);
+    const index = gridArtists.get(library);
+    if (index !== undefined) {
+      opened.push(index.get(tile.key) ?? tile);
+      continue;
+    }
     const owned = library.find((artist) => djArtistTile(artist.name)?.key === tile.key);
     opened.push(owned === undefined ? tile : { ...tile, name: owned.name, libraryId: owned.id });
   }

@@ -324,3 +324,13 @@ test("a removed download keeps its playlist entry in place, its plays and its st
     assert.equal(selectPlaylistMenuFacts(db, id).downloadable, true);
     appendPlaylistSongs(db, id, [file(b)], 600);
   }));
+
+test("a numeric video id in an old playlist still protects the matching download", () =>
+  withDatabase((db) => {
+    const trackId = addDownload(db, { title: "Protected" }, "123");
+    const id = playlist(db, "Downloads", [file(trackId)]);
+    const other = playlist(db, "Old", [{ source: "stream", song: ytSong("Other") }]);
+    db.run(sql`UPDATE playlist_items SET yt_song = '{"videoId":123}', song_id = NULL
+      WHERE playlist_id = ${other}`);
+    assert.equal(factsOf(db, { kind: "playlist", id }, "Protected").inAnotherPlaylist, true);
+  }));

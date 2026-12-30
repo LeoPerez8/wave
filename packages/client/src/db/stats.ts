@@ -13,6 +13,7 @@ import { streamedSongGenres } from "./streamedGenres.ts";
  */
 import {
   readStoredGenres,
+  snapshotSongRef,
   type ArtistFirstPlay,
   type ArtistStatsInput,
   type CountedListening,
@@ -27,7 +28,12 @@ import { and, eq, sql, type SQL } from "drizzle-orm";
 
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
-import { keptCreditedPlayTotals, keptSongPlayTotals } from "./keptPlayTotals.ts";
+import {
+  keptCreditedPlayTotals,
+  keptSongPlayTotals,
+  keptSongSums,
+  keptTotalsSettled,
+} from "./keptPlayTotals.ts";
 import { decodedRows } from "./offThreadReads.ts";
 import * as schema from "./schema.ts";
 import { songCreditLinks, songsCrediting as creditedSongsOf, songSources } from "./songCredits.ts";
@@ -36,6 +42,7 @@ import {
   resolvesCredits,
   resolvesCreditsSql,
   songFileSql,
+  songVideoSql,
   songRankings,
 } from "./songs.ts";
 
@@ -80,8 +87,42 @@ export const songPlaysIn = (window: StatsWindow, songs?: SQL): SQL => {
  * Each song's counted plays within `window`, in no order: every play of the song, shown by its
  * file while it has one, else by its stream (`songRankings`).
  */
-export const songPlayTotals = (db: LibraryDatabase, window: StatsWindow): SongPlayTotals[] =>
-  keptSongPlayTotals(db, window) ?? summedSongPlayTotals(db, window);
+export const songPlayTotals = (
+  db: LibraryDatabase,
+  window: StatsWindow,
+  limit?: number,
+): SongPlayTotals[] => keptSongPlayTotals(db, window, limit) ?? summedSongPlayTotals(db, window);
+
+export interface GenreSongCount {
+  readonly id: number | string;
+  readonly countedPlays: number;
+}
+
+export const genreCountsOf = (totals: readonly SongPlayTotals[]): GenreSongCount[] =>
+  totals.map(({ song, countedPlays }) => ({
+    id: song.kind === "library" ? song.id : song.videoId,
+    countedPlays,
+  }));
+
+/** Genre shares need the displayed song id and count, without titles or sort keys. */
+export const genreSongCounts = (db: LibraryDatabase, window: StatsWindow): GenreSongCount[] => {
+  if (!keptTotalsSettled(db)) return genreCountsOf(summedSongPlayTotals(db, window));
+  const totals = keptSongSums(window);
+  if (totals === null) return [];
+  return db
+    .all<{ id: number; countedPlays: number; file: number | null; video: string | null }>(
+      sql`WITH t AS MATERIALIZED (${totals}),
+      s AS (SELECT CAST(substr(entity, 3) AS integer) AS id, "countedPlays" FROM t),
+      f AS MATERIALIZED (SELECT id, "countedPlays", ${songFileSql(sql`s.id`)} AS file FROM s)
+      SELECT id, "countedPlays", file, CASE WHEN file IS NULL THEN ${songVideoSql(sql`f.id`)} END AS video FROM f`,
+    )
+    .map(({ id, countedPlays, file, video }) => {
+      const ref = file ?? video;
+      if (ref !== null) return { id: ref, countedPlays };
+      const snapshot = snapshotSongRef(id);
+      return { id: snapshot.kind === "library" ? snapshot.id : snapshot.videoId, countedPlays };
+    });
+};
 
 /** `songPlayTotals` summed from the plays: what the kept totals are checked against and read while they settle. */
 export const summedSongPlayTotals = (db: LibraryDatabase, window: StatsWindow): SongPlayTotals[] =>

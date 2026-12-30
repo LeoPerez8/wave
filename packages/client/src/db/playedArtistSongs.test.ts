@@ -6,6 +6,7 @@ import { sql } from "drizzle-orm";
 import { creditSplits, relinkCredits } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { finishReplaySteps, readConnections, replayRead } from "./offThreadReads.ts";
+import { settleKeptTotals } from "./keptPlayTotals.ts";
 import { recordPlay } from "./playHistory.ts";
 import {
   playedArtistSongs,
@@ -134,6 +135,9 @@ test("an artist's listening read for a replay, then worked out in steps, is what
   // A play started after now (a phone whose clock ran ahead).
   recordPlay(db, play("yt:feat", 20_000), false, ytSong("feat", "A feat. B"));
   await check("a future play");
+  for (let step = 0; !settleKeptTotals(db, { songs: 50 }); step++) assert.ok(step < 100);
+  assert.equal(playedArtistSongsRead(db, artist(db, "A"), 10_000).credited, true);
+  await check("settled credits");
   const empty = await openTestDatabase();
   addTrack(empty, { title: "Only", artist: "A", album: "Album" });
   relinkCredits(empty, creditSplits());

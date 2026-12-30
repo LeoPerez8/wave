@@ -361,10 +361,15 @@ export const selectAlbumsMissingSongs = (
       .where(and(isNull(tracks.path), inArray(tracks.albumId, some)))
       .all(),
   );
-  rows.sort(compareAlbumTracks);
-  return albumIds.map((albumId) =>
-    rows.flatMap((row) => (row.albumId === albumId ? [row.id] : [])),
-  );
+  const groups = new Map<number, typeof rows>();
+  for (const row of rows) {
+    if (row.albumId === null) continue;
+    const group = groups.get(row.albumId);
+    if (group) group.push(row);
+    else groups.set(row.albumId, [row]);
+  }
+  for (const group of groups.values()) group.sort(compareAlbumTracks);
+  return albumIds.map((id) => (groups.get(id) ?? []).map((row) => row.id));
 };
 
 /**

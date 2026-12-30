@@ -204,7 +204,13 @@ const entriesHolding = (db: LibraryDatabase, videoId: string) =>
     .select({ itemId: playlistItems.id, ytSong: sql<string>`${playlistItems.ytSong}` })
     .from(playlistItems)
     .innerJoin(playlists, eq(playlistItems.playlistId, playlists.id))
-    .where(and(liveEntry, sql`${schema.videoIdIn(playlistItems.ytSong)} = ${videoId}`))
+    .where(
+      and(
+        liveEntry,
+        sql`${playlistItems.ytSong} IS NOT NULL`,
+        sql`${schema.videoIdIn(playlistItems.ytSong)} = ${videoId}`,
+      ),
+    )
     .all();
 
 /**

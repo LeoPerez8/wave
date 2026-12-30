@@ -1775,6 +1775,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "library/followArtistSearch.ts#portraits": {
     bound: "knownPages(64) Deezer portrait URLs and misses for mounted follow rows",
   },
+  "library/portraitCache.ts#entries": {
+    bound: "At most 128 artist portrait addresses for seven days.",
+  },
   "stats/PlayedEntityViews.tsx#artistImages": {
     bound: "knownPages(64) artist photo lookups (#1358: was unbounded)",
   },

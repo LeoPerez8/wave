@@ -1665,16 +1665,15 @@ const remove = (state: QueueState, key: string): QueueResult => {
 };
 
 /** [state] noting [trackIds] as gone, so no Undo brings them back (`goneSinceClear`, `removed`). */
-const notingGone = (from: QueueState, trackIds: readonly string[]): QueueState => {
+const notingGone = (from: QueueState, trackIds: ReadonlySet<string>): QueueState => {
   const state =
-    from.removed?.some((entry) => trackIds.includes(entry.trackId)) === true
-      ? { ...from, removed: from.removed.filter((entry) => !trackIds.includes(entry.trackId)) }
+    from.removed?.some((entry) => trackIds.has(entry.trackId)) === true
+      ? { ...from, removed: from.removed.filter((entry) => !trackIds.has(entry.trackId)) }
       : from;
   if (state.upNextCleared !== true) return state;
   const noted = state.goneSinceClear ?? [];
-  const added = trackIds.filter(
-    (trackId, i) => !noted.includes(trackId) && trackIds.indexOf(trackId) === i,
-  );
+  const already = new Set(noted);
+  const added = [...trackIds].filter((id) => !already.has(id));
   return added.length === 0 ? state : { ...state, goneSinceClear: [...noted, ...added] };
 };
 
@@ -1689,8 +1688,8 @@ const removeTracks = (
   random: () => number,
   shuffle: Shuffle,
 ): QueueResult => {
-  const state = notingGone(from, trackIds);
   const gone = new Set(trackIds);
+  const state = notingGone(from, gone);
   if (!state.entries.some((entry) => gone.has(entry.trackId))) return result(state);
   const entries = state.entries.filter((entry) => !gone.has(entry.trackId));
   if (entries.length === 0) return result({ ...state, entries, index: -1 });

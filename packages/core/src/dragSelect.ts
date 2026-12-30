@@ -14,6 +14,83 @@
 
 import type { Selection } from "./selection.ts";
 
+/** What a drag's steps share: each key's row, and every check that flipped so far, in order. */
+interface DragLog<K> {
+  readonly before: ReadonlySet<K>;
+  readonly flips: { readonly key: K; readonly checked: boolean }[];
+  /** Each flipped key's flips, as indices of [flips]. */
+  readonly of: Map<K, number[]>;
+}
+
+/**
+ * The keys checked after the first [length] flips of a drag, without copying the thousands
+ * checked before it. Walking them gives the order a copied set would: a key checked again goes last.
+ */
+class DragKeys<K> implements ReadonlySet<K> {
+  readonly size: number;
+  readonly log: DragLog<K>;
+  readonly length: number;
+  #whole: Set<K> | null = null;
+  constructor(log: DragLog<K>, length: number, size: number) {
+    this.log = log;
+    this.length = length;
+    this.size = size;
+  }
+  has(key: K): boolean {
+    const flips = this.log.of.get(key);
+    if (flips !== undefined)
+      for (let at = flips.length - 1; at >= 0; at -= 1)
+        if (flips[at]! < this.length) return this.log.flips[flips[at]!]!.checked;
+    return this.log.before.has(key);
+  }
+  whole(): Set<K> {
+    if (this.#whole !== null) return this.#whole;
+    const keys = new Set(this.log.before);
+    for (let at = 0; at < this.length; at += 1) {
+      const { key, checked } = this.log.flips[at]!;
+      if (checked) keys.add(key);
+      else keys.delete(key);
+    }
+    return (this.#whole = keys);
+  }
+  forEach(run: (value: K, key: K, set: ReadonlySet<K>) => void, self?: unknown): void {
+    for (const key of this.whole()) run.call(self, key, key, this);
+  }
+  entries() {
+    return this.whole().entries();
+  }
+  keys() {
+    return this.whole().keys();
+  }
+  values() {
+    return this.whole().values();
+  }
+  [Symbol.iterator]() {
+    return this.whole().values();
+  }
+  union<U>(other: ReadonlySetLike<U>) {
+    return this.whole().union(other);
+  }
+  intersection<U>(other: ReadonlySetLike<U>) {
+    return this.whole().intersection(other);
+  }
+  difference<U>(other: ReadonlySetLike<U>) {
+    return this.whole().difference(other);
+  }
+  symmetricDifference<U>(other: ReadonlySetLike<U>) {
+    return this.whole().symmetricDifference(other);
+  }
+  isSubsetOf(other: ReadonlySetLike<unknown>) {
+    return this.whole().isSubsetOf(other);
+  }
+  isSupersetOf(other: ReadonlySetLike<unknown>) {
+    return this.whole().isSupersetOf(other);
+  }
+  isDisjointFrom(other: ReadonlySetLike<unknown>) {
+    return this.whole().isDisjointFrom(other);
+  }
+}
+
 export interface DragSelect<K> {
   /** The keys in the order the list shows them, when the drag started. */
   readonly order: readonly K[];
@@ -122,7 +199,8 @@ export const selectToHere = <K>(
 };
 
 /** The selection a finished drag leaves; empty means selection mode ends (as a last uncheck does). */
-export const endDragSelect = <K>(drag: DragSelect<K>): Selection<K> => drag.selection;
+export const endDragSelect = <K>(drag: DragSelect<K>): Selection<K> =>
+  drag.selection.keys instanceof DragKeys ? { keys: drag.selection.keys.whole() } : drag.selection;
 
 const span = (a: number, b: number) => ({ low: Math.min(a, b), high: Math.max(a, b) });
 
@@ -156,21 +234,37 @@ const moveRange = <K>(
   }
   if (up) changes.reverse();
   const before = drag.selection.keys;
-  // The selection is copied (thousands of keys) only once a row actually flips.
-  let keys: Set<K> | null = null;
+  // The first flip starts the log over the selection before the drag; a drag stepped twice from
+  // the same place starts its own.
+  let log: DragLog<K> | null = null;
+  let size = before.size;
   const changed: K[] = [];
   for (const index of changes) {
     if (!drag.checkable[index]) continue;
     const key = drag.order[index]!;
     const checked = inside(index, now) ? drag.checks : drag.before.keys.has(key);
-    if ((keys ?? before).has(key) === checked) continue;
-    keys ??= new Set(before);
-    if (checked) keys.add(key);
-    else keys.delete(key);
+    const last = log?.of.get(key)?.at(-1);
+    if ((last === undefined ? before.has(key) : log!.flips[last]!.checked) === checked) continue;
+    log ??=
+      before instanceof DragKeys && before.length === before.log.flips.length
+        ? before.log
+        : {
+            before: before instanceof DragKeys ? before.whole() : before,
+            flips: [],
+            of: new Map(),
+          };
+    const flips = log.of.get(key);
+    if (flips === undefined) log.of.set(key, [log.flips.length]);
+    else flips.push(log.flips.length);
+    log.flips.push({ key, checked });
+    size += checked ? 1 : -1;
     changed.push(key);
   }
-  if (keys === null) return { drag, changed };
-  return { drag: { ...drag, selection: { keys } }, changed };
+  if (log === null) return { drag, changed };
+  return {
+    drag: { ...drag, selection: { keys: new DragKeys(log, log.flips.length, size) } },
+    changed,
+  };
 };
 
 /** Edge auto-scroll's feel (a gallery's drag-select): each zone is one row high. */

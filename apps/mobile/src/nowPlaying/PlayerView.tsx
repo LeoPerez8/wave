@@ -51,7 +51,12 @@ import { CELL } from "@/catalog/grid";
 import { useSongArtwork } from "@/catalog/songArtwork";
 import { HELD_UP_EASE_MS, useHeldUpTitleStyle } from "@/catalog/WavyUnderline";
 import { Text } from "@/components/Text";
-import { subscribeAll } from "@wave/client/externalStore";
+import { artworkUri } from "@wave/client/artworkUri";
+import {
+  playingStream,
+  playingThumbnail,
+  subscribeQueueAndTracks,
+} from "@/playback/playingThumbnail";
 import { followArtistLink, followStreamedArtistLink } from "@/library/ArtistChoice";
 import { useScopedSongStarred } from "@/library/favorites";
 import { useLinkRows } from "@/library/hooks";
@@ -447,27 +452,25 @@ type StreamedCover = {
   albumName: string | null;
 };
 
-const subscribeQueueAndTracks = subscribeAll(queueState, queueTracks);
-
 /**
  * A streamed song's cover for Now Playing: the player item [itemKey]'s key and
  * its song's small thumbnail (the cached one, else the list's cover, which
  * the rows cached), and its album's name, found by the queue entry the item is;
  * null for a Library track.
  */
-const useStreamedCover = (itemKey: string, shown: boolean): StreamedCover | null => {
+const useStreamedCover = (
+  itemKey: string,
+  shown: boolean,
+  enabled: boolean,
+): StreamedCover | null => {
   const track = useFollowWhileShown(
     subscribeQueueAndTracks,
-    () => {
-      const trackId = queueState.get().entries.find((entry) => entry.key === itemKey)?.trackId;
-      if (trackId === undefined || parseTrackId(trackId)?.kind !== "yt") return null;
-      return queueTracks.get().get(trackId) ?? null;
-    },
+    () => playingStream(itemKey),
     shown,
     itemKey,
   );
   const streamed = track !== null;
-  const thumb = track === null ? null : (track.thumbPath ?? null);
+  const thumb = artworkUri(playingThumbnail(track, enabled)) ?? null;
   // A song known by its video shows its album's square cover once found, as the rows do.
   const album = useStreamedAlbumCover(shown ? track : null);
   const albumName = track?.album ?? null;
@@ -519,7 +522,8 @@ export function PlayerView({ item, details }: Props) {
   const shown = useNowPlayingShown();
   const adder = usePlayingAdder(shown);
   const artist = details?.artist ?? item.artist ?? strings.playbackText.unknownArtist;
-  const streamedCover = useStreamedCover(item.id, shown);
+  const ytMusic = useYtMusicEnabled();
+  const streamedCover = useStreamedCover(item.id, shown, ytMusic);
   const album =
     details?.album ?? item.album ?? streamedCover?.albumName ?? strings.playbackText.unknownAlbum;
   const failure = useFollowWhileShown(playbackState.subscribe, playbackState.get, shown);
@@ -559,7 +563,6 @@ export function PlayerView({ item, details }: Props) {
     [streamed, parsedTrack?.kind, artist],
   );
   const streamedTo = useStreamedArtistLink(streamedArtists, shown);
-  const ytMusic = useYtMusicEnabled();
   const itemCover =
     !ytMusic && item.artworkUri && /^https?:/i.test(item.artworkUri) ? undefined : item.artworkUri;
   const missingCover = useSongArtwork(

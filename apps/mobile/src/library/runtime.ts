@@ -62,6 +62,11 @@ export const appLayer = Layer.mergeAll(
 
 export const appRuntime = ManagedRuntime.make(appLayer);
 
+/** The first Home cards need cached portraits even without a folder scan. */
+export const restoreArtistPhotos = () => {
+  void appRuntime.runPromiseExit(loadArtistPhotos);
+};
+
 /**
  * The Library's startup upkeep (`LibraryStore.startupUpkeep`): a startup job once the first
  * screen settles, named in the JS block log. A failure is logged; the next start tries again.
@@ -160,8 +165,6 @@ export const startRescan = (): Promise<void> => startScan(runRescan);
  * Safe to call repeatedly. Resolves once the launch scan is through.
  */
 export const startInitialScan = (): Promise<void> => {
-  // Cached artist photos show at once; new lookups wait for the scan.
-  void appRuntime.runPromiseExit(loadArtistPhotos);
   const launchScan = startRescan();
   rescanOnReturn ??= AppState.addEventListener("change", (state) => {
     if (state === "active" && Date.now() - lastScanStartedAt >= RESCAN_ON_RETURN_AFTER_MS) {

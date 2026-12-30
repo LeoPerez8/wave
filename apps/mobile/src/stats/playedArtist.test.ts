@@ -21,6 +21,7 @@ const harness = {
   sightListeners: new Set<(visible: boolean) => void>(),
   settleListeners: new Set<() => void>(),
   loads: [] as string[],
+  clear: () => {},
 };
 Object.assign(globalThis, { __playedArtistTest: harness });
 
@@ -40,6 +41,19 @@ const [{ usePlayedArtist }] = await loadWithStubs<[typeof import("./PlayedEntity
   [import.meta.resolve("./PlayedEntityViews.tsx")],
   {
     ...nativeStubs(),
+    "@/library/portraitCache": stubModule(`
+      const cache = new Map();
+      let epoch = 0;
+      const listeners = new Set();
+      export const portraitGeneration = {
+        get: () => epoch,
+        subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); },
+      };
+      ${t}.clear = () => { epoch++; cache.clear(); for (const fn of listeners) fn(); };
+      export const knownPortrait = key => cache.get(key);
+      export const portraitWriter = key => { const at = epoch; return url => { if (at === epoch) cache.set(key,url); }; };
+      export const restorePortraits = async () => {};
+    `),
     "@/lib/screenSight": stubModule(
       `const sight = {
          visible: () => ${t}.visible,
@@ -264,3 +278,74 @@ test(
     }
   },
 );
+
+test("a remounted artist shows the saved portrait before settling, including offline", async () => {
+  harness.loads.length = 0;
+  const artist = { name: "Repeated", online: true } as unknown as Artist;
+  const first = await draw(artist);
+  await act(() => settle(true));
+  await answered();
+  await first.close();
+  settle(false);
+  harness.online = false;
+  const next = await draw(artist);
+  try {
+    assert.equal((next.image() as { imageUrl: string }).imageUrl, "photo:Repeated");
+    assert.equal(next.pending(), false);
+    assert.equal(next.renders(), 1);
+    assert.deepEqual(harness.loads, ["Repeated"]);
+  } finally {
+    await next.close();
+    harness.online = true;
+  }
+});
+
+test("clearing removes mounted photos and rejects a pending portrait", async () => {
+  harness.loads.length = 0;
+  const first = await draw({ name: "Drawn", online: true } as unknown as Artist);
+  await act(() => settle(true));
+  await answered();
+  const hold = Promise.withResolvers<void>();
+  harness.hold = hold.promise;
+  const waiting = await draw({ name: "Waiting", online: true } as unknown as Artist);
+  try {
+    await answered();
+    assert.deepEqual(harness.loads, ["Drawn", "Waiting"]);
+    await act(() => harness.clear());
+    hold.resolve();
+    await answered();
+    for (const face of [first, waiting])
+      assert.equal((face.image() as { imageUrl: string | null }).imageUrl, null);
+    assert.deepEqual(harness.loads, ["Drawn", "Waiting"]);
+  } finally {
+    hold.resolve();
+    harness.hold = undefined;
+    await first.close();
+    await waiting.close();
+    settle(false);
+  }
+});
+
+test("a tile inactive at Clear looks up its photo on reactivation without another settle", async () => {
+  harness.loads.length = 0;
+  const artist = { name: "Reactivated", online: true } as unknown as Artist;
+  function Tile({ active }: { active: boolean }) {
+    usePlayedArtist(artist, active);
+    return null;
+  }
+  let tree!: ReactTestRenderer;
+  try {
+    await act(() => {
+      settle(true);
+      tree = create(createElement(Tile, { active: false }));
+    });
+    await act(() => harness.clear());
+    assert.deepEqual(harness.loads, []);
+    await act(() => tree.update(createElement(Tile, { active: true })));
+    await answered();
+    assert.deepEqual(harness.loads, ["Reactivated"]);
+  } finally {
+    await act(() => tree.unmount());
+    settle(false);
+  }
+});

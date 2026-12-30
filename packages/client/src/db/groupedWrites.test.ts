@@ -12,6 +12,7 @@ import { applyPulledPage } from "./syncRows.ts";
 import {
   addTrack,
   openTestDatabase,
+  traceQueries,
   traceTransactions,
   type TestDatabase,
 } from "./testDatabase.ts";
@@ -105,4 +106,71 @@ describe("Grouped writes run in one transaction each", () => {
     assert.equal(traced.transactions, 1);
     assert.deepEqual(traced.writesOutside, []);
   });
+});
+
+const withSnapshot = (n: number): SyncPlayRow => ({
+  ...pulledPlay("play-" + n, "song", 1000 + n),
+  snapshot: { title: "Song", artist: "Artist", album: "Album", artworkPath: null, thumbPath: null },
+});
+
+test("large pulls bound each play insert and keep a small tail on the individual path", () => {
+  const plays = Array.from({ length: 54 }, (_, n) => withSnapshot(n));
+  const { queries } = traceQueries(db, () =>
+    applyPulledPage(db, { ...EMPTY_SYNC_TABLES, plays, cursor: "c", more: false }, new Map(), 0),
+  );
+  assert.equal(queries.filter((q) => /insert into "play_events"/i.test(q.sql)).length, 6);
+  assert.deepEqual(
+    db
+      .select()
+      .from(schema.playEvents)
+      .orderBy(schema.playEvents.id)
+      .all()
+      .map((row) => row.syncId),
+    plays.map((row) => row.id),
+  );
+});
+test("a mixed pull matches individual plays, including waiting rows, car corrections and removals", async () => {
+  const read = async (individual: boolean) => {
+    const library = await openTestDatabase();
+    library
+      .insert(schema.playlists)
+      .values({ syncId: "list", name: "List", createdAt: 0, updatedAt: 0, changedAt: 0 })
+      .run();
+    library
+      .insert(schema.playRemovals)
+      .values({ playId: "play-5", changedAt: 1, deleted: false })
+      .run();
+    const apply = (plays: SyncPlayRow[]) =>
+      applyPulledPage(
+        library,
+        { ...EMPTY_SYNC_TABLES, plays, cursor: "c", more: false },
+        new Map(),
+        0,
+      ).plays;
+    apply([withSnapshot(1), withSnapshot(2), pulledPlay("play-3", "song", 1003)]);
+    const rows: SyncPlayRow[] = [
+      withSnapshot(3),
+      {
+        ...withSnapshot(4),
+        contextType: "playlist",
+        contextId: "555",
+        contextPlaylistId: "list",
+        videoId: "video",
+      },
+      { ...withSnapshot(1), source: "auto", listenedMs: 1 },
+      withSnapshot(5),
+      pulledPlay("waiting", "missing", 2000),
+      withSnapshot(2),
+      { ...withSnapshot(6), videoId: "another" },
+    ];
+    const changed = individual ? rows.map((row) => apply([row])).some(Boolean) : apply(rows);
+    const replay = apply(rows);
+    return {
+      changed,
+      replay,
+      events: library.select().from(schema.playEvents).orderBy(schema.playEvents.id).all(),
+      waiting: library.select().from(schema.syncPending).all(),
+    };
+  };
+  assert.deepEqual(await read(false), await read(true));
 });

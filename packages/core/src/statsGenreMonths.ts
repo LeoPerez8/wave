@@ -1,8 +1,8 @@
 /** Genres month by month on Stats' Taste and Library page (#2913). */
 import { formatDate } from "./formatting.ts";
-import type { GenreFamily } from "./genreMixes.ts";
+import { statsSongFamilies, type GenreFamily } from "./genreMixes.ts";
 import type { AppLanguage } from "./localisation.ts";
-import { familyPlays, type RecapSongGenre } from "./recap.ts";
+import type { RecapSongGenre } from "./recap.ts";
 import { monthInitial, type ListeningSpan } from "./statsListening.ts";
 
 /** A song's counted plays of Wave's own in one of the months, by its place among them. */
@@ -44,12 +44,35 @@ export const statsGenreMonths = (
   spans: readonly ListeningSpan[],
   language: AppLanguage,
 ): StatsGenreMonths | null => {
-  const byMonth = spans.map((_, month) =>
-    familyPlays(
-      plays.filter((played) => played.month === month),
-      songGenres,
-    ),
-  );
+  const tags = new Map(songGenres.map((tag) => [tag.id, tag]));
+  const resolved = new Map<string, GenreFamily[]>();
+  const byMonth = spans.map(() => ({
+    total: 0,
+    families: new Map<string, { family: GenreFamily; plays: number }>(),
+  }));
+  // Preserve the input order within each month, including fractional shares.
+  for (const play of plays) {
+    const month = byMonth[play.month];
+    const tag = tags.get(play.id);
+    if (!month || !tag || play.countedPlays <= 0) continue;
+    const key = JSON.stringify([
+      tag.genre,
+      tag.genres,
+      "besideGenre" in tag ? tag.besideGenre : null,
+    ]);
+    let families = resolved.get(key);
+    if (!families) {
+      families = statsSongFamilies(tag);
+      resolved.set(key, families);
+    }
+    if (families.length === 0) continue;
+    month.total += play.countedPlays;
+    for (const family of families) {
+      const entry = month.families.get(family.key) ?? { family, plays: 0 };
+      entry.plays += play.countedPlays / families.length;
+      month.families.set(family.key, entry);
+    }
+  }
   const heard = byMonth.filter(({ total }) => total > 0);
   const total = heard.reduce((sum, month) => sum + month.total, 0);
   if (heard.length < MINIMUM_MONTHS || total < MINIMUM_PLAYS) return null;

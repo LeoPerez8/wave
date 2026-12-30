@@ -3,7 +3,7 @@ import { finishSteps, mapSteps, indexSteps, sortSteps } from "./buildSteps.ts";
  * Playlist suggestions rank the drawn seed songs' radios with the shared
  * radio ranking; they never read or write global taste or the artist graph.
  */
-import { artistNeighbourhoodSteps, type ArtistGraph } from "./artistGraph.ts";
+import { artistClosenessSteps, type ArtistGraph } from "./artistGraph.ts";
 import { catalogSeedKey } from "./candidateCatalog.ts";
 import {
   genreAffinity,
@@ -294,17 +294,48 @@ function* rankedPlaylistRecommendationsSteps(
       durationMs: signal.track.durationMs ?? 0,
     })),
   );
+  // Only repeated solo credits can reuse a walk. Keep the results local to this ranking.
+  const repeated = new Set<string>();
+  if (graph !== null && signals.length > 1) {
+    const seen = new Set<string>();
+    for (const { track } of signals) {
+      if (track.artists.length === 1) {
+        const name = track.artists[0]!;
+        if (seen.has(name)) repeated.add(name);
+        else seen.add(name);
+      }
+      yield;
+    }
+  }
+  const neighbourhoods = new Map<string, ReadonlyMap<string, number>>();
+  let remaining = 8192;
   for (const signal of signals) {
     for (const name of signal.track.artists) {
       const key = catalogSeedKey(name);
       if (key !== null) artistSignals.set(key, (artistSignals.get(key) ?? 0) + signal.value * 0.18);
     }
-    if (graph !== null)
-      for (const near of yield* artistNeighbourhoodSteps(graph, signal.track.artists))
-        artistSignals.set(
-          near.key,
-          (artistSignals.get(near.key) ?? 0) + signal.value * near.closeness * 0.08,
-        );
+    if (graph !== null) {
+      const artists = signal.track.artists;
+      const solo = artists.length === 1 ? artists[0] : undefined;
+      let distances = solo === undefined ? undefined : neighbourhoods.get(solo);
+      if (distances === undefined) {
+        distances = yield* artistClosenessSteps(graph, artists);
+        if (
+          solo !== undefined &&
+          repeated.has(solo) &&
+          distances.size <= remaining &&
+          neighbourhoods.size < 64
+        ) {
+          remaining -= distances.size;
+          neighbourhoods.set(solo, distances);
+        }
+      }
+      // Each key occurs once per walk. Accumulate in feedback order, as before.
+      for (const [key, closeness] of distances) {
+        artistSignals.set(key, (artistSignals.get(key) ?? 0) + signal.value * closeness * 0.08);
+        yield;
+      }
+    }
     const genres = genreProfile([signal.track]) ?? profileOf(signal.track.artists[0] ?? "");
     for (const [family, share] of genres ?? [])
       genreSignals.set(family, (genreSignals.get(family) ?? 0) + signal.value * share * 0.06);

@@ -71,6 +71,14 @@ class GainStage(
     val limit = inputBuffer.limit()
     val output = replaceOutputBuffer(limit - position)
     val channels = inputAudioFormat.channelCount
+    // At unity PCM16 scales exactly. Still follow the switch and advance the
+    // frame counter, including across the boundary between two songs.
+    if (rampLeft == 0 && factor == 1f && output.order() == inputBuffer.order() && (limit - position) % 2 == 0) {
+      output.put(inputBuffer)
+      framesSinceStart += (limit - position) / inputAudioFormat.bytesPerFrame
+      output.flip()
+      return
+    }
     var sample = 0
     for (index in position until limit step 2) {
       if (sample == 0 && rampLeft > 0) {

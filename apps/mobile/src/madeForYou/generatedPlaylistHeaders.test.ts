@@ -27,7 +27,7 @@ const [{ default: SmartPlaylistScreen }, { YtSongList }] = await loadWithStubs<
   ...stubImports([smart, mix], /^(react|@wave\/core|@\/catalog\/(grid|CountWithToggle))$/, {
     "@/catalog/Artwork": { Artwork: '"cover"' },
     "@/catalog/Mosaic": { Mosaic: '"mosaic"' },
-    "@/catalog/ArtistImage": { ArtistImage: '"portrait"' },
+    "@/catalog/OnlinePortrait": { OnlinePortrait: '"portrait"' },
     "@/catalog/PlayShuffle": {
       PlayShuffle: '"play"',
       HeadActionButton: '"action"',
@@ -132,7 +132,7 @@ test("a mix translates portrait and spoken names while looking up the original a
     });
     assert.ok(lines(tree).includes("Artista desconhecido"));
     const portraits = tree.root.findAllByType("portrait" as never);
-    assert.equal(portraits[1]!.props.artist.name, "Unknown Artist");
+    assert.equal(portraits[1]!.props.name, "Unknown Artist");
     act(() => {
       tree.root.findByProps({ label: "Só nomes" }).props.onPress();
     });

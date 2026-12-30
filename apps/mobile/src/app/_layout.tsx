@@ -48,7 +48,12 @@ import { useLauncherShortcuts } from "@/launcher/launcherShortcuts";
 import { useOpenSharedText } from "@/library/sharedText";
 import { YtLibraryPickerHost } from "@/library/YtLibraryPickerHost";
 import { launchScanDone } from "@/library/replacementDuplicates";
-import { optimizeLibraryDatabase, runLibraryUpkeep, startInitialScan } from "@/library/runtime";
+import {
+  optimizeLibraryDatabase,
+  restoreArtistPhotos,
+  runLibraryUpkeep,
+  startInitialScan,
+} from "@/library/runtime";
 import { ErrorScreen } from "@/log/ErrorScreen";
 import { startPhoneEffects } from "@/glass/phoneEffects";
 import { NowPlayingSheet, UnderNowPlaying } from "@/nowPlaying/NowPlayingSheet";
@@ -121,6 +126,7 @@ export default function RootLayout() {
   // What the first screen and the player need starts now: the player, the queue it restores,
   // Auto's responder. A no-op when Android Auto already started them headless (src/services.ts).
   useEffect(() => startServices("app"), []);
+  useEffect(restoreArtistPhotos, []);
 
   // An upgrade's credits, recording keys and titles, and the taste sources' write stamp: first
   // of the startup jobs, so the layer's first build leaves them out (src/library/runtime.ts).

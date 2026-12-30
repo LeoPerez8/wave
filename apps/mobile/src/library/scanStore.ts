@@ -1,6 +1,7 @@
 import {
   removeRootSync,
   ensureDefaultRoot,
+  downloadRoots,
   listRoots,
   addRoot,
   addExcludedFolder,
@@ -59,6 +60,8 @@ export interface ScanStore {
   readonly ensureDefaultRoot: (
     path: string,
   ) => Effect.Effect<readonly ScanRoot[], LibraryStoreError>;
+  /** Current download destinations without scanning the track table. */
+  readonly downloadRoots: Effect.Effect<readonly ScanRoot[], LibraryStoreError>;
   /** Every scan root in the order it was added, with its track count. */
   readonly listRoots: Effect.Effect<readonly ScanRootSummary[], LibraryStoreError>;
   /**
@@ -187,6 +190,7 @@ export const scanStore = (
     ensureDefaultRoot: (path) =>
       writeAttempt("set up scan roots", () => ensureDefaultRoot(db, path)),
 
+    downloadRoots: attempt("read download folders", (db) => downloadRoots(db)),
     listRoots: attempt("list music folders", (db) => listRoots(db)),
 
     addRoot: (path, drop) => writeAttempt("add a music folder", () => addRoot(db, path, drop)),

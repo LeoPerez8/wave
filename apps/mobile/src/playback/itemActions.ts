@@ -377,10 +377,10 @@ function usePlan(
   );
   const songFacts = useMemo(() => collectionSongFacts(collectionSongs), [collectionSongs]);
   // Each album's share of [statuses], in the albums' order.
-  const albumStatuses = (index: number) => {
-    const start = perAlbum.slice(0, index).reduce((sum, ids) => sum + ids.length, 0);
-    return statuses.slice(start, start + (perAlbum[index]?.length ?? 0));
-  };
+  const offsets = [0];
+  for (const ids of perAlbum) offsets.push(offsets[offsets.length - 1]! + ids.length);
+  const albumStatuses = (index: number) =>
+    statuses.slice(offsets[index] ?? statuses.length, offsets[index + 1] ?? statuses.length);
   // Starred YT Music songs waiting for their files: their Favorite reads Remove from Favorites.
   const pending = useLiveFavoriteWithoutFileVideos(!deferred);
   // Disliked songs: their Dislike reads Remove dislike. A YT Music song the Library has is its song.

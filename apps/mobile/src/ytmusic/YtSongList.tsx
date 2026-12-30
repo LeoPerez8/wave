@@ -38,7 +38,7 @@ import { CountWithToggle } from "@/catalog/CountWithToggle";
 
 import { usePositions } from "@/lib/usePositions";
 import { Artwork } from "@/catalog/Artwork";
-import { ArtistImage } from "@/catalog/ArtistImage";
+import { OnlinePortrait } from "@/catalog/OnlinePortrait";
 import { CELL, grid } from "@/catalog/grid";
 import { HeadActionButton, PlayShuffle, type HeadAction } from "@/catalog/PlayShuffle";
 import { useChromeInset } from "@/chrome/chrome";
@@ -525,11 +525,7 @@ function YtSongListPage({ id, head, songs, listed, artists }: YtMix) {
                   >
                     {artists.map((name) => (
                       <View key={name} style={{ gap: CELL, width: portrait }}>
-                        <ArtistImage
-                          artist={{ name, thumbPath: null, artworkPath: null }}
-                          size={portrait}
-                          large
-                        />
+                        <OnlinePortrait name={name} size={portrait} />
                         <Text variant="footnote" style={{ textAlign: "center" }}>
                           {artistLabel(name)}
                         </Text>

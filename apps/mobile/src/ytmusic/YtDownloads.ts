@@ -265,9 +265,10 @@ interface PrepareAnswer {
 const requestedSource = () => downloadSource({ ytMusicOn: ytMusicEnabled() });
 const downloadSetup = Effect.gen(function* () {
   const store = yield* LibraryStore;
-  const [roots, excludedFolders] = yield* Effect.all([store.listRoots, store.excludedFolders]).pipe(
-    Effect.mapError(libraryFailure),
-  );
+  const [roots, excludedFolders] = yield* Effect.all([
+    store.downloadRoots,
+    store.excludedFolders,
+  ]).pipe(Effect.mapError(libraryFailure));
   if (roots.length === 0) return yield* new DownloadFailed({ reason: "noFolder" });
   const source = requestedSource();
   if (source === null) return yield* new DownloadFailed({ reason: "noSource" });
@@ -331,7 +332,7 @@ const prepareMissingSong = (trackId: number) =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
     const [roots, excludedFolders, tracks] = yield* Effect.all([
-      store.listRoots,
+      store.downloadRoots,
       store.excludedFolders,
       store.missingSongs([trackId]),
     ]).pipe(Effect.mapError(libraryFailure));
@@ -477,7 +478,7 @@ const prepareQualityDowngrade = (track: ReplacedTrack) =>
 const downloadPathIncluded = (path: string) =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
-    const [roots, excluded] = yield* Effect.all([store.listRoots, store.excludedFolders]).pipe(
+    const [roots, excluded] = yield* Effect.all([store.downloadRoots, store.excludedFolders]).pipe(
       Effect.mapError(libraryFailure),
     );
     return (

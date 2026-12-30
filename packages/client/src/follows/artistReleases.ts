@@ -38,7 +38,11 @@ export interface ArtistReleases {
 
 export type ArtistReleaseStore<E> = Pick<
   FollowStore<E>,
-  "listFollows" | "followReleaseCache" | "saveFollowReleases" | "followReleaseListening"
+  | "listFollows"
+  | "artistReleases"
+  | "followReleaseCache"
+  | "saveFollowReleases"
+  | "followReleaseListening"
 > & {
   readonly releaseDeezerIds: Effect.Effect<ReadonlyMap<string, number>, E>;
 };
@@ -104,9 +108,11 @@ export const artistReleasesLookup = <Y = unknown>(ports: ArtistReleasesPorts<Y>)
           if (artist === undefined) continue;
           const saved = yield* matchRelease(yt, release, artist.name, (match) =>
             Effect.gen(function* () {
-              const row = (yield* store.followReleaseCache).artists.find(
-                (a) => a.key === release.artistKey,
-              );
+              const row = store.artistReleases
+                ? yield* store.artistReleases(release.artistKey)
+                : (yield* store.followReleaseCache).artists.find(
+                    (a) => a.key === release.artistKey,
+                  );
               if (row === undefined) return false;
               yield* store.saveFollowReleases(
                 row.key,

@@ -68,6 +68,8 @@ import { useUiTap } from "@/nowPlaying/uiTap";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 
 import { skipToNext, skipToPrevious, togglePlayPause } from "./actions";
+import { useYtMusicEnabled } from "@/settings/ytMusic";
+import { playingStream, playingThumbnail, subscribeQueueAndTracks } from "./playingThumbnail";
 import { playbackState } from "./Player";
 import { useNetworkSignal } from "./networkSignal";
 import { playerTrouble } from "./playbackStores";
@@ -386,6 +388,16 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
   // Its own name, so a song change's span isn't read as the whole pill's.
   const renderEnd = useOwnRenderCost("MiniPlayerSong");
   const item = usePlaybackField("item");
+  const enabled = useYtMusicEnabled();
+  const cover = useSyncExternalStore(subscribeQueueAndTracks, () => {
+    if (!item) return undefined;
+    const uri = item.artworkUri;
+    if (uri && !/^https?:/i.test(uri)) return uri;
+    return (
+      playingThumbnail(playingStream(item.id), enabled) ??
+      (enabled ? (uri ?? undefined) : undefined)
+    );
+  });
   const playing = usePlaybackField("playWhenReady");
   // Why playback stopped; null while the song plays as usual, and for the network's
   // holdups, which the network signal shows instead (the artist line stays).
@@ -437,7 +449,7 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
           {/* Held up by the network, the thumbnail loses its colour, at its full size. */}
           <Animated.View style={thumbnail}>
             <LiquidSwap identity={String(item.id)} disabled={!active} subtle>
-              <Artwork uri={item.artworkUri ?? undefined} size={ART} radius={ART_RADIUS} />
+              <Artwork uri={cover} size={ART} radius={ART_RADIUS} />
             </LiquidSwap>
           </Animated.View>
           <View className="flex-1">

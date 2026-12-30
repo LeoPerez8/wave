@@ -220,8 +220,10 @@ export const importNameClash = <P extends { readonly name: string }>(
 };
 
 /** Keep Both's name for an imported playlist: [name] with the first number no playlist has. */
-export const keepBothName = (name: string, names: readonly string[]): string => {
-  const taken = new Set(names.map(foldAccentsAndCase));
+export const keepBothName = (name: string, names: readonly string[]): string =>
+  suffixPlaylistName(name, new Set(names.map(foldAccentsAndCase)));
+
+const suffixPlaylistName = (name: string, taken: ReadonlySet<string>): string => {
   for (let n = 2; ; n++) {
     const suffix = ` ${n}`;
     const base = [...name]
@@ -231,6 +233,17 @@ export const keepBothName = (name: string, names: readonly string[]): string => 
     const candidate = `${base}${suffix}`;
     if (!taken.has(foldAccentsAndCase(candidate))) return candidate;
   }
+};
+
+/** Reserve each name as it is chosen, folding the existing names only once per import. */
+export const importNames = (playlists: readonly { readonly name: string }[]) => {
+  const taken = new Set(playlists.map((playlist) => foldAccentsAndCase(playlist.name)));
+  return (wanted: string): string => {
+    const key = foldAccentsAndCase(wanted);
+    const name = taken.has(key) ? suffixPlaylistName(wanted, taken) : wanted;
+    taken.add(name === wanted ? key : foldAccentsAndCase(name));
+    return name;
+  };
 };
 
 /** Asks what to do when an imported playlist's name is taken: Replace, or Keep Both (also Back). */

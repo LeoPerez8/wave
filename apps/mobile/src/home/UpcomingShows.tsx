@@ -17,7 +17,7 @@ import { IconButton } from "@/components/IconButton";
 import IconEyeOff from "@tabler/icons-react-native/IconEyeOff";
 import { showUndoToast } from "@/overlay/undoToast";
 import { persistedSetting } from "@/lib/persistedSetting";
-import { ArtistImage } from "@/catalog/ArtistImage";
+import { OnlinePortrait } from "@/catalog/OnlinePortrait";
 import { Barcode, Perforation } from "./TicketPrint";
 import { ShowStack } from "./ShowStack";
 import { CELL, grid } from "@/catalog/grid";
@@ -56,10 +56,6 @@ const ShowCard = memo(function ShowCard({
   const { language, strings } = useLocalisation();
   const copy = strings.upcomingShows;
   const date = useMemo(() => showCardDate(language, show.startsAt), [language, show.startsAt]);
-  const artistImage = useMemo(
-    () => ({ name: artist.name, thumbPath: null, artworkPath: null }),
-    [artist.name],
-  );
   const ground = useThemeColor("background");
   const dark = contrastRatio(ground, "#ffffff") > contrastRatio(ground, "#000000");
   const paper = dark ? "#1c1c1e" : "#fafafa";
@@ -116,7 +112,7 @@ const ShowCard = memo(function ShowCard({
               borderRadius: RADIUS.recap - CELL,
             }}
           >
-            <ArtistImage key={artist.name} artist={artistImage} large square size={portrait} />
+            <OnlinePortrait key={artist.name} name={artist.name} square size={portrait} />
           </View>
           <View
             className="items-start"

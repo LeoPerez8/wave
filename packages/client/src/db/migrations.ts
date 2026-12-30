@@ -2071,6 +2071,13 @@ const m0119 = `CREATE TABLE playlist_timeline_cursors (
   cursor text NOT NULL DEFAULT '0'
 );`;
 
+// Keep foreign-key checks on artwork removal local to the referenced rows.
+const m0121 = `CREATE INDEX tracks_artwork_ref ON tracks(artwork_hash) WHERE artwork_hash IS NOT NULL;
+--> statement-breakpoint
+CREATE INDEX albums_artwork_ref ON albums(artwork_hash) WHERE artwork_hash IS NOT NULL;
+--> statement-breakpoint
+CREATE INDEX artists_artwork_ref ON artists(artwork_hash) WHERE artwork_hash IS NOT NULL;`;
+
 // The entry may already have been restored. Its marker still identifies the original removal.
 const m0120 = `INSERT INTO playlist_timeline_items (action_id, side, position, entry_sync_id, song_json)
 SELECT 'legacy:' || entry_id, 'before', 0, entry_id, song_json FROM (${legacySnapshotRows});`;
@@ -2507,6 +2514,7 @@ export default {
       { idx: 118, when: 1_802_001_600_000, tag: "0118_timeline_hidden_push", breakpoints: true },
       { idx: 119, when: 1_802_088_000_000, tag: "0119_timeline_cursor", breakpoints: true },
       { idx: 120, when: 1_802_174_400_000, tag: "0120_legacy_removal_songs", breakpoints: true },
+      { idx: 121, when: 1_802_260_800_000, tag: "0121_artwork_refs", breakpoints: true },
     ],
   },
   migrations: {
@@ -2631,5 +2639,6 @@ export default {
     m0118,
     m0119,
     m0120,
+    m0121,
   },
 };

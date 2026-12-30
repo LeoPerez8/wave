@@ -21,6 +21,16 @@ test("scan roots keep songs under remaining roots", async () => {
       ["/Music"],
     );
     addRoot(db, "/Music/Album", []);
+    addRoot(db, "/Music/Al", []);
+    assert.deepEqual(
+      Object.fromEntries(listRoots(db).map((root) => [root.path, root.trackCount])),
+      {
+        "/Music": 1,
+        "/Music/Album": 1,
+        "/Music/Al": 0,
+      },
+    );
+    removeRootSync(db, creditSplits(), "/Music/Al");
     removeRootSync(db, creditSplits(), "/Music");
     assert.deepEqual(
       listRoots(db).map((root) => root.path),

@@ -319,6 +319,39 @@ export const nextMeasureCandidates = (
   return candidates.slice(asked, asked + MEASURE_PAGE);
 };
 
+// One cursor per queue snapshot. A song already measured in this pass still
+// occupies a slot ahead, even when its page has not been requested yet.
+export const measurementPages = (
+  state: QueueState,
+  album: AlbumLoudness | null,
+  done: ReadonlySet<number>,
+) => {
+  const current = currentEntry(state);
+  if (!current) return (): number[] => [];
+  const first = libraryTrackIds([current.trackId]);
+  const head = new Set(first);
+  if (albumGainApplies(state, album)) for (const song of album.songs) head.add(song.id);
+  const ahead = new Set(libraryTrackIds(upNext(state).map((entry) => entry.trackId)));
+  for (const id of first) ahead.delete(id);
+  const ids = [...head];
+  for (const id of ahead) if (!head.has(id)) ids.push(id);
+  let count = 0;
+  for (const id of done) if (ahead.has(id)) count++;
+  let offset = 0,
+    checked = 0;
+  return (needs: (id: number) => boolean): number[] => {
+    if (offset >= ids.length) return [];
+    while (checked < offset) {
+      const id = ids[checked++]!;
+      if (ahead.has(id) && !done.has(id) && needs(id)) count++;
+    }
+    if (offset && count >= MEASURE_AHEAD) return [];
+    const page = ids.slice(offset, offset + MEASURE_PAGE + (offset ? 0 : head.size));
+    offset += page.length;
+    return page;
+  };
+};
+
 /** One Library song of an album, including songs with no file or value yet. */
 export interface AlbumSongLoudness extends SongLoudness {
   readonly id: number;

@@ -20,12 +20,7 @@
  * and keeps nothing of it; turning it on picks up there. Shared by the phone
  * and the desktop app.
  */
-import {
-  nextMeasureCandidates,
-  songsToMeasure,
-  type AlbumLoudness,
-  type QueueState,
-} from "@wave/core";
+import { measurementPages, songsToMeasure, type AlbumLoudness, type QueueState } from "@wave/core";
 import * as Effect from "effect/Effect";
 
 import type { SongMeasurement, SongToMeasure } from "./db/loudness.ts";
@@ -94,10 +89,10 @@ export const createSongMeasurements = (deps: SongMeasurementsDeps) => {
     const toMeasure = new Map<number, SongToMeasure>();
     const needsMeasuring = (id: number) => toMeasure.has(id) || done.has(id);
     // A page of the queue at a time, until the five ahead are found (#1489).
-    for (let asked = 0; ;) {
-      const page = nextMeasureCandidates(state, needsMeasuring, asked, album);
+    const nextPage = measurementPages(state, album, done);
+    for (;;) {
+      const page = nextPage(needsMeasuring);
       if (page.length === 0) break;
-      asked += page.length;
       for (const song of yield* deps.songsToMeasure(page)) {
         if (!unreadable.has(fileKey(song))) toMeasure.set(song.id, song);
       }

@@ -100,7 +100,7 @@ export const streamedListeningTotals = (
  * The statement `streamedListeningTotals` reads: the songs `resolvesCredits` (streamed, no file)
  * by their partial index (`songs_stream_idx`), each one's totals by its key, never every song.
  */
-const streamedTotalsQuery = (window?: StatsWindow) => {
+const streamedTotalsQuery = (window?: StatsWindow, among?: SQL) => {
   const aggregate = (
     from: SQL,
     where: SQL,
@@ -128,7 +128,8 @@ const streamedTotalsQuery = (window?: StatsWindow) => {
           )}`;
   return sql`WITH streams AS (
       SELECT songs.id AS song_id FROM songs WHERE songs.credit_source = 'stream'
-        AND ${resolvesCreditsSql(songFileSql(sql`songs.id`), sql`songs.credit_source`)}),
+        AND ${resolvesCreditsSql(songFileSql(sql`songs.id`), sql`songs.credit_source`)}
+        ${among === undefined ? sql`` : sql`AND songs.id IN (${among})`}),
     sums AS (${sums}),
     streamed AS (SELECT sums.*, ${songVideoSql(sql`sums.song_id`)} AS video_id FROM sums)
     SELECT song_id AS "songId", video_id AS "videoId", counted_plays AS "countedPlays",
@@ -654,7 +655,8 @@ export interface PlayedArtistSongs extends ArtistPlays {
  */
 export interface PlayedArtistSongsRows {
   readonly base: ArtistPlays;
-  /** `streamedListeningTotals`' all-time read. */
+  /** The kept credits already selected just this artist. */
+  readonly credited?: boolean;
   readonly streams: readonly StreamedListeningTotal[];
   /** Its read up to [now], when a stream was played after [now]; otherwise null. */
   readonly upToNow: readonly StreamedListeningTotal[] | null;
@@ -673,7 +675,12 @@ export const playedArtistSongsRead = (
   now: number,
 ): PlayedArtistSongsRows => {
   const base = artistPlays(db, artistId, now);
-  const streamed = streamedTotalsQuery();
+  const credited = keptTotalsSettled(db);
+  const among = credited
+    ? sql`SELECT CAST(substr(song, 3) AS integer) FROM play_credits
+    WHERE kind = 'artist' AND entity = ${String(artistId)}`
+    : undefined;
+  const streamed = streamedTotalsQuery(undefined, among);
   const streams = db.all<StreamedListeningTotal>(streamed);
   if (streams.length === 0)
     return {
@@ -687,16 +694,17 @@ export const playedArtistSongsRead = (
     };
   return {
     base,
+    credited,
     streams,
     // Read when any stream ran past [now]: the steps use it only when one of the artist's did.
     upToNow: streams.some((entry) => entry.lastPlayedAt > now)
-      ? streamedListeningTotals(db, { from: null, to: now })
+      ? db.all<StreamedListeningTotal>(streamedTotalsQuery({ from: null, to: now }, among))
       : null,
     // The streams' own statement picks their songs, not a list made here.
     songRows: streamedSongRows(db, sql`SELECT "videoId" FROM (${streamed})`),
-    artists: selectArtists(db, {}),
-    albums: selectAlbums(db, undefined),
-    creditRows: libraryCreditRows(db),
+    artists: credited ? [] : selectArtists(db, {}),
+    albums: credited ? [] : selectAlbums(db, undefined),
+    creditRows: credited ? [] : libraryCreditRows(db),
   };
 };
 
@@ -718,14 +726,17 @@ export function* playedArtistSongsSteps(
     credits.push(...readCredits(credit, stored));
     yield;
   }
-  const library = yield* streamedCreditResolverSteps({
-    artists: rows.artists,
-    albums: rows.albums,
-    credits,
-    releases: [],
-  });
+  const library = rows.credited
+    ? null
+    : yield* streamedCreditResolverSteps({
+        artists: rows.artists,
+        albums: rows.albums,
+        credits,
+        releases: [],
+      });
   // The streamed songs with no file Core credits to the artist; the rest are in [base].
   const credited = (entry: StreamedListeningTotal): boolean => {
+    if (library === null) return true;
     const song = songs.get(entry.videoId);
     return (
       song !== undefined && library.resolve(song).artists.some((artist) => artist.id === artistId)

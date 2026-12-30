@@ -122,11 +122,16 @@ export const selectListDownloads = (
 ): readonly DownloadedFile[] => {
   const ids = trackIdsOf(db, list);
   const own = list.kind === "playlist" ? list.id : -1;
-  const elsewhere = sql`SELECT 1 FROM playlist_items AS playlist_items
+  const otherEntries = sql`FROM playlist_items AS playlist_items
     JOIN playlists AS p ON p.id = playlist_items.playlist_id
     WHERE playlist_items.deleted = 0 AND p.deleted = 0 AND playlist_items.playlist_id <> ${own}`;
   const video = schema.videoIdIn(schema.playlistItems.ytSong);
   const unsearched = schema.unsearchedSongIn(schema.playlistItems.ytSong);
+  const elsewhere = sql`SELECT 1 ${otherEntries}`;
+  // Unary + removes TEXT affinity so SQLite can use the video expression index.
+  // Numeric JSON ids sort before all text. Match their old text forms separately.
+  const numericVideos = sql`SELECT CAST(${video} AS TEXT) ${otherEntries}
+    AND playlist_items.yt_song IS NOT NULL AND ${video} < ''`;
   const rows = chunks(ids).flatMap((some) =>
     db.all<FileRow>(
       sql`SELECT t.id AS "id", t.path AS "path", t.title AS "title", t.artist_credit AS "artist",
@@ -135,7 +140,8 @@ export const selectListDownloads = (
             AS "starred",
           (EXISTS (${elsewhere} AND playlist_items.track_id = t.id)
             OR EXISTS (${elsewhere} AND playlist_items.song_id = f.song_id)
-            OR EXISTS (${elsewhere} AND playlist_items.yt_song IS NOT NULL AND ${video} = t.video_id)
+            OR EXISTS (${elsewhere} AND playlist_items.yt_song IS NOT NULL AND ${video} = +t.video_id)
+            OR t.video_id IN (${numericVideos})
             OR EXISTS (${elsewhere} AND playlist_items.yt_song IS NOT NULL
               AND (playlist_items.song_id IS NULL OR ${unsearched})
               AND playlist_items.match_title = t.match_title))
