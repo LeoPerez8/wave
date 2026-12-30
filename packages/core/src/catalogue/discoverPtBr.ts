@@ -24,6 +24,7 @@ export const discoverPtBr: typeof discoverEn = {
   artistsNamesOnly: "Só nomes",
   artistsShow: "Ver artistas",
   andOthers: (names, more) => `${names.map(artistPtBr).join(", ")}${more ? " e outros" : ""}`,
+  alternative: "Alternativo",
   brazilianFunk: "Funk Brasileiro",
   mpb: "MPB",
   sambaPagode: "Samba e Pagode",

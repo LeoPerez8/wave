@@ -32,6 +32,7 @@ export const discoverEn = {
   findingSongs: "Finding songs",
   /** A mix's caption and the name a saved copy gets. */
   mixTitle: (name: string) => `${name} mix`,
+  alternative: "Alternative",
   brazilianFunk: "Brazilian Funk",
   /** The Brazilian genre families besides Brazilian Funk, as mixes and Stats name them. */
   mpb: "MPB",
