@@ -139,6 +139,60 @@ class SilencePauseTest {
     assertTrue(phone.rule.waiting)
   }
 
+  @Test fun aSongFoundAfterASearchDoesNotAllowTheSilence() {
+    val phone = playing()
+    phone.rule.ownerCommand()
+    phone.rule.paused(forSearch = true)
+    phone.playing = false
+    phone.volume(0)
+    phone.pass(5_000)
+    phone.ownerPlays()
+    assertFalse(phone.playing)
+    assertTrue(phone.rule.waiting)
+  }
+
+  @Test fun aPauseByHandDuringASearchMakesTheNextPlayTheOwners() {
+    val phone = playing()
+    phone.rule.paused(forSearch = true)
+    phone.playing = false
+    phone.volume(0)
+    phone.rule.paused(forSearch = false)
+    phone.ownerPlays()
+    phone.pass(5_000)
+    assertTrue(phone.playing)
+  }
+
+  @Test fun aCrossfadesHandoffAtZeroStillPauses() {
+    val phone = playing()
+    phone.playing = false
+    phone.volume(0)
+    phone.pass(5_000)
+    phone.playing = true
+    phone.key = "b"
+    phone.rule.handedOver()
+    phone.pass(0)
+    assertFalse(phone.playing)
+    phone.volume(5)
+    assertTrue(phone.playing)
+  }
+
+  @Test fun theQueueMovingOnAsThePauseLandsKeepsTheWait() {
+    val phone = pausedByVolume()
+    phone.key = "b"
+    phone.rule.movedOn()
+    phone.rule.check()
+    phone.volume(5)
+    assertTrue(phone.playing)
+  }
+
+  @Test fun theCarConnectingEndsTheWait() {
+    val phone = pausedByVolume()
+    phone.rule.outputChanged()
+    phone.volume(5)
+    assertFalse(phone.playing)
+    assertEquals(1, phone.gaveUp)
+  }
+
   @Test fun anOwnerCommandEndsTheWait() {
     val phone = pausedByVolume()
     phone.rule.ownerCommand()

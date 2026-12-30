@@ -518,6 +518,7 @@ class WavePlayerModule : Module() {
         if (searchCommand != null) lastCommand = searchCommand
         StreamReconnectLink.onOwnerCommand?.invoke(false)
         CrossfadeLink.pausedForSearch = forSearch
+        StreamReconnectLink.onPaused?.invoke(forSearch)
         PauseLog.causes.note(if (forSearch) "Wave, while the song to play is searched" else "Wave", SystemClock.elapsedRealtime())
         player.pause()
         promise.resolve(player.currentMediaItem?.mediaId)

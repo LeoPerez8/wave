@@ -37,7 +37,9 @@ object StreamReconnectPolicy {
    * (5, 6, 19), Bluetooth A2DP (8), HDMI (9), USB (11, 12, 22), docks (13, 31), hearing aids
    * (23) and Bluetooth LE audio (26, 27, 30). The speaker, earpiece and call routes are not.
    */
-  fun outputGone(removedTypes: List<Int>): Boolean = removedTypes.any { it in PRIVATE_OUTPUTS }
+  fun outputGone(removedTypes: List<Int>): Boolean = removedTypes.any(::privateOutput)
+
+  fun privateOutput(type: Int): Boolean = type in PRIVATE_OUTPUTS
 
   private val PRIVATE_OUTPUTS = setOf(3, 4, 5, 6, 8, 9, 11, 12, 13, 19, 22, 23, 26, 27, 30, 31)
 
