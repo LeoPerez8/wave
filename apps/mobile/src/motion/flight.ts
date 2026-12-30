@@ -86,6 +86,14 @@ export interface FlightPart {
   readonly window?: readonly [number, number] | undefined;
   /** How far its path arcs up at the middle, in dp. */
   readonly lift?: number | undefined;
+  /**
+   * The colour a text takes while something else in flight is under it: from `until[0]` to
+   * `until[1]` it turns to it and from `until[2]` to `until[3]` back, as shares of the flight.
+   */
+  readonly over?: {
+    readonly colour: string;
+    readonly until: readonly [number, number, number, number];
+  };
 }
 
 export interface FlightPlan {

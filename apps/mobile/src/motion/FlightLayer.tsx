@@ -40,7 +40,7 @@ import {
   type FlightPart,
   type FlightPlace,
 } from "./flight";
-import { flightAt, flightFrame, type FlightLeg } from "./flightPath";
+import { coveredAt, flightAt, flightFrame, type FlightLeg } from "./flightPath";
 
 /** The standard crossfade, for an end whose copy could not fly. */
 const FADE_MS = MOTION_MS.tileCrossfade;
@@ -262,9 +262,16 @@ function Ink({
   const from = part.from.colour ?? own;
   const to = part.to?.colour ?? own;
   const property = "shape" in draw ? "backgroundColor" : "color";
-  const colour = useAnimatedStyle(() => ({
-    [property]: interpolateColor(flightAt(progress.get(), leg), [0, 1], [from, to]),
-  }));
+  const { over } = part;
+  const colour = useAnimatedStyle(() => {
+    const along = interpolateColor(flightAt(progress.get(), leg), [0, 1], [from, to]);
+    return {
+      [property]:
+        over === undefined
+          ? along
+          : interpolateColor(coveredAt(progress.get(), over.until), [0, 1], [along, over.colour]),
+    };
+  });
   if ("shape" in draw) return <Animated.View style={[StyleSheet.absoluteFill, colour]} />;
   const fontSize = Math.max(leg.text?.from ?? 0, leg.text?.to ?? 0);
   const words = {

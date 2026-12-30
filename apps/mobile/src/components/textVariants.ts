@@ -171,7 +171,7 @@ export const titleLine = (
 };
 
 /** Large Title to Body 500, matching global.css at both ends of the scroll. */
-const LARGE_TITLE_SIZE = 26;
+export const LARGE_TITLE_SIZE = 26;
 export const COMPACT_TITLE_SCALE = 16 / LARGE_TITLE_SIZE;
 
 export function headerTitleStyle(scale: number) {

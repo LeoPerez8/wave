@@ -61,6 +61,14 @@ export const MOTION_MS = {
   coverToLyrics: 560,
   /** The same three flying to Share Song's card and back. */
   coverToShare: 640,
+  /** Stats' podium bar growing into the top of its genre's page, and back. */
+  barToGenre: 760,
+  /** Home's seven days spreading into Stats' curve, and back. */
+  weekToCurve: 820,
+  /** A day of Habits' calendar opening into Listening History, and back. */
+  dayToHistory: 620,
+  /** A Recap's card growing into its first poster, and back. */
+  cardToPoster: 700,
   /** An accepted party request going down to its place in the queue. */
   requestAccepted: 760,
 } as const;
