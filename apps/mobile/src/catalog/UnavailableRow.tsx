@@ -6,7 +6,7 @@ import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
 
 import { CheckCell } from "./CheckCell";
-import { CELL, twoLineRowHeight } from "./grid";
+import { CELL, grid, twoLineRowHeight } from "./grid";
 import { RankNumber } from "./RankNumber";
 
 const UNAVAILABLE_PICTURE = { opacity: DISABLED_COVER_OPACITY } as const;
@@ -60,7 +60,9 @@ export function UnavailableRow({
         style={{ height: twoLineRowHeight(fontScale), gap: CELL * 1.5 }}
       >
         {selecting && <CheckCell checked={checked} />}
-        {rank !== undefined && <RankNumber rank={rank.number} top={rank.top && !unavailable} />}
+        {rank !== undefined && (
+          <RankNumber rank={rank.number} top={rank.top && !unavailable} width={grid.rankCell} />
+        )}
         {leading !== undefined && (
           <View style={unavailable ? UNAVAILABLE_PICTURE : undefined}>{leading}</View>
         )}
