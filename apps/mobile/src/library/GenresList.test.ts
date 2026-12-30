@@ -30,6 +30,8 @@ const phone = {
     genre(3, "Nu Metal", 84, { shared: [{ genreId: 2, trackCount: 5 }] }),
   ] as readonly GenreRow[],
   kept: new Map<string, string>(),
+  createElement,
+  splits: [] as string[],
   opened: [] as number[],
   played: [] as { target: ActionItems; shuffle: boolean }[],
   menus: [] as { readonly id: number; readonly genres?: readonly GenreRow[] }[],
@@ -54,8 +56,18 @@ const [{ GenresList }] = await loadWithStubs<[typeof import("./GenresList.tsx")]
       })()`,
     },
     "@/catalog/grid": { grid: "{ margin: 24 }" },
-    "@/catalog/GenreBarRow": {
-      GenreBarRow: '"genre"',
+    "@/catalog/GenreBarRow": { GenreBarRow: '"genre"' },
+    "./FamilySplit": {
+      FamilyPlace: "({ children }) => children",
+      SplitFade: "({ children }) => children",
+      SplitGenreRow: `({ flight, index, ...row }) => ${PHONE}.createElement("genre", { ...row, inFamily: true })`,
+      useFamilySplit: `(() => {
+        const say = (what) => (family) => ${PHONE}.splits.push(what + " " + family.key);
+        const split = { flightOf: ({ key }) => key, open: say("open"), close: say("close"), drop() {} };
+        return () => split;
+      })()`,
+    },
+    "@/catalog/genreBars": {
       FAMILY_PLAY: "{ paddingLeft: 24, height: 54, after: 12 }",
       genreRowHeight: "(fontScale, line) => 32 + 20 * fontScale + (line ? 18 * fontScale : 0)",
       familyGenreRowHeight: "(fontScale) => 35 + 20 * fontScale",
@@ -152,7 +164,7 @@ const shown = async (check: () => Promise<void>) => {
 const press = (name: string) => act(() => row(name).props.onPress());
 
 beforeEach(() => {
-  Object.assign(phone, { fontScale: 1, query: "", opened: [], played: [], menus: [] });
+  Object.assign(phone, { fontScale: 1, query: "", opened: [], splits: [], played: [], menus: [] });
   phone.kept.clear();
 });
 
@@ -166,10 +178,12 @@ test("Genres opens on its families, and one unfolds in place into its genres", (
     assert.deepEqual(rows(), ["Jazz", "Metal", "- Nu Metal", "- Metalcore"]);
     assert.equal(row("Metal").props.open, true);
     assert.equal(row("Metal").props.line, null, "its genres are listed below");
+    assert.deepEqual(phone.splits, ["open metal"], "its bar splits with the tap");
     await press("Nu Metal");
     assert.deepEqual(phone.opened, [3]);
     await press("Metal");
     assert.deepEqual(rows(), ["Jazz", "Metal"]);
+    assert.deepEqual(phone.splits, ["open metal", "close metal"]);
   }));
 
 test("a family of one genre opens that genre, with nothing to unfold", () =>

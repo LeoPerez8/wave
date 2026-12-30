@@ -16,12 +16,8 @@ import { useCallback, useMemo, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { AlphabetSpine } from "@/catalog/AlphabetSpine";
-import {
-  FAMILY_PLAY,
-  familyGenreRowHeight,
-  GenreBarRow,
-  genreRowHeight,
-} from "@/catalog/GenreBarRow";
+import { FAMILY_PLAY, familyGenreRowHeight, genreRowHeight } from "@/catalog/genreBars";
+import { GenreBarRow } from "@/catalog/GenreBarRow";
 import { grid } from "@/catalog/grid";
 import { PlayShuffle } from "@/catalog/PlayShuffle";
 import { useChromeInset } from "@/chrome/chrome";
@@ -40,6 +36,7 @@ import { useListSelection } from "@/selection/useListSelection";
 
 import { ListHead, ListTop, NothingYet } from "./BrowseLists";
 import { useBrowseSort } from "./browseSort";
+import { FamilyPlace, SplitFade, SplitGenreRow, useFamilySplit } from "./FamilySplit";
 import { FindFrame, useFindInLegendList } from "./FindInPlaylist";
 import { genreView } from "./genreView";
 import { useGenres } from "./hooks";
@@ -122,6 +119,8 @@ export function GenresList({ empty }: { empty: string }) {
   const entries = find.found === null ? viewEntries : find.shown;
   const rows = useMemo(() => genreListRows(all, entries, open), [all, entries, open]);
 
+  const split = useFamilySplit(entries);
+
   const letters = useMemo(() => {
     if (!browseSortHasSpine(sort)) return [];
     // A letter's place among the entries, and then among the rows the open families add.
@@ -155,12 +154,14 @@ export function GenresList({ empty }: { empty: string }) {
       if (row.kind === "play")
         return (
           <SpineRow inset={inset}>
-            <View style={{ height: FAMILY_PLAY.height, paddingLeft: FAMILY_PLAY.paddingLeft }}>
-              <PlayShuffle
-                onPlay={() => playTarget(familyTarget(row.family), false)}
-                onShuffle={() => playTarget(familyTarget(row.family), true)}
-              />
-            </View>
+            <SplitFade flight={split.flightOf(row.family)}>
+              <View style={{ height: FAMILY_PLAY.height, paddingLeft: FAMILY_PLAY.paddingLeft }}>
+                <PlayShuffle
+                  onPlay={() => playTarget(familyTarget(row.family), false)}
+                  onShuffle={() => playTarget(familyTarget(row.family), true)}
+                />
+              </View>
+            </SplitFade>
           </SpineRow>
         );
       if (row.kind === "family") {
@@ -168,46 +169,60 @@ export function GenresList({ empty }: { empty: string }) {
         const item = familyItem(family);
         return (
           <SpineRow inset={inset}>
-            <GenreBarRow
-              name={family.name}
-              line={row.line}
-              trackCount={family.trackCount}
-              share={row.share}
-              parts={family.genres}
-              open={row.open}
-              height={rowHeight(row, fontScale)}
-              {...selectableRow<Entry>(
-                { kind: "family", key: row.key, family },
-                selection,
-                () => ("genres" in item ? toggle(family.key) : openGenre(item.id, item)),
-                (options) => openGenreActions(item, options),
-              )}
-            />
+            <FamilyPlace split={split} family={family.key}>
+              <GenreBarRow
+                name={family.name}
+                line={row.line}
+                trackCount={family.trackCount}
+                share={row.share}
+                parts={family.genres}
+                open={row.open}
+                height={rowHeight(row, fontScale)}
+                {...selectableRow<Entry>(
+                  { kind: "family", key: row.key, family },
+                  selection,
+                  () => {
+                    if (!("genres" in item)) return openGenre(item.id, item);
+                    if (row.open === true) split.close(family);
+                    else split.open(family, row.share, fontScale);
+                    toggle(family.key);
+                  },
+                  (options) => openGenreActions(item, options),
+                )}
+              />
+            </FamilyPlace>
           </SpineRow>
         );
       }
       const { genre } = row;
-      const inFamily = row.kind === "familyGenre";
+      const bar = {
+        name: genre.name,
+        line: row.line,
+        trackCount: genre.trackCount,
+        share: row.share,
+        ...selectableRow<Entry>(
+          { kind: "genre", key: `genre:${genre.id}`, genre },
+          selection,
+          () => openGenre(genre.id, genre),
+          (options) => openGenreActions(genre, options),
+        ),
+      };
       return (
         <SpineRow inset={inset}>
-          <GenreBarRow
-            name={genre.name}
-            line={row.line}
-            trackCount={genre.trackCount}
-            share={row.share}
-            inFamily={inFamily}
-            height={inFamily ? familyGenreRowHeight(fontScale) : rowHeight(row, fontScale)}
-            {...selectableRow<Entry>(
-              { kind: "genre", key: `genre:${genre.id}`, genre },
-              selection,
-              () => openGenre(genre.id, genre),
-              (options) => openGenreActions(genre, options),
-            )}
-          />
+          {row.kind === "familyGenre" ? (
+            <SplitGenreRow
+              {...bar}
+              flight={split.flightOf(row.family)}
+              index={row.family.genres.indexOf(genre)}
+              height={familyGenreRowHeight(fontScale)}
+            />
+          ) : (
+            <GenreBarRow {...bar} height={rowHeight(row, fontScale)} />
+          )}
         </SpineRow>
       );
     },
-    [inset, fontScale, selection, toggle],
+    [inset, fontScale, selection, toggle, split],
   );
 
   const read = useLibraryQueryState("genres");
@@ -243,6 +258,7 @@ export function GenresList({ empty }: { empty: string }) {
           {...legendProps}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
+          onScrollBeginDrag={split.drop}
           renderScrollComponent={heldAnimatedListScroll}
           ref={list}
           className="flex-1"
