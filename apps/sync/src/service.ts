@@ -55,7 +55,7 @@ import { galleryOffset, gallerySort, listGallery, recordApply } from "./looksGal
 import { keepListening, servedListening } from "./listening.ts";
 import { keepOrbit, removeOrbit, servedOrbits } from "./orbits.ts";
 import { SESSION_UNUSED_MS } from "./sessions.ts";
-import { type ShowSecrets, showSources, lookupShows } from "./shows.ts";
+import { type ShowSecrets, showSources, lookupShows, followedCalendar } from "./shows.ts";
 import {
   type PushBatch,
   inWriteTransaction,
@@ -1575,6 +1575,11 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     "GET /v1/ticketmaster/attractions": ticketmaster,
     "GET /v1/ticketmaster/events": ticketmaster,
     "GET /v1/shows": shows,
+    "GET /v1/shows/calendar": withSession(async (_context, session) =>
+      proxiedAnswer(
+        JSON.stringify(await followedCalendar(db, session.accountId, limits.maxFollows)),
+      ),
+    ),
     "GET /v1/looks": lookGallery,
     "POST /v1/looks/apply": applyLook,
     "POST /v1/logs": uploadLog,
