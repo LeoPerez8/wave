@@ -425,8 +425,8 @@ export const SearchResultsList = memo(function SearchResultsList({
     [selecting, isChecked, toggle, start],
   );
   const rowState = useMemo(
-    () => ({ selection: selection.selection, integrated, language, pendingGeniusHit }),
-    [selection.selection, integrated, language, pendingGeniusHit],
+    () => ({ selection: selection.selection, integrated, language, pendingGeniusHit, decorate }),
+    [selection.selection, integrated, language, pendingGeniusHit, decorate],
   );
   const onOpen = useCurrentAction(remember);
   const onRetryGenius = useCurrentAction(retry);

@@ -39,6 +39,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { EmptyState } from "@/components/EmptyState";
 import { Text } from "@/components/Text";
 import { showToast } from "@/overlay/toast";
+import { Crossfade } from "@/motion/Crossfade";
 import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import { perfMark, useRenderCount } from "@/perf/perf";
 import { RecentSearchList } from "@/search/RecentSearchList";
@@ -565,25 +566,34 @@ const SearchContent = memo(function SearchContent({
             >
               {strings.playbackText.gettingYourLibraryReadyToSearch}
             </Text>
-          ) : noResults ? (
-            <EmptyState
-              icon={IconSearch}
-              title={strings.playbackText.noResults}
-              message={strings.playbackText.nothingInYourLibraryMatchesValue(query.trim())}
-            />
           ) : (
-            <SearchResultsList
-              query={pending ? null : query}
-              rows={rows}
-              onOpen={remember}
-              onShowAll={showAll}
-              onShowAllLyrics={showAllLyrics}
-              onGeniusHit={openGeniusHit}
-              pendingGeniusHit={pendingGeniusHit}
-              onRetryGenius={lookupsFailed ? retryLookups : retryGeniusLyrics}
-              integrated={integrated}
-              selection={selection}
-            />
+            // Refining a query keeps the list as it is: only the message taking its place fades.
+            <Crossfade
+              swapKey={noResults ? "none" : "list"}
+              duration={MOTION_MS.searchCrossfade}
+              style={{ flex: 1 }}
+            >
+              {noResults ? (
+                <EmptyState
+                  icon={IconSearch}
+                  title={strings.playbackText.noResults}
+                  message={strings.playbackText.nothingInYourLibraryMatchesValue(query.trim())}
+                />
+              ) : (
+                <SearchResultsList
+                  query={pending ? null : query}
+                  rows={rows}
+                  onOpen={remember}
+                  onShowAll={showAll}
+                  onShowAllLyrics={showAllLyrics}
+                  onGeniusHit={openGeniusHit}
+                  pendingGeniusHit={pendingGeniusHit}
+                  onRetryGenius={lookupsFailed ? retryLookups : retryGeniusLyrics}
+                  integrated={integrated}
+                  selection={selection}
+                />
+              )}
+            </Crossfade>
           )}
         </Animated.View>
       </LayoutAnimationConfig>

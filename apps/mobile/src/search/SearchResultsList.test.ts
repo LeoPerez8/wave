@@ -265,3 +265,40 @@ test("online songs and lyric replies enter only in sight for the same query", ()
     act(() => tree?.unmount());
   }
 });
+
+test("the Library's rows fade in when Show all or a filter brings them, never as a query is typed", () => {
+  let tree: ReactTestRenderer | undefined;
+  const draw = (query: string, names: readonly string[]) => {
+    const props = {
+      query,
+      rows: names.map((name) => ({
+        type: "hit",
+        key: name,
+        top: false,
+        hit: { kind: "artist", name, artist: { id: 1 } },
+      })),
+      selection: { selecting: false, start: ignore },
+      onOpen: ignore,
+    } as unknown as ComponentProps<typeof SearchResultsList>;
+    act(() => {
+      const element = createElement(SearchResultsList, props);
+      if (tree) tree.update(element);
+      else tree = create(element);
+    });
+    return tree!.root
+      .findAll((node) => (node.type as unknown) === "artist")
+      .map((node) => {
+        let row = node.parent;
+        while (row !== null && row.props.style === undefined && row.parent !== null)
+          row = row.parent;
+        return row?.props.style?.opacity !== undefined;
+      });
+  };
+  try {
+    assert.deepEqual(draw("a", ["Ana"]), [false]);
+    assert.deepEqual(draw("a", ["Bia", "Ana"]), [true]);
+    assert.deepEqual(draw("ab", ["Abel", "Ana"]), [false]);
+  } finally {
+    act(() => tree?.unmount());
+  }
+});

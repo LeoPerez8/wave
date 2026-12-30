@@ -128,3 +128,31 @@ left edge.
   changes, and the card eases to its height.
 - In Recognize, Download, Cancel and Try Again are one row that changes in place, and the rows close
   up once it goes.
+
+## Library lists, genres and Search (#3313)
+
+- **A genre becomes its page.** The row's name grows into the title, its count lands on the count
+  line and its bar thins into the line under Find, while the other rows step aside. Back takes them
+  home. With Find scrolled out of sight there is no line to become, so the bar fades out at the top of
+  the page. A genre opened from elsewhere, or from a row cut by the screen's edge, opens as other
+  pages do.
+- **A family splits into its genres.** Each part of the family's bar drops and stretches into the bar
+  of its own genre. The fourth part stands for every genre after the third and goes to the fourth. A
+  part whose genre is out of sight stays where it is, and that genre is simply listed. Closing takes
+  the genres' names away at once, as the rows below close up over them, and the bars gather back.
+  Scrolling, a search or the other view puts every part where it was going, because the list has
+  moved under it.
+- **Search's glyph flies into the field** and draws its underline, then the placeholder shows. Another
+  tab sends it back. Search is the only tab that doesn't slide in, since its field has to stand still
+  to receive the glyph. The keyboard never waits for it, and words typed meanwhile show at once. The
+  button keeps its own glyph: an empty button would read as Search being gone. A phone measured weak
+  shows Search at once, as it does every tab.
+- Albums, Artists and Genres fade in whole when their order or view changes, because nearly every row
+  is somewhere else. Find and Favorites slide the rows that stay and fade in the ones that come. Albums
+  pairs its covers by row, so a narrowed grid mostly fades.
+- The A–Z spine fades as it comes and goes, but rows take their new width at once: easing it would lay
+  out every row on every frame.
+- In Search, Show all and the filters slide and fade the Library's rows. Typing never does, because
+  the results change with each letter.
+- A playlist's history moves the same way as its days, search and filters change it. The search field
+  stays mounted throughout, so it keeps the keyboard.

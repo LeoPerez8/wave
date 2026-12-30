@@ -24,6 +24,7 @@ import { promptForMusicFolder } from "@/library/promptForMusicFolder";
 import { RescanRefreshControl } from "@/library/RescanRefreshControl";
 import { useLocalisation } from "@/localisation/localisation";
 import { useRenderCount } from "@/perf/perf";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { openArmedAnchoredMenu } from "@/motion/menuRequest";
 import { useHomeSelection } from "@/selection/useHomeSelection";
 
@@ -78,19 +79,21 @@ function ScanState() {
   return (
     <>
       <ScanProgressBanner />
-      {empty && (
-        <EmptyState
-          icon={IconStack2}
-          title={strings.library.noMusicFound}
-          message={strings.library.noAudioIn(folderPhrase(roots, strings))}
-          action={
-            <TextButton
-              label={strings.library.chooseMusicFolder}
-              onPress={() => void promptForMusicFolder()}
-            />
-          }
-        />
-      )}
+      <MotionSlot>
+        {empty && (
+          <EmptyState
+            icon={IconStack2}
+            title={strings.library.noMusicFound}
+            message={strings.library.noAudioIn(folderPhrase(roots, strings))}
+            action={
+              <TextButton
+                label={strings.library.chooseMusicFolder}
+                onPress={() => void promptForMusicFolder()}
+              />
+            }
+          />
+        )}
+      </MotionSlot>
     </>
   );
 }

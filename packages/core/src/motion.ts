@@ -67,6 +67,8 @@ export const MOTION_MS = {
   familySplit: 760,
   /** A tapped portrait growing into the artist page's photo, and back. */
   portraitToPage: 620,
+  /** A tapped genre's name growing into its page's title, and back. */
+  genreToPage: 560,
   /** An accepted invite's bar folding into your picture, which then rises to the members line. */
   inviteFold: 340,
   inviteRise: 560,

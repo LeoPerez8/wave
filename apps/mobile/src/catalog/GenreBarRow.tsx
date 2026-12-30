@@ -12,8 +12,11 @@ import type { SelectableRowProps } from "@/selection/selectableRow";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CheckSpace, useCheck } from "./CheckCell";
+import { useGenreSource } from "./genreFlight";
 import { BAR, INDENT, PART_GAP, THIN } from "./genreBars";
 import { CELL } from "./grid";
+
+const AWAY = { opacity: 0 } as const;
 
 type Props = SelectableRowProps & {
   name: string;
@@ -31,6 +34,8 @@ type Props = SelectableRowProps & {
   open?: boolean | null | undefined;
   /** A genre under its open family: stepped in, its bar thin. */
   inFamily?: boolean;
+  /** The genre whose page a tap opens: its name, count and bar fly there. */
+  opens?: number | undefined;
   /** Its bar is on its way from the family's (`FamilySplit`). */
   barAway?: boolean;
   height: number;
@@ -51,6 +56,7 @@ export function GenreBarRow({
   open,
   inFamily = false,
   barAway = false,
+  opens,
   height,
   checked,
   onPress,
@@ -63,6 +69,16 @@ export function GenreBarRow({
   const check = useCheck(checked, name);
   const count = strings.library.songCount(trackCount);
   const bar = inFamily ? THIN : BAR;
+  const songs = strings.library.figure(trackCount);
+  const {
+    title,
+    figure,
+    bar: ownBar,
+    nameAway,
+    countAway,
+    barAway: barFlown,
+    fly,
+  } = useGenreSource(selecting ? undefined : opens, name, songs);
   const shades = parts === undefined ? [{ songs: 1, shade: 1 }] : familyBarParts(parts);
   return (
     <Press
@@ -71,7 +87,10 @@ export function GenreBarRow({
       accessibilityState={
         selecting ? { checked } : typeof open === "boolean" ? { expanded: open } : undefined
       }
-      onPress={onPress}
+      onPress={() => {
+        fly();
+        onPress();
+      }}
       onLongPress={onLongPress}
       onIntent={onIntent}
       haptic="selection"
@@ -85,12 +104,18 @@ export function GenreBarRow({
         <View className="flex-1 justify-end" style={{ paddingBottom: bar.bottom }}>
           <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
             <View className="flex-1 flex-row items-baseline" style={{ gap: CELL * 1.5 }}>
-              <Text variant="subheadline" weight={500} numberOfLines={1} className="flex-1">
-                {name}
-              </Text>
-              <Text variant="footnote" tone="secondary" tabular numberOfLines={1}>
-                {strings.library.figure(trackCount)}
-              </Text>
+              <View className="flex-1 items-start">
+                <View ref={title} collapsable={false} style={nameAway && AWAY}>
+                  <Text variant="subheadline" weight={500} numberOfLines={1}>
+                    {name}
+                  </Text>
+                </View>
+              </View>
+              <View ref={figure} collapsable={false} style={countAway && AWAY}>
+                <Text variant="footnote" tone="secondary" tabular numberOfLines={1}>
+                  {songs}
+                </Text>
+              </View>
             </View>
             {open !== undefined && (
               <View style={{ width: ICON.small.size }}>
@@ -113,12 +138,14 @@ export function GenreBarRow({
           )}
           <View className="bg-separator" style={{ height: bar.height, marginTop: bar.gap }}>
             <View
+              ref={ownBar}
+              collapsable={false}
               className="flex-row"
               style={{
                 height: bar.height,
                 gap: PART_GAP,
                 width: `${(share * 100).toFixed(2)}%`,
-                opacity: barAway ? 0 : 1,
+                opacity: barAway || barFlown ? 0 : 1,
               }}
             >
               {shades.map(({ songs, shade }, index) => (

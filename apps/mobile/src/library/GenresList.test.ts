@@ -85,7 +85,23 @@ const [{ GenresList }] = await loadWithStubs<[typeof import("./GenresList.tsx")]
     "@/selection/selectableRow": {
       selectableRow: "(item, selection, onPress, onLongPress) => ({ onPress, onLongPress })",
     },
-    "./BrowseLists": { ListHead: '"head"', ListTop: "({ head }) => head" },
+    "./BrowseLists": {
+      ListHead: '"head"',
+      ListTop: "({ head }) => head",
+      ListOrNothing: "({ children }) => children",
+      browseOrder: "({ key }) => key",
+    },
+    "@/catalog/ListSpine": { ListSpine: "() => null" },
+    "@/motion/PartingRows": {
+      PartingRows: "({ children }) => children",
+      PartingRow: "({ children }) => children",
+    },
+    "@/motion/rowArrivals": {
+      useRowArrivals: `(() => {
+        const arrivals = { arrivalOf: () => undefined, moveRow: undefined };
+        return () => arrivals;
+      })()`,
+    },
     "./browseSort": {
       useBrowseSort: '(() => { const s = { key: "name", descending: false }; return () => s; })()',
     },
@@ -102,7 +118,6 @@ const [{ GenresList }] = await loadWithStubs<[typeof import("./GenresList.tsx")]
           : { shown: items.filter((item) => describe(item).title.includes(query)), found: [] };
       }`,
     },
-    "./SpineHead": { SpineRow: "({ children }) => children" },
     "./useSpine": { useSpineEntries: "() => ({ show: false, rowInset: 0 })" },
   }),
   "@/lib/persistedSetting": stubModule(`
@@ -193,6 +208,8 @@ test("a family of one genre opens that genre, with nothing to unfold", () =>
     await press("Jazz");
     assert.deepEqual(phone.opened, [1]);
     assert.deepEqual(rows(), ["Jazz", "Metal"]);
+    assert.equal(row("Jazz").props.opens, 1, "its name becomes that genre's title");
+    assert.equal(row("Metal").props.opens, undefined);
   }));
 
 test("a family's Play, Shuffle and menu act on the same genres", () =>
