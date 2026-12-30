@@ -1,6 +1,6 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { RETURN_SPRINGS, toastDuration, toastSwipeDismisses, RADIUS, MOTION_MS } from "@wave/core";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
 import { AccessibilityInfo, View } from "react-native";
 import {
   GestureDetector,
@@ -14,6 +14,7 @@ import Animated, {
   useSharedValue,
   withSpring,
   withTiming,
+  type SharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
@@ -46,6 +47,9 @@ const ACTION_GAP = CELL * 2;
 /** A pill with an action is at least a touch target tall, in dp. */
 const ACTION_MIN_HEIGHT = CELL * 6;
 
+/** How far the action's touch area reaches past the pill's end and bottom, in dp. */
+const ACTION_REACH = CELL * 2;
+
 /**
  * Draws the toast (`showToast`) at the top of the screen, over everything:
  * Now Playing, open cards and menus. Render it at the app root, after the
@@ -69,8 +73,9 @@ export function ToastHost() {
  * The line on a glass pill, centred a gap under the status bar and clear of
  * any camera cutout (the safe area's insets, which follow the rotation). It
  * leaves after Core's `toastDuration` (longer when Android's accessibility
- * timeout asks), on a tap, or on a swipe up. An action sits at its end: a tap
- * there, from half the gap before it to the pill's edge, runs it.
+ * timeout asks), on a tap, or on a swipe up. An action sits at its end, under a
+ * touch area larger than the pill: from the line's end to past the pill's end,
+ * up to the status bar and below the pill. A tap there runs it.
  */
 function ToastPill({ toast }: { toast: Toast }) {
   const { strings } = useLocalisation();
@@ -86,8 +91,8 @@ function ToastPill({ toast }: { toast: Toast }) {
   const expired = useRef(false);
   // How far it's dragged up, in dp: zero or negative.
   const offsetY = useSharedValue(0);
-  // Where the action's tap area starts across the pill, in dp.
-  const actionStart = useRef(Number.POSITIVE_INFINITY);
+  // Where the action's touch area starts across the pill, in dp, once laid out.
+  const [actionStart, setActionStart] = useState<number | null>(null);
   const { id, text, action, icon, leaving } = toast;
 
   // Screen readers say the line as it shows, and the action it offers.
@@ -137,29 +142,6 @@ function ToastPill({ toast }: { toast: Toast }) {
     dismissToast(id);
   };
 
-  const pan = usePanGesture({
-    // Up only: down points into the screen, and sideways is no swipe.
-    activeOffsetY: [-DRAG_SLOP, 1_000_000],
-    failOffsetX: [-DRAG_SLOP, DRAG_SLOP],
-    onActivate: () => {
-      "worklet";
-      scheduleOnRN(startDrag);
-    },
-    onUpdate: (event) => {
-      "worklet";
-      offsetY.set(Math.min(0, event.translationY));
-    },
-    onDeactivate: (event) => {
-      "worklet";
-      scheduleOnRN(endDrag, event.translationY, event.velocityY, event.canceled);
-    },
-  });
-  const tap = useTapGesture({
-    runOnJS: true,
-    onActivate: (event) => (event.x >= actionStart.current ? runToastAction(id) : dismissToast(id)),
-  });
-  const gesture = useExclusiveGestures(pan, tap);
-
   const style = useAnimatedStyle(() => {
     const away = -offsetY.get() / (pillHeight.get() * 2);
     return {
@@ -181,26 +163,30 @@ function ToastPill({ toast }: { toast: Toast }) {
         top: insets.top + chrome.gap,
       }}
     >
-      <GestureDetector gesture={gesture}>
-        <Animated.View
-          accessible
-          accessibilityLabel={spoken}
-          accessibilityHint={strings.settings.dismisses}
-          accessibilityActions={[
-            { name: "activate" },
-            ...(action === null ? [] : [{ name: "action", label: action.label }]),
-          ]}
-          onAccessibilityAction={(event) =>
-            event.nativeEvent.actionName === "action" ? runToastAction(id) : dismissToast(id)
-          }
-          pointerEvents={leaving ? "none" : "auto"}
-          onLayout={({ nativeEvent: { layout } }) => {
-            size.current = { height: Math.max(1, layout.height) };
-            pillHeight.set(size.current.height);
-            setHeight(layout.height);
-          }}
-          style={[
-            {
+      <Animated.View pointerEvents={leaving ? "none" : "box-none"} style={style}>
+        <TapOrSwipe
+          offsetY={offsetY}
+          onDragStart={startDrag}
+          onDragEnd={endDrag}
+          onTap={() => dismissToast(id)}
+        >
+          <View
+            accessible
+            accessibilityLabel={spoken}
+            accessibilityHint={strings.settings.dismisses}
+            accessibilityActions={[
+              { name: "activate" },
+              ...(action === null ? [] : [{ name: "action", label: action.label }]),
+            ]}
+            onAccessibilityAction={(event) =>
+              event.nativeEvent.actionName === "action" ? runToastAction(id) : dismissToast(id)
+            }
+            onLayout={({ nativeEvent: { layout } }) => {
+              size.current = { height: Math.max(1, layout.height) };
+              pillHeight.set(size.current.height);
+              setHeight(layout.height);
+            }}
+            style={{
               borderRadius: radius,
               overflow: "hidden",
               flexDirection: "row",
@@ -208,45 +194,100 @@ function ToastPill({ toast }: { toast: Toast }) {
               paddingHorizontal: PADDING_X,
               paddingVertical: CELL * 1.5,
               minHeight: action === null ? undefined : ACTION_MIN_HEIGHT,
-            },
-            style,
-          ]}
-        >
-          <Glass backdropId={BACKDROP.root} cornerRadius={radius} />
-          {icon == null ? null : (
-            <View
-              accessible={false}
-              importantForAccessibility="no-hide-descendants"
-              style={{ marginRight: CELL * 1.5, flexShrink: 0 }}
-            >
-              {icon}
-            </View>
-          )}
-          <Text
-            numberOfLines={MAX_LINES}
-            variant="subheadline"
-            weight={500}
-            className="shrink text-center"
+            }}
           >
-            {text}
-          </Text>
-          {action === null ? null : (
+            <Glass backdropId={BACKDROP.root} cornerRadius={radius} />
+            {icon == null ? null : (
+              <View
+                accessible={false}
+                importantForAccessibility="no-hide-descendants"
+                style={{ marginRight: CELL * 1.5, flexShrink: 0 }}
+              >
+                {icon}
+              </View>
+            )}
             <Text
-              numberOfLines={1}
-              onLayout={({ nativeEvent: { layout } }) => {
-                actionStart.current = layout.x - ACTION_GAP / 2;
-              }}
-              variant="body"
+              numberOfLines={MAX_LINES}
+              variant="subheadline"
               weight={500}
-              tone="accent"
-              // The line wraps before the action is cut (font scale 1.3).
-              style={{ marginLeft: ACTION_GAP, flexShrink: 0 }}
+              className="shrink text-center"
             >
-              {action.label}
+              {text}
             </Text>
-          )}
-        </Animated.View>
-      </GestureDetector>
+            {action === null ? null : (
+              <Text
+                numberOfLines={1}
+                onLayout={({ nativeEvent: { layout } }) => {
+                  setActionStart(layout.x - ACTION_GAP);
+                }}
+                variant="body"
+                weight={500}
+                tone="accent"
+                // The line wraps before the action is cut (font scale 1.3).
+                style={{ marginLeft: ACTION_GAP, flexShrink: 0 }}
+              >
+                {action.label}
+              </Text>
+            )}
+          </View>
+        </TapOrSwipe>
+        {actionStart === null ? null : (
+          <TapOrSwipe
+            offsetY={offsetY}
+            onDragStart={startDrag}
+            onDragEnd={endDrag}
+            onTap={() => runToastAction(id)}
+          >
+            {/* A view of its own, not hit slop: the pill clips, and the screen under it would get the touch too. */}
+            <View
+              collapsable={false}
+              importantForAccessibility="no"
+              className="absolute"
+              style={{
+                left: actionStart,
+                right: -ACTION_REACH,
+                top: -chrome.gap,
+                bottom: -ACTION_REACH,
+              }}
+            />
+          </TapOrSwipe>
+        )}
+      </Animated.View>
     </View>
   );
+}
+
+/** A part of the toast: a tap runs [onTap], and a swipe up drags the whole toast by [offsetY]. */
+function TapOrSwipe({
+  offsetY,
+  onDragStart,
+  onDragEnd,
+  onTap,
+  children,
+}: {
+  offsetY: SharedValue<number>;
+  onDragStart: () => void;
+  onDragEnd: (translationY: number, velocityY: number, canceled: boolean) => void;
+  onTap: () => void;
+  children: ReactElement;
+}) {
+  const pan = usePanGesture({
+    // Up only: down points into the screen, and sideways is no swipe.
+    activeOffsetY: [-DRAG_SLOP, 1_000_000],
+    failOffsetX: [-DRAG_SLOP, DRAG_SLOP],
+    onActivate: () => {
+      "worklet";
+      scheduleOnRN(onDragStart);
+    },
+    onUpdate: (event) => {
+      "worklet";
+      offsetY.set(Math.min(0, event.translationY));
+    },
+    onDeactivate: (event) => {
+      "worklet";
+      scheduleOnRN(onDragEnd, event.translationY, event.velocityY, event.canceled);
+    },
+  });
+  const tap = useTapGesture({ runOnJS: true, onActivate: onTap });
+  return <GestureDetector gesture={useExclusiveGestures(pan, tap)}>{children}</GestureDetector>;
 }
