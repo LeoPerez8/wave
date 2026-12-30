@@ -26,3 +26,25 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
 - Listening History keeps its rows in one continuous list across midnight. The date heading that follows the visible day changes in place, and moving to another date keeps the list attached to its chosen day while the visible month label changes in place.
 - When Stats changes period, keep rank numbers at their positions. Entries present in both periods move to their new ranks; newcomers fade in and departures fade out. Keep the ranking's existing tie order and chart. Discovery rankings follow the same movement when their tabs or expansion change.
 - Discovery expansion and collapse ease the list height and move visible rows into place. Discovery charts and Habits and Taste summaries arriving after a read fade into the space already reserved for them. Preserve focus, reading position and the entry under the finger through each change.
+
+## DJ and smart playlists (#3315)
+
+- **Similar artists come out from behind the one tapped.** The owner's own idea, so each suggestion
+  shows whose it is. The tap rings the artist and opens the places at once. Up to three circles then
+  leave from behind that portrait, one after the other, slide to their places and show their names,
+  while the rest of the grid slides to make room.
+  - Late ones come out when they arrive, from the same artist, into the places held for them. While
+    the grid is being scrolled or still gliding they wait for it to stop, because places nobody fills
+    close up and would move the grid under the finger.
+  - They leave once. Unselecting an artist keeps the ones it brought, so nothing slides back, and a
+    grid drawn again (from Jam, or DJ reopened) shows them in place. A tap on one still on its way
+    selects it and opens its own from behind it.
+  - An artist added from the search has no place on screen before it's added, so its similar artists
+    fade in.
+- DJ's header and bottom bar fade as the search opens and closes. Search's button closes its space in
+  Jam. Play fades between its disabled, ready and starting looks, and its count opens beside it.
+- Results that stay as the search is typed slide to their new places.
+- A smart playlist's old list dims while new rules are worked out and brightens as the new one takes
+  its place. A first answer fades in.
+- In the rules editor, rules, groups and the second year open and close their own space. Filtering a
+  rule's values slides the ones that stay; scrolling them never animates.

@@ -7,6 +7,7 @@ import {
   djArtistTile,
   djCells,
   djOpened,
+  djOpenedTiles,
   djPageRead,
   djPagesNeeded,
   djReduce,
@@ -282,5 +283,55 @@ describe("the page DJ reads for a tile", () => {
 
   test("a saved page with no similar artists lists none", () => {
     assert.deepEqual(djPageRead(found(0), DAY), { ask: false, artists: [] });
+  });
+});
+
+describe("which tile opened which", () => {
+  const graph = graphOf({
+    Portishead: ["Tricky", "Lamb", "Morcheeba"],
+    Tricky: ["Massive Attack", "Portishead"],
+    Air: ["Lamb", "Zero 7"],
+  });
+  /** Each opened tile as "name < opener", with its order and depth. */
+  const opened = (state: DjState) =>
+    [...djOpenedTiles(state)].map(([key, { of, order, depth }]) => {
+      const name = (tileKey: string) => state.tiles.find((each) => each.key === tileKey)?.name;
+      return [`${name(key)} < ${name(of)}`, order, depth];
+    });
+
+  test("a grid nobody tapped has none, and unselecting forgets none", () => {
+    const grid = djOpened([tile("Portishead"), tile("Air")]);
+    assert.deepEqual(opened(grid), []);
+    const once = tap(grid, "Portishead", graph);
+    assert.deepEqual(opened(tap(once, "Portishead", graph)), opened(once));
+  });
+
+  test("quick taps, on opened tiles too, give each newcomer to one opener", () => {
+    let state = djOpened([tile("Portishead"), tile("Air")]);
+    for (const name of ["Portishead", "Air", "Tricky"]) state = tap(state, name, graph);
+    assert.deepEqual(opened(state), [
+      ["Tricky < Portishead", 0, 1],
+      ["Lamb < Portishead", 1, 1],
+      ["Morcheeba < Portishead", 2, 1],
+      ["Zero 7 < Air", 0, 1],
+      ["Massive Attack < Tricky", 0, 2],
+    ]);
+    assert.equal(new Set(names(state)).size, state.tiles.length);
+  });
+
+  test("late ones follow those already out, whichever page arrives first", () => {
+    let state = djOpened([tile("Tricky"), tile("Air")]);
+    for (const name of ["Tricky", "Air"]) state = tap(state, name, graph);
+    state = page(state, "Air", ["Lamb", "Morcheeba", "Bonobo"]);
+    state = page(state, "Tricky", ["Morcheeba", "Martina"]);
+    assert.deepEqual(opened(state), [
+      ["Massive Attack < Tricky", 0, 1],
+      ["Portishead < Tricky", 1, 1],
+      ["Martina < Tricky", 2, 1],
+      ["Lamb < Air", 0, 1],
+      ["Zero 7 < Air", 1, 1],
+      ["Morcheeba < Air", 2, 1],
+    ]);
+    assert.deepEqual(opened(page(state, "Air", null)), opened(state));
   });
 });
