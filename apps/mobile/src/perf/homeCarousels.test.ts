@@ -12,12 +12,7 @@ import { test } from "node:test";
 const source = (path: string) => readFileSync(join(import.meta.dirname, "..", path), "utf8");
 
 /** Home's rows of covers that scroll sideways, by file. */
-const HOME_CAROUSELS = [
-  "home/HomeSection.tsx",
-  "home/HomeSections.tsx",
-  "home/NewReleases.tsx",
-  "home/UpcomingShows.tsx",
-];
+const HOME_CAROUSELS = ["home/HomeSection.tsx", "home/HomeSections.tsx", "home/NewReleases.tsx"];
 
 test("a recycled cover row is a horizontal Legend List that recycles its cells", () => {
   const row = source("catalog/CoverRow.tsx");

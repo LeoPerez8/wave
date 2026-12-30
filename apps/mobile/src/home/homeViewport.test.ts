@@ -6,8 +6,6 @@ import {
   homeMenuCommand,
   homeMenuPlans,
   homeViewportBody,
-  showTicketRowHeight,
-  showWindow,
   type HomeCardMenu,
   type HomeViewportBody,
   type HomeViewportCard,
@@ -185,23 +183,6 @@ test("a native menu row runs once, only on the revision its card's current plan 
   assert.equal(homeMenuCommand(plans, 0, { ...row, menuAction: "deletePlaylist" }), null);
   assert.equal(homeMenuCommand(plans, 0, { ...row, cardId: "show:8" }), null);
   assert.equal(homeMenuCommand(plans, 0, { ...row, action: "press" }), null);
-});
-
-test("every ticket up to the bound is published, so a fling never outruns the window", () => {
-  assert.deepEqual(showWindow(0, 25), { start: 0, end: 0 });
-  assert.deepEqual(showWindow(240, 200), { start: 0, end: 240 });
-  for (const first of [0, 1, 513, 9999, 760]) {
-    const { start, end } = showWindow(10000, first);
-    assert.equal(end - start, 240);
-    assert.ok(start <= first && end > first);
-    assert.ok(first - start >= Math.min(first, 80));
-  }
-});
-
-test("the carousel's height grows with the text and never shrinks below the standard size", () => {
-  assert.equal(showTicketRowHeight(1), 200);
-  assert.equal(showTicketRowHeight(0.85), 200);
-  assert.equal(showTicketRowHeight(1.3), 236);
 });
 
 function revisedShelf(revision: string) {

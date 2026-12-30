@@ -341,7 +341,7 @@ Content stays flat, without shadows or elevation. Depth comes from the tone ramp
 
 ### Named Rules
 
-**The Flat Field Rule.** Surfaces never cast shadows. Separate things with a ramp step or a hairline. Glass belongs to the floating surfaces listed above; content stays on the ground. Genius About and annotation content, private-copy notices and release-kind labels use type and spacing, without boxed cards or chips. The Upcoming Shows ticket remains a deliberate flat `fill` field.
+**The Flat Field Rule.** Surfaces never cast shadows. Separate things with a ramp step or a hairline. Glass belongs to the floating surfaces listed above; content stays on the ground. Genius About and annotation content, private-copy notices and release-kind labels use type and spacing, without boxed cards or chips. The Upcoming Shows ticket uses a flat neutral paper field.
 
 ## Shapes
 
@@ -521,7 +521,7 @@ Adjust (`src/dj/DjAdjust.tsx`) is a glass sheet over DJ's grid, never a screen o
 
 ### Show Card
 
-Home's Upcoming Shows draws each show as a ticket (`src/home/UpcomingShows.tsx`), the one content card that is a field, so a show never reads as an album, a mix or a playlist. A flat `fill` field on its side (272dp at the standard font size, in a sideways row like Home's shelves): a stub with the day in Large title 300, the month as a catalog line under it (never over it), the weekday in Footnote graphite and the time in Footnote 500 ink; a perforation of two notches and a column of 2dp holes in the ground's tone; then the artist's 40dp circle, name in Body 500 ink, city in Footnote ink and venue in Footnote graphite. Square, flat, no new colour. It widens and grows with the system font size, and a row's cards share the tallest one's height. Tap opens the ticket page; long press offers Go to Artist and Open Tickets.
+Home's Upcoming Shows uses a single stack between the page margins. Up to two inset edges peek above the first ticket. The landscape ticket has a 16dp radius, a hairline and no shadow. Neutral graphite (#1c1c1e) or off-white (#fafafa) keeps the artist photo prominent. The inset portrait fills about two thirds of the width. The artist leads in Body 600, with the weekday and date alongside or below. A line of round perforations separates the fixed right stub. The city leads, followed by venue and optional time. Decorative bars and spaced date digits close the stub. Swiping cycles the stack without tilting or tearing. Tap opens the official page and long press opens the menu.
 
 ### Text Field
 
