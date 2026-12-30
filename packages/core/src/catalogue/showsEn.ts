@@ -3,6 +3,8 @@ import { formatNumber } from "../formatting.ts";
 
 export const showsEn = {
   country: "Country",
+  states: "States",
+  allStates: "All states",
   phoneRegion: "Phone's region",
   releases: "New music",
   level: "New music and shows",
