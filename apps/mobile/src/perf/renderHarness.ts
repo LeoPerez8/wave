@@ -76,9 +76,15 @@ export const resetSharedValueWrites = (): void => {
 export const countingReanimated = stubModule(`
   import { useState, createElement } from ${react};
   const counts = (globalThis.${COUNTS_KEY} ??= { sharedValues: 0, animatedStyles: 0 });
+  const entering = { duration: () => entering, reduceMotion: () => entering };
+  export const FadeIn = entering, FadeOut = entering;
+  export const FadeInDown = entering, FadeOutUp = entering;
+  export const LinearTransition = entering;
+  export const ReduceMotion = { System: "system", Never: "never" };
   export const LayoutAnimationConfig = ({ children }) => children;
   export const createAnimatedComponent = component => component;
-  export const Easing = { out: value => value, exp: value => value };
+  export const Easing = { out: value => value, exp: "exp", cubic: "cubic", quad: "quad", bezier: (...values) => values };
+  export const interpolateColor = (_value, _input, colors) => colors[0];
   export const useReducedMotion = () => false;
   export const makeMutable = initial => {
     counts.sharedValues++;
@@ -87,6 +93,7 @@ export const countingReanimated = stubModule(`
     return { get: () => value, set: write, get value() { return value; }, set value(next) { write(next); } };
   };
   export const useSharedValue = initial => useState(() => makeMutable(initial))[0];
+  export const useDerivedValue = read => ({ get value() { return read(); } });
   // Read live, as a phone's UI thread would apply it: each property reads the values now.
   // One handle per hook for its whole life, as Reanimated keeps it; it reads the latest updater.
   export const useAnimatedStyle = read => {

@@ -169,7 +169,8 @@ const homeStubs = {
     export default { View:"AnimatedView" };
     export const useReducedMotion = () => false;
     export const LayoutAnimationConfig = ({children})=>children;
-    export const Easing = { out: value=>value };
+    export const Easing = { out: value=>value, exp: "exp", cubic: "cubic", quad: "quad" };
+    export const interpolateColor = (_value, _input, colors) => colors[0];
     export const withTiming = value=>value;
     export const useAnimatedStyle = (style) => style();
     export const useAnimatedRef = () => useRef({ scrollTo: () => {} });
@@ -1121,6 +1122,16 @@ test("Home swipes across the two shortcut lists and restores each page on a tab 
   act(() => {
     tabs()[0]!.props.onLayout({ nativeEvent: { layout: { x: 0, width: 112 } } });
     tabs()[1]!.props.onLayout({ nativeEvent: { layout: { x: 112, width: 132 } } });
+    tabs()[0]!
+      .findByType("view" as never)
+      .props.onLayout({
+        nativeEvent: { layout: { x: 0, width: 100 } },
+      });
+    tabs()[1]!
+      .findByType("view" as never)
+      .props.onLayout({
+        nativeEvent: { layout: { x: 12, width: 120 } },
+      });
   });
   swipe(1.5);
   const indicator = tree.root.findByType("TabStrip" as never).findByType("AnimatedView" as never);

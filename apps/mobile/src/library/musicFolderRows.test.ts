@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import {
+  countingReanimated,
   iconStubs,
   loadWithStubs,
   nativeStubs,
@@ -39,6 +40,7 @@ const [{ default: Folders }] = await loadWithStubs<[typeof import("../app/music-
         "./Text": { Text: '"text"' },
         "@/catalog/Hairline": { Hairline: '"divider"' },
         "@/motion/Press": { Press: '"press"' },
+        "@/motion/MotionSlot": { MotionSlot: "({ children }) => children" },
         "@/settings/SettingsPage": { SettingsSectionHeading: '"heading"', SettingsNote: '"note"' },
         "@/pageGradient/PageGradient": { PageTopGradient: '"gradient"' },
         "@/components/ScreenHeader": { ScreenHeader: '"header"' },
@@ -48,13 +50,21 @@ const [{ default: Folders }] = await loadWithStubs<[typeof import("../app/music-
       },
     ),
     ...nativeStubs(),
+    "expo-router": stubModule(`
+      export const usePathname = () => "/";
+      export const useIsFocused = () => true;
+      export const useFocusEffect = () => {};
+    `),
     ...iconStubs({
       IconFolder: "folder",
       IconFolderMinus: "excluded",
       IconChevronUp: "up",
       IconChevronDown: "down",
     }),
-    "react-native-reanimated": stubModule('export default {ScrollView:"scroll"};'),
+    "react-native-reanimated": stubModule(`
+      export * from ${JSON.stringify(countingReanimated)};
+      export default { View: "AnimatedView", ScrollView: "scroll" };
+    `),
   },
 );
 

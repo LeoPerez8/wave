@@ -50,7 +50,18 @@ export const registerStubHooks = (
         : specifier;
       return resolve(aliased, context, nextResolve);
     },
-    load,
+    load: (url, context, nextLoad) => {
+      // Native CommonJS packages can require React Native while these tests replace it with a
+      // data URL. Node treats that URL as a filesystem path on the CJS loading path unless the
+      // hook supplies its module source directly.
+      if (url.startsWith("data:text/javascript,"))
+        return {
+          format: "module",
+          source: decodeURIComponent(url.slice("data:text/javascript,".length)),
+          shortCircuit: true,
+        };
+      return load ? load(url, context, nextLoad) : nextLoad(url, context);
+    },
   });
 
 interface Babel {
