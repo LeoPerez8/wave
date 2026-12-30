@@ -5,13 +5,14 @@ import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { grid } from "@/catalog/grid";
+import { FlightEnd } from "@/motion/FlightLayer";
 import { usePageScroll, usePageScrollStart } from "@/pageGradient/pageScroll";
 import { usePageGradient } from "@/settings/pageGradient";
 
 import { CompactTitle, CompactTitleGround } from "./CompactTitle";
 import { BackButton } from "./BackButton";
 import { Text } from "./Text";
-import { COMPACT_TITLE_SCALE, headerTitleStyle } from "./textVariants";
+import { COMPACT_TITLE_SCALE, headerTitleStyle, LARGE_TITLE_SIZE } from "./textVariants";
 import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
 import { TITLE_CONTROL, TITLE_CONTROL_OUTDENT, TITLE_LEADING_OUTDENT } from "./titleMenu";
 
@@ -37,9 +38,11 @@ export function useOverlayHeaderHeight(): number {
 function HeaderTitle({
   title,
   titleLongPress,
+  flight,
 }: {
   title: string;
   titleLongPress: TitleLongPress | undefined;
+  flight: string | undefined;
 }) {
   const scroll = usePageScroll();
   const start = usePageScrollStart();
@@ -54,29 +57,38 @@ function HeaderTitle({
           });
     return headerTitleStyle(scale);
   });
+  const words = (
+    <TitlePress titleLongPress={titleLongPress}>
+      <View style={{ minHeight: BACK_ROW, justifyContent: "center" }}>
+        <Text
+          accessibilityRole="header"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          animated
+          style={shrink}
+          minimumFontScale={COMPACT_TITLE_SCALE}
+          variant="largeTitle"
+        >
+          {title}
+        </Text>
+      </View>
+    </TitlePress>
+  );
   return (
     // The title hugs its text, so a long press's highlight does too, up to the row's room.
     <View className="mr-1 flex-1 items-start">
-      <View style={{ maxWidth: "100%" }}>
-        <TitlePress titleLongPress={titleLongPress}>
-          <View style={{ minHeight: BACK_ROW, justifyContent: "center" }}>
-            <Text
-              accessibilityRole="header"
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              animated
-              style={shrink}
-              minimumFontScale={COMPACT_TITLE_SCALE}
-              variant="largeTitle"
-            >
-              {title}
-            </Text>
-          </View>
-        </TitlePress>
-      </View>
+      {flight ? (
+        <FlightEnd flight={flight} part="name" size={LARGE_TITLE_SIZE} style={HUGS}>
+          {words}
+        </FlightEnd>
+      ) : (
+        <View style={HUGS}>{words}</View>
+      )}
     </View>
   );
 }
+
+const HUGS = { maxWidth: "100%" } as const;
 
 // Back's glyph and the last control's sit on the page's margins.
 const ROW = {
@@ -100,6 +112,7 @@ export function ScreenHeader({
   actions,
   overlay = false,
   rowStyle,
+  titleFlight,
 }: {
   title?: string | undefined;
   titleLongPress?: TitleLongPress | undefined;
@@ -112,6 +125,8 @@ export function ScreenHeader({
   overlay?: boolean;
   /** An animated style for the row of an [overlay] header. */
   rowStyle?: ComponentProps<typeof Animated.View>["style"];
+  /** The flight that brings the title from the row tapped, as its `name`. */
+  titleFlight?: string | undefined;
 }) {
   const insets = useSafeAreaInsets();
   const gradient = usePageGradient();
@@ -126,7 +141,7 @@ export function ScreenHeader({
           <CompactTitle />
         </View>
       ) : (
-        <HeaderTitle title={title} titleLongPress={titleLongPress} />
+        <HeaderTitle title={title} titleLongPress={titleLongPress} flight={titleFlight} />
       )}
       {title !== undefined && <TitleMenuButton titleLongPress={titleLongPress} />}
       {actions}

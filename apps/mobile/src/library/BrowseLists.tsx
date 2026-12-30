@@ -20,23 +20,28 @@ import {
   narrowToFavorites,
   sortAlbums,
   sortNames,
+  type BrowseSort,
   type FindableListKind,
   type PlaylistFindText,
 } from "@wave/core";
 import { useCallback, useMemo, type ReactElement, type ReactNode } from "react";
 import { useFocusEffect } from "expo-router";
 import { useWindowDimensions, View } from "react-native";
+import Animated from "react-native-reanimated";
 
-import { AlphabetSpine } from "@/catalog/AlphabetSpine";
+import { ListSpine } from "@/catalog/ListSpine";
 import { returnPendingArtworkToSource } from "@/motion/measuredArtwork";
 import { ArtistCardRow } from "@/catalog/cards/ArtistCard";
-import { CatalogLine } from "@/catalog/CatalogLine";
+import { CountLine } from "@/catalog/CatalogLine";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
 import { FilterPill } from "@/components/FilterPill";
 import { Text } from "@/components/Text";
 import { ScanProgressBanner } from "@/components/ScanProgressBanner";
+import { Crossfade } from "@/motion/Crossfade";
+import { MotionSlot } from "@/motion/MotionSlot";
+import { useRowArrivals } from "@/motion/rowArrivals";
 import { PartingRow, PartingRows } from "@/motion/PartingRows";
 import { openArtistActions } from "@/playback/ActionsMenu";
 import type { ActionItems } from "@/playback/actionTargets";
@@ -65,7 +70,7 @@ export function ListHead({ line, sortControl }: { line: string; sortControl: Rea
     <View style={{ paddingBottom: CELL }}>
       <ScanProgressBanner />
       <LineWithActions actions={sortControl}>
-        <CatalogLine>{line}</CatalogLine>
+        <CountLine>{line}</CountLine>
       </LineWithActions>
     </View>
   );
@@ -119,16 +124,18 @@ function CountHead({
   shown: number;
   favorites: FavoritesNarrowing;
 }) {
-  const count = <ListHead line={line} sortControl={sortControl} />;
-  if (favorites.owners === null || shown > 0) return count;
   return (
     <>
-      {count}
-      <View style={{ paddingTop: CELL * 3 }}>
-        <Text variant="subheadline" tone="secondary">
-          {favorites.empty}
-        </Text>
-      </View>
+      <ListHead line={line} sortControl={sortControl} />
+      <MotionSlot>
+        {favorites.owners !== null && shown === 0 && (
+          <View style={{ paddingTop: CELL * 3 }}>
+            <Text variant="subheadline" tone="secondary">
+              {favorites.empty}
+            </Text>
+          </View>
+        )}
+      </MotionSlot>
     </>
   );
 }
@@ -162,8 +169,17 @@ export function ListTop({
   );
 }
 
+/** A list, or the [empty] message in its place, which fades to the list as the scan finds something. */
+export function ListOrNothing({ empty, children }: { empty: string | null; children: ReactNode }) {
+  return (
+    <Crossfade swapKey={empty === null ? "list" : "nothing"} style={{ flex: 1 }}>
+      {empty === null ? children : <NothingYet message={empty} />}
+    </Crossfade>
+  );
+}
+
 /** Shown while a list has nothing: the scan may still be finding it. */
-export function NothingYet({ message }: { message: string }) {
+function NothingYet({ message }: { message: string }) {
   const scanStatus = useScanStatus();
   const { strings } = useLocalisation();
   return (
@@ -205,7 +221,12 @@ type NameListProps<A> = {
   sortControl: ReactNode;
   /** Whether the list's order is by name, so it has an A–Z spine. */
   alphabetical: boolean;
+  /** The order chosen: in another one the rows fade in at their new places. */
+  order: string;
 };
+
+/** A list's order by name: its rows fade in when another is chosen. */
+export const browseOrder = ({ key, descending }: BrowseSort): string => `${key}:${descending}`;
 
 const NO_SORT_KEYS: readonly string[] = [];
 
@@ -221,6 +242,7 @@ function NameList<A>({
   favorites,
   sortControl,
   alphabetical,
+  order,
 }: NameListProps<A>) {
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
@@ -236,21 +258,25 @@ function NameList<A>({
   // The Favorites pill hides checked items without unchecking them; the actions still take them.
   const lookup = useKeptItems(items, keyOf);
   const selection = useListSelection({ items, keyOf, target, lookup });
-  // Legend List draws a mounted row again only when its item or this changes.
-  const rowState = useMemo(() => ({ selection }), [selection]);
   const find = useFindInLegendList(list, items, findIn.by, true);
+  const { arrivalOf, moveRow } = useRowArrivals(find.shown, keyOf, { scope: order });
+  // Legend List draws a mounted row again only when its item or this changes, and a row knows its
+  // place in the list.
+  const rowState = useMemo(
+    () => ({ selection, arrivalOf, rows: find.shown }),
+    [selection, arrivalOf, find.shown],
+  );
   const { legendProps } = useListScroll(find.initialOffset, true);
   const inset = find.found === null ? spine.rowInset : 0;
   const renderItem = useCallback(
     ({ item, index }: { item: A; index: number }) => (
-      <PartingRow index={index} style={{ marginRight: inset }}>
+      <PartingRow index={index} style={[{ marginRight: inset }, arrivalOf(keyOf(item))]}>
         {renderRow(item, selection, inset)}
       </PartingRow>
     ),
-    [renderRow, selection, inset],
+    [renderRow, selection, inset, arrivalOf, keyOf],
   );
 
-  if (favorites.unfilteredCount === 0) return <NothingYet message={empty} />;
   const head = (
     <CountHead
       line={strings.library.kindCounts.artist(items.length)}
@@ -260,46 +286,47 @@ function NameList<A>({
     />
   );
   return (
-    <FindFrame find={find} of={findIn.of} aside={<FavoritesPill pill={favorites.pill} />}>
-      <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
-        <PartingRows>
-          <AnimatedLegendList
-            {...legendProps}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            renderScrollComponent={heldAnimatedListScroll}
-            ref={list}
-            className="flex-1"
-            data={find.shown}
-            keyExtractor={keyOf}
-            renderItem={renderItem}
-            extraData={rowState}
-            estimatedItemSize={rowHeight}
-            getFixedItemSize={() => rowHeight}
-            recycleItems
-            contentContainerStyle={{
-              paddingLeft: grid.margin,
-              paddingRight: grid.margin,
-              paddingBottom: bottomInset,
-              minHeight: find.minHeight,
-            }}
-            initialScrollOffset={find.initialScrollOffset}
-            ListHeaderComponent={
-              <ListTop find={find} of={findIn.of} spine={spine} favorites={favorites} head={head} />
-            }
-          />
-        </PartingRows>
-      </View>
-      {spine.show && find.found === null && (
-        <AlphabetSpine
-          backdropId={spine.backdropId}
-          entries={spine.entries}
-          onJump={spine.onJump}
-          topRow={spine.topRow}
-          headHeight={spine.headHeight}
-        />
-      )}
-    </FindFrame>
+    <ListOrNothing empty={favorites.unfilteredCount === 0 ? empty : null}>
+      <FindFrame find={find} of={findIn.of} aside={<FavoritesPill pill={favorites.pill} />}>
+        <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
+          <PartingRows>
+            <AnimatedLegendList
+              {...legendProps}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              renderScrollComponent={heldAnimatedListScroll}
+              ref={list}
+              className="flex-1"
+              data={find.shown}
+              keyExtractor={keyOf}
+              renderItem={renderItem}
+              extraData={rowState}
+              itemLayoutAnimation={moveRow}
+              estimatedItemSize={rowHeight}
+              getFixedItemSize={() => rowHeight}
+              recycleItems
+              contentContainerStyle={{
+                paddingLeft: grid.margin,
+                paddingRight: grid.margin,
+                paddingBottom: bottomInset,
+                minHeight: find.minHeight,
+              }}
+              initialScrollOffset={find.initialScrollOffset}
+              ListHeaderComponent={
+                <ListTop
+                  find={find}
+                  of={findIn.of}
+                  spine={spine}
+                  favorites={favorites}
+                  head={head}
+                />
+              }
+            />
+          </PartingRows>
+        </View>
+        <ListSpine spine={find.found === null ? spine : undefined} />
+      </FindFrame>
+    </ListOrNothing>
   );
 }
 
@@ -371,6 +398,7 @@ export function ArtistsList({ empty }: { empty: string }) {
         findIn={findArtists}
         sortControl={<BrowseSortButton list="artists" />}
         alphabetical={browseSortHasSpine(sort)}
+        order={browseOrder(sort)}
       />
     </ReadList>
   );
@@ -432,17 +460,22 @@ export function AlbumsList({ empty }: { empty: string }) {
   const { legendProps } = useListScroll(find.initialOffset, true);
   const rows = useMemo(() => albumPairs(find.shown), [find.shown]);
   const selection = useAlbumSelection(albums);
-  const rowState = useMemo(() => ({ tile, selection }), [tile, selection]);
+  const { arrivalOf, moveRow } = useRowArrivals(rows, pairKey, {
+    scope: browseOrder(sort),
+    arrives: read === "ready",
+  });
+  const rowState = useMemo(() => ({ tile, selection, arrivalOf }), [tile, selection, arrivalOf]);
   const renderItem = useCallback(
     ({ item }: { item: readonly AlbumRow[] }) => (
-      <AlbumPair albums={item} size={tile} selection={selection} />
+      <Animated.View style={arrivalOf(pairKey(item))}>
+        <AlbumPair albums={item} size={tile} selection={selection} />
+      </Animated.View>
     ),
-    [tile, selection],
+    [tile, selection, arrivalOf],
   );
 
   if (read !== "ready")
     return <LibraryReadFeedback queryKey="albums" state={read} list="albums" shape="albums" scan />;
-  if (all.length === 0) return <NothingYet message={empty} />;
   const head = (
     <CountHead
       line={strings.library.albumCount(albums.length)}
@@ -453,44 +486,39 @@ export function AlbumsList({ empty }: { empty: string }) {
   );
   return (
     <ReadList waited={waited}>
-      <FindFrame find={find} of="albums" aside={<FavoritesPill pill={favorites.pill} />}>
-        <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
-          <AnimatedLegendList
-            {...legendProps}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            renderScrollComponent={heldAnimatedListScroll}
-            ref={list}
-            className="flex-1"
-            data={rows}
-            keyExtractor={pairKey}
-            renderItem={renderItem}
-            extraData={rowState}
-            estimatedItemSize={rowHeight}
-            getFixedItemSize={() => rowHeight}
-            recycleItems
-            contentContainerStyle={{
-              paddingLeft: grid.margin,
-              paddingRight: grid.margin,
-              paddingBottom: bottomInset,
-              minHeight: find.minHeight,
-            }}
-            initialScrollOffset={find.initialScrollOffset}
-            ListHeaderComponent={
-              <ListTop find={find} of="albums" spine={spine} favorites={favorites} head={head} />
-            }
-          />
-        </View>
-        {spine.show && find.found === null && (
-          <AlphabetSpine
-            backdropId={spine.backdropId}
-            entries={spine.entries}
-            onJump={spine.onJump}
-            topRow={spine.topRow}
-            headHeight={spine.headHeight}
-          />
-        )}
-      </FindFrame>
+      <ListOrNothing empty={all.length === 0 ? empty : null}>
+        <FindFrame find={find} of="albums" aside={<FavoritesPill pill={favorites.pill} />}>
+          <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
+            <AnimatedLegendList
+              {...legendProps}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              renderScrollComponent={heldAnimatedListScroll}
+              ref={list}
+              className="flex-1"
+              data={rows}
+              keyExtractor={pairKey}
+              renderItem={renderItem}
+              extraData={rowState}
+              itemLayoutAnimation={moveRow}
+              estimatedItemSize={rowHeight}
+              getFixedItemSize={() => rowHeight}
+              recycleItems
+              contentContainerStyle={{
+                paddingLeft: grid.margin,
+                paddingRight: grid.margin,
+                paddingBottom: bottomInset,
+                minHeight: find.minHeight,
+              }}
+              initialScrollOffset={find.initialScrollOffset}
+              ListHeaderComponent={
+                <ListTop find={find} of="albums" spine={spine} favorites={favorites} head={head} />
+              }
+            />
+          </View>
+          <ListSpine spine={find.found === null ? spine : undefined} />
+        </FindFrame>
+      </ListOrNothing>
     </ReadList>
   );
 }

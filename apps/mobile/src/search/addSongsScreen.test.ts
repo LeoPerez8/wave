@@ -48,6 +48,8 @@ const [{ default: AddPlaylistSongsScreen }] = await loadWithStubs<
     "@/search/SearchField": {
       SearchField: "({ onChange }) => { globalThis.addSongsTest.type = onChange; return null; }",
     },
+    "@/motion/Crossfade": { Crossfade: "({ children }) => children" },
+    "@/motion/rowArrivals": { useRowArrivals: "() => ({ decorateRow: (row) => row })" },
     "@/library/hooks": { usePlaylist: "() => undefined" },
     "@/search/searchIndex": {
       useSearchIndex: `() => {

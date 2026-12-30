@@ -25,7 +25,7 @@ export const flightStubs = {
   ...nativeStubs(),
   "react-native": stubModule(`
     export const View = "view", Text = "text";
-    export const StyleSheet = { absoluteFill: {} };
+    export const StyleSheet = { absoluteFill: {}, hairlineWidth: 0.5, create: styles => styles };
     export const Dimensions = { get: () => ({ width: 384, height: 832, fontScale: 1 }) };
     export const useWindowDimensions = () => ({ width: 384, height: 832, fontScale: 1 });
   `),
@@ -37,7 +37,10 @@ export const flightStubs = {
   "react-native-reanimated": stubModule(`
     import { createElement, useEffect, useState } from ${react};
     const { running } = globalThis.__flightPhone;
-    export const Easing = { linear: at => at };
+    export const Easing = { linear: at => at, cubic: at => at, out: ease => ease };
+    export const useSharedValue = initial => useState(() => makeMutable(initial))[0];
+    export const interpolate = (at, [from, to], [low, high]) =>
+      low + (high - low) * Math.min(1, Math.max(0, (at - from) / (to - from)));
     export const ReduceMotion = {};
     export const interpolateColor = (at, _, [from, to]) => at < 0.5 ? from : to;
     const mix = (from, to, at) => typeof to === "number" ? from + (to - from) * at

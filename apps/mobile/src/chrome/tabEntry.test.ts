@@ -31,6 +31,8 @@ const harness = {
   timings: [] as Timing[],
   ended: [] as number[],
   motions: [] as [number, number][],
+  /** What Search's glyph was told to do. */
+  glyph: [] as string[],
 };
 Object.assign(globalThis, { __tabEntryTest: harness });
 const h = "globalThis.__tabEntryTest";
@@ -86,8 +88,13 @@ const [{ useTabEntry }] = await loadWithStubs<[typeof import("./tabEntry.ts")]>(
       export const usePhoneEffects = () => scope.effects;
       export const measuredVerdict = () => scope.verdict;
     `),
+    "@/search/glyphFlight": stubModule(`
+      const { glyph } = ${h};
+      export const sendSearchGlyph = () => glyph.push("send");
+      export const recallSearchGlyph = () => glyph.push("recall");
+    `),
     "@/settings/tabBar": stubModule(`
-      const bar = ["index", "library", "playlists"];
+      const bar = ["index", "library", "playlists", "search"];
       export const useTabBar = () => bar;
     `),
   },
@@ -120,6 +127,7 @@ beforeEach(() => {
   harness.timings.length = 0;
   harness.ended.length = 0;
   harness.motions.length = 0;
+  harness.glyph.length = 0;
 });
 
 test("the tab rests in place until a tap brings it in", () => {
@@ -259,4 +267,24 @@ test("a phone measured full slides, and so does one not measured yet", () => {
   const unmeasured = mount();
   unmeasured.enter("index", "library");
   assert.deepEqual(look(unmeasured), { opacity: 0.5, translateX: 8 });
+});
+
+test("Search comes in without travelling: its glyph flies instead, and back as another tab opens", () => {
+  const entry = mount();
+  entry.enter("index", "library");
+  assert.deepEqual(harness.glyph, []);
+  entry.enter("library", "search");
+  assert.deepEqual(look(entry), { opacity: 0.5, translateX: 0 });
+  assert.deepEqual(harness.glyph, ["send"]);
+  entry.enter("search", "library");
+  assert.deepEqual(look(entry), { opacity: 0.5, translateX: -8 });
+  assert.deepEqual(harness.glyph, ["send", "recall"]);
+});
+
+test("a phone measured weak shows Search at once, and its glyph stays put", () => {
+  harness.verdict = { effects: "simple" };
+  const entry = mount();
+  entry.enter("index", "search");
+  entry.enter("search", "index");
+  assert.deepEqual(harness.glyph, []);
 });
