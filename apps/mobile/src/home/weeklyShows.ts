@@ -1,7 +1,7 @@
 import { refreshWeeklyShows } from "@wave/client/follows/refreshWeeklyShows";
 import * as Effect from "effect/Effect";
 import { LibraryStore } from "@/library/LibraryStore";
-import { followsSaved } from "@/library/followsSaved";
+import { calendarChecked, calendarVersion } from "@/library/followsSaved";
 import { appRuntime } from "@/library/runtime";
 import { showsConfigured } from "@/library/showsAvailability";
 import { online } from "@/native/waveNative";
@@ -18,7 +18,7 @@ export const checkWeeklyShows = (): Promise<boolean> => {
   if (!showsConfigured || !followedArtistsEnabled() || currentFollowCountry() !== "BR")
     return Promise.resolve(false);
   if (checking) return checking;
-  const version = followsSaved.get();
+  const version = calendarVersion();
   if (
     checked?.version === version &&
     checked.account === waveAccountNow() &&
@@ -35,7 +35,8 @@ export const checkWeeklyShows = (): Promise<boolean> => {
           accountId: waveAccountNow,
           online,
           ask: askWaveService,
-          onSuccess: () => {
+          onSuccess: (follows) => {
+            calendarChecked(follows, version);
             checked = { account: waveAccountNow(), version, at: Date.now() };
           },
         }),
@@ -45,7 +46,7 @@ export const checkWeeklyShows = (): Promise<boolean> => {
     .then(async (changed) => {
       checking = undefined;
       // A return after following someone may have joined a request for the old set.
-      if (version !== followsSaved.get()) return (await checkWeeklyShows()) || changed;
+      if (version !== calendarVersion()) return (await checkWeeklyShows()) || changed;
       return changed;
     });
   return checking;

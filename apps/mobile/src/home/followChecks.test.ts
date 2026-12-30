@@ -43,7 +43,6 @@ const boundary = `data:text/javascript,${encodeURIComponent(`
   };
   export const waveSignedIn = async () => (await WaveAccount.session()).status === "signedIn";
   export const waveAccountNow = () => WaveAccount.status === "signedIn" ? "test" : null;
-  export const followsSaved = { version: 0, get: () => followsSaved.version };
   export const waveAccountErrorCode = (error) =>
     typeof error?.code === "string" && error.code.startsWith("ERR_WAVE_") ? error.code : null;
   export const ytMusicEnabled = () => false;
@@ -64,6 +63,8 @@ const hooks = registerHooks({
     // The real request helper, over the fake native module.
     if (specifier === "@/sync/askWaveService")
       return next(new URL("../sync/askWaveService.ts", import.meta.url).href, context);
+    if (specifier === "@/library/followsSaved")
+      return next(new URL("../library/followsSaved.ts", import.meta.url).href, context);
     if (specifier.startsWith("@/") || specifier === "./knownHomeFollow")
       return { url: boundary, shortCircuit: true };
     if (specifier.startsWith("./") && !specifier.endsWith(".ts") && !specifier.endsWith(".js"))
@@ -74,6 +75,7 @@ const hooks = registerHooks({
 const { checkFollowShows } = await import("./followShows.ts");
 const { checkFollowReleases } = await import("./followReleases.ts");
 const { checkWeeklyShows } = await import("./weeklyShows.ts");
+const changes = await import("../library/followsSaved.ts");
 const io = await import(boundary);
 hooks.deregister();
 
@@ -222,13 +224,40 @@ test("Home shares a calendar read across visits even with a fresh empty provider
     assert.equal(await checkWeeklyShows(), false);
     assert.deepEqual(saved, ["abba"]);
     assert.deepEqual(io.WaveAccount.calls, ["GET /v1/shows/calendar", "GET /v1/shows/calendar"]);
-    io.followsSaved.version++;
+    changes.followSaved();
     const beforeChange = checkWeeklyShows();
-    io.followsSaved.version++;
+    changes.followSaved();
     await Promise.all([beforeChange, checkWeeklyShows()]);
     assert.equal(io.WaveAccount.calls.length, 4, "recheck after the in-flight follow change");
     await checkWeeklyShows();
     assert.equal(io.WaveAccount.calls.length, 4, "the new follow set is now current");
+    const follow = {
+      key: "abba",
+      name: "ABBA",
+      level: "shows" as const,
+      followedAt: 1,
+      deezerId: null,
+      ytBrowseId: null,
+    };
+    const other = { ...follow, key: "cher", name: "Cher" };
+    changes.pulledFollows([follow, { ...other, level: "releases" }]);
+    await checkWeeklyShows();
+    assert.equal(io.WaveAccount.calls.length, 4, "a pulled release-only follow keeps the cooldown");
+    changes.pulledFollows([follow, other]);
+    io.appRuntime.runPromise = showsStore([follow, other]).run;
+    io.WaveAccount.answer = () => ({
+      status: 200,
+      body: JSON.stringify({ artistKeys: ["abba", "cher"], shows: [show], suppressed: [] }),
+    });
+    await checkWeeklyShows();
+    assert.equal(
+      io.WaveAccount.calls.length,
+      5,
+      "a pulled shows-level follow bypasses the cooldown",
+    );
+    changes.pulledFollows([other, follow]);
+    await checkWeeklyShows();
+    assert.equal(io.WaveAccount.calls.length, 5, "reordering the same artists keeps the cooldown");
   } finally {
     io.WaveAccount.answer = answer;
     delete io.appRuntime.runPromise;
