@@ -15,17 +15,11 @@ export interface QueuePlaces {
   readonly status: number;
 }
 
-/**
- * Where an accepted request goes from [from], its row: its place [index] in Up Next, or out over
- * the list's edge when that is out of sight. Null when its row wasn't wholly in the list.
- */
-export const requestLanding = (
-  from: OverlayRect,
+/** The top of place [index] in Up Next, and whether its whole row is in sight under a heading. */
+export const queueRowPlace = (
   index: number,
   { top, bottom, scroll, start, bar, rowHeight, added, status }: QueuePlaces,
-): { readonly to: OverlayRect; readonly inSight: boolean } | null => {
-  // A layout's rounding may put an edge a hair outside.
-  if (from.top < top - 1 || from.bottom > bottom + 1) return null;
+): { readonly top: number; readonly inSight: boolean } => {
   const underLast = added === null || index >= added;
   const place =
     top -
@@ -35,7 +29,23 @@ export const requestLanding = (
     (added !== null && underLast ? bar : 0) +
     (underLast ? status : 0) +
     index * rowHeight;
-  const inSight = place >= top + bar - 1 && place + rowHeight <= bottom + 1;
+  // A layout's rounding may put an edge a hair outside.
+  return { top: place, inSight: place >= top + bar - 1 && place + rowHeight <= bottom + 1 };
+};
+
+/**
+ * Where an accepted request goes from [from], its row: its place [index] in Up Next, or out over
+ * the list's edge when that is out of sight. Null when its row wasn't wholly in the list.
+ */
+export const requestLanding = (
+  from: OverlayRect,
+  index: number,
+  places: QueuePlaces,
+): { readonly to: OverlayRect; readonly inSight: boolean } | null => {
+  const { top, bottom, bar, rowHeight } = places;
+  // A layout's rounding may put an edge a hair outside.
+  if (from.top < top - 1 || from.bottom > bottom + 1) return null;
+  const { top: place, inSight } = queueRowPlace(index, places);
   const at = inSight ? place : place < top + bar ? top : bottom - rowHeight;
   return { to: { left: from.left, right: from.right, top: at, bottom: at + rowHeight }, inSight };
 };

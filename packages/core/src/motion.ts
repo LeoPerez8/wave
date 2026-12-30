@@ -68,6 +68,10 @@ export const MOTION_MS = {
   inviteRise: 560,
   /** An accepted party request going down to its place in the queue. */
   requestAccepted: 760,
+  /** The next song rising from the first row of Up Next to the Queue's header. */
+  nextSong: 720,
+  /** A removed song's cover going to wait in the toast, and back to its row. */
+  coverToToast: 640,
 } as const;
 
 /**

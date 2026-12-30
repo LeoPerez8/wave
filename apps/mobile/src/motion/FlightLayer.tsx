@@ -102,6 +102,7 @@ function Copy({
   toNow,
   ease,
   progress,
+  shown,
   onDrawn,
 }: {
   part: FlightPart;
@@ -110,6 +111,7 @@ function Copy({
   toNow: SharedValue<OverlayRect>;
   ease: FlightLeg["ease"];
   progress: SharedValue<number>;
+  shown: SharedValue<number>;
   onDrawn: () => void;
 }) {
   const { draw } = part;
@@ -124,7 +126,7 @@ function Copy({
       toNow.get(),
     );
     return {
-      opacity,
+      opacity: opacity * shown.get(),
       borderRadius,
       transform: [{ translateX }, { translateY }, { scaleX }, { scaleY }],
     };
@@ -314,8 +316,8 @@ export function FlightLayer() {
       importantForAccessibility="no-hide-descendants"
       style={StyleSheet.absoluteFill}
     >
-      {aloft.map(([key, { plan, parts, progress }]) => (
-        <Fragment key={key}>
+      {aloft.map(([key, { plan, born, parts, progress, shown }]) => (
+        <Fragment key={`${key}:${born}`}>
           {plan.progress && <EndsAtRest flight={key} progress={plan.progress} />}
           {Object.entries(parts).map(([name, part]) =>
             canCarry(part) ? (
@@ -327,6 +329,7 @@ export function FlightLayer() {
                 toNow={part.toNow}
                 ease={plan.ease ?? "inOut"}
                 progress={progress}
+                shown={shown}
                 onDrawn={() => flightDrawn(key, name)}
               />
             ) : null,
