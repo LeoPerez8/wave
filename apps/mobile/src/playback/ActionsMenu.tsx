@@ -162,15 +162,18 @@ const openItemCard = (
 /**
  * Opens [target]'s menu. A collection's menu is given what it [opened] with: never its songs,
  * which it reads after its first frame for the reserved rows that wait for them (#1644).
+ * After a read of its own, a caller hands on the press's [allowed]: the press is only known
+ * while its handler runs.
  */
 const openActions = (
   target: ActionItems,
   options: MenuOptions = {},
   anchor = pressedRect(),
   opened: OpenedWith = OPENED_WITH_NOTHING,
+  allowed = pressedMenuAllowed(),
 ): void =>
   isSongMenu(target)
-    ? openSongActions(target, options, anchor)
+    ? openSongActions(target, options, anchor, allowed)
     : openItemCard(
         target,
         (close) => (
@@ -198,7 +201,8 @@ const notOpenYet = (): void => undefined;
 const openSongActions = (
   target: ActionItems,
   options: MenuOptions,
-  anchor = pressedRect(),
+  anchor: ReturnType<typeof pressedRect>,
+  allowed: () => boolean,
 ): void => {
   const open = (missingSound = false) => {
     prepareItemDetails(target);
@@ -241,7 +245,6 @@ const openSongActions = (
     open();
     return;
   }
-  const allowed = pressedMenuAllowed();
   void followUp(async () => {
     const [missing] = await Promise.all([
       check
@@ -346,6 +349,8 @@ export const openTrackActionsById = (id: number, options: SongMenuOptions = {}):
         { kind: "track", items: [{ song, playlistItem: options.playlistItem }] },
         options,
         anchor,
+        OPENED_WITH_NOTHING,
+        allowed,
       );
   });
 };
