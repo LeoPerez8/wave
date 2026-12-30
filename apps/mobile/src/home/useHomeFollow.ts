@@ -22,10 +22,11 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { followsSaved } from "@/library/followsSaved";
 import { knownHomeFollow, readHomeFollowForVisit } from "./knownHomeFollow";
 import { checkFollowReleases } from "./followReleases";
+import { checkWeeklyShows } from "./weeklyShows";
 
 const empty: HomeFollowSnapshot = { follows: [], releases: [], shows: [], country: "" };
 /**
- * Each visible visit admits only cards already known when it began. A return
+ * Each visible visit admits only releases already known when it began. A return
  * to Home reads the follows and checks for releases once Home's first frame is
  * drawn, not inside the switch (#1554).
  */
@@ -70,7 +71,9 @@ const useHomeFollowState = (reading: boolean) => {
       entered.current = true;
       entering.current = true;
       setNow(Date.now());
-      // Read saved follows/levels/country before admitting this visit or starting network checks.
+      // Join the calendar before reading so a save during that read cannot be missed.
+      const calendar = enabled ? checkWeeklyShows() : undefined;
+      // Read saved follows/levels/country before admitting this visit or checking providers.
       const previous = admitted.current;
       void readHomeFollowForVisit(opening ? undefined : previous)
         .then((known) => {
@@ -78,6 +81,24 @@ const useHomeFollowState = (reading: boolean) => {
           if (opening) admitted.current = known;
           entering.current = false;
           setVisit({ admitted: opening ? known : previous, latest: known });
+          void calendar
+            ?.then(async (changed) => {
+              if (!changed || !active || entry !== turn) return;
+              // An empty opening has no artists either. Read without its admission filter
+              // and admit the new tickets and artists, keeping this visit's releases.
+              const fresh = await readHomeFollowForVisit();
+              if (!active || entry !== turn || !sight.visible()) return;
+              const before = admitted.current;
+              const artists = new Map(before.follows.map((f) => [f.key, f]));
+              for (const artist of fresh.follows) artists.set(artist.key, artist);
+              const next = { ...fresh, follows: [...artists.values()], releases: before.releases };
+              admitted.current = next;
+              setVisit((current) => ({
+                admitted: next,
+                latest: { ...next, releases: current.latest.releases },
+              }));
+            })
+            .catch(() => {});
           if (pendingRefresh.current) {
             pendingRefresh.current = false;
             refresh();

@@ -11,25 +11,29 @@ const signedIn = makeExternalStore<boolean | null>(null);
 const account = makeExternalStore<string | null>(null);
 
 let listening = false;
+let initial: Promise<void> | undefined;
+
+const changed = (session: WaveSession): void => {
+  account.set(session.status === "signedIn" ? session.account.email : null);
+  signedIn.set(session.status === "signedIn");
+};
 
 /** Starts following the native module's session, the first time anything asks. */
 const listen = (): void => {
-  if (listening) return;
-  listening = true;
-  let heard = false;
-  const changed = (session: WaveSession): void => {
-    heard = true;
-    account.set(session.status === "signedIn" ? session.account.email : null);
-    signedIn.set(session.status === "signedIn");
-  };
-  WaveAccount.addListener("onSessionChanged", changed);
+  if (!listening) {
+    listening = true;
+    WaveAccount.addListener("onSessionChanged", changed);
+  }
+  if (initial || signedIn.get() !== null) return;
   // A change heard meanwhile is newer than this answer.
-  void WaveAccount.session().then(
-    (session) => {
-      if (!heard) changed(session);
-    },
-    () => {},
-  );
+  initial = WaveAccount.session()
+    .then((session) => {
+      if (signedIn.get() === null) changed(session);
+    })
+    .catch(() => {})
+    .finally(() => {
+      initial = undefined;
+    });
 };
 
 /** Calls [listener] whenever whether a Wave account is signed in changes; gives the function that stops it. */
@@ -73,8 +77,6 @@ export const waveAccountNow = (): string | null => {
 export const waveSignedIn = async (): Promise<boolean> => {
   const known = waveSignedInNow();
   if (known !== null) return known;
-  return WaveAccount.session().then(
-    (session) => session.status === "signedIn",
-    () => false,
-  );
+  await initial;
+  return signedIn.get() === true;
 };

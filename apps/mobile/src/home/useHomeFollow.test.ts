@@ -37,13 +37,19 @@ const boundary = `data:text/javascript,${encodeURIComponent(`
   export const knownHomeFollow = { get: () => ({ follows: [], releases: [], shows: [], country: "BR" }) };
   export const readHomeFollowForVisit = async (admitted) => (work.reads++, structuredClone(admitted ? { ...saved, follows: admitted.follows } : saved));
   export const checkFollowReleases = () => Effect.sync(() => (work.checks++, false));
+  export let calendar = async () => false;
+  export const setCalendar = (read) => { calendar = read; };
+  export const checkWeeklyShows = () => calendar();
   export const followsSaved = { subscribe: () => () => {} };
   export const LibraryStore = Effect.succeed({ listeningHistoryVersion: { subscribe: () => () => {} } });
   export const appRuntime = { runPromise: Effect.runPromise };
 `)}`;
 const hooks = registerHooks({
   resolve(specifier, context, next) {
-    if (specifier.startsWith("@/") || ["./knownHomeFollow", "./followReleases"].includes(specifier))
+    if (
+      specifier.startsWith("@/") ||
+      ["./knownHomeFollow", "./followReleases", "./weeklyShows"].includes(specifier)
+    )
       return { url: boundary, shortCircuit: true };
     return next(specifier, context);
   },
@@ -52,6 +58,76 @@ const { HomeFollowProvider, useHomeFollow, useHomeFollowPresence } =
   await import("./useHomeFollow.ts");
 const io = await import(boundary);
 hooks.deregister();
+
+test("an empty Home admits new calendar tickets and their artists during the visit", async () => {
+  const empty = { follows: [], releases: [], shows: [], country: "BR" };
+  io.save(empty);
+  const pending = Promise.withResolvers<boolean>();
+  io.setCalendar(() => pending.promise);
+  let current: ReturnType<typeof useHomeFollow> | undefined;
+  function Cards() {
+    const value = useHomeFollow();
+    useLayoutEffect(() => {
+      current = value;
+    });
+    return null;
+  }
+  let renderer: ReturnType<typeof create> | undefined;
+  try {
+    await act(async () => {
+      renderer = create(createElement(HomeFollowProvider, null, createElement(Cards)));
+    });
+    assert.equal(current!.showCards.length, 0);
+    // Switching tabs aborts the provider queue. The new visit joins the same calendar.
+    await act(async () => {
+      io.show(false);
+    });
+    await act(async () => {
+      io.show(true);
+    });
+    const follow = { key: "abba", name: "ABBA", level: "shows", followedAt: 1 };
+    const show = {
+      artistKey: "abba",
+      id: "weekly:arena",
+      startsAt: "2099-02-01T20:00:00-03:00",
+      city: "Recife",
+      venue: "Arena",
+      country: "BR",
+      ticketUrl: "https://example.org",
+    };
+    const release = {
+      key: "new",
+      artistKey: "abba",
+      releaseDate: "2026-01-01",
+      libraryAlbumId: 1,
+      videoIds: [],
+      recordingKeys: [],
+    };
+    io.save({ ...empty, follows: [follow], shows: [show], releases: [release] });
+    await act(async () => {
+      pending.resolve(true);
+    });
+    assert.equal(current!.showCards[0]?.id, show.id);
+    assert.equal(current!.follows[0]?.key, show.artistKey);
+    assert.equal(current!.releaseCards.length, 0);
+    await act(async () => {
+      current!.refresh();
+    });
+    assert.equal(current!.showCards[0]?.id, show.id);
+    assert.equal(current!.releaseCards.length, 0);
+    await act(async () => {
+      io.show(false);
+    });
+    await act(async () => {
+      io.show(true);
+    });
+    assert.equal(current!.releaseCards[0]?.key, release.key);
+  } finally {
+    io.setCalendar(async () => false);
+    io.save(empty);
+    act(() => renderer?.unmount());
+  }
+});
 
 test("returning Home admits saved follows and country, while refreshes during a visit keep its follows", async () => {
   let current: ReturnType<typeof useHomeFollow> | undefined;

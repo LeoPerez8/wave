@@ -42,6 +42,7 @@ const boundary = `data:text/javascript,${encodeURIComponent(`
     },
   };
   export const waveSignedIn = async () => (await WaveAccount.session()).status === "signedIn";
+  export const waveAccountNow = () => WaveAccount.status === "signedIn" ? "test" : null;
   export const waveAccountErrorCode = (error) =>
     typeof error?.code === "string" && error.code.startsWith("ERR_WAVE_") ? error.code : null;
   export const ytMusicEnabled = () => false;
@@ -64,13 +65,14 @@ const hooks = registerHooks({
       return next(new URL("../sync/askWaveService.ts", import.meta.url).href, context);
     if (specifier.startsWith("@/") || specifier === "./knownHomeFollow")
       return { url: boundary, shortCircuit: true };
-    if (specifier.startsWith("./") && !specifier.endsWith(".ts"))
+    if (specifier.startsWith("./") && !specifier.endsWith(".ts") && !specifier.endsWith(".js"))
       return next(specifier + ".ts", context);
     return next(specifier, context);
   },
 });
 const { checkFollowShows } = await import("./followShows.ts");
 const { checkFollowReleases } = await import("./followReleases.ts");
+const { checkWeeklyShows } = await import("./weeklyShows.ts");
 const io = await import(boundary);
 hooks.deregister();
 
@@ -191,6 +193,39 @@ const showsStore = (
     );
   return { saved, run };
 };
+
+test("Home shares a calendar read across visits even with a fresh empty provider check", async () => {
+  io.reset();
+  const { saved, run } = showsStore([
+    { key: "abba", name: "ABBA", attractionId: "K1", checkedAt: Date.now() },
+  ]);
+  const answer = io.WaveAccount.answer;
+  io.appRuntime.runPromise = run;
+  try {
+    io.WaveAccount.answer = () => ({ status: 503, body: "{}" });
+    assert.equal(await checkWeeklyShows(), false);
+    const show = {
+      id: "weekly:arena",
+      artistKey: "abba",
+      country: "BR",
+      city: "Recife",
+      venue: "Arena",
+      startsAt: "2099-02-01T20:00:00-03:00",
+      ticketUrl: "https://example.org",
+    };
+    io.WaveAccount.answer = () => ({
+      status: 200,
+      body: JSON.stringify({ shows: [show], suppressed: [] }),
+    });
+    assert.deepEqual(await Promise.all([checkWeeklyShows(), checkWeeklyShows()]), [true, true]);
+    assert.equal(await checkWeeklyShows(), false);
+    assert.deepEqual(saved, ["abba"]);
+    assert.deepEqual(io.WaveAccount.calls, ["GET /v1/shows/calendar", "GET /v1/shows/calendar"]);
+  } finally {
+    io.WaveAccount.answer = answer;
+    delete io.appRuntime.runPromise;
+  }
+});
 
 test("a show check asks the sync service's Ticketmaster routes with the Wave account's session", async () => {
   io.reset();
