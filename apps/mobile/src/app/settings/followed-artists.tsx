@@ -1,4 +1,6 @@
-import { MotionSlot } from "@/motion/MotionSlot";
+import Animated from "react-native-reanimated";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { useReducedMotion } from "@/motion/motionDuration";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { TextButton } from "@/components/TextButton";
 import { TITLE_CONTROL_OUTDENT } from "@/components/titleMenu";
@@ -119,6 +121,7 @@ export default function FollowedArtistsSettingsScreen() {
   const searchStrings = strings.followArtistSearch;
   const { width, fontScale } = useWindowDimensions();
   const enabled = useFollowedArtistsEnabled();
+  const reduced = useReducedMotion();
   const list = useLegendListRef();
   const follows = useFollows();
   const [query, setQuery] = useState("");
@@ -137,19 +140,23 @@ export default function FollowedArtistsSettingsScreen() {
   const header = (
     <View style={{ gap: CELL }}>
       <View>
-        <MotionSlot>
-          {preferencesOpen && (
-            <View style={{ paddingBottom: CELL }}>
-              <SettingsSwitch
-                label={strings.settings.followedArtists}
-                value={enabled}
-                onValueChange={setFollowedArtistsEnabled}
-              />
-              <Hairline />
-              <FollowCountryRow />
-            </View>
-          )}
-        </MotionSlot>
+        {/* Let the list measure the open panel directly. A zero-height clipping
+            frame can stay collapsed on Android even after the button changes. */}
+        {preferencesOpen && (
+          <Animated.View
+            entering={reduced ? undefined : enterContent}
+            exiting={reduced ? undefined : leaveContent}
+            style={{ paddingBottom: CELL }}
+          >
+            <SettingsSwitch
+              label={strings.settings.followedArtists}
+              value={enabled}
+              onValueChange={setFollowedArtistsEnabled}
+            />
+            <Hairline />
+            <FollowCountryRow />
+          </Animated.View>
+        )}
         <SearchField
           value={query}
           onChange={setQuery}
