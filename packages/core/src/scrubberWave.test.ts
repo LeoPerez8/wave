@@ -99,3 +99,18 @@ test("bounded elapsed and remaining paths meet at the moving playhead without a 
   const endpoint = elapsed.match(/([\d.]+) (-?[\d.]+)$/);
   assert.deepEqual(remaining.match(/^M([\d.]+) (-?[\d.]+)/)?.slice(1), endpoint?.slice(1));
 });
+
+test("unknown duration can show a quiet full wave without elapsed progress", () => {
+  const { elapsed, remaining } = scrubberWaveSegments({ ...shape, position: 0 });
+  assert.equal(elapsed, "");
+  assert.match(remaining, /^M0 0/);
+  assert.match(remaining, /160 /);
+});
+
+test("resting split paths preserve elapsed progress at the playhead", () => {
+  const { elapsed, remaining } = scrubberWaveSegments({ ...shape, position: 74.25 });
+  assert.match(elapsed, /^M0 0/);
+  assert.match(elapsed, /74\.25 /);
+  assert.match(remaining, /^M74\.25 /);
+  assert.match(remaining, /160 /);
+});

@@ -30,6 +30,7 @@ interface Layer {
 
 interface Swap extends Layer {
   durationMs?: number;
+  fill?: boolean;
   vertical?: boolean;
   undo?: boolean;
   subtle?: boolean;
@@ -73,6 +74,7 @@ function Layers(props: Swap) {
   const Host = LiquidHost!;
   return (
     <Host
+      style={props.fill ? { flex: 1 } : undefined}
       direction={direction}
       durationMs={props.durationMs ?? (props.subtle ? 470 : props.vertical ? 700 : ORBIT_DURATION)}
       sequence={sequence}
@@ -91,12 +93,18 @@ function Layers(props: Swap) {
           collapsable={false}
           pointerEvents="none"
           importantForAccessibility="no-hide-descendants"
-          style={{ position: "absolute", left: 0, right: 0, top: 0 }}
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: 0,
+            ...(props.fill ? { bottom: 0 } : {}),
+          }}
         >
           {outgoing.children}
         </View>
       )}
-      <View key={sequence} collapsable={false} style={{ flex: 1 }}>
+      <View key={sequence} collapsable={false} style={props.fill ? { flex: 1 } : undefined}>
         {current.children}
       </View>
     </Host>

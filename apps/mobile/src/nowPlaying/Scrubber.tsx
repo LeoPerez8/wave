@@ -10,7 +10,6 @@ import {
   extrapolatePosition,
   formatDuration,
   formatRemaining,
-  scrubberWavePath,
   scrubberWaveSegments,
   scrubHitSlop,
   scrubPosition,
@@ -339,52 +338,20 @@ export function Scrubber() {
     const { width: barWidth, durationMs: barDuration } = bar.get();
     return barDuration > 0 ? (shown.get() / barDuration) * barWidth : 0;
   });
-  // Progress changes only the clip. Keep the resting path independent of the playhead so its
-  // segments aren't rebuilt on every position tick.
-  const restingWave = useDerivedValue(() =>
-    scrubberWaveSegments({
-      width: bar.get().durationMs > 0 ? bar.get().width : 0,
-      position: 0,
-      wavelength: WAVELENGTH,
-      amplitude: AMPLITUDE,
-    }),
-  );
   const wave = useDerivedValue(() => {
     const barWidth = bar.get().width;
-    const pulse = pulseLift.get();
+    const knownDuration = bar.get().durationMs > 0;
+    const pulse = knownDuration ? pulseLift.get() : 0;
     const pulseAt = pulsePosition.get();
-    const lift = TOUCH_LIFT * pressure.get() + speedLift.get();
-    if (lift === 0 && pulse <= 0 && Platform.OS !== "android") return restingWave.get();
+    const lift = knownDuration ? TOUCH_LIFT * pressure.get() + speedLift.get() : 0;
     return scrubberWaveSegments({
-      width: bar.get().durationMs > 0 ? barWidth : 0,
+      width: barWidth,
       position: join.get(),
       wavelength: WAVELENGTH,
       amplitude: AMPLITUDE,
       lift,
       ...(pulse > 0 && pulseAt >= -0.3 && pulseAt <= 1.3
         ? { pulse: { position: pulseAt * barWidth, lift: pulse } }
-        : {}),
-    });
-  });
-  const fullWave = useDerivedValue(() => {
-    const pulse = pulseLift.get();
-    const pulseAt = pulsePosition.get();
-    const lift = TOUCH_LIFT * pressure.get() + speedLift.get();
-    if (lift === 0 && pulse <= 0)
-      return scrubberWavePath({
-        width: bar.get().durationMs > 0 ? bar.get().width : 0,
-        position: join.get(),
-        wavelength: WAVELENGTH,
-        amplitude: AMPLITUDE,
-      });
-    return scrubberWavePath({
-      width: bar.get().durationMs > 0 ? bar.get().width : 0,
-      position: join.get(),
-      wavelength: WAVELENGTH,
-      amplitude: AMPLITUDE,
-      lift,
-      ...(pulse > 0 && pulseAt >= -0.3 && pulseAt <= 1.3
-        ? { pulse: { position: pulseAt * bar.get().width, lift: pulse } }
         : {}),
     });
   });
@@ -395,7 +362,7 @@ export function Scrubber() {
     height: HEIGHT,
   }));
   const remainingWaveProps = useAnimatedProps<PathProps>(() => ({
-    d: Platform.OS === "android" ? wave.get().remaining : fullWave.get(),
+    d: wave.get().remaining,
     strokeWidth: SCRUBBER_BAR_WIDTH + (BAR_SCRUBBING - SCRUBBER_BAR_WIDTH) * pressure.get(),
   }));
   const elapsedWaveProps = useAnimatedProps<PathProps>(() => ({
