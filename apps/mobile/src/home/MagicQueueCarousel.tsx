@@ -37,7 +37,8 @@ export interface CarouselPage {
  * it changes nothing in sight. Pages out of sight are hidden from screen
  * readers. The page in sight mounts in the row's first frame and the others
  * in the frames after, nearest first (Core's `pagerMounts`, #1380), so they
- * are there before a swipe reaches them. A swipe is followed on the UI
+ * are there before a swipe reaches them. The mixes' and playlists' row, which can have any number
+ * of pages, keeps only those within `NEAR` of the one in sight mounted. A swipe is followed on the UI
  * thread and calls JS only when the page it is on changes.
  */
 export function MagicQueueCarousel({
@@ -85,11 +86,15 @@ export function MagicQueueCarousel({
           onIndex={onIndex}
           pageWidth={stablePageWidth}
           position={position}
+          near={liquid === "mixes" ? NEAR : Infinity}
         />
       </LiquidPager>
     </View>
   );
 }
+
+/** How many pages on each side of the one in sight a row of many keeps mounted. */
+const NEAR = 2;
 
 function CarouselScrollView({
   pages,
@@ -97,12 +102,14 @@ function CarouselScrollView({
   onIndex,
   pageWidth,
   position,
+  near,
 }: {
   pages: readonly CarouselPage[];
   index: number;
   onIndex: (index: number) => void;
   pageWidth: number;
   position: SharedValue<number> | undefined;
+  near: number;
 }) {
   const row = useAnimatedRef<Animated.ScrollView>();
   // Where the row starts, fixed at mount: Android scrolls to a changed `contentOffset`, which
@@ -160,7 +167,9 @@ function CarouselScrollView({
           importantForAccessibility={place === index ? "auto" : "no-hide-descendants"}
           style={{ width: pageWidth, paddingHorizontal: grid.margin }}
         >
-          {mounted.has(place) || place === index ? page.content : null}
+          {(mounted.has(place) && Math.abs(place - index) <= near) || place === index
+            ? page.content
+            : null}
         </View>
       ))}
     </HeldAnimatedScrollView>
@@ -168,6 +177,8 @@ function CarouselScrollView({
 }
 
 const DOT = CELL * 0.75;
+/** The most dots drawn at once: a run around the page in sight. */
+const MAX_DOTS = 5;
 
 /**
  * The carousel's page indicator: a dot per page, the one in sight in the
@@ -187,11 +198,11 @@ export const CarouselPageDots = memo(function CarouselPageDots({
   label: string;
   /** Fit the 48dp target into a 26dp heading using the space above and below it. */
   inline?: boolean;
-  /** Ends a tab row: flush right, and at most five dots, a run around the page in sight. */
+  /** Ends a tab row: flush right. */
   trailing?: boolean;
   onIndex: (index: number) => void;
 }) {
-  const drawn = trailing ? Math.min(count, 5) : count;
+  const drawn = Math.min(count, MAX_DOTS);
   const first = Math.min(count - drawn, Math.max(0, index - Math.floor(drawn / 2)));
   return (
     <View

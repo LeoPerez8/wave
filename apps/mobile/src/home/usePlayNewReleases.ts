@@ -4,7 +4,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { showMessage } from "@/overlay/alert";
 import { playNewReleases } from "./playNewReleases";
 
-/** The Home mix and Library header play the same newest-first feed. */
+/** The Play on New from Artists You Follow's header, and whether it is still reading. */
 export function usePlayNewReleases(title: string, cards: readonly FollowRelease[]) {
   const { strings } = useLocalisation();
   const [busy, setBusy] = useState(false);

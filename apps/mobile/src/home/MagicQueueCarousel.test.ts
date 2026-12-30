@@ -24,11 +24,11 @@ const harness: Harness = {
 };
 Object.assign(globalThis, { [HARNESS]: harness });
 
-const [{ MagicQueueCarousel }] = await loadWithStubs<[typeof import("./MagicQueueCarousel.tsx")]>(
-  [import.meta.resolve("./MagicQueueCarousel.tsx")],
-  {
-    ...nativeStubs(),
-    "react-native-reanimated": stubModule(`
+const [{ CarouselPageDots, MagicQueueCarousel }] = await loadWithStubs<
+  [typeof import("./MagicQueueCarousel.tsx")]
+>([import.meta.resolve("./MagicQueueCarousel.tsx")], {
+  ...nativeStubs(),
+  "react-native-reanimated": stubModule(`
       import { useMemo, useRef, useState } from ${reactModule};
       export const useAnimatedRef = () => useRef({ scrollTo: () => {} });
       export const useSharedValue = (initial) =>
@@ -42,11 +42,11 @@ const [{ MagicQueueCarousel }] = await loadWithStubs<[typeof import("./MagicQueu
           return handler;
         }, deps);
     `),
-    "react-native-worklets": stubModule(`
+  "react-native-worklets": stubModule(`
       export const scheduleOnRN = (fn, ...args) => fn(...args);
     `),
-    "@/catalog/grid": stubModule(`export const CELL = 8; export const grid = { margin: 16 };`),
-    "@/motion/HeldScrollLock": stubModule(`
+  "@/catalog/grid": stubModule(`export const CELL = 8; export const grid = { margin: 16 };`),
+  "@/motion/HeldScrollLock": stubModule(`
       import { createElement, useEffect } from ${reactModule};
       export const HeldAnimatedScrollView = (props) => {
         useEffect(() => {
@@ -56,11 +56,10 @@ const [{ MagicQueueCarousel }] = await loadWithStubs<[typeof import("./MagicQueu
         return createElement("ScrollView", props, props.children);
       };
     `),
-    "@/lib/stagedCount": stubModule(`
+  "@/lib/stagedCount": stubModule(`
       export const useStagedCount = (plan) => plan.at(-1) ?? 0;
     `),
-  },
-);
+});
 
 const onIndex = () => {};
 
@@ -141,4 +140,35 @@ test("subpixel layout width changes do not remount the carousel or re-register i
   } finally {
     act(() => renderer?.unmount());
   }
+});
+
+test("the mixes' and playlists' row keeps only the pages near the one in sight, and a long row five dots", () => {
+  const pages = Array.from({ length: 20 }, (_, place) => ({
+    key: `page-${place}`,
+    content: createElement("text", null, String(place)),
+  }));
+  const row = (index: number, liquid?: "mixes") =>
+    createElement(MagicQueueCarousel, { pages, index, onIndex, width: 360, liquid });
+  let renderer!: ReactTestRenderer;
+  const shown = () => renderer.root.findAllByType("text" as never).map((page) => page.children[0]);
+  act(() => {
+    renderer = create(row(0, "mixes"));
+  });
+  assert.deepEqual(shown(), ["0", "1", "2"]);
+  act(() => renderer.update(row(10, "mixes")));
+  assert.deepEqual(shown(), ["8", "9", "10", "11", "12"]);
+  act(() => renderer.update(row(10)));
+  assert.equal(shown().length, 20, "the other rows keep every page");
+  act(() => renderer.unmount());
+
+  act(() => {
+    renderer = create(
+      createElement(CarouselPageDots, { count: 20, index: 10, label: "", onIndex }),
+    );
+  });
+  const dots = renderer.root.findAll(
+    (node) => typeof node.type === "string" && node.props.style?.borderRadius !== undefined,
+  );
+  assert.equal(dots.length, 5);
+  act(() => renderer.unmount());
 });

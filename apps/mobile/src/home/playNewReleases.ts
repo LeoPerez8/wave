@@ -14,6 +14,7 @@ import {
   type FollowPlaySource,
   type FollowRelease,
   type MixedSong,
+  type QueueContext,
 } from "@wave/core";
 import { songHasFile, type SongRow } from "@wave/client";
 import * as Effect from "effect/Effect";
@@ -81,34 +82,51 @@ export const playNewReleases = async (
   onPlaying: () => void = () => {},
 ): Promise<boolean> => {
   plays += 1;
-  const id = `${Date.now()}-${plays}`;
-  const context = { kind: FOLLOW_PLAY_CONTEXT, id } as const;
   const sources = followPlaySources(cards, {
     ytMusic: followedArtistsEnabled() && ytMusicEnabled(),
   });
+  return playInTurn(
+    sources.map(
+      (source) => () =>
+        releaseSongsOf(source, cards.find((r) => r.key === source.key)?.title ?? ""),
+    ),
+    { kind: FOLLOW_PLAY_CONTEXT, id: `${Date.now()}-${plays}` },
+    onPlaying,
+  );
+};
+
+/**
+ * Plays what [reads] give, one after the other, as a queue under [context]: the first with songs
+ * replaces the queue, the others join its end. A later play stops this one, even under the same
+ * context. Resolves false when none could play.
+ */
+export const playInTurn = async (
+  reads: readonly (() => Promise<Listed[] | null>)[],
+  context: QueueContext,
+  onPlaying: () => void = () => {},
+): Promise<boolean> => {
   fillingPlay.set(context);
   try {
-    return await addReleases(cards, sources, context, onPlaying);
+    return await addReleases(reads, context, onPlaying);
   } finally {
     if (fillingPlay.get() === context) fillingPlay.set(null);
   }
 };
 
 const addReleases = async (
-  cards: readonly FollowRelease[],
-  sources: readonly FollowPlaySource[],
-  context: { readonly kind: typeof FOLLOW_PLAY_CONTEXT; readonly id: string },
+  reads: readonly (() => Promise<Listed[] | null>)[],
+  context: QueueContext,
   onPlaying: () => void,
 ): Promise<boolean> => {
-  const { id } = context;
   let started = false;
-  for (const source of sources) {
-    const title = cards.find((r) => r.key === source.key)?.title ?? "";
-    const songs = await releaseSongsOf(source, title);
+  for (const read of reads) {
+    const songs = await read();
     // Once the first release plays, the rest are added in the background, each on a free turn.
     if (started) await freeTurn("new-release play");
+    // A later play took over: nothing failed.
+    if (fillingPlay.get() !== context) return true;
     const step = followPlayStep(
-      { started, context: queueState.get().context, id },
+      { started, context: queueState.get().context, play: context },
       playableCount(songs),
     );
     if (step === "stop") break;

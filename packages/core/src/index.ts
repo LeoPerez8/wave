@@ -1965,6 +1965,7 @@ export {
   creditAliases,
   isSameFullCredit,
   isSameRecording,
+  recordingKeyOf,
   recordingVersionMarkers,
 } from "./recordingMatch.ts";
 export { isSameSpelledRecording, latinSpelling } from "./recordingSpelling.ts";
