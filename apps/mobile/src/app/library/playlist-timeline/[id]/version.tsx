@@ -1,7 +1,9 @@
-import { MotionSlot } from "@/motion/MotionSlot";
+import { enterContent, MotionSlot } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { useCallback, useMemo, useState } from "react";
 import { HistoricalSongRow } from "@/songs/SongRow";
 import { FlatList, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { router } from "@/lib/timingRouter";
 import { useLocalSearchParams } from "expo-router";
 import { Text } from "@/components/Text";
@@ -41,6 +43,8 @@ export default function PlaylistTimelineVersionScreen() {
   const detail = usePlaylist(playlistId);
   const currentSongs = useCurrentPlaylistTimelineSongs(playlistId);
   const version = usePlaylistTimelineVersion(playlistId, actionId, side);
+  // Built after the page opened: its songs fade in. One already kept is simply there.
+  const [built] = useState(version === undefined);
   const collaborations = useShownCollaborations();
   const accentColor = useThemeColor("accent");
   const abilities = playlistAbilities(collaborations.has(playlistId) ? "collaborative" : "owned");
@@ -97,11 +101,14 @@ export default function PlaylistTimelineVersionScreen() {
               </Text>
               <Text variant="title2">{` · ${strings.playlists.timelineVersion}`}</Text>
             </View>
-            <Text variant="body" tone="secondary">
-              {timestamp}
-              {kind ? ` · ${kind}` : ""}
-              {author ? ` · ${author}` : ""} · {strings.playlists.songs(version?.songs.length ?? 0)}
-            </Text>
+            <MotionSwap swapKey={version ? "built" : "building"} wraps>
+              <Text variant="body" tone="secondary">
+                {timestamp}
+                {kind ? ` · ${kind}` : ""}
+                {author ? ` · ${author}` : ""} ·{" "}
+                {strings.playlists.songs(version?.songs.length ?? 0)}
+              </Text>
+            </MotionSwap>
             <View className="flex-row gap-2">
               <TextButton
                 label={strings.playlists.timelinePlay}
@@ -138,24 +145,26 @@ export default function PlaylistTimelineVersionScreen() {
           </View>
         }
         renderItem={({ item: song, index }) => (
-          <HistoricalSongRow
-            id={song.id}
-            title={song.title}
-            subtitle={
-              song.artists.join(", ") +
-              (song.source === "unavailable" ? ` · ${strings.playlists.unavailable(1)}` : "")
-            }
-            artworkUri={song.artworkUri ?? null}
-            position={index + 1}
-            selected={selected.includes(song.id)}
-            {...(editable && currentSongs !== undefined && missing.has(song.id)
-              ? {
-                  onToggle: toggle,
-                  label: strings.playlists.timelineSelectSong(song.title),
-                  ink: accentColor,
-                }
-              : {})}
-          />
+          <Animated.View entering={built ? enterContent : undefined}>
+            <HistoricalSongRow
+              id={song.id}
+              title={song.title}
+              subtitle={
+                song.artists.join(", ") +
+                (song.source === "unavailable" ? ` · ${strings.playlists.unavailable(1)}` : "")
+              }
+              artworkUri={song.artworkUri ?? null}
+              position={index + 1}
+              selected={selected.includes(song.id)}
+              {...(editable && currentSongs !== undefined && missing.has(song.id)
+                ? {
+                    onToggle: toggle,
+                    label: strings.playlists.timelineSelectSong(song.title),
+                    ink: accentColor,
+                  }
+                : {})}
+            />
+          </Animated.View>
         )}
         ListFooterComponent={
           <View className="mt-3">
