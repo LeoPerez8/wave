@@ -14,12 +14,15 @@ import { appRuntime } from "@/library/runtime";
 import { runReleasesForYou } from "@/madeForYou/releasesForYou";
 
 import { checkFollowReleases } from "./followReleases";
+import { keepSeenTickets } from "./seenTickets";
 
 const FOLLOW_CHECK_TASK = "wave.followCheck";
 
 // Defined as the bundle loads (index.ts imports it through services.ts), so a run that starts Wave headless
 // finds it before the app's first screen, or with none.
 TaskManager.defineTask(FOLLOW_CHECK_TASK, async () => {
+  // Before the check saves new shows, or one found before Home first opens would count as seen.
+  keepSeenTickets();
   // The invites don't wait on the releases, nor fail with them.
   const invites = checkInvites();
   // New releases for you doesn't wait on the Follows check either; its failure is its own.
