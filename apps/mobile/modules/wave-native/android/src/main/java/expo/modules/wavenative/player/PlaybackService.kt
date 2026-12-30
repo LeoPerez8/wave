@@ -848,6 +848,12 @@ class PlaybackService : MediaLibraryService() {
         secondPlayer = null
       }
 
+      override fun fadeStarted(lengthMs: Long, beatInMs: Double?, periodMs: Double?) {
+        CrossfadeLink.onFadeStarted?.invoke(
+          CrossfadeStart(currentKey, CrossfadeLink.handoff.fade, SystemClock.uptimeMillis(), lengthMs, beatInMs, periodMs),
+        )
+      }
+
       override fun fadeEnded(key: String?) {
         CrossfadeLink.onFadeEnded?.invoke(key, CrossfadeLink.handoff.fade, System.currentTimeMillis())
         unplayableFiles.fadeEnded()

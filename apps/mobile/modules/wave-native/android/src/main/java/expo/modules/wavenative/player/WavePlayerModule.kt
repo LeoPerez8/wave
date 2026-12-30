@@ -130,8 +130,8 @@ private class ControllerPlaylist(private val player: Player) : PlaylistEditor<Me
  * queue engine) and keeps the item list in step with `applySync`; the player
  * plays it gaplessly (or with a crossfade, [Crossfade]) and reports
  * `onPlaybackState` (on any change), `onPosition` (every 500 ms while
- * playing with JS demand), `onItemTransition`, `onSeek`, `onCrossfade` (the song fading out
- * went silent) and `onPlayerError`. The controller is only touched on the
+ * playing with JS demand), `onItemTransition`, `onSeek`, `onCrossfadeStart` (an overlap began),
+ * `onCrossfade` (the song fading out went silent) and `onPlayerError`. The controller is only touched on the
  * main thread.
  */
 class WavePlayerModule : Module() {
@@ -246,6 +246,7 @@ class WavePlayerModule : Module() {
       "onPlayerError",
       "onBeatWindow",
       "onCrossfade",
+      "onCrossfadeStart",
       "onAutoRequest",
       "onAutoLyrics",
     )
@@ -599,6 +600,7 @@ class WavePlayerModule : Module() {
         stopAutoLyrics?.invoke()
         stopAutoLyrics = null
         if (BeatWindows.request === beatRequest) BeatWindows.request = null
+        if (CrossfadeLink.onFadeStarted === fadeStarted) CrossfadeLink.onFadeStarted = null
         if (CrossfadeLink.onFadeEnded === fadeEnded) CrossfadeLink.onFadeEnded = null
         if (Repeats.session.listener === repeats) Repeats.session.listener = null
         positionReporting.stop()
@@ -611,17 +613,31 @@ class WavePlayerModule : Module() {
   }
 
   private val beatRequest: (Map<String, Any>) -> Unit = { sendEvent("onBeatWindow", it) }
+  private val fadeStarted: (CrossfadeStart) -> Unit = {
+    sendEvent(
+      "onCrossfadeStart",
+      mapOf(
+        "itemId" to it.key,
+        "fade" to it.fade,
+        "startedAt" to it.startedAt.toDouble(),
+        "lengthMs" to it.lengthMs.toDouble(),
+        "beatInMs" to it.beatInMs,
+        "periodMs" to it.periodMs,
+      ),
+    )
+  }
   private val fadeEnded: (String?, Int, Long) -> Unit = { key, fade, at ->
     sendEvent("onCrossfade", mapOf("itemId" to key, "fade" to fade, "at" to at.toDouble()))
   }
 
   /**
-   * Reports the end of each crossfade's fade to JS. A handoff from before this
+   * Reports the start and end of each crossfade's fade to JS. A handoff from before this
    * module was made went unreported, so it isn't taken for a later one.
    */
   private fun followCrossfade() {
     CrossfadeLink.handoff.clear()
     BeatWindows.request = beatRequest
+    CrossfadeLink.onFadeStarted = fadeStarted
     CrossfadeLink.onFadeEnded = fadeEnded
   }
 

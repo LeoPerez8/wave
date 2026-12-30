@@ -73,11 +73,11 @@ import { openAlbum } from "@/library/routes";
 import { Crossfade } from "@/motion/Crossfade";
 import { MotionGlyph } from "@/motion/MotionGlyph";
 import { Press } from "@/motion/Press";
-import { LiquidSwap } from "@/motion/Liquid";
 import { IconButton } from "@/components/IconButton";
 import { useRenderCount } from "@/perf/perf";
 import { useFollowWhileShown } from "./closedFollow";
 import { CoverPress } from "./CoverPress";
+import { CoverSwap } from "./CoverSwap";
 import { MotionSlot, enterContent, leaveContent } from "@/motion/MotionSlot";
 import { PartyCoverScreen, useParty } from "@/party/party";
 import { networkSignalState } from "@/playback/networkSignal";
@@ -570,7 +570,6 @@ export function PlayerView({ item, details }: Props) {
   const gestures = useCoverGestures();
   const step = useSharedValue(1);
   const queueIndex = useFollowWhileShown(queueState.subscribe, () => queueState.get().index, shown);
-  const reduceMotion = useReducedMotion();
   const adder = usePlayingAdder(shown);
   const artist = details?.artist ?? item.artist ?? strings.playbackText.unknownArtist;
   const ytMusic = useYtMusicEnabled();
@@ -710,13 +709,7 @@ export function PlayerView({ item, details }: Props) {
       <View className="flex-1">
         <CoverShadow step={gestures ? step : undefined} />
         <MorphingPart part="cover" step={gestures ? step : undefined} style={{ flex: 1 }}>
-          <LiquidSwap
-            identity={String(item.id)}
-            order={queueIndex}
-            durationMs={MOTION_MS.artworkSwap}
-            fill
-            disabled={!shown || reduceMotion}
-          >
+          <CoverSwap song={item.id} order={queueIndex} shown={shown}>
             <NowPlayingArtwork
               song={item.id}
               shown={shown}
@@ -725,7 +718,7 @@ export function PlayerView({ item, details }: Props) {
               streamed={streamedCover}
               step={step}
             />
-          </LiquidSwap>
+          </CoverSwap>
         </MorphingPart>
       </View>
       <View style={{ gap: CELL }}>

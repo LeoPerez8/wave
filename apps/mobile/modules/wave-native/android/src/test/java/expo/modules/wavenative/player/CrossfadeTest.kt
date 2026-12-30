@@ -112,6 +112,13 @@ class CrossfadeTest {
       second = null
     }
 
+    /** Each overlap begun: its length, the entry it moved to and its beat. */
+    val fadesStarted = mutableListOf<List<Any?>>()
+
+    override fun fadeStarted(lengthMs: Long, beatInMs: Double?, periodMs: Double?) {
+      fadesStarted += listOf(lengthMs, currentKey, beatInMs, periodMs)
+    }
+
     override fun fadeEnded(key: String?) {
       fadesEnded += key
     }
@@ -247,6 +254,29 @@ class CrossfadeTest {
       fade.tick()
       assertEquals(!cancel, service.main.wanted)
     }
+  }
+
+  @Test fun anOverlapTellsItsLengthOnceItMoved() {
+    val service = Service()
+    val fade = crossfade(service)
+    fade.moved("a")
+    fade.playTo(service, 170_000)
+    assertEquals(0, service.fadesStarted.size)
+    fade.playTo(service, 180_000 - fade.overlapMs)
+    fade.tick()
+    assertEquals(listOf(listOf<Any?>(fade.overlapMs, "b", null, null)), service.fadesStarted)
+  }
+
+  @Test fun theMixTellsWhenTheIncomingSongsNextBeatFalls() {
+    val clear = BeatEdge(0.0, 100.0, 400.0, .9)
+    val head = smartTransition(180_000, 0, null, clear).mixBeat!!
+    assertEquals(100.0, head.inMs(0), .001)
+    assertEquals(350.0, head.inMs(150), .001)
+    // Known only for the song ending: its beats, seen from the one coming in at 178 s.
+    val tail = smartTransition(180_000, 0, BeatEdge(180_000.0, 179_500.0, 500.0, .9), null).mixBeat!!
+    assertEquals(0.0, tail.inMs(0), .001)
+    assertEquals(400.0, tail.inMs(100), .001)
+    assertNull(smartTransition(180_000, 0, null, clear.copy(confidence = .5)).mixBeat)
   }
 
   private fun measured() = Service().apply {

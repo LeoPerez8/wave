@@ -97,6 +97,12 @@ interface CrossfadeHost {
   /** Releases the second player: the next song's before the handoff, the outgoing song's after it. */
   fun closeSecond()
 
+  /**
+   * An overlap of [lengthMs] began, just after its handoff. A beat falls [beatInMs] into it and every
+   * [periodMs] from there; both null when none is known.
+   */
+  fun fadeStarted(lengthMs: Long, beatInMs: Double?, periodMs: Double?)
+
   /** The song fading out, entry [key], went silent or was cut off. */
   fun fadeEnded(key: String?)
 }
@@ -618,6 +624,7 @@ class Crossfade(private val host: CrossfadeHost) {
     )
     prefetched = false
     owed = true
+    host.fadeStarted(overlap, null, null)
     return TICK_MS
   }
 
@@ -716,10 +723,12 @@ class Crossfade(private val host: CrossfadeHost) {
     host.main.setVolume(0f)
     // The last beat can end after the song's own sound: what is over by then was never to overlap.
     val full = min(join.fadeOutMs, join.endMs - join.audibleAtMs)
+    // Its own position is fresh only after a few looks.
+    val source = if (preroll > 0) join.startFromMs - untilStart else host.main.positionMs
     phase = Fading(outgoing, wait.outgoingKey, wait.nextKey, join.endMs, fade, full, rule,
-      // Its own position is fresh only after a few looks.
-      if (preroll > 0) join.startFromMs - untilStart else host.main.positionMs, untilEnd, host.nowMs, host.mainWantsToPlay)
+      source, untilEnd, host.nowMs, host.mainWantsToPlay)
     owed = true
+    host.fadeStarted(fade, join.mixBeat?.inMs(source), join.mixBeat?.periodMs)
     return TICK_MS
   }
 

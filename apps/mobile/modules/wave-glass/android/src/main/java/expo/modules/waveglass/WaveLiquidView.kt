@@ -12,16 +12,31 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.animation.LinearInterpolator
 import android.view.View
+import android.view.animation.AnimationUtils
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.HorizontalScrollView
 import com.facebook.react.uimanager.PointerEvents
 import com.facebook.react.uimanager.ReactPointerEventsView
 import expo.modules.kotlin.AppContext
+import expo.modules.kotlin.records.Field
+import expo.modules.kotlin.records.Record
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+/** The crossfade a change goes with, as the player reports it. */
+class LiquidMixRecord : Record {
+  /** The overlap's number. */
+  @Field val fade: Int = 0
+  /** When it began, on the uptime clock. */
+  @Field val startedAt: Double = 0.0
+  @Field val lengthMs: Double = 0.0
+  /** When a beat falls after its start, and how far apart they are; null when none is known. */
+  @Field val beatInMs: Double? = null
+  @Field val periodMs: Double? = null
+}
 
 /**
  * The scroll view still owns paging, taps and accessibility. During a drag draw
@@ -34,7 +49,8 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   override val pointerEvents: PointerEvents
     get() {
       val betweenPages = interval > 0 && !atRest(scroll?.scrollX ?: 0, stride)
-      return if (!subtle && (progress < 1f || glide != null || betweenPages || (direct && childCount == 2))) PointerEvents.BOX_ONLY else PointerEvents.AUTO
+      // A crossfade's turn is long enough to be touched, and both covers act on the playing song.
+      return if (!subtle && turn == null && (progress < 1f || glide != null || betweenPages || (direct && childCount == 2))) PointerEvents.BOX_ONLY else PointerEvents.AUTO
     }
 
   var durationMs = 0
@@ -62,6 +78,35 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   private var animator: ValueAnimator? = null
   private var progress = 1f
   private var touch = .5f
+
+  /** The turn under way with a crossfade, until its cover settles; [following] while it keeps the mix's clock. */
+  private var turn: LiquidMix? = null
+  private var following = false
+  private var turnStart = 0L
+  private var heldAt = 0L
+
+  /** The crossfade the next change goes with. Taken away mid-turn (a skip, a seek), the turn ends quickly. */
+  var mix: LiquidMixRecord? = null
+    set(value) {
+      if (field?.fade == value?.fade) return
+      field = value
+      if (following) animateReveal(sequence, movingDirection)
+    }
+
+  /** Playback isn't running: the crossfade's turn stays where it is. */
+  var held = false
+    set(value) {
+      if (field == value) return
+      field = value
+      if (!following) return
+      if (value) {
+        heldAt = AnimationUtils.currentAnimationTimeMillis()
+        animator?.pause()
+      } else {
+        turnStart += AnimationUtils.currentAnimationTimeMillis() - heldAt
+        animator?.resume()
+      }
+    }
   private var lastScroll = -1
   private var jumpFrom = -1
   var direction = "left"
@@ -202,6 +247,17 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     super.onDetachedFromWindow()
   }
 
+  override fun onVisibilityAggregated(isVisible: Boolean) {
+    super.onVisibilityAggregated(isVisible)
+    if (!isVisible && turn != null) stop()
+  }
+
+  // A held turn asks for no frames, but the cover under it still steps back.
+  override fun onDescendantInvalidated(child: View, target: View) {
+    super.onDescendantInvalidated(child, target)
+    if (following && held) invalidate()
+  }
+
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
     if (height > 0 && (event.actionMasked == MotionEvent.ACTION_DOWN ||
         event.actionMasked == MotionEvent.ACTION_MOVE)) {
@@ -262,15 +318,27 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
       axis == movingDirection -> progress
       else -> 1f - progress
     }
+    // Leaving a crossfade's turn keeps the speed the liquid had.
+    val carried = if (turn != null && axis == movingDirection) speed else 0f
+    following = false
     movingDirection = axis
     animator?.removeAllListeners()
     animator?.cancel()
     if (!ValueAnimator.areAnimatorsEnabled() || !isAttachedToWindow ||
-      !isShown || !getGlobalVisibleRect(visibleArea)) {
+      !isShown || windowVisibility != View.VISIBLE || !getGlobalVisibleRect(visibleArea)) {
       finish(token)
       return
     }
     progress = start
+    if (!continuing) mix?.let {
+      val now = AnimationUtils.currentAnimationTimeMillis()
+      turn = LiquidMix.of(it.lengthMs, now - it.startedAt, it.beatInMs, it.periodMs, durationMs)
+      turnStart = it.startedAt.toLong()
+    }
+    turn?.takeIf { !continuing }?.let {
+      follow(it, token)
+      return
+    }
     animator = ValueAnimator.ofFloat(0f, 1f).apply {
       interpolator = LinearInterpolator()
       duration = (durationMs * (1f - start).coerceAtLeast(.28f)).toLong()
@@ -281,7 +349,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
         }
         val t = it.animatedValue as Float
         progress = start + (1f - start) * t * t * (3f - 2f * t)
-        speed = 6f * t * (1f - t) * (1f - start)
+        speed = (1f - t) * (carried + 6f * t * (1f - start))
         invalidate()
       }
       addListener(object : AnimatorListenerAdapter() {
@@ -291,8 +359,39 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     }
   }
 
+  /** The mix's own clock, whatever Android's animation scale: the animator only asks for frames. */
+  private fun follow(turn: LiquidMix, token: Int) {
+    speed = 0f
+    val frames = ValueAnimator.ofFloat(0f, 1f).apply {
+      duration = 1000L
+      repeatCount = ValueAnimator.INFINITE
+      addUpdateListener {
+        val at = (AnimationUtils.currentAnimationTimeMillis() - turnStart).toDouble()
+        if (at >= turn.endMs || !getGlobalVisibleRect(visibleArea)) {
+          it.cancel()
+          return@addUpdateListener
+        }
+        progress = turn.amountAt(at)
+        speed = turn.speedAt(at)
+        invalidate()
+      }
+      addListener(object : AnimatorListenerAdapter() {
+        override fun onAnimationEnd(animation: Animator) = finish(token)
+      })
+    }
+    animator = frames
+    following = true
+    frames.start()
+    if (held) {
+      heldAt = AnimationUtils.currentAnimationTimeMillis()
+      frames.pause()
+    }
+  }
+
   private fun finish(token: Int) {
     animator = null
+    following = false
+    turn = null
     progress = 1f
     speed = 0f
     jumpFrom = -1
@@ -392,8 +491,10 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     canvas.scale(a.width.toFloat() / w, height.toFloat() / h)
     if (Build.VERSION.SDK_INT >= 33) {
       val effect = shader ?: LiquidShader().also { shader = it }
-      effect.draw(canvas, first, second, amount, axis, focus, velocity)
+      effect.draw(canvas, first, second, amount, axis, focus, velocity, keepOutline = turn != null)
     } else {
+      // The strips drag a rounded corner's empty pixels in: the still cover shows through them.
+      if (turn != null) canvas.drawRenderNode(first)
       lens.draw(canvas, first, second, amount, axis, focus, subtle)
     }
     canvas.restore()
