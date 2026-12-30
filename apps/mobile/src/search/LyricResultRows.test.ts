@@ -1,17 +1,16 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { createRequire, registerHooks } from "node:module";
+import { createRequire } from "node:module";
 import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { countingReanimated } from "../perf/renderHarness.ts";
-import { stubModule } from "../perf/reactCompilerBuilds.ts";
+import { registerStubHooks, stubModule } from "../perf/reactCompilerBuilds.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-// The real rows; native views, artwork and what a press starts are stubbed, and each press's
-// effect is recorded.
+// The real rows; native views, the press boundary, artwork and what a press starts are stubbed.
 const calls = stubModule("export const calls = [];");
 const record = (name: string) =>
   `import { calls } from ${JSON.stringify(calls)};
@@ -39,33 +38,6 @@ const stubs: Record<string, string> = {
   `),
   "@/native/waveAppLog": stubModule("export const WaveAppLog = {};"),
   "@/log/appLog": stubModule("export const appLog = () => {};"),
-  "expo-sqlite/kv-store": stubModule(`
-    export const Storage = {
-      getItemSync: () => null,
-      setItemSync: () => {},
-      removeItemSync: () => {},
-    };
-  `),
-  "expo-haptics": stubModule(`
-    export const selectionAsync = async () => {};
-    export const impactAsync = async () => {};
-    export const ImpactFeedbackStyle = { Light: "light" };
-  `),
-  expo: stubModule(`
-    export default {};
-    export const registerRootComponent = () => {};
-    export const NativeModule = class {};
-    export const requireOptionalNativeModule = () => null;
-  `),
-  "expo-modules-core": stubModule(`
-    export const requireNativeModule = () => ({});
-    export const requireOptionalNativeModule = () => null;
-  `),
-  "expo-router": stubModule(`
-    export const usePathname = () => "/";
-    export const useIsFocused = () => true;
-    export const useFocusEffect = () => {};
-  `),
   // The rows set their text through the real Text, which draws an animated text only on request.
   "react-native-reanimated": stubModule(`
     export * from ${JSON.stringify(countingReanimated)};
@@ -89,6 +61,10 @@ const stubs: Record<string, string> = {
   // A themed colour comes back as its token's name, so a test sees which tone was drawn.
   "@/theme/useThemeColor": stubModule("export const useThemeColor = (token) => token;"),
   "@/songs/mixedSongs": stubModule(record("openMixedSongActions")),
+  "@/motion/Press": stubModule(`
+    import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
+    export const Press = props => createElement("button", props, props.children);
+  `),
   // The time's button records the props it was drawn with and draws its content.
   "@/components/TextButton": stubModule(`
     import { calls } from ${JSON.stringify(calls)};
@@ -104,10 +80,8 @@ const expoRequire = createRequire(createRequire(import.meta.url).resolve("expo/p
 const presetRequire = createRequire(expoRequire.resolve("babel-preset-expo"));
 const babel = presetRequire("@babel/core");
 const src = new URL("../", import.meta.url);
-const hooks = registerHooks({
+const hooks = registerStubHooks(stubs, "", {
   resolve(specifier, context, nextResolve) {
-    const stub = stubs[specifier];
-    if (stub !== undefined) return { url: stub, shortCircuit: true };
     if (specifier.startsWith("@/")) specifier = new URL(specifier.slice(2), src).href;
     if (specifier.startsWith(".") || specifier.startsWith("file:")) {
       const url = new URL(specifier, context.parentURL);
@@ -121,12 +95,6 @@ const hooks = registerHooks({
     return nextResolve(specifier, context);
   },
   load(url, context, nextLoad) {
-    if (url.startsWith("data:text/javascript,"))
-      return {
-        format: "module",
-        source: decodeURIComponent(url.slice("data:text/javascript,".length)),
-        shortCircuit: true,
-      };
     if (url.startsWith(src.href) && url.endsWith(".tsx")) {
       return {
         format: "module",

@@ -60,7 +60,7 @@ export const registerStubHooks = (
           source: decodeURIComponent(url.slice("data:text/javascript,".length)),
           shortCircuit: true,
         };
-      return load(url, context, nextLoad);
+      return load ? load(url, context, nextLoad) : nextLoad(url, context);
     },
   });
 
