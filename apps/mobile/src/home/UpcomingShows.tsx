@@ -64,7 +64,6 @@ export const ShowCard = memo(function ShowCard({
   const copy = strings.upcomingShows;
   const date = useMemo(() => showCardDate(language, show.startsAt), [language, show.startsAt]);
   const accent = useThemeColor("accent");
-  const onAccent = useThemeColor("on-accent");
   const ground = useThemeColor("background");
   const dark = contrastRatio(ground, "#ffffff") > contrastRatio(ground, "#000000");
   const paper = dark ? "#1c1c1e" : "#fafafa";
@@ -217,7 +216,7 @@ export const ShowCard = memo(function ShowCard({
             <View
               style={{
                 alignSelf: "center",
-                backgroundColor: accent,
+                backgroundColor: dark ? "#ffffff" : "#000000",
                 borderRadius: 5,
                 paddingHorizontal: 9,
                 paddingVertical: 2,
@@ -228,7 +227,7 @@ export const ShowCard = memo(function ShowCard({
                 variant="caption"
                 weight={600}
                 tone="none"
-                style={{ color: onAccent, letterSpacing: 1.5 }}
+                style={{ color: dark ? "#000000" : "#ffffff", letterSpacing: 1.5 }}
               >
                 {strings.whatsNew.new.toUpperCase()}
               </Text>
