@@ -1,7 +1,13 @@
+import { RADIUS } from "@wave/core";
 import { useCallback, useLayoutEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
-import Animated, { useSharedValue, useAnimatedStyle, withTiming } from "react-native-reanimated";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { useReducedMotion, timingConfig } from "@/motion/motionDuration";
@@ -11,20 +17,18 @@ const REVEAL = 7;
 
 /** Mount only the ticket being read and the next two behind it. */
 export function ShowStack({
-  ids,
+  size,
   width,
   children,
 }: {
-  ids: readonly string[];
+  size: number;
   width: number;
   children: (index: number, next: () => void) => ReactNode;
 }) {
-  const ground = useThemeColor("background");
   const reduced = useReducedMotion();
   const [cursor, setCursor] = useState(0);
   const offset = useSharedValue(0);
   const busy = useSharedValue(false);
-  const size = ids.length;
   const next = useCallback(() => setCursor((i) => (i + 1) % size), [size]);
   // Reset the outgoing transform only once the new ticket is on top.
   useLayoutEffect(() => {
@@ -66,46 +70,71 @@ export function ShowStack({
   const count = Math.min(size, 3);
   return (
     <GestureDetector gesture={pan}>
-      <View style={{ width, paddingTop: (count - 1) * REVEAL }}>
+      <View style={{ width, overflow: "hidden", paddingTop: (count - 1) * REVEAL }}>
         {Array.from({ length: count }, (_, i) => {
           const layer = count - 1 - i;
           const index = (cursor + layer) % size;
-          return (
-            <Animated.View
-              key={ids[index]}
-              accessibilityElementsHidden={layer !== 0}
-              importantForAccessibility={layer ? "no-hide-descendants" : "auto"}
-              pointerEvents={layer ? "none" : "auto"}
-              style={
-                layer
-                  ? {
-                      position: "absolute",
-                      top: (count - 1 - layer) * REVEAL,
-                      left: 0,
-                      bottom: 0,
-                      overflow: "hidden",
-                      borderRadius: 16,
-                      width,
-                      transform: [{ scaleX: 1 - layer * 0.065 }],
-                      backgroundColor: ground,
-                    }
-                  : front
-              }
-            >
+          // Keep the front link in place when its contents change so TalkBack retains focus.
+          return layer === 0 ? (
+            <Animated.View key={layer} style={front}>
               {children(index, next)}
-              {layer > 0 && (
-                <View
-                  pointerEvents="none"
-                  style={[
-                    StyleSheet.absoluteFill,
-                    { backgroundColor: ground, opacity: layer * 0.19 },
-                  ]}
-                />
-              )}
             </Animated.View>
+          ) : (
+            <BackTicket key={layer} layer={layer} count={count} width={width} offset={offset}>
+              {children(index, next)}
+            </BackTicket>
           );
         })}
       </View>
     </GestureDetector>
+  );
+}
+
+/** Each rear ticket moves forward one position as the top one leaves. */
+function BackTicket({
+  layer,
+  count,
+  width,
+  offset,
+  children,
+}: {
+  layer: number;
+  count: number;
+  width: number;
+  offset: SharedValue<number>;
+  children: ReactNode;
+}) {
+  const ground = useThemeColor("background");
+  const progress = () => {
+    "worklet";
+    return Math.min(1, Math.abs(offset.get()) / width);
+  };
+  const position = useAnimatedStyle(() => {
+    const lift = progress();
+    return { transform: [{ translateY: lift * REVEAL }, { scaleX: 1 - (layer - lift) * 0.065 }] };
+  });
+  const shade = useAnimatedStyle(() => ({ opacity: (layer - progress()) * 0.19 }));
+  return (
+    <Animated.View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+      style={[
+        {
+          position: "absolute",
+          top: (count - 1 - layer) * REVEAL,
+          left: 0,
+          bottom: 0,
+          overflow: "hidden",
+          borderRadius: RADIUS.recap,
+          width,
+          backgroundColor: ground,
+        },
+        position,
+      ]}
+    >
+      {children}
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: ground }, shade]} />
+    </Animated.View>
   );
 }

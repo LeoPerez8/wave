@@ -1,14 +1,21 @@
 import Svg, { Path } from "react-native-svg";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+const BAR_HEIGHT = 29;
+
 /** Decorative bars, never an admission code. */
 export function Barcode({ color }: { color: string }) {
   return (
-    <Svg width="100%" height={29} viewBox="0 0 92 29" preserveAspectRatio="none">
+    <Svg
+      width="100%"
+      height={BAR_HEIGHT}
+      viewBox={`0 0 92 ${BAR_HEIGHT}`}
+      preserveAspectRatio="none"
+    >
       <Path
         stroke={color}
         strokeOpacity={0.84}
-        strokeWidth={29}
+        strokeWidth={BAR_HEIGHT}
         d="M0 14.5h2m2 0h1m2 0h3m1 0h1m2 0h2m3 0h1m1 0h4m2 0h1m3 0h2m2 0h1m1 0h3m3 0h1m2 0h3m1 0h2m2 0h1m3 0h4m2 0h1m2 0h1m2 0h2m2 0h3m2 0h1m1 0h3m2 0h1m2 0h3"
       />
     </Svg>

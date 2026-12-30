@@ -328,7 +328,10 @@ test("a bounded stack cycles both ways and by accessibility action without openi
     swipe(100);
     assert.match(front().accessibilityLabel, /Daft Punk/);
     assert.equal(front().accessibilityActions[0].label, "Next");
+    const focused = cards().at(-1)!;
     act(() => front().onAccessibilityAction({ nativeEvent: { actionName: "next" } }));
+    assert.ok(cards().at(-1) === focused, "TalkBack keeps the same link");
+    assert.equal(focused.findByType("ArtistImage" as never).props.artist.name, "Radiohead");
     assert.match(front().accessibilityLabel, /Recife/);
     swipe(120);
     assert.match(front().accessibilityLabel, /Sao Paulo/);
@@ -339,6 +342,53 @@ test("a bounded stack cycles both ways and by accessibility action without openi
     assert.equal(front().accessibilityActions, undefined);
   } finally {
     harness.reduced = false;
+    act(() => tree?.unmount());
+  }
+});
+
+test("the visible festival lineup can wrap to every followed name at twice the text size", () => {
+  const names = "Radiohead, Bjork, Daft Punk, Jack Johnson, Ana Frango Eletrico";
+  harness.fontScale = 2;
+  harness.showCards = [{ ...SHOWS[0]!, artistNames: names }];
+  let tree!: ReactTestRenderer;
+  try {
+    act(() => {
+      tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
+    });
+    const lineup = tree.root
+      .findAllByType("Text" as never)
+      .find((row) => row.props.children === names);
+    assert.ok(lineup);
+    assert.equal(lineup.props.numberOfLines, undefined);
+  } finally {
+    harness.fontScale = 1;
+    act(() => tree?.unmount());
+  }
+});
+
+test("the next ticket expands and brightens during the drag and resets on cancellation", () => {
+  harness.showCards = SHOWS;
+  let tree!: ReactTestRenderer;
+  try {
+    act(() => {
+      tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
+    });
+    const pan = tree.root.findByType("GestureDetector" as never).props.gesture;
+    const behind = tree.root
+      .findAll((node) => node.type === ("view" as never) && node.props.accessibilityElementsHidden)
+      .at(-1)!;
+    const position = () => behind.props.style[1].transform;
+    const shade = () => behind.findAllByType("view" as never).at(-1)!.props.style[2].opacity;
+    const start = position(),
+      tint = shade();
+    act(() => pan.onUpdate({ translationX: -190 }));
+    assert.ok(position()[0].translateY > start[0].translateY);
+    assert.ok(position()[1].scaleX > start[1].scaleX && position()[1].scaleX < 1);
+    assert.ok(shade() < tint && shade() > 0);
+    act(() => pan.onDeactivate({ translationX: -190, canceled: true }));
+    assert.deepEqual(position(), start);
+    assert.equal(shade(), tint);
+  } finally {
     act(() => tree?.unmount());
   }
 });
