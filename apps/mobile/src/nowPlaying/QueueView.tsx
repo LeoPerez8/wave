@@ -141,6 +141,7 @@ import { useShuffleControl } from "./ShuffleMenu";
 import { TrackHeader } from "./TrackHeader";
 import { useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
 import { backToCurrentSong, queueHead, upNextEndSpace, upNextScroll } from "./upNextScroll";
+import { useRequestLanding } from "./useRequestLanding";
 
 /** A party's Requests section loads only once a request waits (#48). */
 const PartyRequestsSection = lazy(() =>
@@ -456,7 +457,7 @@ type RowProps = {
   /** Its place can move up or down: not first, not last. */
   up: boolean;
   down: boolean;
-  /** The row being dragged leaves a gap; its lifted copy follows the finger. */
+  /** The row being dragged, or landing from a request, leaves a gap for the copy that moves. */
   lifted: boolean;
   drag: DragRows;
   actions: QueueRowActions;
@@ -912,7 +913,8 @@ export const UpNextList = memo(function UpNextList({
   const libraryOnly = useMagicQueueLibraryOnly();
 
   // A party's waiting requests sit between History and the bar; each showing opens on them.
-  const requests = useParty()?.waiting ?? NO_REQUESTS;
+  const party = useParty();
+  const requests = party?.waiting ?? NO_REQUESTS;
   const { height: windowHeight, fontScale = 1 } = useWindowDimensions();
   const rowHeight = twoLineRowHeight(fontScale);
   const requestsHeight = partyRequestsHeight(requests.length, rowHeight);
@@ -1160,6 +1162,39 @@ export const UpNextList = memo(function UpNextList({
   const motion = visible && !reduceMotion && drag === null && pending.length === 0;
   const newKeys = useNewQueueKeys(queue.nextKey, playingKey, motion);
   const requestsArriving = useJustCame(requests.length > 0, motion);
+  const drawLanding = (key: string) => {
+    const entry = entries.find((each) => each.key === key);
+    if (entry === undefined) return null;
+    const adder = adders.byKey.get(key);
+    const row = queueSource(entry, tracks.get(entry.trackId), missingIds, false, adder);
+    return (
+      <SongRow
+        {...model.row(row, { language }, key)}
+        onPress={ignore}
+        accessory={LIFTED_END}
+        addedByInitial={adder?.initial}
+        addedByPhotoUrl={adder?.photoUrl}
+        addedByMore={adder?.more}
+        reservesAddedBy={adders.reserved}
+      />
+    );
+  };
+  const { landing, end: endLandings } = useRequestLanding({
+    party,
+    entries,
+    active: motion,
+    places: () => ({
+      top: paneTop + listTop,
+      bottom: paneTop + listTop + listHeight - bottomInset,
+      scroll: scroll.get(),
+      start,
+      bar: BAR,
+      rowHeight,
+      added: split ? added : null,
+      status: statusHeight,
+    }),
+    drawRow: drawLanding,
+  });
   const travel = useSharedValue(0);
   const groundTop = useSharedValue(0);
   const firstHead = useSharedValue(start);
@@ -1392,7 +1427,7 @@ export const UpNextList = memo(function UpNextList({
             up={item.index > 0}
             // Only the last row's changes as Up Next grows or shrinks.
             down={item.index < entries.length - 1}
-            lifted={drag?.key === item.entry.key}
+            lifted={drag?.key === item.entry.key || landing.has(item.entry.key)}
             drag={rowDrag}
             actions={actions}
             selecting={selecting}
@@ -1406,6 +1441,7 @@ export const UpNextList = memo(function UpNextList({
       tracks,
       missingIds,
       drag,
+      landing,
       rowDrag,
       entries.length,
       model,
@@ -1439,6 +1475,7 @@ export const UpNextList = memo(function UpNextList({
       tracks,
       missingIds,
       drag,
+      landing,
       selection,
       adders,
       requests,
@@ -1451,6 +1488,7 @@ export const UpNextList = memo(function UpNextList({
       tracks,
       missingIds,
       drag,
+      landing,
       selection,
       adders,
       requests,
@@ -1563,6 +1601,7 @@ export const UpNextList = memo(function UpNextList({
           maintainVisibleContentPosition={false}
           alwaysRender={drag === null ? undefined : { keys: [drag.key] }}
           scrollEnabled={drag === null}
+          onScrollBeginDrag={endLandings}
           scrollEventThrottle={16}
           // At least as tall as it takes to open at the start of Up Next. As rows are staged the
           // footer's room can shrink before they take its place, and Android would pull the

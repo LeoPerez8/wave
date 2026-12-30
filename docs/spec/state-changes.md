@@ -71,6 +71,25 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
   isn't compared for new ones.
 - An artist's tabs fade as a whole: their rows aren't the same list, so none slides.
 
+## Now Playing, party requests and sharing (#3309)
+
+The cover, title and artist are the song, so a screen that shows the same song receives them instead
+of drawing them again. A right-to-left or two-line title fades instead, since a copy travels by its
+left edge.
+
+- **Player to Lyrics.** The three fly to Lyrics' header and back, and the verses rise after them.
+- **Player to Queue.** A finger turns these pages, so the player's own parts move with the pages'
+  position. A copy drawn from the app's code would trail the finger.
+- **Player to Share Song.** The three land on the card, the Story grows from behind the cover and the
+  destinations rise one after another. Close gives them back, unless the song changed: then the
+  sheet fades. Sharing any other song, or from another screen, fades too. From a menu the cover
+  doesn't wait for the menu to go down, because a tap acts at once.
+- **An accepted party request** goes down to its song's row and turns into it on the way. A place out
+  of sight takes it to the edge of the list, where it fades. Scrolling or dragging ends the flight
+  and shows the row. One accepted by a swipe has already left sideways, so its song fades in.
+- An image being shared never holds a change half way: colours and copies land before it's drawn.
+- A destination that can say why it's disabled keeps that line's room, so the answer moves nothing.
+
 ## Mini player, tab bar, toasts and menus (#3310)
 
 - The mini player's title and artist fade to the next song's when it changes by itself or from a
