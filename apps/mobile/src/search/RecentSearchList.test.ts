@@ -10,7 +10,13 @@ import {
   stubModule,
 } from "../perf/renderHarness.ts";
 
-const state = { rows: ["one", "two", "three"], reduced: false, visible: true };
+const state = {
+  rows: ["one", "two", "three"],
+  opened: null as object | null,
+  menus: [] as unknown[],
+  reduced: false,
+  visible: true,
+};
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __recent: state });
 const [{ RecentSearchList }] = await loadWithStubs<[typeof import("./RecentSearchList.tsx")]>(
   [import.meta.resolve("./RecentSearchList.tsx")],
@@ -47,9 +53,12 @@ const [{ RecentSearchList }] = await loadWithStubs<[typeof import("./RecentSearc
     "@/components/TextButton": stubModule('export const TextButton="clear";'),
     "@/theme/useThemeColor": stubModule('export const useThemeColor=()=>"ink";'),
     "./openRecent": stubModule("export const openRecentResult=()=>{};"),
+    "./recentMenu": stubModule(
+      "export const openRecentMenu=entry=>void globalThis.__recent.menus.push(entry);",
+    ),
     "./recentSearches": stubModule(`
       const state=globalThis.__recent;
-      export const useRecentSearches=()=>state.rows.map(query=>({kind:"text",query})),
+      export const useRecentSearches=()=>[...(state.opened ? [state.opened] : []), ...state.rows.map(query=>({kind:"text",query}))],
       removeRecentSearch=entry=>state.rows=state.rows.filter(query=>query!==entry.query),
       clearRecentSearches=()=>state.rows=[];
     `),
@@ -88,5 +97,26 @@ test("removing one recent keeps its neighbour, clearing and undo replace only th
     assert.equal(moving().length, 0);
   } finally {
     act(() => tree.unmount());
+  }
+});
+
+test("a long press opens an opened result's menu; a text searched has none", () => {
+  const opened = {
+    kind: "opened",
+    id: 1,
+    at: 1,
+    result: { kind: "artist", name: "Night Ferry", browseId: null },
+  };
+  Object.assign(state, { rows: ["one"], opened, visible: true, reduced: false });
+  let tree!: ReactTestRenderer;
+  act(() => void (tree = create(createElement(RecentSearchList, { onPick: () => {} }))));
+  try {
+    const [artist, text] = tree.root.findAllByType("card" as never);
+    artist!.props.onLongPress();
+    assert.deepEqual(state.menus, [opened]);
+    assert.equal(text!.props.onLongPress, undefined);
+  } finally {
+    act(() => tree.unmount());
+    state.opened = null;
   }
 });

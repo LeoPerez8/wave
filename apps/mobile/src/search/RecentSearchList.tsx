@@ -29,6 +29,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { openRecentResult } from "./openRecent";
+import { openRecentMenu } from "./recentMenu";
 import { clearRecentSearches, removeRecentSearch, useRecentSearches } from "./recentSearches";
 
 /** The name a row leads with, which its × says too. */
@@ -44,10 +45,12 @@ function OpenedRow({
   name,
   result,
   onPress,
+  onLongPress,
 }: {
   name: string;
   result: OpenedResult;
   onPress: () => void;
+  onLongPress: () => void;
 }) {
   const { strings } = useLocalisation();
   if (result.kind === "artist")
@@ -57,6 +60,7 @@ function OpenedRow({
         title={name}
         spokenDetail={strings.library.artistRow}
         onPress={onPress}
+        onLongPress={onLongPress}
       />
     );
   const cover =
@@ -75,6 +79,7 @@ function OpenedRow({
       title={name}
       detail={detail}
       onPress={onPress}
+      onLongPress={onLongPress}
     />
   );
 }
@@ -122,7 +127,7 @@ function RecentRow({
 /**
  * What Search shows with nothing typed: the texts searched and the artists, albums and songs
  * opened, newest first. A text is searched again with [onPick]; an opened result opens or plays
- * (`openRecentResult`). × takes one row off, Clear all of them.
+ * (`openRecentResult`), and its long press opens its menu (`openRecentMenu`). × takes one row off, Clear all of them.
  */
 export function RecentSearchList({ onPick }: { onPick: (query: string) => void }) {
   const { strings } = useLocalisation();
@@ -198,6 +203,7 @@ export function RecentSearchList({ onPick }: { onPick: (query: string) => void }
                             name={name}
                             result={entry.result}
                             onPress={() => void openRecentResult(entry)}
+                            onLongPress={() => openRecentMenu(entry)}
                           />
                         )}
                       </RecentRow>

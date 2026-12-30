@@ -28,7 +28,8 @@ import { rememberOpened, removeRecentSearch } from "./recentSearches";
 import { openedSong } from "./resultTap";
 import type { ResultSong } from "./rows";
 
-type Opened = Extract<RecentSearch, { readonly kind: "opened" }>;
+/** An opened result's row. */
+export type OpenedEntry = Extract<RecentSearch, { readonly kind: "opened" }>;
 
 /** The song as it plays now: the Library's, found by its id or else its names, or its stream. */
 const librarySongNow = async (song: OpenedLibrarySong): Promise<ResultSong | null> => {
@@ -51,37 +52,43 @@ const librarySongNow = async (song: OpenedLibrarySong): Promise<ResultSong | nul
   return stream === null ? null : { source: "stream", song: { ...stream, albumId: null } };
 };
 
+/**
+ * The song [result] is now: the Library's while it has it, else its stream; "off" for one only YT
+ * Music has while that is off, null for one gone. Fails when the Library can't be read.
+ */
+export const recentSongNow = async (
+  result: Extract<OpenedResult, { readonly kind: "song" }>,
+): Promise<ResultSong | "off" | null> => {
+  const song: ResultSong | null =
+    result.source === "library"
+      ? await librarySongNow(result)
+      : // Stored whole, as the search row had it.
+        { source: "stream", song: result.song as NativeYtSong };
+  if (song?.source !== "stream" || ytMusicEnabled()) return song;
+  const track = (await currentLibraryFinder())(song.song);
+  return track === null ? "off" : { source: "library", track };
+};
+
 /** The last song tapped: one still being found gives way to it. */
-let lastSong: Opened | null = null;
+let lastSong: OpenedEntry | null = null;
 
 const playRecentSong = async (
-  entry: Opened,
+  entry: OpenedEntry,
   result: Extract<OpenedResult, { readonly kind: "song" }>,
 ): Promise<void> => {
   lastSong = entry;
-  let song: ResultSong | null;
+  let song: ResultSong | "off" | null;
   try {
-    song =
-      result.source === "library"
-        ? await librarySongNow(result)
-        : // Stored whole, as the search row had it.
-          { source: "stream", song: result.song as NativeYtSong };
-    if (song?.source === "stream" && !ytMusicEnabled()) {
-      const track = (await currentLibraryFinder())(song.song);
-      if (track === null) {
-        if (lastSong === entry)
-          void showToast(
-            currentLocalisation().strings.playbackText.yTMusicIsOffSoOnlyYourLibraryPlays,
-          );
-        return;
-      }
-      song = { source: "library", track };
-    }
+    song = await recentSongNow(result);
   } catch {
     // The Library couldn't be read: the row stays for another tap.
     return;
   }
   if (lastSong !== entry) return;
+  if (song === "off")
+    return void showToast(
+      currentLocalisation().strings.playbackText.yTMusicIsOffSoOnlyYourLibraryPlays,
+    );
   if (song === null) return removeRecentSearch(entry);
   // The Library's song as it is now; a stream has no cover of its own, so its row stays as it was.
   rememberOpened(song.source === "library" ? openedSong(song) : result);
@@ -89,7 +96,7 @@ const playRecentSong = async (
 };
 
 /** Runs the tap of [entry] and moves it to the top of the list. */
-export const openRecentResult = async (entry: Opened): Promise<void> => {
+export const openRecentResult = async (entry: OpenedEntry): Promise<void> => {
   const { result } = entry;
   if (result.kind === "song") return playRecentSong(entry, result);
   lastSong = null;

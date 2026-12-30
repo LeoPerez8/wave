@@ -62,22 +62,35 @@ const fetchPage = (browseId: string) =>
 
 const nowhere = (): null => null;
 
+/** A YouTube Music artist, by their page or, while it isn't known, by the name a search finds it with. */
+interface YtArtistAsked {
+  readonly browseId: string | null;
+  readonly name: string;
+}
+
 /**
- * The songs the YouTube Music artist page [browseId] plays, as its Play does
+ * The page [artist] has and the songs it plays, as its Play does
  * (Core's `ytArtistPageView`, [find] telling the Library's songs among them):
  * from what was saved for it while that stands, otherwise read now and saved
- * (`fetchPage`), as opening the page would. Their long-press menu plays them.
+ * (`fetchPage`, or `fetchArtist` by name), as opening the page would. Their long-press menu plays
+ * them. The page is null when YouTube Music has no artist of that name.
  */
-export const ytArtistPageSongs = (browseId: string, find: FindInLibrary) =>
+export const ytArtistPageSongs = ({ browseId, name }: YtArtistAsked, find: FindInLibrary) =>
   Effect.gen(function* () {
     const now = Date.now();
-    const saved = yield* readSaved(savedKey(browseId));
+    const key = browseId === null ? identityKey(name) : savedKey(browseId);
+    const saved = yield* readSaved(key);
     const context = { enabled: true, now };
-    const answer = ytArtistSavedStands(saved, now) ? saved : yield* fetchPage(browseId);
-    return ytArtistPageView(
+    const answer = ytArtistSavedStands(saved, now)
+      ? saved
+      : yield* browseId === null
+          ? fetchArtist(name, key, saved, { allSongs: true })
+          : fetchPage(browseId);
+    const { songs } = ytArtistPageView(
       { status: "ready", saved: answer, failure: null },
       { ...context, librarySong: find, libraryAlbum: nowhere },
-    ).songs;
+    );
+    return { browseId: answer.outcome === "found" ? answer.browseId : browseId, songs };
   });
 
 /**

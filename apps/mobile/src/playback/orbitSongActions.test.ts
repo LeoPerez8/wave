@@ -49,10 +49,7 @@ const [{ playOrbitSong }] = await loadWithStubs<[typeof import("./orbitSongActio
          strings: { playbackText: { couldntPlayTheSong: "Couldn't play the song" } },
        });`,
     ),
-    "@/motion/pressedRect": stubModule(
-      `export const pressedElement = () => null; export const runPressedAt = () => {};`,
-    ),
-    "@/overlay/overlay": stubModule(`export const followUp = () => {};`),
+    "@/overlay/pressedMenu": stubModule(`export const openPressedMenu = () => {};`),
     "@/overlay/toast": stubModule(
       `export const showToast = async (text) => { ${shared}.toasts.push(text); };`,
     ),

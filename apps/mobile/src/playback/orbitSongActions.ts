@@ -19,8 +19,7 @@ import * as Effect from "effect/Effect";
 import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
 import { currentLocalisation } from "@/localisation/localisation";
-import { pressedElement, runPressedAt } from "@/motion/pressedRect";
-import { followUp } from "@/overlay/overlay";
+import { openPressedMenu } from "@/overlay/pressedMenu";
 import { showToast } from "@/overlay/toast";
 import { openYtSongActions } from "@/ytmusic/YtSongActions";
 
@@ -103,27 +102,6 @@ const openTileActions = (
   if ("song" in item) openTrackActions(item.song, options);
   else if ("ytSong" in item) openYtSongActions(item.ytSong, options);
   else openUnsearchedActions(item.unsearched, options);
-};
-
-/**
- * Opens what [read] gives to open (a song's menu), once it's read, next to the pressed element;
- * nothing when it gives null or the press no longer allows a menu.
- */
-const openPressedMenu = (read: () => Promise<(() => void) | null>): void => {
-  const pressed = pressedElement();
-  void followUp(() =>
-    read().then((open) => {
-      if (open === null) return;
-      if (pressed?.menuAllowed?.() === false) return;
-      runPressedAt(pressed?.rect, open, {
-        key: pressed?.key ?? 0,
-        onChrome: pressed?.onChrome ?? false,
-        radius: pressed?.radius,
-        ...(pressed?.menuAllowed ? { menuAllowed: pressed.menuAllowed } : {}),
-        nothingOpened: pressed?.nothingOpened,
-      });
-    }),
-  );
 };
 
 /**

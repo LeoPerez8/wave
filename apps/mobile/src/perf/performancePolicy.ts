@@ -449,16 +449,23 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
   },
   "search/openRecent.ts#librarySongNow": {
     howOften:
-      "Once per tap on a Library song among the recent searches whose saved id no longer names it; finder reads are shared per Library version.",
+      "Once per tap or menu of a Library song among the recent searches whose saved id no longer names it; finder reads are shared per Library version.",
     reason:
       "A song a scan gave another id is found again by its names, so the tap plays it and never the song that has its id now (#2662). Showing the list reads nothing.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
-  "search/openRecent.ts#playRecentSong": {
+  "search/openRecent.ts#recentSongNow": {
     howOften:
-      "Once per tap on a streamed song among the recent searches while YT Music is off; finder reads are shared per Library version.",
+      "Once per tap or menu of a streamed song among the recent searches while YT Music is off; finder reads are shared per Library version.",
     reason:
       "With YT Music off the tap plays the Library's file of the song when it has one, as search does (#2662). Showing the list reads nothing.",
+    capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
+  },
+  "search/recentMenu.ts#songMenu": {
+    howOften:
+      "Once per explicit menu of a streamed song among the recent searches; finder reads are shared per Library version.",
+    reason:
+      "The menu is the Library's when it has the song, as the row's tap plays it (#3259). Showing the list reads nothing.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
   "search/playFromLyricLine.ts#isCurrent": {
@@ -577,7 +584,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     reason: "Explicit playlist menu resolves downloaded songs while the card is shown.",
     capabilities: ["ytmusic/libraryFinder.ts#useInLibraryBetweenFrames"],
   },
-  "ytmusic/YtArtistActions.tsx#openYtArtistActions": {
+  "ytmusic/YtArtistActions.tsx#readSongs": {
     howOften: "Once per explicit artist menu action; finder reads are shared per Library version.",
     reason: "Explicit artist menu resolves its entries at action time.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
