@@ -1,6 +1,7 @@
 import { RADIUS } from "@wave/core";
-import { useRef, type ComponentRef } from "react";
-import { View } from "react-native";
+import { useEffect, useLayoutEffect, useRef, type ComponentRef } from "react";
+import { Dimensions, View } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { Artwork } from "../Artwork";
 import { TileCheck } from "../CheckCell";
@@ -8,7 +9,12 @@ import { grid } from "../grid";
 import { useLocalisation } from "@/localisation/localisation";
 import type { RestIntent } from "@/motion/restIntent";
 import { measureRectNow } from "@/motion/measureRect";
-import { rememberArtworkOpening } from "@/motion/measuredArtwork";
+import {
+  artworkFrameIsVisible,
+  artworkTransform,
+  rememberArtworkOpening,
+} from "@/motion/measuredArtwork";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 
 import { CAPTION_TOP, CardDetail, CardRow, CardTile, CardTitle } from "./CardParts";
 
@@ -54,6 +60,32 @@ export function AlbumCard({
 }) {
   const { strings } = useLocalisation();
   const artworkRef = useRef<ComponentRef<typeof View>>(null);
+  const mounted = useRef(true);
+  const identity = useRef({ key: transitionKey, uri: artworkUri });
+  const reduced = useReducedMotion();
+  const reducedRef = useRef(reduced);
+  useEffect(() => {
+    reducedRef.current = reduced;
+  }, [reduced]);
+  const x = useSharedValue(0);
+  const y = useSharedValue(0);
+  const sx = useSharedValue(1);
+  const sy = useSharedValue(1);
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: x.value },
+      { translateY: y.value },
+      { scaleX: sx.value },
+      { scaleY: sy.value },
+    ],
+  }));
+  useLayoutEffect(() => {
+    mounted.current = true;
+    identity.current = { key: transitionKey, uri: artworkUri };
+    return () => {
+      mounted.current = false;
+    };
+  }, [transitionKey, artworkUri]);
   const open = () => {
     const frame = measureRectNow(artworkRef.current);
     if (frame && artworkUri && transitionKey)
@@ -62,6 +94,28 @@ export function AlbumCard({
         uri: artworkUri,
         frame,
         capturedAt: Date.now(),
+        node: artworkRef.current ?? undefined,
+        returnTo: (settledFrame) => {
+          if (reducedRef.current) return false;
+          const current = measureRectNow(artworkRef.current);
+          const { width, height } = Dimensions.get("window");
+          if (!artworkFrameIsVisible(current, width, height)) return false;
+          const target = artworkTransform(settledFrame, current!);
+          const duration = motionDuration(420);
+          x.set(target.translateX);
+          y.set(target.translateY);
+          sx.set(target.scaleX);
+          sy.set(target.scaleY);
+          x.set(withTiming(0, timingConfig(duration)));
+          y.set(withTiming(0, timingConfig(duration)));
+          sx.set(withTiming(1, timingConfig(duration)));
+          sy.set(withTiming(1, timingConfig(duration)));
+          return true;
+        },
+        isCurrent: () =>
+          mounted.current &&
+          identity.current.key === transitionKey &&
+          identity.current.uri === artworkUri,
       });
     onPress();
   };
@@ -75,7 +129,7 @@ export function AlbumCard({
       onIntent={onIntent}
       checked={checked}
     >
-      <View ref={artworkRef}>
+      <Animated.View ref={artworkRef} style={animatedStyle}>
         <Artwork
           identity={{ title, artist, isAlbum: true }}
           uri={artworkUri}
@@ -83,7 +137,7 @@ export function AlbumCard({
           radius={RADIUS.tile}
         />
         {checked !== undefined && <TileCheck checked={checked} />}
-      </View>
+      </Animated.View>
       {!shortcut && (
         <View style={{ paddingTop: captionTop }}>
           <CardTitle>{title}</CardTitle>
