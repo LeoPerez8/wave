@@ -437,6 +437,20 @@ export const MADE_FOR_YOU_SCENARIOS: readonly UntargetedScenario[] = [
     },
   ),
   scenario(
+    "home-your-playlists",
+    "Home's Mixes and playlists with the release mixes and every personal playlist.",
+    async () => {
+      const { currentHomeArrangement, setHomeArrangement } =
+        await import("@/home/homeArrangementSetting");
+      const arrangement = currentHomeArrangement();
+      setHomeArrangement({
+        ...arrangement,
+        sections: ["artist-mixes", ...arrangement.sections.filter((id) => id !== "artist-mixes")],
+      });
+      await keepMadeUpReleases();
+    },
+  ),
+  scenario(
     "smart-releases",
     "New releases for you: a line before each release, newest first, the Library's album with its files.",
     async () => {

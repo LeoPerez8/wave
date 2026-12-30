@@ -16,8 +16,6 @@ export const fromYourLibraryQuery = (day: string) =>
     Effect.gen(function* () {
       const store = yield* LibraryStore;
       const plays = yield* store.playlistPlays(Date.now());
-      // Nothing played from a playlist: the section is left out without listing them.
-      if (plays.length === 0) return [] as readonly PlaylistRow[];
       return fromYourLibrary(yield* store.listPlaylists, plays);
     }),
     { keepsSame: true },

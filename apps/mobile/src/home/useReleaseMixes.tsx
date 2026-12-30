@@ -1,13 +1,13 @@
 import { useMemo, type ReactElement } from "react";
-import { playlistMosaic, smartPlayContext } from "@wave/core";
+import { playlistMosaic } from "@wave/core";
 import { PlaylistCard } from "@/catalog/cards/PlaylistCard";
 import { grid } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
 import { cardMosaic, useReleasesForYouPlaylist } from "@/madeForYou/madeForYou";
 import { useReleasesForYouRefresh } from "@/madeForYou/releasesForYou";
+import { openSmartPlaylist } from "@/madeForYou/routes";
 import { openSmartPlaylistActions } from "@/madeForYou/SmartPlaylistCards";
 import { menuLongPress } from "@/motion/menuLongPress";
-import { playDiscoverSongs } from "@/playback/actions";
 import { useHomeFollow } from "./useHomeFollow";
 import { usePlayNewReleases } from "./usePlayNewReleases";
 
@@ -35,7 +35,6 @@ export function useReleaseMixes(selecting: boolean): ReactElement[] {
         detail=""
         shortcut
         size={grid.rowCover}
-        playBadge={!selecting}
         unavailable={selecting || followed.busy}
         paths={covers}
         onPress={() => {
@@ -53,14 +52,10 @@ export function useReleaseMixes(selecting: boolean): ReactElement[] {
         detail=""
         shortcut
         size={grid.rowCover}
-        playBadge={!selecting}
         unavailable={selecting}
         paths={paths}
         onPress={() => {
-          if (!selecting)
-            void playDiscoverSongs(playlist.songs, undefined, smartPlayContext(playlist.id), {
-              shuffle: false,
-            });
+          if (!selecting) openSmartPlaylist(playlist.id);
         }}
         onLongPress={
           selecting ? undefined : menuLongPress(() => openSmartPlaylistActions(playlist))

@@ -78,18 +78,13 @@ export const fromYourLibrary = <P extends { readonly id: number; readonly sort: 
 ): P[] => {
   const playsOf = new Map(plays.map((entry) => [entry.id, entry]));
   return playlists
-    .flatMap((playlist) => {
-      const entry = playsOf.get(playlist.id);
-      return entry === undefined || entry.plays <= 0 ? [] : [{ playlist, entry }];
-    })
+    .map((playlist) => ({ playlist, entry: playsOf.get(playlist.id) }))
     .sort(
       (a, b) =>
-        b.entry.recentPlays - a.entry.recentPlays ||
-        b.entry.plays - a.entry.plays ||
-        b.entry.latestPlayAt - a.entry.latestPlayAt ||
+        (b.entry?.plays ?? 0) - (a.entry?.plays ?? 0) ||
+        (b.entry?.latestPlayAt ?? 0) - (a.entry?.latestPlayAt ?? 0) ||
         (a.playlist.sort < b.playlist.sort ? -1 : a.playlist.sort > b.playlist.sort ? 1 : 0) ||
         a.playlist.id - b.playlist.id,
     )
-    .slice(0, FROM_YOUR_LIBRARY_PLAYLISTS)
     .map(({ playlist }) => playlist);
 };
