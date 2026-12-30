@@ -1,5 +1,4 @@
 import { useLocalisation, currentLocalisation } from "@/localisation/localisation";
-import { Canvas, LinearGradient, Rect, vec } from "@shopify/react-native-skia";
 import IconBrandSpotify from "@tabler/icons-react-native/IconBrandSpotify";
 import IconBrandYoutube from "@tabler/icons-react-native/IconBrandYoutube";
 import IconLink from "@tabler/icons-react-native/IconLink";
@@ -15,13 +14,30 @@ import {
   type SongLinkOption,
   type SongLinksState,
 } from "@wave/core";
-import { useEffect, useMemo, useRef } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ComponentRef,
+  type ReactNode,
+} from "react";
 import { PixelRatio, Share, StyleSheet, View } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  type SharedValue,
+} from "react-native-reanimated";
 
 import { CELL } from "@/catalog/grid";
 import { markLinkOffered } from "@/library/offeredLink";
 import { appLog } from "@/log/appLog";
+import { endFlight, flights } from "@/motion/flight";
+import { useFlightProgress } from "@/motion/FlightLayer";
+import { measureRectNow } from "@/motion/measureRect";
 import { WaveNative } from "@/native/waveNative";
+import { SHARE_FLIGHT } from "@/nowPlaying/playerCarry";
+import { stretch } from "@/nowPlaying/playerMorphGeometry";
 import { addScreenBackHandler } from "@/overlay/back";
 import { showToast } from "@/overlay/toast";
 
@@ -29,7 +45,9 @@ import { ShareDestinations, type ShareDestination } from "./ShareDestinations";
 import { SharePreviewFrame } from "./SharePreviewFrame";
 import type { ImageSource } from "./shareImage";
 import { SONG_CARD_ASPECT, SongCard } from "./SongCard";
-import { closeSongShare, type SongShareContent } from "./songShare";
+import { groundAt, groundStart, type GroundStart } from "./shareArrival";
+import { leaveSongShare, type SongShareContent } from "./songShare";
+import { StoryGround } from "./StoryGround";
 import { useCardCover } from "./useCoverCapture";
 import { useDrawingCorners, useImageShare } from "./useImageShare";
 
@@ -108,31 +126,68 @@ const linkDestination = (
   };
 };
 
-/** The Story's ground: [story]'s colours top to bottom, as Instagram draws them. */
-function StoryGround({
+/**
+ * The Story behind the sticker. When the player's cover flies to the card it grows from behind it,
+ * and the sticker comes in on it as the cover lands (`shareArrival.ts`).
+ */
+function ArrivingStory({
+  progress,
   story,
   width,
   height,
+  children,
 }: {
+  progress: SharedValue<number>;
   story: LyricStoryBackground;
   width: number;
   height: number;
+  children: ReactNode;
 }) {
+  const view = useRef<ComponentRef<typeof View>>(null);
+  const start = useSharedValue<GroundStart | null>(null);
+  useLayoutEffect(() => {
+    const cover = flights.get().get(SHARE_FLIGHT)?.parts["cover"]?.fromRect;
+    const place = measureRectNow(view.current);
+    if (cover !== undefined && place !== undefined) start.set(groundStart(cover, place));
+  }, [start]);
+  const ground = useAnimatedStyle(() => {
+    const { opacity, x, y, scaleX, scaleY } = groundAt(progress.get(), start.get());
+    return {
+      opacity,
+      transform: [{ translateX: x }, { translateY: y }, { scaleX }, { scaleY }],
+    };
+  });
+  const sticker = useAnimatedStyle(() => ({ opacity: stretch(progress.get(), 0.45, 0.8) }));
   return (
-    <Canvas style={StyleSheet.absoluteFill}>
-      <Rect x={0} y={0} width={width} height={height}>
-        <LinearGradient start={vec(0, 0)} end={vec(0, height)} colors={[story.top, story.bottom]} />
-      </Rect>
-    </Canvas>
+    <View ref={view} collapsable={false} style={{ width, height }}>
+      <Animated.View
+        style={[
+          StyleSheet.absoluteFill,
+          { borderRadius: PREVIEW_RADIUS, overflow: "hidden" },
+          ground,
+        ]}
+      >
+        <StoryGround story={story} width={width} height={height} />
+      </Animated.View>
+      <Animated.View className="flex-1 items-center justify-center" style={sticker}>
+        {children}
+      </Animated.View>
+    </View>
   );
 }
 
 /**
  * The song share sheet (docs/spec.md, "Sharing a song"): the card as a
  * sticker on a Story in the cover's colours, and the destinations row under
- * it. Close (or Back) closes it.
+ * it. Close (or Back) closes it. [leaving] while the cover flies back to the player.
  */
-export function SongSharePreview({ content }: { content: SongShareContent }) {
+export function SongSharePreview({
+  content,
+  leaving,
+}: {
+  content: SongShareContent;
+  leaving: boolean;
+}) {
   const { strings, language } = useLocalisation();
   const colours = useMemo(() => songCardColours(content.palette), [content.palette]);
   const cover = useCardCover(content, EXPORT_PX * 0.86);
@@ -143,11 +198,14 @@ export function SongSharePreview({ content }: { content: SongShareContent }) {
   useEffect(
     () =>
       addScreenBackHandler(() => {
-        closeSongShare();
+        leaveSongShare();
         return true;
       }),
     [],
   );
+
+  const progress = useFlightProgress(SHARE_FLIGHT, 1, true);
+  useEffect(() => () => endFlight(SHARE_FLIGHT), []);
 
   const links = content.links;
   const share = useImageShare({
@@ -159,6 +217,11 @@ export function SongSharePreview({ content }: { content: SongShareContent }) {
     storyBackground: colours.story,
     prepare: async (destination) => {
       if (!(await cover.prepare())) return false;
+      if (flights.get().get(SHARE_FLIGHT)?.stage === "flying") {
+        // The card is drawn whole: what still flies to it lands now.
+        endFlight(SHARE_FLIGHT);
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      }
       if (destination !== "instagramStories") await square.startDrawing();
       return true;
     },
@@ -174,7 +237,9 @@ export function SongSharePreview({ content }: { content: SongShareContent }) {
 
   return (
     <SharePreviewFrame
-      onClose={closeSongShare}
+      onClose={leaveSongShare}
+      arrival={progress}
+      closing={leaving}
       renderPreview={(area) => {
         // The Story fitted into the area; the card laid out at the export's size, scaled down onto it.
         const storyWidth = Math.min(area.width, area.height / STORY_ASPECT);
@@ -185,42 +250,46 @@ export function SongSharePreview({ content }: { content: SongShareContent }) {
           <View
             accessible
             accessibilityLabel={`${content.title}, ${displayTag(content.artist, "artist", language)}`}
-            className="items-center justify-center"
-            style={{
-              width: storyWidth,
-              height: storyHeight,
-              borderRadius: PREVIEW_RADIUS,
-              overflow: "hidden",
-            }}
           >
-            <StoryGround story={colours.story} width={storyWidth} height={storyHeight} />
-            <View style={{ width: stickerWidth, height: stickerWidth * SONG_CARD_ASPECT }}>
-              <View
-                style={{
-                  position: "absolute",
-                  left: (stickerWidth - exportWidth) / 2,
-                  top: ((stickerWidth - exportWidth) * SONG_CARD_ASPECT) / 2,
-                  transform: [{ scale }],
-                }}
-              >
-                <SongCard
-                  ref={card}
-                  key={cover.retry}
-                  content={{ ...content, artworkUri: cover.uri }}
-                  colours={colours}
-                  width={exportWidth}
-                  cornerRadius={square.drawing ? 0 : PREVIEW_RADIUS / scale}
-                  onReady={cover.onReady}
-                />
+            <ArrivingStory
+              progress={progress}
+              story={colours.story}
+              width={storyWidth}
+              height={storyHeight}
+            >
+              <View style={{ width: stickerWidth, height: stickerWidth * SONG_CARD_ASPECT }}>
+                <View
+                  style={{
+                    position: "absolute",
+                    left: (stickerWidth - exportWidth) / 2,
+                    top: ((stickerWidth - exportWidth) * SONG_CARD_ASPECT) / 2,
+                    transform: [{ scale }],
+                  }}
+                >
+                  <SongCard
+                    ref={card}
+                    key={cover.retry}
+                    content={{ ...content, artworkUri: cover.uri }}
+                    colours={colours}
+                    width={exportWidth}
+                    scale={scale}
+                    cornerRadius={square.drawing ? 0 : PREVIEW_RADIUS / scale}
+                    onReady={cover.onReady}
+                  />
+                </View>
               </View>
-            </View>
+            </ArrivingStory>
           </View>
         );
       }}
     >
-      {/* Hidden, not left out, until some answer is known: the row's height stays. */}
-      <View style={{ opacity: share.known ? 1 : 0, marginTop: CELL * 2 }}>
-        <ShareDestinations destinations={destinations} disabled={share.disabled} />
+      <View style={{ marginTop: CELL * 2 }}>
+        <ShareDestinations
+          destinations={destinations}
+          known={share.known}
+          disabled={share.disabled}
+          arrival={progress}
+        />
       </View>
     </SharePreviewFrame>
   );

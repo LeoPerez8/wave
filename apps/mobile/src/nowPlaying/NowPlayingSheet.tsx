@@ -101,7 +101,7 @@ import {
   usePlayerDraws,
 } from "./playerMorph";
 import { PlayerView } from "./PlayerView";
-import { LYRICS_FLIGHT, playerParts } from "./playerCarry";
+import { LYRICS_FLIGHT, playerParts, setPlayerInFront } from "./playerCarry";
 import { PlayerOrLyrics } from "./PlayerOrLyrics";
 import { PlayingFrom } from "./PlayingFrom";
 import { PartyPill } from "@/party/PartyPill";
@@ -496,6 +496,11 @@ export function NowPlayingSheet() {
     );
   }, [screen, send, toggleLyrics, view]);
   useEffect(() => onPlayingLyricsRequested(openLyricsFromCard), [openLyricsFromCard]);
+  const playerInFront = shown && settled && screen === "player" && view === "player";
+  useLayoutEffect(() => {
+    setPlayerInFront(playerInFront);
+    return () => setPlayerInFront(false);
+  }, [playerInFront]);
   const share = () => {
     if (item === null) return;
     shareNowPlaying(
