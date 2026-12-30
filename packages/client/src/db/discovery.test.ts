@@ -90,6 +90,10 @@ test("songs and artists first played in the period are new, streams and files al
 
   const page = shown(db);
   assert.deepEqual(page.newMusic, { songs: 3, newPercent: 40, knownPercent: 60 });
+  assert.deepEqual(
+    page.songs.map(({ countedPlays }) => countedPlays),
+    [2, 1, 1],
+  );
   assert.deepEqual(page.artists, [
     { name: "Kendrick Lamar", countedPlays: 3, firstSong: "Money Trees", stayed: true },
   ]);
@@ -181,7 +185,7 @@ test("a play removed from Listening History leaves Discovery, and its Undo bring
   assert.equal(before.sources.length, 2);
 
   const undo = removePlays(db, [only], NOW);
-  assert.deepEqual(shown(db), { newMusic: null, artists: [], sources: [] });
+  assert.deepEqual(shown(db), { newMusic: null, songs: [], artists: [], sources: [] });
   restorePlays(db, undo, NOW + 1);
   assert.deepEqual(shown(db), before);
 });
