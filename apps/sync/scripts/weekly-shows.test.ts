@@ -1,6 +1,7 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { createClient } from "@libsql/client";
+import { refreshedShows } from "@wave/core";
 import { migrate } from "../src/migrations.ts";
 import { list, apply } from "./weekly-shows.ts";
 
@@ -164,4 +165,28 @@ test("first-seen cancellations suppress stale tickets and expired dates leave th
   const artist = (await list(db, monday + 28 * day)).artists[0];
   assert.deepEqual(artist?.suppressed, []);
   assert.deepEqual(artist?.events, []);
+});
+
+test("adding a start time keeps another Ticketmaster session that day", async (t) => {
+  const db = await fixture(t);
+  await apply(db, one(round.week, [event]), monday, true);
+  const timed = { ...event, start: "2027-01-20T20:00:00-03:00" };
+  await apply(db, one(round.week, [timed]), monday, true);
+  const artist = (await list(db, monday)).artists[0];
+  const show = artist?.events[0]?.show;
+  assert.ok(artist && show);
+  const matinee = {
+    ...show,
+    id: "matinee",
+    startsAt: "2027-01-20T16:00:00-03:00",
+    venueStart: "2027-01-20T16:00:00",
+  };
+  const refreshed = refreshedShows(
+    [],
+    [matinee],
+    { shows: [show], suppressed: artist.suppressed, failed: [] },
+    "BR",
+    monday,
+  );
+  assert.deepEqual(refreshed, [show, matinee]);
 });

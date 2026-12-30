@@ -1,4 +1,4 @@
-﻿import { readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createClient, type Client, type Transaction } from "@libsql/client";
 import { followArtistKey, type FollowShow } from "@wave/core";
 import { weeklyLink } from "../src/weeklyLink.ts";
@@ -112,7 +112,15 @@ function decision(
 }
 
 function sameSlot(a: FollowShow, b: FollowShow) {
-  return a.id === b.id && a.startsAt === b.startsAt && a.venue === b.venue && a.city === b.city;
+  // A date-only removal would suppress every other session at this venue that day.
+  const refined =
+    a.startsAt.endsWith("T23:59:59") && a.startsAt.slice(0, 10) === b.startsAt.slice(0, 10);
+  return (
+    a.id === b.id &&
+    (a.startsAt === b.startsAt || refined) &&
+    followArtistKey(a.venue) === followArtistKey(b.venue) &&
+    followArtistKey(a.city) === followArtistKey(b.city)
+  );
 }
 
 export async function apply(
