@@ -22,9 +22,11 @@ import {
   type PlaylistHealthState,
 } from "@/library/playlistHealth";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionRow, MotionRows } from "@/motion/MotionRows";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import { BottomAction, useListBottomRoom } from "./BottomAction";
+import { HealthListBody } from "./HealthListBody";
 import { SettingsEditorScreen } from "./SettingsPage";
 
 /** A Playlists row's list, or the entries swapped or genres replaced on their own. */
@@ -69,7 +71,8 @@ export function PlaylistHealthList({ list }: { list: PlaylistList }) {
     else if (list === "genres-updated") ensureUpdatedGenres();
     else ensurePlaylistHealth();
   }, [list]);
-  useScreenContent(list === "swapped" || list === "genres-updated" || state.status === "ready");
+  const read = list === "swapped" || list === "genres-updated" || state.status === "ready";
+  useScreenContent(read);
   const title =
     list === "swapped"
       ? h.swapped.title
@@ -90,17 +93,23 @@ export function PlaylistHealthList({ list }: { list: PlaylistList }) {
 
   return (
     <SettingsEditorScreen title={title}>
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{
-          paddingHorizontal: grid.margin,
-          paddingBottom: bottomRoom,
-        }}
-      >
-        {body}
-        <Hairline />
-      </ScrollView>
-      {bottom !== null && <BottomAction>{bottom}</BottomAction>}
+      <HealthListBody read={read}>
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{
+            paddingHorizontal: grid.margin,
+            paddingBottom: bottomRoom,
+          }}
+        >
+          <MotionRows>
+            {body}
+            <MotionRow>
+              <Hairline />
+            </MotionRow>
+          </MotionRows>
+        </ScrollView>
+      </HealthListBody>
+      <BottomAction>{bottom}</BottomAction>
     </SettingsEditorScreen>
   );
 }
@@ -293,7 +302,7 @@ function Head({ line, children }: { line: string; children?: ReactNode }) {
   );
 }
 
-/** One entry (or playlist): its title over its line, and its own button. */
+/** One entry (or playlist), one of its list's `MotionRows`: its title over its line, and its own button. */
 function EntryRow({
   title,
   line,
@@ -310,7 +319,7 @@ function EntryRow({
   onAction?: () => void;
 }) {
   return (
-    <View>
+    <MotionRow>
       <Hairline />
       <View className="flex-row items-center py-2" style={{ minHeight: grid.row, gap: CELL }}>
         <View className="flex-1" accessible>
@@ -330,6 +339,6 @@ function EntryRow({
           />
         )}
       </View>
-    </View>
+    </MotionRow>
   );
 }

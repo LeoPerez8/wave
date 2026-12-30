@@ -64,7 +64,7 @@ export function MotionTint({
 }: {
   color: string | undefined;
   swapKey: string;
-  radius: number;
+  radius?: number | undefined;
 }) {
   const { flight, live, land } = useSwap(
     [swapKey],

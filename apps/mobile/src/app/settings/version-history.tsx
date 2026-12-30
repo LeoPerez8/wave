@@ -1,7 +1,8 @@
+import { MotionRow, MotionRows } from "@/motion/MotionRows";
 import { MotionSlot } from "@/motion/MotionSlot";
 import { useIsFocused } from "expo-router";
 import { versionHistoryEntries, type VersionHistoryEntry } from "@wave/core";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { Text } from "@/components/Text";
 
@@ -232,36 +233,48 @@ export default function VersionHistoryScreen() {
           channel,
           language,
         });
+  // The kept list is staged in as the page opens, and was there all along; one read or another
+  // channel's arrives.
+  const [opened] = useState({ kept: entries !== null && entries.length > 0, channel });
+  const arrives = !opened.kept || opened.channel !== channel;
   const failed = status === "failed" && (entries === null || entries.length === 0);
 
   return (
-    <SettingsPageScreen page="versionHistory" refreshControl={<UpdateCheckRefreshControl />}>
-      <View>
-        <MotionSlot active={focused}>
-          {stripShown && (
-            <View style={{ paddingBottom: SECTION_GAP }}>
-              <VersionHistoryStrip />
-            </View>
-          )}
-        </MotionSlot>
-        <UpdatesSection />
-      </View>
-      <LogsSection />
-      {failed ? (
-        <View style={{ paddingTop: CELL * 3 }}>
-          <Text variant="subheadline" tone="secondary">
-            {strings.versionHistory.failed}
-          </Text>
-          <TextButton label={strings.versionHistory.tryAgain} onPress={versionHistory.load} />
+    <MotionRows>
+      <SettingsPageScreen page="versionHistory" refreshControl={<UpdateCheckRefreshControl />}>
+        <View>
+          <MotionSlot active={focused}>
+            {stripShown && (
+              <View style={{ paddingBottom: SECTION_GAP }}>
+                <VersionHistoryStrip />
+              </View>
+            )}
+          </MotionSlot>
+          <UpdatesSection />
         </View>
-      ) : entries !== null && entries.length === 0 && status !== "loading" ? (
-        <Text variant="subheadline" tone="secondary" style={{ paddingTop: CELL * 3 }}>
-          {strings.versionHistory.empty}
-        </Text>
-      ) : (
-        (entries ?? []).map((entry) => <Release key={entry.version} entry={entry} />)
-      )}
-      {__DEV__ && WaveAppLog !== null && <DiagnosticsSection />}
-    </SettingsPageScreen>
+        <LogsSection />
+        {failed ? (
+          <MotionRow key="failed" style={{ paddingTop: CELL * 3 }}>
+            <Text variant="subheadline" tone="secondary">
+              {strings.versionHistory.failed}
+            </Text>
+            <TextButton label={strings.versionHistory.tryAgain} onPress={versionHistory.load} />
+          </MotionRow>
+        ) : entries !== null && entries.length === 0 && status !== "loading" ? (
+          <MotionRow key="empty" style={{ paddingTop: CELL * 3 }}>
+            <Text variant="subheadline" tone="secondary">
+              {strings.versionHistory.empty}
+            </Text>
+          </MotionRow>
+        ) : (
+          (entries ?? []).map((entry) => (
+            <MotionRow key={entry.version} arrives={arrives}>
+              <Release entry={entry} />
+            </MotionRow>
+          ))
+        )}
+        {__DEV__ && WaveAppLog !== null && <DiagnosticsSection />}
+      </SettingsPageScreen>
+    </MotionRows>
   );
 }

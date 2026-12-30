@@ -7,6 +7,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { Hairline } from "@/catalog/Hairline";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SettingsRow } from "@/components/SettingsRow";
@@ -40,20 +41,29 @@ export function SettingsSectionHeading({
 /** Footnote copy below a Settings group's closing hairline. */
 export function SettingsNote({
   children,
+  swapKey,
   accessibilityLiveRegion,
 }: {
   children: ReactNode;
+  /** Which note it is, where one gives way to another: they fade and the rows below follow. */
+  swapKey?: string | undefined;
   accessibilityLiveRegion?: "none" | "polite" | "assertive";
 }) {
-  return (
+  const note = (
     <Text
-      accessibilityLiveRegion={accessibilityLiveRegion}
+      accessibilityLiveRegion={swapKey === undefined ? accessibilityLiveRegion : undefined}
       variant="footnote"
       tone="secondary"
       className="mt-3"
     >
       {children}
     </Text>
+  );
+  if (swapKey === undefined) return note;
+  return (
+    <View accessibilityLiveRegion={accessibilityLiveRegion}>
+      <MotionSlot swapKey={swapKey}>{note}</MotionSlot>
+    </View>
   );
 }
 

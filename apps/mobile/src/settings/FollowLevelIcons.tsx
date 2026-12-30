@@ -6,8 +6,8 @@ import {
   followLevelLabel,
   ICON,
 } from "@wave/core";
-import type { ComponentProps, ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { useState, type ComponentProps, type ReactNode } from "react";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { CELL, grid } from "@/catalog/grid";
@@ -17,12 +17,17 @@ import { TextButton } from "@/components/TextButton";
 import type { FollowTarget } from "@wave/client/db/follows";
 import { setArtistFollow, unfollowWithUndo } from "@/library/follows";
 import { useShowsAvailability } from "@/library/showsAvailability";
+import { MotionPresence } from "@/motion/MotionPresence";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { showError } from "@/overlay/alert";
 import { MenuChoices } from "@/overlay/MenuChoices";
 import { openOverlay } from "@/overlay/overlay";
 
 import { useFollowCountryName } from "./followCountry";
+
+/** The line under a name, at font scale 1. */
+const LINE = 18;
 
 /** Shows depend on a signed-in Wave account and the Country row. */
 const useFollowOptions = () => {
@@ -66,6 +71,10 @@ export function FollowArtistRow({
   const { strings, country } = options;
   const level = follow === null ? null : followLevelLabel(follow.level, strings, country);
   const subtitle = line ?? level;
+  // What the line said, for its way out once the artist is unfollowed.
+  const [said, setSaid] = useState(subtitle);
+  if (subtitle !== null && subtitle !== said) setSaid(subtitle);
+  const { fontScale } = useWindowDimensions();
   const openActions = () =>
     openOverlay({
       label: artist.name,
@@ -105,11 +114,13 @@ export function FollowArtistRow({
             <Text numberOfLines={1} variant="subheadline" weight={500}>
               {artist.name}
             </Text>
-            {subtitle !== null && (
-              <Text variant="footnote" tone="secondary">
-                {subtitle}
-              </Text>
-            )}
+            <MotionPresence shown={subtitle !== null} owner={artist.name} tall={LINE * fontScale}>
+              <MotionSwap swapKey={subtitle ?? said ?? undefined} owner={artist.name} wraps>
+                <Text variant="footnote" tone="secondary">
+                  {subtitle ?? said}
+                </Text>
+              </MotionSwap>
+            </MotionPresence>
           </View>
         </View>
       </TextButton>

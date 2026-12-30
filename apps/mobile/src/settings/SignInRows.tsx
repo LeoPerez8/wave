@@ -30,7 +30,9 @@ export function SignInRows({
         />
       </View>
       <Hairline />
-      <SettingsNote accessibilityLiveRegion="polite">{note}</SettingsNote>
+      <SettingsNote accessibilityLiveRegion="polite" swapKey={note}>
+        {note}
+      </SettingsNote>
     </>
   );
 }

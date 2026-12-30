@@ -48,6 +48,10 @@ const [{ default: SettingsScreen }] = await loadWithStubs<
       useListScroll:
         "(() => { const ref = { current: { scrollTo() {} } }, scroll = { get: () => 0 }; return () => ({ scrollRef: ref, scroll }); })()",
     },
+    "@/motion/MotionRows": {
+      MotionRows: "({ children }) => children",
+      MotionRow: "({ children }) => children",
+    },
     "@/pageGradient/PageGradient": { PageTopGradient: '"gradient"' },
     // The index is built with the first query: nothing prepares it here.
     "./runtime": { appRuntime: "{ runPromise: async () => {} }" },

@@ -16,6 +16,7 @@ const route = import.meta.resolve("../app/music-folders.tsx");
 const modules = [
   route,
   import.meta.resolve("../components/DisclosureSection.tsx"),
+  import.meta.resolve("../components/DisclosureChevron.tsx"),
   import.meta.resolve("../components/SettingsRow.tsx"),
 ];
 const [{ default: Folders }] = await loadWithStubs<[typeof import("../app/music-folders.tsx")]>(
@@ -23,7 +24,7 @@ const [{ default: Folders }] = await loadWithStubs<[typeof import("../app/music-
   {
     ...stubImports(
       modules,
-      /^react$|^@wave\/core$|musicFolderGroups$|DisclosureSection$|SettingsRow$|catalog\/grid$/,
+      /^react$|^@wave\/core$|musicFolderGroups$|DisclosureSection$|DisclosureChevron$|SettingsRow$|catalog\/grid$/,
       {
         "@/library/hooks": {
           useLoadedScanRoots: "() => globalThis.folderRoots",
@@ -40,6 +41,10 @@ const [{ default: Folders }] = await loadWithStubs<[typeof import("../app/music-
         "./Text": { Text: '"text"' },
         "@/catalog/Hairline": { Hairline: '"divider"' },
         "@/motion/Press": { Press: '"press"' },
+        "@/motion/MotionRows": {
+          MotionRows: "({ children }) => children",
+          MotionRow: "({ children }) => children",
+        },
         "@/motion/MotionSwap": { MotionSwap: "({ children }) => children" },
         "@/motion/MotionSlot": { MotionSlot: "({ children }) => children" },
         "@/settings/SettingsPage": { SettingsSectionHeading: '"heading"', SettingsNote: '"note"' },

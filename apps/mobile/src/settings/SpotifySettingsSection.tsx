@@ -12,6 +12,7 @@ import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { AccountDisclosure, AccountServiceMark, type AccountToggle } from "./AccountServiceMark";
 
 import { AccountPhoto } from "./AccountPhoto";
@@ -65,15 +66,17 @@ export function SpotifySettingsSection(toggle: AccountToggle) {
       detail={strings.settings.accountPurposeSpotify}
       value={view.kind === "account" ? strings.settings.connected : strings.settings.notConnected}
     >
-      {view.kind === "account" ? (
-        <AccountRow account={view.account} onSignOut={account.signOut} />
-      ) : (
-        <SignInRows
-          action={view.action}
-          note={notes(strings)[view.note]}
-          onSignIn={account.signIn}
-        />
-      )}
+      <MotionSlot swapKey={view.kind}>
+        {view.kind === "account" ? (
+          <AccountRow account={view.account} onSignOut={account.signOut} />
+        ) : (
+          <SignInRows
+            action={view.action}
+            note={notes(strings)[view.note]}
+            onSignIn={account.signIn}
+          />
+        )}
+      </MotionSlot>
     </AccountDisclosure>
   );
 }

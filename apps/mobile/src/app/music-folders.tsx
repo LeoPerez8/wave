@@ -28,6 +28,7 @@ import { promptForMusicFolder } from "@/library/promptForMusicFolder";
 import type { ScanRootSummary } from "@wave/client";
 import { includeMusicFolder, removeMusicFolder } from "@/library/runtime";
 import { confirmAction, showError } from "@/overlay/alert";
+import { MotionRow, MotionRows } from "@/motion/MotionRows";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { DisclosureSection } from "@/components/DisclosureSection";
 import { groupMusicFolders, type MusicFolderLabel } from "@/library/musicFolderGroups";
@@ -181,9 +182,9 @@ function FolderLists({
     });
 
   return (
-    <>
+    <MotionRows>
       {groups.map((group, index) => (
-        <View key={group.storage} style={{ marginTop: index === 0 ? 0 : CELL * 2 }}>
+        <MotionRow key={group.storage} style={{ marginTop: index === 0 ? 0 : CELL * 2 }}>
           <SettingsSectionHeading>{group.storage}</SettingsSectionHeading>
           {group.roots.map((root) => {
             const label = group.labelFor(root.path);
@@ -202,106 +203,117 @@ function FolderLists({
                 .filter((part): part is string => part !== null)
                 .join(" · ") || undefined;
             const removeRoot = () => void confirmRemove(root.path, label.actionName);
+            // A plain row and one that opens are two rows: the first exclusion trades them.
             return root.exclusions.length === 0 ? (
-              <FolderRow
-                key={root.path}
-                label={label}
-                detail={
-                  summary?.lastScannedAt == null
-                    ? undefined
-                    : strings.library.songCount(summary.trackCount ?? 0)
-                }
-                value={strings.settings.included}
-                removeLabel={strings.settings.remove}
-                removable={roots.length > 1 && !scanning}
-                onRemove={removeRoot}
-              />
+              <MotionRow key={`plain:${root.path}`}>
+                <FolderRow
+                  label={label}
+                  detail={
+                    summary?.lastScannedAt == null
+                      ? undefined
+                      : strings.library.songCount(summary.trackCount ?? 0)
+                  }
+                  value={strings.settings.included}
+                  removeLabel={strings.settings.remove}
+                  removable={roots.length > 1 && !scanning}
+                  onRemove={removeRoot}
+                />
+              </MotionRow>
             ) : (
-              <DisclosureSection
-                key={root.path}
-                title={label.name}
-                leading={
-                  <IconFolder
-                    size={ICON.small.size}
-                    color={secondary}
-                    strokeWidth={ICON.small.stroke}
-                  />
-                }
-                detail={detail}
-                value={strings.settings.included}
-                expanded={open}
-                onToggle={() => toggle(root.path)}
-                action={
-                  <IconButton
-                    icon={IconMinus}
-                    label={`${strings.settings.remove} ${label.actionName}`}
-                    disabled={roots.length <= 1 || scanning}
-                    opensMenu
-                    onPress={removeRoot}
-                  />
-                }
-              >
-                <View
-                  className="border-separator"
-                  style={{
-                    marginLeft: CELL * 1.5,
-                    paddingLeft: CELL * 1.5,
-                    borderLeftWidth: StyleSheet.hairlineWidth,
-                  }}
-                >
-                  {root.exclusions.map((path) => (
-                    <FolderRow
-                      key={path}
-                      label={group.labelFor(path)}
-                      value={strings.settings.excluded}
-                      removeLabel={strings.settings.stopExcluding}
-                      removable={!scanning}
-                      excluded
-                      onRemove={() => {
-                        includeMusicFolder(path).catch(
-                          failed(strings.settings.couldntIncludeTheFolder),
-                        );
-                      }}
+              <MotionRow key={`opens:${root.path}`}>
+                <DisclosureSection
+                  title={label.name}
+                  leading={
+                    <IconFolder
+                      size={ICON.small.size}
+                      color={secondary}
+                      strokeWidth={ICON.small.stroke}
                     />
-                  ))}
-                </View>
-              </DisclosureSection>
+                  }
+                  detail={detail}
+                  value={strings.settings.included}
+                  expanded={open}
+                  onToggle={() => toggle(root.path)}
+                  action={
+                    <IconButton
+                      icon={IconMinus}
+                      label={`${strings.settings.remove} ${label.actionName}`}
+                      disabled={roots.length <= 1 || scanning}
+                      opensMenu
+                      onPress={removeRoot}
+                    />
+                  }
+                >
+                  <View
+                    className="border-separator"
+                    style={{
+                      marginLeft: CELL * 1.5,
+                      paddingLeft: CELL * 1.5,
+                      borderLeftWidth: StyleSheet.hairlineWidth,
+                    }}
+                  >
+                    <MotionRows>
+                      {root.exclusions.map((path) => (
+                        <MotionRow key={path}>
+                          <FolderRow
+                            label={group.labelFor(path)}
+                            value={strings.settings.excluded}
+                            removeLabel={strings.settings.stopExcluding}
+                            removable={!scanning}
+                            excluded
+                            onRemove={() => {
+                              includeMusicFolder(path).catch(
+                                failed(strings.settings.couldntIncludeTheFolder),
+                              );
+                            }}
+                          />
+                        </MotionRow>
+                      ))}
+                    </MotionRows>
+                  </View>
+                </DisclosureSection>
+              </MotionRow>
             );
           })}
           {group.unassigned.map((path) => {
             return (
-              <FolderRow
-                key={path}
-                label={group.labelFor(path)}
-                value={strings.settings.excluded}
-                excluded
-                removeLabel={strings.settings.stopExcluding}
-                removable={!scanning}
-                onRemove={() => {
-                  includeMusicFolder(path).catch(failed(strings.settings.couldntIncludeTheFolder));
-                }}
-              />
+              <MotionRow key={path}>
+                <FolderRow
+                  label={group.labelFor(path)}
+                  value={strings.settings.excluded}
+                  excluded
+                  removeLabel={strings.settings.stopExcluding}
+                  removable={!scanning}
+                  onRemove={() => {
+                    includeMusicFolder(path).catch(
+                      failed(strings.settings.couldntIncludeTheFolder),
+                    );
+                  }}
+                />
+              </MotionRow>
             );
           })}
-        </View>
+        </MotionRow>
       ))}
-      <View
-        className="flex-row flex-wrap items-center"
-        style={{ columnGap: CELL * 3, minHeight: grid.row }}
-      >
-        <TextButton
-          label={strings.settings.addFolder}
-          disabled={scanning}
-          onPress={() => void promptForMusicFolder()}
-        />
-        <TextButton
-          label={strings.settings.excludeFolder}
-          disabled={scanning}
-          onPress={() => void promptForExcludedFolder()}
-        />
-      </View>
-      <SettingsNote>{strings.settings.everyFolderInsideTheseIsIncludedWave}</SettingsNote>
-      <SettingsNote>{strings.settings.songsInExcludedFoldersAndTheFolders}</SettingsNote>
-    </>
+      <MotionRow>
+        <View
+          className="flex-row flex-wrap items-center"
+          style={{ columnGap: CELL * 3, minHeight: grid.row }}
+        >
+          <TextButton
+            label={strings.settings.addFolder}
+            disabled={scanning}
+            onPress={() => void promptForMusicFolder()}
+          />
+          <TextButton
+            label={strings.settings.excludeFolder}
+            disabled={scanning}
+            onPress={() => void promptForExcludedFolder()}
+          />
+        </View>
+        <SettingsNote>{strings.settings.everyFolderInsideTheseIsIncludedWave}</SettingsNote>
+        <SettingsNote>{strings.settings.songsInExcludedFoldersAndTheFolders}</SettingsNote>
+      </MotionRow>
+    </MotionRows>
   );
 }

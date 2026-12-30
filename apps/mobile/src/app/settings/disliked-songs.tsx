@@ -24,6 +24,8 @@ type Row = DislikedSongRow<LibrarySong>;
 const NONE: readonly Row[] = [];
 const keyOf = (song: Row): string => song.key;
 const play = (song: Row): void => void playDislikedSong(song);
+/** Every row is a disliked song in one fixed order: only one leaving or coming back moves them. */
+const ROW_MOTION = {};
 const ignore = (): void => undefined;
 
 /** Takes the dislike away; it keeps its width, so a long title ends before it. */
@@ -72,6 +74,7 @@ export default function DislikedSongsSettingsScreen() {
         className="flex-1"
         data={songs ?? NONE}
         keyExtractor={keyOf}
+        motion={ROW_MOTION}
         song={dislikedSongEntry}
         context={DISLIKED_CONTEXT}
         onPlay={play}

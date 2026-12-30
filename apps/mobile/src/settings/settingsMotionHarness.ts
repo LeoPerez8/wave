@@ -1,12 +1,20 @@
 import type { ReactTestInstance } from "react-test-renderer";
 import { countingReanimated, stubModule } from "../perf/renderHarness.ts";
 
-export const motionDevice = { reduced: false, focused: true };
+export const motionDevice = { reduced: false, focused: true, inSight: true };
 Object.assign(globalThis, { __settingsMotion: motionDevice });
 
 export const motionStubs = {
   "@/motion/motionDuration": import.meta.resolve("../motion/motionDuration.ts"),
   "@/motion/MotionSlot": import.meta.resolve("../motion/MotionSlot.tsx"),
+  "@/motion/MotionRows": import.meta.resolve("../motion/MotionRows.tsx"),
+  "@/songs/useRowMotion": stubModule(
+    "export const useRowMotion = () => ({ wrap: row => row, slide: undefined });",
+  ),
+  "@/lib/screenSight": stubModule(`
+    const sight = { visible: () => globalThis.__settingsMotion.inSight, subscribe: () => () => {} };
+    export const useScreenSight = () => sight;
+  `),
   "react-native-reanimated": stubModule(`
     export * from "${countingReanimated}";
     import Animated from "${countingReanimated}";
@@ -20,8 +28,9 @@ export const motionStubs = {
 };
 
 export function resize(root: ReactTestInstance, height: number) {
-  const frame = root.find(
+  // The outermost slot: those inside it have their own.
+  const [frame] = root.findAll(
     (node) => typeof node.type === "string" && typeof node.props.onLayout === "function",
   );
-  frame.props.onLayout({ nativeEvent: { layout: { height } } });
+  frame!.props.onLayout({ nativeEvent: { layout: { height } } });
 }

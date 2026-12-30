@@ -46,6 +46,7 @@ const stubs: Record<string, string> = {
     export const useReducedMotion = () => true;
     export const useAnimatedStyle = read => read();
     export const withTiming = value => value;
+    export const withDelay = (_, value) => value;
     export const useSharedValue = initial => useState(() => {
       let value = initial;
       return { get: () => value, set: next => { value = next; } };

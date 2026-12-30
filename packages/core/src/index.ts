@@ -5267,6 +5267,7 @@ export {
   healthFixStarted,
   healthGapsToLog,
   healthHeader,
+  healthHeaderKind,
   healthPatch,
   healthRunEnded,
   healthToFix,
