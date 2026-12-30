@@ -2,6 +2,8 @@ import IconChartBar from "@tabler/icons-react-native/IconChartBar";
 
 import { useState } from "react";
 import { RankedSongs } from "@/stats/StatsViews";
+import { View } from "react-native";
+import { UnderlinedTabs, sectionTabMargins } from "@/components/UnderlinedTabs";
 import { grid } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
 import { EmptyState } from "@/components/EmptyState";
@@ -20,7 +22,11 @@ export default function StatsDiscoveryScreen() {
   const { strings } = useLocalisation();
   const text = strings.statsDiscovery;
   const [all, setAll] = useState(false);
+  const [tab, setTab] = useState<"songs" | "artists">("songs");
   const shown = useDiscovery();
+  const hasSongs = !!shown?.songs.length;
+  const hasArtists = !!shown?.artists.length;
+  const songsSelected = hasSongs && (!hasArtists || tab === "songs");
   return (
     <StatsPage title={text.title} ready={shown !== undefined}>
       <Text variant="footnote" tone="secondary">
@@ -33,25 +39,37 @@ export default function StatsDiscoveryScreen() {
               <NewMusic newMusic={shown.newMusic} />
             </TitledSection>
           )}
-          {shown.songs.length > 0 && (
+          {(hasSongs || hasArtists) && (
             <TitledSection
-              title={text.songs}
-              {...(shown.songs.length > 5
+              title={songsSelected ? text.songs : text.artists}
+              {...(songsSelected && shown.songs.length > 5
                 ? {
                     action: { label: all ? text.less : text.all, onPress: () => setAll(!all) },
                   }
                 : {})}
             >
-              <RankedSongs
-                ranking={all ? shown.songs : shown.songs.slice(0, 5)}
-                queued={shown.songs}
-                context={{ kind: "stats", id: "discovery" }}
-              />
-            </TitledSection>
-          )}
-          {shown.artists.length > 0 && (
-            <TitledSection title={text.artists}>
-              <DiscoveredArtists artists={shown.artists} />
+              {hasSongs && hasArtists && (
+                <View style={sectionTabMargins}>
+                  <UnderlinedTabs<"songs" | "artists">
+                    label={text.title}
+                    selected={tab}
+                    onSelect={setTab}
+                    segments={[
+                      { id: "songs", label: strings.stats.facts.songs },
+                      { id: "artists", label: strings.stats.facts.artists },
+                    ]}
+                  />
+                </View>
+              )}
+              {songsSelected ? (
+                <RankedSongs
+                  ranking={all ? shown.songs : shown.songs.slice(0, 5)}
+                  queued={shown.songs}
+                  context={{ kind: "stats", id: "discovery" }}
+                />
+              ) : (
+                <DiscoveredArtists artists={shown.artists} />
+              )}
             </TitledSection>
           )}
           {shown.sources.length > 0 && (
