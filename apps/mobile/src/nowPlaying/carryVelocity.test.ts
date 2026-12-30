@@ -57,3 +57,13 @@ test("a spring that lands never passes its target, from either side", () => {
   assert.equal(Math.min(...run(start(800, 900, null, -6000, true))), 800);
   assert.ok(Math.max(...run(start(800, 100, null, 6000))) > 800, "another swings past");
 });
+
+test("a spring JS asks for, which it gets as a factory, keeps the speed too (#3282)", () => {
+  const made = Object.assign(() => spring(800), { __isAnimationDefinition: true });
+  const own = carryVelocity(made as unknown as number, 0, true) as unknown as typeof made;
+  assert.equal(own.__isAnimationDefinition, true, "a shared value runs it on the UI thread");
+  const started = own() as Fake;
+  started.onStart(started, 300, 0, { velocity: -2400 });
+  assert.equal(started.velocity, -2400);
+  assert.equal(run(started).at(-1), 800);
+});

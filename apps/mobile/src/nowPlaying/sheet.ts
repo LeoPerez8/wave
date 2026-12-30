@@ -52,6 +52,14 @@ export const sheetOffset = makeMutable(Dimensions.get("window").height);
 
 /** The sheet's travel: the window height, kept current by the sheet. */
 export const sheetHeight = makeMutable(Dimensions.get("window").height);
+/**
+ * The same height as JS knows it, for what JS starts: `sheetHeight` changes once the UI thread
+ * hears of it, and JS would read the old one until then (#3282).
+ */
+let travel = Dimensions.get("window").height;
+export const nowPlayingTravel = (): number => travel;
+/** The window changed while the UI thread was ahead: its motion may still end at the old height. */
+let resizedAhead = false;
 
 /**
  * How far below open the sheet still takes touches. Past it, going back into the mini player,
@@ -236,7 +244,7 @@ const step = (event: SheetEvent, velocity = 0, uiSerial = 0): SheetStep => {
   else
     switch (next.spring) {
       case "rise":
-        sheetOffset.set(sheetHeight.get());
+        sheetOffset.set(travel);
         sheetOffset.set(
           withSpring(0, SPRINGS.settle, (finished) => {
             if (finished) scheduleOnRN(springOpened, timingId, generation);
@@ -256,7 +264,7 @@ const step = (event: SheetEvent, velocity = 0, uiSerial = 0): SheetStep => {
       case "closed":
         sheetOffset.set(
           carryVelocity(
-            withSpring(sheetHeight.get(), SPRINGS.settle, (finished) => {
+            withSpring(travel, SPRINGS.settle, (finished) => {
               if (finished === true) scheduleOnRN(springDone, timingId, generation);
             }),
             velocity,
@@ -371,6 +379,9 @@ const followUiStart = (
   )
     beginClose(undefined, source, atMs);
   step(event, velocity, serial);
+  if (!resizedAhead || uiStarts.getDirty() !== uiFollowed) return;
+  resizedAhead = false;
+  if (phase === "closing") step({ type: "close" });
 };
 
 /**
@@ -449,12 +460,16 @@ export const tapCloseNowPlayingOnUi = (): void => {
  * On the UI thread: a swipe up on the mini player took the touch; the sheet follows the finger.
  * Returns the start's number for `beginNowPlayingDrag`: numbered like a spring's, it keeps the
  * end of an earlier close, which JS may hear only now, from taking the UI thread out of the drag.
+ * Null when the sheet refused it, as it opens or is open: the swipe must not move it then, which
+ * would stop its spring partway (#3282), and JS has nothing to follow.
  */
-export const beginNowPlayingDragOnUi = (): number => {
+export const beginNowPlayingDragOnUi = (): number | null => {
   "worklet";
   startOnUi({ type: "dragBegin" }, 0);
-  if (PHASES[phaseOnUi.getDirty()] === "drag") uiStarts.setBlocking(uiStarts.getDirty() + 1);
-  return uiStarts.getDirty();
+  if (PHASES[phaseOnUi.getDirty()] !== "drag") return null;
+  const start = uiStarts.getDirty() + 1;
+  uiStarts.setBlocking(start);
+  return start;
 };
 
 /**
@@ -513,9 +528,8 @@ export const beginNowPlayingDrag = (revision?: number, start = 0): void => {
  */
 export const endNowPlayingDrag = (translationY: number, velocityY: number): void => {
   if (phase !== "drag") return;
-  const height = sheetHeight.get();
-  const offset = Math.min(height, Math.max(0, height + translationY));
-  const to = settleSheet({ from: "closed", offset, velocity: velocityY, height });
+  const offset = Math.min(travel, Math.max(0, travel + translationY));
+  const to = settleSheet({ from: "closed", offset, velocity: velocityY, height: travel });
   step({ type: "release", to }, velocityY);
 };
 
@@ -567,12 +581,16 @@ export const closeNowPlayingForLink = (navigate: () => void): void => {
  * the new bottom, from as far on its way as it was.
  */
 export const resizeNowPlaying = (height: number): void => {
-  const before = sheetHeight.get();
+  const before = travel;
+  travel = height;
   sheetHeight.set(height);
   sheetTouchEdge.set(height * TOUCHED_TO);
   if (height === before) return;
-  // The UI thread started a motion JS hasn't heard of yet: it reads the new height itself.
-  if (uiStarts.getDirty() !== uiFollowed) return;
+  // The UI thread started a motion JS hasn't heard of yet: `followUiStart` sees to it.
+  if (uiStarts.getDirty() !== uiFollowed) {
+    resizedAhead = true;
+    return;
+  }
   if (phase === "hidden") sheetOffset.set(height);
   if (phase !== "closing") return;
   if (before > 0) sheetOffset.set((sheetOffset.get() * height) / before);

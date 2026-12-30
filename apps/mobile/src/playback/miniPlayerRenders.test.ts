@@ -29,6 +29,10 @@ interface Scope {
   renders: Record<string, number>;
   /** What the cover, the button and the lines last showed. */
   shown: Record<string, unknown>;
+  /** The swipe up's gesture, the number its start gets, and what it did to the sheet. */
+  swipeUp?: Record<"onBegin" | "onActivate" | "onUpdate" | "onDeactivate", (event: object) => void>;
+  dragStart: number | null;
+  sheet: string[];
   playback: { state: PlaybackState; listeners: Set<() => void> };
 }
 const SCOPE_KEY = "__waveMiniPlayerRenders";
@@ -50,6 +54,8 @@ const scope = (): Scope => {
     thumb: null,
     renders: {},
     shown: {},
+    dragStart: 1,
+    sheet: [],
     playback: { state: idle, listeners: new Set() },
   });
 };
@@ -71,7 +77,11 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
     `),
     "react-native-gesture-handler": stubModule(`
       export const GestureDetector = ({ children }) => children;
-      export const usePanGesture = () => { ${count(`"usePanGesture"`)}; return {}; };
+      export const usePanGesture = (config) => {
+        ${count(`"usePanGesture"`)};
+        if (config.activeOffsetY) ${shared}.swipeUp = config;
+        return {};
+      };
     `),
     "react-native-worklets": stubModule(
       `export const scheduleOnRN = (work, ...args) => work(...args);`,
@@ -142,10 +152,13 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
     `),
     "@/nowPlaying/sheet": stubModule(`
       export const useNowPlayingShown = () => false;
-      export const beginNowPlayingDrag = () => {}, endNowPlayingDrag = () => {};
-      export const beginNowPlayingDragOnUi = () => {}, endNowPlayingDragOnUi = () => {};
+      export const beginNowPlayingDrag = () => { ${shared}.sheet.push("follow"); }, endNowPlayingDrag = () => {};
+      export const beginNowPlayingDragOnUi = () => ${shared}.dragStart;
+      export const endNowPlayingDragOnUi = () => { ${shared}.sheet.push("release"); };
       export const pressFollowsUiTap = () => false, tapOpenNowPlayingOnUi = () => {};
-      export const sheetHeight = { get: () => 800 }, sheetOffset = { set: () => {} };
+      export const sheetHeight = { get: () => 800 }, sheetOffset = {
+        get: () => 800, set: () => { ${shared}.sheet.push("move"); },
+      };
     `),
     "./PlayPauseGlyph": stubModule(`export const PlayPauseGlyph = () => null;`),
     "./actions": stubModule(`
@@ -377,6 +390,23 @@ test("a stream uses its own row cover until its cached thumbnail arrives", async
   } finally {
     state.enabled = true;
     state.thumb = null;
+    await act(() => renderer.unmount());
+  }
+});
+
+test("a swipe up the opening player refuses moves nothing; one it takes moves the sheet (#3282)", async () => {
+  const renderer = await mount();
+  const swipe = (start: number | null): string[] => {
+    Object.assign(scope(), { dragStart: start, sheet: [] });
+    const event = { translationY: -40, velocityY: -100, canceled: false };
+    for (const at of ["onBegin", "onActivate", "onUpdate", "onDeactivate"] as const)
+      scope().swipeUp?.[at](event);
+    return scope().sheet;
+  };
+  try {
+    assert.deepEqual(swipe(null), []);
+    assert.deepEqual(swipe(3), ["follow", "move", "release"]);
+  } finally {
     await act(() => renderer.unmount());
   }
 });

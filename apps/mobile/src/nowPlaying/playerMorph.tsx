@@ -1,4 +1,4 @@
-import { drawnTextSize, ICON, MOTION_MS, largeCoverRadius } from "@wave/core";
+import { drawnTextSize, ICON, MOTION_MS, largeCoverRadius, RADIUS } from "@wave/core";
 import { makeExternalStore } from "@wave/client/externalStore";
 import {
   useEffect,
@@ -43,7 +43,7 @@ import {
   type Spot,
   type Spots,
 } from "./playerMorphGeometry";
-import { isNowPlayingShown, sheetHeight, sheetOffset } from "./sheet";
+import { isNowPlayingShown, nowPlayingTravel, sheetHeight, sheetOffset } from "./sheet";
 
 /**
  * The mini player becoming Now Playing (#3267), driven by the sheet's own offset on the UI
@@ -56,6 +56,8 @@ import { isNowPlayingShown, sheetHeight, sheetOffset } from "./sheet";
 
 /** Where the mini player in sight is, its top apart: that moves when the screen under it changes. */
 const pill = makeMutable<Rect>({ x: 0, y: 0, width: 0, height: 0 });
+/** As JS last set it: a shared value reads as it was until the UI thread hears of it (#3282). */
+let pillSet: Rect | undefined;
 const pillTop = makeMutable(0);
 
 /** The mini player's parts inside its pill, the same on every screen that has one. */
@@ -68,9 +70,18 @@ const miniParts = makeExternalStore<Partial<MiniParts>>({});
 
 const miniSpots = makeMutable<Spots>({});
 const playerSpots = makeMutable<Spots>({});
+/** The same, as JS gathers it: each part joins the ones before it. */
+let playerSpotsSet: Spots = {};
 
 /** Whether the open screen draws the shared lines and cover, and the controls. */
 const playerDraws = makeMutable({ credits: true, controls: true });
+
+/**
+ * All the motion reads. A style that names this object follows every value in it: Reanimated
+ * looks for shared values inside the plain objects a style's own worklet names, not inside the
+ * functions it calls, so each style passes it on.
+ */
+const MOTION = { sheetOffset, sheetHeight, pill, pillTop, miniSpots, playerSpots, playerDraws };
 
 const sameRect = (a: Rect | undefined, b: Rect): boolean =>
   a !== undefined && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
@@ -129,8 +140,11 @@ let owner: object | null = null;
 export const placeMiniPlayer = (of: object, rect: Rect | null): void => {
   if (rect === null && owner !== of) return;
   owner = rect === null ? null : of;
-  if (rect !== null && !sameRect(pill.get(), rect)) pill.set(rect);
-  const top = rect === null ? sheetHeight.get() : rect.y;
+  if (rect !== null && !sameRect(pillSet, rect)) {
+    pillSet = rect;
+    pill.set(rect);
+  }
+  const top = rect === null ? nowPlayingTravel() : rect.y;
   pillTop.set(
     isNowPlayingShown() ? withTiming(top, timingConfig(motionDuration(MOTION_MS.tabSwitch))) : top,
   );
@@ -206,7 +220,7 @@ const spotOfPlayer = (part: MorphPart, rect: Rect): Spot => {
  * Measures every part again once the layouts under way are in: one that kept its size can still
  * have been moved by another, which only its own layout event wouldn't tell.
  */
-export const measurePlayer = (): void => {
+const measurePlayer = (): void => {
   if (measuring) return;
   measuring = true;
   queueMicrotask(() => {
@@ -214,7 +228,7 @@ export const measurePlayer = (): void => {
     for (const [part, view] of playerViews)
       measure(view.current, playerRoot, (rect) => {
         const spot = spotOfPlayer(part, rect);
-        const last = playerSpots.get()[part];
+        const last = playerSpotsSet[part];
         if (
           last?.x === spot.x &&
           last.y === spot.y &&
@@ -224,7 +238,10 @@ export const measurePlayer = (): void => {
           last.top === spot.top
         )
           return;
-        playerSpots.set({ ...playerSpots.get(), [part]: spot });
+        // Told whole each time: the last write is the one that stands, and on the web each
+        // measure answers in a turn of its own.
+        playerSpotsSet = { ...playerSpotsSet, [part]: spot };
+        playerSpots.set(playerSpotsSet);
       });
   });
 };
@@ -248,16 +265,12 @@ const transformOf = ({ translateX, translateY, scale }: Move) => {
   return [{ translateX }, { translateY }, { scale }];
 };
 
-/** The container's moves at the sheet's [offset], from the pill at [from] with its top at [top]. */
-const containerAt = (
-  offset: number,
-  height: number,
-  width: number,
-  from: Rect,
-  top: number,
-  still: boolean,
-): ContainerMoves => {
+/** The container's moves now. [still]: animations are removed. */
+const containerNow = (motion: typeof MOTION, width: number, still: boolean): ContainerMoves => {
   "worklet";
+  const offset = motion.sheetOffset.get();
+  const height = motion.sheetHeight.get();
+  const from = motion.pill.get();
   const progress = morphProgress(offset, height);
   // Closed, the whole player waits below the window, drawn. With animations removed, and until
   // a mini player has been laid out, it is a plain sheet.
@@ -265,57 +278,32 @@ const containerAt = (
     return {
       top: { translateX: 0, translateY: Math.max(0, offset), scale: 1 },
       bottomY: 0,
-      radius: 0,
+      radius: RADIUS.none,
       content: AT_REST,
     };
   return containerMoves(
-    morphContainer(progress, { ...from, y: top }, width, height),
+    morphContainer(progress, { ...from, y: motion.pillTop.get() }, width, height),
     width,
     height,
   );
 };
 
-/**
- * The container's two clips and the content inside them. Reanimated follows only the shared
- * values a style's own worklet names, so each names them all.
- */
+/** The container's two clips and the content inside them. */
 export function useMorphContainer() {
   const { width, height } = useWindowDimensions();
   const still = useReducedMotion();
   useEffect(() => keepPillBelow(height), [height]);
   const top = useAnimatedStyle(() => {
-    const now = containerAt(
-      sheetOffset.get(),
-      sheetHeight.get(),
-      width,
-      pill.get(),
-      pillTop.get(),
-      still,
-    );
+    const now = containerNow(MOTION, width, still);
     return { transform: transformOf(now.top), borderRadius: now.radius };
   });
   const bottom = useAnimatedStyle(() => {
-    const now = containerAt(
-      sheetOffset.get(),
-      sheetHeight.get(),
-      width,
-      pill.get(),
-      pillTop.get(),
-      still,
-    );
+    const now = containerNow(MOTION, width, still);
     return { transform: [{ translateY: now.bottomY }], borderRadius: now.radius };
   });
-  const content = useAnimatedStyle(() => {
-    const now = containerAt(
-      sheetOffset.get(),
-      sheetHeight.get(),
-      width,
-      pill.get(),
-      pillTop.get(),
-      still,
-    );
-    return { transform: transformOf(now.content) };
-  });
+  const content = useAnimatedStyle(() => ({
+    transform: transformOf(containerNow(MOTION, width, still).content),
+  }));
   return { top, bottom, content };
 }
 
@@ -327,13 +315,31 @@ export const sheetTravel = (dy: number, still: boolean): number => {
 };
 
 /**
- * The progress the fades follow: 1 (all there) out of sight too, so the player is drawn ready.
- * [plain] is a sheet that doesn't grow: animations removed, or no mini player laid out yet.
+ * The progress the fades follow: 1 (all there) out of sight too, so the player is drawn ready,
+ * and on a sheet that doesn't grow: animations removed ([still]), or no mini player laid out yet.
  */
-const drawnProgress = (offset: number, height: number, plain: boolean): number => {
+const drawnProgress = (motion: typeof MOTION, still: boolean): number => {
   "worklet";
-  const progress = morphProgress(offset, height);
-  return plain || progress <= 0 ? 1 : progress;
+  const progress = morphProgress(motion.sheetOffset.get(), motion.sheetHeight.get());
+  return still || motion.pill.get().width <= 0 || progress <= 0 ? 1 : progress;
+};
+
+/** The pill where it is now. */
+const pillBox = (motion: typeof MOTION): Rect => {
+  "worklet";
+  return { ...motion.pill.get(), y: motion.pillTop.get() };
+};
+
+/** Where a shared [part] is at [progress]; undefined when an end was never laid out. */
+const placeNow = (motion: typeof MOTION, part: MorphPart, progress: number) => {
+  "worklet";
+  return placePart(
+    part,
+    progress,
+    pillBox(motion),
+    motion.miniSpots.get(),
+    motion.playerSpots.get(),
+  );
 };
 
 /** When the player's own [part] comes in: over the mini player's copy, or alone. */
@@ -348,19 +354,11 @@ const fadeOf = (part: MorphPart): readonly [number, number] => {
 function usePartStyle(part: MorphPart) {
   const still = useReducedMotion();
   return useAnimatedStyle(() => {
-    const progress = drawnProgress(
-      sheetOffset.get(),
-      sheetHeight.get(),
-      still || pill.get().width <= 0,
-    );
-    const from = miniSpots.get();
-    const to = playerSpots.get();
-    const box = pill.get();
-    const top = pillTop.get();
+    const progress = drawnProgress(MOTION, still);
     if (progress >= 1) return { opacity: 1, transform: transformOf(AT_REST) };
-    const place = placePart(part, progress, { ...box, y: top }, from, to);
-    const start = from[part];
-    const end = to[part];
+    const place = placeNow(MOTION, part, progress);
+    const start = miniSpots.get()[part];
+    const end = playerSpots.get()[part];
     // Never laid out at one end: it comes in where it belongs.
     if (place === undefined || start === undefined || end === undefined)
       return {
@@ -379,26 +377,20 @@ function usePartStyle(part: MorphPart) {
 export function useMiniPartStyle(part: SharedPart) {
   const still = useReducedMotion();
   return useAnimatedStyle(() => {
-    const progress = drawnProgress(
-      sheetOffset.get(),
-      sheetHeight.get(),
-      still || pill.get().width <= 0,
-    );
-    const from = miniSpots.get();
-    const to = playerSpots.get();
-    const box = pill.get();
-    const top = pillTop.get();
+    const progress = drawnProgress(MOTION, still);
     const draws = playerDraws.get();
-    const start = from[part];
+    const start = miniSpots.get()[part];
     if (progress >= 1 || start === undefined)
       return { opacity: 0, transform: transformOf(AT_REST) };
     const control = part === "play" || part === "next";
-    const place = placePart(part, progress, { ...box, y: top }, from, to);
-    if (place === undefined || !(control ? draws.controls : draws.credits))
+    const place = placeNow(MOTION, part, progress);
+    if (place === undefined || !(control ? draws.controls : draws.credits)) {
+      const box = pillBox(MOTION);
       return {
         opacity: 1 - stretch(progress, FADES.leaving[0], FADES.leaving[1]),
-        transform: transformOf({ translateX: box.x, translateY: top, scale: 1 }),
+        transform: transformOf({ translateX: box.x, translateY: box.y, scale: 1 }),
       };
+    }
     const fade = fadeOf(part);
     // It leaves once the player's own is all there under it, so neither end shows through.
     const gone = stretch(progress, fade[1], fade[1] + (fade[1] - fade[0]) / 2);
@@ -406,43 +398,30 @@ export function useMiniPartStyle(part: SharedPart) {
   });
 }
 
+/** How much of the end of a long line is cut now, to keep it off Play. */
+const cutNow = (motion: typeof MOTION, part: "title" | "artist", still: boolean): number => {
+  "worklet";
+  const progress = drawnProgress(motion, still);
+  const line = placeNow(motion, part, progress);
+  const play = placeNow(motion, "play", progress);
+  const from = motion.miniSpots.get();
+  const spot = from[part];
+  if (progress >= 1 || line === undefined || play === undefined || spot === undefined) return 0;
+  return lineCut(spot, line, play, play.scale * (from.play?.size ?? 0));
+};
+
 /**
  * What keeps a long line of the mini player's copy off Play: a clip as wide as the line that
  * steps back by what is cut, and its text that steps forward by as much.
  */
 export function useLineCut(part: "title" | "artist") {
   const still = useReducedMotion();
-  const cutNow = (offset: number, height: number, from: Spots, to: Spots, box: Rect): number => {
-    "worklet";
-    const progress = drawnProgress(offset, height, still || box.width <= 0);
-    const line = placePart(part, progress, box, from, to);
-    const play = placePart("play", progress, box, from, to);
-    const spot = from[part];
-    if (progress >= 1 || line === undefined || play === undefined || spot === undefined) return 0;
-    return lineCut(spot, line, play, play.scale * (from.play?.size ?? 0));
-  };
-  const clip = useAnimatedStyle(() => {
-    const box = { ...pill.get(), y: pillTop.get() };
-    const cut = cutNow(
-      sheetOffset.get(),
-      sheetHeight.get(),
-      miniSpots.get(),
-      playerSpots.get(),
-      box,
-    );
-    return { transform: [{ translateX: -cut }] };
-  });
-  const text = useAnimatedStyle(() => {
-    const box = { ...pill.get(), y: pillTop.get() };
-    const cut = cutNow(
-      sheetOffset.get(),
-      sheetHeight.get(),
-      miniSpots.get(),
-      playerSpots.get(),
-      box,
-    );
-    return { transform: [{ translateX: cut }] };
-  });
+  const clip = useAnimatedStyle(() => ({
+    transform: [{ translateX: -cutNow(MOTION, part, still) }],
+  }));
+  const text = useAnimatedStyle(() => ({
+    transform: [{ translateX: cutNow(MOTION, part, still) }],
+  }));
   return { clip, text };
 }
 
@@ -451,17 +430,11 @@ export function useCoverCorner(size: number) {
   const still = useReducedMotion();
   const own = largeCoverRadius(size);
   return useAnimatedStyle(() => {
-    const progress = drawnProgress(
-      sheetOffset.get(),
-      sheetHeight.get(),
-      still || pill.get().width <= 0,
-    );
-    const from = miniSpots.get();
-    const to = playerSpots.get();
-    const box = pill.get();
-    const place = placePart("cover", progress, box, from, to);
+    const progress = drawnProgress(MOTION, still);
+    const place = placeNow(MOTION, "cover", progress);
     if (progress >= 1 || place === undefined) return { borderRadius: own };
-    const scale = (place.scale * (from.cover?.size ?? 0)) / (to.cover?.size ?? 1);
+    const scale =
+      (place.scale * (miniSpots.get().cover?.size ?? 0)) / (playerSpots.get().cover?.size ?? 1);
     return { borderRadius: coverCorner(progress, ART_RADIUS, own, scale) };
   });
 }
@@ -511,11 +484,7 @@ export function ArrivingPart({
   const still = useReducedMotion();
   const [from, to] = FADES[when];
   const fade = useAnimatedStyle(() => {
-    const progress = drawnProgress(
-      sheetOffset.get(),
-      sheetHeight.get(),
-      still || pill.get().width <= 0,
-    );
+    const progress = drawnProgress(MOTION, still);
     const start = miniSpots.get().title?.top;
     const end = playerSpots.get().title?.top;
     const top = pillTop.get();
@@ -536,23 +505,15 @@ export function ArrivingGround({ children }: { children: ReactNode }) {
   const { width, height } = useWindowDimensions();
   const still = useReducedMotion();
   const surface = useAnimatedStyle(() => {
-    const progress = drawnProgress(
-      sheetOffset.get(),
-      sheetHeight.get(),
-      still || pill.get().width <= 0,
-    );
+    const progress = drawnProgress(MOTION, still);
     // Under the whole ground there is nothing to draw.
     return {
       opacity: progress >= 1 ? 0 : stretch(progress, FADES.surface[0], FADES.surface[1]),
     };
   });
   const ground = useAnimatedStyle(() => {
-    const progress = drawnProgress(
-      sheetOffset.get(),
-      sheetHeight.get(),
-      still || pill.get().width <= 0,
-    );
-    const box = morphContainer(progress, { ...pill.get(), y: pillTop.get() }, width, height);
+    const progress = drawnProgress(MOTION, still);
+    const box = morphContainer(progress, pillBox(MOTION), width, height);
     return {
       opacity: stretch(progress, FADES.ground[0], FADES.ground[1]),
       transform: [
@@ -616,14 +577,7 @@ export function ContainerHairline({
   const lower = useAnimatedStyle(() => ({ top: cornersEnd(pill.get(), width) }));
   const lowerLine = useAnimatedStyle(() => ({ top: -cornersEnd(pill.get(), width) }));
   const corner = useAnimatedStyle(() => ({
-    borderRadius: containerAt(
-      sheetOffset.get(),
-      sheetHeight.get(),
-      width,
-      pill.get(),
-      pillTop.get(),
-      still,
-    ).radius,
+    borderRadius: containerNow(MOTION, width, still).radius,
   }));
   const line = {
     position: "absolute",
@@ -653,11 +607,7 @@ export function ContainerHairline({
 export function ArrivingHeader({ style, ...props }: ViewProps) {
   const still = useReducedMotion();
   const fade = useAnimatedStyle(() => {
-    const progress = drawnProgress(
-      sheetOffset.get(),
-      sheetHeight.get(),
-      still || pill.get().width <= 0,
-    );
+    const progress = drawnProgress(MOTION, still);
     return {
       opacity: stretch(progress, FADES.header[0], FADES.header[1]),
       transform: [{ translateY: playerDraws.get().credits ? (1 - progress) * pillTop.get() : 0 }],
