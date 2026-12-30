@@ -7,7 +7,9 @@ import {
   iconStubs,
   loadWithStubs,
   nativeStubs,
+  resetTimedAnimations,
   stubModule,
+  timedAnimations,
 } from "../perf/renderHarness.ts";
 
 const session = { card: null as ReactElement | null, show: (_value: unknown) => {} };
@@ -18,13 +20,17 @@ const [{ openRecognize }] = await loadWithStubs<[typeof import("./RecognizeCard.
     ...nativeStubs(),
     ...iconStubs({ IconStar: "star", IconStarFilled: "filled" }),
     "react-native-reanimated": stubModule(
-      `export * from "${countingReanimated}"; export {default} from "${countingReanimated}"; export const ReduceMotion={}; export const cancelAnimation=()=>{};`,
+      `export * from "${countingReanimated}"; export {default} from "${countingReanimated}"; export const ReduceMotion={}; export const cancelAnimation=()=>{}; export const useAnimatedProps=read=>read();`,
+    ),
+    "react-native-svg": stubModule(
+      'export default "svg"; export const ClipPath="clipPath", Defs="defs", Image="svgImage", Rect="rect";',
     ),
     "react-native": stubModule(
-      'export const View="view", Linking={}, AppState={currentState:"active",addEventListener:()=>({remove(){}})};',
+      'export const View="view", Linking={}, PixelRatio={getPixelSizeForLayoutSize:n=>n}, AppState={currentState:"active",addEventListener:()=>({remove(){}})};',
     ),
     "@/motion/MotionSlot": stubModule('export const MotionSlot="slot";'),
     "@/catalog/Artwork": stubModule('export const Artwork="cover";'),
+    "@/catalog/songArtwork": stubModule("export const useSongArtwork=uri=>uri;"),
     "@/catalog/CatalogLine": stubModule('export const CatalogLine="line";'),
     "@/components/IconButton": stubModule('export const IconButton="icon";'),
     "@/components/SegmentedControl": stubModule('export const SegmentedControl="source";'),
@@ -66,16 +72,18 @@ const [{ openRecognize }] = await loadWithStubs<[typeof import("./RecognizeCard.
     ),
   },
 );
-test("a match replaces the wave and offers actions without replacing the source selector", () => {
+test("a matched cover waits for both artwork and clipped image readiness before revealing once", () => {
+  resetTimedAnimations();
   openRecognize();
   let tree!: ReactTestRenderer;
   act(() => {
     tree = create(session.card!);
   });
   const find = (type: string) => tree.root.findByType(type as never);
+  const findAll = (type: string) => tree.root.findAllByType(type as never);
   try {
     const source = find("source");
-    const phase = () => tree.root.findAllByType("slot" as never).map((node) => node.props.swapKey);
+    const phase = () => findAll("slot").map((node) => node.props.swapKey);
     const listening = phase();
     assert.ok(find("wave").props.animating);
     const song = {
@@ -89,26 +97,37 @@ test("a match replaces the wave and offers actions without replacing the source 
     act(() => session.show({ kind: "resolving", song }));
     assert.notDeepEqual(phase(), listening);
     assert.equal(find("source"), source);
-    const covers = tree.root.findAllByType("cover" as never);
-    assert.equal(covers.length, 1, "the matched result owns one cover image");
-    const revealBars = () =>
-      tree.root.findAll(
-        (node) =>
-          node.type === ("view" as never) &&
-          node.props.accessibilityElementsHidden === true &&
-          Array.isArray(node.props.style) &&
-          node.props.style.some(
-            (style: { backgroundColor?: string }) => style?.backgroundColor === "ink",
-          ),
-      );
-    assert.equal(revealBars().length, 0, "the image waits for decoding before the reveal");
-    assert.ok(tree.root.findAllByType("menu" as never).length > 0);
+    let covers = findAll("cover");
+    assert.equal(covers.length, 1, "normal artwork is used while the decoded source is not ready");
+    assert.equal(findAll("svg").length, 0, "the clip is not mounted before source readiness");
+    assert.ok(findAll("menu").length > 0);
     act(() => covers[0]!.props.onReady("file://recognized-cover.jpg"));
-    assert.equal(revealBars().length, 33, "the ready cover opens through vertical listening bars");
-    assert.equal(tree.root.findAllByType("cover" as never).length, 1);
+    assert.equal(findAll("rect").length, 33, "the clip contains 33 vertical image strips");
+    assert.equal(
+      findAll("cover").length,
+      1,
+      "normal artwork remains under the clip until its image loads",
+    );
+    const image = find("svgImage");
+    const artworkReady = covers[0]!.props.onReady;
+    assert.equal(image.props.href.uri, "file://recognized-cover.jpg");
+    act(() => image.props.onLoad());
+    assert.equal(
+      findAll("cover").length,
+      0,
+      "the normal image is removed when the clipped image is ready",
+    );
+    assert.equal(findAll("rect").length, 33);
+    assert.equal(timedAnimations(), 1, "the reveal starts once the clipped image is decoded");
+    act(() => artworkReady("file://recognized-cover.jpg"));
+    assert.equal(
+      timedAnimations(),
+      1,
+      "a repeated artwork readiness callback does not restart progress",
+    );
     act(() => find("source").props.onSelect("microphone"));
     assert.deepEqual(phase(), listening);
-    assert.equal(tree.root.findAllByType("menu" as never).length, 0);
+    assert.equal(findAll("menu").length, 0);
   } finally {
     act(() => tree.unmount());
   }

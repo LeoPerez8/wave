@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { djPaletteColor, djSelectionVisual, recognizedCoverCanReveal } from "./discoveryMotion.ts";
+import {
+  djPaletteColor,
+  djSelectionVisual,
+  recognizedCoverCanReveal,
+  recognizedCoverClipRect,
+} from "./discoveryMotion.ts";
 
 test("the matched cover reveal waits for its image and stays still without artwork or motion", () => {
   const base = {
@@ -19,6 +24,27 @@ test("the matched cover reveal waits for its image and stays still without artwo
     recognizedCoverCanReveal({ ...base, readyUri: base.uri, reducedMotion: true }),
     false,
   );
+});
+
+test("the cover's clip grows each waveform bar into the full-height image", () => {
+  const first = recognizedCoverClipRect(0, 330, 0);
+  assert.equal(first.x, 0);
+  assert.equal(first.width, 10);
+  assert.ok(Math.abs(first.height - 6.2) < 1e-9);
+  assert.equal(first.y, (330 - first.height) / 2);
+
+  const middle = recognizedCoverClipRect(0.5, 330, 16);
+  assert.equal(middle.x, 160);
+  assert.equal(middle.width, 10);
+  assert.ok(middle.height > 15 && middle.height < 330);
+  assert.equal(middle.y, (330 - middle.height) / 2);
+
+  assert.deepEqual(recognizedCoverClipRect(1, 330, 32), {
+    x: 320,
+    y: 0,
+    width: 10,
+    height: 330,
+  });
 });
 
 test("DJ uses available artist artwork colour and falls back to the current theme accent", () => {

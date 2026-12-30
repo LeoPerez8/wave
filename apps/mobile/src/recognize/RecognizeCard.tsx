@@ -15,21 +15,25 @@ import {
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import IconStar from "@tabler/icons-react-native/IconStar";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
-import { AppState, Linking, View } from "react-native";
+import { AppState, Linking, PixelRatio, View } from "react-native";
 import Animated, {
   ReduceMotion,
   Easing,
   cancelAnimation,
+  createAnimatedComponent,
   useAnimatedStyle,
+  useAnimatedProps,
   useSharedValue,
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import Svg, { ClipPath, Defs, Image as SvgImage, Rect } from "react-native-svg";
 
 import { MotionSlot } from "@/motion/MotionSlot";
-import { recognizedCoverCanReveal } from "@/motion/discoveryMotion";
+import { recognizedCoverCanReveal, recognizedCoverClipRect } from "@/motion/discoveryMotion";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { Artwork } from "@/catalog/Artwork";
+import { useSongArtwork } from "@/catalog/songArtwork";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
@@ -85,6 +89,7 @@ import {
 } from "./recognizedSongActions";
 
 const COVER = CELL * 9;
+const AnimatedRect = createAnimatedComponent(Rect);
 
 /**
  * What isn't a menu row: the card's own buttons, Listen Again (a button under the rows) and the
@@ -512,28 +517,27 @@ export function RecognizeCardContent({
   );
 }
 
-/** One ready cover image under vertical listening bars that open into the artwork. */
+/** One resolved cover image clipped into vertical bars that grow from the listening waveform. */
 function RecognizedCover({ uri }: { uri: string | undefined }) {
   const reduced = useReducedMotion();
-  const [readyUri, setReadyUri] = useState<string | undefined>();
+  const source = useSongArtwork(uri, undefined, PixelRatio.getPixelSizeForLayoutSize(COVER));
+  const [artworkReadyUri, setArtworkReadyUri] = useState<string | undefined>();
+  const [imageReadyUri, setImageReadyUri] = useState<string | undefined>();
   const progress = useSharedValue(0);
-  const accent = useThemeColor("accent");
   const reveal = recognizedCoverCanReveal({
     matched: true,
-    uri,
-    readyUri,
+    uri: source,
+    readyUri: imageReadyUri,
     reducedMotion: reduced,
   });
-  const onReady = useCallback(
-    (drawn: string | undefined) => {
-      if (drawn !== undefined) progress.set(0);
-      setReadyUri(drawn);
-    },
-    [progress],
-  );
+  const artworkReady = source !== undefined && artworkReadyUri === source;
+  const onArtworkReady = useCallback((drawn: string | undefined) => {
+    setArtworkReadyUri((previous) => (previous === drawn ? previous : drawn));
+  }, []);
   useEffect(() => {
     if (!reveal) {
       cancelAnimation(progress);
+      progress.set(0);
       return;
     }
     progress.set(
@@ -544,6 +548,7 @@ function RecognizedCover({ uri }: { uri: string | undefined }) {
     );
     return () => cancelAnimation(progress);
   }, [progress, reveal]);
+  const keepArtwork = !reveal || !artworkReady || imageReadyUri !== source;
   return (
     <View
       style={{
@@ -553,57 +558,59 @@ function RecognizedCover({ uri }: { uri: string | undefined }) {
         overflow: "hidden",
       }}
     >
-      <Artwork uri={uri} size={COVER} radius={largeCoverRadius(COVER)} onReady={onReady} />
-      {reveal &&
-        Array.from({ length: 33 }, (_, index) => (
-          <RecognizedCoverBar key={index} index={index} progress={progress} color={accent} />
-        ))}
+      {keepArtwork && (
+        <Artwork uri={uri} size={COVER} radius={largeCoverRadius(COVER)} onReady={onArtworkReady} />
+      )}
+      {source !== undefined && artworkReady && !reduced && (
+        <Svg
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          width={COVER}
+          height={COVER}
+          viewBox={`0 0 ${COVER} ${COVER}`}
+          style={{ position: "absolute", left: 0, top: 0 }}
+        >
+          <Defs>
+            <ClipPath id="recognized-cover-reveal">
+              {Array.from({ length: 33 }, (_, index) => (
+                <RecognizedCoverClip key={index} index={index} progress={progress} />
+              ))}
+            </ClipPath>
+          </Defs>
+          <SvgImage
+            href={{ uri: source }}
+            x={0}
+            y={0}
+            width={COVER}
+            height={COVER}
+            preserveAspectRatio="xMidYMid slice"
+            clipPath="url(#recognized-cover-reveal)"
+            onLoad={() => setImageReadyUri(source)}
+          />
+        </Svg>
+      )}
     </View>
   );
 }
 
-function RecognizedCoverBar({
+function RecognizedCoverClip({
   index,
   progress,
-  color,
 }: {
   index: number;
   progress: ReturnType<typeof useSharedValue<number>>;
-  color: string;
 }) {
-  const style = useAnimatedStyle(() => {
-    const unit = COVER / 33;
-    const x = index / 32;
-    const phase = Math.max(0, Math.min(1, (progress.get() - x * 0.12) / (1 - x * 0.12)));
-    const wave = Math.abs(Math.sin((x * COVER * Math.PI * 2) / LISTENING_WAVE.wavelength));
-    const startHeight = LISTENING_WAVE.stroke + LISTENING_WAVE.amplitude * (0.7 + 1.3 * wave);
-    const baseHeight = LISTENING_WAVE.stroke + LISTENING_WAVE.amplitude;
-    return {
-      opacity: 1 - phase,
-      transform: [
-        { scaleX: (2.5 + (unit - 2.5) * phase) / unit },
-        { scaleY: (startHeight + (COVER - startHeight) * phase) / baseHeight },
-      ],
-    };
-  });
-  const height = LISTENING_WAVE.stroke + LISTENING_WAVE.amplitude;
+  const animatedProps = useAnimatedProps(() =>
+    recognizedCoverClipRect(progress.get(), COVER, index),
+  );
   return (
-    <Animated.View
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[
-        {
-          position: "absolute",
-          left: (COVER / 33) * index,
-          top: (COVER - height) / 2,
-          width: COVER / 33,
-          height,
-          backgroundColor: color,
-          borderRadius: LISTENING_WAVE.stroke,
-        },
-        style,
-      ]}
+    <AnimatedRect
+      x={index * (COVER / 33)}
+      y={0}
+      width={COVER / 33}
+      height={0}
+      animatedProps={animatedProps}
     />
   );
 }
