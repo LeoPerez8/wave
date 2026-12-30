@@ -9,6 +9,7 @@ import { useNowPlayingShown } from "@/nowPlaying/sheet";
 import { playbackState } from "@/playback/Player";
 import { useIsSelecting } from "@/selection/selection";
 
+import { usePlayerRoom } from "./playerRoom";
 import { PREVIEW_BAR_HEIGHT, usePreviewBarRoom } from "./previewBarRoom";
 
 /**
@@ -116,7 +117,7 @@ const chromeUnder = (
 export const useChromeInset = (): number => {
   const insets = useSafeAreaInsets();
   const tabBarTop = useTabBarTop();
-  const playing = useHasNowPlaying();
+  const playing = usePlayerRoom();
   const selecting = useIsSelecting();
   const room = usePreviewBarRoom();
   const miniPlayerHeight = useMiniPlayerHeight();

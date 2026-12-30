@@ -32,6 +32,27 @@ export const rowTransition: LayoutAnimationFunction = (frame) => {
   };
 };
 
+/**
+ * For cells that share a row's width (the tab bar's): one takes its new width at once and slides
+ * from where its middle was, so what it centres moves smoothly.
+ */
+export const cellTransition: LayoutAnimationFunction = (frame) => {
+  "worklet";
+  const { targetOriginX } = frame;
+  const from = frame.currentOriginX + (frame.currentWidth - frame.targetWidth) / 2;
+  const duration = layoutDuration(MOTION_MS.skipIn);
+  if (!duration || from === targetOriginX) return { initialValues: {}, animations: {} };
+  return {
+    initialValues: { originX: from },
+    animations: {
+      originX: withTiming(targetOriginX, {
+        ...timingConfig(duration),
+        easing: Easing.out(Easing.exp),
+      }),
+    },
+  };
+};
+
 /** `rowTransition` for a list that scrolls sideways: its tiles close up or make room. */
 export const tileTransition: LayoutAnimationFunction = (frame) => {
   "worklet";

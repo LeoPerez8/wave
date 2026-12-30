@@ -14,7 +14,7 @@ export type WaveShape = {
 /**
  * The underline's wave, in dp: the single source for the native tile that
  * draws it (`wave_underline.xml`, checked against this by a test) and for the
- * scrubber's elapsed wave, which scales it up keeping wavelength : amplitude.
+ * progress bar's played part, which scales it up keeping wavelength : amplitude.
  * While it ripples it slides one wavelength left every `rippleMs`.
  */
 export const UNDERLINE_WAVE = {
@@ -38,11 +38,9 @@ export const LISTENING_WAVE = {
 
 /**
  * The start of a wave path: `halves` whole half-waves (crest first) from x = 0,
- * centre line at y = amplitude. With none, just the move to the start. A
- * worklet, for the scrubber's `elapsedWavePath` on the UI thread.
+ * centre line at y = amplitude. With none, just the move to the start.
  */
-export const halfWaves = (halves: number, wavelength: number, amplitude: number): string => {
-  "worklet";
+const halfWaves = (halves: number, wavelength: number, amplitude: number): string => {
   const half = wavelength / 2;
   let d = `M0 ${amplitude}`;
   if (halves >= 1) d += `Q${half / 2} ${-amplitude} ${half} ${amplitude}`;

@@ -11,10 +11,10 @@ import { motionDuration, timingConfig } from "./motionDuration";
 
 const EDITING_OPACITY = 0.45;
 
-/** Keeps edit-mode dimming responsive while the control semantics change immediately. */
-export function useDimming(dimmed: boolean) {
+/** Fades to [dimmedOpacity] and back while the control semantics change immediately; edit mode's by default. */
+export function useDimming(dimmed: boolean, dimmedOpacity = EDITING_OPACITY) {
   const reduced = useReducedMotion();
-  const target = dimmed ? EDITING_OPACITY : 1;
+  const target = dimmed ? dimmedOpacity : 1;
   const opacity = useSharedValue(target);
   const previous = useRef(dimmed);
   useLayoutEffect(() => {

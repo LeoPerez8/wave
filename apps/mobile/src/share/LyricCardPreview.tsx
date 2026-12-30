@@ -1,5 +1,4 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { Canvas, LinearGradient, Rect, vec } from "@shopify/react-native-skia";
 import {
   LYRIC_CARD_FALLBACK,
   lyricCardFileName,
@@ -12,7 +11,7 @@ import {
   type LyricStoryBackground,
 } from "@wave/core";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { PixelRatio, StyleSheet, useWindowDimensions, View } from "react-native";
+import { PixelRatio, useWindowDimensions, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
@@ -27,6 +26,7 @@ import { closeLyricCard, type LyricCardContent } from "./lyricCard";
 import { ShareDestinations } from "./ShareDestinations";
 import { SharePreviewFrame } from "./SharePreviewFrame";
 import type { ImageSource } from "./shareImage";
+import { StoryGround } from "./StoryGround";
 import { useImageShare } from "./useImageShare";
 import { lyricMotionItems, type LyricMotionItem } from "@/nowPlaying/lyricsMotion";
 import type { LyricCardMotionRects } from "./lyricCard";
@@ -104,6 +104,7 @@ function FittedCard({
   onReady,
   onMotionTargets,
   hidden,
+  exporting,
   onPress,
 }: {
   content: LyricCardContent;
@@ -115,6 +116,7 @@ function FittedCard({
   onReady: () => void;
   onMotionTargets: (targets: LyricCardMotionRects | undefined) => void;
   hidden: { artwork: boolean; lines: boolean };
+  exporting: boolean;
   onPress: () => void;
 }) {
   const { strings } = useLocalisation();
@@ -136,15 +138,7 @@ function FittedCard({
         overflow: "hidden",
       }}
     >
-      <Canvas style={StyleSheet.absoluteFill}>
-        <Rect x={0} y={0} width={storyWidth} height={storyHeight}>
-          <LinearGradient
-            start={vec(0, 0)}
-            end={vec(0, storyHeight)}
-            colors={[background.top, background.bottom]}
-          />
-        </Rect>
-      </Canvas>
+      <StoryGround story={background} width={storyWidth} height={storyHeight} />
       <Press
         accessibilityRole="button"
         accessibilityLabel={strings.share.lyricsCard}
@@ -178,6 +172,7 @@ function FittedCard({
             onReady={onReady}
             onMotionTargets={onMotionTargets}
             hidden={hidden}
+            still={exporting}
           />
         </View>
       </Press>
@@ -255,10 +250,9 @@ export function LyricCardPreview({ content }: { content: LyricCardContent }) {
     prepare: async () => {
       const ready = await cover.prepare();
       if (ready === false) return false;
-      if (coverAway || linesAway) {
-        setExporting(true);
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      }
+      // Nothing half way into the image: neither a copy's place nor the last colour's fade.
+      setExporting(true);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       return ready;
     },
     afterDraw: () => setExporting(false),
@@ -287,6 +281,7 @@ export function LyricCardPreview({ content }: { content: LyricCardContent }) {
           onReady={cover.onReady}
           onMotionTargets={setTargetRects}
           hidden={{ artwork: coverAway && !exporting, lines: linesAway && !exporting }}
+          exporting={exporting}
           onPress={() => setColour((current) => nextLyricCardColour(content.colours, current))}
         />
       )}
@@ -299,10 +294,11 @@ export function LyricCardPreview({ content }: { content: LyricCardContent }) {
       >
         {content.colours.length > 1 ? strings.share.tapToChangeColour : " "}
       </Text>
-      {/* Hidden, not left out, until some answer is known: the row's height stays and the card doesn't jump. */}
-      <View style={{ opacity: share.known ? 1 : 0 }}>
-        <ShareDestinations destinations={share.destinations} disabled={share.disabled} />
-      </View>
+      <ShareDestinations
+        destinations={share.destinations}
+        known={share.known}
+        disabled={share.disabled}
+      />
     </SharePreviewFrame>
   );
 }

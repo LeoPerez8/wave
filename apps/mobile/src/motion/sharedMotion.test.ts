@@ -26,7 +26,7 @@ const [
   { MotionBar },
   { MotionHighlight },
   { useArrival },
-  { rowTransition, tileTransition },
+  { cellTransition, rowTransition, tileTransition },
 ] = await loadWithStubs<
   [
     typeof import("./MotionSwap.tsx"),
@@ -288,4 +288,18 @@ test("a sideways row moves only the tiles on screen before and after", () => {
   assert.equal(moves({ targetGlobalOriginX: -150 }), false);
   assert.equal(moves({ targetGlobalOriginY: 800 }), false, "a row under the fold");
   assert.deepEqual(rowTransition(frame as never).animations, {});
+});
+
+test("a tab slides from where its middle was, at its new width (#3310)", () => {
+  const from = (frame: object) =>
+    cellTransition(frame as never).initialValues as { originX?: number };
+  // The third of four 80 dp tabs becomes the third of five of 64.
+  assert.deepEqual(
+    from({ currentOriginX: 160, currentWidth: 80, targetOriginX: 128, targetWidth: 64 }),
+    { originX: 168 },
+  );
+  assert.deepEqual(
+    from({ currentOriginX: 0, currentWidth: 80, targetOriginX: 0, targetWidth: 80 }),
+    {},
+  );
 });

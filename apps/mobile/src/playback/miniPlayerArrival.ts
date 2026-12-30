@@ -1,0 +1,58 @@
+import { MOTION_MS } from "@wave/core";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
+
+import { motionDuration, timingConfig } from "@/motion/motionDuration";
+
+const EASE_OUT = Easing.out(Easing.exp);
+
+/**
+ * The pill rising into place with the first song and sinking away with the last. [present] stays
+ * true until it has sunk, and a song that loads meanwhile raises it from where it is. Out of
+ * sight, or with animations removed ([active] false), it is there or gone at once.
+ */
+export function useMiniPlayerArrival({
+  shown,
+  active,
+  height,
+}: {
+  shown: boolean;
+  active: boolean;
+  height: number;
+}) {
+  const [sinking, setSinking] = useState(false);
+  const [was, setWas] = useState(shown);
+  if (was !== shown) {
+    setWas(shown);
+    setSinking(!shown && active);
+  } else if (sinking && !active) setSinking(false);
+
+  const reveal = useSharedValue(shown ? 1 : 0);
+  const previous = useRef({ shown, active });
+  useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = { shown, active };
+    const target = shown ? 1 : 0;
+    if (before.shown === shown || !before.active || !active) {
+      reveal.set(target);
+      return;
+    }
+    const sunk = () => setSinking(false);
+    reveal.set(
+      withTiming(
+        target,
+        { ...timingConfig(motionDuration(MOTION_MS.skipIn)), easing: EASE_OUT },
+        (finished) => {
+          "worklet";
+          if (finished && target === 0) scheduleOnRN(sunk);
+        },
+      ),
+    );
+  }, [shown, active, reveal]);
+  const style = useAnimatedStyle(() => ({
+    opacity: reveal.get(),
+    transform: [{ translateY: (1 - reveal.get()) * height }],
+  }));
+  return { present: shown || sinking, style };
+}

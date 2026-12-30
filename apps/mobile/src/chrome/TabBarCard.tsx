@@ -5,11 +5,13 @@ import IconRefresh from "@tabler/icons-react-native/IconRefresh";
 import {
   entryDivider,
   ICON,
+  MOTION_MS,
   tabBarMenu,
   tabCardUpdateMark,
   tabCardVersionLine,
   type OverlayRect,
   type TabBarMenuId,
+  type TabCardUpdateMark,
 } from "@wave/core";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
@@ -19,6 +21,7 @@ import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
 import { router } from "@/lib/timingRouter";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { Crossfade } from "@/motion/Crossfade";
 import { pressedRect } from "@/motion/pressedRect";
 import { CardEntries } from "@/overlay/CardEntries";
 import { useOverlayFlow } from "@/overlay/flow";
@@ -47,10 +50,25 @@ const ICONS: Record<TabBarMenuId, ActionIcon> = {
  * nothing (Core's `tabCardUpdateMark`). A row's height square, so the row keeps its height.
  */
 function UpdateMark({ upToDate }: { upToDate: boolean }) {
-  const { strings } = useLocalisation();
   const look = useUpdateButtonLook();
-  const accent = useThemeColor("accent");
   const mark = tabCardUpdateMark({ look, upToDate });
+  // One spinner turns through the check and the download, and Install Now dims itself.
+  const face =
+    mark === "check" || mark === "upToDate"
+      ? mark
+      : mark === "installNow" || mark === "installing"
+        ? "install"
+        : "busy";
+  return (
+    <Crossfade swapKey={face} duration={MOTION_MS.tabSwitch}>
+      <UpdateMarkFace mark={mark} />
+    </Crossfade>
+  );
+}
+
+function UpdateMarkFace({ mark }: { mark: TabCardUpdateMark }) {
+  const { strings } = useLocalisation();
+  const accent = useThemeColor("accent");
   if (mark === "installNow" || mark === "installing") {
     return (
       <TextButton

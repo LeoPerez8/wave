@@ -70,3 +70,21 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
   in sight they don't, because the page holds the suggestions still. A playlist longer than 500 songs
   isn't compared for new ones.
 - An artist's tabs fade as a whole: their rows aren't the same list, so none slides.
+
+## Mini player, tab bar, toasts and menus (#3310)
+
+- The mini player's title and artist fade to the next song's when it changes by itself or from a
+  button. A skip swipe already carries them, so they don't fade as well.
+- With nothing left to play, the mini player sinks away with its last song, and a song that starts
+  meanwhile raises it from where it is. Lists keep the room under their last row until the next
+  screen: taking it back at once would jump whoever is reading the end of one.
+- A newer toast comes in while the one it replaces fades away where it was. Only the newer one can
+  be tapped.
+- A menu row waiting for its read lights up in place as it settles, and its label fades if it settles
+  to another action. A row that acts with the menu open (Shuffle, Repeat) fades its label too.
+- After the tab bar is edited, its tabs slide to their new places and Search's pill fades. The pills
+  themselves take their new size at once, because glass resized on every frame blurs again each time.
+- On the tab card, one spinner runs through the check and the download. The version line fades as it
+  changes, and the card eases to its height.
+- In Recognize, Download, Cancel and Try Again are one row that changes in place, and the rows close
+  up once it goes.

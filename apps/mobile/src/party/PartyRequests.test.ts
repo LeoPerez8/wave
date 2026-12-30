@@ -26,6 +26,7 @@ const [{ PartyRequestsSection }] = await loadWithStubs<[typeof import("./PartyRe
     "@/localisation/localisation": stubModule(
       `export const useLocalisation = () => ({ strings: { party: { approve: 'Approve', decline: 'Decline', ytMusic: 'YouTube Music', requestLine: () => 'Guest · Artist', approveRequest: () => 'Approve song', declineRequest: () => 'Decline song', waitingHead: () => 'Waiting' } } });`,
     ),
+    "@/motion/MotionSwap": stubModule(`export const MotionSwap = ({ children }) => children;`),
     "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => 'secondary';`),
     "@/overlay/alert": stubModule(`export const confirmAction = async () => true;`),
     "./partySession": stubModule(`export const decideRequest = () => {};`),

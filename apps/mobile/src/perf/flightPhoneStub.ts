@@ -76,6 +76,7 @@ export const flightStubs = {
         return () => value.heard.delete(hear);
       }, []);
     };
+    export const LayoutAnimationConfig = ({ children }) => children;
     export const createAnimatedComponent = component => component;
     export default { View: props => createElement("view", props), createAnimatedComponent };
   `),

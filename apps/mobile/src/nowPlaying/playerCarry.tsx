@@ -28,6 +28,21 @@ interface Carry {
 }
 
 const carries = new Map<CarriedName, Carry>();
+let inFront = false;
+
+/** Whether the open player itself shows: not Lyrics, the Queue or Related, nor on its way in. */
+export const setPlayerInFront = (now: boolean): void => {
+  inFront = now;
+};
+
+/** The player's parts for Share Song's card, while it shows [song]; null with nothing to lend. */
+export const partsToShare = (
+  window: readonly [number, number],
+  song: string,
+): Partial<Record<CarriedName, FlightPart>> | null => {
+  const parts = inFront ? playerParts(window, song) : {};
+  return Object.keys(parts).length === 0 ? null : parts;
+};
 
 const drawable = ({ draw }: Carry): FlightDrawing | null =>
   // A copy lines up at its left edge, where a right-to-left line has its end.

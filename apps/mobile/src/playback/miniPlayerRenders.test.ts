@@ -66,18 +66,19 @@ const shared = `globalThis.${SCOPE_KEY}`;
 const count = (name: string) =>
   `(${shared}.renders[${name}] = (${shared}.renders[${name}] ?? 0) + 1)`;
 
-const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]>(
-  [import.meta.resolve("./MiniPlayer.tsx")],
-  {
-    ...nativeStubs(),
-    "expo-router": stubModule("export const useIsFocused = () => true"),
-    "react-native-reanimated": stubModule(`
+const [{ MiniPlayer }, { swipeCarriesFor }] = await loadWithStubs<
+  [typeof import("./MiniPlayer.tsx"), typeof import("./miniPlayerSwipe.ts")]
+>([import.meta.resolve("./MiniPlayer.tsx"), import.meta.resolve("./miniPlayerSwipe.ts")], {
+  ...nativeStubs(),
+  "expo-router": stubModule("export const useIsFocused = () => true"),
+  "@/chrome/playerRoom": stubModule("export const PlayerRoomRelease = () => null;"),
+  "react-native-reanimated": stubModule(`
       export * from "${countingReanimated}";
       export { default } from "${countingReanimated}";
       export const LayoutAnimationConfig = ({children}) => children;
       export const useReducedMotion = () => Boolean(globalThis.waveReduced);
     `),
-    "react-native-gesture-handler": stubModule(`
+  "react-native-gesture-handler": stubModule(`
       export const GestureDetector = ({ children }) => children;
       export const usePanGesture = (config) => {
         ${count(`"usePanGesture"`)};
@@ -85,38 +86,38 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
         return {};
       };
     `),
-    "react-native-worklets": stubModule(
-      `export const scheduleOnRN = (work, ...args) => work(...args);`,
-    ),
-    ...iconStubs({
-      IconPlayerPauseFilled: "pause",
-      IconPlayerPlayFilled: "play",
-      IconPlayerTrackNextFilled: "next",
-    }),
-    "@/lib/renderCost": stubModule(`
+  "react-native-worklets": stubModule(
+    `export const scheduleOnRN = (work, ...args) => work(...args);`,
+  ),
+  ...iconStubs({
+    IconPlayerPauseFilled: "pause",
+    IconPlayerPlayFilled: "play",
+    IconPlayerTrackNextFilled: "next",
+  }),
+  "@/lib/renderCost": stubModule(`
       export const useRenderCost = () => {};
       export const useOwnRenderCost = () => null;
     `),
-    "@/perf/perf": stubModule(`export const useRenderCount = (name) => { ${count("name")}; };`),
-    "@/localisation/localisation": stubModule(`
+  "@/perf/perf": stubModule(`export const useRenderCount = (name) => { ${count("name")}; };`),
+  "@/localisation/localisation": stubModule(`
       import { catalogueOf } from ${core};
       const localisation = { language: "en", strings: catalogueOf("en") };
       export const useLocalisation = () => localisation;
     `),
-    "@/catalog/Artwork": stubModule(`
+  "@/catalog/Artwork": stubModule(`
       export const Artwork = ({ uri }) => { ${count(`"Artwork"`)}; ${shared}.shown.artwork = uri; return null; };
     `),
-    "@/catalog/grid": stubModule(
-      `export const CELL = 8; export const grid = { margin: 16, row: 56 };`,
-    ),
-    "@/chrome/chrome": stubModule(`
+  "@/catalog/grid": stubModule(
+    `export const CELL = 8; export const grid = { margin: 16, row: 56 };`,
+  ),
+  "@/chrome/chrome": stubModule(`
       export const useMiniPlayerHeight = () => 56;
       export const useTabBarTop = () => 80;
     `),
-    "@/chrome/onFloatingChrome": stubModule(
-      `export const OnFloatingChrome = ({ children }) => children;`,
-    ),
-    "@/components/IconButton": stubModule(`
+  "@/chrome/onFloatingChrome": stubModule(
+    `export const OnFloatingChrome = ({ children }) => children;`,
+  ),
+  "@/components/IconButton": stubModule(`
       export const IconButton = ({ icon, label, onLongPress }) => {
         ${count("`IconButton(${icon})`")};
         ${shared}.shown[icon] = label;
@@ -124,16 +125,14 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
         return null;
       };
     `),
-    "@/glass/Glass": stubModule(
-      `export const Glass = () => { ${count(`"Glass"`)}; return null; };`,
-    ),
-    "@/glass/waveGlass": stubModule(`export const NativeWaveGhost = () => null;`),
-    "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#ffffff";`),
-    "@/motion/bounce": stubModule(`
+  "@/glass/Glass": stubModule(`export const Glass = () => { ${count(`"Glass"`)}; return null; };`),
+  "@/glass/waveGlass": stubModule(`export const NativeWaveGhost = () => null;`),
+  "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#ffffff";`),
+  "@/motion/bounce": stubModule(`
       const spring = { damping: 20 };
       export const useBounceSpring = () => spring;
     `),
-    "@/motion/Press": stubModule(`
+  "@/motion/Press": stubModule(`
       import { createElement } from ${react};
       export const Press = ({ children, accessibilityLabel, onLongPress }) => {
         ${count(`"Press"`)};
@@ -142,18 +141,18 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
         return createElement("pressable", null, children);
       };
     `),
-    "@/motion/heldTouch": stubModule(`
+  "@/motion/heldTouch": stubModule(`
       const owner = { held: false, revision: 0 };
       export const menuTouchOwnership = { get: () => owner, allows: () => true };
       export const observeMenuTouchOwnership = () => () => {};
     `),
-    "@/nowPlaying/uiTap": stubModule(`export const useUiTap = () => ({});`),
-    "@/nowPlaying/playerMorph": stubModule(`
+  "@/nowPlaying/uiTap": stubModule(`export const useUiTap = () => ({});`),
+  "@/nowPlaying/playerMorph": stubModule(`
       export const measureMiniPart = () => {};
       export const placeMiniPlayer = (_of, rect) => { ${shared}.placed = rect; };
       export const miniContentsOpacity = () => 1, sheetTravel = (dy) => dy;
     `),
-    "@/nowPlaying/sheet": stubModule(`
+  "@/nowPlaying/sheet": stubModule(`
       export const useNowPlayingShown = () => false;
       export const beginNowPlayingDrag = () => { ${shared}.sheet.push("follow"); }, endNowPlayingDrag = () => {};
       export const beginNowPlayingDragOnUi = () => ${shared}.dragStart;
@@ -163,31 +162,31 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
         get: () => 800, set: () => { ${shared}.sheet.push("move"); },
       };
     `),
-    "./PlayPauseGlyph": stubModule(`export const PlayPauseGlyph = () => null;`),
-    "./actions": stubModule(`
+  "./PlayPauseGlyph": stubModule(`export const PlayPauseGlyph = () => null;`),
+  "./actions": stubModule(`
       export const skipToNext = async () => {}, skipToPrevious = async () => {};
       export const togglePlayPause = () => {};
     `),
-    "@/settings/ytMusic": stubModule(`export const useYtMusicEnabled = () => ${shared}.enabled;`),
-    "@/playback/Queue": stubModule(`
+  "@/settings/ytMusic": stubModule(`export const useYtMusicEnabled = () => ${shared}.enabled;`),
+  "@/playback/Queue": stubModule(`
       const queue = { entries: [{ key: "c", trackId: "yt:video" }], index: 0 };
       export const queueState = { get: () => queue, subscribe: () => () => {} };
     `),
-    "@/playback/queueTracks": stubModule(`
+  "@/playback/queueTracks": stubModule(`
       const state = ${shared};
       export const queueTracks = {
         get: () => new Map([["yt:video", { thumbPath: state.thumb, ytSong: {videoId: "video", artworkUrl: "https://lh3.googleusercontent.com/row"} }]]),
         subscribe: (listener) => { state.playback.listeners.add(listener); return () => state.playback.listeners.delete(listener); },
       };
     `),
-    "./Player": stubModule(`
+  "./Player": stubModule(`
       const { playback } = ${shared};
       export const playbackState = {
         get: () => playback.state,
         subscribe: (listener) => { playback.listeners.add(listener); return () => playback.listeners.delete(listener); },
       };
     `),
-    "./networkSignal": stubModule(`
+  "./networkSignal": stubModule(`
       import { useSyncExternalStore } from ${react};
       const { playback } = ${shared};
       export const useNetworkSignal = () => ({signal:useSyncExternalStore(
@@ -195,11 +194,10 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
         () => playback.state.waitingForConnection ? "offline" : "playing"
       )});
     `),
-    "./holdPlayingActions": stubModule(
-      `export const holdPlayingActions = () => {}; ${shared}.shown.holdPlayingActions = holdPlayingActions;`,
-    ),
-  },
-);
+  "./holdPlayingActions": stubModule(
+    `export const holdPlayingActions = () => {}; ${shared}.shown.holdPlayingActions = holdPlayingActions;`,
+  ),
+});
 
 const song = (id: string): NonNullable<PlaybackState["item"]> => ({
   id,
@@ -293,10 +291,25 @@ test("the mini player shows nothing until something plays, and leaves when it st
     assert.equal(timedAnimations(), 1);
     await report({ item: song("b") });
     await report({ item: song("a") });
-    assert.equal(timedAnimations(), 1);
+    assert.equal(timedAnimations(), 5, "the lines fade twice; the pill stays");
     assert.notEqual(renderer!.toJSON(), null);
     assert.equal(scope().shown.artwork, "file:///covers/a.jpg");
     await report({ status: "idle", item: null, playWhenReady: false });
+    const sinking = () => renderer!.root.findAllByProps({ pointerEvents: "none" });
+    assert.ok(sinking().length > 0, "it sinks away, untouchable");
+    assert.match(String(scope().shown.label), /Song a/, "with the song it had");
+    const sunk = (globalThis as unknown as { __waveTimingDone: (finished: boolean) => void })
+      .__waveTimingDone;
+    // A song that loads meanwhile raises it again; the interrupted sinking takes nothing away.
+    await report({ item: song("b") });
+    await act(() => sunk(false));
+    assert.match(String(scope().shown.label), /Song b/);
+    await report({ item: null });
+    await act(() =>
+      (globalThis as unknown as { __waveTimingDone: (finished: boolean) => void }).__waveTimingDone(
+        true,
+      ),
+    );
     assert.equal(renderer!.toJSON(), null);
   } finally {
     await act(() => renderer?.unmount());
@@ -327,11 +340,6 @@ test("the mini player restores the artist after a failure without replacing the 
     await report({ error: null });
     assert.equal(button, renderer.root.findByType("pressable" as never));
     assert.match(String(scope().shown.label), /Artist a/);
-    assert.equal(
-      renderer.root.findAll((node) => typeof node.type === "string" && !!node.props.entering)
-        .length,
-      1,
-    );
   } finally {
     await act(() => renderer.unmount());
   }
@@ -349,6 +357,10 @@ test("remove animations reveals the first song immediately", async () => {
     await report({ item: song("a") });
     assert.equal(timedAnimations(), 0);
     assert.match(String(scope().shown.label), /Artist a/);
+    await report({ item: song("b") });
+    await report({ item: null });
+    assert.equal(timedAnimations(), 0);
+    assert.equal(renderer.toJSON(), null);
   } finally {
     Object.assign(globalThis, { waveReduced: false });
     await act(() => renderer.unmount());
@@ -428,6 +440,29 @@ test("the pill's place is its own in the window, though its gesture reports it a
     // Its margin, and the 800 dp window less the 80 dp under the pill and the 56 of its height.
     assert.deepEqual(scope().placed, { x: 16, y: 664, width: 328, height: 56 });
   } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("a song that changes by itself fades its lines; one a swipe carries is there at once (#3310)", async () => {
+  const renderer = await mount();
+  const leaving = () =>
+    renderer.root.findAll(
+      (node) =>
+        typeof node.type === "string" &&
+        node.props.importantForAccessibility === "no-hide-descendants",
+    ).length;
+  try {
+    await report({ item: song("b") });
+    assert.equal(leaving(), 2, "the old title and artist fade out");
+    swipeCarriesFor(60_000);
+    await report({ item: song("c") });
+    assert.equal(leaving(), 0);
+    swipeCarriesFor(0);
+    await report({ item: song("d") });
+    assert.equal(leaving(), 2, "the next change by itself fades again");
+  } finally {
+    swipeCarriesFor(0);
     await act(() => renderer.unmount());
   }
 });

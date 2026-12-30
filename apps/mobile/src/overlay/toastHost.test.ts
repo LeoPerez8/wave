@@ -4,7 +4,12 @@ import { afterEach, test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import {
+  countingReanimated,
+  loadWithStubs,
+  nativeStubs,
+  stubModule,
+} from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const announced: string[] = [];
@@ -16,6 +21,11 @@ const [{ ToastHost }, { currentToast, showToast }] = await loadWithStubs<
   [typeof import("./ToastHost.tsx"), typeof import("./toast.ts")]
 >([import.meta.resolve("./ToastHost.tsx"), import.meta.resolve("./toast.ts")], {
   ...nativeStubs(),
+  "react-native-reanimated": stubModule(`
+    export * from "${countingReanimated}";
+    export { default } from "${countingReanimated}";
+    export const useReducedMotion = () => Boolean(globalThis.__toastReduced);
+  `),
   "react-native": stubModule(`
     export const View = "view", Text = "text";
     export const AccessibilityInfo = {
@@ -47,7 +57,11 @@ const [{ ToastHost }, { currentToast, showToast }] = await loadWithStubs<
     `import { catalogueOf } from ${core};
      export const useLocalisation = () => ({ strings: catalogueOf("en") });`,
   ),
-  "./useEnterAndLeave": stubModule(`export const useEnterAndLeave = () => ({ get: () => 1 });`),
+  "./useEnterAndLeave": stubModule(`
+    export const useEnterAndLeave = ({ id, leaving, remove }) => {
+      if (leaving) globalThis.__toastGone = () => remove(id);
+      return { get: () => 1 };
+    };`),
 });
 
 let host: ReactTestRenderer | undefined;
@@ -124,4 +138,43 @@ test("Undo's touch area reaches past the pill, and a tap beside it dismisses the
   await line!.tap();
   assert.equal(undone, 1);
   assert.equal(currentToast.get()?.leaving, true);
+});
+
+test("a newer toast comes in while the one it replaces fades away, silent and untouchable (#3310)", async () => {
+  void showToast("First");
+  await pill();
+  const first = host!.root.find((node) => node.props["accessible"] === true);
+  await act(() => void showToast("Second"));
+  const lines = () =>
+    host!.root
+      .findAll((node) => String(node.type) === "text")
+      .map((node) => node.props["children"] as string);
+  assert.deepEqual(lines(), ["First", "Second"]);
+  assert.equal(
+    host!.root.findAll((node) => node.props["accessible"] === true)[0],
+    first,
+    "the old pill goes on from where it was",
+  );
+  assert.deepEqual(announced, ["First", "Second"]);
+  assert.ok(
+    host!.root.findAllByProps({
+      pointerEvents: "none",
+      importantForAccessibility: "no-hide-descendants",
+    }).length > 0,
+  );
+  await act(() => (globalThis as unknown as { __toastGone: () => void }).__toastGone());
+  assert.deepEqual(lines(), ["Second"]);
+  assert.equal(currentToast.get()?.text, "Second");
+});
+
+test("with animations removed a newer toast takes the place at once", async () => {
+  Object.assign(globalThis, { __toastReduced: true });
+  try {
+    void showToast("First");
+    await pill();
+    await act(() => void showToast("Second"));
+    assert.equal(host!.root.findAll((node) => node.props["accessible"] === true).length, 1);
+  } finally {
+    Object.assign(globalThis, { __toastReduced: false });
+  }
 });

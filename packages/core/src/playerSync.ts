@@ -28,6 +28,17 @@ export const swappedKeys = (before: QueueState, after: QueueState): string[] => 
 };
 
 /**
+ * Whether the playing entry only changed the file it plays from (a deleted file's stream, a stream's
+ * download): it has a new key, in the same place of the same queue.
+ */
+export const playsOnInPlace = (before: QueueState, after: QueueState): boolean =>
+  before.context === after.context &&
+  before.index === after.index &&
+  before.index >= 0 &&
+  before.entries.length === after.entries.length &&
+  before.entries.every(({ key }, at) => (key === after.entries[at]!.key) !== (at === before.index));
+
+/**
  * [player] with the items of the [outdated] keys held under names no entry has, so the plan takes
  * them out and loads their entries again, in place.
  */

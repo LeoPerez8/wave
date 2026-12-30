@@ -1,6 +1,13 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { RETURN_SPRINGS, toastDuration, toastSwipeDismisses, RADIUS, MOTION_MS } from "@wave/core";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+} from "react";
 import { AccessibilityInfo, View } from "react-native";
 import {
   GestureDetector,
@@ -65,8 +72,25 @@ export function ToastHost() {
     },
     [],
   );
-  // A newer toast mounts afresh, so it comes in instead of changing in place.
-  return toast === null ? null : <ToastPill key={toast.id} toast={toast} />;
+  const reduceMotion = useReducedMotion();
+  // A newer toast comes in while the one it replaced fades away from where it was.
+  const [last, setLast] = useState(toast);
+  const [replaced, setReplaced] = useState<readonly Toast[]>([]);
+  if (last !== toast) {
+    setLast(toast);
+    if (last !== null && toast !== null && last.id !== toast.id && !reduceMotion)
+      setReplaced([...replaced, { ...last, leaving: true }]);
+  }
+  const remove = useCallback((id: number) => {
+    setReplaced((all) =>
+      all.some((one) => one.id === id) ? all.filter((one) => one.id !== id) : all,
+    );
+    removeToast(id);
+  }, []);
+  // One list, so a pill keeps its place in the tree, and its own fade, as it is replaced.
+  return (toast === null ? replaced : [...replaced, toast]).map((each) => (
+    <ToastPill key={each.id} toast={each} remove={remove} />
+  ));
 }
 
 /**
@@ -77,7 +101,7 @@ export function ToastHost() {
  * touch area larger than the pill: from the line's end to past the pill's end,
  * up to the status bar and below the pill. A tap there runs it.
  */
-function ToastPill({ toast }: { toast: Toast }) {
+function ToastPill({ toast, remove }: { toast: Toast; remove: (id: number) => void }) {
   const { strings } = useLocalisation();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
@@ -118,7 +142,7 @@ function ToastPill({ toast }: { toast: Toast }) {
   }, [id, text, action]);
 
   // Comes in once it knows its size, goes when leaving, then is taken off.
-  const progress = useEnterAndLeave({ id, ready: height !== null, leaving, remove: removeToast });
+  const progress = useEnterAndLeave({ id, ready: height !== null, leaving, remove });
 
   const startDrag = () => {
     dragging.current = true;
@@ -163,7 +187,11 @@ function ToastPill({ toast }: { toast: Toast }) {
         top: insets.top + chrome.gap,
       }}
     >
-      <Animated.View pointerEvents={leaving ? "none" : "box-none"} style={style}>
+      <Animated.View
+        pointerEvents={leaving ? "none" : "box-none"}
+        importantForAccessibility={leaving ? "no-hide-descendants" : "auto"}
+        style={style}
+      >
         <TapOrSwipe
           offsetY={offsetY}
           onDragStart={startDrag}

@@ -98,6 +98,7 @@ const [
       const window = { width: 400, height: 800 }, large = { ...window, fontScale: 2 };
       export const useWindowDimensions = () => (globalThis.waveFontScale === 2 ? large : window);
     `),
+  "@/motion/MotionSwap": stubModule(`export const MotionSwap = ({ children }) => children;`),
   "react-native-reanimated": stubModule(`
       export * from ${reanimated};
       import Animated from ${reanimated};
@@ -488,6 +489,13 @@ test("a long Up Next shows its first rows at once, then a few more a frame until
   }
 });
 
+/** Whether the row offers its X and grip. A boolean: a failing assert on the element prints a tree. */
+const offersButtons = (key: string): boolean => {
+  const accessory = scope().props![key]!.accessory as
+    { props: { at: { shown: boolean } } } | null | undefined;
+  return accessory?.props.at.shown ?? false;
+};
+
 test("Select on an Up Next row's menu checks it; then taps check rows, and no row offers X or a grip", async () => {
   show(queueAt(0));
   let renderer: ReactTestRenderer | undefined;
@@ -499,7 +507,7 @@ test("Select on an Up Next row's menu checks it; then taps check rows, and no ro
   try {
     await drawAll();
     const row = (key: string) => scope().props![key]!;
-    assert.notEqual(row("k2").accessory, undefined, "outside selection, a row has its X and grip");
+    assert.equal(offersButtons("k2"), true, "outside selection, a row has its X and grip");
 
     scope().played = [];
     interactionCounter.take();
@@ -518,8 +526,9 @@ test("Select on an Up Next row's menu checks it; then taps check rows, and no ro
     assert.equal(row("k2").selecting, true);
     assert.equal(row("k2").checked, true);
     assert.equal(row("k3").checked, false);
-    assert.equal(row("k2").accessory, undefined);
-    assert.equal(row("k3").accessory, undefined);
+    assert.equal(offersButtons("k2"), false, "its X and grip leave");
+    assert.equal(offersButtons("k3"), false);
+    assert.equal(row("k3").accessoryWidth, 0, "and the title takes their place");
 
     scope().played = [];
     await act(() => (row("k3").onPress as (key: string) => void)("k3"));
@@ -752,11 +761,11 @@ test("while either list selects, no row of either list offers X, a grip or scree
     assert.notEqual(row("k1").extraActions, undefined, "outside selection, History has its moves");
 
     await select("k1");
-    assert.equal(row("k5").accessory, undefined, "History selecting: Up Next has no X or grip");
+    assert.equal(offersButtons("k5"), false, "History selecting: Up Next has no X or grip");
     assert.equal(row("k5").extraActions, undefined, "nor screen-reader moves");
 
     await select("k5");
-    assert.equal(row("k5").accessory, undefined);
+    assert.equal(offersButtons("k5"), false);
     assert.equal(row("k1").extraActions, undefined, "Up Next selecting: History has no moves");
   } finally {
     await act(() => renderer?.unmount());

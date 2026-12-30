@@ -106,10 +106,10 @@ export function RecapSharePreview({
       }}
     >
       <StatusBar style="auto" />
-      {/* Hidden, not left out, until some answer is known: the row's height stays. */}
-      <View style={{ opacity: share.known ? 1 : 0, marginTop: CELL * 3 }}>
+      <View style={{ marginTop: CELL * 3 }}>
         <ShareDestinations
           destinations={share.destinations}
+          known={share.known}
           disabled={share.disabled || !laidOut}
         />
       </View>
