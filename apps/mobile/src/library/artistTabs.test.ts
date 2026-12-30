@@ -8,7 +8,7 @@ import { loadWithStubs, nativeStubs, stubImports, stubModule } from "../perf/ren
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const url = import.meta.resolve("./ArtistTabs.tsx");
-const [{ ArtistTabBar, ReleaseKindPills }, held] = await loadWithStubs<
+const [{ ArtistTabBar, PinnedArtistTabBar, ReleaseKindPills }, held] = await loadWithStubs<
   [typeof import("./ArtistTabs.tsx"), typeof import("../motion/heldTouchState.ts")]
 >([url, import.meta.resolve("../motion/heldTouchState.ts")], {
   ...nativeStubs(),
@@ -24,7 +24,8 @@ const [{ ArtistTabBar, ReleaseKindPills }, held] = await loadWithStubs<
       useReducedMotion: "() => false",
       Easing: "({out: value => value, cubic: 'cubic'})",
       interpolateColor: "(value, _, colors) => value >= 1 ? colors[1] : colors[0]",
-      useAnimatedStyle: "read => read()",
+      useAnimatedStyle:
+        "read => { globalThis.__artistTabWorklet = true; try { return read(); } finally { globalThis.__artistTabWorklet = false; } }",
       useSharedValue: "initial => ({get: () => initial, set: () => {}})",
       withTiming: "value => value",
     },
@@ -38,7 +39,7 @@ const [{ ArtistTabBar, ReleaseKindPills }, held] = await loadWithStubs<
     export const Easing = { out: value => value, cubic: "cubic", exp: value => value };
     export const interpolateColor = (value, _, colors) => value >= 1 ? colors[1] : colors[0];
     export const useAnimatedReaction = () => {};
-    export const useAnimatedStyle = read => read();
+    export const useAnimatedStyle = read => { globalThis.__artistTabWorklet = true; try { return read(); } finally { globalThis.__artistTabWorklet = false; } };
     export const useReducedMotion = () => false;
     export const useSharedValue = initial => useState(() => { let value = initial; return { get: () => value, set: next => { value = next; } }; })[0];
     export const withTiming = value => value;
@@ -46,7 +47,11 @@ const [{ ArtistTabBar, ReleaseKindPills }, held] = await loadWithStubs<
   `),
   "@/motion/motionDuration": stubModule(`
     export const useReducedMotion = () => false;
-    export const motionDuration = value => value;
+    export const layoutDuration = value => value;
+    export const motionDuration = value => {
+      if (globalThis.__artistTabWorklet) throw new Error("JS duration helper ran on UI runtime");
+      return value;
+    };
     export const timingConfig = duration => ({ duration });
   `),
   "@/motion/Press": stubModule('export const Press = "press";'),
@@ -112,6 +117,23 @@ test("artist sections mark the selected primary tab with an underline, not a pil
     await act(() => tree.unmount());
     held.cancelHeldTouch();
   }
+});
+
+test("pinned artist tabs build their fade timing without a JS duration call on the UI runtime", async () => {
+  let tree!: ReactTestRenderer;
+  await act(() => {
+    tree = create(
+      createElement(PinnedArtistTabBar, {
+        scroll: { get: () => 100 } as never,
+        barTop: 0,
+        headerHeight: 52,
+        tabs: [{ tab: "popular", label: "artistHome" }],
+        current: "popular",
+        onChange: () => {},
+      }),
+    );
+  });
+  await act(() => tree.unmount());
 });
 
 test("a page swipe reveals the selected artist tab in a narrow strip", async () => {
