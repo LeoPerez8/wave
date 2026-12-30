@@ -1,4 +1,5 @@
 import {
+  homeFollowCards,
   parseHomeFollowSnapshot,
   storedHomeFollowSnapshot,
   type HomeFollowSnapshot,
@@ -48,3 +49,20 @@ export const readHomeFollowForVisit = createHomeFollowReader((admitted) =>
 
 /** Refresh the phone cache without admitting cards to a visible visit. */
 export const readHomeFollow = (): Promise<HomeFollowSnapshot> => readHomeFollowForVisit();
+
+/** A release or listening-history failure must not block saved tickets. */
+export const readHomeShows = (): Promise<HomeFollowSnapshot> =>
+  appRuntime.runPromise(
+    Effect.gen(function* () {
+      const store = yield* LibraryStore;
+      const follows = yield* store.listFollows;
+      const cache = yield* store.followShowCache;
+      const source = {
+        follows,
+        shows: cache.artists.flatMap((a) => a.shows),
+        releases: [],
+        country: currentFollowCountry(),
+      };
+      return { ...source, shows: homeFollowCards(source, { now: Date.now() }).showCards };
+    }),
+  );

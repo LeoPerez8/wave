@@ -25,7 +25,8 @@ import { appRuntime } from "@/library/runtime";
 import { LibraryStore } from "@/library/LibraryStore";
 
 import { followsSaved } from "@/library/followsSaved";
-import { knownHomeFollow, readHomeFollowForVisit } from "./knownHomeFollow";
+import { appLog } from "@/log/appLog";
+import { knownHomeFollow, readHomeFollowForVisit, readHomeShows } from "./knownHomeFollow";
 import { checkFollowReleases } from "./followReleases";
 import { checkWeeklyShows } from "./weeklyShows";
 
@@ -63,6 +64,8 @@ const useHomeFollowState = (reading: boolean) => {
   const admitted = useRef(visit.admitted);
   const entering = useRef(false);
   const entered = useRef(false);
+  const manual = useRef<(() => void) | undefined>(undefined);
+  const pull = useCallback(() => manual.current?.(), []);
   const pendingRefresh = useRef(false);
   const refresh = useCallback(() => {
     if (entering.current) {
@@ -83,12 +86,51 @@ const useHomeFollowState = (reading: boolean) => {
     let controller: AbortController | undefined;
     let stopHistory = () => {};
     let entry = 0;
+    // Order ticket admissions after the initial read, including a pull during opening.
+    let admission = Promise.resolve();
     const finishRead = () => {
       entering.current = false;
       if (pendingRefresh.current) {
         pendingRefresh.current = false;
         refresh();
       }
+    };
+    const admitSaved = async (turn: number, ticketsOnly = false) => {
+      if (!active || turn !== entry || !sight.visible()) return;
+      entering.current = true;
+      try {
+        const fresh = ticketsOnly
+          ? await readHomeShows()
+          : await readHomeFollowForVisit().catch(() => {
+              appLog("warn", "WaveShows", "Calendar snapshot failed, reading tickets only");
+              return readHomeShows();
+            });
+        if (!active || turn !== entry || !sight.visible()) return;
+        const next = admitCalendar(admitted.current, fresh);
+        admitted.current = next;
+        setVisit((current) => ({
+          admitted: next,
+          latest: { ...next, releases: current.latest.releases },
+        }));
+        appLog(
+          "info",
+          "WaveShows",
+          `Saved shows=${fresh.shows.length} admitted=${next.shows.length}`,
+        );
+      } catch {
+        appLog("warn", "WaveShows", "Saved tickets read failed");
+      } finally {
+        if (active && turn === entry) finishRead();
+      }
+    };
+    const queueTickets = (turn: number, ticketsOnly = false) => {
+      if (active && turn === entry) admission = admission.then(() => admitSaved(turn, ticketsOnly));
+    };
+    manual.current = () => {
+      const turn = entry;
+      if (!sight.visible()) return;
+      // Re-read even when another check already saved these tickets.
+      void checkWeeklyShows(true).then(() => queueTickets(turn, true));
     };
     const enter = (opening: boolean) => {
       const turn = ++entry;
@@ -101,31 +143,15 @@ const useHomeFollowState = (reading: boolean) => {
       const calendar = enabled ? checkWeeklyShows() : undefined;
       // Read saved follows/levels/country before admitting this visit or checking providers.
       const previous = admitted.current;
-      void readHomeFollowForVisit(opening ? undefined : previous)
+      admission = readHomeFollowForVisit(opening ? undefined : previous)
         .then((known) => {
           if (!active || !sight.visible() || entry !== turn) return;
           if (opening) admitted.current = known;
           setVisit({ admitted: opening ? known : previous, latest: known });
           finishRead();
-          void calendar
-            ?.then(async (changed) => {
-              if (!changed || !active || entry !== turn) return;
-              // Queue concurrent hides and listening updates against the new admission.
-              entering.current = true;
-              try {
-                const fresh = await readHomeFollowForVisit();
-                if (!active || entry !== turn || !sight.visible()) return;
-                const next = admitCalendar(admitted.current, fresh);
-                admitted.current = next;
-                setVisit((current) => ({
-                  admitted: next,
-                  latest: { ...next, releases: current.latest.releases },
-                }));
-              } finally {
-                if (active && entry === turn) finishRead();
-              }
-            })
-            .catch(() => {});
+          void calendar?.then((changed) => {
+            if (changed) queueTickets(turn);
+          });
           controller = new AbortController();
           if (enabled)
             void appRuntime
@@ -136,7 +162,10 @@ const useHomeFollowState = (reading: boolean) => {
               .catch(() => {});
         })
         .catch(() => {
-          if (entry === turn) entering.current = false;
+          if (!active || entry !== turn) return;
+          appLog("warn", "WaveShows", "Opening snapshot failed, reading tickets only");
+          finishRead();
+          if (calendar) void calendar.then(() => queueTickets(turn, true));
         });
     };
     enter(!entered.current);
@@ -158,6 +187,7 @@ const useHomeFollowState = (reading: boolean) => {
     });
     return () => {
       active = false;
+      manual.current = undefined;
       ++entry;
       entering.current = false;
       controller?.abort();
@@ -183,7 +213,8 @@ const useHomeFollowState = (reading: boolean) => {
   const same = sameHomeFollowCards(shown, latest);
   if (!same) setShown(latest);
   const kept = same ? shown : latest;
-  return useMemo(() => ({ ...kept, refresh }), [kept, refresh]);
+  const pullCalendar = enabled && currentFollowCountry() === "BR" ? pull : undefined;
+  return useMemo(() => ({ ...kept, refresh, pullCalendar }), [kept, refresh, pullCalendar]);
 };
 
 const HomeFollowPresence = createContext(false);
