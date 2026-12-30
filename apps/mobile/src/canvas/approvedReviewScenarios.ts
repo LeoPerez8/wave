@@ -95,6 +95,46 @@ const readyLibrary = async (variant?: "played" | "long-title") => {
   return librarySongs;
 };
 
+/** Follows three of [names] and gives each a show to come. */
+const saveShows = async (names: readonly string[]) => {
+  const { followArtistKey } = await import("@wave/core");
+  const { readLibrary } = await import("./libraryRead");
+  const { followCountry } = await import("@/settings/followCountry");
+  followCountry.set("BR");
+  const venues = [
+    ["São Paulo", "Casa do Porto"],
+    ["Curitiba", "Teatro da Serra"],
+    ["Recife", "Galpão do Cais"],
+  ] as const;
+  for (const [place, [city, venue]] of venues.entries()) {
+    const name = names[place]!;
+    const artistKey = followArtistKey(name);
+    const day = new Date(Date.now() + (place + 2) * 7 * 86_400_000).toISOString().slice(0, 10);
+    await readLibrary((store) => store.setFollow({ name }, "shows"));
+    // Already checked, so the release check asks nothing about a made-up artist.
+    await readLibrary((store) => store.saveFollowReleases(artistKey, [], Date.now()));
+    await readLibrary((store) =>
+      store.saveFollowShows({
+        key: artistKey,
+        attractionId: `canvas-${place}`,
+        country: "BR",
+        checkedAt: Date.now(),
+        shows: [
+          {
+            id: `canvas-show-${place}`,
+            artistKey,
+            country: "BR",
+            startsAt: `${day}T21:00:00`,
+            city,
+            venue,
+            ticketUrl: "https://tickets.example/",
+          },
+        ],
+      }),
+    );
+  }
+};
+
 const reviewArtist = async () => {
   await readyLibrary();
   const { readLibrary } = await import("./libraryRead");
@@ -373,44 +413,31 @@ export const APPROVED_REVIEW_SCENARIOS: readonly UntargetedScenario[] = [
     open: async () => {
       // "played" also stops artist photo lookups before the songs are saved.
       await readyLibrary("played");
-      const { followArtistKey } = await import("@wave/core");
-      const { readLibrary } = await import("./libraryRead");
-      const { followCountry } = await import("@/settings/followCountry");
-      followCountry.set("BR");
-      const venues = [
-        ["São Paulo", "Casa do Porto"],
-        ["Curitiba", "Teatro da Serra"],
-        ["Recife", "Galpão do Cais"],
-      ] as const;
-      for (const [place, [city, venue]] of venues.entries()) {
-        const name = artists[place]!;
-        const artistKey = followArtistKey(name);
-        const day = new Date(Date.now() + (place + 2) * 7 * 86_400_000).toISOString().slice(0, 10);
-        await readLibrary((store) => store.setFollow({ name }, "shows"));
-        // Already checked, so the release check asks nothing about a made-up artist.
-        await readLibrary((store) => store.saveFollowReleases(artistKey, [], Date.now()));
-        await readLibrary((store) =>
-          store.saveFollowShows({
-            key: artistKey,
-            attractionId: `canvas-${place}`,
-            country: "BR",
-            checkedAt: Date.now(),
-            shows: [
-              {
-                id: `canvas-show-${place}`,
-                artistKey,
-                country: "BR",
-                startsAt: `${day}T21:00:00`,
-                city,
-                venue,
-                ticketUrl: "https://tickets.example/",
-              },
-            ],
-          }),
-        );
-      }
+      await saveShows(artists);
       const { libraryShelfChoice } = await import("@/library/libraryShelf");
       libraryShelfChoice.setting.set("upcoming-shows");
+    },
+  },
+  {
+    name: "home-ticket-tilt",
+    route: "/",
+    target: null,
+    shows: "Three tickets on Home with real portraits: hold one and it tilts after the finger.",
+    open: async () => {
+      const { artistPhotoName } = await import("@wave/core");
+      const { portraitWriter } = await import("@/library/portraitCache");
+      const { setYtMusicEnabled } = await import("@/settings/ytMusic");
+      setYtMusicEnabled(true);
+      const portraits = {
+        Radiohead: "0d58cfbc90f2e776608bcdc0c45a4711",
+        Björk: "592fdd6886d9885e7572e783506fcded",
+        "Daft Punk": "638e69b9caaf9f9f3f8826febea7b543",
+      };
+      for (const [name, id] of Object.entries(portraits))
+        portraitWriter(artistPhotoName(name) || name)(
+          `https://cdn-images.dzcdn.net/images/artist/${id}/1000x1000-000000-80-0-0.jpg`,
+        );
+      await saveShows(Object.keys(portraits));
     },
   },
   {

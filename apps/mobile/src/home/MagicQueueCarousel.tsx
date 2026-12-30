@@ -15,6 +15,8 @@ import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { useStagedCount } from "@/lib/stagedCount";
 import { magicQueueCarouselRestarts, pagerMounts, type MagicQueueCarouselRow } from "@wave/core";
 
+import { HEADING_TARGET_MARGIN } from "./homeOpening";
+
 /** A page of the carousel: what it draws, under a [key] that stays its own. */
 export interface CarouselPage {
   readonly key: string;
@@ -179,8 +181,8 @@ const REST = { tone: "secondary", opacity: 0.72 } as const;
 const MAX_DOTS = 5;
 
 /**
- * The carousel's page indicator: a dot per page, the one in sight in the
- * foreground. TalkBack hears it as one adjustable control saying [label] (the
+ * The carousel's page indicator, flush right in its row: a dot per page, the
+ * one in sight in the foreground. TalkBack hears it as one adjustable control saying [label] (the
  * page's name and its place), whose adjust moves a page forward or back.
  */
 export const CarouselPageDots = memo(function CarouselPageDots({
@@ -188,7 +190,6 @@ export const CarouselPageDots = memo(function CarouselPageDots({
   index,
   label,
   inline = false,
-  trailing = false,
   onIndex,
 }: {
   count: number;
@@ -196,8 +197,6 @@ export const CarouselPageDots = memo(function CarouselPageDots({
   label: string;
   /** Fit the 48dp target into a 26dp heading using the space above and below it. */
   inline?: boolean;
-  /** Ends a tab row: flush right. */
-  trailing?: boolean;
   onIndex: (index: number) => void;
 }) {
   return (
@@ -214,9 +213,9 @@ export const CarouselPageDots = memo(function CarouselPageDots({
       className="flex-row items-center"
       style={{
         minWidth: CELL * 6,
-        justifyContent: trailing ? "flex-end" : "flex-start",
+        justifyContent: "flex-end",
         minHeight: inline ? CELL * 6 : CELL * 5.5,
-        marginVertical: inline ? -11 : 0,
+        marginVertical: inline ? HEADING_TARGET_MARGIN : 0,
       }}
     >
       <PageDots count={count} index={index} max={MAX_DOTS} pill={CELL * 2} rest={REST} />

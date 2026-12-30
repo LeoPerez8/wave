@@ -123,7 +123,7 @@ export const shortcutPages = (
     ),
   }));
 
-/** The shelf owns its heading and places the pager beside the title. */
+/** The shelf owns its heading and places the pager at its right end. */
 export function ShortcutPages({
   title,
   shortcuts,
@@ -154,13 +154,7 @@ export function ShortcutPages({
       width={pageWidth}
     />,
     pages.length > 1 && (
-      <CarouselPageDots
-        inline={compact}
-        count={pages.length}
-        index={index}
-        label={title}
-        onIndex={setPage}
-      />
+      <CarouselPageDots inline count={pages.length} index={index} label={title} onIndex={setPage} />
     ),
   );
 }
