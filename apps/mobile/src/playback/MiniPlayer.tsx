@@ -209,13 +209,13 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
       return;
     }
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    swipeCarriesFor(MOTION_MS.skipOut + MOTION_MS.skipIn);
     void skip(direction);
     if (reduceMotion) {
       offset.set(0);
       return;
     }
     // The old track leaves the way it was pushed and the new one slides in behind it.
-    swipeCarriesFor(MOTION_MS.skipOut + MOTION_MS.skipIn);
     const out = direction === "next" ? -widthRef.current : widthRef.current;
     offset.set(
       withSequence(
