@@ -522,17 +522,18 @@ function RecognizedCover({ uri }: { uri: string | undefined }) {
   const reduced = useReducedMotion();
   const source = useSongArtwork(uri, undefined, PixelRatio.getPixelSizeForLayoutSize(COVER));
   const [artworkReadyUri, setArtworkReadyUri] = useState<string | undefined>();
-  const [imageReadyUri, setImageReadyUri] = useState<string | undefined>();
+  const [staticFallbackUri, setStaticFallbackUri] = useState<string | undefined>();
   const progress = useSharedValue(0);
   const reveal = recognizedCoverCanReveal({
     matched: true,
     uri: source,
-    readyUri: imageReadyUri,
+    readyUri: artworkReadyUri,
     reducedMotion: reduced,
   });
   const artworkReady = source !== undefined && artworkReadyUri === source;
   const onArtworkReady = useCallback((drawn: string | undefined) => {
     setArtworkReadyUri((previous) => (previous === drawn ? previous : drawn));
+    if (drawn === undefined) setStaticFallbackUri(undefined);
   }, []);
   useEffect(() => {
     if (!reveal) {
@@ -548,7 +549,15 @@ function RecognizedCover({ uri }: { uri: string | undefined }) {
     );
     return () => cancelAnimation(progress);
   }, [progress, reveal]);
-  const keepArtwork = !reveal || !artworkReady || imageReadyUri !== source;
+  useEffect(() => {
+    if (!reveal || source === undefined || artworkReadyUri !== source) return;
+    const timeout = setTimeout(
+      () => setStaticFallbackUri(source),
+      motionDuration(MOTION_MS.tileCrossfade) * 3,
+    );
+    return () => clearTimeout(timeout);
+  }, [artworkReadyUri, reveal, source]);
+  const keepArtwork = !reveal || staticFallbackUri === source;
   return (
     <View
       style={{
@@ -561,7 +570,7 @@ function RecognizedCover({ uri }: { uri: string | undefined }) {
       {keepArtwork && (
         <Artwork uri={uri} size={COVER} radius={largeCoverRadius(COVER)} onReady={onArtworkReady} />
       )}
-      {source !== undefined && artworkReady && !reduced && (
+      {source !== undefined && artworkReady && !reduced && staticFallbackUri !== source && (
         <Svg
           pointerEvents="none"
           accessibilityElementsHidden
@@ -579,14 +588,13 @@ function RecognizedCover({ uri }: { uri: string | undefined }) {
             </ClipPath>
           </Defs>
           <SvgImage
-            href={{ uri: source }}
+            href={{ uri: artworkReadyUri! }}
             x={0}
             y={0}
             width={COVER}
             height={COVER}
             preserveAspectRatio="xMidYMid slice"
             clipPath="url(#recognized-cover-reveal)"
-            onLoad={() => setImageReadyUri(source)}
           />
         </Svg>
       )}

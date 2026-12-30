@@ -20,7 +20,7 @@ const [{ openRecognize }] = await loadWithStubs<[typeof import("./RecognizeCard.
     ...nativeStubs(),
     ...iconStubs({ IconStar: "star", IconStarFilled: "filled" }),
     "react-native-reanimated": stubModule(
-      `export * from "${countingReanimated}"; export {default} from "${countingReanimated}"; export const ReduceMotion={}; export const cancelAnimation=()=>{}; export const useAnimatedProps=read=>read();`,
+      `export * from "${countingReanimated}"; export {default} from "${countingReanimated}"; export const ReduceMotion={}; export const cancelAnimation=()=>{}; export const useAnimatedProps=read=>read(); export const useReducedMotion=()=>globalThis.__recognitionReducedMotion??false;`,
     ),
     "react-native-svg": stubModule(
       'export default "svg"; export const ClipPath="clipPath", Defs="defs", Image="svgImage", Rect="rect";',
@@ -72,8 +72,16 @@ const [{ openRecognize }] = await loadWithStubs<[typeof import("./RecognizeCard.
     ),
   },
 );
-test("a matched cover waits for both artwork and clipped image readiness before revealing once", () => {
+test("a matched cover reveals from decoded artwork and falls back if SVG readiness never arrives", () => {
   resetTimedAnimations();
+  const scheduled: Array<() => void> = [];
+  const originalSetTimeout = globalThis.setTimeout;
+  const originalClearTimeout = globalThis.clearTimeout;
+  globalThis.setTimeout = ((callback: () => void) => {
+    scheduled.push(callback);
+    return scheduled.length as unknown as ReturnType<typeof setTimeout>;
+  }) as unknown as typeof setTimeout;
+  globalThis.clearTimeout = (() => {}) as typeof clearTimeout;
   openRecognize();
   let tree!: ReactTestRenderer;
   act(() => {
@@ -101,34 +109,98 @@ test("a matched cover waits for both artwork and clipped image readiness before 
     assert.equal(covers.length, 1, "normal artwork is used while the decoded source is not ready");
     assert.equal(findAll("svg").length, 0, "the clip is not mounted before source readiness");
     assert.ok(findAll("menu").length > 0);
-    act(() => covers[0]!.props.onReady("file://recognized-cover.jpg"));
+    const artworkReady = covers[0]!.props.onReady as (uri: string | undefined) => void;
+    act(() => artworkReady("file://recognized-cover.jpg"));
     assert.equal(findAll("rect").length, 33, "the clip contains 33 vertical image strips");
     assert.equal(
       findAll("cover").length,
-      1,
-      "normal artwork remains under the clip until its image loads",
+      0,
+      "the full cover is hidden as soon as its decoded URI can be clipped",
     );
     const image = find("svgImage");
-    const artworkReady = covers[0]!.props.onReady;
     assert.equal(image.props.href.uri, "file://recognized-cover.jpg");
-    act(() => image.props.onLoad());
-    assert.equal(
-      findAll("cover").length,
-      0,
-      "the normal image is removed when the clipped image is ready",
-    );
-    assert.equal(findAll("rect").length, 33);
-    assert.equal(timedAnimations(), 1, "the reveal starts once the clipped image is decoded");
+    assert.equal(timedAnimations(), 1, "the reveal starts when Artwork reports its decoded URI");
     act(() => artworkReady("file://recognized-cover.jpg"));
+    assert.equal(timedAnimations(), 1, "a repeated decoded URI does not restart the reveal");
+    assert.equal(scheduled.length, 1, "one bounded fallback is scheduled");
+    act(() => scheduled[0]!());
+    assert.equal(findAll("svgImage").length, 0, "the static fallback replaces an unready SVG");
+    assert.equal(findAll("cover").length, 1, "the decoded Artwork remains as a static fallback");
     assert.equal(
       timedAnimations(),
       1,
-      "a repeated artwork readiness callback does not restart progress",
+      "a late readiness callback cannot restart the completed reveal",
     );
     act(() => find("source").props.onSelect("microphone"));
     assert.deepEqual(phase(), listening);
     assert.equal(findAll("menu").length, 0);
   } finally {
     act(() => tree.unmount());
+    globalThis.setTimeout = originalSetTimeout;
+    globalThis.clearTimeout = originalClearTimeout;
+  }
+});
+
+test("cover changes, missing artwork, and reduced motion never reveal a stale or empty clip", () => {
+  resetTimedAnimations();
+  const scheduled: Array<() => void> = [];
+  const cancelled = new Set<number>();
+  const originalSetTimeout = globalThis.setTimeout;
+  const originalClearTimeout = globalThis.clearTimeout;
+  globalThis.setTimeout = ((callback: () => void) => {
+    scheduled.push(callback);
+    return scheduled.length as unknown as ReturnType<typeof setTimeout>;
+  }) as unknown as typeof setTimeout;
+  globalThis.clearTimeout = ((id: number) => cancelled.add(id)) as typeof clearTimeout;
+  openRecognize();
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(session.card!);
+  });
+  const findAll = (type: string) => tree.root.findAllByType(type as never);
+  const song = (coverUrl: string | null) => ({
+    title: "Song",
+    artist: "Artist",
+    album: null,
+    coverUrl,
+    isrc: null,
+    releaseYear: null,
+  });
+  const reducedScope = globalThis as typeof globalThis & { __recognitionReducedMotion?: boolean };
+  try {
+    act(() => session.show({ kind: "resolving", song: song("file://first.jpg") }));
+    const firstReady = findAll("cover")[0]!.props.onReady as (uri: string | undefined) => void;
+    act(() => firstReady("file://first.jpg"));
+    assert.equal(findAll("svgImage")[0]!.props.href.uri, "file://first.jpg");
+    assert.equal(scheduled.length, 1);
+
+    act(() => session.show({ kind: "resolving", song: song("file://second.jpg") }));
+    assert.ok(cancelled.has(1), "changing covers cancels the previous fallback");
+    assert.equal(findAll("svgImage").length, 0, "the previous image is removed on a cover change");
+    act(() => firstReady("file://first.jpg"));
+    assert.equal(
+      findAll("svgImage").length,
+      0,
+      "a late callback for the previous cover is ignored",
+    );
+    const secondReady = findAll("cover")[0]!.props.onReady as (uri: string | undefined) => void;
+    act(() => secondReady("file://second.jpg"));
+    assert.equal(findAll("svgImage")[0]!.props.href.uri, "file://second.jpg");
+
+    act(() => session.show({ kind: "resolving", song: song(null) }));
+    assert.equal(findAll("svgImage").length, 0, "missing artwork has no animated image");
+    assert.equal(findAll("rect").length, 0, "missing artwork has no clips");
+
+    reducedScope.__recognitionReducedMotion = true;
+    act(() => session.show({ kind: "resolving", song: song("file://still.jpg") }));
+    const stillCover = findAll("cover")[0]!;
+    act(() => stillCover.props.onReady("file://still.jpg"));
+    assert.equal(findAll("svgImage").length, 0, "reduced motion keeps the static cover");
+    assert.equal(findAll("rect").length, 0);
+  } finally {
+    delete reducedScope.__recognitionReducedMotion;
+    act(() => tree.unmount());
+    globalThis.setTimeout = originalSetTimeout;
+    globalThis.clearTimeout = originalClearTimeout;
   }
 });

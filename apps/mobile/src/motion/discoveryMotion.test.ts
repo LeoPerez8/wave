@@ -8,7 +8,7 @@ import {
   recognizedCoverClipRect,
 } from "./discoveryMotion.ts";
 
-test("the matched cover reveal waits for its image and stays still without artwork or motion", () => {
+test("the matched cover reveal waits for decoded artwork and stays still without artwork or motion", () => {
   const base = {
     matched: true,
     uri: "file://cover.jpg",
