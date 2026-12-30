@@ -16,6 +16,7 @@ import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type { FollowStore } from "./followStore.ts";
 import { checkArtistShows } from "./showsCheck.ts";
+import { calendarRevision, showWrites } from "./refreshWeeklyShows.ts";
 
 export interface FollowShowsPorts {
   /** Whether this build can reach the service at all. */
@@ -91,7 +92,8 @@ export const followShowsCheck = (ports: FollowShowsPorts) => {
                 if (!(yield* Effect.promise(ports.signedIn))) return;
                 let stopped = false;
                 const follows = yield* store.listFollows;
-                const cache = yield* store.followShowCache;
+                let revision = calendarRevision();
+                let cache = yield* store.followShowCache;
                 const due = dueShowChecks({
                   follows,
                   showChecks: cache.artists,
@@ -102,6 +104,20 @@ export const followShowsCheck = (ports: FollowShowsPorts) => {
                 for (const follow of due) {
                   if (!allowed(country) || stopped) return;
                   if (showChecksLeftToday(ports.checksToday.get(), Date.now()) === 0) return;
+                  if (revision !== calendarRevision()) {
+                    revision = calendarRevision();
+                    cache = yield* store.followShowCache;
+                  }
+                  // A newer calendar may have replaced or cancelled a show during the request.
+                  // Leave a stale check due instead of writing the old snapshot back.
+                  const save = (row: Parameters<typeof store.saveFollowShows>[0]) =>
+                    showWrites.withPermits(1)(
+                      Effect.gen(function* () {
+                        if (revision !== calendarRevision() || !allowed(country))
+                          return yield* Effect.fail(new Error("Stale show check"));
+                        yield* store.saveFollowShows(row);
+                      }),
+                    );
                   const previous = cache.artists.find((a) => a.key === follow.key);
                   let counted = false;
                   yield* Effect.gen(function* () {
@@ -136,7 +152,7 @@ export const followShowsCheck = (ports: FollowShowsPorts) => {
                         request: (path) => ask(path).pipe(Effect.orElseSucceed(() => null)),
                         keepAttraction: (id) => {
                           attractionId = id;
-                          return store.saveFollowShows({
+                          return save({
                             key: follow.key,
                             attractionId,
                             country,
@@ -165,7 +181,7 @@ export const followShowsCheck = (ports: FollowShowsPorts) => {
                     const current = yield* store.getFollow(follow.name);
                     if (current?.level !== "shows" || current.followedAt !== follow.followedAt)
                       return;
-                    yield* store.saveFollowShows({
+                    yield* save({
                       key: follow.key,
                       attractionId,
                       country,
