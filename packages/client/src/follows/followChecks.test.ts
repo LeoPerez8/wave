@@ -99,16 +99,20 @@ test("an empty calendar clears synced artists only and preserves a local follow 
   const store = databaseFollowStore(db);
   await Effect.runPromise(store.setFollow({ name: "ABBA" }, "shows"));
   await Effect.runPromise(refreshWeeklyShows(store, calendar));
+  let successes = 0;
   const empty = (artistKeys: string[]) =>
     Effect.runPromise(
       refreshWeeklyShows(store, {
         ...calendar,
         ask: async () => ({ artistKeys, shows: [], suppressed: [] }),
+        onSuccess: () => successes++,
       }),
     );
   assert.equal(await empty(["blur"]), false);
+  assert.equal(successes, 0, "a pending upload must not start the cooldown");
   assert.deepEqual(readFollowShows(db).artists[0]?.shows, [weekly]);
   assert.equal(await empty(["abba"]), true);
+  assert.equal(successes, 1);
   assert.deepEqual(readFollowShows(db).artists[0]?.shows, []);
 });
 

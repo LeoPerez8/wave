@@ -37,7 +37,11 @@ export const refreshWeeklyShows = <E>(
     if (!response || !(yield* Effect.tryPromise(ports.signedIn))) return false;
     return yield* showWrites.withPermits(1)(
       Effect.gen(function* () {
-        const current = new Map((yield* store.listFollows).map((f) => [f.key, f]));
+        const pending = new Map(
+          (yield* store.listFollows)
+            .filter((f) => f.level === "shows")
+            .map((f) => [f.key, f.followedAt]),
+        );
         const cache = new Map((yield* store.followShowCache).artists.map((row) => [row.key, row]));
         let changed = false;
         const now = Date.now();
@@ -45,8 +49,8 @@ export const refreshWeeklyShows = <E>(
           if (!allowed() || ports.accountId?.() !== account) return false;
           // A local follow waiting for sync was never checked by the service.
           if (!response.artistKeys.has(key)) continue;
-          const artist = current.get(key);
-          if (artist?.level !== "shows" || artist.followedAt !== followedAt) continue;
+          if (pending.get(key) !== followedAt) continue;
+          pending.delete(key);
           const previous = cache.get(key);
           const cached = previous?.country === "BR" ? previous.shows : [];
           const shows = refreshedShows(
@@ -71,7 +75,8 @@ export const refreshWeeklyShows = <E>(
           });
           changed = true;
         }
-        ports.onSuccess?.();
+        // Retry on the next visit if a new or unsynced follow still needs a lookup.
+        if (pending.size === 0) ports.onSuccess?.();
         return changed;
       }),
     );
