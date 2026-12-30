@@ -7,6 +7,8 @@ import {
   artworkTransform,
   clearArtworkReturnTarget,
   rememberArtworkOpening,
+  returnPendingArtworkToSource,
+  settleArtworkReturn,
   takeArtworkOpening,
 } from "./measuredArtwork.ts";
 
@@ -92,4 +94,44 @@ test("a source is single-use and stale, mismatched or invalid geometry is inelig
   assert.equal(takeArtworkOpening("album:7", "cover", destination, 101), undefined);
   rememberArtworkOpening({ key: "album:7", uri: "cover", frame: source, capturedAt: 100 });
   assert.equal(takeArtworkOpening("album:7", "cover", destination, 1301), undefined);
+});
+
+test("grid to album to back returns once using the settled detail frame", () => {
+  const calls: unknown[] = [];
+  rememberArtworkOpening({
+    key: "album:back",
+    uri: "cover",
+    frame: source,
+    capturedAt: 1,
+    node: { measureInWindow: () => undefined },
+    returnTo: (frame) => {
+      calls.push(frame);
+      return true;
+    },
+  });
+  const settled = { left: 42, top: 30, right: 342, bottom: 330 };
+  settleArtworkReturn("album:back", settled);
+  assert.equal(returnPendingArtworkToSource(), true);
+  assert.deepEqual(calls, [settled]);
+  assert.equal(returnPendingArtworkToSource(), false);
+});
+
+test("returning from a deeper page to the album does not consume the grid return", () => {
+  const calls: unknown[] = [];
+  rememberArtworkOpening({
+    key: "album:deeper",
+    uri: "cover",
+    frame: source,
+    capturedAt: 1,
+    node: { measureInWindow: () => undefined },
+    returnTo: (frame) => {
+      calls.push(frame);
+      return true;
+    },
+  });
+  // The album's focus may resume, but only the source grid invokes this transition.
+  assert.deepEqual(calls, []);
+  assert.equal(artworkReturnTarget("album:deeper", "cover")?.key, "album:deeper");
+  assert.equal(returnPendingArtworkToSource(), true);
+  assert.equal(calls.length, 1);
 });

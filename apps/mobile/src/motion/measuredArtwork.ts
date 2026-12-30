@@ -8,10 +8,25 @@ export interface ArtworkOpening {
   readonly capturedAt: number;
   readonly node?: Measurable;
   readonly isCurrent?: () => boolean;
+  readonly returnTo?: (frame: OverlayRect) => boolean;
 }
 
 let opening: ArtworkOpening | undefined;
 let returnTarget: ArtworkOpening | undefined;
+
+/** Save the settled detail frame when it is covered, for the source grid's next focus. */
+export const settleArtworkReturn = (key: string, frame: OverlayRect | undefined): void => {
+  if (returnTarget?.key === key && frame !== undefined && validFrame(frame))
+    returnTarget = { ...returnTarget, frame };
+};
+
+const validFrame = (frame: OverlayRect): boolean =>
+  Number.isFinite(frame.left) &&
+  Number.isFinite(frame.top) &&
+  Number.isFinite(frame.right) &&
+  Number.isFinite(frame.bottom) &&
+  frame.right > frame.left &&
+  frame.bottom > frame.top;
 
 /** Save the pressed artwork's measured window frame for the destination's first layout. */
 export const rememberArtworkOpening = (next: ArtworkOpening): void => {
@@ -33,12 +48,10 @@ export const takeArtworkOpening = (
     uri === undefined ||
     candidate.uri !== uri ||
     destination === undefined ||
-    destination.right <= destination.left ||
-    destination.bottom <= destination.top ||
+    !validFrame(destination) ||
     now - candidate.capturedAt < 0 ||
     now - candidate.capturedAt > 1200 ||
-    candidate.frame.right <= candidate.frame.left ||
-    candidate.frame.bottom <= candidate.frame.top
+    !validFrame(candidate.frame)
   )
     return undefined;
   opening = undefined;
@@ -67,6 +80,23 @@ export const artworkReturnTarget = (
 export const clearArtworkReturnTarget = (key: string): void => {
   if (opening?.key === key) opening = undefined;
   if (returnTarget?.key === key) returnTarget = undefined;
+};
+
+/** Run one return only when the originating grid regains focus. */
+export const returnArtworkToSource = (key: string): boolean => {
+  const candidate = artworkReturnTarget(key, returnTarget?.uri);
+  if (candidate?.returnTo?.(candidate.frame) !== true) return false;
+  clearArtworkReturnTarget(key);
+  return true;
+};
+
+/** Return the single album whose source grid was left for its detail page. */
+export const returnPendingArtworkToSource = (): boolean => {
+  const candidate = returnTarget;
+  if (candidate === undefined) return false;
+  const returned = returnArtworkToSource(candidate.key);
+  clearArtworkReturnTarget(candidate.key);
+  return returned;
 };
 
 /** A source may receive a return animation only while its full cell is on screen. */

@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useRef, type ComponentRef, type ReactNode } from "react";
-import { useFocusEffect, useNavigation } from "expo-router";
-import { type ViewProps, useWindowDimensions } from "react-native";
+import { useFocusEffect } from "expo-router";
+import { type LayoutChangeEvent, type ViewProps } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { measureRectNow } from "./measureRect";
 import {
-  artworkReturnTarget,
-  artworkFrameIsVisible,
   artworkTransform,
   clearArtworkReturnTarget,
+  settleArtworkReturn,
   takeArtworkOpening,
 } from "./measuredArtwork";
 import { motionDuration, timingConfig, useReducedMotion } from "./motionDuration";
@@ -21,15 +20,11 @@ export function ArtworkOpeningView({
   ...viewProps
 }: ViewProps & { openingKey: string; uri: string | undefined; children: ReactNode }) {
   const ref = useRef<ComponentRef<typeof Animated.View>>(null);
-  const navigation = useNavigation();
   const reduced = useReducedMotion();
   const reducedRef = useRef(reduced);
-  const window = useWindowDimensions();
-  const windowRef = useRef(window);
   useEffect(() => {
     reducedRef.current = reduced;
-    windowRef.current = window;
-  }, [reduced, window]);
+  }, [reduced]);
   const started = useRef(false);
   const blurredFrame = useRef<ReturnType<typeof measureRectNow>>(undefined);
   const x = useSharedValue(0);
@@ -59,37 +54,25 @@ export function ArtworkOpeningView({
     },
     [x, y, sx, sy],
   );
+  const start = useCallback(() => {
+    if (started.current) return;
+    const destination = measureRectNow(ref.current);
+    if (destination === undefined) return;
+    const source = takeArtworkOpening(openingKey, uri, destination);
+    started.current = true;
+    if (source !== undefined) run(artworkTransform(source.frame, destination));
+    else clearArtworkReturnTarget(openingKey);
+  }, [openingKey, uri, run]);
   useFocusEffect(
     useCallback(() => {
-      const rememberBlurredFrame = () => {
-        if (!navigation.isFocused()) blurredFrame.current = measureRectNow(ref.current);
+      start();
+      return () => {
+        blurredFrame.current = measureRectNow(ref.current);
+        settleArtworkReturn(openingKey, blurredFrame.current);
       };
-      const destination = measureRectNow(ref.current);
-      if (destination === undefined) return () => undefined;
-      if (!started.current) {
-        const source = takeArtworkOpening(openingKey, uri, destination);
-        started.current = true;
-        if (source !== undefined) run(artworkTransform(source.frame, destination));
-        else clearArtworkReturnTarget(openingKey);
-        return rememberBlurredFrame;
-      }
-      const source = artworkReturnTarget(openingKey, uri);
-      const frame = blurredFrame.current;
-      if (source === undefined || frame === undefined || source.node === undefined)
-        return rememberBlurredFrame;
-      const current = measureRectNow(source.node);
-      const { width, height } = windowRef.current;
-      if (current === undefined || !artworkFrameIsVisible(current, width, height))
-        return rememberBlurredFrame;
-      if (source.isCurrent?.() === false) {
-        clearArtworkReturnTarget(openingKey);
-        return rememberBlurredFrame;
-      }
-      run(artworkTransform(frame, current));
-      clearArtworkReturnTarget(openingKey);
-      return rememberBlurredFrame;
-    }, [navigation, openingKey, uri, run]),
+    }, [openingKey, start]),
   );
+  const onLayout = useCallback((_event: LayoutChangeEvent) => start(), [start]);
   useEffect(() => {
     if (!reduced) return;
     x.set(0);
@@ -98,7 +81,12 @@ export function ArtworkOpeningView({
     sy.set(1);
   }, [reduced, x, y, sx, sy]);
   return (
-    <Animated.View ref={ref} style={[{ overflow: "visible" }, style]} {...viewProps}>
+    <Animated.View
+      ref={ref}
+      onLayout={onLayout}
+      style={[{ overflow: "visible" }, style]}
+      {...viewProps}
+    >
       {children}
     </Animated.View>
   );
