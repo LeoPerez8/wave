@@ -156,28 +156,8 @@ export function Scrubber() {
   const reduceMotion = useReducedMotion();
   const pulsePosition = useSharedValue(-2);
   const pulseLift = useSharedValue(0);
-  const wasPlaying = useRef(playing);
   const seenSeek = useRef(seek.sequence);
-  const entryPulse = useRef({ entryKey, pending: false });
-  useLayoutEffect(() => {
-    const started = playing && !wasPlaying.current;
-    wasPlaying.current = playing;
-    if (!started) return;
-    cancelAnimation(pulsePosition);
-    cancelAnimation(pulseLift);
-    if (reduceMotion) {
-      pulsePosition.set(-2);
-      pulseLift.set(0);
-      return;
-    }
-    pulseLift.set(PULSE_LIFT);
-    pulsePosition.set(-0.3);
-    pulsePosition.set(
-      withTiming(1.3, timingConfig(motionDuration(MOTION_MS.progressPulse)), (finished) => {
-        if (finished) pulseLift.set(0);
-      }),
-    );
-  }, [playing, reduceMotion, pulsePosition, pulseLift]);
+  const entryPulse = useRef({ entryKey, pending: false, playing });
   useLayoutEffect(() => {
     const next = nextEntryPulse(
       entryPulse.current,
@@ -187,16 +167,24 @@ export function Scrubber() {
       reduceMotion,
     );
     entryPulse.current = next.state;
-    if (!next.start) return;
+    if (!next.start) {
+      if (!playing || reduceMotion) {
+        cancelAnimation(pulsePosition);
+        cancelAnimation(pulseLift);
+        pulsePosition.set(-2);
+        pulseLift.set(0);
+      }
+      return;
+    }
     cancelAnimation(pulsePosition);
     cancelAnimation(pulseLift);
     pulseLift.set(PULSE_LIFT);
-    pulsePosition.set(-0.3);
+    pulsePosition.set(-0.12);
     pulsePosition.set(
       withTiming(
-        1.3,
+        1.12,
         {
-          ...timingConfig(motionDuration(MOTION_MS.progressPulse)),
+          ...timingConfig(motionDuration(MOTION_MS.progressPulse * 1.24)),
           easing: Easing.linear,
         },
         (finished) => {
@@ -379,8 +367,8 @@ export function Scrubber() {
       wavelength: WAVELENGTH,
       amplitude: AMPLITUDE,
       lift,
-      ...(pulse > 0 && pulseAt >= -0.3 && pulseAt <= 1.3
-        ? { pulse: { position: pulseAt * barWidth, lift: pulse } }
+      ...(pulse > 0 && pulseAt >= -0.12 && pulseAt <= 1.12
+        ? { pulse: { position: pulseAt * barWidth, lift: pulse, reach: barWidth * 0.105 } }
         : {}),
     });
   });

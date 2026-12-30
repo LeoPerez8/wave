@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { elapsedWavePath } from "./index.ts";
+import { elapsedWavePath, scrubberWavePath } from "./index.ts";
 
 describe("elapsedWavePath", () => {
   test("at 0:00 there is no wave: the line is entirely flat", () => {
@@ -62,4 +62,17 @@ test("a short pulse rises at its destination while the rest of the elapsed wave 
   assert.notEqual(pulsing, still);
   assert.ok(pulsing.startsWith("M0 2.5Q4 -2.5 8 2.5T16 2.5T24 2.5"));
   assert.match(pulsing, /Q76 22\.5\d+ 80 2\.5/);
+});
+
+test("the scrubber pulse can broaden its traveling crest while the default reach stays local", () => {
+  const shape = { width: 400, position: 0, wavelength: 16, amplitude: 2.5 };
+  const narrow = scrubberWavePath({ ...shape, pulse: { position: 100, lift: 8 } });
+  const broad = scrubberWavePath({
+    ...shape,
+    pulse: { position: 100, lift: 8, reach: shape.width * 0.105 },
+  });
+  assert.notEqual(broad, narrow);
+  const narrowControl = Number(narrow.match(/Q132 ([-\d.]+) 136/)?.[1]);
+  const broadControl = Number(broad.match(/Q132 ([-\d.]+) 136/)?.[1]);
+  assert.ok(Math.abs(broadControl) > Math.abs(narrowControl));
 });

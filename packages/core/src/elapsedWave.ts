@@ -18,7 +18,7 @@ export type ElapsedWave = {
   /** Put the local lift at the start of this lobe (the remaining side of the playhead). */
   liftAtStart?: boolean;
   /** A temporary pulse: its centre along the elapsed wave and its height in dp. */
-  pulse?: { readonly position: number; readonly lift: number };
+  pulse?: { readonly position: number; readonly lift: number; readonly reach?: number };
 };
 
 /** The wave's SVG path. Runs on the UI thread too (a worklet), as the scrubber follows a finger. */
@@ -89,7 +89,7 @@ const scrubberCrest = (
   const sideLift = lift > 0 ? lift * Math.exp(-(((midpoint - position) / 25) ** 2)) : 0;
   const pulseLift =
     pulse !== undefined && pulse.lift > 0
-      ? pulse.lift * Math.exp(-(((midpoint - pulse.position) / 16) ** 2))
+      ? pulse.lift * Math.exp(-(((midpoint - pulse.position) / (pulse.reach ?? 16)) ** 2))
       : 0;
   return (index % 2 === 0 ? -1 : 1) * 2 * (amplitude + sideLift + pulseLift);
 };
