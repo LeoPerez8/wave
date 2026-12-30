@@ -21,6 +21,7 @@ const harness = {
   sightListeners: new Set<(visible: boolean) => void>(),
   settleListeners: new Set<() => void>(),
   loads: [] as string[],
+  clear: () => {},
 };
 Object.assign(globalThis, { __playedArtistTest: harness });
 
@@ -42,8 +43,15 @@ const [{ usePlayedArtist }] = await loadWithStubs<[typeof import("./PlayedEntity
     ...nativeStubs(),
     "@/library/portraitCache": stubModule(`
       const cache = new Map();
+      let epoch = 0;
+      const listeners = new Set();
+      export const portraitGeneration = {
+        get: () => epoch,
+        subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); },
+      };
+      ${t}.clear = () => { epoch++; cache.clear(); for (const fn of listeners) fn(); };
       export const knownPortrait = key => cache.get(key);
-      export const portraitWriter = key => url => cache.set(key,url);
+      export const portraitWriter = key => { const at = epoch; return url => { if (at === epoch) cache.set(key,url); }; };
       export const restorePortraits = async () => {};
     `),
     "@/lib/screenSight": stubModule(
@@ -289,5 +297,31 @@ test("a remounted artist shows the saved portrait before settling, including off
   } finally {
     await next.close();
     harness.online = true;
+  }
+});
+
+test("clearing removes mounted photos and rejects a pending portrait", async () => {
+  harness.loads.length = 0;
+  const first = await draw({ name: "Drawn", online: true } as unknown as Artist);
+  await act(() => settle(true));
+  await answered();
+  const hold = Promise.withResolvers<void>();
+  harness.hold = hold.promise;
+  const waiting = await draw({ name: "Waiting", online: true } as unknown as Artist);
+  try {
+    await answered();
+    assert.deepEqual(harness.loads, ["Drawn", "Waiting"]);
+    await act(() => harness.clear());
+    hold.resolve();
+    await answered();
+    for (const face of [first, waiting])
+      assert.equal((face.image() as { imageUrl: string | null }).imageUrl, null);
+    assert.deepEqual(harness.loads, ["Drawn", "Waiting"]);
+  } finally {
+    hold.resolve();
+    harness.hold = undefined;
+    await first.close();
+    await waiting.close();
+    settle(false);
   }
 });

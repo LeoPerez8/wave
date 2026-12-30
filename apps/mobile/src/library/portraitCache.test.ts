@@ -28,6 +28,7 @@ const [cache] = await loadWithStubs<[typeof import("./portraitCache.ts")]>(
 test("portrait restores share one read, skip invalid addresses and expire", async () => {
   await Promise.all([cache.restorePortraits(), cache.restorePortraits()]);
   assert.equal(disk.reads, 1);
+  assert.equal(cache.portraitCount.get(), 1);
   assert.equal(cache.knownPortrait("cached"), "https://image/cached");
   assert.equal(cache.knownPortrait("bad"), undefined);
   assert.equal(cache.knownPortrait("expired"), undefined);
@@ -43,6 +44,7 @@ test("the last 128 portraits persist and Clear also rejects late answers", async
   await cache.forgetPortraits();
   late("https://image/late");
   assert.equal(disk.data, null);
+  assert.equal(cache.portraitCount.get(), 0);
   assert.equal(cache.knownPortrait("129"), undefined);
   assert.equal(cache.knownPortrait("late"), undefined);
 });

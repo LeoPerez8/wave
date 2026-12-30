@@ -1,4 +1,9 @@
-import { knownPortrait, portraitWriter, restorePortraits } from "@/library/portraitCache";
+import {
+  knownPortrait,
+  portraitGeneration,
+  portraitWriter,
+  restorePortraits,
+} from "@/library/portraitCache";
 import { useScreenSight } from "@/lib/screenSight";
 import { isScreenSettled, onScreenSettled } from "@/lib/timing";
 import { online } from "@/native/waveNative";
@@ -8,7 +13,7 @@ import { artistPhotoName, knownPages } from "@wave/core";
 import { withSearchTurn } from "@/ytmusic/searchAllowance";
 import * as Semaphore from "effect/Semaphore";
 import * as Effect from "effect/Effect";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { View } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
@@ -65,9 +70,15 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
   const enabled = useYtMusicEnabled();
   const isOnlineArtist = "online" in artist;
   const key = isOnlineArtist ? artistPhotoName(artist.name) || artist.name : "";
+  const epoch = useSyncExternalStore(portraitGeneration.subscribe, portraitGeneration.get);
+  const lastEpoch = useRef(epoch);
+  const lookupKey = epoch + ":" + key;
   const cached = isOnlineArtist && enabled ? knownPortrait(key) : undefined;
   const sight = useScreenSight();
-  const [photo, setPhoto] = useState<{ name: string; url: string | null } | null>(null);
+  const [answer, setPhoto] = useState<{ epoch: number; name: string; url: string | null } | null>(
+    null,
+  );
+  const photo = answer?.epoch === epoch ? answer : null;
   const [failed, setFailed] = useState<string | null>(null);
   // Sight and settlement are followed here, not drawn: a visit elsewhere or a
   // screen settling changes nothing an artist shows (#1439). Only an online
@@ -81,6 +92,8 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
       photo?.name === artist.name
     )
       return;
+    const cleared = lastEpoch.current !== epoch;
+    lastEpoch.current = epoch;
     let current = true;
     let asked = false;
     let restored = false;
@@ -93,7 +106,7 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
         return Promise.resolve();
       }
 
-      let pending = artistImages.get(key);
+      let pending = artistImages.get(lookupKey);
       if (pending === undefined) {
         const remember = portraitWriter(key);
         pending = loadPlayedArtistImage(
@@ -110,21 +123,23 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
               ),
             ),
         );
-        artistImages.set(key, pending);
+        artistImages.set(lookupKey, pending);
         void pending.then(
           (url) => {
             if (url && ytMusicEnabled()) remember(url);
-            if (url) artistImages.forget(key);
+            if (url) artistImages.forget(lookupKey);
           },
-          () => artistImages.forget(key),
+          () => artistImages.forget(lookupKey),
         );
       }
       return (
         pending
           .then((url) => {
-            if (!current) return;
+            if (!current || epoch !== portraitGeneration.get()) return;
             setPhoto((shown) =>
-              shown?.name === artist.name && shown.url === url ? shown : { name: artist.name, url },
+              shown?.epoch === epoch && shown.name === artist.name && shown.url === url
+                ? shown
+                : { epoch, name: artist.name, url },
             );
           })
           // A failed lookup is asked again on the next return to the screen.
@@ -139,7 +154,7 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
       const saved = knownPortrait(key);
       if (saved !== undefined) {
         asked = true;
-        setPhoto({ name: artist.name, url: saved });
+        setPhoto({ epoch, name: artist.name, url: saved });
         return;
       }
       if (!online()) {
@@ -149,7 +164,7 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
       if (!ready()) return;
       setFailed(null);
       asked = true;
-      if (artistImages.get(key) !== undefined) {
+      if (artistImages.get(lookupKey) !== undefined) {
         void load();
         return;
       }
@@ -159,14 +174,25 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
     const stopSettled = onScreenSettled(ask);
     void restorePortraits().then(() => {
       restored = true;
-      ask();
+      if (!cleared) ask();
     });
     return () => {
       current = false;
       stopSight();
       stopSettled();
     };
-  }, [active, artist.name, cached, enabled, isOnlineArtist, key, photo?.name, sight]);
+  }, [
+    active,
+    artist.name,
+    cached,
+    enabled,
+    epoch,
+    isOnlineArtist,
+    key,
+    lookupKey,
+    photo?.name,
+    sight,
+  ]);
   return {
     unavailable: isOnlineArtist && !enabled,
     awaitingPhoto:
