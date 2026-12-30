@@ -162,16 +162,6 @@ export async function apply(
         if (next.conflict && next.conflict !== old?.conflict)
           doubts.push({ artistKey, id, source: next.source, conflict: next.conflict });
 
-        if (
-          finding &&
-          !next.conflict &&
-          (finding.status === "postponed" || finding.status === "cancelled") &&
-          finding.start
-        ) {
-          const cancelled = confirmation(finding, artistKey);
-          if (!old?.show && !state.suppressed.some((s) => sameSlot(s, cancelled)))
-            state.suppressed.push(cancelled);
-        }
         const show = next.show;
         if (JSON.stringify(old?.show) !== JSON.stringify(show) || old?.hidden !== next.hidden) {
           changes.push({
@@ -184,6 +174,20 @@ export async function apply(
           });
           if (old?.show && (!show || !sameSlot(old.show, show))) state.suppressed.push(old.show);
           if (show) state.suppressed = state.suppressed.filter((s) => !sameSlot(s, show));
+        }
+        if (
+          finding &&
+          !next.conflict &&
+          (finding.status === "postponed" || finding.status === "cancelled") &&
+          finding.start
+        ) {
+          const cancelled = confirmation(finding, artistKey);
+          // Refine a whole-day removal even when the notice follows an earlier cancellation.
+          state.suppressed = state.suppressed.filter(
+            (s) => s.startsAt === cancelled.startsAt || !sameSlot(s, cancelled),
+          );
+          if (!state.suppressed.some((s) => sameSlot(cancelled, s)))
+            state.suppressed.push(cancelled);
         }
       }
       writes.push({
