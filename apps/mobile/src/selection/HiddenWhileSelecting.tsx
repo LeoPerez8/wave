@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import Animated from "react-native-reanimated";
+
+import { useDimming } from "@/motion/useDimming";
 
 import { useIsSelecting } from "./selection";
 
@@ -10,14 +12,15 @@ import { useIsSelecting } from "./selection";
  */
 export function HiddenWhileSelecting({ children }: { children: ReactNode }) {
   const selecting = useIsSelecting();
+  const fade = useDimming(selecting, 0);
   return (
-    <View
+    <Animated.View
       collapsable={false}
       importantForAccessibility={selecting ? "no-hide-descendants" : "auto"}
       pointerEvents={selecting ? "none" : "auto"}
-      style={{ opacity: selecting ? 0 : 1 }}
+      style={fade}
     >
       {children}
-    </View>
+    </Animated.View>
   );
 }

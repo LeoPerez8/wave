@@ -8,10 +8,12 @@ import {
   toggleSelected,
   type Selection,
 } from "@wave/core";
-import { useSyncExternalStore } from "react";
+import { use, useSyncExternalStore } from "react";
 
 import { makeExternalStore } from "@wave/client/externalStore";
 import type { ActionItems } from "@/playback/actionTargets";
+
+import { SelectionTravelContext } from "./selectionTravel";
 
 /**
  * Selection mode: one list at a time has checked items, and while it does the
@@ -64,6 +66,18 @@ const IDLE: SelectionState = {
 
 const state = makeExternalStore<SelectionState>(IDLE);
 
+/** The selection that just ended, which its chrome shows on its way out. */
+let ended: SelectionState = IDLE;
+const end = (): void => {
+  const current = state.get();
+  if (current.owner !== null) ended = current;
+  state.set(IDLE);
+};
+/** The chrome has gone: nothing holds the ended selection's list any more. */
+export const forgetLastSelection = (): void => {
+  ended = IDLE;
+};
+
 /** Starts selection mode for [owner]'s list, in [place], with [key] checked. */
 export const startSelection = <T>(
   owner: object,
@@ -83,7 +97,7 @@ export const startSelection = <T>(
 export const currentSelection = (): Selection<string> => state.get().selection;
 
 /** Leaves selection mode (Done, Back, an action run, the list going away…). */
-export const endSelection = (): void => state.set(IDLE);
+export const endSelection = (): void => end();
 
 /** Ends selection mode only if [owner] is the list selecting. */
 export const endSelectionOf = (owner: object): void => {
@@ -116,7 +130,8 @@ export const toggleInSelection = (key: string): void => {
   const current = state.get();
   if (current.owner === null || current.owner === dragFinger) return;
   const selection = toggleSelected(current.selection, key);
-  state.set(selectedCount(selection) === 0 ? IDLE : { ...current, selection });
+  if (selectedCount(selection) === 0) end();
+  else state.set({ ...current, selection });
 };
 
 /**
@@ -130,11 +145,8 @@ export const setSelectionOf = (
 ): void => {
   const current = state.get();
   if (current.owner !== owner) return;
-  state.set(
-    ending && selectedCount(selection) === 0
-      ? IDLE
-      : { ...current, selection, dragging: ending ? false : current.dragging },
-  );
+  if (ending && selectedCount(selection) === 0) end();
+  else state.set({ ...current, selection, dragging: ending ? false : current.dragging });
 };
 
 /** The items Select All checks. */
@@ -180,14 +192,18 @@ let held: { readonly owner: object | null; readonly target: ActionItems | null }
   owner: null,
   target: null,
 };
-const barTarget = (): ActionItems | null => {
-  const current = state.get();
+const barTarget = (current: SelectionState): ActionItems | null => {
   if (current.dragging && held.owner === current.owner) return held.target;
   held = { owner: current.owner, target: targetOf(current) };
   return held.target;
 };
 
-const useSelectionState = (): SelectionState => useSyncExternalStore(state.subscribe, state.get);
+/** The selection the chrome shows: the running one, or the ended one while the chrome leaves. */
+const useShownSelection = <T>(read: (shown: SelectionState) => T): T => {
+  const leaving = use(SelectionTravelContext)?.leaving === true;
+  return useSyncExternalStore(state.subscribe, () => read(leaving ? ended : state.get()));
+};
+const itself = (shown: SelectionState): SelectionState => shown;
 
 /**
  * Whether a list in [place] is in selection mode: the screens' (the chrome
@@ -217,7 +233,7 @@ export const useSelectionSummary = (): {
   readonly selectAll: boolean;
   readonly all: boolean;
 } | null => {
-  const { owner, selection, source } = useSelectionState();
+  const { owner, selection, source } = useShownSelection(itself);
   if (owner === null || source === null) return null;
   const selectAll = source.selectAll !== false;
   return {
@@ -229,7 +245,7 @@ export const useSelectionSummary = (): {
 };
 
 /** What the actions act on: the checked items in the list's order; null outside selection mode. */
-export const useSelectedTarget = (): ActionItems | null => targetOf(useSelectionState());
+export const useSelectedTarget = (): ActionItems | null => useShownSelection(targetOf);
 
 /**
  * `useSelectedTarget` for the selection bar: while a drag-select's finger is down it keeps the
@@ -237,5 +253,4 @@ export const useSelectedTarget = (): ActionItems | null => targetOf(useSelection
  * (whether Favorite or Unfavorite shows, what each would act on) were planned again on every row
  * the finger passed, while nothing could press them.
  */
-export const useSelectionBarTarget = (): ActionItems | null =>
-  useSyncExternalStore(state.subscribe, barTarget);
+export const useSelectionBarTarget = (): ActionItems | null => useShownSelection(barTarget);

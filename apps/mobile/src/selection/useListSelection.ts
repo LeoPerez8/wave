@@ -1,6 +1,7 @@
 import { isSelected, withSelectedKept, type Selection } from "@wave/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { cardOriginRect } from "@/motion/pressedRect";
 import { addScreenBackHandler } from "@/overlay/back";
 import type { ActionItems } from "@/playback/actionTargets";
 
@@ -15,6 +16,7 @@ import {
   type SelectionPlace,
   type SelectionSource,
 } from "./selection";
+import { spreadSelectionFrom } from "./selectionSpread";
 
 export interface ListSelection<T> {
   /** This list is in selection mode: rows show check cells and taps toggle. */
@@ -99,7 +101,10 @@ export function useListSelection<T>({
   }, [owner, selecting]);
 
   const start = useCallback(
-    (item: T) => startSelection(owner, source, keyOf(item), place),
+    (item: T) => {
+      spreadSelectionFrom(cardOriginRect());
+      startSelection(owner, source, keyOf(item), place);
+    },
     [owner, source, keyOf, place],
   );
   const toggle = useCallback((item: T) => toggleInSelection(keyOf(item)), [keyOf]);

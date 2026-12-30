@@ -1,8 +1,13 @@
-import { MOTION_MS } from "@wave/core";
+import { MOTION_MS, type OverlayRect } from "@wave/core";
 import { useCallback, useLayoutEffect, useRef, useState, type ComponentRef } from "react";
 import type { ReactNode } from "react";
 import { useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from "react-native-reanimated";
 
 import { inWindow, measureRectNow } from "./measureRect";
 import { motionDuration, timingConfig, useReducedMotion } from "./motionDuration";
@@ -16,6 +21,8 @@ type Mark = {
   gap?: number | undefined;
   /** The mark's own height where it stands in a column, which opens and closes with it. */
   tall?: number | undefined;
+  /** How long the mark waits, by where it sits, as it comes ([entering]) or goes. */
+  wait?: ((rect: OverlayRect | undefined, entering: boolean) => number) | undefined;
   className?: string | undefined;
   style?: StyleProp<ViewStyle>;
 };
@@ -109,6 +116,7 @@ function MovingMark({
   space,
   gap = 0,
   tall,
+  wait,
   className,
   style,
 }: Mark & { name: string; shown: boolean; land: Presence["land"] }) {
@@ -116,15 +124,18 @@ function MovingMark({
   const view = useRef<ComponentRef<typeof View>>(null);
   const progress = useSharedValue(shown ? 0 : 1);
   useLayoutEffect(() => {
-    if (!inWindow(measureRectNow(view.current), width, height)) {
+    const rect = measureRectNow(view.current);
+    if (!inWindow(rect, width, height)) {
       land(name);
       return;
     }
     const duration = motionDuration(MOTION_MS.tabSwitch);
-    progress.set(withTiming(shown ? 1 : 0, timingConfig(duration)));
-    const timer = setTimeout(() => land(name), duration);
+    const delay = wait?.(rect, shown) ?? 0;
+    const move = withTiming(shown ? 1 : 0, timingConfig(duration));
+    progress.set(delay > 0 ? withDelay(delay, move) : move);
+    const timer = setTimeout(() => land(name), delay + duration);
     return () => clearTimeout(timer);
-  }, [name, shown, progress, land, width, height]);
+  }, [name, shown, progress, land, wait, width, height]);
   const opens = space !== undefined || tall !== undefined;
   const moved = useAnimatedStyle(() =>
     tall !== undefined

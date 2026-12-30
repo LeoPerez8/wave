@@ -4,7 +4,12 @@ import type { ReactNode } from "react";
 import { createContext, useSyncExternalStore } from "react";
 
 import { makeExternalStore } from "@wave/client/externalStore";
-import { pressedElement, type PressedElement, type PreparedHold } from "@/motion/pressedRect";
+import {
+  pressedElement,
+  type PressedElement,
+  type PreparedHold,
+  readCardOriginWith,
+} from "@/motion/pressedRect";
 import { traceLongPress } from "@/motion/longPressTrace";
 import { cancelHeldTouch } from "@/motion/heldTouchState";
 
@@ -306,6 +311,9 @@ export const isOverlayOpen = (): boolean => entries.get().some((entry) => !entry
  * so that it opens nothing over what the listener has since opened.
  */
 export const cardsSoFar = (): number => nextId - 1;
+
+// A card its own entry is closing counts: Select closes the menu, then starts the selection.
+readCardOriginWith(() => entries.get().at(-1)?.origin?.rect);
 
 /** Calls [listener] when a card opens or closes; gives the function that stops it. */
 export const onOverlaysChange = (listener: () => void): (() => void) => entries.subscribe(listener);
