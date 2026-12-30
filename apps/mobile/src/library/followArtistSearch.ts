@@ -15,24 +15,25 @@ import * as Semaphore from "effect/Semaphore";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { useScreenSight } from "@/lib/screenSight";
-import { useScreenSettled } from "@/lib/screenTiming";
 import { online } from "@/native/waveNative";
-import { artistPhotosEnabled, useArtistPhotosEnabled } from "@/settings/artistPhotos";
-import { followedArtistsEnabled, useFollowedArtistsEnabled } from "@/settings/followedArtists";
-import { useArtistPhoto } from "./artistPhotos";
+import { artistPhotosEnabled } from "@/settings/artistPhotos";
+import { followedArtistsEnabled } from "@/settings/followedArtists";
+import { hasArtistPhoto } from "./artistPhotos";
 import { useArtists } from "./hooks";
 
 const portraits = knownPages<string | null>(64);
 const slots = Semaphore.makeUnsafe(2);
 
 /** Following keeps the Deezer identity across visits, but not its portrait URL. */
-export function useFollowPortrait(follow: FollowedArtist, local: ArtistRow | undefined) {
+export function useFollowPortrait(
+  follow: FollowedArtist,
+  local: ArtistRow | undefined,
+  enabled: boolean,
+  settled: boolean,
+) {
   const { name, key, deezerId } = follow;
-  const saved = useArtistPhoto(local?.name ?? name);
-  const enabled = useFollowedArtistsEnabled();
-  const photos = useArtistPhotosEnabled();
-  const settled = useScreenSettled();
-  const remote = !local?.thumbPath && !local?.artworkPath && !saved && enabled && photos;
+  const displayName = local?.name ?? name;
+  const remote = !local?.thumbPath && !local?.artworkPath && enabled;
   const id = deezerId === null ? `name:${key}` : String(deezerId);
   const [answer, setAnswer] = useState<{ id: string; url: string | null }>();
   const url = answer?.id === id ? answer.url : portraits.get(id);
@@ -43,7 +44,13 @@ export function useFollowPortrait(follow: FollowedArtist, local: ArtistRow | und
     const controller = new AbortController();
     const { signal } = controller;
     const load = Effect.promise(async () => {
-      if (signal.aborted || !online() || !artistPhotosEnabled() || !followedArtistsEnabled())
+      if (
+        signal.aborted ||
+        !online() ||
+        !artistPhotosEnabled() ||
+        !followedArtistsEnabled() ||
+        hasArtistPhoto(displayName)
+      )
         return;
       const timeout = setTimeout(() => controller.abort(), 10000);
       const found = await askFollowArtists(fetch, query, signal);
@@ -59,7 +66,7 @@ export function useFollowPortrait(follow: FollowedArtist, local: ArtistRow | und
     });
     void Effect.runPromiseExit(Semaphore.withPermit(slots, load), { signal });
     return () => controller.abort();
-  }, [remote, settled, url, name, key, id, deezerId]);
+  }, [remote, settled, url, name, key, id, deezerId, displayName]);
   if (local && !remote) return local;
   return {
     name: local?.name ?? name,

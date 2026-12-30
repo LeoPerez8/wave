@@ -6,7 +6,7 @@ import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
 import type { LoadedRecap } from "./Stats.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-const lookup = { pending: true, registrations: [] as string[], settled: 0 };
+const lookup = { pending: true, ready: [] as (string | undefined)[] };
 Object.assign(globalThis, { __recapPortrait: lookup });
 const modules = [import.meta.resolve("./RecapPoster.tsx")] as const;
 const [{ RecapPoster }] = await loadWithStubs<[typeof import("./RecapPoster.tsx")]>(
@@ -30,12 +30,10 @@ const [{ RecapPoster }] = await loadWithStubs<[typeof import("./RecapPoster.tsx"
       artworkUri: '(item) => item.id === 23 ? undefined : "file://cover"',
     },
     "@/share/imageCapture": {
-      ImageCaptureContext: `(await import(${JSON.stringify(import.meta.resolve("react"))})).createContext(null)`,
-      useCapturedImage: `(key) => {
-        if (!key) return;
-        globalThis.__recapPortrait.registrations.push(key);
-        return () => { globalThis.__recapPortrait.settled++; };
-      }`,
+      ImageCaptureContext: `(await import(${JSON.stringify(import.meta.resolve("react"))})).createContext({
+        lead: {onReady: uri => globalThis.__recapPortrait.ready.push(uri), retry: 0}
+      })`,
+      useCapturedImage: "() => undefined",
     },
     "./PlayedEntityViews": {
       usePlayedArtist: `(artist) => ({
@@ -133,11 +131,10 @@ test("a streaming-only artist on the Recap print gets the portrait shown in Stat
   act(() => {
     tree = create(createElement(RecapPoster, { recap: data, index: 1, width: 360 }));
   });
-  assert.equal(lookup.registrations.length, 1);
-  assert.equal(lookup.settled, 0);
+  assert.deepEqual(lookup.ready, [undefined]);
   lookup.pending = false;
   act(() => tree.update(createElement(RecapPoster, { recap: { ...data }, index: 1, width: 360 })));
-  assert.equal(lookup.settled, 1);
+  assert.deepEqual(lookup.ready, [undefined, "https://portrait"]);
   assert.equal(tree.root.findByType("portrait" as never).props.artist.imageUrl, "https://portrait");
   act(() => tree.unmount());
 });

@@ -31,6 +31,9 @@ export const useArtistPhoto = (name: string): ArtistPhoto | null => {
   return enabled ? (photo ?? null) : null;
 };
 
+/** Skip a remote lookup if the row already has a downloaded portrait. */
+export const hasArtistPhoto = (name: string) => photos.get().has(identityKey(name));
+
 /** One subscription for a visible group of artists (for example a Home shelf). */
 export const useArtistPhotos = (names: readonly string[]): ReadonlyMap<string, ArtistPhoto> => {
   const enabled = useArtistPhotosEnabled();

@@ -16,6 +16,7 @@ const harness = {
   onLoad: undefined as (() => void) | undefined,
   hold: undefined as Promise<void> | undefined,
   visible: true,
+  online: true,
   settled: false,
   sightListeners: new Set<(visible: boolean) => void>(),
   settleListeners: new Set<() => void>(),
@@ -71,12 +72,13 @@ const [{ usePlayedArtist }] = await loadWithStubs<[typeof import("./PlayedEntity
          return useSyncExternalStore(subscribe, () => sight.visible() && isScreenSettled());
        };`,
     ),
-    "@/native/waveNative": stubModule(`export const online = () => true;`),
+    "@/native/waveNative": stubModule(`export const online = () => ${t}.online;`),
     "./playedEntityOpening": stubModule(
       `export const loadPlayedArtistImage = async (name) => {
          ${t}.loads.push(name);
          ${t}.onLoad?.();
          await ${t}.hold;
+         if (name === "Failed") throw new Error("Network unavailable");
          return "photo:" + name;
        };
        export const openPlayedRelease = async () => "opened";`,
@@ -111,13 +113,15 @@ type Artist = Parameters<typeof usePlayedArtist>[0];
 /** Draws [artist] as a played artist; counts its renders and keeps what it last drew. */
 const draw = async (artist: Artist) => {
   let renders = 0;
+  let pending = false;
   let image: ReturnType<typeof usePlayedArtist>["image"] | undefined;
-  const drew = (drawn: typeof image) => {
-    image = drawn;
+  const drew = (row: ReturnType<typeof usePlayedArtist>) => {
+    image = row.image;
+    pending = row.awaitingPhoto;
   };
   function Face() {
     renders++;
-    drew(usePlayedArtist(artist).image);
+    drew(usePlayedArtist(artist));
     return null;
   }
   let renderer: ReactTestRenderer | undefined;
@@ -126,6 +130,7 @@ const draw = async (artist: Artist) => {
   });
   return {
     renders: () => renders,
+    pending: () => pending,
     image: () => image,
     close: () => act(() => renderer!.unmount()),
   };
@@ -139,6 +144,34 @@ const visit = async () => {
   await act(() => show(false));
   await act(() => show(true));
 };
+
+test("an offline portrait can print immediately without a lookup", async () => {
+  harness.online = false;
+  const face = await draw({ name: "Offline", online: true } as unknown as Artist);
+  try {
+    await act(() => settle(true));
+    assert.equal(face.pending(), false);
+    assert.deepEqual(harness.loads, []);
+  } finally {
+    await face.close();
+    harness.online = true;
+    settle(false);
+  }
+});
+
+test("a failed portrait lookup releases the Recap capture", async () => {
+  const face = await draw({ name: "Failed", online: true } as unknown as Artist);
+  try {
+    assert.equal(face.pending(), true);
+    await act(() => settle(true));
+    await answered();
+    assert.equal(face.pending(), false);
+  } finally {
+    await face.close();
+    harness.loads.length = 0;
+    settle(false);
+  }
+});
 
 test("a Library artist isn't drawn again on a visit elsewhere or as Home settles", async () => {
   const library = { id: 3, name: "Library Artist" } as unknown as Artist;

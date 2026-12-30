@@ -345,12 +345,13 @@ function RankedPortrait({
 }) {
   const photos = useArtistPhotosEnabled();
   const { image, awaitingPhoto } = usePlayedArtist(item, photos);
-  // Hold the print through URL resolution. The child registers its bitmap
-  // before this layout effect releases the lookup, leaving no gap for Save.
-  const resolved = useCapturedImage("online" in item && photos ? item.name : null);
+  // Treat the lookup as the print's lead image so a slow search offers Retry.
+  // A confirmed miss or offline fallback can print the artist's initial.
+  const lead = useContext(ImageCaptureContext)?.lead;
+  const uri = "imageUrl" in image ? image.imageUrl : null;
   useLayoutEffect(() => {
-    if (!awaitingPhoto) resolved?.();
-  }, [awaitingPhoto, resolved]);
+    lead?.onReady(awaitingPhoto ? undefined : (uri ?? item.name));
+  }, [awaitingPhoto, lead, uri, item.name]);
   const source = photos ? image : { ...image, imageUrl: null };
   return <ArtistImage fit={fit} artist={source} size={edge} large shareScale square />;
 }

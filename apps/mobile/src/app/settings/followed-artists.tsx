@@ -23,7 +23,8 @@ import { useFollowArtistSearch, useFollowPortrait } from "@/library/followArtist
 import { useFollows } from "@/library/follows";
 import { openFollowedArtist } from "@/library/openFollowedArtist";
 import { useRenderCost } from "@/lib/renderCost";
-import { useScreenContent } from "@/lib/screenTiming";
+import { useScreenContent, useScreenSettled } from "@/lib/screenTiming";
+import { useArtistPhotosEnabled } from "@/settings/artistPhotos";
 import { useStagedCount } from "@/lib/stagedCount";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { showError } from "@/overlay/alert";
@@ -48,11 +49,15 @@ const openArtist = (artist: Parameters<typeof openFollowedArtist>[0]) => () =>
 const FollowedArtistItem = memo(function FollowedArtistItem({
   follow,
   local,
+  portraits,
+  settled,
 }: {
   follow: FollowedArtist;
   local: ArtistRow | undefined;
+  portraits: boolean;
+  settled: boolean;
 }) {
-  const image = useFollowPortrait(follow, local);
+  const image = useFollowPortrait(follow, local, portraits, settled);
   return (
     <FollowArtistRow artist={follow} image={image} follow={follow} onOpen={openArtist(follow)} />
   );
@@ -67,22 +72,31 @@ const keyOf = (follow: FollowedArtist): string => follow.key;
 function FollowList({
   list,
   follows,
+  enabled,
   libraryByKey,
   header,
   footer,
 }: {
   list: ReturnType<typeof useLegendListRef>;
   follows: readonly FollowedArtist[];
+  enabled: boolean;
   libraryByKey: ReadonlyMap<string, ArtistRow>;
   header: ReactElement;
   footer: ReactElement | null;
 }) {
   const { height } = useWindowDimensions();
+  const portraits = useArtistPhotosEnabled() && enabled;
+  const settled = useScreenSettled();
   // The Look preview bar floats at the bottom: the last row scrolls clear of it.
   const previewBarRoom = usePreviewBarRoom();
   const { legendProps } = useListScroll(0);
   const renderFollow = ({ item }: { item: FollowedArtist }) => (
-    <FollowedArtistItem follow={item} local={libraryByKey.get(item.key)} />
+    <FollowedArtistItem
+      follow={item}
+      local={libraryByKey.get(item.key)}
+      portraits={portraits}
+      settled={settled}
+    />
   );
   const mounted = useStagedCount(
     listMounts({
@@ -229,6 +243,7 @@ export default function FollowedArtistsSettingsScreen() {
     >
       <FollowList
         list={list}
+        enabled={enabled}
         libraryByKey={libraryByKey}
         follows={searching || suggestions ? NO_FOLLOWS : follows}
         header={header}

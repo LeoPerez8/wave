@@ -12,15 +12,12 @@ const modules = [import.meta.resolve("./followArtistSearch.ts")] as const;
 const [{ useFollowPortrait }] = await loadWithStubs<[typeof import("./followArtistSearch.ts")]>(
   [...modules],
   stubImports(modules, /^(?:react|@wave\/core|effect\/.*)$/, {
-    "@/lib/screenTiming": { useScreenSettled: "() => globalThis.__portraits.settled" },
     "@/native/waveNative": { online: "() => globalThis.__portraits.online" },
-    "./artistPhotos": { useArtistPhoto: "() => null" },
+    "./artistPhotos": { hasArtistPhoto: "(name) => name === 'Saved'" },
     "@/settings/artistPhotos": {
-      useArtistPhotosEnabled: "() => globalThis.__portraits.photos",
       artistPhotosEnabled: "() => globalThis.__portraits.photos",
     },
     "@/settings/followedArtists": {
-      useFollowedArtistsEnabled: "() => globalThis.__portraits.enabled",
       followedArtistsEnabled: "() => globalThis.__portraits.enabled",
     },
     "@wave/client/follows/followArtistSearch": {
@@ -38,7 +35,9 @@ const [{ useFollowPortrait }] = await loadWithStubs<[typeof import("./followArti
 const draw = async (name: string, deezerId: number | null, local?: ArtistRow) => {
   const follow = { name, key: followArtistKey(name), deezerId } as FollowedArtist;
   function Row() {
-    return createElement("image", { source: useFollowPortrait(follow, local) });
+    return createElement("image", {
+      source: useFollowPortrait(follow, local, phone.enabled && phone.photos, phone.settled),
+    });
   }
   let tree!: ReactTestRenderer;
   await act(async () => {
@@ -57,6 +56,7 @@ test("only visible, settled follows with no art ask for a portrait, respecting b
   }
   const local = { name: "Sol", thumbPath: "/album.jpg", artworkPath: null } as ArtistRow;
   assert.equal((await draw("Sol", 2, local)).thumbPath, "/album.jpg");
+  await draw("Saved", 3);
   assert.deepEqual(phone.asks, []);
   assert.equal((await draw("Sol", 2, { ...local, thumbPath: null })).imageUrl, "https://sol");
   phone.online = false;
