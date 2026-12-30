@@ -26,10 +26,10 @@ internal object BackdropRecording {
    * A recording holds the backdrop's own drawing plus references to its children's
    * RenderNodes, so a child that only re-records or moves shows through without one.
    */
-  fun needed(
+  inline fun needed(
     shownBefore: Boolean,
     backdropChanged: Boolean,
     recorded: BackdropPlace?,
-    place: BackdropPlace,
-  ): Boolean = !shownBefore || backdropChanged || recorded != place
+    place: () -> BackdropPlace?,
+  ): Boolean = !shownBefore || backdropChanged || recorded == null || recorded != place()
 }
