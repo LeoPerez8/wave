@@ -112,6 +112,7 @@ test("the main screens and every Settings route have named scenarios", () => {
     "dj-artists": "/dj",
     "dj-artist-search": "/dj",
     "now-playing": "/",
+    "now-playing-waveform": "/",
     "mini-player-menu": "/",
     "now-playing-menu": "/",
     "now-playing-menu-expanded": "/",

@@ -25,10 +25,21 @@ export const savedQueue = (): SavedQueueParts | null => {
       };
 };
 
-/** The native player's contract over a paused, in-memory copy of the saved queue. */
+/** The native player's contract over an in-memory copy of the saved queue, with a silent clock. */
 export const createPlayer = (emit: Emit) => {
   let list: PlayerList | null = null;
   let positionMs = 0;
+  /** When the clock started running from `positionMs`; null while paused. */
+  let runningSince: number | null = null;
+  const position = (durationMs: number | null): number =>
+    Math.min(
+      positionMs + (runningSince === null ? 0 : Date.now() - runningSince),
+      durationMs ?? Infinity,
+    );
+  const moveTo = (next: number): void => {
+    positionMs = next;
+    if (runningSince !== null) runningSince = Date.now();
+  };
   const items = new Map<string, Item>();
   const start = (): PlayerList => {
     if (list !== null) return list;
@@ -63,13 +74,13 @@ export const createPlayer = (emit: Emit) => {
     const item = state.currentKey === null ? null : (items.get(state.currentKey) ?? null);
     return {
       status: item === null ? "idle" : "ready",
-      isPlaying: false,
-      playWhenReady: false,
+      isPlaying: runningSince !== null,
+      playWhenReady: runningSince !== null,
       waitingForConnection: false,
       waitRanOut: false,
       errorCode: null,
       index: state.currentKey === null ? null : state.keys.indexOf(state.currentKey),
-      positionMs,
+      positionMs: position(item?.durationMs ?? null),
       durationMs: item?.durationMs ?? null,
       at: Date.now(),
       item,
@@ -78,6 +89,19 @@ export const createPlayer = (emit: Emit) => {
   return {
     savedQueue: async () => savedQueue(),
     getState: async () => getState(),
+    play: async () => {
+      runningSince ??= Date.now();
+      emit("onPlaybackState", getState());
+    },
+    pause: async () => {
+      positionMs = getState().positionMs;
+      runningSince = null;
+      emit("onPlaybackState", getState());
+    },
+    seekTo: async (next: number) => {
+      moveTo(next);
+      emit("onPlaybackState", getState());
+    },
     getItemIds: async () => start(),
     applySync: async (
       steps: readonly NativeSyncStep[],
@@ -117,8 +141,7 @@ export const createPlayer = (emit: Emit) => {
       const startAt = steps.flatMap((step) =>
         step.positionMs === undefined ? [] : [step.positionMs],
       );
-      if (before.currentKey !== list.currentKey || startAt.length > 0)
-        positionMs = startAt.at(-1) ?? 0;
+      if (before.currentKey !== list.currentKey || startAt.length > 0) moveTo(startAt.at(-1) ?? 0);
       if (before.currentKey !== list.currentKey) {
         emit("onItemTransition", { itemId: list.currentKey, reason: "sync", commandNumber });
       }

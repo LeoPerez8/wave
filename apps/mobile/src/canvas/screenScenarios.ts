@@ -1160,6 +1160,24 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   },
   {
     ...screen(
+      "now-playing-waveform",
+      "/",
+      "Study: Now Playing with the song's waveform as its progress bar, playing.",
+    ),
+    target: "playing-song",
+    open: async () => {
+      const { waveformStudy } = await import("@/nowPlaying/waveformStudy");
+      const { positionState } = await import("@/playback/Player");
+      const { seekTo, togglePlayPause } = await import("@/playback/actions");
+      waveformStudy.set(true);
+      await nowPlaying();
+      const durationMs = await waitFor(() => positionState.get().durationMs);
+      seekTo(durationMs * 0.38, "scrubber");
+      await togglePlayPause();
+    },
+  },
+  {
+    ...screen(
       "mini-player-menu",
       "/",
       "The compact playing song menu over Home from the mini player.",

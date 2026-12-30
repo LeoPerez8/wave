@@ -65,6 +65,8 @@ import { playhead, usePlayheadDuration } from "./playhead";
 import { DOT_RADIUS, TOUCH_HEIGHT } from "./scrubberAir";
 import { scrubDecay, scrubLift, SPEED_LIFT, TOUCH_LIFT } from "./scrubMotion";
 import { SCRUBBER_BAR_WIDTH, ScrubberWaveLayers, scrubberWaveHeight } from "./ScrubberWaveLayers";
+import { WaveformLayers } from "./WaveformLayers";
+import { waveformStudy } from "./waveformStudy";
 
 /** How far a screen reader's increment / decrement moves the playhead. */
 const STEP_MS = 10_000;
@@ -433,6 +435,7 @@ export function Scrubber() {
   });
 
   const [accent, tertiary] = useThemeColor(["accent", "tertiary"]);
+  const waveform = useSyncExternalStore(waveformStudy.subscribe, waveformStudy.get);
 
   return (
     <View>
@@ -453,7 +456,20 @@ export function Scrubber() {
           style={{ height: TOUCH_HEIGHT }}
           onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         >
-          {width > 0 && (
+          {width > 0 && waveform && (
+            <WaveformLayers
+              songKey={entryKey}
+              width={width}
+              height={TOUCH_HEIGHT}
+              playing={playing}
+              join={join}
+              shown={shown}
+              pressure={pressure}
+              accent={accent}
+              rest={tertiary}
+            />
+          )}
+          {width > 0 && !waveform && (
             <ScrubberWaveLayers
               width={width}
               height={HEIGHT}
