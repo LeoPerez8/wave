@@ -1,6 +1,8 @@
 import type { upcomingShowsEn } from "./upcomingShowsEn.ts";
 export const upcomingShowsPtBr: typeof upcomingShowsEn = {
   title: "Próximos shows",
+  hide: "Ocultar este ingresso",
+  hidden: "Ingresso oculto",
   soldOut: "Esgotado",
   openAnnouncement: "Abrir anúncio",
   opensAnnouncement: "Abre o anúncio oficial",

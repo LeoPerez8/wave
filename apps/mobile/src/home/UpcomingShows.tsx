@@ -8,9 +8,12 @@ import {
   type FollowShow,
   type FollowedArtist,
 } from "@wave/core";
-import { memo, useEffect, useMemo, useRef } from "react";
-import { Linking, View, useWindowDimensions } from "react-native";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { Linking, Pressable, View, useWindowDimensions } from "react-native";
 
+import IconEyeOff from "@tabler/icons-react-native/IconEyeOff";
+import { showUndoToast } from "@/overlay/undoToast";
+import { persistedSetting } from "@/lib/persistedSetting";
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { Barcode, Perforation } from "./TicketPrint";
 import { ShowStack } from "./ShowStack";
@@ -60,7 +63,6 @@ const ShowCard = memo(function ShowCard({
   const ink = { color: dark ? "#f5f5f5" : "#19191b" };
   const muted = { color: dark ? "#b9b9bd" : "#535357" };
   const portrait = cardWidth - stubWidth - 17;
-  const stackedCaption = Boolean(show.artistNames) || portrait / fontScale < 195;
   const local = new Date(show.startsAt);
   const serial = [local.getFullYear() % 100, local.getMonth() + 1, local.getDate()]
     .map((part) => String(part).padStart(2, "0"))
@@ -71,7 +73,7 @@ const ShowCard = memo(function ShowCard({
     <Press
       accessibilityRole="link"
       accessibilityLiveRegion="polite"
-      accessibilityLabel={`${names}, ${date.spoken}, ${city}, ${show.venue}${remaining ? ", " + copy.more(remaining) : ""}`}
+      accessibilityLabel={`${names}, ${date.spoken}, ${show.festivalName ? show.festivalName + ", " : ""}${city}, ${show.venue}${remaining ? ", " + copy.more(remaining) : ""}`}
       accessibilityHint={hint}
       accessibilityActions={
         remaining ? [{ name: "next", label: strings.playbackText.next }] : undefined
@@ -103,10 +105,7 @@ const ShowCard = memo(function ShowCard({
           borderColor: dark ? "#39393c" : "#dddddf",
         }}
       >
-        <View
-          className="flex-1 justify-center"
-          style={{ paddingTop: 7, paddingLeft: 7, paddingRight: 8 }}
-        >
+        <View className="flex-1" style={{ paddingTop: 7, paddingLeft: 7, paddingRight: 8 }}>
           <View
             className="overflow-hidden"
             style={{
@@ -117,12 +116,12 @@ const ShowCard = memo(function ShowCard({
             <ArtistImage key={artist.name} artist={artistImage} large square size={portrait} />
           </View>
           <View
-            className={stackedCaption ? "items-start" : "flex-row items-center justify-between"}
-            style={{ paddingHorizontal: 5, paddingVertical: 9, gap: stackedCaption ? 3 : 6 }}
+            className="items-start"
+            style={{ paddingHorizontal: 5, paddingVertical: 6, gap: 1 }}
           >
             <View style={{ flexShrink: 1 }}>
               <Text
-                numberOfLines={show.artistNames ? undefined : stackedCaption ? 3 : 2}
+                numberOfLines={show.artistNames ? undefined : 3}
                 variant="body"
                 weight={600}
                 tone="none"
@@ -146,6 +145,16 @@ const ShowCard = memo(function ShowCard({
           }}
         >
           <View style={{ gap: 5 }}>
+            {show.festivalName && (
+              <Text
+                variant="caption"
+                weight={600}
+                tone="none"
+                style={{ ...ink, marginBottom: 3, letterSpacing: -0.25 }}
+              >
+                {show.festivalName}
+              </Text>
+            )}
             <Text
               tone="none"
               style={ink}
@@ -160,7 +169,7 @@ const ShowCard = memo(function ShowCard({
               weight={fontScale > 1.15 ? 500 : 400}
               tone="none"
               style={muted}
-              numberOfLines={stackedCaption ? 3 : 2}
+              numberOfLines={3}
             >
               {show.venue}
             </Text>
@@ -190,6 +199,21 @@ const ShowCard = memo(function ShowCard({
   );
 });
 
+// Only the Home ticket is hidden. Artist pages still read every date.
+const hiddenTickets = persistedSetting<ReadonlySet<string>>({
+  key: "home.hiddenTickets",
+  read(raw) {
+    try {
+      const ids: unknown = raw && JSON.parse(raw);
+      if (Array.isArray(ids) && ids.every((id) => typeof id === "string")) return new Set(ids);
+    } catch {
+      // A damaged preference must not hide any tickets.
+    }
+    return new Set<string>();
+  },
+  write: (ids) => (ids.size ? JSON.stringify([...ids]) : null),
+});
+
 /** The nearest ticket fills the shelf between the page margins. */
 const showCardWidth = (width: number): number => width - grid.margin * 2;
 
@@ -215,14 +239,31 @@ export function UpcomingShows({
     () => new Map(follows.map((follow) => [follow.key, follow])),
     [follows],
   );
-  const rows = useMemo(
-    () =>
-      cards.flatMap((show) => {
-        const artist = followsByKey.get(show.artistKey);
-        return artist ? [{ show, artist }] : [];
-      }),
-    [cards, followsByKey],
-  );
+  const { strings } = useLocalisation();
+  const copy = strings.upcomingShows;
+  const iconInk = useThemeColor("on-recap");
+  const hidden = hiddenTickets.useValue();
+  const [first, setFirst] = useState<string>();
+  const rows = useMemo(() => {
+    const visible = cards.flatMap((show) => {
+      if (hidden.has(show.id)) return [];
+      const artist = followsByKey.get(show.artistKey);
+      return artist ? [{ show, artist }] : [];
+    });
+    const index = visible.findIndex(({ show }) => show.id === first);
+    return index > 0 ? [...visible.slice(index), ...visible.slice(0, index)] : visible;
+  }, [cards, followsByKey, first, hidden]);
+  const hide = (index: number) => {
+    const id = rows[index]!.show.id;
+    setFirst(rows[(index + 1) % rows.length]?.show.id);
+    hiddenTickets.set(new Set(hiddenTickets.get()).add(id));
+    void showUndoToast(copy.hidden, () => {
+      const restored = new Set(hiddenTickets.get());
+      restored.delete(id);
+      setFirst(id);
+      hiddenTickets.set(restored);
+    });
+  };
   useEffect(() => {
     appLog("info", "WaveShows", `Home cards=${cards.length} tickets=${rows.length}`);
   }, [cards.length, rows.length]);
@@ -237,18 +278,31 @@ export function UpcomingShows({
             width={cardWidth}
             size={rows.length}
           >
-            {(index, next) => {
+            {(index, next, front) => {
               const { artist, show } = rows[index]!;
               return (
-                <ShowCard
-                  next={next}
-                  fontScale={fontScale}
-                  remaining={rows.length - 1}
-                  show={show}
-                  artist={artist}
-                  cardWidth={cardWidth}
-                  stubWidth={stubWidth}
-                />
+                <>
+                  <ShowCard
+                    next={next}
+                    fontScale={fontScale}
+                    remaining={rows.length - 1}
+                    show={show}
+                    artist={artist}
+                    cardWidth={cardWidth}
+                    stubWidth={stubWidth}
+                  />
+                  {front && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={copy.hide}
+                      hitSlop={6}
+                      className="absolute left-3 top-3 size-9 items-center justify-center rounded-full border border-white/20 bg-black/65"
+                      onPress={() => hide(index)}
+                    >
+                      <IconEyeOff size={20} color={iconInk} />
+                    </Pressable>
+                  )}
+                </>
               );
             }}
           </ShowStack>
