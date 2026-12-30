@@ -33,15 +33,19 @@ export interface TimelineDay<T extends TimelineSong = TimelineSong> {
   readonly actions: readonly TimelineAction<T>[];
 }
 
-const dayKey = (at: number, timeZone?: string): string => {
-  const parts = new Intl.DateTimeFormat("en", {
+/** One formatter per grouping, so a change to the local time zone applies on the next call. */
+const dayKeys = (timeZone?: string): ((at: number) => string) => {
+  const format = new Intl.DateTimeFormat("en", {
     timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).formatToParts(at);
-  const part = (type: string) => parts.find((value) => value.type === type)?.value ?? "";
-  return `${part("year")}-${part("month")}-${part("day")}`;
+  });
+  return (at) => {
+    const parts = format.formatToParts(at);
+    const part = (type: string) => parts.find((value) => value.type === type)?.value ?? "";
+    return `${part("year")}-${part("month")}-${part("day")}`;
+  };
 };
 
 /** Classifies the visible playlist change; ties and mixed batches have deterministic precedence. */
@@ -65,8 +69,10 @@ export const playlistTimelineDays = <T extends TimelineSong>(
   timeZone?: string,
 ): TimelineDay<T>[] => {
   const days = new Map<string, TimelineAction<T>[]>();
+  if (actions.length === 0) return [];
+  const dayKey = dayKeys(timeZone);
   for (const action of actions) {
-    const day = dayKey(action.at, timeZone);
+    const day = dayKey(action.at);
     const group = days.get(day) ?? [];
     group.push(action);
     days.set(day, group);
@@ -92,19 +98,21 @@ export const searchTimelineAction = <T extends TimelineSong>(
       .replace(/[\u0300-\u036f]/g, "")
       .toLocaleLowerCase()
       .match(/[\p{L}\p{N}]+/gu) ?? [];
-  const beforeIds = action.before.map((song) => song.id);
-  const afterIds = action.after.map((song) => song.id);
-  const before = new Set(beforeIds);
-  const after = new Set(afterIds);
-  const rows =
-    action.kind === "remove"
-      ? action.before.filter((song) => !after.has(song.id))
-      : action.kind === "add" || action.kind === "recover"
-        ? action.after.filter((song) => !before.has(song.id))
-        : action.after.filter(
-            (song) =>
-              before.has(song.id) && beforeIds.indexOf(song.id) !== afterIds.indexOf(song.id),
-          );
+  let rows: T[];
+  if (action.kind === "move") {
+    const first = new Map<string, number>();
+    for (let i = action.before.length - 1; i >= 0; i--) first.set(action.before[i]!.id, i);
+    rows = action.after.filter(({ id }, i) => {
+      const position = first.get(id);
+      if (position === undefined) return false;
+      first.delete(id);
+      return position !== i;
+    });
+  } else {
+    const remove = action.kind === "remove";
+    const excluded = new Set((remove ? action.after : action.before).map((song) => song.id));
+    rows = (remove ? action.before : action.after).filter((song) => !excluded.has(song.id));
+  }
   const seen = new Set<string>();
   if (words.length === 0)
     return rows.filter((song) => {
@@ -175,6 +183,49 @@ export const recoverTimelineSongs = <T extends TimelineSong>(
   selectedIds: readonly string[],
 ): T[] => {
   const selected = new Set(selectedIds);
+  const positions = new Map<string, number>();
+  for (let i = current.length - 1; i >= 0; i--) positions.set(current[i]!.id, i);
+  const recordings = new Set(current.map(identity));
+  const visited = new Set<string>();
+  // Each run belongs immediately after its surviving neighbour on the left.
+  // The initial run goes before the first survivor, or at the end if none survived.
+  const runs = new Map<number, T[]>();
+  const initial: T[] = [];
+  let first = current.length;
+  let left = -1;
+  for (const song of historical) {
+    if (visited.has(song.id)) return recoverRepeatedIds(current, historical, selected);
+    visited.add(song.id);
+    const position = positions.get(song.id);
+    if (position !== undefined) {
+      if (left === -1) first = position;
+      left = position;
+      continue;
+    }
+    if (!selected.has(song.id) || recordings.has(identity(song))) continue;
+    recordings.add(identity(song));
+    if (left === -1) initial.push(song);
+    else {
+      const run = runs.get(left) ?? [];
+      run.push(song);
+      runs.set(left, run);
+    }
+  }
+  const result: T[] = [];
+  for (let i = 0; i <= current.length; i++) {
+    for (const song of runs.get(i - 1) ?? []) result.push(song);
+    if (i === first) for (const song of initial) result.push(song);
+    if (i < current.length) result.push(current[i]!);
+  }
+  return result;
+};
+
+// With repeated entry ids, even a later occurrence can anchor a previous insertion.
+const recoverRepeatedIds = <T extends TimelineSong>(
+  current: readonly T[],
+  historical: readonly T[],
+  selected: ReadonlySet<string>,
+): T[] => {
   const result = [...current];
   const known = new Set(result.map((song) => song.id));
   const recordings = new Set(current.map(identity));

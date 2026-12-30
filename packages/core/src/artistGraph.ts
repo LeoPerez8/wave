@@ -270,8 +270,44 @@ export const artistNeighbourhood = (
 export function* artistNeighbourhoodSteps(
   graph: ArtistGraph,
   seeds: readonly string[],
-  { hops = ARTIST_NEIGHBOURHOOD_HOPS, decay = ARTIST_HOP_DECAY }: ArtistNeighbourhoodOptions = {},
+  options: ArtistNeighbourhoodOptions = {},
 ): Generator<void, ArtistNeighbour[]> {
+  const around: ArtistNeighbour[] = [];
+  yield* walkNeighbourhood(
+    graph,
+    seeds,
+    function* (next, hop) {
+      for (const neighbour of yield* rankedSteps(graph, next, hop)) {
+        around.push(neighbour);
+        yield;
+      }
+    },
+    options,
+  );
+  return around;
+}
+
+/** For consumers that only look up closeness by key, without ranking or resolving names. */
+export function* artistClosenessSteps(
+  graph: ArtistGraph,
+  seeds: readonly string[],
+): Generator<void, ReadonlyMap<string, number>> {
+  const result = new Map<string, number>();
+  yield* walkNeighbourhood(graph, seeds, function* (next) {
+    for (const [key, closeness] of next) {
+      result.set(key, closeness);
+      yield;
+    }
+  });
+  return result;
+}
+
+function* walkNeighbourhood(
+  graph: ArtistGraph,
+  seeds: readonly string[],
+  visit: (next: ReadonlyMap<string, number>, hop: number) => Generator<void, void>,
+  { hops = ARTIST_NEIGHBOURHOOD_HOPS, decay = ARTIST_HOP_DECAY }: ArtistNeighbourhoodOptions = {},
+): Generator<void, void> {
   const reached = new Set<string>();
   let frontier = new Map<string, number>();
   for (const seed of seeds) {
@@ -281,7 +317,6 @@ export function* artistNeighbourhoodSteps(
     reached.add(key);
     frontier.set(key, 1);
   }
-  const around: ArtistNeighbour[] = [];
   let leastBefore = 1;
   for (let hop = 1; hop <= hops && frontier.size > 0; hop++) {
     const kept = hop === 1 ? 1 : decay;
@@ -305,12 +340,8 @@ export function* artistNeighbourhoodSteps(
       reached.add(other);
       next.set(other, closeness * scale);
     }
-    for (const neighbour of yield* rankedSteps(graph, next, hop)) {
-      around.push(neighbour);
-      yield;
-    }
+    yield* visit(next, hop);
     leastBefore = least * scale;
     frontier = next;
   }
-  return around;
 }

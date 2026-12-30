@@ -16,6 +16,7 @@ import { artistPhotosEnabled, useArtistPhotosEnabled } from "@/settings/artistPh
 
 import type { ArtistPhotoLookup, ArtistPhotoRecord } from "@wave/client/db/artistPhotos";
 import { publishArtistPhotoBatch, type ArtistPhoto } from "./artistPhotoBatch";
+import { forgetPortraits } from "./portraitCache";
 import { LibraryStore } from "./LibraryStore";
 
 /** Downloaded photos by artist key, loaded from the store when lookups start. */
@@ -118,6 +119,7 @@ export const downloadArtistPhotos = Effect.gen(function* () {
 export const clearArtistPhotos = Effect.gen(function* () {
   const store = yield* LibraryStore;
   photos.set(new Map());
+  yield* Effect.promise(forgetPortraits);
   // Files left behind are overwritten if the photo is downloaded again.
   yield* Effect.tryPromise(() => WaveNative.clearArtistPhotos()).pipe(Effect.ignore);
   yield* store.clearArtistPhotos;

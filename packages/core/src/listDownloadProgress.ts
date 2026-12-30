@@ -67,11 +67,42 @@ export interface ListDownloadsIndex {
   ) => string | null;
 }
 
+/** The journal each index was last found right for. */
+const indexed = new WeakMap<ListDownloadsIndex, readonly YtDownloadJournalJob[]>();
+
+/** Whether [job] says of its songs what [was] said, in all an index counts. */
+const countsAs = (job: YtDownloadJournalJob, was: YtDownloadJournalJob): boolean => {
+  if (job === was) return true;
+  if ((job.phase === "cancelled") !== (was.phase === "cancelled")) return false;
+  if (job.phase === "cancelled") return true;
+  const aliases = job.aliases ?? [];
+  const before = was.aliases ?? [];
+  if (
+    job.song.videoId !== was.song.videoId ||
+    aliases.length !== before.length ||
+    aliases.some((song, i) => song.videoId !== before[i]!.videoId)
+  )
+    return false;
+  const [now] = ytDownloadsFromJournal([job]).jobs;
+  const [then] = ytDownloadsFromJournal([was]).jobs;
+  return sameCountedStatus(now!.status, then!.status);
+};
+
 /** Reuse [before] while the journal changes nothing a list's line can show. */
 export const indexListDownloads = (
   jobs: readonly YtDownloadJournalJob[],
   before?: ListDownloadsIndex,
 ): ListDownloadsIndex => {
+  // A tick of progress changes one job and keeps the rest the very same objects.
+  const known = before === undefined ? undefined : indexed.get(before);
+  if (known !== undefined && known.length === jobs.length) {
+    let at = 0;
+    while (at < jobs.length && countsAs(jobs[at]!, known[at]!)) at += 1;
+    if (at === jobs.length) {
+      indexed.set(before!, jobs);
+      return before!;
+    }
+  }
   const downloads = ytDownloadsFromJournal(jobs);
   const statusOf = ytDownloadStatuses(downloads);
   const videoIds = [
@@ -94,10 +125,12 @@ export const indexListDownloads = (
       (id, i) => id === before.videoIds[i] && sameCountedStatus(statusOf(id), before.statusOf(id)),
     ) &&
     savedPaths.every((path, i) => path === before.savedPaths[i])
-  )
+  ) {
+    indexed.set(before, jobs);
     return before;
+  }
   const paths = new Set(savedPaths);
-  return {
+  const index: ListDownloadsIndex = {
     statusOf,
     active: downloads.jobs.some(
       ({ status }) =>
@@ -122,6 +155,8 @@ export const indexListDownloads = (
       return listDownloadLine(statuses, landed, language, paused);
     },
   };
+  indexed.set(index, jobs);
+  return index;
 };
 
 /** A Library album's id is a number; a YT Music album's browse id never is. */

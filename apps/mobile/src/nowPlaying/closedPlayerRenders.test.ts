@@ -515,3 +515,25 @@ test("a cover double-tap bursts even for an existing favorite, then hides with t
     await act(() => renderer?.unmount());
   }
 });
+
+test("a stream shows the list thumbnail under its full-size cover before caching", async () => {
+  const s = scope();
+  s.sheetShown = true;
+  s.queue.state = { entries, index: 1, context: { kind: "allSongs" } };
+  s.queueTracks.state = new Map([
+    ["yt:vidC", { id: "yt:vidC", thumbPath: null, ytSong: { videoId: "vidC", artworkUrl: null } }],
+  ]);
+  let renderer!: ReactTestRenderer;
+  await act(() => {
+    renderer = create(createElement(PlayerView, playerProps("c")));
+  });
+  try {
+    const images = renderer.root.findAllByType("image" as never);
+    assert.deepEqual(
+      images.map((image) => image.props.source.uri),
+      ["https://i.ytimg.com/vi/vidC/mqdefault.jpg", "file:///covers/c.jpg"],
+    );
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});

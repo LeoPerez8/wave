@@ -1,3 +1,4 @@
+import { knownPortrait, portraitWriter, restorePortraits } from "@/library/portraitCache";
 import { useScreenSight } from "@/lib/screenSight";
 import { isScreenSettled, onScreenSettled } from "@/lib/timing";
 import { online } from "@/native/waveNative";
@@ -63,6 +64,8 @@ const photos = Semaphore.makeUnsafe(2);
 export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
   const enabled = useYtMusicEnabled();
   const isOnlineArtist = "online" in artist;
+  const key = isOnlineArtist ? artistPhotoName(artist.name) || artist.name : "";
+  const cached = isOnlineArtist && enabled ? knownPortrait(key) : undefined;
   const sight = useScreenSight();
   const [photo, setPhoto] = useState<{ name: string; url: string | null } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -70,10 +73,17 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
   // screen settling changes nothing an artist shows (#1439). Only an online
   // artist waits on them, for its photo.
   useEffect(() => {
-    if (!isOnlineArtist || !enabled || !active || photo?.name === artist.name) return;
+    if (
+      !isOnlineArtist ||
+      !enabled ||
+      !active ||
+      cached !== undefined ||
+      photo?.name === artist.name
+    )
+      return;
     let current = true;
     let asked = false;
-    const key = artistPhotoName(artist.name);
+    let restored = false;
     const ready = () =>
       current && sight.visible() && isScreenSettled() && online() && ytMusicEnabled();
     const load = () => {
@@ -85,6 +95,7 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
 
       let pending = artistImages.get(key);
       if (pending === undefined) {
+        const remember = portraitWriter(key);
         pending = loadPlayedArtistImage(
           artist.name,
           { enabled: ytMusicEnabled, settled: isScreenSettled, visible: sight.visible, online },
@@ -100,7 +111,13 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
             ),
         );
         artistImages.set(key, pending);
-        void pending.catch(() => artistImages.forget(key));
+        void pending.then(
+          (url) => {
+            if (url && ytMusicEnabled()) remember(url);
+            if (url) artistImages.forget(key);
+          },
+          () => artistImages.forget(key),
+        );
       }
       return (
         pending
@@ -118,7 +135,13 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
       );
     };
     const ask = () => {
-      if (asked || !current) return;
+      if (asked || !current || !restored) return;
+      const saved = knownPortrait(key);
+      if (saved !== undefined) {
+        asked = true;
+        setPhoto({ name: artist.name, url: saved });
+        return;
+      }
       if (!online()) {
         setFailed(artist.name);
         return;
@@ -134,22 +157,30 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
     };
     const stopSight = sight.subscribe(ask);
     const stopSettled = onScreenSettled(ask);
-    ask();
+    void restorePortraits().then(() => {
+      restored = true;
+      ask();
+    });
     return () => {
       current = false;
       stopSight();
       stopSettled();
     };
-  }, [active, artist.name, enabled, isOnlineArtist, photo?.name, sight]);
+  }, [active, artist.name, cached, enabled, isOnlineArtist, key, photo?.name, sight]);
   return {
     unavailable: isOnlineArtist && !enabled,
     awaitingPhoto:
-      isOnlineArtist && enabled && active && photo?.name !== artist.name && failed !== artist.name,
+      isOnlineArtist &&
+      enabled &&
+      active &&
+      cached === undefined &&
+      photo?.name !== artist.name &&
+      failed !== artist.name,
     image: isOnlineArtist
       ? {
           ...artist,
           placeholder: !enabled,
-          imageUrl: enabled && photo?.name === artist.name ? photo.url : null,
+          imageUrl: enabled ? (cached ?? (photo?.name === artist.name ? photo.url : null)) : null,
         }
       : artist,
     open: () => {

@@ -104,11 +104,11 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
     "@/overlay/undoToast": stubModule(
       `export const showUndoToast=(_, undo)=>{${shared}.undo=undo;};`,
     ),
-    "@/catalog/ArtistImage": stubModule(`
+    "@/catalog/OnlinePortrait": stubModule(`
       import { createElement } from ${reactModule};
-      export const ArtistImage = (props) => {
+      export const OnlinePortrait = (props) => {
         ${shared}.artistImageRenders += 1;
-        return createElement("ArtistImage", props);
+        return createElement("ArtistImage", {...props, artist:{name:props.name}});
       };
     `),
     "./TicketPrint": stubModule(

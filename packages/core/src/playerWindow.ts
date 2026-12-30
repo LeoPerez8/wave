@@ -20,8 +20,13 @@ const PLAYER_WINDOW_BEHIND = 30;
 const PLAYER_WINDOW_AHEAD = PLAYER_WINDOW_SIZE - PLAYER_WINDOW_BEHIND - 1;
 
 /** Whether the queue holds more songs the player can hold (`playerCanHold`) than fit the window. */
-const longerThanWindow = (state: QueueState, streamsOff: boolean): boolean =>
-  state.entries.filter(playerCanHold(streamsOff)).length > PLAYER_WINDOW_SIZE;
+const longerThanWindow = (state: QueueState, streamsOff: boolean): boolean => {
+  if (state.entries.length <= PLAYER_WINDOW_SIZE) return false;
+  const plays = playerCanHold(streamsOff);
+  let count = 0;
+  for (const entry of state.entries) if (plays(entry) && ++count > PLAYER_WINDOW_SIZE) return true;
+  return false;
+};
 
 /**
  * The window around the playing song of a queue with Repeat All: past the
@@ -59,6 +64,20 @@ const wrappedWindow = (list: QueueList, state: QueueState): QueueList => {
  * searched and the player waits. [streamsOff]: YT Music is off.
  */
 export const playerQueueWindow = (state: QueueState, streamsOff = false): QueueList | null => {
+  // One extra playable entry proves the window is shorter than the queue.
+  // When all 101 are playable, neither a lap nor filtering can change this slice.
+  const start = state.index - PLAYER_WINDOW_BEHIND;
+  const end = start + PLAYER_WINDOW_SIZE;
+  if (start >= 0 && end < state.entries.length) {
+    const plays = playerCanHold(streamsOff);
+    let i = start;
+    while (i <= end && plays(state.entries[i]!)) i++;
+    if (i > end)
+      return {
+        keys: state.entries.slice(start, end).map((entry) => entry.key),
+        index: PLAYER_WINDOW_BEHIND,
+      };
+  }
   const list = playerQueueList(state, streamsOff);
   if (list === null || list.index < 0 || !longerThanWindow(state, streamsOff)) return list;
   if (state.repeat === "all") return wrappedWindow(list, state);

@@ -40,6 +40,12 @@ const [{ usePlayedArtist }] = await loadWithStubs<[typeof import("./PlayedEntity
   [import.meta.resolve("./PlayedEntityViews.tsx")],
   {
     ...nativeStubs(),
+    "@/library/portraitCache": stubModule(`
+      const cache = new Map();
+      export const knownPortrait = key => cache.get(key);
+      export const portraitWriter = key => url => cache.set(key,url);
+      export const restorePortraits = async () => {};
+    `),
     "@/lib/screenSight": stubModule(
       `const sight = {
          visible: () => ${t}.visible,
@@ -264,3 +270,24 @@ test(
     }
   },
 );
+
+test("a remounted artist shows the saved portrait before settling, including offline", async () => {
+  harness.loads.length = 0;
+  const artist = { name: "Repeated", online: true } as unknown as Artist;
+  const first = await draw(artist);
+  await act(() => settle(true));
+  await answered();
+  await first.close();
+  settle(false);
+  harness.online = false;
+  const next = await draw(artist);
+  try {
+    assert.equal((next.image() as { imageUrl: string }).imageUrl, "photo:Repeated");
+    assert.equal(next.pending(), false);
+    assert.equal(next.renders(), 1);
+    assert.deepEqual(harness.loads, ["Repeated"]);
+  } finally {
+    await next.close();
+    harness.online = true;
+  }
+});

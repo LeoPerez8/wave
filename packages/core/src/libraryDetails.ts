@@ -83,7 +83,7 @@ const push = <K, V>(map: Map<K, V[]>, key: K, value: V): void => {
 };
 
 /**
- * Pages over [rows]. Its lookups are indexed once, on first use, in one pass
+ * Pages over [rows]. Its lookups are indexed separately on first use
  * over the rows; a page is then the work of its own rows, done once.
  */
 export const createLibraryDetails = <
@@ -93,43 +93,39 @@ export const createLibraryDetails = <
 >(
   rows: LibraryDetailRows<S, A, R>,
 ): LibraryDetails<S, A, R> => {
-  type Index = {
-    readonly albums: Map<number, A>;
-    readonly artists: Map<number, R>;
-    /** Each album's songs, in title order. */
-    readonly albumSongs: Map<number, S[]>;
-    /** Each artist's credited songs, in title order. */
-    readonly creditedSongs: Map<number, S[]>;
-    /** The albums each artist's album credit names. */
-    readonly creditedAlbums: Map<number, A[]>;
-    readonly genreSort: Map<string, string>;
-    /** Each song's place in the Songs list's (title) order. */
-    readonly position: Map<S, number>;
+  const albums = new Map<number, A>();
+  const artists = new Map<number, R>();
+  const albumSongs = new Map<number, number[]>();
+  const creditedSongs = new Map<number, number[]>();
+  const creditedAlbums = new Map<number, A[]>();
+  const genreSort = new Map<string, string>();
+  let haveAlbums = false;
+  let haveArtists = false;
+
+  const albumIndex = () => {
+    if (haveAlbums) return;
+    for (const album of rows.albums) albums.set(album.id, album);
+    for (const genre of rows.genres) genreSort.set(genre.name, genre.sort);
+    for (let i = 0; i < rows.songs.length; i++) push(albumSongs, rows.songs[i]!.albumId, i);
+    haveAlbums = true;
   };
-  let index: Index | null = null;
-  const indexed = (): Index => {
-    if (index !== null) return index;
-    const built: Index = {
-      albums: new Map(rows.albums.map((album) => [album.id, album])),
-      artists: new Map(rows.artists.map((artist) => [artist.id, artist])),
-      albumSongs: new Map(),
-      creditedSongs: new Map(),
-      creditedAlbums: new Map(),
-      genreSort: new Map(rows.genres.map((genre) => [genre.name, genre.sort])),
-      position: new Map(),
-    };
-    for (const [at, song] of rows.songs.entries()) {
-      built.position.set(song, at);
-      push(built.albumSongs, song.albumId, song);
-      for (const artistId of new Set(song.artistIds)) push(built.creditedSongs, artistId, song);
-    }
+
+  const artistIndex = () => {
+    if (haveArtists) return;
+    albumIndex();
+    for (const artist of rows.artists) artists.set(artist.id, artist);
     for (const album of rows.albums) {
-      for (const artistId of new Set(album.albumArtistIds)) {
-        push(built.creditedAlbums, artistId, album);
+      for (const id of new Set(album.albumArtistIds)) push(creditedAlbums, id, album);
+    }
+    for (let i = 0; i < rows.songs.length; i++) {
+      for (const id of rows.songs[i]!.artistIds) {
+        // Repeated credits for this song can only be at the end of its artist's list.
+        const list = creditedSongs.get(id);
+        if (list === undefined) creditedSongs.set(id, [i]);
+        else if (list[list.length - 1] !== i) list.push(i);
       }
     }
-    index = built;
-    return built;
+    haveArtists = true;
   };
 
   const albumGenre = (tracks: readonly S[], genreSort: Map<string, string>): string | null => {
@@ -157,27 +153,30 @@ export const createLibraryDetails = <
   const artistPages = new Map<number, ArtistPage<S, A, R> | undefined>();
 
   const albumPage = (id: number): AlbumPage<S, A> | undefined => {
-    const { albums, albumSongs, genreSort } = indexed();
+    albumIndex();
     const album = albums.get(id);
     if (album === undefined) return undefined;
-    const songs = albumSongs.get(id) ?? [];
+    const songs = (albumSongs.get(id) ?? []).map((i) => rows.songs[i]!);
     const tracks = [...songs].sort(compareAlbumTracks);
     return { album, genre: albumGenre(songs, genreSort), tracks };
   };
 
   const artistPage = (id: number): ArtistPage<S, A, R> | undefined => {
-    const { albums, artists, albumSongs, creditedSongs, creditedAlbums, position } = indexed();
+    artistIndex();
     const row = artists.get(id);
     if (row === undefined) return undefined;
     const ownAlbums = creditedAlbums.get(id) ?? [];
     // Theirs: credited on the song, or on its album (a song shows once).
-    const theirs = new Set<S>(creditedSongs.get(id));
+    const positions = [...(creditedSongs.get(id) ?? [])];
     for (const album of ownAlbums)
-      for (const song of albumSongs.get(album.id) ?? []) theirs.add(song);
-    const songs = [...theirs].sort((a, b) => (position.get(a) ?? 0) - (position.get(b) ?? 0));
+      for (const i of albumSongs.get(album.id) ?? []) positions.push(i);
+    // A repeated row object takes its last position in the title list.
+    positions.sort((a, b) => b - a);
+    const songs = [...new Set(positions.map((i) => rows.songs[i]!))].reverse();
     // Albums filed or credited under them, and those their credited songs are on.
     const onAlbums = new Set<A>(ownAlbums);
-    for (const song of creditedSongs.get(id) ?? []) {
+    for (const i of creditedSongs.get(id) ?? []) {
+      const song = rows.songs[i]!;
       const album = albums.get(song.albumId);
       if (album !== undefined) onAlbums.add(album);
     }

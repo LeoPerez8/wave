@@ -1403,6 +1403,8 @@ export const magicQueueEdits = (
     return NO_EDITS;
   // Clearing Up Next, and its Undo, judge no song.
   if (before.upNextCleared !== after.upNextCleared) return NO_EDITS;
+  // A skip keeps the very same entries: nothing came or went.
+  if (before.entries === after.entries) return NO_EDITS;
   const beforeKeys = new Set(before.entries.map((entry) => entry.key));
   const afterKeys = new Set(after.entries.map((entry) => entry.key));
   const arrived = after.entries.filter((entry) => !beforeKeys.has(entry.key));

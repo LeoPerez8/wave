@@ -363,8 +363,8 @@ export const familyPlays = <Song extends Pick<EntityPlayTotals, "id" | "countedP
  * Returns up to [limit] shares over all known-genre plays, five unless said, for Recap and Stats.
  * Numeric ids are Library songs; string ids are streamed video ids.
  */
-export const genrePlayShares = (
-  songs: readonly EntityPlayTotals[],
+export const genrePlayShares = <Song extends Pick<EntityPlayTotals, "id" | "countedPlays">>(
+  songs: readonly Song[],
   songGenres: readonly RecapSongGenre[],
   limit = RECAP_TOP_GENRES,
 ): RecapGenre[] => {

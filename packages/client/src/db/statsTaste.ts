@@ -69,14 +69,46 @@ export interface StatsTasteHistory {
 
 /** Each song's counted plays of Wave's own in each of [spans]: an import's dates are made up. */
 const monthPlays = (db: LibraryDatabase, spans: readonly ListeningSpan[]): GenreMonthPlays[] => {
-  const rows = db.all<{ month: number; songId: number; countedPlays: number }>(
-    sql`SELECT months.key AS "month", e.song_id AS "songId", count(*) AS "countedPlays"
+  // Bound each JSON row even for imported or synced histories. A sentinel extra
+  // play switches the entire read back to SQL grouping without dropping plays.
+  const maxPlays = 8192;
+  const packed = db.all<{ month: number; ids: string }>(sql`
+    SELECT months.key AS month,
+      (SELECT json_group_array(song_id) FROM (
+        SELECT e.song_id FROM play_events AS e INDEXED BY play_events_history_idx
+        WHERE e.counted = 1 AND e.imported_from IS NULL AND NOT e.removed AND e.song_id IS NOT NULL
+          AND e.started_at >= months.value ->> 'start' AND e.started_at < months.value ->> 'end'
+        LIMIT ${maxPlays + 1}
+      )) AS ids
+    FROM json_each(${JSON.stringify(spans)}) AS months ORDER BY months.key`);
+  const rows: { month: number; songId: number; countedPlays: number }[] = [];
+  for (const { month, ids } of packed) {
+    const songs: number[] = JSON.parse(ids);
+    if (songs.length > maxPlays || songs.some((id) => !Number.isSafeInteger(id))) {
+      return resolveMonthSongs(
+        db,
+        db.all<{ month: number; songId: number; countedPlays: number }>(
+          sql`SELECT months.key AS "month", e.song_id AS "songId", count(*) AS "countedPlays"
       FROM json_each(${JSON.stringify(spans)}) AS months
       CROSS JOIN play_events AS e INDEXED BY play_events_history_idx
       WHERE e.counted = 1 AND e.imported_from IS NULL AND NOT e.removed AND e.song_id IS NOT NULL
         AND e.started_at >= months.value ->> 'start' AND e.started_at < months.value ->> 'end'
       GROUP BY months.key, e.song_id`,
-  );
+        ),
+      );
+    }
+    const counts = new Map<number, number>();
+    for (const id of songs) counts.set(id, (counts.get(id) ?? 0) + 1);
+    for (const songId of [...counts.keys()].sort((a, b) => a - b))
+      rows.push({ month, songId, countedPlays: counts.get(songId)! });
+  }
+  return resolveMonthSongs(db, rows);
+};
+
+const resolveMonthSongs = (
+  db: LibraryDatabase,
+  rows: readonly { month: number; songId: number; countedPlays: number }[],
+): GenreMonthPlays[] => {
   const shown = shownSongs(db, [...new Set(rows.map(({ songId }) => songId))]);
   return rows.map(({ month, songId, countedPlays }) => {
     const song = shown.get(songId)!;

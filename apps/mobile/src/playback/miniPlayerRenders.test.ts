@@ -24,6 +24,8 @@ const core = JSON.stringify(import.meta.resolve("@wave/core"));
 
 /** What the stubs count and hold, by name; and the playback store the mini player reads. */
 interface Scope {
+  enabled: boolean;
+  thumb: string | null;
   renders: Record<string, number>;
   /** What the cover, the button and the lines last showed. */
   shown: Record<string, unknown>;
@@ -44,6 +46,8 @@ const idle: PlaybackState = {
 const scope = (): Scope => {
   const global = globalThis as unknown as Record<string, Scope | undefined>;
   return (global[SCOPE_KEY] ??= {
+    enabled: true,
+    thumb: null,
     renders: {},
     shown: {},
     playback: { state: idle, listeners: new Set() },
@@ -142,6 +146,18 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
     "./actions": stubModule(`
       export const skipToNext = async () => {}, skipToPrevious = async () => {};
       export const togglePlayPause = () => {};
+    `),
+    "@/settings/ytMusic": stubModule(`export const useYtMusicEnabled = () => ${shared}.enabled;`),
+    "@/playback/Queue": stubModule(`
+      const queue = { entries: [{ key: "c", trackId: "yt:video" }], index: 0 };
+      export const queueState = { get: () => queue, subscribe: () => () => {} };
+    `),
+    "@/playback/queueTracks": stubModule(`
+      const state = ${shared};
+      export const queueTracks = {
+        get: () => new Map([["yt:video", { thumbPath: state.thumb, ytSong: {videoId: "video", artworkUrl: "https://lh3.googleusercontent.com/row"} }]]),
+        subscribe: (listener) => { state.playback.listeners.add(listener); return () => state.playback.listeners.delete(listener); },
+      };
     `),
     "./Player": stubModule(`
       const { playback } = ${shared};
@@ -332,6 +348,30 @@ test("a network wait and an interrupted reconnect only ease the thumbnail, keepi
     await report({ waitingForConnection: false });
     assert.equal(timedAnimations(), 4);
   } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("a stream uses its own row cover until its cached thumbnail arrives", async () => {
+  const renderer = await mount();
+  const state = scope();
+  try {
+    await report({ item: { ...song("c"), artworkUri: null } });
+    assert.equal(state.shown.artwork, "https://lh3.googleusercontent.com/row");
+    state.renders = {};
+    await report({});
+    assert.deepEqual(state.renders, {});
+    state.enabled = false;
+    await report({ item: { ...song("c"), artworkUri: null } });
+    assert.equal(state.shown.artwork, undefined);
+    state.thumb = "file:///cached.jpg";
+    await report({});
+    assert.equal(state.shown.artwork, "file:///cached.jpg");
+    await report({ item: { ...song("d"), artworkUri: null } });
+    assert.equal(state.shown.artwork, undefined);
+  } finally {
+    state.enabled = true;
+    state.thumb = null;
     await act(() => renderer.unmount());
   }
 });

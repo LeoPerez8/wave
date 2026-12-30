@@ -1,6 +1,6 @@
 import {
   parseTrackId,
-  tasteLearned,
+  tasteLearnedBatch,
   tasteLearnedSteps,
   tasteLeavesOut,
   tastePlaySignal,
@@ -43,7 +43,7 @@ const DERIVATION_ATTEMPTS = 3;
 
 /** [profile] having learned each of [signals] (`tasteLearned`). */
 const learned = (profile: TasteProfile, signals: readonly TasteSignal[]): TasteProfile =>
-  signals.reduce(tasteLearned, profile);
+  tasteLearnedBatch(profile, signals);
 
 /**
  * Whether [signal] is never on record: a streamed song's star or download.

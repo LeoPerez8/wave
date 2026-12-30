@@ -104,11 +104,27 @@ export const selectLyricsWordCandidates = (
   const words = normalizeSearchText(query).split(" ").filter(Boolean).slice(0, 8);
   if (words.length === 0) return [];
   const column = index.key;
+  // A common first word can have thousands of hits. Probe each posting list
+  // only up to 128 rows and anchor the positional joins on the shortest one.
+  let pivot = 0;
+  if (words.length > 1) {
+    const counts = db.all<{ n: number }>(
+      sql.join(
+        words.map(
+          (word) =>
+            sql`SELECT count(*) AS n FROM (SELECT 1 FROM ${sql.raw(index.words)} WHERE word = ${word} LIMIT 128)`,
+        ),
+        sql` UNION ALL `,
+      ),
+    );
+    for (let i = 1; i < counts.length; i++) if (counts[i]!.n < counts[pivot]!.n) pivot = i;
+  }
+  const anchor = "w" + pivot;
   const joins = words
-    .slice(1)
-    .map(
-      (_, offset) =>
-        `JOIN ${index.words} w${offset + 1} ON w${offset + 1}.${column} = w0.${column} AND w${offset + 1}.position = w${offset}.position + 1`,
+    .map((_, i) =>
+      i === pivot
+        ? ""
+        : `CROSS JOIN ${index.words} w${i} ON w${i}.${column} = ${anchor}.${column} AND w${i}.position = ${anchor}.position + (${i - pivot})`,
     )
     .join(" ");
   const matchWords = sql.join(
@@ -119,10 +135,10 @@ export const selectLyricsWordCandidates = (
     SELECT i.${sql.raw(column)} AS key, i.lyrics AS lyrics
     FROM ${sql.raw(index.texts)} i
     WHERE i.${sql.raw(column)} IN (
-      SELECT DISTINCT w0.${sql.raw(column)}
-      FROM ${sql.raw(index.words)} w0 ${sql.raw(joins)}
+      SELECT DISTINCT ${sql.raw(anchor)}.${sql.raw(column)}
+      FROM ${sql.raw(index.words)} ${sql.raw(anchor)} ${sql.raw(joins)}
       WHERE ${matchWords}
-      ORDER BY w0.${sql.raw(column)}
+      ORDER BY ${sql.raw(anchor)}.${sql.raw(column)}
       LIMIT ${LYRICS_CANDIDATE_LIMIT}
     )
     ORDER BY i.${sql.raw(column)}`);

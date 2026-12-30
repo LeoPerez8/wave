@@ -102,9 +102,9 @@ export const followReleasesCheck = <Y = unknown, R = never>(ports: FollowRelease
             // Do not resurrect a follow removed while the search ran.
             const current = yield* store.getFollow(follow.name);
             if (current === null || current.followedAt !== follow.followedAt) return false;
-            const kept = (yield* store.followReleaseCache).artists.find(
-              (a) => a.key === release.artistKey,
-            );
+            const kept = store.artistReleases
+              ? yield* store.artistReleases(release.artistKey)
+              : (yield* store.followReleaseCache).artists.find((a) => a.key === release.artistKey);
             if (kept === undefined) return false;
             yield* store.saveFollowReleases(
               release.artistKey,

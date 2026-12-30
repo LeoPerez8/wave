@@ -2377,8 +2377,13 @@ const applyLook = (tx: LibraryDatabase, row: SyncLook): SyncLook | null => {
  * none (a Wave from before it did) or a playlist this phone lacks keeps no
  * playlist, and counts for none.
  */
-const playlistContext = (tx: LibraryDatabase, row: SyncPlayRow): string | null => {
+const playlistContext = (
+  tx: LibraryDatabase,
+  row: SyncPlayRow,
+  playlists?: ReadonlyMap<string, string>,
+): string | null => {
   if (row.contextPlaylistId == null) return null;
+  if (playlists !== undefined) return playlists.get(row.contextPlaylistId) ?? null;
   const playlist = tx
     .select({ id: schema.playlists.id })
     .from(schema.playlists)
@@ -2449,17 +2454,33 @@ const applyPlay = (
     unpend(tx, "plays", row.id);
     return creditCar;
   }
+  const values = pulledPlayValues(tx, row, trackIds, splitter);
+  if (values === null) {
+    pend(tx, "plays", row, { songKey: row.songId });
+    return false;
+  }
+  unpend(tx, "plays", row.id);
+  tx.insert(playEvents).values(values).run();
+  return true;
+};
+
+const pulledPlayValues = (
+  tx: LibraryDatabase,
+  row: SyncPlayRow,
+  trackIds: ReadonlyMap<string, number>,
+  splitter: () => Splitter,
+  playlists?: ReadonlyMap<string, string>,
+) => {
   // Keep a stream's video identity even when its file is here, just as a
   // locally recorded stream does. History resolves its current Library song.
   const videoId = row.videoId ?? null;
   const trackId = videoId === null ? trackIds.get(row.songId) : undefined;
-  if (trackId === undefined && videoId === null && row.snapshot == null) {
-    pend(tx, "plays", row, { songKey: row.songId });
-    return false;
-  }
+  if (trackId === undefined && videoId === null && row.snapshot == null) return null;
   const song =
-    trackId === undefined ? undefined : trackQuery(tx).where(eq(schema.tracks.id, trackId)).get();
-  const snapshot =
+    trackId === undefined || row.snapshot != null
+      ? undefined
+      : trackQuery(tx).where(eq(schema.tracks.id, trackId)).get();
+  const snapshot: PlaySnapshot | null =
     row.snapshot === null || row.snapshot === undefined
       ? song === undefined
         ? null
@@ -2478,7 +2499,6 @@ const applyPlay = (
           thumbPath: null,
           artworkUrl: remoteCover(row.snapshot.artworkPath) ?? remoteCover(row.snapshot.thumbPath),
         };
-  unpend(tx, "plays", row.id);
   const streamedSong: YtAlbumSong | null =
     videoId === null
       ? null
@@ -2492,35 +2512,117 @@ const applyPlay = (
           explicit: false,
           albumId: null,
         };
-  tx.insert(playEvents)
-    .values({
-      trackId: trackId ?? null,
-      videoId,
-      snapshot,
-      streamedSong,
-      // A file's play takes the file's song (a trigger); the sync links the rest to theirs
-      // once the pull is applied (`linkSongsSteps`).
-      recordingKey: row.songId,
-      syncId: row.id,
-      startedAt: row.startedAt,
-      listenedMs: row.listenedMs,
-      durationMs: row.durationMs,
-      endReason: row.endReason,
-      counted: row.counted,
-      contextType: row.contextType,
-      contextId: row.contextType === "playlist" ? playlistContext(tx, row) : row.contextId,
-      source: row.source,
-      importedFrom:
-        row.videoId != null && row.id.startsWith(STREAM_IMPORT_PREFIX)
-          ? "streamed-counter"
-          : row.importedFrom,
-      ongoing: false,
-      // Its removal may have come first (`play_removals`).
-      removed: isRemovedPlay(row.id),
-      pushed: true,
-    })
-    .run();
-  return true;
+  return {
+    trackId: trackId ?? null,
+    videoId,
+    snapshot,
+    streamedSong,
+    // A file's play takes the file's song (a trigger); the sync links the rest to theirs
+    // once the pull is applied (`linkSongsSteps`).
+    recordingKey: row.songId,
+    syncId: row.id,
+    startedAt: row.startedAt,
+    listenedMs: row.listenedMs,
+    durationMs: row.durationMs,
+    endReason: row.endReason,
+    counted: row.counted,
+    contextType: row.contextType,
+    contextId: row.contextType === "playlist" ? playlistContext(tx, row, playlists) : row.contextId,
+    source: row.source,
+    importedFrom:
+      row.videoId != null && row.id.startsWith(STREAM_IMPORT_PREFIX)
+        ? "streamed-counter"
+        : row.importedFrom,
+    ongoing: false,
+    // Its removal may have come first (`play_removals`).
+    removed: isRemovedPlay(row.id),
+    pushed: true,
+  } as const;
+};
+
+/**
+ * [rows] applied as `applyPlay` applies each, their lookups and their inserts one statement each.
+ * Runs of new plays are written together; a play already here, one that waits, or one named twice
+ * goes through `applyPlay` in its place, so every row lands in the page's order.
+ */
+const applyPlays = (
+  tx: LibraryDatabase,
+  rows: readonly SyncPlayRow[],
+  trackIds: ReadonlyMap<string, number>,
+  splitter: () => Splitter,
+): boolean => {
+  const { playEvents } = schema;
+  let changed = false;
+  if (rows.length <= 4 || new Set(rows.map((row) => row.id)).size !== rows.length) {
+    for (const row of rows) if (applyPlay(tx, row, trackIds, splitter)) changed = true;
+    return changed;
+  }
+  const ids = JSON.stringify(rows.map((row) => row.id));
+  const held = new Map(
+    tx
+      .all<{
+        syncId: string;
+        id: number;
+        source: string;
+        startedAt: number;
+      }>(
+        sql`SELECT p.value AS "syncId", e.id, e.source, e.started_at AS "startedAt"
+        FROM json_each(${ids}) AS p CROSS JOIN play_events AS e ON e.sync_id = p.value`,
+      )
+      .map((row) => [row.syncId, row] as const),
+  );
+  // Plays this phone sent, back from the account: marked together. One the account may credit
+  // to the car goes through `applyPlay`, which checks the rest.
+  const mayCreditCar = (row: SyncPlayRow, here: { source: string; startedAt: number }): boolean =>
+    row.source === "auto" && here.source === "phone" && here.startedAt === row.startedAt;
+  const back = rows.filter((row) => {
+    const here = held.get(row.id);
+    return here !== undefined && !mayCreditCar(row, here);
+  });
+  if (back.length > 0) {
+    tx.run(
+      sql`UPDATE play_events SET pushed = 1 WHERE id IN (SELECT value FROM json_each(${JSON.stringify(
+        back.map((row) => held.get(row.id)!.id),
+      )}))`,
+    );
+    tx.run(sql`DELETE FROM sync_pending WHERE kind = 'plays'
+      AND id IN (SELECT value FROM json_each(${JSON.stringify(back.map((row) => row.id))}))`);
+  }
+  const contexts = rows.flatMap((row) =>
+    row.contextType === "playlist" && row.contextPlaylistId != null ? [row.contextPlaylistId] : [],
+  );
+  const playlists = new Map(
+    contexts.length === 0
+      ? []
+      : tx
+          .all<{ id: number; syncId: string }>(
+            sql`SELECT id, sync_id AS "syncId" FROM playlists
+            WHERE sync_id IN (SELECT value FROM json_each(${JSON.stringify(contexts)}))`,
+          )
+          .map((row) => [row.syncId, String(row.id)] as const),
+  );
+  let run: NonNullable<ReturnType<typeof pulledPlayValues>>[] = [];
+  const write = (): void => {
+    if (run.length === 0) return;
+    tx.run(sql`DELETE FROM sync_pending WHERE kind = 'plays'
+      AND id IN (SELECT value FROM json_each(${JSON.stringify(run.map((play) => play.syncId))}))`);
+    tx.insert(playEvents).values(run).run();
+    changed = true;
+    run = [];
+  };
+  for (const row of rows) {
+    // Without a snapshot the row reads its song's, or waits for it.
+    const here = held.get(row.id);
+    if (here !== undefined && !mayCreditCar(row, here)) continue;
+    if (here !== undefined || row.snapshot == null) {
+      write();
+      if (applyPlay(tx, row, trackIds, splitter)) changed = true;
+      continue;
+    }
+    run.push(pulledPlayValues(tx, row, trackIds, splitter, playlists)!);
+  }
+  write();
+  return changed;
 };
 
 /** Splits a play's artist credit by the Library's artists (Core's `creditSplitter`). */
@@ -2562,10 +2664,9 @@ const applyRows = (
   }
   settlePulledMarks(tx, changed);
   if (changed.favorites || rows.dislikes.length > 0) settleWaitingDislikes(tx, changed);
-  if (rows.plays.length > 0) {
-    for (const row of rows.plays) {
-      if (applyPlay(tx, row, trackIds, splitter)) changed.plays = true;
-    }
+  for (let i = 0; i < rows.plays.length; i += PULLED_AT_ONCE) {
+    const batch = rows.plays.slice(i, i + PULLED_AT_ONCE);
+    if (applyPlays(tx, batch, trackIds, splitter)) changed.plays = true;
   }
 };
 

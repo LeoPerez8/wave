@@ -2777,6 +2777,7 @@ export {
   MEASURE_AHEAD,
   measureCandidates,
   MEASURE_PAGE,
+  measurementPages,
   nextMeasureCandidates,
   albumGain,
   entryGain,
@@ -3600,6 +3601,7 @@ export type { SeekSource, SongChangeCause } from "./songChangeCause.ts";
 export {
   TASTE_HALF_LIFE_MS,
   tasteLearned,
+  tasteLearnedBatch,
   tasteLearnedSteps,
   tastePlaySignal,
   tasteProfile,

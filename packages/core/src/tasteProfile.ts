@@ -221,6 +221,22 @@ export const tasteLearned = (
   return { at: profile.at, ...scores };
 };
 
+// Snapshot once for the whole batch, keeping the signal order and prior maps intact.
+export const tasteLearnedBatch = (
+  profile: TasteProfile,
+  signals: readonly TasteSignal[],
+): TasteProfile => {
+  if (!signals.length) return profile;
+  const scores: Scores = {
+    songs: new Map(profile.songs),
+    artists: new Map(profile.artists),
+    genres: new Map(profile.genres),
+  };
+  for (const { kind, song, at } of signals)
+    score(scores, kind, song, weightAt({ kind, at }, profile.at));
+  return { at: profile.at, ...scores };
+};
+
 /** Same additions as tasteLearned, with yielding copies of the existing maps.
  * Undefined signals still expose a step, so filtering held signals is bounded too.
  */

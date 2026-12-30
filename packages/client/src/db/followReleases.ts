@@ -4,6 +4,17 @@ import type { LibraryDatabase } from "./database.ts";
 import { countedRecordings } from "./keptPlayTotals.ts";
 import { selectPhoneId, stamped, stampedOnItsOwn, stillStamped } from "./sync.ts";
 import { followReleaseCache, hiddenFollowReleases, albums, artists } from "./schema.ts";
+export const readArtistReleases = (db: LibraryDatabase, key: string) =>
+  db
+    .select({
+      key: followReleaseCache.key,
+      releases: followReleaseCache.releases,
+      checkedAt: followReleaseCache.checkedAt,
+    })
+    .from(followReleaseCache)
+    .where(eq(followReleaseCache.key, key))
+    .get();
+
 export const readFollowReleases = (db: LibraryDatabase) => ({
   artists: db
     .select({

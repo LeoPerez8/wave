@@ -87,6 +87,16 @@ export const ensureDefaultRoot = (db: Database, path: string) => {
   return db.select().from(schema.scanRoots).all();
 };
 
+// A download only needs the current folder policy, never the track counts.
+export const downloadRoots = (db: Database) => {
+  const r = schema.scanRoots;
+  return db
+    .select({ path: r.path, isDefault: r.isDefault, lastScannedAt: r.lastScannedAt })
+    .from(r)
+    .orderBy(asc(r.addedAt), asc(r.path))
+    .all();
+};
+
 export const listRoots = (db: Database) => {
   const { scanRoots, tracks } = schema;
   return db
@@ -94,8 +104,10 @@ export const listRoots = (db: Database) => {
       path: scanRoots.path,
       isDefault: scanRoots.isDefault,
       lastScannedAt: scanRoots.lastScannedAt,
-      trackCount: sql<number>`(SELECT count(*) FROM ${tracks}
-            WHERE substr(${tracks.path}, 1, length(${scanRoots.path}) + 1) = ${scanRoots.path} || '/')`,
+      // In binary order 0 immediately follows /. Qualify the outer path even in a single-table select.
+      trackCount: sql<number>`(SELECT count(*) FROM ${tracks} t
+        WHERE t.path >= (scan_roots.path || '/') COLLATE BINARY
+          AND t.path < (scan_roots.path || '0') COLLATE BINARY)`,
     })
     .from(scanRoots)
     .orderBy(asc(scanRoots.addedAt), asc(scanRoots.path))

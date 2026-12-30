@@ -12,6 +12,7 @@ import {
   type TransitionSound,
   type DjMoodFeatureRow,
 } from "@wave/core";
+import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { DJ_MOOD_MAX_FAILURES, DJ_MOOD_MISS_TTL_MS, DJ_MOOD_RETRY_MS } from "./djMoodFeatures.ts";
 
@@ -45,50 +46,72 @@ const librarySoundGaps = (ids: readonly number[]) => sql`SELECT i.id AS id
       OR json_extract(p.evidence,'$.acousticness.value') IS NULL
       OR json_extract(p.evidence,'$.valence.value') IS NULL)`;
 
-/** Whether the video in column [video] lacks sound, by the verified video views. */
-const videoLacksSound = (video: string) => sql`${sql.raw(video)} <> ''
-  AND NOT EXISTS(SELECT 1 FROM dj_mood_features f WHERE f.video_id=${sql.raw(video)}
-    AND f.energy IS NOT NULL AND f.valence IS NOT NULL AND f.acousticness IS NOT NULL)
-  AND NOT EXISTS(SELECT 1 FROM stream_library_sound s WHERE s.video_id=${sql.raw(video)}
-    AND s.energy IS NOT NULL AND s.valence IS NOT NULL AND s.acousticness IS NOT NULL)`;
+const completeSound = sql`energy IS NOT NULL AND valence IS NOT NULL AND acousticness IS NOT NULL`;
 
-// Uses the same recording and verified video views as the background workers.
+// Bound video ids can reach both sides of the union view through their indexes.
+const videoSoundGaps = (
+  db: LibraryDatabase,
+  videos: readonly string[],
+  playlists: readonly number[],
+  firstOnly: boolean,
+): string[] => {
+  if (!videos.length && !playlists.length) return [];
+  const pending = db.all<{ video: string }>(sql`WITH videos AS (
+    SELECT value AS video FROM json_each(${JSON.stringify(videos)})
+    UNION ALL SELECT CAST(json_extract(yt_song,'$.videoId') AS TEXT) FROM playlist_items
+      WHERE playlist_id IN (SELECT value FROM json_each(${JSON.stringify(playlists)}))
+        AND deleted=0 AND json_valid(yt_song)
+  )
+  SELECT DISTINCT video FROM videos WHERE video <> ''
+    AND NOT EXISTS(SELECT 1 FROM dj_mood_features f WHERE f.video_id=video AND ${completeSound})
+    ORDER BY video`);
+  const missing: string[] = [];
+  for (const batch of chunks(pending, 200)) {
+    const bound = sql.join(
+      batch.map(({ video }) => sql`${video}`),
+      sql`, `,
+    );
+    const heard = new Set(
+      db
+        .all<{ video: string }>(
+          sql`
+      SELECT video_id AS video FROM stream_library_sound
+      WHERE video_id IN (${bound}) AND ${completeSound}`,
+        )
+        .map((row) => row.video),
+    );
+    for (const { video } of batch) {
+      if (heard.has(video)) continue;
+      missing.push(video);
+      if (firstOnly) return missing;
+    }
+  }
+  return missing;
+};
+
 export const missingMenuSound = (
   db: LibraryDatabase,
   ids: readonly number[],
   videos: readonly string[],
   playlists: readonly number[] = [],
 ): boolean =>
-  db.all(sql`WITH videos AS (
-    SELECT value AS video FROM json_each(${JSON.stringify(videos)})
-    UNION ALL SELECT json_extract(yt_song,'$.videoId') FROM playlist_items
-      WHERE playlist_id IN (SELECT value FROM json_each(${JSON.stringify(playlists)}))
-        AND deleted=0 AND json_valid(yt_song)
-  )
-  SELECT 1 FROM (${librarySoundGaps(ids)})
-  UNION ALL SELECT 1 FROM videos WHERE ${videoLacksSound("video")}
-  LIMIT 1`).length > 0;
+  (ids.length > 0 && db.all(sql`${librarySoundGaps(ids)} LIMIT 1`).length > 0) ||
+  videoSoundGaps(db, videos, playlists, true).length > 0;
 
-/**
- * Which of a list's songs lack sound, in one read (#2252): the Library songs of [ids] and the
- * videos of [videos] that `missingMenuSound` would find lacking one at a time, so a native list
- * plans every song's Fix Song with no read at the hold.
- */
+/** Plan every song's Fix Song in advance so holding a native list item needs no read (#2252). */
 export const menuSoundGaps = (
   db: LibraryDatabase,
   ids: readonly number[],
   videos: readonly string[],
-): { readonly ids: number[]; readonly videos: string[] } => {
-  if (ids.length === 0 && videos.length === 0) return { ids: [], videos: [] };
-  const rows = db.all<{ id: number | null; video: string | null }>(sql`
-    SELECT id, NULL AS video FROM (${librarySoundGaps(ids)})
-    UNION SELECT NULL, value FROM json_each(${JSON.stringify(videos)})
-      WHERE ${videoLacksSound("value")}`);
-  return {
-    ids: rows.flatMap((row) => (row.id === null ? [] : [row.id])),
-    videos: rows.flatMap((row) => (row.video === null ? [] : [row.video])),
-  };
-};
+): { readonly ids: number[]; readonly videos: string[] } => ({
+  ids:
+    ids.length === 0
+      ? []
+      : db
+          .all<{ id: number }>(sql`SELECT DISTINCT id FROM (${librarySoundGaps(ids)}) ORDER BY id`)
+          .map((row) => row.id),
+  videos: videoSoundGaps(db, videos, [], false),
+});
 
 export const DJ_LIBRARY_MOOD_MISS_TTL_MS = DJ_MOOD_MISS_TTL_MS;
 export const DJ_LIBRARY_MOOD_PAGE_SIZE = 40;

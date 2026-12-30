@@ -4,6 +4,7 @@ import {
   type FollowShowCacheRow,
 } from "@wave/client/db/followShows";
 import {
+  readArtistReleases,
   readFollowReleases,
   readReleaseDeezerIds,
   saveFollowReleases,
@@ -38,6 +39,9 @@ export interface FollowStore {
   readonly followShowCache: Effect.Effect<ReturnType<typeof readFollowShows>, LibraryStoreError>;
   /** Replaces one artist's saved shows (a new country replaces the old country's). */
   readonly saveFollowShows: (row: FollowShowCacheRow) => Effect.Effect<void, LibraryStoreError>;
+  readonly artistReleases?: (
+    key: string,
+  ) => Effect.Effect<ReturnType<typeof readArtistReleases>, LibraryStoreError>;
   readonly followReleaseCache: Effect.Effect<FollowReleaseCache, LibraryStoreError>;
   /** Replaces [key]'s kept releases; [deezerId], when given, is kept with them. */
   readonly saveFollowReleases: (
@@ -93,6 +97,7 @@ export const followStore = ({ db, attempt, writeAttempt }: LibraryStoreAccess): 
   return {
     followShowCache: attempt("read shows", (db) => readFollowShows(db)),
     saveFollowShows: (row) => writeAttempt("save shows", () => saveFollowShows(db, row)),
+    artistReleases: (key) => attempt("read artist releases", (db) => readArtistReleases(db, key)),
     followReleaseCache: attempt("read follow release cache", (db) => readFollowReleases(db)),
     saveFollowReleases: (key, releases, checkedAt, deezerId) =>
       writeAttempt("save follow releases", () =>

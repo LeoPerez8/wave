@@ -131,11 +131,16 @@ export const searchingAfter = (
 export const withHeldCurrent = (state: QueueState, way: PlayingWay = "on"): QueueState => {
   const current = state.entries[state.index];
   if (current === undefined || !isUnsearchedTrackId(current.trackId)) return state;
-  const after = state.entries.findIndex((entry, at) => at > state.index && held(entry));
-  let before = state.index - 1;
-  while (before >= 0 && !held(state.entries[before]!)) before -= 1;
-  const index = way === "back" ? (before >= 0 ? before : after) : after >= 0 ? after : before;
-  return { ...state, index };
+  const step = way === "back" ? -1 : 1;
+  for (const delta of [step, -step]) {
+    for (
+      let index = state.index + delta;
+      index >= 0 && index < state.entries.length;
+      index += delta
+    )
+      if (held(state.entries[index]!)) return { ...state, index };
+  }
+  return { ...state, index: -1 };
 };
 
 /** Which way the queue goes past songs that don't play: on, or back for Previous. */
@@ -357,7 +362,10 @@ export const passedOverNotice = (
 ): string | null => {
   const from = before.entries[before.index];
   if (from === undefined) return null;
-  const start = after.entries.findIndex((entry) => entry.key === from.key);
+  const start =
+    before.entries === after.entries
+      ? before.index
+      : after.entries.findIndex((entry) => entry.key === from.key);
   if (start < 0 || after.index <= start + 1) return null;
   const songs = after.entries.slice(start + 1, after.index).flatMap((entry) => {
     const song = readUnsearchedTrackId(entry.trackId);

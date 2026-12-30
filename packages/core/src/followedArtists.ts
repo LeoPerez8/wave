@@ -566,6 +566,25 @@ export const unmatchFollowRelease = (
 export type FollowCheckContext = "home" | "background";
 export const checkDue = (last: number | null, now: number, context: FollowCheckContext): boolean =>
   last === null || now - last >= (context === "home" ? 12 : 24) * 3_600_000;
+// Checks often stop at the first artist. Index longer lists only as the check progresses.
+const firstCheck = <T extends { readonly key: string }>(rows: readonly T[]) => {
+  let next = 0;
+  let requests = 0;
+  let seen: Map<string, T> | undefined;
+  return (key: string): T | undefined => {
+    if (rows.length < 64 || requests++ < 4) return rows.find((row) => row.key === key);
+    seen ??= new Map();
+    const hit = seen.get(key);
+    if (hit !== undefined) return hit;
+    while (next < rows.length) {
+      const row = rows[next++]!;
+      if (!seen.has(row.key)) seen.set(row.key, row);
+      if (row.key === key) return row;
+    }
+    return undefined;
+  };
+};
+
 /**
  * Whether a Follows check has anything to ask for: the switch is on and some follow's releases,
  * or a shows-level follow's shows in `country` ("" when shows can't be checked), are due.
@@ -582,15 +601,18 @@ export const followCheckDue = (input: {
   readonly country: string;
   readonly now: number;
   readonly context: FollowCheckContext;
-}): boolean =>
-  input.enabled &&
-  input.follows.some((follow) => {
-    const releases = input.releaseChecks.find((c) => c.key === follow.key);
+}): boolean => {
+  if (!input.enabled) return false;
+  const release = firstCheck(input.releaseChecks);
+  const show = firstCheck(input.showChecks);
+  return input.follows.some((follow) => {
+    const releases = release(follow.key);
     if (checkDue(releases?.checkedAt ?? null, input.now, input.context)) return true;
     if (follow.level !== "shows" || input.country === "") return false;
-    const shows = input.showChecks.find((c) => c.key === follow.key);
+    const shows = show(follow.key);
     return shows?.country !== input.country || checkDue(shows.checkedAt, input.now, input.context);
   });
+};
 /**
  * The artists a show check may ask about in a UTC day: Wave's sync service
  * allows each account 200 Ticketmaster attraction searches and 200 event
@@ -628,16 +650,18 @@ export const dueShowChecks = <F extends FollowedArtist>(input: {
   readonly country: string;
   readonly now: number;
   readonly context: FollowCheckContext;
-}): F[] =>
-  input.follows
+}): F[] => {
+  const show = firstCheck(input.showChecks);
+  return input.follows
     .filter((follow) => follow.level === "shows")
     .map((follow) => {
-      const check = input.showChecks.find((c) => c.key === follow.key);
+      const check = show(follow.key);
       return { follow, checkedAt: check?.country === input.country ? check.checkedAt : 0 };
     })
     .filter(({ checkedAt }) => checkedAt === 0 || checkDue(checkedAt, input.now, input.context))
     .sort((a, b) => a.checkedAt - b.checkedAt)
     .map(({ follow }) => follow);
+};
 export const releaseDateLine = (date: string, now: number, strings: Catalogue = en): string => {
   const [year, month, day] = date.split("-").map(Number) as [number, number, number];
   const today = new Date(now);

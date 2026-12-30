@@ -522,3 +522,20 @@ describe("selectPlaylistTotals", () => {
     });
   });
 });
+
+test("batch mosaics keep playlist order and look beyond repeated covers after a Library edit", () => {
+  const entries = Array.from({ length: 20 }, (_, i) =>
+    stream(yt(String(i), { artworkUrl: i < 17 ? "same" : "tile-" + i })),
+  );
+  for (let i = 0; i < 5; i++) {
+    createPlaylist(db, "Long " + i, [library("Airbag"), ...entries], 20);
+  }
+  selectPlaylists(db);
+  db.run(sql`UPDATE tracks SET duration_ms = duration_ms + 1`);
+  const covers = selectPlaylistCovers(db);
+  const totals = selectPlaylistTotals(db);
+  for (const row of selectPlaylists(db)) {
+    assert.deepEqual(row.thumbPaths, covers.get(row.id)?.thumbPaths);
+    assert.equal(row.durationMs, totals.get(row.id)?.durationMs);
+  }
+});

@@ -43,6 +43,8 @@ import {
   countedListeningPage,
   type CountedListeningPage,
   creditedPlayTotals,
+  genreSongCounts,
+  type GenreSongCount,
   songGenres,
   songPlayTotals,
   trackPlayTotals,
@@ -106,7 +108,11 @@ export interface StatsStore {
    */
   readonly songPlayTotals: (
     window: StatsWindow,
+    limit?: number,
   ) => Effect.Effect<readonly SongPlayTotals[], LibraryStoreError>;
+  readonly genreSongCounts: (
+    window: StatsWindow,
+  ) => Effect.Effect<readonly GenreSongCount[], LibraryStoreError>;
   /** Each song's own plays within [window], for Stats' Songs page (Core's `statsSongLists`). */
   readonly statsSongPlays: (
     window: StatsWindow,
@@ -318,7 +324,9 @@ export const statsStore = ({
     trackPlayTotals: (window, trackIds) =>
       attempt("sum up song plays", (db) => trackPlayTotals(db, window, trackIds)),
 
-    songPlayTotals: (window) => attempt("sum up song plays", (db) => songPlayTotals(db, window)),
+    songPlayTotals: (window, limit) =>
+      attempt("sum up song plays", (db) => songPlayTotals(db, window, limit)),
+    genreSongCounts: (window) => attempt("sum up genre plays", (db) => genreSongCounts(db, window)),
     statsSongPlays: (window) =>
       attempt("read each song's plays", (db) => statsSongPlays(db, window)),
     statsHabitsInput: (now) => attempt("read the year's plays", (db) => statsHabitsInput(db, now)),

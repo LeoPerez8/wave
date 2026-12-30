@@ -735,27 +735,38 @@ export const restorePlaylistItems = (
     const stampedNow = stamped(playlistItems, now);
     const restoreStamp = { ...stampedNow, restoredAt: stampedNow.changedAt };
     let restored = 0;
+    const blocked = new Set(held.map(playlistSongKey));
+    const byStamp = new Map<number, number[]>();
     for (const { itemId, changedAt } of removal.entries) {
-      const row = tx
-        .select()
-        .from(playlistItems)
-        .where(
-          and(
-            eq(playlistItems.id, itemId),
-            eq(playlistItems.playlistId, playlistId),
-            eq(playlistItems.deleted, true),
-            stillStamped(playlistItems, changedAt),
-          ),
-        )
-        .get();
-      if (row === undefined) continue;
-      const song = removedSong(playlistId, row);
-      if (song === null || planPlaylistSongs(held, [song]).add.length === 0) continue;
-      tx.update(playlistItems)
-        .set({ deleted: false, removedAt: null, ...restoreStamp })
-        .where(eq(playlistItems.id, itemId))
-        .run();
-      restored++;
+      const ids = byStamp.get(changedAt) ?? [];
+      ids.push(itemId);
+      byStamp.set(changedAt, ids);
+    }
+    for (const [changedAt, ids] of byStamp) {
+      for (const batch of chunks(ids, INSERT_CHUNK)) {
+        const rows = tx
+          .select()
+          .from(playlistItems)
+          .where(
+            and(
+              inArray(playlistItems.id, batch),
+              eq(playlistItems.playlistId, playlistId),
+              eq(playlistItems.deleted, true),
+              stillStamped(playlistItems, changedAt),
+            ),
+          )
+          .all();
+        const valid = rows.flatMap((row) => {
+          const song = removedSong(playlistId, row);
+          return song === null || blocked.has(playlistSongKey(song)) ? [] : [row.id];
+        });
+        if (valid.length === 0) continue;
+        tx.update(playlistItems)
+          .set({ deleted: false, removedAt: null, ...restoreStamp })
+          .where(inArray(playlistItems.id, valid))
+          .run();
+        restored += valid.length;
+      }
     }
     // A streamed entry may have downloaded while the toast was showing.
     linkPlaylistEntries(tx, now);
@@ -1336,9 +1347,13 @@ const liveStoredSongs = (db: LibraryDatabase, which: SQL | undefined) => {
  * decoded; a deleted playlist's aren't read.
  */
 export const selectUnsearchedEntries = (db: LibraryDatabase): PlaylistUnsearched[] => {
-  const rows = liveStoredSongs(db, storedUnsearched)
-    .orderBy(asc(schema.playlistItems.playlistId), ...IN_ORDER)
-    .all();
+  // Every decodable unsearched entry has a text title. Walk just that index range.
+  const rows = db.all<{ playlistId: number; ytSong: string }>(sql`
+    SELECT playlist_items.playlist_id AS playlistId, playlist_items.yt_song AS ytSong
+    FROM playlist_items INDEXED BY playlist_items_unsearched_title_idx CROSS JOIN playlists
+    WHERE playlists.id = playlist_items.playlist_id AND ${storedUnsearchedTitle} >= ''
+      AND ${live} AND ${livePlaylist} AND ${storedUnsearched}
+    ORDER BY playlist_items.playlist_id, playlist_items.order_key, playlist_items.sync_id`);
   const byPlaylist = new Map<number, UnsearchedSong[]>();
   for (const { playlistId, ytSong } of rows) {
     const stored = decode(playlistId, ytSong);
@@ -1766,9 +1781,60 @@ interface PlaylistSummary {
  */
 const summaryCache = new WeakMap<
   LibraryDatabase,
-  Map<number, { readonly at: string; readonly summary: PlaylistSummary }>
+  Map<
+    number,
+    {
+      readonly at: string;
+      readonly own: number;
+      readonly streams: PartSums | null;
+      readonly summary: PlaylistSummary;
+    }
+  >
 >();
 
+/** Every playlist's top entries in one statement; those with too few covers there are read whole. */
+const firstCovers = (db: LibraryDatabase, ids: readonly number[]): Map<number, PlaylistCovers> => {
+  const found = new Map<number, PlaylistCovers>();
+  const short: number[] = [];
+  for (const { id, tops } of db.all<{ id: number; tops: string }>(sql`
+    SELECT ids.value AS id, (
+      SELECT json_group_array(json_array(coalesce(aw.hash, items.url),
+        coalesce(aw.thumb_path, items.url), coalesce(aw.path, items.url)))
+      FROM (
+        SELECT al.artwork_hash,
+          CASE WHEN json_valid(pi.yt_song) THEN
+            CASE json_type(pi.yt_song, '$.artworkUrl')
+              WHEN 'text' THEN json_extract(pi.yt_song, '$.artworkUrl')
+            END
+          END AS url
+        FROM playlist_items pi
+        LEFT JOIN tracks t ON t.id = pi.track_id
+        LEFT JOIN albums al ON al.id = t.album_id
+        WHERE pi.playlist_id = ids.value AND NOT pi.deleted
+        ORDER BY pi.order_key, pi.sync_id
+        LIMIT ${FIRST_WALK}
+      ) AS items LEFT JOIN artwork aw ON aw.hash = items.artwork_hash) AS tops
+    FROM json_each(${JSON.stringify(ids)}) AS ids`)) {
+    const rows = JSON.parse(tops) as [string | null, string, string][];
+    const tiles = new Map<string, readonly [string, string]>();
+    for (const [cover, thumb, path] of rows)
+      if (cover !== null && !tiles.has(cover) && tiles.size < MOSAIC_TILES)
+        tiles.set(cover, [thumb, path]);
+    if (tiles.size < MOSAIC_TILES && rows.length === FIRST_WALK) short.push(id);
+    else if (tiles.size > 0)
+      found.set(id, {
+        thumbPaths: playlistMosaic([...tiles.values()].map(([thumb]) => thumb)),
+        artworkPaths: playlistMosaic([...tiles.values()].map(([, path]) => path)),
+      });
+  }
+  if (short.length > 0)
+    for (const [id, covers] of selectPlaylistCovers(db, short)) found.set(id, covers);
+  return found;
+};
+interface PartSums extends PlaylistTotals {
+  readonly playlistId: number;
+  readonly addedAt: number;
+}
 /**
  * [playlistIds]' mosaics, totals and newest entry dates. Those whose entries (or the Library's
  * tracks, albums and covers) changed since they were last worked out are
@@ -1799,29 +1865,64 @@ const playlistSummaries = (
   const at = (id: number): string => `${revisions.get(id) ?? 0}:${library}`;
   const stale = playlistIds.filter((id) => cache.get(id)?.at !== at(id));
   if (stale.length > 0) {
-    const covers = selectPlaylistCovers(db, stale);
-    const latest = new Map(
+    const covers =
+      stale.length <= WALKED_MOSAICS ? selectPlaylistCovers(db, stale) : firstCovers(db, stale);
+    // Only edits to this playlist invalidate the streamed entries' totals.
+    const own = (id: number) => revisions.get(id) ?? 0;
+    const unread = stale.filter((id) => cache.get(id)?.own !== own(id));
+    const parts = new Map<number, PartSums | null>();
+    if (unread.length > 0) {
+      const read = new Map(
+        db
+          .all<PartSums>(
+            sql`SELECT pi.playlist_id AS playlistId, count(*) AS trackCount,
+          coalesce(sum(CASE WHEN json_valid(pi.yt_song) THEN json_extract(pi.yt_song, '$.durationMs') END), 0) AS durationMs,
+          coalesce(sum(${READABLE_UNAVAILABLE_SONG}), 0) AS unavailableCount,
+          coalesce(sum(CASE WHEN json_valid(pi.yt_song) THEN coalesce(json_extract(pi.yt_song, '$.durationMs') <= 0, 1) ELSE 1 END), 0) AS unknownLengthCount,
+          max(pi.added_at) AS addedAt
+        FROM playlist_items pi INDEXED BY playlist_items_playlist_order_idx
+        WHERE pi.track_id IS NULL AND NOT pi.deleted AND (${READABLE_YT_SONG} OR ${READABLE_UNSEARCHED_SONG} OR ${READABLE_UNAVAILABLE_SONG}) AND ${entriesOf(unread)}
+        GROUP BY pi.playlist_id`,
+          )
+          .map((row) => [row.playlistId, row]),
+      );
+      for (const id of unread) parts.set(id, read.get(id) ?? null);
+    }
+    const files = new Map(
       db
-        .all<{ playlistId: number; addedAt: number }>(
-          sql`
-        SELECT pi.playlist_id AS playlistId, max(pi.added_at) AS addedAt
-        FROM playlist_items pi
-        LEFT JOIN tracks t ON t.id = pi.track_id
-        WHERE ${READABLE_PLAYLIST_ENTRY} AND ${entriesOf(stale)}
+        .all<PartSums>(
+          sql`SELECT pi.playlist_id AS playlistId, count(*) AS trackCount,
+          coalesce(sum(t.duration_ms), 0) AS durationMs, 0 AS unavailableCount,
+          coalesce(sum(t.duration_ms IS NULL OR t.duration_ms <= 0), 0) AS unknownLengthCount,
+          max(pi.added_at) AS addedAt
+        FROM playlist_items pi JOIN tracks t ON t.id = pi.track_id
+        WHERE NOT pi.deleted AND ${entriesOf(stale)}
         GROUP BY pi.playlist_id`,
         )
-        .map((row) => [row.playlistId, row.addedAt]),
+        .map((row) => [row.playlistId, row]),
     );
-    const uncounted = stale.filter((id) => counted?.get(id) === undefined);
-    const totals = uncounted.length === 0 ? new Map() : selectPlaylistTotals(db, uncounted);
     for (const id of stale) {
+      const streams = parts.has(id) ? (parts.get(id) ?? null) : (cache.get(id)?.streams ?? null);
+      const filesHere = files.get(id);
+      const lastEntryAddedAt =
+        streams === null
+          ? (filesHere?.addedAt ?? null)
+          : Math.max(streams.addedAt, filesHere?.addedAt ?? -Infinity);
       countSummarized(id);
       cache.set(id, {
         at: at(id),
+        own: own(id),
+        streams,
         summary: {
           covers: covers.get(id) ?? NO_COVERS,
-          totals: counted?.get(id) ?? totals.get(id) ?? NO_SONGS,
-          lastEntryAddedAt: latest.get(id) ?? null,
+          totals: counted?.get(id) ?? {
+            trackCount: (streams?.trackCount ?? 0) + (filesHere?.trackCount ?? 0),
+            durationMs: (streams?.durationMs ?? 0) + (filesHere?.durationMs ?? 0),
+            unavailableCount: streams?.unavailableCount ?? 0,
+            unknownLengthCount:
+              (streams?.unknownLengthCount ?? 0) + (filesHere?.unknownLengthCount ?? 0),
+          },
+          lastEntryAddedAt,
         },
       });
     }

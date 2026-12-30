@@ -184,14 +184,19 @@ const recountDays = (db: LibraryDatabase, limit: number): number => {
   db.transaction((tx) => {
     const sums = (
       rows: readonly { song: string; bucket: number }[],
-      read: (row: { song: string; bucket: number }) => SQL,
+      read: (asked: string) => SQL,
     ) => {
       const kept: Sums[] = [];
       const gone: { song: string; bucket: number }[] = [];
-      for (const row of rows) {
-        const sum = tx.get<{ plays: number; listened: number | null; latest: number | null }>(
-          read(row),
-        )!;
+      const found = new Map(
+        tx
+          .all<{ at: number; plays: number; listened: number | null; latest: number | null }>(
+            read(JSON.stringify(rows.map((row) => [row.song, row.bucket]))),
+          )
+          .map((row) => [Number(row.at), row]),
+      );
+      for (const [i, row] of rows.entries()) {
+        const sum = found.get(i) ?? { plays: 0, listened: null, latest: null };
         if (sum.plays > 0)
           kept.push({
             ...row,
@@ -203,11 +208,15 @@ const recountDays = (db: LibraryDatabase, limit: number): number => {
       }
       return { kept, gone };
     };
+    // IS also finds the unlinked plays (u:, with a null song_id) through the song index.
     const days = sums(
       owed.map(({ song, day }) => ({ song, bucket: day })),
-      ({ song, bucket }) => sql`SELECT count(*) AS plays, sum(e.listened_ms) AS listened,
-        max(e.started_at) AS latest FROM play_events AS e WHERE e.counted AND NOT e.removed AND ${playsOf(song)}
-        AND e.started_at BETWEEN ${bucket * DAY_MS} AND ${bucket * DAY_MS + DAY_MS - 1}`,
+      (asked) => sql`SELECT o.key AS at, count(e.id) AS plays, sum(e.listened_ms) AS listened,
+        max(e.started_at) AS latest FROM json_each(${asked}) AS o CROSS JOIN play_events AS e
+        ON e.song_id IS CASE WHEN (o.value ->> 0) LIKE 's:%' THEN CAST(substr(o.value ->> 0, 3) AS integer) END
+        AND e.started_at BETWEEN (o.value ->> 1) * ${sql.raw(String(DAY_MS))}
+          AND (o.value ->> 1) * ${sql.raw(String(DAY_MS))} + ${sql.raw(String(DAY_MS - 1))}
+        WHERE e.counted AND NOT e.removed GROUP BY o.key`,
     );
     writeBuckets(tx, 0, days.kept, days.gone);
     const blocks = new Map<string, { song: string; bucket: number }>();
@@ -217,11 +226,14 @@ const recountDays = (db: LibraryDatabase, limit: number): number => {
     }
     const sum = sums(
       [...blocks.values()],
-      ({ song, bucket }) => sql`SELECT
-        coalesce(sum(counted_plays), 0) AS plays, sum(listened_ms) AS listened,
-        max(latest_play_at) AS latest FROM play_buckets
-      WHERE song = ${song} AND span = 0
-        AND bucket BETWEEN ${bucket * KEPT_BLOCK_DAYS} AND ${bucket * KEPT_BLOCK_DAYS + KEPT_BLOCK_DAYS - 1}`,
+      (
+        asked,
+      ) => sql`SELECT o.key AS at, sum(b.counted_plays) AS plays, sum(b.listened_ms) AS listened,
+        max(b.latest_play_at) AS latest FROM json_each(${asked}) AS o CROSS JOIN play_buckets AS b
+        ON b.song = o.value ->> 0 AND b.span = 0
+        AND b.bucket BETWEEN (o.value ->> 1) * ${sql.raw(String(KEPT_BLOCK_DAYS))}
+          AND (o.value ->> 1) * ${sql.raw(String(KEPT_BLOCK_DAYS))} + ${sql.raw(String(KEPT_BLOCK_DAYS - 1))}
+        GROUP BY o.key`,
     );
     writeBuckets(tx, 1, sum.kept, sum.gone);
     tx.run(sql`DELETE FROM owed_days WHERE (song, day) IN
@@ -476,35 +488,55 @@ const writeCredits = (
   hinted: readonly string[],
 ) => {
   db.transaction((tx) => {
+    // Each statement compiles the credit triggers, so group the writes by kind.
+    const keptOf = new Map<string, Map<string, Credit>>();
+    for (const { song, ...credit } of tx.all<Credit & { song: string }>(
+      sql`SELECT song, kind, entity, weight, album_id AS "albumId", artist_id AS "artistId"
+        FROM play_credits WHERE song IN (SELECT value FROM json_each(${JSON.stringify([...settled.keys()])}))`,
+    )) {
+      let kept = keptOf.get(song);
+      if (kept === undefined) keptOf.set(song, (kept = new Map()));
+      kept.set(`${credit.kind}\u0000${credit.entity}`, credit);
+    }
+    const gone: [string, string, string][] = [];
+    const added: (string | number | null)[][] = [];
+    const marks: (string | number | null)[][] = [];
     for (const [song, { credits, songTrack, online: isOnline, albumHint }] of settled) {
-      const kept = new Map(
-        tx
-          .all<Credit>(
-            sql`SELECT kind, entity, weight, album_id AS "albumId", artist_id AS "artistId"
-            FROM play_credits WHERE song = ${song}`,
-          )
-          .map((credit) => [`${credit.kind}\u0000${credit.entity}`, credit]),
-      );
+      const kept = keptOf.get(song);
       const wanted = new Map(
         credits.map((credit) => [`${credit.kind}\u0000${credit.entity}`, credit]),
       );
-      for (const [key, credit] of kept) {
+      for (const [key, credit] of kept ?? []) {
         const next = wanted.get(key);
-        if (next !== undefined && sameCredit(next, credit)) continue;
-        tx.run(sql`DELETE FROM play_credits WHERE song = ${song} AND kind = ${credit.kind}
-          AND entity = ${credit.entity}`);
+        if (next === undefined || !sameCredit(next, credit))
+          gone.push([song, credit.kind, credit.entity]);
       }
       for (const [key, credit] of wanted) {
-        const previous = kept.get(key);
-        if (previous !== undefined && sameCredit(previous, credit)) continue;
-        tx.run(sql`INSERT INTO play_credits (song, kind, entity, weight, album_id, artist_id)
-          VALUES (${song}, ${credit.kind}, ${credit.entity}, ${credit.weight}, ${credit.albumId},
-            ${credit.artistId})`);
+        const previous = kept?.get(key);
+        if (previous === undefined || !sameCredit(previous, credit))
+          added.push([
+            song,
+            credit.kind,
+            credit.entity,
+            credit.weight,
+            credit.albumId,
+            credit.artistId,
+          ]);
       }
-      tx.run(sql`UPDATE played_songs SET state = 2, song_track = ${songTrack},
-        online = ${isOnline ? 1 : 0}, album_hint = ${albumHint}
-        WHERE song = ${song} AND state = 1`);
+      marks.push([song, songTrack, isOnline ? 1 : 0, albumHint]);
     }
+    if (gone.length > 0)
+      tx.run(sql`DELETE FROM play_credits WHERE (song, kind, entity) IN (SELECT value ->> 0, value ->> 1,
+        value ->> 2 FROM json_each(${JSON.stringify(gone)}))`);
+    if (added.length > 0)
+      tx.run(sql`INSERT INTO play_credits (song, kind, entity, weight, album_id, artist_id)
+        SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, value ->> 4, value ->> 5
+        FROM json_each(${JSON.stringify(added)})`);
+    // +state keeps the lookup on the song key instead of scanning every unsettled song.
+    if (marks.length > 0)
+      tx.run(sql`UPDATE played_songs SET state = 2, song_track = m.value ->> 1,
+        online = m.value ->> 2, album_hint = m.value ->> 3
+        FROM json_each(${JSON.stringify(marks)}) AS m WHERE song = m.value ->> 0 AND +state = 1`);
     for (const entity of online)
       // The latest played song crediting it names it, as Home's Recently played does.
       tx.run(sql`INSERT INTO played_entities (kind, entity, sort_key, item, played_at)
@@ -910,6 +942,10 @@ export const keptArtistFirstPlays = (
     .map(({ entity, firstPlayAt }) => ({ id: wanted.get(entity)!, firstPlayAt }));
 };
 
+/** Raw song sums for settled totals, before resolving display metadata. */
+export const keptSongSums = (window: StatsWindow) =>
+  creditedTotalsSql("song", keptTotalsPlan(window));
+
 /**
  * Each song's counted plays over [window], in no order, as `songPlayTotals` sums them: every
  * play of the song, shown by its file or its stream (`songRankings`). Null while the kept
@@ -918,10 +954,23 @@ export const keptArtistFirstPlays = (
 export const keptSongPlayTotals = (
   db: LibraryDatabase,
   window: StatsWindow,
+  limit?: number,
 ): SongPlayTotals[] | null => {
   if (!keptTotalsSettled(db)) return null;
-  const totals = creditedTotalsSql("song", keptTotalsPlan(window));
+  const totals = keptSongSums(window);
   if (totals === null) return [];
+  // Keep every numeric tie so Core still settles the order by title and reference.
+  if (limit !== undefined && Number.isSafeInteger(limit) && limit > 0) {
+    const triple = sql`"countedPlays", "listenedMs", "latestPlayAt"`;
+    return songRankings(
+      db,
+      sql`WITH t AS MATERIALIZED (${totals}),
+      boundary AS MATERIALIZED (SELECT ${triple} FROM t
+        ORDER BY 1 DESC, 2 DESC, 3 DESC LIMIT 1 OFFSET ${limit - 1})
+      SELECT CAST(substr(entity, 3) AS integer) AS "songId", ${triple} FROM t
+      WHERE NOT EXISTS (SELECT 1 FROM boundary) OR (${triple}) >= (SELECT ${triple} FROM boundary)`,
+    );
+  }
   return songRankings(
     db,
     sql`SELECT CAST(substr(entity, 3) AS integer) AS "songId", "countedPlays", "listenedMs",

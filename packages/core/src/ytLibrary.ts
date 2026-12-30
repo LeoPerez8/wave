@@ -7,7 +7,7 @@
  */
 
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
-import { importNameClash, importedPlaylistName, keepBothName } from "./m3u.ts";
+import { importNames, importedPlaylistName } from "./m3u.ts";
 import {
   isSpotifyLibrarySource,
   SPOTIFY_LIKED_SONGS_SOURCE,
@@ -324,7 +324,10 @@ export const planYtLibraryImport = (
   picker: YtLibraryPicker,
   playlists: readonly { readonly id: number; readonly name: string }[],
 ): readonly YtLibraryImportItem[] => {
-  const taken = playlists.map((playlist) => ({ name: playlist.name }));
+  const existing = new Map<number, (typeof playlists)[number]>();
+  for (const playlist of playlists)
+    if (!existing.has(playlist.id)) existing.set(playlist.id, playlist);
+  let reserve: ReturnType<typeof importNames> | undefined;
   const items: YtLibraryImportItem[] = [];
   for (const row of picker.rows) {
     if (!row.ticked) continue;
@@ -332,7 +335,8 @@ export const planYtLibraryImport = (
     const uncapped = ytLiked || isSpotifyLibrarySource(row.playlistId);
     const favorites = ytLiked && picker.favorites;
     const origin = picker.origins.get(row.playlistId);
-    const refreshed = playlists.find((playlist) => playlist.id === origin);
+    const refreshed =
+      origin === undefined || Number.isNaN(origin) ? undefined : existing.get(origin);
     if (refreshed !== undefined) {
       items.push({
         playlistId: row.playlistId,
@@ -345,14 +349,8 @@ export const planYtLibraryImport = (
       continue;
     }
     const wanted = importedPlaylistName(row.title);
-    const name =
-      importNameClash(wanted, taken) === undefined
-        ? wanted
-        : keepBothName(
-            wanted,
-            taken.map((playlist) => playlist.name),
-          );
-    taken.push({ name });
+    reserve ??= importNames(playlists);
+    const name = reserve(wanted);
     items.push({
       playlistId: row.playlistId,
       name,

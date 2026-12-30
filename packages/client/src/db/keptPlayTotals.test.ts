@@ -846,3 +846,23 @@ test("a rescan that changes no song's tags leaves the kept totals settled; a cha
   settle(db);
   assertSameTotals(db);
 });
+test("a bounded song ranking keeps all numeric ties at the cutoff", async () => {
+  const db = await openTestDatabase();
+  for (const [title, at] of [
+    ["First", NOW],
+    ["Second", NOW],
+    ["Third", NOW - 1],
+  ] as const) {
+    const id = addTrack(db, { title });
+    recordPlay(db, play(String(id), at));
+  }
+  settle(db);
+  const window = statsWindow("all", NOW + 1);
+  const all = summedSongPlayTotals(db, window);
+  assert.equal(all.length, 3);
+  assert.deepEqual(
+    unordered(keptSongPlayTotals(db, window, 1)),
+    unordered(all.filter((row) => row.latestPlayAt === NOW)),
+  );
+  assert.deepEqual(unordered(keptSongPlayTotals(db, window, 4)), unordered(all));
+});

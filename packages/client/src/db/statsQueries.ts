@@ -28,7 +28,13 @@ import {
   type PlayedEntityTotals,
   type PlayedArtistSongs,
 } from "./playedEntities.ts";
-import { songGenres, songPlayTotals } from "./stats.ts";
+import {
+  genreSongCounts,
+  genreCountsOf,
+  type GenreSongCount,
+  songGenres,
+  songPlayTotals,
+} from "./stats.ts";
 import { streamedSongsOf } from "./streamedSongs.ts";
 import { selectPlayableSongs } from "./tracks.ts";
 
@@ -46,7 +52,11 @@ export interface TopAlbumsAndArtists {
 
 /** The phone supplies its scheduled reads. Desktop reads the same queries in main. */
 export interface StatsReads<E> {
-  readonly songPlayTotals: (window: StatsWindow) => Effect.Effect<readonly SongPlayTotals[], E>;
+  readonly genreSongCounts?: (window: StatsWindow) => Effect.Effect<readonly GenreSongCount[], E>;
+  readonly songPlayTotals: (
+    window: StatsWindow,
+    limit?: number,
+  ) => Effect.Effect<readonly SongPlayTotals[], E>;
   readonly songsByIds: (ids: readonly number[]) => Effect.Effect<readonly SongRow[], E>;
   readonly streamedSongsByIds: (
     ids: readonly string[],
@@ -72,7 +82,8 @@ export const statsDatabaseReads = (
   db: LibraryDatabase,
 ): StatsReads<never> & ArtistStatsReads<never> => ({
   playedArtistSongs: (artistId, now) => Effect.sync(() => playedArtistSongs(db, artistId, now)),
-  songPlayTotals: (window) => Effect.sync(() => songPlayTotals(db, window)),
+  songPlayTotals: (window, limit) => Effect.sync(() => songPlayTotals(db, window, limit)),
+  genreSongCounts: (window) => Effect.sync(() => genreSongCounts(db, window)),
   songsByIds: (ids) => Effect.sync(() => selectPlayableSongs(db, ids).filter(songHasFile)),
   streamedSongsByIds: (ids) => Effect.sync(() => streamedSongsOf(db, ids)),
   playedEntityTotals: (window, limits) => Effect.sync(() => playedEntityTotals(db, window, limits)),
@@ -204,35 +215,37 @@ export const statsQueries = <E>(
   includeStreamedGenres: Effect.Effect<boolean>,
   now = Date.now,
 ) => {
-  const songsIn = (period: StatsPeriod) =>
-    Effect.suspend(() => store.songPlayTotals(statsWindow(period, now())));
-  const genresFor = (totals: readonly SongPlayTotals[], limit?: number) =>
+  const genresFor = (songs: readonly GenreSongCount[], limit?: number) =>
     Effect.gen(function* () {
-      const songs = totals.map(({ song, ...plays }) => ({
-        ...plays,
-        id: song.kind === "library" ? song.id : song.videoId,
-      }));
       const includeStreamed = yield* includeStreamedGenres;
       const genres = yield* store.songGenres(countedGenreSongIds(songs), includeStreamed);
       return genrePlayShares(songs, genres, limit);
     });
   return {
     topSongs: (period: StatsPeriod, limit: number) =>
-      Effect.flatMap(songsIn(period), (totals) => rankSongs(store, rankSongPlays(totals, limit))),
+      Effect.flatMap(
+        Effect.suspend(() => store.songPlayTotals(statsWindow(period, now()), limit)),
+        (totals) => rankSongs(store, rankSongPlays(totals, limit)),
+      ),
     topAlbums: (period: StatsPeriod, limit: number) =>
       Effect.map(topAlbumsAndArtists(store, period, limit, limit, now), (totals) => totals.albums),
     topArtists: (period: StatsPeriod, limit: number) =>
       Effect.map(topAlbumsAndArtists(store, period, limit, limit, now), (totals) => totals.artists),
     /** Every family played, the largest first. */
     genres: (period: StatsPeriod) =>
-      Effect.flatMap(songsIn(period), (totals) => genresFor(totals, Infinity)),
+      Effect.gen(function* () {
+        const window = statsWindow(period, now());
+        const counts = yield* store.genreSongCounts?.(window) ??
+          Effect.map(store.songPlayTotals(window), genreCountsOf);
+        return yield* genresFor(counts, Infinity);
+      }),
     overview: (period: StatsPeriod, limit: number) =>
       Effect.gen(function* () {
         const at = now();
         const totals = yield* store.songPlayTotals(statsWindow(period, at));
         const songs = yield* rankSongs(store, rankSongPlays(totals, limit));
         const entities = yield* topAlbumsAndArtists(store, period, limit, limit, () => at);
-        const genres = yield* genresFor(totals);
+        const genres = yield* genresFor(genreCountsOf(totals));
         return {
           ...entities,
           songs,
