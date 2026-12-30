@@ -81,6 +81,19 @@ const [{ AlbumPage }, { useLibraryAlbumPage }] = await loadWithStubs<
     "PlayShuffleSkeleton",
     "TrackSkeletons",
   ),
+  "@/motion/FlightLayer": stubModule(`
+    export const FlightEnd = ({ children }) => children;
+    export const useFlightProgress = () => ({ get: () => 1 });
+  `),
+  "@/motion/flight": stubModule(`
+    export const flights = { get: () => new Map(), subscribe: () => () => {} };
+    export const settleFlight = () => {}, landFlight = () => {};
+  `),
+  "@/theme/useThemeColor": stubModule("export const useThemeColor = () => 'white';"),
+  "@/motion/pageFlight": stubModule("export const usePageFlight = () => '';"),
+  "@/nowPlaying/albumFlight": stubModule(`
+    export const albumPageSubject = () => "", albumFlight = { get: () => ({ key: "", trackId: null }) };
+  `),
   "@/catalog/Artwork": nothing("Artwork"),
   "@/catalog/CoverViewer": nothing("openCoverViewer"),
   "@/components/CompactTitle": stubModule(`
@@ -91,7 +104,7 @@ const [{ AlbumPage }, { useLibraryAlbumPage }] = await loadWithStubs<
   "@/components/Text": stubModule("export const Text = 'text';"),
   "@/motion/Press": passing("Press"),
   "@/components/EmptyState": nothing("EmptyState"),
-  "@/components/ScreenHeader": nothing("ScreenHeader"),
+  "@/components/ScreenHeader": nothing("ScreenHeader", "useOverlayHeaderHeight"),
   "@/components/TextButton": nothing("TextButton"),
   "@/pageGradient/PageGradient": nothing("PageTopGradient"),
   "@/ytmusic/DownloadGroupControls": nothing("DownloadProgressLine"),

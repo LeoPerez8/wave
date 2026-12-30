@@ -61,6 +61,8 @@ export const MOTION_MS = {
   coverToLyrics: 560,
   /** The same three flying to Share Song's card and back. */
   coverToShare: 640,
+  /** Now Playing's cover, song, artist and album flying to the album's page. */
+  playerToAlbum: 720,
   /** A tapped portrait growing into the artist page's photo, and back. */
   portraitToPage: 620,
   /** An accepted invite's bar folding into your picture, which then rises to the members line. */

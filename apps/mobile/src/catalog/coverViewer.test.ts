@@ -102,6 +102,19 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
       export const useLocalisation = () => localisation;
       export const currentLocalisation = () => localisation;
     `),
+    "@/motion/FlightLayer": stubModule(`
+    export const FlightEnd = ({ children }) => children;
+    export const useFlightProgress = () => ({ get: () => 1 });
+  `),
+    "@/motion/flight": stubModule(`
+    export const flights = { get: () => new Map(), subscribe: () => () => {} };
+    export const settleFlight = () => {}, landFlight = () => {};
+  `),
+    "@/theme/useThemeColor": stubModule("export const useThemeColor = () => 'white';"),
+    "@/motion/Crossfade": stubModule("export const Crossfade = ({ children }) => children;"),
+    "@/motion/ArtworkOpeningView": stubModule(
+      "export const ArtworkOpeningView = ({ children }) => children;",
+    ),
     "@/catalog/Artwork": stubModule("export const Artwork = 'artwork';"),
     "@/motion/Press": stubModule("export const Press = 'press';"),
     "@/components/IconButton": stubModule("export const IconButton = 'icon-button';"),

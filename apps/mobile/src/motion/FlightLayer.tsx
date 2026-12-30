@@ -37,10 +37,11 @@ import {
   leaveFlight,
   type Flight,
   type FlightDrawing,
+  type FlightGoal,
   type FlightPart,
   type FlightPlace,
 } from "./flight";
-import { flightAt, flightFrame, type FlightLeg } from "./flightPath";
+import { flightAt, flightFrame, homeFrom, type FlightLeg } from "./flightPath";
 import type { Measurable } from "./measureRect";
 
 /** The standard crossfade, for an end whose copy could not fly. */
@@ -56,7 +57,7 @@ const heightOf = (rect: OverlayRect): number => rect.bottom - rect.top;
 
 /** The path of [part] from [from] to [to], with its font sizes as this phone draws them. */
 const legOf = (
-  { draw, from: start, to: end, window = WHOLE, lift = 0 }: FlightPart,
+  { draw, from: start, to: end, window = WHOLE, lift = 0, swing }: FlightPart,
   from: OverlayRect,
   to: OverlayRect,
   ease: FlightLeg["ease"],
@@ -89,9 +90,22 @@ const legOf = (
     radius: { from: start.radius ?? 0, to: end?.radius ?? 0 },
     opacity: { from: start.opacity ?? 1, to: end?.opacity ?? 1 },
     lift,
+    swing,
     window,
     ease,
   };
+};
+
+/** Where the source of a copy counts as being now, on the UI thread; undefined for where it rests. */
+const sourceNow = (
+  now: (() => OverlayRect) | undefined,
+  tookOff: SharedValue<OverlayRect> | undefined,
+  turned: number,
+  progress: number,
+): OverlayRect | undefined => {
+  "worklet";
+  if (now === undefined || tookOff === undefined) return undefined;
+  return turned > 0 ? homeFrom(progress, turned, tookOff.get(), now()) : tookOff.get();
 };
 
 /** One moving copy. It renders once; the UI thread does the rest. */
@@ -100,6 +114,8 @@ function Copy({
   from,
   to,
   toNow,
+  tookOff,
+  turned,
   ease,
   progress,
   onDrawn,
@@ -107,7 +123,9 @@ function Copy({
   part: FlightPart;
   from: OverlayRect;
   to: OverlayRect;
-  toNow: SharedValue<OverlayRect>;
+  toNow: SharedValue<FlightGoal>;
+  tookOff: SharedValue<OverlayRect> | undefined;
+  turned: SharedValue<number>;
   ease: FlightLeg["ease"];
   progress: SharedValue<number>;
   onDrawn: () => void;
@@ -117,14 +135,17 @@ function Copy({
   // Kept as it took off: a destination that moves is followed through [toNow] alone.
   const [leg] = useState(() => legOf(part, from, to, ease, (size) => drawnTextSize(sizes, size)));
   const { width, height } = leg.base;
+  const { now } = part.from;
   const style = useAnimatedStyle(() => {
     const { translateX, translateY, scaleX, scaleY, borderRadius, opacity } = flightFrame(
       flightAt(progress.get(), leg),
       leg,
       toNow.get(),
+      sourceNow(now, tookOff, turned.get(), progress.get()),
     );
     return {
-      opacity,
+      // A source that moves stands for its copy until takeoff.
+      opacity: now !== undefined && progress.get() === 0 && turned.get() === 0 ? 0 : opacity,
       borderRadius,
       transform: [{ translateX }, { translateY }, { scaleX }, { scaleY }],
     };
@@ -174,7 +195,7 @@ function Picture({
   preview: string | undefined;
   leg: FlightLeg;
   to: OverlayRect;
-  toNow: SharedValue<OverlayRect>;
+  toNow: SharedValue<FlightGoal>;
   progress: SharedValue<number>;
   onDrawn: () => void;
 }) {
@@ -218,7 +239,7 @@ function Reshaped({
 }: {
   leg: FlightLeg;
   base: FlightLeg["base"];
-  toNow: SharedValue<OverlayRect>;
+  toNow: SharedValue<FlightGoal>;
   progress: SharedValue<number>;
   children: ReactNode;
 }) {
@@ -314,7 +335,7 @@ export function FlightLayer() {
       importantForAccessibility="no-hide-descendants"
       style={StyleSheet.absoluteFill}
     >
-      {aloft.map(([key, { plan, parts, progress }]) => (
+      {aloft.map(([key, { plan, parts, progress, turned }]) => (
         <Fragment key={key}>
           {plan.progress && <EndsAtRest flight={key} progress={plan.progress} />}
           {Object.entries(parts).map(([name, part]) =>
@@ -325,6 +346,8 @@ export function FlightLayer() {
                 from={part.fromRect}
                 to={part.toRect}
                 toNow={part.toNow}
+                tookOff={part.tookOff}
+                turned={turned}
                 ease={plan.ease ?? "inOut"}
                 progress={progress}
                 onDrawn={() => flightDrawn(key, name)}

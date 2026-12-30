@@ -55,6 +55,7 @@ import { NativeVisibilitySurface } from "@/native/NativeVisibilitySurface";
 
 import { useCardsShownWhile } from "@/overlay/overlay";
 import { useIsSelecting } from "@/selection/selection";
+import { useAlbumFlightAloft } from "./albumFlight";
 import { useNowPlayingBack } from "./useNowPlayingBack";
 import { endSelectionIn } from "@/selection/selection";
 import { useRenderCount } from "@/perf/perf";
@@ -881,6 +882,7 @@ function PlayerSurface({
   // in every long-press menu's first frame (#2239).
   const cardsShown = useCardsShownWhile(handlesBack);
   const selecting = useIsSelecting("nowPlaying");
+  const leaving = useAlbumFlightAloft();
   const { back } = turn;
   const still = useReducedMotion();
   const nativeBack = useEvent(() => {
@@ -890,7 +892,7 @@ function PlayerSurface({
   return (
     <NativeVisibilitySurface
       style={StyleSheet.absoluteFill}
-      handlesBack={handlesBack && !selecting && !cardsShown}
+      handlesBack={handlesBack && !selecting && !cardsShown && !leaving}
       onSurfaceBack={nativeBack}
       value={sheetOffset}
       boundary={sheetHeight}

@@ -1,17 +1,24 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
+import { createElement, Fragment } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+
 import { flightStubs, phone, viewAt } from "../perf/flightPhoneStub.ts";
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 
-const [{ openedByFlight, startPageFlight, withFlight }, { endFlight, flights }] =
-  await loadWithStubs<[typeof import("./pageFlight.ts"), typeof import("./flight.ts")]>(
-    [import.meta.resolve("./pageFlight.ts"), import.meta.resolve("./flight.ts")],
-    {
-      ...flightStubs,
-      "expo-router": stubModule("export const useLocalSearchParams = () => ({});"),
-    },
-  );
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const [
+  { landOnOpenPage, openedByFlight, startPageFlight, usePageFlight, withFlight },
+  { endFlight, flights },
+] = await loadWithStubs<[typeof import("./pageFlight.ts"), typeof import("./flight.ts")]>(
+  [import.meta.resolve("./pageFlight.ts"), import.meta.resolve("./flight.ts")],
+  {
+    ...flightStubs,
+    "expo-router": stubModule("export const useLocalSearchParams = () => ({});"),
+  },
+);
 
 const row = { left: 24, top: 480, right: 72, bottom: 528 };
 const tap = (place: typeof row | null = row) =>
@@ -65,4 +72,25 @@ test("a stack hears of a flight to its page, or to the first page of the stack i
     openedByFlight({ params: { screen: "artist/[id]", params: { flight: "page:1" } } }),
     true,
   );
+});
+
+test("a page open already hears of the flight that came to it, and no other page does", async () => {
+  const Page = ({ page }: { page: string }) => usePageFlight(page);
+  let pages!: ReactTestRenderer;
+  await act(async () => {
+    pages = create(
+      createElement(
+        Fragment,
+        null,
+        createElement(Page, { page: "album:1" }),
+        createElement(Page, { page: "album:2" }),
+      ),
+    );
+  });
+  const key = tap()!;
+  await act(async () => landOnOpenPage("artist:1", "album:1"));
+  const [one, two] = pages.root.findAllByType(Page);
+  assert.equal(one!.children[0], key);
+  assert.notEqual(two!.children[0], key);
+  assert.equal(withFlight("", "artist:1"), "", "it isn't also pushed");
 });

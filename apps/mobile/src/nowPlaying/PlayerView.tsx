@@ -99,6 +99,7 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { useStreamedArtistLink } from "@/ytmusic/streamedArtist";
 
+import { AlbumDeparture, flyToAlbum } from "./albumDeparture";
 import { nowPlayingLibraryArtistLink } from "./artistLink";
 import { usePlayingYtSong } from "./hooks";
 import { MarqueeText, useMarqueeGroup, type MarqueeGroup } from "./Marquee";
@@ -350,10 +351,12 @@ type LinkProps = {
   spoken?: string;
   /** Wraps the words alone, as the artist's do to be carried to another screen. */
   wrap?: ((words: ReactNode) => ReactNode) | undefined;
+  /** Sends what the player shows to that screen, in the tap and before the sheet leaves. */
+  fly?: (() => void) | undefined;
 };
 
 /** A line of metadata that opens its album or artist screen; a long one scrolls. */
-function MetaLink({ label, open, hint, timingKind, marquee, line, spoken, wrap }: LinkProps) {
+function MetaLink({ label, open, hint, timingKind, marquee, line, spoken, wrap, fly }: LinkProps) {
   const words = (
     <MarqueeText
       text={label}
@@ -381,6 +384,7 @@ function MetaLink({ label, open, hint, timingKind, marquee, line, spoken, wrap }
       // The screen opens under Now Playing on this tap, while the sheet slides away.
       onPress={() => {
         beginTiming(timingKind, label);
+        fly?.();
         closeNowPlayingForLink(open);
       }}
       haptic="selection"
@@ -668,6 +672,18 @@ export function PlayerView({ item, details }: Props) {
       {words}
     </Carried>
   );
+  const carryAlbum = (words: ReactNode) => (
+    <Carried
+      part="album"
+      song={item.id}
+      draw={{ text: album, weight: 300 }}
+      size={BODY_SIZE}
+      colour={secondary}
+      style={{ alignSelf: "flex-start", maxWidth: "100%" }}
+    >
+      {words}
+    </Carried>
+  );
   const direct = (
     <MetaLink
       wrap={carryArtist}
@@ -706,6 +722,7 @@ export function PlayerView({ item, details }: Props) {
     );
   return (
     <View className="flex-1" style={{ gap: CELL * 4 }}>
+      <AlbumDeparture />
       {/* Outside the swap, whose native view clips what leaves its box (#3267). */}
       <View className="flex-1">
         <CoverShadow step={gestures ? step : undefined} />
@@ -795,6 +812,8 @@ export function PlayerView({ item, details }: Props) {
             {notice === null ? (
               <MetaLink
                 label={album}
+                wrap={carryAlbum}
+                fly={() => flyToAlbum(item.id, currentTrackId)}
                 open={openPlayingAlbum}
                 hint={strings.playbackText.opensTheAlbum}
                 timingKind="albumLink"

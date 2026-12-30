@@ -191,6 +191,13 @@ export const onNowPlayingHidden = (listener: () => void): (() => void) => {
   return () => hiddenListeners.delete(listener);
 };
 
+/** Calls `listener` as the sheet starts to open, from out of sight or half way out. */
+const openingListeners = new Set<() => void>();
+export const onNowPlayingOpening = (listener: () => void): (() => void) => {
+  openingListeners.add(listener);
+  return () => openingListeners.delete(listener);
+};
+
 /** How many listeners follow the sheet's phase and its hiding (a perf build reports it). */
 export const nowPlayingListenerCount = (): number => shown.listenerCount() + hiddenListeners.size;
 
@@ -284,12 +291,16 @@ const step = (event: SheetEvent, velocity = 0, uiSerial = 0): SheetStep => {
   }
   // A card opened in Now Playing leaves with it rather than float over the app.
   if ((phase === "open" || phase === "opening") && next.phase === "closing") dismissAllOverlays();
+  const opens =
+    (phase === "hidden" || phase === "closing") &&
+    (next.phase === "opening" || next.phase === "drag");
   phase = next.phase;
   if (next.hidden) sheetSettled.set(false);
   shown.set(phase !== "hidden");
   setTimingSurface(next.phase === "hidden" ? undefined : "Now Playing");
   if (next.spring === "rise" || next.spring === "open")
     requestAnimationFrame(nowPlayingContentCommitted);
+  if (opens) for (const listener of openingListeners) listener();
   perfMark("nowPlaying.notified");
   if (next.hidden) {
     linkReveal.hidden();
