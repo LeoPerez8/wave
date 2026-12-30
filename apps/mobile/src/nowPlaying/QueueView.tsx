@@ -93,6 +93,7 @@ import { useMissingSongs } from "@/library/hooks";
 import { IconButton } from "@/components/IconButton";
 import { FLOATING_PILL_ROOM, FloatingPillLook } from "@/components/FloatingPill";
 import { MotionSlot, enterContent, leaveContent } from "@/motion/MotionSlot";
+import { MotionGlyph } from "@/motion/MotionGlyph";
 import { rowTransition } from "@/motion/rowTransition";
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import { usePerfVisible, useRenderCount } from "@/perf/perf";
@@ -188,6 +189,14 @@ export function QueueHeader({
               accessibilityHint={shuffle.accessibilityHint}
               onPress={toggleShuffle}
               onLongPress={shuffle.onLongPress}
+              renderIcon={(color) => (
+                <MotionGlyph
+                  icon={shuffle.icon}
+                  size={ICON.button.size}
+                  color={color}
+                  strokeWidth={ICON.button.stroke}
+                />
+              )}
             />
             <IconButton
               icon={queue.repeat === "one" ? IconRepeatOnce : IconRepeat}
@@ -197,6 +206,14 @@ export function QueueHeader({
               accessibilityRole="switch"
               accessibilityState={{ checked: queue.repeat !== "off" }}
               onPress={cycleRepeat}
+              renderIcon={(color) => (
+                <MotionGlyph
+                  icon={queue.repeat === "one" ? IconRepeatOnce : IconRepeat}
+                  size={ICON.button.size}
+                  color={color}
+                  strokeWidth={ICON.button.stroke}
+                />
+              )}
             />
           </View>
         }
@@ -684,26 +701,17 @@ const rowType = (row: QueueRow): QueueRow["kind"] => row.kind;
 
 function enterQueuedSong(frame: EntryAnimationsValues) {
   "worklet";
-  const fade = enterContent(frame);
-  if (fade.initialValues.opacity === undefined) return fade;
+  const visible =
+    frame.targetGlobalOriginY !== undefined &&
+    frame.targetHeight !== undefined &&
+    frame.windowHeight !== undefined &&
+    frame.targetGlobalOriginY < frame.windowHeight &&
+    frame.targetGlobalOriginY + frame.targetHeight > 0;
+  const duration = layoutDuration(200);
+  if (!visible || duration === 0) return { initialValues: {}, animations: {} };
   return {
-    initialValues: { opacity: 0, transform: [{ translateX: -CELL * 6 }] },
-    animations: {
-      ...fade.animations,
-      transform: [{ translateX: withTiming(0, timingConfig(layoutDuration(MOTION_MS.skipIn))) }],
-    },
-  };
-}
-
-function lightQueuedSong(frame: EntryAnimationsValues) {
-  "worklet";
-  const fade = enterContent(frame);
-  if (fade.initialValues.opacity === undefined) return fade;
-  return {
-    initialValues: { opacity: 0.22 },
-    animations: {
-      opacity: withTiming(0, timingConfig(layoutDuration(MOTION_MS.artworkCrossfade))),
-    },
+    initialValues: { opacity: 0 },
+    animations: { opacity: withTiming(1, timingConfig(duration)) },
   };
 }
 
@@ -1342,14 +1350,6 @@ export const UpNextList = memo(function UpNextList({
             adder={adder}
             reservesAdder={adders.reserved}
           />
-          {justAdded && (
-            <Animated.View
-              pointerEvents="none"
-              className="absolute inset-0 bg-accent"
-              style={{ opacity: 0 }}
-              entering={lightQueuedSong}
-            />
-          )}
         </Animated.View>
       );
     },
