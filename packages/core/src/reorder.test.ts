@@ -12,6 +12,7 @@ import {
   reorderSlotTarget,
   reorderSlotTop,
   reorderTarget,
+  reorderTravel,
   withinDragGroup,
 } from "./index.ts";
 
@@ -310,4 +311,12 @@ describe("a drag inside its group", () => {
             );
           }
   });
+});
+
+test("a dropped row travels past the rows between, whatever their heights", () => {
+  const rowHeight = [40, 60, 80, 50];
+  assert.equal(reorderTravel({ from: 0, to: 2, rowHeight }), 140);
+  assert.equal(reorderTravel({ from: 3, to: 1, rowHeight }), -140);
+  assert.equal(reorderTravel({ from: 2, to: 2, rowHeight }), 0);
+  assert.equal(reorderTravel({ from: 1, to: 1, rowHeight: [] }), 0);
 });

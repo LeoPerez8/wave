@@ -47,7 +47,7 @@ import { useHomeFollow } from "./useHomeFollow";
 import { useLocalDay } from "./useLocalDay";
 import { followReleaseItem } from "@/playback/mixedItems";
 import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
-import { TileCheck } from "@/catalog/CheckCell";
+import { TileCheck, useCheck } from "@/catalog/CheckCell";
 import { useAlbumSongCounts } from "@/library/hooks";
 import {
   AlbumSongCard,
@@ -231,20 +231,19 @@ function ReleaseTile({
   const tag =
     release.type === "ep" ? copy.ep : release.type === "single" ? copy.single : copy.album;
   const date = releaseDateLine(release.releaseDate, now, strings);
+  const checked = selection.selecting ? selection.isChecked(item) : undefined;
+  const check = useCheck(checked, `${release.title} ${follow.name}`);
   return (
     <CardTile
       width={COVER_ROW_TILE}
       label={`${release.title}, ${tag}, ${follow.name}, ${date}`}
-      checked={selection.selecting ? selection.isChecked(item) : undefined}
+      checked={checked}
       onPress={() => (selection.selecting ? selection.toggle(item) : open())}
       onLongPress={selection.selecting ? undefined : menu}
     >
       <View>
         <Artwork uri={release.artworkUrl ?? undefined} size={COVER_ROW_TILE} radius={RADIUS.tile} />
-        <TileCheck
-          checked={selection.selecting ? selection.isChecked(item) : undefined}
-          owner={`${release.title} ${follow.name}`}
-        />
+        {check && <TileCheck check={check} />}
       </View>
       <View style={{ paddingTop: CELL * 1.5 }}>
         <CardTitle>{release.title}</CardTitle>

@@ -40,6 +40,7 @@ const [{ default: Folders }] = await loadWithStubs<[typeof import("../app/music-
         "./Text": { Text: '"text"' },
         "@/catalog/Hairline": { Hairline: '"divider"' },
         "@/motion/Press": { Press: '"press"' },
+        "@/motion/MotionSwap": { MotionSwap: "({ children }) => children" },
         "@/motion/MotionSlot": { MotionSlot: "({ children }) => children" },
         "@/settings/SettingsPage": { SettingsSectionHeading: '"heading"', SettingsNote: '"note"' },
         "@/pageGradient/PageGradient": { PageTopGradient: '"gradient"' },

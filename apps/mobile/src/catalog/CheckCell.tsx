@@ -5,7 +5,7 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { useThemeColor } from "@/theme/useThemeColor";
-import { MotionPresence } from "@/motion/MotionPresence";
+import { MotionMark, usePresence, type Presence } from "@/motion/MotionPresence";
 import { MotionSwap } from "@/motion/MotionSwap";
 
 import { CELL, grid } from "./grid";
@@ -13,7 +13,7 @@ import { CELL, grid } from "./grid";
 const MARK = ICON.button.size;
 
 /** Whose check it is, in a recycled row or tile: another's shows as it stands. */
-type Owner = string | undefined;
+type Owner = string | number | undefined;
 
 /** The check itself: a filled accent check when checked, an empty ring otherwise. */
 function CheckMark({ checked, ring, owner }: { checked: boolean; ring: string; owner: Owner }) {
@@ -50,52 +50,54 @@ const useLastChecked = (checked: boolean | undefined): boolean => {
   return checked ?? last;
 };
 
+/** A row's or tile's check while its list is in selection, or leaving it. */
+interface Check {
+  readonly at: Presence;
+  readonly checked: boolean;
+  readonly owner: Owner;
+}
+
 /**
- * `CheckCell` in a row whose list can enter selection ([checked] undefined outside it): its cell
- * and the row's [gap] open and close as the selection starts and ends. First in the row.
+ * The check of a row or tile whose list can enter selection ([checked] undefined outside it), for
+ * `CheckSpace` or `TileCheck`; undefined while there is none to draw.
  */
+export function useCheck(checked: boolean | undefined, owner: Owner): Check | undefined {
+  const last = useLastChecked(checked);
+  const at = usePresence(owner, checked !== undefined);
+  return at && { at, checked: last, owner };
+}
+
+/** `CheckCell` first in a row, its cell and the row's [gap] opening and closing with the selection. */
 export function CheckSpace({
-  checked,
-  owner,
+  check,
   gap = CELL * 1.5,
   className,
 }: {
-  checked: boolean | undefined;
-  owner: Owner;
+  check: Check;
   gap?: number;
   className?: string;
 }) {
-  const last = useLastChecked(checked);
   return (
-    <MotionPresence
-      shown={checked !== undefined}
-      owner={owner}
-      space={grid.stateCell}
-      gap={gap}
-      className={className}
-    >
-      <CheckCell checked={last} owner={owner} />
-    </MotionPresence>
+    <MotionMark at={check.at} space={grid.stateCell} gap={gap} className={className}>
+      <CheckCell checked={check.checked} owner={check.owner} />
+    </MotionMark>
   );
 }
 
 /**
  * A tile's check in selection mode (albums…): in the artwork's top-right
- * corner, on a background disc so it reads over any cover; it comes and goes with
- * the selection ([checked] undefined outside it). Place it inside a box the size
+ * corner, on a background disc so it reads over any cover. Place it inside a box the size
  * of the artwork.
  */
-export function TileCheck({ checked, owner }: { checked: boolean | undefined; owner?: Owner }) {
+export function TileCheck({ check }: { check: Check }) {
   const secondary = useThemeColor("secondary");
-  const last = useLastChecked(checked);
   return (
-    <MotionPresence
-      shown={checked !== undefined}
-      owner={owner}
+    <MotionMark
+      at={check.at}
       className="absolute items-center justify-center rounded-full bg-background"
       style={{ top: CELL, right: CELL, width: MARK + 4, height: MARK + 4 }}
     >
-      <CheckMark checked={last} ring={secondary} owner={owner} />
-    </MotionPresence>
+      <CheckMark checked={check.checked} ring={secondary} owner={check.owner} />
+    </MotionMark>
   );
 }

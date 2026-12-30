@@ -1,7 +1,7 @@
 import { View } from "react-native";
 
 import { ArtistImage, type ArtistImageSource } from "../ArtistImage";
-import { TileCheck } from "../CheckCell";
+import { TileCheck, useCheck } from "../CheckCell";
 import { CELL, grid } from "../grid";
 import { useLocalisation } from "@/localisation/localisation";
 
@@ -34,6 +34,7 @@ export function ArtistCard({
   checked,
 }: Props & { size: number; checked?: boolean | undefined }) {
   const { strings } = useLocalisation();
+  const check = useCheck(checked, name);
   return (
     <CardTile
       shortcut={shortcut ? { title: name } : undefined}
@@ -45,7 +46,7 @@ export function ArtistCard({
     >
       <View>
         <ArtistImage artist={artist} size={size} large />
-        <TileCheck checked={checked} owner={name} />
+        {check && <TileCheck check={check} />}
       </View>
       {!shortcut && (
         <View style={{ paddingTop: CELL * 1.5 }}>

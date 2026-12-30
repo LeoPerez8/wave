@@ -18,24 +18,67 @@ type Mark = {
   style?: StyleProp<ViewStyle>;
 };
 
+/** Where one of a row's marks stands. */
+export interface Presence {
+  readonly name: string;
+  /** False on its way out. */
+  readonly shown: boolean;
+  readonly moving: boolean;
+  readonly land: (name: string) => void;
+}
+
+const STILL: readonly string[] = [];
+
 /**
- * A mark that comes and goes (a check, a dot, a pin): it fades and grows in when [shown] turns on
- * and leaves the same way, opening and closing its [space] in the row. What a row first draws is
- * simply there, and a mark at rest costs no animation. [owner] is whose mark it is in a recycled
- * row: another's shows, or doesn't, at once.
+ * A row's marks that come and go (its check, dot, pin), by whether each is [shown]. One that
+ * isn't there gives undefined, so a row mounts nothing for it; the rest go to a `MotionMark`.
+ * [owner] is whose marks they are in a recycled row: another's show, or don't, at once.
  */
-export function MotionPresence({
-  shown,
-  owner,
-  ...mark
-}: Mark & { shown: boolean; owner?: string | number | undefined }) {
+export function usePresences<Name extends string>(
+  owner: string | number | undefined,
+  shown: Readonly<Record<Name, boolean>>,
+): Readonly<Partial<Record<Name, Presence>>> {
   const reduced = useReducedMotion();
-  const [state, setState] = useState({ owner, shown, moving: false });
-  if (state.owner !== owner) setState({ owner, shown, moving: false });
-  else if (state.shown !== shown) setState({ owner, shown, moving: true });
-  const land = useCallback(() => setState((now) => ({ ...now, moving: false })), []);
-  if (state.moving && !reduced) return <MovingMark {...mark} shown={shown} land={land} />;
-  if (!shown) return null;
+  const names = Object.keys(shown) as Name[];
+  const [state, setState] = useState({ owner, shown, moving: STILL });
+  let now = state;
+  if (state.owner !== owner) now = { owner, shown, moving: STILL };
+  else {
+    const changed = names.filter((name) => state.shown[name] !== shown[name]);
+    if (changed.length > 0)
+      now = {
+        owner,
+        shown,
+        moving: reduced ? STILL : [...new Set([...state.moving, ...changed])],
+      };
+  }
+  if (now !== state) setState(now);
+  const land = useCallback(
+    (name: string) =>
+      setState((last) => ({ ...last, moving: last.moving.filter((other) => other !== name) })),
+    [],
+  );
+  const marks: Partial<Record<Name, Presence>> = {};
+  for (const name of names) {
+    const moving = !reduced && now.moving.includes(name);
+    if (shown[name] || moving) marks[name] = { name, shown: shown[name], moving, land };
+  }
+  return marks;
+}
+
+/** `usePresences` for a single mark. */
+export const usePresence = (
+  owner: string | number | undefined,
+  shown: boolean,
+): Presence | undefined => usePresences(owner, { mark: shown }).mark;
+
+/**
+ * One of `usePresences`' marks: it fades and grows in when it turns on and leaves the same way,
+ * opening and closing its [space] in the row. What a row first draws is simply there, and a mark
+ * at rest costs no animation.
+ */
+export function MotionMark({ at, ...mark }: Mark & { at: Presence }) {
+  if (at.moving) return <MovingMark {...mark} name={at.name} shown={at.shown} land={at.land} />;
   return (
     <View
       className={mark.className}
@@ -46,7 +89,18 @@ export function MotionPresence({
   );
 }
 
+/** A mark with its own state, outside the long lists: a row in one uses `usePresences`. */
+export function MotionPresence({
+  shown,
+  owner,
+  ...mark
+}: Mark & { shown: boolean; owner?: string | number | undefined }) {
+  const at = usePresence(owner, shown);
+  return at === undefined ? null : <MotionMark {...mark} at={at} />;
+}
+
 function MovingMark({
+  name,
   shown,
   land,
   children,
@@ -54,20 +108,20 @@ function MovingMark({
   gap = 0,
   className,
   style,
-}: Mark & { shown: boolean; land: () => void }) {
+}: Mark & { name: string; shown: boolean; land: Presence["land"] }) {
   const { width, height } = useWindowDimensions();
   const view = useRef<ComponentRef<typeof View>>(null);
   const progress = useSharedValue(shown ? 0 : 1);
   useLayoutEffect(() => {
     if (!inWindow(measureRectNow(view.current), width, height)) {
-      land();
+      land(name);
       return;
     }
     const duration = motionDuration(MOTION_MS.tabSwitch);
     progress.set(withTiming(shown ? 1 : 0, timingConfig(duration)));
-    const timer = setTimeout(land, duration);
+    const timer = setTimeout(() => land(name), duration);
     return () => clearTimeout(timer);
-  }, [shown, progress, land, width, height]);
+  }, [name, shown, progress, land, width, height]);
   const moved = useAnimatedStyle(() =>
     space === undefined
       ? { opacity: progress.get(), transform: [{ scale: 0.86 + progress.get() * 0.14 }] }

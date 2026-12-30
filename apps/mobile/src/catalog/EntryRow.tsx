@@ -5,7 +5,7 @@ import { View } from "react-native";
 
 import { Text } from "@/components/Text";
 import { ChangedDot } from "./cards/CardParts";
-import { MotionPresence } from "@/motion/MotionPresence";
+import { MotionMark, usePresence } from "@/motion/MotionPresence";
 import { MotionSwap } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -65,6 +65,7 @@ export function EntryRow({
   changed,
 }: Props) {
   const accent = useThemeColor("accent");
+  const dot = usePresence(label, changed !== undefined);
   const { language } = useLocalisation();
   const counts = count === undefined ? "" : formatNumber(language, count);
   const counted = count === undefined ? label : `${label}, ${counts}`;
@@ -93,9 +94,11 @@ export function EntryRow({
           </Text>
           {line !== undefined && <EntryLine text={line} shown={lineShown} />}
         </View>
-        <MotionPresence shown={changed !== undefined} owner={label} space={CELL * 2}>
-          <ChangedDot />
-        </MotionPresence>
+        {dot && (
+          <MotionMark at={dot} space={CELL * 2}>
+            <ChangedDot />
+          </MotionMark>
+        )}
         {selected ? (
           <IconCheck size={ICON.menu.size} color={accent} strokeWidth={ICON.menu.stroke} />
         ) : (

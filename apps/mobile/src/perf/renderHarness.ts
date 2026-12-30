@@ -248,7 +248,7 @@ export const nativeStubs = (
   "react-native": stubModule(`
     export const Text = "text", View = "view", Pressable = "pressable";
     export const ActivityIndicator = "activityIndicator";
-    export const StyleSheet = { hairlineWidth: 1, absoluteFill: {}, create: styles => styles };
+    export const StyleSheet = { hairlineWidth: 1, absoluteFill: {}, create: styles => styles, flatten: style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean)) };
     export const AppState = { currentState: "active", addEventListener: () => ({ remove() {} }) };
     export const useWindowDimensions = () => ({ width: globalThis.waveWindowWidth ?? 400, height: 800, fontScale: globalThis.waveFontScale ?? 1 });
     export const PixelRatio = { getPixelSizeForLayoutSize: size => size * 3 };

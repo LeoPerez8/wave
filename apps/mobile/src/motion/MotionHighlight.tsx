@@ -21,7 +21,7 @@ const PEAK = 0.18;
 export function MotionHighlight({
   run,
   owner,
-  radius = 0,
+  radius,
 }: {
   run: string | number | undefined;
   owner?: string | number | undefined;
@@ -36,7 +36,7 @@ export function MotionHighlight({
   return <Wash key={String(run)} radius={radius} land={land} />;
 }
 
-function Wash({ radius, land }: { radius: number; land: () => void }) {
+function Wash({ radius, land }: { radius: number | undefined; land: () => void }) {
   const opacity = useSharedValue(0);
   useLayoutEffect(() => {
     const up = motionDuration(MOTION_MS.tabSwitch);

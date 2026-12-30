@@ -1,11 +1,8 @@
-import { MotionPresence } from "@/motion/MotionPresence";
 import { useReducedMotion } from "@/motion/motionDuration";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
 import { RADIUS } from "@wave/core";
-import IconCircle from "@tabler/icons-react-native/IconCircle";
 import IconCircleArrowDownFilled from "@tabler/icons-react-native/IconCircleArrowDownFilled";
-import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
 import IconCloudDownload from "@tabler/icons-react-native/IconCloudDownload";
 import IconFileOff from "@tabler/icons-react-native/IconFileOff";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
@@ -31,6 +28,7 @@ import {
 } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
+import { CheckSpace, useCheck } from "@/catalog/CheckCell";
 import { TextButton } from "@/components/TextButton";
 import { Text } from "@/components/Text";
 import { TITLE3_SIZE } from "@/components/textVariants";
@@ -216,6 +214,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const Details = reveal ? Animated.View : View;
   // Its list's selection as it is now, so a check flipping renders this row alone (#2488).
   const checked = useRowChecked(rowKey, props.checked);
+  const checkAt = useCheck(props.selecting ? checked : undefined, rowKey);
   const press = useCallback(() => onPress(rowKey), [onPress, rowKey]);
   const preparesMenu = props.preparesMenu ?? true;
   // A menu prepared during the hold (#1611) gets its haptic from `Press`; any other at the delay.
@@ -274,21 +273,8 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
     <IconFileOff size={FILE_MARK} color={tertiary} strokeWidth={ICON.button.stroke} />
   );
   // Its space opens and closes with the selection; the title gives way, the length stays put.
-  const check = (
-    <MotionPresence
-      shown={props.selecting}
-      owner={rowKey}
-      space={grid.stateCell}
-      gap={props.leading === "lead" ? LEAD_GAP : ROW_GAP}
-    >
-      <View className="items-center">
-        {checked ? (
-          <IconCircleCheckFilled size={ICON.button.size} color={accent} />
-        ) : (
-          <IconCircle size={ICON.button.size} color={tertiary} strokeWidth={ICON.button.stroke} />
-        )}
-      </View>
-    </MotionPresence>
+  const check = checkAt && (
+    <CheckSpace check={checkAt} gap={props.leading === "lead" ? LEAD_GAP : ROW_GAP} />
   );
   // At large text the row's end goes on the second line, the title over all of it (#2741).
   const under = props.trailing && lengthUnderTitle(fontScale);

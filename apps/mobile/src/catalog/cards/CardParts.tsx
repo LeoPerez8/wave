@@ -6,7 +6,7 @@ import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
 import type { RestIntent } from "@/motion/restIntent";
 
-import { CheckSpace } from "../CheckCell";
+import { CheckSpace, useCheck } from "../CheckCell";
 import { CELL, grid, twoLineRowHeight } from "../grid";
 
 /** Space between a card's cover and its caption. */
@@ -141,6 +141,7 @@ export function CardRow({
 }) {
   const { fontScale } = useWindowDimensions();
   const selecting = checked !== undefined;
+  const check = useCheck(checked, title);
   return (
     <Press
       verbatim={verbatim}
@@ -161,7 +162,7 @@ export function CardRow({
         className="flex-row items-center"
         style={{ height: twoLineRowHeight(fontScale), gap: CELL * 1.5 }}
       >
-        <CheckSpace checked={checked} owner={title} />
+        {check && <CheckSpace check={check} />}
         {lead}
         <View className="flex-1 justify-center">
           <CardTitle row verbatim={verbatim}>

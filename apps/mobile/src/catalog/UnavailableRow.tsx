@@ -5,7 +5,7 @@ import { useWindowDimensions, View } from "react-native";
 import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
 
-import { CheckSpace } from "./CheckCell";
+import { CheckSpace, useCheck } from "./CheckCell";
 import { CELL, grid, twoLineRowHeight } from "./grid";
 import { RankNumber } from "./RankNumber";
 
@@ -42,6 +42,7 @@ export function UnavailableRow({
 }: Props) {
   const { fontScale } = useWindowDimensions();
   const selecting = checked !== undefined;
+  const check = useCheck(checked, title);
   return (
     <Press
       accessibilityRole={selecting ? "checkbox" : "button"}
@@ -59,7 +60,7 @@ export function UnavailableRow({
         className="flex-row items-center"
         style={{ height: twoLineRowHeight(fontScale), gap: CELL * 1.5 }}
       >
-        <CheckSpace checked={checked} owner={title} />
+        {check && <CheckSpace check={check} />}
         {rank !== undefined && (
           <RankNumber rank={rank.number} top={rank.top && !unavailable} width={grid.rankCell} />
         )}
