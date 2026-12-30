@@ -5,7 +5,7 @@ import { en, type Catalogue } from "./catalogueEn.ts";
  * module decides which periods have a Recap, the window each covers, what a
  * Recap holds and the slides it shows, in order.
  */
-import { songFamilies, type GenreFamily } from "./genreMixes.ts";
+import { statsSongFamilies, type GenreFamily } from "./genreMixes.ts";
 import {
   lyricCardColours,
   lyricCardFileName,
@@ -332,7 +332,7 @@ const listeningStats = (
 
 /**
  * The counted plays of each genre family [songs] were played in, by its key, with its songs, and
- * the total over every song with a known genre (Genre mixes' families: a song in n families adds
+ * the total over every song with a known genre (a song in n families adds
  * 1/n of its plays to each).
  */
 export const familyPlays = <Song extends Pick<EntityPlayTotals, "id" | "countedPlays">>(
@@ -345,7 +345,7 @@ export const familyPlays = <Song extends Pick<EntityPlayTotals, "id" | "countedP
   for (const played of songs) {
     const tagged = tags.get(played.id);
     if (tagged === undefined || played.countedPlays <= 0) continue;
-    const ofSong = songFamilies(tagged);
+    const ofSong = statsSongFamilies(tagged);
     if (ofSong.length === 0) continue;
     total += played.countedPlays;
     for (const family of ofSong) {

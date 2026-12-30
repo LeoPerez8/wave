@@ -429,11 +429,12 @@ export const rapFunkLean = (profile: GenreProfile | null | undefined): GenreFami
 /** The families whose names come from the catalogue, by their canonical (English) name. */
 const CATALOGUE_FAMILIES: ReadonlyMap<
   string,
-  "brazilianFunk" | "mpb" | "sambaPagode" | "sertanejo" | "forroAxe" | "noise"
+  "alternative" | "brazilianFunk" | "mpb" | "sambaPagode" | "sertanejo" | "forroAxe" | "noise"
 > = new Map([
   ...(["brazilianFunk", "mpb", "sambaPagode", "sertanejo", "forroAxe"] as const).map(
     (key) => [discoverEn[key], key] as const,
   ),
+  [discoverEn.alternative, "alternative"],
   [NOISE_FAMILY.name, "noise"],
 ]);
 
@@ -813,7 +814,19 @@ interface ArtistEvidence {
   readonly rapFunk: () => GenreFamily | null;
 }
 
-function taggedSongFamilies(song: SongGenres, evidence?: ArtistEvidence): GenreFamily[] {
+const ALTERNATIVE: GenreFamily = { key: "alternative", name: discoverEn.alternative };
+
+/** Stats and Recaps separate generic Alternative tags before deduplicating families. */
+export const statsSongFamilies = (song: SongGenres): GenreFamily[] =>
+  taggedSongFamilies(song, undefined, (tag, key) =>
+    key === "alternative" || key === "alternativo" ? ALTERNATIVE : genreFamilyForKey(tag, key),
+  );
+
+function taggedSongFamilies(
+  song: SongGenres,
+  evidence?: ArtistEvidence,
+  familyForTag = genreFamilyForKey,
+): GenreFamily[] {
   const families = new Map<string, GenreFamily>();
   const values = ownGenres(song);
   let rapFunk = false;
@@ -824,7 +837,7 @@ function taggedSongFamilies(song: SongGenres, evidence?: ArtistEvidence): GenreF
         rapFunk = true;
         continue;
       }
-      const family = genreFamilyForKey(part, tagKey);
+      const family = familyForTag(part, tagKey);
       if (family === null) continue;
       // Keep bare Funk separate from explicit R&B tags until all tags have been read.
       const key = tagKey === "funk" ? tagKey : family.key;
