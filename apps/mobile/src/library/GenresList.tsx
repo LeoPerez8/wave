@@ -43,7 +43,7 @@ import { useBrowseSort } from "./browseSort";
 import { FindFrame, useFindInLegendList } from "./FindInPlaylist";
 import { genreView } from "./genreView";
 import { useGenres } from "./hooks";
-import { LibraryReadFeedback } from "./LibraryReadFeedback";
+import { LibraryReadFeedback, ReadList, useWaited } from "./LibraryReadFeedback";
 import { openGenre } from "./routes";
 import { useLibraryQueryState } from "./sharedQueries";
 import { BrowseSortButton } from "./SongSortButton";
@@ -211,6 +211,7 @@ export function GenresList({ empty }: { empty: string }) {
   );
 
   const read = useLibraryQueryState("genres");
+  const waited = useWaited(read !== "ready");
   useScreenContent(read === "ready");
   if (read !== "ready")
     return <LibraryReadFeedback queryKey="genres" state={read} list="genres" shape="genres" scan />;
@@ -237,42 +238,44 @@ export function GenresList({ empty }: { empty: string }) {
     />
   );
   return (
-    <FindFrame find={find} of="genres">
-      <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
-        <AnimatedLegendList
-          {...legendProps}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          renderScrollComponent={heldAnimatedListScroll}
-          ref={list}
-          className="flex-1"
-          data={rows}
-          keyExtractor={rowKey}
-          getItemType={rowType}
-          renderItem={renderItem}
-          extraData={rowState}
-          estimatedItemSize={genreRowHeight(fontScale, true)}
-          getFixedItemSize={(row: Row) => rowHeight(row, fontScale)}
-          recycleItems
-          contentContainerStyle={{
-            paddingLeft: grid.margin,
-            paddingRight: grid.margin,
-            paddingBottom: bottomInset,
-            minHeight: find.minHeight,
-          }}
-          initialScrollOffset={find.initialScrollOffset}
-          ListHeaderComponent={<ListTop find={find} of="genres" spine={spine} head={head} />}
-        />
-      </View>
-      {spine.show && find.found === null && (
-        <AlphabetSpine
-          backdropId={spine.backdropId}
-          entries={spine.entries}
-          onJump={spine.onJump}
-          topRow={spine.topRow}
-          headHeight={spine.headHeight}
-        />
-      )}
-    </FindFrame>
+    <ReadList waited={waited}>
+      <FindFrame find={find} of="genres">
+        <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
+          <AnimatedLegendList
+            {...legendProps}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            renderScrollComponent={heldAnimatedListScroll}
+            ref={list}
+            className="flex-1"
+            data={rows}
+            keyExtractor={rowKey}
+            getItemType={rowType}
+            renderItem={renderItem}
+            extraData={rowState}
+            estimatedItemSize={genreRowHeight(fontScale, true)}
+            getFixedItemSize={(row: Row) => rowHeight(row, fontScale)}
+            recycleItems
+            contentContainerStyle={{
+              paddingLeft: grid.margin,
+              paddingRight: grid.margin,
+              paddingBottom: bottomInset,
+              minHeight: find.minHeight,
+            }}
+            initialScrollOffset={find.initialScrollOffset}
+            ListHeaderComponent={<ListTop find={find} of="genres" spine={spine} head={head} />}
+          />
+        </View>
+        {spine.show && find.found === null && (
+          <AlphabetSpine
+            backdropId={spine.backdropId}
+            entries={spine.entries}
+            onJump={spine.onJump}
+            topRow={spine.topRow}
+            headHeight={spine.headHeight}
+          />
+        )}
+      </FindFrame>
+    </ReadList>
   );
 }
