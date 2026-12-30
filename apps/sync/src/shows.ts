@@ -277,24 +277,36 @@ const publicShows = (value: unknown, key: string) => {
   });
 };
 
-// A follow's primary key is already Core's followArtistKey. One account-scoped join
-// reads the calendar without spending any provider allowance or sending names upstream.
+// The first row lists every followed artist, including those with no published dates.
+// Only nonempty calendars need individual Hrana rows and public projection (#3237).
 export const followedCalendar = async (db: Client, accountId: string, maxFollows: number) => {
+  // Turso rejects ORDER BY inside json_group_array, so sort its input explicitly.
+  // CROSS JOIN keeps the account first so SQLite looks up weekly_shows by artist key.
   const { rows } = await db.execute({
-    sql: `SELECT f.id, w.artist_key, w.shows, w.suppressed FROM follows f
-          LEFT JOIN weekly_shows w ON w.artist_key=f.id
-          WHERE f.account_id=? AND f.deleted=0 AND f.level='shows' ORDER BY f.id LIMIT ?`,
+    sql: `WITH followed AS (
+            SELECT id FROM follows
+            WHERE account_id=? AND deleted=0 AND level='shows' ORDER BY id LIMIT ?
+          )
+          SELECT NULL AS artist_key, json_group_array(id) AS artists, NULL AS shows, NULL AS suppressed
+          FROM (SELECT id FROM followed ORDER BY id)
+          UNION ALL
+          SELECT w.artist_key, NULL, w.shows, w.suppressed
+          FROM followed f CROSS JOIN weekly_shows w ON w.artist_key=f.id
+          WHERE w.shows <> '[]' OR w.suppressed <> '[]'
+          ORDER BY artist_key`,
     args: [accountId, maxFollows + 1],
   });
-  if (rows.length > maxFollows) throw new Error("Calendar exceeds follow limit");
-  const artistKeys: string[] = [];
+  const artistKeys: unknown = JSON.parse(String(rows[0]?.artists));
+  if (
+    !Array.isArray(artistKeys) ||
+    !artistKeys.every((key) => typeof key === "string" && key.trim())
+  )
+    throw new Error("Invalid calendar artist");
+  if (artistKeys.length > maxFollows) throw new Error("Calendar exceeds follow limit");
   const shows: FollowShow[] = [];
   const suppressed: FollowShow[] = [];
-  for (const row of rows) {
-    const key = row.id;
-    if (typeof key !== "string" || !key.trim()) throw new Error("Invalid calendar artist");
-    artistKeys.push(key);
-    if (row.artist_key === null) continue;
+  for (const row of rows.slice(1)) {
+    const key = String(row.artist_key);
     shows.push(...publicShows(row.shows, key));
     suppressed.push(...publicShows(row.suppressed, key));
   }

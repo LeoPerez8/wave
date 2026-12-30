@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { harness } from "./testing.ts";
+import { SYNC_LIMITS } from "./limits.ts";
+import { followedCalendar } from "./shows.ts";
+import { fakeTurso, freshDatabase, harness } from "./testing.ts";
+import { tursoDatabase } from "./turso.ts";
 
 const path = "/v1/shows?artist=Ana&countryCode=BR";
 const calendar = "/v1/shows/calendar";
@@ -18,12 +21,46 @@ const concert = {
   soldOut: true,
 };
 
+test("a full calendar without dates reads the artist list without a result row per follow", async () => {
+  const file = await freshDatabase();
+  const { maxFollows } = SYNC_LIMITS;
+  await file.execute({
+    sql: `WITH RECURSIVE artists(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM artists WHERE i<?)
+          INSERT INTO follows (account_id,id,change_no,changed_at,phone_id,deleted,name,level)
+          SELECT 'one','artist'||i,i,1,'phone',0,'artist'||i,'shows' FROM artists`,
+    args: [maxFollows],
+  });
+  const turso = fakeTurso(file);
+  const db = tursoDatabase({ url: "libsql://test.invalid", fetch: turso.fetch });
+  let read = 0;
+  const result = await followedCalendar(
+    {
+      ...db,
+      execute: async (statement) => {
+        const answer = await db.execute(statement);
+        read += answer.rows.length;
+        return answer;
+      },
+    },
+    "one",
+    maxFollows,
+  );
+  assert.deepEqual(result, {
+    artistKeys: Array.from({ length: maxFollows }, (_, i) => `artist${i + 1}`).sort(),
+    shows: [],
+    suppressed: [],
+  });
+  assert.equal(turso.calls.length, 1);
+  assert.equal(read, 1);
+  await assert.rejects(followedCalendar(db, "one", maxFollows - 1), /exceeds follow limit/);
+});
+
 test("Home gets only this account's active shows in one private calendar without provider calls", async () => {
   const service = await harness({ shows: bands, limits: { maxShowLookupsPerDay: 0 } });
   assert.equal((await service.request("GET", calendar)).status, 401);
   const session = await service.signIn();
   const old = { ...concert, startsAt: "2027-01-15T23:59:59", venueStart: "2027-01-15" };
-  for (const key of ["ana", "bo", "cat", "dani"]) {
+  for (const key of ["zed", "ana", "bo", "cat", "dani", "empty"]) {
     await service.db.execute({
       sql: `INSERT INTO follows (account_id,id,change_no,changed_at,phone_id,deleted,name,level)
             SELECT id,?,1,1,'phone',?,?,? FROM accounts`,
@@ -34,8 +71,8 @@ test("Home gets only this account's active shows in one private calendar without
       sql: "INSERT INTO weekly_shows (artist_key, week, state, shows, suppressed) VALUES (?, '2026-10-12', '{}', ?, ?)",
       args: [
         key,
-        JSON.stringify([{ ...concert, artistKey: key, notes: "private" }]),
-        JSON.stringify([{ ...old, artistKey: key }]),
+        JSON.stringify(key === "empty" ? [] : [{ ...concert, artistKey: key, notes: "private" }]),
+        JSON.stringify(key === "empty" ? [] : [{ ...old, artistKey: key }]),
       ],
     });
   }
@@ -44,9 +81,9 @@ test("Home gets only this account's active shows in one private calendar without
   assert.equal(answer.status, 200);
   assert.equal(answer.headers.get("cache-control"), "no-store");
   assert.deepEqual(await answer.json(), {
-    artistKeys: ["ana", "dani"],
-    shows: [concert],
-    suppressed: [old],
+    artistKeys: ["ana", "dani", "empty", "zed"],
+    shows: [concert, { ...concert, artistKey: "zed" }],
+    suppressed: [old, { ...old, artistKey: "zed" }],
   });
   assert.deepEqual(await (await service.request("GET", calendar, { session: other })).json(), {
     artistKeys: [],
