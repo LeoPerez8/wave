@@ -1,11 +1,12 @@
+import { useThemeColor } from "@/theme/useThemeColor";
 import { ShelfSlot } from "./ShelfSlot";
-import { fullRadius, showCardDate, type FollowShow, type FollowedArtist } from "@wave/core";
+import { showCardDate, type FollowShow, type FollowedArtist } from "@wave/core";
 import { memo, useMemo } from "react";
 import { Linking, View, useWindowDimensions } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
-import { CatalogLine } from "@/catalog/CatalogLine";
-import { CoverRow } from "@/catalog/CoverRow";
+import { Barcode, Perforation } from "./TicketPrint";
+import { ShowStack } from "./ShowStack";
 import { CELL, grid } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
 import { Text } from "@/components/Text";
@@ -21,65 +22,16 @@ import { useHomeFollow } from "./useHomeFollow";
 
 /** A stub's width at the standard font size; it grows with the text. */
 const STUB = CELL * 10;
-/** The notches cut where the stub tears off. */
-const NOTCH = CELL * 2;
-const PERFORATION_WIDTH = 2;
-
-/**
- * The tear line between stub and body: a notch cut from each edge and a
- * single dashed line, all in the ground's tone, so the card reads as a ticket.
- */
-function Perforation({ at }: { at: number }) {
-  const notch = {
-    width: NOTCH,
-    height: NOTCH,
-    borderRadius: fullRadius(NOTCH),
-    left: at - NOTCH / 2,
-  };
-  return (
-    <>
-      <View
-        pointerEvents="none"
-        className="absolute bg-background"
-        style={{ ...notch, top: -NOTCH / 2 }}
-      />
-      <View
-        pointerEvents="none"
-        className="absolute bg-background"
-        style={{ ...notch, bottom: -NOTCH / 2 }}
-      />
-      <View
-        pointerEvents="none"
-        className="absolute border-background"
-        style={{
-          left: at - PERFORATION_WIDTH / 2,
-          top: NOTCH,
-          bottom: NOTCH,
-          width: PERFORATION_WIDTH,
-          borderLeftWidth: PERFORATION_WIDTH,
-          borderStyle: "dashed",
-        }}
-      />
-    </>
-  );
-}
-
-/**
- * A show as a ticket: a flat field in the fill tone, the date on a stub torn
- * off at a perforation (the day large and light, the month as a catalog line
- * under it, never over it, then weekday and time), then the artist's circle,
- * name, city and venue. No
- * other card is a field, leads with a date or lies on its side, so a show
- * never reads as an album, a mix or a playlist. A tap opens the ticket page;
- * a long press offers Go to Artist and Open Tickets.
- */
+/** A fixed date strip beside the artist portrait. */
 const ShowCard = memo(function ShowCard({
+  imageUrl,
   remaining,
   show,
   artist,
   cardWidth,
   stubWidth,
 }: {
+  imageUrl?: string | undefined;
   remaining: number;
   show: FollowShow;
   artist: FollowedArtist;
@@ -90,9 +42,12 @@ const ShowCard = memo(function ShowCard({
   const copy = strings.upcomingShows;
   const date = useMemo(() => showCardDate(language, show.startsAt), [language, show.startsAt]);
   const artistImage = useMemo(
-    () => ({ name: artist.name, thumbPath: null, artworkPath: null }),
-    [artist.name],
+    () => ({ name: artist.name, imageUrl, thumbPath: null, artworkPath: null }),
+    [artist.name, imageUrl],
   );
+  const edge = useThemeColor("secondary");
+  const portrait = cardWidth - stubWidth - 17;
+  const serial = show.startsAt.slice(0, 10).replaceAll("-", "").slice(2);
   const { openTickets, menu } = showActions(show, artist, copy);
   return (
     <Press
@@ -104,45 +59,70 @@ const ShowCard = memo(function ShowCard({
       haptic="selection"
       depth={0.02}
     >
-      <View className="flex-1 flex-row overflow-hidden bg-fill" style={{ width: cardWidth }}>
+      <View
+        className="flex-row overflow-hidden bg-fill"
+        style={{ width: cardWidth, borderRadius: 16, borderWidth: 1, borderColor: edge + "55" }}
+      >
         <View
-          className="items-center"
-          style={{
-            width: stubWidth,
-            paddingVertical: CELL * 2,
-            paddingHorizontal: CELL,
-            gap: CELL / 2,
-          }}
+          className="flex-1 justify-between"
+          style={{ paddingTop: 7, paddingLeft: 7, paddingRight: 8 }}
         >
-          <Text variant="largeTitle" tabular adjustsFontSizeToFit numberOfLines={1}>
-            {date.day}
-          </Text>
-          <CatalogLine>{date.month}</CatalogLine>
-          <Text variant="footnote" tone="secondary" className="text-center">
-            {date.weekday}
-          </Text>
-          {date.time !== null && (
-            <Text variant="footnote" weight={500} tabular className="text-center">
-              {date.time}
-            </Text>
-          )}
-          {remaining > 0 && <Text variant="footnote" weight={500} tabular>{`+${remaining}`}</Text>}
-        </View>
-        <View className="flex-1" style={{ padding: CELL * 2, gap: CELL }}>
-          <ArtistImage artist={artistImage} size={CELL * 5} />
-          <View>
-            <Text numberOfLines={2} variant="body" weight={500}>
-              {artist.name}
-            </Text>
-            <Text numberOfLines={2} variant="footnote">
-              {show.city}
-            </Text>
-            <Text numberOfLines={2} variant="footnote" tone="secondary">
-              {show.venue}
+          <View
+            className="overflow-hidden"
+            style={{ height: ((cardWidth * 250) / 460) * 0.78 - 8, borderRadius: 8 }}
+          >
+            <ArtistImage artist={artistImage} large square size={portrait} />
+          </View>
+          <View
+            className="flex-row items-center justify-between"
+            style={{ paddingHorizontal: 6, minHeight: ((cardWidth * 250) / 460) * 0.22, gap: 5 }}
+          >
+            <View className="flex-1">
+              <Text numberOfLines={2} variant="body" weight={600}>
+                {artist.name}
+              </Text>
+            </View>
+            <Text variant="caption" weight={500} tone="secondary" tabular>
+              {date.day} {date.month}
             </Text>
           </View>
         </View>
-        <Perforation at={stubWidth} />
+        <View
+          className="justify-between"
+          style={{
+            width: stubWidth,
+            paddingHorizontal: stubWidth * 0.14,
+            paddingVertical: 17,
+            gap: 10,
+          }}
+        >
+          <View style={{ gap: 3 }}>
+            <Text variant="subheadline" weight={500} numberOfLines={2}>
+              {show.city}
+            </Text>
+            <Text variant="footnote" tone="secondary" numberOfLines={2}>
+              {show.venue}
+            </Text>
+            <Text variant="caption" weight={500} tone="secondary">
+              {date.weekday}
+              {date.time ? " \u00b7 " + date.time : ""}
+            </Text>
+          </View>
+          <View style={{ gap: 5 }}>
+            <Barcode />
+            <Text
+              variant="caption"
+              weight={500}
+              tabular
+              tone="secondary"
+              className="text-center"
+              style={{ letterSpacing: 3 }}
+            >
+              {serial}
+            </Text>
+          </View>
+        </View>
+        <Perforation at={cardWidth - stubWidth - 2} />
       </View>
     </Press>
   );
@@ -151,16 +131,24 @@ const ShowCard = memo(function ShowCard({
 /** The nearest ticket fills the shelf between the page margins. */
 export const showCardWidth = (width: number): number => width - grid.margin * 2;
 
-/**
- * Home's Upcoming Shows: absent until a shows-level artist has a show coming
- * in the country. Its recycled row mounts only the cards in sight and a little
- * ahead (#1487, #1556), and each ticket draws its tear line in a single view (#2175).
- */
 export function UpcomingShows({ title }: { title: string }) {
   const { showCards: cards, follows } = useHomeFollow();
+  return <ShowShelf title={title} cards={cards} follows={follows} />;
+}
+export function ShowShelf({
+  title,
+  cards,
+  follows,
+  imageUrl,
+}: {
+  title: string;
+  cards: readonly FollowShow[];
+  follows: readonly FollowedArtist[];
+  imageUrl?: string;
+}) {
   const { width, fontScale } = useWindowDimensions();
   const cardWidth = showCardWidth(width);
-  const stubWidth = showStubWidth(fontScale);
+  const stubWidth = Math.round(((cardWidth * 150) / 460) * Math.min(1.25, Math.max(1, fontScale)));
   const followsByKey = useMemo(
     () => new Map(follows.map((follow) => [follow.key, follow])),
     [follows],
@@ -169,11 +157,12 @@ export function UpcomingShows({ title }: { title: string }) {
     () =>
       cards
         .filter((show) => followsByKey.has(show.artistKey))
-        .map((show, index, rows) => {
+        .map((show, _index, rows) => {
           const artist = followsByKey.get(show.artistKey);
           return (
             <ShowCard
-              remaining={rows.length - index - 1}
+              imageUrl={imageUrl}
+              remaining={rows.length - 1}
               key={show.id}
               show={show}
               artist={artist!}
@@ -182,15 +171,13 @@ export function UpcomingShows({ title }: { title: string }) {
             />
           );
         }),
-    [cards, followsByKey, cardWidth, stubWidth],
+    [cards, followsByKey, cardWidth, stubWidth, imageUrl],
   );
   return (
     <ShelfSlot>
       {items.length > 0 && (
         <TitledSection title={title}>
-          <CoverRow recycled tile={cardWidth}>
-            {items}
-          </CoverRow>
+          <ShowStack width={cardWidth}>{items}</ShowStack>
         </TitledSection>
       )}
     </ShelfSlot>

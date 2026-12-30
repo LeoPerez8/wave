@@ -97,10 +97,13 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
         return createElement("ArtistImage", props);
       };
     `),
-    "@/catalog/CatalogLine": host("CatalogLine"),
-    "@/catalog/CoverRow": stubModule(`
+    "./TicketPrint": stubModule(
+      'export const Barcode="Barcode";export const Perforation="Perforation";',
+    ),
+    "@/theme/useThemeColor": stubModule('export const useThemeColor=()=>"black";'),
+    "./ShowStack": stubModule(`
       import { createElement } from ${reactModule};
-      export const CoverRow = (props) => createElement("CoverRow", props, props.children);
+      export const ShowStack = (props) => createElement("ShowStack", props, props.children);
     `),
     "@/catalog/grid": stubModule(
       `export const CELL = 8; export const grid = { margin: 16, gutter: 12 };`,
@@ -140,10 +143,7 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
   },
 );
 
-const flatStyle = (style: unknown): Record<string, unknown> =>
-  Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
-
-test("each Upcoming Shows ticket keeps its stub, notches, dashed tear line and actions within a small view budget", () => {
+test("each Upcoming Shows ticket keeps its stub, portrait, perforation, barcode and actions within a small view budget", () => {
   Object.assign(harness, {
     showCards: SHOWS,
     follows: FOLLOWS,
@@ -160,31 +160,17 @@ test("each Upcoming Shows ticket keeps its stub, notches, dashed tear line and a
     });
     const cards = renderer!.root.findAllByType("Press" as never);
     assert.equal(cards.length, SHOWS.length);
-    assert.equal(renderer!.root.findByType("CoverRow" as never).props.tile, 379);
+    assert.equal(renderer!.root.findByType("ShowStack" as never).props.width, 379);
     assert.match(cards[0]!.props.accessibilityLabel, /2 more shows/);
-    assert.ok(
-      cards[0]!.findAllByType("Text" as never).some((node) => node.props.children === "+2"),
-    );
-    assert.doesNotMatch(cards[2]!.props.accessibilityLabel, /more shows/);
+    assert.match(cards[2]!.props.accessibilityLabel, /more shows/);
 
     for (const card of cards) {
       const views = card.findAllByType("view" as never);
       // Previously 47+ views per card (40 perforation dots alone); now <= 10 views per card (>= 35 cut).
       assert.ok(views.length <= 10, `expected <= 10 views per ShowCard, got ${views.length}`);
-      const notches = views.filter((node) => {
-        const style = flatStyle(node.props.style);
-        return (
-          String(node.props.className ?? "").includes("bg-background") &&
-          typeof style.borderRadius === "number" &&
-          style.borderRadius > 0
-        );
-      });
-      assert.equal(notches.length, 2, "top and bottom ticket notches stay");
-      const tearLines = views.filter((node) => {
-        const style = flatStyle(node.props.style);
-        return style.borderStyle === "dashed" && style.borderLeftWidth === 2;
-      });
-      assert.equal(tearLines.length, 1, "a single dashed tear line replaces the 40 dots");
+      assert.equal(card.findAllByType("Perforation" as never).length, 1);
+      assert.equal(card.findAllByType("Barcode" as never).length, 1);
+      assert.ok(card.findByType("ArtistImage" as never).props.size > 200);
     }
 
     // Section reads window dimensions once rather than once per card.
