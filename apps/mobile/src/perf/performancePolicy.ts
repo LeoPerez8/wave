@@ -1769,6 +1769,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "settings/followCountry.ts#countries": {
     bound: "one country list per app language, two languages",
   },
+  "library/followArtistSearch.ts#portraits": {
+    bound: "knownPages(64) Deezer portrait URLs and misses for mounted follow rows",
+  },
   "stats/PlayedEntityViews.tsx#artistImages": {
     bound: "knownPages(64) artist photo lookups (#1358: was unbounded)",
   },

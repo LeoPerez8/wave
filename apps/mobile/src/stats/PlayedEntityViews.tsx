@@ -65,6 +65,7 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
   const isOnlineArtist = "online" in artist;
   const sight = useScreenSight();
   const [photo, setPhoto] = useState<{ name: string; url: string | null } | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   // Sight and settlement are followed here, not drawn: a visit elsewhere or a
   // screen settling changes nothing an artist shows (#1439). Only an online
   // artist waits on them, for its photo.
@@ -77,6 +78,7 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
       current && sight.visible() && isScreenSettled() && online() && ytMusicEnabled();
     const load = () => {
       if (!ready()) {
+        if (current && !online()) setFailed(artist.name);
         asked = false;
         return Promise.resolve();
       }
@@ -110,12 +112,19 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
           })
           // A failed lookup is asked again on the next return to the screen.
           .catch(() => {
+            if (current) setFailed(artist.name);
             asked = false;
           })
       );
     };
     const ask = () => {
-      if (asked || !ready()) return;
+      if (asked || !current) return;
+      if (!online()) {
+        setFailed(artist.name);
+        return;
+      }
+      if (!ready()) return;
+      setFailed(null);
       asked = true;
       if (artistImages.get(key) !== undefined) {
         void load();
@@ -134,6 +143,8 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
   }, [active, artist.name, enabled, isOnlineArtist, photo?.name, sight]);
   return {
     unavailable: isOnlineArtist && !enabled,
+    awaitingPhoto:
+      isOnlineArtist && enabled && active && photo?.name !== artist.name && failed !== artist.name,
     image: isOnlineArtist
       ? {
           ...artist,

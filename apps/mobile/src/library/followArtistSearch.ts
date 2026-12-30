@@ -1,19 +1,88 @@
 import {
   artistFindText,
+  artistPhotoQuery,
   createFindableList,
+  followArtistKey,
+  knownPages,
   mergeFollowArtistSearch,
   type DeezerFollowArtist,
+  type FollowedArtist,
 } from "@wave/core";
+import type { ArtistRow } from "@wave/client";
 import { askFollowArtists } from "@wave/client/follows/followArtistSearch";
+import * as Effect from "effect/Effect";
+import * as Semaphore from "effect/Semaphore";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { useScreenSight } from "@/lib/screenSight";
+import { online } from "@/native/waveNative";
+import { artistPhotosEnabled } from "@/settings/artistPhotos";
 import { followedArtistsEnabled } from "@/settings/followedArtists";
+import { hasArtistPhoto } from "./artistPhotos";
 import { useArtists } from "./hooks";
+
+const portraits = knownPages<string | null>(64);
+const slots = Semaphore.makeUnsafe(2);
+
+/** Following keeps the Deezer identity across visits, but not its portrait URL. */
+export function useFollowPortrait(
+  follow: FollowedArtist,
+  local: ArtistRow | undefined,
+  enabled: boolean,
+  settled: boolean,
+) {
+  const { name, key, deezerId } = follow;
+  const displayName = local?.name ?? name;
+  const remote = !local?.thumbPath && !local?.artworkPath && enabled;
+  const id = deezerId === null ? `name:${key}` : String(deezerId);
+  const [answer, setAnswer] = useState<{ id: string; url: string | null }>();
+  const url = answer?.id === id ? answer.url : portraits.get(id);
+  useEffect(() => {
+    if (!remote || !settled || url !== undefined || !online()) return;
+    const query = artistPhotoQuery(name);
+    if (query === null) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const load = Effect.promise(async () => {
+      if (
+        signal.aborted ||
+        !online() ||
+        !artistPhotosEnabled() ||
+        !followedArtistsEnabled() ||
+        hasArtistPhoto(displayName)
+      )
+        return;
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      const found = await askFollowArtists(fetch, query, signal);
+      clearTimeout(timeout);
+      if (signal.aborted || !found) return;
+      const match =
+        deezerId === null
+          ? mergeFollowArtistSearch([], [], found).find((artist) => artist.key === key)
+          : found.find((artist) => artist.deezerId === deezerId);
+      const result = match?.imageUrl ?? null;
+      portraits.set(id, result);
+      setAnswer({ id, url: result });
+    });
+    void Effect.runPromiseExit(Semaphore.withPermit(slots, load), { signal });
+    return () => controller.abort();
+  }, [remote, settled, url, name, key, id, deezerId, displayName]);
+  if (local && !remote) return local;
+  return {
+    name: local?.name ?? name,
+    thumbPath: null,
+    artworkPath: null,
+    imageUrl: remote ? url : null,
+  };
+}
 
 /** Local matches show immediately; only the artist query goes to Deezer after a pause. */
 export const useFollowArtistSearch = (query: string, enabled: boolean) => {
   const artists = useArtists();
+  const libraryByKey = useMemo(
+    () => new Map(artists.map((artist) => [followArtistKey(artist.name), artist])),
+    [artists],
+  );
   const finder = useMemo(
     () => createFindableList(artists, (artist) => artistFindText(artist.name), true),
     [artists],
@@ -38,6 +107,9 @@ export const useFollowArtistSearch = (query: string, enabled: boolean) => {
       void (async () => {
         const found = await askFollowArtists(fetch, text, controller.signal);
         clearTimeout(timeout);
+        if (current && artistPhotosEnabled()) {
+          for (const artist of found ?? []) portraits.set(String(artist.deezerId), artist.imageUrl);
+        }
         if (current) setAnswer({ query: text, artists: found ?? [], failed: found === null });
       })();
     }, 350);
@@ -51,6 +123,7 @@ export const useFollowArtistSearch = (query: string, enabled: boolean) => {
 
   const online = enabled && answer?.query === text ? answer : null;
   return {
+    libraryByKey,
     results:
       text === ""
         ? []

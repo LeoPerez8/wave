@@ -62,14 +62,19 @@ const [{ default: FollowedArtistsScreen }] = await loadWithStubs<
       "@/chrome/previewBarRoom": { usePreviewBarRoom: `() => 0` },
       "@/motion/HeldScrollLock": { heldAnimatedListScroll: `"scroll"` },
       "@/library/followArtistSearch": {
-        useFollowArtistSearch: `() => ({results:[{key:"b",name:"Boreal"},{key:"c",name:"Cora"}],failed:false,pending:false})`,
+        useFollowArtistSearch: `() => ({
+          results:[{key:"b",name:"Boreal"},{key:"c",name:"Cora"}],failed:false,pending:false,
+          libraryByKey:new Map([["a",{name:"Aster",thumbPath:"/album.jpg",artworkPath:null}]])
+        })`,
+        useFollowPortrait: `(artist, local) => local ?? {name:artist.name, imageUrl:"https://portrait/" + artist.name}`,
       },
       "@/library/follows": {
         useFollows: `() => [{key:"a",name:"Aster",level:"releases"},{key:"b",name:"Boreal",level:"shows"}]`,
       },
       "@/library/openFollowedArtist": { openFollowedArtist: `async () => {}` },
       "@/lib/renderCost": { useRenderCost: `() => {}` },
-      "@/lib/screenTiming": { useScreenContent: `() => {}` },
+      "@/lib/screenTiming": { useScreenContent: `() => {}`, useScreenSettled: "() => true" },
+      "@/settings/artistPhotos": { useArtistPhotosEnabled: "() => true" },
       "@/lib/stagedCount": { useStagedCount: `count => count` },
       "@/overlay/alert": { showError: `() => {}` },
       "@/search/SearchField": { SearchField: `"search"` },
@@ -139,6 +144,8 @@ test("followed artists switch between underlined tabs and expand preferences in 
   });
   const root = tree!.root;
   const rows = root.findAllByType("follow-row" as never);
+  assert.equal(rows[0]!.props.image.thumbPath, "/album.jpg");
+  assert.equal(rows[1]!.props.image.imageUrl, "https://portrait/Boreal");
   const boreal = rows[1]!.props.follow;
   assert.deepEqual(
     rows.map((row) => row.props.follow.level),
