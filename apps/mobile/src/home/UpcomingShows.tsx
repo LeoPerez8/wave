@@ -11,7 +11,7 @@ import {
   type FollowedArtist,
 } from "@wave/core";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Linking, View, useWindowDimensions } from "react-native";
+import { Image, Linking, View, useWindowDimensions } from "react-native";
 
 import { IconButton } from "@/components/IconButton";
 import IconEyeOff from "@tabler/icons-react-native/IconEyeOff";
@@ -36,7 +36,11 @@ import { useHomeRefresh } from "./HomeRefreshControl";
 import { useHomeFollow } from "./useHomeFollow";
 
 /** A fixed date strip beside the artist portrait. */
-const ShowCard = memo(function ShowCard({
+export type NewMark = "pill" | "line" | "stamp";
+
+export const ShowCard = memo(function ShowCard({
+  mark,
+  imageUrl,
   next,
   fontScale,
   remaining,
@@ -45,6 +49,9 @@ const ShowCard = memo(function ShowCard({
   cardWidth,
   stubWidth,
 }: {
+  /** Study: where the "New" mark sits on an unseen ticket. */
+  mark?: NewMark | undefined;
+  imageUrl?: string;
   next: () => void;
   fontScale: number;
   remaining: number;
@@ -56,6 +63,8 @@ const ShowCard = memo(function ShowCard({
   const { language, strings } = useLocalisation();
   const copy = strings.upcomingShows;
   const date = useMemo(() => showCardDate(language, show.startsAt), [language, show.startsAt]);
+  const accent = useThemeColor("accent");
+  const onAccent = useThemeColor("on-accent");
   const ground = useThemeColor("background");
   const dark = contrastRatio(ground, "#ffffff") > contrastRatio(ground, "#000000");
   const paper = dark ? "#1c1c1e" : "#fafafa";
@@ -112,7 +121,27 @@ const ShowCard = memo(function ShowCard({
               borderRadius: RADIUS.recap - CELL,
             }}
           >
-            <OnlinePortrait key={artist.name} name={artist.name} square size={portrait} />
+            {imageUrl ? (
+              <Image source={{ uri: imageUrl }} style={{ width: portrait, height: portrait }} />
+            ) : (
+              <OnlinePortrait key={artist.name} name={artist.name} square size={portrait} />
+            )}
+            {mark === "pill" && (
+              <View
+                className="absolute border border-white/20 bg-black/65"
+                style={{
+                  right: 6,
+                  top: 6,
+                  borderRadius: 99,
+                  paddingHorizontal: 9,
+                  paddingVertical: 3,
+                }}
+              >
+                <Text variant="caption" weight={600} tone="none" style={{ color: "#ffffff" }}>
+                  {strings.whatsNew.new}
+                </Text>
+              </View>
+            )}
           </View>
           <View
             className="items-start"
@@ -130,6 +159,12 @@ const ShowCard = memo(function ShowCard({
               </Text>
             </View>
             <Text variant="caption" weight={500} tone="none" style={muted} tabular>
+              {mark === "line" && (
+                <Text variant="caption" weight={600} tone="none" style={{ color: accent }}>
+                  {strings.whatsNew.new}
+                  {" · "}
+                </Text>
+              )}
               {date.weekday} {date.day} {date.month}
             </Text>
           </View>
@@ -178,6 +213,27 @@ const ShowCard = memo(function ShowCard({
               </Text>
             )}
           </View>
+          {mark === "stamp" && (
+            <View
+              style={{
+                alignSelf: "center",
+                backgroundColor: accent,
+                borderRadius: 5,
+                paddingHorizontal: 9,
+                paddingVertical: 2,
+                transform: [{ rotate: "-9deg" }],
+              }}
+            >
+              <Text
+                variant="caption"
+                weight={600}
+                tone="none"
+                style={{ color: onAccent, letterSpacing: 1.5 }}
+              >
+                {strings.whatsNew.new.toUpperCase()}
+              </Text>
+            </View>
+          )}
           <View style={{ gap: 5 }}>
             <Barcode color={ink.color} />
             <Text
