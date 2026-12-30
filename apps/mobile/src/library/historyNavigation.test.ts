@@ -50,7 +50,7 @@ const [{ default: History }] = await loadWithStubs<[typeof import("../app/settin
   {
     ...stubImports(
       [url, import.meta.resolve("./HistoryMonthSelector.tsx"), import.meta.resolve("./routes.ts")],
-      /^(react$|@\/motion\/MotionSlot$|@wave\/|@\/library\/(HistoryMonthSelector|routes)$|\.\/routes$|@\/catalog\/grid$)/,
+      /^(react$|@\/motion\/MotionSlot$|@wave\/|@\/library\/(HistoryMonthSelector|routes)$|\.\/routes$|@\/catalog\/grid$|@\/settings\/historyDayHandoff$)/,
       {
         "react-native": {
           ActivityIndicator: '"spinner"',
@@ -70,6 +70,16 @@ const [{ default: History }] = await loadWithStubs<[typeof import("../app/settin
           useListeningHistory: "() => globalThis.historyNavigation.page",
         },
         "@/songs/SongList": { SongList: '"list"' },
+        "@/library/HistoryDayHead": { HistoryDayHead: '"dayHead"' },
+        "@/motion/pageFlight": {
+          usePageFlight: '() => globalThis.historyNavigation.params.flight ?? ""',
+          withFlight: "(query) => query",
+        },
+        "@/motion/flightScene": { FlightStage: '"stage"' },
+        "@/motion/FlightLayer": {
+          useFlightHeading: '(flight) => (flight === "" ? "" : "rest")',
+          useFlightProgress: "() => ({ get: () => 1 })",
+        },
         "@/components/Text": { Text: '"text"' },
         "@/components/IconButton": { IconButton: '"button"' },
         "@/components/TextButton": { TextButton: '"retry"' },
@@ -220,4 +230,28 @@ test("a short search replaces loading with one retry and eases the footer closed
     phone.query = "";
     phone.page = original;
   }
+});
+
+test("the day a calendar's square opened lights once its list is there, and no other way in does", async () => {
+  const lit = (screen: ReactTestRenderer) =>
+    screen.root
+      .findAllByType("dayHead" as never)
+      .map(({ props }) => props.lit)
+      .filter((day) => day !== undefined).length;
+  const settled = () => act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+  const at = String(months[0]!.latestPlayId);
+  for (const [params, expected] of [
+    [{ at }, 0],
+    [{ at, flight: "page:1" }, 1],
+  ] as const) {
+    phone.params = params;
+    let screen!: ReactTestRenderer;
+    await act(async () => {
+      screen = create(createElement(History));
+    });
+    await settled();
+    assert.equal(lit(screen), expected);
+    await act(async () => screen.unmount());
+  }
+  phone.params = {};
 });

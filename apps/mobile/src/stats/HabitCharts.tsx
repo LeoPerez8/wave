@@ -1,4 +1,5 @@
 import {
+  chartShade,
   habitDaysView,
   habitHoursView,
   type HabitCell,
@@ -13,7 +14,10 @@ import { Text } from "@/components/Text";
 import { openHistoryAt } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
 
+import { useThemeColor } from "@/theme/useThemeColor";
+
 import { CellGrid } from "./CellGrid";
+import { startDayFlight } from "./dayFlight";
 
 /** The weekdays' names beside the map, at font scale 1, and a square's height there. */
 const WEEKDAYS = 34;
@@ -101,6 +105,7 @@ const heardThen = ({ playId }: HabitCell) => playId != null;
 
 /** The year so far, half a year to a grid: a day with music opens Listening History on it. */
 export function DaysCalendar({ habits }: { habits: Pick<StatsHabits, "year" | "days"> }) {
+  const [accent, background] = useThemeColor(["accent", "background"]);
   const { language } = useLocalisation();
   const halves = useMemo(() => habitDaysView(habits, language), [habits, language]);
   return (
@@ -114,9 +119,11 @@ export function DaysCalendar({ habits }: { habits: Pick<StatsHabits, "year" | "d
             summary={summary}
             radius={DAY_RADIUS}
             start={cells.findLastIndex((cell) => cell !== null && heardThen(cell))}
-            onPress={(index) => {
-              const id = cells[index]?.playId;
-              if (id != null) openHistoryAt(id);
+            onPress={(index, place) => {
+              const cell = cells[index];
+              if (cell?.playId == null) return;
+              startDayFlight(cell.playId, place, chartShade(accent, background, cell.shade));
+              openHistoryAt(cell.playId);
             }}
           />
         </View>

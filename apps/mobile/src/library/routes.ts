@@ -246,7 +246,7 @@ export const useKnownRow = <S extends DetailScreen>(
 /** Stats, pushed from Home; a Library stack screen so the mini player stays. */
 const statsHref = "/library/stats" as const;
 export const openStats = (): void =>
-  router.push(withFlight(statsHref, STATS_SUBJECT) as typeof statsHref);
+  router.push(`${statsHref}${withFlight("", STATS_SUBJECT)}` as typeof statsHref);
 /** What the flight from Home's week is called (`motion/pageFlight.ts`). */
 export const STATS_SUBJECT = "stats";
 
@@ -291,7 +291,11 @@ export const readStatsOfSong = (param: string): StatsOfSong => JSON.parse(param)
 
 /** Listening History, opened at the play [id] (Go to this moment). */
 export const openHistoryAt = (id: number): void =>
-  router.push({ pathname: "/settings/history", params: { at: String(id) } });
+  router.push(
+    `/settings/history${withFlight(`?at=${id}`, historySubject(id))}` as "/settings/history",
+  );
+/** What the flight from a day to its play [id] in Listening History is called. */
+export const historySubject = (id: number): string => `history:${id}`;
 
 /** Changes the visible History month without adding another History screen to Back's stack. */
 export const openHistoryMonthAt = ({ start, latestPlayId }: ListeningHistoryMonth): void =>

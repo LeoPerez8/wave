@@ -1,7 +1,14 @@
-import { chartCellAt, chartShade, type HabitCell } from "@wave/core";
-import { useRef, useState } from "react";
+import {
+  chartCellAt,
+  chartCellRect,
+  chartShade,
+  type HabitCell,
+  type OverlayRect,
+} from "@wave/core";
+import { useRef, useState, type ComponentRef } from "react";
 import { View, type AccessibilityActionEvent, type LayoutChangeEvent } from "react-native";
 
+import { measureRectNow } from "@/motion/measureRect";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -37,7 +44,8 @@ export function CellGrid({
   selected?: number | null;
   /** The square a screen reader begins at. */
   start: number;
-  onPress: (index: number) => void;
+  /** [place] reads where that square is in the window now, for what opens from it. */
+  onPress: (index: number, place: () => OverlayRect | undefined) => void;
 }) {
   const [accent, background] = useThemeColor(["accent", "background"]);
   const size = useRef({ width: 0, height: 0 });
@@ -49,9 +57,23 @@ export function CellGrid({
   const columns = Array.from({ length: cells.length / ROWS }, (_, column) =>
     cells.slice(column * ROWS, (column + 1) * ROWS),
   );
+  const grid = useRef<ComponentRef<typeof View>>(null);
+  const press = (index: number) =>
+    onPress(index, () => {
+      const at = measureRectNow(grid.current);
+      if (at === undefined) return undefined;
+      const [width, height] = [at.right - at.left, at.bottom - at.top];
+      const cell = chartCellRect(index, cells.length, ROWS, width, height, GAP);
+      return {
+        left: at.left + cell.left,
+        top: at.top + cell.top,
+        right: at.left + cell.right,
+        bottom: at.top + cell.bottom,
+      };
+    });
   const onAccessibilityAction = ({ nativeEvent: { actionName } }: AccessibilityActionEvent) => {
     if (actionName === "activate") {
-      if (openable[read]) onPress(read);
+      if (openable[read]) press(read);
       return;
     }
     const next =
@@ -64,6 +86,8 @@ export function CellGrid({
   };
   return (
     <View
+      ref={grid}
+      collapsable={false}
       accessible
       accessibilityRole="adjustable"
       accessibilityLabel={summary}
@@ -84,7 +108,7 @@ export function CellGrid({
           const { width, height } = size.current;
           const { x, y } = touched.current;
           const index = chartCellAt(openable, ROWS, width, height, x, y);
-          if (index !== null) onPress(index);
+          if (index !== null) press(index);
         }}
       >
         <View pointerEvents="none" className="flex-row" style={{ gap: GAP }}>

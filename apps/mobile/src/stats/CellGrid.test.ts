@@ -12,6 +12,7 @@ const babel = expoRequire("@babel/core");
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const boundary = `data:text/javascript,${encodeURIComponent(`
   export const View = "View", Press = "Press";
+  export const measureRectNow = () => globalThis.__gridPlace;
   export const useThemeColor = () => ["#ffffff", "#000000"];
 `)}`;
 const hooks = registerHooks({
@@ -48,7 +49,8 @@ const cells = Array.from({ length: 21 }, (_, day) =>
   day < 2 ? null : { shade: 0.5, said: `Day ${day}`, playId: day === 9 ? null : day },
 );
 
-const render = (onPress: (index: number) => void): ReactTestRenderer => {
+type OnPress = Parameters<typeof CellGrid>[0]["onPress"];
+const render = (onPress: OnPress): ReactTestRenderer => {
   let renderer: ReactTestRenderer | undefined;
   act(() => {
     renderer = create(
@@ -102,5 +104,21 @@ test("a screen reader moves over the days that open, each by name, and opens the
   assert.equal(said(), "Day 2");
   run("activate");
   assert.deepEqual(opened, [2]);
+  act(() => grid.unmount());
+});
+
+test("a tapped square says where it is now, wherever the page has scrolled since", () => {
+  let place: Parameters<OnPress>[1] = () => undefined;
+  const grid = render((_, at) => (place = at));
+  act(() =>
+    grid.root
+      .findByProps({ accessible: true })
+      .props.onAccessibilityAction({ nativeEvent: { actionName: "activate" } }),
+  );
+  assert.equal(place(), undefined, "a grid that isn't laid out has no place to leave from");
+  const scope = globalThis as { __gridPlace?: unknown };
+  scope.__gridPlace = { left: 24, top: 300, right: 88, bottom: 452 };
+  assert.deepEqual(place(), { left: 68, top: 432, right: 88, bottom: 452 });
+  scope.__gridPlace = undefined;
   act(() => grid.unmount());
 });
