@@ -23,9 +23,12 @@ const overlay = stubModule(`
   export const openOverlay = request => { opened = request; };
   export const setOverlaySearch = () => {};
   export const followUp = run => run();
-  export const presentOverlay = () => Promise.resolve(null);
+  export let pending;
+  export const presentOverlay = request => new Promise(resolve => { pending = { request, resolve }; });
 `);
 const playlistsStub = stubModule(`
+    export let created = { playlistId: 9, name: "After Hours", added: 3, alreadyIn: 0, itemIds: [1, 2, 3] };
+    export const setCreated = answer => { created = answer; };
     export const knownPlaylists = () => [];
     export const playlistNames = async () => [];
     export let addAnswer;
@@ -33,7 +36,7 @@ const playlistsStub = stubModule(`
     export const undone = [], deleted = [];
     export const undoAddToPlaylist = async (...undo) => { undone.push(undo); };
     export const addToPlaylist = async () => addAnswer, adjustPlaylistImage = () => {},
-      createPlaylist = () => {}, currentPlaylists = () => {}, deletePlaylists = async ids => { deleted.push(ids); },
+      createPlaylist = async () => created, currentPlaylists = async () => [], deletePlaylists = async ids => { deleted.push(ids); },
       pickPlaylistImage = () => {}, removePlaylistImage = () => {}, renamePlaylist = () => {};
     export let presenceCalls = 0;
     export let answerPresence = async () => new Map();
@@ -43,7 +46,7 @@ const playlistsStub = stubModule(`
   `);
 const toasts = stubModule(`
   export const shown = [];
-  export const showToast = text => { shown.push({ text }); };
+  export const showToast = (text, action, icon) => { shown.push({ text, action, icon }); };
   export const showUndoToast = (text, undo) => { shown.push({ text, undo }); };
 `);
 const alerts = stubModule(`
@@ -59,10 +62,17 @@ const stubs: Record<string, string> = {
     export const StyleSheet = { hairlineWidth: 1 };
     export const useWindowDimensions = () => ({ width: 412, height: 915, fontScale: 1 });
   `),
+  "react-native-reanimated": stubModule(`
+    export const FadeIn = { duration() { return this; }, delay() { return this; }, reduceMotion() { return this; } };
+    export const ReduceMotion = { System: "system" };
+    export const useReducedMotion = () => false;
+    export default { View: "animated-view" };
+  `),
   ...iconStubs({ IconPlus: "plus", IconSearch: "search", IconX: "clear" }),
   "@/catalog/CatalogLine": stubModule('export const CatalogLine = "heading";'),
   "@/catalog/Hairline": stubModule('export const Hairline = "hairline";'),
   "@/catalog/PlaylistEntry": stubModule('export const PlaylistEntry = "article";'),
+  "@/catalog/Artwork": stubModule('export const Artwork = "artwork";'),
   "@/components/Text": stubModule('export const Text = "text";'),
   "@/components/TextField": stubModule('export const TextField = "input";'),
   "@/components/TextButton": stubModule(`
@@ -131,6 +141,13 @@ let sheets: typeof import("./PlaylistSheets.tsx");
 let picker: typeof import("./PlaylistPickerSearch.tsx");
 let source: { setRows: (rows: readonly PlaylistRow[]) => void };
 let presenceStub: {
+  setCreated: (answer: {
+    playlistId: number;
+    name: string;
+    added: number;
+    alreadyIn: number;
+    itemIds: number[];
+  }) => void;
   presenceCalls: number;
   presenceAsked: readonly unknown[];
   setPresence: (answer: (songs: readonly unknown[]) => Promise<Map<number, unknown>>) => void;
@@ -139,7 +156,13 @@ let presenceStub: {
   deleted: readonly unknown[];
 };
 let alertStub: { asked: readonly string[]; setAnswer: (answer: boolean) => void };
-let toastStub: { shown: { text: string; undo?: () => void }[] };
+let toastStub: { shown: { text: string; undo?: () => void; icon?: ReactElement }[] };
+let promptStub: {
+  pending?: {
+    request: { render: (finish: (name: string | null) => void) => ReactElement };
+    resolve: (name: string | null) => void;
+  };
+};
 let host: {
   opened: { render: (close: () => void) => ReactElement; anchor?: unknown };
   OverlayContentHeight: Context<number>;
@@ -151,12 +174,86 @@ try {
   presenceStub = await import(playlistsStub);
   host = await import(overlay);
   toastStub = await import(toasts);
+  promptStub = await import(overlay);
   alertStub = await import(alerts);
 } finally {
   hooks.deregister();
 }
 
 const renderCard = () => host.opened.render(() => {});
+
+test("creating from songs shows the new playlist's real mosaic in its success toast", async () => {
+  const paths = ["/album-one.jpg", "/album-two.jpg", "/album-three.jpg", "/album-four.jpg"];
+  presenceStub.setCreated({
+    playlistId: 9,
+    name: "After Hours",
+    added: 3,
+    alreadyIn: 0,
+    itemIds: [1, 2, 3],
+  });
+  source.setRows([
+    {
+      id: 9,
+      name: "After Hours",
+      sort: "after hours",
+      createdAt: 0,
+      lastEntryAddedAt: 1,
+      trackCount: 3,
+      durationMs: 120,
+      unavailableCount: 0,
+      unknownLengthCount: 0,
+      thumbPaths: paths,
+      artworkPaths: paths,
+      hasImage: false,
+    },
+  ]);
+  const creating = sheets.newPlaylist(async () => [
+    { source: "library", trackId: 1 },
+    { source: "library", trackId: 2 },
+    { source: "library", trackId: 3 },
+  ]);
+  await new Promise((resolve) => setImmediate(resolve));
+  let prompt!: ReactTestRenderer;
+  act(() => {
+    prompt = create(
+      promptStub.pending!.request.render((name) => promptStub.pending!.resolve(name)),
+    );
+  });
+  await act(async () => {
+    prompt.root
+      .findAllByType("button" as never)
+      .at(-1)!
+      .props.onPress();
+    promptStub.pending!.resolve("After Hours");
+  });
+  await creating;
+  act(() => prompt.unmount());
+  const shown = toastStub.shown.at(-1)!;
+  assert.equal(shown.text, "Added 3 songs to After Hours");
+  const icon = shown.icon;
+  assert.ok(icon);
+  assert.equal((icon.props as { playlistId: number }).playlistId, 9);
+  assert.equal((icon.props as { handoff: boolean }).handoff, true);
+  let mosaic!: ReactTestRenderer;
+  act(() => {
+    mosaic = create(icon);
+  });
+  assert.deepEqual(
+    mosaic.root.findAllByType("artwork" as never).map((cover) => cover.props.uri),
+    paths,
+  );
+  assert.ok(
+    mosaic.root.findAllByType("animated-view" as never).every((cover) => cover.props.entering),
+  );
+  act(() => mosaic.unmount());
+  source.setRows([]);
+  let empty!: ReactTestRenderer;
+  act(() => {
+    empty = create(createElement(icon.type, { playlistId: 10, handoff: true }));
+  });
+  assert.equal(empty.toJSON(), null);
+  act(() => empty.unmount());
+});
 
 const morning = {
   id: 1,

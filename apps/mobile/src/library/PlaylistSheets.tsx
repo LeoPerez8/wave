@@ -1,6 +1,7 @@
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import {
   ICON,
+  MOTION_MS,
   checkPlaylistName,
   confirmPlaylistDeletion,
   describePlaylistAdd,
@@ -17,6 +18,7 @@ import {
 } from "@wave/core";
 import { Fragment, useContext, useEffect, useRef, useState } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
+import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 
 import { Text } from "@/components/Text";
 import { TextField } from "@/components/TextField";
@@ -26,6 +28,7 @@ import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { PlaylistEntry } from "@/catalog/PlaylistEntry";
+import { Artwork } from "@/catalog/Artwork";
 import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { confirmAction } from "@/overlay/alert";
@@ -378,6 +381,43 @@ const presenceProps = (
     ? { detail: count }
     : { detail: mark.line, trailing: mark.trailing, spokenDetail: mark.spoken };
 
+/** The real covers of a newly made playlist, entering the success toast once as its destination. */
+function PlaylistCreationMosaic({ playlistId, handoff }: { playlistId: number; handoff: boolean }) {
+  const paths = usePlaylists().find((playlist) => playlist.id === playlistId)?.artworkPaths ?? [];
+  const covers = paths.slice(0, 4);
+  if (covers.length === 0) return null;
+  const cell = covers.length === 4 ? 16 : 32;
+  return (
+    <View
+      className="overflow-hidden"
+      style={{
+        width: cell * (covers.length === 4 ? 2 : 1),
+        height: cell * (covers.length === 4 ? 2 : 1),
+      }}
+    >
+      {covers.map((path, index) => (
+        <Animated.View
+          key={path}
+          entering={
+            handoff
+              ? FadeIn.duration(MOTION_MS.tap)
+                  .delay(index * 48)
+                  .reduceMotion(ReduceMotion.System)
+              : undefined
+          }
+          style={{
+            position: "absolute",
+            left: covers.length === 4 ? (index % 2) * cell : 0,
+            top: covers.length === 4 ? Math.floor(index / 2) * cell : 0,
+          }}
+        >
+          <Artwork uri={path} size={cell} sharp />
+        </Animated.View>
+      ))}
+    </View>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Flows
 
@@ -421,7 +461,7 @@ const createNamedPlaylist = async (
       return null;
     }
     const result = await createPlaylist(name, rows);
-    toast(
+    const message =
       songs === undefined
         ? text().created(result.name)
         : describePlaylistAdd(
@@ -429,8 +469,16 @@ const createNamedPlaylist = async (
             result.added,
             result.alreadyIn,
             currentLocalisation().language,
-          ),
-    );
+          );
+    if (songs !== undefined && result.added > 0) {
+      void showToast(
+        message,
+        null,
+        <PlaylistCreationMosaic playlistId={result.playlistId} handoff />,
+      );
+      return { id: result.playlistId, name: result.name };
+    }
+    toast(message);
     return { id: result.playlistId, name: result.name };
   } catch {
     failed(() => text().couldntCreate)();
