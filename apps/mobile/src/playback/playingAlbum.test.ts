@@ -79,11 +79,31 @@ test("an album id the song came with saves the watch page", async () => {
 
 test("nothing is asked for a song whose album is known, or a Library song", async () => {
   const library: QueueTrack = { ...song("a"), id: "7" };
-  for (const track of [song("a", { album: "Self Aware" }), library]) {
+  for (const track of [song("a", { album: "Self Aware", albumId: "MPREb_a" }), library]) {
     const { reads, follow } = setup(track);
     await follow();
     assert.deepEqual(reads, []);
   }
+});
+
+test("a song queued with its album's name alone learns the id and keeps the name (#3293)", async () => {
+  const { tracks, reads, follow } = setup(song("a", { album: "Self Aware" }));
+  await follow();
+  await follow();
+  const learnt = tracks.get("yt:a");
+  assert.equal(learnt?.album, "Self Aware");
+  assert.equal(learnt?.ytSong?.album, "Self Aware");
+  assert.equal(learnt?.ytSong?.albumId, "MPREb_a");
+  assert.deepEqual(reads, ["watch a", "album MPREb_a"]);
+});
+
+test("a music video queued with an album's name keeps it, and is asked about once", async () => {
+  const { tracks, reads, follow } = setup(song("clip", { album: "Listed" }));
+  await follow();
+  await follow();
+  assert.equal(tracks.get("yt:clip")?.album, "Listed");
+  assert.equal(tracks.get("yt:clip")?.ytSong?.albumId ?? null, null);
+  assert.deepEqual(reads, ["watch clip", "original clip"]);
 });
 
 test("a song without an album is asked about once", async () => {
@@ -128,7 +148,10 @@ test("a lookup that isn't allowed is asked as soon as it is", async () => {
 });
 
 test("a failed lookup waits for another song to play before it's tried again", async () => {
-  const { tracks, state, reads, follow } = setup(song("a"), song("b", { album: "B" }));
+  const { tracks, state, reads, follow } = setup(
+    song("a"),
+    song("b", { album: "B", albumId: "MPREb_b" }),
+  );
   state.failing = true;
   await follow();
   await follow();
@@ -142,7 +165,10 @@ test("a failed lookup waits for another song to play before it's tried again", a
 });
 
 test("a song gone back to while its lookup is under way isn't looked up twice", async () => {
-  const { tracks, state, reads, album } = setup(song("a"), song("b", { album: "B" }));
+  const { tracks, state, reads, album } = setup(
+    song("a"),
+    song("b", { album: "B", albumId: "MPREb_b" }),
+  );
   album.follow();
   const first = album.idle();
   state.playing = "yt:b";
@@ -155,7 +181,10 @@ test("a song gone back to while its lookup is under way isn't looked up twice", 
 });
 
 test("a song skipped before its turn isn't looked up, and is when it plays again", async () => {
-  const { state, reads, follow, album } = setup(song("a"), song("b", { album: "B" }));
+  const { state, reads, follow, album } = setup(
+    song("a"),
+    song("b", { album: "B", albumId: "MPREb_b" }),
+  );
   album.follow();
   state.playing = "yt:b";
   await album.idle();

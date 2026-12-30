@@ -172,6 +172,9 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
   "@/motion/Press": stubModule(
     `export const Press = ({children, onPress}) => { if(onPress) ${shared}.shown.press = onPress; return children; };`,
   ),
+  "@/library/pageOpening": stubModule(
+    `export const openStreamedSongAlbum = (song, album) => { ${shared}.shown.openedAlbum = [song.videoId, album]; };`,
+  ),
   "@/library/ArtistChoice": stubModule(
     `export const followArtistLink = () => {}, followStreamedArtistLink = () => {};`,
   ),
@@ -194,7 +197,9 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
   "@/overlay/alert": stubModule(`export const showError = () => {};`),
   "@/settings/coverGestures": stubModule(`export const useCoverGestures = () => false;`),
 
-  "@/settings/ytMusic": stubModule(`export const useYtMusicEnabled = () => true;`),
+  "@/settings/ytMusic": stubModule(
+    `export const useYtMusicEnabled = () => !${shared}.shown.ytMusicOff;`,
+  ),
   "@/theme/useThemeColor": stubModule(
     `export const useThemeColor = (names) => Array.isArray(names) ? names.map(() => "#ffffff") : "#ffffff";`,
   ),
@@ -264,7 +269,7 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
     `),
   "./sheet": stubModule(`
       import { useSyncExternalStore } from ${react};
-      export const closeNowPlaying = () => {}, closeNowPlayingForLink = () => {};
+      export const closeNowPlaying = () => {}, closeNowPlayingForLink = (open) => open();
       export const failNowPlayingLink = () => {}, revealNowPlayingLink = () => {};
       export const useNowPlayingShown = () =>
         useSyncExternalStore(
@@ -548,4 +553,34 @@ test("a stream shows the list thumbnail under its full-size cover before caching
   } finally {
     await act(() => renderer.unmount());
   }
+});
+
+test("a streamed song's album line opens its album, and is plain text with no album page to open (#3293)", async () => {
+  const s = scope();
+  s.sheetShown = true;
+  s.playback.state = { ...idle, status: "ready", item: song("c") };
+  s.queue.state = { entries, index: 2, context: { kind: "allSongs" } };
+  const tapAlbum = async (albumId: string | null, ytMusicOff = false) => {
+    s.shown = { ytMusicOff };
+    s.queueTracks.state = new Map([
+      ["yt:vidC", { id: "yt:vidC", ytSong: { videoId: "vidC", artworkUrl: null, albumId } }],
+    ]);
+    let renderer!: ReactTestRenderer;
+    await act(() => {
+      renderer = create(createElement(PlayerView, playerProps("c")));
+    });
+    try {
+      const link = renderer.root.findAll(
+        (node) =>
+          node.props.accessibilityRole === "link" && node.props.accessibilityLabel === "Album c",
+      )[0];
+      await act(() => link?.props.onPress());
+      return s.shown.openedAlbum;
+    } finally {
+      await act(() => renderer.unmount());
+    }
+  };
+  assert.deepEqual(await tapAlbum("MPREb_c"), ["vidC", "MPREb_c"]);
+  assert.equal(await tapAlbum(null), undefined);
+  assert.equal(await tapAlbum("MPREb_c", true), undefined);
 });

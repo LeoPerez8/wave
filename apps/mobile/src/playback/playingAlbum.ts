@@ -27,9 +27,14 @@ export interface PlayingAlbumDeps {
   readonly learn: (track: QueueTrack) => void;
 }
 
+/** Whether the queue has both the name and the page of [track]'s album. */
+const albumKnown = (track: QueueTrack): boolean =>
+  Boolean(track.album) && Boolean(track.ytSong?.albumId);
+
 /**
  * Finds the album of a playing YT Music song that was queued without one: some lists it can be
- * played from (a playlist entry, a radio) don't name it. The queue then keeps the name and
+ * played from (a playlist entry, a radio) don't name it, and others (History, favorites without a
+ * file) name it without its page (#3293). The queue then keeps the name and
  * the browse id with the song, so Now Playing names the album and the song's menu opens it.
  * YouTube Music files a music video under no album: it shows its original's name, and the song
  * itself stays a video without one, so nothing takes it for the album's track.
@@ -45,11 +50,13 @@ export const playingAlbum = (deps: PlayingAlbumDeps) => {
 
   const learn = (track: QueueTrack, { albumId, title }: StreamedAlbum): void => {
     const song = queuedYtSong(track);
-    if (song === null || title === null) return;
+    // A song listed with its album's name keeps it, and only lacks the id.
+    const name = track.album || title;
+    if (song === null || name === null || (track.album && albumId === null)) return;
     deps.learn({
       ...track,
-      album: title,
-      ytSong: albumId === null ? song : { ...song, album: title, albumId },
+      album: name,
+      ytSong: albumId === null ? song : { ...song, album: name, albumId },
     });
   };
 
@@ -72,7 +79,7 @@ export const playingAlbum = (deps: PlayingAlbumDeps) => {
       const album = await find(song);
       deps.keep(videoId, album);
       const now = deps.queued(trackId);
-      if (now !== undefined && !now.album) learn(now, album);
+      if (now !== undefined && !albumKnown(now)) learn(now, album);
     } catch {
       // Offline, YT Music off or a page it couldn't read: `tried` holds it back for now.
     }
@@ -85,7 +92,7 @@ export const playingAlbum = (deps: PlayingAlbumDeps) => {
       if (track === null) return;
       if (track.id !== tried) tried = null;
       const ref = parseTrackId(track.id);
-      if (ref?.kind !== "yt" || track.album) return;
+      if (ref?.kind !== "yt" || albumKnown(track)) return;
       const known = deps.known(ref.videoId);
       if (known !== undefined) {
         learn(track, known);
