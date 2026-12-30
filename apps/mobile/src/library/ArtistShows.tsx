@@ -41,18 +41,18 @@ export function ArtistShowsList({ shows: visible }: { shows: readonly FollowShow
   const countryName = useFollowCountryName();
   const country = useFollowCountry();
   const states = showStates.useValue();
-  const inStates = country === "BR" && states.length > 0;
   const { language, strings } = useLocalisation();
+  const title =
+    country === "BR" && states.length > 0
+      ? strings.shows.statesShelf
+      : strings.shows.shelf(countryName);
   const action = (show: FollowShow) =>
     show.announcement ? strings.upcomingShows.openAnnouncement : strings.shows.tickets;
   return (
     <MotionSlot>
       {visible.length === 0 ? null : (
         <View>
-          <TitleHead
-            label={inStates ? strings.shows.statesShelf : strings.shows.shelf(countryName)}
-            wraps
-          />
+          <TitleHead label={title} wraps />
           <View style={{ gap: CELL * 2 }}>
             {visible.map((show) => (
               <View key={show.id}>
