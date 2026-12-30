@@ -20,8 +20,8 @@ import { clearFailedDownloads, retryFailedDownloads } from "@/ytmusic/YtDownload
 /**
  * Settings › Downloads' failed songs are rows of the page's one virtualized list (Core's
  * `failedDownloadRows`), under the songs on their way: this header, then while it's expanded the
- * songs grouped by why they failed. These rows draw no SVG; their action buttons disable press
- * motion so hundreds of failed songs don't register animated styles (#446, #465).
+ * songs grouped by why they failed. These rows draw no SVG, and a button makes its press motion on
+ * its first touch, so hundreds of failed songs register no animated styles (#446, #465).
  */
 
 // Each action can take a line of its own at large font scales.
@@ -44,7 +44,6 @@ function FailureActions({
     <View className="flex-row flex-wrap items-center" style={{ columnGap: CELL * 3 }}>
       {failed.some((item) => item.retry !== null) && (
         <TextButton
-          motion="none"
           style={actionStyle}
           tone={tone}
           label={scope === "all" ? settings.retryAll : settings.retryDownload}
@@ -53,7 +52,6 @@ function FailureActions({
         />
       )}
       <TextButton
-        motion="none"
         style={actionStyle}
         tone={tone}
         label={scope === "all" ? settings.clearAll : settings.remove}
@@ -90,7 +88,6 @@ export const FailedSectionHeader = memo(function FailedSectionHeader({
           {row.line}
         </Text>
         <TextButton
-          motion="none"
           style={actionStyle}
           labelVariant={{ variant: "subheadline" }}
           label={

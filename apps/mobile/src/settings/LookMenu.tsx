@@ -29,6 +29,11 @@ import {
 } from "./lookActions";
 import { lookMenu, useLookMenu } from "./looks";
 import { LookScreen } from "./LookScreen";
+import {
+  rememberThemeRevealOrigin,
+  rememberThemeTouch,
+  takeThemeRevealOrigin,
+} from "./themeReveal";
 import { waveAccountAvailable } from "./waveAccount";
 
 /** The heading's mini screen, as in the mock. */
@@ -70,11 +75,20 @@ export const openLookMenu = (
     anchor,
     render: (close) =>
       yours ? (
-        <YourLookMenuCard id={look.id} publishing={publishing} close={close} />
+        <YourLookMenuCard id={look.id} publishing={publishing} anchor={anchor} close={close} />
       ) : (
-        <CommunityLookMenuCard look={look} author={author} close={close} />
+        <CommunityLookMenuCard look={look} author={author} anchor={anchor} close={close} />
       ),
   });
+};
+
+/** Apply spreads the Look from the finger, or from [anchor] for one that slid here from the card. */
+const applyFrom = (anchor: OverlayRect | undefined, look: LookRow, author: string | null): void => {
+  const touch = takeThemeRevealOrigin();
+  if (touch !== null) rememberThemeRevealOrigin(touch.x, touch.y);
+  else if (anchor !== undefined)
+    rememberThemeRevealOrigin((anchor.left + anchor.right) / 2, (anchor.top + anchor.bottom) / 2);
+  void applyFlow(look, author);
 };
 
 /** The heading both menus share: the mini screen, the name, and a line under it. */
@@ -115,10 +129,12 @@ const choices = (
 function YourLookMenuCard({
   id,
   publishing,
+  anchor,
   close,
 }: {
   id: string;
   publishing: boolean;
+  anchor: OverlayRect | undefined;
   close: () => void;
 }) {
   const menu = useLookMenu(id, publishing);
@@ -128,7 +144,7 @@ function YourLookMenuCard({
   const run = (action: LookMenuAction): void => {
     switch (action) {
       case "apply":
-        void applyFlow(look, null);
+        applyFrom(anchor, look, null);
         return;
       case "update":
         updateFlow(look);
@@ -168,7 +184,9 @@ function YourLookMenuCard({
           )
         }
       />
-      <MenuChoices cards={[]} entries={choices(menu.entries, close, run)} />
+      <View onTouchStart={rememberThemeTouch}>
+        <MenuChoices cards={[]} entries={choices(menu.entries, close, run)} />
+      </View>
     </>
   );
 }
@@ -177,16 +195,18 @@ function YourLookMenuCard({
 function CommunityLookMenuCard({
   look,
   author,
+  anchor,
   close,
 }: {
   look: LookRow;
   author: string | null;
+  anchor: OverlayRect | undefined;
   close: () => void;
 }) {
   const { strings } = useLocalisation();
   const menu = communityLookMenu(look.name, author, strings);
   const run = (action: LookMenuAction): void => {
-    if (action === "apply") void applyFlow(look, author);
+    if (action === "apply") applyFrom(anchor, look, author);
     else if (action === "saveCopy") saveCopyFlow(look);
   };
   return (
@@ -201,7 +221,9 @@ function CommunityLookMenuCard({
           )
         }
       />
-      <MenuChoices cards={[]} entries={choices(menu.entries, close, run)} />
+      <View onTouchStart={rememberThemeTouch}>
+        <MenuChoices cards={[]} entries={choices(menu.entries, close, run)} />
+      </View>
     </>
   );
 }
