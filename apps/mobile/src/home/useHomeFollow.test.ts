@@ -35,7 +35,12 @@ const boundary = `data:text/javascript,${encodeURIComponent(`
   export let saved = { follows: [], releases: [], shows: [], country: "BR" };
   export const save = (value) => { saved = value; };
   export const knownHomeFollow = { get: () => ({ follows: [], releases: [], shows: [], country: "BR" }) };
-  export const readHomeFollowForVisit = async (admitted) => (work.reads++, structuredClone(admitted ? { ...saved, follows: admitted.follows } : saved));
+  export const readHomeFollowForVisit = async (admitted) => {
+    work.reads++;
+    const result = structuredClone(admitted ? { ...saved, follows: admitted.follows } : saved);
+    if (!admitted) await work.pause;
+    return result;
+  };
   export const checkFollowReleases = () => Effect.sync(() => (work.checks++, false));
   export let calendar = async () => false;
   export const setCalendar = (read) => { calendar = read; };
@@ -125,6 +130,72 @@ test("an empty Home admits new calendar tickets and their artists during the vis
   } finally {
     io.setCalendar(async () => false);
     io.save(empty);
+    act(() => renderer?.unmount());
+  }
+});
+
+test("a calendar update keeps the visit's provider tickets in date order and honors a concurrent hide", async () => {
+  const base = {
+    follows: [{ key: "abba", name: "ABBA", level: "shows", followedAt: 1 }],
+    country: "BR",
+  };
+  const release = {
+    key: "r",
+    artistKey: "abba",
+    releaseDate: "2026-01-01",
+    libraryAlbumId: 1,
+    videoIds: [],
+    recordingKeys: [],
+  };
+  const artist = {
+    artistKey: "abba",
+    city: "Recife",
+    venue: "Arena",
+    country: "BR",
+    ticketUrl: "https://example.org",
+  };
+  const first = { ...artist, id: "first", startsAt: "2099-02-01" };
+  const last = { ...artist, id: "last", startsAt: "2099-02-04" };
+  const weekly = { ...artist, id: "weekly:arena", startsAt: "2099-02-02" };
+  const provider = { ...artist, id: "later", startsAt: "2099-02-03" };
+  io.save({ ...base, releases: [release], shows: [first, last] });
+  const pending = Promise.withResolvers<boolean>();
+  io.setCalendar(() => pending.promise);
+  let current: ReturnType<typeof useHomeFollow> | undefined;
+  function Cards() {
+    const value = useHomeFollow();
+    useLayoutEffect(() => {
+      current = value;
+    });
+    return null;
+  }
+  let renderer: ReturnType<typeof create> | undefined;
+  const pause = Promise.withResolvers<void>();
+  try {
+    await act(async () => {
+      renderer = create(createElement(HomeFollowProvider, null, createElement(Cards)));
+    });
+    assert.equal(current!.releaseCards.length, 1);
+    const shows = [first, weekly, provider, last];
+    io.save({ ...base, releases: [release], shows });
+    io.work.pause = pause.promise;
+    await act(async () => {
+      pending.resolve(true);
+    });
+    io.save({ ...base, releases: [], shows });
+    await act(async () => {
+      current!.refresh();
+      pause.resolve();
+    });
+    assert.deepEqual(
+      current!.showCards.map((s) => s.id),
+      ["first", "weekly:arena", "last"],
+    );
+    assert.equal(current!.releaseCards.length, 0);
+  } finally {
+    delete io.work.pause;
+    io.setCalendar(async () => false);
+    io.save({ follows: [], releases: [], shows: [], country: "BR" });
     act(() => renderer?.unmount());
   }
 });

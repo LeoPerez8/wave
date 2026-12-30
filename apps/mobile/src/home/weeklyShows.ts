@@ -1,6 +1,7 @@
 import { refreshWeeklyShows } from "@wave/client/follows/refreshWeeklyShows";
 import * as Effect from "effect/Effect";
 import { LibraryStore } from "@/library/LibraryStore";
+import { followsSaved } from "@/library/followsSaved";
 import { appRuntime } from "@/library/runtime";
 import { showsConfigured } from "@/library/showsAvailability";
 import { online } from "@/native/waveNative";
@@ -10,14 +11,19 @@ import { askWaveService } from "@/sync/askWaveService";
 import { waveAccountNow, waveSignedIn } from "@/sync/waveSignedIn";
 
 let checking: Promise<boolean> | undefined;
-let checked: { account: string | null; at: number } | undefined;
+let checked: { account: string | null; version: number; at: number } | undefined;
 
 /** One calendar read across tab switches. Failed reads can retry on the next visit. */
 export const checkWeeklyShows = (): Promise<boolean> => {
   if (!showsConfigured || !followedArtistsEnabled() || currentFollowCountry() !== "BR")
     return Promise.resolve(false);
   if (checking) return checking;
-  if (checked && checked.account === waveAccountNow() && Date.now() - checked.at < 60_000)
+  const version = followsSaved.get();
+  if (
+    checked?.version === version &&
+    checked.account === waveAccountNow() &&
+    Date.now() - checked.at < 60_000
+  )
     return Promise.resolve(false);
   checking = appRuntime
     .runPromise(
@@ -30,14 +36,17 @@ export const checkWeeklyShows = (): Promise<boolean> => {
           online,
           ask: askWaveService,
           onSuccess: () => {
-            checked = { account: waveAccountNow(), at: Date.now() };
+            checked = { account: waveAccountNow(), version, at: Date.now() };
           },
         }),
       ),
     )
     .catch(() => false)
-    .finally(() => {
+    .then(async (changed) => {
       checking = undefined;
+      // A return after following someone may have joined a request for the old set.
+      if (version !== followsSaved.get()) return (await checkWeeklyShows()) || changed;
+      return changed;
     });
   return checking;
 };

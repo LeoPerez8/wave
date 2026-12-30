@@ -43,6 +43,7 @@ const boundary = `data:text/javascript,${encodeURIComponent(`
   };
   export const waveSignedIn = async () => (await WaveAccount.session()).status === "signedIn";
   export const waveAccountNow = () => WaveAccount.status === "signedIn" ? "test" : null;
+  export const followsSaved = { version: 0, get: () => followsSaved.version };
   export const waveAccountErrorCode = (error) =>
     typeof error?.code === "string" && error.code.startsWith("ERR_WAVE_") ? error.code : null;
   export const ytMusicEnabled = () => false;
@@ -215,12 +216,19 @@ test("Home shares a calendar read across visits even with a fresh empty provider
     };
     io.WaveAccount.answer = () => ({
       status: 200,
-      body: JSON.stringify({ shows: [show], suppressed: [] }),
+      body: JSON.stringify({ artistKeys: ["abba"], shows: [show], suppressed: [] }),
     });
     assert.deepEqual(await Promise.all([checkWeeklyShows(), checkWeeklyShows()]), [true, true]);
     assert.equal(await checkWeeklyShows(), false);
     assert.deepEqual(saved, ["abba"]);
     assert.deepEqual(io.WaveAccount.calls, ["GET /v1/shows/calendar", "GET /v1/shows/calendar"]);
+    io.followsSaved.version++;
+    const beforeChange = checkWeeklyShows();
+    io.followsSaved.version++;
+    await Promise.all([beforeChange, checkWeeklyShows()]);
+    assert.equal(io.WaveAccount.calls.length, 4, "recheck after the in-flight follow change");
+    await checkWeeklyShows();
+    assert.equal(io.WaveAccount.calls.length, 4, "the new follow set is now current");
   } finally {
     io.WaveAccount.answer = answer;
     delete io.appRuntime.runPromise;

@@ -1,4 +1,9 @@
-import { homeFollowCards, sameHomeFollowCards, type HomeFollowSnapshot } from "@wave/core";
+import {
+  homeFollowCards,
+  sameHomeFollowCards,
+  showProvider,
+  type HomeFollowSnapshot,
+} from "@wave/core";
 import {
   createContext,
   createElement,
@@ -25,6 +30,20 @@ import { checkFollowReleases } from "./followReleases";
 import { checkWeeklyShows } from "./weeklyShows";
 
 const empty: HomeFollowSnapshot = { follows: [], releases: [], shows: [], country: "" };
+
+/** The opening snapshot can be empty, including the artists needed to draw new tickets. */
+const admitCalendar = (before: HomeFollowSnapshot, fresh: HomeFollowSnapshot) => {
+  const knownIds = new Set(before.shows.map((show) => show.id));
+  const shows = fresh.shows.filter(
+    (show) => showProvider(show.id) === "weekly" || knownIds.has(show.id),
+  );
+  const performers = new Set(shows.map((show) => show.artistKey));
+  const artists = new Map(before.follows.map((f) => [f.key, f]));
+  for (const artist of fresh.follows) {
+    if (performers.has(artist.key)) artists.set(artist.key, artist);
+  }
+  return { ...before, country: fresh.country, shows, follows: [...artists.values()] };
+};
 /**
  * Each visible visit admits only releases already known when it began. A return
  * to Home reads the follows and checks for releases once Home's first frame is
@@ -64,6 +83,13 @@ const useHomeFollowState = (reading: boolean) => {
     let controller: AbortController | undefined;
     let stopHistory = () => {};
     let entry = 0;
+    const finishRead = () => {
+      entering.current = false;
+      if (pendingRefresh.current) {
+        pendingRefresh.current = false;
+        refresh();
+      }
+    };
     const enter = (opening: boolean) => {
       const turn = ++entry;
       controller?.abort();
@@ -79,30 +105,27 @@ const useHomeFollowState = (reading: boolean) => {
         .then((known) => {
           if (!active || !sight.visible() || entry !== turn) return;
           if (opening) admitted.current = known;
-          entering.current = false;
           setVisit({ admitted: opening ? known : previous, latest: known });
+          finishRead();
           void calendar
             ?.then(async (changed) => {
               if (!changed || !active || entry !== turn) return;
-              // An empty opening has no artists either. Read without its admission filter
-              // and admit the new tickets and artists, keeping this visit's releases.
-              const fresh = await readHomeFollowForVisit();
-              if (!active || entry !== turn || !sight.visible()) return;
-              const before = admitted.current;
-              const artists = new Map(before.follows.map((f) => [f.key, f]));
-              for (const artist of fresh.follows) artists.set(artist.key, artist);
-              const next = { ...fresh, follows: [...artists.values()], releases: before.releases };
-              admitted.current = next;
-              setVisit((current) => ({
-                admitted: next,
-                latest: { ...next, releases: current.latest.releases },
-              }));
+              // Queue concurrent hides and listening updates against the new admission.
+              entering.current = true;
+              try {
+                const fresh = await readHomeFollowForVisit();
+                if (!active || entry !== turn || !sight.visible()) return;
+                const next = admitCalendar(admitted.current, fresh);
+                admitted.current = next;
+                setVisit((current) => ({
+                  admitted: next,
+                  latest: { ...next, releases: current.latest.releases },
+                }));
+              } finally {
+                if (active && entry === turn) finishRead();
+              }
             })
             .catch(() => {});
-          if (pendingRefresh.current) {
-            pendingRefresh.current = false;
-            refresh();
-          }
           controller = new AbortController();
           if (enabled)
             void appRuntime
