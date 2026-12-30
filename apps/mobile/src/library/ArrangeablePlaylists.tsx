@@ -24,6 +24,8 @@ import Animated from "react-native-reanimated";
 
 import { CAPTION_TOP, titleLineHeight } from "@/catalog/cards/CardParts";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { visibleCellTransition } from "@/motion/visibleCellTransition";
 import { CELL, grid } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { useRenderCost } from "@/lib/renderCost";
@@ -76,6 +78,10 @@ type CellProps = {
   renderPlaylist: Props["renderPlaylist"];
   renderListMenu: Props["renderListMenu"];
   handlers: DragHandlers;
+  /** Newly opened pages don't animate their parked rows into view. */
+  inSight: boolean;
+  /** One shared system setting gates every cell's layout transition. */
+  reduced: boolean;
 };
 
 /**
@@ -96,6 +102,8 @@ const ArrangeableCell = memo(function ArrangeableCell({
   renderPlaylist,
   renderListMenu,
   handlers,
+  inSight,
+  reduced,
 }: CellProps) {
   const children = renderPlaylist(playlist, index, arrangeable);
   const { columns, width, height } = cells;
@@ -157,6 +165,7 @@ const ArrangeableCell = memo(function ArrangeableCell({
         },
         cellStyle,
       ]}
+      layout={inSight && !reduced ? visibleCellTransition : undefined}
     >
       {list ? (
         <View className="flex-row items-center">
@@ -242,6 +251,7 @@ const PlaylistCells = memo(function PlaylistCells({
   // A scroll or a drag renders the list here, without PlaylistsList (#1490).
   useRenderCost("ArrangeablePlaylists");
   const bottomInset = useChromeInset();
+  const reduced = useReducedMotion();
   const columns = layout === "grid" ? 2 : 1;
   const cells: Cells = useMemo(
     () => ({
@@ -310,6 +320,8 @@ const PlaylistCells = memo(function PlaylistCells({
         renderPlaylist={renderPlaylist}
         renderListMenu={renderListMenu}
         handlers={listDrag.handlers}
+        inSight={inSight}
+        reduced={reduced}
       />
     );
   };

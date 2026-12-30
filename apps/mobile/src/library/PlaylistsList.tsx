@@ -381,8 +381,6 @@ export function PlaylistsList({ empty }: { empty: string }) {
 
   return (
     <ArrangeablePlaylists
-      // A new layout lays the list out afresh: its cells change size and shape.
-      key={layout}
       list={list}
       layout={layout}
       tile={tile}
