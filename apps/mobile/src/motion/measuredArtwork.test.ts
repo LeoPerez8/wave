@@ -1,40 +1,95 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { artworkTransform, rememberArtworkOpening, takeArtworkOpening } from "./measuredArtwork.ts";
+import {
+  artworkReturnTarget,
+  artworkFrameIsVisible,
+  artworkTransform,
+  clearArtworkReturnTarget,
+  rememberArtworkOpening,
+  takeArtworkOpening,
+} from "./measuredArtwork.ts";
 
 const source = { left: 20, top: 80, right: 100, bottom: 160 };
 const destination = { left: 40, top: 24, right: 340, bottom: 324 };
 
 test("a matching recent artwork opening maps the destination cover to the measured source", () => {
   rememberArtworkOpening({ key: "album:7", uri: "file:///cover", frame: source, capturedAt: 500 });
-  assert.deepEqual(takeArtworkOpening("album:7", "file:///cover", 900), {
+  assert.deepEqual(takeArtworkOpening("album:7", "file:///cover", destination, 900), {
     key: "album:7",
     uri: "file:///cover",
     frame: source,
     capturedAt: 500,
   });
   assert.deepEqual(artworkTransform(source, destination), {
-    translateX: -20,
-    translateY: 56,
+    translateX: -130,
+    translateY: -54,
     scaleX: 80 / 300,
     scaleY: 80 / 300,
   });
 });
 
+test("a destination without geometry does not consume the opening source", () => {
+  rememberArtworkOpening({ key: "album:9", uri: "cover", frame: source, capturedAt: 200 });
+  assert.equal(takeArtworkOpening("album:9", "cover", undefined, 201), undefined);
+  assert.equal(
+    takeArtworkOpening("album:9", "cover", { left: 2, top: 2, right: 2, bottom: 20 }, 201),
+    undefined,
+  );
+  assert.equal(takeArtworkOpening("album:9", "cover", destination, 202)?.key, "album:9");
+});
+
+test("a return target stays available for the stacked page and rejects a recycled cell", () => {
+  let current = true;
+  const node = { measureInWindow: () => undefined };
+  rememberArtworkOpening({
+    key: "album:10",
+    uri: "cover",
+    frame: source,
+    capturedAt: 10,
+    node,
+    isCurrent: () => current,
+  });
+  assert.equal(takeArtworkOpening("album:10", "cover", destination, 11)?.key, "album:10");
+  assert.equal(artworkReturnTarget("album:10", "cover")?.key, "album:10");
+  current = false;
+  assert.equal(artworkReturnTarget("album:10", "cover"), undefined);
+  clearArtworkReturnTarget("album:10");
+  assert.equal(artworkReturnTarget("album:10", "cover"), undefined);
+});
+
+test("artwork scales around the view center when source and destination have different sizes", () => {
+  const small = { left: 12, top: 30, right: 72, bottom: 90 };
+  const large = { left: 100, top: 120, right: 300, bottom: 320 };
+  assert.deepEqual(artworkTransform(small, large), {
+    translateX: -158,
+    translateY: -160,
+    scaleX: 0.3,
+    scaleY: 0.3,
+  });
+});
+
+test("a return animation requires the complete source cell to remain on screen", () => {
+  assert.equal(artworkFrameIsVisible(source, 400, 800), true);
+  assert.equal(artworkFrameIsVisible({ ...source, left: -1 }, 400, 800), false);
+  assert.equal(artworkFrameIsVisible({ ...source, bottom: 801 }, 400, 800), false);
+  assert.equal(artworkFrameIsVisible(undefined, 400, 800), false);
+});
+
 test("a source is single-use and stale, mismatched or invalid geometry is ineligible", () => {
   rememberArtworkOpening({ key: "album:7", uri: "cover", frame: source, capturedAt: 100 });
-  assert.equal(takeArtworkOpening("album:8", "cover", 101), undefined);
-  assert.equal(takeArtworkOpening("album:7", "cover", 101), undefined);
+  assert.equal(takeArtworkOpening("album:8", "cover", destination, 101), undefined);
+  assert.equal(takeArtworkOpening("album:7", "cover", undefined, 101), undefined);
+  assert.equal(takeArtworkOpening("album:7", "cover", destination, 101)?.key, "album:7");
   rememberArtworkOpening({ key: "album:7", uri: "cover", frame: source, capturedAt: 100 });
-  assert.equal(takeArtworkOpening("album:7", "other", 101), undefined);
+  assert.equal(takeArtworkOpening("album:7", "other", destination, 101), undefined);
   rememberArtworkOpening({
     key: "album:7",
     uri: "cover",
     frame: { left: 4, top: 4, right: 4, bottom: 20 },
     capturedAt: 100,
   });
-  assert.equal(takeArtworkOpening("album:7", "cover", 101), undefined);
+  assert.equal(takeArtworkOpening("album:7", "cover", destination, 101), undefined);
   rememberArtworkOpening({ key: "album:7", uri: "cover", frame: source, capturedAt: 100 });
-  assert.equal(takeArtworkOpening("album:7", "cover", 1301), undefined);
+  assert.equal(takeArtworkOpening("album:7", "cover", destination, 1301), undefined);
 });

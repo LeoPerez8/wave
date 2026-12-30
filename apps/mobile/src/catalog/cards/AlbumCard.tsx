@@ -1,5 +1,5 @@
 import { RADIUS } from "@wave/core";
-import { useRef, type ComponentRef } from "react";
+import { useLayoutEffect, useRef, type ComponentRef } from "react";
 import { View } from "react-native";
 
 import { Artwork } from "../Artwork";
@@ -54,6 +54,15 @@ export function AlbumCard({
 }) {
   const { strings } = useLocalisation();
   const artworkRef = useRef<ComponentRef<typeof View>>(null);
+  const mounted = useRef(true);
+  const identity = useRef({ key: transitionKey, uri: artworkUri });
+  useLayoutEffect(() => {
+    mounted.current = true;
+    identity.current = { key: transitionKey, uri: artworkUri };
+    return () => {
+      mounted.current = false;
+    };
+  }, [transitionKey, artworkUri]);
   const open = () => {
     const frame = measureRectNow(artworkRef.current);
     if (frame && artworkUri && transitionKey)
@@ -62,6 +71,11 @@ export function AlbumCard({
         uri: artworkUri,
         frame,
         capturedAt: Date.now(),
+        node: artworkRef.current ?? undefined,
+        isCurrent: () =>
+          mounted.current &&
+          identity.current.key === transitionKey &&
+          identity.current.uri === artworkUri,
       });
     onPress();
   };
