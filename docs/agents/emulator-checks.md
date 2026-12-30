@@ -1,8 +1,26 @@
-# Checking tickets on the PC's emulator
+# Checking tickets on the Redmi and the PC's emulator
 
-When no phone is connected, run a ticket's phone checks on the local emulator, and label every
-result as an emulator result, naming the AVD and the build's commit. A criterion that names the
-owner's S24+ or a car still needs that hardware, so its numbers stay unverified.
+## Which device
+
+Check a finished screen or feature on the Redmi, from the `ti` release that carries it. An idle
+emulator took almost 20% of the PC's CPU and 1.4 GB for hours (30 December), so boot one only for
+what the Redmi can't do:
+
+- a check before the merge: PR runs build no APK, and a local build's debug key can't replace the
+  Redmi's Wave without an uninstall, which deletes its data;
+- a check that needs the seeded Library, clears Wave's data or replaces the queue;
+- a timing A/B, the weak-phone profile or the emulator check;
+- debugging by trial and error.
+
+The Redmi is shared with other projects, and only its keeper touches it. Queue the check with
+`devq` (`devq help request` has the format): `"device": "redmi"`, `"emulation": false`, the
+release's `wave-<version>-ti.apk` as `--file`, and steps that keep Wave's data and settings.
+Then `devq wait <id>`. Label the result as a Redmi result, with the Wave version. If the Redmi
+can't be reached, leave the request queued and tell the owner; an emulator replaces it only with
+their permission.
+
+Label every emulator result as one, naming the AVD and the build's commit. A criterion that names
+the owner's S24+ or a car still needs that hardware, so its numbers stay unverified.
 
 The weak reference phone, the Xiaomi 25118PC98G, is reached over wireless ADB and measured
 read-only: `docs/agents/weak-phone.md`.
@@ -44,10 +62,14 @@ the base first.
 
 ## Device
 
-For a ticket's manual checks, use `wave-run-903` on host `local`, through the T3 device tools:
+For manual checks on the emulator, use `wave-run-903` on host `local`, through the T3 device tools:
 `device_list`, `device_open`, then the `agent-device` command it returns. Use `adb` only for
 installs, logs and pushing files. `device_list` showed one emulator while two ran (14 December),
 so the perf runner never goes through the device tools: it drives its instance by serial over adb.
+
+When the check ends, call `device_close`, then shut down the emulator you booted:
+`adb -s <serial> emu kill`. It's done when `adb devices` no longer lists that serial. One that was
+already running when you came belongs to another session, so leave it on.
 
 ### Player touch regression (#2228)
 

@@ -63,7 +63,6 @@ interface Harness {
   artistImageRenders: number;
   openedUrls: string[];
   openedArtists: FollowedArtist[];
-  overlays: { label: string; render: (close: () => void) => unknown }[];
   visible: boolean;
   sight?: () => void;
 }
@@ -78,7 +77,6 @@ const harness: Harness = {
   artistImageRenders: 0,
   openedUrls: [],
   openedArtists: [],
-  overlays: [],
   visible: true,
 };
 Object.assign(globalThis, { [HARNESS]: harness });
@@ -114,6 +112,11 @@ const [{ UpcomingShows }, { seenTickets }, { showStates }] = await loadWithStubs
     `),
     "@/components/IconButton": stubModule('export const IconButton="button";'),
     "@tabler/icons-react-native/IconEyeOff": stubModule('export default "EyeOff";'),
+    "@tabler/icons-react-native/IconUser": stubModule('export default "User";'),
+    "expo-haptics": stubModule(
+      'export const ImpactFeedbackStyle={Light:"light"},impactAsync=async()=>{};',
+    ),
+    "@/settings/longPressDelay": stubModule("export const useLongPressDelayMs=()=>350;"),
     "@/overlay/undoToast": stubModule(
       `export const showUndoToast=(_, undo)=>{${shared}.undo=undo;};`,
     ),
@@ -152,7 +155,6 @@ const [{ UpcomingShows }, { seenTickets }, { showStates }] = await loadWithStubs
             hide: "Hide this ticket", hidden: "Ticket hidden",
             more: (n) => n + " more shows", openFailed: "Could not open tickets",
             soldOut:"Sold out", opensAnnouncement:"Opens the official announcement",goToArtist: "Go to Artist",
-            openTickets: "Open Tickets",
             opensTickets: "Opens ticket page",
           },
         },
@@ -160,12 +162,7 @@ const [{ UpcomingShows }, { seenTickets }, { showStates }] = await loadWithStubs
       export const useLocalisation = () => localisation;
     `),
     "@/motion/Press": host("Press"),
-    "@/motion/pressedRect": stubModule(`export const pressedRect = () => null;`),
     "@/overlay/alert": stubModule(`export const showMessage = () => {};`),
-    "@/overlay/MenuChoices": host("MenuChoices"),
-    "@/overlay/overlay": stubModule(`
-      export const openOverlay = (entry) => { ${shared}.overlays.push(entry); };
-    `),
     "@/log/appLog": stubModule(
       `export const appLog = (_, tag, text) => ${shared}.logs.push([tag,text].join(" "));`,
     ),
@@ -206,14 +203,13 @@ test("the shows this phone already had start as seen, but for those of states no
 test("each ticket keeps its own stamp until that ticket is sent back, hidden or opened", () => {
   harness.reduced = true;
   harness.showCards = ["a", "b", "c", "d"].map((id) => ({ ...SHOWS[0]!, id, city: `City ${id}` }));
-  harness.overlays = [];
   let tree!: ReactTestRenderer;
   const front = () => tree.root.findAllByType("Press" as never).at(-1)!.props;
   const seen = () => [...seenTickets.get()].join("");
   const swipe = () =>
     act(() =>
       tree.root
-        .findByType("GestureDetector" as never)
+        .findAllByType("GestureDetector" as never)[0]!
         .props.gesture.onDeactivate({ translationX: -200, canceled: false }),
     );
   try {
@@ -221,8 +217,7 @@ test("each ticket keeps its own stamp until that ticket is sent back, hidden or 
       tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
     });
     assert.match(front().accessibilityLabel, /^New, .*City a/);
-    act(() => front().onLongPress());
-    assert.equal(seen(), "", "showing or opening the menu is not enough");
+    assert.equal(seen(), "", "showing is not enough");
     swipe();
     assert.equal(seen(), "a");
     assert.match(front().accessibilityLabel, /^New, .*City b/);
@@ -230,14 +225,10 @@ test("each ticket keeps its own stamp until that ticket is sent back, hidden or 
     assert.equal(seen(), "ab");
     assert.match(front().accessibilityLabel, /^Radiohead, .*City b/);
     swipe();
-    act(() => front().onLongPress());
-    const menu = harness.overlays.at(-1)!.render(() => {}) as {
-      props: { entries: { action: string; onPress: () => void }[] };
-    };
-    act(() => menu.props.entries.find((entry) => entry.action === "goToArtist")!.onPress());
+    act(() => tree.root.findAllByType("button" as never)[1]!.props.onPress());
     assert.equal(seen(), "abc");
     swipe();
-    act(() => tree.root.findByType("button" as never).props.onPress());
+    act(() => tree.root.findAllByType("button" as never)[0]!.props.onPress());
     assert.equal(seen(), "abcd");
     act(() => harness.undo!());
   } finally {
@@ -259,7 +250,7 @@ test("new shows go on top of the seen pile, whose order holds until Home is left
   const swipe = () =>
     act(() =>
       tree.root
-        .findByType("GestureDetector" as never)
+        .findAllByType("GestureDetector" as never)[0]!
         .props.gesture.onDeactivate({ translationX: -200, canceled: false }),
     );
   try {
@@ -331,7 +322,7 @@ test("hiding a ticket keeps the next on top, survives remount and undoes only th
   };
   const cards = () => tree.root.findAllByType("Press" as never);
   const front = () => cards().at(-1)!.props;
-  const hide = () => tree.root.findByType("button" as never).props;
+  const hide = () => tree.root.findAllByType("button" as never)[0]!.props;
   try {
     act(open);
     act(() => front().onAccessibilityAction({ nativeEvent: { actionName: "next" } }));
@@ -359,7 +350,7 @@ test("Undo can reopen the shelf after hiding its only ticket", () => {
     act(() => {
       tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
     });
-    act(() => tree.root.findByType("button" as never).props.onPress());
+    act(() => tree.root.findAllByType("button" as never)[0]!.props.onPress());
     assert.equal(tree.root.findAllByType("TitledSection" as never).length, 0);
     act(() => harness.undo!());
     assert.match(tree.root.findByType("Press" as never).props.accessibilityLabel, /Radiohead/);
@@ -377,7 +368,6 @@ test("each Upcoming Shows ticket keeps its stub, portrait, perforation, barcode 
     artistImageRenders: 0,
     openedUrls: [],
     openedArtists: [],
-    overlays: [],
   });
   let renderer: ReactTestRenderer | undefined;
   try {
@@ -407,13 +397,16 @@ test("each Upcoming Shows ticket keeps its stub, portrait, perforation, barcode 
       cards[0]!.props.onPress({ nativeEvent: { pageX: 230 } });
     });
     assert.deepEqual(harness.openedUrls, []);
-    // Tap opens tickets; long press opens the Go to Artist / Open Tickets menu.
     act(() => cards[0]!.props.onPress());
     assert.deepEqual(harness.openedUrls, ["https://tickets.example/show-1"]);
 
-    act(() => cards[0]!.props.onLongPress());
-    assert.equal(harness.overlays.length, 1);
-    assert.equal(harness.overlays[0]!.label, "Radiohead");
+    const artistButton = renderer!.root.findAllByType("button" as never)[1]!.props;
+    assert.equal(artistButton.accessibilityLabel, "Go to Artist");
+    act(() => artistButton.onPress());
+    assert.deepEqual(
+      harness.openedArtists.map(({ name }) => name),
+      ["Radiohead"],
+    );
   } finally {
     act(() => renderer?.unmount());
   }
@@ -541,7 +534,7 @@ test("a bounded stack cycles both ways and by accessibility action without openi
   let tree!: ReactTestRenderer;
   const cards = () => tree.root.findAllByType("Press" as never);
   const front = () => cards().at(-1)!.props;
-  const gesture = () => tree.root.findByType("GestureDetector" as never).props.gesture;
+  const gesture = () => tree.root.findAllByType("GestureDetector" as never)[0]!.props.gesture;
   const swipe = (translationX: number, canceled = false) =>
     act(() => gesture().onDeactivate({ translationX, canceled }));
   const render = () => createElement(UpcomingShows, { title: "Upcoming shows" });
@@ -604,7 +597,7 @@ test("the next ticket expands and brightens during the drag and resets on cancel
     act(() => {
       tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
     });
-    const pan = tree.root.findByType("GestureDetector" as never).props.gesture;
+    const pan = tree.root.findAllByType("GestureDetector" as never)[0]!.props.gesture;
     const behind = tree.root
       .findAll((node) => node.type === ("view" as never) && node.props.accessibilityElementsHidden)
       .at(-1)!;
@@ -631,7 +624,7 @@ test("the shelf follows a taller ticket during a swipe without a second height a
     act(() => {
       tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
     });
-    const pan = tree.root.findByType("GestureDetector" as never).props.gesture;
+    const pan = tree.root.findAllByType("GestureDetector" as never)[0]!.props.gesture;
     const views = tree.root.findAllByType("view" as never);
     const measured = views.filter((node) => node.props.onLayout);
     const frame = views.find(
@@ -731,7 +724,7 @@ test("rapid swipes advance immediately while previous tickets are still returnin
     const links = () => tree.root.findAllByType("Press" as never);
     const front = links().at(-1)!;
     for (const [i, artist] of ["Bjork", "Daft Punk", "Radiohead", "Bjork"].entries()) {
-      const pan = tree.root.findByType("GestureDetector" as never).props.gesture;
+      const pan = tree.root.findAllByType("GestureDetector" as never)[0]!.props.gesture;
       const translationX = i % 2 ? 150 : -150;
       act(() => pan.onUpdate({ translationX }));
       act(() => pan.onDeactivate({ translationX, canceled: false }));
@@ -765,7 +758,7 @@ test("swipes stay live through four overlapping returns and late callbacks after
       });
     const focused = front();
     const swipe = (city: string) => {
-      const pan = tree.root.findByType("GestureDetector" as never).props.gesture;
+      const pan = tree.root.findAllByType("GestureDetector" as never)[0]!.props.gesture;
       act(() => pan.onUpdate({ translationX: -200 }));
       act(() => pan.onDeactivate({ translationX: -379, canceled: false }));
       assert.equal(front(), focused);
@@ -777,7 +770,7 @@ test("swipes stay live through four overlapping returns and late callbacks after
     const second = swipe("Curitiba");
     swipe("Recife");
     swipe("Belem");
-    const pan = tree.root.findByType("GestureDetector" as never).props.gesture;
+    const pan = tree.root.findAllByType("GestureDetector" as never)[0]!.props.gesture;
     act(() => pan.onUpdate({ translationX: 140 }));
     for (const city of ["Sao Paulo", "Rio de Janeiro"]) {
       const visible = tree.root.findAll(
@@ -797,6 +790,42 @@ test("swipes stay live through four overlapping returns and late callbacks after
     swipe("Curitiba");
     act(() => current(true));
     swipe("Recife");
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
+test("a held ticket leans towards the finger, opens nothing, and only the top one mounts it", () => {
+  harness.showCards = SHOWS;
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
+  });
+  try {
+    const detectors = () => tree.root.findAllByType("GestureDetector" as never);
+    assert.equal(detectors().length, 2, "the pile's swipe and the top ticket's hold");
+    const front = () => tree.root.findAllByType("Press" as never).at(-1)!;
+    const hold = () => detectors()[1]!.props.gesture;
+    const plane = () =>
+      Object.assign(
+        {},
+        ...detectors()[1]!
+          .findAllByType("view" as never)
+          .find((view) => view.props.style?.transform?.[0]?.perspective)!.props.style.transform,
+      );
+    act(() =>
+      front()
+        .findAllByType("view" as never)[0]!
+        .props.onLayout({ nativeEvent: { layout: { height: 200 } } }),
+    );
+    act(() => hold().onActivate({ x: 379, y: 0 }));
+    assert.equal(front().props.disabled, true);
+    assert.deepEqual([plane().rotateX, plane().rotateY], ["9deg", "9deg"]);
+    act(() => hold().onUpdate({ x: -50, y: 200 }));
+    assert.deepEqual([plane().rotateX, plane().rotateY], ["-9deg", "-9deg"]);
+    act(() => hold().onDeactivate({ canceled: true }));
+    assert.equal(front().props.disabled, false);
+    assert.equal(Number.parseFloat(plane().rotateY), 0);
   } finally {
     act(() => tree.unmount());
   }

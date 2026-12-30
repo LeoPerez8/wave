@@ -1330,9 +1330,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "dj/DjAdjust.tsx#DjAdjustScrim": {
     reason: "The scrim behind DJ's Adjust sheet: a tap anywhere on it closes the sheet.",
   },
-  "home/UpcomingShows.tsx#ShowCard": {
+  "home/UpcomingShows.tsx#TicketFace": {
     reason:
-      "An Upcoming Shows ticket card: the whole card opens the tickets, its long press opens the show's menu.",
+      "An Upcoming Shows ticket card: the whole card opens the tickets, and holding it tilts it.",
   },
   "search/LyricResultRows.tsx#LyricResultRow": {
     reason:
@@ -1580,6 +1580,9 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "nowPlaying/playerCarry.tsx#carries": {
     bound: "one entry each for Now Playing's cover, title and artist, while the player draws them",
+  },
+  "party/acceptedRequest.ts#places": {
+    bound: "one entry per waiting party request drawn, dropped as the party's waiting list changes",
   },
   "nowPlaying/playerMorph.tsx#playerViews": {
     bound: "one entry per part Now Playing shares with the mini player, eight at most",

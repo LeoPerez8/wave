@@ -21,14 +21,12 @@ import { Text } from "@/components/Text";
 import { useHomeArrangement, homeTitleLongPress } from "@/home/homeArrangement";
 import { useHomeTitleFlow } from "@/home/homeTitleHint";
 import { HomeDiscoverRowsProvider, HomeSection } from "@/home/HomeSection";
-import { MagicQueueContext } from "@/home/homeDiscoverRowsContext";
 import { HomeRefreshControl } from "@/home/HomeRefreshControl";
 import { useHomeScreenContent } from "@/home/homeContent";
 import {
   homeItemEstimate,
   homeOpeningState,
   homeSectionsViewport,
-  QUEUE_OVERLAP,
   SECTION_GAP,
 } from "@/home/homeOpening";
 import { useHomeContentDrawn } from "@/home/homeContentDrawn";
@@ -209,23 +207,9 @@ const Most = createContext<Lists["mostPlayed"]>(undefined);
 const Favorites = createContext<Lists["favorites"]>(undefined);
 const NONE: Lists = {};
 
-function StagedShelf({
-  id,
-  selection,
-  followed,
-}: {
-  id: HomeSectionId;
-  selection: HomeSelection;
-  followed: boolean;
-}) {
+function StagedShelf({ id, selection }: { id: HomeSectionId; selection: HomeSelection }) {
   let home = NONE;
-  let overlap = 0;
   switch (id) {
-    case "magic-queue": {
-      const queue = use(MagicQueueContext);
-      if (followed && queue && queue.shown.kind !== "hidden") overlap = QUEUE_OVERLAP;
-      break;
-    }
     case "recently-added": {
       const recentlyAdded = use(Added);
       if (recentlyAdded !== undefined) home = { recentlyAdded };
@@ -248,15 +232,9 @@ function StagedShelf({
       break;
     }
   }
-  // Share the next shelf's empty lead-in outside the measured box, so the
-  // entire footer stays inside its parent's touch bounds. Keep the shelf a native
-  // child so Android can anchor it as earlier shelves open and close.
+  // Keep the shelf a native child so Android can anchor it as earlier shelves open and close.
   return (
-    <View
-      collapsable={false}
-      pointerEvents="box-none"
-      style={{ marginBottom: -overlap, paddingHorizontal: grid.margin }}
-    >
+    <View collapsable={false} pointerEvents="box-none" style={{ paddingHorizontal: grid.margin }}>
       <HomeSection id={id} home={home} selection={selection} />
     </View>
   );
@@ -307,12 +285,7 @@ const HomeRows = memo(function HomeRows({
             )}
           </MotionSlot>
         ) : (
-          <StagedShelf
-            key={item.section}
-            id={item.section}
-            selection={selection}
-            followed={index + 1 < shown.length}
-          />
+          <StagedShelf key={item.section} id={item.section} selection={selection} />
         ),
       )}
     </StagedSections>
