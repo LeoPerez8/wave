@@ -12,6 +12,7 @@ const [{ ShareDestinations }] = await loadWithStubs<[typeof import("./ShareDesti
     "react-native": stubModule(
       'export const ScrollView="scroll", View="view", ActivityIndicator="spinner", useWindowDimensions=()=>({fontScale:2});',
     ),
+    "@/motion/MotionSwap": stubModule("export const MotionSwap=({children})=>children;"),
     "@/motion/Press": stubModule('export const Press="button";'),
     "@/motion/Crossfade": stubModule('export const Crossfade="fade";'),
     "@/components/Text": stubModule('export const Text="text";'),
