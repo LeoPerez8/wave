@@ -17,7 +17,7 @@ export const MOTION_MS = {
   /** The mini player's song leaving the way a skip swipe pushed it. */
   skipOut: 120,
   /** The player glyph changing between Play and Pause. */
-  playerControl: 160,
+  playerControl: 170,
   /** The Now Playing artwork trading across a directional curved boundary. */
   artworkSwap: 390,
   /** One pulse passing along the existing Now Playing progress wave. */

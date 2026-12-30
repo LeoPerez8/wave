@@ -23,3 +23,12 @@ export const playPausePolygons = (progress: number): readonly [string, string] =
       .join(" "),
   ) as [string, string];
 };
+
+/** SVG paths interpolate reliably on Android, where animating Polygon.points is inconsistent. */
+export const playPausePaths = (progress: number): readonly [string, string] => {
+  "worklet";
+  return playPausePolygons(progress).map((polygon) => {
+    const points = polygon.split(" ").map((point) => point.replace(",", " "));
+    return `M${points.join("L")}Z`;
+  }) as [string, string];
+};

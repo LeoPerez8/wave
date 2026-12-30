@@ -60,6 +60,7 @@ import { queueState } from "@/playback/Queue";
 import { seekSignal } from "@/playback/seekSignal";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { nextEntryPulse } from "./entryPulse";
 import { playhead, usePlayheadDuration } from "./playhead";
 import { scrubDecay, scrubLift, SPEED_LIFT, TOUCH_LIFT } from "./scrubMotion";
 import { SCRUBBER_BAR_WIDTH, ScrubberWaveLayers, scrubberWaveHeight } from "./ScrubberWaveLayers";
@@ -155,27 +156,45 @@ export function Scrubber() {
   const reduceMotion = useReducedMotion();
   const pulsePosition = useSharedValue(-2);
   const pulseLift = useSharedValue(0);
-  const wasPlaying = useRef(playing);
+  const travelling = useSharedValue(false);
   const seenSeek = useRef(seek.sequence);
+  const entryPulse = useRef({ entryKey, pending: false, playing });
   useLayoutEffect(() => {
-    const started = playing && !wasPlaying.current;
-    wasPlaying.current = playing;
-    if (!started) return;
-    cancelAnimation(pulsePosition);
-    cancelAnimation(pulseLift);
-    if (reduceMotion) {
-      pulsePosition.set(-2);
-      pulseLift.set(0);
+    const next = nextEntryPulse(
+      entryPulse.current,
+      entryKey,
+      playing,
+      width > 0 && duration > 0,
+      reduceMotion,
+    );
+    entryPulse.current = next.state;
+    if (!next.start) {
+      if (!playing || reduceMotion) {
+        cancelAnimation(pulsePosition);
+        cancelAnimation(pulseLift);
+        pulsePosition.set(-2);
+        pulseLift.set(0);
+      }
       return;
     }
+    cancelAnimation(pulsePosition);
+    cancelAnimation(pulseLift);
+    travelling.set(true);
     pulseLift.set(PULSE_LIFT);
-    pulsePosition.set(-0.3);
+    pulsePosition.set(-0.12);
     pulsePosition.set(
-      withTiming(1.3, timingConfig(motionDuration(MOTION_MS.progressPulse)), (finished) => {
-        if (finished) pulseLift.set(0);
-      }),
+      withTiming(
+        1.12,
+        {
+          ...timingConfig(motionDuration(MOTION_MS.progressPulse * 1.24)),
+          easing: Easing.linear,
+        },
+        (finished) => {
+          if (finished) pulseLift.set(0);
+        },
+      ),
     );
-  }, [playing, reduceMotion, pulsePosition, pulseLift]);
+  }, [entryKey, playing, width, duration, reduceMotion, pulsePosition, pulseLift, travelling]);
   useLayoutEffect(() => {
     if (seenSeek.current === seek.sequence) return;
     seenSeek.current = seek.sequence;
@@ -187,10 +206,11 @@ export function Scrubber() {
       pulseLift.set(0);
       return;
     }
+    travelling.set(false);
     pulsePosition.set(Math.max(0, Math.min(1, seek.positionMs / duration)));
     pulseLift.set(PULSE_LIFT);
     pulseLift.set(withTiming(0, timingConfig(motionDuration(MOTION_MS.rowRemoval))));
-  }, [seek, duration, reduceMotion, pulsePosition, pulseLift]);
+  }, [seek, duration, reduceMotion, pulsePosition, pulseLift, travelling]);
   const ghostPhase = useSharedValue(NO_GHOST);
   useEffect(() => {
     if (periodMs === null) {
@@ -350,8 +370,14 @@ export function Scrubber() {
       wavelength: WAVELENGTH,
       amplitude: AMPLITUDE,
       lift,
-      ...(pulse > 0 && pulseAt >= -0.3 && pulseAt <= 1.3
-        ? { pulse: { position: pulseAt * barWidth, lift: pulse } }
+      ...(pulse > 0 && pulseAt >= -0.12 && pulseAt <= 1.12
+        ? {
+            pulse: {
+              position: pulseAt * barWidth,
+              lift: pulse,
+              reach: travelling.get() ? barWidth * 0.105 : 16,
+            },
+          }
         : {}),
     });
   });
