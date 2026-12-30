@@ -522,3 +522,7 @@ The owner flagged the tinted ticket colour. The current Canvas study uses the re
 The typography pass groups the weekday with the date and moves them below the artist at larger text sizes. The stack now exposes only the upper edges of the rear tickets. Checked in Canvas with sample shows, including 150% and 200% text. Pending review.
 
 The owner approved the refined ticket stack for Android. The original tearing gesture and standalone HTML study were rejected.
+
+## Home concert ticket motion (#3203)
+
+The owner approved the Canvas ticket study with a slightly tilted front, two tickets angled in opposite directions behind it and a visible return arc underneath. The next ticket accepts a swipe as soon as the previous swipe ends. Keep the date under the artist, the festival above the city and the eye-off button over the portrait with Undo for one ticket. The early study that ignored touches during the return was rejected.
