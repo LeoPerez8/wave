@@ -271,9 +271,12 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
           (l) => { ${shared}.sheetListeners.add(l); return () => ${shared}.sheetListeners.delete(l); },
           () => ${shared}.sheetShown,
         );
-      export const setNowPlayingExpansionRect = () => {};
     `),
-  "./playerExpansion": stubModule(`export const usePlayerExpansionStyle = () => ({});`),
+  "./playerMorph": stubModule(`
+    export const MorphingPart = ({ children }) => children;
+    export const ArrivingPart = MorphingPart;
+    export const useCoverCorner = () => ({});
+  `),
 });
 
 const song = (id: string): NonNullable<PlaybackState["item"]> => ({

@@ -2,13 +2,12 @@ import { LiquidSwap } from "@/motion/Liquid";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { countInteraction } from "@/lib/interactionCounts";
 import { useOwnRenderCost } from "@/lib/renderCost";
-import { networkSignalHoldsUp, playerNotice, MOTION_MS } from "@wave/core";
+import { networkSignalHoldsUp, MOTION_MS } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import IconPlayerPauseFilled from "@tabler/icons-react-native/IconPlayerPauseFilled";
 import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
 import IconPlayerTrackNextFilled from "@tabler/icons-react-native/IconPlayerTrackNextFilled";
 import {
-  concentricRadius,
   fullRadius,
   playerTouchAllowed,
   resolveSkipSwipe,
@@ -63,32 +62,27 @@ import {
   sheetHeight,
   sheetOffset,
   tapOpenNowPlayingOnUi,
-  setMiniPlayerExpansionRect,
-  type PlayerExpansionPart,
 } from "@/nowPlaying/sheet";
+import {
+  measureMiniPart,
+  miniContentsOpacity,
+  placeMiniPlayer,
+  sheetTravel,
+} from "@/nowPlaying/playerMorph";
+import type { Rect } from "@/nowPlaying/playerMorphGeometry";
 import { useUiTap } from "@/nowPlaying/uiTap";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 
 import { skipToNext, skipToPrevious, togglePlayPause } from "./actions";
 import { PlayPauseGlyph } from "./PlayPauseGlyph";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
-import { playingStream, playingThumbnail, subscribeQueueAndTracks } from "./playingThumbnail";
+import { HELD_UP_SATURATION, miniCover, miniLines } from "./miniPlayerSong";
+import { MINI_ART, MINI_ART_INSET, ART_RADIUS, MINI_END, MINI_PLAY } from "./miniPlayerShape";
+import { subscribeQueueAndTracks } from "./playingThumbnail";
 import { playbackState } from "./Player";
 import { useNetworkSignal } from "./networkSignal";
-import { playerTrouble } from "./playbackStores";
 import { holdPlayingActions } from "./holdPlayingActions";
 import { useRenderCount } from "@/perf/perf";
-
-const ART = CELL * 5;
-/** Gap between the artwork and the pill's leading edge. */
-const ART_INSET = CELL * 1.5;
-/** Artwork corners concentric with the pill's, worked out from its dimensions at font scale 1. */
-const ART_RADIUS = concentricRadius({
-  outerRadius: fullRadius(grid.row),
-  insetX: ART_INSET,
-  insetY: (grid.row - ART) / 2,
-  size: ART,
-});
 
 /** The ghost wave's box along the pill's bottom edge, inside it (Core's MINI_GHOST_WAVE: 2 × 1.5 + 1.5). */
 const GHOST_HEIGHT = 4.5;
@@ -99,9 +93,6 @@ const GHOST_INSET = CELL / 2;
 const DRAG_SLOP = CELL * 1.5;
 
 const EASE_OUT = Easing.out(Easing.exp);
-
-/** The thumbnail while the network holds the song up (Ghost wave, #1498). */
-const HELD_UP_SATURATION = 0.25;
 
 const skip = (direction: SkipDirection): Promise<void> =>
   direction === "next" ? skipToNext() : skipToPrevious();
@@ -170,6 +161,15 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
     transform: [{ translateY: (1 - reveal.get()) * height }],
   }));
 
+  // Now Playing grows out of the pill of the screen in sight, and goes back into it (#3267).
+  const place = useRef<Rect | null>(null);
+  const inSight = focused && shown;
+  useLayoutEffect(() => {
+    if (!inSight) return;
+    placeMiniPlayer(place, place.current);
+    return () => placeMiniPlayer(place, null);
+  }, [inSight, place]);
+
   const width = useSharedValue(1);
   const widthRef = useRef(1);
   const offset = useSharedValue(0);
@@ -177,6 +177,7 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
   const pansEnabled = useSharedValue(!menuTouchOwnership.get().held);
   const skipRevision = useSharedValue(-1);
   const openRevision = useSharedValue(-1);
+  const openFrom = useSharedValue(0);
 
   useEffect(
     () =>
@@ -256,15 +257,18 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
       "worklet";
       const revision = openRevision.get();
       if (!playerTouchAllowed(ownership.get(), revision)) return;
-      beginNowPlayingDragOnUi();
+      // Caught while it still goes back into the pill, the sheet leaves from where it is.
+      openFrom.set(Math.min(sheetOffset.get(), sheetHeight.get()));
+      const start = beginNowPlayingDragOnUi();
       // JS checks the menus' claim again: this copy of it can lag (#1604).
-      scheduleOnRN(beginNowPlayingDrag, revision);
+      scheduleOnRN(beginNowPlayingDrag, revision, start);
     },
     onUpdate: (event) => {
       "worklet";
       if (!playerTouchAllowed(ownership.get(), openRevision.get())) return;
       const height = sheetHeight.get();
-      sheetOffset.set(Math.min(height, Math.max(0, height + event.translationY)));
+      const offset = openFrom.get() + sheetTravel(event.translationY, reduceMotion);
+      sheetOffset.set(Math.min(height, Math.max(0, offset)));
     },
     onDeactivate: (event) => {
       "worklet";
@@ -272,15 +276,19 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
       if (!playerTouchAllowed(ownership.get(), revision)) return;
       // The settle spring starts here, on the UI thread; JS follows (#1604).
       endNowPlayingDragOnUi(
-        event.canceled ? 0 : event.translationY,
-        event.canceled ? 0 : event.velocityY,
+        event.canceled
+          ? 0
+          : openFrom.get() - sheetHeight.get() + sheetTravel(event.translationY, reduceMotion),
+        event.canceled ? 0 : sheetTravel(event.velocityY, reduceMotion),
         revision,
       );
     },
   });
 
   const contentStyle = useAnimatedStyle(() => ({
-    opacity: 1 - Math.min(1, Math.abs(offset.get()) / width.get()) * 0.8,
+    opacity:
+      (1 - Math.min(1, Math.abs(offset.get()) / width.get()) * 0.8) *
+      miniContentsOpacity(sheetOffset.get(), sheetHeight.get(), reduceMotion),
     transform: [{ translateX: offset.get() }],
   }));
 
@@ -296,7 +304,15 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
             ref={pill}
             style={[{ left: grid.margin, right: grid.margin, bottom, height }, arrival]}
             onLayout={(event) => {
-              const measured = Math.max(1, event.nativeEvent.layout.width);
+              const { layout } = event.nativeEvent;
+              place.current = {
+                x: layout.x,
+                y: layout.y,
+                width: layout.width,
+                height: layout.height,
+              };
+              if (inSight) placeMiniPlayer(place, place.current);
+              const measured = Math.max(1, layout.width);
               widthRef.current = measured;
               width.set(measured);
             }}
@@ -394,29 +410,12 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
   const artAnchor = useRef<ComponentRef<typeof View>>(null);
   const creditsAnchor = useRef<ComponentRef<typeof View>>(null);
   const transportAnchor = useRef<ComponentRef<typeof View>>(null);
-  const measureExpansionPart = (
-    part: PlayerExpansionPart,
-    anchor: RefObject<ComponentRef<typeof View> | null>,
-  ) => {
-    anchor.current?.measureInWindow((x, y, width, height) =>
-      setMiniPlayerExpansionRect(part, { x, y, width, height }),
-    );
-  };
   const enabled = useYtMusicEnabled();
-  const cover = useSyncExternalStore(subscribeQueueAndTracks, () => {
-    if (!item) return undefined;
-    const uri = item.artworkUri;
-    if (uri && !/^https?:/i.test(uri)) return uri;
-    return (
-      playingThumbnail(playingStream(item.id), enabled) ??
-      (enabled ? (uri ?? undefined) : undefined)
-    );
-  });
+  const cover = useSyncExternalStore(subscribeQueueAndTracks, () => miniCover(item, enabled));
   const playing = usePlaybackField("playWhenReady");
-  // Why playback stopped; null while the song plays as usual, and for the network's
-  // holdups, which the network signal shows instead (the artist line stays).
-  const notice = useSyncExternalStore(playbackState.subscribe, () =>
-    playerNotice(playerTrouble(playbackState.get()), strings),
+  const notice = useSyncExternalStore(
+    playbackState.subscribe,
+    () => miniLines(playbackState.get(), strings).notice,
   );
   const saturation = useSharedValue(heldUp ? HELD_UP_SATURATION : 1);
   const previous = useRef(heldUp);
@@ -458,24 +457,24 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
           haptic="selection"
           depth={0.015}
           className="flex-1 flex-row items-center self-stretch"
-          style={{ gap: CELL * 1.5, paddingLeft: ART_INSET }}
+          style={{ gap: CELL * 1.5, paddingLeft: MINI_ART_INSET }}
         >
           {/* Held up by the network, the thumbnail loses its colour, at its full size. */}
           <Animated.View
             ref={artAnchor}
             collapsable={false}
             style={thumbnail}
-            onLayout={() => measureExpansionPart("artwork", artAnchor)}
+            onLayout={() => measureMiniPart("art", artAnchor, pill)}
           >
             <LiquidSwap identity={String(item.id)} disabled={!active} subtle>
-              <Artwork uri={cover} size={ART} radius={ART_RADIUS} />
+              <Artwork uri={cover} size={MINI_ART} radius={ART_RADIUS} />
             </LiquidSwap>
           </Animated.View>
           <View
             ref={creditsAnchor}
             collapsable={false}
             className="flex-1"
-            onLayout={() => measureExpansionPart("credits", creditsAnchor)}
+            onLayout={() => measureMiniPart("credits", creditsAnchor, pill)}
           >
             <Text verbatim numberOfLines={1} variant="body" weight={500}>
               {title}
@@ -492,8 +491,8 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
         ref={transportAnchor}
         collapsable={false}
         className="flex-row"
-        style={{ paddingRight: CELL / 2 }}
-        onLayout={() => measureExpansionPart("transport", transportAnchor)}
+        style={{ paddingRight: MINI_END }}
+        onLayout={() => measureMiniPart("transport", transportAnchor, pill)}
       >
         <IconButton
           icon={playing ? IconPlayerPauseFilled : IconPlayerPlayFilled}
@@ -505,7 +504,7 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
           onLongPress={holdPlayingActions}
           highlightAs={{ view: pill, radius }}
         >
-          {(color) => <PlayPauseGlyph playing={playing} size={CELL * 3} color={color} />}
+          {(color) => <PlayPauseGlyph playing={playing} size={MINI_PLAY} color={color} />}
         </IconButton>
         <NextButton />
       </View>

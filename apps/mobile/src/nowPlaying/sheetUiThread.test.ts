@@ -55,6 +55,7 @@ const stubs: Record<string, string> = {
       return to;
     };
   `),
+  "./carryVelocity": stub(`export const carryVelocity = (spring) => spring;`),
   "react-native-worklets": stub(`
     export const scheduleOnUI = (run, ...args) => {
       if (${t}.ui === null) run(...args);
@@ -342,17 +343,59 @@ test("a late end of an earlier spring doesn't overwrite the phase the UI thread 
 
 test("a swipe up a long-press menu owned on JS falls back, however far the UI thread moved it", () => {
   const revision = menuTouchOwnership.get().revision;
-  sheet.beginNowPlayingDragOnUi();
+  const start = sheet.beginNowPlayingDragOnUi();
   // The menu claimed the touch before JS heard the drag begin.
   menuTouchOwnership.claim();
   sheet.sheetOffset.set(300);
-  sheet.beginNowPlayingDrag(revision);
+  sheet.beginNowPlayingDrag(revision, start);
   assert.equal(lastSpring().to, 800, "the sheet springs back below the screen");
   // The release the UI thread hears after starts nothing: the drag is over there too.
   sheet.endNowPlayingDragOnUi(-500, -1200, revision);
   assert.equal(state.springs.length, 1);
   settle(lastSpring());
   assert.equal(sheet.isNowPlayingShown(), false);
+});
+
+test("a swipe up begun as a close ends keeps the finger: JS hearing that end late doesn't hide it", () => {
+  const revision = menuTouchOwnership.get().revision;
+  sheet.openNowPlaying();
+  settle(lastSpring());
+  sheet.closeNowPlaying(undefined, "Back");
+  // JS is busy as the close's spring ends and the next swipe up begins.
+  state.queue = [];
+  settle(lastSpring());
+  const start = sheet.beginNowPlayingDragOnUi();
+  flush(1);
+  assert.equal(sheet.isNowPlayingShown(), false, "JS hears the close's end first");
+  sheet.endNowPlayingDragOnUi(-500, -1200, revision);
+  assert.equal(lastSpring().to, 0, "the release opens it");
+  sheet.beginNowPlayingDrag(revision, start);
+  flush();
+  state.queue = null;
+  assert.equal(sheet.isNowPlayingShown(), true);
+  settle(lastSpring());
+  assert.equal(sheet.isNowPlayingShown(), true);
+});
+
+test("a window that grows under a closing sheet takes it to the new bottom, with no strip left", () => {
+  sheet.openNowPlaying();
+  settle(lastSpring());
+  sheet.closeNowPlaying();
+  const old = lastSpring();
+  sheet.sheetOffset.set(400);
+  sheet.resizeNowPlaying(1000);
+  try {
+    assert.equal(lastSpring().to, 1000, "it springs to where the window ends now");
+    settle(old, false);
+    assert.equal(sheet.isNowPlayingShown(), true);
+    settle(lastSpring());
+    assert.equal(sheet.isNowPlayingShown(), false);
+    assert.equal(sheet.sheetOffset.get(), 1000);
+    sheet.resizeNowPlaying(700);
+    assert.equal(sheet.sheetOffset.get(), 700, "closed, it waits just below");
+  } finally {
+    sheet.resizeNowPlaying(800);
+  }
 });
 
 test("a swipe up whose release JS hears after a menu claimed the touch falls back, not open", () => {

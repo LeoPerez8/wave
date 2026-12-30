@@ -77,7 +77,7 @@ const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStub
        };
        export const useIsFocused = () => true; export const usePathname = () => useSyncExternalStore(subscribe, () => ${t}.pathname);`,
   ),
-  "@/nowPlaying/sheet": stubModule("export const openNowPlayingFromMiniPlayer = () => {};"),
+  "@/nowPlaying/sheet": stubModule("export const openNowPlaying = () => {};"),
   "expo-router/build/react-navigation/core/NavigationProvider": stubModule(
     "export const NavigationProvider = ({ children }) => children;",
   ),

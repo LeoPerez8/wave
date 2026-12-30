@@ -4,7 +4,7 @@ import IconPlayerPauseFilled from "@tabler/icons-react-native/IconPlayerPauseFil
 import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
 import IconPlayerTrackNextFilled from "@tabler/icons-react-native/IconPlayerTrackNextFilled";
 import IconPlayerTrackPrevFilled from "@tabler/icons-react-native/IconPlayerTrackPrevFilled";
-import { useRef, useSyncExternalStore, type ElementRef, type ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
 
@@ -20,8 +20,7 @@ import { playbackState } from "@/playback/Player";
 import { holdPlayingActionsWithoutSlots } from "@/playback/holdPlayingActions";
 import { useCoverGestures } from "@/settings/coverGestures";
 import { useDimming } from "@/motion/useDimming";
-import { setNowPlayingExpansionRect } from "./sheet";
-import { usePlayerExpansionStyle } from "./playerExpansion";
+import { ArrivingPart, MorphingPart, PLAYER_PLAY, PLAYER_SKIP } from "./playerMorph";
 
 import { HoldSkipLabel, restartSong, useHoldSkip } from "./HoldSkip";
 
@@ -70,15 +69,16 @@ const SPACER = { flexGrow: 1 } as const;
  * nothing and takes no touches, and still holds its place, so Previous,
  * Play and Next stay where they are.
  */
-function TransportSlot({ children }: { children: ReactNode }) {
+function TransportSlot({ side, children }: { side: "left" | "right"; children: ReactNode }) {
   return (
-    <View
+    <MorphingPart
+      part={side}
       className="items-center justify-center"
       style={{ width: SLOT, height: SLOT }}
       pointerEvents={children == null ? "none" : "box-none"}
     >
       {children}
-    </View>
+    </MorphingPart>
   );
 }
 
@@ -120,33 +120,19 @@ export function Transport({
   // hold plays or pauses on lift.
   const coverHolds = useCoverGestures();
   const dimStyle = useDimming(editing);
-  const expansionStyle = usePlayerExpansionStyle("transport");
-  const transportAnchor = useRef<ElementRef<typeof Animated.View>>(null);
   return (
     <View style={BAND_REACH}>
       <View className="flex-row items-center justify-center">
-        <TransportSlot>{left}</TransportSlot>
+        <TransportSlot side="left">{left}</TransportSlot>
         <View style={SPACER} />
         <Animated.View
           className="flex-row items-center justify-center"
-          ref={transportAnchor}
-          collapsable={false}
-          style={[{ gap: buttonGap(width) }, dimStyle, expansionStyle]}
-          onLayout={() =>
-            transportAnchor.current?.measureInWindow((x, y, measuredWidth, height) =>
-              setNowPlayingExpansionRect("transport", {
-                x,
-                y,
-                width: measuredWidth,
-                height,
-              }),
-            )
-          }
+          style={[{ gap: buttonGap(width) }, dimStyle]}
           pointerEvents={editing ? "none" : "auto"}
           importantForAccessibility={editing ? "no-hide-descendants" : "auto"}
           accessibilityElementsHidden={editing}
         >
-          <View>
+          <MorphingPart part="previous">
             <HoldSkipLabel direction="back" state={back.label} />
             <IconButton
               tone="primary"
@@ -159,27 +145,31 @@ export function Transport({
                 { name: "holdSkip", label: strings.playbackText.backFiveSeconds },
               ]}
               onAccessibilityAction={() => back.once()}
-              iconSize={CELL * 4}
+              iconSize={PLAYER_SKIP}
               size={SKIP}
             />
-          </View>
-          <IconButton
-            tone={ask ? "accent" : "primary"}
-            fillOpacity={ask ? ASK_FILL : undefined}
-            style={{ borderRadius: fullRadius(PLAY) }}
-            haptic="impact"
-            icon={playing ? IconPlayerPauseFilled : IconPlayerPlayFilled}
-            label={playing ? strings.playbackText.pause : strings.playbackText.play}
-            onPress={togglePlayPause}
-            onLongPress={coverHolds ? undefined : holdPlayingActionsWithoutSlots}
-            accessibilityActions={[{ name: "restart", label: strings.playbackText.restartTheSong }]}
-            onAccessibilityAction={restartSong}
-            iconSize={CELL * 6}
-            size={PLAY}
-          >
-            {(color) => <PlayPauseGlyph playing={playing} size={CELL * 6} color={color} />}
-          </IconButton>
-          <View>
+          </MorphingPart>
+          <MorphingPart part="play">
+            <IconButton
+              tone={ask ? "accent" : "primary"}
+              fillOpacity={ask ? ASK_FILL : undefined}
+              style={{ borderRadius: fullRadius(PLAY) }}
+              haptic="impact"
+              icon={playing ? IconPlayerPauseFilled : IconPlayerPlayFilled}
+              label={playing ? strings.playbackText.pause : strings.playbackText.play}
+              onPress={togglePlayPause}
+              onLongPress={coverHolds ? undefined : holdPlayingActionsWithoutSlots}
+              accessibilityActions={[
+                { name: "restart", label: strings.playbackText.restartTheSong },
+              ]}
+              onAccessibilityAction={restartSong}
+              iconSize={PLAYER_PLAY}
+              size={PLAY}
+            >
+              {(color) => <PlayPauseGlyph playing={playing} size={PLAYER_PLAY} color={color} />}
+            </IconButton>
+          </MorphingPart>
+          <MorphingPart part="next">
             <HoldSkipLabel direction="forward" state={forward.label} />
             <IconButton
               tone="primary"
@@ -192,16 +182,16 @@ export function Transport({
                 { name: "holdSkip", label: strings.playbackText.forwardFiveSeconds },
               ]}
               onAccessibilityAction={() => forward.once()}
-              iconSize={CELL * 4}
+              iconSize={PLAYER_SKIP}
               size={SKIP}
             />
-          </View>
+          </MorphingPart>
         </Animated.View>
         <View style={SPACER} />
-        <TransportSlot>{right}</TransportSlot>
+        <TransportSlot side="right">{right}</TransportSlot>
       </View>
       {downloaded && !editing ? (
-        <View pointerEvents="box-none" style={SIGNAL_LINE}>
+        <ArrivingPart when="foot" pointerEvents="box-none" style={SIGNAL_LINE}>
           <TextButton
             label={strings.playbackText.playDownloadedSongs}
             onPress={() => void playDownloadedSongs()}
@@ -209,13 +199,13 @@ export function Transport({
             hitSlop={DOWNLOADED_SLOP}
             labelVariant={{ variant: "subheadline", weight: 500 }}
           />
-        </View>
+        </ArrivingPart>
       ) : (
         line !== null &&
         !editing && (
-          <View pointerEvents="none" style={SIGNAL_LINE}>
+          <ArrivingPart when="foot" pointerEvents="none" style={SIGNAL_LINE}>
             <CatalogLine>{line}</CatalogLine>
-          </View>
+          </ArrivingPart>
         )
       )}
     </View>
