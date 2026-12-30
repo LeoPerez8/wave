@@ -18,7 +18,7 @@ import {
 } from "@wave/core";
 import { Fragment, useContext, useEffect, useRef, useState } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
-import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
+import Animated, { withDelay, withTiming } from "react-native-reanimated";
 
 import { Text } from "@/components/Text";
 import { TextField } from "@/components/TextField";
@@ -38,6 +38,7 @@ import { showToast } from "@/overlay/toast";
 import { showUndoToast } from "@/overlay/undoToast";
 import { PERF_ENABLED, perfMark } from "@/perf/perf";
 import { MotionSlot } from "@/motion/MotionSlot";
+import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 
 import { usePlaylists } from "./hooks";
 import type { PlaylistRow } from "@wave/client";
@@ -381,10 +382,13 @@ const presenceProps = (
     ? { detail: count }
     : { detail: mark.line, trailing: mark.trailing, spokenDetail: mark.spoken };
 
-/** The real covers of a newly made playlist, entering the success toast once as its destination. */
-function PlaylistCreationMosaic({ playlistId, handoff }: { playlistId: number; handoff: boolean }) {
+/** The real covers of a newly made playlist, settling into the success toast once. */
+function PlaylistCreationMosaic({ playlistId }: { playlistId: number }) {
   const paths = usePlaylists().find((playlist) => playlist.id === playlistId)?.artworkPaths ?? [];
-  const covers = paths.slice(0, 4);
+  const reduced = useReducedMotion();
+  const covers = paths.length >= 4 ? paths.slice(0, 4) : paths.slice(0, 1);
+  const duration = motionDuration(MOTION_MS.tap);
+  const stagger = motionDuration(MOTION_MS.tap * 0.25);
   if (covers.length === 0) return null;
   const cell = covers.length === 4 ? 16 : 32;
   return (
@@ -399,11 +403,28 @@ function PlaylistCreationMosaic({ playlistId, handoff }: { playlistId: number; h
         <Animated.View
           key={path}
           entering={
-            handoff
-              ? FadeIn.duration(MOTION_MS.tap)
-                  .delay(index * 48)
-                  .reduceMotion(ReduceMotion.System)
-              : undefined
+            reduced
+              ? undefined
+              : () => {
+                  "worklet";
+                  const delay = stagger * index;
+                  const fromX =
+                    covers.length === 4 && index % 2 === 1 ? -4 : covers.length === 4 ? 4 : 0;
+                  const fromY = covers.length === 4 && index >= 2 ? -4 : 4;
+                  return {
+                    initialValues: {
+                      opacity: 0,
+                      transform: [{ translateX: fromX }, { translateY: fromY }],
+                    },
+                    animations: {
+                      opacity: withDelay(delay, withTiming(1, { duration })),
+                      transform: [
+                        { translateX: withDelay(delay, withTiming(0, { duration })) },
+                        { translateY: withDelay(delay, withTiming(0, { duration })) },
+                      ],
+                    },
+                  };
+                }
           }
           style={{
             position: "absolute",
@@ -471,10 +492,13 @@ const createNamedPlaylist = async (
             currentLocalisation().language,
           );
     if (songs !== undefined && result.added > 0) {
+      const hasArtwork = (await currentPlaylists().catch(() => [])).find(
+        (playlist) => playlist.id === result.playlistId,
+      )?.artworkPaths.length;
       void showToast(
         message,
         null,
-        <PlaylistCreationMosaic playlistId={result.playlistId} handoff />,
+        hasArtwork ? <PlaylistCreationMosaic playlistId={result.playlistId} /> : null,
       );
       return { id: result.playlistId, name: result.name };
     }
