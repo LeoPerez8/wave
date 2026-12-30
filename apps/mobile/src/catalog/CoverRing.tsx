@@ -96,7 +96,7 @@ function Pulse({ children }: { children: ReactNode }) {
  * box the size of the cover. Screen readers hear the progress from the
  * line beside it instead.
  */
-export function CoverRing({ ring, cover }: { ring: ImportRing; cover: number }) {
+function CoverRing({ ring, cover }: { ring: ImportRing; cover: number }) {
   const small = cover <= SMALL_COVER;
   const disc = small ? SMALL_DISC : DISC;
   const place = small

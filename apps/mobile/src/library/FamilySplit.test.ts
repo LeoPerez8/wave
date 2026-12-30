@@ -20,7 +20,7 @@ const [{ FamilyPlace, SplitGenreRow, useFamilySplit }, { FlightLayer }] = await 
 >(urls, {
   ...stubImports(
     urls,
-    /^react$|^@wave\/core$|genreBars$|motion\/(flight|FlightLayer|measureRect)$|^\.\/(flight|flightPath)$/,
+    /^react$|^@wave\/core$|genreBars$|motion\/(flight|FlightFade|FlightLayer|measureRect)$|^\.\/(flight|flightPath|FlightLayer)$/,
     {},
   ),
   ...flightStubs,
