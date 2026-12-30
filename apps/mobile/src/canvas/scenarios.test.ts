@@ -84,6 +84,7 @@ test("approved Canvas screens have deterministic populated states (#3060)", () =
     "approved-all-orbits-picker": "/",
     "approved-discover-mix": "/",
     "approved-library-recently-played": "/library",
+    "library-upcoming-shows": "/library",
     "approved-artist-discography": "/library/artists",
     "approved-album-long-title": "/library/albums",
     "approved-library-six-categories": "/library",

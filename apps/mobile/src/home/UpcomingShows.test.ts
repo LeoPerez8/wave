@@ -285,6 +285,30 @@ test("new shows go on top of the seen pile, whose order holds until Home is left
   }
 });
 
+test("coming back re-sorts a pile whose top ticket was seen on the other screen (#3270)", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  harness.showCards = SHOWS;
+  let tree!: ReactTestRenderer;
+  const front = () =>
+    tree.root.findAllByType("Press" as never).at(-1)!.props.accessibilityLabel as string;
+  try {
+    act(() => {
+      tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
+    });
+    assert.match(front(), /^New, Radiohead/);
+    harness.visible = false;
+    act(() => harness.sight!());
+    act(() => t.mock.timers.tick(600));
+    act(() => seenTickets.set(new Set(["show-1"])));
+    harness.visible = true;
+    act(() => harness.sight!());
+    assert.match(front(), /^New, Bjork/);
+  } finally {
+    harness.visible = true;
+    act(() => tree?.unmount());
+  }
+});
+
 test("hiding a ticket keeps the next on top, survives remount and undoes only that show", () => {
   harness.showCards = [SHOWS[0]!, { ...SHOWS[0]!, id: "encore", city: "Recife" }, SHOWS[2]!];
   harness.openedUrls = [];
@@ -662,6 +686,23 @@ test("the empty ticket stack offers a pull and logs changes in card count only",
     ]);
   } finally {
     harness.showCards = SHOWS;
+    act(() => renderer?.unmount());
+  }
+});
+
+test("the Library's shelf draws the tickets and leaves Home's pull to Home (#3270)", () => {
+  harness.logs = [];
+  harness.showCards = SHOWS;
+  harness.pull = undefined;
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(createElement(UpcomingShows, { title: "Upcoming shows", compact: true }));
+    });
+    assert.equal(harness.pull, undefined);
+    assert.ok(renderer!.root.findAllByType("Press" as never).length > 0);
+    assert.deepEqual(harness.logs, ["WaveShows Library cards=3 tickets=3"]);
+  } finally {
     act(() => renderer?.unmount());
   }
 });

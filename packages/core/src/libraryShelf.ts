@@ -17,6 +17,7 @@ export type LibraryShelf = HomeSectionId | "none";
  * listening overview stay on Home.
  */
 const SHELVES: readonly HomeSectionId[] = [
+  "upcoming-shows",
   "magic-queue",
   "artist-mixes",
   "recently-added",
