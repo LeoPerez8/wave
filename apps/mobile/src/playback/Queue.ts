@@ -102,6 +102,7 @@ import { savedYtQueueTracks } from "./savedYtTracks";
 import { createEntryGains, type PlayerGain } from "./songGains";
 import { createSongMeasurements } from "@wave/client/songMeasurements";
 import { onPlaylistQueueChange } from "./playlistQueueEvents";
+import { recordSeek } from "./seekSignal";
 
 export { toQueueTrack, type QueueTrack } from "./queueTracks";
 
@@ -819,6 +820,7 @@ export const layer = Layer.effect(
             break;
           // The player reports the seek back to the start, which ends the play (`PlayHistory`).
           case "restart":
+            recordSeek(0, "previousRestart");
             yield* player.seekTo(0, "previousRestart");
             break;
           case "stop":
