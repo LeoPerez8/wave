@@ -1,7 +1,6 @@
 import {
   formatNumber,
   ICON,
-  MOTION_MS,
   smartRuleChoiceList,
   smartRuleChoices,
   smartRuleOps,
@@ -13,23 +12,15 @@ import {
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import {
-  useCallback,
   useContext,
   useDeferredValue,
   useEffect,
-  useLayoutEffect,
   useMemo,
-  useRef,
   useState,
   type ComponentProps,
 } from "react";
 import { View } from "react-native";
-import Animated, {
-  useSharedValue,
-  type EntryAnimationsValues,
-  type ExitAnimationsValues,
-  type LayoutAnimationFunction,
-} from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
@@ -43,9 +34,7 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
 import { libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
 import { useLocalisation } from "@/localisation/localisation";
-import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
-import { enterContent, leaveContent } from "@/motion/MotionSlot";
-import { rowTransition } from "@/motion/rowTransition";
+import { useListChange } from "@/motion/useListChange";
 import { afterCardDrawn } from "@/overlay/afterCardDrawn";
 import { OverlayId } from "@/overlay/overlay";
 import { SearchField } from "@/search/SearchField";
@@ -114,45 +103,6 @@ function ChoiceRow({
       )}
     </TextButton>
   );
-}
-
-/**
- * How the values move when the list changes under the card: those that stay slide, the rest fade.
- * Only for a moment after a change, so a row that scrolling mounts is simply there.
- */
-function useListChange(shown: readonly SmartRuleChoice[]) {
-  const reduced = useReducedMotion();
-  const last = useRef(shown);
-  const until = useSharedValue(0);
-  useLayoutEffect(() => {
-    if (last.current === shown) return;
-    last.current = shown;
-    until.set(reduced ? 0 : Date.now() + motionDuration(MOTION_MS.skipIn));
-  }, [reduced, shown, until]);
-  const layout = useCallback<LayoutAnimationFunction>(
-    (frame) => {
-      "worklet";
-      return Date.now() < until.get()
-        ? rowTransition(frame)
-        : { initialValues: {}, animations: {} };
-    },
-    [until],
-  );
-  const entering = useCallback(
-    (frame: EntryAnimationsValues) => {
-      "worklet";
-      return Date.now() < until.get() ? enterContent(frame) : { initialValues: {}, animations: {} };
-    },
-    [until],
-  );
-  const exiting = useCallback(
-    (frame: ExitAnimationsValues) => {
-      "worklet";
-      return Date.now() < until.get() ? leaveContent(frame) : { initialValues: {}, animations: {} };
-    },
-    [until],
-  );
-  return reduced ? {} : { layout, entering, exiting };
 }
 
 /**
