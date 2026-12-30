@@ -308,6 +308,12 @@ export default function ListeningHistoryScreen() {
     [find.query],
   );
   const first = rows[headingIndex] ?? rows[0];
+  const shownMonth =
+    visibleMonth?.query === find.query
+      ? visibleMonth.start
+      : ((first === undefined
+          ? months[0]?.start
+          : historyMonthOf(first.kind === "day" ? first.time : first.play.startedAt).start) ?? 0);
   useEffect(() => {
     if (tinted === undefined || opening) return;
     const timer = setTimeout(() => setTinted(undefined), MOMENT_TINT_MS);
@@ -368,18 +374,8 @@ export default function ListeningHistoryScreen() {
               <ActivityIndicator style={{ paddingVertical: CELL * 2 }} />
             ) : (
               <>
-                <MotionSlot>
-                  {showMonths && (
-                    <HistoryMonthSelector
-                      months={months}
-                      shown={
-                        visibleMonth?.query === find.query
-                          ? visibleMonth.start
-                          : historyMonthOf(first?.kind === "day" ? first.time : plays[0]!.startedAt)
-                              .start
-                      }
-                    />
-                  )}
+                <MotionSlot swapKey={shownMonth}>
+                  {showMonths && <HistoryMonthSelector months={months} shown={shownMonth} />}
                 </MotionSlot>
                 <SongList
                   {...listProps}

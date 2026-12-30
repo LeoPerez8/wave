@@ -1,6 +1,10 @@
 import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import type { StatsGenrePage } from "@wave/client/db/statsGenreQuery";
 import Animated, {
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+  ReduceMotion,
   useSharedValue,
   type EntryAnimationsValues,
   type ExitAnimationsValues,
@@ -38,6 +42,12 @@ import { openAlbumActions, openArtistActions, type MenuOptions } from "@/playbac
 import { useListSelection, type ListSelection } from "@/selection/useListSelection";
 import { mixedSongEntry, openMixedSongActions, runMixedSongSwipe } from "@/songs/mixedSongs";
 import { SongList, SongPreview } from "@/songs/SongList";
+
+const RANK_LAYOUT = LinearTransition.duration(MOTION_MS.tabSwitch).reduceMotion(
+  ReduceMotion.System,
+);
+const RANK_ENTER = FadeIn.duration(MOTION_MS.tabSwitch).reduceMotion(ReduceMotion.System);
+const RANK_EXIT = FadeOut.duration(MOTION_MS.tabSwitch).reduceMotion(ReduceMotion.System);
 
 import type { Ranked, StatsSong } from "./Stats";
 import {
@@ -184,17 +194,24 @@ export function RankedSongs({
   ranking,
   queued,
   immediate,
+  animateChanges = false,
   context,
 }: {
   ranking: readonly Ranked<StatsSong>[];
   /** The longer ranking a tap queues, when [ranking] is only its top. */
   queued?: readonly Ranked<StatsSong>[];
   immediate?: boolean;
+  /** Move matching entries between visible ranks as the period changes. */
+  animateChanges?: boolean;
   /** What tapping a song plays: the ranking, from the song (see `statsSongsContext`). */
   context: QueueContext;
 }) {
   return (
-    <SongPreview immediate={immediate} {...useRankedSongRows(ranking, context, true, queued)} />
+    <SongPreview
+      immediate={immediate}
+      animateChanges={animateChanges}
+      {...useRankedSongRows(ranking, context, true, queued)}
+    />
   );
 }
 
@@ -292,9 +309,14 @@ export function RankedAlbums({ ranking }: { ranking: readonly Ranked<PlayedAlbum
   return (
     <View>
       {ranking.map((entry, index) => (
-        <View key={entry.item.id}>
+        <Animated.View
+          key={entry.item.id}
+          layout={RANK_LAYOUT}
+          entering={RANK_ENTER}
+          exiting={RANK_EXIT}
+        >
           <RankedAlbumRow entry={entry} index={index} selection={selection} />
-        </View>
+        </Animated.View>
       ))}
     </View>
   );
@@ -309,9 +331,14 @@ export function RankedArtists({ ranking }: { ranking: readonly Ranked<PlayedArti
   return (
     <View>
       {ranking.map((entry, index) => (
-        <View key={entry.item.id}>
+        <Animated.View
+          key={entry.item.id}
+          layout={RANK_LAYOUT}
+          entering={RANK_ENTER}
+          exiting={RANK_EXIT}
+        >
           <RankedArtistRow entry={entry} index={index} selection={selection} />
-        </View>
+        </Animated.View>
       ))}
     </View>
   );
@@ -335,7 +362,11 @@ function RankedEntityList<A extends { readonly id: number | string }>({
   const { legendProps } = useListScroll(0);
   const list = useLegendListRef();
   const renderItem = useCallback(
-    ({ item, index }: { item: Ranked<A>; index: number }) => renderRow(item, index),
+    ({ item, index }: { item: Ranked<A>; index: number }) => (
+      <Animated.View layout={RANK_LAYOUT} entering={RANK_ENTER} exiting={RANK_EXIT}>
+        {renderRow(item, index)}
+      </Animated.View>
+    ),
     [renderRow],
   );
   return (
@@ -347,6 +378,7 @@ function RankedEntityList<A extends { readonly id: number | string }>({
       data={ranking}
       keyExtractor={rankedKey}
       renderItem={renderItem}
+      itemLayoutAnimation={RANK_LAYOUT}
       extraData={checkedKeys}
       estimatedItemSize={rowHeight}
       getFixedItemSize={() => rowHeight}
@@ -434,6 +466,10 @@ export function RankedSongList({
       <SongList
         {...listProps}
         {...useRankedSongRows(ranking, context, numbered)}
+        animated
+        itemLayoutAnimation={RANK_LAYOUT}
+        itemEntering={RANK_ENTER}
+        itemExiting={RANK_EXIT}
         className="flex-1"
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
         ListHeaderComponent={header}

@@ -101,7 +101,12 @@ export function DevicesHeard({ devices }: { devices: readonly HeardOnDevice[] })
       <Text variant="body" accessibilityLabel={line.spoken}>
         {line.text}
       </Text>
-      <RankedSongs key={shown.device} ranking={shown.songs} context={shown.context} />
+      <RankedSongs
+        key={shown.device}
+        ranking={shown.songs}
+        animateChanges
+        context={shown.context}
+      />
     </View>
   );
 }

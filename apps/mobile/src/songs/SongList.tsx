@@ -10,7 +10,13 @@ import { Fragment, createElement, isValidElement, useCallback, useMemo } from "r
 import type { ComponentProps, ComponentType, ReactNode, Ref } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
-import Animated from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+  ReduceMotion,
+  useReducedMotion,
+} from "react-native-reanimated";
 
 import { useLegendListRef } from "@/lib/legendListRef";
 import { AlphabetSpine } from "@/catalog/AlphabetSpine";
@@ -26,7 +32,7 @@ import { useRenderCost } from "@/lib/renderCost";
 import { SELECT_TO_HERE, withSelectToHere } from "@/selection/selectToHere";
 import type { useDragSelect } from "@/selection/useDragSelect";
 import { useStagedCount } from "@/lib/stagedCount";
-import { listMounts, ytTrackId } from "@wave/core";
+import { listMounts, MOTION_MS, ytTrackId } from "@wave/core";
 
 import { RowChecksContext } from "./rowChecks";
 import { RowInsetContext } from "./rowInset";
@@ -56,6 +62,9 @@ export type SongListProps<T> = Omit<
     readonly animated?: boolean;
     /** A transition on the animated list’s positioned cells, outside the row content. */
     readonly itemLayoutAnimation?: ComponentProps<typeof Animated.View>["layout"];
+    /** Optional transitions for rows entering or leaving a live ranking. */
+    readonly itemEntering?: ComponentProps<typeof Animated.View>["entering"];
+    readonly itemExiting?: ComponentProps<typeof Animated.View>["exiting"];
     /**
      * A dragged row's lifted copy, drawn over the list with what `decorateRow` gives its row
      * ([decorated]: its grip, who added it), placed by [style]; its own row stays mounted as a gap.
@@ -174,6 +183,9 @@ export function SongList<T>({
   slotType,
   slotSize,
   animated = false,
+  itemLayoutAnimation,
+  itemEntering,
+  itemExiting,
   lifted,
   extraData,
   stagedRows = false,
@@ -259,8 +271,21 @@ export function SongList<T>({
     [song, renderSlot, model, keyExtractor, render, menu, fontScale, selecting],
   );
   const row = useCallback(
-    (props: LegendListRenderItemProps<T>) => <SpineRow inset={inset}>{placed(props)}</SpineRow>,
-    [placed, inset],
+    (props: LegendListRenderItemProps<T>) => {
+      const content = placed(props);
+      return (
+        <SpineRow inset={inset}>
+          {itemEntering !== undefined || itemExiting !== undefined ? (
+            <Animated.View entering={itemEntering} exiting={itemExiting}>
+              {content}
+            </Animated.View>
+          ) : (
+            content
+          )}
+        </SpineRow>
+      );
+    },
+    [placed, inset, itemEntering, itemExiting],
   );
   // Legend List draws a mounted row again only when its item or this changes, and a disc's head and
   // what a list wraps its rows in (`decorateRow`) are as tall as the text makes them (#2755).
@@ -313,6 +338,7 @@ export function SongList<T>({
       renderItem={row}
       extraData={state}
       recycleItems
+      {...(animated ? { itemLayoutAnimation } : {})}
       estimatedItemSize={twoLineRowHeight(fontScale)}
       getItemType={(item) => {
         const entry = song(item);
@@ -410,9 +436,12 @@ export function SongPreview<T>(
   props: SongRowsOptions<T> & {
     /** A filter switched on an already visible screen should fill its reserved rows at once. */
     immediate?: boolean | undefined;
+    /** Matching rows move between their positions when a live ranking changes. */
+    animateChanges?: boolean | undefined;
   },
 ) {
   const { render } = useSongRows(props);
+  const reduceMotion = useReducedMotion();
   const count = props.data.length;
   const shown = useStagedCount(
     props.immediate
@@ -422,7 +451,31 @@ export function SongPreview<T>(
   return (
     <View>
       {props.data.slice(0, shown).map((item, index) => (
-        <Fragment key={props.keyExtractor(item, index)}>{render(item, index)}</Fragment>
+        <Fragment key={props.keyExtractor(item, index)}>
+          {props.animateChanges ? (
+            <Animated.View
+              layout={
+                reduceMotion
+                  ? undefined
+                  : LinearTransition.duration(MOTION_MS.tabSwitch).reduceMotion(ReduceMotion.System)
+              }
+              entering={
+                reduceMotion
+                  ? undefined
+                  : FadeIn.duration(MOTION_MS.tabSwitch).reduceMotion(ReduceMotion.System)
+              }
+              exiting={
+                reduceMotion
+                  ? undefined
+                  : FadeOut.duration(MOTION_MS.tabSwitch).reduceMotion(ReduceMotion.System)
+              }
+            >
+              {render(item, index)}
+            </Animated.View>
+          ) : (
+            render(item, index)
+          )}
+        </Fragment>
       ))}
     </View>
   );
