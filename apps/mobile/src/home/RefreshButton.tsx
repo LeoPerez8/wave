@@ -16,8 +16,8 @@ import { DISCOVER_ROW_HEAD } from "./homeOpening";
 
 const TURN_MS = 600;
 const TARGET = CELL * 6;
-/** The target's room around its drawing, which hangs over the row's right edge. */
-const INSET = (TARGET - ICON.button.size) / 2;
+/** The target's room beside its drawing, the glyph's own 3dp included; it hangs over the right edge. */
+const INSET = (TARGET - ICON.button.size) / 2 + 3;
 /** Reaches the screen's edge. */
 const REACH = { right: grid.margin - INSET } as const;
 /** The room Refresh takes in a heading. */
