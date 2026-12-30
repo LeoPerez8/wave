@@ -23,7 +23,7 @@ import {
 } from "@wave/core";
 import { useSyncExternalStore } from "react";
 import { Dimensions } from "react-native";
-import { makeMutable, withSpring } from "react-native-reanimated";
+import { makeMutable, withSpring, type SharedValue } from "react-native-reanimated";
 import { createSynchronizable, scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 import { makeExternalStore } from "@wave/client/externalStore";
@@ -51,6 +51,44 @@ export const sheetOffset = makeMutable(Dimensions.get("window").height);
 
 /** The sheet's travel: the window height, kept current by the sheet. */
 export const sheetHeight = makeMutable(Dimensions.get("window").height);
+
+/** Mini-player pieces measured in window space for the continuous opening/closing expansion. */
+export type PlayerExpansionPart = "artwork" | "credits" | "transport";
+export type PlayerExpansionRect = {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+};
+const emptyExpansionRects = (): Record<
+  PlayerExpansionPart,
+  SharedValue<PlayerExpansionRect | null>
+> => ({
+  artwork: makeMutable<PlayerExpansionRect | null>(null),
+  credits: makeMutable<PlayerExpansionRect | null>(null),
+  transport: makeMutable<PlayerExpansionRect | null>(null),
+});
+export const miniPlayerExpansionRects = emptyExpansionRects();
+export const nowPlayingExpansionRects = emptyExpansionRects();
+export const miniPlayerExpansionActive = makeMutable(false);
+
+/** Remembers one measured part of the mini player. */
+export const setMiniPlayerExpansionRect = (
+  part: PlayerExpansionPart,
+  rect: PlayerExpansionRect,
+): void => miniPlayerExpansionRects[part].set(rect);
+
+/** Stores a destination rect in its final position, outside the moving sheet. */
+export const setNowPlayingExpansionRect = (
+  part: PlayerExpansionPart,
+  rect: PlayerExpansionRect,
+): void => nowPlayingExpansionRects[part].set({ ...rect, y: rect.y - sheetOffset.get() });
+
+/** Opens the sheet from the measured mini player for a press or accessibility activation. */
+export const openNowPlayingFromMiniPlayer = (): void => {
+  miniPlayerExpansionActive.set(true);
+  openNowPlaying();
+};
 
 let phase: SheetPhase = "hidden";
 const shown = makeExternalStore(false);
@@ -264,6 +302,7 @@ const step = (event: SheetEvent, velocity = 0, uiSerial = 0): SheetStep => {
   if ((phase === "open" || phase === "opening") && next.phase === "closing") dismissAllOverlays();
   phase = next.phase;
   if (next.hidden) sheetSettled.set(false);
+  if (next.hidden || event.type === "refused") miniPlayerExpansionActive.set(false);
   shown.set(phase !== "hidden");
   setTimingSurface(next.phase === "hidden" ? undefined : "Now Playing");
   if (next.spring === "rise" || next.spring === "open")
@@ -410,6 +449,7 @@ const startThenFollow = (
 export const tapOpenNowPlayingOnUi = (): void => {
   "worklet";
   noteUiTap("miniPlayer");
+  miniPlayerExpansionActive.set(true);
   startThenFollow({ type: "tap" }, 0);
 };
 
@@ -429,6 +469,7 @@ export const tapCloseNowPlayingOnUi = (): void => {
 /** On the UI thread: a swipe up on the mini player took the touch; the sheet follows the finger. */
 export const beginNowPlayingDragOnUi = (): void => {
   "worklet";
+  miniPlayerExpansionActive.set(true);
   startOnUi({ type: "dragBegin" }, 0);
 };
 

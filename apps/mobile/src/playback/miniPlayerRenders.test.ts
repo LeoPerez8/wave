@@ -142,7 +142,9 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
       export const beginNowPlayingDragOnUi = () => {}, endNowPlayingDragOnUi = () => {};
       export const pressFollowsUiTap = () => false, tapOpenNowPlayingOnUi = () => {};
       export const sheetHeight = { get: () => 800 }, sheetOffset = { set: () => {} };
+      export const setMiniPlayerExpansionRect = () => {};
     `),
+    "./PlayPauseGlyph": stubModule(`export const PlayPauseGlyph = () => null;`),
     "./actions": stubModule(`
       export const skipToNext = async () => {}, skipToPrevious = async () => {};
       export const togglePlayPause = () => {};

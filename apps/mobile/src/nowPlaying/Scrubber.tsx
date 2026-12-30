@@ -7,10 +7,10 @@ import {
   ghostWaveFrame,
   ghostWavePeriodMs,
   networkSignalLabel,
-  elapsedWavePath,
   extrapolatePosition,
   formatDuration,
   formatRemaining,
+  scrubberWavePath,
   scrubHitSlop,
   scrubPosition,
 } from "@wave/core";
@@ -44,7 +44,7 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
-import Svg, { Circle, G, Path, type CircleProps, type PathProps } from "react-native-svg";
+import { type CircleProps, type PathProps, type RectProps } from "react-native-svg";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { withUniwind } from "uniwind";
 
@@ -52,14 +52,17 @@ import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { textStyle } from "@/components/textVariants";
 import { perfCount, useRenderCount } from "@/perf/perf";
+import { motionDuration, timingConfig } from "@/motion/motionDuration";
 import { seekTo } from "@/playback/actions";
 import { useNetworkSignal } from "@/playback/networkSignal";
-import { positionState } from "@/playback/Player";
+import { playbackState, positionState } from "@/playback/Player";
 import { queueState } from "@/playback/Queue";
+import { seekSignal } from "@/playback/seekSignal";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { playhead, usePlayheadDuration } from "./playhead";
 import { scrubDecay, scrubLift, SPEED_LIFT, TOUCH_LIFT } from "./scrubMotion";
+import { ScrubberWaveLayers, scrubberWaveHeight } from "./ScrubberWaveLayers";
 
 /** How far a screen reader's increment / decrement moves the playhead. */
 const STEP_MS = 10_000;
@@ -77,11 +80,17 @@ const AMPLITUDE = (WAVELENGTH * UNDERLINE_WAVE.amplitude) / UNDERLINE_WAVE.wavel
 /** Radius of the playhead's dot, at rest and under a finger (12 and 16 dp across). */
 const DOT_RADIUS = CELL * 0.75;
 const DOT_RADIUS_SCRUBBING = CELL;
+/** The travelling play and lyric pulse lifts the wave by this much. */
+const PULSE_LIFT = 8;
 /** Room past the biggest dot, so its anti-aliased edge isn't cut. */
 const DOT_SLACK = 1;
 /** Box tall enough for crest, trough and the boldest stroke around them, and for the biggest dot. */
-const HEIGHT = Math.max(
-  Math.ceil(AMPLITUDE + TOUCH_LIFT + SPEED_LIFT) * 2 + BAR_SCRUBBING,
+const HEIGHT = scrubberWaveHeight(
+  AMPLITUDE,
+  TOUCH_LIFT,
+  SPEED_LIFT,
+  PULSE_LIFT,
+  BAR_SCRUBBING,
   (DOT_RADIUS_SCRUBBING + DOT_SLACK) * 2,
 );
 const CENTRE = HEIGHT / 2;
@@ -97,8 +106,6 @@ const NO_GHOST = -1;
 /** No finger on the bar, or no release waiting for JavaScript. */
 const NONE = -1;
 
-const AnimatedPath = createAnimatedComponent(Path);
-const AnimatedCircle = createAnimatedComponent(Circle);
 const AnimatedTextInput = withUniwind(createAnimatedComponent(TextInput));
 
 /** The live times are text inputs, so they take Footnote's classes and style straight. */
@@ -134,6 +141,11 @@ export function Scrubber() {
   const [width, setWidth] = useState(0);
   const duration = durationMs ?? 0;
   const enabled = duration > 0;
+  const playing = useSyncExternalStore(
+    playbackState.subscribe,
+    () => playbackState.get().playWhenReady,
+  );
+  const seek = useSyncExternalStore(seekSignal.subscribe, seekSignal.get);
   // The network signal (Ghost wave, #1498): the reason takes the time left's place, and a
   // ghost of the wave leaves the playhead and fades before it arrives.
   const { signal } = useNetworkSignal();
@@ -142,6 +154,44 @@ export function Scrubber() {
   useLayoutEffect(() => reason.set(reasonText ?? ""), [reason, reasonText]);
   const periodMs = ghostWavePeriodMs(signal);
   const reduceMotion = useReducedMotion();
+  const pulsePosition = useSharedValue(-2);
+  const pulseLift = useSharedValue(0);
+  const wasPlaying = useRef(playing);
+  const seenSeek = useRef(seek.sequence);
+  useLayoutEffect(() => {
+    const started = playing && !wasPlaying.current;
+    wasPlaying.current = playing;
+    if (!started) return;
+    cancelAnimation(pulsePosition);
+    cancelAnimation(pulseLift);
+    if (reduceMotion) {
+      pulsePosition.set(-2);
+      pulseLift.set(0);
+      return;
+    }
+    pulseLift.set(PULSE_LIFT);
+    pulsePosition.set(-0.3);
+    pulsePosition.set(
+      withTiming(1.3, timingConfig(motionDuration(MOTION_MS.progressPulse)), (finished) => {
+        if (finished) pulseLift.set(0);
+      }),
+    );
+  }, [playing, reduceMotion, pulsePosition, pulseLift]);
+  useLayoutEffect(() => {
+    if (seenSeek.current === seek.sequence) return;
+    seenSeek.current = seek.sequence;
+    if (seek.source !== "lyric") return;
+    cancelAnimation(pulsePosition);
+    cancelAnimation(pulseLift);
+    if (reduceMotion || duration <= 0) {
+      pulsePosition.set(-2);
+      pulseLift.set(0);
+      return;
+    }
+    pulsePosition.set(Math.max(0, Math.min(1, seek.positionMs / duration)));
+    pulseLift.set(PULSE_LIFT);
+    pulseLift.set(withTiming(0, timingConfig(motionDuration(MOTION_MS.rowRemoval))));
+  }, [seek, duration, reduceMotion, pulsePosition, pulseLift]);
   const ghostPhase = useSharedValue(NO_GHOST);
   useEffect(() => {
     if (periodMs === null) {
@@ -289,32 +339,47 @@ export function Scrubber() {
     const { width: barWidth, durationMs: barDuration } = bar.get();
     return barDuration > 0 ? (shown.get() / barDuration) * barWidth : 0;
   });
-  const lineProps = useAnimatedProps<PathProps>(() => {
+  // Progress changes only the clip. Keep the resting path independent of the playhead so its
+  // segments aren't rebuilt on every position tick.
+  const restingWave = useDerivedValue(() =>
+    scrubberWavePath({
+      width: bar.get().durationMs > 0 ? bar.get().width : 0,
+      position: 0,
+      wavelength: WAVELENGTH,
+      amplitude: AMPLITUDE,
+    }),
+  );
+  const wave = useDerivedValue(() => {
     const barWidth = bar.get().width;
-    const x = join.get();
-    return {
-      d: x < barWidth ? `M${x} ${CENTRE}H${barWidth}` : "",
-      strokeWidth: BAR + (BAR_SCRUBBING - BAR) * pressure.get(),
-    };
+    const pulse = pulseLift.get();
+    const pulseAt = pulsePosition.get();
+    const lift = TOUCH_LIFT * pressure.get() + speedLift.get();
+    if (lift === 0 && pulse <= 0) return restingWave.get();
+    return scrubberWavePath({
+      width: bar.get().durationMs > 0 ? barWidth : 0,
+      position: join.get(),
+      wavelength: WAVELENGTH,
+      amplitude: AMPLITUDE,
+      lift,
+      ...(pulse > 0 && pulseAt >= -0.3 && pulseAt <= 1.3
+        ? { pulse: { position: pulseAt * barWidth, lift: pulse } }
+        : {}),
+    });
   });
-  const waveProps = useAnimatedProps<PathProps>(() => {
-    const length = join.get();
-    return {
-      d:
-        length > 0
-          ? elapsedWavePath({
-              length,
-              wavelength: WAVELENGTH,
-              amplitude: AMPLITUDE,
-              lift: TOUCH_LIFT * pressure.get() + speedLift.get(),
-            })
-          : "",
-      strokeWidth: BAR + (BAR_SCRUBBING - BAR) * pressure.get(),
-    };
-  });
+  const elapsedClipProps = useAnimatedProps<RectProps>(() => ({
+    x: 0,
+    y: -CENTRE,
+    width: join.get(),
+    height: HEIGHT,
+  }));
+  const remainingWaveProps = useAnimatedProps<PathProps>(() => ({
+    d: wave.get(),
+    strokeWidth: BAR + (BAR_SCRUBBING - BAR) * pressure.get(),
+  }));
   const ghostProps = useAnimatedProps<PathProps>(() => {
     const phase = ghostPhase.get();
-    if (phase === NO_GHOST || scrubbing.get()) return { d: "", strokeOpacity: 0 };
+    if (phase === NO_GHOST || scrubbing.get() || bar.get().durationMs <= 0)
+      return { d: "", strokeOpacity: 0 };
     const frame = ghostWaveFrame({
       from: join.get(),
       to: bar.get().width,
@@ -372,35 +437,18 @@ export function Scrubber() {
           onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         >
           {width > 0 && (
-            <Svg
-              width={width + OVERHANG * 2}
+            <ScrubberWaveLayers
+              width={width}
               height={HEIGHT}
-              pointerEvents="none"
-              style={{ marginHorizontal: -OVERHANG }}
-            >
-              <G transform={`translate(${OVERHANG} 0)`}>
-                <AnimatedPath animatedProps={lineProps} stroke={tertiary} fill="none" />
-                <AnimatedPath
-                  animatedProps={ghostProps}
-                  transform={`translate(0 ${CENTRE})`}
-                  stroke={accent}
-                  strokeWidth={BAR}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  fill="none"
-                />
-                <AnimatedPath
-                  animatedProps={waveProps}
-                  transform={`translate(0 ${CENTRE - AMPLITUDE})`}
-                  stroke={accent}
-                  // Round ends cover the angle where the wave meets the line.
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  fill="none"
-                />
-                <AnimatedCircle animatedProps={dotProps} cy={CENTRE} fill={accent} />
-              </G>
-            </Svg>
+              centre={CENTRE}
+              overhang={OVERHANG}
+              waveProps={remainingWaveProps}
+              clipProps={elapsedClipProps}
+              ghostProps={ghostProps}
+              dotProps={dotProps}
+              accent={accent}
+              tertiary={tertiary}
+            />
           )}
         </Animated.View>
       </GestureDetector>
