@@ -14,6 +14,7 @@ const phone = globalThis as {
   waveDrawnTextSizes?: readonly number[];
   __language?: string;
   __portrait?: string;
+  __capture?: boolean;
 };
 
 const [{ Text }, { ArtistImage }, { RecommendationsFailed }] = await loadWithStubs<
@@ -39,8 +40,8 @@ const [{ Text }, { ArtistImage }, { RecommendationsFailed }] = await loadWithStu
       "export const useArtistPhoto = () => ({path:globalThis.__portrait});",
     ),
     "@/share/imageCapture": stubModule(`
-      export const useInCapture = () => false;
-      export const useCapturedImage = () => undefined;
+      export const useInCapture = () => !!globalThis.__capture;
+      export const useCapturedImage = uri => useInCapture() && uri ? () => {} : undefined;
     `),
     "@/theme/useThemeColor": stubModule(`
       export const useThemeColor = (name) => (Array.isArray(name) ? name : String(name));
@@ -137,6 +138,45 @@ test("a failed read's message keeps room for its longest word, or Try Again goes
   assert.equal(message!.style.flexShrink, undefined);
   // A title without spaces, as in Japanese, can be longer than the row.
   assert.equal(message!.style.maxWidth, "100%");
+});
+
+test("a shared portrait waits for a loaded bitmap, including when a file replaces an online image", () => {
+  phone.__capture = true;
+  const readiness: (string | undefined)[] = [];
+  const onReady = (uri: string | undefined) => {
+    readiness.push(uri);
+  };
+  const picture = (awaitingPhoto: boolean, imageUrl?: string) =>
+    createElement(ArtistImage, {
+      artist: { name: "Ana", thumbPath: null, artworkPath: null, imageUrl },
+      size: 300,
+      shareScale: true,
+      awaitingPhoto,
+      onReady,
+    });
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(picture(true));
+  });
+  try {
+    assert.deepEqual(readiness, [undefined]);
+    act(() => tree.update(picture(false, "https://portrait")));
+    const bitmap = () => tree.root.find((node) => typeof node.props.onLoadEnd === "function");
+    act(() => bitmap().props.onLoadEnd());
+    assert.equal(readiness.at(-1), undefined, "a failed image is still eligible for retry");
+    phone.__portrait = "/photo.jpg";
+    act(() => tree.update(picture(false, "https://portrait")));
+    assert.equal(readiness.at(-1), undefined);
+    act(() => bitmap().props.onLoad());
+    assert.equal(readiness.at(-1), "file:///photo.jpg");
+    delete phone.__portrait;
+    act(() => tree.update(picture(false)));
+    assert.equal(readiness.at(-1), "Ana", "a confirmed miss can print the initial");
+  } finally {
+    delete phone.__capture;
+    delete phone.__portrait;
+    act(() => tree.unmount());
+  }
 });
 
 test("only the artist hero changes picture when the downloaded photo replaces an initial", () => {

@@ -1,4 +1,4 @@
-import { memo, useContext, useLayoutEffect, type ReactNode } from "react";
+import { memo, useContext, type ReactNode } from "react";
 import { Image, View } from "react-native";
 
 import { Svg, Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg";
@@ -345,15 +345,20 @@ function RankedPortrait({
 }) {
   const photos = useArtistPhotosEnabled();
   const { image, awaitingPhoto } = usePlayedArtist(item, photos);
-  // Treat the lookup as the print's lead image so a slow search offers Retry.
-  // A confirmed miss or offline fallback can print the artist's initial.
   const lead = useContext(ImageCaptureContext)?.lead;
-  const uri = "imageUrl" in image ? image.imageUrl : null;
-  useLayoutEffect(() => {
-    lead?.onReady(awaitingPhoto ? undefined : (uri ?? item.name));
-  }, [awaitingPhoto, lead, uri, item.name]);
   const source = photos ? image : { ...image, imageUrl: null };
-  return <ArtistImage fit={fit} artist={source} size={edge} large shareScale square />;
+  return (
+    <ArtistImage
+      fit={fit}
+      artist={source}
+      size={edge}
+      large
+      shareScale
+      square
+      awaitingPhoto={awaitingPhoto}
+      onReady={lead?.onReady}
+    />
+  );
 }
 
 function ArtistPoster({

@@ -1,5 +1,5 @@
 import { Crossfade } from "@/motion/Crossfade";
-import type { ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { artistInitial, displayTag, fullRadius } from "@wave/core";
 import IconUser from "@tabler/icons-react-native/IconUser";
 import { Image } from "expo-image";
@@ -39,6 +39,9 @@ type Props = {
   /** Square, edge to edge: the artist page's hero photo. */
   square?: boolean;
   loadingPicture?: ReactNode;
+  /** The lead portrait of a shared print waits for both lookup and decoding. */
+  awaitingPhoto?: boolean;
+  onReady?: ((uri: string | undefined) => void) | undefined;
 };
 
 /**
@@ -54,6 +57,8 @@ export function ArtistImage({
   shareScale = false,
   square = false,
   loadingPicture,
+  awaitingPhoto,
+  onReady,
 }: Props) {
   const fill = useThemeColor("fill");
   const photo = useArtistPhoto(artist.name);
@@ -70,13 +75,21 @@ export function ArtistImage({
       );
   const circle = { width: size, height: size, borderRadius: square ? 0 : fullRadius(size) };
   const captured = useCapturedImage(uri);
+  const initial = !awaitingPhoto && uri === undefined ? artist.name : undefined;
+  useLayoutEffect(() => {
+    // Invalidate the last bitmap when the source changes. A known miss
+    // prints the initial immediately, while a decode error keeps Retry available.
+    onReady?.(initial);
+  }, [onReady, initial, uri]);
   if (uri !== undefined && captured !== undefined) {
     // Drawn into a shared image: a bitmap the snapshot's software canvas can draw.
     return (
       <SoftwareImage
+        key={uri}
         source={{ uri }}
         style={[circle, { backgroundColor: fill }]}
         resizeMode={fit}
+        onLoad={() => onReady?.(uri)}
         onLoadEnd={captured}
         accessibilityIgnoresInvertColors
       />

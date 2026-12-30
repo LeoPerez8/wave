@@ -131,11 +131,15 @@ test("a streaming-only artist on the Recap print gets the portrait shown in Stat
   act(() => {
     tree = create(createElement(RecapPoster, { recap: data, index: 1, width: 360 }));
   });
-  assert.deepEqual(lookup.ready, [undefined]);
+  const portrait = () => tree.root.findByType("portrait" as never).props;
+  assert.equal(portrait().awaitingPhoto, true);
   lookup.pending = false;
   act(() => tree.update(createElement(RecapPoster, { recap: { ...data }, index: 1, width: 360 })));
-  assert.deepEqual(lookup.ready, [undefined, "https://portrait"]);
-  assert.equal(tree.root.findByType("portrait" as never).props.artist.imageUrl, "https://portrait");
+  assert.equal(portrait().awaitingPhoto, false);
+  assert.equal(portrait().artist.imageUrl, "https://portrait");
+  assert.deepEqual(lookup.ready, []);
+  portrait().onReady(portrait().artist.imageUrl);
+  assert.deepEqual(lookup.ready, ["https://portrait"]);
   act(() => tree.unmount());
 });
 
