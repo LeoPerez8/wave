@@ -1,6 +1,6 @@
 import { MOTION_MS, RADIUS, spokenWithAdder } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
-import type { ComponentRef, ReactNode, Ref } from "react";
+import type { ComponentProps, ComponentRef, ReactNode, Ref } from "react";
 import { useWindowDimensions, View } from "react-native";
 import Animated, {
   LayoutAnimationConfig,
@@ -8,16 +8,24 @@ import Animated, {
   type EntryAnimationsValues,
 } from "react-native-reanimated";
 import { enterContent } from "@/motion/MotionSlot";
+import { FlightEnd } from "@/motion/FlightLayer";
 import { layoutDuration, timingConfig } from "@/motion/motionDuration";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { MemberCircle } from "@/catalog/MemberCircle";
 import { Text } from "@/components/Text";
+import { BODY_SIZE } from "@/components/textVariants";
 import { Press } from "@/motion/Press";
 import type { PlaybackState } from "@/playback/Player";
+import { useThemeColor } from "@/theme/useThemeColor";
 
+import { TurnedPart } from "./playerMorph";
 import { usePlayingAdder } from "./playingAdder";
+
+type LinePlace = Pick<ComponentProps<typeof FlightEnd>, "radius" | "size" | "colour" | "style">;
+/** Hugs its words, which is what a copy of them lines up with. */
+const LINE = { alignSelf: "flex-start", maxWidth: "100%" } as const;
 
 function rise(frame: EntryAnimationsValues) {
   "worklet";
@@ -44,6 +52,8 @@ export function TrackHeader({
   showsAdder = false,
   animateChange,
   artworkRef,
+  flight,
+  turns = false,
 }: {
   item: NonNullable<PlaybackState["item"]>;
   onShowPlayer: () => void;
@@ -52,25 +62,38 @@ export function TrackHeader({
   animateChange?: boolean;
   /** The visible artwork's frame when Lyrics shares selected lines. */
   artworkRef?: Ref<ComponentRef<typeof View>>;
+  /** The flight its cover and lines arrive in, from the player. */
+  flight?: string;
+  /** They arrive as the pages turn, as the Queue's do. */
+  turns?: boolean;
 }) {
   const { strings, language } = useLocalisation();
   const { fontScale } = useWindowDimensions();
   const adder = usePlayingAdder(showsAdder);
-  const details = (
-    <>
-      <View ref={artworkRef} collapsable={artworkRef === undefined}>
-        <Artwork uri={item.artworkUri ?? undefined} size={grid.row} radius={RADIUS.row} />
-      </View>
-      <View className="flex-1">
-        <Text verbatim numberOfLines={1} variant="body" weight={500}>
-          {item.title ?? strings.playbackText.unknownTitle}
-        </Text>
-        <Text numberOfLines={1} variant="body" tone="secondary">
-          {item.artist ?? strings.playbackText.unknownArtist}
-        </Text>
-      </View>
-    </>
-  );
+  const secondary = useThemeColor("secondary");
+  // The ends stay through a change of song, which rises inside each of them.
+  const part = (name: "cover" | "title" | "artist", place: LinePlace, content: ReactNode) => {
+    const changing = (
+      <LayoutAnimationConfig skipEntering>
+        <Animated.View key={item.id} entering={animateChange ? rise : undefined}>
+          {content}
+        </Animated.View>
+      </LayoutAnimationConfig>
+    );
+    if (turns)
+      return (
+        <TurnedPart part={name} style={place.style}>
+          {changing}
+        </TurnedPart>
+      );
+    return flight === undefined ? (
+      <View style={place.style}>{changing}</View>
+    ) : (
+      <FlightEnd flight={flight} part={name} stays {...place}>
+        {changing}
+      </FlightEnd>
+    );
+  };
   return (
     <View
       className="flex-row items-center"
@@ -85,20 +108,29 @@ export function TrackHeader({
         className="min-w-0 flex-1 flex-row items-center"
         style={{ gap: CELL * 1.5 }}
       >
-        {animateChange === undefined ? (
-          details
-        ) : (
-          <LayoutAnimationConfig skipEntering>
-            <Animated.View
-              key={item.id}
-              className="flex-1 flex-row items-center"
-              style={{ gap: CELL * 1.5 }}
-              entering={animateChange ? rise : undefined}
-            >
-              {details}
-            </Animated.View>
-          </LayoutAnimationConfig>
+        {part(
+          "cover",
+          { radius: RADIUS.row },
+          <View ref={artworkRef} collapsable={artworkRef === undefined}>
+            <Artwork uri={item.artworkUri ?? undefined} size={grid.row} radius={RADIUS.row} />
+          </View>,
         )}
+        <View className="flex-1">
+          {part(
+            "title",
+            { size: BODY_SIZE, style: LINE },
+            <Text verbatim numberOfLines={1} variant="body" weight={500}>
+              {item.title ?? strings.playbackText.unknownTitle}
+            </Text>,
+          )}
+          {part(
+            "artist",
+            { size: BODY_SIZE, colour: secondary, style: LINE },
+            <Text numberOfLines={1} variant="body" tone="secondary">
+              {item.artist ?? strings.playbackText.unknownArtist}
+            </Text>,
+          )}
+        </View>
       </Press>
       {adder !== undefined && (
         // Up Next's rows have no gap before their X, so the circle takes back the row's gap to sit

@@ -22,6 +22,7 @@ import {
   artistLink,
   COVERED_PATH,
   createStarPop,
+  largeCoverRadius,
   parseTrackId,
   playingStarSubject,
   spokenWithAdder,
@@ -53,6 +54,7 @@ import { CELL } from "@/catalog/grid";
 import { useSongArtwork } from "@/catalog/songArtwork";
 import { HELD_UP_EASE_MS, useHeldUpTitleStyle } from "@/catalog/WavyUnderline";
 import { Text } from "@/components/Text";
+import { BODY_SIZE, TITLE3_SIZE } from "@/components/textVariants";
 import { artworkUri } from "@wave/client/artworkUri";
 import {
   playingStream,
@@ -86,6 +88,7 @@ import {
   MorphingPart,
   useCoverCorner,
   useSongDrawn,
+  useTurnsToQueue,
 } from "./playerMorph";
 import { queueTracks, type QueueTrack } from "@/playback/queueTracks";
 import { useStreamedAlbumCover } from "@/playback/streamedAlbumCover";
@@ -98,6 +101,7 @@ import { nowPlayingLibraryArtistLink } from "./artistLink";
 import { usePlayingYtSong } from "./hooks";
 import { MarqueeText, useMarqueeGroup, type MarqueeGroup } from "./Marquee";
 import { usePlayingAdder } from "./playingAdder";
+import { Carried } from "./playerCarry";
 import { MemberCircle } from "@/catalog/MemberCircle";
 import { openRelated } from "./openRelated";
 import {
@@ -132,6 +136,8 @@ const HELD_UP_LOOK: Record<NetworkSignal, { saturate: number; brightness: number
 let lastBox = { width: 0, height: 0 };
 
 type ArtworkProps = {
+  /** The player item whose cover it is. */
+  song: string;
   shown: boolean;
   uri: string | null;
   /** The network signal: Offline and Slow keep the full size and take the colour away. */
@@ -179,13 +185,16 @@ function GestureCover({
   );
 }
 
+/** Kept decoded, as `Artwork` does, so the copy that flies to Lyrics or a card has it at once. */
+const coverCache = (uri: string) => (uri.startsWith("content://") ? "memory" : "memory-disk");
+
 /**
  * Album art at the largest square the space allows. With Cover gestures off
  * it's only a picture, the same size playing or paused: a tap does nothing,
  * and a drag down closes Now Playing through the sheet. With it on, a tap,
  * a double-tap and a hold act on the song (`GestureCover`).
  */
-function NowPlayingArtwork({ uri, signal, streamed, shown, step }: ArtworkProps) {
+function NowPlayingArtwork({ song, uri, signal, streamed, shown, step }: ArtworkProps) {
   const { strings } = useLocalisation();
   const gestures = useCoverGestures();
   const [box, setBox] = useState(lastBox);
@@ -222,6 +231,7 @@ function NowPlayingArtwork({ uri, signal, streamed, shown, step }: ArtworkProps)
   const party = useParty();
 
   const qr = shown && party?.qrShown === true;
+  useTurnsToQueue(!qr);
   const moving = useContext(PartyCoverScreen) === "player" && !reduceMotion;
   const cover = (
     <Animated.View
@@ -244,6 +254,7 @@ function NowPlayingArtwork({ uri, signal, streamed, shown, step }: ArtworkProps)
         <Image
           key={`thumb-${streamed.key}`}
           source={{ uri: streamed.thumb }}
+          cachePolicy={coverCache(streamed.thumb)}
           style={{ position: "absolute", width: size, height: size }}
           contentFit="cover"
           accessibilityIgnoresInvertColors
@@ -258,6 +269,7 @@ function NowPlayingArtwork({ uri, signal, streamed, shown, step }: ArtworkProps)
           // A new song's full-size cover starts over from its own thumbnail.
           key={streamed?.key}
           source={{ uri }}
+          cachePolicy={coverCache(uri)}
           style={{ width: size, height: size }}
           contentFit="cover"
           transition={catchUp ? 0 : 240}
@@ -280,7 +292,14 @@ function NowPlayingArtwork({ uri, signal, streamed, shown, step }: ArtworkProps)
         setBox(lastBox);
       }}
     >
-      <View style={{ width: size, height: size }}>
+      <Carried
+        part="cover"
+        song={song}
+        draw={qr || uri === null ? null : { image: uri }}
+        radius={largeCoverRadius(size)}
+        step={gestures ? step : undefined}
+        style={{ width: size, height: size }}
+      >
         <View
           pointerEvents={qr ? "none" : "auto"}
           importantForAccessibility={qr ? "no-hide-descendants" : "auto"}
@@ -311,7 +330,7 @@ function NowPlayingArtwork({ uri, signal, streamed, shown, step }: ArtworkProps)
             </Suspense>
           )}
         </LayoutAnimationConfig>
-      </View>
+      </Carried>
     </View>
   );
 }
@@ -327,11 +346,13 @@ type LinkProps = {
   line: number;
   /** What TalkBack reads, when more than [label]: the artist line ends with who added the song. */
   spoken?: string;
+  /** Wraps the words alone, as the artist's do to be carried to another screen. */
+  wrap?: ((words: ReactNode) => ReactNode) | undefined;
 };
 
 /** A line of metadata that opens its album or artist screen; a long one scrolls. */
-function MetaLink({ label, open, hint, timingKind, marquee, line, spoken }: LinkProps) {
-  const text = (
+function MetaLink({ label, open, hint, timingKind, marquee, line, spoken, wrap }: LinkProps) {
+  const words = (
     <MarqueeText
       text={label}
       group={marquee}
@@ -340,6 +361,7 @@ function MetaLink({ label, open, hint, timingKind, marquee, line, spoken }: Link
       standalone={open === null && spoken === undefined}
     />
   );
+  const text = wrap ? wrap(words) : words;
   if (open === null) {
     return spoken === undefined ? (
       text
@@ -561,6 +583,7 @@ export function PlayerView({ item, details }: Props) {
     networkSignalState.get,
     shown,
   );
+  const secondary = useThemeColor("secondary");
   const titleStyle = useHeldUpTitleStyle("foreground", networkSignalHoldsUp(signal), shown);
   // Title, artist and album scroll together when too long (the notice in the album's place doesn't).
   const marquee = useMarqueeGroup([title, artist, notice === null ? album : null]);
@@ -632,8 +655,20 @@ export function PlayerView({ item, details }: Props) {
           }).open();
         };
   const spoken = adder === undefined ? undefined : spokenWithAdder(artist, adder.name, language);
+  const carryArtist = (words: ReactNode) => (
+    <Carried
+      part="artist"
+      song={item.id}
+      draw={{ text: artist, colour: secondary }}
+      size={BODY_SIZE}
+      style={{ alignSelf: "flex-start", maxWidth: "100%" }}
+    >
+      {words}
+    </Carried>
+  );
   const direct = (
     <MetaLink
+      wrap={carryArtist}
       label={artist}
       spoken={spoken}
       open={
@@ -658,7 +693,9 @@ export function PlayerView({ item, details }: Props) {
   const artistCredit =
     shown && credits ? (
       <ArtistStack key={item.id} label={spoken ?? artist} fallback={direct} {...credits}>
-        <MarqueeText text={artist} group={marquee} index={1} kind="detail" standalone={false} />
+        {carryArtist(
+          <MarqueeText text={artist} group={marquee} index={1} kind="detail" standalone={false} />,
+        )}
       </ArtistStack>
     ) : (
       direct
@@ -668,7 +705,7 @@ export function PlayerView({ item, details }: Props) {
       {/* Outside the swap, whose native view clips what leaves its box (#3267). */}
       <View className="flex-1">
         <CoverShadow step={gestures ? step : undefined} />
-        <MorphingPart part="cover" style={{ flex: 1 }}>
+        <MorphingPart part="cover" step={gestures ? step : undefined} style={{ flex: 1 }}>
           <LiquidSwap
             identity={String(item.id)}
             order={queueIndex}
@@ -677,6 +714,7 @@ export function PlayerView({ item, details }: Props) {
             disabled={!shown || reduceMotion}
           >
             <NowPlayingArtwork
+              song={item.id}
               shown={shown}
               uri={streamedCover?.album ?? missingCover ?? itemCover ?? null}
               signal={signal}
@@ -691,16 +729,23 @@ export function PlayerView({ item, details }: Props) {
           <View className="min-w-0 flex-1 flex-row items-center">
             {/* Shrinks to the space the chevron leaves: the title scrolls inside it. */}
             <MorphingPart part="title" style={{ flexShrink: 1, minWidth: 0 }}>
-              <MarqueeText
-                text={title}
-                group={marquee}
-                index={0}
-                standalone
-                role="header"
-                kind="title"
-                // Held up by the network, the title eases back to the secondary colour.
-                textStyle={titleStyle}
-              />
+              <Carried
+                part="title"
+                song={item.id}
+                draw={{ text: title, weight: 500 }}
+                size={TITLE3_SIZE}
+              >
+                <MarqueeText
+                  text={title}
+                  group={marquee}
+                  index={0}
+                  standalone
+                  role="header"
+                  kind="title"
+                  // Held up by the network, the title eases back to the secondary colour.
+                  textStyle={titleStyle}
+                />
+              </Carried>
             </MorphingPart>
             {relatedChevron && (
               <ArrivingPart when="credits">

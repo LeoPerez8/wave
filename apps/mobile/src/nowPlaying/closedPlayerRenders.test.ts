@@ -93,6 +93,7 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
       return children;
     };
   `),
+  "./playerCarry": stubModule("export const Carried = ({ children }) => children;"),
   "./ArtistStack": stubModule("export const ArtistStack = ({fallback}) => fallback;"),
   "@/playback/actions": stubModule(`export const togglePlayPause = () => {};`),
   "@/playback/holdPlayingActions": stubModule(
@@ -281,7 +282,7 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
   "./playerMorph": stubModule(`
     export const MorphingPart = ({ children }) => children;
     export const ArrivingPart = MorphingPart;
-    export const CoverShadow = () => null, useSongDrawn = () => {};
+    export const CoverShadow = () => null, useSongDrawn = () => {}, useTurnsToQueue = () => {};
     export const useCoverCorner = () => ({});
   `),
 });

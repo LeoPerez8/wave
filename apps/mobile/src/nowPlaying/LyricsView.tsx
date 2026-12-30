@@ -92,6 +92,8 @@ import {
 import { isPlayheadLive, playhead, playheadVisibility } from "./playhead";
 import { RelatedRiseArea } from "./ScreenPages";
 import { TrackHeader } from "./TrackHeader";
+import { LYRICS_FLIGHT } from "./playerCarry";
+import { useLyricsArrival } from "./PlayerOrLyrics";
 import { geniusAboutKey, useGenius, type GeniusAboutCard } from "./useGenius";
 import { useLibraryLyrics, type LibraryLyricsShown } from "./useLibraryLyrics";
 import { useLyricsTranslation, type TranslationShown } from "./useLyricsTranslation";
@@ -1293,6 +1295,7 @@ export function LyricsView({
   );
   const reduced = useReducedMotion();
   const moving = inSight && !reduced;
+  const arrival = useLyricsArrival();
   const path = file?.path ?? null;
   const library = useLibraryLyrics(file?.id ?? null, path);
   const nonD = useNonDLyrics(file === null ? nonDTrackId : null);
@@ -1448,11 +1451,16 @@ export function LyricsView({
                     item={item}
                     onShowPlayer={onShowPlayer}
                     artworkRef={registerArtwork}
+                    animateChange={moving}
+                    flight={LYRICS_FLIGHT}
                   />
                 </View>
                 {lines !== null && (
                   // The icon's 48dp target reaches past the margin, so the glyph lines up with it.
-                  <View className="flex-row" style={{ marginRight: -12 }}>
+                  <Animated.View
+                    className="flex-row"
+                    style={[{ marginRight: -12 }, arrival.buttons]}
+                  >
                     {shown?.kind === "synced" && (
                       <IconButton
                         icon={IconMicrophone2}
@@ -1472,7 +1480,7 @@ export function LyricsView({
                       label={strings.playbackText.shareLyrics}
                       onPress={() => setPicked({ song, selection: null })}
                     />
-                  </View>
+                  </Animated.View>
                 )}
               </View>
             )}
@@ -1480,32 +1488,34 @@ export function LyricsView({
         </DismissArea>
       </RelatedRiseArea>
       <LyricsMoving value={moving}>
-        <LayoutAnimationConfig skipEntering>
-          <Animated.View
-            className="flex-1"
-            key={shown?.kind ?? "reading"}
-            entering={moving ? enterContent : undefined}
-            exiting={moving ? leaveContent : undefined}
-          >
-            <LyricsBody
-              shown={shown}
-              song={song}
-              dimTone={dimTone}
-              karaoke={karaokeOn}
-              picking={picking}
-              retry={nonD.shown === null ? library.retry : nonD.retry}
-              translation={translation.shown}
-              retryTranslation={translation.retry}
-              about={about}
-              loadingNote={loadingNote}
-              noInsights={noInsights}
-              failed={failed}
-              retryGenius={retryGenius}
-              annotations={annotations}
-              scale={scale}
-            />
-          </Animated.View>
-        </LayoutAnimationConfig>
+        <Animated.View className="flex-1" style={arrival.lines}>
+          <LayoutAnimationConfig skipEntering>
+            <Animated.View
+              className="flex-1"
+              key={shown?.kind ?? "reading"}
+              entering={moving ? enterContent : undefined}
+              exiting={moving ? leaveContent : undefined}
+            >
+              <LyricsBody
+                shown={shown}
+                song={song}
+                dimTone={dimTone}
+                karaoke={karaokeOn}
+                picking={picking}
+                retry={nonD.shown === null ? library.retry : nonD.retry}
+                translation={translation.shown}
+                retryTranslation={translation.retry}
+                about={about}
+                loadingNote={loadingNote}
+                noInsights={noInsights}
+                failed={failed}
+                retryGenius={retryGenius}
+                annotations={annotations}
+                scale={scale}
+              />
+            </Animated.View>
+          </LayoutAnimationConfig>
+        </Animated.View>
       </LyricsMoving>
     </View>
   );

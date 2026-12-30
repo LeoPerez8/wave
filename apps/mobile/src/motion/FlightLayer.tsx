@@ -62,7 +62,10 @@ const legOf = (
   drawn: (size: number) => number,
 ): FlightLeg => {
   const small = start.size ?? end?.size ?? 16;
-  const text = "text" in draw ? { from: drawn(small), to: drawn(end?.size ?? small) } : undefined;
+  const sized = (size: number, place: FlightPlace | undefined) =>
+    place?.fixed ? size : drawn(size);
+  const text =
+    "text" in draw ? { from: sized(small, start), to: sized(end?.size ?? small, end) } : undefined;
   const larger = text && Math.max(text.from, text.to);
   const base =
     text && larger
@@ -333,24 +336,34 @@ const RESTS = { 0: makeMutable(0), 1: makeMutable(1) } as const;
 /**
  * How far flight [key] is, from 0 at its source to 1 at its destination, for what moves along with
  * it. Without a flight it is [rest]: 0 on the screen a flight leaves, 1 on the one it opens. It
- * runs its course too when nothing could be carried, so what follows it still eases in.
+ * runs its course too when nothing could be carried, so what follows it still eases in. [late] on a
+ * page whose ends come after its first commit: the flight's own limit drops it instead.
  */
-export const useFlightProgress = (key: string, rest: 0 | 1): SharedValue<number> => {
+export const useFlightProgress = (key: string, rest: 0 | 1, late = false): SharedValue<number> => {
   const progress = useSyncExternalStore(flights.subscribe, () => {
     const flight = flights.get().get(key);
     return flight === undefined || flight.stage === "resting" ? RESTS[rest] : flight.progress;
   });
   // A page that opened without any end of the flight would wait at 0 for it.
   useEffect(() => {
-    if (rest === 1) dropWaiting(key);
-  }, [key, rest]);
+    if (rest === 1 && !late) dropWaiting(key);
+  }, [key, rest, late]);
   return progress;
 };
+
+/** Where flight [key] is heading, for what must stay on screen until it lands; "" without one. */
+export const useFlightHeading = (key: string): "from" | "to" | "rest" | "" =>
+  useSyncExternalStore(flights.subscribe, () => {
+    const flight = flights.get().get(key);
+    if (flight === undefined) return "";
+    return flight.stage === "resting" ? "rest" : flight.heading;
+  });
 
 /**
  * A place where a [part] of a flight lands, wrapped round what belongs there. It shows its
  * children unless their copy is on its way, and sends the flight home when it unmounts. With
- * `end="from"` it only hides the source while its copy is away.
+ * `end="from"` it only hides the source while its copy is away. [stays]: unmounting leaves the
+ * flight as it is, for a page that sends it home itself and may trade this end for other content.
  */
 export function FlightEnd({
   flight: key,
@@ -358,14 +371,17 @@ export function FlightEnd({
   end = "to",
   radius,
   size,
+  fixed,
   colour,
   opacity,
+  stays = false,
   style,
   children,
 }: Omit<FlightPlace, "at"> & {
   flight: string;
   part: string;
   end?: "from" | "to";
+  stays?: boolean;
   style?: StyleProp<ViewStyle>;
   children?: ReactNode;
 }) {
@@ -378,15 +394,15 @@ export function FlightEnd({
   const ms = flight?.ms ?? 0;
   const land = useCallback(() => {
     if (end === "to")
-      landFlight(key, part, { at: () => view.current, radius, size, colour, opacity });
-  }, [key, part, end, radius, size, colour, opacity]);
+      landFlight(key, part, { at: () => view.current, radius, size, fixed, colour, opacity });
+  }, [key, part, end, radius, size, fixed, colour, opacity]);
   useLayoutEffect(land, [land, awaited]);
   // An insertion effect ends only as the view is removed. A layout effect would also end when a
   // deeper page freezes this one, and send the copy home under it.
   useInsertionEffect(() => {
-    if (end === "to") return () => leaveFlight(key);
+    if (end === "to" && !stays) return () => leaveFlight(key);
     return undefined;
-  }, [key, end]);
+  }, [key, end, stays]);
   const fading = look === "fading";
   const fade = useAnimatedStyle(() => ({
     opacity: fading ? Math.min(1, (progress.get() * ms) / FADE_MS) : 1,
