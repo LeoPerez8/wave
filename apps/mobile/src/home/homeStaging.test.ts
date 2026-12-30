@@ -51,10 +51,7 @@ test("DJ's estimate is its gap above the card, and no height with YT Music off",
 
 test("Magic Queue's estimate follows the 40dp lead-in, title line and gap over its grid", () => {
   const tiles = homeSongGrid(WIDTH - 2 * catalogGrid.margin, 1).height;
-  assert.equal(
-    homeItemEstimate({ section: "magic-queue" }, 1, WIDTH, true),
-    40 + 26 + 12 + tiles + 24,
-  );
+  assert.equal(homeItemEstimate({ section: "magic-queue" }, 1, WIDTH, true), 40 + 26 + 12 + tiles);
 });
 
 test("Artist mixes reserve the same three shortcut rows as Library history", () => {

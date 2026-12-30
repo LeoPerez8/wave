@@ -556,3 +556,10 @@ Taste data appears in reserved space; Look states crossfade and YouTube Music se
 existing track favorite response. Search's in-place crossfade, a queue entry that opens space and
 fades in, and 8 dp of main-tab travel are approved replacements tracked in #3245 and #3241.
 Suggestion travel remains conditional on #3248.
+
+## Carousel controls on Home (2026-12-30, #3320)
+
+**Accepted.** One place for a carousel's controls: title on the left, page dots and Refresh at the
+right end of the heading, nothing under the grid. Refresh takes the corner, with its drawing flush
+with the grid's edge; without it, the dots do. Refresh is an icon everywhere, Mixes and playlists
+included. This moves Magic Queue's dots and Refresh out of the footer it had since #3010.

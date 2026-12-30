@@ -12,14 +12,23 @@ import { CELL, grid } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 
-import { QUEUE_FOOTER } from "./homeOpening";
+import { DISCOVER_ROW_HEAD } from "./homeOpening";
 
 const TURN_MS = 600;
-/** Reaches the screen's edge, the empty footer beside it and the gap over the next heading. */
-const REACH = { left: CELL * 5, right: grid.margin, bottom: CELL * 2 } as const;
+const TARGET = CELL * 6;
+/** The target's room beside its drawing, the glyph's own 3dp included; it hangs over the right edge. */
+const INSET = (TARGET - ICON.button.size) / 2 + 3;
+/** Reaches the screen's edge. */
+const REACH = { right: grid.margin - INSET } as const;
+/** The room Refresh takes in a heading. */
+export const REFRESH_WIDTH = TARGET - INSET;
 
-/** Magic Queue's Refresh: each tap turns its icon once, the way its arrows point. */
-export function RefreshPageButton({
+/**
+ * A Home heading's Refresh: its drawing ends flush with the grid under it, and its 48dp target
+ * uses the space above and below the title line. Each tap turns the icon once, the way its
+ * arrows point.
+ */
+export function RefreshButton({
   label,
   disabled,
   onPress,
@@ -34,7 +43,8 @@ export function RefreshPageButton({
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turned.get() * -360}deg` }] }));
   return (
     <IconButton
-      size={QUEUE_FOOTER}
+      size={TARGET}
+      style={{ marginVertical: (DISCOVER_ROW_HEAD.line - TARGET) / 2, marginRight: -INSET }}
       hitSlop={REACH}
       label={label}
       disabled={disabled}

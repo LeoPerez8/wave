@@ -15,7 +15,6 @@ export const discoverPtBr: typeof discoverEn = {
   pageOf: (name: string, page: number, pages: number) =>
     `${name}, página ${formatNumber("pt-BR", page)} de ${formatNumber("pt-BR", pages)}`,
   refreshPage: "Renovar esta página",
-  otherSongs: "Mostrar outras músicas",
   updating: "Atualizando…",
   buildingMixes: "Criando seus mixes",
   findingSongs: "Procurando músicas",
@@ -40,7 +39,6 @@ export const discoverPtBr: typeof discoverEn = {
   startMagicQueue: (title: string, artist: string, album: string | null) =>
     `${title}, de ${artistPtBr(artist)}${album ? `, ${albumPtBr(album)}` : ""}, iniciar Fila Mágica`,
   newMixes: "Novos mixes",
-  refreshShort: "Atualizar",
   newSongs: "Novas músicas",
   undo: "Desfazer",
   searchLimit: (minutes: number) =>
