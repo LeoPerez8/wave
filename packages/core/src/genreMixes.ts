@@ -814,12 +814,23 @@ interface ArtistEvidence {
   readonly rapFunk: () => GenreFamily | null;
 }
 
-const ALTERNATIVE: GenreFamily = { key: "alternative", name: discoverEn.alternative };
+/**
+ * The generic Alternative tag as a family of its own: Stats, Recaps and Library › Genres show it
+ * apart from Rock. What picks songs keeps it in Rock (`genreFamily`).
+ */
+export const ALTERNATIVE_FAMILY: GenreFamily = {
+  key: "alternative",
+  name: discoverEn.alternative,
+};
+
+/** Whether [key], a `genreTagKey`, is the generic Alternative tag, not a style such as Alternative Rock. */
+export const isAlternativeKey = (key: string): boolean =>
+  key === ALTERNATIVE_FAMILY.key || key === "alternativo";
 
 /** Stats and Recaps separate generic Alternative tags before deduplicating families. */
 export const statsSongFamilies = (song: SongGenres): GenreFamily[] =>
   taggedSongFamilies(song, undefined, (tag, key) =>
-    key === "alternative" || key === "alternativo" ? ALTERNATIVE : genreFamilyForKey(tag, key),
+    isAlternativeKey(key) ? ALTERNATIVE_FAMILY : genreFamilyForKey(tag, key),
   );
 
 function taggedSongFamilies(

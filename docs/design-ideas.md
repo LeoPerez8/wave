@@ -526,3 +526,7 @@ The owner approved the refined ticket stack for Android. The original tearing ge
 ## Home concert ticket motion (#3203)
 
 The owner approved the Canvas ticket study with a slightly tilted front, two tickets angled in opposite directions behind it and a visible return arc underneath. The next ticket accepts a swipe as soon as the previous swipe ends. Keep the date under the artist, the festival above the city and the eye-off button over the portrait with Undo for one ticket. The early study that ignored touches during the return was rejected.
+
+## New stamp on concert tickets (#3219)
+
+The owner chose a tilted stamp on the ticket's stub over a pill on the portrait and a word beside the date. A stamp in the primary colour was tried and rejected for plain black and white contrast. New tickets go on top of the seen pile, and each keeps its stamp until the owner interacts with that ticket.

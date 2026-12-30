@@ -10,10 +10,12 @@ import { ptBR } from "./cataloguePtBr.ts";
 import { genreFindText, type PlaylistFindText } from "./findInPlaylist.ts";
 import { isSoulAndFunk, listedGenreParts } from "./funkGenre.ts";
 import {
+  ALTERNATIVE_FAMILY,
   GENRE_FAMILIES,
   genreFamilyName,
   genreTagKey,
   genreFamily,
+  isAlternativeKey,
   NOISE_FAMILY,
   type GenreFamily,
 } from "./genreMixes.ts";
@@ -111,18 +113,21 @@ export const LISTED_FAMILIES: readonly GenreFamily[] = [
   ...GENRE_FAMILIES,
   NOISE_FAMILY,
   SOUL_AND_FUNK,
+  ALTERNATIVE_FAMILY,
 ];
 const KNOWN = new Set(LISTED_FAMILIES.map((family) => family.key));
 
 const knownFamily = (tag: string): GenreFamily | null => {
   if (isSoulAndFunk(tag)) return SOUL_AND_FUNK;
+  if (isAlternativeKey(genreTagKey(tag))) return ALTERNATIVE_FAMILY;
   const family = genreFamily(tag);
   return family !== null && KNOWN.has(family.key) ? family : null;
 };
 
 /**
  * The families a stored genre is in here: those its tag names, or itself when it names none, so
- * no genre is left out. "Soul & Funk" is one of its own, unlike in the mixes.
+ * no genre is left out. "Soul & Funk" and "Alternative" are families of their own, unlike in the
+ * mixes.
  */
 const familiesOf = (tag: string): readonly GenreFamily[] => {
   const named = new Map(
@@ -152,7 +157,7 @@ export const listedFamilies = (
 /** The families' keys, by the names the app shows for them in any language. */
 const FAMILY_NAMES: ReadonlyMap<string, string> = new Map(
   [en, ptBR].flatMap((strings) =>
-    GENRE_FAMILIES.map(
+    [...GENRE_FAMILIES, ALTERNATIVE_FAMILY].map(
       ({ key, name }) => [genreTagKey(genreFamilyName(name, strings)), key] as const,
     ),
   ),

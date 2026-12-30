@@ -35,6 +35,7 @@ const boundary = `data:text/javascript,${encodeURIComponent(`
   export const followCountry = { useValue: () => {} };
   export let saved = { follows: [], releases: [], shows: [], country: "BR" };
   export const save = (value) => { saved = value; };
+  export const keepSeenTickets = () => {};
   export const knownHomeFollow = { get: () => ({ follows: [], releases: [], shows: [], country: "BR" }) };
   export const readHomeFollowForVisit = createHomeFollowReader(async (admitted) => {
     if (admitted === "shows") return saved;
@@ -59,7 +60,9 @@ const hooks = registerHooks({
   resolve(specifier, context, next) {
     if (
       specifier.startsWith("@/") ||
-      ["./knownHomeFollow", "./followReleases", "./weeklyShows"].includes(specifier)
+      ["./knownHomeFollow", "./followReleases", "./seenTickets", "./weeklyShows"].includes(
+        specifier,
+      )
     )
       return { url: boundary, shortCircuit: true };
     return next(specifier, context);

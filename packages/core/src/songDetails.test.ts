@@ -118,6 +118,12 @@ describe("Song Details", () => {
     assert.equal(lineOf({ genres: [sure("Chiptune")] }, "Family"), undefined);
   });
 
+  test("Alternative is a family of its own, and Alternative Rock is Rock", () => {
+    assert.equal(lineOf({ genres: [sure("Alternative")] }, "Family"), undefined);
+    assert.equal(lineOf({ genres: [sure("Alternativo")] }, "Family"), undefined);
+    assert.deepEqual(lineOf({ genres: [sure("Alternative Rock")] }, "Family"), ["Rock"]);
+  });
+
   test("a song in two families says both, and one is probable only when no sure genre is in it", () => {
     assert.deepEqual(lineOf({ genres: [sure("Rock/Pop")] }, "Family"), ["Rock", "Pop"]);
     const metal = [sure("Metalcore"), probable("Nu Metal"), probable("Trap")];

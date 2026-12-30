@@ -28,6 +28,7 @@ import { followsSaved } from "@/library/followsSaved";
 import { appLog } from "@/log/appLog";
 import { knownHomeFollow, readHomeFollowForVisit, readHomeShows } from "./knownHomeFollow";
 import { checkFollowReleases } from "./followReleases";
+import { keepSeenTickets } from "./seenTickets";
 import { checkWeeklyShows } from "./weeklyShows";
 
 const empty: HomeFollowSnapshot = { follows: [], releases: [], shows: [], country: "" };
@@ -80,6 +81,8 @@ const useHomeFollowState = (reading: boolean) => {
       })
       .catch(() => {});
   }, [sight]);
+  // Even with no ticket section on Home, so adding it later still stamps what came since.
+  useEffect(keepSeenTickets, []);
   useEffect(() => {
     if (!reading) return;
     let active = true;

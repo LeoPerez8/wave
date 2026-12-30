@@ -1,5 +1,5 @@
 import { RADIUS } from "@wave/core";
-import { useCallback, useLayoutEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
@@ -43,19 +43,28 @@ export function ShowStack({
   size,
   heightDelta,
   width,
+  onSentBack,
   children,
 }: {
   size: number;
+  /** Told each ticket sent to the back, once its turn is drawn. */
+  onSentBack: (index: number) => void;
   heightDelta: SharedValue<number>;
   width: number;
   children: (index: number, next: () => void, front: boolean) => ReactNode;
 }) {
   const reduced = useReducedMotion();
-  const [{ cursor, trips, lift }, setDeck] = useState({
-    cursor: 0,
+  const [{ turns, trips, lift }, setDeck] = useState({
+    turns: 0,
     trips: [] as ReturnTrip[],
     lift: 0,
   });
+  const cursor = turns % size;
+  // Swipes can share a render, so each turn since the last one drawn is told.
+  const told = useRef(0);
+  useEffect(() => {
+    for (; told.current < turns; told.current++) onSentBack(told.current % size);
+  }, [turns, size, onSentBack]);
   const offset = useSharedValue(0);
   const settling = useSharedValue(0);
   const currentHeight = useSharedValue(0);
@@ -68,12 +77,13 @@ export function ShowStack({
   const advance = useCallback(
     (from: number) => {
       setDeck((deck) => {
-        const cursor = (deck.cursor + 1) % size;
+        const turns = deck.turns + 1;
+        const cursor = turns % size;
         // Never duplicate the new front, even if swipes lap a small stack.
         const trips = from
-          ? [...deck.trips, { index: deck.cursor, from }].filter((t) => t.index !== cursor)
+          ? [...deck.trips, { index: deck.turns % size, from }].filter((t) => t.index !== cursor)
           : [];
-        return { cursor, trips, lift: from ? Math.max(0, 1 - Math.abs(from) / width) : 0 };
+        return { turns, trips, lift: from ? Math.max(0, 1 - Math.abs(from) / width) : 0 };
       });
     },
     [size, width],

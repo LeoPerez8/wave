@@ -256,33 +256,36 @@ function NameList<A>({
   );
   return (
     <FindFrame find={find} of={findIn.of} aside={<FavoritesPill pill={favorites.pill} />}>
-      <AnimatedLegendList
-        {...legendProps}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        renderScrollComponent={heldAnimatedListScroll}
-        ref={list}
-        className="flex-1"
-        data={find.shown}
-        keyExtractor={keyOf}
-        renderItem={renderItem}
-        extraData={rowState}
-        estimatedItemSize={rowHeight}
-        getFixedItemSize={() => rowHeight}
-        recycleItems
-        contentContainerStyle={{
-          paddingLeft: grid.margin,
-          paddingRight: grid.margin,
-          paddingBottom: bottomInset,
-          minHeight: find.minHeight,
-        }}
-        initialScrollOffset={find.initialScrollOffset}
-        ListHeaderComponent={
-          <ListTop find={find} of={findIn.of} spine={spine} favorites={favorites} head={head} />
-        }
-      />
+      <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
+        <AnimatedLegendList
+          {...legendProps}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          renderScrollComponent={heldAnimatedListScroll}
+          ref={list}
+          className="flex-1"
+          data={find.shown}
+          keyExtractor={keyOf}
+          renderItem={renderItem}
+          extraData={rowState}
+          estimatedItemSize={rowHeight}
+          getFixedItemSize={() => rowHeight}
+          recycleItems
+          contentContainerStyle={{
+            paddingLeft: grid.margin,
+            paddingRight: grid.margin,
+            paddingBottom: bottomInset,
+            minHeight: find.minHeight,
+          }}
+          initialScrollOffset={find.initialScrollOffset}
+          ListHeaderComponent={
+            <ListTop find={find} of={findIn.of} spine={spine} favorites={favorites} head={head} />
+          }
+        />
+      </View>
       {spine.show && find.found === null && (
         <AlphabetSpine
+          backdropId={spine.backdropId}
           entries={spine.entries}
           onJump={spine.onJump}
           topRow={spine.topRow}
@@ -433,33 +436,36 @@ export function AlbumsList({ empty }: { empty: string }) {
   );
   return (
     <FindFrame find={find} of="albums" aside={<FavoritesPill pill={favorites.pill} />}>
-      <AnimatedLegendList
-        {...legendProps}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        renderScrollComponent={heldAnimatedListScroll}
-        ref={list}
-        className="flex-1"
-        data={rows}
-        keyExtractor={pairKey}
-        renderItem={renderItem}
-        extraData={rowState}
-        estimatedItemSize={rowHeight}
-        getFixedItemSize={() => rowHeight}
-        recycleItems
-        contentContainerStyle={{
-          paddingLeft: grid.margin,
-          paddingRight: grid.margin,
-          paddingBottom: bottomInset,
-          minHeight: find.minHeight,
-        }}
-        initialScrollOffset={find.initialScrollOffset}
-        ListHeaderComponent={
-          <ListTop find={find} of="albums" spine={spine} favorites={favorites} head={head} />
-        }
-      />
+      <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
+        <AnimatedLegendList
+          {...legendProps}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          renderScrollComponent={heldAnimatedListScroll}
+          ref={list}
+          className="flex-1"
+          data={rows}
+          keyExtractor={pairKey}
+          renderItem={renderItem}
+          extraData={rowState}
+          estimatedItemSize={rowHeight}
+          getFixedItemSize={() => rowHeight}
+          recycleItems
+          contentContainerStyle={{
+            paddingLeft: grid.margin,
+            paddingRight: grid.margin,
+            paddingBottom: bottomInset,
+            minHeight: find.minHeight,
+          }}
+          initialScrollOffset={find.initialScrollOffset}
+          ListHeaderComponent={
+            <ListTop find={find} of="albums" spine={spine} favorites={favorites} head={head} />
+          }
+        />
+      </View>
       {spine.show && find.found === null && (
         <AlphabetSpine
+          backdropId={spine.backdropId}
           entries={spine.entries}
           onJump={spine.onJump}
           topRow={spine.topRow}
