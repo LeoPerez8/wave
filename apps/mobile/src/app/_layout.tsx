@@ -56,6 +56,7 @@ import {
 } from "@/library/runtime";
 import { ErrorScreen } from "@/log/ErrorScreen";
 import { startPhoneEffects } from "@/glass/phoneEffects";
+import { FlightLayer } from "@/motion/FlightLayer";
 import { NowPlayingSheet, UnderNowPlaying } from "@/nowPlaying/NowPlayingSheet";
 import { PERF_ENABLED, perfTouch, useRenderCount } from "@/perf/perf";
 import { PerfProbe } from "@/perf/PerfProbe";
@@ -372,6 +373,8 @@ export default function RootLayout() {
               {/* Opens Library › Playlists › Import's and Export's pickers as overlay cards. */}
               <YtLibraryPickerHost />
             </OverlayHost>
+            {/* Covers and titles on their way from one place to another, over everything. */}
+            <FlightLayer />
           </SafeAreaProvider>
         </TextDensityProvider>
       </LocalisationProvider>

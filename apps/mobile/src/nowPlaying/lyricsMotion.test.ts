@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  lyricAnchorScrollOffset,
-  lyricFlightCanHideCard,
-  lyricMotionItems,
-} from "./lyricsMotion.ts";
+import { lyricAnchorScrollOffset, lyricMotionItems } from "./lyricsMotion.ts";
 
 const rect = (left: number, top: number, right: number, bottom: number) => ({
   left,
@@ -79,21 +75,6 @@ test("whole-scroll correction clamps at both ends without changing lyric row spa
     }),
     0,
   );
-});
-
-test("card flight only hides the static card when its overlay is renderable", () => {
-  const ready = {
-    active: true,
-    itemsReady: true,
-    frameReady: true,
-    reducedMotion: false,
-    exporting: false,
-  };
-  assert.equal(lyricFlightCanHideCard(ready), true);
-  assert.equal(lyricFlightCanHideCard({ ...ready, frameReady: false }), false);
-  assert.equal(lyricFlightCanHideCard({ ...ready, itemsReady: false }), false);
-  assert.equal(lyricFlightCanHideCard({ ...ready, reducedMotion: true }), false);
-  assert.equal(lyricFlightCanHideCard({ ...ready, exporting: true }), false);
 });
 
 test("a visible cover and selected lines pair with their fitted-card positions in order", () => {

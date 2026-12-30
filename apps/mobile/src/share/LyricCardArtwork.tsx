@@ -24,8 +24,8 @@ type Props = {
   readonly onReady?: () => void;
   /** Measured preview positions for the shared transition; does not affect the captured card. */
   readonly onMotionTargets?: ((targets: LyricCardMotionRects | undefined) => void) | undefined;
-  /** Hide elements represented by the measured flight clones in the preview. */
-  readonly hideMotionTargets?: boolean | undefined;
+  /** What a copy on its way stands in for in the preview. */
+  readonly hidden?: { readonly artwork: boolean; readonly lines: boolean } | undefined;
   /** For drawing the card into an image (`writeViewPng`). */
   readonly ref?: Ref<ComponentRef<typeof View>>;
 };
@@ -44,7 +44,7 @@ export function LyricCard({
   cornerRadius = 0,
   onReady,
   onMotionTargets,
-  hideMotionTargets = false,
+  hidden,
   ref,
 }: Props) {
   const { margin, header, headerGap, footer, footerGap, lineHeight, lineGap } = LYRIC_CARD_LAYOUT;
@@ -92,7 +92,7 @@ export function LyricCard({
               height: cover,
               borderRadius: unit * 1.5,
               backgroundColor: withOpacity(ink, 0.16),
-              opacity: hideMotionTargets ? 0 : 1,
+              opacity: hidden?.artwork ? 0 : 1,
             }}
           >
             <IconMusic size={cover / 2.5} color={faded} strokeWidth={1.5} />
@@ -105,7 +105,7 @@ export function LyricCard({
               width: cover,
               height: cover,
               borderRadius: unit * 1.5,
-              opacity: hideMotionTargets ? 0 : 1,
+              opacity: hidden?.artwork ? 0 : 1,
             }}
           >
             <Image
@@ -145,7 +145,7 @@ export function LyricCard({
               lineMotionRefs.current[at] = view;
             }}
             collapsable={false}
-            style={{ opacity: hideMotionTargets ? 0 : 1 }}
+            style={{ opacity: hidden?.lines ? 0 : 1 }}
             // Lines never reorder while the card shows.
             key={at}
           >
