@@ -34,6 +34,7 @@ import { followUp, openOverlay, OverlayContentHeight, presentOverlay } from "@/o
 import { showToast } from "@/overlay/toast";
 import { showUndoToast } from "@/overlay/undoToast";
 import { PERF_ENABLED, perfMark } from "@/perf/perf";
+import { MotionSlot } from "@/motion/MotionSlot";
 
 import { usePlaylists } from "./hooks";
 import type { PlaylistRow } from "@wave/client";
@@ -288,32 +289,36 @@ function AddCard({ subject, close }: { subject: AddSubject; close: () => void })
       <CardEntries onOverflowChange={search.onOverflowChange}>
         {subjectScrolls && <View style={{ paddingTop: CELL / 2 }}>{subjectLine}</View>}
         {search.newPlaylistPlacement === "scroll" && creationRow}
-        {search.noMatch && (
-          <Text
-            variant="body"
-            tone="secondary"
-            accessibilityLiveRegion="polite"
-            style={{ paddingVertical: CELL * 2 }}
-          >
-            {strings.library.noMatch.playlists}
-          </Text>
-        )}
+        <MotionSlot swapKey={search.noMatch ? "no-match" : "matches"}>
+          {search.noMatch && (
+            <Text
+              variant="body"
+              tone="secondary"
+              accessibilityLiveRegion="polite"
+              style={{ paddingVertical: CELL * 2 }}
+            >
+              {strings.library.noMatch.playlists}
+            </Text>
+          )}
+        </MotionSlot>
         {search.playlists.map((playlist, index) => (
-          <Fragment key={playlist.id}>
-            {(index > 0 || search.showNewPlaylist) && <Hairline />}
-            <PlaylistEntry
-              name={playlist.name}
-              {...presenceProps(
-                playlistPresenceLine(presence.get(playlist.id), language),
-                strings.playlists.songs(playlist.trackCount),
-              )}
-              paths={playlist.thumbPaths}
-              onPress={() => {
-                close();
-                addSongs(playlist.id, subject.songs);
-              }}
-            />
-          </Fragment>
+          <MotionSlot key={playlist.id}>
+            <Fragment>
+              {(index > 0 || search.showNewPlaylist) && <Hairline />}
+              <PlaylistEntry
+                name={playlist.name}
+                {...presenceProps(
+                  playlistPresenceLine(presence.get(playlist.id), language),
+                  strings.playlists.songs(playlist.trackCount),
+                )}
+                paths={playlist.thumbPaths}
+                onPress={() => {
+                  close();
+                  addSongs(playlist.id, subject.songs);
+                }}
+              />
+            </Fragment>
+          </MotionSlot>
         ))}
       </CardEntries>
     </>

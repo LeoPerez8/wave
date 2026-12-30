@@ -83,6 +83,10 @@ const stubs: Record<string, string> = {
   "@/perf/perf": stubModule(
     "export const PERF_ENABLED = false;\nexport const perfMark = () => {};",
   ),
+  "@/motion/MotionSlot": stubModule(`
+    import { createElement } from ${react};
+    export const MotionSlot = ({ children, swapKey }) => createElement("motion-slot", { swapKey }, children);
+  `),
   "./hooks": rows,
   "./playlistImports": stubModule("export const cancelPlaylistImport = () => {};"),
   "./PhotoCropperHost": stubModule("export const framePhoto = () => {};"),
@@ -245,6 +249,10 @@ test("dividers separate choices once in closed search, empty search, results and
           ["heading", "input", "button", "article", "hairline"].includes(node.type),
       )
       .map((node) => node.type as string);
+  const headingMode = () =>
+    renderer!.root
+      .findAll((node) => String(node.type) === "motion-slot")
+      .find((node) => node.props.swapKey === "search")?.props.swapKey ?? "title";
   try {
     const withCreation = [
       "heading",
@@ -256,13 +264,21 @@ test("dividers separate choices once in closed search, empty search, results and
       "article",
     ];
     assert.deepEqual(visible(), withCreation);
+    assert.equal(headingMode(), "title");
     act(() => renderer!.root.findByType("section").props.onOverflowChange(true));
     act(() => renderer!.root.findByType("nav").props.onPress());
+    assert.equal(headingMode(), "search");
     assert.deepEqual(visible(), ["input", ...withCreation.slice(1)]);
     act(() => renderer!.root.findByType("input").props.onChangeText("mor"));
     assert.deepEqual(visible(), ["input", "hairline", "article", "hairline", "article"]);
     act(() => renderer!.root.findByType("input").props.onChangeText("missing"));
     assert.deepEqual(visible(), ["input", "hairline"]);
+    assert.equal(
+      renderer!.root
+        .findAll((node) => String(node.type) === "motion-slot")
+        .some((node) => node.props.swapKey === "no-match"),
+      true,
+    );
     assert.equal(
       renderer!.root
         .findAllByType("text")

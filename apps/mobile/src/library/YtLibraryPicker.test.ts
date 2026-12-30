@@ -35,6 +35,14 @@ const stubs: Record<string, string> = {
     export const useLocalisation = currentLocalisation;
   `),
   "@/motion/Press": stubModule('export const Press = "press";'),
+  "@/motion/MotionSlot": stubModule("export const enterContent=()=>({}),leaveContent=()=>({});"),
+  "@/motion/motionDuration": stubModule("export const useReducedMotion=()=>false;"),
+  "react-native-reanimated": stubModule(`
+    import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
+    export const LayoutAnimationConfig = ({ children }) => children;
+    const Animated = { View: ({ children, ...props }) => createElement("animated", props, children) };
+    export default Animated;
+  `),
   "@/settings/spotifyAccount": stubModule("export const signInToSpotify = async () => false;"),
   "@/settings/ytAccount": stubModule("export const signInToYtMusic = async () => false;"),
   "@/spotify/askSpotify": stubModule("export const askSpotifyAccount = async () => null;"),
@@ -128,4 +136,18 @@ test("an Import that fails says it didn't start", async () => {
   shared.importing = async () => false;
   const { actions } = await readPicker();
   for (const action of actions) assert.equal(await action.afterwards(), false, action.label);
+});
+
+test("the loaded library fades into the picker", async () => {
+  let renderer: ReturnType<typeof create> | undefined;
+  await act(async () => {
+    renderer = create(createElement(sheet.PickerSheet, { service: "ytMusic", onClosed: () => {} }));
+  });
+  try {
+    const ready = renderer!.root.findByType("animated" as never);
+    assert.equal(typeof ready.props.entering, "function");
+    assert.equal(typeof ready.props.exiting, "function");
+  } finally {
+    act(() => renderer?.unmount());
+  }
 });

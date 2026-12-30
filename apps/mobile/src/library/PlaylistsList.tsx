@@ -12,14 +12,24 @@ import {
   type PlaylistLayout,
   type ShownPlaylists,
 } from "@wave/core";
-import { useCallback, useMemo, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useMemo,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useEffect,
+  type ReactNode,
+} from "react";
 import {
   ScrollView,
+  StyleSheet,
   useWindowDimensions,
   View,
   type AccessibilityActionEvent,
   type ScrollViewInstance,
 } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { PlaylistCard, PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -58,6 +68,8 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useListDownloadProgress } from "@/ytmusic/listDownloadProgress";
 import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import { playlistBrowseTabs, type PlaylistBrowseTab } from "./playlistBrowseTabs";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
+import { MOTION_MS } from "@wave/core";
 const PlaylistViewportExperiment =
   process.env.EXPO_PUBLIC_WAVE_PERF === "1" &&
   process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT === "1"
@@ -84,6 +96,27 @@ const TITLE_ROOM = CELL * 8;
 const HEAD_ROOM = CELL * 7;
 
 const keyOf = (playlist: PlaylistRow): string => String(playlist.id);
+
+/** Keep both playlist tabs mounted, fading the chosen one while retaining each list's place. */
+function PlaylistTabPanel({ active, children }: { active: boolean; children: ReactNode }) {
+  const reduced = useReducedMotion();
+  const opacity = useSharedValue(active ? 1 : 0);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+  useEffect(() => {
+    const duration = reduced ? 0 : motionDuration(MOTION_MS.tabSwitch);
+    opacity.set(withTiming(active ? 1 : 0, timingConfig(duration)));
+  }, [active, reduced, opacity]);
+  return (
+    <Animated.View
+      pointerEvents={active ? "auto" : "none"}
+      accessibilityElementsHidden={!active}
+      importantForAccessibility={active ? "auto" : "no-hide-descendants"}
+      style={[StyleSheet.absoluteFill, style]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
 
 /** In selection mode the actions act on the checked playlists (their songs, by Core's `groupSongs`). */
 const playlistsOf = (playlists: readonly PlaylistRow[]): ActionItems => ({
@@ -328,7 +361,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
     [list, pins, layout, tile, selection, collaborations],
   );
 
-  if (browseTab === "smart" || playlists.length === 0) {
+  if (playlists.length === 0) {
     return (
       <ScrollView
         key={browseTab}
@@ -380,18 +413,32 @@ export function PlaylistsList({ empty }: { empty: string }) {
   }
 
   return (
-    <ArrangeablePlaylists
-      list={list}
-      layout={layout}
-      tile={tile}
-      rowHeight={rowHeight(layout, tile, fontScale)}
-      above={titleTop + TITLE_ROOM + HEAD_ROOM}
-      selecting={selection.selecting}
-      header={header}
-      lead={lead}
-      renderListMenu={renderListMenu}
-      renderPlaylist={renderPlaylist}
-    />
+    <View className="flex-1">
+      <PlaylistTabPanel active={browseTab === "personal"}>
+        <ArrangeablePlaylists
+          list={list}
+          layout={layout}
+          tile={tile}
+          rowHeight={rowHeight(layout, tile, fontScale)}
+          above={titleTop + TITLE_ROOM + HEAD_ROOM}
+          selecting={selection.selecting}
+          header={header}
+          lead={lead}
+          renderListMenu={renderListMenu}
+          renderPlaylist={renderPlaylist}
+        />
+      </PlaylistTabPanel>
+      <PlaylistTabPanel active={browseTab === "smart"}>
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
+        >
+          {lead}
+          {header}
+          <SmartInPlaylists layout={layout} tile={tile} selecting={false} empty={null} />
+        </ScrollView>
+      </PlaylistTabPanel>
+    </View>
   );
 }
 
