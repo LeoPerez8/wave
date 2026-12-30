@@ -63,7 +63,7 @@ export function PlaylistHead({ model }: { model: PlaylistHeadModel }) {
     cover === undefined ? (
       <HiddenSkeletonBox width={size} height={size} radius={radius} />
     ) : cover.kind === "mosaic" ? (
-      <Mosaic paths={cover.paths} size={size} radius={radius} sharedArtwork />
+      <Mosaic paths={cover.paths} size={size} radius={radius} />
     ) : (
       <Artwork uri={cover.url ?? undefined} size={size} radius={radius} />
     );

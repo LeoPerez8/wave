@@ -39,7 +39,6 @@ import { useDragSelectPreview } from "@/library/dragSelectPreview";
 import { useLocalisation } from "@/localisation/localisation";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
-import { albumArtworkTag } from "@/motion/sharedArtwork";
 import { playPage } from "@/playback/actions";
 import {
   listedTrackItem,
@@ -321,9 +320,7 @@ function AlbumSongs({ model, sharedAlbumId }: { model: AlbumPageModel; sharedAlb
               title={head?.title}
               artworkUri={head?.artworkUri}
               artist={head?.artist ?? null}
-              sharedTransitionTag={
-                sharedAlbumId === undefined ? undefined : albumArtworkTag(sharedAlbumId)
-              }
+              transitionKey={sharedAlbumId === undefined ? undefined : `album:${sharedAlbumId}`}
               furniture={model.info}
               loading={headLoading}
               download={loading ? null : listDownloadAction(model.download.button)}

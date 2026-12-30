@@ -1,4 +1,5 @@
 import { RADIUS } from "@wave/core";
+import { useRef, type ComponentRef } from "react";
 import { View } from "react-native";
 
 import { Artwork } from "../Artwork";
@@ -6,6 +7,8 @@ import { TileCheck } from "../CheckCell";
 import { grid } from "../grid";
 import { useLocalisation } from "@/localisation/localisation";
 import type { RestIntent } from "@/motion/restIntent";
+import { measureRectNow } from "@/motion/measureRect";
+import { rememberArtworkOpening } from "@/motion/measuredArtwork";
 
 import { CAPTION_TOP, CardDetail, CardRow, CardTile, CardTitle } from "./CardParts";
 
@@ -27,7 +30,7 @@ type Props = {
   onIntent?: RestIntent | undefined;
   /** In selection mode, whether it is checked: a check on the cover (tile), a leading check cell (row). */
   checked?: boolean | undefined;
-  sharedTransitionTag?: string | undefined;
+  transitionKey?: string | undefined;
 };
 
 /** An album on a shelf or in a grid: a square cover at [size], 6dp corners, the title and artist under it. */
@@ -43,30 +46,41 @@ export function AlbumCard({
   onLongPress,
   onIntent,
   checked,
-  sharedTransitionTag,
+  transitionKey,
 }: Props & {
   size: number;
   /** Space between the cover and the caption: `CAPTION_TOP` unless given (the Library's compact shelf). */
   captionTop?: number | undefined;
 }) {
   const { strings } = useLocalisation();
+  const artworkRef = useRef<ComponentRef<typeof View>>(null);
+  const open = () => {
+    const frame = measureRectNow(artworkRef.current);
+    if (frame && artworkUri && transitionKey)
+      rememberArtworkOpening({
+        key: transitionKey,
+        uri: artworkUri,
+        frame,
+        capturedAt: Date.now(),
+      });
+    onPress();
+  };
   return (
     <CardTile
       shortcut={shortcut ? { title, detail: line ?? artist } : undefined}
       width={size}
       label={[strings.library.albumLabel(title, artist), line].filter(Boolean).join(", ")}
-      onPress={onPress}
+      onPress={open}
       onLongPress={onLongPress}
       onIntent={onIntent}
       checked={checked}
     >
-      <View>
+      <View ref={artworkRef}>
         <Artwork
           identity={{ title, artist, isAlbum: true }}
           uri={artworkUri}
           size={size}
           radius={RADIUS.tile}
-          sharedTransitionTag={sharedTransitionTag}
         />
         {checked !== undefined && <TileCheck checked={checked} />}
       </View>

@@ -18,6 +18,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { drawnTextSizes } from "@/native/drawnTextSizes";
 import { DownloadProgressLine } from "@/ytmusic/DownloadGroupControls";
+import { ArtworkOpeningView } from "@/motion/ArtworkOpeningView";
 
 /** The album's cover on its page, beside its credits to leave room for the tracks below. */
 const COMPACT_COVER = 103;
@@ -51,7 +52,7 @@ export function AlbumBackCover({
   download,
   progress,
   onPlay,
-  sharedTransitionTag,
+  transitionKey,
 }: {
   title: string | undefined;
   artworkUri: string | undefined;
@@ -64,7 +65,7 @@ export function AlbumBackCover({
   progress: { readonly progress: string | null; readonly group: string | null };
   /** Plays the album, shuffled or not; null when it has nothing to play. */
   onPlay: ((shuffle: boolean) => void) | null;
-  sharedTransitionTag?: string | undefined;
+  transitionKey?: string | undefined;
 }) {
   const { width, fontScale } = useWindowDimensions();
   const room = Math.max(0, width - 2 * grid.margin);
@@ -92,7 +93,7 @@ export function AlbumBackCover({
             uri={artworkUri}
             radius={radius}
             side={side}
-            sharedTransitionTag={sharedTransitionTag}
+            transitionKey={transitionKey}
           />
         )}
         <View className={centred ? "self-stretch" : "flex-1"} style={{ minWidth: 0 }}>
@@ -151,17 +152,22 @@ function PageCover({
   uri,
   radius,
   side,
-  sharedTransitionTag,
+  transitionKey,
 }: {
   title: string;
   uri: string | undefined;
   radius: number;
   side: number;
-  sharedTransitionTag?: string | undefined;
+  transitionKey?: string | undefined;
 }) {
   const { library } = useLocalisation().strings;
-  const cover = (
-    <Artwork uri={uri} size={side} radius={radius} sharedTransitionTag={sharedTransitionTag} />
+  const artwork = <Artwork uri={uri} size={side} radius={radius} />;
+  const cover = transitionKey ? (
+    <ArtworkOpeningView openingKey={transitionKey} uri={uri}>
+      {artwork}
+    </ArtworkOpeningView>
+  ) : (
+    artwork
   );
   if (uri === undefined) return cover;
   return (

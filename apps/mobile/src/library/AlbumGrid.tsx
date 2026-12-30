@@ -10,7 +10,6 @@ import { useKeptItems } from "@/selection/useKeptItems";
 import { useListSelection, type ListSelection } from "@/selection/useListSelection";
 
 import { LibraryAlbumCard } from "./LibraryAlbumCard";
-import { albumArtworkTag } from "@/motion/sharedArtwork";
 import type { AlbumRow } from "@wave/client";
 import { openAlbum, prefetchAlbum } from "./routes";
 
@@ -99,10 +98,10 @@ export function AlbumPair({
           <LibraryAlbumCard
             key={album.id}
             albumId={album.id}
+            transitionKey={`album:${album.id}`}
             title={title}
             artist={albumArtist}
             artworkUri={coverUri}
-            sharedTransitionTag={albumArtworkTag(album.id)}
             size={size}
             {...selectableRow(
               album,
