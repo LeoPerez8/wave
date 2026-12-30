@@ -4,6 +4,7 @@ import { useSharedValue } from "react-native-reanimated";
 import { CELL, grid } from "@/catalog/grid";
 import { UnderlinedTabs, sectionTabMargins } from "@/components/UnderlinedTabs";
 import { useLocalisation } from "@/localisation/localisation";
+import { Appear } from "@/motion/Appear";
 import { CarouselPageDots, MagicQueueCarousel } from "./MagicQueueCarousel";
 import { shortcutPages } from "./ShortcutPages";
 
@@ -60,17 +61,19 @@ export function ShortcutTabs({
               swipe={{ position, boundary: mixes.length - 1 }}
             />
           </View>
-          {active.length > 1 && (
-            <View style={{ marginLeft: CELL }}>
-              <CarouselPageDots
-                count={active.length}
-                trailing
-                index={page}
-                label={labels[selected]}
-                onIndex={(next) => show(offset + next)}
-              />
-            </View>
-          )}
+          <View style={{ marginLeft: CELL }}>
+            <Appear swapKey={selected}>
+              {active.length > 1 && (
+                <CarouselPageDots
+                  count={active.length}
+                  trailing
+                  index={page}
+                  label={labels[selected]}
+                  onIndex={(next) => show(offset + next)}
+                />
+              )}
+            </Appear>
+          </View>
         </View>
       )}
       {children(

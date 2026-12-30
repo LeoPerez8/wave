@@ -106,6 +106,7 @@ import {
   countedPlays,
 } from "./HomeSections";
 import { HomeStats } from "./HomeStats";
+import { Appear } from "@/motion/Appear";
 import { ShortcutPages } from "./ShortcutPages";
 import { ShortcutTabs } from "./ShortcutTabs";
 import { RecentlyPlayedShelf } from "./RecentlyPlayedShelf";
@@ -353,7 +354,7 @@ function DiscoverRow({
           </View>
           {control}
         </View>
-        {refresh !== undefined && <RefreshButton refresh={refresh} />}
+        <Appear>{refresh !== undefined && <RefreshButton refresh={refresh} />}</Appear>
         {reserveRefresh && (
           // Keep the heading's line breaks when switching to personal playlists.
           <View
