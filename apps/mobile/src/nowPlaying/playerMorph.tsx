@@ -1,6 +1,8 @@
 import { drawnTextSize, ICON, MOTION_MS, largeCoverRadius, RADIUS } from "@wave/core";
 import { makeExternalStore } from "@wave/client/externalStore";
 import {
+  createContext,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -49,6 +51,8 @@ import {
   placePart,
   scrubberFade,
   stretch,
+  turnedAt,
+  turnMove,
   type ContainerMoves,
   type Move,
   type MorphPart,
@@ -92,6 +96,26 @@ const coverRadius = makeMutable<number>(ART_RADIUS);
 
 /** Whether the open screen draws the shared lines and cover, and the controls. */
 const playerDraws = makeMutable({ credits: true, controls: true });
+
+/**
+ * How far the pages are turned, 0 on the player and 1 on the Queue. The cover, title and artist
+ * go from the player's places to the Queue's header with it (#3309), under the finger too, where
+ * a flight's clock and its copies' first frame would trail it.
+ */
+export const PagesTurned = createContext<SharedValue<number>>(makeMutable(0));
+type TurningPart = "cover" | "title" | "artist";
+const queueSpots = makeMutable<Spots>({});
+let queueSpotsSet: Spots = {};
+/** What the player draws to give the Queue's header: nothing behind Lyrics, no cover under a code. */
+const turning = makeMutable({ cover: false, lines: false });
+
+/** Tells the pages' turn that the player's lines are drawn, and its [cover]. */
+export function useTurnsToQueue(cover: boolean): void {
+  useLayoutEffect(() => {
+    turning.set({ cover, lines: true });
+    return () => turning.set({ cover: false, lines: false });
+  }, [cover]);
+}
 
 /** The space between the album line and what the scrubber draws, in the open player. */
 const scrubberRoom = makeMutable(0);
@@ -137,6 +161,8 @@ const MOTION = {
   playerDraws,
   scrubberRoom,
   sameSong,
+  queueSpots,
+  turning,
 };
 
 const sameRect = (a: Rect | undefined, b: Rect): boolean =>
@@ -240,11 +266,25 @@ export const measureMiniPart = (
 
 let playerRoot: ElementRef<typeof View> | null = null;
 /** What is measured in the player: its parts, and the two that must not cross. */
-type Measured = MorphPart | "album" | "scrubber";
+type Measured = MorphPart | "album" | "scrubber" | `queue-${TurningPart}`;
 const playerViews = new Map<Measured, RefObject<ElementRef<typeof View> | null>>();
 /** The album line's bottom, and the top of what the scrubber draws. */
 const edges = { album: 0, scrubber: 0 };
 let measuring = false;
+
+const spotOfQueue = (part: TurningPart, { x, y, width, height }: Rect): Spot => {
+  const spot = centre(x + width / 2, y + height / 2, width);
+  return part === "cover" ? spot : { ...spot, x, size: drawnSize(BODY_SIZE) };
+};
+
+const sameSpot = (a: Spot | undefined, b: Spot): boolean =>
+  a !== undefined &&
+  a.x === b.x &&
+  a.y === b.y &&
+  a.size === b.size &&
+  a.centreX === b.centreX &&
+  a.centreY === b.centreY &&
+  a.top === b.top;
 
 const spotOfPlayer = (part: MorphPart, rect: Rect): Spot => {
   const centreX = rect.x + rect.width / 2;
@@ -292,17 +332,16 @@ const measurePlayer = (): void => {
           scrubberRoom.set(edges.scrubber + SCRUBBER_AIR - edges.album);
           return;
         }
-        const spot = spotOfPlayer(part, rect);
-        const last = playerSpotsSet[part];
-        if (
-          last?.x === spot.x &&
-          last.y === spot.y &&
-          last.size === spot.size &&
-          last.centreX === spot.centreX &&
-          last.centreY === spot.centreY &&
-          last.top === spot.top
-        )
+        if (part === "queue-cover" || part === "queue-title" || part === "queue-artist") {
+          const name = part.slice("queue-".length) as TurningPart;
+          const spot = spotOfQueue(name, rect);
+          if (sameSpot(queueSpotsSet[name], spot)) return;
+          queueSpotsSet = { ...queueSpotsSet, [name]: spot };
+          queueSpots.set(queueSpotsSet);
           return;
+        }
+        const spot = spotOfPlayer(part, rect);
+        if (sameSpot(playerSpotsSet[part], spot)) return;
         // Told whole each time: the last write is the one that stands, and on the web each
         // measure answers in a turn of its own.
         playerSpotsSet = { ...playerSpotsSet, [part]: spot };
@@ -449,13 +488,54 @@ const fadeOf = (part: MorphPart): readonly [number, number] => {
   return FADES.sides;
 };
 
-/** The player's own copy of a part: on its way to its place, and taking over in it. */
-function usePartStyle(part: MorphPart) {
+/** Both places of [part] while the turning pages carry it; undefined when it slides with its page. */
+const turningBetween = (motion: typeof MOTION, part: MorphPart, still: boolean) => {
+  "worklet";
+  const draws = motion.turning.get();
+  const carried =
+    part === "cover" ? draws.cover : (part === "title" || part === "artist") && draws.lines;
+  const from = motion.playerSpots.get()[part];
+  const to = motion.queueSpots.get()[part];
+  return !carried || still || from === undefined || to === undefined ? undefined : { from, to };
+};
+
+/** The Queue's header's own [part], which the player's stands in for while the pages turn. */
+export function TurnedPart({
+  part,
+  style,
+  onLayout,
+  ...props
+}: ViewProps & { readonly part: TurningPart }) {
   const still = useReducedMotion();
+  const turned = useContext(PagesTurned);
+  const measured = useMeasured(`queue-${part}`, onLayout);
+  const shown = useAnimatedStyle(() => {
+    const at = turned.get();
+    const away = at > 0 && at < 1 && turningBetween(MOTION, part, still) !== undefined;
+    return { opacity: away ? 0 : 1 };
+  });
+  return <Animated.View {...props} {...measured} style={[style, shown]} />;
+}
+
+/** The player's own copy of a part: on its way to its place, and taking over in it. */
+function usePartStyle(part: MorphPart, step: SharedValue<number> | undefined) {
+  const still = useReducedMotion();
+  const { width } = useWindowDimensions();
+  const pages = useContext(PagesTurned);
   return useAnimatedStyle(() => {
     const progress = drawnProgress(MOTION, still);
     if (heldBack(MOTION, part, still)) return { opacity: 0, transform: transformOf(AT_REST) };
-    if (progress >= 1) return { opacity: 1, transform: transformOf(AT_REST) };
+    if (progress >= 1) {
+      const turned = pages.get();
+      const between = turned > 0 ? turningBetween(MOTION, part, still) : undefined;
+      if (between === undefined) return { opacity: 1, transform: transformOf(AT_REST) };
+      // A paused cover, stepped back inside, comes to the header's whole size on the way.
+      const size = between.to.size / (step === undefined ? 1 : step.get());
+      return {
+        opacity: turned >= 1 ? 0 : 1,
+        transform: transformOf(turnMove(turned, width, between.from, { ...between.to, size })),
+      };
+    }
     const place = placeNow(MOTION, part, progress);
     const start = miniSpots.get()[part];
     const end = playerSpots.get()[part];
@@ -541,8 +621,17 @@ const coverScale = (motion: typeof MOTION, progress: number): number | undefined
 export function useCoverCorner(size: number) {
   const still = useReducedMotion();
   const own = largeCoverRadius(size);
+  const { width } = useWindowDimensions();
+  const pages = useContext(PagesTurned);
   return useAnimatedStyle(() => {
     const progress = drawnProgress(MOTION, still);
+    const turned = pages.get();
+    const between =
+      progress >= 1 && turned > 0 ? turningBetween(MOTION, "cover", still) : undefined;
+    if (between !== undefined) {
+      const { scale: turnedScale } = turnMove(turned, width, between.from, between.to);
+      return { borderRadius: coverCorner(turnedAt(turned), own, RADIUS.row, turnedScale) };
+    }
     const scale = coverScale(MOTION, progress);
     return {
       borderRadius: scale === undefined ? own : coverCorner(progress, ART_RADIUS, own, scale),
@@ -570,6 +659,8 @@ export function useMiniCoverCorner() {
 
 /** The approved mock's shadows (#3283): black at the alpha given, in dp. */
 const COVER_SHADOW = { drop: 5, blur: 18, color: "#00000044" };
+/** By how much of the pages' turn the cover's shadow has faded. */
+const SHADOW_GONE = 0.4;
 const CONTAINER_SHADOW = { drop: 6, blur: 22, color: "#00000088" };
 
 /**
@@ -582,8 +673,19 @@ export function CoverShadow({ step }: { readonly step: SharedValue<number> | und
   const size = Math.min(box.width, box.height);
   const still = useReducedMotion();
   const own = largeCoverRadius(size);
+  const { width } = useWindowDimensions();
+  const pages = useContext(PagesTurned);
   const moving = useAnimatedStyle(() => {
     const progress = drawnProgress(MOTION, still);
+    const turned = pages.get();
+    const between =
+      progress >= 1 && turned > 0 ? turningBetween(MOTION, "cover", still) : undefined;
+    // The header's cover has none.
+    if (between !== undefined)
+      return {
+        opacity: 1 - stretch(turned, 0, SHADOW_GONE),
+        transform: transformOf(turnMove(turned, width, between.from, between.to)),
+      };
     const place = placeNow(MOTION, "cover", progress);
     const end = playerSpots.get().cover;
     const scale = coverScale(MOTION, progress);
@@ -644,11 +746,16 @@ type ViewProps = Omit<ComponentProps<typeof Animated.View>, "ref" | "children"> 
 /** A part of the player that comes from the mini player. */
 export function MorphingPart({
   part,
+  step,
   style,
   onLayout,
   ...props
-}: ViewProps & { readonly part: MorphPart }) {
-  const moving = usePartStyle(part);
+}: ViewProps & {
+  readonly part: MorphPart;
+  /** The cover's own scale inside it (Cover gestures). */
+  readonly step?: SharedValue<number> | undefined;
+}) {
+  const moving = usePartStyle(part, step);
   const measured = useMeasured(part, onLayout);
   return <Animated.View {...props} {...measured} style={[style, moving]} />;
 }

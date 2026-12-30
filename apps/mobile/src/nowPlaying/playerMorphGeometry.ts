@@ -1,3 +1,5 @@
+import { flightAt } from "../motion/flightPath.ts";
+
 /**
  * How the mini player becomes Now Playing and back (#3267), as pure functions of the sheet's
  * progress: 0 is the pill where it floats, 1 the open player. Everything is in window dp. They
@@ -264,6 +266,30 @@ export const moveTo = (spot: Spot, place: Place, scale: number): Move => {
     translateY: place.y - spot.centreY - scale * (spot.y - spot.centreY),
     scale,
   };
+};
+
+const WHOLE = { window: [0, 1], ease: "inOut" } as const;
+
+/** How far along their path the cover and lines are with the page [turned] to the Queue. */
+export const turnedAt = (turned: number): number => {
+  "worklet";
+  return flightAt(turned, WHOLE);
+};
+
+/**
+ * Moves one of the player's shared parts, at rest at [from], to its place in the Queue's header
+ * ([to]) as the page is [turned] of the way there: its own page has slid that share of [width] to
+ * the left, which this undoes. Both spots are where they rest on the screen.
+ */
+export const turnMove = (turned: number, width: number, from: Spot, to: Spot): Move => {
+  "worklet";
+  const at = turnedAt(turned);
+  const place = {
+    x: lerp(from.x, to.x, at) + turned * width,
+    y: lerp(from.y, to.y, at),
+    scale: 1,
+  };
+  return moveTo(from, place, lerp(from.size, to.size, at) / from.size);
 };
 
 /** The cover's corner before its own scale, so what shows goes from [from] to [to] evenly. */

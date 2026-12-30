@@ -6,6 +6,7 @@ import {
   isMadeForYouId,
   isTakenOutOf,
   largeCoverRadius,
+  MOTION_MS,
   madeForYouEmpty,
   RADIUS,
   smartLimitText,
@@ -31,13 +32,14 @@ import type { SongRow } from "@wave/client";
 import { useLocalSearchParams } from "expo-router";
 import {
   useCallback,
+  useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
   type ReactElement,
-  type ReactNode,
 } from "react";
 import { View } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Mosaic } from "@/catalog/Mosaic";
@@ -69,6 +71,7 @@ import { takeOutOfSmartPlaylist } from "@/madeForYou/takeOutSongs";
 import { useTakenOutLists } from "@/madeForYou/takenOut";
 import { useSmartRules } from "@/madeForYou/smartRules";
 import { TextButton } from "@/components/TextButton";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { MotionSlot } from "@/motion/MotionSlot";
 import { online, subscribeConnectivity } from "@/native/waveNative";
 import type { NativeYtSong } from "@/native/waveYtMusic";
@@ -311,10 +314,27 @@ const useShownSmartPlaylist = (opened: SmartPlaylist, takesOut: SmartRulesId | u
 /** How faded the old list is while the saved rules' list is worked out. */
 const UPDATING_OPACITY = 0.45;
 
-/** A row of the old list while the new one is worked out: faded. */
-const fadedRow = (row: ReactElement): ReactNode => (
-  <View style={{ opacity: UPDATING_OPACITY }}>{row}</View>
-);
+/**
+ * The list's fade: the old one dims while the new one is worked out, which then brightens in its
+ * place, and a first answer fades in. A page that opens on its songs wraps no row until then.
+ */
+const useListFade = (shown: number) => {
+  const reduced = useReducedMotion();
+  const opacity = useSharedValue(shown);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+  const [fades, setFades] = useState(shown !== 1);
+  if (shown !== 1 && !fades) setFades(true);
+  useEffect(() => {
+    opacity.set(
+      reduced ? shown : withTiming(shown, timingConfig(motionDuration(MOTION_MS.skipIn))),
+    );
+  }, [opacity, reduced, shown]);
+  const row = useCallback(
+    (content: ReactElement) => <Animated.View style={style}>{content}</Animated.View>,
+    [style],
+  );
+  return { style, row: fades ? row : undefined };
+};
 
 /** Library songs of [playlist] missing from the phone: greyed, a tap downloads them. */
 const missingCount = (playlist: SmartPlaylist): number =>
@@ -389,7 +409,20 @@ function SmartPlaylistSongs({
   const stored = takesOut === undefined ? null : rules[takesOut];
   const { newer, editRules: rulesId } = smartPlaylistChoices(playlist.id, { rules: stored });
   const reason = smartPlaylistReason(playlist.id, strings, at, stored);
-  const faded = updating ? { opacity: UPDATING_OPACITY } : undefined;
+  const hasSongs = playlist.songs.length > 0;
+  const fade = useListFade(loading && !hasSongs ? 0 : updating ? UPDATING_OPACITY : 1);
+
+  const body = hasSongs
+    ? "songs"
+    : newer
+      ? "newer"
+      : updating
+        ? undefined
+        : loading
+          ? isOnline
+            ? undefined
+            : "offline"
+          : "empty";
 
   const menu = (
     <IconButton
@@ -402,31 +435,30 @@ function SmartPlaylistSongs({
 
   const head = (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
-      <View className="flex-row items-center" style={{ gap: CELL * 2 }}>
-        {playlist.songs.length > 0 && (
-          <View style={faded}>
-            <Mosaic
-              paths={pageMosaic(playlist)}
-              size={CELL * 13}
-              radius={largeCoverRadius(CELL * 13)}
-            />
-          </View>
-        )}
-        <View className="flex-1" style={{ gap: CELL * 0.75 }}>
-          <CompactTitleMark>
-            <Text
-              variant={playlist.songs.length > 0 ? "title2" : "title1"}
-              accessibilityRole="header"
-            >
-              {madeForYouName(playlist.id, strings)}
+      <MotionSlot swapKey={hasSongs ? "cover" : "name"}>
+        <View className="flex-row items-center" style={{ gap: CELL * 2 }}>
+          {hasSongs && (
+            <Animated.View style={fade.style}>
+              <Mosaic
+                paths={pageMosaic(playlist)}
+                size={CELL * 13}
+                radius={largeCoverRadius(CELL * 13)}
+              />
+            </Animated.View>
+          )}
+          <View className="flex-1" style={{ gap: CELL * 0.75 }}>
+            <CompactTitleMark>
+              <Text variant={hasSongs ? "title2" : "title1"} accessibilityRole="header">
+                {madeForYouName(playlist.id, strings)}
+              </Text>
+            </CompactTitleMark>
+            <Text variant="footnote" tone="secondary">
+              {rulesId === null && `${strings.madeForYou.mark} `}
+              {reason}
             </Text>
-          </CompactTitleMark>
-          <Text variant="footnote" tone="secondary">
-            {rulesId === null && `${strings.madeForYou.mark} `}
-            {reason}
-          </Text>
+          </View>
         </View>
-      </View>
+      </MotionSlot>
       <CountWithToggle
         count={countLine}
         toggle={
@@ -450,52 +482,62 @@ function SmartPlaylistSongs({
           />
         )}
       </MotionSlot>
-      {offlineLine !== null && (
-        <Text variant="footnote" tone="secondary">
-          {offlineLine}
-        </Text>
-      )}
-      {playlist.songs.length > 0 ? (
-        <View style={faded}>
-          <PlayShuffle onPlay={() => play(undefined)} onShuffle={() => play(undefined, true)} />
-        </View>
-      ) : newer ? (
-        // A newer Wave's rules: nothing to play or edit here; its ⋯ keeps Restore Original.
-        <View style={{ gap: CELL * 2 }}>
-          <Text variant="body" tone="secondary">
-            {strings.smartRules.updateWave}
-          </Text>
-          <TextButton
-            variant="pill"
-            className="self-start"
-            label={strings.smartRules.seeUpdates}
-            onPress={openUpdates}
-          />
-        </View>
-      ) : updating ? null : loading ? (
-        // Nothing kept and offline: the usual no-connection message; online, the count line waits.
-        !isOnline && (
-          <EmptyState
-            icon={IconWifiOff}
-            title={strings.library.offline}
-            message={strings.library.songsNeedNetwork}
-          />
-        )
-      ) : (
-        <View style={{ gap: CELL * 2 }}>
-          <Text variant="body" tone="secondary">
-            {madeForYouEmpty(playlist.id, strings, at, playlist.rules)}
-          </Text>
-          {rulesId !== null && !criteriaExpanded && (
-            <TextButton
-              variant="pill"
-              className="self-start"
-              label={strings.smartRules.editRules}
-              onPress={() => openSmartRules(rulesId)}
-            />
+      <View>
+        <MotionSlot swapKey={offlineLine === null ? undefined : "offline"}>
+          {offlineLine !== null && (
+            <Text variant="footnote" tone="secondary" style={{ paddingBottom: CELL * 2 }}>
+              {offlineLine}
+            </Text>
           )}
-        </View>
-      )}
+        </MotionSlot>
+        <MotionSlot swapKey={body}>
+          {hasSongs ? (
+            <Animated.View style={fade.style}>
+              <PlayShuffle onPlay={() => play(undefined)} onShuffle={() => play(undefined, true)} />
+            </Animated.View>
+          ) : newer ? (
+            // A newer Wave's rules: nothing to play or edit here; its ⋯ keeps Restore Original.
+            <View style={{ gap: CELL * 2 }}>
+              <Text variant="body" tone="secondary">
+                {strings.smartRules.updateWave}
+              </Text>
+              <TextButton
+                variant="pill"
+                className="self-start"
+                label={strings.smartRules.seeUpdates}
+                onPress={openUpdates}
+              />
+            </View>
+          ) : updating ? null : loading ? (
+            // Nothing kept and offline: the usual no-connection message; online, the count line waits.
+            !isOnline && (
+              <EmptyState
+                icon={IconWifiOff}
+                title={strings.library.offline}
+                message={strings.library.songsNeedNetwork}
+              />
+            )
+          ) : (
+            <View>
+              <Text variant="body" tone="secondary">
+                {madeForYouEmpty(playlist.id, strings, at, playlist.rules)}
+              </Text>
+              <MotionSlot swapKey={criteriaExpanded ? undefined : "edit"}>
+                {rulesId !== null && !criteriaExpanded && (
+                  <View style={{ paddingTop: CELL * 2 }}>
+                    <TextButton
+                      variant="pill"
+                      className="self-start"
+                      label={strings.smartRules.editRules}
+                      onPress={() => openSmartRules(rulesId)}
+                    />
+                  </View>
+                )}
+              </MotionSlot>
+            </View>
+          )}
+        </MotionSlot>
+      </View>
     </View>
   );
 
@@ -532,8 +574,8 @@ function SmartPlaylistSongs({
                   ? takeOutOfSmartPlaylist(item.takesOut)
                   : undefined
         }
-        decorateRow={updating ? fadedRow : undefined}
-        extraData={updating}
+        decorateRow={fade.row}
+        extraData={fade.row}
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
         ListHeaderComponent={<CompactTitleHead>{head}</CompactTitleHead>}
       />

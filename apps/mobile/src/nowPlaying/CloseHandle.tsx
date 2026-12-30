@@ -1,13 +1,27 @@
 import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
+import { ICON } from "@wave/core";
 import type { GestureResponderEvent } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 
 import { CELL } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
 import { heldTouchFree } from "@/motion/heldTouchFree";
+import { MotionGlyph } from "@/motion/MotionGlyph";
 
 import { closeNowPlaying, pressFollowsUiTap, tapCloseNowPlayingOnUi } from "./sheet";
 import { useUiTap } from "./uiTap";
+
+/** A top button's glyph: its ink fades with the artwork's ground, where a tone's only would. */
+export function TopGlyph({ icon, color }: { icon: typeof IconChevronDown; color: string }) {
+  return (
+    <MotionGlyph
+      icon={icon}
+      size={ICON.button.size}
+      color={color}
+      strokeWidth={ICON.button.stroke}
+    />
+  );
+}
 
 /** Travel before the sheet's drag down takes the touch over, as `DismissArea`'s, in dp. */
 const DRAG_SLOP = CELL * 1.5;
@@ -36,7 +50,13 @@ export function CloseHandle({ label, ink }: { label: string; ink?: string | unde
   });
   return (
     <GestureDetector gesture={tap}>
-      <IconButton icon={IconChevronDown} label={label} ink={ink} onPress={close} />
+      <IconButton
+        icon={IconChevronDown}
+        label={label}
+        ink={ink}
+        onPress={close}
+        renderIcon={(color) => <TopGlyph icon={IconChevronDown} color={color} />}
+      />
     </GestureDetector>
   );
 }

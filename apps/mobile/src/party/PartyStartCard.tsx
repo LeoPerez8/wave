@@ -11,6 +11,7 @@ import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { openOverlay } from "@/overlay/overlay";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
@@ -45,41 +46,47 @@ function PartyStartCard({ close }: { close: () => void }) {
         <Text accessibilityRole="header" variant="title3">
           {text.title}
         </Text>
-        <Text variant="subheadline" tone={canStart ? "secondary" : "foreground"}>
-          {lead}
-        </Text>
-        {canStart && (
-          <Text variant="subheadline" tone="secondary">
-            {text.privacy}
+        <MotionSlot swapKey={lead}>
+          <Text variant="subheadline" tone={canStart ? "secondary" : "foreground"}>
+            {lead}
           </Text>
-        )}
+        </MotionSlot>
+        <MotionSlot>
+          {canStart && (
+            <Text variant="subheadline" tone="secondary">
+              {text.privacy}
+            </Text>
+          )}
+        </MotionSlot>
       </View>
       {/* Off a network the card only says why; the choices come back with a Wi-Fi or hotspot. */}
-      {canStart && (
-        <>
-          <Hairline />
-          <SettingsSwitch
-            label={text.approveEach}
-            line={settings.approveEach ? text.approveEachOn : text.approveEachOff}
-            value={settings.approveEach}
-            onValueChange={(approveEach) => partySettings.set({ ...settings, approveEach })}
-          />
-          {/* The count's own group: its label and line over the choice, set apart from the switch. */}
-          <View style={{ gap: CELL * 1.5, paddingTop: CELL, paddingBottom: CELL * 2 }}>
-            <SettingsRow label={text.perGuest} line={text.perGuestLine} compact />
-            <SegmentedControl<PerGuest>
-              label={text.perGuest}
-              fill
-              segments={PARTY_REQUESTS_PER_GUEST.choices.map((count) => ({
-                id: String(count) as PerGuest,
-                label: String(count),
-              }))}
-              selected={String(settings.perGuest) as PerGuest}
-              onSelect={(id) => partySettings.set({ ...settings, perGuest: Number(id) })}
+      <MotionSlot>
+        {canStart && (
+          <View style={{ gap: CELL }}>
+            <Hairline />
+            <SettingsSwitch
+              label={text.approveEach}
+              line={settings.approveEach ? text.approveEachOn : text.approveEachOff}
+              value={settings.approveEach}
+              onValueChange={(approveEach) => partySettings.set({ ...settings, approveEach })}
             />
+            {/* The count's own group: its label and line over the choice, set apart from the switch. */}
+            <View style={{ gap: CELL * 1.5, paddingTop: CELL, paddingBottom: CELL * 2 }}>
+              <SettingsRow label={text.perGuest} line={text.perGuestLine} compact />
+              <SegmentedControl<PerGuest>
+                label={text.perGuest}
+                fill
+                segments={PARTY_REQUESTS_PER_GUEST.choices.map((count) => ({
+                  id: String(count) as PerGuest,
+                  label: String(count),
+                }))}
+                selected={String(settings.perGuest) as PerGuest}
+                onSelect={(id) => partySettings.set({ ...settings, perGuest: Number(id) })}
+              />
+            </View>
           </View>
-        </>
-      )}
+        )}
+      </MotionSlot>
       <View className="flex-row flex-wrap items-center justify-end" style={{ columnGap: CELL * 3 }}>
         <TextButton label={text.cancel} tone="secondary" disabled={opening} onPress={close} />
         <TextButton

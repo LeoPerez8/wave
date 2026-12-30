@@ -132,6 +132,7 @@ const [
     IconRepeatOnce: "i",
     IconX: "i",
   }),
+  "@/motion/FlightLayer": stubModule("export const FlightEnd = ({ children }) => children;"),
   "@legendapp/list/reanimated": stubModule(`
       import { createElement, memo } from ${react};
       // Every row drawn, as Legend List draws the ones on screen: each item through renderItem.
@@ -272,6 +273,7 @@ const [
   "@/catalog/Artwork": stubModule('export const Artwork = "artwork";'),
   "@/catalog/MemberCircle": stubModule(nothing("MemberCircle")),
   "@/motion/Press": stubModule('export const Press = "press";'),
+  "./playerMorph": stubModule("export const TurnedPart = ({ children }) => children;"),
   "./playingAdder": stubModule("export const usePlayingAdder = () => undefined;"),
 });
 
@@ -309,7 +311,8 @@ test("a new song rises into the visible Queue header without replacing the playe
       );
     await act(() => renderer.update(header("b", true)));
     assert.equal(press, renderer.root.findByType("press" as never));
-    assert.equal(entrance().length, 1);
+    // The cover, the title and the artist, each inside the place it keeps.
+    assert.equal(entrance().length, 3);
     const rise = entrance()[0]!.props.entering({});
     assert.ok(rise.initialValues.transform[0].translateY > 0);
     assert.equal(rise.animations.transform[0].translateY, 0);

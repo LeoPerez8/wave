@@ -44,7 +44,7 @@ describe("DJ is artists only", () => {
     const [air, portishead, burial] = ["Air", "Portishead", "Burial"].map((name) =>
       djArtistTile(name)!,
     ) as [DjTile, DjTile, DjTile];
-    const rows = [{ of: air.key, after: air.key, waiting: 0 }];
+    const rows = [{ of: air.key, after: air.key, waiting: 0, opened: [] }];
     const now = { ...djOpened([burial, air]), rows };
 
     assert.deepEqual(djSelectionRestored(now, [portishead, air]), {
