@@ -1,5 +1,5 @@
 import { MOTION_MS } from "@wave/core";
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import {
   createAnimatedComponent,
   Easing,
@@ -28,13 +28,13 @@ export function PlayPauseGlyph({
 }) {
   const progress = useSharedValue(playing ? 1 : 0);
   const reduceMotion = useReducedMotion();
-  useEffect(() => {
+  useLayoutEffect(() => {
     progress.set(
       reduceMotion
         ? Number(playing)
         : withTiming(Number(playing), {
             ...timingConfig(motionDuration(MOTION_MS.playerControl)),
-            easing: Easing.inOut(Easing.cubic),
+            easing: Easing.out(Easing.cubic),
           }),
     );
   }, [playing, progress, reduceMotion]);

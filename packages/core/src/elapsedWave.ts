@@ -18,7 +18,7 @@ export type ElapsedWave = {
   /** Put the local lift at the start of this lobe (the remaining side of the playhead). */
   liftAtStart?: boolean;
   /** A temporary pulse: its centre along the elapsed wave and its height in dp. */
-  pulse?: { readonly position: number; readonly lift: number; readonly reach?: number };
+  pulse?: { readonly position: number; readonly lift: number };
 };
 
 /** The wave's SVG path. Runs on the UI thread too (a worklet), as the scrubber follows a finger. */
@@ -73,7 +73,7 @@ export interface ScrubberWaveInput {
   /** Local touch and speed lift, applied on both sides of the playhead. */
   readonly lift?: number;
   /** A pulse's absolute position on the full bar and its height in dp. */
-  readonly pulse?: { readonly position: number; readonly lift: number };
+  readonly pulse?: { readonly position: number; readonly lift: number; readonly reach?: number };
 }
 
 /** The globally anchored crest shared by the full-width and split scrubber paths. */

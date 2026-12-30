@@ -156,6 +156,7 @@ export function Scrubber() {
   const reduceMotion = useReducedMotion();
   const pulsePosition = useSharedValue(-2);
   const pulseLift = useSharedValue(0);
+  const travelling = useSharedValue(false);
   const seenSeek = useRef(seek.sequence);
   const entryPulse = useRef({ entryKey, pending: false, playing });
   useLayoutEffect(() => {
@@ -178,6 +179,7 @@ export function Scrubber() {
     }
     cancelAnimation(pulsePosition);
     cancelAnimation(pulseLift);
+    travelling.set(true);
     pulseLift.set(PULSE_LIFT);
     pulsePosition.set(-0.12);
     pulsePosition.set(
@@ -192,7 +194,7 @@ export function Scrubber() {
         },
       ),
     );
-  }, [entryKey, playing, width, duration, reduceMotion, pulsePosition, pulseLift]);
+  }, [entryKey, playing, width, duration, reduceMotion, pulsePosition, pulseLift, travelling]);
   useLayoutEffect(() => {
     if (seenSeek.current === seek.sequence) return;
     seenSeek.current = seek.sequence;
@@ -204,10 +206,11 @@ export function Scrubber() {
       pulseLift.set(0);
       return;
     }
+    travelling.set(false);
     pulsePosition.set(Math.max(0, Math.min(1, seek.positionMs / duration)));
     pulseLift.set(PULSE_LIFT);
     pulseLift.set(withTiming(0, timingConfig(motionDuration(MOTION_MS.rowRemoval))));
-  }, [seek, duration, reduceMotion, pulsePosition, pulseLift]);
+  }, [seek, duration, reduceMotion, pulsePosition, pulseLift, travelling]);
   const ghostPhase = useSharedValue(NO_GHOST);
   useEffect(() => {
     if (periodMs === null) {
@@ -368,7 +371,13 @@ export function Scrubber() {
       amplitude: AMPLITUDE,
       lift,
       ...(pulse > 0 && pulseAt >= -0.12 && pulseAt <= 1.12
-        ? { pulse: { position: pulseAt * barWidth, lift: pulse, reach: barWidth * 0.105 } }
+        ? {
+            pulse: {
+              position: pulseAt * barWidth,
+              lift: pulse,
+              reach: travelling.get() ? barWidth * 0.105 : 16,
+            },
+          }
         : {}),
     });
   });
