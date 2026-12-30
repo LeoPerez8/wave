@@ -369,7 +369,7 @@ export const useFlightHeading = (key: string): "from" | "to" | "rest" | "" =>
   useSyncExternalStore(flights.subscribe, () => {
     const flight = flights.get().get(key);
     if (flight === undefined) return "";
-    return flight.stage === "resting" ? "rest" : flight.heading;
+    return flight.stage === "resting" ? "rest" : flight.towards;
   });
 
 /**

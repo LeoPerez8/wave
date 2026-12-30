@@ -81,7 +81,6 @@ export function ArtistHero({
       <FlightEnd
         flight={flight}
         part="portrait"
-        radius={0}
         style={{ position: "absolute", top: photoTop, left: 0 }}
       >
         <ArtistImage
