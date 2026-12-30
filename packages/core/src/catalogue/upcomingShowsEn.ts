@@ -1,6 +1,8 @@
 /** Home's Upcoming Shows section and its show cards. */
 export const upcomingShowsEn = {
   title: "Upcoming Shows",
+  /** The stamp on a ticket not dealt with yet. */
+  new: "New",
   hide: "Hide this ticket",
   hidden: "Ticket hidden",
   soldOut: "Sold out",

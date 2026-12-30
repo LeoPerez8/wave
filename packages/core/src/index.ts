@@ -4352,6 +4352,7 @@ export type { DateShape } from "./formatting.ts";
 export { showCardDate } from "./showCard.ts";
 export type { ShowCardDate } from "./showCard.ts";
 export * from "./homeFollow.ts";
+export * from "./ticketPile.ts";
 export { genrePlayShares } from "./recap.ts";
 export { statsGenrePodium, countedGenreSongIds } from "./statsGenres.ts";
 export { chartCellAt } from "./chartCells.ts";

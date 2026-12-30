@@ -7,16 +7,18 @@ import {
   RADIUS,
   contrastRatio,
   showCardDate,
+  ticketPile,
   type FollowShow,
   type FollowedArtist,
 } from "@wave/core";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Linking, View, useWindowDimensions } from "react-native";
 
 import { IconButton } from "@/components/IconButton";
 import IconEyeOff from "@tabler/icons-react-native/IconEyeOff";
 import { showUndoToast } from "@/overlay/undoToast";
 import { persistedSetting } from "@/lib/persistedSetting";
+import { useScreenSight } from "@/lib/screenSight";
 import { OnlinePortrait } from "@/catalog/OnlinePortrait";
 import { Barcode, Perforation } from "./TicketPrint";
 import { ShowStack } from "./ShowStack";
@@ -33,11 +35,14 @@ import { openOverlay } from "@/overlay/overlay";
 
 import { appLog } from "@/log/appLog";
 import { useHomeRefresh } from "./HomeRefreshControl";
+import { afterLeaving } from "./afterLeaving";
+import { markTicketSeen, seenTickets } from "./seenTickets";
 import { useHomeFollow } from "./useHomeFollow";
 
 /** A fixed date strip beside the artist portrait. */
 const ShowCard = memo(function ShowCard({
   next,
+  fresh,
   fontScale,
   remaining,
   show,
@@ -46,6 +51,8 @@ const ShowCard = memo(function ShowCard({
   stubWidth,
 }: {
   next: () => void;
+  /** Not dealt with yet: the stub carries the New stamp. */
+  fresh: boolean;
   fontScale: number;
   remaining: number;
   show: FollowShow;
@@ -72,7 +79,7 @@ const ShowCard = memo(function ShowCard({
     <Press
       accessibilityRole="link"
       accessibilityLiveRegion="polite"
-      accessibilityLabel={`${names}, ${date.spoken}, ${show.festivalName ? show.festivalName + ", " : ""}${city}, ${show.venue}${remaining ? ", " + copy.more(remaining) : ""}`}
+      accessibilityLabel={`${fresh ? copy.new + ", " : ""}${names}, ${date.spoken}, ${show.festivalName ? show.festivalName + ", " : ""}${city}, ${show.venue}${remaining ? ", " + copy.more(remaining) : ""}`}
       accessibilityHint={hint}
       accessibilityActions={
         remaining ? [{ name: "next", label: strings.playbackText.next }] : undefined
@@ -178,6 +185,28 @@ const ShowCard = memo(function ShowCard({
               </Text>
             )}
           </View>
+          {fresh && (
+            <View
+              style={{
+                alignSelf: "center",
+                backgroundColor: dark ? "#ffffff" : "#000000",
+                borderRadius: RADIUS.row,
+                paddingHorizontal: CELL,
+                paddingVertical: 2,
+                transform: [{ rotate: "-9deg" }],
+              }}
+            >
+              <Text
+                variant="caption"
+                weight={600}
+                tone="none"
+                numberOfLines={1}
+                style={{ color: dark ? "#000000" : "#ffffff", letterSpacing: 1.5 }}
+              >
+                {copy.new.toUpperCase()}
+              </Text>
+            </View>
+          )}
           <View style={{ gap: 5 }}>
             <Barcode color={ink.color} />
             <Text
@@ -213,6 +242,20 @@ const hiddenTickets = persistedSetting<ReadonlySet<string>>({
   write: (ids) => (ids.size ? JSON.stringify([...ids]) : null),
 });
 
+/** Past a tab switch or a push, so putting the pile back costs the navigation nothing. */
+const LEAVE_MS = 600;
+
+/** The pile as this visit shows it. */
+interface Pile {
+  readonly cards: readonly FollowShow[];
+  /** The seen shows its order is made from. */
+  readonly seen: ReadonlySet<string>;
+  /** Counts the times Home was left with the pile moved: each starts it from the top again. */
+  readonly visit: number;
+  /** The ticket put on top by hiding another, or by its Undo. */
+  readonly first?: string | undefined;
+}
+
 /** The nearest ticket fills the shelf between the page margins. */
 const showCardWidth = (width: number): number => width - grid.margin * 2;
 
@@ -242,24 +285,51 @@ export function UpcomingShows({
   const copy = strings.upcomingShows;
   const iconInk = useThemeColor("on-recap");
   const hidden = hiddenTickets.useValue();
-  const [first, setFirst] = useState<string>();
+  const seen = seenTickets.useValue();
+  // The order holds through a visit, so a ticket just dealt with stays where the swipe left it.
+  const [pile, setPile] = useState<Pile>(() => ({ cards, seen, visit: 0 }));
+  if (pile.cards !== cards) {
+    const known = new Set(pile.cards.map((show) => show.id));
+    setPile(
+      cards.every((show) => known.has(show.id))
+        ? { ...pile, cards }
+        : { cards, seen, visit: pile.visit },
+    );
+  }
+  const sight = useScreenSight();
+  const turned = useRef(false);
+  useEffect(() => {
+    const restart = () => {
+      const seen = seenTickets.get();
+      const moved = turned.current;
+      turned.current = false;
+      setPile((pile) =>
+        moved || pile.first !== undefined || pile.seen !== seen
+          ? { cards: pile.cards, seen, visit: pile.visit + 1 }
+          : pile,
+      );
+    };
+    return afterLeaving(sight, LEAVE_MS, restart);
+  }, [sight]);
   const rows = useMemo(() => {
-    const visible = cards.flatMap((show) => {
+    const visible = ticketPile(cards, pile.seen).flatMap((show) => {
       if (hidden.has(show.id)) return [];
       const artist = followsByKey.get(show.artistKey);
       return artist ? [{ show, artist }] : [];
     });
-    const index = visible.findIndex(({ show }) => show.id === first);
+    const index = visible.findIndex(({ show }) => show.id === pile.first);
     return index > 0 ? [...visible.slice(index), ...visible.slice(0, index)] : visible;
-  }, [cards, followsByKey, first, hidden]);
+  }, [cards, followsByKey, pile.first, pile.seen, hidden]);
   const hide = (index: number) => {
     const id = rows[index]!.show.id;
-    setFirst(rows[(index + 1) % rows.length]?.show.id);
+    const first = rows[(index + 1) % rows.length]?.show.id;
+    setPile((pile) => ({ ...pile, first }));
+    markTicketSeen(id);
     hiddenTickets.set(new Set(hiddenTickets.get()).add(id));
     void showUndoToast(copy.hidden, () => {
       const restored = new Set(hiddenTickets.get());
       restored.delete(id);
-      setFirst(id);
+      setPile((pile) => ({ ...pile, first: id }));
       hiddenTickets.set(restored);
     });
   };
@@ -267,15 +337,24 @@ export function UpcomingShows({
     appLog("info", "WaveShows", `Home cards=${cards.length} tickets=${rows.length}`);
   }, [cards.length, rows.length]);
   const ids = useMemo(() => rows.map((row) => row.show.id), [rows]);
+  const sentBack = useCallback(
+    (index: number) => {
+      turned.current = true;
+      const id = ids[index];
+      if (id !== undefined) markTicketSeen(id);
+    },
+    [ids],
+  );
   return (
     <ShelfSlot heightDelta={heightDelta}>
       {rows.length > 0 && (
         <TitledSection title={title}>
           <ShowStack
             heightDelta={heightDelta}
-            key={JSON.stringify(ids)}
+            key={JSON.stringify([pile.visit, ids])}
             width={cardWidth}
             size={rows.length}
+            onSentBack={sentBack}
           >
             {(index, next, front) => {
               const { artist, show } = rows[index]!;
@@ -283,6 +362,7 @@ export function UpcomingShows({
                 <>
                   <ShowCard
                     next={next}
+                    fresh={!seen.has(show.id)}
                     fontScale={fontScale}
                     remaining={rows.length - 1}
                     show={show}
@@ -323,11 +403,13 @@ function showActions(
   const city = show.soldOut ? copy.soldOut + " · " + show.city : show.city;
   const hint = show.announcement ? copy.opensAnnouncement : copy.opensTickets;
   const openTickets = () => {
+    markTicketSeen(show.id);
     void Linking.openURL(show.ticketUrl).catch(() =>
       showMessage(names, show.announcement ? copy.announcementFailed : copy.openFailed),
     );
   };
   const goToArtist = () => {
+    markTicketSeen(show.id);
     void openFollowedArtist(artist).catch(() => {});
   };
   // Keep the artist destination and the event link in the same order.
