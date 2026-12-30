@@ -92,6 +92,11 @@ export function MotionSlot({
       const next = layout.height;
       const previous = last.current;
       if (previous === next) return;
+      // Where the slot is centred, its own height moves the content by fractions of a pixel, and
+      // the same content measures a pixel more or less. Following that would restart the move for
+      // ever, each restart adding to the error until the content blinks out. A preview still
+      // needs its handover.
+      if (!heightDelta && previous !== undefined && Math.abs(next - previous) < 1) return;
       last.current = next;
       // Hand the preview back to natural layout once, retaining the slot's enter/exit animation.
       if (heightDelta) {
