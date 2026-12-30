@@ -131,6 +131,7 @@ const timelineRequest = (method: string, path: string, body: string | null): boo
 const PULL = /^\/v1\/pull(\?since=[0-9A-Za-z_-]*)?$/;
 /** A show check's request, exactly as the service's show routes take it. */
 const showRequest = (path: string): boolean => {
+  if (path === "/v1/shows/calendar") return true;
   const at = path.indexOf("?");
   if (at < 0 || path.includes("#")) return false;
   return path.slice(0, at) === "/v1/shows"

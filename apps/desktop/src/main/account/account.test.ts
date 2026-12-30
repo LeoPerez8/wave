@@ -450,7 +450,7 @@ test("a show check's routes go out with the session, and nothing else of theirs"
   const account = app.open({
     fetch: async (input, init) => {
       const url = String(input);
-      if (!url.includes("/v1/ticketmaster/") && !url.includes("/v1/shows?"))
+      if (!url.includes("/v1/ticketmaster/") && !url.includes("/v1/shows"))
         return app.fetch(input, init);
       asked.push(new URL(url).pathname + new URL(url).search);
       return new Response("{}", { status: 200 });
@@ -459,14 +459,21 @@ test("a show check's routes go out with the session, and nothing else of theirs"
   await account.signIn();
   const routes = [
     "/v1/shows?artist=Sigur%20R%C3%B3s&countryCode=BR",
+    "/v1/shows/calendar",
     "/v1/ticketmaster/attractions?keyword=Sigur%20R%C3%B3s",
     "/v1/ticketmaster/events?attractionId=K8vZ9171o-f&countryCode=BR",
   ];
   for (const path of routes)
     assert.deepEqual(await account.request("GET", path, null), { status: 200, body: "{}" });
   assert.deepEqual(asked, routes);
+  await assert.rejects(account.request("GET", "/v1/shows/calendar", "{}"), {
+    code: "ERR_WAVE_FORBIDDEN_REQUEST",
+  });
   for (const [method, path] of [
     ["POST", routes[0]!],
+    ["POST", "/v1/shows/calendar"],
+    ["GET", "/v1/shows/calendar?artist=A"],
+    ["GET", "/v1/shows/calendar/"],
     ["GET", "/v1/ticketmaster/events?attractionId=../x&countryCode=BR"],
     ["GET", "/v1/ticketmaster/events?attractionId=K1&countryCode=BR&size=9"],
     ["GET", "/v1/ticketmaster/venues?keyword=x"],
