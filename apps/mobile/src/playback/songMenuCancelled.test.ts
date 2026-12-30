@@ -8,6 +8,7 @@ import { loadWithStubs, nativeStubs, stubImports } from "../perf/renderHarness.t
 
 const state = {
   opened: 0,
+  lookups: true,
   done: Promise.resolve() as Promise<unknown>,
   sound: (_missing: boolean): void => {},
 };
@@ -29,8 +30,10 @@ const [{ openTrackActionsById }, { runPressedAt }] = await loadWithStubs<
       songStatesRead: "() => true",
       readSongStates: "async () => {}",
     },
+    "@/settings/lyricsAndGenre": {
+      lyricsAndGenreLookupsEnabled: "() => globalThis.songMenuCancelledTest.lookups",
+    },
     "@/library/findLyricsAndGenre": {
-      lyricsAndGenreLookupsEnabled: "() => true",
       readMenuSound:
         "() => new Promise((resolve) => { globalThis.songMenuCancelledTest.sound = resolve; })",
     },
@@ -56,3 +59,15 @@ for (const cancelled of [true, false]) {
     assert.equal(state.opened, cancelled ? 0 : 1);
   });
 }
+
+test("a song's menu stays closed when a scroll takes the touch during its first read", async () => {
+  state.opened = 0;
+  // Without lookups the first read is the only one: its own check has to stop the menu.
+  state.lookups = false;
+  let allowed = true;
+  runPressedAt(undefined, () => openTrackActionsById(1), { menuAllowed: () => allowed });
+  allowed = false;
+  await settle();
+  await state.done;
+  assert.equal(state.opened, 0);
+});
