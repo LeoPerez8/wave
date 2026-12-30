@@ -154,10 +154,7 @@ function HomeContent({
               empty: true,
               mobile: true,
             }).map((item) =>
-              typeof item === "string" ? null : HomeNativeSection &&
-                item.section === "upcoming-shows" ? (
-                <HomeNativeSection key={item.section} id={item.section} />
-              ) : (
+              typeof item === "string" ? null : (
                 <HomeSection
                   key={item.section}
                   id={item.section}
@@ -210,12 +207,6 @@ const Most = createContext<Lists["mostPlayed"]>(undefined);
 const Favorites = createContext<Lists["favorites"]>(undefined);
 const NONE: Lists = {};
 
-const HomeNativeSection =
-  process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_HOME === "1"
-    ? (require("@/home/HomeNativeSection") as typeof import("@/home/HomeNativeSection"))
-        .HomeNativeSection
-    : null;
-
 function StagedShelf({
   id,
   selection,
@@ -264,11 +255,7 @@ function StagedShelf({
       pointerEvents="box-none"
       style={{ marginBottom: -overlap, paddingHorizontal: grid.margin }}
     >
-      {HomeNativeSection && id === "upcoming-shows" ? (
-        <HomeNativeSection id={id} />
-      ) : (
-        <HomeSection id={id} home={home} selection={selection} />
-      )}
+      <HomeSection id={id} home={home} selection={selection} />
     </View>
   );
 }

@@ -9,6 +9,7 @@ import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 import Animated, {
   Easing,
+  type SharedValue,
   type EntryAnimationsValues,
   type ExitAnimationsValues,
   LayoutAnimationConfig,
@@ -70,22 +71,36 @@ export function MotionSlot({
   children,
   swapKey,
   active = true,
+  heightDelta,
 }: {
   children?: ReactNode;
   swapKey?: string | number | undefined;
   active?: boolean | undefined;
+  /** A child can preview its pending height without resizing the measured view on every frame. */
+  heightDelta?: SharedValue<number> | undefined;
 }) {
   const reduced = useReducedMotion();
   const moving = active && !reduced;
   const last = useRef<number | undefined>(undefined);
   const height = useSharedValue<number | undefined>(undefined);
-  const frame = useAnimatedStyle(() => ({ height: height.get() }));
+  const frame = useAnimatedStyle(() => {
+    const natural = height.get();
+    return { height: heightDelta && natural !== undefined ? natural + heightDelta.get() : natural };
+  });
   const measure = useCallback(
     ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
       const next = layout.height;
       const previous = last.current;
       if (previous === next) return;
       last.current = next;
+      // Hand the preview back to natural layout once, retaining the slot's enter/exit animation.
+      if (heightDelta) {
+        heightDelta.set(0);
+        if (previous && next > 0) {
+          height.set(next);
+          return;
+        }
+      }
       height.set(
         moving && previous !== undefined
           ? withTiming(next, {
@@ -95,7 +110,7 @@ export function MotionSlot({
           : next,
       );
     },
-    [height, moving],
+    [height, moving, heightDelta],
   );
   useLayoutEffect(() => {
     if (!moving) height.set(last.current);

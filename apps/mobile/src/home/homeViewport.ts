@@ -216,20 +216,3 @@ export const homeMenuCommand = (
     ? { action: command.action, gesture: command.gesture }
     : null;
 };
-
-/**
- * The tickets published to the carousel around [first]: every one up to the shelf's bound, so
- * a fling never outruns them; past it, a window with a third of it behind the first in sight.
- */
-export function showWindow(total: number, first: number) {
-  if (total <= MAX_HOME_CARDS) return { start: 0, end: total };
-  const start = Math.max(
-    0,
-    Math.min(first - Math.floor(MAX_HOME_CARDS / 3), total - MAX_HOME_CARDS),
-  );
-  return { start, end: start + MAX_HOME_CARDS };
-}
-
-/** The carousel's height at [fontScale]: two lines per label even while a shorter ticket scrolls past. */
-export const showTicketRowHeight = (fontScale: number): number =>
-  80 + Math.ceil(120 * Math.max(1, fontScale));

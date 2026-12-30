@@ -510,3 +510,15 @@ The owner kept six cards, requested denser listening data including musical age,
 The owner specified that full screen hides every control and page indicator. One tap anywhere exits to the current card. A horizontal swipe changes cards while staying in full screen. Sound and sharing remain available in the regular viewer.
 
 The owner approved the six-card study with tap to exit full screen and swipe to change posters. It replaces the first two studies for implementation.
+
+## Home concert ticket stack (#3180)
+
+The owner chose a single stack with a fixed date column and rejected tearing and rotation on hold. Swiping anywhere on the ticket moves it to the back. The revised Canvas study is pending approval.
+
+The owner rejected the small portrait and the standalone HTML mockup. The revised Wave Canvas study uses the Home component with a large inset portrait, a name and date footer, and a perforated right stub matching the React Bits Tear Ticket reference. Pending review.
+
+The owner flagged the tinted ticket colour. The current Canvas study uses the reference graphite with neutral text and barcode ink, scoped to tickets. Pending review.
+
+The typography pass groups the weekday with the date and moves them below the artist at larger text sizes. The stack now exposes only the upper edges of the rear tickets. Checked in Canvas with sample shows, including 150% and 200% text. Pending review.
+
+The owner approved the refined ticket stack for Android. The original tearing gesture and standalone HTML study were rejected.
