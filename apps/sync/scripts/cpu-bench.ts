@@ -12,6 +12,10 @@
  * of the next nine and the median of the last forty (`warm`), in ms, with what went to Turso and
  * came back. `RUNS` sets how many requests it sends (120). The account takes 100,000 songs: set
  * up a new one when a push scenario answers 413.
+ *
+ * "calendar sparse" (200 follows, ten dates) and "calendar full" (5,000 follows, no dates)
+ * replace this fixture account's follows. They run the Worker's startup warm-up before timing,
+ * so cold is the first real request after startup, and report startup separately.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -23,6 +27,7 @@ import { migrate } from "../src/migrations.ts";
 import { type RateLimiter, createSyncService, serviceMemory } from "../src/service.ts";
 import { fakeTurso } from "../src/testing.ts";
 import { tursoDatabase } from "../src/turso.ts";
+import { warmUp } from "../src/warmup.ts";
 
 const [, , command, dir = "", dbKind = "libsql", scenario = ""] = process.argv;
 const path = join(dir, "bench.db");
@@ -216,7 +221,42 @@ const main = async (): Promise<void> => {
   let n = Date.now();
   const fresh = <T>(count: number, make: (id: string, at: number) => T): T[] =>
     Array.from({ length: count }, () => make(`new-${process.pid}-${++n}`, Date.now()));
+  const calendar = scenario === "calendar sparse" || scenario === "calendar full";
+  if (calendar) {
+    const count = scenario === "calendar full" ? limits.maxFollows : 200;
+    await file.execute({ sql: "DELETE FROM follows WHERE account_id=?", args: [ACCOUNT] });
+    await file.execute("DELETE FROM weekly_shows WHERE artist_key GLOB 'artist[0-9]*'");
+    await file.execute({
+      sql: `WITH RECURSIVE artists(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM artists WHERE i<?)
+            INSERT INTO follows (account_id,id,change_no,changed_at,phone_id,deleted,name,level)
+            SELECT ?, 'artist'||i,i,1,'phone',0,'artist'||i,'shows' FROM artists`,
+      args: [count, ACCOUNT],
+    });
+    if (scenario === "calendar sparse") {
+      for (let i = 1; i <= 10; i++) {
+        const key = `artist${i}`;
+        const shows = [
+          {
+            id: `weekly:${i}`,
+            artistKey: key,
+            country: "BR",
+            startsAt: "2027-01-22T21:00:00-03:00",
+            city: "Rio",
+            venue: "Arena",
+            ticketUrl: "https://example.com/tickets",
+          },
+        ];
+        await file.execute({
+          sql: "INSERT INTO weekly_shows (artist_key, week, state, shows, suppressed) VALUES (?, '2026-12-28', '{}', ?, '[]')",
+          args: [key, JSON.stringify(shows)],
+        });
+      }
+    }
+  }
+  const readCalendar = () => request("GET", "/v1/shows/calendar");
   const scenarios: Record<string, () => Request> = {
+    "calendar sparse": readCalendar,
+    "calendar full": readCalendar,
     "session+1 query": () => request("GET", "/v1/invites"),
     "empty pull": () => request("GET", `/v1/pull?since=${rows + 10_000_000}`),
     "pull 200 songs": () => request("GET", "/v1/pull?since=0"),
@@ -252,6 +292,11 @@ const main = async (): Promise<void> => {
       }),
     });
     await answer.json();
+  }
+  if (calendar) {
+    const start = performance.now();
+    await warmUp();
+    console.log("isolate warm-up ms", (performance.now() - start).toFixed(2));
   }
   const make = scenarios[scenario];
   if (make === undefined) throw new Error(`scenarios: ${Object.keys(scenarios).join(", ")}`);

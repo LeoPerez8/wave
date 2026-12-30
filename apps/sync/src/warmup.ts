@@ -49,6 +49,24 @@ const answer = (sql: string) => {
   }
   if (sql.startsWith("SELECT change_seq")) return result(["change_seq"], [[integer(0)]]);
   if (sql.startsWith("INSERT INTO log_usage")) return result(["bytes"], [[integer(1)]]);
+  if (sql.startsWith("WITH followed")) {
+    const show = {
+      id: "weekly:1",
+      artistKey: "warm-up",
+      country: "BR",
+      startsAt: "2027-01-22T21:00:00-03:00",
+      city: "Rio",
+      venue: "Arena",
+      ticketUrl: "https://example.com/tickets",
+    };
+    return result(
+      ["artist_key", "artists", "shows", "suppressed"],
+      [
+        [text(""), text('["warm-up"]'), text(""), text("")],
+        [text("warm-up"), text(""), text(JSON.stringify([show])), text("[]")],
+      ],
+    );
+  }
   if (sql.startsWith("WITH page")) {
     return result(
       ["t", "change_no", "wire"],
@@ -237,6 +255,7 @@ const requests = (): Request[] => [
   request("GET", "/v1/pull?since=0"),
   request("GET", "/v1/collaboration/pull?playlist=warm-up"),
   request("GET", "/v1/invites"),
+  request("GET", "/v1/shows/calendar"),
   request("GET", "/v1/orbits"),
   request("PUT", "/v1/orbit", orbit()),
   request("POST", "/v1/listening", {
