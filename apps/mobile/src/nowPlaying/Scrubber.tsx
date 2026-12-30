@@ -62,7 +62,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { playhead, usePlayheadDuration } from "./playhead";
 import { scrubDecay, scrubLift, SPEED_LIFT, TOUCH_LIFT } from "./scrubMotion";
-import { ScrubberWaveLayers, scrubberWaveHeight } from "./ScrubberWaveLayers";
+import { SCRUBBER_BAR_WIDTH, ScrubberWaveLayers, scrubberWaveHeight } from "./ScrubberWaveLayers";
 
 /** How far a screen reader's increment / decrement moves the playhead. */
 const STEP_MS = 10_000;
@@ -72,7 +72,6 @@ const TOUCH_HEIGHT = CELL * 6;
 /** Grows the touch box to Core's grab reach beyond the layout, so nothing around it moves. */
 const HIT_SLOP = scrubHitSlop(TOUCH_HEIGHT);
 
-const BAR = 2;
 const BAR_SCRUBBING = CELL / 2;
 /** The playing-song underline's wave, scaled up (same wavelength : amplitude). */
 const WAVELENGTH = CELL * 2;
@@ -374,7 +373,7 @@ export function Scrubber() {
   }));
   const remainingWaveProps = useAnimatedProps<PathProps>(() => ({
     d: wave.get(),
-    strokeWidth: BAR + (BAR_SCRUBBING - BAR) * pressure.get(),
+    strokeWidth: SCRUBBER_BAR_WIDTH + (BAR_SCRUBBING - SCRUBBER_BAR_WIDTH) * pressure.get(),
   }));
   const ghostProps = useAnimatedProps<PathProps>(() => {
     const phase = ghostPhase.get();
