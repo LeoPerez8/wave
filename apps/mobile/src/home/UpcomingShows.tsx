@@ -35,6 +35,7 @@ import { openOverlay } from "@/overlay/overlay";
 
 import { appLog } from "@/log/appLog";
 import { useHomeRefresh } from "./HomeRefreshControl";
+import { afterLeaving } from "./afterLeaving";
 import { markTicketSeen, seenTickets } from "./seenTickets";
 import { useHomeFollow } from "./useHomeFollow";
 
@@ -298,9 +299,7 @@ export function UpcomingShows({
   const sight = useScreenSight();
   const turned = useRef(false);
   useEffect(() => {
-    let leaving: ReturnType<typeof setTimeout> | undefined;
     const restart = () => {
-      leaving = undefined;
       const seen = seenTickets.get();
       const moved = turned.current;
       turned.current = false;
@@ -310,19 +309,7 @@ export function UpcomingShows({
           : pile,
       );
     };
-    const stop = sight.subscribe(() => {
-      const pending = leaving !== undefined;
-      clearTimeout(leaving);
-      leaving = undefined;
-      // Rebuilt once the next screen is up. Android holds timers in the background, so a return
-      // may find it still waiting.
-      if (!sight.visible()) leaving = setTimeout(restart, LEAVE_MS);
-      else if (pending) restart();
-    });
-    return () => {
-      stop();
-      clearTimeout(leaving);
-    };
+    return afterLeaving(sight, LEAVE_MS, restart);
   }, [sight]);
   const rows = useMemo(() => {
     const visible = ticketPile(cards, pile.seen).flatMap((show) => {
