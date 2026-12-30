@@ -16,6 +16,8 @@ const [{ MotionSlot, enterContent, leaveContent }] = await loadWithStubs<
   [typeof import("./MotionSlot.tsx")]
 >([import.meta.resolve("./MotionSlot.tsx")], {
   ...nativeStubs(),
+  // The phone's file: node would pick the browser's.
+  "./slotOverflow": import.meta.resolve("./slotOverflow.android.ts"),
   "react-native-reanimated": stubModule(`
       export * from "${countingReanimated}";
       export { default } from "${countingReanimated}";
@@ -50,6 +52,22 @@ test("a slot mounts at rest, resizes once per change and retargets a closing gap
     await act(() => renderer.update(content(false)));
     measure(0);
     assert.equal(timedAnimations(), 2);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("a closed slot on Android still measures content that comes back (#3302)", async () => {
+  let renderer!: ReactTestRenderer;
+  await act(() => {
+    renderer = create(createElement(MotionSlot, null, "text"));
+  });
+  try {
+    const styles = renderer.root
+      .findAll((node) => typeof node.type === "string" && Array.isArray(node.props.style))
+      .flatMap((node) => node.props.style as { overflow?: string }[]);
+    // In a "hidden" box of height 0, Yoga answers 0 for the content and the slot never reopens.
+    assert.equal(styles.find((style) => style?.overflow)?.overflow, "scroll");
   } finally {
     await act(() => renderer.unmount());
   }
