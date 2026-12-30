@@ -64,9 +64,14 @@ let lastKey = 0;
 /** Ease-out exponential: fast to respond, quiet to settle. */
 const EASE = Easing.out(Easing.exp);
 
+/** A press's own style. Its opacity goes in `opacity`: one here is lost to the press animation. */
+export type PressStyle = StyleProp<Omit<ViewStyle, "opacity"> & { opacity?: never }>;
+
 type Props = Omit<PressableProps, "children" | "style"> & {
   className?: string;
-  style?: StyleProp<ViewStyle>;
+  style?: PressStyle;
+  /** How opaque it is at rest; the press animation dims from here. */
+  opacity?: number;
   children: ReactNode;
   /** Its label is said exactly as given, as `Text`'s `verbatim` draws words. */
   verbatim?: boolean | undefined;
@@ -130,6 +135,7 @@ const PressMotion = memo(function PressMotion({
   litAtMount,
   highlighted,
   depth,
+  restingOpacity,
   reduceMotion,
   onReady,
 }: {
@@ -137,6 +143,7 @@ const PressMotion = memo(function PressMotion({
   litAtMount: boolean;
   highlighted: boolean;
   depth: number;
+  restingOpacity: number;
   reduceMotion: boolean;
   onReady: (motion: Motion) => void;
 }) {
@@ -145,7 +152,7 @@ const PressMotion = memo(function PressMotion({
   const style = useAnimatedStyle(() => {
     const amount = Math.max(pressed.get(), lit.get());
     return {
-      opacity: 1 - amount * 0.35,
+      opacity: restingOpacity * (1 - amount * 0.35),
       transform: [{ scale: reduceMotion ? 1 : 1 - amount * depth }],
     };
   });
@@ -200,6 +207,7 @@ export function Press({
   depth = 0.04,
   motion: motionMode = "animated",
   style: staticStyle,
+  opacity = 1,
   onPressIn,
   onPressOut,
   onPress,
@@ -584,7 +592,7 @@ export function Press({
         }
         onTouchCancel?.(event);
       }}
-      style={[staticStyle, motion?.style]}
+      style={[staticStyle, opacity !== 1 && { opacity }, motion?.style]}
       onPressIn={(event) => {
         animateTo(1);
         if (haptic === "selection") void Haptics.selectionAsync();
@@ -624,6 +632,7 @@ export function Press({
           pressedTarget={pressedTarget}
           highlighted={highlighted}
           depth={depth}
+          restingOpacity={opacity}
           reduceMotion={reduceMotion}
           onReady={onMotionReady}
         />

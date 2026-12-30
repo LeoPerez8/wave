@@ -226,7 +226,8 @@ export function CardTile({
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}
       depth={0.02}
-      style={{ width: shortcut === undefined ? width : "100%", opacity: unavailable ? 0.4 : 1 }}
+      opacity={unavailable ? 0.4 : 1}
+      style={{ width: shortcut === undefined ? width : "100%" }}
     >
       {shortcut === undefined ? (
         children

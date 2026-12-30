@@ -1,11 +1,11 @@
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { ICON } from "@wave/core";
-import type { StyleProp, ViewStyle } from "react-native";
 import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import type { PressStyle } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 /** A filter pill's drawn height; its touch target reaches 48dp through slop. */
@@ -25,7 +25,7 @@ export function FilterPill({
   label: string;
   selected: boolean;
   onPress: () => void;
-  style?: StyleProp<ViewStyle>;
+  style?: PressStyle;
   /** Search and Discography use neutral fills. Only multi-select Search adds an accent check. */
   appearance?: "default" | "search" | "discography";
 }) {
