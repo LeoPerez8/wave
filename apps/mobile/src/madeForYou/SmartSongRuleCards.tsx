@@ -1,4 +1,5 @@
 import {
+  MOTION_MS,
   SMART_PLAY_WINDOWS,
   smartBitrateChoices,
   smartMinuteChoices,
@@ -9,8 +10,14 @@ import {
   type SmartRule,
   type SmartSongRule,
 } from "@wave/core";
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { View } from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
@@ -20,6 +27,9 @@ import { TextButton } from "@/components/TextButton";
 import { TextField } from "@/components/TextField";
 import { textStyle } from "@/components/textVariants";
 import { useLocalisation } from "@/localisation/localisation";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
+import { MotionSlot } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { CardEntries } from "@/overlay/CardEntries";
 
 /** Each card's operators, the same for every card. */
@@ -107,6 +117,38 @@ function Ok({
   );
 }
 
+/** The second year: it takes its half of the line from the first and gives it back. */
+function SecondYear({ shown, children }: { shown: boolean; children: ReactNode }) {
+  const reduced = useReducedMotion();
+  const open = useSharedValue(shown ? 1 : 0);
+  useEffect(() => {
+    const to = shown ? 1 : 0;
+    open.set(
+      reduced
+        ? to
+        : withTiming(to, {
+            ...timingConfig(motionDuration(MOTION_MS.skipIn)),
+            easing: Easing.out(Easing.exp),
+          }),
+    );
+  }, [open, reduced, shown]);
+  const style = useAnimatedStyle(() => ({
+    flexGrow: open.get(),
+    marginLeft: CELL * 2 * open.get(),
+    opacity: open.get(),
+  }));
+  return (
+    <Animated.View
+      pointerEvents={shown ? "auto" : "none"}
+      accessibilityElementsHidden={!shown}
+      importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
+      style={[{ flexBasis: 0, flexShrink: 1, flexDirection: "row", overflow: "hidden" }, style]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 /** A year field's text: the title3 role in ink, as the Release date screen's. */
 const FIELD = textStyle("title3").className;
 
@@ -122,15 +164,24 @@ export function ReleasedRuleCard({ rule, onDone, close }: Props<"released">) {
   const [from, setFrom] = useState(String(rule.op === "between" ? rule.value.from : rule.value));
   const [to, setTo] = useState(rule.op === "between" ? String(rule.value.to) : "");
   const chosen = smartReleasedRule(op, from, to);
-  const field = (label: string, value: string, set: (text: string) => void, first: boolean) => (
+  const field = (
+    label: string,
+    value: string,
+    set: (text: string) => void,
+    first: boolean,
+    on = true,
+  ) => (
     <View style={{ flex: 1 }}>
-      <Text variant="footnote" tone="secondary">
-        {label}
-      </Text>
+      <MotionSwap swapKey={label}>
+        <Text variant="footnote" tone="secondary">
+          {label}
+        </Text>
+      </MotionSwap>
       <TextField
         value={value}
         onChangeText={set}
         autoFocus={first}
+        editable={on}
         selectTextOnFocus
         keyboardType="number-pad"
         maxLength={4}
@@ -157,15 +208,11 @@ export function ReleasedRuleCard({ rule, onDone, close }: Props<"released">) {
           name={(choice) => song.ops.released[choice]}
           onChoose={setOp}
         />
-        <View className="flex-row" style={{ gap: CELL * 2 }}>
-          {op === "between" ? (
-            <>
-              {field(song.fromYear, from, setFrom, true)}
-              {field(song.toYear, to, setTo, false)}
-            </>
-          ) : (
-            field(song.year, from, setFrom, true)
-          )}
+        <View className="flex-row">
+          {field(op === "between" ? song.fromYear : song.year, from, setFrom, true)}
+          <SecondYear shown={op === "between"}>
+            {field(song.toYear, to, setTo, false, op === "between")}
+          </SecondYear>
         </View>
         {/* The line is kept, so OK doesn't move while a year is typed. */}
         <Text
@@ -227,15 +274,17 @@ export function QualityRuleCard({ rule, onDone, close }: Props<"quality">) {
           name={(op) => song.ops.quality[op]}
           onChoose={(op) => choose(smartRuleWith(chosen, op) as typeof rule)}
         />
-        {chosen.op !== "lossless" && (
-          <Pills
-            label={song.ops.quality[chosen.op]}
-            choices={smartBitrateChoices(rule.op === "lossless" ? null : rule.value)}
-            chosen={(kbps) => kbps === chosen.value}
-            name={song.kbps}
-            onChoose={(kbps) => choose(smartRuleWith(chosen, chosen.op, kbps) as typeof rule)}
-          />
-        )}
+        <MotionSlot swapKey={chosen.op === "lossless" ? undefined : "rates"}>
+          {chosen.op !== "lossless" && (
+            <Pills
+              label={song.ops.quality[chosen.op]}
+              choices={smartBitrateChoices(rule.op === "lossless" ? null : rule.value)}
+              chosen={(kbps) => kbps === chosen.value}
+              name={song.kbps}
+              onChoose={(kbps) => choose(smartRuleWith(chosen, chosen.op, kbps) as typeof rule)}
+            />
+          )}
+        </MotionSlot>
       </CardEntries>
       <Ok rule={chosen} onDone={onDone} close={close} />
     </>

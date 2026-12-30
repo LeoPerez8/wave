@@ -21,6 +21,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { SearchField } from "@/search/SearchField";
 import { useReducedMotion } from "@/motion/motionDuration";
 import { enterContent, leaveContent, MotionSlot } from "@/motion/MotionSlot";
+import { rowTransition } from "@/motion/rowTransition";
 import { useSearchIndex } from "@/search/searchIndex";
 import { useYtMusicSection, type YtSearchScope } from "@/search/ytMusicSearch";
 
@@ -90,19 +91,15 @@ export function DjSearch({
     Keyboard.dismiss();
     onPick(tile);
   };
-  const rows = results.map(({ tile, image }, at) => {
+  const rows = results.map(({ tile, image }) => {
     const enabled = addable(tile);
     return (
       <Animated.View
         key={tile.key}
         entering={moving ? enterContent : undefined}
         exiting={moving ? leaveContent : undefined}
+        layout={moving ? rowTransition : undefined}
       >
-        {at === 0 && (
-          <View className="justify-end" style={{ height: CELL * 6, paddingBottom: CELL }}>
-            <CatalogLine header>{strings.playbackText.artists}</CatalogLine>
-          </View>
-        )}
         <View
           style={{ opacity: enabled ? 1 : 0.4 }}
           pointerEvents={enabled ? "auto" : "none"}
@@ -158,29 +155,42 @@ export function DjSearch({
             </Text>
           )}
         </MotionSlot>
+        {rows.length > 0 && (
+          <Animated.View
+            key="heading"
+            entering={moving ? enterContent : undefined}
+            exiting={moving ? leaveContent : undefined}
+            className="justify-end"
+            style={{ height: CELL * 6, paddingBottom: CELL }}
+          >
+            <CatalogLine header>{strings.playbackText.artists}</CatalogLine>
+          </Animated.View>
+        )}
         {rows}
-        <MotionSlot
-          swapKey={
-            loading
-              ? "loading"
-              : typed && library !== null && deferredQuery === query && results.length === 0
-                ? "empty"
-                : "results"
-          }
-        >
-          {loading ? (
-            <TrackSkeletons label={strings.playbackText.loadingOnlineResults} leading="card" />
-          ) : typed && library !== null && deferredQuery === query && results.length === 0 ? (
-            <Text
-              accessibilityLiveRegion="polite"
-              variant="subheadline"
-              tone="secondary"
-              style={{ paddingTop: CELL * 3 }}
-            >
-              {strings.dj.searchNoMatches}
-            </Text>
-          ) : null}
-        </MotionSlot>
+        <Animated.View layout={moving ? rowTransition : undefined}>
+          <MotionSlot
+            swapKey={
+              loading
+                ? "loading"
+                : typed && library !== null && deferredQuery === query && results.length === 0
+                  ? "empty"
+                  : "results"
+            }
+          >
+            {loading ? (
+              <TrackSkeletons label={strings.playbackText.loadingOnlineResults} leading="card" />
+            ) : typed && library !== null && deferredQuery === query && results.length === 0 ? (
+              <Text
+                accessibilityLiveRegion="polite"
+                variant="subheadline"
+                tone="secondary"
+                style={{ paddingTop: CELL * 3 }}
+              >
+                {strings.dj.searchNoMatches}
+              </Text>
+            ) : null}
+          </MotionSlot>
+        </Animated.View>
       </ScrollView>
     </View>
   );

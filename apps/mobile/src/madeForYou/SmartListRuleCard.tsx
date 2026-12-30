@@ -1,7 +1,7 @@
-import IconCheck from "@tabler/icons-react-native/IconCheck";
 import {
   formatNumber,
   ICON,
+  MOTION_MS,
   smartRuleChoiceList,
   smartRuleChoices,
   smartRuleOps,
@@ -12,8 +12,24 @@ import {
   type SmartValueName,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
-import { useContext, useDeferredValue, useEffect, useMemo, useState } from "react";
-import { FlatList, View } from "react-native";
+import {
+  useCallback,
+  useContext,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
+import { View } from "react-native";
+import Animated, {
+  useSharedValue,
+  type EntryAnimationsValues,
+  type ExitAnimationsValues,
+  type LayoutAnimationFunction,
+} from "react-native-reanimated";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
@@ -27,10 +43,14 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
 import { libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
 import { useLocalisation } from "@/localisation/localisation";
+import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { rowTransition } from "@/motion/rowTransition";
 import { afterCardDrawn } from "@/overlay/afterCardDrawn";
 import { OverlayId } from "@/overlay/overlay";
 import { SearchField } from "@/search/SearchField";
 
+import { CardCheck } from "./CardCheck";
 import { useSmartPlaylistSongs } from "./madeForYou";
 
 type ListField = SmartListRule["field"];
@@ -85,13 +105,7 @@ function ChoiceRow({
             gap={CELL * 1.5}
             trailing={
               <View style={{ width: ICON.button.size }}>
-                {chosen && (
-                  <IconCheck
-                    size={ICON.button.size}
-                    color={accent}
-                    strokeWidth={ICON.button.stroke}
-                  />
-                )}
+                <CardCheck shown={chosen} color={accent} />
               </View>
             }
           />
@@ -100,6 +114,45 @@ function ChoiceRow({
       )}
     </TextButton>
   );
+}
+
+/**
+ * How the values move when the list changes under the card: those that stay slide, the rest fade.
+ * Only for a moment after a change, so a row that scrolling mounts is simply there.
+ */
+function useListChange(shown: readonly SmartRuleChoice[]) {
+  const reduced = useReducedMotion();
+  const last = useRef(shown);
+  const until = useSharedValue(0);
+  useLayoutEffect(() => {
+    if (last.current === shown) return;
+    last.current = shown;
+    until.set(reduced ? 0 : Date.now() + motionDuration(MOTION_MS.skipIn));
+  }, [reduced, shown, until]);
+  const layout = useCallback<LayoutAnimationFunction>(
+    (frame) => {
+      "worklet";
+      return Date.now() < until.get()
+        ? rowTransition(frame)
+        : { initialValues: {}, animations: {} };
+    },
+    [until],
+  );
+  const entering = useCallback(
+    (frame: EntryAnimationsValues) => {
+      "worklet";
+      return Date.now() < until.get() ? enterContent(frame) : { initialValues: {}, animations: {} };
+    },
+    [until],
+  );
+  const exiting = useCallback(
+    (frame: ExitAnimationsValues) => {
+      "worklet";
+      return Date.now() < until.get() ? leaveContent(frame) : { initialValues: {}, animations: {} };
+    },
+    [until],
+  );
+  return reduced ? {} : { layout, entering, exiting };
 }
 
 /**
@@ -147,6 +200,7 @@ export function ListRuleCard({
   const [query, setQuery] = useState("");
   const found = useDeferredValue(query);
   const shown = useMemo(() => list?.show(found).songs ?? [], [list, found]);
+  const { layout, entering, exiting } = useListChange(shown);
   const [focused, setFocused] = useState(false);
   useEffect(() => {
     if (list === null || !focused) return;
@@ -192,7 +246,10 @@ export function ListRuleCard({
         accessibilityLabel={strings.library.find[FIND[rule.field]]}
         onFocusChange={setFocused}
       />
-      <FlatList
+      <Animated.FlatList
+        itemLayoutAnimation={
+          layout as ComponentProps<typeof Animated.FlatList>["itemLayoutAnimation"]
+        }
         data={shown}
         keyExtractor={keyOf}
         style={{ flexShrink: 1, minHeight: grid.row * 2 }}
@@ -201,22 +258,26 @@ export function ListRuleCard({
         maxToRenderPerBatch={12}
         windowSize={5}
         renderItem={({ item }) => (
-          <ChoiceRow
-            choice={item}
-            chosen={chosen?.has(item.key) === true}
-            onToggle={() => toggle(item.key)}
-          />
+          <Animated.View entering={entering} exiting={exiting}>
+            <ChoiceRow
+              choice={item}
+              chosen={chosen?.has(item.key) === true}
+              onToggle={() => toggle(item.key)}
+            />
+          </Animated.View>
         )}
         ListEmptyComponent={
           list !== null && found !== "" ? (
-            <Text
-              variant="body"
-              tone="secondary"
-              accessibilityLiveRegion="polite"
-              style={{ paddingVertical: CELL * 2 }}
-            >
-              {strings.library.noMatch[FIND[rule.field]]}
-            </Text>
+            <Animated.View entering={entering} exiting={exiting}>
+              <Text
+                variant="body"
+                tone="secondary"
+                accessibilityLiveRegion="polite"
+                style={{ paddingVertical: CELL * 2 }}
+              >
+                {strings.library.noMatch[FIND[rule.field]]}
+              </Text>
+            </Animated.View>
           ) : undefined
         }
       />
