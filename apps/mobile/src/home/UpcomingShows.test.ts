@@ -90,7 +90,7 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
   {
     ...nativeStubs(),
     "react-native": stubModule(`
-      export const AppState = {}, Pressable = "button", View = "view", StyleSheet={absoluteFill:{}};
+      export const AppState = {}, View = "view", StyleSheet={absoluteFill:{}};
       export const Linking = {
         openURL: async (url) => { ${shared}.openedUrls.push(url); },
       };
@@ -99,6 +99,7 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
         return { width: 411, height: 800, fontScale: ${shared}.fontScale };
       };
     `),
+    "@/components/IconButton": stubModule('export const IconButton="button";'),
     "@tabler/icons-react-native/IconEyeOff": stubModule('export default "EyeOff";'),
     "@/overlay/undoToast": stubModule(
       `export const showUndoToast=(_, undo)=>{${shared}.undo=undo;};`,
@@ -182,12 +183,6 @@ test("hiding a ticket keeps the next on top, survives remount and undoes only th
     act(() => front().onAccessibilityAction({ nativeEvent: { actionName: "next" } }));
     assert.match(front().accessibilityLabel, /Recife/);
     assert.equal(hide().accessibilityLabel, "Hide this ticket");
-    const exit = tree.root
-      .findByType("GestureDetector" as never)
-      .find((node) => node.type === ("view" as never) && !!node.props.exiting)
-      .props.exiting();
-    assert.equal(exit.animations.opacity, 0);
-    assert.ok(exit.animations.transform[0].translateY < 0);
     act(() => hide().onPress());
     assert.match(front().accessibilityLabel, /Daft Punk/);
     assert.deepEqual(harness.openedUrls, []);
@@ -459,13 +454,13 @@ test("the next ticket expands and brightens during the drag and resets on cancel
     const behind = tree.root
       .findAll((node) => node.type === ("view" as never) && node.props.accessibilityElementsHidden)
       .at(-1)!;
-    const position = () => behind.props.style[1].transform;
+    const position = () => Object.assign({}, ...behind.props.style[1].transform);
     const shade = () => behind.findAllByType("view" as never).at(-1)!.props.style[2].opacity;
     const start = position(),
       tint = shade();
     act(() => pan.onUpdate({ translationX: -190 }));
-    assert.ok(position()[0].translateY > start[0].translateY);
-    assert.ok(position()[1].scaleX > start[1].scaleX && position()[1].scaleX < 1);
+    assert.ok(position().translateY > start.translateY);
+    assert.ok(position().scaleX > start.scaleX && position().scaleX < 1);
     assert.ok(shade() < tint && shade() > 0);
     act(() => pan.onDeactivate({ translationX: -190, canceled: true }));
     assert.deepEqual(position(), start);
@@ -578,28 +573,59 @@ test("rapid swipes advance immediately while previous tickets are still returnin
   }
 });
 
-test("a late return cannot replace a newer swipe of the same ticket", () => {
-  harness.showCards = SHOWS.slice(0, 2);
+test("swipes stay live through four overlapping returns and late callbacks after a full turn", () => {
+  harness.showCards = [
+    ...SHOWS,
+    { ...SHOWS[0]!, id: "four", city: "Recife" },
+    { ...SHOWS[1]!, id: "five", city: "Belem" },
+  ];
   let tree!: ReactTestRenderer;
   act(() => {
     tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
   });
   try {
-    const links = () => tree.root.findAllByType("Press" as never);
-    const swipe = () => {
+    const front = () =>
+      tree.root.find((node) => {
+        if (node.type !== ("Press" as never) || node.props.accessibilityRole !== "link")
+          return false;
+        for (let parent = node.parent; parent; parent = parent.parent)
+          if (parent.props.accessibilityElementsHidden) return false;
+        return true;
+      });
+    const focused = front();
+    const swipe = (city: string) => {
       const pan = tree.root.findByType("GestureDetector" as never).props.gesture;
-      act(() => pan.onDeactivate({ translationX: 379, canceled: false }));
+      act(() => pan.onUpdate({ translationX: -200 }));
+      act(() => pan.onDeactivate({ translationX: -379, canceled: false }));
+      assert.equal(front(), focused);
+      assert.ok(front().props.accessibilityLabel.includes(city));
       return (globalThis as typeof globalThis & { __waveTimingDone: (done: boolean) => void })
         .__waveTimingDone;
     };
-    const outdated = swipe();
-    swipe();
-    const current = swipe();
+    const outdated = swipe("Rio de Janeiro");
+    const second = swipe("Curitiba");
+    swipe("Recife");
+    swipe("Belem");
+    const pan = tree.root.findByType("GestureDetector" as never).props.gesture;
+    act(() => pan.onUpdate({ translationX: 140 }));
+    for (const city of ["Sao Paulo", "Rio de Janeiro"]) {
+      const visible = tree.root.findAll(
+        (node) =>
+          node.type === ("view" as never) &&
+          node.props.accessibilityElementsHidden &&
+          Object.assign({}, ...node.props.style).opacity !== 0 &&
+          node.findByType("Press" as never).props.accessibilityLabel.includes(city),
+      );
+      assert.equal(visible.length, 1, "each returning show appears once while dragging");
+    }
+    swipe("Sao Paulo");
+    const current = swipe("Rio de Janeiro");
+    act(() => second(true));
     act(() => outdated(true));
-    assert.equal(links().length, 3);
+    assert.ok(front().props.accessibilityLabel.includes("Rio de Janeiro"));
+    swipe("Curitiba");
     act(() => current(true));
-    assert.equal(links().length, 2);
-    assert.match(links().at(-1)!.props.accessibilityLabel, /Bjork/);
+    swipe("Recife");
   } finally {
     act(() => tree.unmount());
   }

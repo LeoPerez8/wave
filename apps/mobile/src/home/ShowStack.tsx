@@ -71,9 +71,7 @@ export function ShowStack({
         const cursor = (deck.cursor + 1) % size;
         // Never duplicate the new front, even if swipes lap a small stack.
         const trips = from
-          ? [...deck.trips, { index: deck.cursor, from }]
-              .filter((t) => t.index !== cursor)
-              .slice(-2)
+          ? [...deck.trips, { index: deck.cursor, from }].filter((t) => t.index !== cursor)
           : [];
         return { cursor, trips, lift: from ? Math.max(0, 1 - Math.abs(from) / width) : 0 };
       });
@@ -118,6 +116,7 @@ export function ShowStack({
     const x = offset.get();
     const depth = settling.get();
     return {
+      zIndex: 3,
       transform: [
         { translateX: x },
         { translateY: -LIFT * depth - Math.abs(x) * 0.07 },
@@ -134,7 +133,9 @@ export function ShowStack({
             key={trip.index}
             trip={trip}
             width={width}
-            second={(cursor + 1) % size === trip.index}
+            layer={(trip.index - cursor + size) % size}
+            offset={offset}
+            settling={settling}
             landed={landed}
           >
             {children(trip.index, next, false)}
@@ -172,6 +173,22 @@ export function ShowStack({
   );
 }
 
+// The visible copies and their returning counterparts must meet at the same
+// pose, including when a new drag is in progress at the instant of landing.
+function rearPose(layer: number, lift: number, settling: number) {
+  "worklet";
+  const depth = layer === 1 ? settling * (1 - lift) : 0;
+  return {
+    y: layer === 1 ? -LIFT * (1 - lift) - 6 * depth : -22 + 6 * lift,
+    scale: layer === 1 ? 0.963 + 0.037 * lift - 0.023 * depth : 0.94 + 0.023 * lift,
+    tilt:
+      layer === 1
+        ? SECOND + (FRONT - SECOND) * lift + (THIRD - SECOND) * depth
+        : THIRD + (SECOND - THIRD) * lift,
+    shade: (layer - lift) * 0.14,
+  };
+}
+
 /** Each rear ticket moves forward one position as the top one leaves. */
 function BackTicket({
   layer,
@@ -196,24 +213,21 @@ function BackTicket({
     return Math.min(1, Math.abs(offset.get()) / width);
   };
   const position = useAnimatedStyle(() => {
-    const lift = progress();
-    const depth = layer === 1 ? settling.get() * (1 - lift) : 0;
-    const tilt =
-      layer === 1
-        ? SECOND + (FRONT - SECOND) * lift + (THIRD - SECOND) * depth
-        : THIRD + (SECOND - THIRD) * lift;
-    const scale = layer === 1 ? 0.963 + 0.037 * lift - 0.023 * depth : 0.94 + 0.023 * lift;
+    const { y, scale, tilt } = rearPose(layer, progress(), settling.get());
     return {
-      opacity: returning ? lift : 1,
+      opacity: returning ? 0 : 1,
+      zIndex: 3 - layer,
       transform: [
-        { translateY: layer === 1 ? -LIFT * (1 - lift) - 6 * depth : -22 + 6 * lift },
+        { translateY: y },
         { scaleX: scale },
         { scaleY: scale },
         { rotate: `${tilt}deg` },
       ],
     };
   });
-  const shade = useAnimatedStyle(() => ({ opacity: (layer - progress()) * 0.14 }));
+  const shade = useAnimatedStyle(() => ({
+    opacity: rearPose(layer, progress(), settling.get()).shade,
+  }));
   return (
     <Animated.View
       onLayout={layer === 1 ? (e) => nextHeight.set(e.nativeEvent.layout.height) : undefined}
@@ -242,16 +256,21 @@ function BackTicket({
 function ReturningTicket({
   trip,
   width,
-  second,
+  layer,
+  offset,
+  settling,
   landed,
   children,
 }: {
   trip: ReturnTrip;
   width: number;
-  second: boolean;
+  layer: number;
+  offset: SharedValue<number>;
+  settling: SharedValue<number>;
   landed: (trip: ReturnTrip) => void;
   children: ReactNode;
 }) {
+  const ground = useThemeColor("background");
   const progress = useSharedValue(0);
   // Keep the trip identity on JS. A worklet would copy the object on its way back.
   const finish = useCallback(() => landed(trip), [landed, trip]);
@@ -269,30 +288,47 @@ function ReturningTicket({
     const apex = dir * (width + 40);
     const phase = out ? t / 0.4 : (t - 0.4) / 0.6;
     const p = out ? 1 - (1 - phase) ** 2 : phase * phase * (3 - 2 * phase);
-    const angle = second ? SECOND : THIRD;
+    const target = rearPose(
+      Math.min(2, layer),
+      Math.min(1, Math.abs(offset.get()) / width),
+      settling.get(),
+    );
     const tilt = out ? FRONT + (trip.from / width) * 16 : dir * 15;
     return {
-      zIndex: out ? 2 : 0,
+      zIndex: out ? 4 : Math.max(0, 3 - layer),
+      opacity: layer > 2 && !out ? Math.min(1, (1 - p) * 6) : 1,
       transform: [
         { translateX: out ? trip.from + (apex - trip.from) * p : apex * (1 - p) },
         {
           translateY: out
             ? -Math.abs(trip.from) * 0.07 * (1 - p) - 30 * p
-            : -30 + (second ? 14 : 8) * p - 26 * Math.sin(Math.PI * p),
+            : -30 + (30 + target.y) * p - 26 * Math.sin(Math.PI * p),
         },
-        { rotate: `${tilt + ((out ? dir * 15 : angle) - tilt) * p}deg` },
-        { scale: out ? 1 - 0.05 * p : 0.95 + (second ? 0.013 : -0.01) * p },
+        { rotate: `${tilt + ((out ? dir * 15 : target.tilt) - tilt) * p}deg` },
+        { scale: out ? 1 - 0.05 * p : 0.95 + (target.scale - 0.95) * p },
       ],
     };
+  });
+  const shade = useAnimatedStyle(() => {
+    const target = rearPose(
+      Math.min(2, layer),
+      Math.min(1, Math.abs(offset.get()) / width),
+      settling.get(),
+    );
+    return { opacity: Math.max(0, (progress.get() - 0.4) / 0.6) * target.shade };
   });
   return (
     <Animated.View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       pointerEvents="none"
-      style={[{ position: "absolute", top: TOP, width }, style]}
+      style={[
+        { position: "absolute", top: TOP, width, borderRadius: RADIUS.recap, overflow: "hidden" },
+        style,
+      ]}
     >
       {children}
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: ground }, shade]} />
     </Animated.View>
   );
 }
