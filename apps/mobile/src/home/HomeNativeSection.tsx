@@ -1,24 +1,12 @@
-import { ShelfSlot } from "./ShelfSlot";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { PixelRatio, useWindowDimensions } from "react-native";
-import {
-  homeSectionTitle,
-  showCardDate,
-  streamedSongCover,
-  ytSongArtist,
-  type HomeSectionId,
-  type YtAlbumSong,
-  type MagicQueueSeed,
-} from "@wave/core";
+import { streamedSongCover, ytSongArtist, type YtAlbumSong, type MagicQueueSeed } from "@wave/core";
 import { artworkUri } from "@wave/client/artworkUri";
 import type { PlayableSongRow } from "@wave/client";
 
-import { grid } from "@/catalog/grid";
-import { TitledSection } from "@/catalog/TitledSection";
 import { useDislikedSongs } from "@/library/dislikes";
 import { useLiveFavoriteIds } from "@/library/favorites";
 import { readMenuSound } from "@/library/findLyricsAndGenre";
-import { useArtistPhotos } from "@/library/artistPhotos";
 import { useLocalisation } from "@/localisation/localisation";
 import { prepareItemDetails, songMenuActions, songMenuEntriesNow } from "@/playback/itemActions";
 import { mixedTarget, trackItem, ytTrackItem } from "@/playback/mixedItems";
@@ -27,125 +15,16 @@ import { useLyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 import { ytSongMenuChoices } from "@/ytmusic/YtSongActions";
 
 import { HomeViewport } from "./NativeHomeViewport";
-import { showActions, showCardWidth, showStubWidth } from "./UpcomingShows";
 import {
   artworkRevision,
-  showTicketRowHeight,
-  showWindow,
   type HomeCardMenu,
   type HomeViewportCard,
   type HomeViewportSection,
 } from "./homeViewport";
 import { startMagicQueueFrom, startStreamedMagicQueueFrom } from "./magicQueueSection";
 import { magicQueueGrid } from "./homeOpening";
-import { useHomeFollow } from "./useHomeFollow";
 
-type Props = { id: HomeSectionId };
 const nothing = (): void => undefined;
-
-/**
- * Home's native shelves under the perf switch (#2253): Upcoming Shows' carousel here, Magic
- * Queue's pages through `NativeMagicQueuePage`. Each sits in Home's React column at a height
- * computed here, with its heading drawn as every other section's. The DJ card stays React: one
- * card that never scrolls gains nothing from recycling (`docs/performance/2253-home-viewport.md`).
- */
-export function HomeNativeSection({ id }: Props) {
-  return id === "upcoming-shows" ? <NativeShowsSection /> : null;
-}
-
-function NativeShowsSection() {
-  const { strings, language } = useLocalisation();
-  const { width, fontScale } = useWindowDimensions();
-  const { showCards, follows } = useHomeFollow();
-  const rows = useMemo(() => {
-    const byKey = new Map(follows.map((follow) => [follow.key, follow]));
-    return showCards.flatMap((show) => {
-      const artist = byKey.get(show.artistKey);
-      return artist ? [{ show, artist }] : [];
-    });
-  }, [showCards, follows]);
-  const [first, setFirst] = useState(0);
-  const cardWidth = Math.max(1, Math.floor(showCardWidth(width)));
-  const stubWidth = showStubWidth(fontScale);
-  const { start, end } = showWindow(rows.length, first);
-  const windowRows = useMemo(() => rows.slice(start, end), [rows, start, end]);
-  const names = useMemo(
-    () => [...new Set(windowRows.map(({ artist }) => artist.name))],
-    [windowRows],
-  );
-  // One batched lookup for the window's artists, not a render per photo.
-  const photos = useArtistPhotos(names);
-  const { section, menus, presses } = useMemo(() => {
-    const nextMenus = new Map<string, HomeCardMenu>();
-    const nextPresses = new Map<string, () => void>();
-    const cards = windowRows.map(({ show, artist }, index): HomeViewportCard => {
-      const remaining = rows.length - start - index - 1;
-      const date = showCardDate(language, show.startsAt);
-      const cardId = `show:${show.id}`;
-      const {
-        openTickets,
-        entries,
-        names: performers,
-        city,
-        hint,
-      } = showActions(show, artist, strings.upcomingShows);
-      nextPresses.set(cardId, openTickets);
-      nextMenus.set(cardId, {
-        title: artist.name,
-        entries: entries.map(({ action, label }) => ({ action, label })),
-        run: (action) => entries.find((entry) => entry.action === action)?.onPress(),
-      });
-      return {
-        id: cardId,
-        presentation: "show",
-        title: performers,
-        detail: "",
-        artwork: artworkUri({ photo: photos.get(artist.name) ?? null }, "thumbnail") ?? null,
-        ...(photos.has(artist.name)
-          ? { artworkRevision: String(photos.get(artist.name)!.revision) }
-          : {}),
-        ticket: {
-          day: date.day,
-          month: date.month,
-          weekday: date.weekday,
-          time: date.time,
-          more: remaining ? `+${remaining}` : null,
-          city,
-          venue: show.venue,
-          cardWidth,
-          stubWidth,
-        },
-        accessibilityLabel: `${performers}, ${date.spoken}, ${city}, ${show.venue}${remaining ? ", " + strings.upcomingShows.more(remaining) : ""}`,
-        pressLabel: hint,
-        menuLabel: strings.settings.moreActions,
-      };
-    });
-    const shelf: HomeViewportSection = {
-      id: "upcoming-shows",
-      start,
-      total: rows.length,
-      presentation: "show",
-      cards,
-    };
-    return { section: shelf, menus: nextMenus, presses: nextPresses };
-  }, [windowRows, language, strings, photos, cardWidth, stubWidth, start, rows.length]);
-  const onPress = useCallback((cardId: string) => presses.get(cardId)?.(), [presses]);
-  return (
-    <ShelfSlot>
-      {rows.length > 0 && (
-        <TitledSection title={homeSectionTitle("upcoming-shows", strings)}>
-          <HomeViewport
-            section={section}
-            menus={menus}
-            onPress={onPress}
-            onFirst={setFirst}
-            style={{ height: showTicketRowHeight(fontScale), marginHorizontal: -grid.margin }}
-          />
-        </TitledSection>
-      )}
-    </ShelfSlot>
-  );
-}
 
 type Entry = {
   id: string;

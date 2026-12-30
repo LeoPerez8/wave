@@ -53,6 +53,8 @@ const SHOWS: readonly FollowShow[] = [
 interface Harness {
   showCards: readonly FollowShow[];
   follows: readonly FollowedArtist[];
+  reduced?: boolean;
+  fontScale: number;
   windowDimensionReads: number;
   artistImageRenders: number;
   openedUrls: string[];
@@ -63,6 +65,7 @@ interface Harness {
 const harness: Harness = {
   showCards: SHOWS,
   follows: FOLLOWS,
+  fontScale: 1,
   windowDimensionReads: 0,
   artistImageRenders: 0,
   openedUrls: [],
@@ -81,13 +84,13 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
   {
     ...nativeStubs(),
     "react-native": stubModule(`
-      export const View = "view";
+      export const View = "view", StyleSheet={absoluteFill:{}};
       export const Linking = {
         openURL: async (url) => { ${shared}.openedUrls.push(url); },
       };
       export const useWindowDimensions = () => {
         ${shared}.windowDimensionReads += 1;
-        return { width: 411, height: 800, fontScale: 1 };
+        return { width: 411, height: 800, fontScale: ${shared}.fontScale };
       };
     `),
     "@/catalog/ArtistImage": stubModule(`
@@ -97,11 +100,17 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
         return createElement("ArtistImage", props);
       };
     `),
-    "@/catalog/CatalogLine": host("CatalogLine"),
-    "@/catalog/CoverRow": stubModule(`
-      import { createElement } from ${reactModule};
-      export const CoverRow = (props) => createElement("CoverRow", props, props.children);
-    `),
+    "./TicketPrint": stubModule(
+      'export const Barcode="Barcode";export const Perforation="Perforation";',
+    ),
+    "@/theme/useThemeColor": stubModule('export const useThemeColor=()=>"black";'),
+    "react-native-gesture-handler": stubModule(
+      `export const GestureDetector="GestureDetector",usePanGesture=config=>config;`,
+    ),
+    "react-native-worklets": stubModule("export const scheduleOnRN=(fn,...args)=>fn(...args);"),
+    "@/motion/motionDuration": stubModule(
+      `export const useReducedMotion=()=>${shared}.reduced===true,layoutDuration=x=>x,motionDuration=x=>x,timingConfig=duration=>({duration});`,
+    ),
     "@/catalog/grid": stubModule(
       `export const CELL = 8; export const grid = { margin: 16, gutter: 12 };`,
     ),
@@ -114,7 +123,7 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
       const localisation = {
         language: "en",
         strings: {
-          upcomingShows: {
+          playbackText:{next:"Next"},upcomingShows: {
             more: (n) => n + " more shows", openFailed: "Could not open tickets",
             soldOut:"Sold out", opensAnnouncement:"Opens the official announcement",goToArtist: "Go to Artist",
             openTickets: "Open Tickets",
@@ -140,10 +149,7 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
   },
 );
 
-const flatStyle = (style: unknown): Record<string, unknown> =>
-  Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
-
-test("each Upcoming Shows ticket keeps its stub, notches, dashed tear line and actions within a small view budget", () => {
+test("each Upcoming Shows ticket keeps its stub, portrait, perforation, barcode and actions within a small view budget", () => {
   Object.assign(harness, {
     showCards: SHOWS,
     follows: FOLLOWS,
@@ -158,38 +164,29 @@ test("each Upcoming Shows ticket keeps its stub, notches, dashed tear line and a
     act(() => {
       renderer = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
     });
-    const cards = renderer!.root.findAllByType("Press" as never);
+    const cards = renderer!.root.findAllByType("Press" as never).reverse();
     assert.equal(cards.length, SHOWS.length);
-    assert.equal(renderer!.root.findByType("CoverRow" as never).props.tile, 379);
+
     assert.match(cards[0]!.props.accessibilityLabel, /2 more shows/);
-    assert.ok(
-      cards[0]!.findAllByType("Text" as never).some((node) => node.props.children === "+2"),
-    );
-    assert.doesNotMatch(cards[2]!.props.accessibilityLabel, /more shows/);
+    assert.match(cards[2]!.props.accessibilityLabel, /more shows/);
 
     for (const card of cards) {
       const views = card.findAllByType("view" as never);
       // Previously 47+ views per card (40 perforation dots alone); now <= 10 views per card (>= 35 cut).
       assert.ok(views.length <= 10, `expected <= 10 views per ShowCard, got ${views.length}`);
-      const notches = views.filter((node) => {
-        const style = flatStyle(node.props.style);
-        return (
-          String(node.props.className ?? "").includes("bg-background") &&
-          typeof style.borderRadius === "number" &&
-          style.borderRadius > 0
-        );
-      });
-      assert.equal(notches.length, 2, "top and bottom ticket notches stay");
-      const tearLines = views.filter((node) => {
-        const style = flatStyle(node.props.style);
-        return style.borderStyle === "dashed" && style.borderLeftWidth === 2;
-      });
-      assert.equal(tearLines.length, 1, "a single dashed tear line replaces the 40 dots");
+      assert.equal(card.findAllByType("Perforation" as never).length, 1);
+      assert.equal(card.findAllByType("Barcode" as never).length, 1);
+      assert.ok(card.findByType("ArtistImage" as never).props.size > 200);
     }
 
     // Section reads window dimensions once rather than once per card.
     assert.equal(harness.windowDimensionReads, 1);
 
+    act(() => {
+      cards[0]!.props.onPressIn({ nativeEvent: { pageX: 40 } });
+      cards[0]!.props.onPress({ nativeEvent: { pageX: 230 } });
+    });
+    assert.deepEqual(harness.openedUrls, []);
     // Tap opens tickets; long press opens the Go to Artist / Open Tickets menu.
     act(() => cards[0]!.props.onPress());
     assert.deepEqual(harness.openedUrls, ["https://tickets.example/show-1"]);
@@ -259,6 +256,32 @@ test("the last ticket closes the shelf once and a new show reverses it", () => {
   }
 });
 
+test("large text keeps the calendar together and lets the artist use a separate line", () => {
+  harness.fontScale = 2;
+  harness.showCards = SHOWS;
+  let tree!: ReactTestRenderer;
+  try {
+    act(() => {
+      tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
+    });
+    const rows = tree.root
+      .findAllByType("Press" as never)
+      .at(-1)!
+      .findAllByType("Text" as never);
+    assert.ok(
+      rows.some((row) => row.props.children === "Radiohead" && row.props.numberOfLines === 3),
+    );
+    assert.ok(
+      rows.some(
+        (row) => Array.isArray(row.props.children) && row.props.children.join("") === "Sun 20 Dec",
+      ),
+    );
+  } finally {
+    harness.fontScale = 1;
+    act(() => tree?.unmount());
+  }
+});
+
 test("a festival names the followed artists, reads availability and opens the announcement", () => {
   harness.showCards = [
     { ...SHOWS[0]!, artistNames: "Radiohead, Bjork", soldOut: true },
@@ -270,12 +293,52 @@ test("a festival names the followed artists, reads availability and opens the an
     tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
   });
   try {
-    const [first, second] = tree.root.findAllByType("Press" as never);
+    const [second, first] = tree.root.findAllByType("Press" as never);
     assert.match(first!.props.accessibilityLabel, /Radiohead, Bjork.*Sold out/);
     assert.equal(second!.props.accessibilityHint, "Opens the official announcement");
     act(() => second!.props.onPress());
     assert.deepEqual(harness.openedUrls, ["https://tickets.example/show-2"]);
   } finally {
     act(() => tree.unmount());
+  }
+});
+
+test("a bounded stack cycles both ways and by accessibility action without opening links", () => {
+  harness.reduced = true;
+  harness.showCards = [...SHOWS, { ...SHOWS[0]!, id: "last", city: "Recife" }];
+  harness.openedUrls = [];
+  let tree!: ReactTestRenderer;
+  const cards = () => tree.root.findAllByType("Press" as never);
+  const front = () => cards().at(-1)!.props;
+  const gesture = () => tree.root.findByType("GestureDetector" as never).props.gesture;
+  const swipe = (translationX: number, canceled = false) =>
+    act(() => gesture().onDeactivate({ translationX, canceled }));
+  const render = () => createElement(UpcomingShows, { title: "Upcoming shows" });
+  try {
+    act(() => {
+      tree = create(render());
+    });
+    assert.equal(cards().length, 3);
+    assert.match(front().accessibilityLabel, /Sao Paulo/);
+    swipe(15);
+    swipe(150, true);
+    assert.match(front().accessibilityLabel, /Sao Paulo/);
+    swipe(-100);
+    assert.match(front().accessibilityLabel, /Bjork/);
+    swipe(100);
+    assert.match(front().accessibilityLabel, /Daft Punk/);
+    assert.equal(front().accessibilityActions[0].label, "Next");
+    act(() => front().onAccessibilityAction({ nativeEvent: { actionName: "next" } }));
+    assert.match(front().accessibilityLabel, /Recife/);
+    swipe(120);
+    assert.match(front().accessibilityLabel, /Sao Paulo/);
+    assert.deepEqual(harness.openedUrls, []);
+    harness.showCards = SHOWS.slice(0, 1);
+    act(() => tree.update(render()));
+    assert.equal(gesture().enabled, false);
+    assert.equal(front().accessibilityActions, undefined);
+  } finally {
+    harness.reduced = false;
+    act(() => tree?.unmount());
   }
 });
