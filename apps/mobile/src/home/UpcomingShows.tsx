@@ -42,31 +42,32 @@ import { useHomeFollow } from "./useHomeFollow";
 /** The buttons over the portrait. */
 const BUTTON = 36;
 
-/** A fixed date strip beside the artist portrait. */
-const ShowCard = memo(function ShowCard({
-  next,
-  fresh,
-  front,
-  onHide,
-  fontScale,
-  remaining,
-  show,
-  artist,
-  cardWidth,
-  stubWidth,
-}: {
+interface TicketFaceProps {
   next: () => void;
   /** Not dealt with yet: the stub carries the New stamp. */
   fresh: boolean;
-  /** On top of the pile: it carries the buttons and leans under a held finger. */
-  front: boolean;
-  onHide: (id: string) => void;
   fontScale: number;
   remaining: number;
   show: FollowShow;
   artist: FollowedArtist;
   cardWidth: number;
   stubWidth: number;
+}
+
+/** A fixed date strip beside the artist portrait. */
+function TicketFace({
+  next,
+  fresh,
+  fontScale,
+  remaining,
+  show,
+  artist,
+  cardWidth,
+  stubWidth,
+  tilt,
+}: TicketFaceProps & {
+  /** The top ticket's. Those behind take no touch, so they mount no motion. */
+  tilt?: ReturnType<typeof useTicketTilt>;
 }) {
   const { language, strings } = useLocalisation();
   const copy = strings.upcomingShows;
@@ -82,24 +83,12 @@ const ShowCard = memo(function ShowCard({
     .map((part) => String(part).padStart(2, "0"))
     .join("");
   const touchX = useRef<number | null>(null);
-  const iconInk = useThemeColor("on-recap");
-  const { openTickets, goToArtist, names, city, hint } = showActions(show, artist, copy);
-  const {
-    gesture,
-    held,
-    press,
-    height,
-    plane,
-    portrait: slide,
-    ink: float,
-  } = useTicketTilt({
-    enabled: front,
-    width: cardWidth,
-  });
-  const ticket = (
+  const { openTickets, names, city, hint } = showActions(show, artist, copy);
+  const Layer = (tilt ? Animated.View : View) as typeof Animated.View;
+  return (
     <Press
       // The hold took this touch: lifting the finger opens nothing.
-      disabled={held}
+      disabled={tilt?.held}
       accessibilityRole="link"
       accessibilityLiveRegion="polite"
       accessibilityLabel={`${fresh ? copy.new + ", " : ""}${names}, ${date.spoken}, ${show.festivalName ? show.festivalName + ", " : ""}${city}, ${show.venue}${remaining ? ", " + copy.more(remaining) : ""}`}
@@ -112,9 +101,9 @@ const ShowCard = memo(function ShowCard({
       }}
       onPressIn={(event) => {
         touchX.current = event.nativeEvent.pageX;
-        press(true);
+        tilt?.press(true);
       }}
-      onPressOut={() => press(false)}
+      onPressOut={() => tilt?.press(false)}
       onPress={(event) => {
         const x = touchX.current;
         touchX.current = null;
@@ -126,7 +115,7 @@ const ShowCard = memo(function ShowCard({
     >
       <View
         pointerEvents="none"
-        onLayout={(event) => height.set(event.nativeEvent.layout.height)}
+        onLayout={tilt && ((event) => tilt.height.set(event.nativeEvent.layout.height))}
         className="flex-row overflow-hidden"
         style={{
           width: cardWidth,
@@ -144,13 +133,13 @@ const ShowCard = memo(function ShowCard({
               borderRadius: RADIUS.recap - CELL,
             }}
           >
-            <Animated.View style={slide}>
+            <Layer style={tilt?.portrait}>
               <OnlinePortrait key={artist.name} name={artist.name} square size={portrait} />
-            </Animated.View>
+            </Layer>
           </View>
-          <Animated.View
+          <Layer
             className="items-start"
-            style={[{ paddingHorizontal: 5, paddingVertical: 6, gap: 1 }, float]}
+            style={[{ paddingHorizontal: 5, paddingVertical: 6, gap: 1 }, tilt?.ink]}
           >
             <View style={{ flexShrink: 1 }}>
               <Text
@@ -166,9 +155,9 @@ const ShowCard = memo(function ShowCard({
             <Text variant="caption" weight={500} tone="none" style={muted} tabular>
               {date.weekday} {date.day} {date.month}
             </Text>
-          </Animated.View>
+          </Layer>
         </View>
-        <Animated.View
+        <Layer
           className="justify-between"
           style={[
             {
@@ -177,7 +166,7 @@ const ShowCard = memo(function ShowCard({
               paddingVertical: 14,
               gap: 10,
             },
-            float,
+            tilt?.ink,
           ]}
         >
           <View style={{ gap: 5 }}>
@@ -250,11 +239,19 @@ const ShowCard = memo(function ShowCard({
               {serial}
             </Text>
           </View>
-        </Animated.View>
+        </Layer>
         <Perforation at={cardWidth - stubWidth - 2} />
       </View>
     </Press>
   );
+}
+
+/** The ticket on top of the pile: it carries the buttons and leans under a held finger. */
+function FrontTicket({ onHide, ...face }: TicketFaceProps & { onHide: (id: string) => void }) {
+  const copy = useLocalisation().strings.upcomingShows;
+  const iconInk = useThemeColor("on-recap");
+  const tilt = useTicketTilt(face.cardWidth);
+  const { goToArtist } = showActions(face.show, face.artist, copy);
   const button = {
     ink: iconInk,
     iconSize: ICON.small.size,
@@ -265,34 +262,40 @@ const ShowCard = memo(function ShowCard({
     className: "border border-white/20 bg-black/65",
   };
   return (
-    <GestureDetector gesture={gesture}>
+    <GestureDetector gesture={tilt.gesture}>
       <View collapsable={false}>
-        <Animated.View style={plane}>
-          {ticket}
-          {front && (
-            <View
-              pointerEvents="box-none"
-              className="absolute left-3 top-3 flex-row"
-              style={{ gap: CELL }}
-            >
-              <IconButton
-                {...button}
-                accessibilityLabel={copy.hide}
-                icon={IconEyeOff}
-                onPress={() => onHide(show.id)}
-              />
-              <IconButton
-                {...button}
-                accessibilityLabel={copy.goToArtist}
-                icon={IconUser}
-                onPress={goToArtist}
-              />
-            </View>
-          )}
+        <Animated.View style={tilt.plane}>
+          <TicketFace {...face} tilt={tilt} />
+          <View
+            pointerEvents="box-none"
+            className="absolute left-3 top-3 flex-row"
+            style={{ gap: CELL }}
+          >
+            <IconButton
+              {...button}
+              accessibilityLabel={copy.hide}
+              icon={IconEyeOff}
+              onPress={() => onHide(face.show.id)}
+            />
+            <IconButton
+              {...button}
+              accessibilityLabel={copy.goToArtist}
+              icon={IconUser}
+              onPress={goToArtist}
+            />
+          </View>
         </Animated.View>
       </View>
     </GestureDetector>
   );
+}
+
+const ShowCard = memo(function ShowCard({
+  front,
+  onHide,
+  ...face
+}: TicketFaceProps & { front: boolean; onHide: (id: string) => void }) {
+  return front ? <FrontTicket {...face} onHide={onHide} /> : <TicketFace {...face} />;
 });
 
 // Hides the ticket on Home and in the Library. Artist pages still read every date.
@@ -393,19 +396,22 @@ export function UpcomingShows({
     const index = visible.findIndex(({ show }) => show.id === pile.first);
     return index > 0 ? [...visible.slice(index), ...visible.slice(0, index)] : visible;
   }, [cards, followsByKey, pile.first, pile.seen, hidden]);
-  const hide = (id: string) => {
-    const index = rows.findIndex(({ show }) => show.id === id);
-    const first = rows[(index + 1) % rows.length]?.show.id;
-    setPile((pile) => ({ ...pile, first }));
-    markTicketSeen(id);
-    hiddenTickets.set(new Set(hiddenTickets.get()).add(id));
-    void showUndoToast(copy.hidden, () => {
-      const restored = new Set(hiddenTickets.get());
-      restored.delete(id);
-      setPile((pile) => ({ ...pile, first: id }));
-      hiddenTickets.set(restored);
-    });
-  };
+  const hide = useCallback(
+    (id: string) => {
+      const index = rows.findIndex(({ show }) => show.id === id);
+      const first = rows[(index + 1) % rows.length]?.show.id;
+      setPile((pile) => ({ ...pile, first }));
+      markTicketSeen(id);
+      hiddenTickets.set(new Set(hiddenTickets.get()).add(id));
+      void showUndoToast(copy.hidden, () => {
+        const restored = new Set(hiddenTickets.get());
+        restored.delete(id);
+        setPile((pile) => ({ ...pile, first: id }));
+        hiddenTickets.set(restored);
+      });
+    },
+    [rows, copy.hidden],
+  );
   useEffect(() => {
     appLog(
       "info",

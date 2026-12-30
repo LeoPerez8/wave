@@ -27,7 +27,7 @@ const lean = (at: number, size: number) => {
 };
 
 /** While a finger holds the ticket, it leans towards wherever the finger goes. */
-export function useTicketTilt({ enabled, width }: { enabled: boolean; width: number }) {
+export function useTicketTilt(width: number) {
   const reduced = useReducedMotion();
   const delay = useLongPressDelayMs();
   const [held, setHeld] = useState(false);
@@ -54,7 +54,6 @@ export function useTicketTilt({ enabled, width }: { enabled: boolean; width: num
     down.set(withSpring(lean(y, height.get()), SPRING));
   };
   const gesture = usePanGesture({
-    enabled,
     activateAfterLongPress: delay,
     minDistance: handleHold.minDistance,
     onActivate: (event) => {

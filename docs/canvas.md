@@ -126,6 +126,7 @@ state's starting route. The scenario opens the final screen and selects the requ
   On Playlists, choose Smart, then use the title menu’s Smart playlists switches to show
   Forgotten favorites, Just arrived and Never played. Close the card to see the rows.
 - `library-upcoming-shows` puts three synthetic tickets on the Library's shelf (#3270).
+  `home-ticket-tilt` puts three on Home with real portraits: hold the top one to tilt it.
 - `approved-library-recently-played` keeps the default entry order with a populated Recently
   played shelf. `approved-artist-discography` opens Discography with both albums and singles.
   `approved-album-long-title` exercises the centred layout with the title below the cover.
