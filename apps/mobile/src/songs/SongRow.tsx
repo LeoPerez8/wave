@@ -45,6 +45,8 @@ import {
 } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
+import { mosaicArtworkTag } from "@/motion/sharedArtwork";
+import { artworkUri } from "@wave/client/artworkUri";
 import { TextButton } from "@/components/TextButton";
 import { Text } from "@/components/Text";
 import { TITLE3_SIZE } from "@/components/textVariants";
@@ -462,6 +464,13 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                   size={cover}
                   radius={RADIUS.row}
                   timed
+                  sharedTransitionTag={
+                    props.artworkUri
+                      ? mosaicArtworkTag(
+                          artworkUri(props.artworkUri, "original") ?? props.artworkUri,
+                        )
+                      : undefined
+                  }
                 />
               </View>
             ) : (
@@ -471,6 +480,11 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                 size={cover}
                 radius={RADIUS.row}
                 timed
+                sharedTransitionTag={
+                  props.artworkUri
+                    ? mosaicArtworkTag(artworkUri(props.artworkUri, "original") ?? props.artworkUri)
+                    : undefined
+                }
               />
             )
           ) : !props.fileNotFound && props.number !== undefined ? (
@@ -696,6 +710,11 @@ function LeadSong({
         uri={props.artworkUri}
         size={LEAD_COVER}
         radius={RADIUS.tile}
+        sharedTransitionTag={
+          props.artworkUri
+            ? mosaicArtworkTag(artworkUri(props.artworkUri, "original") ?? props.artworkUri)
+            : undefined
+        }
       />
     );
   return (

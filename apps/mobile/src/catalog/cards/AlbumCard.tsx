@@ -27,6 +27,7 @@ type Props = {
   onIntent?: RestIntent | undefined;
   /** In selection mode, whether it is checked: a check on the cover (tile), a leading check cell (row). */
   checked?: boolean | undefined;
+  sharedTransitionTag?: string | undefined;
 };
 
 /** An album on a shelf or in a grid: a square cover at [size], 6dp corners, the title and artist under it. */
@@ -42,6 +43,7 @@ export function AlbumCard({
   onLongPress,
   onIntent,
   checked,
+  sharedTransitionTag,
 }: Props & {
   size: number;
   /** Space between the cover and the caption: `CAPTION_TOP` unless given (the Library's compact shelf). */
@@ -64,6 +66,7 @@ export function AlbumCard({
           uri={artworkUri}
           size={size}
           radius={RADIUS.tile}
+          sharedTransitionTag={sharedTransitionTag}
         />
         {checked !== undefined && <TileCheck checked={checked} />}
       </View>

@@ -51,6 +51,7 @@ export function AlbumBackCover({
   download,
   progress,
   onPlay,
+  sharedTransitionTag,
 }: {
   title: string | undefined;
   artworkUri: string | undefined;
@@ -63,6 +64,7 @@ export function AlbumBackCover({
   progress: { readonly progress: string | null; readonly group: string | null };
   /** Plays the album, shuffled or not; null when it has nothing to play. */
   onPlay: ((shuffle: boolean) => void) | null;
+  sharedTransitionTag?: string | undefined;
 }) {
   const { width, fontScale } = useWindowDimensions();
   const room = Math.max(0, width - 2 * grid.margin);
@@ -85,7 +87,13 @@ export function AlbumBackCover({
         {title === undefined ? (
           <HiddenSkeletonBox width={side} height={side} radius={radius} />
         ) : (
-          <PageCover title={title} uri={artworkUri} radius={radius} side={side} />
+          <PageCover
+            title={title}
+            uri={artworkUri}
+            radius={radius}
+            side={side}
+            sharedTransitionTag={sharedTransitionTag}
+          />
         )}
         <View className={centred ? "self-stretch" : "flex-1"} style={{ minWidth: 0 }}>
           {title === undefined ? (
@@ -143,14 +151,18 @@ function PageCover({
   uri,
   radius,
   side,
+  sharedTransitionTag,
 }: {
   title: string;
   uri: string | undefined;
   radius: number;
   side: number;
+  sharedTransitionTag?: string | undefined;
 }) {
   const { library } = useLocalisation().strings;
-  const cover = <Artwork uri={uri} size={side} radius={radius} />;
+  const cover = (
+    <Artwork uri={uri} size={side} radius={radius} sharedTransitionTag={sharedTransitionTag} />
+  );
   if (uri === undefined) return cover;
   return (
     <Press

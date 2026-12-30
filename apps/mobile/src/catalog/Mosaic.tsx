@@ -1,4 +1,5 @@
 import { Image } from "expo-image";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { useEffect, useState } from "react";
 import { PixelRatio, Platform, StyleSheet, View } from "react-native";
 
@@ -8,6 +9,8 @@ import { useInCapture } from "@/share/imageCapture";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { Artwork } from "./Artwork";
+import { mosaicArtworkTag } from "@/motion/sharedArtwork";
+import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import { composedMosaic, composeMosaic, keepMosaic } from "./composedMosaics";
 import { useShownCover } from "./songArtwork";
 
@@ -20,6 +23,8 @@ type Props = {
   size: number;
   /** Corner radius of the whole mosaic, clipped to it; square by default. */
   radius?: number | undefined;
+  /** Keep each cell as a view so matching visible song covers can travel into the mosaic. */
+  sharedArtwork?: boolean | undefined;
 };
 
 /** Keep the address as a local lookup key even when YT Music is off. */
@@ -35,10 +40,25 @@ const TILE = { title: "", artist: "", isMosaic: true };
  */
 export function Mosaic(props: Props) {
   const inCapture = useInCapture();
-  const { paths, size, radius } = props;
+  const { paths, size, radius, sharedArtwork = false } = props;
   if (paths.length < 4)
-    return <Artwork identity={TILE} uri={uri(paths[0])} size={size} radius={radius} sharp />;
-  return Platform.OS === "android" && !inCapture ? <OneImage {...props} /> : <Tiles {...props} />;
+    return (
+      <Artwork
+        identity={TILE}
+        uri={uri(paths[0])}
+        size={size}
+        radius={radius}
+        sharp
+        sharedTransitionTag={
+          sharedArtwork && paths[0] ? mosaicArtworkTag(uri(paths[0]) ?? paths[0]) : undefined
+        }
+      />
+    );
+  return Platform.OS === "android" && !inCapture && !sharedArtwork ? (
+    <OneImage {...props} />
+  ) : (
+    <Tiles {...props} />
+  );
 }
 
 const ONLINE = /^https?:/i;
@@ -50,7 +70,14 @@ interface Holding {
 }
 
 /** The four covers, each its own image. */
-function Tiles({ paths, size, radius, holding }: Props & { holding?: Holding }) {
+function Tiles({
+  paths,
+  size,
+  radius,
+  holding,
+  sharedArtwork = false,
+}: Props & { holding?: Holding }) {
+  const reduced = useReducedMotion();
   const half = size / 2;
   return (
     <View
@@ -58,16 +85,26 @@ function Tiles({ paths, size, radius, holding }: Props & { holding?: Holding }) 
       className="flex-row flex-wrap overflow-hidden"
       style={{ width: size, height: size, borderRadius: radius }}
     >
-      {paths.slice(0, 4).map((path) => (
-        <Artwork
-          identity={TILE}
+      {paths.slice(0, 4).map((path, index) => (
+        <Animated.View
           key={path}
-          uri={uri(path)}
-          size={half}
-          sharp
-          hold={holding?.held(path)}
-          onDrawn={holding?.onDrawn}
-        />
+          entering={
+            sharedArtwork && !reduced
+              ? FadeIn.delay(index * 55).duration(motionDuration(190))
+              : undefined
+          }
+          style={{ width: half, height: half }}
+        >
+          <Artwork
+            identity={TILE}
+            uri={uri(path)}
+            size={half}
+            sharedTransitionTag={sharedArtwork ? mosaicArtworkTag(uri(path) ?? path) : undefined}
+            sharp
+            hold={holding?.held(path)}
+            onDrawn={holding?.onDrawn}
+          />
+        </Animated.View>
       ))}
     </View>
   );

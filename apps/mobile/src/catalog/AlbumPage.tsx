@@ -39,6 +39,7 @@ import { useDragSelectPreview } from "@/library/dragSelectPreview";
 import { useLocalisation } from "@/localisation/localisation";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
+import { albumArtworkTag } from "@/motion/sharedArtwork";
 import { playPage } from "@/playback/actions";
 import {
   listedTrackItem,
@@ -184,7 +185,13 @@ const quietLine = (reason: AlbumPageQuiet["reason"], { library }: Catalogue): st
  * when it couldn't be read, a quiet state with Try Again takes the songs' place, or a quiet line
  * under them when only what it reads online is missing.
  */
-export function AlbumPage({ model }: { model: AlbumPageModel }) {
+export function AlbumPage({
+  model,
+  sharedAlbumId,
+}: {
+  model: AlbumPageModel;
+  sharedAlbumId?: number;
+}) {
   const { strings } = useLocalisation();
   return (
     <CompactTitleFrame title={model.head?.title}>
@@ -200,14 +207,14 @@ export function AlbumPage({ model }: { model: AlbumPageModel }) {
             />
           </View>
         ) : (
-          <AlbumSongs model={model} />
+          <AlbumSongs model={model} sharedAlbumId={sharedAlbumId} />
         )}
       </View>
     </CompactTitleFrame>
   );
 }
 
-function AlbumSongs({ model }: { model: AlbumPageModel }) {
+function AlbumSongs({ model, sharedAlbumId }: { model: AlbumPageModel; sharedAlbumId?: number }) {
   const { strings } = useLocalisation();
   const { context, credit, head, quiet } = model;
   const songs = model.songs ?? NO_SONGS;
@@ -314,6 +321,9 @@ function AlbumSongs({ model }: { model: AlbumPageModel }) {
               title={head?.title}
               artworkUri={head?.artworkUri}
               artist={head?.artist ?? null}
+              sharedTransitionTag={
+                sharedAlbumId === undefined ? undefined : albumArtworkTag(sharedAlbumId)
+              }
               furniture={model.info}
               loading={headLoading}
               download={loading ? null : listDownloadAction(model.download.button)}

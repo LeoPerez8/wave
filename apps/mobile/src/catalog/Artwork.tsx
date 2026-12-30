@@ -3,6 +3,7 @@ import { RADIUS, sizedCoverUrls } from "@wave/core";
 import { Image } from "expo-image";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Image as SoftwareImage, PixelRatio, StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 
 import { artworkUri } from "@wave/client/artworkUri";
 import { useCapturedImage, useInCapture } from "@/share/imageCapture";
@@ -29,6 +30,8 @@ type Props = {
   hold?: boolean | undefined;
   /** A song row's: the app log says how long it took to show. */
   timed?: boolean | undefined;
+  /** Connects this artwork to its matching cover on another mounted screen. */
+  sharedTransitionTag?: string | undefined;
 };
 
 /** The note glyph's stroke on an empty cover: decorative art, finer than any icon role. */
@@ -80,6 +83,7 @@ export function Artwork({
   onDrawn,
   hold = false,
   timed = false,
+  sharedTransitionTag,
 }: Props) {
   const [tertiary, fill] = useThemeColor(["tertiary", "fill"]);
   const inCapture = useInCapture();
@@ -124,7 +128,7 @@ export function Artwork({
       if (address === uri) onReady?.(uri);
       if (uri === stored && address === (sharper[0] ?? uri)) onDrawn?.(uri);
     };
-    const drawn = {
+    const drawnProps = {
       onLoad: () => loaded(under),
       // List rows are recycled; the key stops the previous track's artwork flashing.
       recyclingKey: coverKey,
@@ -133,10 +137,10 @@ export function Artwork({
       accessibilityIgnoresInvertColors: true,
     } as const;
     const cover = timed ? (
-      <TimedCover {...drawn} address={under} />
+      <TimedCover {...drawnProps} address={under} />
     ) : (
       <Image
-        {...drawn}
+        {...drawnProps}
         source={{ uri: under }}
         // A medium URI may serve its original before migration. Never keep that fallback on disk.
         // Kept decoded in memory too: a recycled cell or a tab shown again draws it without
@@ -147,8 +151,9 @@ export function Artwork({
     // A sharp cover keeps this structure with nothing over it too: its album's cover may replace a
     // video's, and a new parent would remount what is drawn. The parent only lays out, so Android
     // makes no view for it.
-    if (!sharp) return cover;
-    return (
+    const drawn = !sharp ? (
+      cover
+    ) : (
       <View style={{ width: size, height: size }}>
         {cover}
         {/* Mounted anew per cover: recycled rows don't inherit another's picture or failures. */}
@@ -160,6 +165,16 @@ export function Artwork({
           onLoad={loaded}
         />
       </View>
+    );
+    return sharedTransitionTag === undefined ? (
+      drawn
+    ) : (
+      <Animated.View
+        sharedTransitionTag={sharedTransitionTag}
+        style={{ width: size, height: size }}
+      >
+        {drawn}
+      </Animated.View>
     );
   }
   return (
