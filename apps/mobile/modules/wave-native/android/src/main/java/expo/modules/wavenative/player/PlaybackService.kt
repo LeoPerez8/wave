@@ -268,7 +268,7 @@ class PlaybackService : MediaLibraryService() {
         get() = !audio.isVolumeFixed && audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
       override val outputs
         get() = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-          .filter { StreamReconnectPolicy.outputGone(listOf(it.type)) }
+          .filter { StreamReconnectPolicy.privateOutput(it.type) }
           .map { it.id }.toSet()
       override val otherAudio get() = otherAudioPlaying()
 
@@ -302,7 +302,10 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onIsPlayingChanged(isPlaying: Boolean) = silencePause.check()
 
-    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = silencePause.check()
+    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+      if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) silencePause.movedOn()
+      silencePause.check()
+    }
   }
 
   private val volumeReceiver = object : BroadcastReceiver() {
@@ -421,7 +424,7 @@ class PlaybackService : MediaLibraryService() {
     stopIfLeftBehind(result.gaveUp)
   }
 
-  /** Wave's own player is released for the wait, so what plays now is another app's. */
+  /** Wave's own player is paused or released when this is asked, so what plays now is another app's. */
   private fun otherAudioPlaying(): Boolean {
     val playing = getSystemService(AudioManager::class.java)?.activePlaybackConfigurations ?: return false
     return StreamReconnectPolicy.otherAudio(playing.map { it.audioAttributes.usage })
@@ -593,6 +596,8 @@ class PlaybackService : MediaLibraryService() {
     runtimeHold.update(playsOrWantsTo(player))
     notePlaying(player, moved = true)
     Repeats.session.update(player.currentMediaItem?.mediaId, moved = true, repeated = false, player.isPlaying)
+    // Posted, so a pause never lands in the middle of a crossfade's handoff.
+    silencePause.handedOver()
     // A crossfade's handoff changes the song without a transition on this player.
     AutoModes.state.playing(player.currentMediaItem?.mediaId)
   }
@@ -978,6 +983,7 @@ class PlaybackService : MediaLibraryService() {
       }
       cancelReconnect()
     }
+    StreamReconnectLink.onPaused = silencePause::paused
     StreamReconnectLink.onReplaced = ::playReplaced
     StreamReconnectLink.onCheck = ::checkReconnectDeadline
     stopWaitingLine = StreamReconnectLink.listen { _ ->
@@ -1051,6 +1057,7 @@ class PlaybackService : MediaLibraryService() {
   private var carConnection: LiveData<Int>? = null
   private val carConnectionObserver = Observer<Int> { type ->
     AutoLyrics.state.setCarConnected(type != CarConnection.CONNECTION_TYPE_NOT_CONNECTED)
+    silencePause.outputChanged()
   }
 
   /** Stops redrawing the notification when the primary changes ([NotificationAccent.state]). */
@@ -1235,6 +1242,7 @@ class PlaybackService : MediaLibraryService() {
     stopConnectivity?.invoke()
     stopConnectivity = null
     StreamReconnectLink.onOwnerCommand = null
+    StreamReconnectLink.onPaused = null
     StreamReconnectLink.onReplaced = null
     StreamReconnectLink.onCheck = null
     stopWaitingLine?.invoke()
@@ -1356,7 +1364,10 @@ class PlaybackService : MediaLibraryService() {
       }
       if (playerCommand in MOVING_COMMANDS && from != null) CrossfadeLink.causes.noteSession(from, SystemClock.elapsedRealtime())
       // Play or pause from anywhere but the app: no longer the app's pause for a search.
-      if (playerCommand == Player.COMMAND_PLAY_PAUSE && from != null) CrossfadeLink.pausedForSearch = false
+      if (playerCommand == Player.COMMAND_PLAY_PAUSE && from != null) {
+        CrossfadeLink.pausedForSearch = false
+        silencePause.paused(forSearch = false)
+      }
       return super.onPlayerCommandRequest(session, controller, playerCommand)
     }
 
@@ -1376,7 +1387,10 @@ class PlaybackService : MediaLibraryService() {
       } else if (key == KeyEvent.KEYCODE_MEDIA_NEXT || key == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
         StreamReconnectLink.onOwnerCommand?.invoke(true)
       }
-      if (key in PLAY_PAUSE_KEYS) CrossfadeLink.pausedForSearch = false
+      if (key in PLAY_PAUSE_KEYS) {
+        CrossfadeLink.pausedForSearch = false
+        silencePause.paused(forSearch = false)
+      }
       return super.onMediaButtonEvent(session, controllerInfo, intent)
     }
 

@@ -45,6 +45,9 @@ class SilencePause(private val host: SilencePauseHost) {
 
   /** The next play is the service going on by itself, so it doesn't allow the silence. */
   private var goingOn = false
+
+  /** Paused while the next song is searched: finding it plays on, with nobody asking for it. */
+  private var searching = false
   private var wait: Wait? = null
 
   /** Paused by the volume, and to play on if it rises in time. */
@@ -55,11 +58,33 @@ class SilencePause(private val host: SilencePauseHost) {
     goingOn = true
   }
 
+  /** The app paused, [forSearch] or because the owner did; another controller's play or pause counts as the owner's. */
+  fun paused(forSearch: Boolean) {
+    searching = forSearch
+  }
+
+  /** The queue went on to its next song by itself, perhaps as the pause landed: the wait goes with it. */
+  fun movedOn() {
+    wait = wait?.copy(key = host.key)
+  }
+
+  /** Another player took the session, playing already, so it reports no play of its own. */
+  fun handedOver() {
+    goingOn = false
+    host.schedule(0)
+  }
+
+  /** The car connected or disconnected, which the outputs may not show. */
+  fun outputChanged() {
+    if (wait != null) giveUp()
+  }
+
   /** The player was told to play. */
   fun played() {
     wait = null
-    if (!goingOn) allowed = host.silent
+    if (!goingOn && !searching) allowed = host.silent
     goingOn = false
+    searching = false
     check()
   }
 

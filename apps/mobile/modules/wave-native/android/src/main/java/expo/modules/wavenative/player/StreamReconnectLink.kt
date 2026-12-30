@@ -14,6 +14,8 @@ object StreamReconnectLink {
 
   /** A transport command cancels the wait even when pause is already the player's state. */
   var onOwnerCommand: ((moving: Boolean) -> Unit)? = null
+  /** Wave's own pause, after [onOwnerCommand]: for a search of the song to play, or the owner's. */
+  var onPaused: ((forSearch: Boolean) -> Unit)? = null
   /** JS put a file in the place of entry `failedKey`, whose stream failed: it plays if that failure stopped playback. */
   var onReplaced: ((failedKey: String) -> Unit)? = null
   /** Rechecks elapsed time when the phone wakes; Handler delays do not include deep sleep. */
