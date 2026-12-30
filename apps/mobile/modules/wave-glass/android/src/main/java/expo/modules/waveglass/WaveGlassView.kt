@@ -102,6 +102,11 @@ class WaveGlassView(context: Context, appContext: AppContext) : ExpoView(context
   private var effectDirty = true
   private val clipPath = Path()
   private val bounds = RectF()
+  private val rimBounds = RectF()
+  private var clipRadius = Float.NaN
+  private var blurPixels = 0f
+  private var blurEffect: RenderEffect? = null
+  private var lens: RuntimeShader? = null
   private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
   private val ownLocation = IntArray(2)
@@ -196,11 +201,10 @@ class WaveGlassView(context: Context, appContext: AppContext) : ExpoView(context
     // draws it and clears isDirty. Otherwise a changed effect could reuse a stale recording.
     val pending = recordPending || effectDirty
     val target = findBackdrop() ?: return pending
-    val place = placeOver(target) ?: return false
     val changed =
       if (coalesce) sharedFor(target).noteChanges(unwatched = !shownBefore) else target.isDirty
     val recorded = if (node.hasDisplayList()) recordedPlace else null
-    return pending || BackdropRecording.needed(shownBefore, changed, recorded, place)
+    return pending || BackdropRecording.needed(shownBefore, changed, recorded) { placeOver(target) }
   }
 
   /** From this view's draw, inside the window's draw pass: records the backdrop under this view. */
@@ -264,11 +268,16 @@ class WaveGlassView(context: Context, appContext: AppContext) : ExpoView(context
     effectDirty = false
     effectDensity = density
     val radius = blurRadiusDp * density
-    val blur =
-      if (radius > 0f) RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP) else null
+    if (radius != blurPixels) {
+      blurEffect =
+        if (radius > 0f) RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP) else null
+      blurPixels = radius
+    }
+    val blur = blurEffect
     val refraction =
       if (refractionDp > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        RuntimeShader(REFRACTION_SHADER).run {
+        val shader = lens ?: RuntimeShader(REFRACTION_SHADER).also { lens = it }
+        shader.run {
           setFloatUniform("size", width.toFloat(), height.toFloat())
           setFloatUniform("radius", minOf(cornerRadiusDp * density, minOf(width, height) / 2f))
           setFloatUniform("refraction", refractionDp * density)
@@ -292,9 +301,12 @@ class WaveGlassView(context: Context, appContext: AppContext) : ExpoView(context
       if (recordPending || !node.hasDisplayList()) record()
     }
     val radius = minOf(cornerRadiusDp * density, minOf(width, height) / 2f)
-    bounds.set(0f, 0f, width.toFloat(), height.toFloat())
-    clipPath.reset()
-    clipPath.addRoundRect(bounds, radius, radius, Path.Direction.CW)
+    if (bounds.right != width.toFloat() || bounds.bottom != height.toFloat() || clipRadius != radius) {
+      bounds.set(0f, 0f, width.toFloat(), height.toFloat())
+      clipRadius = radius
+      clipPath.reset()
+      clipPath.addRoundRect(bounds, radius, radius, Path.Direction.CW)
+    }
 
     canvas.save()
     canvas.clipPath(clipPath)
@@ -306,8 +318,9 @@ class WaveGlassView(context: Context, appContext: AppContext) : ExpoView(context
     if (rimStrength > 0f) {
       val stroke = GlassRim.widthDp(rimStrength) * density
       rimPaint.strokeWidth = stroke
-      bounds.inset(stroke / 2, stroke / 2)
-      canvas.drawRoundRect(bounds, radius, radius, rimPaint)
+      rimBounds.set(bounds)
+      rimBounds.inset(stroke / 2, stroke / 2)
+      canvas.drawRoundRect(rimBounds, radius, radius, rimPaint)
     }
     super.draw(canvas)
   }
@@ -332,6 +345,8 @@ class WaveGlassView(context: Context, appContext: AppContext) : ExpoView(context
         float d = roundRect(p, halfSize, radius);
         // 0 inside, rising to 1 at the rim.
         float t = clamp(1.0 + d / edge, 0.0, 1.0);
+        // The interior has neither displacement nor specular light.
+        if (t == 0.0) return content.eval(coord);
         float2 e = float2(1.0, 0.0);
         float2 n = float2(
           roundRect(p + e.xy, halfSize, radius) - roundRect(p - e.xy, halfSize, radius),
