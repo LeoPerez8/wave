@@ -116,7 +116,7 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
         strings: {
           upcomingShows: {
             more: (n) => n + " more shows", openFailed: "Could not open tickets",
-            goToArtist: "Go to Artist",
+            soldOut:"Sold out", opensAnnouncement:"Opens the official announcement",goToArtist: "Go to Artist",
             openTickets: "Open Tickets",
             opensTickets: "Opens ticket page",
           },
@@ -254,6 +254,27 @@ test("the last ticket closes the shelf once and a new show reverses it", () => {
     act(() => tree.update(shelf()));
     measure(220);
     assert.equal(timedAnimations(), 2);
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
+test("a festival names the followed artists, reads availability and opens the announcement", () => {
+  harness.showCards = [
+    { ...SHOWS[0]!, artistNames: "Radiohead, Bjork", soldOut: true },
+    { ...SHOWS[1]!, announcement: true },
+  ];
+  harness.openedUrls = [];
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
+  });
+  try {
+    const [first, second] = tree.root.findAllByType("Press" as never);
+    assert.match(first!.props.accessibilityLabel, /Radiohead, Bjork.*Sold out/);
+    assert.equal(second!.props.accessibilityHint, "Opens the official announcement");
+    act(() => second!.props.onPress());
+    assert.deepEqual(harness.openedUrls, ["https://tickets.example/show-2"]);
   } finally {
     act(() => tree.unmount());
   }

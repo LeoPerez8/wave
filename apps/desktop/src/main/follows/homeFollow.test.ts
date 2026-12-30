@@ -327,3 +327,34 @@ test("Home's check asks nothing with Followed artists off, and no shows signed o
   await out.service.check();
   assert.ok(asked.length > 0, "releases are still checked");
 });
+
+test("a sold-out Brazilian festival has one ticket with the followed names", async () => {
+  const { db, service } = await home();
+  for (const name of ["ABBA", "Blur"]) {
+    saveFollow(db, { name }, "shows", Date.now());
+    const key = name.toLowerCase();
+    saveFollowShows(db, {
+      key,
+      country: "BR",
+      checkedAt: Date.now(),
+      attractionId: "",
+      shows: [
+        {
+          id: "weekly:one",
+          artistKey: key,
+          city: "Rio",
+          country: "BR",
+          venue: "Hall",
+          ticketUrl: "https://t.example/fest",
+          startsAt: "2099-05-01T23:59:59",
+          soldOut: true,
+        },
+      ],
+    });
+  }
+  const cards = (await service.view()).shows;
+  assert.deepEqual(
+    cards.map((s) => [s.artist, s.soldOut]),
+    [["ABBA, Blur", true]],
+  );
+});

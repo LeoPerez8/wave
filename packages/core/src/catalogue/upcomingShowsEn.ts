@@ -1,6 +1,10 @@
 /** Home's Upcoming Shows section and its show cards. */
 export const upcomingShowsEn = {
   title: "Upcoming Shows",
+  soldOut: "Sold out",
+  openAnnouncement: "Open Announcement",
+  opensAnnouncement: "Opens the official announcement",
+  announcementFailed: "Couldn't open the announcement.",
   goToArtist: "Go to Artist",
   openTickets: "Open Tickets",
   /** TalkBack's hint on a show card: what a tap does. */

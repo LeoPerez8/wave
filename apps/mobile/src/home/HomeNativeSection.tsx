@@ -82,7 +82,13 @@ function NativeShowsSection() {
       const remaining = rows.length - start - index - 1;
       const date = showCardDate(language, show.startsAt);
       const cardId = `show:${show.id}`;
-      const { openTickets, entries } = showActions(show, artist, strings.upcomingShows);
+      const {
+        openTickets,
+        entries,
+        names: performers,
+        city,
+        hint,
+      } = showActions(show, artist, strings.upcomingShows);
       nextPresses.set(cardId, openTickets);
       nextMenus.set(cardId, {
         title: artist.name,
@@ -92,7 +98,7 @@ function NativeShowsSection() {
       return {
         id: cardId,
         presentation: "show",
-        title: artist.name,
+        title: performers,
         detail: "",
         artwork: artworkUri({ photo: photos.get(artist.name) ?? null }, "thumbnail") ?? null,
         ...(photos.has(artist.name)
@@ -104,13 +110,13 @@ function NativeShowsSection() {
           weekday: date.weekday,
           time: date.time,
           more: remaining ? `+${remaining}` : null,
-          city: show.city,
+          city,
           venue: show.venue,
           cardWidth,
           stubWidth,
         },
-        accessibilityLabel: `${artist.name}, ${date.spoken}, ${show.city}, ${show.venue}${remaining ? ", " + strings.upcomingShows.more(remaining) : ""}`,
-        pressLabel: strings.upcomingShows.opensTickets,
+        accessibilityLabel: `${performers}, ${date.spoken}, ${city}, ${show.venue}${remaining ? ", " + strings.upcomingShows.more(remaining) : ""}`,
+        pressLabel: hint,
         menuLabel: strings.settings.moreActions,
       };
     });
