@@ -314,7 +314,12 @@ export const statsGenreSubject = (family: string): string => `stats-genre:${fami
 
 /** A Recap's stories, full screen over everything (read back with Core's `parseRecapId`). */
 const recapHref = (period: RecapPeriod) => `/recap/${recapId(period)}` as const;
-export const openRecap = (period: RecapPeriod): void => router.push(recapHref(period));
+export const openRecap = (period: RecapPeriod): void =>
+  router.push(
+    `${recapHref(period)}${withFlight("", recapSubject(period))}` as ReturnType<typeof recapHref>,
+  );
+/** What the flight from a Recap's card is called. */
+export const recapSubject = (period: RecapPeriod): string => `recap:${recapId(period)}`;
 
 /** Parses a route's `[id]` param; NaN-safe (an unknown id shows the "gone" state). */
 export const parseId = (param: string | string[] | undefined): number => {

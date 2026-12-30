@@ -10,7 +10,11 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
-import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
+import Animated, {
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -19,6 +23,8 @@ import { IconButton } from "@/components/IconButton";
 import { PlainText } from "@/components/Text";
 import { titleLine } from "@/components/textVariants";
 import { useLocalisation } from "@/localisation/localisation";
+import { FlightEnd, useFlightProgress } from "@/motion/FlightLayer";
+import { FlightStage } from "@/motion/flightScene";
 import { LiquidPager } from "@/motion/Liquid";
 import { Press } from "@/motion/Press";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
@@ -27,6 +33,8 @@ import { SharePreviewLayer } from "@/share/SharePreviewLayer";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { posterPages, posterRail, sharedPageIndex } from "./posterRail";
+import { POSTER_PART } from "./recapFlight";
+import { recapPosterShownAt } from "./recapPath";
 import { useRecapPosterTint } from "./recapFields";
 import { useRecapMusic } from "./recapMusic";
 import { RecapPoster } from "./RecapPoster";
@@ -37,13 +45,30 @@ import { useRecapTaste } from "./taste";
 type Cover = (size: number) => ReactNode;
 type Fullscreen = { cover?: Cover };
 
+/** The first poster, fading in under the card that grows into its place. */
+function LandingPoster({ flight, children }: { flight: string; children: ReactNode }) {
+  const progress = useFlightProgress(flight, 1, true);
+  const shows = useAnimatedStyle(() => ({ opacity: recapPosterShownAt(progress.get()) }));
+  return (
+    <View>
+      <View className="absolute inset-0">
+        <FlightEnd flight={flight} part={POSTER_PART} stays style={{ flex: 1 }} />
+      </View>
+      <Animated.View style={shows}>{children}</Animated.View>
+    </View>
+  );
+}
+
 /** The selected poster can move along the rail as the all-time release years arrive. */
 export function RecapStories({
   recap,
   onClose,
+  flight = "",
 }: {
   recap: LoadedRecap | null | undefined;
   onClose: () => void;
+  /** The flight that brought Home's card (`stats/recapFlight.tsx`). */
+  flight?: string;
 }) {
   const { strings } = useLocalisation();
   const copy = strings.recap;
@@ -98,6 +123,16 @@ export function RecapStories({
   const posterAt = (page: number) => {
     const id = pages[page];
     if (!recap || id === undefined) return null;
+    const drawn = (
+      <RecapPoster
+        recap={recap}
+        taste={id === 4 ? taste : undefined}
+        index={id}
+        width={rail.width}
+        onExpandCover={fullscreen ? undefined : expandCover}
+        flight={id === 0 ? flight : undefined}
+      />
+    );
     return (
       <Press
         key={id}
@@ -112,13 +147,7 @@ export function RecapStories({
         accessibilityLabel={fullscreen ? copy.exitFullscreen : copy.fullscreen}
         onPress={() => setExpanded(fullscreen ? null : {})}
       >
-        <RecapPoster
-          recap={recap}
-          taste={id === 4 ? taste : undefined}
-          index={id}
-          width={rail.width}
-          onExpandCover={fullscreen ? undefined : expandCover}
-        />
+        {id === 0 && flight !== "" ? <LandingPoster flight={flight}>{drawn}</LandingPoster> : drawn}
       </Press>
     );
   };
@@ -139,6 +168,8 @@ export function RecapStories({
 
   return (
     <View className="flex-1" style={{ backgroundColor: backdrop }}>
+      {/* With the poster, whose place the card needs, and not before it. */}
+      {recap && rail.width > 0 && <FlightStage flight={flight} />}
       <Stack.Screen options={{ navigationBarHidden: fullscreen }} />
       <StatusBar style="light" hidden={fullscreen} />
       <View

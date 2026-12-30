@@ -16,7 +16,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __viewer: state });
 
 const modules = [import.meta.resolve("./RecapStories.tsx")] as const;
 const [{ RecapStories }] = await loadWithStubs<[typeof import("./RecapStories.tsx")]>(modules, {
-  ...stubImports(modules, /^(react|@wave\/core|\.\/posterRail)$/, {
+  ...stubImports(modules, /^(react|@wave\/core|\.\/posterRail|\.\/recapPath)$/, {
     "react-native": { Platform: '{ OS: "web" }', View: '"view"', ScrollView: '"scroll"' },
     "react-native-safe-area-context": { useSafeAreaInsets: "() => ({ top: 0, bottom: 0 })" },
     "expo-router": { Stack: '({Screen: "screen"})' },
@@ -32,6 +32,12 @@ const [{ RecapStories }] = await loadWithStubs<[typeof import("./RecapStories.ts
         "(fn) => { globalThis.__viewer.back = fn; return () => { globalThis.__viewer.back = undefined; }; }",
     },
     "@/share/SharePreviewLayer": { SharePreviewLayer: "({ children }) => children" },
+    "@/motion/FlightLayer": {
+      FlightEnd: '"flightEnd"',
+      useFlightProgress: "() => ({ get: () => 1 })",
+    },
+    "@/motion/flightScene": { FlightStage: '"stage"' },
+    "./recapFlight": { POSTER_PART: '"poster"' },
     "./recapFields": { useRecapPosterTint: "() => ({ ink: 'teal' })" },
     "./recapMusic": { useRecapMusic: "() => ({ song: null, canMute: true })" },
     "./taste": { useRecapTaste: "() => globalThis.__viewer.taste" },
@@ -41,6 +47,7 @@ const [{ RecapStories }] = await loadWithStubs<[typeof import("./RecapStories.ts
   "react-native-reanimated": stubModule(`
       import { useRef } from ${JSON.stringify(import.meta.resolve("react"))};
       export default { ScrollView: "scroll" };
+      export const useAnimatedStyle = read => read();
       export const useAnimatedScrollHandler = fn => e => fn(e.nativeEvent);
       export const useSharedValue = initial => useRef({
         get: () => initial, set: value => { initial = value; }

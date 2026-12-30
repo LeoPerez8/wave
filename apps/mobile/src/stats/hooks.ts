@@ -37,6 +37,7 @@ import { useScreenSight } from "@/lib/screenSight";
 
 import { getDismissedRecaps } from "./dismissedRecaps";
 import { knownRecaps, useRecapAvailability } from "./recapAvailabilityLive";
+import { preparedRecap } from "./preparedRecap";
 import { Stats, type ArtistStats, type LoadedRecap, type Ranked, type StatsSong } from "./Stats";
 
 /** A Stats read's result with what it reflects: the play history's version and the caller's `sources`. */
@@ -60,6 +61,7 @@ interface StatsReading<A> {
 const useStatsRead = <A>(
   read: (stats: Stats["Service"]) => Effect.Effect<A, LibraryStoreError>,
   sources: unknown = null,
+  first?: A,
 ): A | undefined => {
   const { language } = useLocalisation();
   const plays = useFocusedVersion(playHistoryVersion);
@@ -83,7 +85,7 @@ const useStatsRead = <A>(
     }, [read, plays, sources, language]),
   );
 
-  return reading?.value;
+  return reading === undefined ? first : reading.value;
 };
 
 const rankingKey = (name: string, period: StatsPeriod, limit: number): string =>
@@ -262,6 +264,8 @@ export const useRecap = (id: string): LoadedRecap | null | undefined =>
       },
       [id],
     ),
+    null,
+    preparedRecap(id),
   );
 
 /** The period's genre shares, every family's, the largest first, refreshed with Stats' other readings. */

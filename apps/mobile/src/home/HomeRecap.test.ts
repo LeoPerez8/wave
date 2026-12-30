@@ -6,10 +6,12 @@ import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts
 
 const dismissed: unknown[] = [];
 const opened: unknown[] = [];
+const prepared: unknown[] = [];
 Object.assign(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: true,
   __dismissed: dismissed,
   __opened: opened,
+  __prepared: prepared,
 });
 const [{ HomeRecap }] = await loadWithStubs<[typeof import("./HomeRecap.tsx")]>(
   [import.meta.resolve("./HomeRecap.tsx")],
@@ -22,6 +24,15 @@ const [{ HomeRecap }] = await loadWithStubs<[typeof import("./HomeRecap.tsx")]>(
     "@/motion/MotionSlot": stubModule('export const MotionSlot = "slot";'),
     "@/motion/bounce": stubModule("export const useBounceSpring = () => ({});"),
     "@/stats/RecapEntry": import.meta.resolve("../stats/RecapEntry.tsx"),
+    "@/lib/backgroundWorkTurns": stubModule(
+      "export const scheduleWhenFree = (run) => { run(); return () => {}; };",
+    ),
+    "./preparedRecap": stubModule(
+      "export const prepareRecap = (period) => globalThis.__prepared.push(period);",
+    ),
+    "./recapFlight": stubModule(
+      "export const useRecapFlight = () => ({ away: false, fly: () => globalThis.__opened.push('flight') });",
+    ),
     "@/library/routes": stubModule(
       "export const openRecap = period => globalThis.__opened.push(period);",
     ),
@@ -87,8 +98,9 @@ for (const direction of [-1, 1]) {
   });
 }
 
-test("tap and screen reader activation open the stories, only Dismiss removes the card", () => {
+test("tap and screen reader activation send the card off and open the stories, only Dismiss removes it", () => {
   dismissed.length = 0;
+  prepared.length = 0;
   let renderer!: ReactTestRenderer;
   act(() => {
     renderer = create(createElement(HomeRecap, { period }));
@@ -100,13 +112,14 @@ test("tap and screen reader activation open the stories, only Dismiss removes th
     button.onPress();
     action("activate");
   });
-  assert.deepEqual(opened, [period, period]);
+  assert.deepEqual(opened, ["flight", period, "flight", period], "the card leaves as it opens");
+  assert.deepEqual(prepared, [period], "its Recap is read before the tap");
   assert.deepEqual(dismissed, []);
   assert.ok(button.accessibilityActions.some((a: { name: string }) => a.name === "dismiss"));
   act(() => {
     action("dismiss");
   });
   assert.deepEqual(dismissed, [period]);
-  assert.equal(opened.length, 2);
+  assert.equal(opened.length, 4);
   act(() => renderer.unmount());
 });

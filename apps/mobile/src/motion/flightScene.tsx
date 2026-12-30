@@ -90,15 +90,15 @@ export function FlightStage({ flight }: { flight: string }) {
   );
 }
 
-/** Whether all of [rect] shows, clear of the floating chrome. */
-export const inSight = (rect: OverlayRect | undefined): boolean => {
+/** Whether all of [rect] shows, clear of the floating chrome where the screen has it. */
+export const inSight = (rect: OverlayRect | undefined, chrome = true): boolean => {
   const { width, height } = Dimensions.get("window");
   return (
     rect !== undefined &&
     rect.left >= -1 &&
     rect.top >= -1 &&
     rect.right <= width + 1 &&
-    rect.bottom <= height - chromeReach.get() + 1
+    rect.bottom <= height - (chrome ? chromeReach.get() : 0) + 1
   );
 };
 
@@ -110,7 +110,7 @@ export const samePlace = (now: OverlayRect | undefined, then: OverlayRect): bool
   );
 
 /** Whether [part]'s destination was in sight when its page began to close. */
-export const landedInSight = (key: string | undefined, part: string): boolean => {
+export const landedInSight = (key: string | undefined, part: string, chrome = true): boolean => {
   const rect = key === undefined ? undefined : flights.get().get(key)?.parts[part]?.toRect;
-  return rect === undefined || inSight(rect);
+  return rect === undefined || inSight(rect, chrome);
 };

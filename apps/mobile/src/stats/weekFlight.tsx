@@ -6,7 +6,7 @@ import {
   type StatsListeningInput,
 } from "@wave/core";
 import { useRef, useState, useSyncExternalStore, type ComponentRef } from "react";
-import { Dimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 
@@ -58,7 +58,7 @@ function WeekScene({
   );
   const progress = useSceneProgress();
   const accent = useThemeColor("accent");
-  const width = Dimensions.get("window").width - 2 * grid.margin;
+  const width = useWindowDimensions().width - 2 * grid.margin;
   const { line, fill, points } = curveGeometry(chart, width);
   const at = landing !== undefined && canCarry(landing) ? landing.toNow : undefined;
   if (at === undefined) return null;

@@ -370,9 +370,8 @@ export default function ListeningHistoryScreen() {
   }, [flight, rows, around]);
   const [litDay, setLitDay] = useState<string>();
   useEffect(() => {
-    if (!landed || openedDay === undefined) return;
-    const timer = setTimeout(() => setLitDay(openedDay), 0);
-    return () => clearTimeout(timer);
+    // oxlint-disable-next-line react/set-state-in-effect -- After the commit that drew the date: one first drawn lit wouldn't light up.
+    if (landed) setLitDay(openedDay);
   }, [landed, openedDay]);
   const progress = useFlightProgress(flight, 1);
   const shows = useAnimatedStyle(() => {
