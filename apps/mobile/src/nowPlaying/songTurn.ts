@@ -1,24 +1,24 @@
-import type { ProgressBarDirection, QueueState } from "@wave/core";
-
-interface Queue extends Pick<QueueState, "index" | "repeat"> {
-  readonly entries: readonly { readonly key: string }[];
-}
+import { playsOnInPlace, type ProgressBarDirection, type QueueState } from "@wave/core";
 
 /** The entry the progress bar shows, and what its two sources last said. */
 export interface SongTurn {
   readonly song: string | null;
   readonly entryKey: string | null;
   readonly itemId: string | null;
+  readonly queue: QueueState;
 }
 
-const playingKey = (queue: Queue): string | null => queue.entries[queue.index]?.key ?? null;
+/** Which way the bar goes to another song, or "stay" for the same one from another file. */
+export type SongTurned = ProgressBarDirection | "stay";
 
-export const firstSongTurn = (queue: Queue, itemId: string | null): SongTurn => {
+const playingKey = (queue: QueueState): string | null => queue.entries[queue.index]?.key ?? null;
+
+export const firstSongTurn = (queue: QueueState, itemId: string | null): SongTurn => {
   const entryKey = playingKey(queue);
-  return { song: entryKey, entryKey, itemId };
+  return { song: entryKey, entryKey, itemId, queue };
 };
 
-const directionTo = (queue: Queue, from: string | null, to: string): ProgressBarDirection => {
+const directionTo = (queue: QueueState, from: string | null, to: string): ProgressBarDirection => {
   const place = (key: string | null) => queue.entries.findIndex((entry) => entry.key === key);
   const before = place(from);
   if (before < 0) return 1;
@@ -30,21 +30,24 @@ const directionTo = (queue: Queue, from: string | null, to: string): ProgressBar
 };
 
 /**
- * Which way the playing song turned, or null while it stays. A skip reaches the queue first and the
+ * How the playing song turned, or null for nothing. A skip reaches the queue first and the
  * player after; a song that ends, or a skip from the notification, the other way round. Whichever
  * speaks first turns the bar, once.
  */
 export const nextSongTurn = (
   before: SongTurn,
-  queue: Queue,
+  queue: QueueState,
   itemId: string | null,
-): { readonly state: SongTurn; readonly direction: ProgressBarDirection | null } => {
+): { readonly state: SongTurn; readonly turned: SongTurned | null } => {
   const entryKey = playingKey(queue);
   const playerLeads = before.itemId === before.entryKey && itemId !== before.itemId;
   const song =
     entryKey !== before.entryKey ? entryKey : playerLeads && itemId !== null ? itemId : before.song;
-  return {
-    state: { song, entryKey, itemId },
-    direction: song === null || song === before.song ? null : directionTo(queue, before.song, song),
-  };
+  const turned =
+    song === null || song === before.song
+      ? null
+      : song === entryKey && playsOnInPlace(before.queue, queue)
+        ? "stay"
+        : directionTo(queue, before.song, song);
+  return { state: { song, entryKey, itemId, queue }, turned };
 };

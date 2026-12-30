@@ -109,6 +109,8 @@ interface State {
   owed: ProgressBarDirection | null;
   /** The position is still the song left behind's: the bar is at 0 until it moves. */
   hold: { from: number; last: number; ms: number } | null;
+  /** The song goes on from here while the player loads it again. */
+  stay: { at: number; ms: number } | null;
   /** The input the last step saw. */
   seen: ProgressBarInput;
   drawn: boolean;
@@ -166,7 +168,9 @@ const crossMs = (room: number): number => {
 
 const songAt = (state: ProgressBarState, input: ProgressBarInput): number => {
   "worklet";
-  return state.hold === null ? clamp(input.position, 0, input.width) : 0;
+  if (state.hold !== null) return 0;
+  const position = clamp(input.position, 0, input.width);
+  return state.stay !== null && position < state.stay.at - 3 ? state.stay.at : position;
 };
 
 const joinAt = (state: ProgressBarState, input: ProgressBarInput): number => {
@@ -177,7 +181,7 @@ const joinAt = (state: ProgressBarState, input: ProgressBarInput): number => {
 
 const copyOf = (state: ProgressBarState): State => {
   "worklet";
-  const { packet, flight, hold } = state;
+  const { packet, flight, hold, stay } = state;
   return {
     ...state,
     packet:
@@ -186,6 +190,7 @@ const copyOf = (state: ProgressBarState): State => {
         : { ...packet, call: packet.call === null ? null : { ...packet.call } },
     flight: flight === null ? null : { ...flight },
     hold: hold === null ? null : { ...hold },
+    stay: stay === null ? null : { ...stay },
   };
 };
 
@@ -267,6 +272,7 @@ export const progressBarAtRest = (input: ProgressBarInput): ProgressBarState => 
   callMs: 0,
   owed: null,
   hold: null,
+  stay: null,
   seen: { ...input, waiting: null },
   drawn: false,
 });
@@ -281,6 +287,7 @@ const notice = (state: State, input: ProgressBarInput): void => {
     state.wake = 0;
     state.flight = null;
     state.hold = null;
+    state.stay = null;
     calm(state);
   } else if (input.finger === null && seen.finger !== null) {
     state.callMs = 0;
@@ -299,7 +306,12 @@ const notice = (state: State, input: ProgressBarInput): void => {
 
 const stepHold = (state: State, input: ProgressBarInput, ms: number): void => {
   "worklet";
-  const { hold } = state;
+  const { hold, stay } = state;
+  // A stream says how long it is only once it loads.
+  if (stay !== null && input.ready) {
+    stay.ms += ms;
+    if (stay.ms > HOLD_MS) state.stay = null;
+  }
   if (hold === null) return;
   hold.ms += ms;
   if (hold.ms > HOLD_MS || input.position < hold.from - 0.5 || input.position > hold.last + 3)
@@ -340,7 +352,7 @@ const stepFlight = (state: State, input: ProgressBarInput, ms: number): void => 
   const { flight } = state;
   if (flight === null) {
     state.tail = ease(state.tail, 0, ms, 40);
-    state.dot = ease(state.dot, input.ready ? 1 : 0, ms, 45);
+    state.dot = ease(state.dot, input.ready || state.stay !== null ? 1 : 0, ms, 45);
     return;
   }
   flight.ms += ms;
@@ -437,7 +449,7 @@ export const stepProgressBar = (
     state.flight = null;
     state.owed = null;
     state.tail = 0;
-    state.dot = input.ready ? 1 : 0;
+    state.dot = input.ready || state.stay !== null ? 1 : 0;
     state.swellMs = SWELL_MS;
     return state;
   }
@@ -458,6 +470,7 @@ export const skipProgressBar = (
   "worklet";
   const state = copyOf(before);
   state.hold = input.position > 1 ? { from: input.position, last: input.position, ms: 0 } : null;
+  state.stay = null;
   if (input.waiting !== null) state.callMs = 0;
   if (state.packet !== null && state.packet.call !== null) calm(state);
   if (input.still || input.finger !== null) return state;
@@ -477,6 +490,17 @@ export const skipProgressBar = (
   return state;
 };
 
+/** The same song loads again, from another file: the dot stays, whatever the player says meanwhile. */
+export const stayProgressBar = (
+  before: ProgressBarState,
+  input: ProgressBarInput,
+): ProgressBarState => {
+  "worklet";
+  const state = copyOf(before);
+  if (state.hold === null) state.stay = { at: songAt(state, input), ms: 0 };
+  return state;
+};
+
 /** The dot goes to a point of the same song. [lifted] marks the place, for a lyric's seek. */
 export const seekProgressBar = (
   before: ProgressBarState,
@@ -487,6 +511,7 @@ export const seekProgressBar = (
   const state = copyOf(before);
   state.flight = null;
   state.hold = null;
+  state.stay = null;
   state.callMs = 0;
   calm(state);
   if (lifted && !input.still) state.speed = PROGRESS_BAR.speedLift;
@@ -507,7 +532,8 @@ export const progressBarRestMs = (state: ProgressBarState): number => {
     state.velocity === 0 &&
     state.wake === 0 &&
     state.tail === 0 &&
-    state.dot === (seen.ready ? 1 : 0) &&
+    state.dot === (seen.ready || state.stay !== null ? 1 : 0) &&
+    (state.stay === null || !seen.ready) &&
     state.swellMs >= SWELL_MS;
   if (!rests) return 0;
   const calls = seen.waiting !== null && seen.ready && !seen.still && !down;

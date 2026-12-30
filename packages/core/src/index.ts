@@ -199,6 +199,7 @@ export {
   keysToLoad,
   planPlayerSync,
   startApplied,
+  playsOnInPlace,
   swappedKeys,
   withOutdated,
 } from "./playerSync.ts";
@@ -316,6 +317,7 @@ export {
   progressBarShape,
   seekProgressBar,
   skipProgressBar,
+  stayProgressBar,
   stepProgressBar,
 } from "./progressBar.ts";
 export type {

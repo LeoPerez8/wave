@@ -200,6 +200,22 @@ test("a song that ends, or loops, passes the end instead of jumping back", async
   }
 });
 
+test("a deleted file's stream leaves the dot in place while the player loads it", async (t) => {
+  const { run } = await mountBar(t);
+  const swapped = [{ key: "z", trackId: "yt:a" }, ...entries.slice(1)];
+  phone.queue.set({ entries: swapped, index: 0, repeat: "off" });
+  run(30);
+  phone.position.set(0);
+  phone.playback.set({ item: { id: "z" } });
+  run(300, ({ join, packet }) => {
+    assert.equal(join, 100);
+    assert.equal(packet, null);
+  });
+  phone.position.set(100_000);
+  run(1500, ({ join }) => assert.equal(join, 100));
+  assert.equal(run(200), 0);
+});
+
 test("a restart by Previous brings the dot back", async (t) => {
   const { run, shape } = await mountBar(t);
   phone.seeks.set({ sequence: 1, positionMs: 0, source: "previousRestart" });

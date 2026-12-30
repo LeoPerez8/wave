@@ -4,6 +4,7 @@ import {
   progressBarShape,
   seekProgressBar,
   skipProgressBar,
+  stayProgressBar,
   stepProgressBar,
   type NetworkSignal,
   type ProgressBarDirection,
@@ -100,7 +101,7 @@ export function useBarMotion({
   const napping = useRef<((ms: number) => void) | undefined>(undefined);
   const nap = useCallback((ms: number) => napping.current?.(ms), []);
 
-  const { wake, skip, seek } = useMemo(() => {
+  const { wake, skip, stay, seek } = useMemo(() => {
     const input = (): ProgressBarInput => {
       "worklet";
       return barInput(
@@ -146,6 +147,11 @@ export function useBarMotion({
       skip: (direction: ProgressBarDirection, from: number): void => {
         "worklet";
         state.set(skipProgressBar(state.get(), input(), direction, from));
+        wakeUp();
+      },
+      stay: (): void => {
+        "worklet";
+        state.set(stayProgressBar(state.get(), input()));
         wakeUp();
       },
       seek: (lifted: boolean): void => {
@@ -218,7 +224,8 @@ export function useBarMotion({
     const follow = () => {
       const next = nextSongTurn(turn, queueState.get(), itemId());
       turn = next.state;
-      if (next.direction !== null) scheduleOnUI(turned, next.direction);
+      if (next.turned === "stay") scheduleOnUI(stay);
+      else if (next.turned !== null) scheduleOnUI(turned, next.turned);
     };
     const stops = [
       queueState.subscribe(follow),
@@ -233,7 +240,7 @@ export function useBarMotion({
     return () => {
       for (const stop of stops) stop();
     };
-  }, [shape, skip, seek]);
+  }, [shape, skip, stay, seek]);
 
   return { shape, wake, seek };
 }

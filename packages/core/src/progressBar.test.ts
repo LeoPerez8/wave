@@ -9,6 +9,7 @@ import {
   progressBarShape,
   seekProgressBar,
   skipProgressBar,
+  stayProgressBar,
   stepProgressBar,
   type ProgressBarDirection,
   type ProgressBarInput,
@@ -129,6 +130,9 @@ const makeBar = (over: Partial<ProgressBarInput> = {}) => {
     },
     skip: (direction: ProgressBarDirection) => {
       state = skipProgressBar(state, input, direction, shape().join);
+    },
+    stay: () => {
+      state = stayProgressBar(state, input);
     },
     seek: (lifted: boolean) => {
       state = seekProgressBar(state, input, lifted);
@@ -444,6 +448,30 @@ test("a lyric's seek lifts the line where it lands and settles", () => {
   assert.equal(bar.shape().packet, null);
   bar.run(1200);
   assert.equal(bar.rests(), Number.POSITIVE_INFINITY);
+});
+
+test("a song that loads again from another file keeps its dot where it is", () => {
+  for (const still of [false, true]) {
+    const bar = makeBar({ playing: true, position: 120, still });
+    bar.stay();
+    const stays = (ms: number) =>
+      bar.run(ms, ({ join, dotRadius, packet }) => {
+        assert.ok(Math.abs(join - 120) < 1);
+        assert.equal(dotRadius, PROGRESS_BAR.dotRadius);
+        assert.equal(packet, null);
+      });
+    bar.set({ position: 0, ready: false });
+    stays(3000);
+    assert.equal(bar.rests(), Number.POSITIVE_INFINITY, "a slow load costs no frame");
+    bar.set({ ready: true });
+    stays(100);
+    bar.set({ position: 120.5 });
+    stays(1500);
+    assert.equal(bar.rests(), Number.POSITIVE_INFINITY);
+    bar.set({ position: 20 });
+    bar.run(FRAME);
+    assert.equal(bar.shape().join, 20, "and then follows the song again");
+  }
 });
 
 test("with Remove animations nothing travels", () => {
