@@ -325,3 +325,27 @@ test("clearing removes mounted photos and rejects a pending portrait", async () 
     settle(false);
   }
 });
+
+test("a tile inactive at Clear looks up its photo on reactivation without another settle", async () => {
+  harness.loads.length = 0;
+  const artist = { name: "Reactivated", online: true } as unknown as Artist;
+  function Tile({ active }: { active: boolean }) {
+    usePlayedArtist(artist, active);
+    return null;
+  }
+  let tree!: ReactTestRenderer;
+  try {
+    await act(() => {
+      settle(true);
+      tree = create(createElement(Tile, { active: false }));
+    });
+    await act(() => harness.clear());
+    assert.deepEqual(harness.loads, []);
+    await act(() => tree.update(createElement(Tile, { active: true })));
+    await answered();
+    assert.deepEqual(harness.loads, ["Reactivated"]);
+  } finally {
+    await act(() => tree.unmount());
+    settle(false);
+  }
+});

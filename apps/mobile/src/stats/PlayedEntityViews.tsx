@@ -84,6 +84,9 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
   // screen settling changes nothing an artist shows (#1439). Only an online
   // artist waits on them, for its photo.
   useEffect(() => {
+    // Consume Clear even while hidden so a later activation can load immediately.
+    const cleared = lastEpoch.current !== epoch;
+    lastEpoch.current = epoch;
     if (
       !isOnlineArtist ||
       !enabled ||
@@ -92,8 +95,6 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
       photo?.name === artist.name
     )
       return;
-    const cleared = lastEpoch.current !== epoch;
-    lastEpoch.current = epoch;
     let current = true;
     let asked = false;
     let restored = false;
