@@ -41,6 +41,7 @@ import { Player, playbackState, positionState } from "./Player";
 import { Queue, currentPositionMs, queueState, toQueueTrack } from "./Queue";
 import { toUnsearchedQueueTrack, toYtQueueTrack, type QueueTrack } from "./queueTracks";
 import { cacheYtCoversInBackground } from "./ytQueueTracks";
+import { recordSeek } from "./seekSignal";
 
 /** Shows a playback action's failure. */
 const reportError = (error: unknown): void =>
@@ -581,6 +582,7 @@ export const clearUpNext = async (): Promise<void> => {
 export const seekTo = (positionMs: number, source: SeekSource): void => {
   countInteraction("seek");
   positionState.update((state) => ({ ...state, positionMs, at: Date.now() }));
+  recordSeek(positionMs, source);
   void run(
     Effect.gen(function* () {
       const player = yield* Player;

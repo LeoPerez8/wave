@@ -265,7 +265,9 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
           (l) => { ${shared}.sheetListeners.add(l); return () => ${shared}.sheetListeners.delete(l); },
           () => ${shared}.sheetShown,
         );
+      export const setNowPlayingExpansionRect = () => {};
     `),
+  "./playerExpansion": stubModule(`export const usePlayerExpansionStyle = () => ({});`),
 });
 
 const song = (id: string): NonNullable<PlaybackState["item"]> => ({

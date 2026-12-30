@@ -40,6 +40,30 @@ test("refresh brings the grid up and Undo returns it from above", () => {
   }
 });
 
+test("a player cover trades across a directional boundary at its requested duration", () => {
+  let tree!: ReactTestRenderer;
+  const cover = (identity: string, order: number) =>
+    createElement(
+      LiquidSwap,
+      { identity, order, durationMs: 390 },
+      createElement("text", null, identity),
+    );
+  act(() => {
+    tree = create(cover("first", 1));
+  });
+  try {
+    act(() => tree.update(cover("next", 2)));
+    const host = () => tree.root.findByType("liquid" as never);
+    assert.equal(host().props.durationMs, 390);
+    assert.equal(host().props.direction, "left");
+    act(() => tree.update(cover("first", 1)));
+    assert.equal(host().props.durationMs, 390);
+    assert.equal(host().props.direction, "right");
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
 test("skipping back mid-reveal reverses the mini cover without a page number", () => {
   let tree!: ReactTestRenderer;
   const cover = (identity: string) =>

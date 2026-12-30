@@ -63,11 +63,14 @@ import {
   sheetHeight,
   sheetOffset,
   tapOpenNowPlayingOnUi,
+  setMiniPlayerExpansionRect,
+  type PlayerExpansionPart,
 } from "@/nowPlaying/sheet";
 import { useUiTap } from "@/nowPlaying/uiTap";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 
 import { skipToNext, skipToPrevious, togglePlayPause } from "./actions";
+import { PlayPauseGlyph } from "./PlayPauseGlyph";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { playingStream, playingThumbnail, subscribeQueueAndTracks } from "./playingThumbnail";
 import { playbackState } from "./Player";
@@ -388,6 +391,17 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
   // Its own name, so a song change's span isn't read as the whole pill's.
   const renderEnd = useOwnRenderCost("MiniPlayerSong");
   const item = usePlaybackField("item");
+  const artAnchor = useRef<ComponentRef<typeof View>>(null);
+  const creditsAnchor = useRef<ComponentRef<typeof View>>(null);
+  const transportAnchor = useRef<ComponentRef<typeof View>>(null);
+  const measureExpansionPart = (
+    part: PlayerExpansionPart,
+    anchor: RefObject<ComponentRef<typeof View> | null>,
+  ) => {
+    anchor.current?.measureInWindow((x, y, width, height) =>
+      setMiniPlayerExpansionRect(part, { x, y, width, height }),
+    );
+  };
   const enabled = useYtMusicEnabled();
   const cover = useSyncExternalStore(subscribeQueueAndTracks, () => {
     if (!item) return undefined;
@@ -447,12 +461,22 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
           style={{ gap: CELL * 1.5, paddingLeft: ART_INSET }}
         >
           {/* Held up by the network, the thumbnail loses its colour, at its full size. */}
-          <Animated.View style={thumbnail}>
+          <Animated.View
+            ref={artAnchor}
+            collapsable={false}
+            style={thumbnail}
+            onLayout={() => measureExpansionPart("artwork", artAnchor)}
+          >
             <LiquidSwap identity={String(item.id)} disabled={!active} subtle>
               <Artwork uri={cover} size={ART} radius={ART_RADIUS} />
             </LiquidSwap>
           </Animated.View>
-          <View className="flex-1">
+          <View
+            ref={creditsAnchor}
+            collapsable={false}
+            className="flex-1"
+            onLayout={() => measureExpansionPart("credits", creditsAnchor)}
+          >
             <Text verbatim numberOfLines={1} variant="body" weight={500}>
               {title}
             </Text>
@@ -464,7 +488,13 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
           </View>
         </Press>
       </GestureDetector>
-      <View className="flex-row" style={{ paddingRight: CELL / 2 }}>
+      <View
+        ref={transportAnchor}
+        collapsable={false}
+        className="flex-row"
+        style={{ paddingRight: CELL / 2 }}
+        onLayout={() => measureExpansionPart("transport", transportAnchor)}
+      >
         <IconButton
           icon={playing ? IconPlayerPauseFilled : IconPlayerPlayFilled}
           label={
@@ -474,7 +504,9 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
           // The same card as holding the song: anchored to the pill and highlighted with it.
           onLongPress={holdPlayingActions}
           highlightAs={{ view: pill, radius }}
-        />
+        >
+          {(color) => <PlayPauseGlyph playing={playing} size={CELL * 3} color={color} />}
+        </IconButton>
         <NextButton />
       </View>
       {renderEnd}

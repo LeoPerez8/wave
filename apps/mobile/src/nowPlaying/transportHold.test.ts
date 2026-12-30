@@ -74,11 +74,18 @@ const [{ Transport }] = await loadWithStubs<[typeof import("./Transport.tsx")]>(
     "@/settings/coverGestures": stubModule(`
       export const useCoverGestures = () => ${shared}.coverGestures;
     `),
+    "@/motion/useDimming": stubModule(`
+      export const EDITING_OPACITY = .45;
+      export const useDimming = () => ({});
+    `),
+    "./sheet": stubModule(`export const setNowPlayingExpansionRect = () => {};`),
+    "./playerExpansion": stubModule(`export const usePlayerExpansionStyle = () => ({});`),
     "./HoldSkip": stubModule(`
       export const HoldSkipLabel = () => null;
       export const restartSong = () => { ${shared}.calls.push("restart"); };
       export const useHoldSkip = () => ({ label: null, press: {}, once: () => {} });
     `),
+    "@/playback/PlayPauseGlyph": stubModule(`export const PlayPauseGlyph = () => null;`),
   },
 );
 
@@ -137,13 +144,24 @@ test("the transport is centred on a phone too narrow for it, its buttons nearer 
       renderer = create(createElement(Transport, { left: null, right: null, editing: false }));
     });
     const styles = renderer!.root
-      .findAll((node) => (node.type as unknown) === "view")
-      .map((node) => node.props as { className?: string; style?: { gap?: number } });
+      .findAll((node) => {
+        const style = (node.props as { style?: unknown }).style;
+        return (Array.isArray(style) ? style.flat(Infinity) : [style]).some(
+          (part) => typeof part === "object" && part !== null && "gap" in part,
+        );
+      })
+      .map((node) => {
+        const props = node.props as { className?: string; style?: unknown };
+        const style = Array.isArray(props.style) ? props.style.flat(Infinity) : [props.style];
+        const gap = style.find(
+          (part) => typeof part === "object" && part !== null && "gap" in part,
+        ) as { gap: number } | undefined;
+        return { className: props.className, gap: gap?.gap };
+      });
     await act(() => renderer?.unmount());
-    const row = styles.findIndex(({ style }) => style?.gap !== undefined);
-    // What the row can't fit it runs over by as much on each side.
-    assert.match(styles[row - 3]!.className ?? "", /justify-center/);
-    return styles[row]!.style!.gap!;
+    const row = styles[0]!;
+    assert.match(row.className ?? "", /justify-center/);
+    return row.gap!;
   };
   try {
     for (const width of [360, 384, 412]) assert.equal(await gapAt(width), 24, `${width} dp`);

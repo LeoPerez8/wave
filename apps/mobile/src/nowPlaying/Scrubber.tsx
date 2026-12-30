@@ -7,10 +7,10 @@ import {
   ghostWaveFrame,
   ghostWavePeriodMs,
   networkSignalLabel,
-  elapsedWavePath,
   extrapolatePosition,
   formatDuration,
   formatRemaining,
+  scrubberWavePath,
   scrubHitSlop,
   scrubPosition,
 } from "@wave/core";
@@ -44,7 +44,17 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
-import Svg, { Circle, G, Path, type CircleProps, type PathProps } from "react-native-svg";
+import Svg, {
+  Circle,
+  ClipPath,
+  Defs,
+  G,
+  Path,
+  Rect,
+  type CircleProps,
+  type PathProps,
+  type RectProps,
+} from "react-native-svg";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { withUniwind } from "uniwind";
 
@@ -52,10 +62,12 @@ import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { textStyle } from "@/components/textVariants";
 import { perfCount, useRenderCount } from "@/perf/perf";
+import { motionDuration, timingConfig } from "@/motion/motionDuration";
 import { seekTo } from "@/playback/actions";
 import { useNetworkSignal } from "@/playback/networkSignal";
-import { positionState } from "@/playback/Player";
+import { playbackState, positionState } from "@/playback/Player";
 import { queueState } from "@/playback/Queue";
+import { seekSignal } from "@/playback/seekSignal";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { playhead, usePlayheadDuration } from "./playhead";
@@ -99,6 +111,7 @@ const NONE = -1;
 
 const AnimatedPath = createAnimatedComponent(Path);
 const AnimatedCircle = createAnimatedComponent(Circle);
+const AnimatedRect = createAnimatedComponent(Rect);
 const AnimatedTextInput = withUniwind(createAnimatedComponent(TextInput));
 
 /** The live times are text inputs, so they take Footnote's classes and style straight. */
@@ -134,6 +147,11 @@ export function Scrubber() {
   const [width, setWidth] = useState(0);
   const duration = durationMs ?? 0;
   const enabled = duration > 0;
+  const playing = useSyncExternalStore(
+    playbackState.subscribe,
+    () => playbackState.get().playWhenReady,
+  );
+  const seek = useSyncExternalStore(seekSignal.subscribe, seekSignal.get);
   // The network signal (Ghost wave, #1498): the reason takes the time left's place, and a
   // ghost of the wave leaves the playhead and fades before it arrives.
   const { signal } = useNetworkSignal();
@@ -142,6 +160,44 @@ export function Scrubber() {
   useLayoutEffect(() => reason.set(reasonText ?? ""), [reason, reasonText]);
   const periodMs = ghostWavePeriodMs(signal);
   const reduceMotion = useReducedMotion();
+  const pulsePosition = useSharedValue(-2);
+  const pulseLift = useSharedValue(0);
+  const wasPlaying = useRef(playing);
+  const seenSeek = useRef(seek.sequence);
+  useLayoutEffect(() => {
+    const started = playing && !wasPlaying.current;
+    wasPlaying.current = playing;
+    if (!started) return;
+    cancelAnimation(pulsePosition);
+    cancelAnimation(pulseLift);
+    if (reduceMotion) {
+      pulsePosition.set(-2);
+      pulseLift.set(0);
+      return;
+    }
+    pulseLift.set(8);
+    pulsePosition.set(-0.3);
+    pulsePosition.set(
+      withTiming(1.3, timingConfig(motionDuration(MOTION_MS.progressPulse)), (finished) => {
+        if (finished) pulseLift.set(0);
+      }),
+    );
+  }, [playing, reduceMotion, pulsePosition, pulseLift]);
+  useLayoutEffect(() => {
+    if (seenSeek.current === seek.sequence) return;
+    seenSeek.current = seek.sequence;
+    if (seek.source !== "lyric") return;
+    cancelAnimation(pulsePosition);
+    cancelAnimation(pulseLift);
+    if (reduceMotion || duration <= 0) {
+      pulsePosition.set(-2);
+      pulseLift.set(0);
+      return;
+    }
+    pulsePosition.set(Math.max(0, Math.min(1, seek.positionMs / duration)));
+    pulseLift.set(8);
+    pulseLift.set(withTiming(0, timingConfig(motionDuration(MOTION_MS.rowRemoval))));
+  }, [seek, duration, reduceMotion, pulsePosition, pulseLift]);
   const ghostPhase = useSharedValue(NO_GHOST);
   useEffect(() => {
     if (periodMs === null) {
@@ -289,32 +345,47 @@ export function Scrubber() {
     const { width: barWidth, durationMs: barDuration } = bar.get();
     return barDuration > 0 ? (shown.get() / barDuration) * barWidth : 0;
   });
-  const lineProps = useAnimatedProps<PathProps>(() => {
+  const wave = useDerivedValue(() => {
     const barWidth = bar.get().width;
-    const x = join.get();
+    const pulse = pulseLift.get();
+    const pulseAt = pulsePosition.get();
+    return scrubberWavePath({
+      width: bar.get().durationMs > 0 ? barWidth : 0,
+      position: join.get(),
+      wavelength: WAVELENGTH,
+      amplitude: AMPLITUDE,
+      lift: TOUCH_LIFT * pressure.get() + speedLift.get(),
+      ...(pulse > 0 && pulseAt >= -0.3 && pulseAt <= 1.3
+        ? { pulse: { position: pulseAt * barWidth, lift: pulse } }
+        : {}),
+    });
+  });
+  const elapsedClipProps = useAnimatedProps<RectProps>(() => ({
+    x: 0,
+    y: 0,
+    width: join.get(),
+    height: HEIGHT,
+  }));
+  const remainingWaveProps = useAnimatedProps<PathProps>(() => ({
+    d: wave.get(),
+    strokeWidth: BAR + (BAR_SCRUBBING - BAR) * pressure.get(),
+  }));
+  const remainingPulseProps = useAnimatedProps<PathProps>(() => {
+    const strength = pulseLift.get();
     return {
-      d: x < barWidth ? `M${x} ${CENTRE}H${barWidth}` : "",
-      strokeWidth: BAR + (BAR_SCRUBBING - BAR) * pressure.get(),
+      d: wave.get(),
+      strokeDashoffset: 24 - pulsePosition.get() * bar.get().width,
+      strokeOpacity: strength > 0 ? Math.min(1, strength / 8) : 0,
     };
   });
-  const waveProps = useAnimatedProps<PathProps>(() => {
-    const length = join.get();
-    return {
-      d:
-        length > 0
-          ? elapsedWavePath({
-              length,
-              wavelength: WAVELENGTH,
-              amplitude: AMPLITUDE,
-              lift: TOUCH_LIFT * pressure.get() + speedLift.get(),
-            })
-          : "",
-      strokeWidth: BAR + (BAR_SCRUBBING - BAR) * pressure.get(),
-    };
-  });
+  const elapsedWaveProps = useAnimatedProps<PathProps>(() => ({
+    d: wave.get(),
+    strokeWidth: BAR + (BAR_SCRUBBING - BAR) * pressure.get(),
+  }));
   const ghostProps = useAnimatedProps<PathProps>(() => {
     const phase = ghostPhase.get();
-    if (phase === NO_GHOST || scrubbing.get()) return { d: "", strokeOpacity: 0 };
+    if (phase === NO_GHOST || scrubbing.get() || bar.get().durationMs <= 0)
+      return { d: "", strokeOpacity: 0 };
     const frame = ghostWaveFrame({
       from: join.get(),
       to: bar.get().width,
@@ -379,21 +450,41 @@ export function Scrubber() {
               style={{ marginHorizontal: -OVERHANG }}
             >
               <G transform={`translate(${OVERHANG} 0)`}>
-                <AnimatedPath animatedProps={lineProps} stroke={tertiary} fill="none" />
                 <AnimatedPath
-                  animatedProps={ghostProps}
-                  transform={`translate(0 ${CENTRE})`}
+                  animatedProps={remainingWaveProps}
+                  stroke={tertiary}
+                  transform={`translate(0 ${CENTRE - AMPLITUDE})`}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  fill="none"
+                />
+                <Defs>
+                  <ClipPath id="scrubber-elapsed">
+                    <AnimatedRect animatedProps={elapsedClipProps} />
+                  </ClipPath>
+                </Defs>
+                <AnimatedPath
+                  animatedProps={elapsedWaveProps}
+                  clipPath="url(#scrubber-elapsed)"
                   stroke={accent}
-                  strokeWidth={BAR}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   fill="none"
                 />
                 <AnimatedPath
-                  animatedProps={waveProps}
+                  animatedProps={remainingPulseProps}
                   transform={`translate(0 ${CENTRE - AMPLITUDE})`}
                   stroke={accent}
-                  // Round ends cover the angle where the wave meets the line.
+                  strokeWidth={BAR_SCRUBBING}
+                  strokeDasharray={[24, 1000]}
+                  strokeLinecap="round"
+                  fill="none"
+                />
+                <AnimatedPath
+                  animatedProps={ghostProps}
+                  transform={`translate(0 ${CENTRE})`}
+                  stroke={accent}
+                  strokeWidth={BAR}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   fill="none"

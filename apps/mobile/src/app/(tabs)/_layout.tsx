@@ -28,7 +28,7 @@ import {
 } from "@/chrome/tabScreens";
 import { useTabSwitches } from "@/chrome/tabSwitches";
 import { followTabForHomeTitleHint } from "@/home/homeTitleHint";
-import { openNowPlaying } from "@/nowPlaying/sheet";
+import { openNowPlayingFromMiniPlayer } from "@/nowPlaying/sheet";
 import { useRenderCount } from "@/perf/perf";
 import { MiniPlayer } from "@/playback/MiniPlayer";
 import { SelectionLayer } from "@/selection/SelectionLayer";
@@ -161,7 +161,7 @@ const TabsShown = memo(function TabsShown({
         <SelectionLayer backdropId={BACKDROP.tabs}>
           <UpdatePill />
           <PerfProfiler id="MiniPlayer">
-            <MiniPlayer backdropId={BACKDROP.tabs} onOpen={openNowPlaying} />
+            <MiniPlayer backdropId={BACKDROP.tabs} onOpen={openNowPlayingFromMiniPlayer} />
           </PerfProfiler>
           <PerfProfiler id="TabBar">
             <TabBar onTabTap={onTabTap} />
