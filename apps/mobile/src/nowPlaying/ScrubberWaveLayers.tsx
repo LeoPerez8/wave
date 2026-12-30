@@ -44,6 +44,8 @@ type ScrubberWaveLayersProps = {
   dotProps: Partial<CircleProps>;
   accent: string;
   tertiary: string;
+  android?: boolean;
+  elapsedWaveProps?: Partial<PathProps>;
 };
 
 /** Wave, elapsed clip, ghost and marker use one centred coordinate frame. */
@@ -58,6 +60,8 @@ export function ScrubberWaveLayers({
   dotProps,
   accent,
   tertiary,
+  android = false,
+  elapsedWaveProps,
 }: ScrubberWaveLayersProps) {
   return createElement(
     Svg,
@@ -77,25 +81,38 @@ export function ScrubberWaveLayers({
         strokeLinejoin: "round",
         fill: "none",
       }),
-      createElement(
-        Defs,
-        null,
-        createElement(
-          ClipPath,
-          { id: "scrubber-elapsed" },
-          createElement(AnimatedRect, {
-            animatedProps: clipProps,
+      android
+        ? createElement(AnimatedPath, {
+            animatedProps: elapsedWaveProps,
+            stroke: accent,
+            strokeLinecap: "round",
+            strokeLinejoin: "round",
+            fill: "none",
+          })
+        : null,
+      android
+        ? null
+        : createElement(
+            Defs,
+            null,
+            createElement(
+              ClipPath,
+              { id: "scrubber-elapsed" },
+              createElement(AnimatedRect, {
+                animatedProps: clipProps,
+              }),
+            ),
+          ),
+      android
+        ? null
+        : createElement(AnimatedPath, {
+            animatedProps: elapsedWaveProps ?? waveProps,
+            clipPath: "url(#scrubber-elapsed)",
+            stroke: accent,
+            strokeLinecap: "round",
+            strokeLinejoin: "round",
+            fill: "none",
           }),
-        ),
-      ),
-      createElement(AnimatedPath, {
-        animatedProps: waveProps,
-        clipPath: "url(#scrubber-elapsed)",
-        stroke: accent,
-        strokeLinecap: "round",
-        strokeLinejoin: "round",
-        fill: "none",
-      }),
       createElement(AnimatedPath, {
         animatedProps: ghostProps,
         stroke: accent,

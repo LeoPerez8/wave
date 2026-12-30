@@ -56,6 +56,12 @@ test("a player cover trades across a directional boundary at its requested durat
     const host = () => tree.root.findByType("liquid" as never);
     assert.equal(host().props.durationMs, 390);
     assert.equal(host().props.direction, "left");
+    const current = tree.root.findAllByType("view" as never).at(-1);
+    assert.deepEqual(
+      current?.props.style,
+      { flex: 1 },
+      "the current artwork fills the Liquid host's measured height",
+    );
     act(() => tree.update(cover("first", 1)));
     assert.equal(host().props.durationMs, 390);
     assert.equal(host().props.direction, "right");

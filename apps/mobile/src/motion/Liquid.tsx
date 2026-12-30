@@ -96,7 +96,7 @@ function Layers(props: Swap) {
           {outgoing.children}
         </View>
       )}
-      <View key={sequence} collapsable={false}>
+      <View key={sequence} collapsable={false} style={{ flex: 1 }}>
         {current.children}
       </View>
     </Host>
