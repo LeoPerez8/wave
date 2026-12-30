@@ -12,6 +12,14 @@ export interface PlayerExpansionTransform {
   readonly scaleY: number;
 }
 
+/** A part in its own place in the open player. */
+export const PLAYER_PART_AT_REST: PlayerExpansionTransform = {
+  translateX: 0,
+  translateY: 0,
+  scaleX: 1,
+  scaleY: 1,
+};
+
 /** Maps the destination part from the mini player's measured bounds into its resting bounds. */
 export const playerExpansionTransform = (
   source: PlayerExpansionRect | null,
