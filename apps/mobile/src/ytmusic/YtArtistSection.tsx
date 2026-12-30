@@ -44,10 +44,12 @@ export function YtReleaseCard({
   album,
   size,
   selection,
+  detail,
 }: {
   album: YtArtistAlbum;
   size: number;
   selection: ListSelection<YtArtistAlbum>;
+  detail?: string | undefined;
 }) {
   const line = joinArtists(album.artists);
   const head = { title: album.title, line, artworkUrl: album.artworkUrl };
@@ -55,6 +57,7 @@ export function YtReleaseCard({
     <AlbumCard
       title={album.title}
       artist={line}
+      line={detail}
       artworkUri={album.artworkUrl ?? undefined}
       size={size}
       {...selectableRow(
