@@ -264,8 +264,8 @@ test("Shuffle washes no row but dims the one under a sliding finger, as before",
     await act(() => button!.root.findByType("button" as never).props.onLongPress());
     card = await drawOverlay();
     assert.deepEqual(
-      rows(card).map((row) => row.props.style({ pressed: false }).opacity),
-      [1, 1, 0.65],
+      rows(card).map((row) => row.props.highlighted),
+      [false, false, true],
     );
   } finally {
     await act(() => {
