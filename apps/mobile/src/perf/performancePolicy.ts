@@ -1283,14 +1283,11 @@ export const OWN_PRESS: Record<string, Exception> = {
   "catalog/PlaylistEntry.tsx#PlaylistEntry": {
     reason: "A playlist row, with selection and its long-press menu.",
   },
-  "library/YtLibraryPicker.tsx#PickerRow": {
-    reason: "The YT Music library picker's checkbox row.",
+  "library/PickerCheckRow.tsx#PickerCheckRow": {
+    reason: "The shared YT Music picker checkbox row, its checkbox and label form one target.",
   },
   "library/SongDetails.tsx#Value": {
     reason: "Song Details: a line's value on its right, body text with a chevron, 48 dp tall.",
-  },
-  "library/YtExportPicker.tsx#ExportRow": {
-    reason: "The Export to YT Music picker's checkbox row.",
   },
   "dj/DjScreen.tsx#DjScreen": {
     reason:
@@ -1564,6 +1561,10 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "lib/backgroundWorkTurns.ts#waiting": {
+    bound:
+      "tasks scheduled before the shared scheduler is installed, drained on installation or removed by their cancel function",
+  },
   "library/playlistHealth.ts#seen": {
     bound: "one mark per live playlist, dropped at the next count once it's deleted",
   },
