@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { grid } from "@/catalog/grid";
 import { chrome } from "@/chrome/chrome";
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
+import { TouchShield } from "@/chrome/TouchShield";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { CAPTION_SIZE, heldText, textStyle, TITLE3_SIZE } from "@/components/textVariants";
@@ -160,6 +161,7 @@ function ActionBar({
         }}
       >
         <Glass backdropId={backdropId} cornerRadius={CORNER} />
+        <TouchShield />
         {bar.map(({ entry, caption }) => (
           <BarButton
             key={entry.action}
