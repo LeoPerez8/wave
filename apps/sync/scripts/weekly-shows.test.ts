@@ -190,3 +190,46 @@ test("adding a start time keeps another Ticketmaster session that day", async (t
   );
   assert.deepEqual(refreshed, [show, matinee]);
 });
+
+for (const status of ["cancelled", "postponed"]) {
+  for (const initial of ["confirmed", status]) {
+    test(`a timed ${status} notice after a date-only ${initial} listing removes only its session`, async (t) => {
+      const db = await fixture(t);
+      const publish = (finding: unknown) => apply(db, one(round.week, [finding]), monday, true);
+      await publish({ ...event, start: "2027-01-19" });
+      await publish(event);
+      if (initial !== "confirmed") await publish({ ...event, status });
+      const notice = { ...event, status, start: "2027-01-20T20:00:00-03:00" };
+      await publish(notice);
+      const artist = (await list(db, monday)).artists[0];
+      assert.ok(artist);
+      const { suppressed } = artist;
+      assert.deepEqual(
+        suppressed.map((s) => s.startsAt),
+        ["2027-01-19T23:59:59", notice.start],
+      );
+      await publish(notice);
+      assert.deepEqual((await list(db, monday)).artists[0]?.suppressed, suppressed);
+      const slot = suppressed[1];
+      assert.ok(slot);
+      const evening = { ...slot, id: "evening" };
+      const matinee = {
+        ...slot,
+        id: "matinee",
+        startsAt: "2027-01-20T16:00:00-03:00",
+        venueStart: "2027-01-20T16:00:00",
+      };
+      const refreshed = refreshedShows(
+        [],
+        [matinee, evening],
+        { shows: [], suppressed, failed: [] },
+        "BR",
+        monday,
+      );
+      assert.deepEqual(
+        refreshed.filter((s) => !s.suppressed),
+        [matinee],
+      );
+    });
+  }
+}
