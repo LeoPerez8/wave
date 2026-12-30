@@ -39,6 +39,7 @@ for (const reduced of [false, true])
           accent: "#000",
           active: true,
           appended: new Set(["C", "D"]),
+          opened: new Map(),
           children: names.length
             ? names.map((name) => createElement("artist", { key: name, name }))
             : createElement("skeleton"),

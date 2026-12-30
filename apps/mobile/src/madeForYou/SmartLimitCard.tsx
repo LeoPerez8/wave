@@ -1,4 +1,3 @@
-import IconCheck from "@tabler/icons-react-native/IconCheck";
 import {
   ICON,
   smartLimitCountChoices,
@@ -15,10 +14,12 @@ import { FilterPill } from "@/components/FilterPill";
 import { SettingsRow } from "@/components/SettingsRow";
 import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { pressedRect } from "@/motion/pressedRect";
 import { CardEntries } from "@/overlay/CardEntries";
 import { openOverlay } from "@/overlay/overlay";
 
+import { CardCheck } from "./CardCheck";
 import { CardGroupHeading } from "./SmartRuleCards";
 
 /** Which songs a limit can keep, in the card's order: the same for every card. */
@@ -60,40 +61,38 @@ function LimitCard({
             />
           ))}
         </View>
-        {chosen !== null && (
-          <View accessibilityRole="radiogroup" accessibilityLabel={texts.keepLead}>
-            <CardGroupHeading>{texts.keepLead}</CardGroupHeading>
-            {KEEPS.map((keep, index) => (
-              <TextButton
-                key={keep}
-                label={texts.keep[keep]}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: chosen.keep === keep }}
-                onPress={() => choose(smartLimitWith(chosen, { keep }))}
-              >
-                {(accent) => (
-                  <>
-                    <SettingsRow
-                      label={texts.keep[keep]}
-                      compact
-                      padding={CELL * 1.5}
-                      trailing={
-                        chosen.keep === keep && (
-                          <IconCheck
-                            size={ICON.button.size}
-                            color={accent}
-                            strokeWidth={ICON.button.stroke}
-                          />
-                        )
-                      }
-                    />
-                    {index < KEEPS.length - 1 && <Hairline />}
-                  </>
-                )}
-              </TextButton>
-            ))}
-          </View>
-        )}
+        <MotionSlot swapKey={chosen === null ? undefined : "keep"}>
+          {chosen !== null && (
+            <View accessibilityRole="radiogroup" accessibilityLabel={texts.keepLead}>
+              <CardGroupHeading>{texts.keepLead}</CardGroupHeading>
+              {KEEPS.map((keep, index) => (
+                <TextButton
+                  key={keep}
+                  label={texts.keep[keep]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: chosen.keep === keep }}
+                  onPress={() => choose(smartLimitWith(chosen, { keep }))}
+                >
+                  {(accent) => (
+                    <>
+                      <SettingsRow
+                        label={texts.keep[keep]}
+                        compact
+                        padding={CELL * 1.5}
+                        trailing={
+                          <View style={{ width: ICON.button.size }}>
+                            <CardCheck shown={chosen.keep === keep} color={accent} />
+                          </View>
+                        }
+                      />
+                      {index < KEEPS.length - 1 && <Hairline />}
+                    </>
+                  )}
+                </TextButton>
+              ))}
+            </View>
+          )}
+        </MotionSlot>
       </CardEntries>
       <View className="flex-row justify-end" style={{ paddingTop: CELL }}>
         <TextButton

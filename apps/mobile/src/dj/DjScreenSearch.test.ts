@@ -16,7 +16,7 @@ test("DJ puts its search entry point in the bottom bar", () => {
   );
   assert.match(bottomBar, /label=\{strings\.dj\.search\}/);
   assert.match(bottomBar, /state !== undefined \|\| opening\?\.kind === "nothing"/);
-  assert.match(bottomBar, /display: searching \? "none" : "flex"/);
+  assert.match(source, /\{!searching && \(\s*<Animated\.View[\s\S]*?accessibilityRole="toolbar"/);
   assert.match(bottomBar, /className="absolute flex-row items-center"/);
   assert.match(search, /autoFocus/);
 });
@@ -30,7 +30,7 @@ test("DJ's bottom bar is three shapes: Search and Adjust circles, and a filled P
     2,
   );
   assert.match(bottomBar, /accessibilityLabel=\{strings\.dj\.adjustSummary\(summary\)\}/);
-  assert.match(bottomBar, /\{changed && \(/);
+  assert.match(bottomBar, /shown=\{changed\}/);
   assert.match(bottomBar, /idle \? "bg-fill" : "bg-accent"/);
   assert.match(bottomBar, /accessibilityLabel=\{loading \? strings\.dj\.starting : play\}/);
   assert.doesNotMatch(bottomBar, /\{summary\}/);
@@ -41,9 +41,9 @@ test("DJ draws artists only, with a floating glass bar and a stacked header", ()
   assert.match(source, /<ScreenHeader title=\{strings\.dj\.title\}/);
   assert.match(source, /djClearSelection\(current\)/);
   assert.match(source, /djRemembered\.subscribe\([\s\S]*?djSelectionRestored\(current, tiles\)/);
-  assert.match(source, /nativeID=\{BACKDROP\.dj\}[\s\S]*?<View\s+accessibilityRole="toolbar"/);
+  assert.match(source, /nativeID=\{BACKDROP\.dj\}[\s\S]*?accessibilityRole="toolbar"/);
   assert.match(source, /<Glass backdropId=\{BACKDROP\.dj\}/);
-  assert.match(source, /loading && <ActivityIndicator size="small" color=\{color\}/);
+  assert.match(source, /loading \? \(\s*<ActivityIndicator size="small" color=\{color\}/);
   assert.match(source, /variant="text"[\s\S]*?labelVariant=\{\{ variant: "body"/);
   assert.match(source, /router\.back\(\);[\s\S]*?openNowPlaying\(\)/);
   assert.match(search, /const SCOPE: YtSearchScope = \{ artistsOnly: true \}/);

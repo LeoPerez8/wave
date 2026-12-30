@@ -41,6 +41,11 @@ export const MOTION_MS = {
   starSparks: 480,
   /** How long the lyrics size pill stays once a pinch's fingers leave, before it fades as the star does. */
   lyricsSizeHold: 1000,
+  /**
+   * DJ's similar artists leaving from behind the one tapped (#3315), names and all. The grid makes
+   * room for them in its first three quarters.
+   */
+  similarOut: 720,
   /** The popped star's fade. */
   starFade: 220,
   /** A synced lyric line easing to and from the sung tint. */
