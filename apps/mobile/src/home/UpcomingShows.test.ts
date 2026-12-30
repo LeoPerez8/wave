@@ -483,3 +483,54 @@ test("the empty ticket stack offers a pull and logs changes in card count only",
     act(() => renderer?.unmount());
   }
 });
+
+test("rapid swipes advance immediately while previous tickets are still returning", () => {
+  harness.showCards = SHOWS;
+  harness.openedUrls = [];
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
+  });
+  try {
+    const links = () => tree.root.findAllByType("Press" as never);
+    const front = links().at(-1)!;
+    for (const [i, artist] of ["Bjork", "Daft Punk", "Radiohead", "Bjork"].entries()) {
+      const pan = tree.root.findByType("GestureDetector" as never).props.gesture;
+      const translationX = i % 2 ? 150 : -150;
+      act(() => pan.onUpdate({ translationX }));
+      act(() => pan.onDeactivate({ translationX, canceled: false }));
+      assert.equal(links().at(-1), front);
+      assert.equal(front.findByType("ArtistImage" as never).props.artist.name, artist);
+    }
+    assert.deepEqual(harness.openedUrls, []);
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
+test("a late return cannot replace a newer swipe of the same ticket", () => {
+  harness.showCards = SHOWS.slice(0, 2);
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
+  });
+  try {
+    const links = () => tree.root.findAllByType("Press" as never);
+    const swipe = () => {
+      const pan = tree.root.findByType("GestureDetector" as never).props.gesture;
+      act(() => pan.onDeactivate({ translationX: 379, canceled: false }));
+      return (globalThis as typeof globalThis & { __waveTimingDone: (done: boolean) => void })
+        .__waveTimingDone;
+    };
+    const outdated = swipe();
+    swipe();
+    const current = swipe();
+    act(() => outdated(true));
+    assert.equal(links().length, 3);
+    act(() => current(true));
+    assert.equal(links().length, 2);
+    assert.match(links().at(-1)!.props.accessibilityLabel, /Bjork/);
+  } finally {
+    act(() => tree.unmount());
+  }
+});
