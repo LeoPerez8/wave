@@ -25,6 +25,7 @@ import {
   parseTrackId,
   playingStarSubject,
   spokenWithAdder,
+  ytAlbumLink,
 } from "@wave/core";
 import { Image } from "expo-image";
 import {
@@ -65,6 +66,7 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { type TrackDetails } from "@wave/client";
 import { appRuntime } from "@/library/runtime";
 import { showError } from "@/overlay/alert";
+import { openStreamedSongAlbum } from "@/library/pageOpening";
 import { openAlbum } from "@/library/routes";
 import { Press } from "@/motion/Press";
 import { LiquidSwap } from "@/motion/Liquid";
@@ -531,8 +533,8 @@ const CHEVRON_SLOP = (48 - CHEVRON) / 2;
  * line's end, the artist and the album. The chevron shows with YouTube Music
  * on (Core's `nowPlayingRelatedChevronShown`); a long title scrolls in the
  * space before it. Artist and album open
- * their screens; a streamed song's artist opens integrated (their Library
- * page, else the YouTube Music artist page) while YT Music is on.
+ * their screens; a streamed song's open integrated (the Library page, else
+ * the YouTube Music page) while YT Music is on.
  */
 export function PlayerView({ item, details }: Props) {
   const { strings, language } = useLocalisation();
@@ -588,6 +590,15 @@ export function PlayerView({ item, details }: Props) {
     [streamed, parsedTrack?.kind, artist],
   );
   const streamedTo = useStreamedArtistLink(streamedArtists, shown);
+  // A streamed song's album opens as its menu's Go to Album does (#3293).
+  const ytSong = usePlayingYtSong(currentTrackId, shown);
+  const ytAlbum = ytAlbumLink(ytSong?.albumId, undefined, ytMusic);
+  const openPlayingAlbum =
+    details !== null
+      ? () => openAlbum(details.albumId, links.album)
+      : ytSong !== null && ytAlbum !== undefined
+        ? () => openStreamedSongAlbum(ytSong, ytAlbum)
+        : null;
   const itemCover =
     !ytMusic && item.artworkUri && /^https?:/i.test(item.artworkUri) ? undefined : item.artworkUri;
   const missingCover = useSongArtwork(
@@ -726,7 +737,7 @@ export function PlayerView({ item, details }: Props) {
             {notice === null ? (
               <MetaLink
                 label={album}
-                open={details === null ? null : () => openAlbum(details.albumId, links.album)}
+                open={openPlayingAlbum}
                 hint={strings.playbackText.opensTheAlbum}
                 timingKind="albumLink"
                 marquee={marquee}

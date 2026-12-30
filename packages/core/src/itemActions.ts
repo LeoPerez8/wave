@@ -392,7 +392,7 @@ const streamedGoToArtist = <A extends LibraryArtistRef>(
  * The YT Music album page Go to Album opens for a streamed song: its [album], with YT Music on;
  * none for a song without one, or on that page ([here]).
  */
-const ytAlbumLink = (
+export const ytAlbumLink = (
   album: string | null | undefined,
   here: string | null | undefined,
   ytMusic: boolean | undefined,

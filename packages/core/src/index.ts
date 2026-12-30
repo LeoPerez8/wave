@@ -1286,6 +1286,7 @@ export {
   confirmsFirst,
   isDestructiveAction,
   ITEM_ACTION_LABELS,
+  ytAlbumLink,
   itemActions,
   menuMissingSound,
   playlistCoverActions,
