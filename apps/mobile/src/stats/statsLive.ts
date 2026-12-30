@@ -45,7 +45,7 @@ const readRecapListening = (
   Effect.gen(function* () {
     const window = recapWindow(period);
     const quarters = new Map<number, number>();
-    yield* readListeningPages(store, between, (entry) => {
+    yield* readListeningPages(store, between, window, (entry) => {
       if (entry.startedAt >= window.from! && entry.startedAt <= window.to)
         quarters.set(entry.startedAt, (quarters.get(entry.startedAt) ?? 0) + entry.listenedMs);
     });
@@ -64,13 +64,14 @@ const readRecapListening = (
 const readListeningPages = (
   store: LibraryStore["Service"],
   between: Turn,
+  window: ReturnType<typeof recapWindow>,
   add: (entry: CountedListening) => void,
 ): Effect.Effect<void, LibraryStoreError, BackgroundWorkName> =>
   Effect.gen(function* () {
     let after = 0;
     for (;;) {
       yield* between;
-      const page = yield* store.countedListeningPage(after);
+      const page = yield* store.countedListeningPage(after, window);
       for (const entry of page.rows) add(entry);
       if (page.next === null) break;
       after = page.next;

@@ -50,11 +50,11 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   private var glide: LiquidGlide? = null
   var direct = false
   var dragAmount = 0f
-    set(value) { field = value; invalidate() }
+    set(value) { if (field != value) { field = value; invalidate() } }
   var dragSpeed = 0f
-    set(value) { field = value; invalidate() }
+    set(value) { if (field != value) { field = value; invalidate() } }
   var dragFocus = .5f
-    set(value) { field = value; invalidate() }
+    set(value) { if (field != value) { field = value; invalidate() } }
   private val first = RenderNode("Wave outgoing")
   private val second = RenderNode("Wave incoming")
   private var outgoingPoster: View? = null
@@ -95,6 +95,35 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
       return (if (abs(viewport - snap) <= 1) viewport else snap).coerceAtLeast(1).toFloat()
     }
   private val scroll get() = getChildAt(0) as? HorizontalScrollView
+  // The row is not drawn during a reveal. A tree scroll callback only fires
+  // inside a traversal, so it cannot wake us after an idle frame.
+  private var observedRow: HorizontalScrollView? = null
+  private val wakeOnScroll = View.OnScrollChangeListener { _, x, _, oldX, _ ->
+    if (x != oldX) invalidate()
+  }
+
+  private fun bindRow(row: HorizontalScrollView?) {
+    if (observedRow === row) return
+    observedRow?.setOnScrollChangeListener(null)
+    observedRow = row
+    row?.setOnScrollChangeListener(wakeOnScroll)
+  }
+
+  override fun onViewAdded(child: View) {
+    super.onViewAdded(child)
+    if (isAttachedToWindow && interval > 0) bindRow(scroll)
+  }
+
+  override fun onViewRemoved(child: View) {
+    super.onViewRemoved(child)
+    if (child === observedRow) {
+      bindRow(scroll)
+      lastScroll = -1
+      glide = null
+      releasePages()
+    }
+  }
+
   private var observer: ViewTreeObserver? = null
   private val moved = ViewTreeObserver.OnScrollChangedListener {
     val x = scroll?.scrollX ?: return@OnScrollChangedListener
@@ -149,6 +178,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
 
   private fun observe() {
     unobserve()
+    if (isAttachedToWindow && interval > 0) bindRow(scroll)
     observer = if (isAttachedToWindow && interval > 0)
       viewTreeObserver.also { it.addOnScrollChangedListener(moved) } else null
   }
@@ -159,6 +189,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   private fun unobserve() {
+    bindRow(null)
     observer?.let { if (it.isAlive) it.removeOnScrollChangedListener(moved) }
     observer = null
   }
@@ -309,7 +340,8 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     val pages = row.getChildAt(0) as? ViewGroup ?: return false
     val step = stride
     if (lastScroll < 0) lastScroll = row.scrollX
-    if (glide != null) row.computeScroll()
+    // Progress OverScroller even for non-touch paging (e.g. TalkBack).
+    if (glide != null || !atRest(row.scrollX, step)) row.computeScroll()
     val position = row.scrollX / step
     val jump = jumpFrom >= 0
     val resting = atRest(row.scrollX, step)
@@ -358,9 +390,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     }
     canvas.save()
     canvas.scale(a.width.toFloat() / w, height.toFloat() / h)
-    // Poster layers already contain the artwork. Refract their edges directly
-    // instead of filtering a two-page texture on every display frame.
-    if (!poster && Build.VERSION.SDK_INT >= 33) {
+    if (Build.VERSION.SDK_INT >= 33) {
       val effect = shader ?: LiquidShader().also { shader = it }
       effect.draw(canvas, first, second, amount, axis, focus, velocity)
     } else {
