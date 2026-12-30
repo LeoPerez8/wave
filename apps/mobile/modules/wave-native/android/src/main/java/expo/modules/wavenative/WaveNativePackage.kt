@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.View
 import expo.modules.core.interfaces.ReactActivityHandler
 import androidx.core.app.OnNewIntentProvider
 import expo.modules.core.interfaces.ApplicationLifecycleListener
@@ -16,6 +17,9 @@ import expo.modules.wavenative.launch.LaunchSplashExit
 import expo.modules.wavenative.launch.LauncherShortcutInbox
 import expo.modules.wavenative.launch.OpenedLinkInbox
 import expo.modules.wavenative.log.NativeLog
+import expo.modules.wavenative.log.WindowLifecycleState
+import expo.modules.wavenative.log.windowLifecycleLine
+import expo.modules.wavenative.log.WaveLog
 import expo.modules.wavenative.recognize.RecognizeInbox
 import expo.modules.wavenative.share.ShareShortcut
 import expo.modules.wavenative.share.SharedTextInbox
@@ -38,13 +42,33 @@ class WaveNativePackage : Package {
           override fun onActivityPreCreated(activity: Activity, savedInstanceState: Bundle?) {
             LaunchIntents.shared.preCreated(activity, restored = savedInstanceState != null)
           }
-          override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
-          override fun onActivityStarted(activity: Activity) {}
-          override fun onActivityResumed(activity: Activity) {}
-          override fun onActivityPaused(activity: Activity) {}
-          override fun onActivityStopped(activity: Activity) {}
+          override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) =
+            logWindowState(activity, "created")
+          override fun onActivityStarted(activity: Activity) = logWindowState(activity, "started")
+          override fun onActivityResumed(activity: Activity) = logWindowState(activity, "resumed")
+          override fun onActivityPaused(activity: Activity) = logWindowState(activity, "paused")
+          override fun onActivityStopped(activity: Activity) = logWindowState(activity, "stopped")
           override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
-          override fun onActivityDestroyed(activity: Activity) {}
+          override fun onActivityDestroyed(activity: Activity) = logWindowState(activity, "destroyed")
+
+          private fun logWindowState(activity: Activity, event: String) {
+            if (activity.javaClass.simpleName != "MainActivity") return
+            val decor = activity.window?.decorView
+            val content = activity.findViewById<View>(android.R.id.content)
+            val state = WindowLifecycleState(
+              decorAttached = decor?.isAttachedToWindow == true,
+              decorVisible = decor?.let { it.visibility == View.VISIBLE && it.isShown } == true,
+              decorWidth = decor?.width ?: 0,
+              decorHeight = decor?.height ?: 0,
+              contentAttached = content?.isAttachedToWindow == true,
+              contentVisible = content?.let { it.visibility == View.VISIBLE && it.isShown } == true,
+              contentWidth = content?.width ?: 0,
+              contentHeight = content?.height ?: 0,
+              contentChildren = (content as? android.view.ViewGroup)?.childCount ?: 0,
+              hasWindowFocus = activity.hasWindowFocus(),
+            )
+            WaveLog.i("WaveWindow", windowLifecycleLine(event, state))
+          }
         })
       }
     },
