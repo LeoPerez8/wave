@@ -84,10 +84,18 @@ const [rankings, timeListened, genres, discovery] = await loadWithStubs<
     "@/songs/SongList": {
       SongList: `await (async () => {
         ${react}
-        return ({ data, song, renderSlot, onPlay, ListHeaderComponent, ListFooterComponent }) =>
-          react.createElement("list", null, ListHeaderComponent, ...data.map((item, index) =>
+        return ({ data, keyExtractor, song, renderSlot, onPlay, ListHeaderComponent, ListFooterComponent }) => {
+          // As Legend List does when its data changes: the last render's functions read the new rows.
+          const last = react.useRef({ keyExtractor, song });
+          data.forEach((item, index) => {
+            last.current.keyExtractor(item, index);
+            last.current.song(item);
+          });
+          react.useLayoutEffect(() => { last.current = { keyExtractor, song }; });
+          return react.createElement("list", null, ListHeaderComponent, ...data.map((item, index) =>
             song(item) === null ? renderSlot({ item, index }) : react.createElement("song", { entry: item, onPress: () => onPlay(item) })
           ), ListFooterComponent);
+        };
       })()`,
     },
     "@/stats/hooks": {
@@ -202,7 +210,11 @@ test("Time listened changes the bars and totals together once the selected perio
 });
 
 const entries = (kind: string, length: number) =>
-  Array.from({ length }, (_, index) => ({ item: { id: kind + index }, countedPlays: 1 }));
+  Array.from({ length }, (_, index) =>
+    kind === "artist"
+      ? { item: { id: kind + index }, countedPlays: 1, stayed: true }
+      : { item: { source: "ytMusic", song: { videoId: kind + index } }, countedPlays: 1 },
+  );
 
 test("A Discovery preview tap plays the full ranking from the tapped song", () => {
   const songs = entries("song", 7);
