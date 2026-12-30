@@ -11,6 +11,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { NewReleases } from "./NewReleases";
 import { UpcomingShows } from "./UpcomingShows";
 import {
+  FROM_YOUR_LIBRARY_PLAYLISTS,
   discoverMixCaption,
   discoverMixRowsToBuild,
   discoverRowTitle,
@@ -106,6 +107,7 @@ import {
   countedPlays,
 } from "./HomeSections";
 import { HomeStats } from "./HomeStats";
+import { Appear } from "@/motion/Appear";
 import { ShortcutPages } from "./ShortcutPages";
 import { ShortcutTabs } from "./ShortcutTabs";
 import { RecentlyPlayedShelf } from "./RecentlyPlayedShelf";
@@ -116,7 +118,6 @@ import { noteCarouselPage, snapshotCarouselPage } from "./homeSnapshot";
 import {
   MOST_PLAYED_PREVIEW,
   shortcutHeight,
-  SHORTCUT_DOTS,
   homeOpeningState,
   homeSectionWaiting,
   sameHomeSection,
@@ -354,7 +355,7 @@ function DiscoverRow({
           </View>
           {control}
         </View>
-        {refresh !== undefined && <RefreshButton refresh={refresh} />}
+        <Appear>{refresh !== undefined && <RefreshButton refresh={refresh} />}</Appear>
         {reserveRefresh && (
           // Keep the heading's line breaks when switching to personal playlists.
           <View
@@ -456,18 +457,6 @@ function MixRow({
     both ? (
       <View>
         <View style={{ minHeight: shortcutHeight(fontScale, longest) }}>{content}</View>
-        {longest > 6 && (
-          // Keep the full 44dp adjustable area while sharing the next section's margin.
-          <View
-            style={{
-              alignItems: "center",
-              minHeight: CELL * 5.5,
-              marginBottom: failure ? 0 : SHORTCUT_DOTS - CELL * 5.5,
-            }}
-          >
-            {dots}
-          </View>
-        )}
         {failure}
       </View>
     ) : (
@@ -1028,7 +1017,8 @@ type PersonalCardProps = {
 };
 
 function PersonalPlaylists({ selection, shortcut, children }: PersonalCardProps) {
-  const playlists = useFromYourLibrary();
+  const all = useFromYourLibrary();
+  const playlists = useMemo(() => all?.slice(0, FROM_YOUR_LIBRARY_PLAYLISTS), [all]);
   const { cards, items } = usePersonalCards(playlists, selection, shortcut);
   useHomeTiles(selection, items);
   return children(cards);

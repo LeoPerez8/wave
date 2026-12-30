@@ -20,7 +20,7 @@ export const madeForYouPtBr: typeof madeForYouEn = {
   mark: "✦",
   names: {
     throwback: (unit, count) => `Lembranças · há\u00a0${passo(unit, count)}`,
-    releasesForYou: "Lançamentos pra você",
+    releasesForYou: "Mix de novidades",
     globalTop: "Top global",
     forgottenFavorites: "Favoritas esquecidas",
     justArrived: "Chegaram há pouco",

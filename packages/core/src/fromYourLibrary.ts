@@ -1,15 +1,12 @@
 /**
- * Home's From your library: the owner's playlists by how much they were
- * played. A play counts for a playlist when it is a counted play whose play
- * context is that playlist, streamed songs' plays included. Playlists played
- * in the recent window (`recentWindow.ts`) come first, by their plays in it;
- * the rest fill in after them by their plays of all time. A playlist never
- * played is left out.
+ * Home's Your playlists: every playlist the owner has, by its plays of all
+ * time. A play counts for a playlist when it is a counted play whose play
+ * context is that playlist, streamed songs' plays included.
  */
 import type { PlayEvent } from "./playEvents.ts";
 import { isRecent } from "./recentWindow.ts";
 
-/** How many playlists the section's row holds. */
+/** How many playlists the Library's single row holds. */
 export const FROM_YOUR_LIBRARY_PLAYLISTS = 10;
 
 /** What From your library reads of a play. */
@@ -63,14 +60,11 @@ export const playlistPlays = (
 };
 
 /**
- * The section's playlists, of the [playlists] the owner has and each one's
- * [plays] (`playlistPlays`): those played in the recent window first, the
- * most played in it on top, then the rest by their plays of all time. Equal
- * plays fall back to plays of all time, the latest play, the name and the
- * id, so the order never depends on how either list arrived. Playlists never
- * played are left out, and plays of a playlist the owner no longer has show
- * nothing. Empty when no playlist was played, and then Home leaves the
- * section out.
+ * Every one of the [playlists] the owner has, by its [plays] (`playlistPlays`):
+ * the most played of all time first. Equal plays fall back to the latest play,
+ * the name and the id, so the order never depends on how either list arrived,
+ * and the never played come last by name. Plays of a playlist the owner no
+ * longer has show nothing.
  */
 export const fromYourLibrary = <P extends { readonly id: number; readonly sort: string }>(
   playlists: readonly P[],
@@ -78,18 +72,13 @@ export const fromYourLibrary = <P extends { readonly id: number; readonly sort: 
 ): P[] => {
   const playsOf = new Map(plays.map((entry) => [entry.id, entry]));
   return playlists
-    .flatMap((playlist) => {
-      const entry = playsOf.get(playlist.id);
-      return entry === undefined || entry.plays <= 0 ? [] : [{ playlist, entry }];
-    })
+    .map((playlist) => ({ playlist, entry: playsOf.get(playlist.id) }))
     .sort(
       (a, b) =>
-        b.entry.recentPlays - a.entry.recentPlays ||
-        b.entry.plays - a.entry.plays ||
-        b.entry.latestPlayAt - a.entry.latestPlayAt ||
+        (b.entry?.plays ?? 0) - (a.entry?.plays ?? 0) ||
+        (b.entry?.latestPlayAt ?? 0) - (a.entry?.latestPlayAt ?? 0) ||
         (a.playlist.sort < b.playlist.sort ? -1 : a.playlist.sort > b.playlist.sort ? 1 : 0) ||
         a.playlist.id - b.playlist.id,
     )
-    .slice(0, FROM_YOUR_LIBRARY_PLAYLISTS)
     .map(({ playlist }) => playlist);
 };

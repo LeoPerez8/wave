@@ -69,8 +69,8 @@ interface Harness {
   smart?: unknown;
   followed?: unknown[];
   releaseList?: { id: string; songs: unknown[]; paths: string[] };
-  playedFollowed?: unknown[];
-  playedRelease?: unknown[];
+  followedMenu?: unknown[];
+  openedSmart?: string;
   ranking?: unknown;
   firstSources?: string[];
   route?: string;
@@ -191,11 +191,8 @@ const homeStubs = {
     `export const HomeFollowProvider = ({ children }) => children; export const useHomeFollowPresence = () => true; export const useHomeFollow = () => ({releaseCards:${shared}.followed ?? []});`,
   ),
   "./NewReleases": noop("NewReleases"),
-  "./playNewReleases": stubModule(
-    `export const playNewReleases = async(cards)=>{${shared}.playedFollowed=cards;return true};`,
-  ),
-  "@/playback/actions": stubModule(
-    `export const playDiscoverSongs = async(...args)=>{${shared}.playedRelease=args};`,
+  "./FollowedMixActions": stubModule(
+    `export const openFollowedMixActions = (cards)=>{${shared}.followedMenu=cards};`,
   ),
   "./UpcomingShows": noop("UpcomingShows"),
   "@/localisation/localisation": stubModule(`
@@ -276,6 +273,7 @@ const homeStubs = {
       return createElement("ScrollView", props, props.children);
     };
   `),
+  "@/motion/Appear": stubModule(`export const Appear = ({ children }) => children;`),
   "@/motion/menuLongPress": stubModule(`export const menuLongPress = (fn) => fn;`),
   "@/playback/ActionsMenu": stubModule(
     `export const openTrackActions = () => null; export const openPlaylistActions = (playlist, actions) => { ${shared}.playlistMenu = { id: playlist.id, onSelect: actions.onSelect }; };`,
@@ -370,7 +368,9 @@ const homeStubs = {
   ),
   "@/madeForYou/smartRules": stubModule('export const useSmartCaption=()=>()=>"Added this week";'),
   "@/madeForYou/releasesForYou": stubModule(`export const useReleasesForYouRefresh = () => {};`),
-  "@/madeForYou/routes": noop("openSmartPlaylist"),
+  "@/madeForYou/routes": stubModule(
+    `export const openSmartPlaylist = id=>{ ${shared}.openedSmart=id };`,
+  ),
   "@/madeForYou/SmartPlaylistCards": noop("openSmartPlaylistActions"),
   "./homeArrangement": stubModule(
     `export const useHomeArrangement = () => ({ sections: ${shared}.sections, firstSources: ${shared}.firstSources, discoverRows: ["magic-queue"] });`,
@@ -729,11 +729,7 @@ test("Artist mixes keep two columns at fractional widths, open the mix page, and
     );
     const cards = () => renderer.root.findAllByType("PlaylistCard" as never);
     assert.equal(renderer.root.findAllByType(UnderlinedTabs).length, 0);
-    assert.ok(
-      cards().every(
-        (card) => card.props.shortcut && card.props.size === 48 && !card.props.playBadge,
-      ),
-    );
+    assert.ok(cards().every((card) => card.props.shortcut && card.props.size === 48));
     assert.equal(cards()[6]!.props.name, "Artist 6 mix");
     assert.match(cards()[6]!.props.label, /^Artist 6 mix,/);
     assert.deepEqual(cards()[6]!.props.paths, ["https://example.org/6"]);
@@ -1103,7 +1099,6 @@ test("Home swipes across the two shortcut lists and restores each page on a tab 
   act(() => harness.mixMenu!.onSelect());
   act(() => tree.update(render(true)));
   assert.equal(shortcuts()[1]!.props.checked, true);
-  assert.ok(!shortcuts()[1]!.props.playBadge);
   assert.equal(shortcuts()[1]!.props.onLongPress, undefined);
   act(() => shortcuts()[1]!.props.onPress());
   assert.equal(harness.openedMix, undefined);
@@ -1252,7 +1247,7 @@ test("personal shortcuts stay visible with YouTube Music disabled or artist mixe
   assert.equal(card().name, "Playlist 0");
 });
 
-test("release mixes lead the existing grid, play their separate sources and disappear independently", async (t) => {
+test("release mixes lead the existing grid, open their pages and disappear independently", async (t) => {
   const previous = harness.artistMixes;
   let tree!: ReactTestRenderer;
   const clock = frameClock();
@@ -1261,8 +1256,9 @@ test("release mixes lead the existing grid, play their separate sources and disa
     clock.restore();
     harness.artistMixes = previous;
     delete harness.followed;
-    delete harness.playedFollowed;
-    delete harness.playedRelease;
+    delete harness.openedMix;
+    delete harness.openedSmart;
+    delete harness.followedMenu;
     delete harness.releaseList;
   });
   harness.followed = Array.from({ length: 4 }, (_, i) => ({ artworkUrl: "art" + i }));
@@ -1290,25 +1286,15 @@ test("release mixes lead the existing grid, play their separate sources and disa
   assert.deepEqual(cards()[0]!.paths, ["art0", "art1", "art2", "art3"]);
   assert.deepEqual(cards()[1]!.paths, ["top"]);
   assert.ok(cards().every((c) => c.shortcut));
-  assert.deepEqual(
-    cards().map((c) => !!c.playBadge),
-    [true, true, false],
-  );
-  await act(async () => {
-    cards()[0]!.onPress();
-  });
-  assert.equal(harness.playedFollowed, harness.followed);
-  await act(async () => {
-    cards()[1]!.onPress();
-  });
-  assert.deepEqual(harness.playedRelease, [
-    songs,
-    undefined,
-    { kind: "smart", id: "releases-for-you" },
-    { shuffle: false },
-  ]);
-  delete harness.playedFollowed;
-  delete harness.playedRelease;
+  act(() => cards()[0]!.onPress());
+  assert.equal(harness.openedMix, "followed-artists");
+  act(() => cards()[1]!.onPress());
+  assert.equal(harness.openedSmart, "releases-for-you");
+  cards()[0]!.onLongPress();
+  assert.equal(harness.followedMenu, harness.followed);
+  delete harness.openedMix;
+  delete harness.openedSmart;
+  delete harness.followedMenu;
   const selecting = {
     home,
     children: createElement(HomeSection, {
@@ -1321,14 +1307,14 @@ test("release mixes lead the existing grid, play their separate sources and disa
   assert.ok(
     cards()
       .slice(0, 2)
-      .every((c) => c.unavailable && !c.playBadge && !c.onLongPress),
+      .every((c) => c.unavailable && !c.onLongPress),
   );
   act(() => {
     cards()[0]!.onPress();
     cards()[1]!.onPress();
   });
-  assert.equal(harness.playedRelease, undefined);
-  assert.equal(harness.playedFollowed, undefined);
+  assert.equal(harness.openedSmart, undefined);
+  assert.equal(harness.openedMix, undefined);
   harness.followed = [];
   harness.artistMixes = { kind: "hidden", failed: false };
   redraw();
@@ -1507,7 +1493,6 @@ test("Library artist mixes still open the mix page without starting playback", (
     });
     const card = tree.root.findByType("PlaylistCard" as never);
     assert.equal(card.props.shortcut, false);
-    assert.ok(!card.props.playBadge);
     act(() => card.props.onPress());
     assert.equal(harness.openedMix, mixes[0]!.id);
   } finally {

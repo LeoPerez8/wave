@@ -147,6 +147,9 @@ export const genreMixId = (familyKey: string): string => `${GENRE_MIX_ID}${famil
 export const mixSectionOfId = (id: string): MixRowId =>
   id.startsWith(GENRE_MIX_ID) ? "genre-mixes" : "artist-mixes";
 
+/** Followed artists mix, whose page is a Discover mix's though it is never saved among them. */
+export const FOLLOWED_MIX_ID = "followed-artists";
+
 /** Where a mix [id] opens: genre mixes have no page of their own, so Home, which shows them. */
 export const discoverMixPath = (id: string): string =>
   mixSectionOfId(id) === "genre-mixes" ? TAB_PATH.index : libraryPagePath("discover-mix", id);

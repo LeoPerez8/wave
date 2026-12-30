@@ -176,8 +176,8 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Week of Dec 16–22, 2025 (a step's line)                                         | Semana de 16–22 dez 2025                                                        |
 | Just arrived (smart playlist)                                                   | Chegaram há pouco                                                               |
 | Added in the last 30 days (Just arrived's line)                                 | Adicionadas nos últimos 30 dias                                                 |
-| New releases for you (smart playlist)                                           | Lançamentos pra você                                                            |
-| Every day · from your top 20 artists (New releases for you's line)              | Todo dia · dos seus 20 artistas                                                 |
+| New releases mix (smart playlist)                                               | Mix de novidades                                                                |
+| Every day · from your top 20 artists (New releases mix's line)                  | Todo dia · dos seus 20 artistas                                                 |
 | Single · Dec 12 (a release's line)                                              | Single · 12 dez                                                                 |
 | Global top (smart playlist)                                                     | Top global                                                                      |
 | Every week · YouTube Music's chart (Global top's line)                          | Toda semana · parada do YouTube Music                                           |

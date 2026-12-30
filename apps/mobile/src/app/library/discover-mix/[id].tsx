@@ -4,16 +4,13 @@ import IconCompass from "@tabler/icons-react-native/IconCompass";
 import { discoverMixCaption, placeDiscoverMixSongs } from "@wave/core";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useMemo } from "react";
-import { ScrollView, View } from "react-native";
 
-import { EmptyState } from "@/components/EmptyState";
-import { ScreenHeader } from "@/components/ScreenHeader";
-import { useChromeInset } from "@/chrome/chrome";
+import { EmptyMixPage } from "@/components/EmptyMixPage";
+import { FollowedMixScreen } from "@/home/FollowedMixScreen";
 import { newSongsOf, useDiscoverMix, useLibraryTracks } from "@/home/discoverMixes";
 import { useLibraryFinder } from "@/ytmusic/libraryFinder";
 import { YtSongList } from "@/ytmusic/YtSongList";
-import { PageTopGradient } from "@/pageGradient/PageGradient";
-import { discoverMixPath, TAB_PATH } from "@wave/core";
+import { discoverMixPath, FOLLOWED_MIX_ID, TAB_PATH } from "@wave/core";
 
 /**
  * One of Home's Discover mixes, as the owner's level blends it: its cover
@@ -25,6 +22,7 @@ import { discoverMixPath, TAB_PATH } from "@wave/core";
 export default function DiscoverMixRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const mixId = id ?? "";
+  if (mixId === FOLLOWED_MIX_ID) return <FollowedMixScreen />;
   if (discoverMixPath(mixId) === TAB_PATH.index) return <Redirect href={TAB_PATH.index} />;
   return <DiscoverMixScreen mixId={mixId} />;
 }
@@ -53,21 +51,13 @@ function DiscoverMixScreen({ mixId }: { readonly mixId: string }) {
   return <YtSongList id={mixId} {...shown} />;
 }
 
-/** Keep the message reachable in a short window and above the floating player. */
 function GoneMix() {
   const { strings } = useLocalisation();
-  const bottomInset = useChromeInset();
   return (
-    <View className="flex-1 bg-background">
-      <PageTopGradient />
-      <ScreenHeader />
-      <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: bottomInset }}>
-        <EmptyState
-          icon={IconCompass}
-          title={strings.discover.goneTitle}
-          message={strings.discover.goneMessage}
-        />
-      </ScrollView>
-    </View>
+    <EmptyMixPage
+      icon={IconCompass}
+      title={strings.discover.goneTitle}
+      message={strings.discover.goneMessage}
+    />
   );
 }

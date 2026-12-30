@@ -975,6 +975,16 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
       ],
     },
   },
+  "home/followedMix.ts#useFollowedMix": {
+    kind: "opening",
+    reason:
+      "Followed artists mix draws the songs kept with each release at once. Only releases kept without songs are read, one at a time, after screen settlement; each YouTube Music album checks Android before its ask, and leaving the page stops the rest.",
+    deferred: {
+      settlement: "screen",
+      connectivity: "android",
+      tests: ["apps/mobile/src/home/followedMix.test.ts"],
+    },
+  },
   "ytmusic/YtSongList.tsx#useYtListPage": {
     kind: "opening",
     reason:

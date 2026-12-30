@@ -3455,7 +3455,12 @@ export type {
 } from "./albumMenu.ts";
 export type { DownloadSlotAction, DownloadSlotFacts, SlotRow } from "./collectionMenu.ts";
 export type { CollectionKind } from "./itemActions.ts";
-export { discoverMixPath, mixSectionOfId, mixSeedArtists } from "./discoverMixes.ts";
+export {
+  FOLLOWED_MIX_ID,
+  discoverMixPath,
+  mixSectionOfId,
+  mixSeedArtists,
+} from "./discoverMixes.ts";
 export { downloadJobKind } from "./downloadJobKind.ts";
 export type { DownloadJobKind } from "./downloadJobKind.ts";
 export { downloadListRows, dropDownload, movableGroups } from "./downloadRows.ts";

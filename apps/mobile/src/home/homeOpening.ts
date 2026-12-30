@@ -102,9 +102,6 @@ const PLAYLIST_SLEEVE_ROOM = 10;
 
 export const MOST_PLAYED_PREVIEW = 5;
 
-/** Page dots use part of the following section's lead-in. */
-export const SHORTCUT_DOTS = CELL * 3;
-
 export const shortcutHeight = (fontScale: number, count: number) => {
   const rows = Math.min(3, Math.ceil(count / 2));
   return rows ? rows * Math.max(grid.rowCover, 36 * fontScale) + (rows - 1) * CELL : 0;
@@ -226,13 +223,7 @@ export const homeItemEstimate = (
       : 0;
   // The 48dp tabs share 8dp with the gap on either side.
   if (section === "artist-mixes" && ytMusic && personal)
-    return (
-      SECTION_HEADING +
-      CELL * 4 +
-      DISCOVER_ROW_HEAD.gap +
-      shortcutHeight(fontScale, 6) +
-      (personal > 6 ? SHORTCUT_DOTS : 0)
-    );
+    return SECTION_HEADING + CELL * 4 + DISCOVER_ROW_HEAD.gap + shortcutHeight(fontScale, 6);
   if (section === "artist-mixes" && !ytMusic) {
     const shortcuts = shortcutHeight(fontScale, personal);
     return shortcuts ? SECTION_HEADING + shortcuts : 0;

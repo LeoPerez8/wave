@@ -1,9 +1,10 @@
 import { useState, type ReactElement, type ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
-import { grid } from "@/catalog/grid";
+import { CELL, grid } from "@/catalog/grid";
 import { UnderlinedTabs, sectionTabMargins } from "@/components/UnderlinedTabs";
 import { useLocalisation } from "@/localisation/localisation";
+import { Appear } from "@/motion/Appear";
 import { CarouselPageDots, MagicQueueCarousel } from "./MagicQueueCarousel";
 import { shortcutPages } from "./ShortcutPages";
 
@@ -47,17 +48,32 @@ export function ShortcutTabs({
   return (
     <>
       {!selecting && (
-        <View style={sectionTabMargins}>
-          <UnderlinedTabs
-            label={home.mixesAndPlaylists}
-            segments={[
-              { id: "artists", label: labels.artists },
-              { id: "playlists", label: labels.playlists },
-            ]}
-            selected={selected}
-            onSelect={onSelect}
-            swipe={{ position, boundary: mixes.length - 1 }}
-          />
+        <View className="flex-row items-center justify-between" style={sectionTabMargins}>
+          <View className="shrink">
+            <UnderlinedTabs
+              label={home.mixesAndPlaylists}
+              segments={[
+                { id: "artists", label: labels.artists },
+                { id: "playlists", label: labels.playlists },
+              ]}
+              selected={selected}
+              onSelect={onSelect}
+              swipe={{ position, boundary: mixes.length - 1 }}
+            />
+          </View>
+          <View style={{ marginLeft: CELL }}>
+            <Appear swapKey={selected}>
+              {active.length > 1 && (
+                <CarouselPageDots
+                  count={active.length}
+                  trailing
+                  index={page}
+                  label={labels[selected]}
+                  onIndex={(next) => show(offset + next)}
+                />
+              )}
+            </Appear>
+          </View>
         </View>
       )}
       {children(
@@ -69,14 +85,6 @@ export function ShortcutTabs({
           width={width}
           position={position}
         />,
-        active.length > 1 && (
-          <CarouselPageDots
-            count={active.length}
-            index={page}
-            label={labels[selected]}
-            onIndex={(next) => show(offset + next)}
-          />
-        ),
       )}
     </>
   );
