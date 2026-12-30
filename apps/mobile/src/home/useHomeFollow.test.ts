@@ -8,6 +8,7 @@ import type { HomeFollowSnapshot } from "@wave/core";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const boundary = `data:text/javascript,${encodeURIComponent(`
   import * as Effect from ${JSON.stringify(import.meta.resolve("effect/Effect"))};
+  import { createHomeFollowReader } from ${JSON.stringify(import.meta.resolve("./homeFollowReader.ts"))};
   import { sightAfterFrame } from ${JSON.stringify(import.meta.resolve("../lib/sight.ts"))};
   let visible = true;
   const listeners = new Set();
@@ -35,19 +36,21 @@ const boundary = `data:text/javascript,${encodeURIComponent(`
   export let saved = { follows: [], releases: [], shows: [], country: "BR" };
   export const save = (value) => { saved = value; };
   export const knownHomeFollow = { get: () => ({ follows: [], releases: [], shows: [], country: "BR" }) };
-  export const readHomeFollowForVisit = async (admitted) => {
+  export const readHomeFollowForVisit = createHomeFollowReader(async (admitted) => {
+    if (admitted === "shows") return saved;
     work.reads++;
     if (work.fail) throw new Error("unavailable");
     const result = structuredClone(admitted ? { ...saved, follows: admitted.follows } : saved);
     if (!admitted) await work.pause;
+    else await work.pauseRefresh;
     return result;
-  };
+  });
   export const checkFollowReleases = () => Effect.sync(() => (work.checks++, false));
   export let calendar = async () => false;
   export const setCalendar = (read) => { calendar = read; };
   export const checkWeeklyShows = (pull) => calendar(pull);
   export const appLog = () => {};
-  export const readHomeShows = async () => saved;
+  export const readHomeShows = () => readHomeFollowForVisit("shows");
   export const followsSaved = { subscribe: () => () => {} };
   export const LibraryStore = Effect.succeed({ listeningHistoryVersion: { subscribe: () => () => {} } });
   export const appRuntime = { runPromise: Effect.runPromise };
@@ -152,6 +155,52 @@ test("a pull during the opening read cannot be overwritten by its stale snapshot
     pause.resolve();
     io.work.pause = undefined;
     io.save(empty);
+    act(() => renderer?.unmount());
+  }
+});
+
+test("a ticket-only pull preserves an earlier release hide still being read", async () => {
+  const release = {
+    key: "r",
+    artistKey: "abba",
+    releaseDate: "2026-01-01",
+    libraryAlbumId: 1,
+    videoIds: [],
+    recordingKeys: [],
+  };
+  io.save({ ...savedTicket, releases: [release], shows: [] });
+  const pause = Promise.withResolvers<void>();
+  let current: ReturnType<typeof useHomeFollow> | undefined;
+  function Cards() {
+    const value = useHomeFollow();
+    useLayoutEffect(() => {
+      current = value;
+    });
+    return null;
+  }
+  let renderer: ReturnType<typeof create> | undefined;
+  try {
+    await act(async () => {
+      renderer = create(createElement(HomeFollowProvider, null, createElement(Cards)));
+    });
+    assert.equal(current!.releaseCards.length, 1);
+    io.work.pauseRefresh = pause.promise;
+    io.save(savedTicket);
+    await act(async () => {
+      current!.refresh();
+    });
+    await act(async () => {
+      current!.pullCalendar!();
+    });
+    await act(async () => {
+      pause.resolve();
+    });
+    assert.equal(current!.releaseCards.length, 0);
+    assert.equal(current!.showCards[0]?.id, "weekly:arena");
+  } finally {
+    pause.resolve();
+    io.work.pauseRefresh = undefined;
+    io.save({ follows: [], releases: [], shows: [], country: "BR" });
     act(() => renderer?.unmount());
   }
 });

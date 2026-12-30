@@ -464,7 +464,14 @@ test("the empty ticket stack offers a pull and logs changes in card count only",
     });
     harness.pull?.();
     assert.equal(harness.calls, 1);
+    act(() =>
+      renderer!.update(
+        createElement(UpcomingShows, { title: "Upcoming shows", selection: { selecting: true } }),
+      ),
+    );
+    assert.equal(harness.pull, undefined);
     act(() => renderer!.update(draw()));
+    assert.equal(typeof harness.pull, "function");
     harness.showCards = SHOWS;
     act(() => renderer!.update(draw()));
     assert.deepEqual(harness.logs, [

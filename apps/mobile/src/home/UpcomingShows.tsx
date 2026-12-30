@@ -193,10 +193,19 @@ const ShowCard = memo(function ShowCard({
 /** The nearest ticket fills the shelf between the page margins. */
 const showCardWidth = (width: number): number => width - grid.margin * 2;
 
-export function UpcomingShows({ title }: { title: string }) {
+export function UpcomingShows({
+  title,
+  selection,
+}: {
+  title: string;
+  selection?: { selecting: boolean };
+}) {
   const heightDelta = useSharedValue(0);
   const { showCards: cards, follows, pullCalendar } = useHomeFollow();
-  useHomeRefresh("upcoming-shows", pullCalendar ? { run: pullCalendar, busy: false } : undefined);
+  useHomeRefresh(
+    "upcoming-shows",
+    pullCalendar && !selection?.selecting ? { run: pullCalendar, busy: false } : undefined,
+  );
   const { width, fontScale } = useWindowDimensions();
   const cardWidth = showCardWidth(width);
   const stubWidth = Math.round(
