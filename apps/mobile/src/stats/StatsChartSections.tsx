@@ -6,6 +6,7 @@ import { CELL } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
 import { openStatsDiscovery, openStatsHabits } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionSlot } from "@/motion/MotionSlot";
 
 import { useDiscovery } from "./discovery";
 import { NewMusic } from "./DiscoveryViews";
@@ -38,20 +39,22 @@ function PageChart({
 }) {
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
-  if (chart === null)
-    return (
-      <View style={{ marginTop: CELL * 2 }}>
-        <EntryRow label={page} onPress={onOpen} divider={false} />
-      </View>
-    );
   return (
-    <TitledSection
-      title={title}
-      note={period}
-      open={{ hint: strings.stats.opens(page), onPress: onOpen }}
-    >
-      {chart ?? <View style={{ height: room.text * fontScale + room.rest }} />}
-    </TitledSection>
+    <MotionSlot swapKey={chart === null ? "empty" : chart === undefined ? "loading" : "ready"}>
+      {chart === null ? (
+        <View style={{ marginTop: CELL * 2 }}>
+          <EntryRow label={page} onPress={onOpen} divider={false} />
+        </View>
+      ) : (
+        <TitledSection
+          title={title}
+          note={period}
+          open={{ hint: strings.stats.opens(page), onPress: onOpen }}
+        >
+          {chart ?? <View style={{ height: room.text * fontScale + room.rest }} />}
+        </TitledSection>
+      )}
+    </MotionSlot>
   );
 }
 

@@ -2,8 +2,17 @@ import { SettingsActionRow, SettingsSectionHeading } from "@/settings/SettingsPa
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { Canvas, Circle, SweepGradient, vec } from "@shopify/react-native-skia";
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
+import { useEffect } from "react";
+import type { GestureResponderEvent } from "react-native";
 import {
+  MOTION_MS,
   isDefaultThemeState,
   themeSwatchRows,
   type CustomSwatchOption,
@@ -20,6 +29,8 @@ import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { IconButton } from "@/components/IconButton";
 import { pressedRect } from "@/motion/pressedRect";
+import { MotionSlot } from "@/motion/MotionSlot";
+import { timingConfig } from "@/motion/motionDuration";
 import { showAlert } from "@/overlay/alert";
 import { CardHeading } from "@/overlay/CardHeading";
 import { MenuChoices } from "@/overlay/MenuChoices";
@@ -27,6 +38,7 @@ import { openOverlay } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
 import { WaveNative } from "@/native/waveNative";
 import { appLog } from "@/log/appLog";
+import { rememberThemeRevealOrigin } from "./themeReveal";
 
 import { HUE_STOPS, openColourPicker } from "./ColourPicker";
 import { removeSavedInk, resetTheme, setSavedInk, setThemeSwatch, useThemeState } from "./theme";
@@ -45,17 +57,36 @@ const TARGET = 48;
 
 /** A swatch's colour dot, ringed and checked when it's the one in use. */
 function SwatchDot({ swatch }: { swatch: { colour: string; mark: string; selected: boolean } }) {
+  const reduced = useReducedMotion();
+  const colour = useSharedValue(swatch.colour);
+  const animatedStyle = useAnimatedStyle(() => ({ backgroundColor: colour.get() }));
+  useEffect(() => {
+    colour.set(
+      reduced ? swatch.colour : withTiming(swatch.colour, timingConfig(MOTION_MS.tabSwitch)),
+    );
+  }, [colour, reduced, swatch.colour]);
   return (
-    <View
+    <Animated.View
       className={`items-center justify-center rounded-full ${
         swatch.selected ? "border-2 border-foreground" : "border border-separator"
       }`}
-      style={{ width: SWATCH, height: SWATCH, backgroundColor: swatch.colour }}
+      style={[{ width: SWATCH, height: SWATCH }, animatedStyle]}
+      onTouchStart={(event: GestureResponderEvent) =>
+        rememberThemeRevealOrigin(event.nativeEvent.pageX, event.nativeEvent.pageY)
+      }
     >
       {swatch.selected ? (
-        <IconCheck size={SWATCH_CHECK.size} strokeWidth={SWATCH_CHECK.stroke} color={swatch.mark} />
-      ) : null}
-    </View>
+        <MotionSlot swapKey="selected">
+          <IconCheck
+            size={SWATCH_CHECK.size}
+            strokeWidth={SWATCH_CHECK.stroke}
+            color={swatch.mark}
+          />
+        </MotionSlot>
+      ) : (
+        <MotionSlot swapKey="unselected" />
+      )}
+    </Animated.View>
   );
 }
 

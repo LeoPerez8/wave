@@ -31,7 +31,12 @@ function TopSongs({
   period: StatsPeriod;
 }) {
   return (
-    <RankedSongs ranking={useShown(ranking)} queued={ranking} context={statsSongsContext(period)} />
+    <RankedSongs
+      ranking={useShown(ranking)}
+      queued={ranking}
+      animateChanges
+      context={statsSongsContext(period)}
+    />
   );
 }
 

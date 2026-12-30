@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { StagedSections } from "@/components/StagedSections";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { StatsPage } from "@/stats/StatsPage";
 import { useStatsTaste, type StatsTaste } from "@/stats/taste";
 import { DecadesHeard, DevicesHeard, LibraryHeard, MusicalAge } from "@/stats/TasteViews";
@@ -26,37 +27,39 @@ export default function StatsTasteScreen() {
       <Text variant="footnote" tone="secondary">
         {strings.stats.periods.all.label}
       </Text>
-      {shown !== undefined && (
-        <StagedSections name="TasteSections" estimate={SECTION_ESTIMATE}>
-          {shown.age !== null && (
-            <TitledSection title={text.age}>
-              <MusicalAge age={shown.age} />
-            </TitledSection>
-          )}
-          {shown.decades !== null && (
-            <TitledSection title={text.decades}>
-              <DecadesHeard decades={shown.decades} />
-            </TitledSection>
-          )}
-          {shown.library !== null && (
-            <TitledSection title={text.libraryHeard}>
-              <LibraryHeard library={shown.library} />
-            </TitledSection>
-          )}
-          {shown.devices.length > 0 && (
-            <TitledSection title={text.devices}>
-              <DevicesHeard devices={shown.devices} />
-            </TitledSection>
-          )}
-          {isEmpty(shown) && (
-            <EmptyState
-              icon={IconChartBar}
-              title={text.notEnough}
-              message={strings.stats.countedHint}
-            />
-          )}
-        </StagedSections>
-      )}
+      <MotionSlot swapKey={shown === undefined ? "loading" : "ready"}>
+        {shown !== undefined && (
+          <StagedSections name="TasteSections" estimate={SECTION_ESTIMATE}>
+            {shown.age !== null && (
+              <TitledSection title={text.age}>
+                <MusicalAge age={shown.age} />
+              </TitledSection>
+            )}
+            {shown.decades !== null && (
+              <TitledSection title={text.decades}>
+                <DecadesHeard decades={shown.decades} />
+              </TitledSection>
+            )}
+            {shown.library !== null && (
+              <TitledSection title={text.libraryHeard}>
+                <LibraryHeard library={shown.library} />
+              </TitledSection>
+            )}
+            {shown.devices.length > 0 && (
+              <TitledSection title={text.devices}>
+                <DevicesHeard devices={shown.devices} />
+              </TitledSection>
+            )}
+            {isEmpty(shown) && (
+              <EmptyState
+                icon={IconChartBar}
+                title={text.notEnough}
+                message={strings.stats.countedHint}
+              />
+            )}
+          </StagedSections>
+        )}
+      </MotionSlot>
     </StatsPage>
   );
 }

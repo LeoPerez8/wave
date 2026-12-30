@@ -1,23 +1,51 @@
 import { useLocalisation } from "@/localisation/localisation";
 import type { ErrorBoundaryProps } from "expo-router";
-import { useState } from "react";
-import { Pressable, ScrollView, ToastAndroid, View } from "react-native";
+import { useEffect, useState } from "react";
+import {
+  AccessibilityInfo,
+  Animated,
+  Pressable,
+  ScrollView,
+  ToastAndroid,
+  View,
+} from "react-native";
+import { MOTION_MS } from "@wave/core";
 import { Text } from "@/components/Text";
 
 import { exportAppLog, saveAppLog } from "./appLog";
 
-function Action({ label, onPress }: { label: string; onPress: () => void }) {
+const Action = Animated.createAnimatedComponent(Pressable);
+
+function ErrorAction({
+  label,
+  onPress,
+  reduceMotion,
+}: {
+  label: string;
+  onPress: () => void;
+  reduceMotion: boolean;
+}) {
+  const [opacity] = useState(() => new Animated.Value(1));
+  const feedback = (value: number) => {
+    Animated.timing(opacity, {
+      toValue: value,
+      duration: reduceMotion ? 0 : MOTION_MS.tap,
+      useNativeDriver: true,
+    }).start();
+  };
   return (
-    <Pressable
+    <Action
       accessibilityRole="button"
       onPress={onPress}
+      onPressIn={() => feedback(0.65)}
+      onPressOut={() => feedback(1)}
       className="justify-center"
-      style={{ minHeight: 48, minWidth: 48 }}
+      style={{ minHeight: 48, minWidth: 48, opacity }}
     >
       <Text variant="body" weight={500} tone="accent">
         {label}
       </Text>
-    </Pressable>
+    </Action>
   );
 }
 
@@ -30,6 +58,21 @@ function Action({ label, onPress }: { label: string; onPress: () => void }) {
 export function ErrorScreen({ retry }: ErrorBoundaryProps) {
   const { strings } = useLocalisation();
   const [exportFailed, setExportFailed] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then(
+      (enabled) => {
+        if (mounted) setReduceMotion(enabled);
+      },
+      () => {},
+    );
+    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, []);
   return (
     <ScrollView
       className="flex-1 bg-background"
@@ -50,9 +93,14 @@ export function ErrorScreen({ retry }: ErrorBoundaryProps) {
         </Text>
       )}
       <View className="mt-4 flex-row flex-wrap" style={{ columnGap: 24 }}>
-        <Action label={strings.settings.tryAgain} onPress={() => void retry()} />
-        <Action
+        <ErrorAction
+          label={strings.settings.tryAgain}
+          onPress={() => void retry()}
+          reduceMotion={reduceMotion}
+        />
+        <ErrorAction
           label={strings.settings.saveLogs}
+          reduceMotion={reduceMotion}
           onPress={() => {
             saveAppLog().then(
               () => ToastAndroid.show(strings.settings.savedToDownloadsWave, ToastAndroid.LONG),
@@ -63,8 +111,9 @@ export function ErrorScreen({ retry }: ErrorBoundaryProps) {
             );
           }}
         />
-        <Action
+        <ErrorAction
           label={strings.settings.sendToLeo}
+          reduceMotion={reduceMotion}
           onPress={() => {
             setExportFailed(false);
             exportAppLog().catch((error: unknown) => {

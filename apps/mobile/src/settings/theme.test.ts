@@ -17,7 +17,14 @@ const loadTheme = async (
   {
     launchThemeSaved = false,
     appliedAlias = null,
-  }: { launchThemeSaved?: boolean; appliedAlias?: string | null } = {},
+    revealThemeFails = false,
+    revealThemePending = false,
+  }: {
+    launchThemeSaved?: boolean;
+    appliedAlias?: string | null;
+    revealThemeFails?: boolean;
+    revealThemePending?: boolean;
+  } = {},
 ) => {
   const id = ++fixtureId;
   const boundary = `data:text/javascript,${encodeURIComponent(`
@@ -28,10 +35,11 @@ const loadTheme = async (
       setItemSync: (key, value) => kept.set(key, value),
       removeItemSync: key => kept.delete(key),
     };
-    export const device = { alias: null, recents: undefined, launch: null, css: {}, updates: [] };
+    export const device = { alias: null, recents: undefined, launch: null, css: {}, updates: [], revealCalls: [], events: [] };
     export const Uniwind = {
       setTheme: () => {},
       updateCSSVariables: (mode, values) => {
+        device.events.push("recolour");
         device.updates.push({ mode, values });
         Object.assign(device.css[mode] ??= {}, values);
       },
@@ -41,12 +49,20 @@ const loadTheme = async (
       setLauncherIcon: async alias => { device.alias = alias; },
       setRecentsIcon: async alias => { device.recents = alias; },
       setLaunchTheme: async theme => { device.launch = theme; },
+      revealThemeAt: (x, y, duration) => {
+        device.events.push("capture");
+        device.revealCalls.push([x, y, duration]);
+        return ${revealThemePending}
+          ? new Promise(() => {})
+          : ${revealThemeFails} ? Promise.reject(new Error("capture failed")) : Promise.resolve(true);
+      },
       hasLaunchTheme: () => ${launchThemeSaved},
       appliedLauncherAlias: () => ${JSON.stringify(appliedAlias)},
     };
     export const phoneLanguages = () => [];
     export const subscribePhoneLanguages = () => () => {};
     export const WavePlayer = { setNotificationAccent: async () => {} };
+    export const motionDuration = ms => ms;
     export const AppState = { addEventListener: () => ({ remove: () => {} }) };
     export const useColorScheme = () => "dark";
     export const showError = async () => {};
@@ -61,6 +77,7 @@ const loadTheme = async (
           "expo-sqlite/kv-store",
           "@/native/waveNative",
           "@/native/wavePlayer",
+          "@/motion/motionDuration",
           "@/overlay/alert",
         ].includes(specifier)
       )
@@ -91,6 +108,8 @@ const loadTheme = async (
         launch: LaunchTheme;
         css: Record<string, Record<string, string>>;
         updates: { mode: string; values: Record<string, string> }[];
+        revealCalls: [number, number, number][];
+        events: string[];
       };
       Storage: { getItemSync: (key: string) => string | null };
     };
@@ -98,13 +117,40 @@ const loadTheme = async (
     const toast = (await import(
       `../overlay/toast.ts?fixture=${id}`
     )) as typeof import("../overlay/toast.ts");
+    const revealOrigin = (await import(
+      `./themeReveal.ts?fixture=${id}`
+    )) as typeof import("./themeReveal.ts");
     const shownToast = () => toast.currentToast.get()?.text;
     const undo = () => toast.runToastAction(toast.currentToast.get()!.id);
-    return { theme, glass, settings, device, Storage, shownToast, undo };
+    return { theme, glass, settings, device, Storage, shownToast, undo, revealOrigin };
   } finally {
     hooks.deregister();
   }
 };
+
+test("theme swatch captures the old frame before recolouring without waiting for native completion", async () => {
+  const { theme, device, revealOrigin } = await loadTheme({}, { revealThemePending: true });
+  revealOrigin.rememberThemeRevealOrigin(24, 80);
+
+  await theme.setThemeSwatch("primary", "rose", async () => "alternative");
+
+  assert.deepEqual(device.revealCalls, [[24, 80, 180]]);
+  const captureAt = device.events.indexOf("capture");
+  assert.notEqual(captureAt, -1);
+  assert.ok(captureAt < device.events.lastIndexOf("recolour"));
+  assert.equal(device.css.dark?.["--color-accent"], "#f08cb0");
+});
+
+test("a failed native theme capture does not prevent or reject the theme change", async () => {
+  const { theme, device, revealOrigin } = await loadTheme({}, { revealThemeFails: true });
+  revealOrigin.rememberThemeRevealOrigin(24, 80);
+
+  await theme.setThemeSwatch("primary", "rose", async () => "alternative");
+
+  assert.notEqual(device.events.indexOf("capture"), -1);
+  assert.ok(device.events.indexOf("capture") < device.events.lastIndexOf("recolour"));
+  assert.equal(device.css.dark?.["--color-accent"], "#f08cb0");
+});
 
 test("No recolours the app while the launcher and both splash layers keep the stored icon", async () => {
   const { theme, device } = await loadTheme();

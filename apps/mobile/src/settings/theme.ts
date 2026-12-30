@@ -5,6 +5,7 @@ import {
   chooseThemeSwatch,
   createColourPickerPreview,
   launcherIconFor,
+  MOTION_MS,
   launcherIconSwitch,
   launchTheme,
   pulledThemeChoice,
@@ -36,6 +37,7 @@ import { currentLocalisation } from "@/localisation/localisation";
 import { keepSyncedSetting, persistedSetting, syncedSettingValue } from "@/lib/persistedSetting";
 import { WaveNative } from "@/native/waveNative";
 import { WavePlayer } from "@/native/wavePlayer";
+import { motionDuration } from "@/motion/motionDuration";
 import { showUndoToast } from "@/overlay/undoToast";
 
 import { followAppearance, getAppearance } from "./appearance";
@@ -47,6 +49,7 @@ import {
   storedLauncherIcon,
   useStoredLauncherIcon,
 } from "./launcherIcon";
+import { shouldRevealTheme, takeThemeRevealOrigin } from "./themeReveal";
 
 /** The media notification takes the primary in the scheme Wave shows (Settings › Appearance). */
 const colourNotification = (theme: Theme, appearance: Appearance): void => {
@@ -86,6 +89,15 @@ let previewed: { readonly group: InkGroup; readonly hex: string } | null = null;
  */
 const apply = (choice: ThemeChoice): void => {
   const theme = themeFor(choice);
+  const origin = takeThemeRevealOrigin();
+  const duration = motionDuration(MOTION_MS.tabSwitch);
+  if (origin !== null && shouldRevealTheme(origin, duration)) {
+    // AsyncFunction queues the old-frame capture on Android's main thread before the CSS update
+    // below is committed. Android's ValueAnimator applies the system duration scale itself.
+    void WaveNative.revealThemeAt?.(origin.x, origin.y, MOTION_MS.tabSwitch).catch(() => {
+      // Missing native support or a capture failure leaves the theme applied immediately.
+    });
+  }
   recolour(
     previewed === null ? theme : themeFor(chooseCustomInk(choice, previewed.group, previewed.hex)),
   );

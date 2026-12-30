@@ -17,7 +17,6 @@ import {
   type QueueContext,
   type QueueContextItem,
   type QueueSong,
-  type RepeatMode,
   type SeekSource,
   type ShuffleKind,
   type YtSong,
@@ -41,6 +40,7 @@ import { Player, playbackState, positionState } from "./Player";
 import { Queue, currentPositionMs, queueState, toQueueTrack } from "./Queue";
 import { toUnsearchedQueueTrack, toYtQueueTrack, type QueueTrack } from "./queueTracks";
 import { cacheYtCoversInBackground } from "./ytQueueTracks";
+import { recordSeek } from "./seekSignal";
 
 /** Shows a playback action's failure. */
 const reportError = (error: unknown): void =>
@@ -484,9 +484,8 @@ export const queuePartySong = (
 export const addToQueue = (songs: readonly SongRow[]): Promise<void> =>
   queueSongs("addToQueue", songs);
 
-export const setShuffle = (on: boolean): Promise<void> => dispatch({ type: "setShuffle", on });
-
-export const toggleShuffle = (): Promise<void> => setShuffle(!queueState.get().shuffle);
+export const toggleShuffle = (): Promise<void> =>
+  dispatch({ type: "setShuffle", on: !queueState.get().shuffle });
 
 /**
  * A kind of shuffle picked on the shuffle card: saved for every shuffle from
@@ -497,10 +496,9 @@ export const chooseShuffleKind = (kind: ShuffleKind): Promise<void> => {
   return dispatch({ type: "reshuffle" });
 };
 
-export const setRepeat = (mode: RepeatMode): Promise<void> => dispatch({ type: "setRepeat", mode });
-
 /** Off → all → one → off, like Apple Music's repeat button. */
-export const cycleRepeat = (): Promise<void> => setRepeat(nextRepeatMode(queueState.get().repeat));
+export const cycleRepeat = (): Promise<void> =>
+  dispatch({ type: "setRepeat", mode: nextRepeatMode(queueState.get().repeat) });
 
 /** Plays an Up Next entry. */
 export const playQueueEntry = (key: string): Promise<void> => dispatch({ type: "jumpTo", key });
@@ -531,28 +529,6 @@ export const removeQueueEntries = async (keys: readonly string[]): Promise<void>
   );
 };
 
-/**
- * Tells the queue that playlist [playlistId]'s [itemIds] were removed from it,
- * or put back by Undo ([removed] false), so a queued song playing one no
- * longer offers Remove from Playlist (Core's `playlistItemsRemoved`). Nothing
- * runs unless that playlist is what plays.
- */
-export const markQueuedPlaylistItems = (
-  playlistId: number,
-  itemIds: readonly number[],
-  removed: boolean,
-): void => {
-  const { context } = queueState.get();
-  if (itemIds.length === 0 || context?.kind !== "playlist" || context.id !== String(playlistId)) {
-    return;
-  }
-  void dispatch({
-    type: removed ? "playlistItemsRemoved" : "playlistItemsRestored",
-    playlistId,
-    itemIds,
-  });
-};
-
 /** Removes the songs under "Added by you" (that heading's Clear), as `removeQueueEntries` does. */
 export const clearAddedByYou = (): Promise<void> =>
   removeQueueEntries(addedByYou(queueState.get()).map((entry) => entry.key));
@@ -581,6 +557,7 @@ export const clearUpNext = async (): Promise<void> => {
 export const seekTo = (positionMs: number, source: SeekSource): void => {
   countInteraction("seek");
   positionState.update((state) => ({ ...state, positionMs, at: Date.now() }));
+  recordSeek(positionMs, source);
   void run(
     Effect.gen(function* () {
       const player = yield* Player;

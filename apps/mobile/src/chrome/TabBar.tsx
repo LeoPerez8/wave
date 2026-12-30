@@ -16,7 +16,7 @@ import {
   GestureStateManager,
   useManualGesture,
 } from "react-native-gesture-handler";
-import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
@@ -30,6 +30,7 @@ import { Glass } from "@/glass/Glass";
 import { router } from "@/lib/timingRouter";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
+import { TabFaces } from "./TabFaces";
 import { useRenderCount } from "@/perf/perf";
 import { requestSearchFocus } from "@/search/focusRequest";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
@@ -50,8 +51,6 @@ import {
   firstReportOfTap,
   followUiTabSwitch,
   heardUiTap,
-  shownOnUi,
-  tabSelection,
   seeTabOnUi,
   uiSwitching,
   uiSwitchingNow,
@@ -223,7 +222,11 @@ const TabFace = memo(function TabFace({
       className="flex-1 items-center justify-center"
       style={{ gap: 2 }}
     >
-      {UI_SWITCH ? <BothFaces name={name} lit={face(accent)} dim={face(secondary)} /> : face(color)}
+      {UI_SWITCH ? (
+        <TabFaces name={name} native={NATIVE} lit={face(accent)} dim={face(secondary)} />
+      ) : (
+        face(color)
+      )}
     </Press>
   );
   if (NativeTarget)
@@ -250,22 +253,6 @@ const TabFace = memo(function TabFace({
     press
   );
 });
-
-/** A tab's accent and graphite faces, stacked; the one drawn follows the tab the UI thread shows. */
-function BothFaces({ name, lit, dim }: { name: string; lit: ReactNode; dim: ReactNode }) {
-  const selected = (selection: typeof tabSelection) => {
-    "worklet";
-    return NATIVE ? shownOnUi(name, selection) : selection.seenTab.get() === name;
-  };
-  const litStyle = useAnimatedStyle(() => ({ opacity: selected(tabSelection) ? 1 : 0 }));
-  const dimStyle = useAnimatedStyle(() => ({ opacity: selected(tabSelection) ? 0 : 1 }));
-  return (
-    <>
-      <Animated.View style={[faces.face, litStyle]}>{lit}</Animated.View>
-      <Animated.View style={[StyleSheet.absoluteFill, faces.face, dimStyle]}>{dim}</Animated.View>
-    </>
-  );
-}
 
 const faces = StyleSheet.create({
   face: { alignItems: "center", justifyContent: "center", gap: 2 },

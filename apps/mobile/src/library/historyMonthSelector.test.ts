@@ -23,6 +23,9 @@ const [{ HistoryMonthSelector }] = await loadWithStubs<
     "@/components/Text": { Text: '"text"' },
     "@/components/IconButton": { IconButton: '"icon-button"' },
     "@/motion/Press": { Press: '"press"' },
+    "@/motion/MotionSlot": {
+      MotionSlot: '"motion-slot"',
+    },
     "@/catalog/grid": { CELL: "8", grid: "{ margin: 24 }" },
     "@/localisation/localisation": {
       useLocalisation:
@@ -45,18 +48,33 @@ const month = (year: number, at: number, latestPlayId: number): ListeningHistory
 });
 
 const months = [month(2026, 12, 90), month(2026, 10, 40), month(2025, 12, 7)];
-const draw = async (): Promise<ReactTestRenderer> => {
+const draw = async (shown = new Date(2026, 9, 1).getTime()): Promise<ReactTestRenderer> => {
   let screen!: ReactTestRenderer;
   await act(() => {
     screen = create(
       createElement(HistoryMonthSelector, {
         months,
-        shown: new Date(2026, 9, 1).getTime(),
+        shown,
       }),
     );
   });
   return screen;
 };
+
+test("changing months crossfades the title in the same selector slot", async () => {
+  const screen = await draw();
+  const slot = screen.root.findByType("motion-slot" as never);
+  assert.equal(slot.props.swapKey, months[1]?.start);
+  await act(() =>
+    screen.update(
+      createElement(HistoryMonthSelector, {
+        months,
+        shown: months[0]!.start,
+      }),
+    ),
+  );
+  assert.equal(screen.root.findByType("motion-slot" as never).props.swapKey, months[0]?.start);
+});
 
 test("the month title opens the month picker at the visible month", async () => {
   phone.opened = [];

@@ -98,6 +98,7 @@ export function AlbumPair({
           <LibraryAlbumCard
             key={album.id}
             albumId={album.id}
+            transitionKey={`album:${album.id}`}
             title={title}
             artist={albumArtist}
             artworkUri={coverUri}

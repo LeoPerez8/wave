@@ -103,13 +103,13 @@ export interface ScanCompleteEvent {
   readonly durationMs: number;
 }
 
-export interface ScanErrorEvent {
+interface ScanErrorEvent {
   readonly scanId: number;
   readonly message: string;
 }
 
 /** A track's lyrics as found on disk; Core's `pickLyrics` decides what to show. */
-export interface NativeLyrics {
+interface NativeLyrics {
   readonly embedded: string | null;
   readonly sidecar: string | null;
 }
@@ -158,6 +158,8 @@ type WaveNativeEvents = {
 };
 
 declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
+  /** Captures the current app frame in memory, then reveals the applied theme from [x, y]. */
+  revealThemeAt?(x: number, y: number, durationMs: number): Promise<boolean>;
   phoneStorage?(): Promise<PhoneStorage>;
   /**
    * A native Playlists list's delta (#2252), converted and applied off the UI thread to the

@@ -51,3 +51,15 @@ test("a drag raises the wave next to the dot, keeping the far end still and the 
   assert.match(d, /Q108 23.7 112 2.5/);
   assert.match(d, /Q123.5 [\d.]+ 127 2.5$/);
 });
+
+test("a short pulse rises at its destination while the rest of the elapsed wave stays still", () => {
+  const shape = { length: 144, wavelength: 16, amplitude: 2.5 };
+  const still = elapsedWavePath(shape);
+  const pulsing = elapsedWavePath({
+    ...shape,
+    pulse: { position: 80, lift: 8 },
+  });
+  assert.notEqual(pulsing, still);
+  assert.ok(pulsing.startsWith("M0 2.5Q4 -2.5 8 2.5T16 2.5T24 2.5"));
+  assert.match(pulsing, /Q76 22\.5\d+ 80 2\.5/);
+});

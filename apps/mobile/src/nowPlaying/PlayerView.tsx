@@ -7,6 +7,7 @@ import {
   networkSignalHoldsUp,
   nowPlayingRelatedChevronShown,
   playerNotice,
+  MOTION_MS,
   type NetworkSignal,
   SPRINGS,
   ICON,
@@ -34,6 +35,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type ElementRef,
   lazy,
   Suspense,
 } from "react";
@@ -66,6 +68,7 @@ import { appRuntime } from "@/library/runtime";
 import { showError } from "@/overlay/alert";
 import { openAlbum } from "@/library/routes";
 import { Press } from "@/motion/Press";
+import { LiquidSwap } from "@/motion/Liquid";
 import { IconButton } from "@/components/IconButton";
 import { useRenderCount } from "@/perf/perf";
 import { useFollowWhileShown } from "./closedFollow";
@@ -76,6 +79,8 @@ import { networkSignalState } from "@/playback/networkSignal";
 import { playbackState, type PlaybackState } from "@/playback/Player";
 import { playerTrouble } from "@/playback/playbackStores";
 import { queueState } from "@/playback/Queue";
+import { setNowPlayingExpansionRect } from "./sheet";
+import { usePlayerExpansionStyle } from "./playerExpansion";
 import { queueTracks, type QueueTrack } from "@/playback/queueTracks";
 import { useStreamedAlbumCover } from "@/playback/streamedAlbumCover";
 import { useCoverGestures } from "@/settings/coverGestures";
@@ -174,6 +179,8 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
   const gestures = useCoverGestures();
   const [box, setBox] = useState(lastBox);
   const reduceMotion = useReducedMotion();
+  const expansionStyle = usePlayerExpansionStyle("artwork");
+  const artAnchor = useRef<ElementRef<typeof Animated.View>>(null);
   const [fill, tertiary] = useThemeColor(["fill", "tertiary"]);
   const look = HELD_UP_LOOK[signal];
   const saturate = useSharedValue(look.saturate);
@@ -221,7 +228,15 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
           overflow: "hidden",
         },
         style,
+        expansionStyle,
       ]}
+      ref={artAnchor}
+      collapsable={false}
+      onLayout={() =>
+        artAnchor.current?.measureInWindow((x, y, width, height) =>
+          setNowPlayingExpansionRect("artwork", { x, y, width, height }),
+        )
+      }
     >
       {streamed !== null && streamed.thumb !== null ? (
         <Image
@@ -520,6 +535,10 @@ export function PlayerView({ item, details }: Props) {
   useRenderCost("PlayerView");
   const title = item.title ?? strings.playbackText.unknownTitle;
   const shown = useNowPlayingShown();
+  const queueIndex = useFollowWhileShown(queueState.subscribe, () => queueState.get().index, shown);
+  const reduceMotion = useReducedMotion();
+  const creditsExpansionStyle = usePlayerExpansionStyle("credits");
+  const creditsAnchor = useRef<ElementRef<typeof Animated.View>>(null);
   const adder = usePlayingAdder(shown);
   const artist = details?.artist ?? item.artist ?? strings.playbackText.unknownArtist;
   const ytMusic = useYtMusicEnabled();
@@ -629,13 +648,29 @@ export function PlayerView({ item, details }: Props) {
     );
   return (
     <View className="flex-1" style={{ gap: CELL * 4 }}>
-      <NowPlayingArtwork
-        shown={shown}
-        uri={streamedCover?.album ?? missingCover ?? itemCover ?? null}
-        signal={signal}
-        streamed={streamedCover}
-      />
-      <View style={{ gap: CELL }}>
+      <LiquidSwap
+        identity={String(item.id)}
+        order={queueIndex}
+        durationMs={MOTION_MS.artworkSwap}
+        disabled={!shown || reduceMotion}
+      >
+        <NowPlayingArtwork
+          shown={shown}
+          uri={streamedCover?.album ?? missingCover ?? itemCover ?? null}
+          signal={signal}
+          streamed={streamedCover}
+        />
+      </LiquidSwap>
+      <Animated.View
+        ref={creditsAnchor}
+        collapsable={false}
+        style={[{ gap: CELL }, creditsExpansionStyle]}
+        onLayout={() =>
+          creditsAnchor.current?.measureInWindow((x, y, width, height) =>
+            setNowPlayingExpansionRect("credits", { x, y, width, height }),
+          )
+        }
+      >
         <View className="flex-row items-center" style={{ gap: CELL }}>
           <View className="min-w-0 flex-1 flex-row items-center">
             {/* Shrinks to the space the chevron leaves: the title scrolls inside it. */}
@@ -699,7 +734,7 @@ export function PlayerView({ item, details }: Props) {
             </View>
           )}
         </MotionSlot>
-      </View>
+      </Animated.View>
     </View>
   );
 }

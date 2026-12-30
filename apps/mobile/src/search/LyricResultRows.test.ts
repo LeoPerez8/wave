@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { createRequire, registerHooks } from "node:module";
+import { createRequire } from "node:module";
 import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { stubModule } from "../perf/reactCompilerBuilds.ts";
+import { countingReanimated } from "../perf/renderHarness.ts";
+import { registerStubHooks, stubModule } from "../perf/reactCompilerBuilds.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-// The real rows; native views, artwork and what a press starts are stubbed, and each press's
-// effect is recorded.
+// The real rows; native views, the press boundary, artwork and what a press starts are stubbed.
 const calls = stubModule("export const calls = [];");
 const record = (name: string) =>
   `import { calls } from ${JSON.stringify(calls)};
@@ -19,14 +19,30 @@ const stubs: Record<string, string> = {
   "@/native/drawnTextSizes": stubModule(
     "export const drawnTextSizes = (scale) => [0, scale], useDrawnTextSizes = () => [0, 1];",
   ),
+  "@/motion/motionDuration": stubModule(`
+    export const motionDuration = ms => ms, layoutDuration = ms => ms;
+    export const timingConfig = duration => ({ duration });
+    export const useReducedMotion = () => false;
+  `),
   "react-native": stubModule(`
     export const Text = "span", View = "div", Pressable = "button";
     export const ActivityIndicator = "spinner";
     export const useWindowDimensions = () =>
       globalThis.lyricRowWindow ?? { width: 384, height: 832, fontScale: 1 };
+    export const Platform = { OS: "web" };
+    export const AppState = { currentState: "active", addEventListener: () => ({ remove() {} }) };
   `),
+  uniwind: stubModule(`
+    export const useCSSVariable = names => names.map(() => "#ffffff");
+    export const withUniwind = component => component;
+  `),
+  "@/native/waveAppLog": stubModule("export const WaveAppLog = {};"),
+  "@/log/appLog": stubModule("export const appLog = () => {};"),
   // The rows set their text through the real Text, which draws an animated text only on request.
-  "react-native-reanimated": stubModule("export const createAnimatedComponent = (c) => c;"),
+  "react-native-reanimated": stubModule(`
+    export * from ${JSON.stringify(countingReanimated)};
+    export { default } from ${JSON.stringify(countingReanimated)};
+  `),
   "@/catalog/Artwork": stubModule('export const Artwork = "img";'),
   "@wave/client/artworkUri": stubModule("export const artworkUri = () => undefined;"),
   "@/catalog/grid": stubModule(
@@ -45,6 +61,10 @@ const stubs: Record<string, string> = {
   // A themed colour comes back as its token's name, so a test sees which tone was drawn.
   "@/theme/useThemeColor": stubModule("export const useThemeColor = (token) => token;"),
   "@/songs/mixedSongs": stubModule(record("openMixedSongActions")),
+  "@/motion/Press": stubModule(`
+    import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
+    export const Press = props => createElement("button", props, props.children);
+  `),
   // The time's button records the props it was drawn with and draws its content.
   "@/components/TextButton": stubModule(`
     import { calls } from ${JSON.stringify(calls)};
@@ -60,10 +80,8 @@ const expoRequire = createRequire(createRequire(import.meta.url).resolve("expo/p
 const presetRequire = createRequire(expoRequire.resolve("babel-preset-expo"));
 const babel = presetRequire("@babel/core");
 const src = new URL("../", import.meta.url);
-const hooks = registerHooks({
+const hooks = registerStubHooks(stubs, "", {
   resolve(specifier, context, nextResolve) {
-    const stub = stubs[specifier];
-    if (stub !== undefined) return { url: stub, shortCircuit: true };
     if (specifier.startsWith("@/")) specifier = new URL(specifier.slice(2), src).href;
     if (specifier.startsWith(".") || specifier.startsWith("file:")) {
       const url = new URL(specifier, context.parentURL);

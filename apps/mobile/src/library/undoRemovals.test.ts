@@ -94,10 +94,10 @@ const [searches, recognized, { removeDislike }, dislikes, playlists, changes, to
       `export const showError = async () => { globalThis.__undoRemovalsTest.errors++; };`,
     ),
     "@/overlay/dislikeToast": stubModule(`export const showDislikeToast = () => {};`),
-    "@/playback/actions": stubModule(
-      `export const moveToNextSong = async () => {};
-       export const markQueuedPlaylistItems = (...marked) => {
-         globalThis.__undoRemovalsTest.marked.push(marked);
+    "@/playback/actions": stubModule(`export const moveToNextSong = async () => {};`),
+    "@/playback/playlistQueueEvents": stubModule(
+      `export const announcePlaylistQueueChange = ({ playlistId, itemIds, removed }) => {
+         globalThis.__undoRemovalsTest.marked.push([playlistId, itemIds, removed]);
        };`,
     ),
     "@/playback/Queue": stubModule(`export const queueState = { get: () => null };`),

@@ -77,6 +77,11 @@ const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStub
        };
        export const useIsFocused = () => true; export const usePathname = () => useSyncExternalStore(subscribe, () => ${t}.pathname);`,
   ),
+  "@/nowPlaying/sheet": stubModule("export const openNowPlayingFromMiniPlayer = () => {};"),
+  "expo-router/build/react-navigation/core/NavigationProvider": stubModule(
+    "export const NavigationProvider = ({ children }) => children;",
+  ),
+  "expo-router/build/global-state/navigationRef": stubModule("export const navigationRef = {};"),
   "expo-router/react-navigation": stubModule(`export const LinkingContext = ${t}.LinkingContext;`),
   "expo-router/build/global-state/routerConfigContext": stubModule(
     `import { createContext } from ${react};
@@ -142,7 +147,6 @@ const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStub
     `const switches = { tap: () => {}, shown: (tab) => ${t}.shown.push(tab) };
        export const useTabSwitches = () => switches;`,
   ),
-  "@/nowPlaying/sheet": stubModule(`export const openNowPlaying = () => {};`),
   "@/perf/perf": stubModule(
     `export const useRenderCount = (name) => { if (name === "TabsLayout") ${t}.layoutRenders++; };`,
   ),

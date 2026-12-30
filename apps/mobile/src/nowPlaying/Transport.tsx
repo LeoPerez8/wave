@@ -4,24 +4,26 @@ import IconPlayerPauseFilled from "@tabler/icons-react-native/IconPlayerPauseFil
 import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
 import IconPlayerTrackNextFilled from "@tabler/icons-react-native/IconPlayerTrackNextFilled";
 import IconPlayerTrackPrevFilled from "@tabler/icons-react-native/IconPlayerTrackPrevFilled";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useRef, useSyncExternalStore, type ElementRef, type ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
+import Animated from "react-native-reanimated";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
 import { skipToNext, skipToPrevious, togglePlayPause } from "@/playback/actions";
+import { PlayPauseGlyph } from "@/playback/PlayPauseGlyph";
 import { useNetworkSignal } from "@/playback/networkSignal";
 import { playDownloadedSongs, usePlayDownloadedSongs } from "@/playback/playDownloadedSongs";
 import { playbackState } from "@/playback/Player";
 import { holdPlayingActionsWithoutSlots } from "@/playback/holdPlayingActions";
 import { useCoverGestures } from "@/settings/coverGestures";
+import { useDimming } from "@/motion/useDimming";
+import { setNowPlayingExpansionRect } from "./sheet";
+import { usePlayerExpansionStyle } from "./playerExpansion";
 
 import { HoldSkipLabel, restartSong, useHoldSkip } from "./HoldSkip";
-
-/** How much of the player shows through while its slots are edited. */
-export const EDITING_OPACITY = 0.45;
 
 /** The play button's size. */
 const PLAY = CELL * 9;
@@ -117,14 +119,29 @@ export function Transport({
   // With Cover gestures on, the cover opens the menu: play/pause has no long press, so a
   // hold plays or pauses on lift.
   const coverHolds = useCoverGestures();
+  const dimStyle = useDimming(editing);
+  const expansionStyle = usePlayerExpansionStyle("transport");
+  const transportAnchor = useRef<ElementRef<typeof Animated.View>>(null);
   return (
     <View style={BAND_REACH}>
       <View className="flex-row items-center justify-center">
         <TransportSlot>{left}</TransportSlot>
         <View style={SPACER} />
-        <View
+        <Animated.View
           className="flex-row items-center justify-center"
-          style={{ gap: buttonGap(width), opacity: editing ? EDITING_OPACITY : 1 }}
+          ref={transportAnchor}
+          collapsable={false}
+          style={[{ gap: buttonGap(width) }, dimStyle, expansionStyle]}
+          onLayout={() =>
+            transportAnchor.current?.measureInWindow((x, y, measuredWidth, height) =>
+              setNowPlayingExpansionRect("transport", {
+                x,
+                y,
+                width: measuredWidth,
+                height,
+              }),
+            )
+          }
           pointerEvents={editing ? "none" : "auto"}
           importantForAccessibility={editing ? "no-hide-descendants" : "auto"}
           accessibilityElementsHidden={editing}
@@ -159,7 +176,9 @@ export function Transport({
             onAccessibilityAction={restartSong}
             iconSize={CELL * 6}
             size={PLAY}
-          />
+          >
+            {(color) => <PlayPauseGlyph playing={playing} size={CELL * 6} color={color} />}
+          </IconButton>
           <View>
             <HoldSkipLabel direction="forward" state={forward.label} />
             <IconButton
@@ -177,7 +196,7 @@ export function Transport({
               size={SKIP}
             />
           </View>
-        </View>
+        </Animated.View>
         <View style={SPACER} />
         <TransportSlot>{right}</TransportSlot>
       </View>

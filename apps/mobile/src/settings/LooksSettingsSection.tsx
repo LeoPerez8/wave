@@ -24,6 +24,8 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { HeldScrollView } from "@/motion/HeldScrollLock";
+import { Crossfade } from "@/motion/Crossfade";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { pressedRect } from "@/motion/pressedRect";
 import { showAlert } from "@/overlay/alert";
 import { showToast } from "@/overlay/toast";
@@ -84,31 +86,35 @@ function StateLine({ state }: { state: LookCardState }) {
   const icon = { size: ICON.caption.size, strokeWidth: ICON.caption.stroke };
   return (
     <View className="mt-0.5 flex-row items-center" style={{ ...LINE, gap: CELL / 2 }}>
-      {state === "applied" ? (
-        <>
-          <IconCheck {...icon} color={accent} />
-          <Text variant="caption" tone="accent" numberOfLines={1}>
-            {strings.looks.applied}
-          </Text>
-        </>
-      ) : state === "changed" ? (
-        <>
-          <View
-            className="rounded-full"
-            style={{ width: CELL * 0.75, height: CELL * 0.75, backgroundColor: highlight }}
-          />
-          <Text variant="caption" tone="highlight" numberOfLines={1}>
-            {strings.looks.changed}
-          </Text>
-        </>
-      ) : state === "published" ? (
-        <>
-          <IconWorld {...icon} color={secondary} />
-          <Text variant="caption" tone="secondary" numberOfLines={1}>
-            {strings.looks.publishedState}
-          </Text>
-        </>
-      ) : null}
+      <Crossfade swapKey={state}>
+        {state === "applied" ? (
+          <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
+            <IconCheck {...icon} color={accent} />
+            <Text variant="caption" tone="accent" numberOfLines={1}>
+              {strings.looks.applied}
+            </Text>
+          </View>
+        ) : state === "changed" ? (
+          <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
+            <View
+              className="rounded-full"
+              style={{ width: CELL * 0.75, height: CELL * 0.75, backgroundColor: highlight }}
+            />
+            <Text variant="caption" tone="highlight" numberOfLines={1}>
+              {strings.looks.changed}
+            </Text>
+          </View>
+        ) : state === "published" ? (
+          <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
+            <IconWorld {...icon} color={secondary} />
+            <Text variant="caption" tone="secondary" numberOfLines={1}>
+              {strings.looks.publishedState}
+            </Text>
+          </View>
+        ) : (
+          <View />
+        )}
+      </Crossfade>
     </View>
   );
 }
@@ -422,7 +428,9 @@ export function LooksSettingsSection() {
         ))}
       </CardRow>
       {/* While a Look is previewed the floating bar (`LookPreviewHost`) speaks for it. */}
-      {previewed === null && notice !== null ? <ChangedNotice notice={notice} /> : null}
+      <MotionSlot swapKey={notice?.look.id ?? "no-change-notice"}>
+        {previewed === null && notice !== null ? <ChangedNotice notice={notice} /> : null}
+      </MotionSlot>
       {communityLooksAvailable ? (
         <>
           {/* 40dp under Your Looks, 8dp over its cards. */}

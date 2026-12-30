@@ -1,7 +1,7 @@
 import { artworkUri } from "@wave/client/artworkUri";
 import { RADIUS, type ArtworkPalette } from "@wave/core";
 import type { ReactNode } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { Platform, View } from "react-native";
 
 import { ArtistImage, type ArtistImageSource } from "@/catalog/ArtistImage";
 import { useArtistPhoto } from "@/library/artistPhotos";
@@ -9,6 +9,7 @@ import { Artwork } from "@/catalog/Artwork";
 import { openCoverViewer } from "@/catalog/CoverViewer";
 import { CELL } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
+import { Press } from "@/motion/Press";
 import { useCoverPalette } from "@/pageGradient/coverPalette";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -86,7 +87,7 @@ export function MenuArtwork({
       {uri === undefined ? (
         cover
       ) : (
-        <Pressable
+        <Press
           accessibilityRole="button"
           accessibilityLabel={library.viewCover(title)}
           hitSlop={2}
@@ -101,7 +102,7 @@ export function MenuArtwork({
           }
         >
           {cover}
-        </Pressable>
+        </Press>
       )}
     </>
   );

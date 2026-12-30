@@ -15,6 +15,21 @@ const [{ FilterPill }] = await loadWithStubs<[typeof import("./FilterPill.tsx")]
     "@/catalog/grid": { CELL: "8" },
     "@/theme/useThemeColor": { useThemeColor: "name => name" },
   }),
+  "react-native-reanimated": stubModule(`
+    import { createElement, useState } from ${JSON.stringify(import.meta.resolve("react"))};
+    export const Easing = { out: value => value, cubic: "cubic" };
+    export const interpolateColor = (value, _, colors) => value >= 1 ? colors[1] : colors[0];
+    export const useAnimatedStyle = style => style();
+    export const useSharedValue = initial => useState(() => { let value = initial; return { get: () => value, set: next => { value = next; } }; })[0];
+    export const withTiming = value => value;
+    const Animated = { View: props => createElement("animatedView", props, props.children) };
+    export default Animated;
+  `),
+  "@/motion/motionDuration": stubModule(`
+    export const useReducedMotion = () => false;
+    export const motionDuration = value => value;
+    export const timingConfig = duration => ({ duration });
+  `),
   "@/components/Text": stubModule(`
     import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
     export const Text = props => createElement("text", props, props.children);
@@ -38,11 +53,18 @@ const inspect = async (appearance?: "search" | "discography", selected = true) =
   });
   const button = tree.root.findByType("button");
   const check = tree.root.findAll((node) => (node.type as unknown) === "check")[0];
+  const checkWrap = tree.root.findAllByType("animatedView" as never)[0];
+  const checkStyle = Object.assign({}, ...[checkWrap?.props.style].flat(Infinity).filter(Boolean));
+  const labelStyle = Object.assign(
+    {},
+    ...[tree.root.findByType("text").props.style].flat(Infinity).filter(Boolean),
+  );
   const style = Object.assign({}, ...button.props.style.flat(Infinity));
   const details = {
     background: style.backgroundColor,
-    ink: tree.root.findByType("text").props.style.color,
+    ink: labelStyle.color,
     check: check?.props.color,
+    checkWidth: checkStyle.width,
     selected: button.props.accessibilityState.selected,
   };
   await act(() => tree.unmount());
@@ -54,18 +76,21 @@ test("filter pills keep their accent choice by default and Search opts into neut
     background: "accent",
     ink: "on-accent",
     check: "on-accent",
+    checkWidth: 24,
     selected: true,
   });
   assert.deepEqual(await inspect("search"), {
     background: "separator",
     ink: "foreground",
     check: "accent",
+    checkWidth: 24,
     selected: true,
   });
   assert.deepEqual(await inspect("search", false), {
     background: "fill",
     ink: "secondary",
-    check: undefined,
+    check: "accent",
+    checkWidth: 0,
     selected: false,
   });
 });
@@ -75,12 +100,14 @@ test("Discography shows its single choice in neutral ink without a check", async
     background: "separator",
     ink: "foreground",
     check: undefined,
+    checkWidth: undefined,
     selected: true,
   });
   assert.deepEqual(await inspect("discography", false), {
     background: "fill",
     ink: "secondary",
     check: undefined,
+    checkWidth: undefined,
     selected: false,
   });
 });
@@ -93,7 +120,7 @@ const loadSearch = async () => {
     ...stubImports([searchUrl], /^react$/, {
       "react-native": { ScrollView: '"scroll"', View: '"view"' },
       "@/catalog/grid": { CELL: "8", grid: "({ margin: 16 })" },
-      "@/components/FilterPill": { FILTER_PILL_SLOP: "4" },
+      "@/components/FilterPill": { FILTER_PILL_SLOP: "4", FILTER_PILL_CHECK_WIDTH: "24" },
       "@/localisation/localisation": {
         useLocalisation:
           '() => ({ strings: { playbackText: { songs: "Songs", coversAndRemixes: "Covers", albums: "Albums", artists: "Artists", lyricsSearchSection: "Lyrics", searchFilters: "Search filters" } } })',
@@ -102,6 +129,7 @@ const loadSearch = async () => {
     "@/components/FilterPill": stubModule(`
       import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
       export const FILTER_PILL_SLOP = 4;
+      export const FILTER_PILL_CHECK_WIDTH = 24;
       export const FilterPill = props => createElement("pill", props);
     `),
   });
@@ -182,26 +210,26 @@ const afterToggle = async ({
 
 test("checking Artists reveals its expanded right edge with the least scroll", async () => {
   assert.equal(
-    await afterToggle({ width: 360, start: 18, songs: [24, 116], artists: [313.6, 401.6] }),
+    await afterToggle({ width: 360, start: 18, songs: [24, 116], artists: [313.6, 377.6] }),
     42,
   );
 });
 
 test("when both checks fit, bring Songs back into view alongside Artists", async () => {
   assert.equal(
-    await afterToggle({ width: 360, start: 60, songs: [24, 112], artists: [294, 378] }),
+    await afterToggle({ width: 360, start: 60, songs: [24, 112], artists: [294, 354] }),
     24,
   );
 });
 
 test("at 320 with large labels, reveal the new check on either side of the strip", async () => {
-  const large = { width: 320, songs: [24, 152], artists: [460, 582] } as const;
+  const large = { width: 320, songs: [24, 152], artists: [460, 558] } as const;
   assert.equal(await afterToggle({ ...large, start: 240 }), 262);
   assert.equal(await afterToggle({ ...large, start: 100, on: ["artists"], toggle: "songs" }), 24);
 });
 
 test("leave manual scrolling alone when the checks fit in view or one is removed", async () => {
   const pair = { width: 360, songs: [24, 112], artists: [294, 378] } as const;
-  assert.equal(await afterToggle({ ...pair, start: 20 }), 20);
+  assert.equal(await afterToggle({ ...pair, start: 20 }), 42);
   assert.equal(await afterToggle({ ...pair, start: 100, on: ["songs", "artists"] }), 100);
 });

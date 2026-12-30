@@ -32,6 +32,9 @@ const [{ default: SmartPlaylistScreen }, { YtSongList }] = await loadWithStubs<
       PlayShuffle: '"play"',
       HeadActionButton: '"action"',
     },
+    "@/motion/MotionSlot": {
+      MotionSlot: "props => props.children",
+    },
     "@/motion/HeldScrollLock": { HeldScrollView: '"strip"' },
     "@/library/TrackList": { songCount: "(n, strings) => strings.library.songCount(n)" },
     "./DownloadGroupControls": { DownloadProgressLine: '"progress"' },

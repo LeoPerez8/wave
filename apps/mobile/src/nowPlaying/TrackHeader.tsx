@@ -1,6 +1,6 @@
 import { MOTION_MS, RADIUS, spokenWithAdder } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
-import type { ReactNode } from "react";
+import type { ComponentRef, ReactNode, Ref } from "react";
 import { useWindowDimensions, View } from "react-native";
 import Animated, {
   LayoutAnimationConfig,
@@ -43,19 +43,24 @@ export function TrackHeader({
   trailing,
   showsAdder = false,
   animateChange,
+  artworkRef,
 }: {
   item: NonNullable<PlaybackState["item"]>;
   onShowPlayer: () => void;
   trailing?: ReactNode;
   showsAdder?: boolean;
   animateChange?: boolean;
+  /** The visible artwork's frame when Lyrics shares selected lines. */
+  artworkRef?: Ref<ComponentRef<typeof View>>;
 }) {
   const { strings, language } = useLocalisation();
   const { fontScale } = useWindowDimensions();
   const adder = usePlayingAdder(showsAdder);
   const details = (
     <>
-      <Artwork uri={item.artworkUri ?? undefined} size={grid.row} radius={RADIUS.row} />
+      <View ref={artworkRef} collapsable={artworkRef === undefined}>
+        <Artwork uri={item.artworkUri ?? undefined} size={grid.row} radius={RADIUS.row} />
+      </View>
       <View className="flex-1">
         <Text verbatim numberOfLines={1} variant="body" weight={500}>
           {item.title ?? strings.playbackText.unknownTitle}

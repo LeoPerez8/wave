@@ -537,3 +537,22 @@ The owner approved the Canvas ticket study with a slightly tilted front, two tic
 ## New stamp on concert tickets (#3219)
 
 The owner chose a tilted stamp on the ticket's stub over a pill on the portrait and a word beside the date. A stamp in the primary colour was tried and rejected for plain black and white contrast. New tickets go on top of the seen pile, and each keeps its stamp until the owner interacts with that ticket.
+
+## Motion studies for playback, history and Stats (#3239, 2026-12-30)
+
+The owner approved the interactive studies attached to #3239 for one Android release. The approved moments are the
+mini player opening from its thumbnail, theme colour spreading from the swatch with artwork
+unchanged, History following its visible date across midnight, period rankings moving matching
+entries while labels stay fixed, selection checks, period and tab changes, filters, and settings
+rows opening. Search crossfades in place, a queue entry opens space and fades in, and main tabs
+travel 8 dp. The playing wave pulses; queue rows shuffle around the current song; lyric verses
+assemble into a share card; a playlist mosaic assembles from its covers; recognition reveals the
+matched cover; DJ gathers portraits; downloads draw their check; albums carry their palette;
+translations make room around the anchored verse; lyric seeking pulses at the destination; and
+pinned playlists move into their group. Discovery ranks and expansion move in place; Habits and
+Taste data appears in reserved space; Look states crossfade and YouTube Music settings resize.
+
+**Rejected:** a new Magic Queue effect, the eclipse or timer, and an album-only favorite. Keep the
+existing track favorite response. Search's in-place crossfade, a queue entry that opens space and
+fades in, and 8 dp of main-tab travel are approved replacements tracked in #3245 and #3241.
+Suggestion travel remains conditional on #3248.

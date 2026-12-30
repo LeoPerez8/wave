@@ -6,9 +6,15 @@ import IconDownload from "@tabler/icons-react-native/IconDownload";
 import IconPlaylistAdd from "@tabler/icons-react-native/IconPlaylistAdd";
 import IconRefreshAlert from "@tabler/icons-react-native/IconRefreshAlert";
 import { isDisliked, nowPlayingDownload, ICON } from "@wave/core";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import Svg, { Circle } from "react-native-svg";
+import Svg, { Circle, Path } from "react-native-svg";
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 
 import { CELL } from "@/catalog/grid";
 import { ACTION_ICONS } from "@/playback/actionIcons";
@@ -16,7 +22,9 @@ import { useDislikedSongs } from "@/library/dislikes";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
 import { songHasFile } from "@wave/client";
 import { IconButton } from "@/components/IconButton";
+import { Crossfade } from "@/motion/Crossfade";
 import { Press } from "@/motion/Press";
+import { layoutDuration, timingConfig } from "@/motion/motionDuration";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { useMissingSongDownloadStatus, useYtDownloadStatus } from "@/ytmusic/YtDownloads";
@@ -68,35 +76,82 @@ export function AddToPlaylistButton({
 }
 
 /** How far a download has come, as a ring filling clockwise from the top. */
-function ProgressRing({ fraction }: { fraction: number }) {
+function ProgressRing({
+  fraction,
+  complete = false,
+  animateCompletion = false,
+}: {
+  fraction: number;
+  complete?: boolean;
+  animateCompletion?: boolean;
+}) {
   const [accent, secondary] = useThemeColor(["accent", "secondary"]);
+  const reduced = useReducedMotion();
+  const completion = useSharedValue(
+    complete && animateCompletion && !reduced ? 0 : Number(complete),
+  );
+  const completionStarted = useRef(false);
+  useEffect(() => {
+    if (!complete) {
+      completionStarted.current = false;
+      completion.set(0);
+    } else if (reduced) {
+      completionStarted.current = true;
+      completion.set(1);
+    } else if (completionStarted.current) return;
+    else if (animateCompletion) {
+      completionStarted.current = true;
+      completion.set(withTiming(1, timingConfig(layoutDuration(200))));
+    } else completion.set(1);
+  }, [animateCompletion, complete, completion, reduced]);
+  const ringStyle = useAnimatedStyle(() => ({ opacity: 1 - completion.get() }));
+  const checkStyle = useAnimatedStyle(() => ({
+    opacity: completion.get(),
+    transform: [{ scale: 0.8 + completion.get() * 0.2 }],
+  }));
   const size = ICON.button.size - 2;
   const stroke = 2;
   const radius = (size - stroke) / 2;
   const length = 2 * Math.PI * radius;
   return (
-    <Svg width={size} height={size} style={{ transform: [{ rotate: "-90deg" }] }}>
-      <Circle
-        cx={size / 2}
-        cy={size / 2}
-        r={radius}
-        stroke={secondary}
-        strokeOpacity={0.3}
-        strokeWidth={stroke}
-        fill="none"
-      />
-      <Circle
-        cx={size / 2}
-        cy={size / 2}
-        r={radius}
-        stroke={accent}
-        strokeWidth={stroke}
-        strokeLinecap="round"
-        strokeDasharray={`${length} ${length}`}
-        strokeDashoffset={length * (1 - fraction)}
-        fill="none"
-      />
-    </Svg>
+    <View style={{ width: size, height: size }}>
+      <Animated.View style={[{ position: "absolute" }, ringStyle]}>
+        <Svg width={size} height={size} style={{ transform: [{ rotate: "-90deg" }] }}>
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            stroke={secondary}
+            strokeOpacity={0.3}
+            strokeWidth={stroke}
+            fill="none"
+          />
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            stroke={accent}
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={`${length} ${length}`}
+            strokeDashoffset={length * (1 - fraction)}
+            fill="none"
+          />
+        </Svg>
+      </Animated.View>
+      <Animated.View style={checkStyle}>
+        <Svg width={size} height={size} viewBox="0 0 24 24">
+          <Path
+            d="m5 12 4 4L19 6"
+            fill="none"
+            stroke={accent}
+            strokeWidth={ICON.button.stroke}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -131,18 +186,24 @@ export function DownloadButton({
   const state = nowPlayingDownload(missingId === null ? ytStatus : missingStatus, {
     hasFile: track !== null && missingId === null,
   });
+  const [requestedDownload, setRequestedDownload] = useState<string | null>(null);
+  const activeTrack = useRef(target?.trackId ?? null);
+  useEffect(() => {
+    if (activeTrack.current === (target?.trackId ?? null)) return;
+    activeTrack.current = target?.trackId ?? null;
+    setRequestedDownload(null);
+  }, [target?.trackId]);
+  const justCompleted = state.kind === "downloaded" && requestedDownload === target?.trackId;
   if (target === null) return null;
   const download = (): void => {
+    setRequestedDownload(state.kind === "downloaded" ? null : target.trackId);
     void nowPlayingSongActions.download(target).catch(songActionFailed);
   };
   if (state.kind === "downloaded")
     return (
-      <IconButton
-        {...change}
-        icon={IconDownload}
-        label={strings.playbackText.downloadedTapToDelete}
-        onPress={download}
-      />
+      <IconButton {...change} label={strings.playbackText.downloadedTapToDelete} onPress={download}>
+        <ProgressRing fraction={1} complete animateCompletion={justCompleted} />
+      </IconButton>
     );
 
   if (state.kind === "waiting" || state.kind === "progress") {
@@ -170,11 +231,11 @@ export function DownloadButton({
     // Nothing to tap while it waits or downloads, but in a slot it still long-presses.
     return change === undefined ? (
       <View accessible {...progress}>
-        {face}
+        <Crossfade swapKey={state.kind}>{face}</Crossfade>
       </View>
     ) : (
       <Press {...change} {...progress}>
-        {face}
+        <Crossfade swapKey={state.kind}>{face}</Crossfade>
       </Press>
     );
   }

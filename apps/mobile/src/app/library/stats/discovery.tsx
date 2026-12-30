@@ -1,4 +1,6 @@
 import IconChartBar from "@tabler/icons-react-native/IconChartBar";
+import { FadeIn, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import { MOTION_MS } from "@wave/core";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 
@@ -12,6 +14,7 @@ import { UnderlinedTabs, sectionTabMargins } from "@/components/UnderlinedTabs";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useListScroll } from "@/lib/useListScroll";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { SongList } from "@/songs/SongList";
 import { useDiscovery } from "@/stats/discovery";
@@ -20,6 +23,9 @@ import { useRankedSongRows } from "@/stats/StatsViews";
 
 const PREVIEW = 5;
 const context = { kind: "stats", id: "discovery" } as const;
+const rankLayout = LinearTransition.duration(MOTION_MS.tabSwitch).reduceMotion(ReduceMotion.System);
+const rankEnter = FadeIn.duration(MOTION_MS.tabSwitch).reduceMotion(ReduceMotion.System);
+const rankExit = FadeOut.duration(MOTION_MS.tabSwitch).reduceMotion(ReduceMotion.System);
 type Ranking = "songs" | "artists";
 type Page = NonNullable<ReturnType<typeof useDiscovery>>;
 type ArtistRow = Page["artists"][number];
@@ -86,40 +92,47 @@ export default function StatsDiscoveryScreen() {
       <Text variant="footnote" tone="secondary">
         {strings.stats.periods.month.label}
       </Text>
-      {shown?.newMusic != null && (
-        <TitledSection title={text.newMusic}>
-          <NewMusic newMusic={shown.newMusic} />
-        </TitledSection>
-      )}
-      {shown !== undefined && shown[selected].length > 0 && (
-        <TitledSection
-          title={text[selected]}
-          {...(shown[selected].length > PREVIEW
-            ? {
-                action: {
-                  label: all ? text.less : selected === "songs" ? text.all : text.allArtists,
-                  onPress: () => setExpanded((prev) => ({ ...prev, [selected]: !prev[selected] })),
-                },
-              }
-            : {})}
-        >
-          {both && (
-            <View style={sectionTabMargins}>
-              <UnderlinedTabs<Ranking>
-                label={text.title}
-                selected={selected}
-                onSelect={setTab}
-                segments={[
-                  { id: "songs", label: strings.stats.facts.songs },
-                  { id: "artists", label: strings.stats.facts.artists },
-                ]}
-              />
-            </View>
-          )}
-          {/* Keep the section gap before the first virtual row, with or without tabs. */}
-          <View />
-        </TitledSection>
-      )}
+      <MotionSlot swapKey={shown?.newMusic == null ? "no-new-music" : "new-music"}>
+        {shown?.newMusic != null && (
+          <TitledSection title={text.newMusic}>
+            <NewMusic newMusic={shown.newMusic} />
+          </TitledSection>
+        )}
+      </MotionSlot>
+      <MotionSlot
+        swapKey={`${selected}:${all ? "all" : "preview"}:${shown?.[selected].length ?? 0}`}
+      >
+        {shown !== undefined && shown[selected].length > 0 && (
+          <TitledSection
+            title={text[selected]}
+            {...(shown[selected].length > PREVIEW
+              ? {
+                  action: {
+                    label: all ? text.less : selected === "songs" ? text.all : text.allArtists,
+                    onPress: () =>
+                      setExpanded((prev) => ({ ...prev, [selected]: !prev[selected] })),
+                  },
+                }
+              : {})}
+          >
+            {both && (
+              <View style={sectionTabMargins}>
+                <UnderlinedTabs<Ranking>
+                  label={text.title}
+                  selected={selected}
+                  onSelect={setTab}
+                  segments={[
+                    { id: "songs", label: strings.stats.facts.songs },
+                    { id: "artists", label: strings.stats.facts.artists },
+                  ]}
+                />
+              </View>
+            )}
+            {/* Keep the section gap before the first virtual row, with or without tabs. */}
+            <View />
+          </TitledSection>
+        )}
+      </MotionSlot>
       {shown?.newMusic === null && !songs.length && !artists.length && !shown.sources.length && (
         <EmptyState
           icon={IconChartBar}
@@ -135,6 +148,10 @@ export default function StatsDiscoveryScreen() {
       <ScreenHeader title={text.title} />
       <SongList<Row>
         {...listProps}
+        animated
+        itemLayoutAnimation={rankLayout}
+        itemEntering={rankEnter}
+        itemExiting={rankExit}
         className="flex-1"
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom }}
         ListHeaderComponent={header}

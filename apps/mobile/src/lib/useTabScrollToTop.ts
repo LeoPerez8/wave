@@ -32,11 +32,11 @@ const toTop = (list: Scrollable): void => {
  * Playlists grid on each playlist opened (#2399). This reads the state when the tap comes, and
  * does nothing outside a navigator.
  */
-export const useTabScrollToTop = (ref: RefObject<unknown>): void => {
+export const useTabScrollToTop = (ref: RefObject<unknown>, active = true): void => {
   const navigation = use(NavigationContext);
   useEffect(() => {
     // Outside a navigator (a preview, a test) there's no tab bar to tap.
-    if (navigation === undefined) return;
+    if (navigation === undefined || !active) return;
     const onTabPress = (event: { defaultPrevented?: boolean }) => {
       const focused = navigation.isFocused();
       const state = navigation.getState();
@@ -56,5 +56,5 @@ export const useTabScrollToTop = (ref: RefObject<unknown>): void => {
     return () => {
       for (const unsubscribe of unsubscribes) unsubscribe();
     };
-  }, [navigation, ref]);
+  }, [navigation, ref, active]);
 };

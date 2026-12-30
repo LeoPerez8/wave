@@ -16,6 +16,7 @@ import { backgroundReleaseStatus } from "@/library/releaseDates";
 import { useYtExportRunLine } from "@/library/ytExportRun";
 import { openYtExport } from "@/library/YtLibraryPickerHost";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { AccountDisclosure, AccountServiceMark, type AccountToggle } from "./AccountServiceMark";
 
 import { AccountPhoto } from "./AccountPhoto";
@@ -123,22 +124,24 @@ export function YtMusicSettingsSection(toggle: AccountToggle) {
         <Hairline />
         <SettingsNote>{strings.settings.searchAlsoFindsSongsOnYouTubeMusic}</SettingsNote>
 
-        {enabled && (
-          <View style={{ marginTop: SECTION_GAP }}>
-            <SettingsSwitch
-              label={strings.settings.useMobileDataForYtMusic}
-              value={mobileData}
-              onValueChange={ytMobileData.set}
-            />
-            <Hairline />
-            <SettingsNote>{strings.settings.useMobileDataForYtMusicNote}</SettingsNote>
-            {releaseLine !== null && (
-              <SettingsNote>
-                {strings.settings.findingReleaseDates(releaseLine.done, releaseLine.total)}
-              </SettingsNote>
-            )}
-          </View>
-        )}
+        <MotionSlot swapKey={enabled ? "enabled" : "disabled"}>
+          {enabled && (
+            <View style={{ marginTop: SECTION_GAP }}>
+              <SettingsSwitch
+                label={strings.settings.useMobileDataForYtMusic}
+                value={mobileData}
+                onValueChange={ytMobileData.set}
+              />
+              <Hairline />
+              <SettingsNote>{strings.settings.useMobileDataForYtMusicNote}</SettingsNote>
+              {releaseLine !== null && (
+                <SettingsNote>
+                  {strings.settings.findingReleaseDates(releaseLine.done, releaseLine.total)}
+                </SettingsNote>
+              )}
+            </View>
+          )}
+        </MotionSlot>
 
         {view !== null && (
           <View style={{ marginTop: SECTION_GAP }}>

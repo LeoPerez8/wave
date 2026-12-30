@@ -4,6 +4,8 @@ import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFil
 import { View } from "react-native";
 
 import { useThemeColor } from "@/theme/useThemeColor";
+import { Crossfade } from "@/motion/Crossfade";
+import { MOTION_MS } from "@wave/core";
 
 import { CELL, grid } from "./grid";
 
@@ -12,10 +14,14 @@ const MARK = ICON.button.size;
 /** The check itself: a filled accent check when checked, an empty ring otherwise. */
 function CheckMark({ checked, ring }: { checked: boolean; ring: string }) {
   const accent = useThemeColor("accent");
-  return checked ? (
-    <IconCircleCheckFilled size={MARK} color={accent} />
-  ) : (
-    <IconCircle size={MARK} color={ring} strokeWidth={ICON.button.stroke} />
+  return (
+    <Crossfade swapKey={checked ? "checked" : "unchecked"} duration={MOTION_MS.tabSwitch}>
+      {checked ? (
+        <IconCircleCheckFilled size={MARK} color={accent} />
+      ) : (
+        <IconCircle size={MARK} color={ring} strokeWidth={ICON.button.stroke} />
+      )}
+    </Crossfade>
   );
 }
 

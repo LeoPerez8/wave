@@ -23,17 +23,22 @@ const overlay = stubModule(`
   export const openOverlay = request => { opened = request; };
   export const setOverlaySearch = () => {};
   export const followUp = run => run();
-  export const presentOverlay = () => Promise.resolve(null);
+  export let pending;
+  export const presentOverlay = request => new Promise(resolve => { pending = { request, resolve }; });
 `);
 const playlistsStub = stubModule(`
-    export const knownPlaylists = () => [];
+    export let created = { playlistId: 9, name: "After Hours", added: 3, alreadyIn: 0, itemIds: [1, 2, 3] };
+    export const setCreated = answer => { created = answer; };
+    export let known = [];
+    export const setKnown = rows => { known = rows; };
+    export const knownPlaylists = () => known;
     export const playlistNames = async () => [];
     export let addAnswer;
     export const setAddAnswer = answer => { addAnswer = answer; };
     export const undone = [], deleted = [];
     export const undoAddToPlaylist = async (...undo) => { undone.push(undo); };
     export const addToPlaylist = async () => addAnswer, adjustPlaylistImage = () => {},
-      createPlaylist = () => {}, currentPlaylists = () => {}, deletePlaylists = async ids => { deleted.push(ids); },
+      createPlaylist = async () => created, currentPlaylists = async () => known, deletePlaylists = async ids => { deleted.push(ids); },
       pickPlaylistImage = () => {}, removePlaylistImage = () => {}, renamePlaylist = () => {};
     export let presenceCalls = 0;
     export let answerPresence = async () => new Map();
@@ -43,7 +48,7 @@ const playlistsStub = stubModule(`
   `);
 const toasts = stubModule(`
   export const shown = [];
-  export const showToast = text => { shown.push({ text }); };
+  export const showToast = (text, action, icon) => { shown.push({ text, action, icon }); };
   export const showUndoToast = (text, undo) => { shown.push({ text, undo }); };
 `);
 const alerts = stubModule(`
@@ -59,10 +64,25 @@ const stubs: Record<string, string> = {
     export const StyleSheet = { hairlineWidth: 1 };
     export const useWindowDimensions = () => ({ width: 412, height: 915, fontScale: 1 });
   `),
+  "react-native-reanimated": stubModule(`
+    import { createElement, useEffect } from ${react};
+    export const withDelay = (delay, animation) => ({ delay, animation });
+    export const withTiming = (to, config) => ({ to, config });
+    export const useReducedMotion = () => !!globalThis.playlistMosaicReduced;
+    export default { View: function AnimatedView(props) {
+      useEffect(() => { globalThis.playlistMosaicMounts = (globalThis.playlistMosaicMounts || 0) + 1; }, []);
+      return createElement("animated-view", props, props.children);
+    } };
+  `),
+  "@/motion/motionDuration": stubModule(`
+    export const motionDuration = ms => ms * (globalThis.playlistMosaicScale ?? 1);
+    export const useReducedMotion = () => !!globalThis.playlistMosaicReduced;
+  `),
   ...iconStubs({ IconPlus: "plus", IconSearch: "search", IconX: "clear" }),
   "@/catalog/CatalogLine": stubModule('export const CatalogLine = "heading";'),
   "@/catalog/Hairline": stubModule('export const Hairline = "hairline";'),
   "@/catalog/PlaylistEntry": stubModule('export const PlaylistEntry = "article";'),
+  "@/catalog/Artwork": stubModule('export const Artwork = "artwork";'),
   "@/components/Text": stubModule('export const Text = "text";'),
   "@/components/TextField": stubModule('export const TextField = "input";'),
   "@/components/TextButton": stubModule(`
@@ -83,6 +103,10 @@ const stubs: Record<string, string> = {
   "@/perf/perf": stubModule(
     "export const PERF_ENABLED = false;\nexport const perfMark = () => {};",
   ),
+  "@/motion/MotionSlot": stubModule(`
+    import { createElement } from ${react};
+    export const MotionSlot = ({ children, swapKey }) => createElement("motion-slot", { swapKey }, children);
+  `),
   "./hooks": rows,
   "./playlistImports": stubModule("export const cancelPlaylistImport = () => {};"),
   "./PhotoCropperHost": stubModule("export const framePhoto = () => {};"),
@@ -127,6 +151,14 @@ let sheets: typeof import("./PlaylistSheets.tsx");
 let picker: typeof import("./PlaylistPickerSearch.tsx");
 let source: { setRows: (rows: readonly PlaylistRow[]) => void };
 let presenceStub: {
+  setKnown: (rows: readonly PlaylistRow[]) => void;
+  setCreated: (answer: {
+    playlistId: number;
+    name: string;
+    added: number;
+    alreadyIn: number;
+    itemIds: number[];
+  }) => void;
   presenceCalls: number;
   presenceAsked: readonly unknown[];
   setPresence: (answer: (songs: readonly unknown[]) => Promise<Map<number, unknown>>) => void;
@@ -135,7 +167,13 @@ let presenceStub: {
   deleted: readonly unknown[];
 };
 let alertStub: { asked: readonly string[]; setAnswer: (answer: boolean) => void };
-let toastStub: { shown: { text: string; undo?: () => void }[] };
+let toastStub: { shown: { text: string; undo?: () => void; icon?: ReactElement }[] };
+let promptStub: {
+  pending?: {
+    request: { render: (finish: (name: string | null) => void) => ReactElement };
+    resolve: (name: string | null) => void;
+  };
+};
 let host: {
   opened: { render: (close: () => void) => ReactElement; anchor?: unknown };
   OverlayContentHeight: Context<number>;
@@ -147,12 +185,211 @@ try {
   presenceStub = await import(playlistsStub);
   host = await import(overlay);
   toastStub = await import(toasts);
+  promptStub = await import(overlay);
   alertStub = await import(alerts);
 } finally {
   hooks.deregister();
 }
 
 const renderCard = () => host.opened.render(() => {});
+
+test("creating from songs shows real mosaic covers settling into place in its success toast", async () => {
+  const paths = ["/album-one.jpg", "/album-two.jpg", "/album-three.jpg", "/album-four.jpg"];
+  presenceStub.setCreated({
+    playlistId: 9,
+    name: "After Hours",
+    added: 3,
+    alreadyIn: 0,
+    itemIds: [1, 2, 3],
+  });
+  source.setRows([
+    {
+      id: 9,
+      name: "After Hours",
+      sort: "after hours",
+      createdAt: 0,
+      lastEntryAddedAt: 1,
+      trackCount: 3,
+      durationMs: 120,
+      unavailableCount: 0,
+      unknownLengthCount: 0,
+      thumbPaths: paths,
+      artworkPaths: paths,
+      hasImage: false,
+    },
+  ]);
+  presenceStub.setKnown([
+    {
+      id: 9,
+      name: "After Hours",
+      sort: "after hours",
+      createdAt: 0,
+      lastEntryAddedAt: 1,
+      trackCount: 3,
+      durationMs: 120,
+      unavailableCount: 0,
+      unknownLengthCount: 0,
+      thumbPaths: paths,
+      artworkPaths: paths,
+      hasImage: false,
+    },
+  ]);
+  const creating = sheets.newPlaylist(async () => [
+    { source: "library", trackId: 1 },
+    { source: "library", trackId: 2 },
+    { source: "library", trackId: 3 },
+  ]);
+  await new Promise((resolve) => setImmediate(resolve));
+  let prompt!: ReactTestRenderer;
+  act(() => {
+    prompt = create(
+      promptStub.pending!.request.render((name) => promptStub.pending!.resolve(name)),
+    );
+  });
+  await act(async () => {
+    prompt.root
+      .findAllByType("button" as never)
+      .at(-1)!
+      .props.onPress();
+    promptStub.pending!.resolve("After Hours");
+  });
+  await creating;
+  act(() => prompt.unmount());
+  const shown = toastStub.shown.at(-1)!;
+  assert.equal(shown.text, "Added 3 songs to After Hours");
+  const icon = shown.icon;
+  assert.ok(icon);
+  assert.equal((icon.props as { playlistId: number }).playlistId, 9);
+  assert.equal("handoff" in (icon.props as Record<string, unknown>), false);
+  let mosaic!: ReactTestRenderer;
+  Object.assign(globalThis, {
+    playlistMosaicScale: 0.5,
+    playlistMosaicReduced: false,
+    playlistMosaicMounts: 0,
+  });
+  act(() => {
+    mosaic = create(icon);
+  });
+  assert.deepEqual(
+    mosaic.root.findAllByType("artwork" as never).map((cover) => cover.props.uri),
+    paths,
+  );
+  const cells = mosaic.root.findAllByType("animated-view" as never);
+  assert.equal(cells.length, 4);
+  const entering = cells.map((cover) => cover.props.entering());
+  assert.deepEqual(
+    entering.map((animation) => [
+      animation.animations.opacity.animation.config.duration,
+      animation.animations.opacity.delay,
+    ]),
+    [
+      [70, 0],
+      [70, 17.5],
+      [70, 35],
+      [70, 52.5],
+    ],
+  );
+  assert.deepEqual(
+    entering.map((animation) => animation.initialValues.transform),
+    [
+      [{ translateX: 4 }, { translateY: 4 }],
+      [{ translateX: -4 }, { translateY: 4 }],
+      [{ translateX: 4 }, { translateY: -4 }],
+      [{ translateX: -4 }, { translateY: -4 }],
+    ],
+  );
+  const mounts = (globalThis as typeof globalThis & { playlistMosaicMounts: number })
+    .playlistMosaicMounts;
+  act(() => mosaic.update(icon));
+  assert.equal(
+    (globalThis as typeof globalThis & { playlistMosaicMounts: number }).playlistMosaicMounts,
+    mounts,
+  );
+  act(() => mosaic.unmount());
+  Object.assign(globalThis, { playlistMosaicScale: 1, playlistMosaicReduced: false });
+  source.setRows([
+    { ...morning, id: 10, artworkPaths: ["/single.jpg"], thumbPaths: ["/single.jpg"] },
+  ]);
+  presenceStub.setKnown([
+    { ...morning, id: 10, artworkPaths: ["/single.jpg"], thumbPaths: ["/single.jpg"] },
+  ]);
+  const singleToast = toastStub.shown.length;
+  presenceStub.setCreated({
+    playlistId: 10,
+    name: "Morning",
+    added: 1,
+    alreadyIn: 0,
+    itemIds: [1],
+  });
+  const singleCreating = sheets.newPlaylist(async () => [{ source: "library", trackId: 1 }]);
+  await new Promise((resolve) => setImmediate(resolve));
+  let singlePrompt!: ReactTestRenderer;
+  act(() => {
+    singlePrompt = create(
+      promptStub.pending!.request.render((name) => promptStub.pending!.resolve(name)),
+    );
+  });
+  await act(async () => {
+    singlePrompt.root
+      .findAllByType("button" as never)
+      .at(-1)!
+      .props.onPress();
+    promptStub.pending!.resolve("Morning");
+  });
+  await singleCreating;
+  act(() => singlePrompt.unmount());
+  const singleIcon = toastStub.shown[singleToast]!.icon!;
+  let single!: ReactTestRenderer;
+  act(() => {
+    single = create(singleIcon);
+  });
+  assert.deepEqual(
+    single.root.findAllByType("artwork" as never).map((cover) => cover.props.uri),
+    ["/single.jpg"],
+  );
+  assert.deepEqual(
+    single.root.findAllByType("animated-view" as never)[0]!.props.entering().initialValues
+      .transform,
+    [{ translateX: 0 }, { translateY: 4 }],
+  );
+  act(() => single.unmount());
+  Object.assign(globalThis, { playlistMosaicReduced: true });
+  let still!: ReactTestRenderer;
+  act(() => {
+    still = create(singleIcon);
+  });
+  assert.equal(still.root.findAllByType("animated-view" as never)[0]!.props.entering, undefined);
+  act(() => still.unmount());
+  Object.assign(globalThis, { playlistMosaicReduced: false });
+  source.setRows([]);
+  presenceStub.setKnown([]);
+  presenceStub.setCreated({ playlistId: 11, name: "No art", added: 1, alreadyIn: 0, itemIds: [1] });
+  const noArtToast = toastStub.shown.length;
+  const noArtCreating = sheets.newPlaylist(async () => [{ source: "library", trackId: 1 }]);
+  await new Promise((resolve) => setImmediate(resolve));
+  let noArtPrompt!: ReactTestRenderer;
+  act(() => {
+    noArtPrompt = create(
+      promptStub.pending!.request.render((name) => promptStub.pending!.resolve(name)),
+    );
+  });
+  await act(async () => {
+    noArtPrompt.root
+      .findAllByType("button" as never)
+      .at(-1)!
+      .props.onPress();
+    promptStub.pending!.resolve("No art");
+  });
+  await noArtCreating;
+  act(() => noArtPrompt.unmount());
+  assert.equal(toastStub.shown[noArtToast]!.icon, null);
+  let empty!: ReactTestRenderer;
+  act(() => {
+    empty = create(createElement(icon.type, { playlistId: 10 }));
+  });
+  assert.equal(empty.toJSON(), null);
+  act(() => empty.unmount());
+});
 
 const morning = {
   id: 1,
@@ -245,6 +482,10 @@ test("dividers separate choices once in closed search, empty search, results and
           ["heading", "input", "button", "article", "hairline"].includes(node.type),
       )
       .map((node) => node.type as string);
+  const headingMode = () =>
+    renderer!.root
+      .findAll((node) => String(node.type) === "motion-slot")
+      .find((node) => node.props.swapKey === "search")?.props.swapKey ?? "title";
   try {
     const withCreation = [
       "heading",
@@ -256,13 +497,21 @@ test("dividers separate choices once in closed search, empty search, results and
       "article",
     ];
     assert.deepEqual(visible(), withCreation);
+    assert.equal(headingMode(), "title");
     act(() => renderer!.root.findByType("section").props.onOverflowChange(true));
     act(() => renderer!.root.findByType("nav").props.onPress());
+    assert.equal(headingMode(), "search");
     assert.deepEqual(visible(), ["input", ...withCreation.slice(1)]);
     act(() => renderer!.root.findByType("input").props.onChangeText("mor"));
     assert.deepEqual(visible(), ["input", "hairline", "article", "hairline", "article"]);
     act(() => renderer!.root.findByType("input").props.onChangeText("missing"));
     assert.deepEqual(visible(), ["input", "hairline"]);
+    assert.equal(
+      renderer!.root
+        .findAll((node) => String(node.type) === "motion-slot")
+        .some((node) => node.props.swapKey === "no-match"),
+      true,
+    );
     assert.equal(
       renderer!.root
         .findAllByType("text")

@@ -10,5 +10,6 @@ import { parseId } from "@/library/routes";
  */
 export default function AlbumScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return <AlbumPage model={useLibraryAlbumPage(parseId(id))} />;
+  const albumId = parseId(id);
+  return <AlbumPage model={useLibraryAlbumPage(albumId)} sharedAlbumId={albumId} />;
 }

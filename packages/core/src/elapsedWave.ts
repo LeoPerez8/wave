@@ -15,6 +15,10 @@ export type ElapsedWave = {
   amplitude: number;
   /** Extra height in dp near the playhead during a scrub and its release. */
   lift?: number;
+  /** Put the local lift at the start of this lobe (the remaining side of the playhead). */
+  liftAtStart?: boolean;
+  /** A temporary pulse: its centre along the elapsed wave and its height in dp. */
+  pulse?: { readonly position: number; readonly lift: number };
 };
 
 /** The wave's SVG path. Runs on the UI thread too (a worklet), as the scrubber follows a finger. */
@@ -23,6 +27,8 @@ export const elapsedWavePath = ({
   wavelength,
   amplitude,
   lift = 0,
+  liftAtStart = false,
+  pulse,
 }: ElapsedWave): string => {
   "worklet";
   if (length <= 0) return "";
@@ -30,18 +36,77 @@ export const elapsedWavePath = ({
   const whole = Math.floor(length / half);
   // Beyond three falloff widths the lift is under 0.002 dp. Keep that
   // stretch in the same compact SVG shorthand as the resting wave.
-  const still = lift > 0 ? Math.max(0, Math.floor((length - 94) / half)) : whole;
+  const nearPlayhead =
+    lift > 0 ? (liftAtStart ? 0 : Math.max(0, Math.floor((length - 94) / half))) : whole;
+  const nearPulse =
+    pulse !== undefined && pulse.lift > 0
+      ? Math.max(0, Math.floor((pulse.position - 56) / half))
+      : whole;
+  const still = Math.min(nearPlayhead, nearPulse);
   let d = halfWaves(still, wavelength, amplitude);
   for (let i = still; i * half < length; i++) {
     const start = i * half;
     const end = Math.min(start + half, length);
     const mid = (start + end) / 2;
-    const distance = length - mid;
-    const height =
+    const distance = liftAtStart ? mid : length - mid;
+    const dragHeight =
       lift > 0 ? amplitude + lift * Math.exp(-(((distance - 19) / 25) ** 2)) : amplitude;
+    const pulseHeight =
+      pulse !== undefined && pulse.lift > 0
+        ? pulse.lift * Math.exp(-(((mid - pulse.position) / 16) ** 2))
+        : 0;
+    const height = dragHeight + pulseHeight;
     // Scale the last, incomplete half-wave so it lands exactly on the dot.
     const bend = 2 * height * ((end - start) / half) * (i % 2 === 0 ? -1 : 1);
     d += `Q${mid} ${amplitude + bend} ${end} ${amplitude}`;
+  }
+  return d;
+};
+
+export interface ScrubberWaveInput {
+  /** The full bar width in dp. */
+  readonly width: number;
+  /** The playhead's position in dp, clamped to the bar. */
+  readonly position: number;
+  readonly wavelength: number;
+  readonly amplitude: number;
+  /** Local touch and speed lift, applied on both sides of the playhead. */
+  readonly lift?: number;
+  /** A pulse's absolute position on the full bar and its height in dp. */
+  readonly pulse?: { readonly position: number; readonly lift: number };
+}
+
+/** One globally anchored path shared by both scrubber colors. Local lift never resets its phase. */
+export const scrubberWavePath = ({
+  width,
+  position,
+  wavelength,
+  amplitude,
+  lift = 0,
+  pulse,
+}: ScrubberWaveInput): string => {
+  "worklet";
+  const boundedWidth = Math.max(0, width);
+  if (boundedWidth <= 0 || wavelength <= 0) return "";
+  const join = Math.max(0, Math.min(boundedWidth, position));
+  const half = wavelength / 2;
+  const segments = Math.ceil(boundedWidth / half);
+  let d = "M0 0";
+  for (let i = 0; i < segments; i++) {
+    const start = i * half;
+    const end = Math.min(start + half, boundedWidth);
+    const t = (end - start) / half;
+    const mid = (start + end) / 2;
+    const sideLift = lift > 0 ? lift * Math.exp(-(((mid - join) / 25) ** 2)) : 0;
+    const pulseLift =
+      pulse !== undefined && pulse.lift > 0
+        ? pulse.lift * Math.exp(-(((mid - pulse.position) / 16) ** 2))
+        : 0;
+    const crest = (i % 2 === 0 ? -1 : 1) * 2 * (amplitude + sideLift + pulseLift);
+    // De Casteljau clipping keeps the final partial half-wave on the same global phase.
+    const clippedControlY = t * crest;
+    const clippedEndY = 2 * t * (1 - t) * crest;
+    d += `Q${(start + end) / 2} ${clippedControlY} ${end} ${clippedEndY}`;
   }
   return d;
 };

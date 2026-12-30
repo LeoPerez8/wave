@@ -69,6 +69,7 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { Background, useBackgroundColors, type GroundColors } from "./Background";
+import { useDimming } from "@/motion/useDimming";
 import { CloseHandle } from "./CloseHandle";
 import { NowPlayingSelectionChrome } from "./NowPlayingSelectionChrome";
 import { DismissArea } from "./DismissArea";
@@ -119,7 +120,7 @@ import { EditSlot, SlotButton, SlotDragPreview, type SlotContext } from "./SlotB
 import { useNowPlayingSlotDrag } from "./slotDrag";
 import { useWarmPanes } from "./useWarmPanes";
 import { usePlayingSongMenu } from "./songMenuSlots";
-import { EDITING_OPACITY, Transport } from "./Transport";
+import { Transport } from "./Transport";
 import {
   nowPlayingSongLookup,
   songActionFailed,
@@ -199,7 +200,6 @@ const PlayerPane = memo(function PlayerPane({
 const CONTROLS = { gap: CELL * 2 } as const;
 
 /** Edit mode's look for everything but the slots and Done. */
-const DIMMED = { opacity: EDITING_OPACITY } as const;
 
 /** The ⋮ opens the playing song's full card: no action leaves it for being in a slot (story 37a). */
 const openFullPlayingCard = (): void => openPlayingActions("full");
@@ -312,6 +312,7 @@ export function NowPlayingSheet() {
   const still = useReducedMotion();
   const { move } = pages.turn;
   const { screen, editing, page, turning, send } = pages;
+  const dimStyle = useDimming(editing);
   // Lyrics and the Queue set text all down the ground; the player only from its title.
   const nowPlayingGround = useNowPlayingGround(palette, view === "lyrics" || screen !== "player");
   const ground = useBackgroundColors(nowPlayingGround, shown);
@@ -520,7 +521,7 @@ export function NowPlayingSheet() {
   };
   // What edit mode dims: it shows through, takes no touches and screen readers skip it.
   const dimmed = {
-    style: editing ? DIMMED : undefined,
+    style: dimStyle,
     pointerEvents: editing ? "none" : "auto",
     importantForAccessibility: editing ? "no-hide-descendants" : "auto",
     accessibilityElementsHidden: editing,
@@ -643,7 +644,7 @@ export function NowPlayingSheet() {
                 swipes={pageSwipesEnabled && item !== null}
                 rise={rise}
               >
-                <View className="flex-1" {...dimmed}>
+                <Animated.View className="flex-1" {...dimmed}>
                   {item === null ? (
                     <DismissArea style={{ flex: 1 }}>
                       <View className="flex-1 items-center justify-center">
@@ -684,13 +685,13 @@ export function NowPlayingSheet() {
                       </Activity>
                     </>
                   )}
-                </View>
+                </Animated.View>
 
                 <RelatedRiseArea>
                   <DismissArea style={CONTROLS}>
-                    <View {...dimmed}>
+                    <Animated.View {...dimmed}>
                       <Scrubber />
-                    </View>
+                    </Animated.View>
                     <Transport
                       left={slotButton(NOW_PLAYING_TRANSPORT_SLOTS.left)}
                       right={slotButton(NOW_PLAYING_TRANSPORT_SLOTS.right)}

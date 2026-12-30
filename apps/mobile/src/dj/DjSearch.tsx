@@ -10,6 +10,7 @@ import {
 } from "@wave/core";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Keyboard, ScrollView, View } from "react-native";
+import Animated from "react-native-reanimated";
 
 import { ArtistCardRow } from "@/catalog/cards/ArtistCard";
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -18,6 +19,8 @@ import { TrackSkeletons } from "@/catalog/Skeletons";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { SearchField } from "@/search/SearchField";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { enterContent, leaveContent, MotionSlot } from "@/motion/MotionSlot";
 import { useSearchIndex } from "@/search/searchIndex";
 import { useYtMusicSection, type YtSearchScope } from "@/search/ytMusicSearch";
 
@@ -49,6 +52,7 @@ export function DjSearch({
   onPick: (tile: DjTile) => void;
 }) {
   const { strings } = useLocalisation();
+  const moving = !useReducedMotion();
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
   const library = useSearchIndex(true);
@@ -89,7 +93,11 @@ export function DjSearch({
   const rows = results.map(({ tile, image }, at) => {
     const enabled = addable(tile);
     return (
-      <View key={tile.key}>
+      <Animated.View
+        key={tile.key}
+        entering={moving ? enterContent : undefined}
+        exiting={moving ? leaveContent : undefined}
+      >
         {at === 0 && (
           <View className="justify-end" style={{ height: CELL * 6, paddingBottom: CELL }}>
             <CatalogLine header>{strings.playbackText.artists}</CatalogLine>
@@ -106,7 +114,7 @@ export function DjSearch({
             onPress={() => pick(tile)}
           />
         </View>
-      </View>
+      </Animated.View>
     );
   });
   return (
@@ -126,39 +134,53 @@ export function DjSearch({
         keyboardDismissMode="on-drag"
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: CELL * 3 }}
       >
-        {full && (
-          <Text
-            accessibilityLiveRegion="polite"
-            variant="footnote"
-            tone="secondary"
-            style={{ paddingTop: CELL * 2 }}
-          >
-            {strings.dj.searchFull(DJ_MAX_SELECTED)}
-          </Text>
-        )}
-        {typed && library === null && (
-          <Text
-            accessibilityLiveRegion="polite"
-            variant="subheadline"
-            tone="secondary"
-            style={{ paddingTop: CELL * 3 }}
-          >
-            {strings.playbackText.gettingYourLibraryReadyToSearch}
-          </Text>
-        )}
+        <MotionSlot swapKey={full ? "full" : "available"}>
+          {full && (
+            <Text
+              accessibilityLiveRegion="polite"
+              variant="footnote"
+              tone="secondary"
+              style={{ paddingTop: CELL * 2 }}
+            >
+              {strings.dj.searchFull(DJ_MAX_SELECTED)}
+            </Text>
+          )}
+        </MotionSlot>
+        <MotionSlot swapKey={typed && library === null ? "loading-library" : "library-ready"}>
+          {typed && library === null && (
+            <Text
+              accessibilityLiveRegion="polite"
+              variant="subheadline"
+              tone="secondary"
+              style={{ paddingTop: CELL * 3 }}
+            >
+              {strings.playbackText.gettingYourLibraryReadyToSearch}
+            </Text>
+          )}
+        </MotionSlot>
         {rows}
-        {loading ? (
-          <TrackSkeletons label={strings.playbackText.loadingOnlineResults} leading="card" />
-        ) : typed && library !== null && deferredQuery === query && results.length === 0 ? (
-          <Text
-            accessibilityLiveRegion="polite"
-            variant="subheadline"
-            tone="secondary"
-            style={{ paddingTop: CELL * 3 }}
-          >
-            {strings.dj.searchNoMatches}
-          </Text>
-        ) : null}
+        <MotionSlot
+          swapKey={
+            loading
+              ? "loading"
+              : typed && library !== null && deferredQuery === query && results.length === 0
+                ? "empty"
+                : "results"
+          }
+        >
+          {loading ? (
+            <TrackSkeletons label={strings.playbackText.loadingOnlineResults} leading="card" />
+          ) : typed && library !== null && deferredQuery === query && results.length === 0 ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              variant="subheadline"
+              tone="secondary"
+              style={{ paddingTop: CELL * 3 }}
+            >
+              {strings.dj.searchNoMatches}
+            </Text>
+          ) : null}
+        </MotionSlot>
       </ScrollView>
     </View>
   );

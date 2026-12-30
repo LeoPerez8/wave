@@ -1,11 +1,21 @@
 import { RADIUS } from "@wave/core";
-import { View } from "react-native";
+import { useEffect, useLayoutEffect, useRef, type ComponentRef } from "react";
+import { Dimensions, View } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 
 import { Artwork } from "../Artwork";
 import { TileCheck } from "../CheckCell";
 import { grid } from "../grid";
 import { useLocalisation } from "@/localisation/localisation";
 import type { RestIntent } from "@/motion/restIntent";
+import { measureRectNow } from "@/motion/measureRect";
+import {
+  artworkFrameIsVisible,
+  artworkTransform,
+  rememberArtworkOpening,
+} from "@/motion/measuredArtwork";
+import { animateArtworkReturn } from "@/motion/artworkFlight";
+import { useReducedMotion } from "@/motion/motionDuration";
 
 import { CAPTION_TOP, CardDetail, CardRow, CardTile, CardTitle } from "./CardParts";
 
@@ -27,6 +37,7 @@ type Props = {
   onIntent?: RestIntent | undefined;
   /** In selection mode, whether it is checked: a check on the cover (tile), a leading check cell (row). */
   checked?: boolean | undefined;
+  transitionKey?: string | undefined;
 };
 
 /** An album on a shelf or in a grid: a square cover at [size], 6dp corners, the title and artist under it. */
@@ -42,23 +53,76 @@ export function AlbumCard({
   onLongPress,
   onIntent,
   checked,
+  transitionKey,
 }: Props & {
   size: number;
   /** Space between the cover and the caption: `CAPTION_TOP` unless given (the Library's compact shelf). */
   captionTop?: number | undefined;
 }) {
   const { strings } = useLocalisation();
+  const artworkRef = useRef<ComponentRef<typeof View>>(null);
+  const mounted = useRef(true);
+  const identity = useRef({ key: transitionKey, uri: artworkUri });
+  const reduced = useReducedMotion();
+  const reducedRef = useRef(reduced);
+  useEffect(() => {
+    reducedRef.current = reduced;
+  }, [reduced]);
+  const x = useSharedValue(0);
+  const y = useSharedValue(0);
+  const sx = useSharedValue(1);
+  const sy = useSharedValue(1);
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: x.value },
+      { translateY: y.value },
+      { scaleX: sx.value },
+      { scaleY: sy.value },
+    ],
+  }));
+  useLayoutEffect(() => {
+    mounted.current = true;
+    identity.current = { key: transitionKey, uri: artworkUri };
+    return () => {
+      mounted.current = false;
+    };
+  }, [transitionKey, artworkUri]);
+  const open = () => {
+    const frame = measureRectNow(artworkRef.current);
+    if (frame && artworkUri && transitionKey)
+      rememberArtworkOpening({
+        key: transitionKey,
+        uri: artworkUri,
+        frame,
+        capturedAt: Date.now(),
+        node: artworkRef.current ?? undefined,
+        returnTo: (settledFrame) => {
+          if (reducedRef.current) return false;
+          const current = measureRectNow(artworkRef.current);
+          const { width, height } = Dimensions.get("window");
+          if (!artworkFrameIsVisible(current, width, height)) return false;
+          const target = artworkTransform(settledFrame, current!);
+          animateArtworkReturn(target, x, y, sx, sy);
+          return true;
+        },
+        isCurrent: () =>
+          mounted.current &&
+          identity.current.key === transitionKey &&
+          identity.current.uri === artworkUri,
+      });
+    onPress();
+  };
   return (
     <CardTile
       shortcut={shortcut ? { title, detail: line ?? artist } : undefined}
       width={size}
       label={[strings.library.albumLabel(title, artist), line].filter(Boolean).join(", ")}
-      onPress={onPress}
+      onPress={open}
       onLongPress={onLongPress}
       onIntent={onIntent}
       checked={checked}
     >
-      <View>
+      <Animated.View ref={artworkRef} style={animatedStyle}>
         <Artwork
           identity={{ title, artist, isAlbum: true }}
           uri={artworkUri}
@@ -66,7 +130,7 @@ export function AlbumCard({
           radius={RADIUS.tile}
         />
         {checked !== undefined && <TileCheck checked={checked} />}
-      </View>
+      </Animated.View>
       {!shortcut && (
         <View style={{ paddingTop: captionTop }}>
           <CardTitle>{title}</CardTitle>

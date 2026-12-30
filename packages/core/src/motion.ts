@@ -16,6 +16,12 @@ export const MOTION_MS = {
   scrubSpeedDecay: 7 * 125,
   /** The mini player's song leaving the way a skip swipe pushed it. */
   skipOut: 120,
+  /** The player glyph changing between Play and Pause. */
+  playerControl: 160,
+  /** The Now Playing artwork trading across a directional curved boundary. */
+  artworkSwap: 390,
+  /** One pulse passing along the existing Now Playing progress wave. */
+  progressPulse: 520,
   /** A press's sink and dim, a card or toast coming in, the A–Z spine's plate. */
   tap: 140,
   /**
@@ -25,6 +31,10 @@ export const MOTION_MS = {
   rowRemoval: 160,
   /** The artist page's tab underline sliding to the tab chosen, and its tab bar fading in pinned. */
   tabSwitch: 180,
+  /** A segmented control's selected pill moving to the chosen segment. */
+  segmentSwitch: 220,
+  /** Search changing between recents, loading, and results in place. */
+  searchCrossfade: 150,
   /** How long Now Playing's popped star stays before it fades. */
   starHold: 700,
   /** The burst around a newly filled favorite star. */

@@ -23,11 +23,9 @@ import { ActivityIndicator, FlatList, View } from "react-native";
 
 import { Text } from "@/components/Text";
 
-import { CheckCell } from "@/catalog/CheckCell";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL } from "@/catalog/grid";
 import { Mosaic } from "@/catalog/Mosaic";
 import { useLocalisation } from "@/localisation/localisation";
-import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { FAVORITES_EXPORT_ID, useImportProgress } from "./importProgress";
@@ -36,6 +34,7 @@ import { PickerSheetFrame, type PickerSheetClose } from "./PickerSheetFrame";
 import { useSortedPlaylists } from "./playlistSort";
 import { currentYtLibraryOrigins } from "./ytLibraryImport";
 import { exportToYtMusic } from "./ytExportRun";
+import { PickerCheckRow } from "./PickerCheckRow";
 
 const COVER = CELL * 6;
 
@@ -134,48 +133,30 @@ function ExportRow({ row, toggle }: { row: YtExportRow<PlaylistRow>; toggle: () 
     .filter((part) => part !== null)
     .join(", ");
   return (
-    <Press
-      verbatim
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: row.ticked }}
-      accessibilityLabel={label}
-      onPress={toggle}
-      haptic="selection"
-    >
-      <View
-        className="flex-row items-center"
-        style={{
-          minHeight: grid.row + CELL,
-          paddingLeft: grid.margin - CELL,
-          paddingRight: grid.margin,
-          gap: CELL * 1.5,
-        }}
-      >
-        <CheckCell checked={row.ticked} />
-        {row.kind === "playlist" ? (
-          <Mosaic paths={row.playlist.thumbPaths} size={COVER} radius={RADIUS.badge} />
-        ) : (
-          <View
-            className="items-center justify-center bg-surface"
-            style={{ width: COVER, height: COVER, borderRadius: CELL / 2 }}
-          >
-            <IconStar size={CELL * 3} color={accent} />
-          </View>
-        )}
-        <View className="flex-1" style={{ gap: CELL / 4 }}>
-          <Text verbatim variant="subheadline" weight={500} numberOfLines={1}>
-            {name}
-          </Text>
-          <Text variant="footnote" tone="secondary" numberOfLines={1}>
-            {line}
-          </Text>
+    <PickerCheckRow checked={row.ticked} label={label} onPress={toggle} verbatim>
+      {row.kind === "playlist" ? (
+        <Mosaic paths={row.playlist.thumbPaths} size={COVER} radius={RADIUS.badge} />
+      ) : (
+        <View
+          className="items-center justify-center bg-surface"
+          style={{ width: COVER, height: COVER, borderRadius: CELL / 2 }}
+        >
+          <IconStar size={CELL * 3} color={accent} />
         </View>
-        {fromYtMusic && (
-          <Text variant="footnote" tone="secondary">
-            {strings.imports.fromYtMusic}
-          </Text>
-        )}
+      )}
+      <View className="flex-1" style={{ gap: CELL / 4 }}>
+        <Text verbatim variant="subheadline" weight={500} numberOfLines={1}>
+          {name}
+        </Text>
+        <Text variant="footnote" tone="secondary" numberOfLines={1}>
+          {line}
+        </Text>
       </View>
-    </Press>
+      {fromYtMusic && (
+        <Text variant="footnote" tone="secondary">
+          {strings.imports.fromYtMusic}
+        </Text>
+      )}
+    </PickerCheckRow>
   );
 }

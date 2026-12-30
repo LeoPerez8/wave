@@ -308,7 +308,7 @@ export {
   pinchCover,
 } from "./coverViewer.ts";
 export type { CoverTouch } from "./coverViewer.ts";
-export { elapsedWavePath } from "./elapsedWave.ts";
+export { elapsedWavePath, scrubberWavePath } from "./elapsedWave.ts";
 export type { ElapsedWave } from "./elapsedWave.ts";
 export {
   contrastRatio,

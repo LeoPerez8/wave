@@ -13,6 +13,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { openHistoryMonths } from "./HistoryDayHead";
 import { openHistoryMonthAt } from "./routes";
 import { CELL, grid } from "@/catalog/grid";
+import { MotionSlot } from "@/motion/MotionSlot";
 
 /** Visible month controls for Listening History, including its all-month picker. */
 export function HistoryMonthSelector({
@@ -65,9 +66,11 @@ export function HistoryMonthSelector({
             )
           }
         >
-          <Text variant="title3" accessibilityRole="header" className="text-center">
-            {title}
-          </Text>
+          <MotionSlot swapKey={month.start}>
+            <Text variant="title3" accessibilityRole="header" className="text-center">
+              {title}
+            </Text>
+          </MotionSlot>
         </Press>
       </View>
       <IconButton

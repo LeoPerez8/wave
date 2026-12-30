@@ -1,8 +1,9 @@
 import IconBrandYoutube from "@tabler/icons-react-native/IconBrandYoutube";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import IconX from "@tabler/icons-react-native/IconX";
-import { RADIUS } from "@wave/core";
+import { MOTION_MS, RADIUS } from "@wave/core";
 import { Pressable, View } from "react-native";
+import Animated, { FadeOut } from "react-native-reanimated";
 
 import { Artwork } from "@/catalog/Artwork";
 import { SectionHead } from "@/catalog/CatalogLine";
@@ -12,6 +13,8 @@ import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { confirmAction } from "@/overlay/alert";
 import { SwipeableRow, swipeAccessibility, type RowSwipe } from "@/catalog/SwipeableRow";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { rowTransition } from "@/motion/rowTransition";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { type PartyRequestShown } from "./party";
@@ -21,6 +24,7 @@ function RequestRow({ request, height }: { request: PartyRequestShown; height: n
   const { strings } = useLocalisation();
   const text = strings.party;
   const [secondary] = useThemeColor(["secondary"]);
+  const reduced = useReducedMotion();
   const approve = () => decideRequest(request.id, true);
   const decline = () => decideRequest(request.id, false);
   const swipe: RowSwipe = {
@@ -42,54 +46,59 @@ function RequestRow({ request, height }: { request: PartyRequestShown; height: n
     },
   };
   return (
-    <SwipeableRow swipe={swipe}>
-      <View className="flex-row items-center" style={{ height, gap: CELL * 1.5 }}>
-        <Pressable
-          accessible
-          className="flex-1 flex-row items-center"
-          style={{ gap: CELL * 1.5, height }}
-          {...swipeAccessibility(swipe, undefined, undefined)}
-          onLongPress={() =>
-            void confirmAction({
-              title: text.declineRequest(request.title, request.guest),
-              message: request.credit,
-              action: { label: text.decline, destructive: true },
-            }).then((ok) => {
-              if (ok) decline();
-            })
-          }
-        >
-          <Artwork uri={request.artwork ?? undefined} size={grid.rowCover} radius={RADIUS.row} />
-          <View className="min-w-0 flex-1">
-            <Text variant="subheadline" weight={500} numberOfLines={1}>
-              {request.title}
-            </Text>
-            <View className="flex-row items-center" style={{ gap: CELL * 0.5 }}>
-              {request.source === "ytMusic" && (
-                <View accessible accessibilityLabel={text.ytMusic}>
-                  <IconBrandYoutube size={14} color={secondary} strokeWidth={2} />
-                </View>
-              )}
-              <Text
-                variant="footnote"
-                tone="secondary"
-                numberOfLines={1}
-                className="min-w-0 flex-1"
-              >
-                {/* Who asked comes first: a long credit cuts at its end, never the guest's name. */}
-                {text.requestLine(request.guest, request.more, request.credit)}
+    <Animated.View
+      layout={reduced ? undefined : rowTransition}
+      exiting={reduced ? undefined : FadeOut.duration(MOTION_MS.rowRemoval)}
+    >
+      <SwipeableRow swipe={swipe}>
+        <View className="flex-row items-center" style={{ height, gap: CELL * 1.5 }}>
+          <Pressable
+            accessible
+            className="flex-1 flex-row items-center"
+            style={{ gap: CELL * 1.5, height }}
+            {...swipeAccessibility(swipe, undefined, undefined)}
+            onLongPress={() =>
+              void confirmAction({
+                title: text.declineRequest(request.title, request.guest),
+                message: request.credit,
+                action: { label: text.decline, destructive: true },
+              }).then((ok) => {
+                if (ok) decline();
+              })
+            }
+          >
+            <Artwork uri={request.artwork ?? undefined} size={grid.rowCover} radius={RADIUS.row} />
+            <View className="min-w-0 flex-1">
+              <Text variant="subheadline" weight={500} numberOfLines={1}>
+                {request.title}
               </Text>
+              <View className="flex-row items-center" style={{ gap: CELL * 0.5 }}>
+                {request.source === "ytMusic" && (
+                  <View accessible accessibilityLabel={text.ytMusic}>
+                    <IconBrandYoutube size={14} color={secondary} strokeWidth={2} />
+                  </View>
+                )}
+                <Text
+                  variant="footnote"
+                  tone="secondary"
+                  numberOfLines={1}
+                  className="min-w-0 flex-1"
+                >
+                  {/* Who asked comes first: a long credit cuts at its end, never the guest's name. */}
+                  {text.requestLine(request.guest, request.more, request.credit)}
+                </Text>
+              </View>
             </View>
-          </View>
-        </Pressable>
-        <IconButton
-          icon={IconCheck}
-          tone="accent"
-          label={text.approveRequest(request.title, request.guest)}
-          onPress={approve}
-        />
-      </View>
-    </SwipeableRow>
+          </Pressable>
+          <IconButton
+            icon={IconCheck}
+            tone="accent"
+            label={text.approveRequest(request.title, request.guest)}
+            onPress={approve}
+          />
+        </View>
+      </SwipeableRow>
+    </Animated.View>
   );
 }
 

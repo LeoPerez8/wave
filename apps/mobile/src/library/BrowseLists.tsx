@@ -24,9 +24,11 @@ import {
   type PlaylistFindText,
 } from "@wave/core";
 import { useCallback, useMemo, type ReactElement, type ReactNode } from "react";
+import { useFocusEffect } from "expo-router";
 import { useWindowDimensions, View } from "react-native";
 
 import { AlphabetSpine } from "@/catalog/AlphabetSpine";
+import { returnPendingArtworkToSource } from "@/motion/measuredArtwork";
 import { ArtistCardRow } from "@/catalog/cards/ArtistCard";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
@@ -378,6 +380,11 @@ const pairRow = (index: number): number => Math.floor(index / 2);
  * beside it leaves the albums with a favorite song.
  */
 export function AlbumsList({ empty }: { empty: string }) {
+  useFocusEffect(
+    useCallback(() => {
+      returnPendingArtworkToSource();
+    }, []),
+  );
   const { strings } = useLocalisation();
   const all = useAlbums();
   const pill = useFavoritesFilter("albums");

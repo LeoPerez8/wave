@@ -50,6 +50,11 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
   {
     ...nativeStubs(),
     ...iconStubs({ IconX: "x" }),
+    "expo-router": stubModule(`
+      export const usePathname = () => "/";
+      export const useIsFocused = () => true;
+      export const useFocusEffect = () => {};
+    `),
     "react-native": stubModule(`
       export const View = "view";
       export const StyleSheet = { absoluteFill: {}, create: styles => styles };
@@ -64,6 +69,7 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
     "react-native-reanimated": stubModule(`
       import { useState } from ${react};
       export const Easing = { out: value => value, exp: value => value };
+      export const useReducedMotion = () => false;
       export const useSharedValue = initial => useState(() => {
         let value = initial;
         return { get: () => value, set: next => { value = next; } };
@@ -89,6 +95,7 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
     "@/lib/screenReader": stubModule(
       "export const useScreenReader = () => globalThis.__coverViewer.reader;",
     ),
+    "@/nowPlaying/sheet": stubModule("export const openNowPlayingFromMiniPlayer = () => {};"),
     "@/localisation/localisation": stubModule(`
       import { catalogueOf } from ${core};
       const localisation = { language: "en", strings: catalogueOf("en") };

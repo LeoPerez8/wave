@@ -17,6 +17,7 @@ import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 import { heldTouchFree } from "@/motion/heldTouchFree";
+import { MotionGlyph } from "@/motion/MotionGlyph";
 import { useUiTap } from "./uiTap";
 import { CELL } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
@@ -43,18 +44,20 @@ type IconProps = { size?: number; color?: string; strokeWidth?: number };
  * An icon that toggles something in Now Playing: teal while it's on, graphite
  * otherwise. In a slot, a long press starts edit mode ([change]).
  */
-export function ViewToggle({
+function ViewToggle({
   icon: Icon,
   label,
   on,
   onPress,
   change,
+  animateGlyph = false,
 }: {
   icon: ComponentType<IconProps>;
   label: string;
   on: boolean;
   onPress: (event: import("react-native").GestureResponderEvent) => void;
   change?: SlotChange | undefined;
+  animateGlyph?: boolean;
 }) {
   return (
     <IconButton
@@ -65,6 +68,18 @@ export function ViewToggle({
       accessibilityState={{ checked: on }}
       onPress={onPress}
       tone={on ? "accent" : "secondary"}
+      renderIcon={
+        animateGlyph
+          ? (color) => (
+              <MotionGlyph
+                icon={Icon}
+                size={ICON.button.size}
+                color={color}
+                strokeWidth={ICON.button.stroke}
+              />
+            )
+          : undefined
+      }
     />
   );
 }
@@ -112,6 +127,14 @@ function ShuffleSlot({ edit }: { edit: () => void }) {
       onPress={() => void toggleShuffle()}
       tone={on ? "accent" : "secondary"}
       onLongPress={kinds}
+      renderIcon={(color) => (
+        <MotionGlyph
+          icon={icon}
+          size={ICON.button.size}
+          color={color}
+          strokeWidth={ICON.button.stroke}
+        />
+      )}
       accessibilityActions={[
         { name: "shuffleKind", label: strings.playbackText.shuffleKind },
         { name: "editButtons", label: strings.playbackText.editButtons },
@@ -135,6 +158,7 @@ function RepeatSlot({ change }: { change: SlotChange }) {
       label={repeatLabel(repeat, strings)}
       on={repeat !== "off"}
       onPress={() => void cycleRepeat()}
+      animateGlyph
     />
   );
 }

@@ -29,6 +29,7 @@ interface Layer {
 }
 
 interface Swap extends Layer {
+  durationMs?: number;
   vertical?: boolean;
   undo?: boolean;
   subtle?: boolean;
@@ -73,7 +74,7 @@ function Layers(props: Swap) {
   return (
     <Host
       direction={direction}
-      durationMs={props.subtle ? 470 : props.vertical ? 700 : ORBIT_DURATION}
+      durationMs={props.durationMs ?? (props.subtle ? 470 : props.vertical ? 700 : ORBIT_DURATION)}
       sequence={sequence}
       subtle={props.subtle ?? false}
       onSettled={({ nativeEvent }) =>

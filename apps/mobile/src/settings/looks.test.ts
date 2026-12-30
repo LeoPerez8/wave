@@ -15,6 +15,7 @@ import {
 } from "@wave/core";
 
 import { compile } from "../perf/reactCompilerBuilds.ts";
+import { countingReanimated } from "../perf/renderHarness.ts";
 
 // Exercise the actual settings and persistence. Only Android, SQLite KV and
 // Uniwind are replaced at their platform boundaries.
@@ -63,6 +64,8 @@ const loadLooks = async (
   const src = new URL("../", import.meta.url);
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
+      if (specifier === "react-native-reanimated")
+        return { url: countingReanimated, shortCircuit: true };
       if (
         [
           "uniwind",

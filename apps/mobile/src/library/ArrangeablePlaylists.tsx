@@ -20,10 +20,13 @@ import {
 } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
-import Animated from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { CAPTION_TOP, titleLineHeight } from "@/catalog/cards/CardParts";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { enterContent } from "@/motion/MotionSlot";
+import { visibleCellTransition } from "@/motion/visibleCellTransition";
 import { CELL, grid } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { useRenderCost } from "@/lib/renderCost";
@@ -76,6 +79,10 @@ type CellProps = {
   renderPlaylist: Props["renderPlaylist"];
   renderListMenu: Props["renderListMenu"];
   handlers: DragHandlers;
+  /** Newly opened pages don't animate their parked rows into view. */
+  inSight: boolean;
+  /** One shared system setting gates every cell's layout transition. */
+  reduced: boolean;
 };
 
 /**
@@ -96,6 +103,8 @@ const ArrangeableCell = memo(function ArrangeableCell({
   renderPlaylist,
   renderListMenu,
   handlers,
+  inSight,
+  reduced,
 }: CellProps) {
   const children = renderPlaylist(playlist, index, arrangeable);
   const { columns, width, height } = cells;
@@ -110,6 +119,13 @@ const ArrangeableCell = memo(function ArrangeableCell({
     liftedColor: look.lifted,
     handlers,
   });
+  const content = (
+    <LayoutAnimationConfig skipEntering>
+      <Animated.View key={layout} entering={inSight && !reduced ? enterContent : undefined}>
+        {children}
+      </Animated.View>
+    </LayoutAnimationConfig>
+  );
 
   const handle = (
     <GestureDetector gesture={grip}>
@@ -157,15 +173,16 @@ const ArrangeableCell = memo(function ArrangeableCell({
         },
         cellStyle,
       ]}
+      layout={inSight && !reduced ? visibleCellTransition : undefined}
     >
       {list ? (
         <View className="flex-row items-center">
-          <View className="flex-1">{children}</View>
+          <View className="flex-1">{content}</View>
           {handle}
         </View>
       ) : (
         <View>
-          {children}
+          {content}
           {handle}
         </View>
       )}
@@ -185,6 +202,8 @@ type Props = {
   above: number;
   /** Whether the list is in selection mode: handles hide, nothing drags. */
   selecting: boolean;
+  /** The personal tab is active; hidden lists do not answer tab re-taps. */
+  active?: boolean | undefined;
   /**
    * The list's head (the count, Import Playlists and New Playlist), under the
    * Find field, stepping aside while a query narrows the list.
@@ -233,6 +252,7 @@ const PlaylistCells = memo(function PlaylistCells({
   rowHeight,
   above,
   selecting,
+  active = true,
   header,
   lead,
   renderPlaylist,
@@ -242,6 +262,7 @@ const PlaylistCells = memo(function PlaylistCells({
   // A scroll or a drag renders the list here, without PlaylistsList (#1490).
   useRenderCost("ArrangeablePlaylists");
   const bottomInset = useChromeInset();
+  const reduced = useReducedMotion();
   const columns = layout === "grid" ? 2 : 1;
   const cells: Cells = useMemo(
     () => ({
@@ -292,7 +313,7 @@ const PlaylistCells = memo(function PlaylistCells({
   usePageListOffset(listDrag.drag.scroll, find.initialOffset, true);
   const { scrollRef } = listDrag;
   // The tab bar's second tap scrolls it to the top, as the other lists.
-  useTabScrollToTop(scrollRef);
+  useTabScrollToTop(scrollRef, active);
 
   const renderCell = (index: number) => {
     const playlist = shown[index];
@@ -310,6 +331,8 @@ const PlaylistCells = memo(function PlaylistCells({
         renderPlaylist={renderPlaylist}
         renderListMenu={renderListMenu}
         handlers={listDrag.handlers}
+        inSight={inSight}
+        reduced={reduced}
       />
     );
   };
