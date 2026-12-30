@@ -92,11 +92,11 @@ const apply = (choice: ThemeChoice): void => {
   const origin = takeThemeRevealOrigin();
   const duration = motionDuration(MOTION_MS.tabSwitch);
   if (origin !== null && shouldRevealTheme(origin, duration)) {
-    try {
-      WaveNative.revealThemeAt?.(origin.x, origin.y, duration);
-    } catch {
+    // AsyncFunction queues the old-frame capture on Android's main thread before the CSS update
+    // below is committed. Android's ValueAnimator applies the system duration scale itself.
+    void WaveNative.revealThemeAt?.(origin.x, origin.y, MOTION_MS.tabSwitch).catch(() => {
       // Missing native support or a capture failure leaves the theme applied immediately.
-    }
+    });
   }
   recolour(
     previewed === null ? theme : themeFor(chooseCustomInk(choice, previewed.group, previewed.hex)),

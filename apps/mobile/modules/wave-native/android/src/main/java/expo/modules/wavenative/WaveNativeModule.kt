@@ -877,8 +877,8 @@ class WaveNativeModule : Module() {
     Function("hasLaunchTheme") { LaunchThemeStore.isSaved(context) }
 
     /** Captures the current frame in memory and reveals the next applied theme from a swatch. */
-    Function("revealThemeAt") { x: Double, y: Double, durationMs: Double ->
-      val activity = appContext.currentActivity ?: return@Function false
+    AsyncFunction("revealThemeAt") { x: Double, y: Double, durationMs: Double ->
+      val activity = appContext.currentActivity ?: return@AsyncFunction false
       ThemeReveal.start(activity, x, y, durationMs)
     }.runOnQueue(Queues.MAIN)
 

@@ -34,7 +34,10 @@ internal object ThemeReveal {
       return false
     }
     val density = activity.resources.displayMetrics.density
-    val reveal = RevealView(activity, bitmap, xDp.toFloat() * density, yDp.toFloat() * density)
+    lateinit var reveal: RevealView
+    reveal = RevealView(activity, bitmap, xDp.toFloat() * density, yDp.toFloat() * density) {
+      if (active === reveal) active = null
+    }
     active = reveal
     try {
       decor.addView(
@@ -49,8 +52,10 @@ internal object ThemeReveal {
     reveal.postOnAnimation {
       reveal.postOnAnimation {
         if (active === reveal) {
-          reveal.animateFor(durationMs.toLong()) {
-            if (active === reveal) active = null
+          try {
+            reveal.animateFor(durationMs.toLong())
+          } catch (_: RuntimeException) {
+            reveal.finish()
           }
         }
       }
@@ -63,9 +68,11 @@ internal object ThemeReveal {
     private val frame: Bitmap,
     private val originX: Float,
     private val originY: Float,
+    private val onFinish: () -> Unit,
   ) : View(activity) {
     private var radius = 0f
     private var animator: ValueAnimator? = null
+    private var finished = false
 
     init {
       isClickable = false
@@ -85,7 +92,7 @@ internal object ThemeReveal {
       canvas.restore()
     }
 
-    fun animateFor(duration: Long, onDone: () -> Unit) {
+    fun animateFor(duration: Long) {
       val farX = max(originX, width - originX)
       val farY = max(originY, height - originY)
       val end = ceil(hypot(farX.toDouble(), farY.toDouble())).toFloat()
@@ -98,7 +105,6 @@ internal object ThemeReveal {
         }
         addListener(object : android.animation.AnimatorListenerAdapter() {
           override fun onAnimationEnd(animation: android.animation.Animator) {
-            onDone()
             finish()
           }
         })
@@ -107,10 +113,18 @@ internal object ThemeReveal {
     }
 
     fun finish() {
+      if (finished) return
+      finished = true
       animator?.cancel()
       animator = null
       (parent as? ViewGroup)?.removeView(this)
       if (!frame.isRecycled) frame.recycle()
+      onFinish()
+    }
+
+    override fun onDetachedFromWindow() {
+      finish()
+      super.onDetachedFromWindow()
     }
   }
 }
