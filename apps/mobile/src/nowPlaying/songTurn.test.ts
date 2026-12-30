@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { EMPTY_QUEUE, reduceQueue, type QueueCommand, type RepeatMode } from "@wave/core";
+import {
+  EMPTY_QUEUE,
+  reduceQueue,
+  type QueueCommand,
+  type QueueState,
+  type RepeatMode,
+} from "@wave/core";
 
 import { firstSongTurn, nextSongTurn } from "./songTurn.ts";
 
-const queue = (keys: string, playing: string, repeat: RepeatMode = "off") => ({
+const queue = (keys: string, playing: string, repeat: RepeatMode = "off"): QueueState => ({
   ...EMPTY_QUEUE,
   entries: [...keys].map((key) => ({ key, trackId: key, contextIndex: null })),
   index: keys.indexOf(playing),
