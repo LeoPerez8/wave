@@ -39,28 +39,28 @@ export function NewMusic({ newMusic }: { newMusic: NonNullable<Shown["newMusic"]
   );
 }
 
-/** The artists discovered, each with the song that led to them, or that they were dropped. */
-export function DiscoveredArtists({ artists }: { artists: Shown["artists"] }) {
+/** An artist with the song that led to them, or that they were dropped. */
+export function DiscoveredArtistRow({
+  entry,
+  index,
+}: {
+  entry: Shown["artists"][number];
+  index: number;
+}) {
   const { strings } = useLocalisation();
   const text = strings.statsDiscovery;
+  const { item, countedPlays, firstSong, stayed } = entry;
+  const detail = (plays: string): string => {
+    if (!stayed) return text.thenStopped(plays);
+    return firstSong === null ? plays : text.cameInWith(plays, firstSong);
+  };
   return (
-    <View>
-      {artists.map(({ item, countedPlays, firstSong, stayed }, index) => {
-        const detail = (plays: string): string => {
-          if (!stayed) return text.thenStopped(plays);
-          return firstSong === null ? plays : text.cameInWith(plays, firstSong);
-        };
-        return (
-          <PlayedArtistRow
-            key={item.id}
-            artist={item}
-            index={index}
-            detail={detail(strings.stats.compactPlays(countedPlays))}
-            spokenDetail={detail(strings.stats.plays(countedPlays))}
-          />
-        );
-      })}
-    </View>
+    <PlayedArtistRow
+      artist={item}
+      index={index}
+      detail={detail(strings.stats.compactPlays(countedPlays))}
+      spokenDetail={detail(strings.stats.plays(countedPlays))}
+    />
   );
 }
 

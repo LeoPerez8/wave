@@ -124,9 +124,8 @@ const percentOf = (part: number, whole: number): number => Math.round((part / wh
 
 const newMusicOf = (
   songs: readonly DiscoverySongPlays[],
-  from: number,
+  fresh: readonly DiscoverySongPlays[],
 ): Discovery<never>["newMusic"] => {
-  const fresh = songs.filter((song) => song.firstHeard >= from);
   const plays = sum(songs, (song) => song.countedPlays);
   const newPlays = sum(fresh, (song) => song.countedPlays);
   if (plays < MINIMUM_PLAYS || newPlays === 0 || newPlays === plays) return null;
@@ -166,12 +165,11 @@ export const discovery = <A extends DiscoveryArtistPlays>(
   window: StatsWindow,
 ): Discovery<A> => {
   const from = window.from ?? 0;
+  const fresh = songs.filter((song) => song.firstHeard >= from);
   const lastQuarter = window.to - (window.to - from) / 4;
   return {
-    songs: songs
-      .filter((song) => song.firstHeard >= from)
-      .toSorted((a, b) => b.countedPlays - a.countedPlays || b.latest - a.latest),
-    newMusic: newMusicOf(songs, from),
+    songs: [...fresh].sort((a, b) => b.countedPlays - a.countedPlays || b.latest - a.latest),
+    newMusic: newMusicOf(songs, fresh),
     artists: rankEntityPlays(
       artists.filter((artist) => artist.firstHeard >= from),
       artists.length,
