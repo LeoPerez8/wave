@@ -10,18 +10,20 @@ import {
 } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import IconDots from "@tabler/icons-react-native/IconDots";
-import { memo } from "react";
+import { memo, use, type ReactNode } from "react";
 import { useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
+import Animated, { interpolate, useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { grid } from "@/catalog/grid";
-import { chrome } from "@/chrome/chrome";
+import { chrome, useHasNowPlaying, useMiniPlayerHeight, useTabBarTop } from "@/chrome/chrome";
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { CAPTION_SIZE, heldText, textStyle, TITLE3_SIZE } from "@/components/textVariants";
 import { Glass } from "@/glass/Glass";
 import { IconButton } from "@/components/IconButton";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { pressedRect } from "@/motion/pressedRect";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { CardEntries } from "@/overlay/CardEntries";
@@ -41,6 +43,7 @@ import {
   useSelectionSummary,
 } from "./selection";
 import { useSelectionChromeEdge } from "./selectionChromeEdges";
+import { buttonPart, SelectionTravelContext, TRAVEL } from "./selectionTravel";
 import { useSelectionLength } from "./useSelectionLength";
 
 /**
@@ -120,17 +123,51 @@ function MoreCard({ entries, close }: { entries: readonly ActionEntry[]; close: 
   );
 }
 
-function ActionBar({
-  target,
-  backdropId,
-  bottom,
-}: {
-  target: ActionItems;
-  backdropId: string;
-  bottom: number | undefined;
-}) {
+/** How far a button rises into the bar. */
+const RISE = 14;
+
+/** One of the bar's cells, which rises into place after the one before it. */
+function BarCell({ index, children }: { index: number; children: ReactNode }) {
+  const progress = use(SelectionTravelContext)?.progress;
+  const part = buttonPart(index);
+  const style = useAnimatedStyle(() => {
+    const shown = progress === undefined ? 1 : interpolate(progress.get(), part, [0, 1], "clamp");
+    return { opacity: shown, transform: [{ translateY: (1 - shown) * RISE }] };
+  });
+  return <Animated.View style={[{ flex: 1 }, style]}>{children}</Animated.View>;
+}
+
+/**
+ * The bar's glass: on the way in and out of selection it is the mini player's, moving between the
+ * two places. With no song loaded there is none to take over, so it fades.
+ */
+function BarGlass({ backdropId, bottom }: { backdropId: string; bottom: number }) {
+  const progress = use(SelectionTravelContext)?.progress;
+  const playing = useHasNowPlaying();
+  const miniHeight = useMiniPlayerHeight();
+  const miniBottom = useTabBarTop() - bottom;
+  const style = useAnimatedStyle(() => {
+    const moved =
+      progress === undefined ? 1 : interpolate(progress.get(), TRAVEL.glass, [0, 1], "clamp");
+    if (!playing) return { opacity: moved, bottom: 0, height: chrome.selectionBar };
+    return {
+      opacity: 1,
+      bottom: miniBottom * (1 - moved),
+      height: miniHeight + (chrome.selectionBar - miniHeight) * moved,
+    };
+  });
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[{ position: "absolute", left: 0, right: 0 }, style]}
+    >
+      <Glass backdropId={backdropId} cornerRadius={CORNER} />
+    </Animated.View>
+  );
+}
+
+function BarButtons({ target }: { target: ActionItems }) {
   const { language, strings } = useLocalisation();
-  const insets = useSafeAreaInsets();
   const entries = useItemActions(target, { surface: "selection", finish: endSelection });
   const { width } = useWindowDimensions();
   const grown = drawnTextScale(useDrawnTextSizes(), CAPTION_SIZE);
@@ -141,6 +178,53 @@ function ActionBar({
     language,
   });
   const held = heldText("caption", captionScale, grown);
+  return (
+    <>
+      {bar.map(({ entry, caption }, index) => (
+        <BarCell key={entry.action} index={index}>
+          <BarButton
+            icon={ACTION_ICONS[entry.action]}
+            label={entry.label}
+            caption={caption}
+            held={held}
+            onPress={entry.onPress}
+            destructive={entry.destructive}
+          />
+        </BarCell>
+      ))}
+      {more.length > 0 && (
+        <BarCell key="more" index={bar.length}>
+          <BarButton
+            icon={IconDots}
+            label={strings.settings.more}
+            held={held}
+            opensMenu
+            onPress={() =>
+              openOverlay({
+                label: strings.settings.moreActions,
+                anchor: pressedRect(),
+                render: (close) => <MoreCard entries={more} close={close} />,
+              })
+            }
+          />
+        </BarCell>
+      )}
+    </>
+  );
+}
+
+function ActionBar({
+  target,
+  backdropId,
+  bottom: given,
+}: {
+  target: ActionItems | null;
+  backdropId: string;
+  bottom: number | undefined;
+}) {
+  const { strings } = useLocalisation();
+  const insets = useSafeAreaInsets();
+  const bottom = given ?? insets.bottom + chrome.gap;
   // Drag-select's bottom edge zone starts above it.
   const { ref: barRef, onLayout: onBarLayout } = useSelectionChromeEdge("barTop");
   return (
@@ -155,37 +239,12 @@ function ActionBar({
         style={{
           left: grid.margin,
           right: grid.margin,
-          bottom: bottom ?? insets.bottom + chrome.gap,
+          bottom,
           height: chrome.selectionBar,
         }}
       >
-        <Glass backdropId={backdropId} cornerRadius={CORNER} />
-        {bar.map(({ entry, caption }) => (
-          <BarButton
-            key={entry.action}
-            icon={ACTION_ICONS[entry.action]}
-            label={entry.label}
-            caption={caption}
-            held={held}
-            onPress={entry.onPress}
-            destructive={entry.destructive}
-          />
-        ))}
-        {more.length > 0 && (
-          <BarButton
-            icon={IconDots}
-            label={strings.settings.more}
-            held={held}
-            opensMenu
-            onPress={() =>
-              openOverlay({
-                label: strings.settings.moreActions,
-                anchor: pressedRect(),
-                render: (close) => <MoreCard entries={more} close={close} />,
-              })
-            }
-          />
-        )}
+        <BarGlass backdropId={backdropId} bottom={bottom} />
+        {target !== null && <BarButtons target={target} />}
       </View>
     </OnFloatingChrome>
   );
@@ -201,7 +260,9 @@ function ActionBar({
  */
 export function SelectionBar({ backdropId, bottom }: { backdropId: string; bottom?: number }) {
   const target = useSelectionBarTarget();
-  if (target === null) return null;
+  const selecting = use(SelectionTravelContext) !== null;
+  // The mini player's glass is on its way here even while the list still reads what the bar acts on.
+  if (target === null && !selecting) return null;
   return <ActionBar target={target} backdropId={backdropId} bottom={bottom} />;
 }
 
@@ -245,17 +306,25 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
       className="flex-row items-center"
       style={[{ minHeight: 48, paddingHorizontal: grid.margin, columnGap: HEADING_GAP }, style]}
     >
-      <Text
+      {/* The heading stays one live region: only the words inside it trade places. */}
+      <View
+        accessible
         accessibilityRole="header"
         accessibilityLiveRegion="polite"
         accessibilityLabel={heading.label}
-        variant="title3"
-        weight={500}
-        allowFontScaling={held?.allowFontScaling}
-        style={[{ flex: 1, minWidth: 0 }, held?.style]}
+        style={{ flex: 1, minWidth: 0 }}
       >
-        {heading.text}
-      </Text>
+        <MotionSwap swapKey={heading.text} wraps>
+          <Text
+            variant="title3"
+            weight={500}
+            allowFontScaling={held?.allowFontScaling}
+            style={held?.style}
+          >
+            {heading.text}
+          </Text>
+        </MotionSwap>
+      </View>
       <View className="flex-row items-center" style={{ columnGap: BUTTON_GAP }}>
         {summary.selectAll && (
           <TextButton
@@ -275,18 +344,24 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
 function SelectionHeader() {
   const insets = useSafeAreaInsets();
   const selecting = useIsSelecting();
+  const travel = use(SelectionTravelContext);
+  const progress = travel?.progress;
+  const fade = useAnimatedStyle(() => ({
+    opacity:
+      progress === undefined ? 1 : interpolate(progress.get(), TRAVEL.header, [0, 1], "clamp"),
+  }));
   // Drag-select's top edge zone starts under it, however many lines its heading takes.
   const { ref: headerRef, onLayout: onHeaderLayout } = useSelectionChromeEdge("headerBottom");
-  if (!selecting) return null;
+  if (!selecting && travel?.leaving !== true) return null;
   return (
-    <View
+    <Animated.View
       ref={headerRef}
       onLayout={onHeaderLayout}
       className="absolute left-0 right-0 top-0 bg-background"
-      style={{ paddingTop: insets.top + 4 }}
+      style={[{ paddingTop: insets.top + 4 }, fade]}
     >
       <SelectionHeaderRow />
-    </View>
+    </Animated.View>
   );
 }
 

@@ -12,6 +12,7 @@ const [{ MenuArtwork, MenuArtistPortrait }] = await loadWithStubs<
   [typeof import("./MenuArtwork.tsx")]
 >([import.meta.resolve("./MenuArtwork.tsx")], {
   ...nativeStubs("android"),
+  "./HeldPart": stubModule("export const HeldPart = ({ children }) => children;"),
   "@/catalog/ArtistImage": stubModule('export const ArtistImage = "portrait"'),
   "@/library/artistPhotos": stubModule(
     'export const useArtistPhoto = name => name === "Saved" ? {path:"/saved.jpg"} : null',

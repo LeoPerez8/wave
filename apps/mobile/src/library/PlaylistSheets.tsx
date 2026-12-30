@@ -39,11 +39,14 @@ import { showToast } from "@/overlay/toast";
 import { showUndoToast } from "@/overlay/undoToast";
 import { PERF_ENABLED, perfMark } from "@/perf/perf";
 import { MotionSlot } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 
 import { usePlaylists } from "./hooks";
 import type { PlaylistRow } from "@wave/client";
 import { cancelPlaylistImport } from "./playlistImports";
+import { LandingCover, LandingShield, usePlaylistLanding } from "./PlaylistLanding";
+import { landingCover } from "./landingStep";
 import { PlaylistPickerHeading, usePlaylistPickerSearch } from "./PlaylistPickerSearch";
 import { framePhoto } from "./PhotoCropperHost";
 import {
@@ -127,6 +130,7 @@ function NameCard({
   const [value, setValue] = useState(request.initial);
   const { strings } = useLocalisation();
   const check = checkPlaylistName(value, request.otherNames);
+  const problem = check.ok || check.problem === "empty" ? "" : problemText(check.problem, strings);
 
   const confirm = () => {
     if (check.ok) finish(check.name);
@@ -151,14 +155,20 @@ function NameCard({
       />
       <Hairline />
       {/* The line is reserved so the actions don't jump when a problem appears. */}
-      <Text
-        variant="footnote"
-        tone="secondary"
+      <View
+        accessible={problem !== ""}
         accessibilityLiveRegion="polite"
+        accessibilityLabel={problem}
         style={{ minHeight: CELL * 4, paddingTop: CELL * 1.5 }}
       >
-        {check.ok || check.problem === "empty" ? "" : problemText(check.problem, strings)}
-      </Text>
+        <MotionSwap swapKey={problem} wraps>
+          {problem !== "" && (
+            <Text variant="footnote" tone="secondary">
+              {problem}
+            </Text>
+          )}
+        </MotionSwap>
+      </View>
       <View className="flex-row justify-end" style={{ gap: CELL * 3 }}>
         <TextButton label={strings.playlists.cancel} onPress={() => finish(null)} />
         <TextButton label={request.confirmLabel} onPress={confirm} disabled={!check.ok} />
@@ -183,6 +193,8 @@ export interface AddSubject {
    * reading [songs] would cost more (an artist's 2,000 songs, #2415). Else the marks read [songs].
    */
   readonly markSongs?: (() => Promise<readonly PlaylistSong[]>) | undefined;
+  /** The one song's cover, which goes into the playlist tapped; none for several songs. */
+  readonly cover?: string | undefined;
 }
 
 /**
@@ -207,8 +219,12 @@ export const openAddToPlaylist = (subject: AddSubject): void => {
     );
 };
 
-const addSongs = (playlistId: number, songs: () => Promise<readonly PlaylistSong[]>): void => {
-  void songs()
+/** Adds [songs] and says so; how many went in, 0 when none did. */
+const addSongs = (
+  playlistId: number,
+  songs: () => Promise<readonly PlaylistSong[]>,
+): Promise<number> =>
+  songs()
     .then((rows) => addToPlaylist(playlistId, rows))
     .then(({ name, added, alreadyIn, itemIds }) => {
       const line = describePlaylistAdd(name, added, alreadyIn, currentLocalisation().language);
@@ -219,9 +235,12 @@ const addSongs = (playlistId: number, songs: () => Promise<readonly PlaylistSong
           () =>
             void undoAddToPlaylist(playlistId, itemIds).catch(failed(() => text().couldntUndoAdd)),
         );
+      return added;
     })
-    .catch(failed(() => text().couldntAdd));
-};
+    .catch(() => {
+      toast(text().couldntAdd);
+      return 0;
+    });
 
 function AddCard({ subject, close }: { subject: AddSubject; close: () => void }) {
   const allPlaylists = usePlaylists();
@@ -235,6 +254,9 @@ function AddCard({ subject, close }: { subject: AddSubject; close: () => void })
   const search = usePlaylistPickerSearch(choices.rows);
   const { language, strings } = useLocalisation();
   const presence = useSubjectPresence(subject, allPlaylists);
+  const landingHere = usePlaylistLanding(close);
+  const { landing } = landingHere;
+  const reduced = useReducedMotion();
   const maxHeight = useContext(OverlayContentHeight);
   const { fontScale } = useWindowDimensions();
   const [headingHeight, setHeadingHeight] = useState(0);
@@ -261,6 +283,10 @@ function AddCard({ subject, close }: { subject: AddSubject; close: () => void })
       accessibilityRole="button"
       accessibilityLabel={strings.playlists.newPlaylist}
       onPress={() => {
+        if (landing !== null) {
+          landingHere.finish();
+          return;
+        }
         close();
         void newPlaylist(subject.songs);
       }}
@@ -287,13 +313,16 @@ function AddCard({ subject, close }: { subject: AddSubject; close: () => void })
           <PlaylistPickerHeading search={search} />
         </View>
         {!subjectScrolls && subjectLine}
+        {landing !== null && (
+          <LandingCover landing={landing} view={landingHere.cover} onReady={landingHere.onReady} />
+        )}
       </View>
       <Hairline />
-      {search.newPlaylistPlacement === "pinned" && creationRow}
+      <MotionSlot>{search.newPlaylistPlacement === "pinned" && creationRow}</MotionSlot>
       {/* Searching lets every choice scroll above a landscape keyboard. */}
       <CardEntries onOverflowChange={search.onOverflowChange}>
         {subjectScrolls && <View style={{ paddingTop: CELL / 2 }}>{subjectLine}</View>}
-        {search.newPlaylistPlacement === "scroll" && creationRow}
+        <MotionSlot>{search.newPlaylistPlacement === "scroll" && creationRow}</MotionSlot>
         <MotionSlot swapKey={search.noMatch ? "no-match" : "matches"}>
           {search.noMatch && (
             <Text
@@ -306,26 +335,47 @@ function AddCard({ subject, close }: { subject: AddSubject; close: () => void })
             </Text>
           )}
         </MotionSlot>
-        {search.playlists.map((playlist, index) => (
-          <MotionSlot key={playlist.id}>
-            <Fragment>
-              {(index > 0 || search.showNewPlaylist) && <Hairline />}
-              <PlaylistEntry
-                name={playlist.name}
-                {...presenceProps(
-                  playlistPresenceLine(presence.get(playlist.id), language),
-                  strings.playlists.songs(playlist.trackCount),
-                )}
-                paths={playlist.thumbPaths}
-                onPress={() => {
-                  close();
-                  addSongs(playlist.id, subject.songs);
-                }}
-              />
-            </Fragment>
-          </MotionSlot>
-        ))}
+        {search.playlists.map((playlist, index) => {
+          const mark = playlistPresenceLine(presence.get(playlist.id), language);
+          const count = strings.playlists.songs(playlist.trackCount);
+          const row = presenceProps(mark, count);
+          const lands = landing?.playlistId === playlist.id ? landing : undefined;
+          return (
+            <MotionSlot key={playlist.id}>
+              <Fragment>
+                {(index > 0 || search.showNewPlaylist) && <Hairline />}
+                <PlaylistEntry
+                  name={playlist.name}
+                  detail={(lands ?? row).detail}
+                  trailing={(lands ?? row).trailing}
+                  spokenDetail={(lands ?? row).spokenDetail}
+                  paths={playlist.thumbPaths}
+                  landing={lands}
+                  mosaicRef={lands && landingHere.mosaic}
+                  onPress={() => {
+                    if (landing !== null) {
+                      landingHere.finish();
+                      return;
+                    }
+                    const added = addSongs(playlist.id, subject.songs);
+                    const cover = landingCover(subject.cover, { mark, reduced });
+                    if (cover !== undefined)
+                      landingHere.start({
+                        playlistId: playlist.id,
+                        cover,
+                        row,
+                        counted: (songs) => strings.playlists.songs(playlist.trackCount + songs),
+                        added,
+                      });
+                    else close();
+                  }}
+                />
+              </Fragment>
+            </MotionSlot>
+          );
+        })}
       </CardEntries>
+      {landing !== null && <LandingShield onPress={landingHere.finish} />}
     </>
   );
 }

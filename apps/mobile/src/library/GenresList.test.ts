@@ -78,6 +78,7 @@ const [{ GenresList }] = await loadWithStubs<[typeof import("./GenresList.tsx")]
       useBrowseSort: '(() => { const s = { key: "name", descending: false }; return () => s; })()',
     },
     "./sharedQueries": { useLibraryQueryState: '() => "ready"' },
+    "./LibraryReadFeedback": { ReadList: "({ children }) => children", useWaited: "() => false" },
     "./hooks": { useGenres: `() => ${PHONE}.genres` },
     "./routes": { openGenre: `(id) => ${PHONE}.opened.push(id)` },
     "./FindInPlaylist": {

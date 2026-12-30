@@ -45,7 +45,7 @@ import { FavoritesExportLine } from "./FavoritesExportLine";
 import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
 import { SpineHead } from "./SpineHead";
 import { useFavoriteEntries, useFavoritePlays } from "./hooks";
-import { LibraryReadFeedback } from "./LibraryReadFeedback";
+import { LibraryReadFeedback, ReadList, useWaited } from "./LibraryReadFeedback";
 import { FAVORITES_CONTEXT, lastPlayedFrom, playFavorites } from "./playFavorites";
 import { useLibraryQueryState } from "./sharedQueries";
 import { SongSortButton } from "./SongSortButton";
@@ -189,6 +189,7 @@ export function FavoritesList({ empty }: { empty: string }) {
   const download = useFavoritesDownloadButton(entries ?? NO_ENTRIES);
   useScreenContent(entries !== undefined);
   const read = useLibraryQueryState("favorites");
+  const waited = useWaited(entries === undefined);
   if (entries === undefined)
     return <LibraryReadFeedback queryKey="favorites" state={read} list="favorites" />;
 
@@ -222,7 +223,11 @@ export function FavoritesList({ empty }: { empty: string }) {
       }
     />
   );
-  return <FavoritesBody empty={false}>{rows}</FavoritesBody>;
+  return (
+    <ReadList waited={waited}>
+      <FavoritesBody empty={false}>{rows}</FavoritesBody>
+    </ReadList>
+  );
 }
 
 /**
@@ -390,6 +395,7 @@ function FavoriteRows({
         ref={list}
         className="flex-1"
         data={rows}
+        motion={{ sort: `${sort.key}:${sort.descending}`, query: find.query }}
         keyExtractor={itemKey}
         song={songRow}
         // A row's "ago" changes with the plays, not with anything SongList follows: it re-renders
