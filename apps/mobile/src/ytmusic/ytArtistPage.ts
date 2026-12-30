@@ -11,10 +11,10 @@ import { useMemo } from "react";
 
 import type { ArtistPageQuiet, ArtistPageShown } from "@/catalog/ArtistPage";
 import { useArtistShows } from "@/library/ArtistShows";
+import { ytArtistReleaseCard } from "@/library/discographyCardDetail";
 import {
   libraryCell,
   useArtistInLibrary,
-  ytCell,
   type AlbumCell,
   type ArtistTabsKnown,
 } from "@/library/ArtistTabsList";
@@ -32,15 +32,22 @@ export type YtArtistSong = DiscoverSong<NativeYtSong, SongRow> & { readonly popu
 const NO_SONGS: readonly DiscoverSong<NativeYtSong, SongRow>[] = [];
 const NO_SHELVES: readonly YtArtistShelf<AlbumRow>[] = [];
 
-/** A release as a cover: the Library's album when the Library has it, else YouTube Music's. */
-const releaseCell = ({ album, library }: YtArtistRelease<AlbumRow>): AlbumCell =>
-  library === null ? ytCell(album) : { ...libraryCell(library), year: album.year ?? library.year };
+/** A release as a cover: keep YT Music's shelf and kind even when its card opens a Library album. */
+const releaseCell = (
+  release: YtArtistRelease<AlbumRow>,
+  shelf: "albums" | "singles",
+): AlbumCell => {
+  return ytArtistReleaseCard(release.album, shelf, release.library);
+};
 
 /** The covers of the page's [kind] shelf, newest first as the page has them. */
 const shelfCells = (
   shelves: readonly YtArtistShelf<AlbumRow>[],
   kind: YtArtistShelf<AlbumRow>["kind"],
-): AlbumCell[] => shelves.find((shelf) => shelf.kind === kind)?.releases.map(releaseCell) ?? [];
+): AlbumCell[] =>
+  shelves
+    .find((shelf) => shelf.kind === kind)
+    ?.releases.map((release) => releaseCell(release, kind)) ?? [];
 
 /**
  * YouTube Music's reader of the Artist page: the artist [browseId] (or, with none, the one an

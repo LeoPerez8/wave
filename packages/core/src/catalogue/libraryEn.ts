@@ -152,6 +152,13 @@ export const libraryEn = {
   goToArtist: "Go to Artist",
   albums: "Albums",
   singlesAndEps: "Singles & EPs",
+  /** A release's kind shown under its title in an artist's Discography. */
+  releaseKinds: {
+    album: "Album",
+    ep: "EP",
+    single: "Single",
+    singleOrEp: "Single or EP",
+  },
   appearsOn: "Appears on",
   fansAlsoLike: "Fans might also like",
   /** The artist page In Library tab's shelf of the artist's Library albums. */
