@@ -16,10 +16,8 @@ import { PlayPauseGlyph } from "@/playback/PlayPauseGlyph";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { useFollowWhileShown } from "./closedFollow";
-import { useLineCut, useMiniParts, useMiniPartStyle } from "./playerMorph";
+import { useLineCut, useMiniParts, useMiniPartStyle, useSongDrawn } from "./playerMorph";
 import type { SharedPart, Rect } from "./playerMorphGeometry";
-import { useNowPlayingShown } from "./sheet";
 
 /** One of the pill's parts, laid out where the pill has it; the motion moves it from there. */
 function Copy({ part, at, children }: { part: SharedPart; at: Rect; children: ReactNode }) {
@@ -64,41 +62,24 @@ function Line({ part, at, children }: { part: "title" | "artist"; at: Rect; chil
 export const MiniCopies = memo(function MiniCopies() {
   const { strings } = useLocalisation();
   const accent = useThemeColor("accent");
-  const shown = useNowPlayingShown();
   const online = useYtMusicEnabled();
-  const loaded = useSyncExternalStore(
-    playbackState.subscribe,
-    () => playbackState.get().item !== null,
-  );
-  const item = useFollowWhileShown(
-    playbackState.subscribe,
-    () => playbackState.get().item,
-    shown,
-    loaded,
-  );
-  const cover = useFollowWhileShown(
-    subscribeQueueAndTracks,
-    () => miniCover(playbackState.get().item, online),
-    shown,
-    item,
-  );
-  const playing = useFollowWhileShown(
+  // Followed while closed too, unlike the player (`closedFollow.ts`): these are what an open
+  // shows from its first frame, before a commit, so they are as current as the mini player's.
+  const item = useSyncExternalStore(playbackState.subscribe, () => playbackState.get().item);
+  const cover = useSyncExternalStore(subscribeQueueAndTracks, () => miniCover(item, online));
+  const playing = useSyncExternalStore(
     playbackState.subscribe,
     () => playbackState.get().playWhenReady,
-    shown,
   );
   // One string, so an unchanged pair of lines renders nothing.
-  const subtitle = useFollowWhileShown(
+  const subtitle = useSyncExternalStore(
     playbackState.subscribe,
     () => miniLines(playbackState.get(), strings).subtitle,
-    shown,
-    item,
   );
-  const { signal } = useFollowWhileShown(
-    networkSignalState.subscribe,
-    networkSignalState.get,
-    shown,
+  const heldUp = useSyncExternalStore(networkSignalState.subscribe, () =>
+    networkSignalHoldsUp(networkSignalState.get().signal),
   );
+  useSongDrawn("copies", item?.id);
   const { art, credits, transport } = useMiniParts();
   if (!item || !art || !credits || !transport) return null;
   const line = credits.height / 2;
@@ -111,9 +92,7 @@ export const MiniCopies = memo(function MiniCopies() {
       style={StyleSheet.absoluteFill}
     >
       <Copy part="cover" at={art}>
-        <View
-          style={networkSignalHoldsUp(signal) && { filter: [{ saturate: HELD_UP_SATURATION }] }}
-        >
+        <View style={heldUp && { filter: [{ saturate: HELD_UP_SATURATION }] }}>
           <Artwork uri={cover} size={MINI_ART} radius={ART_RADIUS} />
         </View>
       </Copy>

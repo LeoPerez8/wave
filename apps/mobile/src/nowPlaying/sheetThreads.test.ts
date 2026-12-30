@@ -5,6 +5,7 @@ import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 import {
   drawFrames,
   onUi,
+  onUiFirst,
   resetThreads,
   runJs,
   threadedReanimated,
@@ -79,6 +80,34 @@ test("so does one that grows before JS hears of the close the UI thread started"
   settle();
   assert.equal(offset(), 1000);
   assert.equal(sheet.isNowPlayingShown(), false);
+});
+
+test("so does one the UI thread closes before it hears that the window grew (#3286)", () => {
+  openWhole();
+  sheet.resizeNowPlaying(1000);
+  onUiFirst(sheet.tapCloseNowPlayingOnUi);
+  settle();
+  settle();
+  assert.equal(offset(), 1000);
+  assert.equal(sheet.isNowPlayingShown(), false);
+});
+
+test("and one JS closes right after the window grew", () => {
+  openWhole();
+  sheet.resizeNowPlaying(1000);
+  sheet.closeNowPlaying();
+  settle();
+  assert.equal(offset(), 1000);
+  assert.equal(sheet.isNowPlayingShown(), false);
+});
+
+test("a tap the UI thread hears before the new height still opens the player (#3286)", () => {
+  sheet.resizeNowPlaying(1000);
+  onUiFirst(sheet.tapOpenNowPlayingOnUi);
+  settle();
+  settle();
+  assert.equal(offset(), 0);
+  assert.equal(sheet.isNowPlayingShown(), true);
 });
 
 test("a window that grew is the one the player next opens from", () => {

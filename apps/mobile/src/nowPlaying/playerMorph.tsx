@@ -9,9 +9,22 @@ import {
   type ElementRef,
   type ReactNode,
   type RefObject,
+  useState,
 } from "react";
-import { Dimensions, StyleSheet, useWindowDimensions, View } from "react-native";
-import Animated, { makeMutable, useAnimatedStyle, withTiming } from "react-native-reanimated";
+import {
+  Dimensions,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+  type ViewStyle,
+} from "react-native";
+import Animated, {
+  makeMutable,
+  useAnimatedStyle,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
 
 import { BODY_SIZE, TITLE3_SIZE } from "@/components/textVariants";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
@@ -34,6 +47,7 @@ import {
   morphProgress,
   moveTo,
   placePart,
+  scrubberFade,
   stretch,
   type ContainerMoves,
   type Move,
@@ -43,6 +57,7 @@ import {
   type Spot,
   type Spots,
 } from "./playerMorphGeometry";
+import { SCRUBBER_AIR } from "./scrubberAir";
 import { isNowPlayingShown, nowPlayingTravel, sheetHeight, sheetOffset } from "./sheet";
 
 /**
@@ -76,12 +91,50 @@ let playerSpotsSet: Spots = {};
 /** Whether the open screen draws the shared lines and cover, and the controls. */
 const playerDraws = makeMutable({ credits: true, controls: true });
 
+/** The space between the album line and what the scrubber draws, in the open player. */
+const scrubberRoom = makeMutable(0);
+
+/**
+ * Whether the player draws the song the mini player's copies draw. Closed, it catches up only
+ * once playback is quiet (`closedFollow.ts`), so right after Next it still has the last song's
+ * cover and lines: the copies stand in for them until it has the new ones (#3283).
+ */
+const sameSong = makeMutable(true);
+const drawnSongs: { copies?: string | undefined; player?: string | undefined } = {};
+let sameSongSet = true;
+const songDrawn = (by: "copies" | "player", song: string | undefined): void => {
+  drawnSongs[by] = song;
+  const { copies, player } = drawnSongs;
+  // One of them away (the player's behind the Queue) has nothing to hold back.
+  const same = copies === undefined || player === undefined || copies === player;
+  if (same === sameSongSet) return;
+  sameSongSet = same;
+  sameSong.set(same);
+};
+/** Tells the motion which [song] the copies, or the player's cover and lines, now draw. */
+export function useSongDrawn(by: "copies" | "player", song: string | undefined): void {
+  useLayoutEffect(() => {
+    songDrawn(by, song);
+    return () => songDrawn(by, undefined);
+  }, [by, song]);
+}
+
 /**
  * All the motion reads. A style that names this object follows every value in it: Reanimated
  * looks for shared values inside the plain objects a style's own worklet names, not inside the
  * functions it calls, so each style passes it on.
  */
-const MOTION = { sheetOffset, sheetHeight, pill, pillTop, miniSpots, playerSpots, playerDraws };
+const MOTION = {
+  sheetOffset,
+  sheetHeight,
+  pill,
+  pillTop,
+  miniSpots,
+  playerSpots,
+  playerDraws,
+  scrubberRoom,
+  sameSong,
+};
 
 const sameRect = (a: Rect | undefined, b: Rect): boolean =>
   a !== undefined && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
@@ -183,7 +236,11 @@ export const measureMiniPart = (
   });
 
 let playerRoot: ElementRef<typeof View> | null = null;
-const playerViews = new Map<MorphPart, RefObject<ElementRef<typeof View> | null>>();
+/** What is measured in the player: its parts, and the two that must not cross. */
+type Measured = MorphPart | "album" | "scrubber";
+const playerViews = new Map<Measured, RefObject<ElementRef<typeof View> | null>>();
+/** The album line's bottom, and the top of what the scrubber draws. */
+const edges = { album: 0, scrubber: 0 };
 let measuring = false;
 
 const spotOfPlayer = (part: MorphPart, rect: Rect): Spot => {
@@ -227,6 +284,11 @@ const measurePlayer = (): void => {
     measuring = false;
     for (const [part, view] of playerViews)
       measure(view.current, playerRoot, (rect) => {
+        if (part === "album" || part === "scrubber") {
+          edges[part] = part === "album" ? rect.y + rect.height : rect.y;
+          scrubberRoom.set(edges.scrubber + SCRUBBER_AIR - edges.album);
+          return;
+        }
         const spot = spotOfPlayer(part, rect);
         const last = playerSpotsSet[part];
         if (
@@ -245,6 +307,27 @@ const measurePlayer = (): void => {
       });
   });
 };
+
+/** Measures the view this returns the props of, as [part] of the player, when it is laid out. */
+function useMeasured(part: Measured | undefined, onLayout: ViewProps["onLayout"]) {
+  const view = useRef<ElementRef<typeof View>>(null);
+  useLayoutEffect(() => {
+    if (part === undefined) return;
+    playerViews.set(part, view);
+    return () => {
+      if (playerViews.get(part) === view) playerViews.delete(part);
+    };
+  }, [part]);
+  if (part === undefined) return { onLayout };
+  return {
+    ref: view,
+    collapsable: false,
+    onLayout: (event: LayoutChangeEvent) => {
+      measurePlayer();
+      if (typeof onLayout === "function") onLayout(event);
+    },
+  };
+}
 
 /** The player's Play and Pause glyph, and its Next's and Previous's. */
 export const PLAYER_PLAY = 48;
@@ -342,6 +425,18 @@ const placeNow = (motion: typeof MOTION, part: MorphPart, progress: number) => {
   );
 };
 
+/** Whether [part] waits for the player to draw the copies' song. A plain sheet has no copies. */
+const heldBack = (motion: typeof MOTION, part: MorphPart, still: boolean): boolean => {
+  "worklet";
+  return (
+    !motion.sameSong.get() &&
+    (part === "cover" || part === "title" || part === "artist") &&
+    !still &&
+    motion.pill.get().width > 0 &&
+    morphProgress(motion.sheetOffset.get(), motion.sheetHeight.get()) > 0
+  );
+};
+
 /** When the player's own [part] comes in: over the mini player's copy, or alone. */
 const fadeOf = (part: MorphPart): readonly [number, number] => {
   "worklet";
@@ -355,6 +450,7 @@ function usePartStyle(part: MorphPart) {
   const still = useReducedMotion();
   return useAnimatedStyle(() => {
     const progress = drawnProgress(MOTION, still);
+    if (heldBack(MOTION, part, still)) return { opacity: 0, transform: transformOf(AT_REST) };
     if (progress >= 1) return { opacity: 1, transform: transformOf(AT_REST) };
     const place = placeNow(MOTION, part, progress);
     const start = miniSpots.get()[part];
@@ -380,7 +476,8 @@ export function useMiniPartStyle(part: SharedPart) {
     const progress = drawnProgress(MOTION, still);
     const draws = playerDraws.get();
     const start = miniSpots.get()[part];
-    if (progress >= 1 || start === undefined)
+    const alone = heldBack(MOTION, part, still);
+    if ((progress >= 1 && !alone) || start === undefined)
       return { opacity: 0, transform: transformOf(AT_REST) };
     const control = part === "play" || part === "next";
     const place = placeNow(MOTION, part, progress);
@@ -393,7 +490,7 @@ export function useMiniPartStyle(part: SharedPart) {
     }
     const fade = fadeOf(part);
     // It leaves once the player's own is all there under it, so neither end shows through.
-    const gone = stretch(progress, fade[1], fade[1] + (fade[1] - fade[0]) / 2);
+    const gone = alone ? 0 : stretch(progress, fade[1], fade[1] + (fade[1] - fade[0]) / 2);
     return { opacity: 1 - gone, transform: transformOf(moveTo(start, place, place.scale)) };
   });
 }
@@ -425,20 +522,99 @@ export function useLineCut(part: "title" | "artist") {
   return { clip, text };
 }
 
+/** The player's own cover's scale at [progress]; undefined when an end was never laid out. */
+const coverScale = (motion: typeof MOTION, progress: number): number | undefined => {
+  "worklet";
+  const place = placeNow(motion, "cover", progress);
+  const from = motion.miniSpots.get().cover;
+  const to = motion.playerSpots.get().cover;
+  if (progress >= 1 || place === undefined || from === undefined || to === undefined)
+    return undefined;
+  return (place.scale * from.size) / to.size;
+};
+
 /** The player's cover's corner, [size] a side, from the thumbnail's to its own. */
 export function useCoverCorner(size: number) {
   const still = useReducedMotion();
   const own = largeCoverRadius(size);
   return useAnimatedStyle(() => {
     const progress = drawnProgress(MOTION, still);
-    const place = placeNow(MOTION, "cover", progress);
-    if (progress >= 1 || place === undefined) return { borderRadius: own };
-    const scale =
-      (place.scale * (miniSpots.get().cover?.size ?? 0)) / (playerSpots.get().cover?.size ?? 1);
-    return { borderRadius: coverCorner(progress, ART_RADIUS, own, scale) };
+    const scale = coverScale(MOTION, progress);
+    return {
+      borderRadius: scale === undefined ? own : coverCorner(progress, ART_RADIUS, own, scale),
+    };
   });
 }
 
+/** The approved mock's shadows (#3283): black at the alpha given, in dp. */
+const COVER_SHADOW = { drop: 5, blur: 18, color: "#00000044" };
+const CONTAINER_SHADOW = { drop: 6, blur: 22, color: "#00000088" };
+
+/**
+ * The cover's shadow, behind the mini player's copy and the player's own cover alike, so their
+ * takeover shows one. It lies in the same box as the cover and moves with it. [step] is the
+ * cover's own scale, which steps back while paused (Cover gestures).
+ */
+export function CoverShadow({ step }: { readonly step: SharedValue<number> | undefined }) {
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  const size = Math.min(box.width, box.height);
+  const still = useReducedMotion();
+  const own = largeCoverRadius(size);
+  const moving = useAnimatedStyle(() => {
+    const progress = drawnProgress(MOTION, still);
+    const place = placeNow(MOTION, "cover", progress);
+    const end = playerSpots.get().cover;
+    const scale = coverScale(MOTION, progress);
+    if (progress >= 1) return { opacity: 1, transform: transformOf(AT_REST) };
+    if (place === undefined || end === undefined || scale === undefined)
+      return {
+        opacity: stretch(progress, FADES.sides[0], FADES.sides[1]),
+        transform: transformOf(AT_REST),
+      };
+    return {
+      // The pill's own thumbnail has none: it comes with the container's.
+      opacity: stretch(progress, FADES.surface[0], FADES.surface[1]),
+      transform: transformOf(moveTo(end, place, scale)),
+    };
+  });
+  const cast = useAnimatedStyle(() => {
+    const progress = drawnProgress(MOTION, still);
+    const moved = coverScale(MOTION, progress);
+    const stepped = step === undefined ? 1 : step.get();
+    // As large on the screen whatever the cover's scale, as the mock's.
+    const scale = (moved ?? 1) * stepped;
+    return {
+      borderRadius: moved === undefined ? own : coverCorner(progress, ART_RADIUS, own, moved),
+      boxShadow: [
+        {
+          offsetX: 0,
+          offsetY: COVER_SHADOW.drop / scale,
+          blurRadius: COVER_SHADOW.blur / scale,
+          color: COVER_SHADOW.color,
+        },
+      ],
+      transform: [{ scale: stepped }],
+    };
+  });
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFill,
+        { alignItems: "center", justifyContent: "flex-end" },
+        moving,
+      ]}
+      onLayout={({ nativeEvent: { layout } }) => {
+        // Hidden behind Lyrics it may be laid out empty: its last size stands.
+        if (layout.width > 0 && layout.height > 0) setBox(layout);
+      }}
+    >
+      {size > 0 && <Animated.View style={[{ width: size, height: size }, cast]} />}
+    </Animated.View>
+  );
+}
+
+type AnimatedStyle = ComponentProps<typeof Animated.View>["style"];
 type ViewProps = Omit<ComponentProps<typeof Animated.View>, "ref" | "children"> & {
   readonly children?: ReactNode;
 };
@@ -450,39 +626,38 @@ export function MorphingPart({
   onLayout,
   ...props
 }: ViewProps & { readonly part: MorphPart }) {
-  const view = useRef<ElementRef<typeof View>>(null);
   const moving = usePartStyle(part);
-  useLayoutEffect(() => {
-    playerViews.set(part, view);
-    return () => {
-      if (playerViews.get(part) === view) playerViews.delete(part);
-    };
-  }, [part]);
-  return (
-    <Animated.View
-      {...props}
-      ref={view}
-      collapsable={false}
-      style={[style, moving]}
-      onLayout={(event) => {
-        measurePlayer();
-        if (typeof onLayout === "function") onLayout(event);
-      }}
-    />
-  );
+  const measured = useMeasured(part, onLayout);
+  return <Animated.View {...props} {...measured} style={[style, moving]} />;
 }
+
+/** What each arriving group fades and rises with. */
+const ARRIVES = {
+  credits: "credits",
+  album: "credits",
+  foot: "foot",
+  scrubber: "foot",
+  screen: "screen",
+} as const;
 
 /**
  * What only Now Playing has, as it fades in: with the credits (the album, the star), at the foot
- * (the scrubber, the slots), each rising to its place, or a whole screen, which stays in it.
+ * (the slots), each rising to its place, or a whole screen, which stays in it. The album line
+ * and the scrubber are told apart from their groups: the scrubber waits for the line's room.
  */
 export function ArrivingPart({
   when,
   style,
+  onLayout,
   ...props
-}: ViewProps & { readonly when: "credits" | "foot" | "screen" }) {
+}: ViewProps & { readonly when: keyof typeof ARRIVES }) {
   const still = useReducedMotion();
-  const [from, to] = FADES[when];
+  const group = ARRIVES[when];
+  const [from, to] = FADES[group];
+  const measured = useMeasured(
+    when === "album" || when === "scrubber" ? when : undefined,
+    onLayout,
+  );
   const fade = useAnimatedStyle(() => {
     const progress = drawnProgress(MOTION, still);
     const start = miniSpots.get().title?.top;
@@ -490,10 +665,20 @@ export function ArrivingPart({
     const top = pillTop.get();
     const credits =
       start === undefined || end === undefined ? 0 : creditsDrop(progress, top + start, end);
-    const below = when === "credits" ? credits : when === "foot" ? footDrop(progress) : 0;
-    return { opacity: stretch(progress, from, to), transform: [{ translateY: below }] };
+    const below = group === "credits" ? credits : group === "foot" ? footDrop(progress) : 0;
+    const waits = group === "credits" && heldBack(MOTION, "title", still);
+    // Over Lyrics there is no album line for the scrubber to wait for.
+    const crossed = when === "scrubber" && playerDraws.get().credits;
+    return {
+      opacity: waits
+        ? 0
+        : crossed
+          ? scrubberFade(progress, credits, scrubberRoom.get())
+          : stretch(progress, from, to),
+      transform: [{ translateY: below }],
+    };
   });
-  return <Animated.View {...props} style={[style, fade]} />;
+  return <Animated.View {...props} {...measured} style={[style, fade]} />;
 }
 
 /**
@@ -554,16 +739,44 @@ const cornersEnd = (from: Rect, width: number): number => {
 };
 
 /**
- * The hairline around the container, gone as it opens. The container is two clips, so this is two
- * window-sized outlines: one shows the top edge down to where the pill's corners end, the other
- * the rest. [bottom] is the lower clip's style, which the lower outline moves with.
+ * An outline of the container: a border, or the shadow it casts, which reaches [out] dp past it.
+ * The container is two clips, so this is two window-sized boxes: one shows the top edge down to
+ * where the pill's corners end, the other the rest. [bottom] is the lower clip's style, which
+ * the lower box moves with. No frame of the motion lays anything out: it follows the pill alone.
  */
-export function ContainerHairline({
+function ContainerOutline({
   bottom,
+  out,
+  box,
 }: {
-  bottom: ComponentProps<typeof Animated.View>["style"];
+  bottom: AnimatedStyle;
+  out: number;
+  box: ViewStyle;
 }) {
   const { width, height } = useWindowDimensions();
+  const still = useReducedMotion();
+  const upper = useAnimatedStyle(() => ({ height: out + cornersEnd(pill.get(), width) }));
+  const lower = useAnimatedStyle(() => ({ top: cornersEnd(pill.get(), width) }));
+  const lowerBox = useAnimatedStyle(() => ({ top: -cornersEnd(pill.get(), width) }));
+  const corner = useAnimatedStyle(() => ({
+    borderRadius: containerNow(MOTION, width, still).radius,
+  }));
+  const whole = { ...box, position: "absolute", left: out, right: out, height } as const;
+  const strip = { position: "absolute", left: -out, right: -out, overflow: "hidden" } as const;
+  return (
+    <>
+      <Animated.View style={[strip, { top: -out }, upper]}>
+        <Animated.View style={[whole, { top: out }, corner]} />
+      </Animated.View>
+      <Animated.View style={[strip, { bottom: -out }, lower]}>
+        <Animated.View style={[whole, lowerBox, bottom]} />
+      </Animated.View>
+    </>
+  );
+}
+
+/** The hairline around the container, gone as it opens. */
+export function ContainerHairline({ bottom }: { bottom: AnimatedStyle }) {
   const still = useReducedMotion();
   const color = useThemeColor("foreground");
   const shown = useAnimatedStyle(() => ({
@@ -572,30 +785,42 @@ export function ContainerHairline({
         ? 0
         : HAIRLINE * (1 - morphProgress(sheetOffset.get(), sheetHeight.get())),
   }));
-  // Both follow the pill's size alone, so no frame of the motion lays anything out.
-  const upper = useAnimatedStyle(() => ({ height: cornersEnd(pill.get(), width) }));
-  const lower = useAnimatedStyle(() => ({ top: cornersEnd(pill.get(), width) }));
-  const lowerLine = useAnimatedStyle(() => ({ top: -cornersEnd(pill.get(), width) }));
-  const corner = useAnimatedStyle(() => ({
-    borderRadius: containerNow(MOTION, width, still).radius,
-  }));
-  const line = {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    height,
-    borderWidth: 1,
-    borderColor: color,
-  } as const;
-  const strip = { position: "absolute", left: 0, right: 0, overflow: "hidden" } as const;
   return (
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, shown]}>
-      <Animated.View style={[strip, { top: 0 }, upper]}>
-        <Animated.View style={[line, { top: 0 }, corner]} />
-      </Animated.View>
-      <Animated.View style={[strip, { bottom: 0 }, lower]}>
-        <Animated.View style={[line, lowerLine, bottom]} />
-      </Animated.View>
+      <ContainerOutline bottom={bottom} out={0} box={{ borderWidth: 1, borderColor: color }} />
+    </Animated.View>
+  );
+}
+
+/** Room for the whole blur and its drop, in dp. */
+const SHADOW_REACH = 40;
+const SHADOW_BOX: ViewStyle = {
+  boxShadow: [
+    {
+      offsetX: 0,
+      offsetY: CONTAINER_SHADOW.drop,
+      blurRadius: CONTAINER_SHADOW.blur,
+      color: CONTAINER_SHADOW.color,
+    },
+  ],
+};
+
+/**
+ * The shadow the container casts on the app behind it. Its clips would cut it, so it is drawn
+ * before them, moving with the upper one ([top]). The pill's glass casts none, so it comes in
+ * with the container's own colour; open, it is past the window's edges and isn't drawn.
+ */
+export function ContainerShadow({ top, bottom }: { top: AnimatedStyle; bottom: AnimatedStyle }) {
+  const still = useReducedMotion();
+  const shown = useAnimatedStyle(() => {
+    const progress = drawnProgress(MOTION, still);
+    return {
+      opacity: progress >= 1 ? 0 : stretch(progress, FADES.surface[0], FADES.surface[1]),
+    };
+  });
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, top, shown]}>
+      <ContainerOutline bottom={bottom} out={SHADOW_REACH} box={SHADOW_BOX} />
     </Animated.View>
   );
 }

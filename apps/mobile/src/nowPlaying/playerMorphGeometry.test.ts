@@ -13,6 +13,7 @@ import {
   morphProgress,
   moveTo,
   placePart,
+  scrubberFade,
   stretch,
   windowRelativePillTop,
   type Move,
@@ -243,6 +244,31 @@ for (const one of PHONES)
           assert.ok(y + high <= container.y + container.height, `${where}: bottom`);
         }
       }
+    });
+
+    test("the scrubber shows only where the album line has left, both ways", () => {
+      const top = from.title.top! + pill.y;
+      const end = to.title.top!;
+      for (const room of [4, 12, 20, 40]) {
+        // The album line's bottom rests [room] over what the scrubber draws.
+        let last = 0;
+        for (const progress of STEPS) {
+          const below = creditsDrop(progress, top, end);
+          const shown = scrubberFade(progress, below, room);
+          const crossed = below > room + footDrop(progress);
+          if (crossed) assert.equal(shown, 0, `${progress} with ${room}`);
+          assert.ok(shown >= last, `it only ever comes in: ${progress} with ${room}`);
+          last = shown;
+        }
+        assert.equal(last, 1);
+        const mock = STEPS.filter((at) => stretch(at, ...FADES.foot) > 0);
+        assert.ok(
+          mock.some((at) => creditsDrop(at, top, end) > room + footDrop(at)),
+          "the foot's own fade would draw it across the line",
+        );
+      }
+      assert.equal(scrubberFade(1, 0, -6), 1, "with no room at rest it still shows");
+      assert.equal(scrubberFade(0.9, 20, -6), 0);
     });
 
     test("no part ever crosses another", () => {

@@ -19,17 +19,23 @@ const KEY = "__waveUiThread";
 const model: Model = { onUi: false, ui: [], js: [], frames: new Set() };
 Object.assign(globalThis, { [KEY]: model });
 
-/** Runs [read] on the UI thread, once it has done what JS sent it. */
-export const onUi = <T>(read: () => T): T => {
+/** Runs [read] on the UI thread before what JS sent it: a touch it heard first (#3286). */
+export const onUiFirst = <T>(read: () => T): T => {
   const before = model.onUi;
   model.onUi = true;
   try {
-    while (model.ui.length > 0) model.ui.shift()?.();
     return read();
   } finally {
     model.onUi = before;
   }
 };
+
+/** Runs [read] on the UI thread, once it has done what JS sent it. */
+export const onUi = <T>(read: () => T): T =>
+  onUiFirst(() => {
+    while (model.ui.length > 0) model.ui.shift()?.();
+    return read();
+  });
 
 /** Lets the UI thread draw [count] frames. JS hears nothing of them yet. */
 export const drawFrames = (count: number): void =>
