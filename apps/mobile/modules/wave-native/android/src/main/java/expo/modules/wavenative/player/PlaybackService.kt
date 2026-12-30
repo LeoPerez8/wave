@@ -5,7 +5,10 @@ import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -22,6 +25,7 @@ import android.util.Log
 import android.view.KeyEvent
 import androidx.annotation.OptIn
 import androidx.car.app.connection.CarConnection
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.Observer
 import androidx.media3.common.AudioAttributes
@@ -102,6 +106,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
       noteLoading()
       if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+        silencePause.goingOnByItself()
         // Not armed: a crossfade asked for this stop and called it off too late.
         if (smartPauseArmed) crossfade.pausedAtEnd() else exoPlayer?.play()
       }
@@ -239,7 +244,88 @@ class PlaybackService : MediaLibraryService() {
     stoppedEntry = null
     // The pause let audio focus go, so an app that plays since keeps it.
     if (otherAudioPlaying()) return
-    exoPlayer?.play()
+    playByItself()
+  }
+
+  /** Plays with nobody asking for it, which the volume at 0 still pauses ([SilencePause]). */
+  private fun playByItself() {
+    val player = exoPlayer ?: return
+    if (!player.playWhenReady) silencePause.goingOnByItself()
+    player.play()
+  }
+
+  private val silenceCheck: Runnable = Runnable { silencePause.check() }
+
+  /** Pauses while the media volume is at 0, and plays on when it rises in time. */
+  private val silencePause: SilencePause = SilencePause(
+    object : SilencePauseHost {
+      private val audio by lazy { getSystemService(AudioManager::class.java) }
+
+      override val nowMs get() = SystemClock.elapsedRealtime()
+      override val playing get() = exoPlayer?.isPlaying == true
+      override val key get() = exoPlayer?.currentMediaItem?.mediaId
+      override val silent
+        get() = !audio.isVolumeFixed && audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+      override val outputs
+        get() = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+          .filter { StreamReconnectPolicy.outputGone(listOf(it.type)) }
+          .map { it.id }.toSet()
+      override val otherAudio get() = otherAudioPlaying()
+
+      override fun pause() {
+        PauseLog.causes.note("Wave: the media volume is at 0", nowMs)
+        exoPlayer?.pause()
+      }
+
+      override fun resume() {
+        PauseLog.causes.note("Wave: the media volume rose", nowMs)
+        exoPlayer?.play()
+      }
+
+      override fun schedule(delayMs: Long?) {
+        main.removeCallbacks(silenceCheck)
+        if (delayMs != null) main.postDelayed(silenceCheck, delayMs)
+      }
+
+      override fun gaveUp() {
+        WaveLog.i(PauseLog.LOG_TAG, "Stays paused: no longer waiting for the media volume")
+        // Swiped away, Wave leaves nothing to keep the service for.
+        if (getSystemService(ActivityManager::class.java)?.appTasks?.isEmpty() == true) stopSelf()
+      }
+    },
+  )
+
+  private val silenceListener = object : Player.Listener {
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+      if (playWhenReady) silencePause.played()
+    }
+
+    override fun onIsPlayingChanged(isPlaying: Boolean) = silencePause.check()
+
+    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = silencePause.check()
+  }
+
+  private val volumeReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = silencePause.check()
+  }
+
+  private val volumeOutputs = object : AudioDeviceCallback() {
+    override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = silencePause.check()
+
+    override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = silencePause.check()
+  }
+
+  /** Android has no public volume callback; Media3 follows these same system broadcasts. */
+  private fun watchVolume() {
+    val filter = IntentFilter().apply { VOLUME_ACTIONS.forEach(::addAction) }
+    ContextCompat.registerReceiver(this, volumeReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    getSystemService(AudioManager::class.java)?.registerAudioDeviceCallback(volumeOutputs, main)
+  }
+
+  private fun unwatchVolume() {
+    unregisterReceiver(volumeReceiver)
+    getSystemService(AudioManager::class.java)?.unregisterAudioDeviceCallback(volumeOutputs)
+    main.removeCallbacks(silenceCheck)
   }
 
   private var reconnectWait: ReconnectWait? = null
@@ -327,7 +413,7 @@ class PlaybackService : MediaLibraryService() {
         player.seekTo(player.currentMediaItemIndex, resume.positionMs)
         player.prepare()
         // The session player handles audio focus, just as for a manual play.
-        player.play()
+        playByItself()
       }
     }
     watchOutput(reconnectWait != null)
@@ -481,7 +567,7 @@ class PlaybackService : MediaLibraryService() {
   private val sessionListeners: List<Player.Listener>
     get() = listOf(
       songEndListener, resumeListener, streamListener, unplayableFiles, crossfadeListener, runtimeListener,
-      pauseListener,
+      pauseListener, silenceListener,
     )
 
   /**
@@ -878,7 +964,9 @@ class PlaybackService : MediaLibraryService() {
     NormalizeVolume.init(this)
     val player = buildPlayer()
     takeSession(player, from = null)
+    watchVolume()
     StreamReconnectLink.onOwnerCommand = { moving ->
+      silencePause.ownerCommand()
       if (crossfade.inPause) {
         cancelSmartPause()
         if (moving) exoPlayer?.play()
@@ -1129,6 +1217,8 @@ class PlaybackService : MediaLibraryService() {
       taskRemovedInWait = true
       return
     }
+    // Stops once the wait for the volume gives up.
+    if (silencePause.waiting) return
     if (player == null || !player.playWhenReady || player.mediaItemCount == 0 ||
       player.playbackState == Player.STATE_ENDED
     ) {
@@ -1151,6 +1241,7 @@ class PlaybackService : MediaLibraryService() {
     stopWaitingLine = null
     main.removeCallbacks(signalRecheck)
     cancelReconnect()
+    unwatchVolume()
     ActiveWaveAudio.count = { 0 }
     stopLanguage?.invoke()
     stopLanguage = null
@@ -1529,6 +1620,13 @@ class PlaybackService : MediaLibraryService() {
       .setUsage(C.USAGE_MEDIA)
       .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
       .build()
+
+    /** The media volume changed, was muted, or music moved to another output with its own volume. */
+    val VOLUME_ACTIONS = listOf(
+      "android.media.VOLUME_CHANGED_ACTION",
+      "android.media.STREAM_MUTE_CHANGED_ACTION",
+      "android.media.STREAM_DEVICES_CHANGED_ACTION",
+    )
 
     const val CROSSFADE_LOG_TAG = "WaveCrossfade"
 
