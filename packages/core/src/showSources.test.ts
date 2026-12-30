@@ -223,3 +223,21 @@ test("Ticketmaster's venue clock matches Bandsintown independently of the phone 
     );
   }
 });
+
+test("a local-only Ticketmaster start in Rio cannot establish a UTC instant", () => {
+  const venue = { name: "Arena", city: { name: "Rio" }, country: { countryCode: "BR" } };
+  const event = {
+    id: "tm",
+    url: "https://ticketmaster.com.br/1",
+    dates: { start: { localDate: "2028-01-20", localTime: "20:00" } },
+    _embedded: { venues: [venue] },
+  };
+  const local = ticketmasterShows({ _embedded: { events: [event] } }, "joao")![0]!;
+  const utc = {
+    ...local,
+    id: "songkick:1",
+    venueStart: "2028-01-20T17:00:00",
+    startsAt: "2028-01-20T20:00:00Z",
+  };
+  assert.deepEqual(mergeShows([local, utc], "BR", Date.parse("2028-01-01")), [local, utc]);
+});
