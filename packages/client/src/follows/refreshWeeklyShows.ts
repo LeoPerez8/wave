@@ -43,6 +43,8 @@ export const refreshWeeklyShows = <E>(
         const now = Date.now();
         for (const { key, followedAt } of follows) {
           if (!allowed() || ports.accountId?.() !== account) return false;
+          // A local follow waiting for sync was never checked by the service.
+          if (!response.artistKeys.has(key)) continue;
           const artist = current.get(key);
           if (artist?.level !== "shows" || artist.followedAt !== followedAt) continue;
           const previous = cache.get(key);

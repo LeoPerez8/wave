@@ -33,7 +33,7 @@ const calendar = {
   online: () => true,
   ask: async (path: string) => {
     assert.equal(path, "/v1/shows/calendar");
-    return { shows: [weekly], suppressed: [] };
+    return { artistKeys: ["abba"], shows: [weekly], suppressed: [] };
   },
 };
 
@@ -84,13 +84,32 @@ test("the calendar groups by artist, applies cancellations and keeps independent
   await Effect.runPromise(
     refreshWeeklyShows(store, {
       ...calendar,
-      ask: async () => ({ shows: [blur], suppressed: [weekly] }),
+      ask: async () => ({ artistKeys: ["abba", "blur"], shows: [blur], suppressed: [weekly] }),
     }),
   );
   const saved = new Map(readFollowShows(db).artists.map((a) => [a.key, a]));
   assert.deepEqual(saved.get("abba")?.shows, [separate, { ...weekly, suppressed: true }]);
   assert.deepEqual(saved.get("blur")?.shows, [blur]);
   assert.equal(saved.get("blur")?.checkedAt, 0);
+});
+
+test("an empty calendar clears synced artists only and preserves a local follow awaiting sync", async (t) => {
+  const db = await openTestDatabase();
+  t.after(() => closeTestDatabase(db));
+  const store = databaseFollowStore(db);
+  await Effect.runPromise(store.setFollow({ name: "ABBA" }, "shows"));
+  await Effect.runPromise(refreshWeeklyShows(store, calendar));
+  const empty = (artistKeys: string[]) =>
+    Effect.runPromise(
+      refreshWeeklyShows(store, {
+        ...calendar,
+        ask: async () => ({ artistKeys, shows: [], suppressed: [] }),
+      }),
+    );
+  assert.equal(await empty(["blur"]), false);
+  assert.deepEqual(readFollowShows(db).artists[0]?.shows, [weekly]);
+  assert.equal(await empty(["abba"]), true);
+  assert.deepEqual(readFollowShows(db).artists[0]?.shows, []);
 });
 
 test("a provider request already in flight cannot erase the faster calendar result", async (t) => {
@@ -114,7 +133,7 @@ test("account switches, invalid replies and offline refreshes preserve the last 
   const store = databaseFollowStore(db);
   await Effect.runPromise(store.setFollow({ name: "ABBA" }, "shows"));
   await Effect.runPromise(refreshWeeklyShows(store, calendar));
-  const empty = { shows: [], suppressed: [] };
+  const empty = { artistKeys: ["abba"], shows: [], suppressed: [] };
   let account = "A";
   for (const over of [
     { country: () => "US" },
@@ -122,7 +141,8 @@ test("account switches, invalid replies and offline refreshes preserve the last 
     { enabled: () => false },
     { signedIn: async () => false },
     { ask: async () => ({ shows: [] }) },
-    { ask: async () => ({ shows: [{ ...weekly, id: "other" }], suppressed: [] }) },
+    { ask: async () => ({ shows: [], suppressed: [] }) },
+    { ask: async () => ({ ...empty, shows: [{ ...weekly, id: "other" }] }) },
     {
       accountId: () => account,
       ask: async () => {
