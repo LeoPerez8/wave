@@ -1,6 +1,6 @@
 import { useThemeColor } from "@/theme/useThemeColor";
 import { ShelfSlot } from "./ShelfSlot";
-import { showCardDate, type FollowShow, type FollowedArtist } from "@wave/core";
+import { contrastRatio, showCardDate, type FollowShow, type FollowedArtist } from "@wave/core";
 import { memo, useMemo, useRef } from "react";
 import { Linking, View, useWindowDimensions } from "react-native";
 
@@ -45,7 +45,11 @@ const ShowCard = memo(function ShowCard({
     () => ({ name: artist.name, imageUrl, thumbPath: null, artworkPath: null }),
     [artist.name, imageUrl],
   );
-  const edge = useThemeColor("secondary");
+  const ground = useThemeColor("background");
+  const dark = contrastRatio(ground, "#ffffff") > contrastRatio(ground, "#000000");
+  const paper = dark ? "#1c1c1e" : "#fafafa";
+  const ink = { color: dark ? "#f5f5f5" : "#19191b" };
+  const muted = { color: dark ? "#b9b9bd" : "#535357" };
   const portrait = cardWidth - stubWidth - 17;
   const serial = show.startsAt.slice(0, 10).replaceAll("-", "").slice(2);
   const touchX = useRef<number | null>(null);
@@ -70,8 +74,14 @@ const ShowCard = memo(function ShowCard({
     >
       <View
         pointerEvents="none"
-        className="flex-row overflow-hidden bg-fill"
-        style={{ width: cardWidth, borderRadius: 16, borderWidth: 1, borderColor: edge + "55" }}
+        className="flex-row overflow-hidden"
+        style={{
+          width: cardWidth,
+          borderRadius: 16,
+          borderWidth: 1,
+          backgroundColor: paper,
+          borderColor: dark ? "#39393c" : "#dddddf",
+        }}
       >
         <View
           className="flex-1 justify-between"
@@ -88,11 +98,11 @@ const ShowCard = memo(function ShowCard({
             style={{ paddingHorizontal: 6, minHeight: ((cardWidth * 250) / 460) * 0.22, gap: 5 }}
           >
             <View className="flex-1">
-              <Text numberOfLines={2} variant="body" weight={600}>
+              <Text numberOfLines={2} variant="body" weight={600} tone="none" style={ink}>
                 {artist.name}
               </Text>
             </View>
-            <Text variant="caption" weight={500} tone="secondary" tabular>
+            <Text variant="caption" weight={500} tone="none" style={muted} tabular>
               {date.day} {date.month}
             </Text>
           </View>
@@ -108,29 +118,31 @@ const ShowCard = memo(function ShowCard({
         >
           <View style={{ gap: 3 }}>
             <Text
+              tone="none"
+              style={ink}
               variant={show.city.length > 12 ? "caption" : "subheadline"}
               weight={500}
               numberOfLines={2}
             >
               {show.city}
             </Text>
-            <Text variant="footnote" tone="secondary" numberOfLines={2}>
+            <Text variant="footnote" tone="none" style={muted} numberOfLines={2}>
               {show.venue}
             </Text>
-            <Text variant="caption" weight={500} tone="secondary">
+            <Text variant="caption" weight={500} tone="none" style={muted}>
               {date.weekday}
               {date.time ? " \u00b7 " + date.time : ""}
             </Text>
           </View>
           <View style={{ gap: 5 }}>
-            <Barcode />
+            <Barcode color={ink.color} />
             <Text
               variant="caption"
               weight={500}
               tabular
-              tone="secondary"
+              tone="none"
               className="text-center"
-              style={{ letterSpacing: 3 }}
+              style={{ ...muted, letterSpacing: 3 }}
             >
               {serial}
             </Text>

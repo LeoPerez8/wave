@@ -516,3 +516,5 @@ The owner approved the six-card study with tap to exit full screen and swipe to 
 The owner chose a single stack with a fixed date column and rejected tearing and rotation on hold. Swiping anywhere on the ticket moves it to the back. The revised Canvas study is pending approval.
 
 The owner rejected the small portrait and the standalone HTML mockup. The revised Wave Canvas study uses the Home component with a large inset portrait, a name and date footer, and a perforated right stub matching the React Bits Tear Ticket reference. Pending review.
+
+The owner flagged the tinted ticket colour. The current Canvas study uses the reference graphite with neutral text and barcode ink, scoped to tickets. Pending review.
