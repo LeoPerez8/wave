@@ -45,6 +45,7 @@ import {
   useRef,
   useState,
   type ReactElement,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { useWindowDimensions, View, type AccessibilityActionInfo } from "react-native";
@@ -55,6 +56,7 @@ import Animated, {
   type EntryExitAnimationFunction,
   type ExitAnimationsValues,
   type LayoutAnimationFunction,
+  type SharedValue,
   useAnimatedReaction,
   useDerivedValue,
   useSharedValue,
@@ -103,6 +105,8 @@ import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPla
 import { PlaylistPill } from "./PlaylistPill";
 import { movePlaylistItem, removePlaylistItems } from "./playlists";
 import { useSpineEntries } from "./useSpine";
+import { MotionMark, usePresence } from "@/motion/MotionPresence";
+import { useRowArrivals } from "@/motion/rowArrivals";
 import { rowTransition } from "@/motion/rowTransition";
 import { useScreenSight } from "@/lib/screenSight";
 import { MotionSlot, leaveContent } from "@/motion/MotionSlot";
@@ -214,6 +218,9 @@ const shownEntry = (item: PlaylistPageEntry, removable: boolean): SongListEntry 
 
 const NO_MOVES: readonly AccessibilityActionInfo[] = [];
 
+const GONE = { opacity: 0 };
+const SHOWN = { opacity: 1 };
+
 /** The grip's target. */
 const GRIP_WIDTH = grid.stateCell + CELL * 2;
 /** How far the grip's target reaches over the row's end, so the row gives it the state cell alone. */
@@ -221,8 +228,14 @@ const GRIP_OVERLAP = CELL * 2;
 /** What a row with a grip, shown or not, and its lifted copy leave it. */
 const GRIP_ROOM = { accessoryWidth: GRIP_WIDTH - GRIP_OVERLAP } as const;
 
+function GripGlyph({ color }: { color: string }) {
+  return (
+    <IconGripVertical size={ICON.settings.size} color={color} strokeWidth={ICON.button.stroke} />
+  );
+}
+
 /** The grip, 48dp of target drawn in the 32dp state cell. */
-function Grip({ shown, color, height }: { shown: boolean; color: string; height: number }) {
+function Grip({ height, children }: { height: number; children: ReactNode }) {
   return (
     <View
       accessible={false}
@@ -230,14 +243,7 @@ function Grip({ shown, color, height }: { shown: boolean; color: string; height:
       className="items-end justify-center"
       style={{ width: GRIP_WIDTH, height, marginLeft: -GRIP_OVERLAP }}
     >
-      {/* Hidden, not removed, while selecting or finding: the rows keep their width. */}
-      {shown && (
-        <IconGripVertical
-          size={ICON.settings.size}
-          color={color}
-          strokeWidth={ICON.button.stroke}
-        />
-      )}
+      {children}
     </View>
   );
 }
@@ -288,6 +294,7 @@ const DraggableEntry = memo(function DraggableEntry({
   drag,
   lifted,
   grip,
+  arrival,
 }: {
   row: ReactElement<SongRowActions>;
   rowKey: string;
@@ -297,21 +304,30 @@ const DraggableEntry = memo(function DraggableEntry({
   lifted: boolean;
   /** The grip shows and drags: not while selecting or finding. */
   grip: boolean;
+  arrival: { readonly opacity: SharedValue<number> } | undefined;
 }) {
   const secondary = useThemeColor("secondary");
   const { pan, style } = useDraggedRow(drag, rowKey, index, grip);
+  const at = usePresence(rowKey, grip);
   const accessory = useMemo(
     () => (
       <GestureDetector gesture={pan}>
-        <Grip shown={grip} color={secondary} height={drag.rowHeight} />
+        <Grip height={drag.rowHeight}>
+          {/* Hidden, not removed, while selecting or finding: the rows keep their width. */}
+          {at && (
+            <MotionMark at={at}>
+              <GripGlyph color={secondary} />
+            </MotionMark>
+          )}
+        </Grip>
       </GestureDetector>
     ),
-    [pan, grip, secondary, drag.rowHeight],
+    [pan, at, secondary, drag.rowHeight],
   );
   return (
     <Animated.View
       exiting={exiting}
-      style={[{ height: drag.rowHeight, opacity: lifted ? 0 : 1 }, style]}
+      style={[{ height: drag.rowHeight }, lifted ? GONE : (arrival ?? SHOWN), style]}
     >
       {cloneElement(row, { accessory, ...GRIP_ROOM, handleWidth: grip ? GRIP_WIDTH : 0 })}
     </Animated.View>
@@ -394,6 +410,9 @@ export interface PlaylistSongs {
 
 /** Skeleton rows while nothing is read yet: enough to fill the screen under the head. */
 const PAGE_SKELETON_ROWS = 6;
+
+/** The longest playlist compared song by song as it changes, for the new ones to fade in. */
+const ARRIVALS_UP_TO = 500;
 
 const NO_MEMBERS: readonly CollaborationMember[] = [];
 const ignoreMenu = (): void => undefined;
@@ -711,11 +730,6 @@ export function PlaylistItems({
   useEffect(() => {
     if (!recommending) endRecommendationSelection();
   }, [recommending, endRecommendationSelection]);
-  // The section's rows follow their own selection, which the list hears through this.
-  const listExtra = useMemo(
-    () => ({ drag, recommendations: recommendationSelection }),
-    [drag, recommendationSelection],
-  );
   const suggestionsTop = lead + shown.length * rowHeight;
   useLayoutEffect(() => {
     // Before the head's height is known the section's place would read too high, as in sight.
@@ -729,13 +743,21 @@ export function PlaylistItems({
   }, []);
   const reduceMotion = useReducedMotion();
   // Legend keeps the position component for the lifetime of a recycled cell. Let it
-  // move only for Find, never for a drag or an anchored insertion above suggestions.
+  // move only for Find or a song removed or put back, never for a drag or an anchored insertion
+  // above suggestions.
   const screen = useScreenSight();
   const filtering = useSharedValue(false);
-  const previousMatches = useRef(found);
+  const previousMatches = useRef({ found, count: order.length });
   useLayoutEffect(() => {
-    const changed = previousMatches.current !== found;
-    previousMatches.current = found;
+    const before = previousMatches.current;
+    previousMatches.current = { found, count: order.length };
+    const edited =
+      skeletons === null &&
+      !anchored &&
+      before.count !== order.length &&
+      before.count > 0 &&
+      order.length > 0;
+    const changed = before.found !== found || edited;
     const duration = motionDuration(MOTION_MS.skipIn);
     const moving =
       duration > 0 && changed && !reduceMotion && !nativeRows && drag === null && screen.visible();
@@ -743,7 +765,7 @@ export function PlaylistItems({
     if (!moving) return;
     const timer = setTimeout(() => filtering.set(false), duration);
     return () => clearTimeout(timer);
-  }, [found, filtering, reduceMotion, nativeRows, drag, screen]);
+  }, [found, order.length, skeletons, anchored, filtering, reduceMotion, nativeRows, drag, screen]);
   const exitMatch = useCallback(
     (frame: ExitAnimationsValues) => {
       "worklet";
@@ -840,6 +862,19 @@ export function PlaylistItems({
           ],
     [items, shown, noSongs, found, order.length, recommending],
   );
+  // Songs as they come from online, or as one is added, fade in. Those kept on the phone are
+  // there at once.
+  const { arrivalOf } = useRowArrivals(data, itemKey, {
+    arrives:
+      found === null &&
+      data.length <= ARRIVALS_UP_TO &&
+      (items !== undefined || skeletons !== null),
+  });
+  // The section's rows follow their own selection, which the list hears through this.
+  const listExtra = useMemo(
+    () => ({ drag, recommendations: recommendationSelection, arrivalOf }),
+    [drag, recommendationSelection, arrivalOf],
+  );
   const rowOf = useCallback(
     (entry: PlaylistPageEntry) => shownEntry(entry, abilities.remove),
     [abilities.remove],
@@ -929,7 +964,11 @@ export function PlaylistItems({
       // No grip, nor its room, in a playlist whose songs can't be moved, or beside the date
       // spine: a sorted playlist can't be dragged, and the spine takes that room.
       if (!abilities.reorder || spine.show)
-        return <Animated.View exiting={exitMatch}>{row}</Animated.View>;
+        return (
+          <Animated.View exiting={exitMatch} style={arrivalOf(key)}>
+            {row}
+          </Animated.View>
+        );
       return (
         <DraggableEntry
           row={row as ReactElement<SongRowActions>}
@@ -939,6 +978,7 @@ export function PlaylistItems({
           drag={rowDrag}
           lifted={drag?.key === key}
           grip={!selecting && reorderable}
+          arrival={arrivalOf(key)}
         />
       );
     },
@@ -953,15 +993,18 @@ export function PlaylistItems({
       typed,
       adderOf,
       exitMatch,
+      arrivalOf,
     ],
   );
   const renderSlot = useCallback(
     ({ item }: { item: Item }) =>
       "kind" in item ? (
         item.kind === "empty" ? (
-          <NoSongs canAdd={abilities.addSongs} />
+          <Animated.View style={arrivalOf(EMPTY.kind)}>
+            <NoSongs canAdd={abilities.addSongs} />
+          </Animated.View>
         ) : playlistId === null ? null : (
-          <View onLayout={onSectionLayout}>
+          <Animated.View onLayout={onSectionLayout} style={arrivalOf(RECOMMENDATIONS.kind)}>
             <PlaylistRecommendations
               playlistId={playlistId}
               items={keptRows(read) ?? NO_ITEMS}
@@ -969,7 +1012,7 @@ export function PlaylistItems({
               selection={recommendationSelection}
               sectionSight={sectionSight}
             />
-          </View>
+          </Animated.View>
         )
       ) : null,
     [
@@ -980,6 +1023,7 @@ export function PlaylistItems({
       suggestions,
       recommendationSelection,
       sectionSight,
+      arrivalOf,
     ],
   );
 
@@ -1253,7 +1297,11 @@ export function PlaylistItems({
                   decorated: {
                     ...adderOf(data.find((item) => itemKey(item) === drag.key)),
                     ...GRIP_ROOM,
-                    accessory: <Grip shown color={secondary} height={rowHeight} />,
+                    accessory: (
+                      <Grip height={rowHeight}>
+                        <GripGlyph color={secondary} />
+                      </Grip>
+                    ),
                   },
                 }
           }

@@ -68,6 +68,7 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useListDownloadProgress } from "@/ytmusic/listDownloadProgress";
 import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import { playlistBrowseTabs, type PlaylistBrowseTab } from "./playlistBrowseTabs";
+import { Crossfade } from "@/motion/Crossfade";
 import { MotionSlot } from "@/motion/MotionSlot";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { MOTION_MS } from "@wave/core";
@@ -214,6 +215,7 @@ function PlaylistView({
         ? strings.collaborativePage.libraryDetail(count)
         : count
       : importProgressLine(progress, language));
+  const detailState = download !== null ? "download" : progress !== null ? "import" : "count";
   const ring = importRing(progress);
   const marks = { pinned, collaborative, changed: collaboration?.unseen === true };
   const card =
@@ -221,6 +223,7 @@ function PlaylistView({
       <PlaylistCardRow
         name={playlist.name}
         detail={detail}
+        detailState={detailState}
         plainDetail={download !== null || (collaborative && progress === null)}
         paths={playlist.thumbPaths}
         ring={ring}
@@ -233,6 +236,7 @@ function PlaylistView({
       <PlaylistCard
         name={playlist.name}
         detail={detail}
+        detailState={detailState}
         paths={playlist.thumbPaths}
         ring={ring}
         size={tile}
@@ -366,34 +370,40 @@ export function PlaylistsList({ empty }: { empty: string }) {
 
   if (playlists.length === 0) {
     return (
-      <ScrollView
-        ref={tabScroll}
-        className="flex-1"
-        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
-      >
-        {lead}
-        {header}
-        <MotionSlot swapKey={browseTab}>
-          {browseTab === "smart" ? (
-            <SmartInPlaylists
-              layout={layout}
-              tile={tile}
-              selecting={false}
-              empty={
-                <EmptyState
-                  icon={IconPlaylist}
-                  title={strings.library.nothingHereYet}
-                  message={strings.playlists.noSmartPlaylists}
-                />
-              }
-            />
-          ) : read !== "ready" ? (
-            <LibraryReadNote queryKey="playlists" state={read} list="playlists" />
-          ) : (
-            <EmptyState icon={IconPlaylist} title={strings.playlists.noPlaylists} message={empty} />
-          )}
-        </MotionSlot>
-      </ScrollView>
+      <Crossfade swapKey="empty" style={{ flex: 1 }}>
+        <ScrollView
+          ref={tabScroll}
+          className="flex-1"
+          contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
+        >
+          {lead}
+          {header}
+          <MotionSlot swapKey={browseTab}>
+            {browseTab === "smart" ? (
+              <SmartInPlaylists
+                layout={layout}
+                tile={tile}
+                selecting={false}
+                empty={
+                  <EmptyState
+                    icon={IconPlaylist}
+                    title={strings.library.nothingHereYet}
+                    message={strings.playlists.noSmartPlaylists}
+                  />
+                }
+              />
+            ) : read !== "ready" ? (
+              <LibraryReadNote queryKey="playlists" state={read} list="playlists" />
+            ) : (
+              <EmptyState
+                icon={IconPlaylist}
+                title={strings.playlists.noPlaylists}
+                message={empty}
+              />
+            )}
+          </MotionSlot>
+        </ScrollView>
+      </Crossfade>
     );
   }
 
@@ -428,7 +438,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
     );
 
   return (
-    <View className="flex-1">
+    <Crossfade swapKey="playlists" style={{ flex: 1 }}>
       <PlaylistTabPanel active={browseTab === "personal"}>{personal}</PlaylistTabPanel>
       {smartVisited && (
         <PlaylistTabPanel active={browseTab === "smart"}>
@@ -442,7 +452,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
           />
         </PlaylistTabPanel>
       )}
-    </View>
+    </Crossfade>
   );
 }
 

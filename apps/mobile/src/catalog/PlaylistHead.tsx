@@ -13,6 +13,7 @@ import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { Crossfade } from "@/motion/Crossfade";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
 
 /** A playlist's cover: its songs' mosaic (a Library playlist's) or its own artwork. */
@@ -123,9 +124,11 @@ export function PlaylistHead({ model }: { model: PlaylistHeadModel }) {
               </View>
             ) : (
               <LineWithActions actions={menu}>
-                <Text variant="catalog" tone="secondary" tabular>
-                  {model.furniture}
-                </Text>
+                <MotionSwap swapKey={model.furniture}>
+                  <Text variant="catalog" tone="secondary" tabular>
+                    {model.furniture}
+                  </Text>
+                </MotionSwap>
               </LineWithActions>
             )}
           </Crossfade>

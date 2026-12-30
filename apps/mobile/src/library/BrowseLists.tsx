@@ -37,6 +37,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { FilterPill } from "@/components/FilterPill";
 import { Text } from "@/components/Text";
 import { ScanProgressBanner } from "@/components/ScanProgressBanner";
+import { PartingRow, PartingRows } from "@/motion/PartingRows";
 import { openArtistActions } from "@/playback/ActionsMenu";
 import type { ActionItems } from "@/playback/actionTargets";
 import { selectableRow } from "@/selection/selectableRow";
@@ -55,7 +56,7 @@ import { FindFrame, FindHead, useFindInLegendList, type FindInList } from "./Fin
 import { useAlbums, useArtists, useFavoriteEntries, useLoadedAlbums, useScanStatus } from "./hooks";
 import type { AlbumRow, ArtistRow } from "@wave/client";
 import { openArtist } from "./routes";
-import { SpineHead, SpineRow } from "./SpineHead";
+import { SpineHead } from "./SpineHead";
 import { useSpine, useSpineEntries, type Spine } from "./useSpine";
 
 /** A list's count line, with its actions at the end ([sortControl]). */
@@ -241,8 +242,10 @@ function NameList<A>({
   const { legendProps } = useListScroll(find.initialOffset, true);
   const inset = find.found === null ? spine.rowInset : 0;
   const renderItem = useCallback(
-    ({ item }: { item: A }) => (
-      <SpineRow inset={inset}>{renderRow(item, selection, inset)}</SpineRow>
+    ({ item, index }: { item: A; index: number }) => (
+      <PartingRow index={index} style={{ marginRight: inset }}>
+        {renderRow(item, selection, inset)}
+      </PartingRow>
     ),
     [renderRow, selection, inset],
   );
@@ -259,31 +262,33 @@ function NameList<A>({
   return (
     <FindFrame find={find} of={findIn.of} aside={<FavoritesPill pill={favorites.pill} />}>
       <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
-        <AnimatedLegendList
-          {...legendProps}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          renderScrollComponent={heldAnimatedListScroll}
-          ref={list}
-          className="flex-1"
-          data={find.shown}
-          keyExtractor={keyOf}
-          renderItem={renderItem}
-          extraData={rowState}
-          estimatedItemSize={rowHeight}
-          getFixedItemSize={() => rowHeight}
-          recycleItems
-          contentContainerStyle={{
-            paddingLeft: grid.margin,
-            paddingRight: grid.margin,
-            paddingBottom: bottomInset,
-            minHeight: find.minHeight,
-          }}
-          initialScrollOffset={find.initialScrollOffset}
-          ListHeaderComponent={
-            <ListTop find={find} of={findIn.of} spine={spine} favorites={favorites} head={head} />
-          }
-        />
+        <PartingRows>
+          <AnimatedLegendList
+            {...legendProps}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            renderScrollComponent={heldAnimatedListScroll}
+            ref={list}
+            className="flex-1"
+            data={find.shown}
+            keyExtractor={keyOf}
+            renderItem={renderItem}
+            extraData={rowState}
+            estimatedItemSize={rowHeight}
+            getFixedItemSize={() => rowHeight}
+            recycleItems
+            contentContainerStyle={{
+              paddingLeft: grid.margin,
+              paddingRight: grid.margin,
+              paddingBottom: bottomInset,
+              minHeight: find.minHeight,
+            }}
+            initialScrollOffset={find.initialScrollOffset}
+            ListHeaderComponent={
+              <ListTop find={find} of={findIn.of} spine={spine} favorites={favorites} head={head} />
+            }
+          />
+        </PartingRows>
       </View>
       {spine.show && find.found === null && (
         <AlphabetSpine
@@ -312,6 +317,7 @@ const renderArtist = (artist: ArtistRow, selection: ListSelection<ArtistRow>) =>
   <ArtistCardRow
     name={artist.name}
     artist={artist}
+    opens={artist.id}
     {...selectableRow(
       artist,
       selection,

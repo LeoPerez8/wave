@@ -10,6 +10,7 @@ import { PlayShuffle } from "@/catalog/PlayShuffle";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   ScrollView,
+  StyleSheet,
   useWindowDimensions,
   View,
   type LayoutChangeEvent,
@@ -26,6 +27,8 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { ArtistImage, type ArtistImageSource } from "@/catalog/ArtistImage";
+import { HeroScrim } from "@/catalog/artistFlight";
+import { HERO_NAME_SIZE, heroPlaces } from "@/catalog/artistHero";
 import { CELL, grid } from "@/catalog/grid";
 import {
   AlbumCardSkeleton,
@@ -39,31 +42,29 @@ import { UnderlinedTabs } from "@/components/UnderlinedTabs";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
-import { useThemeColor } from "@/theme/useThemeColor";
+import { Crossfade } from "@/motion/Crossfade";
+import { MotionSlot } from "@/motion/MotionSlot";
+import { FlightEnd } from "@/motion/FlightLayer";
 import { layoutDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import type { FollowTarget } from "@wave/client/db/follows";
 
 import { useFollowAction } from "./FollowButton";
 
-/** The hero photo's height as a share of the screen's width: the tabs stay on the first screen. */
-const HERO_SHARE = 0.92;
-
-/** The scrim's share of the hero, from its foot: the name sits on it. */
-const SCRIM_SHARE = 0.72;
-
 /** The photo fades into the page behind the title and playback controls. */
 export function ArtistHero({
   artist,
   loading = false,
+  flight = "",
   onPlay,
 }: {
   artist: ArtistImageSource;
   loading?: boolean;
+  /** The flight that opened the page (`usePageFlight`): the photo and name land here. */
+  flight?: string;
   onPlay: ((shuffle: boolean) => void) | null;
 }) {
   const { width } = useWindowDimensions();
-  const background = useThemeColor("background");
-  const height = Math.round(width * HERO_SHARE);
+  const { height, photoTop, scrim } = heroPlaces(width);
   const unknownImage =
     loading && artist.thumbPath === null && artist.artworkPath === null && artist.imageUrl == null;
   return (
@@ -77,7 +78,12 @@ export function ArtistHero({
         paddingBottom: CELL,
       }}
     >
-      <View style={{ position: "absolute", top: -(width - height) / 2, left: 0 }}>
+      <FlightEnd
+        flight={flight}
+        part="portrait"
+        radius={0}
+        style={{ position: "absolute", top: photoTop, left: 0 }}
+      >
         <ArtistImage
           artist={artist}
           size={width}
@@ -87,52 +93,51 @@ export function ArtistHero({
             unknownImage ? <HiddenSkeletonBox width={width} height={width} /> : undefined
           }
         />
-      </View>
+      </FlightEnd>
       <View
         pointerEvents="none"
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          bottom: 0,
-          top: height * (1 - SCRIM_SHARE),
-          backgroundImage: [
-            {
-              type: "linear-gradient",
-              direction: "to bottom",
-              colorStops: [
-                { color: `${background}00`, positions: ["0%"] },
-                { color: `${background}B3`, positions: ["55%"] },
-                { color: background, positions: ["100%"] },
-              ],
-            },
-          ],
-        }}
-      />
+        style={{ position: "absolute", left: 0, right: 0, bottom: 0, top: scrim.top }}
+      >
+        <HeroScrim />
+        <FlightEnd flight={flight} part="scrim" style={StyleSheet.absoluteFill} />
+      </View>
       <View style={{ paddingHorizontal: grid.margin, alignItems: "center", gap: CELL }}>
-        {artist.name === "" ? (
-          // The index role's line (global.css), its bar on the scrim where the name will be.
-          loading && (
-            <View style={{ width: "60%" }}>
-              <HiddenSkeletonLine lineHeight={64} width="100%" />
-            </View>
-          )
-        ) : (
-          <CompactTitleMark>
-            <Text
-              variant="largeTitle"
-              weight={300}
-              className="text-center"
-              accessibilityRole="header"
-              numberOfLines={2}
-            >
-              {artist.name}
-            </Text>
-          </CompactTitleMark>
-        )}
-        {onPlay !== null && (
-          <PlayShuffle pills onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
-        )}
+        <Crossfade
+          swapKey={artist.name === "" ? "loading" : "name"}
+          style={{ alignSelf: "stretch", alignItems: "center" }}
+        >
+          {artist.name === "" ? (
+            // The index role's line (global.css), its bar on the scrim where the name will be.
+            loading && (
+              <View style={{ width: "60%" }}>
+                <HiddenSkeletonLine lineHeight={64} width="100%" />
+              </View>
+            )
+          ) : (
+            <CompactTitleMark>
+              <FlightEnd flight={flight} part="name" size={HERO_NAME_SIZE}>
+                <Text
+                  variant="largeTitle"
+                  weight={300}
+                  className="text-center"
+                  accessibilityRole="header"
+                  numberOfLines={2}
+                >
+                  {artist.name}
+                </Text>
+              </FlightEnd>
+            </CompactTitleMark>
+          )}
+        </Crossfade>
+        <View style={{ marginTop: -CELL, alignSelf: "stretch" }}>
+          <MotionSlot>
+            {onPlay !== null && (
+              <View style={{ paddingTop: CELL, alignItems: "center" }}>
+                <PlayShuffle pills onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
+              </View>
+            )}
+          </MotionSlot>
+        </View>
       </View>
     </View>
   );

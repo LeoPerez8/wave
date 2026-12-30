@@ -70,6 +70,28 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
 - In the rules editor, rules, groups and the second year open and close their own space. Filtering a
   rule's values slides the ones that stay; scrolling them never animates.
 
+## Artist, album and playlist pages (#3312)
+
+- **The portrait becomes the artist page.** The portrait tapped in a list grows into the page's top
+  photo and the name grows into its place, while the page under them fades in. Back takes them home.
+  - Only with the artist's picture already on the phone. One still online and an initial open the page
+    as before: the tap never waits for a picture.
+  - Such a page fades in instead of sliding, because a slide would carry the list off under the
+    photo. In Library › Artists the rows above and below part. They are gone by the time Android's
+    own fade hides the list, since a slower step would never be seen.
+- **Accepting an invite puts you among the members.** Once the service confirms, the bar folds into
+  your picture, which rises to your place on the members line. A failure
+  leaves the whole bar. The playlist's page takes the preview's place only after you land.
+  - Motion never reorders members: the owner stays first and you land last, in the place the
+    playlist's page keeps for you. With more members than fit, you land on the last circle and fade
+    away there, as the names count you in.
+- Songs, albums and artists that reach an open page from online fade in, in their place. What the
+  phone already had is there at once, and so are the results of a search as it's typed.
+- Rows close up around a song removed from a playlist and open for one put back. With the suggestions
+  in sight they don't, because the page holds the suggestions still. A playlist longer than 500 songs
+  isn't compared for new ones.
+- An artist's tabs fade as a whole: their rows aren't the same list, so none slides.
+
 ## Now Playing, party requests and sharing (#3309)
 
 The cover, title and artist are the song, so a screen that shows the same song receives them instead

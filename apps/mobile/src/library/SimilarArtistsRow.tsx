@@ -63,6 +63,7 @@ export function SimilarArtistsRow({
               key={artist.browseId}
               name={library.name}
               artist={library}
+              opens={selecting ? undefined : library.id}
               size={COVER_ROW_TILE}
               onPress={selecting ? ignore : () => openSimilar(artist)}
             />

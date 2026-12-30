@@ -65,6 +65,11 @@ export const MOTION_MS = {
   searchGlyph: 520,
   /** A genre family's bar splitting into its genres' bars, and closing again. */
   familySplit: 760,
+  /** A tapped portrait growing into the artist page's photo, and back. */
+  portraitToPage: 620,
+  /** An accepted invite's bar folding into your picture, which then rises to the members line. */
+  inviteFold: 340,
+  inviteRise: 560,
   /** An accepted party request going down to its place in the queue. */
   requestAccepted: 760,
 } as const;
