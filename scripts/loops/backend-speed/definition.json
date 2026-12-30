@@ -216,6 +216,11 @@
       "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
     },
     {
+      "name": "wave-sync GET /v1/shows/calendar",
+      "weight": 1,
+      "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"
+    },
+    {
       "name": "wave-sync GET /v1/looks",
       "weight": 1,
       "justified": "Cloudflare's analytics give no CPU by route; #2837 makes the Workers report it"

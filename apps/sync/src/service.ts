@@ -1543,6 +1543,10 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     );
   });
 
+  const showsCalendar = withSession(async (_context, session) =>
+    proxiedAnswer(JSON.stringify(await followedCalendar(db, session.accountId, limits.maxFollows))),
+  );
+
   /** Each route by method and path. */
   const routes: Readonly<Record<string, Route>> = {
     "POST /v1/session": createSession,
@@ -1575,11 +1579,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     "GET /v1/ticketmaster/attractions": ticketmaster,
     "GET /v1/ticketmaster/events": ticketmaster,
     "GET /v1/shows": shows,
-    "GET /v1/shows/calendar": withSession(async (_context, session) =>
-      proxiedAnswer(
-        JSON.stringify(await followedCalendar(db, session.accountId, limits.maxFollows)),
-      ),
-    ),
+    "GET /v1/shows/calendar": showsCalendar,
     "GET /v1/looks": lookGallery,
     "POST /v1/looks/apply": applyLook,
     "POST /v1/logs": uploadLog,
