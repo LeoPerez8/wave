@@ -113,20 +113,14 @@ left edge.
 
 ## The cover over a crossfade (#3340)
 
-- **The cover turns on the beat.** Songs that overlap turn the player's cover in Wave's liquid along with
-  the mix: it gathers at the edge, creeps in a little on each beat, then crosses the rest and ends on a
-  beat. The owner chose this from an interactive study, and chose 2 s whatever the length of the mix,
-  since the player already shows the new song by then. A shorter mix fits the motion to its own length.
-  - It begins with the mix, as the title and the times change, and lands on the beat nearest where
-    the study's did, so the cover is usually whole between 1 and 1.8 s in.
-  - The beat is the one Smart Crossfade measured beside the join, the next song's before the last
-    one's. With the seconds chosen by hand nothing is measured, and it keeps the study's pace.
-  - Songs that meet with no overlap, or less than the ordinary change of cover takes, keep that change.
-- Pausing holds the liquid where it is. A skip or a seek ends it quickly from there.
-- The cover answers taps and holds throughout, because both covers act on the playing song. Its rounded
-  corners stay still while the liquid bends the picture inside them.
-- With Remove animations the covers fade over the same time, the one change there that isn't immediate:
-  the owner asked for it, since the sound is changing gradually too.
+- **The cover turns on the beat.** When songs overlap, the player's cover gathers at the edge, creeps in on
+  each beat and crosses the rest to end on one. The owner chose 2 s from a study, however long the
+  mix. A shorter mix fits its own length, and one shorter than the ordinary change keeps that.
+  - It lands on the beat nearest the study's, usually 1 to 1.8 s in.
+  - The beat is Smart Crossfade's own measurement. Without one, as with seconds chosen by hand, it keeps
+    the study's pace.
+- Pausing holds it; a skip or a seek ends it quickly from there. The cover answers touches throughout.
+- With Remove animations the covers still fade over that time, because the sound changes gradually too.
 
 ## Mini player, tab bar, toasts and menus (#3310)
 
