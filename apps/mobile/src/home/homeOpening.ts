@@ -179,6 +179,9 @@ export const DISCOVER_ROW_HEAD = {
   gap: CELL * 1.5,
 } as const;
 
+/** Fits a control's 48dp target into the title line, over the space above and below it. */
+export const HEADING_TARGET_MARGIN = (SHELF_TITLE_LINE - CELL * 6) / 2;
+
 /** Discover has no heading (#1696): its first row's head over its tiles. */
 const DISCOVER_TOP = DISCOVER_ROW_HEAD.lead + DISCOVER_ROW_HEAD.line + DISCOVER_ROW_HEAD.gap;
 

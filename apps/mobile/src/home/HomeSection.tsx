@@ -642,7 +642,7 @@ const MagicQueuePage = memo(function MagicQueuePage({
  * pages swiped sideways (Core's `magicQueuePages`), each up to nine songs in
  * an adaptive grid, all drawn by one rule, so no page has a name. A tap on a
  * song starts a Magic Queue from it, its long-press opens the song's menu.
- * The footer pairs an adjustable page indicator with Refresh. TalkBack
+ * Its heading ends with an adjustable page indicator, then Refresh. TalkBack
  * hears each move. Refresh draws only the visible page again,
  * with a "New songs" toast and Undo. The row comes back on the page it was
  * left on. With one page there are no dots and nothing to swipe. Pulling

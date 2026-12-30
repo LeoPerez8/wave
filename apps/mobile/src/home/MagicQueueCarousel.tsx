@@ -15,6 +15,8 @@ import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { useStagedCount } from "@/lib/stagedCount";
 import { magicQueueCarouselRestarts, pagerMounts, type MagicQueueCarouselRow } from "@wave/core";
 
+import { HEADING_TARGET_MARGIN } from "./homeOpening";
+
 /** A page of the carousel: what it draws, under a [key] that stays its own. */
 export interface CarouselPage {
   readonly key: string;
@@ -213,7 +215,7 @@ export const CarouselPageDots = memo(function CarouselPageDots({
         minWidth: CELL * 6,
         justifyContent: "flex-end",
         minHeight: inline ? CELL * 6 : CELL * 5.5,
-        marginVertical: inline ? -11 : 0,
+        marginVertical: inline ? HEADING_TARGET_MARGIN : 0,
       }}
     >
       <PageDots count={count} index={index} max={MAX_DOTS} pill={CELL * 2} rest={REST} />
