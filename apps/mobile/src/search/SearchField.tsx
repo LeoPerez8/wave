@@ -2,13 +2,23 @@ import { ICON } from "@wave/core";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import IconX from "@tabler/icons-react-native/IconX";
-import { type ComponentRef, type Ref, useState } from "react";
+import { type ComponentRef, type Ref, useEffect, useState } from "react";
 import { StyleSheet, type TextInput, View } from "react-native";
+import Animated, {
+  Easing,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import { MOTION_MS } from "@wave/core";
 
 import { CELL, grid } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
 import { RecognizeIcon } from "@/components/RecognizeIcon";
 import { TextField } from "@/components/TextField";
+import { Crossfade } from "@/motion/Crossfade";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { textStyle } from "@/components/textVariants";
 import { countTyping } from "@/lib/interactionCounts";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -23,6 +33,7 @@ const TARGET = CELL * 6;
  * Back's sits on the margin of a pushed screen).
  */
 const OVERHANG = (TARGET - ICON.button.size) / 2;
+const FOCUS_EASE = Easing.out(Easing.cubic);
 
 type Props = {
   ref?: Ref<ComponentRef<typeof TextInput>>;
@@ -69,7 +80,21 @@ export function SearchField({
 }: Props) {
   const { strings } = useLocalisation();
   const secondary = useThemeColor("secondary");
+  const [separator, accent] = useThemeColor(["separator", "accent"]);
   const [focused, setFocused] = useState(false);
+  const reduced = useReducedMotion();
+  const focus = useSharedValue(focused ? 1 : 0);
+  useEffect(() => {
+    focus.set(
+      withTiming(focused ? 1 : 0, {
+        ...timingConfig(reduced ? 0 : motionDuration(MOTION_MS.tabSwitch)),
+        easing: FOCUS_EASE,
+      }),
+    );
+  }, [focus, focused, reduced]);
+  const line = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(focus.get(), [0, 1], [separator, accent]),
+  }));
   return (
     <View>
       <View className="flex-row items-center" style={{ height: grid.row }}>
@@ -104,20 +129,24 @@ export function SearchField({
           accessibilityLabel={accessibilityLabel}
         />
         <View style={{ width: TARGET, height: TARGET, marginRight: -OVERHANG }}>
-          {value.length > 0 ? (
-            <IconButton
-              icon={IconX}
-              label={strings.playbackText.clearSearch}
-              onPress={() => {
-                onChange("");
-                onClear?.();
-              }}
-              tone="secondary"
-              size={TARGET}
-              iconSize={ICON.button.size}
-            />
-          ) : (
-            onRecognize !== undefined && (
+          <Crossfade
+            swapKey={value.length > 0 ? "clear" : onRecognize === undefined ? "empty" : "recognize"}
+            duration={MOTION_MS.searchCrossfade}
+            style={StyleSheet.absoluteFill}
+          >
+            {value.length > 0 ? (
+              <IconButton
+                icon={IconX}
+                label={strings.playbackText.clearSearch}
+                onPress={() => {
+                  onChange("");
+                  onClear?.();
+                }}
+                tone="secondary"
+                size={TARGET}
+                iconSize={ICON.button.size}
+              />
+            ) : onRecognize !== undefined ? (
               <IconButton
                 icon={RecognizeIcon}
                 label={strings.playbackText.recognizeSong}
@@ -126,14 +155,11 @@ export function SearchField({
                 size={TARGET}
                 iconSize={ICON.button.size}
               />
-            )
-          )}
+            ) : null}
+          </Crossfade>
         </View>
       </View>
-      <View
-        className={focused ? "bg-accent" : "bg-separator"}
-        style={{ height: StyleSheet.hairlineWidth }}
-      />
+      <Animated.View style={[{ height: StyleSheet.hairlineWidth }, line]} />
     </View>
   );
 }

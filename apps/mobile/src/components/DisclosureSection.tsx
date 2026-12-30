@@ -1,7 +1,13 @@
 import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
-import IconChevronUp from "@tabler/icons-react-native/IconChevronUp";
-import type { ReactNode } from "react";
+import { MOTION_MS } from "@wave/core";
+import { useEffect, type ReactNode } from "react";
 import { View } from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
@@ -9,6 +15,8 @@ import { SettingsRow } from "@/components/SettingsRow";
 import { Text } from "@/components/Text";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { Press } from "@/motion/Press";
+import { MotionSlot } from "@/motion/MotionSlot";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 
 /** A quiet, accessible disclosure used by account, folder and collaboration rows. */
 export function DisclosureSection({
@@ -36,7 +44,22 @@ export function DisclosureSection({
   accountHeader?: boolean;
 }) {
   const secondary = useThemeColor("secondary");
-  const Chevron = expanded ? IconChevronUp : IconChevronDown;
+  const reduced = useReducedMotion();
+  const rotation = useSharedValue(expanded ? 1 : 0);
+  useEffect(() => {
+    rotation.set(
+      withTiming(expanded ? 1 : 0, {
+        ...timingConfig(reduced ? 0 : motionDuration(MOTION_MS.tabSwitch)),
+        easing: Easing.out(Easing.cubic),
+      }),
+    );
+  }, [expanded, reduced, rotation]);
+  const arrow = useAnimatedStyle(() => ({ transform: [{ rotate: `${rotation.get() * 180}deg` }] }));
+  const chevron = (
+    <Animated.View style={arrow}>
+      <IconChevronDown size={20} color={secondary} strokeWidth={1.5} />
+    </Animated.View>
+  );
   return (
     <View>
       <View className="flex-row items-center">
@@ -80,7 +103,7 @@ export function DisclosureSection({
                     {value}
                   </Text>
                 )}
-                <Chevron size={20} color={secondary} strokeWidth={1.5} />
+                {chevron}
               </View>
             </View>
           ) : (
@@ -91,16 +114,18 @@ export function DisclosureSection({
               line={detail}
               value={value}
               leading={leading}
-              trailing={<Chevron size={20} color={secondary} strokeWidth={1.5} />}
+              trailing={chevron}
             />
           )}
         </Press>
         {action}
       </View>
       <Hairline />
-      {expanded && (
-        <View style={indent === 0 ? undefined : { paddingLeft: indent }}>{children}</View>
-      )}
+      <MotionSlot>
+        {expanded && (
+          <View style={indent === 0 ? undefined : { paddingLeft: indent }}>{children}</View>
+        )}
+      </MotionSlot>
     </View>
   );
 }

@@ -7,12 +7,18 @@ import {
   type ArtistTabEntry,
 } from "@wave/core";
 import { PlayShuffle } from "@/catalog/PlayShuffle";
-import { useState, type ReactNode } from "react";
-import { ScrollView, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  ScrollView,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+  type ScrollViewInstance,
+  type ViewInstance,
+} from "react-native";
 import Animated, {
   useAnimatedReaction,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withTiming,
   type SharedValue,
@@ -34,6 +40,7 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { useThemeColor } from "@/theme/useThemeColor";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import type { FollowTarget } from "@wave/client/db/follows";
 
 import { useFollowAction } from "./FollowButton";
@@ -206,7 +213,10 @@ export function PinnedArtistTabBar({
     [scroll, barTop, headerHeight],
   );
   const fade = useAnimatedStyle(() => ({
-    opacity: withTiming(pinned.get() ? 1 : 0, { duration: reduceMotion ? 0 : MOTION_MS.tabSwitch }),
+    opacity: withTiming(
+      pinned.get() ? 1 : 0,
+      timingConfig(reduceMotion ? 0 : motionDuration(MOTION_MS.tabSwitch)),
+    ),
   }));
   return (
     <Animated.View
@@ -245,8 +255,26 @@ export function ReleaseKindPills({
   onChange: (kind: ArtistReleaseKind) => void;
 }) {
   const { strings } = useLocalisation();
+  const reduced = useReducedMotion();
+  const strip = useRef<ScrollViewInstance>(null);
+  const items = useRef<Partial<Record<ArtistReleaseKind, ViewInstance | null>>>({});
+  useLayoutEffect(() => {
+    const row = strip.current;
+    const item = items.current[current];
+    if (!row || !item) return;
+    const viewport = row.getBoundingClientRect();
+    const target = item.getBoundingClientRect();
+    const delta =
+      target.left < viewport.left
+        ? target.left - viewport.left
+        : target.right > viewport.right
+          ? target.right - viewport.right
+          : 0;
+    if (delta !== 0) row.scrollTo({ x: Math.max(0, row.scrollLeft + delta), animated: !reduced });
+  }, [current, reduced]);
   return (
     <ScrollView
+      ref={strip}
       horizontal
       showsHorizontalScrollIndicator={false}
       style={{ marginHorizontal: -grid.margin, flexGrow: 0 }}
@@ -258,13 +286,19 @@ export function ReleaseKindPills({
       }}
     >
       {kinds.map(({ kind, label }) => (
-        <FilterPill
+        <View
           key={kind}
-          label={strings.library[label]}
-          appearance="discography"
-          selected={kind === current}
-          onPress={() => onChange(kind)}
-        />
+          ref={(view) => {
+            items.current[kind] = view;
+          }}
+        >
+          <FilterPill
+            label={strings.library[label]}
+            appearance="discography"
+            selected={kind === current}
+            onPress={() => onChange(kind)}
+          />
+        </View>
       ))}
     </ScrollView>
   );

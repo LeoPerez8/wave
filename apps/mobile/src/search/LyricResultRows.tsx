@@ -9,19 +9,14 @@ import {
 } from "@wave/core";
 import type { GeniusLyricsHit } from "@wave/core";
 import { joinArtists } from "@wave/core";
-import {
-  ActivityIndicator,
-  Pressable,
-  useWindowDimensions,
-  View,
-  type TextStyle,
-} from "react-native";
+import { ActivityIndicator, useWindowDimensions, View, type TextStyle } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { artworkUri } from "@wave/client/artworkUri";
 import { CELL, grid, lyricRowHeight, twoLineRowHeight } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import { Press } from "@/motion/Press";
 import { FOOTNOTE_SIZE } from "@/components/textVariants";
 import { useLocalisation } from "@/localisation/localisation";
 import { openMixedSongActions } from "@/songs/mixedSongs";
@@ -131,7 +126,7 @@ export function LyricResultRow({
   return (
     // The time is a button of its own beside the row, so TalkBack reaches both.
     <View className="flex-row items-center" style={{ height }}>
-      <Pressable
+      <Press
         accessibilityRole="button"
         accessibilityLabel={`${title}, ${displayNames(artist, language)}. ${hit.line}`}
         className="flex-1 flex-row items-center"
@@ -170,7 +165,7 @@ export function LyricResultRow({
             ))}
           </Text>
         </View>
-      </Pressable>
+      </Press>
       {timeMs !== null && (
         <LyricTime timeMs={timeMs} height={height} selecting={selecting} onPress={onPlayFrom} />
       )}
@@ -250,7 +245,7 @@ export function GeniusLyricResultRow({
   const tertiary = useThemeColor("tertiary");
   const { width, fontScale } = useWindowDimensions();
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={strings.playbackText.geniusLyricsResult(hit.title, hit.artist)}
       className="flex-row items-center"
@@ -273,6 +268,6 @@ export function GeniusLyricResultRow({
       </View>
       {/* Its song is being looked up (the Library, then YT Music) before it plays. */}
       {pending && <ActivityIndicator size="small" color={tertiary} />}
-    </Pressable>
+    </Press>
   );
 }

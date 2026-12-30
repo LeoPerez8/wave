@@ -1,8 +1,7 @@
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { displayNames, ICON, RADIUS } from "@wave/core";
-import * as Haptics from "expo-haptics";
 import type { ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { EntryLine } from "@/catalog/EntryLine";
@@ -12,15 +11,13 @@ import { Mosaic } from "@/catalog/Mosaic";
 import { Text } from "@/components/Text";
 import { countInteraction } from "@/lib/interactionCounts";
 import { useLocalisation } from "@/localisation/localisation";
+import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { ACTION_ICONS, type ActionIcon, type MenuAction } from "@/playback/actionIcons";
 import type { MenuDestination } from "@/playback/menuDestinations";
 
 /** A destination's thumbnail: as tall as a song row's cover. */
 const THUMB = CELL * 5;
-
-/** How far a touched row dims: as far as a `Press` does. */
-const PRESSED_OPACITY = 0.65;
 
 export type MenuRowProps = {
   label: string;
@@ -112,22 +109,22 @@ export function MenuRow({
   const { language } = useLocalisation();
   const spoken = displayNames(detail === undefined ? named : `${named}, ${detail}`, language);
   const row = (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={lineInLabel ? `${spoken}, ${line}` : spoken}
       accessibilityHint={lineInLabel ? accessibilityHint : (accessibilityHint ?? line)}
       accessibilityState={selected === undefined ? undefined : { selected }}
+      haptic="selection"
       onPress={() => {
         countInteraction("menuAction");
-        void Haptics.selectionAsync();
         onPress();
       }}
-      style={({ pressed }) => ({
+      style={{
         flex: trailing === undefined ? undefined : 1,
         minHeight: 48,
         justifyContent: "center",
-        opacity: pressed || highlighted ? PRESSED_OPACITY : 1,
-      })}
+      }}
+      highlighted={highlighted}
     >
       <View
         className="flex-row items-center"
@@ -167,7 +164,7 @@ export function MenuRow({
         )}
       </View>
       {trailing === undefined && divider && <Hairline />}
-    </Pressable>
+    </Press>
   );
   if (trailing === undefined) return row;
   return (

@@ -3,7 +3,13 @@ import { test } from "node:test";
 import { createElement, useState, type ComponentProps } from "react";
 import { act, create } from "react-test-renderer";
 
-import { iconStubs, loadWithStubs, nativeStubs, stubImports } from "../perf/renderHarness.ts";
+import {
+  iconStubs,
+  loadWithStubs,
+  nativeStubs,
+  stubImports,
+  stubModule,
+} from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -22,7 +28,20 @@ const [{ DisclosureSection }] = await loadWithStubs<[typeof import("./Disclosure
       "@/motion/Press": {
         Press: `"button"`,
       },
+      "@/motion/motionDuration": { useReducedMotion: `() => false` },
     }),
+    "@/motion/MotionSlot": stubModule(`
+      import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
+      export const MotionSlot = ({children}) => createElement("view", null, children);
+    `),
+    "react-native-reanimated": stubModule(`
+      import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
+      export const Easing = { out: value => value, cubic: "cubic" };
+      export const useAnimatedStyle = read => read();
+      export const useSharedValue = initial => ({ get: () => initial, set: () => {} });
+      export const withTiming = value => value;
+      export default { View: props => createElement("animatedView", props, props.children) };
+    `),
     ...iconStubs({ IconChevronDown: "IconChevronDown", IconChevronUp: "IconChevronUp" }),
   },
 );
@@ -106,10 +125,7 @@ test("account headers keep their spacing, wrap long states, and separate expande
   assert.equal(tree.root.findAllByType("account-settings" as never).length, 1);
   assert.equal(tree.root.findAllByType("hairline" as never).length, 1);
   const sectionChildren = tree.root.findByType("view" as never).children;
-  assert.deepEqual(
-    sectionChildren.map((child) => String(typeof child === "string" ? child : child.type)),
-    ["view", "hairline", "view"],
-  );
+  assert.equal(sectionChildren.length, 3, "expanded details occupy the disclosure slot");
   await act(async () => tree.unmount());
 });
 

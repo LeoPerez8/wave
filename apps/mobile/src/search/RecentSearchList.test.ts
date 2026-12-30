@@ -17,11 +17,22 @@ const [{ RecentSearchList }] = await loadWithStubs<[typeof import("./RecentSearc
   {
     ...nativeStubs(),
     ...iconStubs({ IconX: "x", IconSearch: "search" }),
-    "react-native": stubModule('export const ScrollView="scroll", View="view";'),
+    "react-native": stubModule(
+      'export const ScrollView="scroll", View="view", StyleSheet={absoluteFill:{}};',
+    ),
     "react-native-reanimated": stubModule(`
       export * from "${countingReanimated}";
       export { default } from "${countingReanimated}";
+      export const FadeIn = { duration: () => ({ reduceMotion: () => ({}) }) };
+      export const FadeOut = { duration: () => ({ reduceMotion: () => ({}) }) };
+      export const ReduceMotion = { Never: "never" };
       export const useReducedMotion=()=>globalThis.__recent.reduced, LayoutAnimationConfig=({children})=>children;
+    `),
+    "@/motion/motionDuration": stubModule(`
+      export const useReducedMotion = () => globalThis.__recent.reduced;
+      export const motionDuration = value => value;
+      export const layoutDuration = value => value;
+      export const timingConfig = duration => ({ duration });
     `),
     "@/catalog/ArtistImage": stubModule('export const ArtistImage="artist";'),
     "@/catalog/Artwork": stubModule('export const Artwork="art";'),

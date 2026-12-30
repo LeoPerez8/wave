@@ -31,6 +31,10 @@ export const MOTION_MS = {
   rowRemoval: 160,
   /** The artist page's tab underline sliding to the tab chosen, and its tab bar fading in pinned. */
   tabSwitch: 180,
+  /** A segmented control's selected pill moving to the chosen segment. */
+  segmentSwitch: 220,
+  /** Search changing between recents, loading, and results in place. */
+  searchCrossfade: 150,
   /** How long Now Playing's popped star stays before it fades. */
   starHold: 700,
   /** The burst around a newly filled favorite star. */

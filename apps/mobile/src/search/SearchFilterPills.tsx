@@ -3,8 +3,9 @@ import { useLayoutEffect, useRef } from "react";
 import { ScrollView, View, type ScrollViewInstance, type ViewInstance } from "react-native";
 
 import { grid } from "@/catalog/grid";
-import { FILTER_PILL_SLOP, FilterPill } from "@/components/FilterPill";
+import { FILTER_PILL_CHECK_WIDTH, FILTER_PILL_SLOP, FilterPill } from "@/components/FilterPill";
 import { useLocalisation } from "@/localisation/localisation";
+import { useReducedMotion } from "@/motion/motionDuration";
 
 /**
  * Search's filter pills (#1815), a carousel under the field that runs edge to edge to show it
@@ -23,6 +24,7 @@ export function SearchFilterPills({
   onToggle: (filter: SearchFilter) => void;
 }) {
   const { strings } = useLocalisation();
+  const reduced = useReducedMotion();
   const strip = useRef<ScrollViewInstance>(null);
   const items = useRef<Partial<Record<SearchFilter, ViewInstance | null>>>({});
   const previous = useRef(on);
@@ -33,10 +35,11 @@ export function SearchFilterPills({
     const item = added && items.current[added];
     if (!row || !item) return;
 
-    // Measure after the check widens the pill, outside the button's press animation.
+    // Project the selected pill's final width; its check is still animating into the row.
     const viewport = row.getBoundingClientRect();
     const target = item.getBoundingClientRect();
-    let { left, right } = target;
+    const expandedTarget = { left: target.left, right: target.right + FILTER_PILL_CHECK_WIDTH };
+    let { left, right } = expandedTarget;
     for (const filter of on) {
       if (filter === added) continue;
       const other = items.current[filter]?.getBoundingClientRect();
@@ -45,13 +48,13 @@ export function SearchFilterPills({
       right = Math.max(right, other.right);
     }
     // Show all checks if they fit. Otherwise the new choice takes priority.
-    if (right - left > viewport.width) ({ left, right } = target);
+    if (right - left > viewport.width) ({ left, right } = expandedTarget);
     const delta = Math.min(
       Math.floor(left - viewport.left),
       Math.max(0, Math.ceil(right - viewport.right)),
     );
-    if (delta !== 0) row.scrollTo({ x: row.scrollLeft + delta, animated: false });
-  }, [on]);
+    if (delta !== 0) row.scrollTo({ x: row.scrollLeft + delta, animated: !reduced });
+  }, [on, reduced]);
   const labels: Readonly<Record<SearchFilter, string>> = {
     songs: strings.playbackText.songs,
     coversAndRemixes: strings.playbackText.coversAndRemixes,

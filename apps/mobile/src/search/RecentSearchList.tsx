@@ -1,14 +1,19 @@
-import { useReducedMotion } from "@/motion/motionDuration";
+import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import IconX from "@tabler/icons-react-native/IconX";
-import { ICON, joinArtists, RADIUS, type OpenedResult } from "@wave/core";
+import { ICON, joinArtists, MOTION_MS, RADIUS, type OpenedResult } from "@wave/core";
 import type { RecentSearch } from "@wave/client/db/recentSearches";
 import { artworkUri } from "@wave/client/artworkUri";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 
-import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
-import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  LayoutAnimationConfig,
+  ReduceMotion,
+} from "react-native-reanimated";
+import { leaveContent } from "@/motion/MotionSlot";
 import { rowTransition } from "@/motion/rowTransition";
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { Artwork } from "@/catalog/Artwork";
@@ -132,9 +137,21 @@ export function RecentSearchList({ onPick }: { onPick: (query: string) => void }
     <LayoutAnimationConfig skipEntering skipExiting>
       <Animated.View
         key={recent.length === 0 ? "empty" : "history"}
-        style={{ flex: 1 }}
-        entering={motion ? enterContent : undefined}
-        exiting={motion ? leaveContent : undefined}
+        style={StyleSheet.absoluteFill}
+        entering={
+          motion
+            ? FadeIn.duration(motionDuration(MOTION_MS.searchCrossfade)).reduceMotion(
+                ReduceMotion.Never,
+              )
+            : undefined
+        }
+        exiting={
+          motion
+            ? FadeOut.duration(motionDuration(MOTION_MS.searchCrossfade)).reduceMotion(
+                ReduceMotion.Never,
+              )
+            : undefined
+        }
       >
         {recent.length === 0 ? (
           <EmptyState
