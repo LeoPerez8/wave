@@ -132,7 +132,7 @@ export function RankingTabs({
  * the length's cell, compact ("5×") and spoken in full. A streamed song is a plain
  * streamed row, dimmed with its tap doing nothing while it can't play.
  */
-const rankedSongEntry = (entry: Ranked<StatsSong>, rank: number) =>
+const rankedSongEntry = (entry: Ranked<StatsSong>, rank: number | undefined) =>
   mixedSongEntry(
     entry.item,
     { leading: { kind: "rankedCover", number: rank }, countedPlays: entry.countedPlays },
@@ -155,6 +155,7 @@ export const useRankedSongRows = (
   context: QueueContext,
   numbered = true,
   queued = ranking,
+  fixedRankLabels = false,
 ) => {
   const songs = useMemo(() => queued.map((entry) => entry.item), [queued]);
   const listed = useListSelection({
@@ -167,9 +168,9 @@ export const useRankedSongRows = (
   const song = useCallback(
     (entry: Ranked<StatsSong>) =>
       numbered
-        ? rankedSongEntry(entry, (places.get(entry) ?? 0) + 1)
+        ? rankedSongEntry(entry, fixedRankLabels ? undefined : (places.get(entry) ?? 0) + 1)
         : mixedSongEntry(entry.item, undefined, true),
-    [places, numbered],
+    [places, numbered, fixedRankLabels],
   );
   return {
     data: ranking,
@@ -210,7 +211,8 @@ export function RankedSongs({
     <SongPreview
       immediate={immediate}
       animateChanges={animateChanges}
-      {...useRankedSongRows(ranking, context, true, queued)}
+      fixedRankLabels={animateChanges}
+      {...useRankedSongRows(ranking, context, true, queued, animateChanges)}
     />
   );
 }

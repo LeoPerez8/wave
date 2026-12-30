@@ -284,7 +284,9 @@ for (const [build, hooks] of Object.entries(builds)) {
 
   test(`${build}: a period just chosen keeps the last ranking until its own answers`, async () => {
     reset();
-    answer("stats:topSongs:month:10", ["month"]);
+    const violet = { id: "violet", position: 1 };
+    const blue = { id: "blue", position: 2 };
+    answer("stats:topSongs:month:10", [violet, blue]);
     let renderer: ReactTestRenderer | undefined;
     try {
       await act(() => {
@@ -293,9 +295,17 @@ for (const [build, hooks] of Object.entries(builds)) {
       await act(() =>
         renderer!.update(createElement(Ranking, { hooks, period: "week", limit: 10 })),
       );
-      assert.equal(shownFirst(renderer), "month");
-      await act(() => answer("stats:topSongs:week:10", ["week"]));
-      assert.equal(shownFirst(renderer), "week");
+      assert.equal(
+        shownFirst(renderer),
+        violet,
+        "the displayed song identity stays stable while loading",
+      );
+      await act(() => answer("stats:topSongs:week:10", [blue, violet]));
+      assert.equal(
+        shownFirst(renderer),
+        blue,
+        "the shared song moves into its new period position",
+      );
     } finally {
       await act(() => renderer?.unmount());
     }

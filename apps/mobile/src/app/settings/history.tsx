@@ -55,6 +55,11 @@ import { openYtSongActions } from "@/ytmusic/YtSongActions";
 import { playYtSongs, playSongs } from "@/playback/actions";
 import { playRankedSongs } from "@/playback/snapshotSongs";
 import { historyTarget } from "@/settings/historySelection";
+import {
+  historyDayHandoff,
+  pinnedHistoryDay,
+  suppressHistoryDayHeading,
+} from "@/settings/historyDayHandoff";
 import { useSwipeSettings } from "@/settings/swipeActions";
 import { SettingsEditorScreen } from "@/settings/SettingsPage";
 import { SelectionChrome } from "@/selection/SelectionChrome";
@@ -81,7 +86,12 @@ type Row =
       /** When its latest play started. */
       readonly time: number;
     }
-  | { readonly kind: "play"; readonly key: string; readonly play: ListeningHistoryRow };
+  | {
+      readonly kind: "play";
+      readonly key: string;
+      readonly play: ListeningHistoryRow;
+      readonly dayKey: string;
+    };
 
 const rowKey = (row: Row): string => row.key;
 type PlayRow = Extract<Row, { kind: "play" }>;
@@ -245,7 +255,12 @@ export default function ListeningHistoryScreen() {
           title: duration === null ? day.title : `${day.title} · ${duration}`,
           time: day.plays[0]!.startedAt,
         },
-        ...day.plays.map((play): Row => ({ kind: "play", key: `play:${play.id}`, play })),
+        ...day.plays.map((play): Row => ({
+          kind: "play",
+          key: `play:${play.id}`,
+          play,
+          dayKey: `day:${day.key}`,
+        })),
       ];
     });
   }, [plays, language, showMonths, searching, newer, older, strings.library]);
@@ -295,15 +310,26 @@ export default function ListeningHistoryScreen() {
   const opening = around !== undefined && !searching && loading && plays.length === 0;
   const [tinted, setTinted] = useState(monthEnd === undefined ? around : undefined);
   const [visibleMonth, setVisibleMonth] = useState<{ query: string; start: number }>();
+  const [visibleDay, setVisibleDay] = useState<{ query: string; key: string }>();
   const lastMonth = useRef(visibleMonth);
+  const lastDay = useRef(visibleDay);
   const onFirstVisibleItemChanged = useCallback<
     NonNullable<SongListProps<Row>["onFirstVisibleItemChanged"]>
   >(
     ({ item }) => {
       const start = historyMonthOf(item.kind === "day" ? item.time : item.play.startedAt).start;
-      if (lastMonth.current?.query === find.query && lastMonth.current.start === start) return;
-      lastMonth.current = { query: find.query, start };
-      setVisibleMonth(lastMonth.current);
+      if (lastMonth.current?.query !== find.query || lastMonth.current.start !== start) {
+        lastMonth.current = { query: find.query, start };
+        setVisibleMonth(lastMonth.current);
+      }
+      const key = historyDayHandoff(item);
+      if (
+        key !== undefined &&
+        (lastDay.current?.query !== find.query || lastDay.current.key !== key)
+      ) {
+        lastDay.current = { query: find.query, key };
+        setVisibleDay(lastDay.current);
+      }
     },
     [find.query],
   );
@@ -314,6 +340,13 @@ export default function ListeningHistoryScreen() {
       : ((first === undefined
           ? months[0]?.start
           : historyMonthOf(first.kind === "day" ? first.time : first.play.startedAt).start) ?? 0);
+  const firstDayKey = first === undefined ? undefined : historyDayHandoff(first);
+  const dayAtVisiblePosition = pinnedHistoryDay(
+    rows,
+    visibleDay?.query === find.query ? visibleDay.key : firstDayKey,
+    searching,
+  );
+  const pinnedDay = dayAtVisiblePosition ?? pinnedHistoryDay(rows, firstDayKey, searching);
   useEffect(() => {
     if (tinted === undefined || opening) return;
     const timer = setTimeout(() => setTinted(undefined), MOMENT_TINT_MS);
@@ -374,9 +407,12 @@ export default function ListeningHistoryScreen() {
               <ActivityIndicator style={{ paddingVertical: CELL * 2 }} />
             ) : (
               <>
-                <MotionSlot swapKey={shownMonth}>
-                  {showMonths && <HistoryMonthSelector months={months} shown={shownMonth} />}
-                </MotionSlot>
+                {showMonths && <HistoryMonthSelector months={months} shown={shownMonth} />}
+                {pinnedDay !== undefined && !searching && (
+                  <MotionSlot swapKey={pinnedDay.key}>
+                    <HistoryDayHead title={pinnedDay.title} first />
+                  </MotionSlot>
+                )}
                 <SongList
                   {...listProps}
                   ref={list}
@@ -429,7 +465,7 @@ export default function ListeningHistoryScreen() {
                   rowActions={rowActions}
                   onRowAction={(row) => void removeRow(row)}
                   renderSlot={({ item, index }) =>
-                    item.kind === "day" ? (
+                    item.kind === "day" && !suppressHistoryDayHeading(item, pinnedDay?.key) ? (
                       <HistoryDayHead title={item.title} first={index === 0} />
                     ) : null
                   }
