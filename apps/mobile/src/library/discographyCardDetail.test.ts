@@ -2,8 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Catalogue } from "@wave/core";
+import type { AlbumRow } from "@wave/client";
 
-import { discographyCardDetail, ytDiscographyKind } from "./discographyCardDetail.ts";
+import {
+  discographyCardDetail,
+  ytArtistReleaseCard,
+  ytDiscographyKind,
+} from "./discographyCardDetail.ts";
 
 const catalogue = (singleOrEp: string): Catalogue =>
   ({
@@ -41,4 +46,58 @@ test("streamed release type follows provider metadata, with grouping as the fall
   assert.equal(ytDiscographyKind({ ...release, releaseType: "single" }, "singles"), "single");
   assert.equal(ytDiscographyKind(release, "singles"), null);
   assert.equal(ytDiscographyKind(release, "albums"), "album");
+});
+
+test("artist page keeps streamed release kinds on matched Library cards", () => {
+  const release = {
+    kind: "album",
+    browseId: "MPRE1",
+    title: "Release",
+    artists: ["Artist"],
+    year: null,
+    artworkUrl: null,
+    releaseType: "ep",
+  } as const;
+  const library = { id: 12, year: 2020 } as AlbumRow;
+  assert.deepEqual(ytArtistReleaseCard(release, "singles", library), {
+    kind: "library",
+    album: library,
+    year: 2020,
+    releaseKind: "ep",
+  });
+});
+
+test("an untyped Singles & EPs streamed card keeps its shelf and stays ambiguous", () => {
+  const release = {
+    kind: "album",
+    browseId: "MPRE1",
+    title: "Release",
+    artists: ["Artist"],
+    year: null,
+    artworkUrl: null,
+  } as const;
+  assert.deepEqual(ytArtistReleaseCard(release, "singles", null), {
+    kind: "yt",
+    album: release,
+    shelf: "singles",
+    year: null,
+  });
+});
+
+test("an untyped Singles & EPs local match stays ambiguous instead of defaulting to Album", () => {
+  const release = {
+    kind: "album",
+    browseId: "MPRE1",
+    title: "Release",
+    artists: ["Artist"],
+    year: null,
+    artworkUrl: null,
+  } as const;
+  const library = { id: 12, year: 2020 } as AlbumRow;
+  assert.deepEqual(ytArtistReleaseCard(release, "singles", library), {
+    kind: "library",
+    album: library,
+    year: 2020,
+    releaseKind: null,
+  });
 });

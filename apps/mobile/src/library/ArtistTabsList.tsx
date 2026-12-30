@@ -96,7 +96,13 @@ import { SongSortButton } from "./SongSortButton";
  * only YouTube Music has, with the year Core orders them by.
  */
 export type AlbumCell = { readonly year: number | null } & (
-  | { readonly kind: "library"; readonly album: AlbumRow; readonly appearsOn?: boolean }
+  | {
+      readonly kind: "library";
+      readonly album: AlbumRow;
+      readonly appearsOn?: boolean;
+      /** YT Music's release kind when this local album matched a streamed artist card. */
+      readonly releaseKind?: "album" | "single" | "ep" | null;
+    }
   | { readonly kind: "yt"; readonly album: YtArtistAlbum; readonly shelf: "albums" | "singles" }
 );
 
@@ -270,7 +276,7 @@ function ReleaseCell({
         discography
           ? discographyCardDetail(
               cell.year,
-              "album",
+              cell.releaseKind === undefined ? "album" : cell.releaseKind,
               strings,
               cell.appearsOn ? album.albumArtist : null,
             )

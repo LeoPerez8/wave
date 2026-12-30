@@ -1,4 +1,5 @@
 import type { Catalogue, YtArtistAlbum } from "@wave/core";
+import type { AlbumRow } from "@wave/client";
 
 /** The caption beneath an artist Discography release, using only metadata the release provides. */
 export const discographyCardDetail = (
@@ -27,4 +28,21 @@ export const ytDiscographyKind = (
   )
     return release.releaseType;
   return shelf === "albums" ? "album" : null;
+};
+
+/** A streamed artist page's card, keeping provider kind and shelf for local and streamed albums. */
+export const ytArtistReleaseCard = (
+  release: YtArtistAlbum,
+  shelf: "albums" | "singles",
+  library: AlbumRow | null,
+) => {
+  const kind = ytDiscographyKind(release, shelf);
+  return library === null
+    ? { kind: "yt" as const, album: release, shelf, year: release.year }
+    : {
+        kind: "library" as const,
+        album: library,
+        year: release.year ?? library.year,
+        releaseKind: kind,
+      };
 };
