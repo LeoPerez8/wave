@@ -1,6 +1,8 @@
 import type { ProgressBarDirection, QueueState } from "@wave/core";
 
-type Queue = Pick<QueueState, "entries" | "index" | "repeat">;
+interface Queue extends Pick<QueueState, "index" | "repeat"> {
+  readonly entries: readonly { readonly key: string }[];
+}
 
 /** The entry the progress bar shows, and what its two sources last said. */
 export interface SongTurn {

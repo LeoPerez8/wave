@@ -6,7 +6,7 @@ import type { RepeatMode } from "@wave/core";
 import { firstSongTurn, nextSongTurn } from "./songTurn.ts";
 
 const queue = (keys: string, playing: string, repeat: RepeatMode = "off") => ({
-  entries: [...keys].map((key) => ({ key, trackId: key })),
+  entries: [...keys].map((key) => ({ key })),
   index: keys.indexOf(playing),
   repeat,
 });
