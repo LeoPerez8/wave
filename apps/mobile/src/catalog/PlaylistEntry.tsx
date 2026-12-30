@@ -1,9 +1,19 @@
 import IconCheck from "@tabler/icons-react-native/IconCheck";
-import { ICON, RADIUS, type PlaylistMarkCell } from "@wave/core";
+import { ICON, MOTION_MS, RADIUS, type PlaylistMarkCell } from "@wave/core";
+import { useCallback, useLayoutEffect, useState, type ComponentRef, type Ref } from "react";
 import { useWindowDimensions, View, type PressableProps } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated";
 
 import { Text } from "@/components/Text";
 
+import { motionDuration, timingConfig } from "@/motion/motionDuration";
+import { MotionHighlight } from "@/motion/MotionHighlight";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -31,10 +41,38 @@ type Props = {
   trailing?: PlaylistMarkCell | undefined;
   /** What screen readers read after the name, when it says more than [detail] ("adds 5"). */
   spokenDetail?: string | undefined;
+  /** A song is going into it: the row is pointed out, and its mosaic takes the cover once `landed`. */
+  landing?: { readonly landed: boolean } | undefined;
+  /** Its mosaic, where the cover goes. */
+  mosaicRef?: Ref<ComponentRef<typeof View>> | undefined;
   /** Actions for screen readers beyond a tap and a long press (Move up, Move down). */
   accessibilityActions?: PressableProps["accessibilityActions"];
   onAccessibilityAction?: PressableProps["onAccessibilityAction"];
 };
+
+const MOSAIC = CELL * 5;
+
+/** The mosaic taking a cover in: the same pictures over it swell once and are gone. */
+function MosaicGulp({ name, paths }: { name: string; paths: readonly string[] }) {
+  const scale = useSharedValue(1);
+  const [over, setOver] = useState(false);
+  const land = useCallback(() => setOver(true), []);
+  useLayoutEffect(() => {
+    const half = motionDuration(MOTION_MS.tap);
+    scale.set(
+      withSequence(withTiming(1.12, timingConfig(half)), withTiming(1, timingConfig(half))),
+    );
+    const timer = setTimeout(land, half * 2);
+    return () => clearTimeout(timer);
+  }, [scale, land]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+  if (over) return null;
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: "absolute" }, style]}>
+      <Mosaic owner={name} paths={paths} size={MOSAIC} radius={RADIUS.badge} />
+    </Animated.View>
+  );
+}
 
 /** A playlist in a list: its mosaic as a 40dp thumbnail, the name over a graphite count. */
 export function PlaylistEntry({
@@ -46,6 +84,8 @@ export function PlaylistEntry({
   checked,
   trailing,
   spokenDetail,
+  landing,
+  mosaicRef,
   accessibilityActions,
   onAccessibilityAction,
 }: Props) {
@@ -66,6 +106,7 @@ export function PlaylistEntry({
       haptic="selection"
       depth={0.015}
     >
+      <MotionHighlight run={landing && 1} owner={name} />
       <View
         className="flex-row items-center"
         // A mark's line ("3 of 8 already here") wraps at large text rather than lose its end. No
@@ -78,31 +119,46 @@ export function PlaylistEntry({
         }
       >
         {check && <CheckSpace check={check} />}
-        <Mosaic owner={name} paths={paths} size={CELL * 5} radius={RADIUS.badge} />
+        <View ref={mosaicRef} collapsable={mosaicRef === undefined}>
+          <Mosaic owner={name} paths={paths} size={MOSAIC} radius={RADIUS.badge} />
+          {landing?.landed && <MosaicGulp name={name} paths={paths} />}
+        </View>
         <View className="flex-1">
           <Text verbatim variant="subheadline" weight={500} numberOfLines={1}>
             {name}
           </Text>
-          <Text
-            variant="footnote"
-            tone="secondary"
-            tabular
-            numberOfLines={trailing === undefined ? 1 : 2}
-          >
-            {detail}
-          </Text>
+          <MotionSwap swapKey={detail} owner={name} wraps>
+            <Text
+              variant="footnote"
+              tone="secondary"
+              tabular
+              numberOfLines={trailing === undefined ? 1 : 2}
+            >
+              {detail}
+            </Text>
+          </MotionSwap>
         </View>
-        {trailing !== undefined && (
-          <View className="items-end justify-center" style={{ paddingLeft: CELL }}>
-            {trailing.kind === "check" ? (
-              <IconCheck size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />
-            ) : (
-              <Text variant="footnote" tone="secondary" tabular numberOfLines={1}>
-                {trailing.text}
-              </Text>
-            )}
-          </View>
-        )}
+        <MotionSwap
+          swapKey={trailing && (trailing.kind === "check" ? "check" : trailing.text)}
+          owner={name}
+          align="end"
+        >
+          {trailing !== undefined && (
+            <View className="items-end justify-center" style={{ paddingLeft: CELL }}>
+              {trailing.kind === "check" ? (
+                <IconCheck
+                  size={ICON.small.size}
+                  color={secondary}
+                  strokeWidth={ICON.small.stroke}
+                />
+              ) : (
+                <Text variant="footnote" tone="secondary" tabular numberOfLines={1}>
+                  {trailing.text}
+                </Text>
+              )}
+            </View>
+          )}
+        </MotionSwap>
       </View>
     </Press>
   );

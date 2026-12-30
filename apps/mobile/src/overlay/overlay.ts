@@ -303,6 +303,21 @@ export const whenOverlayOpens = (id: number, run: () => void): (() => void) => {
   return stop;
 };
 
+/** Runs [run] once, as the card [id] starts to close or goes. Gives the function that stops waiting. */
+export const whenOverlayCloses = (id: number, run: () => void): (() => void) => {
+  const open = (): boolean =>
+    prepared.get()?.id === id || entries.get().some((entry) => entry.id === id && !entry.closing);
+  let seen = open();
+  const stop = entries.subscribe(() => {
+    if (open()) seen = true;
+    else if (seen) {
+      stop();
+      run();
+    }
+  });
+  return stop;
+};
+
 /** Whether a card is open now (one fading out doesn't count). */
 export const isOverlayOpen = (): boolean => entries.get().some((entry) => !entry.closing);
 
