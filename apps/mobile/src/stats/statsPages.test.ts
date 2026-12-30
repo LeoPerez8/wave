@@ -84,7 +84,7 @@ const [rankings, timeListened, genres, discovery] = await loadWithStubs<
     "@/songs/SongList": {
       SongList: `await (async () => {
         ${react}
-        return ({ data, keyExtractor, song, renderSlot, onPlay, ListHeaderComponent, ListFooterComponent }) => {
+        return ({ data, keyExtractor, song, renderSlot, onPlay, animated, itemLayoutAnimation, itemEntering, itemExiting, ListHeaderComponent, ListFooterComponent }) => {
           // As Legend List does when its data changes: the last render's functions read the new rows.
           const last = react.useRef({ keyExtractor, song });
           data.forEach((item, index) => {
@@ -92,7 +92,7 @@ const [rankings, timeListened, genres, discovery] = await loadWithStubs<
             last.current.song(item);
           });
           react.useLayoutEffect(() => { last.current = { keyExtractor, song }; });
-          return react.createElement("list", null, ListHeaderComponent, ...data.map((item, index) =>
+          return react.createElement("list", { animated, itemLayoutAnimation, itemEntering, itemExiting }, ListHeaderComponent, ...data.map((item, index) =>
             song(item) === null ? renderSlot({ item, index }) : react.createElement("song", { entry: item, onPress: () => onPlay(item) })
           ), ListFooterComponent);
         };
@@ -234,6 +234,10 @@ test("Discovery remembers each tab's expansion and reaches artists beyond the te
   const artists = entries("artist", 12);
   scope.discovery = { songs, artists, newMusic: {}, sources: [{}] };
   withPage(discovery, (all) => {
+    assert.equal(all("list")[0]!.props.animated, true);
+    assert.ok(all("list")[0]!.props.itemLayoutAnimation);
+    assert.ok(all("list")[0]!.props.itemEntering);
+    assert.ok(all("list")[0]!.props.itemExiting);
     const select = (tab: string) => act(() => all("tabs")[0]!.props.onSelect(tab));
     const section = () => all("section").find(({ props }) => props.action)!.props;
     const toggle = () => act(() => section().action.onPress());

@@ -2,18 +2,6 @@
 
 Part of [Wave's spec](../spec.md), which has the glossary and the map of sections.
 
-## Title in Back's row
-
-On the phone, a pushed page with a fixed title opens with that title beside Back (#2072). As the list scrolls, the title shrinks to a compact size; pulling down to reveal Find keeps it full size. Long titles shrink to fit before truncating on one line. Long press and the menu button still open the page's options. Sort sits at the end of the row on Songs, Favorites, a genre and a Library playlist. Library tabs keep their own headers.
-
-## Compact title
-
-On a pushed page whose title sits in its scrolling content, the title appears beside the Back arrow once scrolled past (#873). A Library playlist, a Library album, both artist pages (the Library's and YouTube Music's), a YT Music playlist or album and a Discover mix have it. The genre page's title is already fixed in the header, so it has none.
-
-- **Showing.** Once the large title has fully scrolled out from under the header, the title fades in beside Back; it fades out when the large title comes back, so the two never show at once. It stays on one line. Screen readers reach it only while it shows, as a button with "Goes back to the top" ("Volta ao topo") as its hint.
-- **Tapping it** scrolls the list, animated, to where the page opens: head at the top and a hidden Find field still hidden. With Keep Find Field Visible on, the list goes to its top and the field stays pinned. From far down, the list jumps close first and animates the rest, so a playlist of thousands of songs doesn't sweep past blank rows. Under reduce motion it jumps straight there.
-- **During a Find query** the head has stepped aside, so the compact title shows wherever the list is and the page stays named. A tap goes to the very top of the results, with the field and its query in view, and keeps the query.
-
 ## Swipe actions
 
 A song row swipes sideways to run an entry of its own long-press menu (#529), one shared gesture for every list of song rows. Settings › Swipe actions turns the swipes off or picks what each direction runs (#531).
@@ -58,3 +46,11 @@ A song row swipes sideways to run an entry of its own long-press menu (#529), on
 - A screen's title can take a long press that opens the screen's options (and, decided in #1676, a ⋯ icon button on its title line opens the same card, #1705, except on Home, whose line holds the Settings gear, #1932): a card anchored to the title, with slide to choose as in long-press menus. A tap on the title does nothing, except on Home, whose title a tap opens too (#1997, see Editable Home).
   - **Playlist layouts.** The Playlists title (Library › Playlists and the Playlists tab) opens a card of layouts: **List** (the default), **Grid** (two columns of covers) and **Large Cards** (one full-width card per playlist). The choice applies at once to both places and is kept on this phone (it doesn't sync). Selection, the long-press menus, Import Playlists and New Playlist work in every layout.
   - **Playlist sorts.** Under the layouts, a **Sort by** group orders the list: **Name** (the default), **Recently Added** (newest first), **Recently Played** (the playlist a song last started playing from first, Android Auto's plays included; playlists never played go last, by name) and **Custom**, the owner's own order. Picking Custom brings back the order arranged before, or starts from the order the sort it replaces gives. Each playlist has a drag handle in every sort, and dragging works as it does for a playlist's songs, across a Grid's columns as well as down; screen readers get Move up and Move down on each playlist in every sort. A move under another sort switches to Custom, starting from the order on screen. Pinned playlists come first under every sort, and a move stays inside its own group (story 51b). In Custom, a playlist the order doesn't hold yet (new, imported or pulled from the Wave account) goes on top, newest first. The sort and the custom order apply at once to both places, to Android Auto's Playlists and to the Playlists entry's long-press menu, and are kept on this phone (they don't sync). Import Playlists and New Playlist stay above the list whatever the order, under the Find in Playlists field (see Find in Playlist).
+
+## Theme, history and Stats changes (#3246)
+
+- Choosing a theme colour starts a radial reveal at the selected swatch. The new theme reaches the app's surfaces and controls; artwork keeps its original colours. Swatch marks change with a short crossfade.
+- A Look moving between Applied, Changed and Published changes its state mark and label in place. Conditional YouTube Music settings open and close with their contents and surrounding rows easing into the available space; the switch and account actions respond immediately.
+- Listening History keeps its rows in one continuous list across midnight. The date heading that follows the visible day changes in place, and moving to another date keeps the list attached to its chosen day while the visible month label changes in place.
+- When Stats changes period, keep rank numbers at their positions. Entries present in both periods move to their new ranks; newcomers fade in and departures fade out. Keep the ranking's existing tie order and chart. Discovery rankings follow the same movement when their tabs or expansion change.
+- Discovery expansion and collapse ease the list height and move visible rows into place. Discovery charts and Habits and Taste summaries arriving after a read fade into the space already reserved for them. Preserve focus, reading position and the entry under the finger through each change.

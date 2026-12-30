@@ -10,6 +10,7 @@ import { Text } from "@/components/Text";
 import { openStatsSongs, openStatsTaste } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
+import { Crossfade } from "@/motion/Crossfade";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { useStatsSongs } from "./statsSongsRead";
@@ -63,7 +64,9 @@ function PageCard({
               strokeWidth={ICON.menu.stroke}
             />
           </View>
-          <View>{children}</View>
+          <View>
+            <Crossfade swapKey={fact ?? "loading"}>{children}</Crossfade>
+          </View>
         </View>
       </Press>
     </View>
