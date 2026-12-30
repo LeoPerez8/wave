@@ -95,7 +95,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "@/components/IconButton": stubModule("export const IconButton='icon-button'"),
       "@tabler/icons-react-native/IconPlus": stubModule('export default "icon"'),
       "react-native": stubModule(
-        'export const View="view",ScrollView="scroll-view",useWindowDimensions=()=>({width:400,height:800,fontScale:1})',
+        'export const View="view",ScrollView="scroll-view",StyleSheet={absoluteFill:{position:"absolute",top:0,right:0,bottom:0,left:0}},useWindowDimensions=()=>({width:400,height:800,fontScale:1})',
       ),
       "@/components/Text": stubModule("export const Text='text'"),
       "react-native-gesture-handler": stubModule(
@@ -194,7 +194,9 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       ),
       "./LibraryReadFeedback": stubModule("export const LibraryReadNote='read-note'"),
       "./FavoritesExportLine": stubModule("export const FavoritesExportLine='export-line'"),
-      "@/madeForYou/SmartInPlaylists": stubModule("export const SmartInPlaylists=()=>null"),
+      "@/madeForYou/SmartInPlaylists": stubModule(
+        'export const SmartInPlaylists="smart-playlists"',
+      ),
       "./collaborativePlaylists": stubModule(
         "export const members=new Map(),useShownCollaborations=()=>members",
       ),
@@ -458,8 +460,12 @@ const navigation = {
   isFocused: () => true,
   getState: () => stack,
   getParent: () => undefined,
-  addListener: () => () => {},
+  addListener: (_name: string, listener: (event: { defaultPrevented?: boolean }) => void) => {
+    tabListeners.add(listener);
+    return () => tabListeners.delete(listener);
+  },
 };
+const tabListeners = new Set<(event: { defaultPrevented?: boolean }) => void>();
 let stack = { type: "stack", index: 0, routes: [{ key: "index", name: "index" }] };
 // One element: the screen around the list is memoized, so a push renders only what reads it.
 const screen = createElement(PlaylistsList, { empty: "empty" });
@@ -572,11 +578,18 @@ test("both progress lines stay visible once across layouts, tabs and empty or lo
   const { playlists, layout, read } = state;
   let tree!: ReactTestRenderer;
   const progress = () => {
-    assert.equal(tree.root.findAllByType("export-line" as never).length, 1);
-    assert.equal(tree.root.findAllByType("import-line" as never).length, 1);
+    const active =
+      tree.root.findAll((node) => node.props.accessibilityElementsHidden === false)[0] ?? tree.root;
+    assert.equal(active.findAllByType("export-line" as never).length, 1);
+    assert.equal(active.findAllByType("import-line" as never).length, 1);
   };
   const select = (tab: string) =>
-    act(() => tree.root.findByType("playlist-tabs" as never).props.onSelect(tab));
+    act(() => {
+      const active = tree.root.findAll(
+        (node) => node.props.accessibilityElementsHidden === false,
+      )[0]!;
+      active.findByType("playlist-tabs" as never).props.onSelect(tab);
+    });
   try {
     await act(() => {
       tree = create(list());
@@ -604,6 +617,71 @@ test("both progress lines stay visible once across layouts, tabs and empty or lo
   } finally {
     await act(() => tree?.unmount());
     Object.assign(state, { playlists, layout, read });
+  }
+});
+
+test("the smart tab mounts on first use and only the active list listens to tab re-taps", async () => {
+  const listenersBefore = tabListeners.size;
+  let tree!: ReactTestRenderer;
+  const panels = () =>
+    tree.root.findAll(
+      (node) => node.type === "view" && node.props.accessibilityElementsHidden !== undefined,
+    );
+  try {
+    await act(() => {
+      tree = create(list());
+    });
+    assert.equal(tree.root.findAllByType("smart-playlists" as never).length, 0);
+    assert.equal(tabListeners.size, listenersBefore + 1);
+    const personal = panels()[0]!;
+    assert.equal(personal.props.accessibilityElementsHidden, false);
+    await act(() => tree.root.findByType("playlist-tabs" as never).props.onSelect("smart"));
+    assert.equal(tree.root.findAllByType("smart-playlists" as never).length, 1);
+    assert.equal(tabListeners.size, listenersBefore + 1);
+    assert.equal(
+      panels().filter((panel) => panel.props.accessibilityElementsHidden === false).length,
+      1,
+    );
+    assert.equal(
+      panels().find((panel) => panel.props.accessibilityElementsHidden === true)?.props
+        .importantForAccessibility,
+      "no-hide-descendants",
+    );
+    await act(() =>
+      panels()
+        .find((panel) => panel.props.accessibilityElementsHidden === false)!
+        .findByType("playlist-tabs" as never)
+        .props.onSelect("personal"),
+    );
+    assert.equal(tabListeners.size, listenersBefore + 1);
+  } finally {
+    await act(() => tree?.unmount());
+  }
+});
+
+test("with no personal playlists, tab changes reuse one scroll view and one listener", async () => {
+  const { playlistRenderTest: state } = globalThis as unknown as {
+    playlistRenderTest: { playlists: { id: number }[] };
+  };
+  const previous = state.playlists;
+  state.playlists = [];
+  const listenersBefore = tabListeners.size;
+  let tree!: ReactTestRenderer;
+  try {
+    await act(() => {
+      tree = create(list());
+    });
+    const scroll = tree.root.findByType("scroll-view" as never);
+    assert.equal(tabListeners.size, listenersBefore + 1);
+    await act(() => tree.root.findByType("playlist-tabs" as never).props.onSelect("smart"));
+    assert.equal(tree.root.findByType("scroll-view" as never), scroll);
+    assert.equal(tabListeners.size, listenersBefore + 1);
+    assert.equal(tree.root.findAllByType("smart-playlists" as never).length, 1);
+    await act(() => tree.root.findByType("playlist-tabs" as never).props.onSelect("personal"));
+    assert.equal(tree.root.findByType("scroll-view" as never), scroll);
+  } finally {
+    await act(() => tree?.unmount());
+    state.playlists = previous;
   }
 });
 
@@ -644,7 +722,10 @@ test("an invite offers a preview before either answer on both tabs", async () =>
     });
     for (const tab of ["personal", "smart"]) {
       await act(() => tree.root.findByType("playlist-tabs" as never).props.onSelect(tab));
-      const preview = tree.root.findByType("press" as never);
+      const active = tree.root.findAll(
+        (node) => node.props.accessibilityElementsHidden === false,
+      )[0]!;
+      const preview = active.findByType("press" as never);
       assert.ok(preview.findAllByType("text").some((text) => text.props.children === "View"));
       preview.props.onPress();
       const answers = tree.root.findAllByType("text-button" as never).slice(0, 2);
@@ -809,7 +890,10 @@ test("both playlist tabs keep invitations, count and actions above underlined ta
   });
   try {
     const assertHeaderOrder = () => {
-      const order = tree!.root
+      const active = tree!.root.findAll(
+        (node) => node.props.accessibilityElementsHidden === false,
+      )[0]!;
+      const order = active
         .findAll((node) =>
           ["invite-line", "count-line", "text-button", "playlist-tabs"].includes(
             node.type as string,
@@ -826,7 +910,7 @@ test("both playlist tabs keep invitations, count and actions above underlined ta
         "playlist-tabs",
       ]);
       assert.deepEqual(
-        tree!.root.findAllByType("text-button" as never).map((node) => node.props.label),
+        active.findAllByType("text-button" as never).map((node) => node.props.label),
         ["Decline", "Accept", "Import", "New Playlist"],
       );
     };

@@ -4,6 +4,7 @@ import { playPlaylistEntries } from "@/library/PlaylistItems";
 import { Artwork } from "@/catalog/Artwork";
 import { artworkUri } from "@wave/client/artworkUri";
 import { FlatList, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { router } from "@/lib/timingRouter";
 import { useLocalSearchParams } from "expo-router";
 import IconCalendarEvent from "@tabler/icons-react-native/IconCalendarEvent";
@@ -38,6 +39,8 @@ import {
 } from "@/library/playlistTimelinePresentation";
 import { IconButton } from "@/components/IconButton";
 import { useThemeColor } from "@/theme/useThemeColor";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { visibleCellTransition } from "@/motion/visibleCellTransition";
 
 const TIMELINE_ARTWORK_SIZE = 40;
 const FIELD = `min-h-12 bg-fill px-4 ${textStyle("body").className}`;
@@ -218,30 +221,36 @@ export default function PlaylistTimelineScreen() {
           switch (item.type) {
             case "calendar":
               return (
-                <View
-                  className="bg-elevated px-2"
-                  style={{
-                    marginTop: item.first ? 12 : 0,
-                    paddingTop: item.first ? 8 : 4,
-                    paddingBottom: item.last ? 8 : 0,
-                    borderTopLeftRadius: item.first ? RADIUS.choice : 0,
-                    borderTopRightRadius: item.first ? RADIUS.choice : 0,
-                    borderBottomLeftRadius: item.last ? RADIUS.choice : 0,
-                    borderBottomRightRadius: item.last ? RADIUS.choice : 0,
-                  }}
+                <Animated.View
+                  layout={visibleCellTransition}
+                  entering={enterContent}
+                  exiting={leaveContent}
                 >
-                  <TextButton
-                    key={item.day}
-                    label={dayLabel(new Date(`${item.day}T12:00:00`).getTime(), locale)}
-                    selected={day === item.day}
-                    onPress={() => {
-                      setTab("changes");
-                      list.current?.scrollToOffset({ offset: 0, animated: false });
-                      setDay(item.day);
-                      setCalendarOpen(false);
+                  <View
+                    className="bg-elevated px-2"
+                    style={{
+                      marginTop: item.first ? 12 : 0,
+                      paddingTop: item.first ? 8 : 4,
+                      paddingBottom: item.last ? 8 : 0,
+                      borderTopLeftRadius: item.first ? RADIUS.choice : 0,
+                      borderTopRightRadius: item.first ? RADIUS.choice : 0,
+                      borderBottomLeftRadius: item.last ? RADIUS.choice : 0,
+                      borderBottomRightRadius: item.last ? RADIUS.choice : 0,
                     }}
-                  />
-                </View>
+                  >
+                    <TextButton
+                      key={item.day}
+                      label={dayLabel(new Date(`${item.day}T12:00:00`).getTime(), locale)}
+                      selected={day === item.day}
+                      onPress={() => {
+                        setTab("changes");
+                        list.current?.scrollToOffset({ offset: 0, animated: false });
+                        setDay(item.day);
+                        setCalendarOpen(false);
+                      }}
+                    />
+                  </View>
+                </Animated.View>
               );
             case "controls":
               return (

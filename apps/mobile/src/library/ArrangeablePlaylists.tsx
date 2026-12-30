@@ -202,6 +202,8 @@ type Props = {
   above: number;
   /** Whether the list is in selection mode: handles hide, nothing drags. */
   selecting: boolean;
+  /** The personal tab is active; hidden lists do not answer tab re-taps. */
+  active?: boolean | undefined;
   /**
    * The list's head (the count, Import Playlists and New Playlist), under the
    * Find field, stepping aside while a query narrows the list.
@@ -250,6 +252,7 @@ const PlaylistCells = memo(function PlaylistCells({
   rowHeight,
   above,
   selecting,
+  active = true,
   header,
   lead,
   renderPlaylist,
@@ -310,7 +313,7 @@ const PlaylistCells = memo(function PlaylistCells({
   usePageListOffset(listDrag.drag.scroll, find.initialOffset, true);
   const { scrollRef } = listDrag;
   // The tab bar's second tap scrolls it to the top, as the other lists.
-  useTabScrollToTop(scrollRef);
+  useTabScrollToTop(scrollRef, active);
 
   const renderCell = (index: number) => {
     const playlist = shown[index];

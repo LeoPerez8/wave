@@ -68,6 +68,7 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useListDownloadProgress } from "@/ytmusic/listDownloadProgress";
 import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import { playlistBrowseTabs, type PlaylistBrowseTab } from "./playlistBrowseTabs";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { MOTION_MS } from "@wave/core";
 const PlaylistViewportExperiment =
@@ -288,6 +289,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
   useRenderCost("PlaylistsList");
   const { strings } = useLocalisation();
   const [browseTab, setBrowseTab] = useState<PlaylistBrowseTab>("personal");
+  const [smartVisited, setSmartVisited] = useState(false);
   const list = useShownPlaylists();
   const { playlists } = list;
   const pins = pinnedPlaylists.useValue();
@@ -303,12 +305,13 @@ export function PlaylistsList({ empty }: { empty: string }) {
   const selectBrowseTab = useCallback(
     (tab: PlaylistBrowseTab) => {
       endSelection();
+      if (tab === "smart") setSmartVisited(true);
       setBrowseTab(tab);
     },
     [endSelection],
   );
   const tabScroll = useRef<ScrollViewInstance>(null);
-  useTabScrollToTop(tabScroll);
+  useTabScrollToTop(tabScroll, playlists.length === 0);
   useLayoutEffect(() => {
     if (process.env.EXPO_PUBLIC_WAVE_PERF === "1" && selection.selecting)
       perfMark("playlist.selected");
@@ -364,81 +367,113 @@ export function PlaylistsList({ empty }: { empty: string }) {
   if (playlists.length === 0) {
     return (
       <ScrollView
-        key={browseTab}
         ref={tabScroll}
         className="flex-1"
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
       >
         {lead}
         {header}
-        {browseTab === "smart" ? (
-          <SmartInPlaylists
-            layout={layout}
-            tile={tile}
-            selecting={false}
-            empty={
-              <EmptyState
-                icon={IconPlaylist}
-                title={strings.library.nothingHereYet}
-                message={strings.playlists.noSmartPlaylists}
-              />
-            }
-          />
-        ) : read !== "ready" ? (
-          <LibraryReadNote queryKey="playlists" state={read} list="playlists" />
-        ) : (
-          <EmptyState icon={IconPlaylist} title={strings.playlists.noPlaylists} message={empty} />
-        )}
+        <MotionSlot swapKey={browseTab}>
+          {browseTab === "smart" ? (
+            <SmartInPlaylists
+              layout={layout}
+              tile={tile}
+              selecting={false}
+              empty={
+                <EmptyState
+                  icon={IconPlaylist}
+                  title={strings.library.nothingHereYet}
+                  message={strings.playlists.noSmartPlaylists}
+                />
+              }
+            />
+          ) : read !== "ready" ? (
+            <LibraryReadNote queryKey="playlists" state={read} list="playlists" />
+          ) : (
+            <EmptyState icon={IconPlaylist} title={strings.playlists.noPlaylists} message={empty} />
+          )}
+        </MotionSlot>
       </ScrollView>
     );
   }
 
   // Internal viewport candidate. It stays opt-in until Find, selection, drag ordering,
   // artwork and accessibility parity have been verified on the reference device.
-  if (PlaylistViewportExperiment && (layout === "list" || layout === "grid")) {
-    return (
-      <View className="flex-1">
-        <PlaylistViewportExperiment
-          collaborations={collaborations}
-          selection={selection}
-          header={header}
-          lead={lead}
-          list={list}
-          layout={layout}
-          onOpen={(playlist) => openPlaylist(playlist.id, playlist)}
-          onSelect={(playlist) => selection.start(playlist)}
-        />
-      </View>
+  const personal =
+    PlaylistViewportExperiment && (layout === "list" || layout === "grid") ? (
+      <PlaylistViewportExperiment
+        collaborations={collaborations}
+        selection={selection}
+        header={header}
+        lead={lead}
+        list={list}
+        layout={layout}
+        onOpen={(playlist) => openPlaylist(playlist.id, playlist)}
+        onSelect={(playlist) => selection.start(playlist)}
+      />
+    ) : (
+      <ArrangeablePlaylists
+        list={list}
+        layout={layout}
+        tile={tile}
+        rowHeight={rowHeight(layout, tile, fontScale)}
+        above={titleTop + TITLE_ROOM + HEAD_ROOM}
+        selecting={selection.selecting}
+        active={browseTab === "personal"}
+        header={header}
+        lead={lead}
+        renderListMenu={renderListMenu}
+        renderPlaylist={renderPlaylist}
+      />
     );
-  }
 
   return (
     <View className="flex-1">
-      <PlaylistTabPanel active={browseTab === "personal"}>
-        <ArrangeablePlaylists
-          list={list}
-          layout={layout}
-          tile={tile}
-          rowHeight={rowHeight(layout, tile, fontScale)}
-          above={titleTop + TITLE_ROOM + HEAD_ROOM}
-          selecting={selection.selecting}
-          header={header}
-          lead={lead}
-          renderListMenu={renderListMenu}
-          renderPlaylist={renderPlaylist}
-        />
-      </PlaylistTabPanel>
-      <PlaylistTabPanel active={browseTab === "smart"}>
-        <ScrollView
-          className="flex-1"
-          contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
-        >
-          {lead}
-          {header}
-          <SmartInPlaylists layout={layout} tile={tile} selecting={false} empty={null} />
-        </ScrollView>
-      </PlaylistTabPanel>
+      <PlaylistTabPanel active={browseTab === "personal"}>{personal}</PlaylistTabPanel>
+      {smartVisited && (
+        <PlaylistTabPanel active={browseTab === "smart"}>
+          <SmartPlaylistPanel
+            layout={layout}
+            tile={tile}
+            bottomInset={bottomInset}
+            header={header}
+            lead={lead}
+            active={browseTab === "smart"}
+          />
+        </PlaylistTabPanel>
+      )}
     </View>
+  );
+}
+
+/** The smart tab is mounted on first use and keeps its scroll position afterwards. */
+function SmartPlaylistPanel({
+  layout,
+  tile,
+  bottomInset,
+  header,
+  lead,
+  active,
+}: {
+  layout: PlaylistLayout;
+  tile: number;
+  bottomInset: number;
+  header: ReactNode;
+  lead: ReactNode;
+  active: boolean;
+}) {
+  const scroll = useRef<ScrollViewInstance>(null);
+  useTabScrollToTop(scroll, active);
+  return (
+    <ScrollView
+      ref={scroll}
+      className="flex-1"
+      contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
+    >
+      {lead}
+      {header}
+      <SmartInPlaylists layout={layout} tile={tile} selecting={false} empty={null} />
+    </ScrollView>
   );
 }
 
