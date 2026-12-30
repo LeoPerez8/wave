@@ -29,7 +29,8 @@ export interface Spine {
   readonly scroll?: SharedValue<number> | undefined;
   /**
    * The `nativeID` for the view around the list, which the plate's glass shows through. It holds
-   * the page's background and the list, never the spine: glass can't be inside its own backdrop.
+   * the list, never the spine (glass can't be inside its own backdrop), and has no ground of its
+   * own, so Colour at the Top of Pages shows through it.
    */
   readonly backdropId: string;
 }

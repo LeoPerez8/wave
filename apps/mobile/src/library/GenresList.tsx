@@ -238,7 +238,7 @@ export function GenresList({ empty }: { empty: string }) {
   );
   return (
     <FindFrame find={find} of="genres">
-      <View nativeID={spine.backdropId} collapsable={false} className="flex-1 bg-background">
+      <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
         <AnimatedLegendList
           {...legendProps}
           keyboardShouldPersistTaps="handled"

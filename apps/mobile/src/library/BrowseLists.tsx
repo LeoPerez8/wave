@@ -256,7 +256,7 @@ function NameList<A>({
   );
   return (
     <FindFrame find={find} of={findIn.of} aside={<FavoritesPill pill={favorites.pill} />}>
-      <View nativeID={spine.backdropId} collapsable={false} className="flex-1 bg-background">
+      <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
         <AnimatedLegendList
           {...legendProps}
           keyboardShouldPersistTaps="handled"
@@ -436,7 +436,7 @@ export function AlbumsList({ empty }: { empty: string }) {
   );
   return (
     <FindFrame find={find} of="albums" aside={<FavoritesPill pill={favorites.pill} />}>
-      <View nativeID={spine.backdropId} collapsable={false} className="flex-1 bg-background">
+      <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
         <AnimatedLegendList
           {...legendProps}
           keyboardShouldPersistTaps="handled"

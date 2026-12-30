@@ -234,10 +234,19 @@ export function AlphabetSpine({
             plateStyle,
           ]}
         >
-          {chosen.plate && <Glass backdropId={backdropId} cornerRadius={RADIUS.overlay} />}
-          <Text variant={PLATE_TEXT[kind]} allowFontScaling={false} numberOfLines={1}>
-            {chosen.letter === null ? null : spineName(chosen.letter, language)}
-          </Text>
+          {chosen.plate && chosen.letter !== null && (
+            <>
+              {/* The list has no ground of its own: this keeps its sharp rows from showing through the glass. */}
+              <View
+                className="bg-background"
+                style={[StyleSheet.absoluteFill, { borderRadius: RADIUS.overlay }]}
+              />
+              <Glass backdropId={backdropId} cornerRadius={RADIUS.overlay} />
+              <Text variant={PLATE_TEXT[kind]} allowFontScaling={false} numberOfLines={1}>
+                {spineName(chosen.letter, language)}
+              </Text>
+            </>
+          )}
         </Animated.View>
         <GestureDetector gesture={pan}>
           <View
