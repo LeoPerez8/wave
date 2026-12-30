@@ -289,3 +289,50 @@ test("the scrubber shows only once the album line is off it, and whole when open
       ),
   );
 });
+
+test("the two covers draw one corner all the way, on the approved line (#3298)", async () => {
+  const SIDE = 340;
+  morph.measureMiniPart("art", ref(8, 6, 44, 44), ref(0, 0, 0, 0));
+  morph.playerContent({} as never);
+  let tree: ReturnType<typeof create> | undefined;
+  act(() => {
+    tree = create(createElement(morph.MorphingPart, { part: "cover" }), {
+      createNodeMock: () => ref(30, 100, SIDE, SIDE).current,
+    });
+  });
+  const view = tree!.root.findByType("view" as never);
+  (view.props["onLayout"] as (event: object) => void)({});
+  await Promise.resolve();
+  const [, own] = view.props["style"] as [unknown, () => Style];
+  const copy = part("cover");
+  const ownCorner = morph.useCoverCorner(SIDE) as unknown as () => Style;
+  const copyCorner = morph.useMiniCoverCorner() as unknown as () => Style;
+  const drawn = (style: Style, corner: Style): number =>
+    Number(corner["borderRadius"]) * (style["transform"] as { scale?: number }[])[2]!.scale!;
+  const steps = Array.from({ length: 99 }, (_, at) => (at + 1) / 100);
+  for (const progress of [...steps, ...steps.toReversed()]) {
+    const copied = drawn(copy(HEIGHT * (1 - progress)), onUi(copyCorner));
+    const approved = 20 + (15 - 20) * progress;
+    assert.ok(Math.abs(drawn(onUi(own), onUi(ownCorner)) - approved) < 0.01);
+    assert.ok(Math.abs(copied - approved) < 0.01, `${copied}, not ${approved}, at ${progress}`);
+  }
+});
+
+test("over Lyrics the mini player's cover leaves with the corner it has there (#3298)", () => {
+  morph.measureMiniPart("art", ref(8, 6, 44, 44), ref(0, 0, 0, 0));
+  const draw = (credits: boolean) =>
+    act(
+      () =>
+        void create(
+          createElement(() => {
+            morph.usePlayerDraws(credits, true);
+            return null;
+          }),
+        ),
+    );
+  draw(false);
+  state.offset = HEIGHT * 0.9;
+  const corner = morph.useMiniCoverCorner() as unknown as () => Style;
+  assert.equal(onUi(corner)["borderRadius"], 20);
+  draw(true);
+});

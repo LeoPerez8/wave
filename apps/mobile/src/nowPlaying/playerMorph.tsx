@@ -87,6 +87,8 @@ const miniSpots = makeMutable<Spots>({});
 const playerSpots = makeMutable<Spots>({});
 /** The same, as JS gathers it: each part joins the ones before it. */
 let playerSpotsSet: Spots = {};
+/** The corner the player's cover rests at. */
+const coverRadius = makeMutable<number>(ART_RADIUS);
 
 /** Whether the open screen draws the shared lines and cover, and the controls. */
 const playerDraws = makeMutable({ credits: true, controls: true });
@@ -131,6 +133,7 @@ const MOTION = {
   pillTop,
   miniSpots,
   playerSpots,
+  coverRadius,
   playerDraws,
   scrubberRoom,
   sameSong,
@@ -304,6 +307,7 @@ const measurePlayer = (): void => {
         // measure answers in a turn of its own.
         playerSpotsSet = { ...playerSpotsSet, [part]: spot };
         playerSpots.set(playerSpotsSet);
+        if (part === "cover") coverRadius.set(largeCoverRadius(spot.size));
       });
   });
 };
@@ -542,6 +546,24 @@ export function useCoverCorner(size: number) {
     const scale = coverScale(MOTION, progress);
     return {
       borderRadius: scale === undefined ? own : coverCorner(progress, ART_RADIUS, own, scale),
+    };
+  });
+}
+
+/**
+ * The corner of the mini player's copy, before its own scale: on the screen it is the player's
+ * cover's in every frame, so one cover shows while they change hands (#3298).
+ */
+export function useMiniCoverCorner() {
+  const still = useReducedMotion();
+  return useAnimatedStyle(() => {
+    const progress = drawnProgress(MOTION, still);
+    const place = placeNow(MOTION, "cover", progress);
+    return {
+      borderRadius:
+        place === undefined || !playerDraws.get().credits
+          ? ART_RADIUS
+          : coverCorner(progress, ART_RADIUS, coverRadius.get(), place.scale),
     };
   });
 }

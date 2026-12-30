@@ -67,6 +67,7 @@ const [{ MiniCopies }] = await loadWithStubs<[typeof import("./MiniCopies.tsx")]
       const parts = { art: at, credits: at, transport: at };
       export const useMiniParts = () => parts;
       export const useMiniPartStyle = () => ({}), useLineCut = () => ({});
+      export const useMiniCoverCorner = () => ({ borderRadius: 7 });
       export const useSongDrawn = (by, song) => { ${t}.drawn.told = by + " " + song; };
     `),
   },
@@ -84,6 +85,10 @@ test("closed, the copies follow the mini player at once: Next, and a pause", asy
     });
   try {
     assert.equal(state.drawn["title"], "Song a");
+    const rounded = renderer!.root.findAll((node) =>
+      [node.props["style"]].flat(3).some((style) => style?.borderRadius === 7),
+    );
+    assert.ok(rounded.length > 0, "the cover takes the motion's corner, not a fixed one (#3298)");
     await report({
       item: { id: "b", title: "Song b", artist: "Artist b", artworkUri: "file:///b.jpg" },
     });
