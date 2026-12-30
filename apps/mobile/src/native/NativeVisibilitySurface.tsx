@@ -59,6 +59,7 @@ export function NativeVisibilitySurface({
   style,
   target,
   page,
+  touchEdge,
   handlesBack,
   onSurfaceBack,
   ...props
@@ -69,6 +70,8 @@ export function NativeVisibilitySurface({
   readonly relation: "below" | "above";
   readonly target?: SharedValue<NowPlayingPage>;
   readonly page?: NowPlayingPage;
+  /** Shown but not as far as this, by the same [relation], it leaves touches to what is under it. */
+  readonly touchEdge?: SharedValue<number>;
 }) {
   // The shared values sit in this worklet's own closure: Reanimated subscribes a mapper only to
   // the shared values its closure holds, not to those of a worklet it calls.
@@ -77,6 +80,10 @@ export function NativeVisibilitySurface({
     const edge = typeof boundary === "number" ? boundary : boundary.get();
     const shown = relation === "below" ? value.get() < edge : value.get() > edge;
     if (!shown) return HIDDEN;
+    if (touchEdge) {
+      const reach = touchEdge.get();
+      if (relation === "below" ? value.get() >= reach : value.get() <= reach) return SHOWN;
+    }
     return !target || target.get() === page ? ACTIVE : SHOWN;
   };
   // Where it stands at mount, read once, as the first commit draws it.

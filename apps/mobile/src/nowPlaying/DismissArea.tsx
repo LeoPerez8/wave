@@ -7,6 +7,9 @@ import { useSharedValue } from "react-native-reanimated";
 import { CELL } from "@/catalog/grid";
 import { heldTouchFree } from "@/motion/heldTouchFree";
 
+import { useReducedMotion } from "@/motion/motionDuration";
+
+import { sheetTravel } from "./playerMorph";
 import { releaseNowPlayingOnUi, sheetOffset } from "./sheet";
 
 /** Downward travel before the drag takes over from a tap, in dp. */
@@ -25,6 +28,7 @@ export function DismissArea({
   style?: StyleProp<ViewStyle>;
 }) {
   const start = useSharedValue(0);
+  const still = useReducedMotion();
   // A long-pressed finger slides onto its menu's entries; it doesn't drag the sheet.
   const pan = usePanGesture({
     enabled: heldTouchFree,
@@ -37,12 +41,15 @@ export function DismissArea({
     },
     onUpdate: (event) => {
       "worklet";
-      sheetOffset.set(Math.max(0, start.get() + event.translationY));
+      sheetOffset.set(Math.max(0, start.get() + sheetTravel(event.translationY, still)));
     },
     onDeactivate: (event) => {
       "worklet";
       // It settles from here, on the UI thread; JS follows (#1604).
-      releaseNowPlayingOnUi(Math.max(0, start.get() + event.translationY), event.velocityY);
+      releaseNowPlayingOnUi(
+        Math.max(0, start.get() + sheetTravel(event.translationY, still)),
+        sheetTravel(event.velocityY, still),
+      );
     },
   });
   return (

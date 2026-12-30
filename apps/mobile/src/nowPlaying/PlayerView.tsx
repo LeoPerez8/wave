@@ -22,7 +22,6 @@ import {
   artistLink,
   COVERED_PATH,
   createStarPop,
-  largeCoverRadius,
   parseTrackId,
   playingStarSubject,
   spokenWithAdder,
@@ -35,7 +34,6 @@ import {
   useRef,
   useState,
   type ReactNode,
-  type ElementRef,
   lazy,
   Suspense,
 } from "react";
@@ -79,8 +77,7 @@ import { networkSignalState } from "@/playback/networkSignal";
 import { playbackState, type PlaybackState } from "@/playback/Player";
 import { playerTrouble } from "@/playback/playbackStores";
 import { queueState } from "@/playback/Queue";
-import { setNowPlayingExpansionRect } from "./sheet";
-import { usePlayerExpansionStyle } from "./playerExpansion";
+import { ArrivingPart, MorphingPart, useCoverCorner } from "./playerMorph";
 import { queueTracks, type QueueTrack } from "@/playback/queueTracks";
 import { useStreamedAlbumCover } from "@/playback/streamedAlbumCover";
 import { useCoverGestures } from "@/settings/coverGestures";
@@ -179,8 +176,6 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
   const gestures = useCoverGestures();
   const [box, setBox] = useState(lastBox);
   const reduceMotion = useReducedMotion();
-  const expansionStyle = usePlayerExpansionStyle("artwork");
-  const artAnchor = useRef<ElementRef<typeof Animated.View>>(null);
   const [fill, tertiary] = useThemeColor(["fill", "tertiary"]);
   const look = HELD_UP_LOOK[signal];
   const saturate = useSharedValue(look.saturate);
@@ -207,6 +202,8 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
     };
   });
   const size = Math.max(0, Math.min(box.width, box.height));
+  // A large cover's corner, from the thumbnail's.
+  const corner = useCoverCorner(size);
   // A party's QR code takes the cover's place until Show Cover (#48).
   const party = useParty();
 
@@ -223,20 +220,11 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
           width: size,
           height: size,
           backgroundColor: fill,
-          // A large cover's corner.
-          borderRadius: largeCoverRadius(size),
           overflow: "hidden",
         },
         style,
-        expansionStyle,
+        corner,
       ]}
-      ref={artAnchor}
-      collapsable={false}
-      onLayout={() =>
-        artAnchor.current?.measureInWindow((x, y, width, height) =>
-          setNowPlayingExpansionRect("artwork", { x, y, width, height }),
-        )
-      }
     >
       {streamed !== null && streamed.thumb !== null ? (
         <Image
@@ -537,8 +525,6 @@ export function PlayerView({ item, details }: Props) {
   const shown = useNowPlayingShown();
   const queueIndex = useFollowWhileShown(queueState.subscribe, () => queueState.get().index, shown);
   const reduceMotion = useReducedMotion();
-  const creditsExpansionStyle = usePlayerExpansionStyle("credits");
-  const creditsAnchor = useRef<ElementRef<typeof Animated.View>>(null);
   const adder = usePlayingAdder(shown);
   const artist = details?.artist ?? item.artist ?? strings.playbackText.unknownArtist;
   const ytMusic = useYtMusicEnabled();
@@ -648,34 +634,28 @@ export function PlayerView({ item, details }: Props) {
     );
   return (
     <View className="flex-1" style={{ gap: CELL * 4 }}>
-      <LiquidSwap
-        identity={String(item.id)}
-        order={queueIndex}
-        durationMs={MOTION_MS.artworkSwap}
-        fill
-        disabled={!shown || reduceMotion}
-      >
-        <NowPlayingArtwork
-          shown={shown}
-          uri={streamedCover?.album ?? missingCover ?? itemCover ?? null}
-          signal={signal}
-          streamed={streamedCover}
-        />
-      </LiquidSwap>
-      <Animated.View
-        ref={creditsAnchor}
-        collapsable={false}
-        style={[{ gap: CELL }, creditsExpansionStyle]}
-        onLayout={() =>
-          creditsAnchor.current?.measureInWindow((x, y, width, height) =>
-            setNowPlayingExpansionRect("credits", { x, y, width, height }),
-          )
-        }
-      >
+      {/* Outside the swap, whose native view clips what leaves its box (#3267). */}
+      <MorphingPart part="cover" style={{ flex: 1 }}>
+        <LiquidSwap
+          identity={String(item.id)}
+          order={queueIndex}
+          durationMs={MOTION_MS.artworkSwap}
+          fill
+          disabled={!shown || reduceMotion}
+        >
+          <NowPlayingArtwork
+            shown={shown}
+            uri={streamedCover?.album ?? missingCover ?? itemCover ?? null}
+            signal={signal}
+            streamed={streamedCover}
+          />
+        </LiquidSwap>
+      </MorphingPart>
+      <View style={{ gap: CELL }}>
         <View className="flex-row items-center" style={{ gap: CELL }}>
           <View className="min-w-0 flex-1 flex-row items-center">
             {/* Shrinks to the space the chevron leaves: the title scrolls inside it. */}
-            <View style={{ flexShrink: 1, minWidth: 0 }}>
+            <MorphingPart part="title" style={{ flexShrink: 1, minWidth: 0 }}>
               <MarqueeText
                 text={title}
                 group={marquee}
@@ -686,56 +666,64 @@ export function PlayerView({ item, details }: Props) {
                 // Held up by the network, the title eases back to the secondary colour.
                 textStyle={titleStyle}
               />
-            </View>
+            </MorphingPart>
             {relatedChevron && (
-              <IconButton
-                icon={IconChevronRight}
-                label={strings.playbackText.related}
-                tone="primary"
-                size={CHEVRON}
-                iconSize={ICON.small.size}
-                strokeWidth={ICON.small.stroke}
-                hitSlop={CHEVRON_SLOP}
-                onPress={openRelated}
-              />
+              <ArrivingPart when="credits">
+                <IconButton
+                  icon={IconChevronRight}
+                  label={strings.playbackText.related}
+                  tone="primary"
+                  size={CHEVRON}
+                  iconSize={ICON.small.size}
+                  strokeWidth={ICON.small.stroke}
+                  hitSlop={CHEVRON_SLOP}
+                  onPress={openRelated}
+                />
+              </ArrivingPart>
             )}
           </View>
-          <FavoriteStar title={title} />
+          <ArrivingPart when="credits">
+            <FavoriteStar title={title} />
+          </ArrivingPart>
         </View>
         {/* Who added the song ends the artist line, in the star's column; the artist shrinks first. */}
         <View className="flex-row items-center" style={{ gap: CELL }}>
-          <View className="min-w-0 flex-1">{artistCredit}</View>
+          <MorphingPart part="artist" className="min-w-0 flex-1">
+            {artistCredit}
+          </MorphingPart>
           {adder !== undefined && (
-            <View className="items-center" style={{ width: ADDER_COLUMN }}>
+            <ArrivingPart when="credits" className="items-center" style={{ width: ADDER_COLUMN }}>
               <MemberCircle initial={adder.initial} photoUrl={adder.photoUrl} />
-            </View>
+            </ArrivingPart>
           )}
         </View>
-        <MotionSlot active={visible} swapKey={notice ?? "album"}>
-          {notice === null ? (
-            <MetaLink
-              label={album}
-              open={details === null ? null : () => openAlbum(details.albumId, links.album)}
-              hint={strings.playbackText.opensTheAlbum}
-              timingKind="albumLink"
-              marquee={marquee}
-              line={2}
-            />
-          ) : (
-            // Why playback stopped, in place of the album.
-            <View>
-              <Text
-                numberOfLines={2}
-                accessibilityLiveRegion="polite"
-                variant="body"
-                tone="secondary"
-              >
-                {notice}
-              </Text>
-            </View>
-          )}
-        </MotionSlot>
-      </Animated.View>
+        <ArrivingPart when="credits">
+          <MotionSlot active={visible} swapKey={notice ?? "album"}>
+            {notice === null ? (
+              <MetaLink
+                label={album}
+                open={details === null ? null : () => openAlbum(details.albumId, links.album)}
+                hint={strings.playbackText.opensTheAlbum}
+                timingKind="albumLink"
+                marquee={marquee}
+                line={2}
+              />
+            ) : (
+              // Why playback stopped, in place of the album.
+              <View>
+                <Text
+                  numberOfLines={2}
+                  accessibilityLiveRegion="polite"
+                  variant="body"
+                  tone="secondary"
+                >
+                  {notice}
+                </Text>
+              </View>
+            )}
+          </MotionSlot>
+        </ArrivingPart>
+      </View>
     </View>
   );
 }

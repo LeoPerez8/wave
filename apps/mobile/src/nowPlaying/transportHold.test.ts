@@ -78,8 +78,11 @@ const [{ Transport }] = await loadWithStubs<[typeof import("./Transport.tsx")]>(
       export const EDITING_OPACITY = .45;
       export const useDimming = () => ({});
     `),
-    "./sheet": stubModule(`export const setNowPlayingExpansionRect = () => {};`),
-    "./playerExpansion": stubModule(`export const usePlayerExpansionStyle = () => ({});`),
+    "./playerMorph": stubModule(`
+      export const PLAYER_PLAY = 48, PLAYER_SKIP = 32;
+      export const MorphingPart = ({ children }) => children;
+      export const ArrivingPart = MorphingPart;
+    `),
     "./HoldSkip": stubModule(`
       export const HoldSkipLabel = () => null;
       export const restartSong = () => { ${shared}.calls.push("restart"); };

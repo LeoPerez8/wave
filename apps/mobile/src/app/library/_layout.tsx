@@ -5,7 +5,7 @@ import { Stack } from "expo-router";
 import { View } from "react-native";
 
 import { BACKDROP } from "@/chrome/chrome";
-import { openNowPlayingFromMiniPlayer } from "@/nowPlaying/sheet";
+import { openNowPlaying } from "@/nowPlaying/sheet";
 import { useRenderCount } from "@/perf/perf";
 import { MiniPlayer } from "@/playback/MiniPlayer";
 import { SelectionLayer } from "@/selection/SelectionLayer";
@@ -27,7 +27,7 @@ export default function LibraryLayout() {
       {/* A list selecting swaps the mini player for its selection bar. */}
       <SelectionLayer backdropId={BACKDROP.library}>
         <UpdatePill />
-        <MiniPlayer backdropId={BACKDROP.library} onOpen={openNowPlayingFromMiniPlayer} />
+        <MiniPlayer backdropId={BACKDROP.library} onOpen={openNowPlaying} />
       </SelectionLayer>
     </View>
   );

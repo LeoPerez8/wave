@@ -1501,6 +1501,9 @@ export const OWN_PRESS: Record<string, Exception> = {
  * on their own, by file, and say why that isn't background work or why it can't move yet.
  */
 export const OWN_DEFERRALS: Record<string, { readonly reason: string }> = {
+  "nowPlaying/playerMorph.tsx": {
+    reason: "gathers one layout pass's events into a single measure before the next frame draws",
+  },
   "chrome/tabScreens.tsx": {
     reason:
       "A tab can freeze again only after the native screen commits its inactive state (#2232). The microtask updates that UI flag after the commit so a hidden tab need not stay live behind queued background jobs.",
@@ -1561,6 +1564,9 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "nowPlaying/playerMorph.tsx#playerViews": {
+    bound: "one entry per part Now Playing shares with the mini player, eight at most",
+  },
   "lib/backgroundWorkTurns.ts#waiting": {
     bound:
       "tasks scheduled before the shared scheduler is installed, drained on installation or removed by their cancel function",

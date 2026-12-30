@@ -22,6 +22,7 @@ const NOT_LIST_ROWS: Readonly<Record<string, string>> = {
   "components/CompactTitle.tsx": "a page's title beside Back",
   "library/ArtistAwards.tsx": "an award",
   "library/PlaylistSheets.tsx": "a sheet's heading: what is being added",
+  "nowPlaying/MiniCopies.tsx": "the mini player's two lines, drawn again as it grows (#3267)",
   "nowPlaying/RelatedCarousel.tsx": "a section's heading",
   "nowPlaying/TrackHeader.tsx": "Now Playing's track header, which keeps its type (#2850)",
   "overlay/CardHeading.tsx": "a menu's heading",

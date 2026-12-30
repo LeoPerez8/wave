@@ -79,7 +79,9 @@ describe("cover shape", () => {
 
   test("Now Playing's artwork rounds in proportion, and its paused step-back scales the corner with it", () => {
     const player = read("nowPlaying/PlayerView.tsx");
-    assert.match(player, /borderRadius: largeCoverRadius\(size\)/);
+    assert.match(player, /corner = useCoverCorner\(size\)/);
+    // Its own at rest; on the way, between the thumbnail's and it (#3267).
+    assert.match(read("nowPlaying/playerMorph.tsx"), /own = largeCoverRadius\(size\)/);
     assert.match(player, /overflow: "hidden"/);
   });
 
