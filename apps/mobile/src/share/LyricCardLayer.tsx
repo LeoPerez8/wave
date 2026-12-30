@@ -1,3 +1,9 @@
+import { useReducedMotion } from "@/motion/motionDuration";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { LayoutAnimationConfig } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
+import { StyleSheet } from "react-native";
+
 import { LyricCardPreview } from "./LyricCardPreview";
 import { useLyricCard } from "./lyricCard";
 
@@ -8,5 +14,18 @@ import { useLyricCard } from "./lyricCard";
  */
 export function LyricCardLayer() {
   const content = useLyricCard();
-  return content === null ? null : <LyricCardPreview content={content} />;
+  const reduced = useReducedMotion();
+  return (
+    <LayoutAnimationConfig skipEntering>
+      {content === null ? null : (
+        <Animated.View
+          style={StyleSheet.absoluteFill}
+          entering={reduced ? undefined : enterContent}
+          exiting={reduced ? undefined : leaveContent}
+        >
+          <LyricCardPreview content={content} />
+        </Animated.View>
+      )}
+    </LayoutAnimationConfig>
+  );
 }

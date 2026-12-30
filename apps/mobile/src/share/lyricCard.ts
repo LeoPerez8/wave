@@ -1,6 +1,12 @@
 import { useSyncExternalStore } from "react";
 
 import { makeExternalStore } from "@wave/client/externalStore";
+import type { OverlayRect } from "@wave/core";
+
+export interface LyricCardMotionRects {
+  readonly artwork: OverlayRect;
+  readonly lines: readonly OverlayRect[];
+}
 
 /** What a lyrics card shows (docs/spec.md, "Sharing lyrics"). */
 export interface LyricCardContent {
@@ -11,6 +17,8 @@ export interface LyricCardContent {
   readonly artworkUri: string | undefined;
   /** The selected lines, in order (Core's `sharedLyricLines`). */
   readonly lines: readonly string[];
+  /** Measured source positions for the card's cover and selected verses. */
+  readonly motion?: LyricCardMotionRects;
   /** The colours a tap cycles through, the first to start with (Core's `lyricCardColours`). */
   readonly colours: readonly string[];
 }

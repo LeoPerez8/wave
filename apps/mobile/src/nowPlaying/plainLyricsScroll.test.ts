@@ -19,59 +19,95 @@ const scroll = {
   searching: false,
   translation: null as unknown,
   genius: null as unknown,
+  shown: null as unknown,
+  seeks: [] as Array<{ positionMs: number; source: string }>,
+  opened: [] as unknown[],
+  createElement,
 };
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __plainLyrics: scroll });
 const url = import.meta.resolve("./LyricsView.tsx");
 const [{ LyricsView }] = await loadWithStubs<[typeof import("./LyricsView.tsx")]>([url], {
-  ...stubImports([url], /^(@wave\/core|react|@\/motion\/(MotionSlot|motionDuration))$/, {
-    "@/localisation/localisation": { useLocalisation: "() => globalThis.__plainLyrics" },
-    "@/catalog/SkeletonLine": { SkeletonLine: '"skeleton"' },
-    "react-native": { View: `"view"`, ActivityIndicator: `"spinner"` },
-    "@/catalog/grid": { CELL: "8", grid: "{ margin: 16 }" },
-    "@/components/Text": { Text: `"text"` },
-    "@/components/TextButton": { TextButton: `"button"` },
-    "@/components/IconButton": { IconButton: `"button"` },
-    "@/components/EmptyState": { EmptyState: `"empty"` },
-    "@/motion/Press": { Press: `"press"` },
-    "@/theme/useThemeColor": { useThemeColor: `() => "#ffffff"` },
-    "@/settings/karaoke": { useKaraokeOn: "() => false" },
-    "@/settings/lyricsTranslation": { useLyricsTranslationOn: "() => false" },
-    "@/overlay/back": { addScreenBackHandler: "() => () => {}" },
-    "@/share/lyricCard": { closeLyricCard: "() => {}" },
-    "./KaraokeScreenOn": { KaraokeScreenOn: "() => null" },
-    "./DismissArea": { DismissArea: `"dismiss"` },
-    "./GeniusAbout": { GeniusAbout: `"about"` },
-    "./GeniusAnnotations": {
-      HighlightedLine: `"line"`,
-      MoreInsights: `"insights"`,
-      NO_HIGHLIGHTS: "[]",
-      lineAnnotations: "() => ({})",
-    },
-    "./LyricsPinch": {
-      PinchableLyrics: `({children}) => {
+  ...stubImports(
+    [url],
+    /^(@wave\/core|react|@\/motion\/(MotionSlot|motionDuration|measureRect))$/,
+    {
+      "@/localisation/localisation": { useLocalisation: "() => globalThis.__plainLyrics" },
+      "@/catalog/SkeletonLine": { SkeletonLine: '"skeleton"' },
+      "react-native": {
+        View: `"view"`,
+        ActivityIndicator: `"spinner"`,
+        useWindowDimensions: `() => ({ width: 360, height: 780 })`,
+      },
+      "@/catalog/grid": { CELL: "8", grid: "{ margin: 16 }" },
+      "@/components/Text": { Text: `"text"` },
+      "@/components/TextButton": { TextButton: `"button"` },
+      "@/components/IconButton": { IconButton: `"button"` },
+      "@/components/EmptyState": { EmptyState: `"empty"` },
+      "@/motion/Press": { Press: `"press"` },
+      "@/theme/useThemeColor": { useThemeColor: `() => "#ffffff"` },
+      "@/settings/karaoke": { useKaraokeOn: "() => false" },
+      "@/settings/lyricsTranslation": { useLyricsTranslationOn: "() => false" },
+      "@/overlay/back": { addScreenBackHandler: "() => () => {}" },
+      "@/playback/actions": {
+        seekTo: `(positionMs, source) => globalThis.__plainLyrics.seeks.push({ positionMs, source })`,
+      },
+      "@/playback/Player": {
+        positionState: `{ get: () => ({ positionMs: 0, durationMs: 30000, at: Date.now(), isPlaying: false }) }`,
+      },
+      "./playhead": {
+        isPlayheadLive: "() => false",
+        playhead: `{ live: { get: () => false }, positionMs: { get: () => 0 } }`,
+        playheadVisibility: `{ subscribe: () => () => {}, get: () => true }`,
+      },
+      "@/share/lyricCard": {
+        closeLyricCard: "() => {}",
+        openLyricCard: `(content) => globalThis.__plainLyrics.opened.push(content)`,
+      },
+      "./KaraokeScreenOn": { KaraokeScreenOn: "() => null" },
+      "./DismissArea": { DismissArea: `"dismiss"` },
+      "./GeniusAbout": { GeniusAbout: `"about"` },
+      "./GeniusAnnotations": {
+        HighlightedLine: `"line"`,
+        MoreInsights: `"insights"`,
+        NO_HIGHLIGHTS: "[]",
+        lineAnnotations: "() => ({})",
+      },
+      "./LyricsPinch": {
+        PinchableLyrics: `({children}) => {
         const scroll = globalThis.__plainLyrics;
         scroll.useEffect(() => { scroll.mounts++; }, []);
         return children;
       }`,
-      useLyricsScaleStyles: "() => ({})",
-      useLyricsScaleValue: "() => ({ get: () => 1 })",
-    },
-    "./ScreenPages": { RelatedRiseArea: `"rise"` },
-    "./TrackHeader": { TrackHeader: `"header"` },
-    "./useGenius": {
-      useGenius: "() => globalThis.__plainLyrics.genius",
-      geniusAboutKey: `() => "none"`,
-    },
-    "./useLibraryLyrics": {
-      useLibraryLyrics: `(id) => ({
-        shown: globalThis.__plainLyrics.searching ? {kind:"searching"} : { kind: "unsynced", lines: ["Words of " + id] }, retry() {},
+        useLyricsScaleStyles: "() => ({})",
+        useLyricsScaleValue: "() => ({ get: () => 1 })",
+      },
+      "./ScreenPages": { RelatedRiseArea: `"rise"` },
+      "./TrackHeader": {
+        TrackHeader: `({artworkRef}) => {
+        artworkRef?.({ measureInWindow: (callback) => callback(20, 45, 42, 42) });
+        return globalThis.__plainLyrics.createElement("header", { ref: artworkRef });
+      }`,
+      },
+      "./useGenius": {
+        useGenius: "() => globalThis.__plainLyrics.genius",
+        geniusAboutKey: `() => "none"`,
+      },
+      "./useLibraryLyrics": {
+        useLibraryLyrics: `(id) => ({
+        shown: globalThis.__plainLyrics.shown ?? (globalThis.__plainLyrics.searching ? {kind:"searching"} : { kind: "unsynced", lines: ["Words of " + id] }), retry() {},
       })`,
+      },
+      "./useLyricsTranslation": {
+        useLyricsTranslation: "() => ({ shown: globalThis.__plainLyrics.translation, retry() {} })",
+      },
+      "./useNonDLyrics": { useNonDLyrics: "() => ({ shown: null, retry() {} })" },
     },
-    "./useLyricsTranslation": {
-      useLyricsTranslation: "() => ({ shown: globalThis.__plainLyrics.translation, retry() {} })",
-    },
-    "./useNonDLyrics": { useNonDLyrics: "() => ({ shown: null, retry() {} })" },
-  }),
+  ),
+  "expo-haptics": stubModule(`
+    export const selectionAsync = async () => {};
+    export const impactAsync = async () => {};
+    export const ImpactFeedbackStyle = { Light: "light" };
+  `),
   "react-native-reanimated": stubModule(`
     export * from "${countingReanimated}";
     export { default } from "${countingReanimated}";
@@ -80,6 +116,45 @@ const [{ LyricsView }] = await loadWithStubs<[typeof import("./LyricsView.tsx")]
     export const useAnimatedReaction = () => {};
     export const interpolateColor = () => "";
   `),
+});
+
+test("sharing selected verses records measured cover and verse origins for the card transition", () => {
+  let tree!: ReactTestRenderer;
+  scroll.shown = { kind: "unsynced", lines: ["First verse", "Second verse", "Third verse"] };
+  scroll.opened = [];
+  let y = 80;
+  try {
+    act(() => {
+      tree = create(view(10), {
+        createNodeMock: (element) => ({
+          measureInWindow: (
+            callback: (x: number, y: number, width: number, height: number) => void,
+          ) => {
+            if (element.type === "header") callback(20, 45, 42, 42);
+            else {
+              callback(18, y, 280, 44);
+              y += 48;
+            }
+          },
+        }),
+      });
+    });
+    act(() =>
+      tree.root.findByProps({ label: scroll.strings.playbackText.shareLyrics }).props.onPress(),
+    );
+    act(() => tree.root.findByProps({ accessibilityLabel: "Second verse" }).props.onPress());
+    act(() => tree.root.findByProps({ label: scroll.strings.playbackText.next }).props.onPress());
+    const content = scroll.opened[0] as {
+      motion?: { artwork: unknown; lines: readonly unknown[] };
+    };
+    assert.ok(content.motion);
+    assert.equal(content.motion.lines.length, 1);
+    assert.deepEqual(content.motion.artwork, { left: 20, top: 45, right: 62, bottom: 87 });
+    assert.deepEqual(content.motion.lines[0], { left: 18, top: 80, right: 298, bottom: 124 });
+  } finally {
+    act(() => tree.unmount());
+    scroll.shown = null;
+  }
 });
 
 const view = (id: number) =>
@@ -94,6 +169,7 @@ const view = (id: number) =>
   } as unknown as Parameters<typeof LyricsView>[0]);
 test("each song's plain lyrics open in a scroll of their own, at its top", () => {
   let tree: ReactTestRenderer | undefined;
+  scroll.mounts = 0;
   const show = (id: number): number => {
     act(() => {
       if (tree === undefined) tree = create(view(id));
@@ -141,6 +217,7 @@ test("lyrics, translation retries and Genius keep the same words and scroll in s
     refresh();
     const translated = tree.root.findByProps({ children: "Palavras" });
     const enter = translated.parent!.props.entering;
+    assert.ok(tree.root.findAll((node) => node.props.layout !== undefined).length > 0);
     const frame = { targetGlobalOriginY: 120, targetHeight: 40, windowHeight: 750 };
     assert.equal(enter(frame).initialValues.opacity, 0);
     assert.deepEqual(enter({ ...frame, targetGlobalOriginY: 800 }).animations, {});
@@ -150,5 +227,29 @@ test("lyrics, translation retries and Genius keep the same words and scroll in s
     assert.equal(scroll.mounts, mounts);
   } finally {
     act(() => tree.unmount());
+  }
+});
+
+test("tapping a synced lyric seeks with the lyric source for the scrubber pulse", () => {
+  let tree!: ReactTestRenderer;
+  scroll.searching = false;
+  scroll.shown = {
+    kind: "synced",
+    lines: [
+      { timeMs: 12_000, text: "The line under my finger", words: [] },
+      { timeMs: 18_500, text: "The next line", words: [] },
+    ],
+  };
+  scroll.seeks = [];
+  try {
+    act(() => {
+      tree = create(view(9));
+    });
+    const line = tree.root.findByProps({ accessibilityLabel: "The next line" });
+    act(() => line.props.onPress());
+    assert.deepEqual(scroll.seeks, [{ positionMs: 18_500, source: "lyric" }]);
+  } finally {
+    act(() => tree.unmount());
+    scroll.shown = null;
   }
 });

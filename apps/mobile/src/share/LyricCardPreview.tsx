@@ -9,8 +9,8 @@ import {
   type LyricStoryFrame,
   type LyricStoryBackground,
 } from "@wave/core";
-import { useEffect, useRef, useState } from "react";
-import { PixelRatio, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { PixelRatio, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
@@ -24,6 +24,10 @@ import { ShareDestinations } from "./ShareDestinations";
 import { SharePreviewFrame } from "./SharePreviewFrame";
 import type { ImageSource } from "./shareImage";
 import { useImageShare } from "./useImageShare";
+import { LyricCardFlight } from "./LyricCardFlight";
+import { lyricFlightCanHideCard, lyricMotionItems } from "@/nowPlaying/lyricsMotion";
+import type { LyricCardMotionRects } from "./lyricCard";
+import { useReducedMotion } from "@/motion/motionDuration";
 
 const LOG_TAG = "LyricsShare";
 
@@ -52,6 +56,8 @@ function FittedCard({
   area,
   cardRef,
   onReady,
+  onMotionTargets,
+  hideMotionTargets,
   onPress,
 }: {
   content: LyricCardContent;
@@ -61,6 +67,8 @@ function FittedCard({
   area: { width: number; height: number };
   cardRef: ImageSource;
   onReady: () => void;
+  onMotionTargets: (targets: LyricCardMotionRects | undefined) => void;
+  hideMotionTargets: boolean;
   onPress: () => void;
 }) {
   const { strings } = useLocalisation();
@@ -122,6 +130,8 @@ function FittedCard({
             colour={colour}
             width={exportWidth}
             onReady={onReady}
+            onMotionTargets={onMotionTargets}
+            hideMotionTargets={hideMotionTargets}
           />
         </View>
       </Press>
@@ -136,24 +146,67 @@ function FittedCard({
  */
 export function LyricCardPreview({ content }: { content: LyricCardContent }) {
   const { strings } = useLocalisation();
+  const reduced = useReducedMotion();
   const [colour, setColour] = useState(content.colours[0] ?? LYRIC_CARD_FALLBACK);
+  const [targetRects, setTargetRects] = useState<LyricCardMotionRects | undefined>();
+  const [flightActive, setFlightActive] = useState(content.motion !== undefined && !reduced);
+  const [frameReady, setFrameReady] = useState(false);
+  const [returning, setReturning] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const cover = useCardCover(content, EXPORT_PX * 0.15);
   const card: ImageSource = useRef(null);
   const background = lyricStoryBackground(colour);
   const frame = lyricStoryFrame(content.lines);
+  const items =
+    content.motion === undefined || targetRects === undefined
+      ? null
+      : lyricMotionItems(content.motion, targetRects, {
+          left: 0,
+          top: 0,
+          right: windowWidth,
+          bottom: windowHeight,
+        });
+  const onMotionTargets = useCallback((targets: LyricCardMotionRects | undefined) => {
+    setTargetRects(targets);
+    if (targets === undefined) setFlightActive(false);
+  }, []);
+
+  const close = useCallback(() => {
+    if (items === null || reduced || !frameReady) {
+      closeLyricCard();
+      return;
+    }
+    setFlightActive(true);
+    setReturning(true);
+  }, [items, reduced, frameReady]);
+
+  const onFlightComplete = useCallback(() => {
+    if (returning) closeLyricCard();
+    else setFlightActive(false);
+  }, [returning]);
 
   useEffect(
     () =>
       addScreenBackHandler(() => {
-        closeLyricCard();
+        close();
         return true;
       }),
-    [],
+    [close],
   );
 
   const share = useImageShare({
     source: card,
-    prepare: cover.prepare,
+    prepare: async () => {
+      const ready = await cover.prepare();
+      if (ready === false) return false;
+      if (flightActive) {
+        setExporting(true);
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      }
+      return ready;
+    },
+    afterDraw: () => setExporting(false),
     fileName: () => cardFileName(content.title),
     what: "the lyrics card",
     sheetTitle: strings.share.shareLyrics,
@@ -164,7 +217,21 @@ export function LyricCardPreview({ content }: { content: LyricCardContent }) {
 
   return (
     <SharePreviewFrame
-      onClose={closeLyricCard}
+      onClose={close}
+      closing={returning}
+      onFrameReady={setFrameReady}
+      renderOverlay={(root) =>
+        flightActive && items !== null && root !== undefined ? (
+          <LyricCardFlight
+            items={items}
+            content={content}
+            colour={colour}
+            frame={root}
+            reverse={returning}
+            onComplete={onFlightComplete}
+          />
+        ) : null
+      }
       renderPreview={(area) => (
         <FittedCard
           key={cover.retry}
@@ -175,6 +242,14 @@ export function LyricCardPreview({ content }: { content: LyricCardContent }) {
           area={area}
           cardRef={card}
           onReady={cover.onReady}
+          onMotionTargets={onMotionTargets}
+          hideMotionTargets={lyricFlightCanHideCard({
+            active: flightActive,
+            itemsReady: items !== null,
+            frameReady,
+            reducedMotion: reduced,
+            exporting,
+          })}
           onPress={() => setColour((current) => nextLyricCardColour(content.colours, current))}
         />
       )}
