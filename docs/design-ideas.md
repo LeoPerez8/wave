@@ -579,3 +579,16 @@ grows into the genre page's header; Home's seven bars spread into the Stats curv
 in the Share Song card; and a Look's card grows into the whole app. Left without a study because
 they are rarely seen: duplicates folding into the kept copy, Timeline's Before and After in one
 list, and tabs travelling after an edit.
+
+The owner discarded what was still open from the two React Bits rounds of 29 December 2026: the
+Undo time line, the stretching DJ and Jam selector, and every text idea without a verdict (Chapter
+Rail, Flip Card, Focus Lens, Folder Float, Ghost Complete, Glide Select, Fold Send, Context Meter,
+Rewrite Diff, Scrub Field, Hold Button, Refine Frame, Warm Tooltip, Comet Dial, Voice Pill, Trim
+Range, Gradual Blur, Branched Menu, Option Wheel, Swipe Row, Call Chip, Bell Toggle, Accordion
+Gallery, Split Flap Text and Pin Cluster).
+
+## Progress bar at rest (2026-12-30)
+
+The owner wants the remaining part of Now Playing's bar straight at rest. It becomes a wave only
+where and while a drag, play or a reconnection animates it. A study refining those animations is
+pending review.
