@@ -56,6 +56,12 @@ export default function StatsDiscoveryScreen() {
     [songKey],
   );
   const song = useCallback((row: Row) => (isArtist(row) ? null : songEntry(row)), [songEntry]);
+  // Kept apart from the selection: a new one draws every mounted row again on each check.
+  const { checkable: songCheckable } = songSelection;
+  const checkable = useCallback(
+    (row: Row) => !isArtist(row) && songCheckable(row),
+    [songCheckable],
+  );
   const selection = useMemo(
     () => ({
       selecting: songSelection.selecting,
@@ -66,9 +72,9 @@ export default function StatsDiscoveryScreen() {
       start: (row: Row) => {
         if (!isArtist(row)) songSelection.start(row);
       },
-      checkable: (row: Row) => !isArtist(row) && songSelection.checkable(row),
+      checkable,
     }),
-    [songSelection],
+    [songSelection, checkable],
   );
   const endSelection = songSelection.end;
   useLayoutEffect(() => {
