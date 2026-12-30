@@ -8,6 +8,7 @@ import { IconButton } from "@/components/IconButton";
 import { TextField } from "@/components/TextField";
 import { textStyle } from "@/components/textVariants";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionSlot } from "@/motion/MotionSlot";
 
 import { usePlaylistPickerSearch } from "./usePlaylistPickerSearch";
 
@@ -23,26 +24,28 @@ export function PlaylistPickerHeading({ search }: { search: Search }) {
   const { strings } = useLocalisation();
   return (
     <View className="flex-row items-center">
-      {search.searching ? (
-        <TextField
-          autoFocus
-          disableFullscreenUI
-          value={search.query ?? ""}
-          onChangeText={search.setQuery}
-          placeholder={strings.library.find.playlists}
-          accessibilityLabel={strings.library.find.playlists}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          submitBehavior="submit"
-          className={`flex-1 ${FIELD}`}
-          style={{ padding: 0, minWidth: 0 }}
-        />
-      ) : (
-        <CatalogLine header className="flex-1">
-          {strings.playlists.addToPlaylist}
-        </CatalogLine>
-      )}
+      <View className="flex-1 min-w-0">
+        <MotionSlot swapKey={search.searching ? "search" : "title"}>
+          {search.searching ? (
+            <TextField
+              autoFocus
+              disableFullscreenUI
+              value={search.query ?? ""}
+              onChangeText={search.setQuery}
+              placeholder={strings.library.find.playlists}
+              accessibilityLabel={strings.library.find.playlists}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+              submitBehavior="submit"
+              className={`flex-1 ${FIELD}`}
+              style={{ padding: 0, minWidth: 0 }}
+            />
+          ) : (
+            <CatalogLine header>{strings.playlists.addToPlaylist}</CatalogLine>
+          )}
+        </MotionSlot>
+      </View>
       {(search.searching || search.overflows) && (
         <IconButton
           icon={search.searching ? IconX : IconSearch}

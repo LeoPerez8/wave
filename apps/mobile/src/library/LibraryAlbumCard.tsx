@@ -11,7 +11,13 @@ type Album = { albumId: number };
  * album page head's counts (`useListDownloadProgress`).
  */
 export function LibraryAlbumCard({ albumId, ...card }: ComponentProps<typeof AlbumCard> & Album) {
-  return <AlbumCard {...card} line={useListDownloadProgress("album", albumId)} />;
+  return (
+    <AlbumCard
+      {...card}
+      transitionKey={`album:${albumId}`}
+      line={useListDownloadProgress("album", albumId)}
+    />
+  );
 }
 
 /** `LibraryAlbumCard` as a row: the progress line takes the place of the artist credit. */

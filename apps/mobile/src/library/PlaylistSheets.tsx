@@ -1,6 +1,7 @@
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import {
   ICON,
+  MOTION_MS,
   checkPlaylistName,
   confirmPlaylistDeletion,
   describePlaylistAdd,
@@ -17,6 +18,7 @@ import {
 } from "@wave/core";
 import { Fragment, useContext, useEffect, useRef, useState } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
+import Animated, { withDelay, withTiming } from "react-native-reanimated";
 
 import { Text } from "@/components/Text";
 import { TextField } from "@/components/TextField";
@@ -26,6 +28,7 @@ import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { PlaylistEntry } from "@/catalog/PlaylistEntry";
+import { Artwork } from "@/catalog/Artwork";
 import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { confirmAction } from "@/overlay/alert";
@@ -34,6 +37,8 @@ import { followUp, openOverlay, OverlayContentHeight, presentOverlay } from "@/o
 import { showToast } from "@/overlay/toast";
 import { showUndoToast } from "@/overlay/undoToast";
 import { PERF_ENABLED, perfMark } from "@/perf/perf";
+import { MotionSlot } from "@/motion/MotionSlot";
+import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 
 import { usePlaylists } from "./hooks";
 import type { PlaylistRow } from "@wave/client";
@@ -288,32 +293,36 @@ function AddCard({ subject, close }: { subject: AddSubject; close: () => void })
       <CardEntries onOverflowChange={search.onOverflowChange}>
         {subjectScrolls && <View style={{ paddingTop: CELL / 2 }}>{subjectLine}</View>}
         {search.newPlaylistPlacement === "scroll" && creationRow}
-        {search.noMatch && (
-          <Text
-            variant="body"
-            tone="secondary"
-            accessibilityLiveRegion="polite"
-            style={{ paddingVertical: CELL * 2 }}
-          >
-            {strings.library.noMatch.playlists}
-          </Text>
-        )}
+        <MotionSlot swapKey={search.noMatch ? "no-match" : "matches"}>
+          {search.noMatch && (
+            <Text
+              variant="body"
+              tone="secondary"
+              accessibilityLiveRegion="polite"
+              style={{ paddingVertical: CELL * 2 }}
+            >
+              {strings.library.noMatch.playlists}
+            </Text>
+          )}
+        </MotionSlot>
         {search.playlists.map((playlist, index) => (
-          <Fragment key={playlist.id}>
-            {(index > 0 || search.showNewPlaylist) && <Hairline />}
-            <PlaylistEntry
-              name={playlist.name}
-              {...presenceProps(
-                playlistPresenceLine(presence.get(playlist.id), language),
-                strings.playlists.songs(playlist.trackCount),
-              )}
-              paths={playlist.thumbPaths}
-              onPress={() => {
-                close();
-                addSongs(playlist.id, subject.songs);
-              }}
-            />
-          </Fragment>
+          <MotionSlot key={playlist.id}>
+            <Fragment>
+              {(index > 0 || search.showNewPlaylist) && <Hairline />}
+              <PlaylistEntry
+                name={playlist.name}
+                {...presenceProps(
+                  playlistPresenceLine(presence.get(playlist.id), language),
+                  strings.playlists.songs(playlist.trackCount),
+                )}
+                paths={playlist.thumbPaths}
+                onPress={() => {
+                  close();
+                  addSongs(playlist.id, subject.songs);
+                }}
+              />
+            </Fragment>
+          </MotionSlot>
         ))}
       </CardEntries>
     </>
@@ -373,6 +382,63 @@ const presenceProps = (
     ? { detail: count }
     : { detail: mark.line, trailing: mark.trailing, spokenDetail: mark.spoken };
 
+/** The real covers of a newly made playlist, settling into the success toast once. */
+function PlaylistCreationMosaic({ playlistId }: { playlistId: number }) {
+  const paths = usePlaylists().find((playlist) => playlist.id === playlistId)?.artworkPaths ?? [];
+  const reduced = useReducedMotion();
+  const covers = paths.length >= 4 ? paths.slice(0, 4) : paths.slice(0, 1);
+  const duration = motionDuration(MOTION_MS.tap);
+  const stagger = motionDuration(MOTION_MS.tap * 0.25);
+  if (covers.length === 0) return null;
+  const cell = covers.length === 4 ? 16 : 32;
+  return (
+    <View
+      className="overflow-hidden"
+      style={{
+        width: cell * (covers.length === 4 ? 2 : 1),
+        height: cell * (covers.length === 4 ? 2 : 1),
+      }}
+    >
+      {covers.map((path, index) => (
+        <Animated.View
+          key={path}
+          entering={
+            reduced
+              ? undefined
+              : () => {
+                  "worklet";
+                  const delay = stagger * index;
+                  const fromX =
+                    covers.length === 4 && index % 2 === 1 ? -4 : covers.length === 4 ? 4 : 0;
+                  const fromY = covers.length === 4 && index >= 2 ? -4 : 4;
+                  return {
+                    initialValues: {
+                      opacity: 0,
+                      transform: [{ translateX: fromX }, { translateY: fromY }],
+                    },
+                    animations: {
+                      opacity: withDelay(delay, withTiming(1, { duration })),
+                      transform: [
+                        { translateX: withDelay(delay, withTiming(0, { duration })) },
+                        { translateY: withDelay(delay, withTiming(0, { duration })) },
+                      ],
+                    },
+                  };
+                }
+          }
+          style={{
+            position: "absolute",
+            left: covers.length === 4 ? (index % 2) * cell : 0,
+            top: covers.length === 4 ? Math.floor(index / 2) * cell : 0,
+          }}
+        >
+          <Artwork uri={path} size={cell} sharp />
+        </Animated.View>
+      ))}
+    </View>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Flows
 
@@ -416,7 +482,7 @@ const createNamedPlaylist = async (
       return null;
     }
     const result = await createPlaylist(name, rows);
-    toast(
+    const message =
       songs === undefined
         ? text().created(result.name)
         : describePlaylistAdd(
@@ -424,8 +490,19 @@ const createNamedPlaylist = async (
             result.added,
             result.alreadyIn,
             currentLocalisation().language,
-          ),
-    );
+          );
+    if (songs !== undefined && result.added > 0) {
+      const hasArtwork = (await currentPlaylists().catch(() => [])).find(
+        (playlist) => playlist.id === result.playlistId,
+      )?.artworkPaths.length;
+      void showToast(
+        message,
+        null,
+        hasArtwork ? <PlaylistCreationMosaic playlistId={result.playlistId} /> : null,
+      );
+      return { id: result.playlistId, name: result.name };
+    }
+    toast(message);
     return { id: result.playlistId, name: result.name };
   } catch {
     failed(() => text().couldntCreate)();

@@ -31,6 +31,7 @@ import {
 import * as Result from "effect/Result";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, View } from "react-native";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { Text } from "@/components/Text";
 import { ThemedSwitch } from "@/components/ThemedSwitch";
@@ -41,6 +42,8 @@ import { CELL, grid } from "@/catalog/grid";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { TextButton } from "@/components/TextButton";
 import { Press } from "@/motion/Press";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { useReducedMotion } from "@/motion/motionDuration";
 import { signInToSpotify } from "@/settings/spotifyAccount";
 import { signInToYtMusic } from "@/settings/ytAccount";
 import { askSpotifyAccount } from "@/spotify/askSpotify";
@@ -132,6 +135,7 @@ export function PickerSheet({
   const config = SERVICES[service];
   const { strings } = useLocalisation();
   const accent = useThemeColor("accent");
+  const motion = !useReducedMotion();
 
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<{ readonly attempt: number; readonly read: LibraryRead }>();
@@ -189,45 +193,70 @@ export function PickerSheet({
         { label: strings.imports.importDownload, disabled, afterwards: importTicked(true) },
       ]}
     >
-      {read.status === "reading" && (
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator
-            size="large"
-            color={accent}
-            accessibilityLabel={strings.imports[config.readingKey]}
-          />
-        </View>
-      )}
-      {read.status === "failed" && (
-        <Failure
-          failure={read.failure}
-          tryAgain={() => setAttempt((n) => n + 1)}
-          signIn={signInAgain}
-        />
-      )}
-      {read.status === "read" && (
-        // Never empty: Liked Songs is always listed.
-        <FlatList
-          data={read.picker.rows}
-          extraData={read.picker}
-          keyExtractor={(row) => row.playlistId}
-          renderItem={({ item }) => (
-            <>
-              <PickerRow
-                row={item}
-                toggle={() => setPicker((picker) => toggleYtLibraryRow(picker, item.playlistId))}
+      <LayoutAnimationConfig>
+        {read.status === "reading" && (
+          <Animated.View
+            key="reading"
+            entering={motion ? enterContent : undefined}
+            exiting={motion ? leaveContent : undefined}
+            style={{ flex: 1 }}
+          >
+            <View className="flex-1 items-center justify-center">
+              <ActivityIndicator
+                size="large"
+                color={accent}
+                accessibilityLabel={strings.imports[config.readingKey]}
               />
-              {item.playlistId === YT_LIKED_SONGS_ID && view !== null && (
-                <FavoritesSwitch
-                  favorites={view.favorites}
-                  toggle={() => setPicker(toggleYtLibraryFavorites)}
-                />
+            </View>
+          </Animated.View>
+        )}
+        {read.status === "failed" && (
+          <Animated.View
+            key="failed"
+            entering={motion ? enterContent : undefined}
+            exiting={motion ? leaveContent : undefined}
+            style={{ flex: 1 }}
+          >
+            <Failure
+              failure={read.failure}
+              tryAgain={() => setAttempt((n) => n + 1)}
+              signIn={signInAgain}
+            />
+          </Animated.View>
+        )}
+        {read.status === "read" && (
+          <Animated.View
+            key="read"
+            entering={motion ? enterContent : undefined}
+            exiting={motion ? leaveContent : undefined}
+            style={{ flex: 1 }}
+          >
+            {/* Never empty: Liked Songs is always listed. */}
+            <FlatList
+              data={read.picker.rows}
+              extraData={read.picker}
+              keyExtractor={(row) => row.playlistId}
+              renderItem={({ item }) => (
+                <>
+                  <PickerRow
+                    row={item}
+                    toggle={() =>
+                      setPicker((picker) => toggleYtLibraryRow(picker, item.playlistId))
+                    }
+                  />
+                  {item.playlistId === YT_LIKED_SONGS_ID && view !== null && (
+                    <FavoritesSwitch
+                      favorites={view.favorites}
+                      toggle={() => setPicker(toggleYtLibraryFavorites)}
+                    />
+                  )}
+                </>
               )}
-            </>
-          )}
-          contentContainerStyle={{ paddingVertical: CELL }}
-        />
-      )}
+              contentContainerStyle={{ paddingVertical: CELL }}
+            />
+          </Animated.View>
+        )}
+      </LayoutAnimationConfig>
     </PickerSheetFrame>
   );
 }
