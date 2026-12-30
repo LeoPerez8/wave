@@ -1,7 +1,7 @@
 import { headerTitleScale } from "@wave/core";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { View } from "react-native";
-import { useAnimatedStyle } from "react-native-reanimated";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { grid } from "@/catalog/grid";
@@ -78,6 +78,14 @@ function HeaderTitle({
   );
 }
 
+// Back's glyph and the last control's sit on the page's margins.
+const ROW = {
+  flexDirection: "row",
+  alignItems: "center",
+  paddingLeft: grid.margin - TITLE_LEADING_OUTDENT,
+  paddingRight: grid.margin - TITLE_CONTROL_OUTDENT,
+} as const;
+
 /**
  * The header of a pushed screen: one row with Back, the title and the screen's [actions] at its
  * end (docs/spec.md "Title in Back's row"). Screens that set their title in their content (an
@@ -91,6 +99,7 @@ export function ScreenHeader({
   titleLongPress,
   actions,
   overlay = false,
+  rowStyle,
 }: {
   title?: string | undefined;
   titleLongPress?: TitleLongPress | undefined;
@@ -101,10 +110,28 @@ export function ScreenHeader({
    * shows, and Back on a disc of the ground so it reads over the photo.
    */
   overlay?: boolean;
+  /** An animated style for the row of an [overlay] header. */
+  rowStyle?: ComponentProps<typeof Animated.View>["style"];
 }) {
   const insets = useSafeAreaInsets();
   const gradient = usePageGradient();
   const clear = overlay || gradient !== "off";
+  const row = (
+    <>
+      <View className={overlay ? "rounded-full bg-background/70" : undefined}>
+        <BackButton />
+      </View>
+      {title === undefined ? (
+        <View className="flex-1 flex-row items-center">
+          <CompactTitle />
+        </View>
+      ) : (
+        <HeaderTitle title={title} titleLongPress={titleLongPress} />
+      )}
+      {title !== undefined && <TitleMenuButton titleLongPress={titleLongPress} />}
+      {actions}
+    </>
+  );
   return (
     <View
       className={clear ? undefined : "bg-background"}
@@ -114,27 +141,11 @@ export function ScreenHeader({
       ]}
     >
       {overlay && <CompactTitleGround />}
-      <View
-        className="flex-row items-center"
-        // Back's glyph and the last control's sit on the page's margins.
-        style={{
-          paddingLeft: grid.margin - TITLE_LEADING_OUTDENT,
-          paddingRight: grid.margin - TITLE_CONTROL_OUTDENT,
-        }}
-      >
-        <View className={overlay ? "rounded-full bg-background/70" : undefined}>
-          <BackButton />
-        </View>
-        {title === undefined ? (
-          <View className="flex-1 flex-row items-center">
-            <CompactTitle />
-          </View>
-        ) : (
-          <HeaderTitle title={title} titleLongPress={titleLongPress} />
-        )}
-        {title !== undefined && <TitleMenuButton titleLongPress={titleLongPress} />}
-        {actions}
-      </View>
+      {overlay ? (
+        <Animated.View style={[ROW, rowStyle]}>{row}</Animated.View>
+      ) : (
+        <View style={ROW}>{row}</View>
+      )}
     </View>
   );
 }

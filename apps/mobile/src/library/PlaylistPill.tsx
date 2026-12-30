@@ -65,20 +65,16 @@ export function PlaylistPill({
   );
   const pill = useSyncExternalStore(shown.subscribe, shown.get);
   if (hidden || pill === null || (pill === "suggestions" && !offered)) return null;
-  return pill === "suggestions" ? (
-    <FloatingPill
-      icon={IconArrowDown}
-      label={strings.playlists.goToSuggestions}
-      bottom={bottom}
-      onPress={onSuggestions}
-    />
-  ) : (
+  const suggesting = pill === "suggestions";
+  return (
     <FloatingPill
       icon={pill === "songUp" ? IconArrowUp : IconArrowDown}
-      label={strings.playbackText.currentSong}
-      accessibilityLabel={strings.playbackText.backToCurrentSong}
+      label={suggesting ? strings.playlists.goToSuggestions : strings.playbackText.currentSong}
+      accessibilityLabel={
+        suggesting ? strings.playlists.goToSuggestions : strings.playbackText.backToCurrentSong
+      }
       bottom={bottom}
-      onPress={onSong}
+      onPress={suggesting ? onSuggestions : onSong}
     />
   );
 }

@@ -7,6 +7,7 @@ import {
   findScrollOnPin,
   hasFindQuery,
   joinArtists,
+  MOTION_MS,
   type FindableList,
   type FindableListKind,
   type PlaylistFindText,
@@ -31,6 +32,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { freeTurnEffect } from "@/lib/backgroundWork";
 import { namedWork, runSteps } from "@/lib/stepped";
 import { useLocalisation } from "@/localisation/localisation";
+import { Crossfade } from "@/motion/Crossfade";
 import { SearchField } from "@/search/SearchField";
 import { useKeepFindVisible } from "@/settings/keepFindVisible";
 
@@ -338,7 +340,9 @@ export function FindHead({
     <>
       {!find.pinned && <FindField find={find} of={of} aside={aside} />}
       {lead}
-      {head === "header" ? header : head === "noMatch" ? <NoMatch of={of} /> : null}
+      <Crossfade swapKey={head ?? "found"} duration={MOTION_MS.searchCrossfade}>
+        {head === "header" ? header : head === "noMatch" ? <NoMatch of={of} /> : null}
+      </Crossfade>
     </>
   );
 }

@@ -54,6 +54,8 @@ const [{ LibraryInvites }, { CollaborationScreen }, { default: Version }, { Play
         "@/components/DisclosureSection": { DisclosureSection: '"disclosure"' },
         "@/components/Text": { Text: '"text"' },
         "@/components/TextButton": { TextButton: '"button"' },
+        "@/motion/MotionRow": { MotionRow: "({children})=>children" },
+        "@/motion/MotionSwap": { MotionSwap: "({children})=>children" },
         "@/motion/Press": { Press: '"press"' },
         "@/library/playlistTimeline": {
           useCurrentPlaylistTimelineSongs: "()=>[]",
@@ -87,7 +89,9 @@ const mount = async (node: ReactElement) => {
 };
 const measure = (tree: ReactTestRenderer, height: number) =>
   tree.root
-    .find((node) => typeof node.type === "string" && typeof node.props.onLayout === "function")
+    .findAll((node) => typeof node.type === "string" && typeof node.props.onLayout === "function")
+    // The members' slot comes before the invites'.
+    .at(-1)!
     .props.onLayout({ nativeEvent: { layout: { height } } });
 for (const [name, page] of [
   ["received", () => createElement(LibraryInvites)],

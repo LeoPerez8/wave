@@ -2,8 +2,9 @@
  * An invite's preview (docs/spec.md, Collaborative playlists): the playlist's page as it is, its
  * members and who added each song, only to look at: nothing plays, opens a menu or swipes. A
  * glass bar in the mini player's place says who invited, with Decline and Accept. Accept joins,
- * syncs and puts the playlist's page in the preview's place; Decline goes back. An invite that
- * left meanwhile (cancelled, or answered on another device) says so in the bar and closes.
+ * folds the bar into your picture, which rises to the members line, syncs and puts the playlist's
+ * page in the preview's place; Decline goes back. An invite that left meanwhile (cancelled, or
+ * answered on another device) says so in the bar and closes.
  */
 import {
   inviteSender,
@@ -14,10 +15,12 @@ import {
 } from "@wave/core";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
+import { MEMBER_CIRCLE_SHEET as YOU, MemberCircle } from "@/catalog/MemberCircle";
 import { Mosaic } from "@/catalog/Mosaic";
 import { BACKDROP, chrome } from "@/chrome/chrome";
 import { previewBarUp } from "@/chrome/previewBarRoom";
@@ -29,9 +32,11 @@ import { DetailFrame } from "@/library/DetailFrame";
 import { PlaylistItems } from "@/library/PlaylistItems";
 import { replaceWithPlaylist } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
+import { Crossfade } from "@/motion/Crossfade";
 
 import { sendInviteAnswer, whenInviteJoined, type InviteAnswer } from "./answerInvite";
 import { InviteAnswerButtons } from "./InviteAnswerButtons";
+import { foldedBar, useInviteAccepted, type InviteAccepted } from "./inviteAccepted";
 import type { InvitePreview } from "./invites";
 
 /** Only looked at until it's accepted. */
@@ -55,6 +60,7 @@ export function InvitePreviewScreen({
   if (invite != null && invite !== held) setHeld(invite);
   const [answering, setAnswering] = useState<InviteAnswer | null>(null);
   const vanished = invite === null && held !== undefined && answering === null;
+  const accepting = useInviteAccepted(held);
   // What runs once the answer is in looks no further once the preview has closed.
   const open = useRef(true);
   const stopWaiting = useRef<(() => void) | null>(null);
@@ -80,7 +86,15 @@ export function InvitePreviewScreen({
       if (!open.current) return;
       if (!done) return setAnswering(null);
       if (choice === "decline") return router.back();
-      stopWaiting.current = whenInviteJoined(id, replaceWithPlaylist, () => router.back());
+      const settled = accepting.accept();
+      stopWaiting.current = whenInviteJoined(
+        id,
+        (playlistId) =>
+          void settled.then(() => {
+            if (open.current) replaceWithPlaylist(playlistId);
+          }),
+        () => router.back(),
+      );
     });
   };
   return (
@@ -98,7 +112,13 @@ export function InvitePreviewScreen({
             abilities={ABILITIES}
             playlistId={null}
             context={CONTEXT}
-            head={<PreviewHead invite={shown} />}
+            head={
+              <PreviewHead
+                invite={shown}
+                members={accepting.members ?? shown.members}
+                you={accepting.you}
+              />
+            }
             entries={shown.entries}
             customOrder
             members={shown.members}
@@ -109,14 +129,28 @@ export function InvitePreviewScreen({
           />
         )}
       </DetailFrame>
-      {held !== undefined && (
-        <InviteBar invite={held} gone={vanished} answering={answering} onAnswer={answer} />
+      {held !== undefined && accepting.stage !== "settled" && (
+        <InviteBar
+          invite={held}
+          gone={vanished}
+          answering={answering}
+          onAnswer={answer}
+          accepting={accepting}
+        />
       )}
     </View>
   );
 }
 
-function PreviewHead({ invite }: { invite: InvitePreview }) {
+function PreviewHead({
+  invite,
+  members,
+  you,
+}: {
+  invite: InvitePreview;
+  members: InvitePreview["members"];
+  you: InviteAccepted["you"];
+}) {
   const { strings } = useLocalisation();
   const { width } = useWindowDimensions();
   const cover = width - grid.margin * 2;
@@ -133,7 +167,7 @@ function PreviewHead({ invite }: { invite: InvitePreview }) {
             {invite.playlistName}
           </Text>
         </CompactTitleMark>
-        <CollaborativeMembers collaboration={invite} />
+        <CollaborativeMembers collaboration={{ members }} you={you} />
         <Text variant="catalog" tone="secondary" tabular>
           {furniture}
         </Text>
@@ -144,26 +178,35 @@ function PreviewHead({ invite }: { invite: InvitePreview }) {
 
 /**
  * Who invited, then Decline and Accept, on the mini player's glass; [gone], that the invite is no
- * longer valid. The buttons wait while an answer is on its way.
+ * longer valid. The buttons wait while an answer is on its way, and once Accept is confirmed the
+ * bar folds into your picture.
  */
 function InviteBar({
   invite,
   gone,
   answering,
   onAnswer,
+  accepting,
 }: {
   invite: InvitePreview;
   gone: boolean;
   answering: InviteAnswer | null;
   onAnswer: (choice: InviteAnswer) => void;
+  accepting: InviteAccepted;
 }) {
   const { strings, language } = useLocalisation();
   const t = strings.collaboration;
   const insets = useSafeAreaInsets();
   const from = inviteSender(invite, language);
+  const { width } = useWindowDimensions();
+  const { fold, stage, own, circle, circleAway } = accepting;
+  const wide = width - grid.margin * 2;
+  const box = useAnimatedStyle(() => foldedBar(fold.get(), wide, chrome.previewBar, YOU));
+  const words = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, fold.get() * 2) }));
+  const picture = useAnimatedStyle(() => ({ opacity: Math.max(0, fold.get() * 2 - 1) }));
   return (
     <View
-      pointerEvents="box-none"
+      pointerEvents={stage === "asking" ? "box-none" : "none"}
       className="absolute"
       style={{
         left: grid.margin,
@@ -172,22 +215,60 @@ function InviteBar({
         height: chrome.previewBar,
       }}
     >
-      <Glass backdropId={BACKDROP.root} cornerRadius={chrome.previewBar / 2} />
-      <View
-        className="flex-1 flex-row items-center"
-        style={{ paddingLeft: CELL * 2.5, paddingRight: CELL / 2 }}
-      >
-        <Text
-          variant="body"
-          weight={500}
-          numberOfLines={1}
-          className="flex-1"
-          accessibilityLiveRegion={gone ? "polite" : "none"}
+      <Animated.View style={[{ position: "absolute", overflow: "hidden" }, box]}>
+        <Animated.View style={[StyleSheet.absoluteFill, words]}>
+          <Glass backdropId={BACKDROP.root} cornerRadius={chrome.previewBar / 2} />
+        </Animated.View>
+        <Animated.View
+          style={[
+            {
+              position: "absolute",
+              right: 0,
+              top: 0,
+              width: wide,
+              height: chrome.previewBar,
+            },
+            words,
+          ]}
         >
-          {gone ? t.gone : t.invitedYou(from)}
-        </Text>
-        {!gone && <InviteAnswerButtons busy={answering !== null} onAnswer={onAnswer} />}
-      </View>
+          <Crossfade swapKey={gone ? "gone" : "invite"} style={{ flex: 1 }}>
+            <View
+              className="flex-1 flex-row items-center"
+              style={{ paddingLeft: CELL * 2.5, paddingRight: CELL / 2 }}
+            >
+              <Text
+                variant="body"
+                weight={500}
+                numberOfLines={1}
+                className="flex-1"
+                accessibilityLiveRegion={gone ? "polite" : "none"}
+              >
+                {gone ? t.gone : t.invitedYou(from)}
+              </Text>
+              {!gone && <InviteAnswerButtons busy={answering !== null} onAnswer={onAnswer} />}
+            </View>
+          </Crossfade>
+        </Animated.View>
+        {own !== null && stage !== "asking" && (
+          <Animated.View style={[StyleSheet.absoluteFill, picture]}>
+            <View
+              ref={circle}
+              collapsable={false}
+              style={{
+                position: "absolute",
+                right: 0,
+                top: 0,
+                bottom: 0,
+                width: YOU,
+                justifyContent: "center",
+                opacity: circleAway ? 0 : 1,
+              }}
+            >
+              <MemberCircle {...own} size="sheet" />
+            </View>
+          </Animated.View>
+        )}
+      </Animated.View>
     </View>
   );
 }

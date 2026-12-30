@@ -24,7 +24,7 @@ const [{ SmartInPlaylists }] = await loadWithStubs<[typeof import("./SmartInPlay
     "@/motion/menuLongPress": stubModule("export const menuLongPress=fn=>fn;"),
     "@/theme/useThemeColor": stubModule('export const useThemeColor=()=>"grey";'),
     "../Mosaic": stubModule('export const Mosaic="mosaic";'),
-    "../CoverRing": stubModule('export const CoverRing="ring";'),
+    "../CoverRing": stubModule('export const FadingCoverRing="ring";'),
     "@/library/TrackList": stubModule(
       "export const songCount=(n,strings)=>strings.library.songCount(n);",
     ),

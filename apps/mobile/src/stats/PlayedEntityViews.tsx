@@ -383,6 +383,7 @@ export function PlayedArtistCard({
         shortcut={shortcut}
         name={artist.name}
         artist={row.image}
+        opens={selecting || onPress !== undefined || "online" in artist ? undefined : artist.id}
         size={size}
         onPress={selecting ? (onPress ?? (() => undefined)) : (onPress ?? row.open)}
         onLongPress={selecting ? undefined : (onLongPress ?? row.menu)}
