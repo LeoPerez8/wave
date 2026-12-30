@@ -179,6 +179,7 @@ export const CarouselPageDots = memo(function CarouselPageDots({
   index,
   label,
   inline = false,
+  trailing = false,
   onIndex,
 }: {
   count: number;
@@ -186,8 +187,12 @@ export const CarouselPageDots = memo(function CarouselPageDots({
   label: string;
   /** Fit the 48dp target into a 26dp heading using the space above and below it. */
   inline?: boolean;
+  /** Ends a tab row: flush right, and at most five dots, a run around the page in sight. */
+  trailing?: boolean;
   onIndex: (index: number) => void;
 }) {
+  const drawn = trailing ? Math.min(count, 5) : count;
+  const first = Math.min(count - drawn, Math.max(0, index - Math.floor(drawn / 2)));
   return (
     <View
       accessible
@@ -203,11 +208,12 @@ export const CarouselPageDots = memo(function CarouselPageDots({
       style={{
         gap: CELL * 0.75,
         minWidth: CELL * 6,
+        justifyContent: trailing ? "flex-end" : "flex-start",
         minHeight: inline ? CELL * 6 : CELL * 5.5,
         marginVertical: inline ? -11 : 0,
       }}
     >
-      {Array.from({ length: count }, (_, place) => (
+      {Array.from({ length: drawn }, (_, nth) => first + nth).map((place) => (
         <View
           key={place}
           className={place === index ? "bg-foreground" : "bg-secondary"}

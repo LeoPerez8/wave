@@ -116,7 +116,6 @@ import { noteCarouselPage, snapshotCarouselPage } from "./homeSnapshot";
 import {
   MOST_PLAYED_PREVIEW,
   shortcutHeight,
-  SHORTCUT_DOTS,
   homeOpeningState,
   homeSectionWaiting,
   sameHomeSection,
@@ -456,18 +455,6 @@ function MixRow({
     both ? (
       <View>
         <View style={{ minHeight: shortcutHeight(fontScale, longest) }}>{content}</View>
-        {longest > 6 && (
-          // Keep the full 44dp adjustable area while sharing the next section's margin.
-          <View
-            style={{
-              alignItems: "center",
-              minHeight: CELL * 5.5,
-              marginBottom: failure ? 0 : SHORTCUT_DOTS - CELL * 5.5,
-            }}
-          >
-            {dots}
-          </View>
-        )}
         {failure}
       </View>
     ) : (
