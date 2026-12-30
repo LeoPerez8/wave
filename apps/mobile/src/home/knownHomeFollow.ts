@@ -9,7 +9,7 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
 import { persistedSetting } from "@/lib/persistedSetting";
 import { readHomeFollowSnapshot } from "@wave/client/follows/homeFollowSnapshot";
-import { createHomeFollowReader } from "./homeFollowReader";
+import { createHomeFollowReader, withSavedTickets } from "./homeFollowReader";
 import { currentFollowCountry } from "@/settings/followCountry";
 
 // Reuse the serialised value for equality and persistence instead of stringifying it twice.
@@ -34,6 +34,20 @@ export const readHomeFollowForVisit = createHomeFollowReader((admitted) =>
   appRuntime.runPromise(
     Effect.gen(function* () {
       const store = yield* LibraryStore;
+      if (admitted === "shows") {
+        // Calendar-only writes share the queue with release hides and listening updates.
+        const follows = yield* store.listFollows;
+        const cache = yield* store.followShowCache;
+        const source = {
+          follows,
+          shows: cache.artists.flatMap((a) => a.shows),
+          releases: [],
+          country: currentFollowCountry(),
+        };
+        const tickets = withSavedTickets(source, knownHomeFollow.get());
+        knownHomeFollow.set(tickets);
+        return tickets;
+      }
       const result = yield* readHomeFollowSnapshot(
         store,
         currentFollowCountry(),
@@ -48,3 +62,6 @@ export const readHomeFollowForVisit = createHomeFollowReader((admitted) =>
 
 /** Refresh the phone cache without admitting cards to a visible visit. */
 export const readHomeFollow = (): Promise<HomeFollowSnapshot> => readHomeFollowForVisit();
+
+/** A release or listening-history failure must not block saved tickets. */
+export const readHomeShows = () => readHomeFollowForVisit("shows");

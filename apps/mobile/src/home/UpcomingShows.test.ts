@@ -51,6 +51,9 @@ const SHOWS: readonly FollowShow[] = [
 ];
 
 interface Harness {
+  pull?: () => void;
+  calls: number;
+  logs: string[];
   showCards: readonly FollowShow[];
   follows: readonly FollowedArtist[];
   reduced?: boolean;
@@ -63,6 +66,8 @@ interface Harness {
 }
 
 const harness: Harness = {
+  calls: 0,
+  logs: [],
   showCards: SHOWS,
   follows: FOLLOWS,
   fontScale: 1,
@@ -140,9 +145,16 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
     "@/overlay/overlay": stubModule(`
       export const openOverlay = (entry) => { ${shared}.overlays.push(entry); };
     `),
+    "@/log/appLog": stubModule(
+      `export const appLog = (_, tag, text) => ${shared}.logs.push([tag,text].join(" "));`,
+    ),
+    "./HomeRefreshControl": stubModule(`export const useHomeRefresh = (id, offer) => {
+      if (id === "upcoming-shows") ${shared}.pull = offer?.run;
+    };`),
     "./useHomeFollow": stubModule(`
       export const useHomeFollow = () => ({
         showCards: ${shared}.showCards,
+        pullCalendar: () => ${shared}.calls++,
         follows: ${shared}.follows,
       });
     `),
@@ -438,5 +450,36 @@ test("the shelf follows a taller ticket during a swipe without a second height a
     assert.equal(height(), 480);
   } finally {
     act(() => tree?.unmount());
+  }
+});
+
+test("the empty ticket stack offers a pull and logs changes in card count only", () => {
+  harness.logs = [];
+  harness.showCards = [];
+  let renderer: ReactTestRenderer | undefined;
+  const draw = () => createElement(UpcomingShows, { title: "Upcoming shows" });
+  try {
+    act(() => {
+      renderer = create(draw());
+    });
+    harness.pull?.();
+    assert.equal(harness.calls, 1);
+    act(() =>
+      renderer!.update(
+        createElement(UpcomingShows, { title: "Upcoming shows", selection: { selecting: true } }),
+      ),
+    );
+    assert.equal(harness.pull, undefined);
+    act(() => renderer!.update(draw()));
+    assert.equal(typeof harness.pull, "function");
+    harness.showCards = SHOWS;
+    act(() => renderer!.update(draw()));
+    assert.deepEqual(harness.logs, [
+      "WaveShows Home cards=0 tickets=0",
+      "WaveShows Home cards=3 tickets=3",
+    ]);
+  } finally {
+    harness.showCards = SHOWS;
+    act(() => renderer?.unmount());
   }
 });

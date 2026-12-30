@@ -8,9 +8,12 @@ const boundary = `data:text/javascript,${encodeURIComponent(`
   import * as Context from ${JSON.stringify(import.meta.resolve("effect/Context"))};
   export class LibraryStore extends Context.Service()("test/LibraryStore") {}
   export class YtMusic extends Context.Service()("test/YtMusic") {}
+  export const logs = [];
+  export const appLog = (level, tag, line) => logs.push([level, tag, line]);
   export let refreshes = 0;
   export const reset = () => {
     refreshes = 0;
+    logs.length = 0;
     WaveAccount.status = "signedIn";
     WaveAccount.calls.length = 0;
     showChecksToday.value = null;
@@ -258,6 +261,22 @@ test("Home shares a calendar read across visits even with a fresh empty provider
     changes.pulledFollows([other, follow]);
     await checkWeeklyShows();
     assert.equal(io.WaveAccount.calls.length, 5, "reordering the same artists keeps the cooldown");
+    await Promise.all([checkWeeklyShows(true), checkWeeklyShows(true)]);
+    assert.equal(
+      io.WaveAccount.calls.length,
+      6,
+      "manual pulls bypass cooldown and share a request",
+    );
+    io.WaveAccount.answer = () => {
+      throw new Error("sensitive diagnostic https://example.org");
+    };
+    assert.equal(await checkWeeklyShows(true), false);
+    const lines = JSON.stringify(io.logs);
+    assert.match(lines, /WaveShows/);
+    assert.match(lines, /HTTP 503/);
+    assert.match(lines, /pull.*local=2 covered=2 received=1 saved=1/);
+    assert.match(lines, /pull.*request failed/);
+    assert.doesNotMatch(lines, /sensitive|abba|cher|https|Recife|Arena/i);
   } finally {
     io.WaveAccount.answer = answer;
     delete io.appRuntime.runPromise;

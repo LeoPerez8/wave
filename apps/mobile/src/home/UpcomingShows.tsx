@@ -8,7 +8,7 @@ import {
   type FollowShow,
   type FollowedArtist,
 } from "@wave/core";
-import { memo, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import { Linking, View, useWindowDimensions } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
@@ -25,6 +25,8 @@ import { showMessage } from "@/overlay/alert";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { openOverlay } from "@/overlay/overlay";
 
+import { appLog } from "@/log/appLog";
+import { useHomeRefresh } from "./HomeRefreshControl";
 import { useHomeFollow } from "./useHomeFollow";
 
 /** A fixed date strip beside the artist portrait. */
@@ -191,9 +193,19 @@ const ShowCard = memo(function ShowCard({
 /** The nearest ticket fills the shelf between the page margins. */
 const showCardWidth = (width: number): number => width - grid.margin * 2;
 
-export function UpcomingShows({ title }: { title: string }) {
+export function UpcomingShows({
+  title,
+  selection,
+}: {
+  title: string;
+  selection?: { selecting: boolean };
+}) {
   const heightDelta = useSharedValue(0);
-  const { showCards: cards, follows } = useHomeFollow();
+  const { showCards: cards, follows, pullCalendar } = useHomeFollow();
+  useHomeRefresh(
+    "upcoming-shows",
+    pullCalendar && !selection?.selecting ? { run: pullCalendar, busy: false } : undefined,
+  );
   const { width, fontScale } = useWindowDimensions();
   const cardWidth = showCardWidth(width);
   const stubWidth = Math.round(
@@ -211,6 +223,9 @@ export function UpcomingShows({ title }: { title: string }) {
       }),
     [cards, followsByKey],
   );
+  useEffect(() => {
+    appLog("info", "WaveShows", `Home cards=${cards.length} tickets=${rows.length}`);
+  }, [cards.length, rows.length]);
   const ids = useMemo(() => rows.map((row) => row.show.id), [rows]);
   return (
     <ShelfSlot heightDelta={heightDelta}>

@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createHomeFollowReader } from "./homeFollowReader.ts";
+import {
+  parseHomeFollowSnapshot,
+  storedHomeFollowSnapshot,
+  type HomeFollowSnapshot,
+} from "@wave/core";
+import { createHomeFollowReader, withSavedTickets } from "./homeFollowReader.ts";
 
 test("a post-write refresh sees the write even when a previous visit read is in flight", async () => {
   const before = { follows: [], releases: [], shows: [], country: "BR" };
@@ -37,4 +42,47 @@ test("a failed read does not block the next refresh", async () => {
   await assert.rejects(read(), /database unavailable/);
   fail = false;
   assert.equal(await read(), snapshot);
+});
+
+test("a calendar-only read keeps saved releases and the new tickets for a cold opening", () => {
+  const previous: HomeFollowSnapshot = {
+    country: "BR",
+    follows: [
+      {
+        key: "abba",
+        name: "ABBA",
+        level: "shows",
+        followedAt: 1,
+        deezerId: null,
+        ytBrowseId: null,
+      },
+    ],
+    shows: [],
+    releases: [
+      {
+        key: "r",
+        artistKey: "abba",
+        title: "Album",
+        type: "album",
+        releaseDate: "2026-01-01",
+        artworkUrl: null,
+        explicit: false,
+        browseId: null,
+        videoIds: [],
+        recordingKeys: [],
+      },
+    ],
+  };
+  const ticket = {
+    id: "weekly:arena",
+    artistKey: "abba",
+    startsAt: "2099-02-01",
+    country: "BR",
+    venue: "Arena",
+    city: "Recife",
+    ticketUrl: "https://example.org",
+  };
+  const current = withSavedTickets({ ...previous, releases: [], shows: [ticket] }, previous);
+  const saved = parseHomeFollowSnapshot(storedHomeFollowSnapshot(current));
+  assert.deepEqual(saved, { ...previous, shows: [ticket] });
 });
