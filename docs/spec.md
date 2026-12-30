@@ -84,7 +84,7 @@ The code cites this file by a section's name, a bold lead or a story's number. T
 ### Look, Library, Home and Settings
 
 - [visual-design.md](spec/visual-design.md): Visual design (colour, type, Theme, glass, cards); Further Notes (Glass on Android); Look and feel. Stories 60 to 66.
-- [navigation-motion.md](spec/navigation-motion.md): Title in Back's row; Compact title.
+- [navigation-motion.md](spec/navigation-motion.md): Title in Back's row; Compact title; Shared flights.
 - [touch-and-motion.md](spec/touch-and-motion.md): Swipe actions; Visual design (press, bounce, long press, drag handles).
 - [state-changes.md](spec/state-changes.md): Shared controls and rows; Theme, history and Stats changes.
 - [looks.md](spec/looks.md): Looks.

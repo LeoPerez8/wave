@@ -50,6 +50,7 @@ import { makeExternalStore } from "@wave/client/externalStore";
 import { CELL, grid } from "@/catalog/grid";
 import { OnOverlayCard } from "@/catalog/Hairline";
 import { BACKDROP, useFloatingChromeHeight } from "@/chrome/chrome";
+import { chromeReach } from "@/chrome/chromeReach";
 import { installMenuPreview } from "../motion/menuPreview";
 import { Glass } from "@/glass/Glass";
 import { PerfProfiler, useRenderCost } from "@/lib/renderCost";
@@ -250,10 +251,14 @@ const useHostCards = (): HostCards => {
  */
 const chromeHeight = makeExternalStore(0);
 
-/** Keeps `chromeHeight`: a leaf, the only part of the host those changes render. */
+/** Keeps `chromeHeight` and `chromeReach`: a leaf, the only part of the host those changes render. */
 function ChromeHeight(): null {
   const height = useFloatingChromeHeight();
-  useLayoutEffect(() => chromeHeight.set(height), [height]);
+  const { bottom } = useSafeAreaInsets();
+  useLayoutEffect(() => {
+    chromeHeight.set(height);
+    chromeReach.set(height > 0 ? height + bottom : 0);
+  }, [height, bottom]);
   return null;
 }
 

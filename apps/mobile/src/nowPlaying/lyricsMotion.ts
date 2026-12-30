@@ -21,20 +21,6 @@ export const lyricAnchorScrollOffset = ({
   return Math.max(0, Math.min(maxScroll, scrollOffset + nextLineY - previousLineY));
 };
 
-/** Static card stays visible unless the complete measured flight can render. */
-export const lyricFlightCanHideCard = ({
-  active,
-  itemsReady,
-  frameReady,
-  reducedMotion,
-  exporting,
-}: {
-  readonly active: boolean;
-  readonly itemsReady: boolean;
-  readonly frameReady: boolean;
-  readonly reducedMotion: boolean;
-  readonly exporting: boolean;
-}): boolean => active && itemsReady && frameReady && !reducedMotion && !exporting;
 import type { OverlayRect } from "@wave/core";
 import type { LyricCardMotionRects } from "@/share/lyricCard";
 

@@ -579,3 +579,13 @@ grows into the genre page's header; Home's seven bars spread into the Stats curv
 in the Share Song card; and a Look's card grows into the whole app. Left without a study because
 they are rarely seen: duplicates folding into the kept copy, Timeline's Before and After in one
 list, and tabs travelling after an edit.
+
+The owner discarded the two mocked studies still open from the React Bits rounds of 29 December
+2026: the Undo time line and the stretching DJ and Jam selector. The 25 text ideas of those rounds
+without a verdict are being mocked and stay pending.
+
+## Progress bar at rest (2026-12-30)
+
+The owner wants the remaining part of Now Playing's bar straight at rest. It becomes a wave only
+where and while a drag, play or a reconnection animates it. A study refining those animations is
+pending review.

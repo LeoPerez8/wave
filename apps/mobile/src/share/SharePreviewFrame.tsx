@@ -10,7 +10,6 @@ import { CELL, grid } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { measureRectNow } from "@/motion/measureRect";
-import type { OverlayRect } from "@wave/core";
 
 /** The room a share preview has to fit its image into. */
 interface PreviewArea {
@@ -26,14 +25,12 @@ interface PreviewArea {
 export function SharePreviewFrame({
   onClose,
   renderPreview,
-  renderOverlay,
   onFrameReady,
   closing = false,
   children,
 }: {
   onClose: () => void;
   renderPreview: (area: PreviewArea) => ReactNode;
-  renderOverlay?: ((frame: OverlayRect | undefined) => ReactNode) | undefined;
   onFrameReady?: (ready: boolean) => void;
   closing?: boolean | undefined;
   children: ReactNode;
@@ -41,7 +38,6 @@ export function SharePreviewFrame({
   const { strings } = useLocalisation();
   const insets = useSafeAreaInsets();
   const [area, setArea] = useState<PreviewArea | null>(null);
-  const [frame, setFrame] = useState<OverlayRect | undefined>();
   const preview = useRef<ComponentRef<typeof View>>(null);
   const reduced = useReducedMotion();
   const opacity = useSharedValue(1);
@@ -70,11 +66,7 @@ export function SharePreviewFrame({
           { paddingTop: insets.top, paddingBottom: insets.bottom + CELL * 3 },
           closingStyle,
         ]}
-        onLayout={() => {
-          const measured = measureRectNow(preview.current);
-          setFrame(measured);
-          onFrameReady?.(measured !== undefined);
-        }}
+        onLayout={() => onFrameReady?.(measureRectNow(preview.current) !== undefined)}
       >
         <View
           className="flex-row items-center"
@@ -94,7 +86,6 @@ export function SharePreviewFrame({
         </View>
         {children}
       </Animated.View>
-      {renderOverlay?.(frame)}
     </View>
   );
 }
