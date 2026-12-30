@@ -85,3 +85,26 @@ left edge.
   changes, and the card eases to its height.
 - In Recognize, Download, Cancel and Try Again are one row that changes in place, and the rows close
   up once it goes.
+
+## Appearance, Looks and Downloads (#3316)
+
+- **A Look.** The tapped card grows until it is the whole app, already in the Look's colours: its
+  picture gives way to the app inside it on the way. Cancel takes the app back into the card where
+  it is by then, and a tap or Cancel during either turns it round from where it is. Trying another
+  Look grows from its own card.
+  - It is one still picture of the old colours over the live app, as the theme colour's reveal is,
+    so the app is never drawn twice in full. The app inside the card shows at its own size.
+  - With the card out of sight (scrolled away, another page, Now Playing over it), and for Apply from
+    a menu, the colours spread from the finger instead. Apply on the bar changes no colour, so
+    nothing moves.
+- Light, Dark and System, a theme colour and Reset to Defaults spread from the finger too, also after
+  the question about the app icon. A Look or theme that the Wave account changes is simply there.
+- The preview bar slides up and away once, never fading, since its glass blurs again on every frame.
+- The colour picker's markers stay under a dragging finger and glide to a colour typed or pasted, the
+  hue's the short way round its ring.
+- The colour at the top of pages fades as it turns on, off or to the other kind.
+- **Downloads keeps its rows still while anything downloads**: with songs ending every few seconds the
+  list would never rest. Only what changes inside a row fades. With nothing downloading, rows close
+  up as failed songs leave.
+- Failures fade in when they're shown and out as they go. One scrolled to is simply there.
+- A download let go glides to its place before the order changes. None can be lifted meanwhile.

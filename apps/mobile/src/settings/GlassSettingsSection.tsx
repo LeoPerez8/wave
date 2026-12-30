@@ -14,6 +14,8 @@ import { View } from "react-native";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSlider } from "@/components/SettingsSlider";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
+import { MotionSlot } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { setFullGlass, usePhoneEffectsSession } from "@/glass/phoneEffects";
 import { confirmAction } from "@/overlay/alert";
 
@@ -80,19 +82,25 @@ export function GlassSettingsSection() {
       <SettingsSectionHeading>{strings.settings.glass}</SettingsSectionHeading>
       {notice === null ? null : (
         <View className="mb-3">
-          <Text variant="subheadline" tone="secondary">
-            {notice.text}
-          </Text>
+          <MotionSlot>
+            <MotionSwap swapKey={notice.text} wraps>
+              <Text variant="subheadline" tone="secondary">
+                {notice.text}
+              </Text>
+            </MotionSwap>
+          </MotionSlot>
           <SettingsSwitch
             label={strings.settings.fullGlass.label}
             value={notice.on}
             onValueChange={(on) => void changeFullGlass(on)}
           />
-          {notice.tabSwitchNote === null ? null : (
-            <Text variant="footnote" tone="secondary">
-              {notice.tabSwitchNote}
-            </Text>
-          )}
+          <MotionSlot>
+            {notice.tabSwitchNote === null ? null : (
+              <Text variant="footnote" tone="secondary">
+                {notice.tabSwitchNote}
+              </Text>
+            )}
+          </MotionSlot>
         </View>
       )}
       <View className="mb-3">

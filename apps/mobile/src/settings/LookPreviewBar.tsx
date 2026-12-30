@@ -1,9 +1,10 @@
 import IconDots from "@tabler/icons-react-native/IconDots";
 import IconX from "@tabler/icons-react-native/IconX";
-import { fullRadius, lookPreviewBar, type LookPreview } from "@wave/core";
+import { fullRadius, lookPreviewBar, MOTION_MS, type LookPreview } from "@wave/core";
 import { router } from "expo-router";
 import { useEffect } from "react";
 import { AccessibilityInfo, View } from "react-native";
+import Animated, { withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -15,6 +16,10 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { Glass } from "@/glass/Glass";
 import { useLocalisation } from "@/localisation/localisation";
+import { Crossfade } from "@/motion/Crossfade";
+import { ENTRY } from "@/motion/entry";
+import { layoutDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
 import { pressedRect } from "@/motion/pressedRect";
 import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
@@ -26,9 +31,11 @@ import {
   applyLook,
   cancelLookPreview,
   currentLookPreview,
+  LOOKS_PATH,
   onLookPreviewAnnounced,
   useLookPreview,
 } from "./looks";
+import { rememberThemeTouch } from "./themeReveal";
 
 /** The bar's height: the mini player's, so the two read as one stack. */
 const HEIGHT = chrome.previewBar;
@@ -38,11 +45,31 @@ const THUMB = CELL * 4;
 /** The × button: a round 40 dp target on a fill. */
 const CANCEL = CELL * 5;
 
-/** Where a tap on the bar's Look returns: where the preview started. */
-const ORIGIN_PATH = {
-  appearance: "/settings/appearance",
-  community: "/settings/community-looks",
-} as const;
+/** How far below its place the bar starts and ends: under the window's edge, on a page with no chrome. */
+const RISE = HEIGHT + chrome.gap + CELL * 6;
+
+/** One short slide, whole all the way: the glass blurs again on every frame it moves. */
+const slide = (from: number, to: number, ms: number) => {
+  "worklet";
+  const duration = layoutDuration(ms);
+  if (!duration) return { initialValues: {}, animations: {} };
+  return {
+    initialValues: { transform: [{ translateY: from }] },
+    animations: {
+      transform: [
+        { translateY: withTiming(to, { ...timingConfig(duration), easing: ENTRY.ease }) },
+      ],
+    },
+  };
+};
+const rise = () => {
+  "worklet";
+  return slide(RISE, 0, MOTION_MS.skipIn);
+};
+const sink = () => {
+  "worklet";
+  return slide(0, RISE, MOTION_MS.tabSwitch);
+};
 
 /**
  * Mounted once at the root, over every screen (Now Playing included) and under cards and menus.
@@ -60,7 +87,7 @@ export function LookPreviewHost() {
 
 /** Back to Appearance or Community Looks, closing Now Playing first when it covers the app. */
 const returnTo = (preview: LookPreview): void =>
-  leaveNowPlayingFor(() => router.navigate(ORIGIN_PATH[preview.origin]));
+  leaveNowPlayingFor(() => router.navigate(LOOKS_PATH[preview.origin]));
 
 /**
  * The floating glass bar while a Look is previewed (#1839): its mini screen, "Preview" (with the
@@ -70,6 +97,7 @@ const returnTo = (preview: LookPreview): void =>
  */
 function LookPreviewBar({ preview }: { preview: LookPreview }) {
   const { strings } = useLocalisation();
+  const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
   const chromeHeight = useFloatingChromeHeight({ previewBar: false });
   // The update pill waits while the bar shows, as it does for a list's pill, and lists, root
@@ -84,7 +112,10 @@ function LookPreviewBar({ preview }: { preview: LookPreview }) {
   }, []);
   const text = lookPreviewBar(preview, strings);
   return (
-    <View
+    <Animated.View
+      entering={reduced ? undefined : rise}
+      exiting={reduced ? undefined : sink}
+      onTouchStart={rememberThemeTouch}
       pointerEvents="box-none"
       className="absolute"
       style={{
@@ -109,15 +140,21 @@ function LookPreviewBar({ preview }: { preview: LookPreview }) {
           style={{ gap: CELL * 1.25 }}
         >
           <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-            <LookScreen snapshot={preview.look.snapshot} width={THUMB} />
+            <Crossfade swapKey={preview.look.id} duration={MOTION_MS.tabSwitch}>
+              <LookScreen snapshot={preview.look.snapshot} width={THUMB} />
+            </Crossfade>
           </View>
           <View className="flex-1">
-            <Text variant="caption" tone="secondary" numberOfLines={1}>
-              {text.kicker}
-            </Text>
-            <Text variant="body" weight={600} numberOfLines={1}>
-              {text.name}
-            </Text>
+            <MotionSwap swapKey={text.kicker} wraps>
+              <Text variant="caption" tone="secondary" numberOfLines={1}>
+                {text.kicker}
+              </Text>
+            </MotionSwap>
+            <MotionSwap swapKey={text.name} wraps>
+              <Text variant="body" weight={600} numberOfLines={1}>
+                {text.name}
+              </Text>
+            </MotionSwap>
           </View>
         </Press>
         <IconButton
@@ -148,6 +185,6 @@ function LookPreviewBar({ preview }: { preview: LookPreview }) {
           }}
         />
       </View>
-    </View>
+    </Animated.View>
   );
 }

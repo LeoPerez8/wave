@@ -465,6 +465,12 @@ const remember = (look: LookRow): void => {
   applied.set(look.id);
 };
 
+/** The page a preview started on, by its origin: its card is there, and the preview bar goes back to it. */
+export const LOOKS_PATH = {
+  appearance: "/settings/appearance",
+  community: "/settings/community-looks",
+} as const satisfies Record<LookPreviewOrigin, string>;
+
 /** The Look being previewed now, or null. */
 // fallow-ignore-next-line unused-export
 export const previewedLook = (): LookRow | null => preview.get()?.look ?? null;

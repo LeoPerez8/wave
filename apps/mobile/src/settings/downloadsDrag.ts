@@ -2,9 +2,11 @@ import { useListScroll } from "@/lib/useListScroll";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import {
   dropDownload,
+  MOTION_MS,
   movableGroups,
   reorderScrollSpeed,
   reorderTarget,
+  reorderTravel,
   type DownloadDrop,
   type DownloadingList,
   type DownloadListRow,
@@ -27,12 +29,14 @@ import {
   useAnimatedStyle,
   useFrameCallback,
   useSharedValue,
+  withTiming,
   type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL, grid } from "@/catalog/grid";
 import { useResetAfterRender } from "@/components/resetAfterRender";
+import { glide } from "@/components/RowReorder";
 import { handleHold } from "@/motion/handleHold";
 import { measureRect, type Measurable } from "@/motion/measureRect";
 import type { NativeYtSong } from "@/native/waveYtMusic";
@@ -103,6 +107,10 @@ export type DownloadRowDrag = {
    */
   readonly report: (distance: number) => void;
   readonly drop: (canceled: boolean) => void;
+  /** The key of the row a finger holds, or null: none can be picked up while a drop settles. */
+  readonly held: SharedValue<string | null>;
+  /** The finger let go: on the UI thread, the copy glides to its place, then `drop`. */
+  readonly settle: (canceled: boolean) => void;
 };
 
 /**
@@ -181,6 +189,8 @@ export function useDownloadsDrag({
   const scopeHeights = useSharedValue<readonly number[]>([]);
   const told = useSharedValue(-1);
   const askedContent = useSharedValue(-1);
+  const held = useSharedValue<string | null>(null);
+  const settling = useSharedValue(false);
 
   const [drag, setDrag] = useState<DownloadDrag | null>(null);
   const session = useRef<Session | null>(null);
@@ -310,6 +320,8 @@ export function useDownloadsDrag({
       const current = session.current;
       session.current = null;
       scopeHeights.set([]);
+      held.set(null);
+      settling.set(false);
       resetAfterRender();
       setDrag(null);
       if (current === null || canceled) return;
@@ -320,7 +332,32 @@ export function useDownloadsDrag({
           : { kind: "group", from, to: current.over },
       );
     },
-    [land, scopeHeights, resetAfterRender],
+    [land, scopeHeights, held, settling, resetAfterRender],
+  );
+  const settle = useCallback(
+    (canceled: boolean) => {
+      "worklet";
+      const start = from.get();
+      const heights = scopeHeights.get();
+      if (start === -1 || heights.length === 0) {
+        scheduleOnRN(drop, canceled);
+        return;
+      }
+      settling.set(true);
+      const place = canceled ? start : told.get();
+      if (canceled) to.set(start);
+      // The copy lies over the list, which may have scrolled since the row was picked up.
+      const rest =
+        reorderTravel({ from: start, to: place, rowHeight: heights }) -
+        (scroll.get() - startScroll.get());
+      travel.set(
+        withTiming(rest, glide(MOTION_MS.skipOut), (finished) => {
+          // Cut short, its row left the list and the drag has already ended.
+          if (finished !== false) scheduleOnRN(drop, canceled);
+        }),
+      );
+    },
+    [from, to, told, scopeHeights, settling, scroll, startScroll, travel, drop],
   );
 
   // The dragged row left the list under the drag (its song started, or was cancelled): its
@@ -332,7 +369,7 @@ export function useDownloadsDrag({
 
   // Near the list's top or bottom edge the lifted row scrolls it, faster the further in.
   const autoscroll = useFrameCallback((frame) => {
-    if (from.get() === -1) return;
+    if (from.get() === -1 || settling.get()) return;
     const speed = reorderScrollSpeed({
       top: anchor.get() + travel.get(),
       rowHeight: lifted.get(),
@@ -383,8 +420,21 @@ export function useDownloadsDrag({
   }));
 
   const rowDrag = useMemo<DownloadRowDrag>(
-    () => ({ from, to, step, travel, scroll, startScroll, begin, dragTo, report, drop }),
-    [from, to, step, travel, scroll, startScroll, begin, dragTo, report, drop],
+    () => ({
+      from,
+      to,
+      step,
+      travel,
+      scroll,
+      startScroll,
+      begin,
+      dragTo,
+      report,
+      drop,
+      held,
+      settle,
+    }),
+    [from, to, step, travel, scroll, startScroll, begin, dragTo, report, drop, held, settle],
   );
 
   return {
@@ -409,7 +459,8 @@ export function useDragGrip(
   target: DownloadDrag,
   view: RefObject<Measurable | null>,
 ) {
-  const { travel, scroll, startScroll, begin, report, drop } = rowDrag;
+  const { travel, scroll, startScroll, begin, report, held, settle } = rowDrag;
+  const { key } = target;
   const latest = useRef(target);
   useLayoutEffect(() => {
     latest.current = target;
@@ -422,21 +473,24 @@ export function useDragGrip(
         minDistance: handleHold.minDistance,
         onActivate: () => {
           "worklet";
+          if (held.get() !== null) return;
+          held.set(key);
           travel.set(0);
           startScroll.set(scroll.get());
           scheduleOnRN(pickUp);
         },
         onUpdate: (event: { translationY: number }) => {
           "worklet";
+          if (held.get() !== key) return;
           travel.set(event.translationY);
           report(event.translationY + scroll.get() - startScroll.get());
         },
         onDeactivate: (event: { canceled: boolean }) => {
           "worklet";
-          scheduleOnRN(drop, event.canceled);
+          if (held.get() === key) settle(event.canceled);
         },
       }),
-      [travel, scroll, startScroll, pickUp, report, drop],
+      [travel, scroll, startScroll, pickUp, report, held, settle, key],
     ),
   );
 }

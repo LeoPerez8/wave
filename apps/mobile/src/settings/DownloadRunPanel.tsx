@@ -6,11 +6,16 @@ import {
   downloadsToCancelAll,
 } from "@wave/core";
 import { View } from "react-native";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
+import { rowTransition } from "@/motion/rowTransition";
 import { confirmAction } from "@/overlay/alert";
 import type { DownloadRunState } from "@/ytmusic/downloadRun";
 import {
@@ -25,12 +30,30 @@ export function RunBar({ fraction }: { fraction: number }) {
   return <MotionBar fraction={fraction} height={CELL / 2} rounded />;
 }
 
-/** The line saying YouTube's downloads are paused and when they try again (`useYoutubePauseNotice`). */
-function PauseNotice({ notice }: { notice: string | null }) {
-  return notice === null ? null : (
-    <Text accessibilityLiveRegion="polite" variant="footnote" tabular>
-      {notice}
-    </Text>
+/**
+ * The line saying YouTube's downloads are paused and when they try again (`useYoutubePauseNotice`),
+ * over the controls: it fades in and out as they step aside.
+ */
+function PausedControls({ notice, ownerPaused }: { notice: string | null; ownerPaused: boolean }) {
+  const reduced = useReducedMotion();
+  return (
+    <>
+      <LayoutAnimationConfig skipEntering>
+        {notice !== null && (
+          <Animated.View
+            entering={reduced ? undefined : enterContent}
+            exiting={reduced ? undefined : leaveContent}
+          >
+            <Text accessibilityLiveRegion="polite" variant="footnote" tabular>
+              {notice}
+            </Text>
+          </Animated.View>
+        )}
+      </LayoutAnimationConfig>
+      <Animated.View layout={reduced ? undefined : rowTransition}>
+        <RunControls ownerPaused={ownerPaused} />
+      </Animated.View>
+    </>
   );
 }
 
@@ -51,12 +74,10 @@ function RunControls({ ownerPaused }: { ownerPaused: boolean }) {
   return (
     <View className="flex-row items-center" style={{ gap: CELL * 3 }}>
       <TextButton
-        motion="none"
         label={ownerPaused ? strings.downloads.run.resume : strings.downloads.run.pause}
         onPress={ownerPaused ? resumeDownloads : pauseDownloads}
       />
       <TextButton
-        motion="none"
         tone="destructive"
         label={strings.downloads.run.cancelAll}
         onPress={() => void cancelAll()}
@@ -93,8 +114,7 @@ export function DownloadRunPanel({
             {summary}
           </Text>
         )}
-        <PauseNotice notice={pauseNotice} />
-        <RunControls ownerPaused={ownerPaused} />
+        <PausedControls notice={pauseNotice} ownerPaused={ownerPaused} />
       </View>
     );
   }
@@ -113,9 +133,11 @@ export function DownloadRunPanel({
         accessibilityValue={{ min: 0, max: overall.total, now: overall.total - overall.left }}
         style={{ gap: CELL }}
       >
-        <Text variant="body" weight={600} tabular>
-          {count}
-        </Text>
+        <MotionSwap swapKey={count}>
+          <Text variant="body" weight={600} tabular>
+            {count}
+          </Text>
+        </MotionSwap>
         <RunBar fraction={fraction} />
         <Text variant="footnote" tone="secondary" tabular>
           {line}
@@ -126,8 +148,7 @@ export function DownloadRunPanel({
           {summary}
         </Text>
       )}
-      <PauseNotice notice={pauseNotice} />
-      <RunControls ownerPaused={ownerPaused} />
+      <PausedControls notice={pauseNotice} ownerPaused={ownerPaused} />
     </View>
   );
 }

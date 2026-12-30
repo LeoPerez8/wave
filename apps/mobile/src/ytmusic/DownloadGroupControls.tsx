@@ -1,12 +1,16 @@
 import { cancelGroupDownloadsAlert } from "@wave/core";
 import { View } from "react-native";
+import Animated from "react-native-reanimated";
 
 import { Text } from "@/components/Text";
 
 import { CELL } from "@/catalog/grid";
 import { TextButton } from "@/components/TextButton";
 import { Crossfade } from "@/motion/Crossfade";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { MotionPresence } from "@/motion/MotionPresence";
 import { MotionSlot } from "@/motion/MotionSlot";
+import { tileTransition } from "@/motion/rowTransition";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { confirmAction } from "@/overlay/alert";
 import type { MenuChoice } from "@/overlay/MenuChoices";
@@ -47,29 +51,30 @@ export function DownloadGroupControls({
   compact?: boolean;
 }) {
   const { strings } = useLocalisation();
+  const reduced = useReducedMotion();
   const pause = useOwnerPause();
   const paused = pause.groups.includes(group);
   const { pauseDownloads, resumeDownloads } = strings.itemActions.labels;
   const labelVariant = { variant: compact ? "subheadline" : "body" } as const;
   return (
     <View className="flex-row flex-wrap items-center" style={{ columnGap: CELL * 3 }}>
-      {!pause.all && (
+      <MotionPresence shown={!pause.all} owner={group}>
         <Crossfade swapKey={paused ? "resume" : "pause"}>
           <TextButton
-            motion="none"
             labelVariant={labelVariant}
             label={paused ? resumeDownloads : pauseDownloads}
             onPress={() => toggleDownloadGroup(group, paused)}
           />
         </Crossfade>
-      )}
-      <TextButton
-        motion="none"
-        tone="destructive"
-        labelVariant={labelVariant}
-        label={strings.downloads.run.cancelGroup}
-        onPress={() => void cancelDownloadGroup(group)}
-      />
+      </MotionPresence>
+      <Animated.View layout={reduced ? undefined : tileTransition}>
+        <TextButton
+          tone="destructive"
+          labelVariant={labelVariant}
+          label={strings.downloads.run.cancelGroup}
+          onPress={() => void cancelDownloadGroup(group)}
+        />
+      </Animated.View>
     </View>
   );
 }
