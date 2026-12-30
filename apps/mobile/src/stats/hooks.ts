@@ -308,7 +308,7 @@ export const useStatsGenre = (
   );
 
 /** The period Stats opens on. */
-export const STATS_OPENING_PERIOD: StatsPeriod = "month";
+export const STATS_OPENING_PERIOD: StatsPeriod = "week";
 
 /**
  * What Stats and its See all open on, kept in memory from startup (`readyScreens.ts`, #1352):

@@ -43,7 +43,7 @@ export const startSceneFlight = (
     parts = {},
     ...plan
   }: Omit<FlightPlan, "parts"> & {
-    draw: () => ReactElement;
+    draw: (key: string) => ReactElement;
     still: (key: string | undefined) => boolean;
     parts?: Readonly<Record<string, FlightPart>>;
   },
@@ -59,7 +59,7 @@ export const startSceneFlight = (
       ...plan,
       parts: {
         [SCENE]: {
-          draw: { node: () => <Scene flight={key!}>{draw()}</Scene> },
+          draw: { node: () => <Scene flight={key!}>{draw(key!)}</Scene> },
           from: { at: whole },
         },
         ...Object.fromEntries(

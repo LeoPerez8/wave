@@ -1,6 +1,9 @@
 import { useListScroll } from "@/lib/useListScroll";
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
+import { endFlight } from "@/motion/flight";
+import { FlightStage } from "@/motion/flightScene";
+import { usePageFlight } from "@/motion/pageFlight";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import type { StatsPeriod, StatsRanking } from "@wave/core";
 import { useState } from "react";
@@ -57,10 +60,17 @@ export default function StatsScreen() {
     genres !== undefined;
 
   const { scrollRef, scroll } = useListScroll(0);
+  const flight = usePageFlight();
+  const choose = (next: StatsPeriod) => {
+    // Home's week has no curve to come back from once another period is on screen.
+    endFlight(flight);
+    setPeriod(next);
+  };
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
-      <ScreenHeader title={strings.home.sections.stats} />
+      <FlightStage flight={flight} />
+      <ScreenHeader title={strings.home.sections.stats} titleFlight={flight} />
       <HeldAnimatedScrollView
         ref={scrollRef}
         scrollEventThrottle={16}
@@ -73,9 +83,9 @@ export default function StatsScreen() {
             </TitledSection>
           )}
           <View style={{ marginTop: CELL * 2 }}>
-            <PeriodTabs period={period} onChange={setPeriod} />
+            <PeriodTabs period={period} onChange={choose} />
           </View>
-          <StatsTotal listening={listening} />
+          <StatsTotal listening={listening} flight={flight} />
           {topSongs?.length === 0 && <NothingPlayed period={songsPeriod} />}
           <NearScreen scroll={scroll} ready={ready}>
             {(near) => <StatsPageCards near={near} />}

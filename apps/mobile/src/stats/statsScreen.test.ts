@@ -52,6 +52,8 @@ const [{ default: StatsScreen }] = await loadWithStubs<
         })()`,
       },
       "@/lib/screenTiming": { useScreenContent: `() => {}` },
+      "@/motion/pageFlight": { usePageFlight: `() => ""` },
+      "@/motion/flightScene": { FlightStage: `"stage"` },
       "@/motion/HeldScrollLock": { HeldAnimatedScrollView: `"scroll"` },
       "@/catalog/grid": {
         CELL: "8",
@@ -85,7 +87,7 @@ const [{ default: StatsScreen }] = await loadWithStubs<
         ].map((name) => [name, opens(name)]),
       ),
       "@/stats/hooks": {
-        STATS_OPENING_PERIOD: `"month"`,
+        STATS_OPENING_PERIOD: `"week"`,
         useRecaps: `() => globalThis.__stats.recaps`,
         usePeriodOf: `() => "week"`,
         useStatsListening: `() => ({})`,
@@ -158,8 +160,8 @@ test("Stats shows its sections in order, each opening its page, and reads no oth
     ]);
     for (const section of all(tree, "section")) section.props.open.onPress();
     assert.deepEqual(scope.opened, [
-      ["openStatsSeeAll", "songs", "month"],
-      ["openStatsGenres", "month"],
+      ["openStatsSeeAll", "songs", "week"],
+      ["openStatsGenres", "week"],
       ["openStatsHabits"],
       ["openStatsDiscovery"],
     ]);
