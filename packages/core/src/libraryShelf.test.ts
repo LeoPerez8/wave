@@ -10,6 +10,7 @@ describe("Library shelf", () => {
 
   test("the card offers the catalogue's shelves by their Home titles, then None", () => {
     assert.deepEqual(LIBRARY_SHELF_CHOICES, [
+      { shelf: "upcoming-shows", label: "Upcoming Shows" },
       { shelf: "magic-queue", label: "Magic Queue" },
       { shelf: "artist-mixes", label: "Artist mixes" },
       { shelf: "recently-added", label: "Recently added" },

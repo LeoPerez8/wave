@@ -1,8 +1,9 @@
 import type { ScreenSight } from "@/lib/sight";
 
 /**
- * Runs [run] once per time the screen is left, [ms] after it goes, so the navigation is over.
- * Android holds timers in the background: a return that finds it still waiting runs it then.
+ * Runs [run] [ms] after the screen is left, so the navigation is over, and again on the return:
+ * Android holds timers in the background, and what [run] reads may have changed meanwhile.
+ * [run] must do nothing when nothing changed.
  * Gives the function that stops it.
  */
 export const afterLeaving = (sight: ScreenSight, ms: number, run: () => void): (() => void) => {
@@ -12,11 +13,10 @@ export const afterLeaving = (sight: ScreenSight, ms: number, run: () => void): (
     run();
   };
   const stop = sight.subscribe(() => {
-    const pending = waiting !== undefined;
     clearTimeout(waiting);
     waiting = undefined;
     if (!sight.visible()) waiting = setTimeout(left, ms);
-    else if (pending) run();
+    else run();
   });
   return () => {
     stop();

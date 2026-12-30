@@ -227,7 +227,7 @@ const ShowCard = memo(function ShowCard({
   );
 });
 
-// Only the Home ticket is hidden. Artist pages still read every date.
+// Hides the ticket on Home and in the Library. Artist pages still read every date.
 const hiddenTickets = persistedSetting<ReadonlySet<string>>({
   key: "home.hiddenTickets",
   read(raw) {
@@ -262,15 +262,21 @@ const showCardWidth = (width: number): number => width - grid.margin * 2;
 export function UpcomingShows({
   title,
   selection,
+  compact = false,
 }: {
   title: string;
   selection?: { selecting: boolean };
+  /** Drawn as the Library's shelf. */
+  compact?: boolean;
 }) {
   const heightDelta = useSharedValue(0);
   const { showCards: cards, follows, pullCalendar } = useHomeFollow();
   useHomeRefresh(
     "upcoming-shows",
-    pullCalendar && !selection?.selecting ? { run: pullCalendar, busy: false } : undefined,
+    // Home's pull keeps one offer per section, and the Library's copy does nothing out of sight.
+    pullCalendar && !compact && !selection?.selecting
+      ? { run: pullCalendar, busy: false }
+      : undefined,
   );
   const { width, fontScale } = useWindowDimensions();
   const cardWidth = showCardWidth(width);
@@ -334,8 +340,12 @@ export function UpcomingShows({
     });
   };
   useEffect(() => {
-    appLog("info", "WaveShows", `Home cards=${cards.length} tickets=${rows.length}`);
-  }, [cards.length, rows.length]);
+    appLog(
+      "info",
+      "WaveShows",
+      `${compact ? "Library" : "Home"} cards=${cards.length} tickets=${rows.length}`,
+    );
+  }, [cards.length, compact, rows.length]);
   const ids = useMemo(() => rows.map((row) => row.show.id), [rows]);
   const sentBack = useCallback(
     (index: number) => {
