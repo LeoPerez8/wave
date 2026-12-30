@@ -476,7 +476,7 @@ describe("fast mode", () => {
       assert.match(job(name), /needs\.changes\.outputs\.fast != 'true'/, name);
     assert.doesNotMatch(job("secret-scan"), /outputs\.fast/);
   });
-  it("takes only this repository's fast/ branches, and never a PR that changes CI", () => {
+  it("takes only this repository's fast/ branches, and never a PR that needs the gate first", () => {
     const fast = (env: Record<string, string>) => {
       const body = step("changes", "Pick fast mode")
         .split("run: |\n")[1]!
@@ -486,7 +486,7 @@ describe("fast mode", () => {
           ...process.env,
           EVENT: "pull_request refs/pull/1/merge",
           PR_BRANCH: "",
-          CI_CHANGED: "false",
+          GATE_FIRST: "false",
           MESSAGE: "",
           OWNER: "LeoPerez8",
           GITHUB_OUTPUT: "/dev/null",
@@ -505,7 +505,7 @@ describe("fast mode", () => {
       assert.equal(fast(env), "fast=true", JSON.stringify(env));
     for (const env of [
       { PR_BRANCH: "fix/7-a" },
-      { PR_BRANCH: "fast/fix/7-a", CI_CHANGED: "true" },
+      { PR_BRANCH: "fast/fix/7-a", GATE_FIRST: "true" },
       { EVENT, MESSAGE: `${merge}someone/fast/x\n\nA title` },
       { EVENT, MESSAGE: `${merge}LeoPerez8/fix/7-a\n\n${merge}LeoPerez8/fast/x` },
       { EVENT: "workflow_dispatch refs/heads/main" },

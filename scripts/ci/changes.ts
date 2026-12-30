@@ -7,8 +7,8 @@
 //     [--merged <git log file>]                          # each change merged since that release
 //   node scripts/ci/changes.ts --all                      # every area changed
 //   <releases, one JSON line each> | node scripts/ci/changes.ts --previous-release <phone|desktop> <ti|main> [<run's tag>]
-// It prints `<area>=true|false` lines, the decisions `allPackages`, `nativeTests` and
-// `desktopChecks`, then whether each app releases (`phoneRelease`, `desktopRelease`), ready for
+// It prints `<area>=true|false` lines, the decisions `allPackages`, `nativeTests`,
+// `desktopChecks` and `gateFirst`, then whether each app releases (`phoneRelease`, `desktopRelease`), ready for
 // $GITHUB_OUTPUT. --previous-release prints the tag the app's changes count from, or nothing.
 // Checks also runs it, through affected-packages.sh.
 import { readFileSync } from "node:fs";
@@ -67,6 +67,28 @@ const NATIVE_TEST_AREAS: readonly Area[] = ["native", "workspace", "ci"];
 // Direct inputs for desktop checks on Windows and Linux.
 const DESKTOP_CHECK_AREAS: readonly Area[] = ["desktop", "workspace", "ci", "tsconfig"];
 
+// Where a fast/ branch gets no fast mode, so the gate runs before the merge: CI itself, and what
+// AGENTS.md › Full mode lists, where a bug can lose data. Markdown doesn't count.
+const GATE_FIRST: readonly RegExp[] = [
+  /^(?:\.github|scripts\/ci)\//,
+  // The Workers, whose folders hold the sync service, its migrations and the updates' signing.
+  /^apps\/(?:sync|updates)\//,
+  // The Library's migrations, on the phone and the desktop.
+  /^packages\/client\/src\/(?:db\/)?(?:database|migrations|\w+Migration|playlistItemSongs|songListRevision|releaseAnswerStore)\.ts$/,
+  /^apps\/desktop\/src\/main\/database\.ts$/,
+  // Sync in the apps, less the phone's screens for it (.tsx) and the queue's playerSync.
+  /^(?:packages\/client|apps\/mobile|apps\/desktop)\/src\/(?:main\/)?sync\/.+\.ts$/,
+  /^packages\/(?:client\/src\/db|core\/src)\/(?:sync|collaborativeSync)\w*\.ts$/,
+  // Signing, and the checks of what was signed.
+  /^apps\/mobile\/(?:certs\/|plugins\/updateSigning\.ts$)/,
+  /\/selfinstall\/[^/]+\.kt$/,
+  /^apps\/desktop\/(?:src\/main\/updates\/|scripts\/(?:authenticode-payload|package-release|verify-authenticode)\.)/,
+];
+
+/** Whether a change needs the quality gate before it merges, even from a fast/ branch. */
+export const needsGateFirst = (paths: readonly string[]): boolean =>
+  paths.some((path) => !path.endsWith(".md") && GATE_FIRST.some((pattern) => pattern.test(path)));
+
 export type Changes = Record<
   Area | "allPackages" | "nativeTests" | "desktopChecks" | "phoneInputs",
   boolean
@@ -108,8 +130,7 @@ const prChecks = (paths: readonly string[]): Changes => {
         .some((entry) => covers(entry, path));
     })
   )
-    // Everything runs, but `ci` stays what the PR touched: fast mode reads it (ci.yml).
-    return { ...decide(() => true), ci: touched.ci };
+    return decide(() => true);
   // Prebuild generates Kotlin and launcher resources from Core's public exports.
   const build = changes(runtime);
   return {
@@ -341,9 +362,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (mergedAt !== -1 && log === undefined) throw new Error("Expected --merged <git log file>");
     const merged = log === undefined ? undefined : mergedChanges(readFileSync(log, "utf8"));
     const result = all
-      ? { ...decide(() => true), phoneRelease: true, desktopRelease: true }
+      ? { ...decide(() => true), gateFirst: true, phoneRelease: true, desktopRelease: true }
       : {
           ...(args.includes("--pr") ? prChecks(paths) : changes(paths)),
+          gateFirst: needsGateFirst(paths),
           ...releaseChanges(paths, appPackage, merged),
         };
     for (const [name, value] of Object.entries(result)) console.log(`${name}=${value}`);
