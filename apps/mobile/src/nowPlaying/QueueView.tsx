@@ -740,6 +740,41 @@ function useNewQueueKeys(nextKey: number, playingKey: string | null, motion: boo
   return first;
 }
 
+/** Keys previously visible in this Queue: a restored Up Next row (such as New Queue Undo) fades in. */
+function useReturnedQueueKeys(rows: readonly QueueRow[], motion: boolean): ReadonlySet<string> {
+  const entries = useMemo(
+    () => rows.flatMap((row) => (row.kind === "upNext" ? [row.entry] : [])),
+    [rows],
+  );
+  const [ledger, setLedger] = useState(() => ({
+    entries,
+    motion,
+    known: new Set(entries.map((entry) => entry.key)),
+    pending: new Set<string>(),
+  }));
+  const [returned, setReturned] = useState<ReadonlySet<string>>(() => new Set());
+  if (ledger.entries !== entries || ledger.motion !== motion) {
+    const prior = new Set(ledger.entries.map((entry) => entry.key));
+    const known = new Set(ledger.known);
+    const keys = new Set(entries.map((entry) => entry.key));
+    const pending = new Set(ledger.pending);
+    for (const key of keys) if (!prior.has(key) && known.has(key)) pending.add(key);
+    for (const key of keys) known.add(key);
+    const reappeared: Set<string> = motion
+      ? new Set([...pending].filter((key) => keys.has(key)))
+      : new Set<string>();
+    for (const key of reappeared) pending.delete(key);
+    setLedger({ entries, motion, known, pending });
+    setReturned(reappeared);
+  }
+  useEffect(() => {
+    if (returned.size === 0) return;
+    const timer = setTimeout(() => setReturned(new Set()), motionDuration(200));
+    return () => clearTimeout(timer);
+  }, [returned]);
+  return returned;
+}
+
 const rowSize = (row: QueueRow, rowHeight: number, requestsHeight: number): number =>
   row.kind === "opening"
     ? row.height
@@ -1116,6 +1151,7 @@ export const UpNextList = memo(function UpNextList({
   const reduceMotion = useReducedMotion();
   const motion = visible && !reduceMotion && drag === null && pending.length === 0;
   const newKeys = useNewQueueKeys(queue.nextKey, playingKey, motion);
+  const returnedKeys = useReturnedQueueKeys(drawn, motion);
   const travel = useSharedValue(0);
   const groundTop = useSharedValue(0);
   const firstHead = useSharedValue(start);
@@ -1327,7 +1363,7 @@ export const UpNextList = memo(function UpNextList({
           key={item.entry.key}
           exiting={motion ? leaveContent : undefined}
           entering={
-            justAdded
+            justAdded || returnedKeys.has(item.entry.key)
               ? enterQueuedSong
               : motion &&
                   (revealPicks || (batchAt !== null && item.index >= batchAt)) &&
@@ -1371,6 +1407,7 @@ export const UpNextList = memo(function UpNextList({
       openingShift,
       revealPicks,
       newKeys,
+      returnedKeys,
       batchAt,
       motion,
       statusLines,
@@ -1385,8 +1422,30 @@ export const UpNextList = memo(function UpNextList({
     [rowHeight, requestsHeight],
   );
   const rowState = useMemo(
-    () => ({ tracks, missingIds, drag, selection, adders, requests, rowHeight, motion, newKeys }),
-    [tracks, missingIds, drag, selection, adders, requests, rowHeight, motion, newKeys],
+    () => ({
+      tracks,
+      missingIds,
+      drag,
+      selection,
+      adders,
+      requests,
+      rowHeight,
+      motion,
+      newKeys,
+      returnedKeys,
+    }),
+    [
+      tracks,
+      missingIds,
+      drag,
+      selection,
+      adders,
+      requests,
+      rowHeight,
+      motion,
+      newKeys,
+      returnedKeys,
+    ],
   );
 
   const failure = batchFailed ? (

@@ -1466,6 +1466,81 @@ test("visible queue rows close a removed entry's space without animating recycle
   }
 });
 
+test("restoring a replaced queue on Undo fades its returned visible rows in place", async () => {
+  const original = queueAt(1, ["k0", "k1", "k2", "k3"]);
+  const renderer = await drawQueue(original);
+  const visibleEntrances = () =>
+    renderer.root.findAll(
+      (node) => String(node.type) === "view" && typeof node.props.entering === "function",
+    );
+  try {
+    const replacement = {
+      ...queueAt(0, ["k10", "k11"]),
+      nextKey: 12,
+      context: { kind: "playlist", id: "9" } as const,
+    };
+    await act(() => show(replacement));
+    assert.deepEqual(replacement.entries[replacement.index], {
+      key: "k10",
+      trackId: "t10",
+      contextIndex: 0,
+    });
+
+    // The existing New queue playing Undo restores the old current song and Up Next keys.
+    await act(() => show(original));
+    assert.equal(original.entries[original.index]?.key, "k1");
+    assert.deepEqual(
+      visibleEntrances().map(
+        (node) =>
+          node.props.entering({
+            targetGlobalOriginY: 220,
+            targetHeight: 56,
+            windowHeight: 800,
+          }).initialValues.opacity,
+      ),
+      [0, 0],
+    );
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("shuffle animates only reordered upcoming rows while the current entry stays anchored", async () => {
+  const before = queueAt(1, ["k0", "k1", "k2", "k3"]);
+  const renderer = await drawQueue(before);
+  const upcoming = () =>
+    ((scope().list?.data ?? []) as { kind: string; entry?: { key: string } }[])
+      .filter((row) => row.kind === "upNext")
+      .map((row) => row.entry!.key);
+  try {
+    const shuffled = {
+      ...before,
+      entries: [before.entries[0]!, before.entries[1]!, before.entries[3]!, before.entries[2]!],
+      shuffle: true,
+    };
+    await act(() => show(shuffled));
+    assert.equal(shuffled.entries[shuffled.index]?.key, "k1");
+    assert.deepEqual(upcoming(), ["k3", "k2"]);
+    const animate = scope().list!.itemLayoutAnimation as (frame: Record<string, number>) => {
+      initialValues: { originY?: number };
+      animations: { originY?: number };
+    };
+    const frame = {
+      currentOriginY: 176,
+      targetOriginY: 120,
+      currentGlobalOriginY: 320,
+      targetGlobalOriginY: 264,
+      windowHeight: 800,
+      currentHeight: 56,
+      targetHeight: 56,
+    };
+    assert.equal(animate(frame).initialValues.originY, frame.currentOriginY);
+    assert.equal(animate(frame).animations.originY, frame.targetOriginY);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
 test("finishing a Magic Queue above the sticky heading keeps the song under the finger", async () => {
   scope().opening = { sessionId: "session", phase: "refining" };
   const state = {

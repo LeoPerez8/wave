@@ -24,10 +24,11 @@ const [{ MotionGlyph }] = await loadWithStubs<[typeof import("./MotionGlyph.tsx"
   },
 );
 
-const First = () => null;
-const Second = () => null;
+const First = ({ color }: { color?: string }) => createElement("glyph", { name: "first", color });
+const Second = ({ color }: { color?: string }) => createElement("glyph", { name: "second", color });
 
-test("a changed glyph eases in once, while reduced motion swaps it immediately", async () => {
+test("a changed glyph retains the outgoing icon as a snapshot and reduced motion swaps immediately", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const global = globalThis as unknown as { __waveMotionGlyph?: { reduced: boolean } };
   const scope = (global.__waveMotionGlyph ??= { reduced: false });
   scope.reduced = false;
@@ -44,6 +45,10 @@ test("a changed glyph eases in once, while reduced motion swaps it immediately",
         createElement(MotionGlyph, { icon: Second, size: 24, color: "white", strokeWidth: 2 }),
       ),
     );
+    assert.deepEqual(
+      renderer.root.findAll((node) => String(node.type) === "glyph").map((node) => node.props.name),
+      ["first", "second"],
+    );
     assert.equal(timedAnimations(), 1);
     assert.deepEqual(
       (globalThis as unknown as { __waveTimedDurations: number[] }).__waveTimedDurations.slice(-1),
@@ -53,10 +58,52 @@ test("a changed glyph eases in once, while reduced motion swaps it immediately",
     scope.reduced = true;
     await act(() =>
       renderer.update(
-        createElement(MotionGlyph, { icon: First, size: 24, color: "white", strokeWidth: 2 }),
+        createElement(MotionGlyph, { icon: Second, size: 24, color: "teal", strokeWidth: 2 }),
       ),
     );
     assert.equal(timedAnimations(), 1);
+    assert.deepEqual(
+      renderer.root.findAll((node) => String(node.type) === "glyph").map((node) => node.props),
+      [{ name: "second", color: "teal" }],
+    );
+  } finally {
+    scope.reduced = false;
+    await act(() => renderer.unmount());
+  }
+});
+
+test("a color-only change crossfades the ink and retires the old snapshot", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const scope = (globalThis as unknown as { __waveMotionGlyph: { reduced: boolean } })
+    .__waveMotionGlyph;
+  scope.reduced = false;
+  resetTimedAnimations();
+  let renderer!: ReturnType<typeof create>;
+  await act(() => {
+    renderer = create(
+      createElement(MotionGlyph, { icon: First, size: 24, color: "white", strokeWidth: 2 }),
+    );
+  });
+  try {
+    await act(() =>
+      renderer.update(
+        createElement(MotionGlyph, { icon: First, size: 24, color: "teal", strokeWidth: 2 }),
+      ),
+    );
+    assert.deepEqual(
+      renderer.root
+        .findAll((node) => String(node.type) === "glyph")
+        .map((node) => node.props.color),
+      ["white", "teal"],
+    );
+    assert.equal(timedAnimations(), 1);
+    await act(() => t.mock.timers.tick(180));
+    assert.deepEqual(
+      renderer.root
+        .findAll((node) => String(node.type) === "glyph")
+        .map((node) => node.props.color),
+      ["teal"],
+    );
   } finally {
     scope.reduced = false;
     await act(() => renderer.unmount());
