@@ -18,6 +18,8 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { SLOT_OVERFLOW } from "./slotOverflow";
+
 // Native layout gives global bounds for mounted cells, including those parked offscreen.
 // A renderer without those measurements still gets the regular fade.
 function outside(start?: number, size?: number, limit?: number) {
@@ -116,7 +118,7 @@ export function MotionSlot({
     if (!moving) height.set(last.current);
   }, [moving, height]);
   return (
-    <Animated.View style={[{ overflow: "hidden" }, frame]}>
+    <Animated.View style={[{ overflow: SLOT_OVERFLOW }, frame]}>
       <View collapsable={false} style={{ flexShrink: 0 }} onLayout={measure}>
         <LayoutAnimationConfig skipEntering>
           {children != null && children !== false && (
