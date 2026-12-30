@@ -21,9 +21,10 @@ const artist: FollowedArtist = {
   ytBrowseId: null,
 };
 const shows: FollowShow[] = [
+  // Unseen first, even when its date is later. The seen ones follow by date.
+  ["20", "São Paulo", "Nubank Parque"],
   ["16", "Rio de Janeiro", "Qualistage"],
   ["18", "Florianópolis", "Stage Music Park"],
-  ["20", "São Paulo", "Nubank Parque"],
 ].map(([day, city, venue]) => ({
   id: day!,
   artistKey: artist.key,
@@ -49,7 +50,7 @@ function Study({ mark }: { mark: NewMark }) {
           {(index, next, front) => (
             <>
               <ShowCard
-                mark={mark}
+                mark={index === 0 ? mark : undefined}
                 imageUrl={PHOTO}
                 next={next}
                 fontScale={fontScale}
