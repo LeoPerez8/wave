@@ -1523,6 +1523,25 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
       }),
   );
 
+  const shows = withSession(async ({ url }, session) => {
+    const params = showsParams(url.searchParams);
+    if (!params) throw failure(400, "bad_request");
+    if (sources.length === 0) return proxiedAnswer(JSON.stringify({ shows: [], failed: [] }));
+    await countUpstream(session.accountId, "shows", "maxShowLookupsPerDay");
+    return proxiedAnswer(
+      JSON.stringify(
+        await lookupShows(sources, {
+          ...params,
+          origin: url.origin,
+          upstream,
+          db,
+          now,
+          wait,
+        }),
+      ),
+    );
+  });
+
   /** Each route by method and path. */
   const routes: Readonly<Record<string, Route>> = {
     "POST /v1/session": createSession,
@@ -1554,24 +1573,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     "GET /v1/genius/referents": genius,
     "GET /v1/ticketmaster/attractions": ticketmaster,
     "GET /v1/ticketmaster/events": ticketmaster,
-    "GET /v1/shows": withSession(async ({ url }, session) => {
-      const params = showsParams(url.searchParams);
-      if (!params) throw failure(400, "bad_request");
-      if (sources.length === 0) return proxiedAnswer(JSON.stringify({ shows: [], failed: [] }));
-      await countUpstream(session.accountId, "shows", "maxShowLookupsPerDay");
-      return proxiedAnswer(
-        JSON.stringify(
-          await lookupShows(sources, {
-            ...params,
-            origin: url.origin,
-            upstream,
-            db,
-            now,
-            wait,
-          }),
-        ),
-      );
-    }),
+    "GET /v1/shows": shows,
     "GET /v1/looks": lookGallery,
     "POST /v1/looks/apply": applyLook,
     "POST /v1/logs": uploadLog,
