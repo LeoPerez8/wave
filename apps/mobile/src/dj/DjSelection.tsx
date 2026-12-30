@@ -1,8 +1,16 @@
-import { type DjArtistTile, type DjTile, type DjTileKey, fullRadius } from "@wave/core";
+import { MOTION_MS, type DjArtistTile, type DjTile, type DjTileKey, fullRadius } from "@wave/core";
 import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
 import IconX from "@tabler/icons-react-native/IconX";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
+import Animated, {
+  Easing,
+  LinearTransition,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -12,8 +20,10 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
 import { usePlayedArtist } from "@/stats/PlayedEntityViews";
 import { useThemeColor } from "@/theme/useThemeColor";
+import { djSelectionVisual } from "@/motion/discoveryMotion";
 import type { ArtistRow } from "@wave/client";
 
 /** A selected tile's ring, in the primary colour around its picture. */
@@ -53,40 +63,75 @@ export function DjTilePicture({
   picture: (size: number) => ReactNode;
 }) {
   const accent = useThemeColor("accent");
-  const inner = selected ? size - RING_INSET * 2 : size;
+  const reduced = useReducedMotion();
+  const progress = useSharedValue(selected ? 1 : 0);
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    progress.set(
+      reduced
+        ? selected
+          ? 1
+          : 0
+        : withTiming(selected ? 1 : 0, {
+            duration: MOTION_MS.tap,
+            easing: Easing.out(Easing.cubic),
+          }),
+    );
+  }, [progress, reduced, selected]);
+  const pictureStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: djSelectionVisual(progress.get(), size, RING_INSET).pictureScale }],
+  }));
+  const ringStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
+  const checkStyle = useAnimatedStyle(() => ({
+    opacity: djSelectionVisual(progress.get(), size, RING_INSET).checkOpacity,
+    transform: [{ scale: djSelectionVisual(progress.get(), size, RING_INSET).checkScale }],
+  }));
   return (
     <View style={{ width: size, height: size }}>
-      {selected && (
-        <View
-          pointerEvents="none"
-          className="absolute border-accent"
-          style={{
+      <Animated.View
+        pointerEvents="none"
+        className="absolute border-accent"
+        style={[
+          {
             top: 0,
             right: 0,
             bottom: 0,
             left: 0,
             borderWidth: RING,
             borderRadius: fullRadius(size),
-          }}
-        />
-      )}
-      <View style={{ position: "absolute", top: (size - inner) / 2, left: (size - inner) / 2 }}>
-        {picture(inner)}
-      </View>
-      {selected && (
-        <View
-          pointerEvents="none"
-          className="absolute items-center justify-center rounded-full bg-background"
-          style={{
-            right: 0,
-            bottom: 0,
-            width: CHECK_DISC,
-            height: CHECK_DISC,
-          }}
-        >
-          <IconCircleCheckFilled size={CHECK} color={accent} />
+          },
+          ringStyle,
+        ]}
+      />
+      <Animated.View
+        style={[
+          {
+            position: "absolute",
+            top: 0,
+            left: 0,
+            width: size,
+            height: size,
+            overflow: "hidden",
+            borderRadius: fullRadius(size),
+          },
+          pictureStyle,
+        ]}
+      >
+        <View style={{ position: "absolute", top: RING_INSET, left: RING_INSET }}>
+          {picture(size - RING_INSET * 2)}
         </View>
-      )}
+      </Animated.View>
+      <Animated.View
+        pointerEvents="none"
+        className="absolute items-center justify-center rounded-full bg-background"
+        style={[{ right: 0, bottom: 0, width: CHECK_DISC, height: CHECK_DISC }, checkStyle]}
+      >
+        <IconCircleCheckFilled size={CHECK} color={accent} />
+      </Animated.View>
     </View>
   );
 }
@@ -109,39 +154,68 @@ export function SelectionMark({
   picture,
   disabled,
   onPress,
+  gathering = false,
+  gatherOffset = 0,
 }: {
   name: string;
   picture: ReactNode;
   disabled: boolean;
   onPress: () => void;
+  gathering?: boolean;
+  gatherOffset?: number;
 }) {
   const { strings } = useLocalisation();
   const foreground = useThemeColor("foreground");
+  const reduced = useReducedMotion();
+  const moving = !reduced;
+  const gather = useSharedValue(0);
+  useEffect(() => {
+    gather.set(
+      reduced
+        ? gathering
+          ? 1
+          : 0
+        : withTiming(gathering ? 1 : 0, {
+            duration: MOTION_MS.skipIn,
+            easing: Easing.out(Easing.cubic),
+          }),
+    );
+  }, [gather, gathering, reduced]);
+  const gatherStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: gatherOffset * gather.get() }, { scale: 1 - 0.22 * gather.get() }],
+  }));
   return (
-    <Press
-      accessibilityRole="button"
-      accessibilityLabel={strings.dj.removeFromSelection(name)}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={{ width: MARK, height: MARK }}
+    <Animated.View
+      entering={moving ? enterContent : undefined}
+      exiting={moving ? leaveContent : undefined}
+      layout={moving ? LinearTransition.duration(MOTION_MS.tap) : undefined}
+      style={gatherStyle}
     >
-      {picture}
-      <View
-        pointerEvents="none"
-        className="absolute items-center justify-center rounded-full border-background bg-separator"
-        style={{
-          top: -BADGE_OVERLAP,
-          right: -BADGE_OVERLAP,
-          width: BADGE,
-          height: BADGE,
-          // Ringed in the screen's ground, so it reads apart from the mark.
-          borderWidth: 2,
-        }}
+      <Press
+        accessibilityRole="button"
+        accessibilityLabel={strings.dj.removeFromSelection(name)}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        onPress={onPress}
+        style={{ width: MARK, height: MARK }}
       >
-        <IconX size={CELL * 1.5} color={foreground} strokeWidth={2.5} />
-      </View>
-    </Press>
+        {picture}
+        <View
+          pointerEvents="none"
+          className="absolute items-center justify-center rounded-full border-background bg-separator"
+          style={{
+            top: -BADGE_OVERLAP,
+            right: -BADGE_OVERLAP,
+            width: BADGE,
+            height: BADGE,
+            // Ringed in the screen's ground, so it reads apart from the mark.
+            borderWidth: 2,
+          }}
+        >
+          <IconX size={CELL * 1.5} color={foreground} strokeWidth={2.5} />
+        </View>
+      </Press>
+    </Animated.View>
   );
 }
 
@@ -191,22 +265,59 @@ export function DjSelectionRow({
   tiles,
   artists,
   disabled,
+  gathering = false,
   onRemove,
   onClear,
 }: {
   tiles: readonly DjTile[];
   artists: ReadonlyMap<number, ArtistRow>;
   disabled: boolean;
+  gathering?: boolean;
   onRemove: (key: DjTileKey) => void;
   onClear: () => void;
 }) {
   const { strings } = useLocalisation();
+  const { width } = useWindowDimensions();
+  const [scrollOffset, setScrollOffset] = useState(0);
+  const palette = useSharedValue(0);
+  const reduced = useReducedMotion();
+  useEffect(() => {
+    palette.set(
+      reduced
+        ? gathering
+          ? 1
+          : 0
+        : withTiming(gathering ? 1 : 0, {
+            duration: MOTION_MS.skipIn,
+            easing: Easing.out(Easing.cubic),
+          }),
+    );
+  }, [gathering, palette, reduced]);
+  const paletteStyle = useAnimatedStyle(() => ({ opacity: palette.get() * 0.18 }));
   return (
     <View style={{ marginHorizontal: -grid.margin }}>
       <SelectionHeading count={tiles.length} disabled={disabled} onClear={onClear} />
+      <Animated.View
+        pointerEvents="none"
+        className="absolute bg-accent"
+        style={[
+          {
+            width: Math.min(width * 0.55, MARK * 2.6),
+            height: MARK * 0.8,
+            top: CELL * 4,
+            left: (width - Math.min(width * 0.55, MARK * 2.6)) / 2,
+            borderRadius: fullRadius(MARK),
+          },
+          paletteStyle,
+        ]}
+      />
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        onScroll={(event) => {
+          setScrollOffset(event.nativeEvent.contentOffset.x);
+        }}
+        scrollEventThrottle={100}
         contentContainerStyle={{
           paddingHorizontal: grid.margin,
           // Room for the remove badges, which stand 4dp out of their marks: the line sits 8dp over them.
@@ -215,7 +326,7 @@ export function DjSelectionRow({
           alignItems: "center",
         }}
       >
-        {tiles.map((tile) =>
+        {tiles.map((tile, index) =>
           tile.kind !== "artist" ? null : (
             <SelectionMark
               key={tile.key}
@@ -227,6 +338,10 @@ export function DjSelectionRow({
                 />
               }
               disabled={disabled}
+              gathering={gathering}
+              gatherOffset={
+                width / 2 - (grid.margin + index * (MARK + CELL * 2) + MARK / 2 - scrollOffset)
+              }
               onPress={() => onRemove(tile.key)}
             />
           ),

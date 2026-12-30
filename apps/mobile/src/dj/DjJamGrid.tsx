@@ -4,8 +4,15 @@
  * photo and name, ringed and checked when picked, dimmed once 6 are. What
  * shows and in which order is Core's (`jamView`).
  */
-import { fullRadius, type JamView } from "@wave/core";
+import { fullRadius, MOTION_MS, type JamView } from "@wave/core";
+import { useEffect } from "react";
 import { ScrollView, View } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 
 import { CardTile, CardTitle } from "@/catalog/cards/CardParts";
 import { CELL, grid } from "@/catalog/grid";
@@ -107,37 +114,75 @@ export function DjJamGrid({
       <View
         style={{ width, flexDirection: "row", flexWrap: "wrap", columnGap: CELL, rowGap: CELL * 2 }}
       >
-        {view.tiles.map(({ person, selected, dimmed }) => {
-          const { name, photo } = look(person);
-          const off = dimmed || disabled;
-          return (
-            <View
-              key={person.id}
-              style={{ opacity: dimmed ? DIMMED : 1 }}
-              pointerEvents={off ? "none" : "auto"}
-            >
-              <CardTile
-                width={size}
-                label={person.owner ? name : strings.dj.personTile(name)}
-                checked={selected}
-                onPress={() => onToggle(person.id)}
-              >
-                <DjTilePicture
-                  size={size}
-                  selected={selected}
-                  picture={(inner) => <AccountPhoto name={name} photoUrl={photo} size={inner} />}
-                />
-                <View className="items-center" style={{ paddingTop: CELL }}>
-                  <CardTitle centred>{name}</CardTitle>
-                </View>
-              </CardTile>
-            </View>
-          );
-        })}
+        {view.tiles.map(({ person, selected, dimmed }) => (
+          <JamPersonTile
+            key={person.id}
+            person={person}
+            selected={selected}
+            dimmed={dimmed}
+            disabled={disabled}
+            size={size}
+            look={look}
+            onToggle={onToggle}
+          />
+        ))}
       </View>
       <Text variant="footnote" tone="secondary">
         {strings.dj.jamDetail}
       </Text>
     </View>
+  );
+}
+
+function JamPersonTile({
+  person,
+  selected,
+  dimmed,
+  disabled,
+  size,
+  look,
+  onToggle,
+}: {
+  person: JamView["tiles"][number]["person"];
+  selected: boolean;
+  dimmed: boolean;
+  disabled: boolean;
+  size: number;
+  look: ReturnType<typeof usePersonLook>;
+  onToggle: (id: string) => void;
+}) {
+  const { strings } = useLocalisation();
+  const { name, photo } = look(person);
+  const reduced = useReducedMotion();
+  const opacity = useSharedValue(dimmed ? DIMMED : 1);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+  useEffect(() => {
+    opacity.set(
+      reduced
+        ? dimmed
+          ? DIMMED
+          : 1
+        : withTiming(dimmed ? DIMMED : 1, { duration: MOTION_MS.tap }),
+    );
+  }, [dimmed, opacity, reduced]);
+  const off = dimmed || disabled;
+  return (
+    <Animated.View style={style} pointerEvents={off ? "none" : "auto"}>
+      <CardTile
+        width={size}
+        label={person.owner ? name : strings.dj.personTile(name)}
+        checked={selected}
+        onPress={() => onToggle(person.id)}
+      >
+        <DjTilePicture
+          size={size}
+          selected={selected}
+          picture={(inner) => <AccountPhoto name={name} photoUrl={photo} size={inner} />}
+        />
+        <View className="items-center" style={{ paddingTop: CELL }}>
+          <CardTitle centred>{name}</CardTitle>
+        </View>
+      </CardTile>
+    </Animated.View>
   );
 }

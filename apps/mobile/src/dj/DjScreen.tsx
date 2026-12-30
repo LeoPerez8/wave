@@ -1,4 +1,6 @@
-import Animated from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { MotionSlot } from "@/motion/MotionSlot";
+import { useReducedMotion } from "@/motion/motionDuration";
 import { useListScroll } from "@/lib/useListScroll";
 import {
   ARTIST_MIX_COUNT,
@@ -31,6 +33,7 @@ import {
   type DjTileKey,
   identityKey,
   ICON,
+  MOTION_MS,
   fullRadius,
 } from "@wave/core";
 import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustmentsHorizontal";
@@ -448,16 +451,28 @@ function SelectableTile({
   onPress: () => void;
   children: ReactNode;
 }) {
+  const reduced = useReducedMotion();
+  const opacity = useSharedValue(selectable ? 1 : 0.4);
+  const opacityStyle = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+  useEffect(() => {
+    opacity.set(
+      reduced
+        ? selectable
+          ? 1
+          : 0.4
+        : withTiming(selectable ? 1 : 0.4, { duration: MOTION_MS.tap }),
+    );
+  }, [opacity, reduced, selectable]);
   return (
-    <View
-      style={{ opacity: selectable ? 1 : 0.4 }}
+    <Animated.View
+      style={opacityStyle}
       pointerEvents={selectable ? "auto" : "none"}
       accessibilityState={{ disabled: !selectable }}
     >
       <CardTile width={size} label={label} checked={selected} onPress={onPress}>
         {children}
       </CardTile>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -751,19 +766,21 @@ export function DjScreen() {
               )}
             </>
           )}
-          {searching && (
-            <DjSearch
-              state={state}
-              onPick={(tile) => {
-                // A result the grid lacks becomes its first tile: the grid comes back there.
-                if (state?.tiles.every((each) => each.key !== tile.key) ?? true)
-                  gridScroll.current?.scrollTo({ y: 0, animated: false });
-                setDone("idle");
-                add(tile);
-                setSearching(false);
-              }}
-            />
-          )}
+          <MotionSlot swapKey={searching ? "search" : undefined}>
+            {searching && (
+              <DjSearch
+                state={state}
+                onPick={(tile) => {
+                  // A result the grid lacks becomes its first tile: the grid comes back there.
+                  if (state?.tiles.every((each) => each.key !== tile.key) ?? true)
+                    gridScroll.current?.scrollTo({ y: 0, animated: false });
+                  setDone("idle");
+                  add(tile);
+                  setSearching(false);
+                }}
+              />
+            )}
+          </MotionSlot>
           <Animated.ScrollView
             ref={gridScroll}
             onScroll={onGridScroll}
@@ -786,89 +803,97 @@ export function DjScreen() {
               paddingBottom: insets.bottom + CELL * 11 + previewBarRoom,
             }}
           >
-            {jamMode && (
-              <View style={{ paddingBottom: CELL * 3 }}>
-                <JamSelectionRow
-                  view={jam.view}
-                  disabled={loading}
-                  onToggle={onJamToggle}
-                  onClear={() => {
-                    if (loading) return;
-                    setDone("idle");
-                    jamSelectionCleared(jam.grid.picked);
-                  }}
-                />
-              </View>
-            )}
-            {!jamMode && state !== undefined && (
-              <View style={{ paddingBottom: CELL * 3 }}>
-                <DjSelectionRow
-                  tiles={seed}
-                  artists={artists}
-                  // A selection can't change while its first batch is read.
-                  disabled={loading}
-                  onRemove={(key) => {
-                    setDone("idle");
-                    toggle(key);
-                  }}
-                  onClear={() => {
-                    setDone("idle");
-                    clearSelection();
-                    djSelectionCleared(seed);
-                  }}
-                />
-              </View>
-            )}
-            <View onLayout={(event) => setAvailable(widthOf(event))}>
+            <MotionSlot swapKey={jamMode ? "jam-selection" : "artist-selection"}>
               {jamMode ? (
-                <DjJamGrid
-                  view={jam.view}
-                  size={size}
-                  width={available}
-                  disabled={loading}
-                  onToggle={onJamToggle}
-                />
-              ) : (
-                <DjGrid
-                  width={available}
-                  estimate={cellEstimate}
-                  loading={loadingMore}
-                  accent={accent}
-                  active={!searching && !adjusting}
-                  appended={state?.appended}
-                >
-                  {state === undefined && opening?.kind === "skeleton" ? (
-                    <TilesSkeleton size={size} fontScale={fontScale} />
-                  ) : state === undefined && opening?.kind === "nothing" ? (
-                    <Text variant="subheadline" tone="secondary">
-                      {strings.dj.nothingToPick}
-                    </Text>
-                  ) : state === undefined ? null : (
-                    cells.map((cell) => {
-                      if (cell.kind === "placeholder")
-                        return <PlaceholderTile key={cell.key} size={size} fontScale={fontScale} />;
-                      const { tile } = cell;
-                      if (tile.kind !== "artist") return null;
-                      const picking = {
-                        size,
-                        selected: djSelected(state, tile.key),
-                        // A selection can't change while its first batch is read.
-                        selectable: !loading && djSelectable(state, tile.key),
-                        onToggle,
-                      };
-                      return (
-                        <ArtistTile
-                          active={!searching && !adjusting}
-                          key={cell.key}
-                          tile={tile}
-                          artist={tile.libraryId === null ? undefined : artists.get(tile.libraryId)}
-                          {...picking}
-                        />
-                      );
-                    })
-                  )}
-                </DjGrid>
-              )}
+                <View style={{ paddingBottom: CELL * 3 }}>
+                  <JamSelectionRow
+                    view={jam.view}
+                    disabled={loading}
+                    onToggle={onJamToggle}
+                    onClear={() => {
+                      if (loading) return;
+                      setDone("idle");
+                      jamSelectionCleared(jam.grid.picked);
+                    }}
+                  />
+                </View>
+              ) : state !== undefined ? (
+                <View style={{ paddingBottom: CELL * 3 }}>
+                  <DjSelectionRow
+                    tiles={seed}
+                    artists={artists}
+                    gathering={loading}
+                    // A selection can't change while its first batch is read.
+                    disabled={loading}
+                    onRemove={(key) => {
+                      setDone("idle");
+                      toggle(key);
+                    }}
+                    onClear={() => {
+                      setDone("idle");
+                      clearSelection();
+                      djSelectionCleared(seed);
+                    }}
+                  />
+                </View>
+              ) : null}
+            </MotionSlot>
+            <View onLayout={(event) => setAvailable(widthOf(event))}>
+              <MotionSlot swapKey={jamMode ? "jam" : "artists"} active={!searching && !adjusting}>
+                {jamMode ? (
+                  <DjJamGrid
+                    view={jam.view}
+                    size={size}
+                    width={available}
+                    disabled={loading}
+                    onToggle={onJamToggle}
+                  />
+                ) : (
+                  <DjGrid
+                    width={available}
+                    estimate={cellEstimate}
+                    loading={loadingMore}
+                    accent={accent}
+                    active={!searching && !adjusting}
+                    appended={state?.appended}
+                  >
+                    {state === undefined && opening?.kind === "skeleton" ? (
+                      <TilesSkeleton size={size} fontScale={fontScale} />
+                    ) : state === undefined && opening?.kind === "nothing" ? (
+                      <Text variant="subheadline" tone="secondary">
+                        {strings.dj.nothingToPick}
+                      </Text>
+                    ) : state === undefined ? null : (
+                      cells.map((cell) => {
+                        if (cell.kind === "placeholder")
+                          return (
+                            <PlaceholderTile key={cell.key} size={size} fontScale={fontScale} />
+                          );
+                        const { tile } = cell;
+                        if (tile.kind !== "artist") return null;
+                        const picking = {
+                          size,
+                          selected: djSelected(state, tile.key),
+                          // A selection can't change while its first batch is read.
+                          selectable: !loading && djSelectable(state, tile.key),
+                          onToggle,
+                        };
+                        return (
+                          <ArtistTile
+                            active={!searching && !adjusting}
+                            key={cell.key}
+                            tile={tile}
+                            artist={
+                              tile.libraryId === null ? undefined : artists.get(tile.libraryId)
+                            }
+                            {...picking}
+                          />
+                        );
+                      })
+                    )}
+                  </DjGrid>
+                )}
+              </MotionSlot>
             </View>
           </Animated.ScrollView>
           {!adjusting && failed && (

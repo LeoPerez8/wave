@@ -1,4 +1,4 @@
-import { largeCoverRadius } from "@wave/core";
+import { largeCoverRadius, MOTION_MS } from "@wave/core";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import {
   LISTENING_WAVE,
@@ -18,13 +18,16 @@ import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
 import { AppState, Linking, View } from "react-native";
 import Animated, {
   ReduceMotion,
+  Easing,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withSpring,
+  withTiming,
 } from "react-native-reanimated";
 
 import { MotionSlot } from "@/motion/MotionSlot";
+import { recognizedCoverBands } from "@/motion/discoveryMotion";
 import { Artwork } from "@/catalog/Artwork";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
@@ -436,13 +439,7 @@ export function RecognizeCardContent({
           <MotionSlot swapKey={card.kind === "resolving" ? "resolved" : card.kind}>
             <View style={{ gap: CELL * 1.5 }}>
               <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
-                {view.cover && (
-                  <Artwork
-                    uri={view.coverUrl ?? undefined}
-                    size={COVER}
-                    radius={largeCoverRadius(COVER)}
-                  />
-                )}
+                {view.cover && <RecognizedCover uri={view.coverUrl ?? undefined} />}
                 <View className="flex-1" style={{ gap: CELL / 2 }}>
                   <Text accessibilityLiveRegion="polite" numberOfLines={2} variant="title3">
                     {view.title}
@@ -511,6 +508,83 @@ export function RecognizeCardContent({
         )}
       </MotionSlot>
     </>
+  );
+}
+
+/**
+ * A successful match opens the cover in horizontal strips, following the listening bars.
+ * Failures and retries never mount this reveal; Remove animations draws the cover at once.
+ */
+function RecognizedCover({ uri }: { uri: string | undefined }) {
+  const reduced = useReducedMotion();
+  const progress = useSharedValue(reduced ? 1 : 0);
+  useEffect(() => {
+    progress.set(
+      reduced
+        ? 1
+        : withTiming(1, {
+            duration: MOTION_MS.skipIn,
+            easing: Easing.out(Easing.cubic),
+            reduceMotion: ReduceMotion.Never,
+          }),
+    );
+  }, [progress, reduced, uri]);
+  const strips = recognizedCoverBands(COVER).map(({ top, height }, index) => {
+    return (
+      <RecognizedCoverStrip
+        key={index}
+        index={index}
+        top={top}
+        height={height}
+        uri={uri}
+        progress={progress}
+      />
+    );
+  });
+  return (
+    <View
+      style={{
+        width: COVER,
+        height: COVER,
+        borderRadius: largeCoverRadius(COVER),
+        overflow: "hidden",
+        backgroundColor: "#34343a",
+      }}
+    >
+      {strips}
+    </View>
+  );
+}
+
+function RecognizedCoverStrip({
+  index,
+  top,
+  height,
+  uri,
+  progress,
+}: {
+  index: number;
+  top: number;
+  height: number;
+  uri: string | undefined;
+  progress: ReturnType<typeof useSharedValue<number>>;
+}) {
+  const style = useAnimatedStyle(() => {
+    const stagger = Math.min(1, Math.max(0, progress.get() * 1.5 - index * 0.1));
+    return { opacity: stagger, transform: [{ scaleX: stagger }] };
+  });
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        { position: "absolute", left: 0, top, width: COVER, height, overflow: "hidden" },
+        style,
+      ]}
+    >
+      <View style={{ position: "absolute", top: -top, left: 0 }}>
+        <Artwork uri={uri} size={COVER} radius={largeCoverRadius(COVER)} />
+      </View>
+    </Animated.View>
   );
 }
 
