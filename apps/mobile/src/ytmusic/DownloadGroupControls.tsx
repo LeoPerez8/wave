@@ -56,6 +56,7 @@ export function DownloadGroupControls({
       {!pause.all && (
         <Crossfade swapKey={paused ? "resume" : "pause"}>
           <TextButton
+            motion="none"
             labelVariant={labelVariant}
             label={paused ? resumeDownloads : pauseDownloads}
             onPress={() => toggleDownloadGroup(group, paused)}
@@ -63,6 +64,7 @@ export function DownloadGroupControls({
         </Crossfade>
       )}
       <TextButton
+        motion="none"
         tone="destructive"
         labelVariant={labelVariant}
         label={strings.downloads.run.cancelGroup}

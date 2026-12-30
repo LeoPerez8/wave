@@ -32,7 +32,7 @@ const [{ MenuRow }] = await loadWithStubs<[typeof import("./MenuRow.tsx")]>(
   },
 );
 
-test("a menu row is a plain pressable: no animation of its own, and a tap or TalkBack runs it", async () => {
+test("a menu row arms press feedback on touch, and a tap or TalkBack runs it", async () => {
   resetAnimationCounts();
   let ran = 0;
   let renderer: ReturnType<typeof create> | undefined;
@@ -54,9 +54,13 @@ test("a menu row is a plain pressable: no animation of its own, and a tap or Tal
   // TalkBack's activation and a tap both reach `onPress`.
   await act(() => press.props.onPress());
   assert.equal(ran, 1);
-  // Touched, it dims as a `Press` would; untouched it doesn't.
-  assert.equal(press.props.style({ pressed: true }).opacity, 0.65);
-  assert.equal(press.props.style({ pressed: false }).opacity, 1);
+  // The common Press primitive creates feedback only once the finger touches the row.
+  await act(() => press.props.onPressIn({}));
+  assert.deepEqual(animationCounts(), { sharedValues: 2, animatedStyles: 1 });
+  const animated = (press.props.style as readonly unknown[]).at(-1) as { opacity: number };
+  assert.equal(animated.opacity, 0.65);
+  await act(() => press.props.onPressOut({}));
+  assert.equal(animated.opacity, 1);
   await act(() => renderer!.unmount());
 });
 

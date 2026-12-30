@@ -49,6 +49,10 @@ const [{ FollowArtistRow }] = await loadWithStubs<[typeof import("./FollowLevelI
       },
     ),
     ...nativeStubs(),
+    "@/motion/Press": stubModule(`
+      import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
+      export const Press = props => createElement("pressable", props, props.children);
+    `),
     ...iconStubs({ IconCheck: "check" }),
     "./overlay": stubModule(
       `import {createContext} from ${JSON.stringify(import.meta.resolve("react"))}; export const OverlayContentWidth=createContext(320);`,
@@ -81,8 +85,11 @@ const openMenu = (level: "shows" | "releases" | null, country: string, shows: st
   const button = tree.root.findByType("button" as never).props;
   act(() => button.onPress());
   const line = tree.root.findAllByType("text" as never)[1]?.props;
+  assert.ok(phone.menu, "the overflow action prepares its menu");
   act(() => tree.update(phone.menu!));
-  const entries = tree.root.findAllByType("pressable" as never);
+  const entries = tree.root
+    .findAllByType("pressable" as never)
+    .filter((node) => node.props.accessibilityRole === "button");
   return { button, line, entries, close: () => act(() => tree.unmount()) };
 };
 
