@@ -23,9 +23,7 @@ const [{ RecentSearchList }] = await loadWithStubs<[typeof import("./RecentSearc
   {
     ...nativeStubs(),
     ...iconStubs({ IconX: "x", IconSearch: "search" }),
-    "react-native": stubModule(
-      'export const ScrollView="scroll", View="view", StyleSheet={absoluteFill:{}};',
-    ),
+    "react-native": stubModule('export const View="view", StyleSheet={absoluteFill:{}};'),
     "react-native-reanimated": stubModule(`
       export * from "${countingReanimated}";
       export { default } from "${countingReanimated}";
@@ -34,6 +32,7 @@ const [{ RecentSearchList }] = await loadWithStubs<[typeof import("./RecentSearc
       export const ReduceMotion = { Never: "never" };
       export const useReducedMotion=()=>globalThis.__recent.reduced, LayoutAnimationConfig=({children})=>children;
     `),
+    "@/motion/HeldScrollLock": stubModule('export const HeldScrollView="scroll";'),
     "@/motion/motionDuration": stubModule(`
       export const useReducedMotion = () => globalThis.__recent.reduced;
       export const motionDuration = value => value;

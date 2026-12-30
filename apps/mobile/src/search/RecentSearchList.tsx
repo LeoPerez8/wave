@@ -5,7 +5,7 @@ import { ICON, joinArtists, MOTION_MS, RADIUS, type OpenedResult } from "@wave/c
 import type { RecentSearch } from "@wave/client/db/recentSearches";
 import { artworkUri } from "@wave/client/artworkUri";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import Animated, {
   FadeIn,
@@ -13,6 +13,7 @@ import Animated, {
   LayoutAnimationConfig,
   ReduceMotion,
 } from "react-native-reanimated";
+import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { leaveContent } from "@/motion/MotionSlot";
 import { rowTransition } from "@/motion/rowTransition";
 import { ArtistImage } from "@/catalog/ArtistImage";
@@ -165,7 +166,7 @@ export function RecentSearchList({ onPick }: { onPick: (query: string) => void }
             message={strings.playbackText.findSongsAlbumsArtistsGenresAndPlaylists}
           />
         ) : (
-          <ScrollView
+          <HeldScrollView
             className="flex-1"
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
@@ -212,7 +213,7 @@ export function RecentSearchList({ onPick }: { onPick: (query: string) => void }
                 })}
               </View>
             </LayoutAnimationConfig>
-          </ScrollView>
+          </HeldScrollView>
         )}
       </Animated.View>
     </LayoutAnimationConfig>
