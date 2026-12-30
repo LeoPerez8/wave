@@ -580,12 +580,9 @@ in the Share Song card; and a Look's card grows into the whole app. Left without
 they are rarely seen: duplicates folding into the kept copy, Timeline's Before and After in one
 list, and tabs travelling after an edit.
 
-The owner discarded what was still open from the two React Bits rounds of 29 December 2026: the
-Undo time line, the stretching DJ and Jam selector, and every text idea without a verdict (Chapter
-Rail, Flip Card, Focus Lens, Folder Float, Ghost Complete, Glide Select, Fold Send, Context Meter,
-Rewrite Diff, Scrub Field, Hold Button, Refine Frame, Warm Tooltip, Comet Dial, Voice Pill, Trim
-Range, Gradual Blur, Branched Menu, Option Wheel, Swipe Row, Call Chip, Bell Toggle, Accordion
-Gallery, Split Flap Text and Pin Cluster).
+The owner discarded the two mocked studies still open from the React Bits rounds of 29 December
+2026: the Undo time line and the stretching DJ and Jam selector. The 25 text ideas of those rounds
+without a verdict are being mocked and stay pending.
 
 ## Progress bar at rest (2026-12-30)
 
