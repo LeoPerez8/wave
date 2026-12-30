@@ -4,7 +4,9 @@ import type { ReactNode } from "react";
 import { createContext, useSyncExternalStore } from "react";
 
 import { makeExternalStore } from "@wave/client/externalStore";
+import { readCardOriginWith } from "@/motion/cardOrigin";
 import { pressedElement, type PressedElement, type PreparedHold } from "@/motion/pressedRect";
+import type { Measurable } from "@/motion/measureRect";
 import { traceLongPress } from "@/motion/longPressTrace";
 import { cancelHeldTouch } from "@/motion/heldTouchState";
 
@@ -94,6 +96,11 @@ let interactionRevision = 0;
 
 /** Identifies the card consuming a held touch, including while it fades out. */
 export const OverlayId = createContext<number | undefined>(undefined);
+
+/** Where a view of the card's content rests, whatever the card's entrance or exit has moved it by. */
+export const OverlayPlace = createContext<
+  ((node: Measurable | null) => OverlayRect | undefined) | undefined
+>(undefined);
 
 /** Height available to card content after the host's vertical padding, in dp. */
 export const OverlayContentHeight = createContext(Infinity);
@@ -298,6 +305,32 @@ export const whenOverlayOpens = (id: number, run: () => void): (() => void) => {
   return stop;
 };
 
+/** Whether the card closing now is put away (Back, a tap outside, a drag), not by an entry of it. */
+let dismissing = false;
+
+/**
+ * Runs [run] once, as the card [id] starts to close or goes, telling it whether the card was
+ * dismissed. Gives the function that stops waiting.
+ */
+export const whenOverlayCloses = (id: number, run: (dismissed: boolean) => void): (() => void) => {
+  const open = (): boolean =>
+    prepared.get()?.id === id || entries.get().some((entry) => entry.id === id && !entry.closing);
+  let seen = open();
+  const stop = entries.subscribe(() => {
+    if (open()) seen = true;
+    else if (seen) {
+      stop();
+      run(dismissing);
+    }
+  });
+  return stop;
+};
+
+/** The `Press` (`PressedElement.key`) that opened the card [id], prepared or open. */
+export const overlayOriginKey = (id: number): number | undefined =>
+  (prepared.get()?.id === id ? prepared.get() : entries.get().find((entry) => entry.id === id))
+    ?.origin?.key;
+
 /** Whether a card is open now (one fading out doesn't count). */
 export const isOverlayOpen = (): boolean => entries.get().some((entry) => !entry.closing);
 
@@ -306,6 +339,9 @@ export const isOverlayOpen = (): boolean => entries.get().some((entry) => !entry
  * so that it opens nothing over what the listener has since opened.
  */
 export const cardsSoFar = (): number => nextId - 1;
+
+// A card its own entry is closing counts: Select closes the menu, then starts the selection.
+readCardOriginWith(() => entries.get().at(-1)?.origin?.rect);
 
 /** Calls [listener] when a card opens or closes; gives the function that stops it. */
 export const onOverlaysChange = (listener: () => void): (() => void) => entries.subscribe(listener);
@@ -342,7 +378,12 @@ export const onHostCardsChange = (changed: () => void): (() => void) => {
 /** Back or a tap outside: closes the card and tells its opener. */
 export const dismissOverlay = (entry: OverlayEntry): void => {
   if (entry.closing) return;
-  closeOverlay(entry.id);
+  dismissing = true;
+  try {
+    closeOverlay(entry.id);
+  } finally {
+    dismissing = false;
+  }
   entry.request.onDismiss?.();
 };
 

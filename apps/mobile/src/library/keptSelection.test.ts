@@ -112,6 +112,7 @@ const [{ ArtistTabsList }, { ArtistsList, AlbumsList }, selection] = await loadW
       "./sharedQueries": { useLibraryQueryState: '() => "ready"' },
       "./useSpine": { useSpine: "() => ({ show: false, rowInset: 0 })" },
       "./favoritesFilter": { useFavoritesFilter: `() => ${PAGE}.pill` },
+      "./LibraryReadFeedback": { ReadList: "({ children }) => children", useWaited: "() => false" },
       "./hooks": {
         useArtists: `() => ${PAGE}.artists`,
         useAlbums: `() => ${PAGE}.albums`,

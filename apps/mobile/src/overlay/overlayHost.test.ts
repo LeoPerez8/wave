@@ -111,6 +111,7 @@ const [
       `export const selectionAsync = async () => void globalThis.__overlayHostTest.ticks++;`,
     ),
     "react-native-reanimated": countingReanimated,
+    "./HeldPart": stubModule("export const HeldPart = ({ children }) => children;"),
     // As the real one: a gesture is one per \`usePanGesture\` call, and attaching one gesture to two
     // detectors at once throws (\`useDetectorAttachmentGuard\`).
     "react-native-gesture-handler": stubModule(`

@@ -140,7 +140,7 @@ test("a playlist's song row mounts exactly its budget", async () => {
   try {
     assert.deepEqual(
       { shapes: count(row, "Path"), elements: count(row) },
-      { shapes: 3, elements: 29 },
+      { shapes: 3, elements: 31 },
     );
   } finally {
     await act(() => row.unmount());

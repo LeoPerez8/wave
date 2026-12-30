@@ -221,6 +221,14 @@ const magicSeed = (target: ActionItems): MagicSeed | null => {
   }
 };
 
+/** A song's own cover, as the phone or YouTube Music has it. */
+const trackCover = (item: TrackItem): string | undefined =>
+  isLibraryTrack(item)
+    ? (item.song.artworkPath ?? undefined)
+    : "ytSong" in item && ytMusicEnabled()
+      ? (item.ytSong.artworkUrl ?? undefined)
+      : undefined;
+
 /** The one missing song [target] is, if it is one: its menu offers its download. */
 const onlyMissingSong = (target: ActionItems): number | null => {
   const only = target.kind === "track" && target.items.length === 1 ? target.items[0] : undefined;
@@ -1047,6 +1055,7 @@ export const itemActionPress = ({
             title: addTitle,
             songs: () => entriesNow().then(toPlaylistSongs),
             markSongs: targetMarkSongs(target),
+            cover: allTracks.length === 1 ? trackCover(allTracks[0]!) : undefined,
           }),
         );
       case "favorite":

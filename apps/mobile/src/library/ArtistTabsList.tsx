@@ -695,6 +695,7 @@ export function ArtistTabsList<S extends ArtistPageSong>({
           className="flex-1"
           viewabilityConfig={tab === "about" && stats != null ? STATS_VISIBILITY : undefined}
           stagedRows
+          motion={{ query: findInArtist.query }}
           data={items}
           keyExtractor={itemKey}
           song={source}

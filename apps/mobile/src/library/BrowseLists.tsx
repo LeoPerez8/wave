@@ -8,7 +8,7 @@ import { useLibraryQueryState } from "./sharedQueries";
 import { LineWithActions } from "@/catalog/PlayShuffle";
 import { useBrowseSort } from "./browseSort";
 import { BrowseSortButton } from "./SongSortButton";
-import { LibraryReadFeedback } from "./LibraryReadFeedback";
+import { LibraryReadFeedback, ReadList, useWaited } from "./LibraryReadFeedback";
 import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import {
@@ -352,24 +352,27 @@ export function ArtistsList({ empty }: { empty: string }) {
     [sorted, favorites.owners],
   );
   const read = useLibraryQueryState("artists");
+  const waited = useWaited(read !== "ready");
   useScreenContent(read === "ready");
   if (read !== "ready")
     return (
       <LibraryReadFeedback queryKey="artists" state={read} list="artists" shape="artists" scan />
     );
   return (
-    <NameList
-      items={artists}
-      favorites={favorites}
-      empty={empty}
-      sortKey={artistSort}
-      keyOf={artistKey}
-      target={artistsOf}
-      renderRow={renderArtist}
-      findIn={findArtists}
-      sortControl={<BrowseSortButton list="artists" />}
-      alphabetical={browseSortHasSpine(sort)}
-    />
+    <ReadList waited={waited}>
+      <NameList
+        items={artists}
+        favorites={favorites}
+        empty={empty}
+        sortKey={artistSort}
+        keyOf={artistKey}
+        target={artistsOf}
+        renderRow={renderArtist}
+        findIn={findArtists}
+        sortControl={<BrowseSortButton list="artists" />}
+        alphabetical={browseSortHasSpine(sort)}
+      />
+    </ReadList>
   );
 }
 
@@ -411,6 +414,7 @@ export function AlbumsList({ empty }: { empty: string }) {
     [sorted, favorites.owners],
   );
   const read = useLibraryQueryState("albums");
+  const waited = useWaited(read !== "ready");
   useScreenContent(read === "ready");
   const list = useLegendListRef();
   useTabScrollToTop(list);
@@ -448,43 +452,45 @@ export function AlbumsList({ empty }: { empty: string }) {
     />
   );
   return (
-    <FindFrame find={find} of="albums" aside={<FavoritesPill pill={favorites.pill} />}>
-      <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
-        <AnimatedLegendList
-          {...legendProps}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          renderScrollComponent={heldAnimatedListScroll}
-          ref={list}
-          className="flex-1"
-          data={rows}
-          keyExtractor={pairKey}
-          renderItem={renderItem}
-          extraData={rowState}
-          estimatedItemSize={rowHeight}
-          getFixedItemSize={() => rowHeight}
-          recycleItems
-          contentContainerStyle={{
-            paddingLeft: grid.margin,
-            paddingRight: grid.margin,
-            paddingBottom: bottomInset,
-            minHeight: find.minHeight,
-          }}
-          initialScrollOffset={find.initialScrollOffset}
-          ListHeaderComponent={
-            <ListTop find={find} of="albums" spine={spine} favorites={favorites} head={head} />
-          }
-        />
-      </View>
-      {spine.show && find.found === null && (
-        <AlphabetSpine
-          backdropId={spine.backdropId}
-          entries={spine.entries}
-          onJump={spine.onJump}
-          topRow={spine.topRow}
-          headHeight={spine.headHeight}
-        />
-      )}
-    </FindFrame>
+    <ReadList waited={waited}>
+      <FindFrame find={find} of="albums" aside={<FavoritesPill pill={favorites.pill} />}>
+        <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
+          <AnimatedLegendList
+            {...legendProps}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            renderScrollComponent={heldAnimatedListScroll}
+            ref={list}
+            className="flex-1"
+            data={rows}
+            keyExtractor={pairKey}
+            renderItem={renderItem}
+            extraData={rowState}
+            estimatedItemSize={rowHeight}
+            getFixedItemSize={() => rowHeight}
+            recycleItems
+            contentContainerStyle={{
+              paddingLeft: grid.margin,
+              paddingRight: grid.margin,
+              paddingBottom: bottomInset,
+              minHeight: find.minHeight,
+            }}
+            initialScrollOffset={find.initialScrollOffset}
+            ListHeaderComponent={
+              <ListTop find={find} of="albums" spine={spine} favorites={favorites} head={head} />
+            }
+          />
+        </View>
+        {spine.show && find.found === null && (
+          <AlphabetSpine
+            backdropId={spine.backdropId}
+            entries={spine.entries}
+            onJump={spine.onJump}
+            topRow={spine.topRow}
+            headHeight={spine.headHeight}
+          />
+        )}
+      </FindFrame>
+    </ReadList>
   );
 }

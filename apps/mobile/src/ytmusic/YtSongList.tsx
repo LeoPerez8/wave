@@ -90,6 +90,7 @@ import {
 import type { YtMusic, YtMusicError } from "./YtMusic";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { HeldScrollView } from "@/motion/HeldScrollLock";
+import { MotionSlot } from "@/motion/MotionSlot";
 
 /** What a list page is: an album (with its year when known) or a playlist. */
 export type YtListKind =
@@ -507,32 +508,35 @@ function YtSongListPage({ id, head, songs, listed, artists }: YtMix) {
                   </Text>
                 </CompactTitleMark>
               </View>
-              {artists.length > 0 &&
-                (namesOnly ? (
-                  <Text
-                    variant="footnote"
-                    tone="secondary"
-                    accessibilityLabel={artists.map(artistLabel).join(", ")}
-                  >
-                    {head.line}
-                  </Text>
-                ) : (
-                  <HeldScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={{ gap }}
-                    accessibilityLabel={strings.discover.participatingArtists}
-                  >
-                    {artists.map((name) => (
-                      <View key={name} style={{ gap: CELL, width: portrait }}>
-                        <OnlinePortrait name={name} size={portrait} />
-                        <Text variant="footnote" style={{ textAlign: "center" }}>
-                          {artistLabel(name)}
-                        </Text>
-                      </View>
-                    ))}
-                  </HeldScrollView>
-                ))}
+              {artists.length > 0 && (
+                <MotionSlot swapKey={namesOnly ? "names" : "portraits"}>
+                  {namesOnly ? (
+                    <Text
+                      variant="footnote"
+                      tone="secondary"
+                      accessibilityLabel={artists.map(artistLabel).join(", ")}
+                    >
+                      {head.line}
+                    </Text>
+                  ) : (
+                    <HeldScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{ gap }}
+                      accessibilityLabel={strings.discover.participatingArtists}
+                    >
+                      {artists.map((name) => (
+                        <View key={name} style={{ gap: CELL, width: portrait }}>
+                          <OnlinePortrait name={name} size={portrait} />
+                          <Text variant="footnote" style={{ textAlign: "center" }}>
+                            {artistLabel(name)}
+                          </Text>
+                        </View>
+                      ))}
+                    </HeldScrollView>
+                  )}
+                </MotionSlot>
+              )}
               <CountWithToggle
                 count={count}
                 toggle={

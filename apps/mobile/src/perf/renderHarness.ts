@@ -106,6 +106,7 @@ export const countingReanimated = stubModule(`
     box.read = read;
     return box.style;
   };
+  export const withDelay = (ms, value) => value;
   export const withTiming = (value, config, done) => {
     // Nothing moves here, so none ends by itself: a test ends the latest one with this.
     globalThis.__waveTimingDone = done;

@@ -1267,6 +1267,9 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "Its own face: the visible month title opens month selection beside previous and next controls.",
   },
+  "library/PlaylistLanding.tsx#LandingShield": {
+    reason: "No face: it covers the card while a cover lands, so any tap closes it.",
+  },
   "library/PlaylistItems.tsx#AddSongsTile": {
     reason: "Its own face: a cover-sized square plus an Add Songs row label.",
   },
@@ -1327,9 +1330,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "dj/DjAdjust.tsx#DjAdjustScrim": {
     reason: "The scrim behind DJ's Adjust sheet: a tap anywhere on it closes the sheet.",
   },
-  "home/UpcomingShows.tsx#ShowCard": {
+  "home/UpcomingShows.tsx#TicketFace": {
     reason:
-      "An Upcoming Shows ticket card: the whole card opens the tickets, its long press opens the show's menu.",
+      "An Upcoming Shows ticket card: the whole card opens the tickets, and holding it tilts it.",
   },
   "search/LyricResultRows.tsx#LyricResultRow": {
     reason:
