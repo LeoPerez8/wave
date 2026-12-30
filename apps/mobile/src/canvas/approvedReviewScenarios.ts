@@ -371,7 +371,8 @@ export const APPROVED_REVIEW_SCENARIOS: readonly UntargetedScenario[] = [
     target: null,
     shows: "Upcoming Shows as the Library's shelf, with three synthetic tickets (#3270).",
     open: async () => {
-      await readyLibrary();
+      // "played" also stops artist photo lookups before the songs are saved.
+      await readyLibrary("played");
       const { followArtistKey } = await import("@wave/core");
       const { readLibrary } = await import("./libraryRead");
       const { followCountry } = await import("@/settings/followCountry");
@@ -386,6 +387,8 @@ export const APPROVED_REVIEW_SCENARIOS: readonly UntargetedScenario[] = [
         const artistKey = followArtistKey(name);
         const day = new Date(Date.now() + (place + 2) * 7 * 86_400_000).toISOString().slice(0, 10);
         await readLibrary((store) => store.setFollow({ name }, "shows"));
+        // Already checked, so the release check asks nothing about a made-up artist.
+        await readLibrary((store) => store.saveFollowReleases(artistKey, [], Date.now()));
         await readLibrary((store) =>
           store.saveFollowShows({
             key: artistKey,
