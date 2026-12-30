@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
+import { createElement, useEffect } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
@@ -53,7 +53,8 @@ const kept = (title: string) => ({
 });
 
 function Probe({ onMix }: { onMix: (mix: never) => void }) {
-  onMix(useFollowedMix() as never);
+  const mix = useFollowedMix();
+  useEffect(() => onMix(mix as never), [mix, onMix]);
   return null;
 }
 const probe = () =>
