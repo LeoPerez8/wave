@@ -5,6 +5,8 @@ import { View } from "react-native";
 
 import { Text } from "@/components/Text";
 import { ChangedDot } from "./cards/CardParts";
+import { MotionMark, usePresence } from "@/motion/MotionPresence";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -63,8 +65,10 @@ export function EntryRow({
   changed,
 }: Props) {
   const accent = useThemeColor("accent");
+  const dot = usePresence(label, changed !== undefined);
   const { language } = useLocalisation();
-  const counted = count === undefined ? label : `${label}, ${formatNumber(language, count)}`;
+  const counts = count === undefined ? "" : formatNumber(language, count);
+  const counted = count === undefined ? label : `${label}, ${counts}`;
   const named = changed === undefined ? counted : `${counted}, ${changed}`;
   const lineInLabel = lineRead === "label" && line !== undefined;
   return (
@@ -90,17 +94,19 @@ export function EntryRow({
           </Text>
           {line !== undefined && <EntryLine text={line} shown={lineShown} />}
         </View>
-        {changed !== undefined && (
-          <View style={{ marginRight: CELL }}>
+        {dot && (
+          <MotionMark at={dot} space={CELL * 2}>
             <ChangedDot />
-          </View>
+          </MotionMark>
         )}
         {selected ? (
           <IconCheck size={ICON.menu.size} color={accent} strokeWidth={ICON.menu.stroke} />
         ) : (
-          <Text variant="subheadline" tone="secondary" tabular>
-            {count === undefined ? "" : formatNumber(language, count)}
-          </Text>
+          <MotionSwap swapKey={counts} owner={label} align="end">
+            <Text variant="subheadline" tone="secondary" tabular>
+              {counts}
+            </Text>
+          </MotionSwap>
         )}
       </View>
       {divider && (

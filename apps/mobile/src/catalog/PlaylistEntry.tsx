@@ -7,7 +7,7 @@ import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { CheckCell } from "./CheckCell";
+import { CheckSpace, useCheck } from "./CheckCell";
 import { CELL, twoLineRowHeight } from "./grid";
 import { Mosaic } from "./Mosaic";
 
@@ -50,6 +50,7 @@ export function PlaylistEntry({
   onAccessibilityAction,
 }: Props) {
   const selecting = checked !== undefined;
+  const check = useCheck(checked, name);
   const { fontScale } = useWindowDimensions();
   const [secondary] = useThemeColor(["secondary"]);
   return (
@@ -76,8 +77,8 @@ export function PlaylistEntry({
             : { minHeight: twoLineRowHeight(fontScale), gap: CELL * 1.5 }
         }
       >
-        {selecting && <CheckCell checked={checked} />}
-        <Mosaic paths={paths} size={CELL * 5} radius={RADIUS.badge} />
+        {check && <CheckSpace check={check} />}
+        <Mosaic owner={name} paths={paths} size={CELL * 5} radius={RADIUS.badge} />
         <View className="flex-1">
           <Text verbatim variant="subheadline" weight={500} numberOfLines={1}>
             {name}

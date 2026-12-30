@@ -1,13 +1,15 @@
 import IconMusic from "@tabler/icons-react-native/IconMusic";
 import { RADIUS, sizedCoverUrls } from "@wave/core";
-import { Image } from "expo-image";
+import { Image, type ImageTransition } from "expo-image";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Image as SoftwareImage, PixelRatio, StyleSheet, View } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
+import { useArrival } from "@/motion/useArrival";
 import { useCapturedImage, useInCapture } from "@/share/imageCapture";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { CoverArrival, loadFade } from "./CoverArrival";
 import { useShownCover, type CoverIdentity } from "./songArtwork";
 import { TimedCover } from "./TimedCover";
 
@@ -58,6 +60,7 @@ function SharpCover({
       source={{ uri }}
       // As the stored cover's below: a medium URI's fallback never stays on disk.
       cachePolicy={uri.startsWith("content://") ? "memory" : "memory-disk"}
+      transition={loadFade(uri)}
       onLoad={() => onLoad(uri)}
       onError={() => setFailed((before) => [...before, uri])}
       style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
@@ -95,6 +98,11 @@ export function Artwork({
     ready.current?.(undefined);
     // Reset readiness before loading a new image or retrying it.
   }, [uri, retry]);
+  // A mosaic's covers all say the same of themselves, so none is known to be the one shown before.
+  const arrives = useArrival(
+    identity === undefined || identity.isMosaic ? undefined : JSON.stringify(identity),
+    uri !== undefined,
+  );
   const captured = useCapturedImage(uri);
   if (uri !== undefined && captured !== undefined) {
     // Drawn into a shared image: a bitmap the snapshot's software canvas can draw.
@@ -110,6 +118,14 @@ export function Artwork({
       />
     );
   }
+  const placeholder = (
+    <View
+      className="items-center justify-center bg-fill"
+      style={{ width: size, height: size, borderRadius: radius }}
+    >
+      <IconMusic size={size / 4} color={tertiary} strokeWidth={PLACEHOLDER_STROKE} />
+    </View>
+  );
   if (uri !== undefined) {
     // Which cover this is, whatever address or size of it shows (#2611): expo-image blanks the
     // view when it changes, so it changes for another row's cover and not for this one's file.
@@ -124,50 +140,59 @@ export function Artwork({
       if (address === uri) onReady?.(uri);
       if (uri === stored && address === (sharper[0] ?? uri)) onDrawn?.(uri);
     };
-    const drawn = {
-      onLoad: () => loaded(under),
-      // List rows are recycled; the key stops the previous track's artwork flashing.
-      recyclingKey: coverKey,
-      style: { width: size, height: size, borderRadius: radius, backgroundColor: fill },
-      contentFit: fit,
-      accessibilityIgnoresInvertColors: true,
-    } as const;
-    const cover = timed ? (
-      <TimedCover {...drawn} address={under} />
-    ) : (
-      <Image
-        {...drawn}
-        source={{ uri: under }}
-        // A medium URI may serve its original before migration. Never keep that fallback on disk.
-        // Kept decoded in memory too: a recycled cell or a tab shown again draws it without
-        // decoding it again (#1556). expo-image's default skips Glide's memory cache.
-        cachePolicy={under.startsWith("content://") ? "memory" : "memory-disk"}
-      />
-    );
-    // A sharp cover keeps this structure with nothing over it too: its album's cover may replace a
-    // video's, and a new parent would remount what is drawn. The parent only lays out, so Android
-    // makes no view for it.
-    if (!sharp) return cover;
-    return (
-      <View style={{ width: size, height: size }}>
-        {cover}
-        {/* Mounted anew per cover: recycled rows don't inherit another's picture or failures. */}
-        <SharpCover
-          key={coverKey}
-          fit={fit}
-          addresses={under === uri ? sharper : [uri, ...sharper]}
-          radius={radius}
-          onLoad={loaded}
+    const pictured = (
+      ground: string | undefined,
+      fade: ImageTransition | undefined,
+      shown?: () => void,
+    ) => {
+      const drawn = {
+        onLoad: () => {
+          shown?.();
+          loaded(under);
+        },
+        transition: fade,
+        // List rows are recycled; the key stops the previous track's artwork flashing.
+        recyclingKey: coverKey,
+        style: { width: size, height: size, borderRadius: radius, backgroundColor: ground },
+        contentFit: fit,
+        accessibilityIgnoresInvertColors: true,
+      } as const;
+      const cover = timed ? (
+        <TimedCover {...drawn} address={under} />
+      ) : (
+        <Image
+          {...drawn}
+          source={{ uri: under }}
+          // A medium URI may serve its original before migration. Never keep that fallback on disk.
+          // Kept decoded in memory too: a recycled cell or a tab shown again draws it without
+          // decoding it again (#1556). expo-image's default skips Glide's memory cache.
+          cachePolicy={under.startsWith("content://") ? "memory" : "memory-disk"}
         />
-      </View>
+      );
+      // A sharp cover keeps this structure with nothing over it too: its album's cover may replace a
+      // video's, and a new parent would remount what is drawn. The parent only lays out, so Android
+      // makes no view for it.
+      if (!sharp) return cover;
+      return (
+        <View style={{ width: size, height: size }}>
+          {cover}
+          {/* Mounted anew per cover: recycled rows don't inherit another's picture or failures. */}
+          <SharpCover
+            key={coverKey}
+            fit={fit}
+            addresses={under === uri ? sharper : [uri, ...sharper]}
+            radius={radius}
+            onLoad={loaded}
+          />
+        </View>
+      );
+    };
+    if (!arrives || inCapture) return pictured(fill, loadFade(under));
+    return (
+      <CoverArrival placeholder={placeholder} size={size}>
+        {(fade, shown) => pictured(undefined, fade, shown)}
+      </CoverArrival>
     );
   }
-  return (
-    <View
-      className="items-center justify-center bg-fill"
-      style={{ width: size, height: size, borderRadius: radius }}
-    >
-      <IconMusic size={size / 4} color={tertiary} strokeWidth={PLACEHOLDER_STROKE} />
-    </View>
-  );
+  return placeholder;
 }

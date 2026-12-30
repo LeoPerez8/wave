@@ -109,7 +109,13 @@ export function AlbumBackCover({
             <HiddenSkeletonLine lineHeight={centred ? 32 : ALBUM_TITLE.lineHeight} width="100%" />
           ) : (
             <LineWithActions
-              actions={iconByTitle && (action ?? <View style={{ width: TITLE_CONTROL }} />)}
+              actions={
+                iconByTitle && (
+                  <View style={{ width: TITLE_CONTROL }}>
+                    <HeadActionButton action={download} />
+                  </View>
+                )
+              }
             >
               <CompactTitleMark>
                 <Text

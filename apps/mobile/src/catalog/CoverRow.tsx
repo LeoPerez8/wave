@@ -1,11 +1,12 @@
-import { LegendList } from "@legendapp/list/react-native";
+import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { useWindowDimensions } from "react-native";
 
 import { StagedSections } from "@/components/StagedSections";
 import { useLegendRowRef } from "@/lib/legendListRef";
 
-import { HeldScrollView, heldListScroll } from "@/motion/HeldScrollLock";
+import { HeldScrollView, heldAnimatedListScroll } from "@/motion/HeldScrollLock";
+import { tileTransition } from "@/motion/rowTransition";
 
 import { CELL, grid } from "./grid";
 
@@ -46,7 +47,8 @@ const renderTile = ({ item }: { item: ReactElement }) =>
  * little ahead, and reuses a tile scrolled off for the one scrolling on: a
  * Home shown again lays out a few tiles a row, not every one. Its tiles are
  * keyed, and keep no state of their own that belongs to an item (Legend
- * List's recycling); covers set their recycling key (`Artwork`).
+ * List's recycling); covers set their recycling key (`Artwork`). The tiles on
+ * screen close up or make room when one leaves or comes in.
  */
 export function CoverRow({
   children,
@@ -69,7 +71,7 @@ export function CoverRow({
   if (recycled) {
     const tiles = Children.toArray(children).filter(isValidElement);
     return (
-      <LegendList
+      <AnimatedLegendList
         ref={list}
         data={tiles}
         keyExtractor={keyOf}
@@ -78,7 +80,8 @@ export function CoverRow({
         recycleItems
         estimatedItemSize={tile}
         estimatedListSize={{ width, height: tile }}
-        renderScrollComponent={heldListScroll}
+        renderScrollComponent={heldAnimatedListScroll}
+        itemLayoutAnimation={tileTransition}
         showsHorizontalScrollIndicator={false}
         style={style}
         contentContainerStyle={contentContainerStyle}

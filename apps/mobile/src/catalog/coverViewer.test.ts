@@ -263,10 +263,8 @@ test("the download icon ends the title's line beside the cover, and the info lin
   /** The text of each line that ends in the download icon. */
   const downloadLines = () =>
     all(root, "line")
-      .filter((line) => line.children.some((child) => isIcon(child)))
+      .filter((line) => line.findAll((node) => node.props.action === download).length > 0)
       .map((line) => all(line, "text")[0]?.props.children as unknown);
-  const isIcon = (child: ReactTestInstance | string) =>
-    typeof child !== "string" && child.props.action === download;
 
   await page("eternamente", download);
   assert.deepEqual(downloadLines(), ["eternamente"]);

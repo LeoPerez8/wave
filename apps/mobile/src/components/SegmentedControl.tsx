@@ -10,8 +10,10 @@ import Animated, {
 import { MOTION_MS } from "@wave/core";
 
 import { CELL } from "@/catalog/grid";
+import { enterContent } from "@/motion/MotionSlot";
 import { Press } from "@/motion/Press";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
+import { useArrival } from "@/motion/useArrival";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { segmentAccessibility, segmentSelects, type SegmentRole } from "./segmentRules";
@@ -122,6 +124,8 @@ export function SegmentedControl<Id extends string>({
     width: pillWidth.get(),
     transform: [{ translateX: pillX.get() }],
   }));
+  // The pill of a control that had nothing selected fades in where its first choice is.
+  const pillArrives = useArrival("pill", selected !== null) && !reduced;
   const pillColor = useThemeColor(neutral ? "foreground" : "accent");
   return (
     // The group is as tall as the segments' targets, as Android delivers no touch outside a
@@ -149,19 +153,24 @@ export function SegmentedControl<Id extends string>({
       {target !== undefined && (
         <Animated.View
           pointerEvents="none"
-          className="absolute"
-          style={[
-            {
-              left: 0,
-              top: slop + (screen ? 0 : INSET),
-              height: screen ? HEIGHT : HEIGHT - INSET * 2,
-              borderRadius: screen ? RADIUS : SEGMENT_RADIUS,
-              backgroundColor: pillColor,
-              opacity: neutral === "screen" ? 0.1 : neutral === "card" ? 0.2 : 1,
-            },
-            pillStyle,
-          ]}
-        />
+          className="absolute top-0 right-0 bottom-0 left-0"
+          entering={pillArrives ? enterContent : undefined}
+        >
+          <Animated.View
+            className="absolute"
+            style={[
+              {
+                left: 0,
+                top: slop + (screen ? 0 : INSET),
+                height: screen ? HEIGHT : HEIGHT - INSET * 2,
+                borderRadius: screen ? RADIUS : SEGMENT_RADIUS,
+                backgroundColor: pillColor,
+                opacity: neutral === "screen" ? 0.1 : neutral === "card" ? 0.2 : 1,
+              },
+              pillStyle,
+            ]}
+          />
+        </Animated.View>
       )}
       {segments.map((segment, index) => {
         const on = segment.id === selected;

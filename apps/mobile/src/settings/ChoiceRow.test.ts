@@ -13,7 +13,8 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const react = JSON.stringify(import.meta.resolve("react"));
 const native = stubModule(`
   export const Text = "span", View = "div", Pressable = "button";
-  export const StyleSheet = { hairlineWidth: 1 };
+  export const StyleSheet = { hairlineWidth: 1, flatten: style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean)) };
+  export const useWindowDimensions = () => ({ width: 400, height: 800 });
   export const AppState = { addEventListener: () => ({ remove() {} }) };
 `);
 const stubs: Record<string, string> = {

@@ -88,7 +88,7 @@ export function ListIntroLayout({
         actions={
           (last != null || sortControl !== undefined) && (
             <>
-              {last != null && <HeadActionButton action={last} />}
+              <HeadActionButton action={last ?? null} />
               {sortControl}
             </>
           )

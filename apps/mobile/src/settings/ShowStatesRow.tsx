@@ -62,6 +62,7 @@ export function ShowStatesRow() {
       title={strings.shows.states}
       summary={names.length === 0 ? strings.shows.allStates : names.join(", ")}
       wrapSummary
+      animateSummary
       onPress={() => openOverlay({ label: strings.shows.states, render: () => <ShowStatesList /> })}
     />
   );

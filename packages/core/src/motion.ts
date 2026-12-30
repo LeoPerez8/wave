@@ -76,3 +76,18 @@ export const SPRINGS = {
   /** Now Playing's artwork stepping back while paused and forward on play: soft and slower. */
   step: { damping: 18, stiffness: 180, mass: 1 },
 } as const satisfies Record<string, SpringShape>;
+
+/** Changes of a number closer together than this are one count under way, in ms. */
+const COUNT_RUN_MS = 1000;
+const NUMBERS = /\d[\d.,\s]*/g;
+
+/**
+ * Whether [after] only moves a count on from [before] while it is still counting (a scan's files, a
+ * download's percent): it lands plain, where a first or a lone change would fade.
+ */
+export const countsOn = (before: unknown, after: unknown, sinceLastMs: number): boolean =>
+  sinceLastMs < COUNT_RUN_MS &&
+  typeof before === "string" &&
+  typeof after === "string" &&
+  before !== after &&
+  before.replace(NUMBERS, "0") === after.replace(NUMBERS, "0");

@@ -1,16 +1,8 @@
-import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
-import Animated, {
-  LayoutAnimationConfig,
-  useSharedValue,
-  useAnimatedStyle,
-  withTiming,
-} from "react-native-reanimated";
+import { useReducedMotion } from "@/motion/motionDuration";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
-import { measureRectNow } from "@/motion/measureRect";
-import { MOTION_MS, RADIUS } from "@wave/core";
-import IconCircle from "@tabler/icons-react-native/IconCircle";
+import { RADIUS } from "@wave/core";
 import IconCircleArrowDownFilled from "@tabler/icons-react-native/IconCircleArrowDownFilled";
-import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
 import IconCloudDownload from "@tabler/icons-react-native/IconCloudDownload";
 import IconFileOff from "@tabler/icons-react-native/IconFileOff";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
@@ -26,16 +18,7 @@ import {
   leadTitle,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
-import {
-  memo,
-  useLayoutEffect,
-  useRef,
-  useCallback,
-  useMemo,
-  useState,
-  type ComponentRef,
-  type ReactNode,
-} from "react";
+import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import {
   useWindowDimensions,
   View,
@@ -45,6 +28,7 @@ import {
 } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
+import { CheckSpace, useCheck } from "@/catalog/CheckCell";
 import { TextButton } from "@/components/TextButton";
 import { Text } from "@/components/Text";
 import { TITLE3_SIZE } from "@/components/textVariants";
@@ -195,57 +179,6 @@ const titleRoom = (
   return width - taken;
 };
 
-/** Own the gap too, so the title gives way while the length stays at the far edge. */
-function SelectionCheck({
-  visible,
-  initial,
-  gap,
-  children,
-}: {
-  visible: boolean;
-  initial: boolean;
-  gap: number;
-  children: ReactNode;
-}) {
-  const reduced = useReducedMotion();
-  const { height, width } = useWindowDimensions();
-  const glyph = useRef<ComponentRef<typeof View>>(null);
-  const progress = useSharedValue((reduced ? visible : initial) ? 1 : 0);
-  const previous = useRef(initial);
-  useLayoutEffect(() => {
-    const changed = previous.current !== visible;
-    previous.current = visible;
-    if (!changed && !reduced) return;
-    const rect = reduced ? undefined : measureRectNow(glyph.current);
-    const target = visible ? 1 : 0;
-    progress.set(
-      rect && rect.bottom > 0 && rect.top < height && rect.right > 0 && rect.left < width
-        ? withTiming(target, timingConfig(motionDuration(MOTION_MS.tabSwitch)))
-        : target,
-    );
-  }, [visible, reduced, progress, height, width]);
-  const space = useAnimatedStyle(() => ({
-    width: progress.get() * (grid.stateCell + gap),
-    opacity: progress.get(),
-  }));
-  return (
-    <Animated.View
-      pointerEvents="none"
-      importantForAccessibility="no-hide-descendants"
-      style={[{ overflow: "hidden", marginRight: -gap }, space]}
-    >
-      <View
-        ref={glyph}
-        collapsable={false}
-        className="items-center"
-        style={{ width: grid.stateCell }}
-      >
-        {children}
-      </View>
-    </Animated.View>
-  );
-}
-
 /** One memoized song leaf. Its list owns all changing stores and menu planning. */
 const coverIdentity = (props: SongRowPresentation) =>
   props.coverArtist
@@ -281,10 +214,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const Details = reveal ? Animated.View : View;
   // Its list's selection as it is now, so a check flipping renders this row alone (#2488).
   const checked = useRowChecked(rowKey, props.checked);
-  // Allocate a check only once this cell selects. A recycled cell starts at its new song's state.
-  const [mode, setMode] = useState({ rowKey, initial: props.selecting, changed: false });
-  if (mode.rowKey !== rowKey) setMode({ rowKey, initial: props.selecting, changed: false });
-  else if (!mode.changed && mode.initial !== props.selecting) setMode({ ...mode, changed: true });
+  const checkAt = useCheck(props.selecting ? checked : undefined, rowKey);
   const press = useCallback(() => onPress(rowKey), [onPress, rowKey]);
   const preparesMenu = props.preparesMenu ?? true;
   // A menu prepared during the hold (#1611) gets its haptic from `Press`; any other at the delay.
@@ -342,19 +272,9 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const fileIcon = (
     <IconFileOff size={FILE_MARK} color={tertiary} strokeWidth={ICON.button.stroke} />
   );
-  const check = (props.selecting || mode.changed) && (
-    <SelectionCheck
-      key={rowKey}
-      initial={mode.initial}
-      visible={props.selecting}
-      gap={props.leading === "lead" ? LEAD_GAP : ROW_GAP}
-    >
-      {checked ? (
-        <IconCircleCheckFilled size={ICON.button.size} color={accent} />
-      ) : (
-        <IconCircle size={ICON.button.size} color={tertiary} strokeWidth={ICON.button.stroke} />
-      )}
-    </SelectionCheck>
+  // Its space opens and closes with the selection; the title gives way, the length stays put.
+  const check = checkAt && (
+    <CheckSpace check={checkAt} gap={props.leading === "lead" ? LEAD_GAP : ROW_GAP} />
   );
   // At large text the row's end goes on the second line, the title over all of it (#2741).
   const under = props.trailing && lengthUnderTitle(fontScale);

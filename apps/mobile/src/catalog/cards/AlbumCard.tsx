@@ -4,7 +4,7 @@ import { Dimensions, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 
 import { Artwork } from "../Artwork";
-import { TileCheck } from "../CheckCell";
+import { TileCheck, useCheck } from "../CheckCell";
 import { grid } from "../grid";
 import { useLocalisation } from "@/localisation/localisation";
 import type { RestIntent } from "@/motion/restIntent";
@@ -60,6 +60,7 @@ export function AlbumCard({
   captionTop?: number | undefined;
 }) {
   const { strings } = useLocalisation();
+  const check = useCheck(checked, `${title} ${artist}`);
   const artworkRef = useRef<ComponentRef<typeof View>>(null);
   const mounted = useRef(true);
   const identity = useRef({ key: transitionKey, uri: artworkUri });
@@ -129,7 +130,7 @@ export function AlbumCard({
           size={size}
           radius={RADIUS.tile}
         />
-        {checked !== undefined && <TileCheck checked={checked} />}
+        {check && <TileCheck check={check} />}
       </Animated.View>
       {!shortcut && (
         <View style={{ paddingTop: captionTop }}>

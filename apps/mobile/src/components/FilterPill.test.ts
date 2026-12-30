@@ -11,10 +11,13 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const url = import.meta.resolve("./FilterPill.tsx");
 const [{ FilterPill }] = await loadWithStubs<[typeof import("./FilterPill.tsx")]>([url], {
   ...stubImports([url], /^(react|@wave\/core|@\/components\/TextButton)$/, {
-    "react-native": { View: '"view"' },
     "@/catalog/grid": { CELL: "8" },
     "@/theme/useThemeColor": { useThemeColor: "name => name" },
   }),
+  "react-native": stubModule(`
+    export const View = "view";
+    export const StyleSheet = { flatten: style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean)) };
+  `),
   "react-native-reanimated": stubModule(`
     import { createElement, useState } from ${JSON.stringify(import.meta.resolve("react"))};
     export const Easing = { out: value => value, cubic: "cubic" };
@@ -30,6 +33,9 @@ const [{ FilterPill }] = await loadWithStubs<[typeof import("./FilterPill.tsx")]
     export const motionDuration = value => value;
     export const timingConfig = duration => ({ duration });
   `),
+  "@/motion/MotionSwap": stubModule(
+    "export const MotionSwap = ({ children }) => children, MotionTint = () => null;",
+  ),
   "@/components/Text": stubModule(`
     import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
     export const Text = props => createElement("text", props, props.children);

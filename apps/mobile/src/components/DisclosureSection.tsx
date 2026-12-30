@@ -15,6 +15,7 @@ import { SettingsRow } from "@/components/SettingsRow";
 import { Text } from "@/components/Text";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { Press } from "@/motion/Press";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { MotionSlot } from "@/motion/MotionSlot";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 
@@ -94,15 +95,17 @@ export function DisclosureSection({
                 className="flex-row items-center"
                 style={{ flexShrink: 1, gap: CELL }}
               >
-                {value !== undefined && (
-                  <Text
-                    variant="footnote"
-                    tone="secondary"
-                    style={{ flexShrink: 1, textAlign: "right" }}
-                  >
-                    {value}
-                  </Text>
-                )}
+                <MotionSwap swapKey={value} align="end" style={{ flexShrink: 1 }}>
+                  {value !== undefined && (
+                    <Text
+                      variant="footnote"
+                      tone="secondary"
+                      style={{ flexShrink: 1, textAlign: "right" }}
+                    >
+                      {value}
+                    </Text>
+                  )}
+                </MotionSwap>
                 {chevron}
               </View>
             </View>
@@ -113,6 +116,7 @@ export function DisclosureSection({
               label={title}
               line={detail}
               value={value}
+              animateValue
               leading={leading}
               trailing={chevron}
             />

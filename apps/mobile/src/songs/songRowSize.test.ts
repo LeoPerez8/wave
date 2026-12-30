@@ -372,15 +372,15 @@ test("a swipeable song keeps its duration and makes room for checks only on visi
       assert.equal(textNode(tree.root, "4:09") === length, true);
       assert.equal(timedAnimations(), reduced ? 0 : 1);
       act(() => tree.update(row(true, true)));
-      assert.equal(timedAnimations(), reduced ? 0 : 1);
+      assert.equal(timedAnimations(), reduced ? 0 : 2, "the check itself fades");
       act(() => tree.update(row(false)));
       assert.equal(textNode(tree.root, "4:09") === length, true);
-      assert.equal(timedAnimations(), reduced ? 0 : 2);
+      assert.equal(timedAnimations(), reduced ? 0 : 3);
       y = -500;
       act(() => tree.update(row(true)));
       y = 50;
       act(() => tree.update(row(false, false, "new")));
-      assert.equal(timedAnimations(), reduced ? 0 : 2);
+      assert.equal(timedAnimations(), reduced ? 0 : 3);
     } finally {
       act(() => tree.unmount());
       delete screen.waveReduced;

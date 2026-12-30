@@ -1,6 +1,6 @@
-import { sliderFraction, sliderValueAt, stepSlider, type SliderRange } from "@wave/core";
+import { MOTION_MS, sliderFraction, sliderValueAt, stepSlider, type SliderRange } from "@wave/core";
 import * as Haptics from "expo-haptics";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { View } from "react-native";
 import {
   GestureDetector,
@@ -8,11 +8,17 @@ import {
   usePanGesture,
   useTapGesture,
 } from "react-native-gesture-handler";
-import { useSharedValue } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { grid } from "@/catalog/grid";
 import { countInteraction } from "@/lib/interactionCounts";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { DISABLED_MARK } from "@/theme/disabled";
 
 import { SettingsRow } from "./SettingsRow";
@@ -55,7 +61,10 @@ export function SettingsSlider({
   disabled = false,
 }: Props) {
   const width = useSharedValue(0);
+  const reduced = useReducedMotion();
   const last = useRef(value);
+  /** The step the drag last asked for, until it is drawn. */
+  const dragged = useRef<number | undefined>(undefined);
   // The step the drag last landed on, as the UI thread knows it.
   const landed = useSharedValue(value);
   useEffect(() => {
@@ -68,6 +77,10 @@ export function SettingsSlider({
     last.current = next;
     void Haptics.selectionAsync();
     onChange(next);
+  };
+  const drag = (next: number) => {
+    dragged.current = next;
+    choose(next);
   };
   const release = (): void => {
     countInteraction("swipe");
@@ -83,7 +96,7 @@ export function SettingsSlider({
     const next = at(x);
     if (next === landed.get()) return;
     landed.set(next);
-    scheduleOnRN(choose, next);
+    scheduleOnRN(drag, next);
   };
 
   const pan = usePanGesture({
@@ -116,6 +129,28 @@ export function SettingsSlider({
 
   const text = format(value);
   const fraction = sliderFraction(value, range);
+  // The step a finger is dragging to shows under it at once. A tap, TalkBack or a reset slides there.
+  const filled = useSharedValue(fraction);
+  const drawn = useRef(fraction);
+  useLayoutEffect(() => {
+    const direct = dragged.current === value;
+    dragged.current = undefined;
+    if (drawn.current === fraction) return;
+    drawn.current = fraction;
+    filled.set(
+      direct || reduced
+        ? fraction
+        : withTiming(fraction, {
+            ...timingConfig(motionDuration(MOTION_MS.tabSwitch)),
+            easing: Easing.out(Easing.cubic),
+          }),
+    );
+  }, [value, fraction, filled, reduced]);
+  const fillStyle = useAnimatedStyle(() => ({ width: `${filled.get() * 100}%` as const }));
+  const thumbStyle = useAnimatedStyle(() => ({
+    left: `${filled.get() * 100}%` as const,
+    marginLeft: -filled.get() * THUMB,
+  }));
 
   return (
     <View
@@ -144,20 +179,15 @@ export function SettingsSlider({
             className="rounded-full bg-fill"
             style={{ height: TRACK, marginHorizontal: THUMB / 2 }}
           >
-            <View
+            <Animated.View
               className={`rounded-full ${disabled ? DISABLED_MARK : "bg-accent"}`}
-              style={{ height: TRACK, width: `${fraction * 100}%` }}
+              style={[{ height: TRACK }, fillStyle]}
             />
           </View>
-          <View
+          <Animated.View
             pointerEvents="none"
             className={`absolute rounded-full ${disabled ? DISABLED_MARK : "bg-accent"}`}
-            style={{
-              width: THUMB,
-              height: THUMB,
-              left: `${fraction * 100}%`,
-              marginLeft: -fraction * THUMB,
-            }}
+            style={[{ width: THUMB, height: THUMB }, thumbStyle]}
           />
         </View>
       </GestureDetector>

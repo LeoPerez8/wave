@@ -17,6 +17,7 @@ const [{ SettingsSwitch }] = await loadWithStubs<[typeof import("./SettingsSwitc
     "react-native": stubModule(`
       export const Text = "text", View = "view", Pressable = "pressable", Switch = "switch";
       export const StyleSheet = { hairlineWidth: 1, absoluteFill: {}, create: styles => styles };
+      export const useWindowDimensions = () => ({ width: 400, height: 800 });
       export const AppState = { currentState: "active", addEventListener: () => ({ remove() {} }) };
     `),
     // Each token reads as its own name, so the test sees which token draws what.
