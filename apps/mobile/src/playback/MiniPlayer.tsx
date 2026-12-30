@@ -324,8 +324,9 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
             style={[{ left: grid.margin, right: grid.margin, bottom, height }, arrival]}
             onLayout={(event) => {
               const { layout } = event.nativeEvent;
+              // On a phone the detector takes over the pill's origin, so its layout is at 0, 0 (#3296).
               place.current = {
-                x: layout.x,
+                x: grid.margin,
                 y: windowRelativePillTop(windowHeight, bottom, layout.height),
                 width: layout.width,
                 height: layout.height,
