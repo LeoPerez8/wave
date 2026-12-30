@@ -105,7 +105,13 @@ test("an empty calendar clears synced artists only and preserves a local follow 
       refreshWeeklyShows(store, {
         ...calendar,
         ask: async () => ({ artistKeys, shows: [], suppressed: [] }),
-        onSuccess: () => successes++,
+        onSuccess: (verified) => {
+          successes++;
+          assert.deepEqual(
+            verified.map((f) => f.key),
+            ["abba"],
+          );
+        },
       }),
     );
   assert.equal(await empty(["blur"]), false);

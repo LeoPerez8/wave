@@ -1,4 +1,4 @@
-import { refreshedShows, weeklyCalendarResponse } from "@wave/core";
+import { refreshedShows, weeklyCalendarResponse, type FollowedArtist } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
 import type { FollowStore } from "./followStore.ts";
@@ -9,7 +9,7 @@ type CalendarPorts = Pick<
   "enabled" | "country" | "signedIn" | "online" | "ask"
 > & {
   readonly accountId?: () => string | null;
-  readonly onSuccess?: () => void;
+  readonly onSuccess?: (follows: readonly FollowedArtist[]) => void;
 };
 
 /** Serialize only cache writes, never hold the calendar behind network requests. */
@@ -37,11 +37,8 @@ export const refreshWeeklyShows = <E>(
     if (!response || !(yield* Effect.tryPromise(ports.signedIn))) return false;
     return yield* showWrites.withPermits(1)(
       Effect.gen(function* () {
-        const pending = new Map(
-          (yield* store.listFollows)
-            .filter((f) => f.level === "shows")
-            .map((f) => [f.key, f.followedAt]),
-        );
+        const current = (yield* store.listFollows).filter((f) => f.level === "shows");
+        const pending = new Map(current.map((f) => [f.key, f.followedAt]));
         const cache = new Map((yield* store.followShowCache).artists.map((row) => [row.key, row]));
         let changed = false;
         const now = Date.now();
@@ -76,7 +73,7 @@ export const refreshWeeklyShows = <E>(
           changed = true;
         }
         // Retry on the next visit if a new or unsynced follow still needs a lookup.
-        if (pending.size === 0) ports.onSuccess?.();
+        if (pending.size === 0) ports.onSuccess?.(current);
         return changed;
       }),
     );
