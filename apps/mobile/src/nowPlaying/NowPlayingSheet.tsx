@@ -84,6 +84,7 @@ import {
   ArrivingHeader,
   ArrivingPart,
   ContainerHairline,
+  ContainerShadow,
   DimmedBehind,
   playerContent,
   useMorphContainer,
@@ -562,6 +563,7 @@ export function NowPlayingSheet() {
   return (
     <PlayerSurface handlesBack={handlesBack} turn={pages.turn}>
       <DimmedBehind />
+      <ContainerShadow top={container.top} bottom={container.bottom} />
       <Animated.View style={[CLIP, container.top]}>
         {/*
          * Opaque and settled over the screens under it, the sheet stops their drawing (#721). It
@@ -736,7 +738,7 @@ export function NowPlayingSheet() {
 
                     <RelatedRiseArea>
                       <DismissArea style={CONTROLS}>
-                        <ArrivingPart when="foot">
+                        <ArrivingPart when="scrubber">
                           <Animated.View {...dimmed}>
                             <Scrubber />
                           </Animated.View>

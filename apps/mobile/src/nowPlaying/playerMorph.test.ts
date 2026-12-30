@@ -200,3 +200,76 @@ test("every part travels from the first open, laid out in one pass (#3282)", asy
   });
   assert.deepEqual(still, [], "these have no target");
 });
+
+/** The style of the view [element] draws, read on the UI thread at [offset]. */
+const styleOf = (element: Parameters<typeof create>[0]) => {
+  let tree: ReturnType<typeof create> | undefined;
+  act(() => {
+    tree = create(element, { createNodeMock: () => ref(0, 100, 300, 48).current });
+  });
+  const [, read] = tree!.root.findByType("view" as never).props["style"] as [unknown, () => Style];
+  return (offset: number): Style => {
+    state.offset = offset;
+    return onUi(read);
+  };
+};
+
+test("right after Next, the copies stand in until the player draws their song (#3283)", () => {
+  morph.measureMiniPart("art", ref(8, 6, 44, 44), ref(0, 0, 0, 0));
+  const songs = { copies: "b", player: "a" };
+  function Songs() {
+    morph.useSongDrawn("copies", songs.copies);
+    morph.useSongDrawn("player", songs.player);
+    return null;
+  }
+  let drawn: ReturnType<typeof create> | undefined;
+  act(() => {
+    drawn = create(createElement(Songs));
+  });
+  const own = styleOf(createElement(morph.MorphingPart, { part: "cover" }));
+  const album = styleOf(createElement(morph.ArrivingPart, { when: "album" }));
+  const copy = part("cover");
+  for (const offset of [HEIGHT * 0.7, HEIGHT * 0.2, 0]) {
+    assert.equal(own(offset)["opacity"], 0, `the player's at ${offset}`);
+    assert.equal(copy(offset)["opacity"], 1, `the copy at ${offset}`);
+    assert.equal(album(offset)["opacity"], 0, `the album line at ${offset}`);
+  }
+  assert.equal(copy(HEIGHT)["opacity"], 0, "closed, the mini player draws its own");
+  songs.player = "b";
+  act(() => drawn!.update(createElement(Songs)));
+  assert.equal(own(HEIGHT * 0.7)["opacity"], 1);
+  assert.equal(copy(HEIGHT * 0.2)["opacity"], 0);
+  // Behind the Queue the player's view is gone, and says nothing of its song.
+  songs.player = "a";
+  act(() => drawn!.update(createElement(Songs)));
+  act(() => drawn!.unmount());
+  assert.equal(own(HEIGHT * 0.7)["opacity"], 1);
+});
+
+test("the scrubber shows only once the album line is off it, and whole when open (#3283)", async () => {
+  const scrubber = styleOf(createElement(morph.ArrivingPart, { when: "scrubber" }));
+  const foot = styleOf(createElement(morph.ArrivingPart, { when: "foot" }));
+  assert.ok(Number(foot(HEIGHT * 0.2)["opacity"]) > 0.2, "the slots are on their way");
+  assert.equal(scrubber(HEIGHT * 0.2)["opacity"], 0);
+  assert.equal(scrubber(0)["opacity"], 1);
+  // Over Lyrics no line crosses it.
+  act(
+    () =>
+      void create(
+        createElement(() => {
+          morph.usePlayerDraws(false, true);
+          return null;
+        }),
+      ),
+  );
+  assert.equal(scrubber(HEIGHT * 0.2)["opacity"], foot(HEIGHT * 0.2)["opacity"]);
+  act(
+    () =>
+      void create(
+        createElement(() => {
+          morph.usePlayerDraws(true, true);
+          return null;
+        }),
+      ),
+  );
+});

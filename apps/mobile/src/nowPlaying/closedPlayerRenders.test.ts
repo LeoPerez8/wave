@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { createElement } from "react";
+import type { SharedValue } from "react-native-reanimated";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import type { PlaybackState } from "../playback/playbackStores.ts";
@@ -275,6 +276,7 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
   "./playerMorph": stubModule(`
     export const MorphingPart = ({ children }) => children;
     export const ArrivingPart = MorphingPart;
+    export const CoverShadow = () => null, useSongDrawn = () => {};
     export const useCoverCorner = () => ({});
   `),
 });
@@ -499,6 +501,7 @@ test("a cover double-tap bursts even for an existing favorite, then hides with t
   const s = scope();
   s.shown = {};
   const props = {
+    step: { get: () => 1, set: () => {} } as unknown as SharedValue<number>,
     size: 336,
     shown: true,
     heldUp: false,

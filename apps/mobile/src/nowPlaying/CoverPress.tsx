@@ -17,6 +17,7 @@ import Animated, {
   useSharedValue,
   withSpring,
   withTiming,
+  type SharedValue,
 } from "react-native-reanimated";
 
 import { FavoriteSparks } from "./FavoriteSparks";
@@ -36,6 +37,8 @@ const STAR_SCALE = 0.28;
 const PAUSED_SCALE = 0.92;
 
 type Props = {
+  /** The cover's own scale, which this steps back while paused; its shadow follows it. */
+  step: SharedValue<number>;
   /** The cover's side, in dp. */
   size: number;
   /** Whether Now Playing is in sight: a closed sheet follows no play or pause. */
@@ -60,6 +63,7 @@ type Props = {
  * play/pause as the activate action, and Favorite and Song actions as custom ones.
  */
 export function CoverPress({
+  step,
   size,
   shown,
   heldUp,
@@ -83,7 +87,6 @@ export function CoverPress({
 
   // Held up by the network, the song isn't paused: the cover stays at its full size.
   const fullSize = playing || heldUp;
-  const coverScale = useSharedValue(fullSize ? 1 : PAUSED_SCALE);
   // Whether the cover has been in sight since it last came back: a play or pause while the
   // player was hidden doesn't spring once it shows again. Hidden behind the Queue or Lyrics
   // (`Activity`), the cover's effects are torn down, so it reads as out of sight.
@@ -96,10 +99,10 @@ export function CoverPress({
   );
   useEffect(() => {
     const to = fullSize ? 1 : PAUSED_SCALE;
-    coverScale.set(reduceMotion || !inSight.current || !shown ? to : withSpring(to, SPRINGS.step));
+    step.set(reduceMotion || !inSight.current || !shown ? to : withSpring(to, SPRINGS.step));
     inSight.current = shown;
-  }, [fullSize, reduceMotion, coverScale, shown]);
-  const coverStyle = useAnimatedStyle(() => ({ transform: [{ scale: coverScale.get() }] }));
+  }, [fullSize, reduceMotion, step, shown]);
+  const coverStyle = useAnimatedStyle(() => ({ transform: [{ scale: step.get() }] }));
 
   // The double-tap acts on the song as it is when the taps land.
   const latest = useRef({ starred, canStar, addFavorite, reduceMotion });

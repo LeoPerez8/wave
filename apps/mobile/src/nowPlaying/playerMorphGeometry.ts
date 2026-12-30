@@ -119,6 +119,20 @@ export const creditsDrop = (progress: number, from: number, to: number): number 
   return (from - to) * (1 - progress ** 1.55);
 };
 
+/**
+ * How much of the scrubber and its times shows at [progress]: they share the foot's fade, but
+ * only once the album line, still [below] its place, is off them. [room] is the space between
+ * the two in the open player. The owner asked for this over the mock's fade alone, which draws
+ * them across the artist and the album (#3283).
+ */
+export const scrubberFade = (progress: number, below: number, room: number): number => {
+  "worklet";
+  const free = room - below + footDrop(progress);
+  // With no room at rest either, it shows as the credits arrive.
+  const clear = room > 0 ? stretch(free, 0, room) : stretch(below, 1, 0);
+  return Math.min(stretch(progress, FADES.foot[0], FADES.foot[1]), clear);
+};
+
 /** The container at [progress], from [pill] to a [width] by [height] window, and its corners. */
 export const morphContainer = (
   progress: number,

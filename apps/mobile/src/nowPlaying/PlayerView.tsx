@@ -45,6 +45,7 @@ import Animated, {
   useSharedValue,
   withSpring,
   withTiming,
+  type SharedValue,
 } from "react-native-reanimated";
 
 import { CELL } from "@/catalog/grid";
@@ -77,7 +78,13 @@ import { networkSignalState } from "@/playback/networkSignal";
 import { playbackState, type PlaybackState } from "@/playback/Player";
 import { playerTrouble } from "@/playback/playbackStores";
 import { queueState } from "@/playback/Queue";
-import { ArrivingPart, MorphingPart, useCoverCorner } from "./playerMorph";
+import {
+  ArrivingPart,
+  CoverShadow,
+  MorphingPart,
+  useCoverCorner,
+  useSongDrawn,
+} from "./playerMorph";
 import { queueTracks, type QueueTrack } from "@/playback/queueTracks";
 import { useStreamedAlbumCover } from "@/playback/streamedAlbumCover";
 import { useCoverGestures } from "@/settings/coverGestures";
@@ -134,17 +141,21 @@ type ArtworkProps = {
    * loads, and for good if that fails. Null for a Library track.
    */
   streamed: StreamedCover | null;
+  /** The cover's own scale (Cover gestures), which its shadow follows outside the swap. */
+  step: SharedValue<number>;
 };
 
 /**
  * The cover with Cover gestures on (`CoverPress`): the star it adds to is Now Playing's own.
  */
 function GestureCover({
+  step,
   size,
   shown,
   heldUp,
   children,
 }: {
+  step: SharedValue<number>;
   size: number;
   shown: boolean;
   heldUp: boolean;
@@ -153,6 +164,7 @@ function GestureCover({
   const { favorite, disabled, star } = useNowPlayingStar();
   return (
     <CoverPress
+      step={step}
       size={size}
       shown={shown}
       heldUp={heldUp}
@@ -171,7 +183,7 @@ function GestureCover({
  * and a drag down closes Now Playing through the sheet. With it on, a tap,
  * a double-tap and a hold act on the song (`GestureCover`).
  */
-function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
+function NowPlayingArtwork({ uri, signal, streamed, shown, step }: ArtworkProps) {
   const { strings } = useLocalisation();
   const gestures = useCoverGestures();
   const [box, setBox] = useState(lastBox);
@@ -272,7 +284,12 @@ function NowPlayingArtwork({ uri, signal, streamed, shown }: ArtworkProps) {
           importantForAccessibility={qr ? "no-hide-descendants" : "auto"}
         >
           {gestures ? (
-            <GestureCover size={size} shown={shown && !qr} heldUp={networkSignalHoldsUp(signal)}>
+            <GestureCover
+              step={step}
+              size={size}
+              shown={shown && !qr}
+              heldUp={networkSignalHoldsUp(signal)}
+            >
               {cover}
             </GestureCover>
           ) : (
@@ -523,6 +540,9 @@ export function PlayerView({ item, details }: Props) {
   useRenderCost("PlayerView");
   const title = item.title ?? strings.playbackText.unknownTitle;
   const shown = useNowPlayingShown();
+  useSongDrawn("player", item.id);
+  const gestures = useCoverGestures();
+  const step = useSharedValue(1);
   const queueIndex = useFollowWhileShown(queueState.subscribe, () => queueState.get().index, shown);
   const reduceMotion = useReducedMotion();
   const adder = usePlayingAdder(shown);
@@ -635,22 +655,26 @@ export function PlayerView({ item, details }: Props) {
   return (
     <View className="flex-1" style={{ gap: CELL * 4 }}>
       {/* Outside the swap, whose native view clips what leaves its box (#3267). */}
-      <MorphingPart part="cover" style={{ flex: 1 }}>
-        <LiquidSwap
-          identity={String(item.id)}
-          order={queueIndex}
-          durationMs={MOTION_MS.artworkSwap}
-          fill
-          disabled={!shown || reduceMotion}
-        >
-          <NowPlayingArtwork
-            shown={shown}
-            uri={streamedCover?.album ?? missingCover ?? itemCover ?? null}
-            signal={signal}
-            streamed={streamedCover}
-          />
-        </LiquidSwap>
-      </MorphingPart>
+      <View className="flex-1">
+        <CoverShadow step={gestures ? step : undefined} />
+        <MorphingPart part="cover" style={{ flex: 1 }}>
+          <LiquidSwap
+            identity={String(item.id)}
+            order={queueIndex}
+            durationMs={MOTION_MS.artworkSwap}
+            fill
+            disabled={!shown || reduceMotion}
+          >
+            <NowPlayingArtwork
+              shown={shown}
+              uri={streamedCover?.album ?? missingCover ?? itemCover ?? null}
+              signal={signal}
+              streamed={streamedCover}
+              step={step}
+            />
+          </LiquidSwap>
+        </MorphingPart>
+      </View>
       <View style={{ gap: CELL }}>
         <View className="flex-row items-center" style={{ gap: CELL }}>
           <View className="min-w-0 flex-1 flex-row items-center">
@@ -697,7 +721,7 @@ export function PlayerView({ item, details }: Props) {
             </ArrivingPart>
           )}
         </View>
-        <ArrivingPart when="credits">
+        <ArrivingPart when="album">
           <MotionSlot active={visible} swapKey={notice ?? "album"}>
             {notice === null ? (
               <MetaLink

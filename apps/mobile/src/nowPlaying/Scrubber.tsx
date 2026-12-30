@@ -62,14 +62,13 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { nextEntryPulse } from "./entryPulse";
 import { playhead, usePlayheadDuration } from "./playhead";
+import { DOT_RADIUS, TOUCH_HEIGHT } from "./scrubberAir";
 import { scrubDecay, scrubLift, SPEED_LIFT, TOUCH_LIFT } from "./scrubMotion";
 import { SCRUBBER_BAR_WIDTH, ScrubberWaveLayers, scrubberWaveHeight } from "./ScrubberWaveLayers";
 
 /** How far a screen reader's increment / decrement moves the playhead. */
 const STEP_MS = 10_000;
 
-/** The touch box around the bar, in the layout. */
-const TOUCH_HEIGHT = CELL * 6;
 /** Grows the touch box to Core's grab reach beyond the layout, so nothing around it moves. */
 const HIT_SLOP = scrubHitSlop(TOUCH_HEIGHT);
 
@@ -77,8 +76,7 @@ const BAR_SCRUBBING = CELL / 2;
 /** The playing-song underline's wave, scaled up (same wavelength : amplitude). */
 const WAVELENGTH = CELL * 2;
 const AMPLITUDE = (WAVELENGTH * UNDERLINE_WAVE.amplitude) / UNDERLINE_WAVE.wavelength;
-/** Radius of the playhead's dot, at rest and under a finger (12 and 16 dp across). */
-const DOT_RADIUS = CELL * 0.75;
+/** Radius of the playhead's dot under a finger (16 dp across, 12 at rest). */
 const DOT_RADIUS_SCRUBBING = CELL;
 /** The travelling play and lyric pulse lifts the wave by this much. */
 const PULSE_LIFT = 8;
