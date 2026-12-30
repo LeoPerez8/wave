@@ -6,6 +6,7 @@ import { openCoverViewer } from "@/catalog/CoverViewer";
 import { CELL, grid } from "@/catalog/grid";
 import {
   HeadActionButton,
+  LINE_ACTION_ROOM,
   LineWithActions,
   PlayShuffle,
   type HeadAction,
@@ -14,6 +15,7 @@ import { HiddenSkeletonBox, HiddenSkeletonLine, PlayShuffleSkeleton } from "@/ca
 import { CompactTitleMark } from "@/components/CompactTitle";
 import { Text } from "@/components/Text";
 import { ALBUM_TITLE } from "@/components/textVariants";
+import { TITLE_CONTROL } from "@/components/titleMenu";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { drawnTextSizes } from "@/native/drawnTextSizes";
@@ -38,8 +40,9 @@ export interface BackCoverArtist {
 
 /**
  * Every album's head, a Library album's and a YT Music album's alike (#2575): the cover beside or above
- * its title, artist and furniture (with the download icon at its end); tapping the cover opens it
- * large. The download's progress and Play / Shuffle follow below. Until the album is known
+ * its title, artist and furniture; tapping the cover opens it large. The download icon ends the
+ * title's line, as Now Playing's star does (#3301), or the furniture line when the title needs
+ * the whole width. The download's progress and Play / Shuffle follow below. Until the album is known
  * ([title] undefined) a still cover and title line stand in; while its page loads
  * ([loading]) the furniture and Play / Shuffle are skeletons.
  */
@@ -72,13 +75,18 @@ export function AlbumBackCover({
   const column = room - COMPACT_COVER - COVER_GAP;
   const size = drawnTextSize(drawnTextSizes(fontScale), ALBUM_TITLE.fontSize);
   // Decide from the compact column before layout. The wider centred title never feeds back
-  // into the decision, and a download appearing under the artist cannot move the cover.
+  // into the decision, and a download appearing cannot move the cover.
   const centred =
     column < MIN_CREDIT_EM * size ||
     (title !== undefined && (title.includes("\n") || linesOf(title, column, size) > 2));
+  // Whether the title still fits beside the download icon. Its room is kept with no icon in it, so
+  // the title doesn't wrap again as the icon appears or goes.
+  const iconByTitle =
+    !centred && (title === undefined || linesOf(title, column - LINE_ACTION_ROOM, size) <= 2);
   const side = centred ? Math.min(CENTRED_COVER, room) : COMPACT_COVER;
   const alignment = centred ? "text-center" : "";
   const radius = largeCoverRadius(side);
+  const action = download && <HeadActionButton action={download} />;
   return (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
       <View
@@ -100,18 +108,25 @@ export function AlbumBackCover({
           {title === undefined ? (
             <HiddenSkeletonLine lineHeight={centred ? 32 : ALBUM_TITLE.lineHeight} width="100%" />
           ) : (
-            <CompactTitleMark>
-              <Text
-                variant={centred ? "largeTitle" : "albumTitle"}
-                className={alignment}
-                accessibilityRole="header"
-              >
-                {title}
-              </Text>
-            </CompactTitleMark>
+            <LineWithActions
+              actions={iconByTitle && (action ?? <View style={{ width: TITLE_CONTROL }} />)}
+            >
+              <CompactTitleMark>
+                <Text
+                  variant={centred ? "largeTitle" : "albumTitle"}
+                  className={alignment}
+                  accessibilityRole="header"
+                >
+                  {title}
+                </Text>
+              </CompactTitleMark>
+            </LineWithActions>
           )}
           {artist !== null && artist.name !== "" && (
-            <ArtistLine artist={artist} centred={centred} />
+            // It ends before a download icon by the title, whose target reaches down to it.
+            <View style={{ marginRight: iconByTitle ? LINE_ACTION_ROOM : 0 }}>
+              <ArtistLine artist={artist} centred={centred} />
+            </View>
           )}
           {(loading || furniture !== null) && (
             <View style={{ marginTop: centred ? 3 : 6 }}>
@@ -121,10 +136,7 @@ export function AlbumBackCover({
                 </View>
               )}
               {furniture !== null && (
-                <LineWithActions
-                  centred={centred}
-                  actions={download && <HeadActionButton action={download} />}
-                >
+                <LineWithActions centred={centred} actions={!iconByTitle && action}>
                   <Text variant="footnote" className={alignment} tone="secondary" tabular>
                     {furniture}
                   </Text>

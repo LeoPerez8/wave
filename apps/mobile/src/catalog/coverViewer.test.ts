@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 
 import { iconStubs, loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import type { HeadAction } from "./PlayShuffle.tsx";
 
 // The Album page's cover opened at the screen's width (#2666): drawn by the page's real head and
 // the overlay's real entries, with the covers' loading and the fingers driven by the test.
@@ -109,7 +110,11 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
       "export const CompactTitleMark = ({ children }) => children;",
     ),
     "@/catalog/PlayShuffle": stubModule(
-      "export const PlayShuffle = () => null, LineWithActions = PlayShuffle, HeadActionButton = PlayShuffle;",
+      `import { createElement } from ${react};
+      export const PlayShuffle = () => null, LINE_ACTION_ROOM = 44;
+      export const HeadActionButton = () => "download";
+      export const LineWithActions = ({ children, actions }) =>
+        createElement("line", null, children, actions);`,
     ),
     "@/catalog/Skeletons": stubModule(
       "export const HiddenSkeletonBox = () => null, HiddenSkeletonLine = HiddenSkeletonBox, PlayShuffleSkeleton = HiddenSkeletonBox;",
@@ -123,7 +128,17 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
 const COVER = "https://lh3.googleusercontent.com/transa=w544-h544";
 
 /** The Album page's head, with the overlay's entries over it as the host draws them. */
-function Page({ cover, title = "Transa" }: { cover: string | undefined; title?: string }) {
+function Page({
+  cover,
+  title = "Transa",
+  download = null,
+  furniture = null,
+}: {
+  cover: string | undefined;
+  title?: string;
+  download?: HeadAction | null;
+  furniture?: string | null;
+}) {
   const entries = overlay.useOverlayEntries();
   return [
     createElement(AlbumBackCover, {
@@ -131,8 +146,8 @@ function Page({ cover, title = "Transa" }: { cover: string | undefined; title?: 
       title,
       artworkUri: cover,
       artist: null,
-      furniture: null,
-      download: null,
+      furniture,
+      download,
       progress: { progress: null, group: null },
       onPlay: null,
     }),
@@ -230,6 +245,43 @@ test("a two-line title stays beside the cover on a 360dp phone and adapts on res
     );
     assert.equal(all(root, "text").filter((node) => node.props.children === title).length, 1);
   }
+});
+
+test("the download icon ends the title's line beside the cover, and the info line when the title needs the width", async () => {
+  const furniture = "2026 Â· 8 songs Â· 31 min";
+  const download: HeadAction = {
+    icon: () => null,
+    label: "Download",
+    accessibilityLabel: "Download Album",
+    onPress: () => {},
+  };
+  const root = await mount();
+  const page = (title: string, action: HeadAction | null) =>
+    act(() =>
+      tree!.update(createElement(Page, { cover: COVER, title, furniture, download: action })),
+    );
+  /** The text of each line that ends in the download icon. */
+  const downloadLines = () =>
+    all(root, "line")
+      .filter((line) => line.children.some((child) => isIcon(child)))
+      .map((line) => all(line, "text")[0]?.props.children as unknown);
+  const isIcon = (child: ReactTestInstance | string) =>
+    typeof child !== "string" && child.props.action === download;
+
+  await page("eternamente", download);
+  assert.deepEqual(downloadLines(), ["eternamente"]);
+  const title = root.findByProps({ accessibilityRole: "header" });
+  await page("eternamente", null);
+  assert.deepEqual(downloadLines(), []);
+  assert.equal(all(root, "line")[0]?.children.length, 2, "its room stays once it goes");
+  assert.equal(root.findByProps({ accessibilityRole: "header" }), title);
+
+  await page("An Album Title Long Enough to Wrap Beside the Cover", download);
+  assert.deepEqual(downloadLines(), [furniture]);
+  phone.width = 360;
+  await page("The Dark Side of the Moon", download);
+  assert.equal(all(root, "artwork")[0]?.props.size, 103);
+  assert.deepEqual(downloadLines(), [furniture]);
 });
 
 test("a long title wraps in full under one centred cover that still opens at its displayed size", async () => {
