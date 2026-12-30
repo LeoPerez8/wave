@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { harness } from "./testing.ts";
 
 const path = "/v1/shows?artist=Ana&countryCode=BR";
+const calendar = "/v1/shows/calendar";
 
 const concert = {
   id: "weekly:festival",
@@ -15,6 +16,64 @@ const concert = {
   ticketUrl: "https://example.com/ana",
   soldOut: true,
 };
+
+test("Home gets only this account's active shows in one private calendar without provider calls", async () => {
+  const service = await harness({ shows: bands, limits: { maxShowLookupsPerDay: 0 } });
+  assert.equal((await service.request("GET", calendar)).status, 401);
+  const session = await service.signIn();
+  const old = { ...concert, startsAt: "2027-01-15T23:59:59", venueStart: "2027-01-15" };
+  for (const key of ["ana", "bo", "cat", "dani"]) {
+    await service.db.execute({
+      sql: `INSERT INTO follows (account_id,id,change_no,changed_at,phone_id,deleted,name,level)
+            SELECT id,?,1,1,'phone',?,?,? FROM accounts`,
+      args: [key, Number(key === "cat"), key.toUpperCase(), key === "bo" ? "releases" : "shows"],
+    });
+    if (key === "dani") continue; // Synced follow without a published calendar row.
+    await service.db.execute({
+      sql: "INSERT INTO weekly_shows (artist_key, week, state, shows, suppressed) VALUES (?, '2026-10-12', '{}', ?, ?)",
+      args: [
+        key,
+        JSON.stringify([{ ...concert, artistKey: key, notes: "private" }]),
+        JSON.stringify([{ ...old, artistKey: key }]),
+      ],
+    });
+  }
+  const other = await service.signIn({ sub: "google-sub-2", email: "bo@example.com" });
+  const answer = await service.request("GET", calendar, { session });
+  assert.equal(answer.status, 200);
+  assert.equal(answer.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await answer.json(), {
+    artistKeys: ["ana", "dani"],
+    shows: [concert],
+    suppressed: [old],
+  });
+  assert.deepEqual(await (await service.request("GET", calendar, { session: other })).json(), {
+    artistKeys: [],
+    shows: [],
+    suppressed: [],
+  });
+  assert.deepEqual(service.upstream.calls, []);
+});
+
+test("Home gets no partial calendar when a followed artist's stored projection is invalid", async () => {
+  const service = await harness();
+  const session = await service.signIn();
+  for (const key of ["ana", "bo"]) {
+    await service.db.execute({
+      sql: `INSERT INTO follows (account_id,id,change_no,changed_at,phone_id,deleted,name,level)
+            SELECT id,?,1,1,'phone',0,?,'shows' FROM accounts`,
+      args: [key, key],
+    });
+    await service.db.execute({
+      sql: "INSERT INTO weekly_shows (artist_key, week, state, shows, suppressed) VALUES (?, '2026-10-12', '{}', ?, '[]')",
+      args: [key, JSON.stringify([concert])],
+    });
+  }
+  // The second row wrongly carries Ana's show.
+  const answer = await service.request("GET", calendar, { session });
+  assert.equal(answer.status, 500);
+  assert.deepEqual(await answer.json(), { error: "internal" });
+});
 
 test("Brazil gets the shared calendar without provider credentials, even after an account leaves", async () => {
   const service = await harness();

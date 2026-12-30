@@ -682,6 +682,17 @@ answer (its over-quota error names the key), nothing cached, and a log line that
 `ticketmaster answered <status>`. A Worker without `TICKETMASTER_API_KEY` or
 `TICKETMASTER_LIMITER` answers `503 { "error": "unavailable" }`.
 
+### `GET /v1/shows/calendar`
+
+Home in Brazil reads the weekly calendar in one authenticated, bodyless request
+without query parameters. It returns `{ "artistKeys": [...], "shows": [...], "suppressed": [...] }`.
+`artistKeys` lists this account's synced, active shows-level follows, including
+artists without published dates. A missing key leaves that artist's local tickets
+untouched while the follow syncs. The other two lists contain public `FollowShow`
+rows. The response is marked `no-store`. An invalid calendar row
+fails the entire request so the phone can keep its last good tickets. This read
+contacts no provider and spends no artist lookup allowance.
+
 ### `GET /v1/shows?artist=<name>&countryCode=<cc>`
 
 This signed-in lookup supplements the existing Ticketmaster routes. The two parameters

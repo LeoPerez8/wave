@@ -1712,6 +1712,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "library/follows.ts#artists": {
     bound: "a store of one follow row per artist page opened this run, tiny each",
   },
+  "library/followsSaved.ts#knownShows": {
+    bound: "one timestamp per artist followed for shows at the last calendar check or sync pull",
+  },
   "library/genreOpening.ts#made": { bound: "MADE_KEPT (64) query declarations, oldest let go" },
   "library/pagedSongs.ts#orderQueries": {
     bound: "one query declaration per song sort, a fixed dozen",

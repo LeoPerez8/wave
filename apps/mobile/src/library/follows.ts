@@ -8,6 +8,7 @@ import { makeExternalStore } from "@wave/client/externalStore";
 import { showError } from "@/overlay/alert";
 import { offerUndo } from "@/overlay/undoToast";
 import { LibraryStore } from "./LibraryStore";
+import { pulledFollows } from "./followsSaved";
 
 import { appRuntime } from "./runtime";
 import type { FollowTarget } from "@wave/client/db/follows";
@@ -130,6 +131,7 @@ const followChanged = async (name: string, value: FollowedArtist | null): Promis
  */
 export const reloadFollows = async (): Promise<void> => {
   const follows = await run((s) => s.listFollows);
+  pulledFollows(follows);
   const byKey = new Map(follows.map((follow) => [follow.key, follow]));
   for (const [key, store] of artists) store.set(byKey.get(key) ?? null);
   count.set(follows.length);

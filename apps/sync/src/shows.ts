@@ -266,7 +266,7 @@ const publicShows = (value: unknown, key: string) => {
       artistKey,
       country,
       startsAt,
-      venueStart,
+      ...(venueStart !== undefined && { venueStart }),
       city,
       venue,
       ticketUrl,
@@ -274,6 +274,30 @@ const publicShows = (value: unknown, key: string) => {
       ...(show.announcement === true && { announcement: true }),
     };
   });
+};
+
+// A follow's primary key is already Core's followArtistKey. One account-scoped join
+// reads the calendar without spending any provider allowance or sending names upstream.
+export const followedCalendar = async (db: Client, accountId: string, maxFollows: number) => {
+  const { rows } = await db.execute({
+    sql: `SELECT f.id, w.artist_key, w.shows, w.suppressed FROM follows f
+          LEFT JOIN weekly_shows w ON w.artist_key=f.id
+          WHERE f.account_id=? AND f.deleted=0 AND f.level='shows' ORDER BY f.id LIMIT ?`,
+    args: [accountId, maxFollows + 1],
+  });
+  if (rows.length > maxFollows) throw new Error("Calendar exceeds follow limit");
+  const artistKeys: string[] = [];
+  const shows: FollowShow[] = [];
+  const suppressed: FollowShow[] = [];
+  for (const row of rows) {
+    const key = row.id;
+    if (typeof key !== "string" || !key.trim()) throw new Error("Invalid calendar artist");
+    artistKeys.push(key);
+    if (row.artist_key === null) continue;
+    shows.push(...publicShows(row.shows, key));
+    suppressed.push(...publicShows(row.suppressed, key));
+  }
+  return { artistKeys, shows, suppressed };
 };
 
 const weeklyShows = async ({ db, artist }: Lookup) => {

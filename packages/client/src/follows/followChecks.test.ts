@@ -8,6 +8,7 @@ import { selectFollow } from "../db/follows.ts";
 import { addTrack, closeTestDatabase, openTestDatabase } from "../db/testDatabase.ts";
 import { followReleasesCheck, type FollowReleasesPorts } from "./followReleasesCheck.ts";
 import { followShowsCheck } from "./followShowsCheck.ts";
+import { refreshWeeklyShows } from "./refreshWeeklyShows.ts";
 import { databaseFollowStore } from "./followStore.ts";
 
 const attractions = {
@@ -15,6 +16,39 @@ const attractions = {
     attractions: [{ id: "K1", name: "ABBA", classifications: [{ segment: { name: "Music" } }] }],
   },
 };
+
+const weekly = {
+  id: "weekly:concert",
+  country: "BR",
+  artistKey: "abba",
+  startsAt: "2099-01-02T20:00:00Z",
+  ticketUrl: "https://tickets.example/show",
+  city: "Recife",
+  venue: "Arena",
+};
+const calendar = {
+  enabled: () => true,
+  country: () => "BR",
+  signedIn: async () => true,
+  online: () => true,
+  ask: async (path: string) => {
+    assert.equal(path, "/v1/shows/calendar");
+    return { artistKeys: ["abba"], shows: [weekly], suppressed: [] };
+  },
+};
+
+test("one calendar read fills a fresh empty show cache without advancing provider checks", async (t) => {
+  const db = await openTestDatabase();
+  t.after(() => closeTestDatabase(db));
+  const store = databaseFollowStore(db);
+  await Effect.runPromise(store.setFollow({ name: "ABBA" }, "shows"));
+  const row = { key: "abba", country: "BR", checkedAt: Date.now(), attractionId: "K1", shows: [] };
+  await Effect.runPromise(store.saveFollowShows(row));
+  assert.equal(await shows(store, () => null).run(), false);
+  assert.equal(await Effect.runPromise(refreshWeeklyShows(store, calendar)), true);
+  assert.deepEqual(readFollowShows(db).artists, [{ ...row, shows: [weekly] }]);
+  assert.equal(await Effect.runPromise(refreshWeeklyShows(store, calendar)), false);
+});
 const events = {
   _embedded: {
     events: [
@@ -29,6 +63,118 @@ const events = {
     ],
   },
 };
+
+test("the calendar groups by artist, applies cancellations and keeps independent provider shows", async (t) => {
+  const db = await openTestDatabase();
+  t.after(() => closeTestDatabase(db));
+  const store = databaseFollowStore(db);
+  await Effect.runPromise(store.setFollow({ name: "ABBA" }, "shows"));
+  await Effect.runPromise(store.setFollow({ name: "Blur" }, "shows"));
+  const separate = { ...weekly, id: "songkick:1", startsAt: "2099-02-01T20:00:00Z" };
+  await Effect.runPromise(
+    store.saveFollowShows({
+      key: "abba",
+      country: "BR",
+      attractionId: "K1",
+      checkedAt: 1,
+      shows: [separate, { ...weekly, id: "TM1" }],
+    }),
+  );
+  const blur = { ...weekly, artistKey: "blur" };
+  await Effect.runPromise(
+    refreshWeeklyShows(store, {
+      ...calendar,
+      ask: async () => ({ artistKeys: ["abba", "blur"], shows: [blur], suppressed: [weekly] }),
+    }),
+  );
+  const saved = new Map(readFollowShows(db).artists.map((a) => [a.key, a]));
+  assert.deepEqual(saved.get("abba")?.shows, [separate, { ...weekly, suppressed: true }]);
+  assert.deepEqual(saved.get("blur")?.shows, [blur]);
+  assert.equal(saved.get("blur")?.checkedAt, 0);
+});
+
+test("an empty calendar clears synced artists only and preserves a local follow awaiting sync", async (t) => {
+  const db = await openTestDatabase();
+  t.after(() => closeTestDatabase(db));
+  const store = databaseFollowStore(db);
+  await Effect.runPromise(store.setFollow({ name: "ABBA" }, "shows"));
+  await Effect.runPromise(refreshWeeklyShows(store, calendar));
+  let successes = 0;
+  const empty = (artistKeys: string[]) =>
+    Effect.runPromise(
+      refreshWeeklyShows(store, {
+        ...calendar,
+        ask: async () => ({ artistKeys, shows: [], suppressed: [] }),
+        onSuccess: (verified) => {
+          successes++;
+          assert.deepEqual(
+            verified.map((f) => f.key),
+            ["abba"],
+          );
+        },
+      }),
+    );
+  assert.equal(await empty(["blur"]), false);
+  assert.equal(successes, 0, "a pending upload must not start the cooldown");
+  assert.deepEqual(readFollowShows(db).artists[0]?.shows, [weekly]);
+  assert.equal(await empty(["abba"]), true);
+  assert.equal(successes, 1);
+  assert.deepEqual(readFollowShows(db).artists[0]?.shows, []);
+});
+
+test("a provider request already in flight cannot erase the faster calendar result", async (t) => {
+  const db = await openTestDatabase();
+  t.after(() => closeTestDatabase(db));
+  const store = databaseFollowStore(db);
+  await Effect.runPromise(store.setFollow({ name: "ABBA" }, "shows"));
+  await shows(store, async (path) => {
+    if (path.includes("/attractions")) {
+      await Effect.runPromise(refreshWeeklyShows(store, calendar));
+      return attractions;
+    }
+    return null;
+  }).run();
+  assert.deepEqual(readFollowShows(db).artists[0]?.shows, [weekly]);
+});
+
+test("account switches, invalid replies and offline refreshes preserve the last calendar", async (t) => {
+  const db = await openTestDatabase();
+  t.after(() => closeTestDatabase(db));
+  const store = databaseFollowStore(db);
+  await Effect.runPromise(store.setFollow({ name: "ABBA" }, "shows"));
+  await Effect.runPromise(refreshWeeklyShows(store, calendar));
+  const empty = { artistKeys: ["abba"], shows: [], suppressed: [] };
+  let account = "A";
+  for (const over of [
+    { country: () => "US" },
+    { online: () => false },
+    { enabled: () => false },
+    { signedIn: async () => false },
+    { ask: async () => ({ shows: [] }) },
+    { ask: async () => ({ shows: [], suppressed: [] }) },
+    { ask: async () => ({ ...empty, shows: [{ ...weekly, id: "other" }] }) },
+    {
+      accountId: () => account,
+      ask: async () => {
+        account = "B";
+        return empty;
+      },
+    },
+  ]) {
+    assert.equal(
+      await Effect.runPromise(
+        refreshWeeklyShows(store, { ...calendar, ask: async () => empty, ...over }),
+      ),
+      false,
+    );
+    assert.deepEqual(readFollowShows(db).artists[0]?.shows, [weekly]);
+  }
+  assert.equal(
+    await Effect.runPromise(refreshWeeklyShows(store, { ...calendar, ask: async () => empty })),
+    true,
+  );
+  assert.deepEqual(readFollowShows(db).artists[0]?.shows, []);
+});
 
 /** A shows check over a real Library, with the service answering [answer]. */
 const shows = (

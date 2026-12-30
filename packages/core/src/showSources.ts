@@ -52,6 +52,27 @@ const valid = (v: unknown): v is FollowShow =>
   v.artistNames === undefined &&
   (!v.id.startsWith("weekly:") || v.country === "BR") &&
   ticket(v.ticketUrl);
+/** A calendar covers several artists. Keep their keys and reject incomplete snapshots. */
+export const weeklyCalendarResponse = (value: unknown) => {
+  if (!isRecord(value) || !Array.isArray(value.artistKeys) || !value.artistKeys.every(text))
+    return null;
+  const artistKeys = new Set<string>(value.artistKeys);
+  const weekly = (s: unknown): s is FollowShow =>
+    valid(s) && s.id.startsWith("weekly:") && artistKeys.has(s.artistKey);
+  if (
+    !Array.isArray(value.shows) ||
+    !value.shows.every(weekly) ||
+    !Array.isArray(value.suppressed) ||
+    !value.suppressed.every(weekly)
+  )
+    return null;
+  return {
+    artistKeys,
+    shows: value.shows,
+    suppressed: value.suppressed,
+    failed: providers.filter((provider) => provider !== "weekly"),
+  };
+};
 export const showsResponse = (
   value: unknown,
   artistKey: string,

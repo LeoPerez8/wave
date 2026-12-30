@@ -137,7 +137,7 @@ class WaveAccountClient(
    * A request JS sends with the session it can't see: only a push (`POST /v1/push`), a pull
    * (`GET /v1/pull`), one of the Genius requests the Lyrics view makes (`GET /v1/genius/…`,
    * Core's `geniusProxy.ts`), or one of a show check's requests
-   * (`GET /v1/shows` or `GET /v1/ticketmaster/…`, Core's `ticketmasterProxy.ts`), one of the collaborative
+   * (`GET /v1/shows`, `GET /v1/shows/calendar` or `GET /v1/ticketmaster/…`), one of the collaborative
    * playlists' and public orbits' requests (Core's `isCollaborationRequest`, the same patterns as
    * [COLLABORATION]), a Timeline page, part or write ([timelineRequest]),
    * the update pass (a bodyless `GET /v1/update-pass`), a page of the community gallery (a
@@ -150,7 +150,8 @@ class WaveAccountClient(
       timelineRequest(method, path, body) ||
       (method == "POST" && path == LOOK_APPLY_PATH && body != null) ||
       (method == "GET" && (
-        (body == null && (path == UPDATE_PASS_PATH || LOOK_GALLERY.matches(path) || SHOWS.matches(path))) ||
+        (body == null && (path == UPDATE_PASS_PATH || LOOK_GALLERY.matches(path) ||
+          SHOWS.matches(path) || path == "/v1/shows/calendar")) ||
           PULL.matches(path) || (GENIUS + TICKETMASTER).any { it.matches(path) }
       )) ||
       COLLABORATION.any { (allowedMethod, pattern) -> allowedMethod == method && pattern.matches(path) }
