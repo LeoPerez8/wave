@@ -2,6 +2,8 @@ import { useSharedValue } from "react-native-reanimated";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { ShelfSlot } from "./ShelfSlot";
 import {
+  ICON,
+  fullRadius,
   RADIUS,
   contrastRatio,
   showCardDate,
@@ -9,8 +11,9 @@ import {
   type FollowedArtist,
 } from "@wave/core";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Linking, Pressable, View, useWindowDimensions } from "react-native";
+import { Linking, View, useWindowDimensions } from "react-native";
 
+import { IconButton } from "@/components/IconButton";
 import IconEyeOff from "@tabler/icons-react-native/IconEyeOff";
 import { showUndoToast } from "@/overlay/undoToast";
 import { persistedSetting } from "@/lib/persistedSetting";
@@ -292,15 +295,18 @@ export function UpcomingShows({
                     stubWidth={stubWidth}
                   />
                   {front && (
-                    <Pressable
-                      accessibilityRole="button"
+                    <IconButton
                       accessibilityLabel={copy.hide}
+                      icon={IconEyeOff}
+                      ink={iconInk}
+                      iconSize={ICON.small.size}
+                      strokeWidth={ICON.small.stroke}
+                      size={36}
                       hitSlop={6}
-                      className="absolute left-3 top-3 size-9 items-center justify-center rounded-full border border-white/20 bg-black/65"
+                      style={{ borderRadius: fullRadius(36) }}
+                      className="absolute left-3 top-3 border border-white/20 bg-black/65"
                       onPress={() => hide(index)}
-                    >
-                      <IconEyeOff size={20} color={iconInk} />
-                    </Pressable>
+                    />
                   )}
                 </>
               );
