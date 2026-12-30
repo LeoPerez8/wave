@@ -653,6 +653,8 @@ export const releaseCaptionLine = (
   `${strings.newReleases[release.type]} · ${releaseDateLine(release.releaseDate, now, strings)}`;
 
 export interface FollowShow {
+  /** Venue wall time when a source also supplies the absolute start. */
+  readonly venueStart?: string;
   readonly id: string;
   readonly artistKey: string;
   readonly country: string;
@@ -711,12 +713,19 @@ export const ticketmasterShows = (value: unknown, artistKey: string): FollowShow
     )
       return [];
     const start = e.dates.start;
+    const venueStart =
+      typeof start.localDate === "string" &&
+      /^\d{4}-\d\d-\d\d$/.test(start.localDate) &&
+      typeof start.localTime === "string" &&
+      /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(start.localTime)
+        ? start.localDate + "T" + start.localTime
+        : undefined;
     // Date-only shows remain visible through the local show date.
     const startsAt =
       typeof start.dateTime === "string"
         ? start.dateTime
         : typeof start.localDate === "string"
-          ? start.localDate + "T23:59:59"
+          ? (venueStart ?? start.localDate + "T23:59:59")
           : "";
     if (!Number.isFinite(Date.parse(startsAt))) return [];
     return [
@@ -725,6 +734,7 @@ export const ticketmasterShows = (value: unknown, artistKey: string): FollowShow
         artistKey,
         country: v.country.countryCode.toUpperCase(),
         startsAt,
+        ...(venueStart ? { venueStart } : {}),
         city: v.city.name,
         venue: v.name,
         ticketUrl: e.url,

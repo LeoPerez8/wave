@@ -22,7 +22,7 @@ export interface ShowSecrets {
   readonly SHOW_LIMITS?: string;
 }
 
-interface Lookup {
+interface LookupOptions {
   readonly db: Client;
   readonly upstream: Upstream;
   readonly now: () => number;
@@ -30,6 +30,10 @@ interface Lookup {
   readonly origin: string;
   readonly artist: string;
   readonly countryCode: string;
+}
+
+interface Lookup extends LookupOptions {
+  readonly deadline: number;
 }
 
 interface Budget {
@@ -44,6 +48,14 @@ interface Source extends Budget {
 }
 
 const MAX_WAIT_MS = 5000;
+// Leave room for authentication and delivery within the phone's 20-second timeout.
+const LOOKUP_MS = 15000;
+
+const remaining = ({ deadline, now }: Lookup) => {
+  const ms = deadline - now();
+  if (ms <= 0) throw new Error("Show lookup timed out");
+  return ms;
+};
 
 const object = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
@@ -75,8 +87,10 @@ const budget = (value: unknown): Budget | null => {
 
 // Reserve one outbound call atomically, across every account and isolate.
 // The lease also covers a slow response, so another call cannot race a 429.
-const reserve = async ({ db, now, wait }: Lookup, source: Source): Promise<number> => {
+const reserve = async (lookup: Lookup, source: Source): Promise<number> => {
+  const { db, now, wait } = lookup;
   for (let attempt = 0; attempt < 2; attempt++) {
+    remaining(lookup);
     const at = now();
     const day = Math.floor(at / 86400000);
     const lease = at + Math.max(source.spacingMs, 30000);
@@ -96,7 +110,7 @@ const reserve = async ({ db, now, wait }: Lookup, source: Source): Promise<numbe
       args: [source.name],
     });
     const delay = Number(current.rows[0]?.next_at) - now();
-    if (!(delay > 0 && delay <= MAX_WAIT_MS)) break;
+    if (!(delay > 0 && delay <= MAX_WAIT_MS && delay < remaining(lookup))) break;
     await wait(delay);
   }
   throw new Error("Provider busy");
@@ -109,12 +123,13 @@ const read = async <T>(
   parse: (body: string) => T,
 ): Promise<T> => {
   const { db, upstream, now, origin } = lookup;
+  const cacheRequest = { ...request, cacheKey: source.ttlSeconds + ":" + request.cacheKey };
   if (source.ttlSeconds) {
-    const cached = await cachedAnswer(upstream, origin, request);
+    const cached = await cachedAnswer(upstream, origin, cacheRequest);
     if (cached !== null) return JSON.parse(cached) as T;
   }
   const lease = await reserve(lookup, source);
-  const answer = await askUpstream(upstream, request);
+  const answer = await askUpstream(upstream, { ...request, timeoutMs: remaining(lookup) });
   const at = now();
   let next = at + source.spacingMs;
   if (!answer.ok && answer.status === 429) {
@@ -128,7 +143,7 @@ const read = async <T>(
   });
   if (!answer.ok) throw new Error("Provider unavailable");
   const result = parse(answer.body);
-  if (source.ttlSeconds) await keepAnswer(upstream, origin, request, JSON.stringify(result));
+  if (source.ttlSeconds) await keepAnswer(upstream, origin, cacheRequest, JSON.stringify(result));
   return result;
 };
 
@@ -234,10 +249,22 @@ export const showSources = (env: ShowSecrets): Source[] => {
   return sources;
 };
 
-export const lookupShows = async (sources: Source[], lookup: Lookup) => {
-  const answers = await Promise.allSettled(sources.map((source) => source.read(lookup, source)));
-  return {
-    shows: answers.flatMap((r) => (r.status === "fulfilled" ? r.value : [])),
-    failed: sources.filter((_, i) => answers[i]?.status === "rejected").map((s) => s.name),
-  };
+export const lookupShows = async (sources: Source[], options: LookupOptions) => {
+  const lookup = { ...options, deadline: options.now() + LOOKUP_MS };
+  // The deadline covers cache and database waits too. Keep each completed source.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Show lookup timed out")), LOOKUP_MS);
+  });
+  try {
+    const answers = await Promise.allSettled(
+      sources.map((source) => Promise.race([source.read(lookup, source), timeout])),
+    );
+    return {
+      shows: answers.flatMap((r) => (r.status === "fulfilled" ? r.value : [])),
+      failed: sources.filter((_, i) => answers[i]?.status === "rejected").map((s) => s.name),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 };
