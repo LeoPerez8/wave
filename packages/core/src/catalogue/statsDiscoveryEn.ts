@@ -14,6 +14,10 @@ export const statsDiscoveryEn = {
     }),
   newShare: (percent: number) => `New, ${percent}%`,
   knownShare: (percent: number) => `Known, ${percent}%`,
+  songs: "Songs discovered",
+  all: "See all",
+  allArtists: "See all",
+  less: "Show less",
   artists: "Artists discovered",
   /** A discovered artist's line, after its plays ("42×"): the first song heard, or that it ended there. */
   cameInWith: (plays: string, song: string) => `${plays}, came in with ${song}`,

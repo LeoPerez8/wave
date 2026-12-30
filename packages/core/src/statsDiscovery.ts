@@ -3,7 +3,7 @@
  * where the plays came from (#2909).
  */
 import { playedKind, type PlayContext, type PlayContextKind } from "./playEvents.ts";
-import { rankEntityPlays, STATS_TOP, type EntityPlayTotals, type StatsWindow } from "./stats.ts";
+import { rankEntityPlays, type EntityPlayTotals, type StatsWindow } from "./stats.ts";
 import type { EndedPlays } from "./statsSongs.ts";
 
 /**
@@ -16,6 +16,8 @@ interface FirstHeard {
 
 /** A song's counted plays of Wave's own in the period. */
 export interface DiscoverySongPlays extends FirstHeard {
+  readonly songId: number;
+  readonly latest: number;
   readonly countedPlays: number;
 }
 
@@ -43,6 +45,8 @@ export type DiscoverySource =
   "magicQueue" | "dj" | "mixes" | "playlists" | "albums" | "artists" | "songs" | "search" | "other";
 
 export interface Discovery<A> {
+  /** New songs in counted-play and recency order, with no preview limit. */
+  readonly songs: readonly DiscoverySongPlays[];
   /** Null with too little to say. The two shares are of plays, and add up to 100. */
   readonly newMusic: {
     readonly songs: number;
@@ -120,9 +124,8 @@ const percentOf = (part: number, whole: number): number => Math.round((part / wh
 
 const newMusicOf = (
   songs: readonly DiscoverySongPlays[],
-  from: number,
+  fresh: readonly DiscoverySongPlays[],
 ): Discovery<never>["newMusic"] => {
-  const fresh = songs.filter((song) => song.firstHeard >= from);
   const plays = sum(songs, (song) => song.countedPlays);
   const newPlays = sum(fresh, (song) => song.countedPlays);
   if (plays < MINIMUM_PLAYS || newPlays === 0 || newPlays === plays) return null;
@@ -162,12 +165,14 @@ export const discovery = <A extends DiscoveryArtistPlays>(
   window: StatsWindow,
 ): Discovery<A> => {
   const from = window.from ?? 0;
+  const fresh = songs.filter((song) => song.firstHeard >= from);
   const lastQuarter = window.to - (window.to - from) / 4;
   return {
-    newMusic: newMusicOf(songs, from),
+    songs: [...fresh].sort((a, b) => b.countedPlays - a.countedPlays || b.latest - a.latest),
+    newMusic: newMusicOf(songs, fresh),
     artists: rankEntityPlays(
       artists.filter((artist) => artist.firstHeard >= from),
-      STATS_TOP,
+      artists.length,
     ).map((artist) => ({ ...artist, stayed: artist.latestPlayAt >= lastQuarter })),
     sources: sourcesOf(sources),
   };
