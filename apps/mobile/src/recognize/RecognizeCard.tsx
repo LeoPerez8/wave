@@ -12,22 +12,23 @@ import {
   SPRINGS,
   ICON,
 } from "@wave/core";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import IconStar from "@tabler/icons-react-native/IconStar";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
 import { AppState, Linking, View } from "react-native";
 import Animated, {
   ReduceMotion,
   Easing,
+  cancelAnimation,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
 } from "react-native-reanimated";
 
 import { MotionSlot } from "@/motion/MotionSlot";
-import { recognizedCoverBands } from "@/motion/discoveryMotion";
+import { recognizedCoverCanReveal } from "@/motion/discoveryMotion";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { Artwork } from "@/catalog/Artwork";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
@@ -511,36 +512,38 @@ export function RecognizeCardContent({
   );
 }
 
-/**
- * A successful match opens the cover in horizontal strips, following the listening bars.
- * Failures and retries never mount this reveal; Remove animations draws the cover at once.
- */
+/** One ready cover image under vertical listening bars that open into the artwork. */
 function RecognizedCover({ uri }: { uri: string | undefined }) {
   const reduced = useReducedMotion();
-  const progress = useSharedValue(reduced ? 1 : 0);
-  useEffect(() => {
-    progress.set(
-      reduced
-        ? 1
-        : withTiming(1, {
-            duration: MOTION_MS.skipIn,
-            easing: Easing.out(Easing.cubic),
-            reduceMotion: ReduceMotion.Never,
-          }),
-    );
-  }, [progress, reduced, uri]);
-  const strips = recognizedCoverBands(COVER).map(({ top, height }, index) => {
-    return (
-      <RecognizedCoverStrip
-        key={index}
-        index={index}
-        top={top}
-        height={height}
-        uri={uri}
-        progress={progress}
-      />
-    );
+  const [readyUri, setReadyUri] = useState<string | undefined>();
+  const progress = useSharedValue(0);
+  const accent = useThemeColor("accent");
+  const reveal = recognizedCoverCanReveal({
+    matched: true,
+    uri,
+    readyUri,
+    reducedMotion: reduced,
   });
+  const onReady = useCallback(
+    (drawn: string | undefined) => {
+      if (drawn !== undefined) progress.set(0);
+      setReadyUri(drawn);
+    },
+    [progress],
+  );
+  useEffect(() => {
+    if (!reveal) {
+      cancelAnimation(progress);
+      return;
+    }
+    progress.set(
+      withTiming(1, {
+        ...timingConfig(motionDuration(MOTION_MS.tileCrossfade)),
+        easing: Easing.out(Easing.cubic),
+      }),
+    );
+    return () => cancelAnimation(progress);
+  }, [progress, reveal]);
   return (
     <View
       style={{
@@ -548,43 +551,60 @@ function RecognizedCover({ uri }: { uri: string | undefined }) {
         height: COVER,
         borderRadius: largeCoverRadius(COVER),
         overflow: "hidden",
-        backgroundColor: "#34343a",
       }}
     >
-      {strips}
+      <Artwork uri={uri} size={COVER} radius={largeCoverRadius(COVER)} onReady={onReady} />
+      {reveal &&
+        Array.from({ length: 33 }, (_, index) => (
+          <RecognizedCoverBar key={index} index={index} progress={progress} color={accent} />
+        ))}
     </View>
   );
 }
 
-function RecognizedCoverStrip({
+function RecognizedCoverBar({
   index,
-  top,
-  height,
-  uri,
   progress,
+  color,
 }: {
   index: number;
-  top: number;
-  height: number;
-  uri: string | undefined;
   progress: ReturnType<typeof useSharedValue<number>>;
+  color: string;
 }) {
   const style = useAnimatedStyle(() => {
-    const stagger = Math.min(1, Math.max(0, progress.get() * 1.5 - index * 0.1));
-    return { opacity: stagger, transform: [{ scaleX: stagger }] };
+    const unit = COVER / 33;
+    const x = index / 32;
+    const phase = Math.max(0, Math.min(1, (progress.get() - x * 0.12) / (1 - x * 0.12)));
+    const wave = Math.abs(Math.sin((x * COVER * Math.PI * 2) / LISTENING_WAVE.wavelength));
+    const startHeight = LISTENING_WAVE.stroke + LISTENING_WAVE.amplitude * (0.7 + 1.3 * wave);
+    const baseHeight = LISTENING_WAVE.stroke + LISTENING_WAVE.amplitude;
+    return {
+      opacity: 1 - phase,
+      transform: [
+        { scaleX: (2.5 + (unit - 2.5) * phase) / unit },
+        { scaleY: (startHeight + (COVER - startHeight) * phase) / baseHeight },
+      ],
+    };
   });
+  const height = LISTENING_WAVE.stroke + LISTENING_WAVE.amplitude;
   return (
     <Animated.View
       pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
       style={[
-        { position: "absolute", left: 0, top, width: COVER, height, overflow: "hidden" },
+        {
+          position: "absolute",
+          left: (COVER / 33) * index,
+          top: (COVER - height) / 2,
+          width: COVER / 33,
+          height,
+          backgroundColor: color,
+          borderRadius: LISTENING_WAVE.stroke,
+        },
         style,
       ]}
-    >
-      <View style={{ position: "absolute", top: -top, left: 0 }}>
-        <Artwork uri={uri} size={COVER} radius={largeCoverRadius(COVER)} />
-      </View>
-    </Animated.View>
+    />
   );
 }
 

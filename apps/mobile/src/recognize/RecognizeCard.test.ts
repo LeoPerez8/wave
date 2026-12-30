@@ -18,7 +18,7 @@ const [{ openRecognize }] = await loadWithStubs<[typeof import("./RecognizeCard.
     ...nativeStubs(),
     ...iconStubs({ IconStar: "star", IconStarFilled: "filled" }),
     "react-native-reanimated": stubModule(
-      `export * from "${countingReanimated}"; export {default} from "${countingReanimated}"; export const ReduceMotion={};`,
+      `export * from "${countingReanimated}"; export {default} from "${countingReanimated}"; export const ReduceMotion={}; export const cancelAnimation=()=>{};`,
     ),
     "react-native": stubModule(
       'export const View="view", Linking={}, AppState={currentState:"active",addEventListener:()=>({remove(){}})};',
@@ -82,15 +82,30 @@ test("a match replaces the wave and offers actions without replacing the source 
       title: "Song",
       artist: "Artist",
       album: null,
-      coverUrl: null,
+      coverUrl: "file://recognized-cover.jpg",
       isrc: null,
       releaseYear: null,
     };
     act(() => session.show({ kind: "resolving", song }));
     assert.notDeepEqual(phase(), listening);
     assert.equal(find("source"), source);
-    assert.ok(find("cover"));
+    const covers = tree.root.findAllByType("cover" as never);
+    assert.equal(covers.length, 1, "the matched result owns one cover image");
+    const revealBars = () =>
+      tree.root.findAll(
+        (node) =>
+          node.type === ("view" as never) &&
+          node.props.accessibilityElementsHidden === true &&
+          Array.isArray(node.props.style) &&
+          node.props.style.some(
+            (style: { backgroundColor?: string }) => style?.backgroundColor === "ink",
+          ),
+      );
+    assert.equal(revealBars().length, 0, "the image waits for decoding before the reveal");
     assert.ok(tree.root.findAllByType("menu" as never).length > 0);
+    act(() => covers[0]!.props.onReady("file://recognized-cover.jpg"));
+    assert.equal(revealBars().length, 33, "the ready cover opens through vertical listening bars");
+    assert.equal(tree.root.findAllByType("cover" as never).length, 1);
     act(() => find("source").props.onSelect("microphone"));
     assert.deepEqual(phase(), listening);
     assert.equal(tree.root.findAllByType("menu" as never).length, 0);

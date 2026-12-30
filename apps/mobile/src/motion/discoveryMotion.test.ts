@@ -1,17 +1,30 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { djSelectionVisual, recognizedCoverBands } from "./discoveryMotion.ts";
+import { djPaletteColor, djSelectionVisual, recognizedCoverCanReveal } from "./discoveryMotion.ts";
 
-test("a recognized cover is partitioned into six contiguous strips that fill the cover", () => {
-  const bands = recognizedCoverBands(186);
+test("the matched cover reveal waits for its image and stays still without artwork or motion", () => {
+  const base = {
+    matched: true,
+    uri: "file://cover.jpg",
+    readyUri: undefined,
+    reducedMotion: false,
+  };
 
-  assert.equal(bands.length, 6);
-  assert.equal(bands[0]?.top, 0);
-  for (const [index, band] of bands.entries()) {
-    assert.ok(band.height > 0);
-    assert.equal(band.top + band.height, bands[index + 1]?.top ?? 186);
-  }
+  assert.equal(recognizedCoverCanReveal(base), false);
+  assert.equal(recognizedCoverCanReveal({ ...base, readyUri: base.uri }), true);
+  assert.equal(recognizedCoverCanReveal({ ...base, uri: undefined }), false);
+  assert.equal(recognizedCoverCanReveal({ ...base, matched: false, readyUri: base.uri }), false);
+  assert.equal(
+    recognizedCoverCanReveal({ ...base, readyUri: base.uri, reducedMotion: true }),
+    false,
+  );
+});
+
+test("DJ uses available artist artwork colour and falls back to the current theme accent", () => {
+  assert.equal(djPaletteColor({ dominant: "#123456", vibrant: "#abcdef" }, "#00aa88"), "#123456");
+  assert.equal(djPaletteColor({ vibrant: "#abcdef" }, "#00aa88"), "#abcdef");
+  assert.equal(djPaletteColor(null, "#00aa88"), "#00aa88");
 });
 
 test("DJ selection motion has unselected, selected, and continuous midpoint states", () => {

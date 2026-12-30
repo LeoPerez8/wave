@@ -1,6 +1,6 @@
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { MotionSlot } from "@/motion/MotionSlot";
-import { useReducedMotion } from "@/motion/motionDuration";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { useListScroll } from "@/lib/useListScroll";
 import {
   ARTIST_MIX_COUNT,
@@ -460,7 +460,7 @@ function SelectableTile({
         ? selectable
           ? 1
           : 0.4
-        : withTiming(selectable ? 1 : 0.4, { duration: MOTION_MS.tap }),
+        : withTiming(selectable ? 1 : 0.4, timingConfig(motionDuration(MOTION_MS.tap))),
     );
   }, [opacity, reduced, selectable]);
   return (

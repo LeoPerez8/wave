@@ -7,17 +7,13 @@
 import { fullRadius, MOTION_MS, type JamView } from "@wave/core";
 import { useEffect } from "react";
 import { ScrollView, View } from "react-native";
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { CardTile, CardTitle } from "@/catalog/cards/CardParts";
 import { CELL, grid } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { AccountPhoto } from "@/settings/AccountPhoto";
 
 import { DjTilePicture, SELECTION_MARK, SelectionHeading, SelectionMark } from "./DjSelection";
@@ -162,7 +158,7 @@ function JamPersonTile({
         ? dimmed
           ? DIMMED
           : 1
-        : withTiming(dimmed ? DIMMED : 1, { duration: MOTION_MS.tap }),
+        : withTiming(dimmed ? DIMMED : 1, timingConfig(motionDuration(MOTION_MS.tap))),
     );
   }, [dimmed, opacity, reduced]);
   const off = dimmed || disabled;

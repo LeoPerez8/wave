@@ -1,10 +1,23 @@
-/** Six horizontal cover bands with no gaps, used by Recognize's matched-cover reveal. */
-export function recognizedCoverBands(size: number): readonly { top: number; height: number }[] {
-  const count = 6;
-  return Array.from({ length: count }, (_, index) => {
-    const top = (size / count) * index;
-    return { top, height: index === count - 1 ? size - top : size / count };
-  });
+import type { ArtworkPalette } from "@wave/core";
+
+/** A cover reveals only after its decoded image is ready and motion is allowed. */
+export function recognizedCoverCanReveal(input: {
+  matched: boolean;
+  uri: string | undefined;
+  readyUri: string | undefined;
+  reducedMotion: boolean;
+}): boolean {
+  return (
+    input.matched && input.uri !== undefined && input.uri === input.readyUri && !input.reducedMotion
+  );
+}
+
+/** A selected artist's representative artwork colour, or the theme accent for no palette. */
+export function djPaletteColor(
+  palette: ArtworkPalette | null | undefined,
+  fallback: string,
+): string {
+  return palette?.dominant ?? palette?.vibrant ?? palette?.muted ?? fallback;
 }
 
 /** The visual endpoints for DJ's selected and unselected tile artwork. */

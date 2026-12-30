@@ -7,7 +7,6 @@ import Animated, {
   Easing,
   LinearTransition,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
@@ -21,9 +20,11 @@ import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { usePlayedArtist } from "@/stats/PlayedEntityViews";
 import { useThemeColor } from "@/theme/useThemeColor";
-import { djSelectionVisual } from "@/motion/discoveryMotion";
+import { djPaletteColor, djSelectionVisual } from "@/motion/discoveryMotion";
+import { useCoverPalette } from "@/pageGradient/coverPalette";
 import type { ArtistRow } from "@wave/client";
 
 /** A selected tile's ring, in the primary colour around its picture. */
@@ -77,7 +78,7 @@ export function DjTilePicture({
           ? 1
           : 0
         : withTiming(selected ? 1 : 0, {
-            duration: MOTION_MS.tap,
+            ...timingConfig(motionDuration(MOTION_MS.tap)),
             easing: Easing.out(Easing.cubic),
           }),
     );
@@ -136,12 +137,38 @@ export function DjTilePicture({
   );
 }
 
-/** An artist's mark: their image in a circle, the Library's one when it has them. */
-function ArtistMark({ tile, artist }: { tile: DjArtistTile; artist: ArtistRow | undefined }) {
+/** A gathered DJ portrait uses its Library artwork palette when one is known. */
+function DjSelectionAvatar({
+  tile,
+  artist,
+  disabled,
+  gathering,
+  gatherOffset,
+  onPress,
+}: {
+  tile: DjArtistTile;
+  artist: ArtistRow | undefined;
+  disabled: boolean;
+  gathering: boolean;
+  gatherOffset: number;
+  onPress: () => void;
+}) {
   const { image } = usePlayedArtist(
     artist ?? { id: tile.key, online: true, name: tile.name, thumbPath: null, artworkPath: null },
   );
-  return <ArtistImage artist={image} size={MARK} />;
+  const palette = useCoverPalette(artist?.artworkPath ?? null);
+  const accent = useThemeColor("accent");
+  return (
+    <SelectionMark
+      name={tile.name}
+      picture={<ArtistImage artist={image} size={MARK} />}
+      paletteColor={djPaletteColor(palette, accent)}
+      disabled={disabled}
+      gathering={gathering}
+      gatherOffset={gatherOffset}
+      onPress={onPress}
+    />
+  );
 }
 
 /** One tile's mark in the selection row: the tile's picture at 52dp, with its remove badge. */
@@ -156,6 +183,7 @@ export function SelectionMark({
   onPress,
   gathering = false,
   gatherOffset = 0,
+  paletteColor,
 }: {
   name: string;
   picture: ReactNode;
@@ -163,9 +191,11 @@ export function SelectionMark({
   onPress: () => void;
   gathering?: boolean;
   gatherOffset?: number;
+  paletteColor?: string;
 }) {
   const { strings } = useLocalisation();
   const foreground = useThemeColor("foreground");
+  const accent = useThemeColor("accent");
   const reduced = useReducedMotion();
   const moving = !reduced;
   const gather = useSharedValue(0);
@@ -176,7 +206,7 @@ export function SelectionMark({
           ? 1
           : 0
         : withTiming(gathering ? 1 : 0, {
-            duration: MOTION_MS.skipIn,
+            ...timingConfig(motionDuration(MOTION_MS.skipIn)),
             easing: Easing.out(Easing.cubic),
           }),
     );
@@ -184,13 +214,29 @@ export function SelectionMark({
   const gatherStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: gatherOffset * gather.get() }, { scale: 1 - 0.22 * gather.get() }],
   }));
+  const paletteStyle = useAnimatedStyle(() => ({ opacity: 0.2 * gather.get() }));
   return (
     <Animated.View
       entering={moving ? enterContent : undefined}
       exiting={moving ? leaveContent : undefined}
-      layout={moving ? LinearTransition.duration(MOTION_MS.tap) : undefined}
+      layout={moving ? LinearTransition.duration(motionDuration(MOTION_MS.tap)) : undefined}
       style={gatherStyle}
     >
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          {
+            position: "absolute",
+            top: -CELL,
+            left: -CELL,
+            width: MARK + CELL * 2,
+            height: MARK + CELL * 2,
+            borderRadius: fullRadius(MARK + CELL * 2),
+            backgroundColor: paletteColor ?? accent,
+          },
+          paletteStyle,
+        ]}
+      />
       <Press
         accessibilityRole="button"
         accessibilityLabel={strings.dj.removeFromSelection(name)}
@@ -279,38 +325,9 @@ export function DjSelectionRow({
   const { strings } = useLocalisation();
   const { width } = useWindowDimensions();
   const [scrollOffset, setScrollOffset] = useState(0);
-  const palette = useSharedValue(0);
-  const reduced = useReducedMotion();
-  useEffect(() => {
-    palette.set(
-      reduced
-        ? gathering
-          ? 1
-          : 0
-        : withTiming(gathering ? 1 : 0, {
-            duration: MOTION_MS.skipIn,
-            easing: Easing.out(Easing.cubic),
-          }),
-    );
-  }, [gathering, palette, reduced]);
-  const paletteStyle = useAnimatedStyle(() => ({ opacity: palette.get() * 0.18 }));
   return (
     <View style={{ marginHorizontal: -grid.margin }}>
       <SelectionHeading count={tiles.length} disabled={disabled} onClear={onClear} />
-      <Animated.View
-        pointerEvents="none"
-        className="absolute bg-accent"
-        style={[
-          {
-            width: Math.min(width * 0.55, MARK * 2.6),
-            height: MARK * 0.8,
-            top: CELL * 4,
-            left: (width - Math.min(width * 0.55, MARK * 2.6)) / 2,
-            borderRadius: fullRadius(MARK),
-          },
-          paletteStyle,
-        ]}
-      />
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -328,15 +345,10 @@ export function DjSelectionRow({
       >
         {tiles.map((tile, index) =>
           tile.kind !== "artist" ? null : (
-            <SelectionMark
+            <DjSelectionAvatar
               key={tile.key}
-              name={tile.name}
-              picture={
-                <ArtistMark
-                  tile={tile}
-                  artist={tile.libraryId === null ? undefined : artists.get(tile.libraryId)}
-                />
-              }
+              tile={tile}
+              artist={tile.libraryId === null ? undefined : artists.get(tile.libraryId)}
               disabled={disabled}
               gathering={gathering}
               gatherOffset={
