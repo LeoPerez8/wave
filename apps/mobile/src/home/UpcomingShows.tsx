@@ -1,6 +1,12 @@
 import { useThemeColor } from "@/theme/useThemeColor";
 import { ShelfSlot } from "./ShelfSlot";
-import { contrastRatio, showCardDate, type FollowShow, type FollowedArtist } from "@wave/core";
+import {
+  RADIUS,
+  contrastRatio,
+  showCardDate,
+  type FollowShow,
+  type FollowedArtist,
+} from "@wave/core";
 import { memo, useMemo, useRef } from "react";
 import { Linking, View, useWindowDimensions } from "react-native";
 
@@ -51,7 +57,7 @@ const ShowCard = memo(function ShowCard({
   const ink = { color: dark ? "#f5f5f5" : "#19191b" };
   const muted = { color: dark ? "#b9b9bd" : "#535357" };
   const portrait = cardWidth - stubWidth - 17;
-  const stackedCaption = portrait / fontScale < 195;
+  const stackedCaption = Boolean(show.artistNames) || portrait / fontScale < 195;
   const local = new Date(show.startsAt);
   const serial = [local.getFullYear() % 100, local.getMonth() + 1, local.getDate()]
     .map((part) => String(part).padStart(2, "0"))
@@ -61,6 +67,7 @@ const ShowCard = memo(function ShowCard({
   return (
     <Press
       accessibilityRole="link"
+      accessibilityLiveRegion="polite"
       accessibilityLabel={`${names}, ${date.spoken}, ${city}, ${show.venue}${remaining ? ", " + copy.more(remaining) : ""}`}
       accessibilityHint={hint}
       accessibilityActions={
@@ -87,7 +94,7 @@ const ShowCard = memo(function ShowCard({
         className="flex-row overflow-hidden"
         style={{
           width: cardWidth,
-          borderRadius: 16,
+          borderRadius: RADIUS.recap,
           borderWidth: 1,
           backgroundColor: paper,
           borderColor: dark ? "#39393c" : "#dddddf",
@@ -99,9 +106,12 @@ const ShowCard = memo(function ShowCard({
         >
           <View
             className="overflow-hidden"
-            style={{ height: ((cardWidth * 250) / 460) * 0.78 - 8, borderRadius: 8 }}
+            style={{
+              height: ((cardWidth * 250) / 460) * 0.78 - 8,
+              borderRadius: RADIUS.recap - CELL,
+            }}
           >
-            <ArtistImage artist={artistImage} large square size={portrait} />
+            <ArtistImage key={artist.name} artist={artistImage} large square size={portrait} />
           </View>
           <View
             className={stackedCaption ? "items-start" : "flex-row items-center justify-between"}
@@ -109,7 +119,7 @@ const ShowCard = memo(function ShowCard({
           >
             <View style={{ flexShrink: 1 }}>
               <Text
-                numberOfLines={stackedCaption ? 3 : 2}
+                numberOfLines={show.artistNames ? undefined : stackedCaption ? 3 : 2}
                 variant="body"
                 weight={600}
                 tone="none"
@@ -204,7 +214,7 @@ export function UpcomingShows({ title }: { title: string }) {
     <ShelfSlot>
       {rows.length > 0 && (
         <TitledSection title={title}>
-          <ShowStack key={JSON.stringify(ids)} width={cardWidth} ids={ids}>
+          <ShowStack key={JSON.stringify(ids)} width={cardWidth} size={rows.length}>
             {(index, next) => {
               const { artist, show } = rows[index]!;
               return (
