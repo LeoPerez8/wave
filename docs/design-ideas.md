@@ -510,3 +510,7 @@ The owner kept six cards, requested denser listening data including musical age,
 The owner specified that full screen hides every control and page indicator. One tap anywhere exits to the current card. A horizontal swipe changes cards while staying in full screen. Sound and sharing remain available in the regular viewer.
 
 The owner approved the six-card study with tap to exit full screen and swipe to change posters. It replaces the first two studies for implementation.
+
+## Home concert ticket stack (#3180)
+
+The owner chose a single stack with a fixed date column and rejected tearing and rotation on hold. Swiping anywhere on the ticket moves it to the back. The revised Canvas study is pending approval.
