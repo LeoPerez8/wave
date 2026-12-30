@@ -7,16 +7,18 @@ import {
   formatStorageSize,
   type DuplicateChoice,
 } from "@wave/core";
+import { LegendList } from "@legendapp/list/react-native";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { Fragment, useEffect, useMemo } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useThemeColor } from "@/theme/useThemeColor";
+import { useLegendListRef } from "@/lib/legendListRef";
 import { router } from "@/lib/timingRouter";
 import { useScreenContent } from "@/lib/screenTiming";
 import {
@@ -29,7 +31,9 @@ import {
   type HealthCopy,
 } from "@/library/libraryHealth";
 import { useLocalisation } from "@/localisation/localisation";
+import { heldListScroll } from "@/motion/HeldScrollLock";
 import { Press } from "@/motion/Press";
+import { useStagedRows } from "@/songs/stagedRows";
 
 import { BottomAction, useListBottomRoom } from "./BottomAction";
 import { SettingsEditorScreen } from "./SettingsPage";
@@ -54,6 +58,8 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
   const view = useHealthView();
   const resolving = view.resolvingDuplicates;
   const bottomRoom = useListBottomRoom();
+  const { height, fontScale } = useWindowDimensions();
+  const list = useLegendListRef();
   useEffect(() => ensureLibraryHealth(), []);
   // The copies' plays, stars and playlists were read with the count: nothing is read here.
   const groups = useMemo(
@@ -62,54 +68,65 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
     [count, view.kept],
   );
   useScreenContent(groups !== null);
-  const shown =
-    groups?.filter(
-      (g) =>
-        group === null ||
-        g.choice.keep.id === group ||
-        g.choice.drop.some((d) => d.copy.id === group),
-    ) ?? [];
-  const chosen = shown.some((g) => view.kept.has(groupKey(g.choice)));
+  const listed = useMemo(
+    () =>
+      groups?.filter(
+        (g) =>
+          group === null ||
+          g.choice.keep.id === group ||
+          g.choice.drop.some((d) => d.copy.id === group),
+      ) ?? [],
+    [groups, group],
+  );
+  const shown = useStagedRows(listed, true, height, fontScale);
+  const chosen = listed.some((g) => view.kept.has(groupKey(g.choice)));
   const resolve = async () => {
-    await resolveDuplicates(shown.map((g) => g.choice));
+    await resolveDuplicates(listed.map((g) => g.choice));
     if (group !== null) router.back();
   };
   return (
     <SettingsEditorScreen title={h.problems.duplicates}>
-      <ScrollView
+      <LegendList
+        ref={list}
         className="flex-1"
-        contentContainerStyle={{
-          paddingHorizontal: grid.margin,
-          paddingBottom: bottomRoom,
-        }}
-      >
-        <Text variant="body" tone="secondary">
-          {h.listLine.duplicates(shown.length)}
-        </Text>
-        <Text
-          variant="footnote"
-          tone="secondary"
-          style={{ paddingTop: CELL, paddingBottom: CELL * 2 }}
-        >
-          {h.mergeNote}
-        </Text>
-        {shown.map((g) => (
+        renderScrollComponent={heldListScroll}
+        data={shown}
+        keyExtractor={(g) => String(groupKey(g.choice))}
+        renderItem={({ item }) => (
           <DuplicateGroupRows
-            key={groupKey(g.choice)}
-            group={g}
+            group={item}
             alone={group !== null}
             resolving={resolving}
             language={language}
           />
-        ))}
-        <Hairline />
-      </ScrollView>
-      {shown.length > 0 && (
+        )}
+        estimatedItemSize={twoLineRowHeight(fontScale)}
+        contentContainerStyle={{
+          paddingHorizontal: grid.margin,
+          paddingBottom: bottomRoom,
+        }}
+        ListHeaderComponent={
+          <>
+            <Text variant="body" tone="secondary">
+              {h.listLine.duplicates(listed.length)}
+            </Text>
+            <Text
+              variant="footnote"
+              tone="secondary"
+              style={{ paddingTop: CELL, paddingBottom: CELL * 2 }}
+            >
+              {h.mergeNote}
+            </Text>
+          </>
+        }
+        ListFooterComponent={<Hairline />}
+      />
+      {listed.length > 0 && (
         <BottomAction>
           <TextButton
             variant="primary"
             className="items-center"
-            label={h.keepCopies(shown.length, chosen)}
+            label={h.keepCopies(listed.length, chosen)}
             disabled={resolving}
             onPress={() => void resolve()}
           />
