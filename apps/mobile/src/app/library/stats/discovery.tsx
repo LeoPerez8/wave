@@ -16,17 +16,20 @@ import { StatsPage } from "@/stats/StatsPage";
 
 /** A section's height for mounting them across frames, erring short. */
 const SECTION_ESTIMATE = grid.row * 3;
+const PREVIEW = 5;
 
 /** Stats › Discovery: what was new in the last 30 days, and where the plays came from. */
 export default function StatsDiscoveryScreen() {
   const { strings } = useLocalisation();
   const text = strings.statsDiscovery;
-  const [all, setAll] = useState(false);
+  const [expanded, setExpanded] = useState({ songs: false, artists: false });
   const [tab, setTab] = useState<"songs" | "artists">("songs");
   const shown = useDiscovery();
   const hasSongs = !!shown?.songs.length;
   const hasArtists = !!shown?.artists.length;
   const songsSelected = hasSongs && (!hasArtists || tab === "songs");
+  const selected = songsSelected ? "songs" : "artists";
+  const all = expanded[selected];
   return (
     <StatsPage title={text.title} ready={shown !== undefined}>
       <Text variant="footnote" tone="secondary">
@@ -42,9 +45,13 @@ export default function StatsDiscoveryScreen() {
           {(hasSongs || hasArtists) && (
             <TitledSection
               title={songsSelected ? text.songs : text.artists}
-              {...(songsSelected && shown.songs.length > 5
+              {...(shown[selected].length > PREVIEW
                 ? {
-                    action: { label: all ? text.less : text.all, onPress: () => setAll(!all) },
+                    action: {
+                      label: all ? text.less : songsSelected ? text.all : text.allArtists,
+                      onPress: () =>
+                        setExpanded((prev) => ({ ...prev, [selected]: !prev[selected] })),
+                    },
                   }
                 : {})}
             >
@@ -52,7 +59,7 @@ export default function StatsDiscoveryScreen() {
                 <View style={sectionTabMargins}>
                   <UnderlinedTabs<"songs" | "artists">
                     label={text.title}
-                    selected={tab}
+                    selected={selected}
                     onSelect={setTab}
                     segments={[
                       { id: "songs", label: strings.stats.facts.songs },
@@ -63,12 +70,14 @@ export default function StatsDiscoveryScreen() {
               )}
               {songsSelected ? (
                 <RankedSongs
-                  ranking={all ? shown.songs : shown.songs.slice(0, 5)}
+                  ranking={all ? shown.songs : shown.songs.slice(0, PREVIEW)}
                   queued={shown.songs}
                   context={{ kind: "stats", id: "discovery" }}
                 />
               ) : (
-                <DiscoveredArtists artists={shown.artists} />
+                <DiscoveredArtists
+                  artists={all ? shown.artists : shown.artists.slice(0, PREVIEW)}
+                />
               )}
             </TitledSection>
           )}

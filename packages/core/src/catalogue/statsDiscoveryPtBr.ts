@@ -15,6 +15,7 @@ export const statsDiscoveryPtBr: typeof statsDiscoveryEn = {
   knownShare: (percent: number) => `Conhecidas, ${percent}%`,
   songs: "Músicas descobertas",
   all: "Ver todas",
+  allArtists: "Ver todos",
   less: "Mostrar menos",
   artists: "Artistas descobertos",
   cameInWith: (plays: string, song: string) => `${plays}, entrou por ${song}`,

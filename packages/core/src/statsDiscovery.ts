@@ -3,7 +3,7 @@
  * where the plays came from (#2909).
  */
 import { playedKind, type PlayContext, type PlayContextKind } from "./playEvents.ts";
-import { rankEntityPlays, STATS_TOP, type EntityPlayTotals, type StatsWindow } from "./stats.ts";
+import { rankEntityPlays, type EntityPlayTotals, type StatsWindow } from "./stats.ts";
 import type { EndedPlays } from "./statsSongs.ts";
 
 /**
@@ -167,7 +167,7 @@ export const discovery = <A extends DiscoveryArtistPlays>(
     newMusic: newMusicOf(songs, from),
     artists: rankEntityPlays(
       artists.filter((artist) => artist.firstHeard >= from),
-      STATS_TOP,
+      artists.length,
     ).map((artist) => ({ ...artist, stayed: artist.latestPlayAt >= lastQuarter })),
     sources: sourcesOf(sources),
   };

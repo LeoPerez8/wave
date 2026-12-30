@@ -101,11 +101,11 @@ test("an artist stayed when played in the period's last quarter", () => {
   assert.equal(stayed(7.6), false);
 });
 
-test("at most ten discovered artists show", () => {
+test("all discovered artists are available beyond the first ten", () => {
   const artists = Array.from({ length: 14 }, (_, i) => artist(`a${i}`, 20 - i, 9, 1));
   assert.deepEqual(
     show({ artists }).artists.map(({ countedPlays }) => countedPlays),
-    [20, 19, 18, 17, 16, 15, 14, 13, 12, 11],
+    [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7],
   );
 });
 
