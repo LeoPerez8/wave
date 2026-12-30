@@ -103,13 +103,13 @@ export interface ScanCompleteEvent {
   readonly durationMs: number;
 }
 
-export interface ScanErrorEvent {
+interface ScanErrorEvent {
   readonly scanId: number;
   readonly message: string;
 }
 
 /** A track's lyrics as found on disk; Core's `pickLyrics` decides what to show. */
-export interface NativeLyrics {
+interface NativeLyrics {
   readonly embedded: string | null;
   readonly sidecar: string | null;
 }

@@ -16,6 +16,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { segmentAccessibility, segmentSelects, type SegmentRole } from "./segmentRules";
 import { Text } from "./Text";
+import { measuredBounds } from "./measuredBounds";
 
 type IconProps = { size?: number; color?: string; strokeWidth?: number };
 
@@ -182,12 +183,7 @@ export function SegmentedControl<Id extends string>({
             depth={0.1}
             onLayout={({ nativeEvent }) => {
               const { x, width } = nativeEvent.layout;
-              setBounds((previous) => {
-                if (previous[index]?.x === x && previous[index]?.width === width) return previous;
-                const next = [...previous];
-                next[index] = { x, width };
-                return next;
-              });
+              setBounds((previous) => measuredBounds(previous, index, x, width));
             }}
             className="justify-center"
             // Shared by the labels' widths, so the longest keeps its own ("12 meses" at font

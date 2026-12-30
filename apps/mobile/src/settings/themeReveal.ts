@@ -1,5 +1,5 @@
 /** A press location in window dp, consumed by the next applied theme change. */
-export type ThemeRevealOrigin = { readonly x: number; readonly y: number; readonly at: number };
+type ThemeRevealOrigin = { readonly x: number; readonly y: number; readonly at: number };
 
 let origin: ThemeRevealOrigin | null = null;
 

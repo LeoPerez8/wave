@@ -44,7 +44,7 @@ type IconProps = { size?: number; color?: string; strokeWidth?: number };
  * An icon that toggles something in Now Playing: teal while it's on, graphite
  * otherwise. In a slot, a long press starts edit mode ([change]).
  */
-export function ViewToggle({
+function ViewToggle({
   icon: Icon,
   label,
   on,

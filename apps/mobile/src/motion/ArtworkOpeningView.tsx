@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, type ComponentRef, type ReactNode } from "react";
 import { useFocusEffect } from "expo-router";
 import { type LayoutChangeEvent, type ViewProps } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 
 import { measureRectNow } from "./measureRect";
 import {
@@ -10,7 +10,8 @@ import {
   settleArtworkReturn,
   takeArtworkOpening,
 } from "./measuredArtwork";
-import { motionDuration, timingConfig, useReducedMotion } from "./motionDuration";
+import { animateArtworkReturn } from "./artworkFlight";
+import { useReducedMotion } from "./motionDuration";
 
 /** Animate an explicitly opened piece of art from its measured source into its measured page box. */
 export function ArtworkOpeningView({
@@ -42,15 +43,7 @@ export function ArtworkOpeningView({
   const run = useCallback(
     (from: ReturnType<typeof artworkTransform>) => {
       if (reducedRef.current) return;
-      x.set(from.translateX);
-      y.set(from.translateY);
-      sx.set(from.scaleX);
-      sy.set(from.scaleY);
-      const duration = motionDuration(420);
-      x.set(withTiming(0, timingConfig(duration)));
-      y.set(withTiming(0, timingConfig(duration)));
-      sx.set(withTiming(1, timingConfig(duration)));
-      sy.set(withTiming(1, timingConfig(duration)));
+      animateArtworkReturn(from, x, y, sx, sy);
     },
     [x, y, sx, sy],
   );

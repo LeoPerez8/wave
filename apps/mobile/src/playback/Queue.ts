@@ -101,6 +101,7 @@ import {
 import { savedYtQueueTracks } from "./savedYtTracks";
 import { createEntryGains, type PlayerGain } from "./songGains";
 import { createSongMeasurements } from "@wave/client/songMeasurements";
+import { onPlaylistQueueChange } from "./playlistQueueEvents";
 
 export { toQueueTrack, type QueueTrack } from "./queueTracks";
 
@@ -954,6 +955,30 @@ export const layer = Layer.effect(
         }),
         apply(songChangeCause(command), command),
       );
+
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        onPlaylistQueueChange(({ playlistId, itemIds, removed }) => {
+          const { context } = queueState.get();
+          if (
+            itemIds.length === 0 ||
+            context?.kind !== "playlist" ||
+            context.id !== String(playlistId)
+          )
+            return;
+          Effect.runFork(
+            reported(
+              dispatch({
+                type: removed ? "playlistItemsRemoved" : "playlistItemsRestored",
+                playlistId,
+                itemIds,
+              }),
+            ),
+          );
+        }),
+      ),
+      (stop) => Effect.sync(stop),
+    );
 
     /**
      * The queue goes to [key], where the player moved after the command numbered [commandNumber]. A newer

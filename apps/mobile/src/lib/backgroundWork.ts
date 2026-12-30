@@ -8,6 +8,10 @@
  * started, never holding the JavaScript thread for a tap.
  */
 import { createWorkTurn } from "./workTurn";
+import {
+  installWhenFreeScheduler,
+  scheduleWhenFree as backgroundWorkWhenFree,
+} from "./backgroundWorkTurns";
 import { runReplayPassesWith, yieldReplaysWith } from "@wave/client/db/offThreadReads";
 import {
   BACKGROUND_WORK_LIMITS,
@@ -160,6 +164,7 @@ const work = createBackgroundWork({
   schedule: scheduleWorkTurn,
   sliceRan: blocks.sliceRan,
 });
+installWhenFreeScheduler((run, name) => work.whenFree(named(name, run)));
 
 /** Whether a finger is on Wave now, from the same root touches (Home's snapshot holds its swap). */
 export const fingerDown = createFingerDown({
@@ -308,7 +313,7 @@ export const firstContentShown = (): void => {
 
 /** Runs [run], [name]'s work, on the next free turn; returns the cancel. */
 export const whenFree = (run: () => void, name: string): (() => void) =>
-  work.whenFree(named(name, run));
+  backgroundWorkWhenFree(run, name);
 
 /** Resolves on the next free turn, for [name]'s work. */
 export const freeTurn = (name: string): Promise<void> =>

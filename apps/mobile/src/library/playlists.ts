@@ -20,7 +20,7 @@ import { WaveNative, type PlaylistPhoto } from "@/native/waveNative";
 
 import { showError } from "@/overlay/alert";
 import { offerUndo } from "@/overlay/undoToast";
-import { markQueuedPlaylistItems } from "@/playback/actions";
+import { announcePlaylistQueueChange } from "@/playback/playlistQueueEvents";
 
 import { countNotified } from "@wave/client/db/playlistWork";
 import { LibraryStore, type LibraryStoreError } from "./LibraryStore";
@@ -30,6 +30,7 @@ import type { PlaylistsDeletion } from "@wave/client/db/playlistDeletion";
 import { publishLibraryChange } from "./libraryChanges";
 import { dropGonePins } from "./playlistOrder";
 import { appRuntime } from "./runtime";
+import { onPlaylistChange } from "./playlistChangeEvents";
 
 /** Bumped after every playlist edit, for what follows it (`onPlaylistsEdited`). */
 const playlistsVersion = makeExternalStore(0);
@@ -60,6 +61,14 @@ export const playlistsChanged = (playlistIds?: readonly number[], burst = false)
   // A deleted playlist's image goes with it.
   tidyPlaylistImages();
 };
+
+onPlaylistChange(({ playlistIds, burst }) => playlistsChanged(playlistIds, burst));
+
+const markQueuedPlaylistItems = (
+  playlistId: number,
+  itemIds: readonly number[],
+  removed: boolean,
+): void => announcePlaylistQueueChange({ playlistId, itemIds, removed });
 
 /**
  * Runs a playlist edit, then announces it (for [playlistId] alone, when it

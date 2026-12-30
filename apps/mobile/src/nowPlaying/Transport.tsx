@@ -25,8 +25,6 @@ import { usePlayerExpansionStyle } from "./playerExpansion";
 
 import { HoldSkipLabel, restartSong, useHoldSkip } from "./HoldSkip";
 
-export { EDITING_OPACITY } from "@/motion/useDimming";
-
 /** The play button's size. */
 const PLAY = CELL * 9;
 /** Previous's and Next's. */

@@ -1,7 +1,7 @@
 import { RADIUS } from "@wave/core";
 import { useEffect, useLayoutEffect, useRef, type ComponentRef } from "react";
 import { Dimensions, View } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 
 import { Artwork } from "../Artwork";
 import { TileCheck } from "../CheckCell";
@@ -14,7 +14,8 @@ import {
   artworkTransform,
   rememberArtworkOpening,
 } from "@/motion/measuredArtwork";
-import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
+import { animateArtworkReturn } from "@/motion/artworkFlight";
+import { useReducedMotion } from "@/motion/motionDuration";
 
 import { CAPTION_TOP, CardDetail, CardRow, CardTile, CardTitle } from "./CardParts";
 
@@ -101,15 +102,7 @@ export function AlbumCard({
           const { width, height } = Dimensions.get("window");
           if (!artworkFrameIsVisible(current, width, height)) return false;
           const target = artworkTransform(settledFrame, current!);
-          const duration = motionDuration(420);
-          x.set(target.translateX);
-          y.set(target.translateY);
-          sx.set(target.scaleX);
-          sy.set(target.scaleY);
-          x.set(withTiming(0, timingConfig(duration)));
-          y.set(withTiming(0, timingConfig(duration)));
-          sx.set(withTiming(1, timingConfig(duration)));
-          sy.set(withTiming(1, timingConfig(duration)));
+          animateArtworkReturn(target, x, y, sx, sy);
           return true;
         },
         isCurrent: () =>
