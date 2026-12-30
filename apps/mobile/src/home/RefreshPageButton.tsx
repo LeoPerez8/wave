@@ -8,7 +8,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-import { CELL } from "@/catalog/grid";
+import { CELL, grid } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 
@@ -16,7 +16,7 @@ import { QUEUE_FOOTER } from "./homeOpening";
 
 const TURN_MS = 600;
 /** Reaches the screen's edge, the empty footer beside it and the gap over the next heading. */
-const REACH = { left: CELL * 5, right: CELL * 2, bottom: CELL * 2 } as const;
+const REACH = { left: CELL * 5, right: grid.margin, bottom: CELL * 2 } as const;
 
 /** Magic Queue's Refresh: each tap turns its icon once, the way its arrows point. */
 export function RefreshPageButton({

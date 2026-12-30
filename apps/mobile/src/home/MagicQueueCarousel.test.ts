@@ -17,6 +17,8 @@ interface Harness {
   scrollViewsUnmounted: number;
   reduced: boolean;
   timed: number[];
+  /** The UI thread is behind: a shared value still reads as it was. */
+  stuck: boolean;
 }
 
 const harness: Harness = {
@@ -25,6 +27,7 @@ const harness: Harness = {
   scrollViewsUnmounted: 0,
   reduced: false,
   timed: [],
+  stuck: false,
 };
 Object.assign(globalThis, { [HARNESS]: harness });
 
@@ -44,7 +47,7 @@ const [{ CarouselPageDots, MagicQueueCarousel }] = await loadWithStubs<
       export const useSharedValue = (initial) =>
         useState(() => {
           let value = initial;
-          return { get: () => value, set: (next) => { value = next; } };
+          return { get: () => value, set: (next) => { if (!${shared}.stuck) value = next; } };
         })[0];
       export const useAnimatedScrollHandler = (handler, deps = []) =>
         useMemo(() => {
@@ -199,9 +202,19 @@ test("the dots draw at most five, and the pill moves to the page in sight unless
   act(() => renderer.update(row(11)));
   assert.deepEqual(harness.timed, [11, 9], "the pill and the run move together");
   assert.deepEqual(dots(), middle);
+  // Turned on and straight back before the first move is drawn: the move back is still asked for.
+  harness.timed = [];
+  harness.stuck = true;
+  act(() => renderer.update(row(12)));
+  act(() => renderer.update(row(11)));
+  assert.deepEqual(harness.timed, [12, 10, 11, 9]);
+  harness.stuck = false;
+  harness.timed = [];
+  act(() => renderer.update(row(10)));
+  harness.timed = [];
   harness.reduced = true;
   act(() => renderer.update(row(12)));
-  assert.equal(harness.timed.length, 2, "no animation");
+  assert.deepEqual(harness.timed, [], "no animation");
   assert.deepEqual(dots(), middle);
   harness.reduced = false;
   act(() => renderer.unmount());

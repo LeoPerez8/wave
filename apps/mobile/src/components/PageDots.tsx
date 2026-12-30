@@ -1,5 +1,5 @@
 import { fullRadius, MOTION_MS } from "@wave/core";
-import { memo, useEffect } from "react";
+import { memo, useEffect, useRef } from "react";
 import { View } from "react-native";
 import Animated, {
   Easing,
@@ -43,9 +43,14 @@ export const PageDots = memo(function PageDots({
   const first = Math.min(count - drawn, Math.max(0, index - Math.floor(drawn / 2)));
   const page = useSharedValue(index);
   const start = useSharedValue(first);
+  // Where each was last sent. A read of the value can lag behind a move just asked for, and
+  // skipping the move back would leave the pill on the page passed through.
+  const sent = useRef({ index, first });
   useEffect(() => {
-    const move = (value: SharedValue<number>, to: number) => {
-      if (value.get() === to) return;
+    const before = sent.current;
+    sent.current = { index, first };
+    const move = (value: SharedValue<number>, was: number, to: number) => {
+      if (was === to) return;
       value.set(
         reduced
           ? to
@@ -55,8 +60,8 @@ export const PageDots = memo(function PageDots({
             }),
       );
     };
-    move(page, index);
-    move(start, first);
+    move(page, before.index, index);
+    move(start, before.first, first);
   }, [page, start, index, first, reduced]);
   // One more on each side, to fade as the run slides.
   const from = Math.max(0, first - 1);
