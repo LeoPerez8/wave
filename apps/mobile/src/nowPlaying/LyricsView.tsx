@@ -41,9 +41,11 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type ComponentRef,
 } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, useWindowDimensions, View } from "react-native";
 import Animated, {
+  Easing,
   LayoutAnimationConfig,
   interpolateColor,
   useAnimatedReaction,
@@ -73,6 +75,7 @@ import { positionState, type PlaybackState } from "@/playback/Player";
 import { setKaraokeOn, useKaraokeOn } from "@/settings/karaoke";
 import { setLyricsTranslationOn, useLyricsTranslationOn } from "@/settings/lyricsTranslation";
 import { closeLyricCard, openLyricCard } from "@/share/lyricCard";
+import { measureRectNow } from "@/motion/measureRect";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { DismissArea } from "./DismissArea";
@@ -94,7 +97,7 @@ import { geniusAboutKey, useGenius, type GeniusAboutCard } from "./useGenius";
 import { useLibraryLyrics, type LibraryLyricsShown } from "./useLibraryLyrics";
 import { useLyricsTranslation, type TranslationShown } from "./useLyricsTranslation";
 import { useNonDLyrics, type NonDLyricsShown } from "./useNonDLyrics";
-import { lyricAnchorScrollOffset } from "./lyricsMotion";
+import { lyricAnchorTranslateY, lyricMotionRectsVisible } from "./lyricsMotion";
 
 /** Where the sung line rests, as a fraction of the view's height from its top. */
 const ANCHOR = 0.3;
@@ -117,6 +120,7 @@ const LINE_INSET = {
 interface Picking {
   readonly isSelected: (index: number) => boolean;
   readonly onTap: (index: number) => void;
+  readonly registerLine: (index: number, view: ComponentRef<typeof View> | null) => void;
 }
 
 /** The backdrop of a selected line: the ink, faint. */
@@ -334,10 +338,13 @@ type LineProps = {
   onSeek: (line: LyricLine, index: number) => void;
   onPick: (index: number) => void;
   onLayoutLine: (index: number, y: number, height: number) => void;
+  onLineRef?: ((index: number, view: ComponentRef<typeof View> | null) => void) | undefined;
   /** This line carries [sungMark]: the sung one, or the one a pinch holds still. */
   marked: boolean;
   /** Where a pinch measures the sung line. */
   sungMark: AnimatedRef<View>;
+  /** Holds the visible sung line while translated rows above it animate. */
+  anchorShift: SharedValue<number>;
   /** The pinched size of the words, their translation and the room around them. */
   sizes: LyricsScaleStyles;
 };
@@ -412,8 +419,10 @@ const SyncedLine = memo(function SyncedLine({
   onSeek,
   onPick,
   onLayoutLine,
+  onLineRef,
   marked,
   sungMark,
+  anchorShift,
   sizes,
 }: LineProps) {
   const moving = useContext(LyricsMoving);
@@ -434,13 +443,22 @@ const SyncedLine = memo(function SyncedLine({
   const tint = useAnimatedStyle(() => ({
     color: interpolateColor(lit.get(), [0, 1], [dim, foreground]),
   }));
+  const anchored = useAnimatedStyle(() => ({
+    transform: [{ translateY: current ? anchorShift.get() : 0 }],
+  }));
   const translationTint = useAnimatedStyle(() => ({
     color: interpolateColor(lit.get(), [0, 1], [dim, picking ? translationLit : dimTone]),
   }));
 
   return (
     <Animated.View
-      layout={moving ? rowTransition : undefined}
+      ref={
+        picking && onLineRef
+          ? (view: ComponentRef<typeof View> | null) => onLineRef(index, view)
+          : undefined
+      }
+      layout={moving && !current ? rowTransition : undefined}
+      style={current ? anchored : undefined}
       onLayout={(event) =>
         onLayoutLine(index, event.nativeEvent.layout.y, event.nativeEvent.layout.height)
       }
@@ -601,6 +619,7 @@ function SyncedLyrics({
   // Where the sung line and the first line sit, for a pinch on the UI thread (`PinchableLyrics`).
   const sungTop = useSharedValue(-1);
   const linesTop = useSharedValue(0);
+  const anchorShift = useSharedValue(0);
   const sungMark = useAnimatedRef<View>();
   // The line a pinch holds still keeps the mark while the song moves on to the next one.
   const [heldLine, setHeldLine] = useState<number | null>(null);
@@ -641,9 +660,9 @@ function SyncedLyrics({
   /** Tells a pinch where the sung line and the first line sit now. */
   const publishTops = useCallback((): void => {
     const at = currentIndex.current;
-    sungTop.set(at < 0 ? -1 : (offsets.current[at]?.y ?? -1));
+    sungTop.set(at < 0 ? -1 : (offsets.current[at]?.y ?? -1) + anchorShift.get());
     linesTop.set(offsets.current[0]?.y ?? 0);
-  }, [sungTop, linesTop]);
+  }, [sungTop, linesTop, anchorShift]);
 
   // Translation can add or remove height above the sung line. Remember its old
   // content coordinate so the layout callback can compensate the scroll once.
@@ -660,9 +679,10 @@ function SyncedLyrics({
   useEffect(() => {
     if (currentIndex.current === index) return;
     currentIndex.current = index;
+    anchorShift.set(0);
     if (!pinching.current) publishTops();
     step("lineChanged");
-  }, [index, step, publishTops]);
+  }, [index, step, publishTops, anchorShift]);
 
   const stopResume = useCallback((): void => {
     if (resume.current !== null) clearTimeout(resume.current);
@@ -715,18 +735,24 @@ function SyncedLyrics({
       const anchor = pendingAnchor.current;
       if (anchor?.index === at) {
         pendingAnchor.current = null;
-        const corrected = lyricAnchorScrollOffset({
+        const corrected = lyricAnchorTranslateY({
           previousLineY: anchor.y,
           nextLineY: y,
           lineHeight: previous?.height ?? lineHeight,
           scrollOffset: scrollOffset.current,
           viewportHeight: height,
         });
-        if (corrected !== null) scrollLyricsTo(scroll, corrected, false);
+        if (corrected !== null)
+          anchorShift.set(
+            withTiming(corrected, {
+              duration: MOTION_MS.skipIn,
+              easing: Easing.out(Easing.exp),
+            }),
+          );
       }
       if (!pinching.current && (at === 0 || at === currentIndex.current)) publishTops();
     },
-    [height, publishTops, scroll],
+    [height, publishTops, anchorShift],
   );
 
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -822,8 +848,10 @@ function SyncedLyrics({
           onSeek={onSeek}
           onPick={onPick}
           onLayoutLine={onLayoutLine}
+          onLineRef={picking?.registerLine}
           marked={at === markedAt}
           sungMark={sungMark}
+          anchorShift={anchorShift}
           sizes={sizes}
         />
       ))}
@@ -947,7 +975,11 @@ function UnsyncedLyrics({
         }
         const selected = picking.isSelected(at);
         return (
-          <Animated.View key={at} layout={moving ? rowTransition : undefined}>
+          <Animated.View
+            key={at}
+            ref={(view: ComponentRef<typeof View> | null) => picking.registerLine(at, view)}
+            layout={moving ? rowTransition : undefined}
+          >
             <Press
               verbatim
               accessibilityRole="button"
@@ -1256,6 +1288,7 @@ export function LyricsView({
   onShowPlayer: () => void;
 }) {
   const { strings } = useLocalisation();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const foreground = useThemeColor("foreground");
   const dimTone = useMemo(
     () =>
@@ -1322,6 +1355,16 @@ export function LyricsView({
   } | null>(null);
   const isPicking = picked !== null && picked.song === song && lines !== null;
   const selection = isPicking ? picked.selection : null;
+  const artworkMotionRef = useRef<ComponentRef<typeof View> | null>(null);
+  const artworkMotionRect = useRef<ReturnType<typeof measureRectNow>>(undefined);
+  const lineMotionRefs = useRef<Array<ComponentRef<typeof View> | null>>([]);
+  const registerArtwork = useCallback((view: ComponentRef<typeof View> | null) => {
+    artworkMotionRef.current = view;
+    if (view !== null) artworkMotionRect.current = measureRectNow(view);
+  }, []);
+  const registerLine = useCallback((index: number, view: ComponentRef<typeof View> | null) => {
+    lineMotionRefs.current[index] = view;
+  }, []);
 
   // Back leaves picking (the card's preview, over it, takes Back first).
   useEffect(() => {
@@ -1353,15 +1396,41 @@ export function LyricsView({
   const picking = useMemo<Picking | null>(
     () =>
       isPicking && lines !== null
-        ? { isSelected: (at) => isLyricLineSelected(lines, selection, at), onTap }
+        ? {
+            isSelected: (at) => isLyricLineSelected(lines, selection, at),
+            onTap,
+            registerLine,
+          }
         : null,
-    [isPicking, lines, selection, onTap],
+    [isPicking, lines, selection, onTap, registerLine],
   );
 
   const shared = lines === null ? [] : sharedLyricLines(lines, selection);
 
   const next = (): void => {
     if (shared.length === 0) return;
+    const artwork = measureRectNow(artworkMotionRef.current) ?? artworkMotionRect.current;
+    const selected =
+      lines === null
+        ? []
+        : lines.flatMap((_, index) =>
+            isLyricLineSelected(lines, selection, index) ? [index] : [],
+          );
+    const measured = selected.map((index) => measureRectNow(lineMotionRefs.current[index]));
+    const source =
+      artwork !== undefined && measured.every((rect) => rect !== undefined)
+        ? { artwork, lines: measured as NonNullable<(typeof measured)[number]>[] }
+        : undefined;
+    const motion =
+      source !== undefined &&
+      lyricMotionRectsVisible(source, {
+        left: 0,
+        top: 0,
+        right: windowWidth,
+        bottom: windowHeight,
+      })
+        ? source
+        : undefined;
     openLyricCard({
       title: item.title ?? strings.playbackText.unknownTitle,
       artist: item.artist ?? strings.playbackText.unknownArtist,
@@ -1369,6 +1438,7 @@ export function LyricsView({
       artworkUri: item.artworkUri ?? undefined,
       lines: shared,
       colours: lyricCardColours(palette),
+      ...(motion === undefined ? {} : { motion }),
     });
   };
 
@@ -1384,7 +1454,11 @@ export function LyricsView({
             ) : (
               <View className="flex-row items-center">
                 <View className="flex-1">
-                  <TrackHeader item={item} onShowPlayer={onShowPlayer} />
+                  <TrackHeader
+                    item={item}
+                    onShowPlayer={onShowPlayer}
+                    artworkRef={registerArtwork}
+                  />
                 </View>
                 {lines !== null && (
                   // The icon's 48dp target reaches past the margin, so the glyph lines up with it.
