@@ -38,6 +38,10 @@ test("a slot mounts at rest, resizes once per change and retargets a closing gap
     measure(52);
     measure(52);
     assert.equal(timedAnimations(), 0);
+    // The same content a pixel off, as rounding gives it while the slot moves (2.8125 px per dp).
+    measure(52 - 1 / 2.8125);
+    measure(52);
+    assert.equal(timedAnimations(), 0);
     measure(0);
     assert.equal(timedAnimations(), 1);
     measure(72);
