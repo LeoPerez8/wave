@@ -5,6 +5,8 @@ import { Text } from "@/components/Text";
 
 import { CELL } from "@/catalog/grid";
 import { TextButton } from "@/components/TextButton";
+import { Crossfade } from "@/motion/Crossfade";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { confirmAction } from "@/overlay/alert";
 import type { MenuChoice } from "@/overlay/MenuChoices";
@@ -52,15 +54,15 @@ export function DownloadGroupControls({
   return (
     <View className="flex-row flex-wrap items-center" style={{ columnGap: CELL * 3 }}>
       {!pause.all && (
-        <TextButton
-          motion="none"
-          labelVariant={labelVariant}
-          label={paused ? resumeDownloads : pauseDownloads}
-          onPress={() => toggleDownloadGroup(group, paused)}
-        />
+        <Crossfade swapKey={paused ? "resume" : "pause"}>
+          <TextButton
+            labelVariant={labelVariant}
+            label={paused ? resumeDownloads : pauseDownloads}
+            onPress={() => toggleDownloadGroup(group, paused)}
+          />
+        </Crossfade>
       )}
       <TextButton
-        motion="none"
         tone="destructive"
         labelVariant={labelVariant}
         label={strings.downloads.run.cancelGroup}
@@ -79,14 +81,17 @@ export function DownloadProgressLine({
 }: {
   download: { readonly progress: string | null; readonly group: string | null };
 }) {
-  if (progress === null) return null;
   return (
-    <>
-      <Text variant="footnote" tone="accent" tabular>
-        {progress}
-      </Text>
-      {group !== null && <DownloadGroupControls group={group} />}
-    </>
+    <MotionSlot active={progress !== null}>
+      {progress === null ? null : (
+        <View>
+          <Text variant="footnote" tone="accent" tabular>
+            {progress}
+          </Text>
+          {group !== null && <DownloadGroupControls group={group} />}
+        </View>
+      )}
+    </MotionSlot>
   );
 }
 

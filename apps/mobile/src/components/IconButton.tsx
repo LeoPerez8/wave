@@ -31,6 +31,8 @@ export type IconButtonProps = Omit<ComponentProps<typeof Press>, "children"> &
     ink?: string | undefined;
     /** A custom face, such as a theme swatch or an animated glyph. */
     children?: ReactNode | ((color: string) => ReactNode);
+    /** Renders the icon face with its resolved ink while preserving regular children semantics. */
+    renderIcon?: ((color: string) => ReactNode) | undefined;
   };
 
 /**
@@ -48,6 +50,7 @@ export function IconButton({
   fillOpacity,
   ink,
   children,
+  renderIcon,
   size,
   iconSize,
   strokeWidth,
@@ -100,7 +103,8 @@ export function IconButton({
         style,
       ]}
     >
-      {(typeof children === "function" ? children(color) : children) ??
+      {renderIcon?.(color) ??
+        (typeof children === "function" ? children(color) : children) ??
         (Icon && <Icon size={look.iconSize} color={color} strokeWidth={look.strokeWidth} />)}
       {caption !== undefined && (
         <PlainText

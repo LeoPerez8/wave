@@ -1466,6 +1466,42 @@ test("visible queue rows close a removed entry's space without animating recycle
   }
 });
 
+test("shuffle animates only reordered upcoming rows while the current entry stays anchored", async () => {
+  const before = queueAt(1, ["k0", "k1", "k2", "k3"]);
+  const renderer = await drawQueue(before);
+  const upcoming = () =>
+    ((scope().list?.data ?? []) as { kind: string; entry?: { key: string } }[])
+      .filter((row) => row.kind === "upNext")
+      .map((row) => row.entry!.key);
+  try {
+    const shuffled = {
+      ...before,
+      entries: [before.entries[0]!, before.entries[1]!, before.entries[3]!, before.entries[2]!],
+      shuffle: true,
+    };
+    await act(() => show(shuffled));
+    assert.equal(shuffled.entries[shuffled.index]?.key, "k1");
+    assert.deepEqual(upcoming(), ["k3", "k2"]);
+    const animate = scope().list!.itemLayoutAnimation as (frame: Record<string, number>) => {
+      initialValues: { originY?: number };
+      animations: { originY?: number };
+    };
+    const frame = {
+      currentOriginY: 176,
+      targetOriginY: 120,
+      currentGlobalOriginY: 320,
+      targetGlobalOriginY: 264,
+      windowHeight: 800,
+      currentHeight: 56,
+      targetHeight: 56,
+    };
+    assert.equal(animate(frame).initialValues.originY, frame.currentOriginY);
+    assert.equal(animate(frame).animations.originY, frame.targetOriginY);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
 test("finishing a Magic Queue above the sticky heading keeps the song under the finger", async () => {
   scope().opening = { sessionId: "session", phase: "refining" };
   const state = {
@@ -1488,7 +1524,7 @@ test("finishing a Magic Queue above the sticky heading keeps the song under the 
   }
 });
 
-test("only a fresh lined-up song enters from the side and briefly lights up", async (t) => {
+test("a fresh lined-up song opens space and fades in without a side flash", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const list = withAdded(1, 3);
   const renderer = await drawQueue(list);
@@ -1510,12 +1546,12 @@ test("only a fresh lined-up song enters from the side and briefly lights up", as
     await act(() => show(next));
     const visible = { targetGlobalOriginY: 220, targetHeight: 56, windowHeight: 800 };
     const effects = entering();
-    assert.equal(effects.length, 2);
-    const [slide, glow] = effects.map((effect) => effect(visible));
-    assert.ok(slide.initialValues.transform[0].translateX < 0);
-    assert.equal(slide.animations.transform[0].translateX, 0);
-    assert.ok(glow.initialValues.opacity > 0);
-    assert.equal(glow.animations.opacity, 0);
+    assert.equal(effects.length, 1);
+    const [fade] = effects.map((effect) => effect(visible));
+    assert.equal(fade.initialValues.opacity, 0);
+    assert.equal(fade.animations.opacity, 1);
+    assert.equal(fade.initialValues.transform, undefined);
+    assert.equal(fade.animations.transform, undefined);
     for (const effect of effects)
       assert.deepEqual(effect({ ...visible, targetGlobalOriginY: 910 }).animations, {});
     await act(() => t.mock.timers.tick(1500));
