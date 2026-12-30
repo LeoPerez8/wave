@@ -111,6 +111,19 @@ left edge.
 - An image being shared never holds a change half way: colours and copies land before it's drawn.
 - A destination that can say why it's disabled keeps that line's room, so the answer moves nothing.
 
+## The cover over a crossfade (#3340)
+
+- **The cover turns on the beat.** When a song ends on its own with Crossfade or Smart Crossfade on, the
+  player's cover gathers at the edge, creeps in on each beat and crosses the rest to end on one. The owner
+  wants it always the same 2 s, so with little or no overlap it goes on over the new song's first moments.
+  - It lands inside them, on the beat nearest the study's: usually 1 to 1.8 s in.
+  - The beat is Smart Crossfade's own measurement. Without one, as with seconds chosen by hand, it keeps
+    the study's pace.
+  - With both off, and in any change made by hand, the cover keeps its ordinary change.
+- Pausing holds it; a skip or a seek ends it quickly from there. The cover answers touches throughout.
+- With Remove animations the covers still fade over the overlap, 2 s at most, because the sound changes
+  gradually too.
+
 ## Mini player, tab bar, toasts and menus (#3310)
 
 - The mini player's title and artist fade to the next song's when it changes by itself or from a
