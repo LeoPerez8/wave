@@ -1,4 +1,4 @@
-import { useReducedMotion } from "@/motion/motionDuration";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { useLocalisation } from "@/localisation/localisation";
 import IconLanguage from "@tabler/icons-react-native/IconLanguage";
 import IconMicrophone2 from "@tabler/icons-react-native/IconMicrophone2";
@@ -45,7 +45,6 @@ import {
 } from "react";
 import { ActivityIndicator, useWindowDimensions, View } from "react-native";
 import Animated, {
-  Easing,
   LayoutAnimationConfig,
   interpolateColor,
   useAnimatedReaction,
@@ -97,7 +96,7 @@ import { geniusAboutKey, useGenius, type GeniusAboutCard } from "./useGenius";
 import { useLibraryLyrics, type LibraryLyricsShown } from "./useLibraryLyrics";
 import { useLyricsTranslation, type TranslationShown } from "./useLyricsTranslation";
 import { useNonDLyrics, type NonDLyricsShown } from "./useNonDLyrics";
-import { lyricAnchorTranslateY, lyricMotionRectsVisible } from "./lyricsMotion";
+import { lyricAnchorScrollOffset, lyricMotionRectsVisible } from "./lyricsMotion";
 
 /** Where the sung line rests, as a fraction of the view's height from its top. */
 const ANCHOR = 0.3;
@@ -343,8 +342,6 @@ type LineProps = {
   marked: boolean;
   /** Where a pinch measures the sung line. */
   sungMark: AnimatedRef<View>;
-  /** Holds the visible sung line while translated rows above it animate. */
-  anchorShift: SharedValue<number>;
   /** The pinched size of the words, their translation and the room around them. */
   sizes: LyricsScaleStyles;
 };
@@ -422,7 +419,6 @@ const SyncedLine = memo(function SyncedLine({
   onLineRef,
   marked,
   sungMark,
-  anchorShift,
   sizes,
 }: LineProps) {
   const moving = useContext(LyricsMoving);
@@ -437,14 +433,13 @@ const SyncedLine = memo(function SyncedLine({
 
   useEffect(() => {
     const to = on ? 1 : 0;
-    lit.set(reduceMotion ? to : withTiming(to, { duration: MOTION_MS.lyricHighlight }));
+    lit.set(
+      reduceMotion ? to : withTiming(to, timingConfig(motionDuration(MOTION_MS.lyricHighlight))),
+    );
   }, [on, reduceMotion, lit]);
 
   const tint = useAnimatedStyle(() => ({
     color: interpolateColor(lit.get(), [0, 1], [dim, foreground]),
-  }));
-  const anchored = useAnimatedStyle(() => ({
-    transform: [{ translateY: current ? anchorShift.get() : 0 }],
   }));
   const translationTint = useAnimatedStyle(() => ({
     color: interpolateColor(lit.get(), [0, 1], [dim, picking ? translationLit : dimTone]),
@@ -458,7 +453,6 @@ const SyncedLine = memo(function SyncedLine({
           : undefined
       }
       layout={moving && !current ? rowTransition : undefined}
-      style={current ? anchored : undefined}
       onLayout={(event) =>
         onLayoutLine(index, event.nativeEvent.layout.y, event.nativeEvent.layout.height)
       }
@@ -613,13 +607,18 @@ function SyncedLyrics({
   const reduceMotion = useReducedMotion();
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const [height, setHeight] = useState(0);
+  const contentHeight = useRef(0);
   const offsets = useRef<Array<{ readonly y: number; readonly height: number }>>([]);
   const scrollOffset = useRef(0);
   const pendingAnchor = useRef<{ readonly index: number; readonly y: number } | null>(null);
+  const pendingScrollCorrection = useRef<{
+    readonly previousY: number;
+    readonly nextY: number;
+    readonly lineHeight: number;
+  } | null>(null);
   // Where the sung line and the first line sit, for a pinch on the UI thread (`PinchableLyrics`).
   const sungTop = useSharedValue(-1);
   const linesTop = useSharedValue(0);
-  const anchorShift = useSharedValue(0);
   const sungMark = useAnimatedRef<View>();
   // The line a pinch holds still keeps the mark while the song moves on to the next one.
   const [heldLine, setHeldLine] = useState<number | null>(null);
@@ -660,9 +659,9 @@ function SyncedLyrics({
   /** Tells a pinch where the sung line and the first line sit now. */
   const publishTops = useCallback((): void => {
     const at = currentIndex.current;
-    sungTop.set(at < 0 ? -1 : (offsets.current[at]?.y ?? -1) + anchorShift.get());
+    sungTop.set(at < 0 ? -1 : (offsets.current[at]?.y ?? -1));
     linesTop.set(offsets.current[0]?.y ?? 0);
-  }, [sungTop, linesTop, anchorShift]);
+  }, [sungTop, linesTop]);
 
   // Translation can add or remove height above the sung line. Remember its old
   // content coordinate so the layout callback can compensate the scroll once.
@@ -679,10 +678,9 @@ function SyncedLyrics({
   useEffect(() => {
     if (currentIndex.current === index) return;
     currentIndex.current = index;
-    anchorShift.set(0);
     if (!pinching.current) publishTops();
     step("lineChanged");
-  }, [index, step, publishTops, anchorShift]);
+  }, [index, step, publishTops]);
 
   const stopResume = useCallback((): void => {
     if (resume.current !== null) clearTimeout(resume.current);
@@ -735,24 +733,15 @@ function SyncedLyrics({
       const anchor = pendingAnchor.current;
       if (anchor?.index === at) {
         pendingAnchor.current = null;
-        const corrected = lyricAnchorTranslateY({
-          previousLineY: anchor.y,
-          nextLineY: y,
+        pendingScrollCorrection.current = {
+          previousY: anchor.y,
+          nextY: y,
           lineHeight: previous?.height ?? lineHeight,
-          scrollOffset: scrollOffset.current,
-          viewportHeight: height,
-        });
-        if (corrected !== null)
-          anchorShift.set(
-            withTiming(corrected, {
-              duration: MOTION_MS.skipIn,
-              easing: Easing.out(Easing.exp),
-            }),
-          );
+        };
       }
       if (!pinching.current && (at === 0 || at === currentIndex.current)) publishTops();
     },
-    [height, publishTops, anchorShift],
+    [publishTops],
   );
 
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -814,7 +803,26 @@ function SyncedLyrics({
       }}
       scrollEventThrottle={16}
       // Lines laid out (or the view resized): put the sung line in place without a slide.
-      onContentSizeChange={() => step("laidOut")}
+      onContentSizeChange={(_, nextHeight) => {
+        contentHeight.current = nextHeight;
+        const correction = pendingScrollCorrection.current;
+        pendingScrollCorrection.current = null;
+        if (correction !== null) {
+          const corrected = lyricAnchorScrollOffset({
+            previousLineY: correction.previousY,
+            nextLineY: correction.nextY,
+            lineHeight: correction.lineHeight,
+            scrollOffset: scrollOffset.current,
+            viewportHeight: height,
+            contentHeight: nextHeight,
+          });
+          if (corrected !== null) {
+            scrollOffset.current = corrected;
+            scrollLyricsTo(scroll, corrected, false);
+          }
+        }
+        step("laidOut");
+      }}
       onScrollBeginDrag={() => {
         stopResume();
         step("fingerDown");
@@ -851,7 +859,6 @@ function SyncedLyrics({
           onLineRef={picking?.registerLine}
           marked={at === markedAt}
           sungMark={sungMark}
-          anchorShift={anchorShift}
           sizes={sizes}
         />
       ))}

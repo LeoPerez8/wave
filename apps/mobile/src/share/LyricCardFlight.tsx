@@ -10,6 +10,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { Text } from "@/components/Text";
+import { motionDuration, timingConfig } from "@/motion/motionDuration";
 import { lyricCardInk } from "@wave/core";
 
 import type { LyricCardContent } from "./lyricCard";
@@ -108,7 +109,7 @@ export function LyricCardFlight({
     progress.set(
       withTiming(
         reverse ? 0 : 1,
-        { duration: FLIGHT_MS, easing: Easing.out(Easing.cubic) },
+        { ...timingConfig(motionDuration(FLIGHT_MS)), easing: Easing.out(Easing.cubic) },
         (finished) => {
           if (finished) scheduleOnRN(onComplete);
         },

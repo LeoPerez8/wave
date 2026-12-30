@@ -1,26 +1,40 @@
-/**
- * The transform that keeps a line at the same viewport position after
- * translated text changes the content above it. Offscreen lines are left
- * alone so a background layout change never moves the reader to another verse.
- */
-export const lyricAnchorTranslateY = ({
+/** Scroll correction that holds a visible lyric at its viewport position. */
+export const lyricAnchorScrollOffset = ({
   previousLineY,
   nextLineY,
   lineHeight,
   scrollOffset,
   viewportHeight,
+  contentHeight,
 }: {
   readonly previousLineY: number;
   readonly nextLineY: number;
   readonly lineHeight: number;
   readonly scrollOffset: number;
   readonly viewportHeight: number;
+  readonly contentHeight: number;
 }): number | null => {
   const visible =
     previousLineY + lineHeight > scrollOffset && previousLineY < scrollOffset + viewportHeight;
   if (!visible || previousLineY === nextLineY) return null;
-  return previousLineY - nextLineY;
+  const maxScroll = Math.max(0, contentHeight - viewportHeight);
+  return Math.max(0, Math.min(maxScroll, scrollOffset + nextLineY - previousLineY));
 };
+
+/** Static card stays visible unless the complete measured flight can render. */
+export const lyricFlightCanHideCard = ({
+  active,
+  itemsReady,
+  frameReady,
+  reducedMotion,
+  exporting,
+}: {
+  readonly active: boolean;
+  readonly itemsReady: boolean;
+  readonly frameReady: boolean;
+  readonly reducedMotion: boolean;
+  readonly exporting: boolean;
+}): boolean => active && itemsReady && frameReady && !reducedMotion && !exporting;
 import type { OverlayRect } from "@wave/core";
 import type { LyricCardMotionRects } from "@/share/lyricCard";
 

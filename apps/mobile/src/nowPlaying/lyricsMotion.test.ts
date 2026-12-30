@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { lyricAnchorTranslateY, lyricMotionItems } from "./lyricsMotion.ts";
+import {
+  lyricAnchorScrollOffset,
+  lyricFlightCanHideCard,
+  lyricMotionItems,
+} from "./lyricsMotion.ts";
 
 const rect = (left: number, top: number, right: number, bottom: number) => ({
   left,
@@ -10,27 +14,29 @@ const rect = (left: number, top: number, right: number, bottom: number) => ({
   bottom,
 });
 
-test("a visible sung line stays at the same screen position when translated lines change height", () => {
+test("a visible sung line stays at its viewport position as a whole scroll adjusts", () => {
   assert.equal(
-    lyricAnchorTranslateY({
+    lyricAnchorScrollOffset({
       previousLineY: 430,
       nextLineY: 512,
       lineHeight: 58,
       scrollOffset: 390,
       viewportHeight: 600,
+      contentHeight: 1400,
     }),
-    -82,
+    472,
   );
 });
 
 test("translation layout does not pull an offscreen sung line into view", () => {
   assert.equal(
-    lyricAnchorTranslateY({
+    lyricAnchorScrollOffset({
       previousLineY: 120,
       nextLineY: 202,
       lineHeight: 58,
       scrollOffset: 400,
       viewportHeight: 600,
+      contentHeight: 1400,
     }),
     null,
   );
@@ -38,15 +44,56 @@ test("translation layout does not pull an offscreen sung line into view", () => 
 
 test("an unchanged lyric layout leaves the scroll offset alone", () => {
   assert.equal(
-    lyricAnchorTranslateY({
+    lyricAnchorScrollOffset({
       previousLineY: 430,
       nextLineY: 430,
       lineHeight: 58,
       scrollOffset: 390,
       viewportHeight: 600,
+      contentHeight: 1400,
     }),
     null,
   );
+});
+
+test("whole-scroll correction clamps at both ends without changing lyric row spacing", () => {
+  assert.equal(
+    lyricAnchorScrollOffset({
+      previousLineY: 430,
+      nextLineY: 512,
+      lineHeight: 58,
+      scrollOffset: 390,
+      viewportHeight: 600,
+      contentHeight: 900,
+    }),
+    300,
+  );
+  assert.equal(
+    lyricAnchorScrollOffset({
+      previousLineY: 430,
+      nextLineY: 120,
+      lineHeight: 58,
+      scrollOffset: 20,
+      viewportHeight: 600,
+      contentHeight: 1600,
+    }),
+    0,
+  );
+});
+
+test("card flight only hides the static card when its overlay is renderable", () => {
+  const ready = {
+    active: true,
+    itemsReady: true,
+    frameReady: true,
+    reducedMotion: false,
+    exporting: false,
+  };
+  assert.equal(lyricFlightCanHideCard(ready), true);
+  assert.equal(lyricFlightCanHideCard({ ...ready, frameReady: false }), false);
+  assert.equal(lyricFlightCanHideCard({ ...ready, itemsReady: false }), false);
+  assert.equal(lyricFlightCanHideCard({ ...ready, reducedMotion: true }), false);
+  assert.equal(lyricFlightCanHideCard({ ...ready, exporting: true }), false);
 });
 
 test("a visible cover and selected lines pair with their fitted-card positions in order", () => {

@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MOTION_MS } from "@wave/core";
 import { CELL, grid } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
-import { useReducedMotion } from "@/motion/motionDuration";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { measureRectNow } from "@/motion/measureRect";
 import type { OverlayRect } from "@wave/core";
 
@@ -27,12 +27,14 @@ export function SharePreviewFrame({
   onClose,
   renderPreview,
   renderOverlay,
+  onFrameReady,
   closing = false,
   children,
 }: {
   onClose: () => void;
   renderPreview: (area: PreviewArea) => ReactNode;
   renderOverlay?: ((frame: OverlayRect | undefined) => ReactNode) | undefined;
+  onFrameReady?: (ready: boolean) => void;
   closing?: boolean | undefined;
   children: ReactNode;
 }) {
@@ -46,7 +48,9 @@ export function SharePreviewFrame({
   const closingStyle = useAnimatedStyle(() => ({ opacity: opacity.get() }));
   useEffect(() => {
     opacity.set(
-      closing && !reduced ? withTiming(0, { duration: MOTION_MS.skipOut }) : Number(!closing),
+      closing && !reduced
+        ? withTiming(0, timingConfig(motionDuration(MOTION_MS.skipOut)))
+        : Number(!closing),
     );
   }, [closing, opacity, reduced]);
   useEffect(() => {
@@ -66,7 +70,11 @@ export function SharePreviewFrame({
           { paddingTop: insets.top, paddingBottom: insets.bottom + CELL * 3 },
           closingStyle,
         ]}
-        onLayout={() => setFrame(measureRectNow(preview.current))}
+        onLayout={() => {
+          const measured = measureRectNow(preview.current);
+          setFrame(measured);
+          onFrameReady?.(measured !== undefined);
+        }}
       >
         <View
           className="flex-row items-center"
