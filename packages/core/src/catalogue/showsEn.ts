@@ -3,10 +3,14 @@ import { formatNumber } from "../formatting.ts";
 
 export const showsEn = {
   country: "Country",
+  states: "States",
+  allStates: "All states",
   phoneRegion: "Phone's region",
   releases: "New music",
   level: "New music and shows",
   shelf: (country: string) => `Shows in ${country}`,
+  /** The same title with states chosen. */
+  statesShelf: "Shows in your states",
   /** The level card's place for shows while no Wave account is signed in (shows are asked through it). */
   signInForShows: "Sign in to a Wave account to follow shows too.",
   tickets: "Tickets",

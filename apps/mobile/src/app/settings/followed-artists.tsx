@@ -30,6 +30,7 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import { showError } from "@/overlay/alert";
 import { SearchField } from "@/search/SearchField";
 import { FollowCountryRow } from "@/settings/FollowCountryRow";
+import { ShowStatesRow } from "@/settings/ShowStatesRow";
 import { FollowArtistRow } from "@/settings/FollowLevelIcons";
 import { FollowSuggestions } from "@/settings/FollowSuggestions";
 import { setFollowedArtistsEnabled, useFollowedArtistsEnabled } from "@/settings/followedArtists";
@@ -172,6 +173,7 @@ export default function FollowedArtistsSettingsScreen() {
             />
             <Hairline />
             <FollowCountryRow />
+            <ShowStatesRow />
           </Animated.View>
         )}
         <SearchField

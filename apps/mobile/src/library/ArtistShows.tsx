@@ -5,43 +5,53 @@ import { Linking, View } from "react-native";
 import { Text } from "@/components/Text";
 import { TitleHead } from "@/catalog/TitleHead";
 import { CELL } from "@/catalog/grid";
-import { formatDate, type FollowShow } from "@wave/core";
+import { formatDate, showInStates, statesNarrow, type FollowShow } from "@wave/core";
 import { useFollow } from "./follows";
 import { useShowCards } from "@/home/upcomingShowCards";
 import { useFollowedArtistsEnabled } from "@/settings/followedArtists";
 import { useFollowCountry, useFollowCountryName } from "@/settings/followCountry";
+import { showStates } from "@/settings/showStates";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
-/** A shows-level artist's upcoming shows in the owner's country, soonest first; none otherwise. */
+/** A shows-level artist's upcoming shows in the owner's country and states, soonest first; none otherwise. */
 export function useArtistShows(name: string): readonly FollowShow[] {
   const follow = useFollow(name);
   const enabled = useFollowedArtistsEnabled();
   const country = useFollowCountry();
+  const states = showStates.useValue();
   const followed = useMemo(() => (follow === null ? [] : [follow]), [follow]);
   const level = enabled && follow?.level === "shows";
   const shows = useShowCards(followed, country, level);
   return useMemo(
-    () => (level ? shows.filter((show) => show.country === country) : NO_SHOWS),
-    [level, shows, country],
+    () =>
+      level
+        ? shows.filter((show) => show.country === country && showInStates(show, states))
+        : NO_SHOWS,
+    [level, shows, country, states],
   );
 }
 
 const NO_SHOWS: readonly FollowShow[] = [];
 
 /**
- * Shows in <Country>, a title over [shows] (#1957, `useArtistShows`'): a shows-level artist's
+ * Shows in <Country>, or in your states with some chosen, a title over [shows] (#1957, `useArtistShows`'): a shows-level artist's
  * upcoming shows, soonest first; absent with none.
  */
 export function ArtistShowsList({ shows: visible }: { shows: readonly FollowShow[] }) {
   const countryName = useFollowCountryName();
+  const country = useFollowCountry();
+  const states = showStates.useValue();
   const { language, strings } = useLocalisation();
+  const title = statesNarrow(country, states)
+    ? strings.shows.statesShelf
+    : strings.shows.shelf(countryName);
   const action = (show: FollowShow) =>
     show.announcement ? strings.upcomingShows.openAnnouncement : strings.shows.tickets;
   return (
     <MotionSlot>
       {visible.length === 0 ? null : (
         <View>
-          <TitleHead label={strings.shows.shelf(countryName)} wraps />
+          <TitleHead label={title} wraps />
           <View style={{ gap: CELL * 2 }}>
             {visible.map((show) => (
               <View key={show.id}>

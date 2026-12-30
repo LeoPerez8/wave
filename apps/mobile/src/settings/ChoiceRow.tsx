@@ -23,6 +23,7 @@ export function ChoiceRow({
   onPress,
   accessibilityLabel = label,
   lineRead = "hint",
+  role = "radio",
 }: {
   label: string;
   /** Always shown under the label and, by default, read as the radio entry's hint. */
@@ -35,12 +36,14 @@ export function ChoiceRow({
    * with the label (where a choice already sits), so it's heard with the name.
    */
   lineRead?: "hint" | "label";
+  /** A list where several can be chosen is of checkboxes. */
+  role?: "radio" | "checkbox";
 }) {
   const lineInLabel = lineRead === "label" && line !== undefined;
   return (
     <TextButton
       label={label}
-      accessibilityRole="radio"
+      accessibilityRole={role}
       accessibilityLabel={lineInLabel ? `${accessibilityLabel}, ${line}` : accessibilityLabel}
       accessibilityHint={lineInLabel ? undefined : line}
       accessibilityState={{ checked: chosen }}

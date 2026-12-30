@@ -1826,6 +1826,30 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       await press(currentLocalisation().strings.settings.preferences);
     },
   },
+  ...(["settings-show-states", "settings-show-states-card"] as const).map((name) => ({
+    ...screen(
+      name,
+      "/settings/followed-artists",
+      name === "settings-show-states"
+        ? "Preferences open in Brazil with São Paulo and Rio de Janeiro chosen for shows."
+        : "The States card with São Paulo and Rio de Janeiro ticked.",
+    ),
+    open: async () => {
+      await releaseNoticeSaid();
+      (await import("@/settings/followCountry")).followCountry.set("BR");
+      (await import("@/settings/showStates")).showStates.set(["RJ", "SP"]);
+      const { strings } = (await import("@/localisation/localisation")).currentLocalisation();
+      await press(strings.settings.preferences);
+      if (name === "settings-show-states-card") {
+        const row = await waitFor(() =>
+          [...document.querySelectorAll<HTMLElement>('[role="button"]')].find((node) =>
+            node.getAttribute("aria-label")?.startsWith(strings.shows.states),
+          ),
+        );
+        row.click();
+      }
+    },
+  })),
   ...["looks-next-page", "looks-next-failed"].map((name) => ({
     ...screen(
       name,

@@ -11,6 +11,7 @@
     // `apps/*/scripts/**` would cover a scripts folder inside an app's src: name each package.
     "scripts/**",
     "apps/{desktop,mobile,sync,updates}/scripts/**",
+    "packages/core/scripts/**",
     "{apps/mobile,packages/client,packages/core}/bench/**",
     // A trace build loads this polyfill first; nothing imports it.
     "apps/mobile/moduleInitTiming.js",

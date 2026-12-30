@@ -1,3 +1,4 @@
+import type { BrazilState } from "./brazilStates.ts";
 import {
   followFeed,
   type FollowedArtist,
@@ -23,6 +24,8 @@ export const homeFollowCards = (
     ytMusic?: boolean;
     blockExplicit?: boolean;
     country?: string;
+    /** Only when drawing: what is saved keeps every state's shows, for a state chosen later. */
+    states?: readonly BrazilState[];
     admitted?: HomeFollowSnapshot;
     hidden?: readonly string[];
     countedPlays?: readonly string[];

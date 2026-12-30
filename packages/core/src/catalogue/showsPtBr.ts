@@ -4,10 +4,13 @@ import type { showsEn } from "./showsEn.ts";
 import { artistPtBr } from "./untaggedPtBr.ts";
 export const showsPtBr: typeof showsEn = {
   country: "País",
+  states: "Estados",
+  allStates: "Todos os estados",
   phoneRegion: "Região do celular",
   releases: "Novas músicas",
   level: "Novas músicas e shows",
   shelf: (country: string) => `Shows em ${country}`,
+  statesShelf: "Shows nos seus estados",
   signInForShows: "Inicie sessão em uma Conta Wave para acompanhar shows também.",
   tickets: "Ingressos",
   newReleases: "Novos lançamentos",
