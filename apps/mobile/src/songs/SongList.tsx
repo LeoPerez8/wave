@@ -23,7 +23,7 @@ import { AlphabetSpine } from "@/catalog/AlphabetSpine";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
-import { BODY_LINE, CELL, songRowHeight, twoLineRowHeight } from "@/catalog/grid";
+import { BODY_LINE, CELL, grid, songRowHeight, twoLineRowHeight } from "@/catalog/grid";
 import { SpineRow } from "@/library/SpineHead";
 import type { Spine } from "@/library/useSpine";
 import { heldAnimatedListScroll, heldListScroll } from "@/motion/HeldScrollLock";
@@ -38,6 +38,7 @@ import { RowChecksContext } from "./rowChecks";
 import { RowInsetContext } from "./rowInset";
 import type { SongRowActions } from "./SongRow";
 import { useSongRows, type SongRowsOptions } from "./useSongRows";
+import { RankNumber } from "@/catalog/RankNumber";
 import { useStagedRows } from "./stagedRows";
 import { useMiniPlayerClearance } from "./miniPlayerClearance";
 import type { SongListEntry } from "./songListSources";
@@ -438,6 +439,8 @@ export function SongPreview<T>(
     immediate?: boolean | undefined;
     /** Matching rows move between their positions when a live ranking changes. */
     animateChanges?: boolean | undefined;
+    /** Rank identities move under labels that stay attached to their visible positions. */
+    fixedRankLabels?: boolean | undefined;
   },
 ) {
   const { render } = useSongRows(props);
@@ -476,6 +479,27 @@ export function SongPreview<T>(
             render(item, index)
           )}
         </Fragment>
+      ))}
+      {props.fixedRankLabels && <FixedRankLabels count={Math.min(shown, props.data.length)} />}
+    </View>
+  );
+}
+
+/** Rank labels stay at the slots while keyed song rows animate between them. */
+function FixedRankLabels({ count }: { count: number }) {
+  const { fontScale } = useWindowDimensions();
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      className="absolute top-0"
+      style={{ left: grid.stateCell + CELL * 1.5 }}
+    >
+      {Array.from({ length: count }, (_, index) => (
+        <View key={index} style={{ height: twoLineRowHeight(fontScale) }}>
+          <RankNumber rank={index + 1} top={index === 0} width={grid.rankCell} />
+        </View>
       ))}
     </View>
   );

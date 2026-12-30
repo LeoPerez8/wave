@@ -540,8 +540,7 @@ The owner chose a tilted stamp on the ticket's stub over a pill on the portrait 
 
 ## Motion studies for playback, history and Stats (#3239, 2026-12-30)
 
-The owner approved the interactive studies in `round.html`, `one.html`, `two.html`, `w.html`,
-`more.html`, `six.html` and `four.html` for one Android release. The approved moments are the
+The owner approved the interactive studies attached to #3239 for one Android release. The approved moments are the
 mini player opening from its thumbnail, theme colour spreading from the swatch with artwork
 unchanged, History following its visible date across midnight, period rankings moving matching
 entries while labels stay fixed, selection checks, period and tab changes, filters, and settings
@@ -554,6 +553,6 @@ pinned playlists move into their group. Discovery ranks and expansion move in pl
 Taste data appears in reserved space; Look states crossfade and YouTube Music settings resize.
 
 **Rejected:** a new Magic Queue effect, the eclipse or timer, and an album-only favorite. Keep the
-existing track favorite response. The owner also selected Search's in-place crossfade, a queue
-entry that opens space and fades in, and 8 dp of main-tab travel; those choices belong to #3245
-and #3241 respectively.
+existing track favorite response. Search's in-place crossfade, a queue entry that opens space and
+fades in, and 8 dp of main-tab travel are approved replacements tracked in #3245 and #3241.
+Suggestion travel remains conditional on #3248.
