@@ -61,6 +61,11 @@ export const MOTION_MS = {
   coverToLyrics: 560,
   /** The same three flying to Share Song's card and back. */
   coverToShare: 640,
+  /** A tapped portrait growing into the artist page's photo, and back. */
+  portraitToPage: 620,
+  /** An accepted invite's bar folding into your picture, which then rises to the members line. */
+  inviteFold: 340,
+  inviteRise: 560,
   /** An accepted party request going down to its place in the queue. */
   requestAccepted: 760,
   /** A Look's card growing into the whole app, and the app going back into it. */

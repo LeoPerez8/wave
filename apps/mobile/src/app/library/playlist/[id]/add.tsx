@@ -1,6 +1,7 @@
 import { useLocalisation } from "@/localisation/localisation";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import {
+  MOTION_MS,
   playlistAddVisit,
   playlistSongKey,
   settlePlaylistAddVisit,
@@ -20,6 +21,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { SongRow } from "@wave/client";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { CELL, grid } from "@/catalog/grid";
+import { Crossfade } from "@/motion/Crossfade";
+import { useRowArrivals } from "@/motion/rowArrivals";
 import { SearchField } from "@/search/SearchField";
 import { noSongsMessage, songResults } from "@/search/rows";
 import { useSearchIndex } from "@/search/searchIndex";
@@ -178,6 +181,9 @@ export default function AddPlaylistSongsScreen() {
     [shownVisit, toggle],
   );
   const renderSong = useCallback((song: AddSong) => asListEntry(song), []);
+  // Songs from YouTube Music join those found on the phone. As the query is typed, rows just land.
+  const { decorateRow } = useRowArrivals(songs, keyOf, { scope: query, fresh: "still" });
+  const extraData = useMemo(() => ({ shownVisit, decorateRow }), [shownVisit, decorateRow]);
   const noResults = results !== null && !searching && songs.length === 0;
   return (
     <View className="flex-1 bg-background">
@@ -193,30 +199,37 @@ export default function AddPlaylistSongsScreen() {
           accessibilityLabel={strings.playbackText.searchSongs}
         />
       </View>
-      {query.trim() === "" ? (
-        <View className="flex-1" />
-      ) : noResults ? (
-        <EmptyState
-          icon={IconSearch}
-          title={strings.playbackText.noResults}
-          message={noSongsMessage(query, ytView, block, language)}
-        />
-      ) : (
-        <SongList
-          className="flex-1"
-          data={songs}
-          keyExtractor={(song) => keyOf(song)}
-          song={renderSong}
-          context={CONTEXT}
-          selection={selection}
-          onPlay={(song) => void toggle(song)}
-          onMenu={ignore}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
-          extraData={shownVisit}
-        />
-      )}
+      <Crossfade
+        swapKey={query.trim() === "" ? "blank" : noResults ? "none" : "songs"}
+        duration={MOTION_MS.searchCrossfade}
+        style={{ flex: 1 }}
+      >
+        {query.trim() === "" ? (
+          <View className="flex-1" />
+        ) : noResults ? (
+          <EmptyState
+            icon={IconSearch}
+            title={strings.playbackText.noResults}
+            message={noSongsMessage(query, ytView, block, language)}
+          />
+        ) : (
+          <SongList
+            className="flex-1"
+            data={songs}
+            keyExtractor={(song) => keyOf(song)}
+            song={renderSong}
+            context={CONTEXT}
+            selection={selection}
+            onPlay={(song) => void toggle(song)}
+            onMenu={ignore}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
+            decorateRow={decorateRow}
+            extraData={extraData}
+          />
+        )}
+      </Crossfade>
     </View>
   );
 }

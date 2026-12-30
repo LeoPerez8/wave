@@ -65,6 +65,7 @@ import { occurrenceKeys } from "@/songs/songRowState";
 import { SongList } from "@/songs/SongList";
 import type { SongListEntry } from "@/songs/songListSources";
 import { useLocalisation } from "@/localisation/localisation";
+import { useRowArrivals } from "@/motion/rowArrivals";
 import { YtReleaseCard } from "@/ytmusic/YtArtistSection";
 import type { AlbumRow, ArtistRow, SongRow } from "@wave/client";
 
@@ -459,7 +460,7 @@ export function ArtistTabsList<S extends ArtistPageSong>({
     (item: Item<S>): SongListEntry | null => (item.type === "song" ? entry(item.song) : null),
     [entry],
   );
-  const renderSlot = useCallback(
+  const drawSlot = useCallback(
     ({ item }: { item: Item<S> }) => {
       const link = (destination: ArtistTab) => {
         const label =
@@ -654,6 +655,15 @@ export function ArtistTabsList<S extends ArtistPageSong>({
       shelfHeight,
     ],
   );
+  // A tab, a kind, more songs or what YouTube Music adds: what's new fades in, in its place.
+  const { decorateRow, moveRow } = useRowArrivals(items, itemKey, {
+    scope: tab,
+    arrives: found === null,
+  });
+  const renderSlot = useCallback(
+    (slot: { item: Item<S> }) => decorateRow(drawSlot(slot), slot.item),
+    [decorateRow, drawSlot],
+  );
   // All a slot shows is in `renderSlot`, and all a song row shows but its state is in `source`.
   const listExtra = useMemo(() => ({ renderSlot, source }), [renderSlot, source]);
   // Headings, Your albums and Fans might also like have fixed heights; About's other parts follow
@@ -685,6 +695,7 @@ export function ArtistTabsList<S extends ArtistPageSong>({
           className="flex-1"
           viewabilityConfig={tab === "about" && stats != null ? STATS_VISIBILITY : undefined}
           stagedRows
+          motion={{ query: findInArtist.query }}
           data={items}
           keyExtractor={itemKey}
           song={source}
@@ -693,6 +704,8 @@ export function ArtistTabsList<S extends ArtistPageSong>({
           slotType={(item) => item.type}
           slotSize={slotSize}
           extraData={listExtra}
+          itemLayoutAnimation={moveRow}
+          decorateRow={decorateRow}
           selection={rowSelection}
           dragSelect={songsOnly ? dragSelect : undefined}
           onPlay={(item) => {

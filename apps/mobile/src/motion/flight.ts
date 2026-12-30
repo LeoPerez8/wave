@@ -63,7 +63,8 @@ export interface FlightPlace {
 }
 
 export type FlightDrawing =
-  | { readonly image: string }
+  /** [preview] is a smaller copy already in memory, drawn under the image until it's decoded. */
+  | { readonly image: string; readonly preview?: string | undefined }
   | {
       readonly text: string;
       readonly weight?: 300 | 400 | 500 | 600 | undefined;

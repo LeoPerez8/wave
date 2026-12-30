@@ -9,6 +9,8 @@ import { CELL } from "./grid";
 
 /** The row circle's side: an Up Next row keeps a cell this wide where it shows no one. */
 export const MEMBER_CIRCLE_ROW = CELL * 2.75;
+/** The circle's side on a line of the Members sheet, and at the end of an invite's bar. */
+export const MEMBER_CIRCLE_SHEET = CELL * 4.5;
 
 /**
  * The circle's two sizes: "row", 22dp, a row's end cell and the size under a playlist's name;
@@ -21,7 +23,7 @@ const SIZES = {
     letter: "caption",
   },
   sheet: {
-    side: CELL * 4.5,
+    side: MEMBER_CIRCLE_SHEET,
     circle: "bg-fill",
     letter: "body",
   },

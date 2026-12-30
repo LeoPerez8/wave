@@ -10,7 +10,7 @@ import { useListScroll } from "@/lib/useListScroll";
 import type { CollaborativePlaylist } from "@wave/client/db/collaborations";
 import { inviteSearchView, type InviteSearchRow } from "@wave/core";
 import * as Haptics from "expo-haptics";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -20,6 +20,9 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { MotionRow } from "@/motion/MotionRow";
+import { MotionSlot } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { showToast } from "@/overlay/toast";
 import { SearchField } from "@/search/SearchField";
 import { collaborations } from "@/sync/collaborations";
@@ -93,37 +96,41 @@ export function InviteSearchScreen({ collaboration }: { collaboration: Collabora
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom + CELL * 3 }}
       >
-        {rows.length === 0
-          ? quiet !== null && (
-              <Text variant="footnote" tone="secondary" style={{ paddingTop: CELL * 2 }}>
-                {quiet}
-              </Text>
-            )
-          : rows.map((row) => (
-              <Fragment key={row.accountId}>
-                <PersonLine
-                  initial={row.initial}
-                  photoUrl={row.photoUrl}
-                  name={row.name}
-                  line={null}
-                  end={
-                    row.state === "invite" ? (
-                      <TextButton
-                        label={t.invite}
-                        accessibilityLabel={t.inviteLabel(row.name)}
-                        onPress={() => invite(row)}
-                        style={{ marginRight: -CELL * 1.5, paddingHorizontal: CELL * 1.5 }}
-                      />
-                    ) : (
-                      <Text variant="body" tone="secondary">
-                        {row.state === "invited" ? t.alreadyInvited : t.alreadyMember}
-                      </Text>
-                    )
-                  }
-                />
-                <Hairline />
-              </Fragment>
-            ))}
+        <MotionSlot swapKey={rows.length === 0 ? `quiet:${quiet}` : "people"}>
+          {rows.length === 0
+            ? quiet !== null && (
+                <Text variant="footnote" tone="secondary" style={{ paddingTop: CELL * 2 }}>
+                  {quiet}
+                </Text>
+              )
+            : rows.map((row) => (
+                <MotionRow key={row.accountId}>
+                  <PersonLine
+                    initial={row.initial}
+                    photoUrl={row.photoUrl}
+                    name={row.name}
+                    line={null}
+                    end={
+                      <MotionSwap swapKey={row.state} align="end" hug>
+                        {row.state === "invite" ? (
+                          <TextButton
+                            label={t.invite}
+                            accessibilityLabel={t.inviteLabel(row.name)}
+                            onPress={() => invite(row)}
+                            style={{ marginRight: -CELL * 1.5, paddingHorizontal: CELL * 1.5 }}
+                          />
+                        ) : (
+                          <Text variant="body" tone="secondary">
+                            {row.state === "invited" ? t.alreadyInvited : t.alreadyMember}
+                          </Text>
+                        )}
+                      </MotionSwap>
+                    }
+                  />
+                  <Hairline />
+                </MotionRow>
+              ))}
+        </MotionSlot>
       </Animated.ScrollView>
     </View>
   );

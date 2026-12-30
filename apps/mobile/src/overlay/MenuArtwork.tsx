@@ -13,6 +13,8 @@ import { Press } from "@/motion/Press";
 import { useCoverPalette } from "@/pageGradient/coverPalette";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { HeldPart } from "./HeldPart";
+
 /** The heading keeps the same footprint as the sheet expands. */
 export const MENU_COVER = 44;
 
@@ -80,7 +82,11 @@ export function MenuArtwork({
   children?: ReactNode;
 }) {
   const { library } = useLocalisation().strings;
-  const cover = children ?? <Artwork uri={uri} size={MENU_COVER} radius={RADIUS.row} />;
+  const cover = (
+    <HeldPart part="cover" radius={RADIUS.row}>
+      {children ?? <Artwork uri={uri} size={MENU_COVER} radius={RADIUS.row} />}
+    </HeldPart>
+  );
   return (
     <>
       <CoverWash path={path ?? null} palette={palette ?? null} />

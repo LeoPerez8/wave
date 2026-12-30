@@ -184,8 +184,8 @@ test("a screen under a push is frozen, whatever hidden tabs do (#1423, #1535)", 
 
 test("every stack's push and pop follow the effects in use (#1608)", () => {
   const tabs = sources["chrome/tabScreens.tsx"]!;
-  assert.match(tabs, /const transition = stackTransition\(usePhoneEffects\(\)\);/);
-  assert.match(tabs, /\.\.\.transition,/);
+  assert.match(tabs, /const effects = usePhoneEffects\(\);/);
+  assert.match(tabs, /\.\.\.stackTransition\(effects, openedByFlight\(route\)\),/);
 });
 
 // #1570's `HeldRootState` hands a kept tab the root navigation state from its own last render, so

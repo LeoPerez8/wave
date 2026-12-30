@@ -19,6 +19,27 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
   step. Rows step aside for a dragged one, which settles into its place before the order is saved.
   No other row can be picked up while it settles.
 
+## Songs, their menu and playlists (#3311)
+
+- **Held song.** Holding a song sends its cover, title and artist to the head of the menu as the card
+  rises, and closing the card without choosing sends them home from wherever it was dragged. The menu
+  never waits for them: its entries answer from the first frame. Choosing an entry ends the trip on
+  the spot, since the entry may open another screen. A song scrolled out of its row, a dimmed one and
+  Remove animations get the plain card.
+- **Into a playlist.** The song is added on the tap, and the motion only shows it: the cover drops into
+  the chosen playlist's mosaic, its count steps up and the card closes. Another tap anywhere closes the
+  card at once and never adds the song twice. The card closes straight away for several songs, a song
+  already there, an add that failed, and a cover not loaded in time.
+- **Selection.** Check circles open from the held row outwards and close back towards it, over the few
+  rows nearest, so a long screen isn't waited for. The mini player's glass becomes the bar of actions,
+  which arrive one after another; with no song loaded the bar fades in. Leaving halfway runs the same
+  motion back from where it was.
+- **A song list's rows.** A new order fades in, because nearly every row is elsewhere and movement would
+  be noise. Find, a song removed and a few songs added slide the rows that stay; new ones fade in. More
+  songs at once, as a scan or a sync brings, are another list and change at once.
+- A song that becomes unavailable changes its text's tone gradually and its cover at once: fading the
+  cover would cost every row of every list an animated value.
+
 ## Theme, history and Stats changes (#3246)
 
 - Choosing a theme colour starts a radial reveal at the selected swatch. The new theme reaches the app's surfaces and controls; artwork keeps its original colours. Swatch marks change with a short crossfade.
@@ -48,6 +69,28 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
   its place. A first answer fades in.
 - In the rules editor, rules, groups and the second year open and close their own space. Filtering a
   rule's values slides the ones that stay; scrolling them never animates.
+
+## Artist, album and playlist pages (#3312)
+
+- **The portrait becomes the artist page.** The portrait tapped in a list grows into the page's top
+  photo and the name grows into its place, while the page under them fades in. Back takes them home.
+  - Only with the artist's picture already on the phone. One still online and an initial open the page
+    as before: the tap never waits for a picture.
+  - Such a page fades in instead of sliding, because a slide would carry the list off under the
+    photo. In Library › Artists the rows above and below part. They are gone by the time Android's
+    own fade hides the list, since a slower step would never be seen.
+- **Accepting an invite puts you among the members.** Once the service confirms, the bar folds into
+  your picture, which rises to your place on the members line. A failure
+  leaves the whole bar. The playlist's page takes the preview's place only after you land.
+  - Motion never reorders members: the owner stays first and you land last, in the place the
+    playlist's page keeps for you. With more members than fit, you land on the last circle and fade
+    away there, as the names count you in.
+- Songs, albums and artists that reach an open page from online fade in, in their place. What the
+  phone already had is there at once, and so are the results of a search as it's typed.
+- Rows close up around a song removed from a playlist and open for one put back. With the suggestions
+  in sight they don't, because the page holds the suggestions still. A playlist longer than 500 songs
+  isn't compared for new ones.
+- An artist's tabs fade as a whole: their rows aren't the same list, so none slides.
 
 ## Now Playing, party requests and sharing (#3309)
 

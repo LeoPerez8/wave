@@ -36,6 +36,7 @@ const [{ default: SettingsScreen }] = await loadWithStubs<
     },
     "@/catalog/grid": { CELL: "8", grid: "{ row: 48, margin: 24 }" },
     "@/catalog/CatalogLine": { CatalogLine: '"line"' },
+    "@/motion/Crossfade": { Crossfade: "({ children }) => children" },
     "@/catalog/Hairline": { Hairline: '"hairline"' },
     "@/components/ScreenHeader": { ScreenHeader: '"header"' },
     "@/components/StagedSections": { StagedSections: '"sections"' },

@@ -8,6 +8,7 @@ import { TitleHead } from "@/catalog/TitleHead";
 import { CELL } from "@/catalog/grid";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionSlot } from "@/motion/MotionSlot";
 
 /** How many lines of the description show until Show more is tapped. */
 const FOLDED_LINES = 4;
@@ -52,9 +53,11 @@ function AboutCard({ about, heading }: { about: ArtistPageAbout; heading: boolea
       )}
       <View style={{ marginBottom: CELL * 2 }}>
         <View>
-          <Text variant="body" numberOfLines={expanded ? undefined : FOLDED_LINES}>
-            {about.description}
-          </Text>
+          <MotionSlot>
+            <Text variant="body" numberOfLines={expanded ? undefined : FOLDED_LINES}>
+              {about.description}
+            </Text>
+          </MotionSlot>
           <View
             pointerEvents="none"
             accessibilityElementsHidden

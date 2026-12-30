@@ -345,7 +345,7 @@ export function GenreSongList({
     <FindFrame find={find} of="genre">
       <SongList
         {...listProps}
-        {...findableSongListProps(find, spine, bottomInset)}
+        {...findableSongListProps(find, spine, bottomInset, `${sort.key}:${sort.descending}`)}
         ref={list}
         className="flex-1"
         song={source}

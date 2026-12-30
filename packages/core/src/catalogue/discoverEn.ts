@@ -21,7 +21,6 @@ export const discoverEn = {
   pageOf: (name: string, page: number, pages: number) =>
     `${name}, page ${formatNumber("en", page)} of ${formatNumber("en", pages)}`,
   refreshPage: "Refresh this page",
-  otherSongs: "Get other songs",
   participatingArtists: "Artists",
   artistsNamesOnly: "Names only",
   artistsShow: "Show artists",
@@ -50,8 +49,6 @@ export const discoverEn = {
   startMagicQueue: (title: string, artist: string, album: string | null) =>
     `${title} by ${artist}${album ? `, ${album}` : ""}, start Magic Queue`,
   newMixes: "New mixes",
-  /** A Discover row's visible refresh button; screen readers hear the row's own `refresh` label (#1696). */
-  refreshShort: "Refresh",
   newSongs: "New songs",
   undo: "Undo",
   searchLimit: (minutes: number) =>

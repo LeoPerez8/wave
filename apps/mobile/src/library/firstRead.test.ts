@@ -25,6 +25,10 @@ const MODULES = ["./BrowseLists.tsx", "./LibraryReadFeedback.tsx", "./sharedQuer
 );
 const host = (name: string) => JSON.stringify(name);
 const FAKES = {
+  "@/motion/PartingRows": {
+    PartingRows: "({children})=>children",
+    PartingRow: "({children})=>children",
+  },
   "@/motion/MotionSlot": { MotionSlot: "({children})=>children" },
   "react-native": {
     AppState: `{ currentState: "active", addEventListener: () => ({ remove() {} }) }`,
