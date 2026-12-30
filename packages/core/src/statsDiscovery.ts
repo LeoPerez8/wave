@@ -16,6 +16,8 @@ interface FirstHeard {
 
 /** A song's counted plays of Wave's own in the period. */
 export interface DiscoverySongPlays extends FirstHeard {
+  readonly songId: number;
+  readonly latest: number;
   readonly countedPlays: number;
 }
 
@@ -43,6 +45,8 @@ export type DiscoverySource =
   "magicQueue" | "dj" | "mixes" | "playlists" | "albums" | "artists" | "songs" | "search" | "other";
 
 export interface Discovery<A> {
+  /** New songs in counted-play and recency order, with no preview limit. */
+  readonly songs: readonly DiscoverySongPlays[];
   /** Null with too little to say. The two shares are of plays, and add up to 100. */
   readonly newMusic: {
     readonly songs: number;
@@ -164,6 +168,9 @@ export const discovery = <A extends DiscoveryArtistPlays>(
   const from = window.from ?? 0;
   const lastQuarter = window.to - (window.to - from) / 4;
   return {
+    songs: songs
+      .filter((song) => song.firstHeard >= from)
+      .toSorted((a, b) => b.countedPlays - a.countedPlays || b.latest - a.latest),
     newMusic: newMusicOf(songs, from),
     artists: rankEntityPlays(
       artists.filter((artist) => artist.firstHeard >= from),

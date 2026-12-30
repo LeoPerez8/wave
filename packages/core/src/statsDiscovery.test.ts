@@ -15,7 +15,13 @@ const NOW = Date.UTC(2026, 11, 25, 12);
 const window = statsWindow("month", NOW);
 const daysAgo = (days: number) => NOW - days * DAY;
 
-const song = (countedPlays: number, firstHeard: number) => ({ countedPlays, firstHeard });
+const song = (countedPlays: number, firstHeard: number, songId = 0, latest = 0) => ({
+  songId,
+  countedPlays,
+  firstHeard,
+  latest,
+});
+
 const artist = (
   id: string,
   countedPlays: number,
@@ -44,6 +50,29 @@ const source = (
 });
 const show = (plays: Partial<DiscoveryPlays<DiscoveryArtistPlays>>) =>
   discovery({ songs: [], artists: [], sources: [], ...plays }, window);
+
+test("new songs are ranked by counted plays then recency with no artist cap", () => {
+  const songs = Array.from({ length: 13 }, (_, index) =>
+    song(13 - index, daysAgo(2), index + 1, daysAgo(index % 2)),
+  );
+  const shown = show({ songs: [song(100, daysAgo(40), 99, daysAgo(0)), ...songs] });
+  assert.deepEqual(
+    shown.songs.map(({ songId }) => songId),
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+  );
+  assert.deepEqual(
+    show({ songs: [song(1, 0, 20, NOW), song(2, daysAgo(1), 21, daysAgo(1))] }).songs.map(
+      ({ songId }) => songId,
+    ),
+    [21],
+  );
+  assert.deepEqual(
+    show({
+      songs: [song(3, daysAgo(2), 30, daysAgo(3)), song(3, daysAgo(2), 31, daysAgo(1))],
+    }).songs.map(({ songId }) => songId),
+    [31, 30],
+  );
+});
 
 test("new music is the share of plays of songs first heard in the period, and how many songs", () => {
   const shown = show({
