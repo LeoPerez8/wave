@@ -77,6 +77,7 @@ import { openRecognize, recognizeAvailable } from "@/recognize/RecognizeCard";
 import { useSearchRequests } from "@/search/queryRequest";
 import { useYtMusicSection } from "@/search/ytMusicSearch";
 import { useSearchFieldFocus } from "@/search/fieldFocus";
+import { SEARCH_GLYPH } from "@/search/glyphFlight";
 import { SearchField } from "@/search/SearchField";
 import { SearchFilterPills } from "@/search/SearchFilterPills";
 import { useLocalResults } from "@/search/useLocalResults";
@@ -178,6 +179,7 @@ export default function SearchScreen() {
           onLayout={focus.onLayout}
           onFocusChange={focus.onFocusChange}
           onRecognize={recognizeSong}
+          glyphFlight={SEARCH_GLYPH}
         />
       </View>
       <SearchFilterPills pills={SEARCH_FILTERS} on={filters} onToggle={toggleFilter} />
