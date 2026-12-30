@@ -63,6 +63,7 @@ interface Finding {
   start?: string;
   city?: string;
   venue?: string;
+  festivalName?: string;
   ticketUrl?: string;
   soldOut?: boolean;
 }
@@ -78,6 +79,7 @@ function confirmation(f: Finding, artistKey: string): FollowShow {
     country: "BR",
     city: f.city,
     venue: f.venue,
+    ...(f.festivalName ? { festivalName: f.festivalName } : {}),
     startsAt: f.start.length === 10 ? f.start + "T23:59:59" : f.start,
     ...(f.start.length > 10 ? { venueStart: f.start.slice(0, 19) } : {}),
     ticketUrl: f.ticketUrl ?? f.source,
@@ -247,7 +249,7 @@ function validate(input: unknown, now: number): asserts input is Research {
     );
     const ids = new Set<string>();
     for (const f of result.events) {
-      fields(f, "id status source start city venue ticketUrl soldOut");
+      fields(f, "id status source start city venue festivalName ticketUrl soldOut");
       check(
         text(f.id) && /^[a-z0-9][a-z0-9-]{0,99}$/.test(f.id) && !ids.has(f.id),
         "Invalid or duplicate event id.",
@@ -257,6 +259,7 @@ function validate(input: unknown, now: number): asserts input is Research {
         weeklyLink(f.source) && (f.ticketUrl === undefined || weeklyLink(f.ticketUrl)),
         "Expected public HTTPS links.",
       );
+      check(f.festivalName === undefined || text(f.festivalName), "Invalid festival name.");
       check(f.soldOut === undefined || typeof f.soldOut === "boolean", "Invalid soldOut.");
       check(
         f.status === "confirmed" ||
