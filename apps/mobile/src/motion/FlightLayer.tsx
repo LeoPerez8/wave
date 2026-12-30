@@ -143,6 +143,7 @@ function Copy({
       {"image" in draw ? (
         <Picture
           uri={draw.image}
+          preview={draw.preview}
           leg={leg}
           to={to}
           toNow={toNow}
@@ -161,6 +162,7 @@ function Copy({
 /** The image, kept in proportion inside a box whose shape changes on the way. */
 function Picture({
   uri,
+  preview,
   leg,
   to,
   toNow,
@@ -168,6 +170,7 @@ function Picture({
   onDrawn,
 }: {
   uri: string;
+  preview: string | undefined;
   leg: FlightLeg;
   to: OverlayRect;
   toNow: SharedValue<OverlayRect>;
@@ -175,17 +178,26 @@ function Picture({
   onDrawn: () => void;
 }) {
   const { from, base } = leg;
-  const image = (
+  const picture = (address: string) => (
     <Image
-      source={{ uri }}
+      source={{ uri: address }}
       // As `Artwork` draws it: a cover already on screen comes from memory.
-      cachePolicy={uri.startsWith("content://") ? "memory" : "memory-disk"}
+      cachePolicy={address.startsWith("content://") ? "memory" : "memory-disk"}
       onLoad={onDrawn}
       style={StyleSheet.absoluteFill}
       contentFit="cover"
       accessibilityIgnoresInvertColors
     />
   );
+  const image =
+    preview === undefined || preview === uri ? (
+      picture(uri)
+    ) : (
+      <>
+        {picture(preview)}
+        {picture(uri)}
+      </>
+    );
   const reshapes = Math.abs(widthOf(from) * heightOf(to) - widthOf(to) * heightOf(from)) > 1;
   if (!reshapes) return image;
   return (
