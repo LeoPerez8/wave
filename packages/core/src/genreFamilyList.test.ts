@@ -95,6 +95,23 @@ describe("genre families in the Library", () => {
     ]);
   });
 
+  test("keep Alternative out of Rock, but not the rock styles named after it", () => {
+    const stored = genres([
+      ["Alternative", 416],
+      ["Alternative Rock", 40],
+      ["Alternativo", 5],
+      ["Rock", 327],
+      ["Rock/Alternative", 3],
+    ]);
+    assert.deepEqual(families(stored), [
+      "Alternative 424: Alternative, Alternativo, Rock/Alternative",
+      "Rock 370: Rock, Alternative Rock, Rock/Alternative",
+    ]);
+    assert.deepEqual(families(genres([["Alternative", 416]]), pt), [
+      "Alternativo 416: Alternativo",
+    ]);
+  });
+
   test("take soul and funk under one name as Soul & Funk, whichever comes first", () => {
     const stored = genres([
       ["Funk / Soul", 4],
