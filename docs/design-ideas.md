@@ -569,3 +569,13 @@ cover joining the chosen playlist's mosaic; selection spreading from the held ro
 player becomes its actions; a genre's name, count and bar becoming the page header; the Recap card
 growing into the first poster; a Habits day opening into History; and pull to refresh drawing the
 Wave line.
+
+The owner asked for more of the same kind. Eight further studies are pending review. The first is
+the owner's own idea: tapping an artist in DJ sends three similar artists out from behind it, each
+sliding to its place while the rest of the grid slides to its new one. The others: accepting a
+playlist invite folds the bar into your picture, which joins the members; an accepted party request
+travels to its place in Up Next; a genre family's bar splits into its genres; the tapped podium bar
+grows into the genre page's header; Home's seven bars spread into the Stats curve; the cover lands
+in the Share Song card; and a Look's card grows into the whole app. Left without a study because
+they are rarely seen: duplicates folding into the kept copy, Timeline's Before and After in one
+list, and tabs travelling after an edit.
