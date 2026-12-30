@@ -45,7 +45,7 @@ test("a player cover trades across a directional boundary at its requested durat
   const cover = (identity: string, order: number) =>
     createElement(
       LiquidSwap,
-      { identity, order, durationMs: 390 },
+      { identity, order, durationMs: 390, fill: true },
       createElement("text", null, identity),
     );
   act(() => {
@@ -56,9 +56,57 @@ test("a player cover trades across a directional boundary at its requested durat
     const host = () => tree.root.findByType("liquid" as never);
     assert.equal(host().props.durationMs, 390);
     assert.equal(host().props.direction, "left");
+    const current = tree.root.findAllByType("view" as never).at(-1);
+    assert.deepEqual(
+      current?.props.style,
+      { flex: 1 },
+      "the current artwork fills the Liquid host's measured height",
+    );
     act(() => tree.update(cover("first", 1)));
     assert.equal(host().props.durationMs, 390);
     assert.equal(host().props.direction, "right");
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
+test("fill is opt-in and fills the native host, both layers, and the outgoing frame", () => {
+  let tree!: ReactTestRenderer;
+  const render = (identity: string) =>
+    createElement(LiquidSwap, { identity, fill: true }, createElement("text", null, identity));
+  act(() => {
+    tree = create(render("first"));
+  });
+  try {
+    act(() => tree.update(render("second")));
+    const host = tree.root.findByType("liquid" as never);
+    assert.deepEqual(host.props.style, { flex: 1 }, "the native host gets measured height");
+    const views = tree.root.findAllByType("view" as never);
+    assert.deepEqual(views[0]?.props.style, {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      top: 0,
+      bottom: 0,
+    });
+    assert.deepEqual(views[1]?.props.style, { flex: 1 }, "the current layer fills the host");
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
+test("ordinary consumers keep their natural size inside the liquid host", () => {
+  let tree!: ReactTestRenderer;
+  const render = (identity: string) =>
+    createElement(LiquidSwap, { identity }, createElement("text", null, identity));
+  act(() => {
+    tree = create(render("first"));
+  });
+  try {
+    act(() => tree.update(render("second")));
+    assert.equal(tree.root.findByType("liquid" as never).props.style, undefined);
+    assert.equal(tree.root.findAllByType("view" as never)[0]?.props.style.bottom, undefined);
+    assert.equal(tree.root.findAllByType("view" as never)[1]?.props.style, undefined);
   } finally {
     act(() => tree.unmount());
   }

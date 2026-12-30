@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { scrubberWavePath } from "./index.ts";
+import { scrubberWavePath, scrubberWaveSegments } from "./index.ts";
 
 const shape = { width: 160, wavelength: 16, amplitude: 2.5 };
 
@@ -81,4 +81,36 @@ test("clamps the playhead at either edge and keeps a full-width path", () => {
   assert.match(end, /^M0 /);
   assert.match(start, /160 [^ ]+$/);
   assert.match(end, /160 [^ ]+$/);
+});
+
+test("bounded elapsed and remaining paths meet at the moving playhead without a clip", () => {
+  const { elapsed, remaining } = scrubberWaveSegments({
+    width: 160,
+    position: 74.25,
+    wavelength: 16,
+    amplitude: 2.5,
+    lift: 8.1,
+    pulse: { position: 80, lift: 8 },
+  });
+  assert.match(elapsed, /^M0 0/);
+  assert.match(elapsed, /74\.25 /);
+  assert.match(remaining, /^M74\.25 /);
+  assert.match(remaining, /160 /);
+  const endpoint = elapsed.match(/([\d.]+) (-?[\d.]+)$/);
+  assert.deepEqual(remaining.match(/^M([\d.]+) (-?[\d.]+)/)?.slice(1), endpoint?.slice(1));
+});
+
+test("unknown duration can show a quiet full wave without elapsed progress", () => {
+  const { elapsed, remaining } = scrubberWaveSegments({ ...shape, position: 0 });
+  assert.equal(elapsed, "");
+  assert.match(remaining, /^M0 0/);
+  assert.match(remaining, /160 /);
+});
+
+test("resting split paths preserve elapsed progress at the playhead", () => {
+  const { elapsed, remaining } = scrubberWaveSegments({ ...shape, position: 74.25 });
+  assert.match(elapsed, /^M0 0/);
+  assert.match(elapsed, /74\.25 /);
+  assert.match(remaining, /^M74\.25 /);
+  assert.match(remaining, /160 /);
 });

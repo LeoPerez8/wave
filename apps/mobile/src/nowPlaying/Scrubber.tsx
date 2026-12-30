@@ -10,7 +10,7 @@ import {
   extrapolatePosition,
   formatDuration,
   formatRemaining,
-  scrubberWavePath,
+  scrubberWaveSegments,
   scrubHitSlop,
   scrubPosition,
 } from "@wave/core";
@@ -25,7 +25,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { StyleSheet, TextInput, View, type TextInputProps } from "react-native";
+import { Platform, StyleSheet, TextInput, View, type TextInputProps } from "react-native";
 import {
   GestureDetector,
   useExclusiveGestures,
@@ -338,24 +338,14 @@ export function Scrubber() {
     const { width: barWidth, durationMs: barDuration } = bar.get();
     return barDuration > 0 ? (shown.get() / barDuration) * barWidth : 0;
   });
-  // Progress changes only the clip. Keep the resting path independent of the playhead so its
-  // segments aren't rebuilt on every position tick.
-  const restingWave = useDerivedValue(() =>
-    scrubberWavePath({
-      width: bar.get().durationMs > 0 ? bar.get().width : 0,
-      position: 0,
-      wavelength: WAVELENGTH,
-      amplitude: AMPLITUDE,
-    }),
-  );
   const wave = useDerivedValue(() => {
     const barWidth = bar.get().width;
-    const pulse = pulseLift.get();
+    const knownDuration = bar.get().durationMs > 0;
+    const pulse = knownDuration ? pulseLift.get() : 0;
     const pulseAt = pulsePosition.get();
-    const lift = TOUCH_LIFT * pressure.get() + speedLift.get();
-    if (lift === 0 && pulse <= 0) return restingWave.get();
-    return scrubberWavePath({
-      width: bar.get().durationMs > 0 ? barWidth : 0,
+    const lift = knownDuration ? TOUCH_LIFT * pressure.get() + speedLift.get() : 0;
+    return scrubberWaveSegments({
+      width: barWidth,
       position: join.get(),
       wavelength: WAVELENGTH,
       amplitude: AMPLITUDE,
@@ -372,7 +362,11 @@ export function Scrubber() {
     height: HEIGHT,
   }));
   const remainingWaveProps = useAnimatedProps<PathProps>(() => ({
-    d: wave.get(),
+    d: wave.get().remaining,
+    strokeWidth: SCRUBBER_BAR_WIDTH + (BAR_SCRUBBING - SCRUBBER_BAR_WIDTH) * pressure.get(),
+  }));
+  const elapsedWaveProps = useAnimatedProps<PathProps>(() => ({
+    d: wave.get().elapsed,
     strokeWidth: SCRUBBER_BAR_WIDTH + (BAR_SCRUBBING - SCRUBBER_BAR_WIDTH) * pressure.get(),
   }));
   const ghostProps = useAnimatedProps<PathProps>(() => {
@@ -442,11 +436,13 @@ export function Scrubber() {
               centre={CENTRE}
               overhang={OVERHANG}
               waveProps={remainingWaveProps}
+              elapsedWaveProps={elapsedWaveProps}
               clipProps={elapsedClipProps}
               ghostProps={ghostProps}
               dotProps={dotProps}
               accent={accent}
               tertiary={tertiary}
+              android={Platform.OS === "android"}
             />
           )}
         </Animated.View>

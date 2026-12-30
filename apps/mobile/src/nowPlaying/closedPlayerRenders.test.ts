@@ -86,6 +86,12 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
   [typeof import("./PlayerView.tsx"), typeof import("./CoverPress.tsx")]
 >([import.meta.resolve("./PlayerView.tsx"), import.meta.resolve("./CoverPress.tsx")], {
   ...nativeStubs(),
+  "@/motion/Liquid": stubModule(`
+    export const LiquidSwap = ({ children, fill }) => {
+      globalThis.${SCOPE_KEY}.shown.playerCoverFill = fill;
+      return children;
+    };
+  `),
   "./ArtistStack": stubModule("export const ArtistStack = ({fallback}) => fallback;"),
   "@/playback/actions": stubModule(`export const togglePlayPause = () => {};`),
   "@/playback/holdPlayingActions": stubModule(
@@ -384,6 +390,7 @@ test("opening after a song change shows the new song with no cover transition an
       setSheetShown(true);
       renderer!.update(createElement(PlayerView, playerProps("b")));
     });
+    assert.equal(s.shown.playerCoverFill, true, "PlayerView opts into filling the cover frame");
     assert.equal(s.shown.line0, "Song b");
     assert.equal(s.shown.line1, "Artist b");
     assert.equal(s.shown.line2, "Album b");

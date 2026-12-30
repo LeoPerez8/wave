@@ -652,6 +652,7 @@ export function PlayerView({ item, details }: Props) {
         identity={String(item.id)}
         order={queueIndex}
         durationMs={MOTION_MS.artworkSwap}
+        fill
         disabled={!shown || reduceMotion}
       >
         <NowPlayingArtwork
