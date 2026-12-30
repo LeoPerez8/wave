@@ -33,6 +33,8 @@ interface Scope {
   swipeUp?: Record<"onBegin" | "onActivate" | "onUpdate" | "onDeactivate", (event: object) => void>;
   dragStart: number | null;
   sheet: string[];
+  /** The last rectangle handed to the motion as the pill's place. */
+  placed?: object | null;
   playback: { state: PlaybackState; listeners: Set<() => void> };
 }
 const SCOPE_KEY = "__waveMiniPlayerRenders";
@@ -147,7 +149,8 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
     `),
     "@/nowPlaying/uiTap": stubModule(`export const useUiTap = () => ({});`),
     "@/nowPlaying/playerMorph": stubModule(`
-      export const measureMiniPart = () => {}, placeMiniPlayer = () => {};
+      export const measureMiniPart = () => {};
+      export const placeMiniPlayer = (_of, rect) => { ${shared}.placed = rect; };
       export const miniContentsOpacity = () => 1, sheetTravel = (dy) => dy;
     `),
     "@/nowPlaying/sheet": stubModule(`
@@ -406,6 +409,24 @@ test("a swipe up the opening player refuses moves nothing; one it takes moves th
   try {
     assert.deepEqual(swipe(null), []);
     assert.deepEqual(swipe(3), ["follow", "move", "release"]);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("the pill's place is its own in the window, though its gesture reports it at 0, 0 (#3296)", async () => {
+  const renderer = await mount();
+  try {
+    const pill = renderer.root.find(
+      (node) => typeof node.type === "string" && node.props.pointerEvents === "box-none",
+    );
+    await act(() =>
+      (pill.props as { onLayout: (event: object) => void }).onLayout({
+        nativeEvent: { layout: { x: 0, y: 0, width: 328, height: 56 } },
+      }),
+    );
+    // Its margin, and the 800 dp window less the 80 dp under the pill and the 56 of its height.
+    assert.deepEqual(scope().placed, { x: 16, y: 664, width: 328, height: 56 });
   } finally {
     await act(() => renderer.unmount());
   }
