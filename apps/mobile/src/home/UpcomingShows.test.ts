@@ -51,6 +51,7 @@ const SHOWS: readonly FollowShow[] = [
 ];
 
 interface Harness {
+  undo?: () => void;
   pull?: () => void;
   calls: number;
   logs: string[];
@@ -89,7 +90,7 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
   {
     ...nativeStubs(),
     "react-native": stubModule(`
-      export const View = "view", StyleSheet={absoluteFill:{}};
+      export const AppState = {}, Pressable = "button", View = "view", StyleSheet={absoluteFill:{}};
       export const Linking = {
         openURL: async (url) => { ${shared}.openedUrls.push(url); },
       };
@@ -98,6 +99,10 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
         return { width: 411, height: 800, fontScale: ${shared}.fontScale };
       };
     `),
+    "@tabler/icons-react-native/IconEyeOff": stubModule('export default "EyeOff";'),
+    "@/overlay/undoToast": stubModule(
+      `export const showUndoToast=(_, undo)=>{${shared}.undo=undo;};`,
+    ),
     "@/catalog/ArtistImage": stubModule(`
       import { createElement } from ${reactModule};
       export const ArtistImage = (props) => {
@@ -129,6 +134,7 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
         language: "en",
         strings: {
           playbackText:{next:"Next"},upcomingShows: {
+            hide: "Hide this ticket", hidden: "Ticket hidden",
             more: (n) => n + " more shows", openFailed: "Could not open tickets",
             soldOut:"Sold out", opensAnnouncement:"Opens the official announcement",goToArtist: "Go to Artist",
             openTickets: "Open Tickets",
@@ -160,6 +166,59 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
     `),
   },
 );
+
+test("hiding a ticket keeps the next on top, survives remount and undoes only that show", () => {
+  harness.showCards = [SHOWS[0]!, { ...SHOWS[0]!, id: "encore", city: "Recife" }, SHOWS[2]!];
+  harness.openedUrls = [];
+  let tree!: ReactTestRenderer;
+  const open = () => {
+    tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
+  };
+  const cards = () => tree.root.findAllByType("Press" as never);
+  const front = () => cards().at(-1)!.props;
+  const hide = () => tree.root.findByType("button" as never).props;
+  try {
+    act(open);
+    act(() => front().onAccessibilityAction({ nativeEvent: { actionName: "next" } }));
+    assert.match(front().accessibilityLabel, /Recife/);
+    assert.equal(hide().accessibilityLabel, "Hide this ticket");
+    const exit = tree.root
+      .findByType("GestureDetector" as never)
+      .find((node) => node.type === ("view" as never) && !!node.props.exiting)
+      .props.exiting();
+    assert.equal(exit.animations.opacity, 0);
+    assert.ok(exit.animations.transform[0].translateY < 0);
+    act(() => hide().onPress());
+    assert.match(front().accessibilityLabel, /Daft Punk/);
+    assert.deepEqual(harness.openedUrls, []);
+    act(() => tree.unmount());
+    act(open);
+    assert.equal(cards().length, 2);
+    assert.match(front().accessibilityLabel, /Sao Paulo/);
+    act(() => harness.undo!());
+    assert.equal(cards().length, 3);
+  } finally {
+    act(() => tree.unmount());
+    harness.showCards = SHOWS;
+  }
+});
+
+test("Undo can reopen the shelf after hiding its only ticket", () => {
+  harness.showCards = SHOWS.slice(0, 1);
+  let tree!: ReactTestRenderer;
+  try {
+    act(() => {
+      tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
+    });
+    act(() => tree.root.findByType("button" as never).props.onPress());
+    assert.equal(tree.root.findAllByType("TitledSection" as never).length, 0);
+    act(() => harness.undo!());
+    assert.match(tree.root.findByType("Press" as never).props.accessibilityLabel, /Radiohead/);
+  } finally {
+    act(() => tree.unmount());
+    harness.showCards = SHOWS;
+  }
+});
 
 test("each Upcoming Shows ticket keeps its stub, portrait, perforation, barcode and actions within a small view budget", () => {
   Object.assign(harness, {
@@ -295,10 +354,13 @@ test("large text keeps the calendar together and lets the artist use a separate 
 });
 
 test("a festival names the followed artists, reads availability and opens the announcement", () => {
-  harness.showCards = [
-    { ...SHOWS[0]!, artistNames: "Radiohead, Bjork", soldOut: true },
-    { ...SHOWS[1]!, announcement: true },
-  ];
+  const festival = {
+    ...SHOWS[0]!,
+    artistNames: "Radiohead, Bjork",
+    soldOut: true,
+    festivalName: "Lollapalooza Brasil",
+  };
+  harness.showCards = [festival, { ...SHOWS[1]!, announcement: true }];
   harness.openedUrls = [];
   let tree!: ReactTestRenderer;
   act(() => {
@@ -306,7 +368,15 @@ test("a festival names the followed artists, reads availability and opens the an
   });
   try {
     const [second, first] = tree.root.findAllByType("Press" as never);
-    assert.match(first!.props.accessibilityLabel, /Radiohead, Bjork.*Sold out/);
+    assert.match(
+      first!.props.accessibilityLabel,
+      /Radiohead, Bjork.*Lollapalooza Brasil.*Sold out/,
+    );
+    assert.ok(
+      first!
+        .findAllByType("Text" as never)
+        .some((row) => row.props.children === "Lollapalooza Brasil"),
+    );
     assert.equal(second!.props.accessibilityHint, "Opens the official announcement");
     act(() => second!.props.onPress());
     assert.deepEqual(harness.openedUrls, ["https://tickets.example/show-2"]);
