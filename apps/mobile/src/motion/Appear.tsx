@@ -1,28 +1,39 @@
 import { MOTION_MS } from "@wave/core";
 import type { ReactNode } from "react";
-import Animated, {
-  Keyframe,
-  LayoutAnimationConfig,
-  ReduceMotion,
-  useReducedMotion,
-} from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig, withTiming } from "react-native-reanimated";
 import { CELL } from "@/catalog/grid";
 import { ENTRY } from "./entry";
+import { layoutDuration, timingConfig, useReducedMotion } from "./motionDuration";
 
-const AWAY = { opacity: 0, transform: [{ translateX: CELL * 1.5 }] };
-const THERE = { opacity: 1, transform: [{ translateX: 0 }] };
+const AWAY = CELL * 1.5;
+const { ease, slideMs } = ENTRY;
 
-const arrive = new Keyframe({ 0: AWAY, 100: { ...THERE, easing: ENTRY.ease } })
-  .duration(ENTRY.slideMs)
-  .reduceMotion(ReduceMotion.Never);
-const leave = new Keyframe({ 0: THERE, 100: { ...AWAY, easing: ENTRY.ease } })
-  .duration(MOTION_MS.tabSwitch)
-  .reduceMotion(ReduceMotion.Never);
+const slide = (from: number, to: number, ms: number) => {
+  "worklet";
+  const duration = layoutDuration(ms);
+  if (!duration) return { initialValues: {}, animations: {} };
+  const timing = { ...timingConfig(duration), easing: ease };
+  return {
+    initialValues: { opacity: from ? 0 : 1, transform: [{ translateX: from }] },
+    animations: {
+      opacity: withTiming(to ? 0 : 1, timing),
+      transform: [{ translateX: withTiming(to, timing) }],
+    },
+  };
+};
+const arrive = () => {
+  "worklet";
+  return slide(AWAY, 0, slideMs);
+};
+const leave = () => {
+  "worklet";
+  return slide(0, AWAY, MOTION_MS.tabSwitch);
+};
 
 /**
  * A control at a row's right end that comes and goes with what the row shows: it slides in from
  * the right edge as it fades, and leaves the same way, faster. Still on first show and with
- * reduce motion on. Keep it mounted and pass no [children] to hide them; a new [swapKey] trades
+ * animations off. Keep it mounted and pass no [children] to hide them; a new [swapKey] trades
  * one control for another.
  */
 export function Appear({

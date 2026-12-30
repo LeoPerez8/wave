@@ -161,6 +161,21 @@ for (const [build, snapshot] of Object.entries(builds)) {
     }
   });
 
+  test(`${build}: only the first pages of a very long playlist list are saved`, () => {
+    const playlists = draw(snapshot, "fromYourLibrary");
+    const many = Array.from({ length: 900 }, (_, id) => ({
+      id,
+      name: "Mix",
+      trackCount: 3,
+      thumbPaths: [],
+    }));
+    playlists.answer(many as never);
+    assert.equal(playlists.shown()!.length, 900);
+    goToBackground();
+    assert.equal(JSON.parse(harness.saved.at(-1)!).sections.fromYourLibrary.length, 30);
+    playlists.close();
+  });
+
   test(`${build}: staging can count personal playlists from a live answer`, () => {
     const personal = draw(snapshot, "fromYourLibrary");
     personal.answer([{ id: 2, name: "Test", trackCount: 4, thumbPaths: [] }] as never);

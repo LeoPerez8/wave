@@ -34,20 +34,20 @@ export const followPlaySources = (
 /**
  * What one release's songs do once read, in the section's order: the first with songs plays,
  * replacing the queue; each later one joins its end while the queue is still this play's
- * ([context] is the queue's now, [id] this play's); a release with no songs, or that couldn't
+ * ([context] is the queue's now, [play] this play's); a release with no songs, or that couldn't
  * be read ([songs] null), is left out; once the queue is something else, the rest stop.
  */
 export const followPlayStep = (
   state: {
     readonly started: boolean;
     readonly context: QueueContext | null;
-    readonly id: string;
+    readonly play: QueueContext;
   },
   songs: number | null,
 ): "play" | "append" | "skip" | "stop" => {
   if (
     state.started &&
-    (state.context?.kind !== FOLLOW_PLAY_CONTEXT || state.context.id !== state.id)
+    (state.context?.kind !== state.play.kind || state.context.id !== state.play.id)
   )
     return "stop";
   if (songs === null || songs === 0) return "skip";

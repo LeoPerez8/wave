@@ -41,20 +41,19 @@ test("Play plays the section's releases in its order: the Library's album, else 
 });
 
 test("the first release read starts the queue, the rest join it in order, and a failed one is left out", () => {
-  const id = "play-1";
-  const ours = { kind: "newReleases", id } as const;
-  assert.equal(followPlayStep({ started: false, context: null, id }, null), "skip");
-  assert.equal(followPlayStep({ started: false, context: null, id }, 0), "skip");
-  assert.equal(followPlayStep({ started: false, context: null, id }, 3), "play");
-  assert.equal(followPlayStep({ started: true, context: ours, id }, 2), "append");
-  assert.equal(followPlayStep({ started: true, context: ours, id }, null), "skip");
+  const ours = { kind: "newReleases", id: "play-1" } as const;
+  assert.equal(followPlayStep({ started: false, context: null, play: ours }, null), "skip");
+  assert.equal(followPlayStep({ started: false, context: null, play: ours }, 0), "skip");
+  assert.equal(followPlayStep({ started: false, context: null, play: ours }, 3), "play");
+  assert.equal(followPlayStep({ started: true, context: ours, play: ours }, 2), "append");
+  assert.equal(followPlayStep({ started: true, context: ours, play: ours }, null), "skip");
   // Something else took the queue (or Undo brought the old one back): the rest stay out.
   assert.equal(
-    followPlayStep({ started: true, context: { kind: "album", id: "4" }, id }, 2),
+    followPlayStep({ started: true, context: { kind: "album", id: "4" }, play: ours }, 2),
     "stop",
   );
   assert.equal(
-    followPlayStep({ started: true, context: { kind: "newReleases", id: "x" }, id }, 2),
+    followPlayStep({ started: true, context: { kind: "newReleases", id: "x" }, play: ours }, 2),
     "stop",
   );
 });

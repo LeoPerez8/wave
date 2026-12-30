@@ -2,17 +2,23 @@
  * Followed artists mix: the playable releases of the artists the owner follows, newest first, each
  * one's songs in album order. Its page is a Discover mix's, under `FOLLOWED_MIX_ID`.
  */
-import { followPlaySources, homeFollowCards, type FollowRelease } from "@wave/core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  discoverTrackId,
+  followPlaySources,
+  homeFollowCards,
+  recordingKeyOf,
+  type FollowRelease,
+} from "@wave/core";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useScreenSettled } from "@/lib/screenTiming";
-import { online } from "@/native/waveNative";
+import { currentDislikedSongs, useDislikedSongs } from "@/library/dislikes";
+import { online, subscribeConnectivity } from "@/native/waveNative";
 import { currentFollowCountry } from "@/settings/followCountry";
 import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
 import { followedArtistsEnabled } from "@/settings/followedArtists";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import type { ListedSong } from "@/songs/mixedSongs";
-import { useBeenOnline } from "@/ytmusic/beenOnline";
 import { knownHomeFollow } from "./knownHomeFollow";
 import { releaseSongsOf } from "./playNewReleases";
 
@@ -51,24 +57,56 @@ const keptSongs = ({ source, card }: ReturnType<typeof sourcesOf>[number]) =>
 const songsRead = ({ source, card }: ReturnType<typeof sourcesOf>[number]) =>
   releaseSongsOf(source, card.title).catch(() => null);
 
-type Read = readonly (readonly ListedSong[] | undefined)[];
+/** Undefined until a release is read, null when the read failed. */
+type Read = readonly (readonly ListedSong[] | null | undefined)[];
+
+/**
+ * What the mix keeps of each release it is given, in order: no [disliked] song, and none an
+ * earlier release already gave (a single that is also on the album).
+ */
+const mixPick = (disliked: ReadonlySet<string>) => {
+  const seen = new Set<string>();
+  return (songs: readonly ListedSong[]): ListedSong[] =>
+    songs.filter((entry) => {
+      const id = discoverTrackId(entry);
+      const { title, album, credit } =
+        entry.source === "library"
+          ? { ...entry.track, credit: entry.track.artist }
+          : { ...entry.song, credit: entry.song.artists.join(", ") };
+      const recording = recordingKeyOf({ title, album, credit });
+      if (seen.has(id) || (recording !== null && seen.has(recording))) return false;
+      seen.add(id);
+      if (recording !== null) seen.add(recording);
+      return !disliked.has(id);
+    });
+};
+
+/** One read per release of [cards], for a play that starts with the first and adds the rest. */
+export const followedMixReads = async (cards: readonly FollowRelease[]) => {
+  const pick = mixPick(await currentDislikedSongs());
+  return sourcesOf(cards).map((entry) => async () => {
+    const songs = keptSongs(entry) ?? (await songsRead(entry));
+    return songs === null ? null : pick(songs);
+  });
+};
 
 /** Every song of [cards]' releases, reading the ones not kept; one that can't be read is left out. */
 export const readFollowedMix = async (cards: readonly FollowRelease[]): Promise<ListedSong[]> => {
   const songs: ListedSong[] = [];
-  for (const entry of sourcesOf(cards))
-    songs.push(...(keptSongs(entry) ?? (await songsRead(entry)) ?? []));
+  for (const read of await followedMixReads(cards)) songs.push(...((await read()) ?? []));
   return songs;
 };
 
 /**
  * The mix as its page opened it: the releases stay while it's open, and those not kept on the phone
  * join in their place as they're read: the Library's offline too, YouTube Music's once the phone is
- * online. [loading] while one is still to answer.
+ * online. One that failed is read again when the phone comes back online. [loading] while one is
+ * still to answer, [gone] when the mix has no release left.
  */
 export const useFollowedMix = () => {
   const settled = useScreenSettled();
-  const connected = useBeenOnline();
+  const connected = useSyncExternalStore(subscribeConnectivity, online);
+  const disliked = useDislikedSongs();
   const answered = useRef(new Set<number>());
   const [{ entries, artists, artworkUrl }] = useState(() => {
     const cards = releasesNow();
@@ -87,9 +125,9 @@ export const useFollowedMix = () => {
       for (const [place, entry] of entries.entries()) {
         if (answered.current.has(place) || keptSongs(entry) !== undefined) continue;
         if (entry.source.kind === "yt" && !online()) continue;
-        const songs = (await songsRead(entry)) ?? [];
+        const songs = await songsRead(entry);
         if (!current) return;
-        answered.current.add(place);
+        if (songs !== null) answered.current.add(place);
         setRead((before) => before.map((had, index) => (index === place ? songs : had)));
       }
     })();
@@ -97,6 +135,13 @@ export const useFollowedMix = () => {
       current = false;
     };
   }, [entries, settled, connected]);
-  const listed = useMemo(() => read.flatMap((songs) => songs ?? []), [read]);
-  return { artists, artworkUrl, listed, loading: connected && read.includes(undefined) };
+  const listed = useMemo(() => {
+    const pick = mixPick(disliked);
+    return read.flatMap((songs) => pick(songs ?? []));
+  }, [read, disliked]);
+  // Offline, only the Library's releases can still answer.
+  const loading = entries.some(
+    ({ source }, place) => read[place] === undefined && (connected || source.kind === "library"),
+  );
+  return { artists, artworkUrl, listed, loading, gone: entries.length === 0 };
 };

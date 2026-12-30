@@ -204,13 +204,24 @@ export const noteCarouselPage = (page: number): void => {
   livePage = page;
 };
 
+/**
+ * How many of Your playlists are saved: the first five pages. All of a very large set would push
+ * the whole snapshot over its bound.
+ */
+const SAVED_PLAYLISTS = 30;
+
 /** Saves what Home shows now; a snapshot over its bound, or with nothing in it, is removed. */
 const saveHomeSnapshot = (): void => {
   const sections = { ...coldStart()?.sections, ...live };
   const stored = storedHomeSnapshot<HomeSnapshotSections>({
     savedAt: Date.now(),
     page: snapshotCarouselPage(),
-    sections,
+    sections: {
+      ...sections,
+      ...(sections.fromYourLibrary && {
+        fromYourLibrary: sections.fromYourLibrary.slice(0, SAVED_PLAYLISTS),
+      }),
+    },
   });
   // Written off the JS thread; a failed write leaves the last snapshot, which still opens Home.
   void (stored === null ? Storage.removeItem(KEY) : Storage.setItem(KEY, stored)).catch(() => {});

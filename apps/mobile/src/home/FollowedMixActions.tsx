@@ -15,17 +15,27 @@ import { MenuMosaic } from "@/overlay/MenuMosaic";
 import { menuSheet } from "@/overlay/menuSheet";
 import { openOverlay } from "@/overlay/overlay";
 import { playDiscoverSongs, queueDiscoverSongs } from "@/playback/actions";
-import { readFollowedMix } from "./followedMix";
+import { followedMixReads, readFollowedMix } from "./followedMix";
+import { playInTurn } from "./playNewReleases";
 
-const context: QueueContext = { kind: "discoverMix", id: FOLLOWED_MIX_ID };
+const mixContext = (): QueueContext => ({ kind: "discoverMix", id: FOLLOWED_MIX_ID });
 
 const run = async (action: PlayAction | "playNext" | "addToQueue", cards: Cards) => {
   const { home, newReleases } = currentLocalisation().strings;
+  const failed = () => showMessage(home.followedArtistsMix, newReleases.noAnswer);
+  // Play starts with the first release; a shuffle needs them all.
+  if (action === "play") {
+    const played = await followedMixReads(cards)
+      .then((reads) => playInTurn(reads, mixContext()))
+      .catch(() => false);
+    if (!played) await failed();
+    return;
+  }
   const songs = await readFollowedMix(cards).catch(() => []);
-  if (songs.length === 0) await showMessage(home.followedArtistsMix, newReleases.noAnswer);
+  if (songs.length === 0) await failed();
   else if (action === "playNext" || action === "addToQueue")
     await queueDiscoverSongs(songs, action);
-  else await playDiscoverSongs(songs, undefined, context, { shuffle: action === "shuffle" });
+  else await playDiscoverSongs(songs, undefined, mixContext(), { shuffle: action === "shuffle" });
 };
 
 type Cards = readonly FollowRelease[];
