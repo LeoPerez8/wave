@@ -19,6 +19,7 @@ import { AppState, Linking, PixelRatio, View } from "react-native";
 import Animated, {
   ReduceMotion,
   Easing,
+  LayoutAnimationConfig,
   cancelAnimation,
   createAnimatedComponent,
   useAnimatedStyle,
@@ -29,7 +30,9 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { ClipPath, Defs, Image as SvgImage, Rect } from "react-native-svg";
 
-import { MotionSlot } from "@/motion/MotionSlot";
+import { MotionGlyph } from "@/motion/MotionGlyph";
+import { enterContent, leaveContent, MotionSlot } from "@/motion/MotionSlot";
+import { rowTransition } from "@/motion/rowTransition";
 import { recognizedCoverCanReveal, recognizedCoverClipRect } from "@/motion/discoveryMotion";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { Artwork } from "@/catalog/Artwork";
@@ -105,6 +108,13 @@ const NOT_ROWS: ReadonlySet<RecognizeCardAction> = new Set<RecognizeCardAction>(
   "listenAgain",
   "favorite",
   "unfavorite",
+]);
+
+/** One row's steps: it changes in place from one to the next. */
+const DOWNLOAD_STEPS: ReadonlySet<RecognizeCardAction> = new Set<RecognizeCardAction>([
+  "download",
+  "cancelDownload",
+  "retryDownload",
 ]);
 
 /** The result's actions shown as menu rows, in Core's order. */
@@ -474,16 +484,24 @@ export function RecognizeCardContent({
         {card.kind === "resolved" || card.kind === "resolving" ? (
           <>
             <CardEntries>
-              {view.actions.map((action) =>
-                !isRowAction(action) ? null : (
-                  <MenuRow
-                    key={action}
-                    action={action}
-                    label={labels[action]}
-                    onPress={() => press(action)}
-                  />
-                ),
-              )}
+              <LayoutAnimationConfig skipEntering skipExiting>
+                {view.actions.map((action) =>
+                  !isRowAction(action) ? null : (
+                    <Animated.View
+                      key={DOWNLOAD_STEPS.has(action) ? "download" : action}
+                      layout={rowTransition}
+                      entering={enterContent}
+                      exiting={leaveContent}
+                    >
+                      <MenuRow
+                        action={action}
+                        label={labels[action]}
+                        onPress={() => press(action)}
+                      />
+                    </Animated.View>
+                  ),
+                )}
+              </LayoutAnimationConfig>
             </CardEntries>
             <View className="flex-row items-center justify-end" style={{ gap: CELL * 3 }}>
               {card.kind === "resolved" && (
@@ -667,11 +685,13 @@ function RecognizedStar({
     >
       {(highlight) => (
         <Animated.View style={popStyle}>
-          {starred ? (
-            <IconStarFilled size={ICON.button.size} color={highlight} />
-          ) : (
-            <IconStar size={ICON.button.size} color={highlight} strokeWidth={ICON.button.stroke} />
-          )}
+          <MotionGlyph
+            icon={starred ? IconStarFilled : IconStar}
+            size={ICON.button.size}
+            color={highlight}
+            strokeWidth={starred ? undefined : ICON.button.stroke}
+            swapKey="highlight"
+          />
         </Animated.View>
       )}
     </IconButton>
