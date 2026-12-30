@@ -96,7 +96,7 @@ export function InviteSearchScreen({ collaboration }: { collaboration: Collabora
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom + CELL * 3 }}
       >
-        <MotionSlot swapKey={rows.length === 0 ? "quiet" : "people"}>
+        <MotionSlot swapKey={rows.length === 0 ? `quiet:${quiet}` : "people"}>
           {rows.length === 0
             ? quiet !== null && (
                 <Text variant="footnote" tone="secondary" style={{ paddingTop: CELL * 2 }}>
