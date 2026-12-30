@@ -45,6 +45,16 @@ export const TITLE_CONTROL_OUTDENT = (TITLE_CONTROL - 24) / 2 + 3;
 export const TITLE_LEADING_OUTDENT = (TITLE_CONTROL - 24) / 2;
 
 /**
+ * How far past their bounds Home's title and its gear take touches (#3229), with the page's
+ * [margin]. Both areas run from 8 dp below the status bar to the title line's end, 56 dp; the
+ * title's reaches the screen's left edge and the gear's the right one.
+ */
+export const homeTitleSlop = (margin: number) => ({
+  title: { top: 8, bottom: 16, left: margin, right: 16 },
+  gear: { bottom: 8, left: 16, right: margin - TITLE_CONTROL_OUTDENT },
+});
+
+/**
  * How a large title's line places its controls on a title [lineHeight] tall: centred on the line,
  * which they overhang evenly instead of making taller, under the room the taller target used to
  * give the line. So the title stays where a 48 dp line put it, and the ⋯ sits level with it.

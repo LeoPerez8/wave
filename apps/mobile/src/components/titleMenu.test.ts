@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { largeTitleLine, titleLineControls, titleMenuButton } from "./titleMenu.ts";
+import {
+  homeTitleSlop,
+  largeTitleLine,
+  TITLE_CONTROL,
+  TITLE_CONTROL_OUTDENT,
+  titleLineControls,
+  titleMenuButton,
+} from "./titleMenu.ts";
 
 test("a title with a long-press card gets a ⋯ named for what it opens and opening the same card", () => {
   let opened = 0;
@@ -48,4 +55,14 @@ test("a large title without controls, or taller than them, gets no extra room", 
     paddingTop: 0,
     controlMargin: 0,
   });
+});
+
+test("Home's title and gear take touches 56 dp tall, 8 dp clear of the status bar, to the screen's edges", () => {
+  const margin = 24;
+  const { title, gear } = homeTitleSlop(margin);
+  // From the status bar: the 32 dp title starts at 16 dp, the 48 dp gear centred on it at 8 dp.
+  assert.deepEqual([16 - title.top, 16 + 32 + title.bottom], [8, 64]);
+  assert.deepEqual([8, 8 + TITLE_CONTROL + gear.bottom], [8, 64]);
+  assert.equal(title.left, margin);
+  assert.equal(margin - TITLE_CONTROL_OUTDENT - gear.right, 0);
 });

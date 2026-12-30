@@ -1,7 +1,7 @@
 import IconDots from "@tabler/icons-react-native/IconDots";
 import * as Haptics from "expo-haptics";
 import type { ReactNode } from "react";
-import type { AccessibilityActionEvent } from "react-native";
+import type { AccessibilityActionEvent, Insets } from "react-native";
 
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
@@ -53,9 +53,12 @@ export interface TitleTap {
  */
 export function TitlePress({
   titleLongPress,
+  hitSlop,
   children,
 }: {
   titleLongPress: TitleLongPress | undefined;
+  /** How far past the title it takes touches (Home's, `homeTitleSlop`). */
+  hitSlop?: Insets | undefined;
   children: ReactNode;
 }) {
   const { strings } = useLocalisation();
@@ -80,6 +83,7 @@ export function TitlePress({
               if (actionName === "activate") titleLongPress.open();
             },
           })}
+      hitSlop={hitSlop}
       menuRequestId={titleLongPress.requestId}
       onMenuRequest={titleLongPress.request ?? titleLongPress.open}
       onLongPress={() => {
