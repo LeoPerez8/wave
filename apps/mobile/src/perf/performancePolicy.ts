@@ -1267,6 +1267,9 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "Its own face: the visible month title opens month selection beside previous and next controls.",
   },
+  "library/PlaylistLanding.tsx#LandingShield": {
+    reason: "No face: it covers the card while a cover lands, so any tap closes it.",
+  },
   "library/PlaylistItems.tsx#AddSongsTile": {
     reason: "Its own face: a cover-sized square plus an Add Songs row label.",
   },

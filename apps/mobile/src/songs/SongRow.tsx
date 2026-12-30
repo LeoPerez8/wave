@@ -1,4 +1,4 @@
-import { useReducedMotion } from "@/motion/motionDuration";
+import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import Animated from "react-native-reanimated";
 import { MotionMark, usePresences, type Presence } from "@/motion/MotionPresence";
 import { enterContent } from "@/motion/MotionSlot";
@@ -20,10 +20,21 @@ import {
   leadTitle,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
-import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+  type Ref,
+} from "react";
 import {
   useWindowDimensions,
   View,
+  type Text as NativeText,
   type AccessibilityActionEvent,
   type AccessibilityActionInfo,
   type TextStyle,
@@ -33,7 +44,7 @@ import { Artwork } from "@/catalog/Artwork";
 import { CheckSpace, useCheck } from "@/catalog/CheckCell";
 import { TextButton } from "@/components/TextButton";
 import { Text } from "@/components/Text";
-import { TITLE3_SIZE } from "@/components/textVariants";
+import { FOOTNOTE_SIZE, SUBHEADLINE_SIZE, TITLE3_SIZE } from "@/components/textVariants";
 import { drawnTextSizes } from "@/native/drawnTextSizes";
 import { ExplicitBadge } from "@/catalog/ExplicitBadge";
 import {
@@ -50,7 +61,9 @@ import { useLocalisation } from "@/localisation/localisation";
 import { RankNumber } from "@/catalog/RankNumber";
 import { SwipeableRow, swipeAccessibility, type SwipeSide } from "@/catalog/SwipeableRow";
 import { usePlayingTitleStyle, WavyUnderline } from "@/catalog/WavyUnderline";
+import type { Measurable } from "@/motion/measureRect";
 import { Press } from "@/motion/Press";
+import { holdSong, useHeldAway } from "@/overlay/heldSong";
 import { useRenderCount } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { useRowChecked } from "./rowChecks";
@@ -129,6 +142,8 @@ const TRAILING = {
   count: () => ({ minWidth: CELL * 5, textAlign: "right" }) as const,
   wide: () => ({ minWidth: CELL * 9, textAlign: "right" }) as const,
 };
+/** The place of what is in the held song's menu. */
+const AWAY = { opacity: 0 } as const;
 /** Search's lead song's cover (#2372): 72dp. */
 const LEAD_COVER = CELL * 9;
 const LEAD_GAP = CELL * 2;
@@ -247,10 +262,42 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const press = useCallback(() => onPress(rowKey), [onPress, rowKey]);
   const preparesMenu = props.preparesMenu ?? true;
   // A menu prepared during the hold (#1611) gets its haptic from `Press`; any other at the delay.
+  // What a held row's menu takes from it (`heldSong`): the parts as drawn, while it shows this song.
+  const showing = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    showing.current = rowKey;
+  }, [rowKey]);
+  const coverView = useRef<ComponentRef<typeof View>>(null);
+  const titleView = useRef<ComponentRef<typeof View>>(null);
+  const lineView = useRef<ComponentRef<typeof NativeText>>(null);
+  const shownCover = useRef<string | undefined>(undefined);
+  const coverReady = useCallback((uri: string | undefined) => {
+    shownCover.current = uri;
+  }, []);
+  const [held, setHeld] = useState(false);
+  const away = useHeldAway(held);
+  const leaves = !props.dimmed && !props.fadedCover && !props.fileNotFound;
+  const { title, secondLine } = props;
+  const titleColour = props.playing ? highlight : undefined;
   const longPress = useCallback(() => {
+    if (leaves && motionDuration(1) > 0) {
+      const at = (view: { readonly current: Measurable | null }) => () =>
+        showing.current === rowKey ? view.current : null;
+      holdSong({
+        cover: shownCover.current,
+        title,
+        line: secondLine,
+        from: {
+          cover: { at: at(coverView), radius: lead ? RADIUS.tile : RADIUS.row },
+          title: { at: at(titleView), size: SUBHEADLINE_SIZE, colour: titleColour },
+          line: { at: at(lineView), size: lead ? SUBHEADLINE_SIZE : FOOTNOTE_SIZE },
+        },
+        follow: setHeld,
+      });
+    }
     if (!preparesMenu) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     onLongPress?.(rowKey);
-  }, [onLongPress, rowKey, preparesMenu]);
+  }, [onLongPress, rowKey, preparesMenu, leaves, lead, title, secondLine, titleColour]);
   const extra = useCallback(
     (event: AccessibilityActionEvent) => onExtraAction?.(rowKey, event.nativeEvent.actionName),
     [onExtraAction, rowKey],
@@ -343,13 +390,24 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
     );
   const content =
     props.leading === "lead" ? (
-      <LeadSong {...props} check={check} star={glyph(highlight)} downloadedColor={glyph(accent)} />
+      <LeadSong
+        {...props}
+        check={check}
+        star={glyph(highlight)}
+        downloadedColor={glyph(accent)}
+        away={away}
+        coverView={coverView}
+        lineView={lineView}
+        onCoverReady={coverReady}
+      />
     ) : null;
   const details = content === null && (
     <Details className="flex-1" {...(reveal ? { entering: enterContent } : {})}>
       <SongTitle
         {...props}
         owner={owner}
+        view={titleView}
+        away={away.includes("title")}
         line={{ fontScale, room: titleRoom(props, width, fontScale) }}
         // A one-line row with no second line keeps its downloaded mark beside the title.
         mark={stateMark(marks.title, 0, downloaded)}
@@ -359,7 +417,14 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
           {stateMark(marks.line, CELL / 2, downloaded)}
           {starUnder && star}
-          <Text variant="footnote" tone="secondary" numberOfLines={1} className="flex-1">
+          <Text
+            ref={lineView}
+            variant="footnote"
+            tone="secondary"
+            numberOfLines={1}
+            className="flex-1"
+            style={away.includes("line") ? AWAY : undefined}
+          >
             {props.secondLine}
           </Text>
           {under && adder}
@@ -397,25 +462,25 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
           {props.leading === "artwork" ||
           props.leading === "cover" ||
           props.leading === "rankedCover" ? (
-            props.fadedCover || props.dimmed ? (
-              <View style={{ opacity: DISABLED_COVER_OPACITY }}>
-                <Artwork
-                  identity={coverIdentity(props)}
-                  uri={props.artworkUri}
-                  size={cover}
-                  radius={RADIUS.row}
-                  timed
-                />
-              </View>
-            ) : (
+            <View
+              ref={coverView}
+              style={{
+                opacity: away.includes("cover")
+                  ? 0
+                  : props.fadedCover || props.dimmed
+                    ? DISABLED_COVER_OPACITY
+                    : 1,
+              }}
+            >
               <Artwork
                 identity={coverIdentity(props)}
                 uri={props.artworkUri}
                 size={cover}
                 radius={RADIUS.row}
+                onReady={coverReady}
                 timed
               />
-            )
+            </View>
           ) : !props.fileNotFound && props.number !== undefined ? (
             <RankNumber
               rank={props.number}
@@ -527,6 +592,8 @@ function PlayingTitle({
  */
 function SongTitle({
   owner,
+  view,
+  away = false,
   title,
   playing,
   explicit,
@@ -538,11 +605,18 @@ function SongTitle({
 }: Pick<
   SongRowPresentation,
   "title" | "playing" | "explicit" | "fileNotFound" | "fadedCover" | "dimmed"
-> & { owner: string; line: LeadName | TitleRoom; mark?: ReactNode }) {
+> & {
+  owner: string;
+  view?: Ref<ComponentRef<typeof View>> | undefined;
+  /** Its words are in the held song's menu. */
+  away?: boolean;
+  line: LeadName | TitleRoom;
+  mark?: ReactNode;
+}) {
   const tone = titleTone({ fileNotFound, fadedCover, dimmed });
   return (
     <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-      <View style={{ flexShrink: 1 }}>
+      <View ref={view} style={{ flexShrink: 1, opacity: away ? 0 : 1 }}>
         <MotionSwap swapKey={playing ? "playing" : tone} owner={owner}>
           {"lines" in set ? (
             playing ? (
@@ -623,12 +697,21 @@ function LeadSong({
   check,
   star,
   downloadedColor,
+  away,
+  coverView,
+  lineView,
+  onCoverReady,
   ...props
 }: SongRowPresentation & {
   check: ReactNode;
   /** The star's and the downloaded mark's colours, the disabled tone on an unavailable row. */
   star: string;
   downloadedColor: string;
+  /** The parts in the held song's menu, by name. */
+  away: string;
+  coverView: Ref<ComponentRef<typeof View>>;
+  lineView: Ref<ComponentRef<typeof NativeText>>;
+  onCoverReady: (uri: string | undefined) => void;
 }) {
   const secondary = useThemeColor("secondary");
   const marks = usePresences(props.rowKey, {
@@ -661,12 +744,20 @@ function LeadSong({
         uri={props.artworkUri}
         size={LEAD_COVER}
         radius={RADIUS.tile}
+        onReady={onCoverReady}
       />
     );
   return (
     <View className="flex-row items-start" style={{ gap: LEAD_GAP, paddingVertical: LEAD_INSET }}>
       {check}
-      {props.dimmed ? <View style={{ opacity: DISABLED_COVER_OPACITY }}>{cover}</View> : cover}
+      <View
+        ref={coverView}
+        style={{
+          opacity: away.includes("cover") ? 0 : props.dimmed ? DISABLED_COVER_OPACITY : 1,
+        }}
+      >
+        {cover}
+      </View>
       <View className="flex-1 justify-center" style={LEAD_TEXT}>
         <SongTitle
           {...props}
@@ -679,7 +770,13 @@ function LeadSong({
             {note}
           </Text>
         )}
-        <Text variant="subheadline" tone="secondary" numberOfLines={1}>
+        <Text
+          ref={lineView}
+          variant="subheadline"
+          tone="secondary"
+          numberOfLines={1}
+          style={away.includes("line") ? AWAY : undefined}
+        >
           {props.secondLine}
         </Text>
         <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
