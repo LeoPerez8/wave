@@ -5,6 +5,7 @@ import {
   collaborativePagePull,
   collaborativePageMembers,
   entryAdder,
+  ownMemberLanding,
   catalogueOf,
   type CollaborationMember,
   type SyncClock,
@@ -34,14 +35,13 @@ describe("collaborativePageMembers", () => {
     });
   });
 
-  test("puts you before the owner, so you're among the circles shown", () => {
-    const { ids, firstNames } = collaborativePageMembers([
+  test("keeps you where the record has you", () => {
+    const { ids } = collaborativePageMembers([
       member("leo", "Leo Perez", true),
-      CAIO,
       member("ana", "Ana Souza", false, true),
+      CAIO,
     ]);
-    assert.deepEqual(ids, ["self", "leo", "caio"]);
-    assert.deepEqual(firstNames, ["Ana", "Leo", "caio"]);
+    assert.deepEqual(ids, ["leo", "self", "caio"]);
   });
 
   test("leaves out a member the service has no name for", () => {
@@ -61,6 +61,26 @@ describe("collaborativePageMembers", () => {
       member("c", "  ômar  "),
     ]);
     assert.deepEqual(initials, ["É", "𝒜", "Ô"]);
+  });
+});
+
+describe("ownMemberLanding", () => {
+  const owner = member("leo", "Leo Perez", true);
+  const you = member("me", "Rui", false, true);
+
+  test("you land on your own circle, after the members already there", () => {
+    assert.deepEqual(ownMemberLanding([owner, you]), { circle: 1, folded: false });
+    assert.deepEqual(ownMemberLanding([owner, ANA, you]), { circle: 2, folded: false });
+  });
+
+  test("with more members than fit you land on the last circle, among those counted", () => {
+    assert.deepEqual(ownMemberLanding([owner, ANA, CAIO, you]), { circle: 2, folded: true });
+  });
+
+  test("a member without a name takes no place, and you without one have none", () => {
+    const unnamed = member("x", null);
+    assert.deepEqual(ownMemberLanding([owner, unnamed, ANA, you]), { circle: 2, folded: false });
+    assert.equal(ownMemberLanding([owner, member("me", null, false, true)]), null);
   });
 });
 

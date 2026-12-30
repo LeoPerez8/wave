@@ -5,7 +5,13 @@
  * copy's page gives once.
  */
 import type { CollaborativePlaylist } from "@wave/client/db/collaborations";
-import { collaborativePageMembers, collaborativePagePull, SYSTEM_SYNC_CLOCK } from "@wave/core";
+import {
+  collaborativePageMembers,
+  collaborativePagePull,
+  MEMBER_CIRCLES,
+  ownMemberLanding,
+  SYSTEM_SYNC_CLOCK,
+} from "@wave/core";
 import type * as Effect from "effect/Effect";
 import { useEffect, useMemo, type ComponentRef, type RefObject } from "react";
 import { View } from "react-native";
@@ -149,8 +155,15 @@ export function CollaborativeMembers({
   collaboration: Pick<CollaborativePlaylist, "members">;
   /** Opens the Collaboration screen; without it the line is only read (an invite's preview). */
   onPress?: (() => void) | undefined;
-  /** Your own circle, as an accepted invite lands on it; hidden while its copy is on the way. */
-  you?: { readonly ref: RefObject<ComponentRef<typeof View> | null>; readonly away: boolean };
+  /**
+   * Where an accepted invite's picture lands: your circle, or, [landing] among more members than
+   * fit, one over the last circle that then fades away. Hidden while the copy is on its way.
+   */
+  you?: {
+    readonly ref: RefObject<ComponentRef<typeof View> | null>;
+    readonly away: boolean;
+    readonly landing: boolean;
+  };
 }) {
   const { strings } = useLocalisation();
   const { ids, initials, photoUrls, firstNames } = useMemo(
@@ -158,28 +171,46 @@ export function CollaborativeMembers({
     [collaboration.members],
   );
   const reduced = useReducedMotion();
+  const place = you === undefined ? null : ownMemberLanding(collaboration.members);
+  const own = ids.indexOf("self");
+  const folding = you?.landing === true && place?.folded === true ? you : undefined;
   if (firstNames.length === 0) return null;
   const names = strings.collaborativePage.memberNames(firstNames);
   const line = (
     <View className="flex-row items-center" style={{ gap: CELL }}>
       <View className="flex-row">
         <LayoutAnimationConfig skipEntering>
-          {initials.slice(0, 3).map((initial, index) => {
-            const own = ids[index] === "self" ? you : undefined;
+          {initials.slice(0, MEMBER_CIRCLES).map((initial, index) => {
+            const yours = index === own ? you : undefined;
             return (
               <Animated.View
                 key={ids[index]}
                 layout={reduced ? undefined : tileTransition}
                 // Your copy flies in: fading its place in too would show it twice.
-                entering={reduced || own !== undefined ? undefined : enterContent}
+                entering={reduced || yours !== undefined ? undefined : enterContent}
                 exiting={reduced ? undefined : leaveContent}
               >
-                <View ref={own?.ref} collapsable={false} style={{ opacity: own?.away ? 0 : 1 }}>
+                <View ref={yours?.ref} collapsable={false} style={{ opacity: yours?.away ? 0 : 1 }}>
                   <MemberCircle initial={initial} photoUrl={photoUrls[index]} stacked={index > 0} />
                 </View>
               </Animated.View>
             );
           })}
+          {folding !== undefined && (
+            <Animated.View
+              key="landing"
+              exiting={reduced ? undefined : leaveContent}
+              style={{ position: "absolute", right: 0 }}
+            >
+              <View
+                ref={folding?.ref}
+                collapsable={false}
+                style={{ opacity: folding?.away ? 0 : 1 }}
+              >
+                <MemberCircle initial={initials[own] ?? ""} photoUrl={photoUrls[own]} />
+              </View>
+            </Animated.View>
+          )}
         </LayoutAnimationConfig>
       </View>
       <View className="flex-1">

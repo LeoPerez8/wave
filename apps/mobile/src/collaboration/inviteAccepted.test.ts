@@ -38,13 +38,24 @@ const [{ foldedBar, useInviteAccepted }, { flights }, { FlightLayer }] = await l
   },
 );
 
-const invite = {
-  id: "1",
-  playlistName: "Road trip",
-  members: [{ accountId: "a", name: "Ana", photoUrl: null, joinedAt: 0, owner: true, self: false }],
-} as never;
+const inviteOf = (members: number) =>
+  ({
+    id: "1",
+    playlistName: "Road trip",
+    members: ["Ana", "Bia", "Caio"].slice(0, members).map((name, index) => ({
+      accountId: name[0]!.toLowerCase(),
+      name,
+      photoUrl: null,
+      joinedAt: index,
+      owner: index === 0,
+      self: false,
+    })),
+  }) as never;
+let invite = inviteOf(1);
+const screen = () =>
+  createElement(Fragment, null, createElement(FlightLayer), createElement(Preview, { invite }));
 let accepted: ReturnType<typeof useInviteAccepted>;
-function Preview() {
+function Preview({ invite }: { invite: never }) {
   const now = useInviteAccepted(invite);
   const { stage, circle, members, you } = now;
   useLayoutEffect(() => {
@@ -77,18 +88,16 @@ beforeEach(async () => {
   Object.assign(phone, { scale: 1, reach: 0 });
   phone.running.clear();
   resolved = false;
+  invite = inviteOf(1);
   await act(async () => {
-    tree = create(
-      createElement(Fragment, null, createElement(FlightLayer), createElement(Preview)),
-      {
-        createNodeMock: ({ type }) =>
-          viewAt(() =>
-            (type as unknown) === "bar"
-              ? { left: 320, top: 700, right: 352, bottom: 732 }
-              : { left: 24, top: 300, right: 56, bottom: 332 },
-          ),
-      },
-    );
+    tree = create(screen(), {
+      createNodeMock: ({ type }) =>
+        viewAt(() =>
+          (type as unknown) === "bar"
+            ? { left: 320, top: 700, right: 352, bottom: 732 }
+            : { left: 24, top: 300, right: 56, bottom: 332 },
+        ),
+    });
   });
 });
 afterEach(async () => {
@@ -102,7 +111,7 @@ test("the bar stays whole until the service takes the Accept", () => {
   assert.equal(accepted.members, undefined);
 });
 
-test("the bar folds, then you rise to the front of the members, and only then does it settle", async () => {
+test("the bar folds, then you rise to your place after the members, and only then does it settle", async () => {
   await accept();
   assert.equal(accepted.stage, "folding");
   await pass(100);
@@ -111,7 +120,7 @@ test("the bar folds, then you rise to the front of the members, and only then do
   assert.equal(accepted.stage, "rising");
   assert.deepEqual(
     accepted.members?.map(({ accountId }) => accountId),
-    ["self", "a"],
+    ["a", "self"],
   );
   assert.equal(accepted.you.away, true, "the line waits for your picture");
   assert.equal(resolved, false);
@@ -120,6 +129,25 @@ test("the bar folds, then you rise to the front of the members, and only then do
   assert.equal(accepted.you.away, false);
   assert.equal(resolved, true);
 });
+
+for (const [count, waits] of [
+  [2, false],
+  [3, true],
+] as const)
+  test(`joining ${count} others, the page ${waits ? "waits for you to fade among those counted" : "opens as you land"}`, async () => {
+    invite = inviteOf(count);
+    await act(async () => tree.update(screen()));
+    await accept();
+    await folded();
+    assert.equal(accepted.you.landing, true);
+    assert.equal(accepted.members?.at(-1)?.self, true);
+    await pass(5000);
+    assert.equal(accepted.stage, "settled");
+    assert.equal(accepted.you.landing, false);
+    assert.equal(resolved, !waits);
+    await folded();
+    assert.equal(resolved, true);
+  });
 
 test("Back in the middle leaves nothing flying", async () => {
   await accept();

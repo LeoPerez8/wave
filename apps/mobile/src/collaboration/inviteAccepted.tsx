@@ -1,4 +1,9 @@
-import { collaborativePageMembers, MOTION_MS, type CollaborationMember } from "@wave/core";
+import {
+  collaborativePageMembers,
+  MOTION_MS,
+  ownMemberLanding,
+  type CollaborationMember,
+} from "@wave/core";
 import {
   useCallback,
   useEffect,
@@ -35,11 +40,12 @@ export interface InviteAccepted {
   /** Your picture at the bar's end. */
   readonly circle: RefObject<ComponentRef<typeof View> | null>;
   readonly circleAway: boolean;
-  /** The members with you among them, once you rise; undefined before. */
+  /** The members with you after them, as the service lists who joins, once you rise; undefined before. */
   readonly members: readonly CollaborationMember[] | undefined;
   readonly you: {
     readonly ref: RefObject<ComponentRef<typeof View> | null>;
     readonly away: boolean;
+    readonly landing: boolean;
   };
   /** Call it once the service took the Accept. Resolves with your picture in its place. */
   readonly accept: () => Promise<void>;
@@ -79,6 +85,8 @@ export function useInviteAccepted(invite: InvitePreview | undefined): InviteAcce
   const line = useRef<ComponentRef<typeof View>>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const settle = useRef<() => void>(() => {});
+  const members = invite === undefined ? undefined : [...invite.members, self];
+  const folded = members !== undefined && ownMemberLanding(members)?.folded === true;
   const joined = stage === "rising" || stage === "settled";
 
   const accept = useCallback(() => {
@@ -95,7 +103,12 @@ export function useInviteAccepted(invite: InvitePreview | undefined): InviteAcce
 
   // Both places are laid out in the commit that puts you among the members.
   useLayoutEffect(() => {
-    if (stage === "settled") settle.current();
+    if (stage === "settled") {
+      // Among more members than fit, your picture fades away where it landed before the page changes.
+      const fading = folded ? motionDuration(MOTION_MS.skipOut) : 0;
+      if (fading === 0) settle.current();
+      else timer.current = setTimeout(() => settle.current(), fading);
+    }
     if (stage !== "rising") return;
     if (own !== null)
       startFlight(FLIGHT, {
@@ -127,8 +140,8 @@ export function useInviteAccepted(invite: InvitePreview | undefined): InviteAcce
     own,
     circle,
     circleAway: useFlightAway(FLIGHT, "you", "from"),
-    members: joined && invite !== undefined ? [self, ...invite.members] : undefined,
-    you: { ref: line, away: useFlightAway(FLIGHT, "you", "to") },
+    members: joined ? members : undefined,
+    you: { ref: line, away: useFlightAway(FLIGHT, "you", "to"), landing: stage === "rising" },
     accept,
   };
 }

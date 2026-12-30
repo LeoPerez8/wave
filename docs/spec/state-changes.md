@@ -59,11 +59,11 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
     photo. In Library › Artists the rows above and below part. They are gone by the time Android's
     own fade hides the list, since a slower step would never be seen.
 - **Accepting an invite puts you among the members.** Once the service confirms, the bar folds into
-  your picture, which rises to the front of the members line while the others make room. A failure
+  your picture, which rises to your place on the members line. A failure
   leaves the whole bar. The playlist's page takes the preview's place only after you land.
-  - You come first in every collaborative playlist's line, before the owner, so the place you land in
-    is the one the page keeps and you are always among the circles shown. The Collaboration screen
-    keeps the owner first.
+  - Motion never reorders members: the owner stays first and you land last, in the place the
+    playlist's page keeps for you. With more members than fit, you land on the last circle and fade
+    away there, as the names count you in.
 - Songs, albums and artists that reach an open page from online fade in, in their place. What the
   phone already had is there at once, and so are the results of a search as it's typed.
 - Rows close up around a song removed from a playlist and open for one put back. With the suggestions

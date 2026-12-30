@@ -26,7 +26,7 @@ const firstNameOf = (name: string): string => name.split(/\s+/)[0] ?? name;
 export interface CollaborativePageMembers {
   /** Who each one is, for a list that follows them; "self" for you, known before the service says. */
   readonly ids: readonly string[];
-  /** One per named member, you first, then in the record's order (the owner first). */
+  /** One per named member, in the record's order (the owner first). */
   readonly initials: readonly string[];
   /** Each initial's member's photo, at the same place; null where the initial shows. */
   readonly photoUrls: readonly (string | null)[];
@@ -34,14 +34,13 @@ export interface CollaborativePageMembers {
 }
 
 /**
- * The initials, photos and first names of [members]: you, the owner, then the others in the
- * order they joined. A member the service has no name for shows none of them.
+ * The initials, photos and first names of [members] (the owner first, then the others in the
+ * order they joined). A member the service has no name for shows none of them.
  */
 export const collaborativePageMembers = (
   members: readonly CollaborationMember[],
 ): CollaborativePageMembers => {
-  const youFirst = [...members.filter(({ self }) => self), ...members.filter(({ self }) => !self)];
-  const named = youFirst.flatMap((member) => {
+  const named = members.flatMap((member) => {
     const name = nameOf(member.name);
     return name === null
       ? []
@@ -53,6 +52,22 @@ export const collaborativePageMembers = (
     photoUrls: named.map(({ photoUrl }) => photoUrl),
     firstNames: named.map(({ name }) => firstNameOf(name)),
   };
+};
+
+/** The most circles the members line draws; its text counts the rest. */
+export const MEMBER_CIRCLES = 3;
+
+/**
+ * Where your picture lands on the members line of [members] once you join: on your own circle, or,
+ * [folded] into the ones the text counts, on the last circle drawn. Null when the line leaves you
+ * out.
+ */
+export const ownMemberLanding = (
+  members: readonly CollaborationMember[],
+): { readonly circle: number; readonly folded: boolean } | null => {
+  const place = collaborativePageMembers(members).ids.indexOf("self");
+  if (place < 0) return null;
+  return { circle: Math.min(place, MEMBER_CIRCLES - 1), folded: place >= MEMBER_CIRCLES };
 };
 
 /**
