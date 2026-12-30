@@ -84,6 +84,18 @@ test("elapsed and remaining strokes share the centred wave, clip frame and marke
   assert.equal(marker.props.animatedProps.cx, 74, "the marker follows the clip edge");
   assert.match(d, /^M0 0/, "the full-width path uses the marker's local baseline");
   assert.match(ghost.d, /^M74\.0 0\.00L/, "the ghost starts on that same baseline");
+
+  const overlay = renderer.root
+    .findAllByType("path" as never)
+    .find((path) => path.props.animatedProps?.d === ghost.d);
+  assert.ok(overlay, "the ghost overlay is rendered as its own path");
+  assert.equal(overlay.props.stroke, "teal", "the overlay uses the accent above the quiet wave");
+  assert.equal(overlay.props.strokeWidth, 2, "the ghost keeps the scrubber's resting bar width");
+  assert.equal(overlay.props.animatedProps.strokeOpacity, ghost.opacity);
+  assert.ok(
+    Number(ghost.d.match(/^M([\d.]+)/)?.[1]) >= 74,
+    "the moving overlay stays on the unplayed side of the playhead",
+  );
 });
 
 test("a fast-drag plus pulse wave fits inside its allocated height", () => {

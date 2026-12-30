@@ -16,6 +16,9 @@ const AnimatedPath = createAnimatedComponent(Path);
 const AnimatedCircle = createAnimatedComponent(Circle);
 const AnimatedRect = createAnimatedComponent(Rect);
 
+/** Resting width shared by the scrubber line and its network ghost. */
+export const SCRUBBER_BAR_WIDTH = 2;
+
 /** ViewBox height for the bounded crest, stroke edge and marker. */
 export const scrubberWaveHeight = (
   amplitude: number,
@@ -96,6 +99,7 @@ export function ScrubberWaveLayers({
       createElement(AnimatedPath, {
         animatedProps: ghostProps,
         stroke: accent,
+        strokeWidth: SCRUBBER_BAR_WIDTH,
         strokeLinecap: "round",
         strokeLinejoin: "round",
         fill: "none",
