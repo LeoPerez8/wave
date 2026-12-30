@@ -1,11 +1,21 @@
 import { fullRadius } from "@wave/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type ScrollViewInstance, View } from "react-native";
-import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
+import { MOTION_MS } from "@wave/core";
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { Press } from "@/motion/Press";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { useThemeColor } from "@/theme/useThemeColor";
 
 // Home sections already supply 12dp above and below each child. Apply this outside
 // the motion slot so clipping its contents never cuts into the touch targets.
@@ -14,6 +24,7 @@ export const sectionTabMargins = { marginTop: -CELL, marginBottom: -CELL * 1.5 }
 // Adjacent targets share the 24dp between labels. The outside edges stay flush.
 const inset = CELL * 1.5;
 const marker = { bottom: CELL, height: 3, borderRadius: fullRadius(3), left: 0 };
+const TINT_EASE = Easing.out(Easing.cubic);
 
 type Bounds = { x: number; width: number };
 type Swipe = { position: SharedValue<number>; boundary: number };
@@ -52,9 +63,32 @@ export function UnderlinedTabs<Id extends string>({
 }) {
   const strip = useRef<ScrollViewInstance>(null);
   const bounds = useRef(new Map<Id, Bounds>());
+  const pressX = useRef(new Map<Id, number>());
   const [edges, measure] = useState<readonly Bounds[]>([]);
   const viewport = useRef(0);
   const content = useRef(0);
+  const reduced = useReducedMotion();
+  const underlineX = useSharedValue(0);
+  const underlineWidth = useSharedValue(0);
+  const underlineReady = useRef(false);
+  const selectedIndex = segments.findIndex((segment) => segment.id === selected);
+  const selectedBounds = selectedIndex < 0 ? undefined : edges[selectedIndex];
+  useEffect(() => {
+    if (selectedBounds === undefined) return;
+    if (!underlineReady.current) {
+      underlineX.set(selectedBounds.x);
+      underlineWidth.set(selectedBounds.width);
+      underlineReady.current = true;
+      return;
+    }
+    const config = { duration: reduced ? 0 : MOTION_MS.tabSwitch, easing: TINT_EASE };
+    underlineX.set(withTiming(selectedBounds.x, config));
+    underlineWidth.set(withTiming(selectedBounds.width, config));
+  }, [reduced, selectedBounds, underlineWidth, underlineX]);
+  const underlineStyle = useAnimatedStyle(() => ({
+    width: underlineWidth.get(),
+    transform: [{ translateX: underlineX.get() }],
+  }));
   const reveal = useCallback(() => {
     const tab = bounds.current.get(selected);
     const overflow = content.current - viewport.current;
@@ -95,15 +129,7 @@ export function UnderlinedTabs<Id extends string>({
             accessibilityState={{ selected: on }}
             haptic="selection"
             onLayout={({ nativeEvent }) => {
-              bounds.current.set(id, nativeEvent.layout);
-              if (swipe) {
-                const { x, width } = nativeEvent.layout;
-                measure((previous) => {
-                  const next = [...previous];
-                  next[index] = { x: x + paddingLeft, width: width - paddingLeft - paddingRight };
-                  return next;
-                });
-              }
+              pressX.current.set(id, nativeEvent.layout.x);
               if (on) reveal();
             }}
             onPress={() => {
@@ -117,6 +143,18 @@ export function UnderlinedTabs<Id extends string>({
             }}
           >
             <View
+              onLayout={({ nativeEvent }) => {
+                const x = (pressX.current.get(id) ?? 0) + nativeEvent.layout.x;
+                const width = nativeEvent.layout.width;
+                bounds.current.set(id, { x, width });
+                measure((previous) => {
+                  if (previous[index]?.x === x && previous[index]?.width === width) return previous;
+                  const next = [...previous];
+                  next[index] = { x, width };
+                  return next;
+                });
+                if (on) reveal();
+              }}
               style={{
                 alignSelf: "flex-start",
                 flexGrow: 1,
@@ -124,22 +162,48 @@ export function UnderlinedTabs<Id extends string>({
                 paddingVertical: inset,
               }}
             >
-              <Text
-                variant="subheadline"
-                weight={500}
-                tone={on ? "foreground" : "secondary"}
-                numberOfLines={1}
-              >
-                {name}
-              </Text>
-              {on && !swipe && (
-                <View pointerEvents="none" className="absolute right-0 bg-accent" style={marker} />
-              )}
+              <UnderlinedLabel selected={on} reduced={reduced} name={name} />
             </View>
           </Press>
         );
       })}
+      {!swipe && selectedBounds !== undefined && (
+        <Animated.View
+          pointerEvents="none"
+          className="absolute bg-accent"
+          style={[marker, underlineStyle]}
+        />
+      )}
       {swipe && edges[0] && edges[1] && <SwipeMarker {...swipe} start={edges[0]} end={edges[1]} />}
     </HeldScrollView>
+  );
+}
+
+function UnderlinedLabel({
+  selected,
+  reduced,
+  name,
+}: {
+  selected: boolean;
+  reduced: boolean;
+  name: string;
+}) {
+  const [off, on] = useThemeColor(["secondary", "foreground"]);
+  const progress = useSharedValue(selected ? 1 : 0);
+  useEffect(() => {
+    progress.set(
+      withTiming(selected ? 1 : 0, {
+        duration: reduced ? 0 : MOTION_MS.tabSwitch,
+        easing: TINT_EASE,
+      }),
+    );
+  }, [progress, reduced, selected]);
+  const tint = useAnimatedStyle(() => ({
+    color: interpolateColor(progress.get(), [0, 1], [off, on]),
+  }));
+  return (
+    <Text variant="subheadline" weight={500} tone="none" animated style={tint} numberOfLines={1}>
+      {name}
+    </Text>
   );
 }

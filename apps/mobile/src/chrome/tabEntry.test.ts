@@ -79,7 +79,7 @@ const [{ useTabEntry }] = await loadWithStubs<[typeof import("./tabEntry.ts")]>(
       export const timingMotionStarted = (id, at) => scope.motions.push([id, at]);
     `),
     "@/motion/entry": stubModule(`
-      export const ENTRY = { ease: v => v, slide: 32, slideMs: 280, tabOpacity: 0.5, fadeMs: 150 };
+      export const ENTRY = { ease: v => v, slide: 8, slideMs: 180, tabOpacity: 0.5, fadeMs: 150 };
     `),
     "@/glass/phoneEffects": stubModule(`
       const scope = ${h};
@@ -127,22 +127,22 @@ test("the tab rests in place until a tap brings it in", () => {
   assert.deepEqual(look(entry), { opacity: 1, translateX: 0 });
 });
 
-test("a tapped tab shows at the slide's start for its first frame, and slides only after it's drawn", () => {
+test("a tapped tab shows 8dp from its destination for its first frame, then settles in 180ms", () => {
   const entry = mount();
   entry.enter("index", "library");
 
   // The commit showing the tab: its first frame is drawn at the slide's start, still.
-  assert.deepEqual(look(entry), { opacity: 0.5, translateX: 32 });
+  assert.deepEqual(look(entry), { opacity: 0.5, translateX: 8 });
   assert.equal(harness.timings.length, 0);
   frame(1000);
   assert.equal(harness.timings.length, 0, "the frame that attaches and draws the tab doesn't move");
-  assert.deepEqual(look(entry), { opacity: 0.5, translateX: 32 });
+  assert.deepEqual(look(entry), { opacity: 0.5, translateX: 8 });
 
   // The next frame comes once the first is drawn: the slide starts there.
   frame(1050);
   assert.equal(harness.timings.length, 1);
   assert.equal(harness.timings[0]!.to, 1);
-  assert.equal(harness.timings[0]!.config.duration, 280);
+  assert.equal(harness.timings[0]!.config.duration, 180);
   assert.deepEqual(harness.motions, [[7, 1050]], "the slide's frames are counted from its start");
 
   // The tab-switch timing still ends at the slide's end.
@@ -151,10 +151,10 @@ test("a tapped tab shows at the slide's start for its first frame, and slides on
   assert.deepEqual(harness.ended, [7]);
 });
 
-test("the slide comes from the tapped tab's side", () => {
+test("the tab's 8dp travel follows the tapped tab's side", () => {
   const entry = mount();
   entry.enter("playlists", "index");
-  assert.deepEqual(look(entry), { opacity: 0.5, translateX: -32 });
+  assert.deepEqual(look(entry), { opacity: 0.5, translateX: -8 });
 });
 
 test("a newer tap takes over an entry still waiting for its first frame", () => {
@@ -253,10 +253,10 @@ test("a phone measured full slides, and so does one not measured yet", () => {
   harness.verdict = { effects: "full" };
   const measured = mount();
   measured.enter("index", "library");
-  assert.deepEqual(look(measured), { opacity: 0.5, translateX: 32 });
+  assert.deepEqual(look(measured), { opacity: 0.5, translateX: 8 });
 
   harness.verdict = null;
   const unmeasured = mount();
   unmeasured.enter("index", "library");
-  assert.deepEqual(look(unmeasured), { opacity: 0.5, translateX: 32 });
+  assert.deepEqual(look(unmeasured), { opacity: 0.5, translateX: 8 });
 });

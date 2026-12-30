@@ -1,5 +1,6 @@
 import { MOTION_MS } from "@wave/core";
 import type { ReactNode } from "react";
+import type { StyleProp, ViewStyle } from "react-native";
 import Animated, {
   FadeIn,
   FadeOut,
@@ -7,9 +8,6 @@ import Animated, {
   ReduceMotion,
   useReducedMotion,
 } from "react-native-reanimated";
-
-const fadeIn = FadeIn.duration(MOTION_MS.tileCrossfade).reduceMotion(ReduceMotion.Never);
-const fadeOut = FadeOut.duration(MOTION_MS.tileCrossfade).reduceMotion(ReduceMotion.Never);
 
 /**
  * Shows [children] and crossfades to new ones whenever [swapKey] changes: the
@@ -19,14 +17,29 @@ const fadeOut = FadeOut.duration(MOTION_MS.tileCrossfade).reduceMotion(ReduceMot
  * the glass chrome over it re-blurs only while it runs. Give [swapKey]
  * everything the children show (a mix tile's cover and caption).
  */
-export function Crossfade({ swapKey, children }: { swapKey: string; children: ReactNode }) {
+export function Crossfade({
+  swapKey,
+  children,
+  duration = MOTION_MS.tileCrossfade,
+  style,
+}: {
+  swapKey: string;
+  children: ReactNode;
+  duration?: number;
+  style?: StyleProp<ViewStyle>;
+}) {
   const reduceMotion = useReducedMotion();
   return (
     <LayoutAnimationConfig skipEntering>
       <Animated.View
         key={swapKey}
-        entering={reduceMotion ? undefined : fadeIn}
-        exiting={reduceMotion ? undefined : fadeOut}
+        style={style}
+        entering={
+          reduceMotion ? undefined : FadeIn.duration(duration).reduceMotion(ReduceMotion.Never)
+        }
+        exiting={
+          reduceMotion ? undefined : FadeOut.duration(duration).reduceMotion(ReduceMotion.Never)
+        }
       >
         {children}
       </Animated.View>

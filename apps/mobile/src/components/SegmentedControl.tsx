@@ -1,16 +1,20 @@
-import { useRef, type ComponentRef, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentRef, type ComponentType } from "react";
 import { View } from "react-native";
+import Animated, {
+  Easing,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import { MOTION_MS } from "@wave/core";
 
 import { CELL } from "@/catalog/grid";
 import { Press } from "@/motion/Press";
+import { useReducedMotion } from "@/motion/motionDuration";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import {
-  segmentAccessibility,
-  segmentLook,
-  segmentSelects,
-  type SegmentRole,
-} from "./segmentRules";
+import { segmentAccessibility, segmentSelects, type SegmentRole } from "./segmentRules";
 import { Text } from "./Text";
 
 type IconProps = { size?: number; color?: string; strokeWidth?: number };
@@ -26,6 +30,9 @@ const INSET = 2;
 const RADIUS = HEIGHT / 2;
 const SEGMENT_RADIUS = RADIUS - INSET;
 const GLYPH = 18;
+const PILL_EASE = Easing.out(Easing.cubic);
+
+type SegmentBounds = { x: number; width: number };
 
 interface Segment<Id extends string> {
   readonly id: Id;
@@ -82,10 +89,39 @@ export function SegmentedControl<Id extends string>({
   // and anchors the card to it (the control is one control).
   const track = useRef<ComponentRef<typeof View>>(null);
   const { group } = segmentAccessibility(role, false);
+  const reduced = useReducedMotion();
   const screen = neutral === "screen";
   const inset = screen ? 3 : INSET;
   const slop = screen ? (TARGET - HEIGHT - inset * 2) / 2 : SLOP;
   const radius = screen ? HEIGHT / 2 + inset : RADIUS;
+  const [bounds, setBounds] = useState<readonly (SegmentBounds | undefined)[]>([]);
+  const pillX = useSharedValue(0);
+  const pillWidth = useSharedValue(0);
+  const pillReady = useRef(false);
+  const selectedIndex = segments.findIndex((segment) => segment.id === selected);
+  const target = selectedIndex < 0 ? undefined : bounds[selectedIndex];
+  useEffect(() => {
+    if (target === undefined) return;
+    const x = target.x + (screen ? 0 : INSET);
+    const width = Math.max(0, target.width - (screen ? 0 : INSET * 2));
+    if (!pillReady.current) {
+      pillX.set(x);
+      pillWidth.set(width);
+      pillReady.current = true;
+      return;
+    }
+    const config = {
+      duration: reduced ? 0 : MOTION_MS.segmentSwitch,
+      easing: PILL_EASE,
+    };
+    pillX.set(withTiming(x, config));
+    pillWidth.set(withTiming(width, config));
+  }, [pillWidth, pillX, reduced, screen, target]);
+  const pillStyle = useAnimatedStyle(() => ({
+    width: pillWidth.get(),
+    transform: [{ translateX: pillX.get() }],
+  }));
+  const pillColor = useThemeColor(neutral ? "foreground" : "accent");
   return (
     // The group is as tall as the segments' targets, as Android delivers no touch outside a
     // parent's bounds; its negative margin keeps the row's layout at the drawn track's height.
@@ -109,7 +145,24 @@ export function SegmentedControl<Id extends string>({
           borderRadius: radius,
         }}
       />
-      {segments.map((segment) => {
+      {target !== undefined && (
+        <Animated.View
+          pointerEvents="none"
+          className="absolute"
+          style={[
+            {
+              left: 0,
+              top: slop + (screen ? 0 : INSET),
+              height: screen ? HEIGHT : HEIGHT - INSET * 2,
+              borderRadius: screen ? RADIUS : SEGMENT_RADIUS,
+              backgroundColor: pillColor,
+              opacity: neutral === "screen" ? 0.1 : neutral === "card" ? 0.2 : 1,
+            },
+            pillStyle,
+          ]}
+        />
+      )}
+      {segments.map((segment, index) => {
         const on = segment.id === selected;
         const a11y = segmentAccessibility(role, on);
         return (
@@ -127,6 +180,15 @@ export function SegmentedControl<Id extends string>({
             highlightAs={{ view: track, radius }}
             haptic="selection"
             depth={0.1}
+            onLayout={({ nativeEvent }) => {
+              const { x, width } = nativeEvent.layout;
+              setBounds((previous) => {
+                if (previous[index]?.x === x && previous[index]?.width === width) return previous;
+                const next = [...previous];
+                next[index] = { x, width };
+                return next;
+              });
+            }}
             className="justify-center"
             // Shared by the labels' widths, so the longest keeps its own ("12 meses" at font
             // scale 1.3 on the Xiaomi); they shrink only when the row can't hold them all.
@@ -143,23 +205,13 @@ export function SegmentedControl<Id extends string>({
                 gap: CELL * 0.75,
               }}
             >
-              {/* The teal pill stays mounted with its colour and radius from the first frame and
-                  is only shown or hidden. A background class a tap added drew square on Android:
-                  the segment was flattened away while it had no background, and the view made for
-                  it on the tap lost the radius. */}
-              <View
-                pointerEvents="none"
-                className={
-                  neutral
-                    ? "absolute bottom-0 left-0 right-0 top-0 bg-foreground"
-                    : "absolute bottom-0 left-0 right-0 top-0 bg-accent"
-                }
-                style={{
-                  borderRadius: screen ? RADIUS : SEGMENT_RADIUS,
-                  opacity: segmentLook(on, neutral).pill,
-                }}
+              <SegmentFace
+                neutral={neutral}
+                segment={segment}
+                on={on}
+                iconsOnly={iconsOnly}
+                reduced={reduced}
               />
-              <SegmentFace neutral={neutral} segment={segment} on={on} iconsOnly={iconsOnly} />
             </View>
           </Press>
         );
@@ -173,23 +225,49 @@ function SegmentFace<Id extends string>({
   neutral,
   on,
   iconsOnly,
+  reduced,
 }: {
   segment: Segment<Id>;
   neutral: Props<Id>["neutral"];
   on: boolean;
   iconsOnly: boolean;
+  reduced: boolean;
 }) {
-  const look = segmentLook(on, neutral);
-  const ink = useThemeColor(look.ink);
+  const [offInk, onInk] = useThemeColor(["secondary", neutral ? "foreground" : "on-accent"]);
+  const progress = useSharedValue(on ? 1 : 0);
+  useEffect(() => {
+    progress.set(
+      withTiming(on ? 1 : 0, {
+        duration: reduced ? 0 : MOTION_MS.tabSwitch,
+        easing: PILL_EASE,
+      }),
+    );
+  }, [on, progress, reduced]);
+  const tint = useAnimatedStyle(() => ({
+    color: interpolateColor(progress.get(), [0, 1], [offInk, onInk]),
+  }));
+  const activeIcon = useAnimatedStyle(() => ({ opacity: progress.get() }));
+  const inactiveIcon = useAnimatedStyle(() => ({ opacity: 1 - progress.get() }));
   return (
     <>
-      {Icon !== undefined && <Icon size={GLYPH} color={ink} strokeWidth={1.75} />}
+      {Icon !== undefined && (
+        <View style={{ width: GLYPH, height: GLYPH }}>
+          <Animated.View pointerEvents="none" style={[{ position: "absolute" }, inactiveIcon]}>
+            <Icon size={GLYPH} color={offInk} strokeWidth={1.75} />
+          </Animated.View>
+          <Animated.View pointerEvents="none" style={[{ position: "absolute" }, activeIcon]}>
+            <Icon size={GLYPH} color={onInk} strokeWidth={1.75} />
+          </Animated.View>
+        </View>
+      )}
       {!(iconsOnly && Icon !== undefined) && (
         // A row too narrow for every label sets them smaller rather than cutting one short.
         <Text
           variant={neutral ? "footnote" : "subheadline"}
           weight={500}
-          tone={look.tone}
+          tone="none"
+          animated
+          style={tint}
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.8}

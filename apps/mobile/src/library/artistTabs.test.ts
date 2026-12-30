@@ -20,10 +20,29 @@ const [{ ArtistTabBar, ReleaseKindPills }, held] = await loadWithStubs<
       useLocalisation:
         "() => ({ strings: { library: { artistTabs: 'Artist sections', artistHome: 'Home', discography: 'Discography', allReleases: 'All', albums: 'Albums' } } })",
     },
+    "react-native-reanimated": {
+      useReducedMotion: "() => false",
+      Easing: "({out: value => value, cubic: 'cubic'})",
+      interpolateColor: "(value, _, colors) => value >= 1 ? colors[1] : colors[0]",
+      useAnimatedStyle: "read => read()",
+      useSharedValue: "initial => ({get: () => initial, set: () => {}})",
+      withTiming: "value => value",
+    },
   }),
   "react-native": stubModule(`
     export const View = "view", ScrollView = "scroll-view", Animated = { ScrollView };
     export const useWindowDimensions = () => ({ width: 400 });
+  `),
+  "react-native-reanimated": stubModule(`
+    import { useState } from ${JSON.stringify(import.meta.resolve("react"))};
+    export const Easing = { out: value => value, cubic: "cubic", exp: value => value };
+    export const interpolateColor = (value, _, colors) => value >= 1 ? colors[1] : colors[0];
+    export const useAnimatedReaction = () => {};
+    export const useAnimatedStyle = read => read();
+    export const useReducedMotion = () => false;
+    export const useSharedValue = initial => useState(() => { let value = initial; return { get: () => value, set: next => { value = next; } }; })[0];
+    export const withTiming = value => value;
+    export default { View: "animated-view" };
   `),
   "@/motion/Press": stubModule('export const Press = "press";'),
   "@/components/Text": stubModule('export const Text = "text";'),
@@ -45,6 +64,16 @@ test("artist sections mark the selected primary tab with an underline, not a pil
   });
   try {
     const [selected, inactive] = tree.root.findAllByType("press" as never);
+    await act(() => {
+      selected!.props.onLayout({ nativeEvent: { layout: { x: 0, width: 64 } } });
+      inactive!.props.onLayout({ nativeEvent: { layout: { x: 64, width: 80 } } });
+      selected!.findByType("view" as never).props.onLayout({
+        nativeEvent: { layout: { x: 0, width: 40 } },
+      });
+      inactive!.findByType("view" as never).props.onLayout({
+        nativeEvent: { layout: { x: 0, width: 60 } },
+      });
+    });
     assert.equal(selected?.props.accessibilityState.selected, true);
     assert.equal(inactive?.props.accessibilityState.selected, false);
     assert.equal(selected?.props.style.minHeight, 48);
@@ -52,16 +81,17 @@ test("artist sections mark the selected primary tab with an underline, not a pil
     assert.equal(selected?.props.style.paddingLeft, 0);
     assert.equal(inactive?.props.style.minWidth, 48);
     const label = selected!.findByType("text");
-    assert.equal(label.props.tone, "foreground");
-    assert.equal(inactive!.findByType("text").props.tone, "secondary");
+    assert.equal(label.props.tone, "none");
+    assert.equal(label.props.animated, true);
+    assert.equal(inactive!.findByType("text").props.tone, "none");
+    assert.equal(inactive!.findByType("text").props.animated, true);
     assert.equal(label.props.variant, "subheadline");
     assert.equal(label.props.weight, 500);
-    const marker = selected!.findByProps({ pointerEvents: "none" });
-    assert.equal(marker.parent!.props.style.flexGrow, 1);
-    assert.equal(marker.props.style.bottom, 8);
-    assert.equal(marker.props.style.height, 3);
-    assert.equal(marker.props.style.borderRadius, 1.5);
-    assert.equal(inactive!.findAllByProps({ pointerEvents: "none" }).length, 0);
+    const marker = tree.root.findAllByProps({ pointerEvents: "none" }).at(-1)!;
+    const markerStyle = Object.assign({}, ...[marker.props.style].flat(Infinity).filter(Boolean));
+    assert.equal(markerStyle.bottom, 8);
+    assert.equal(markerStyle.height, 3);
+    assert.equal(markerStyle.borderRadius, 1.5);
     assert.equal(tree.root.findByProps({ accessibilityRole: "tablist" }).props.horizontal, true);
     const strip = tree.root.findByType("scroll-view" as never);
     assert.equal(selected!.props.style.paddingRight + inactive!.props.style.paddingLeft, 24);
@@ -98,13 +128,17 @@ test("a page swipe reveals the selected artist tab in a narrow strip", async () 
     const strip = tree.root.findByType("scroll-view" as never);
     const [first, last] = strip.findAllByType("press" as never);
     const layout = (x: number, width: number) => ({ nativeEvent: { layout: { x, width } } });
-    strip.props.onLayout(layout(0, 160));
-    strip.props.onContentSizeChange(224);
-    first!.props.onLayout(layout(0, 92));
-    last!.props.onLayout(layout(92, 132));
+    await act(() => {
+      strip.props.onLayout(layout(0, 160));
+      strip.props.onContentSizeChange(224);
+      first!.props.onLayout(layout(0, 92));
+      last!.props.onLayout(layout(92, 132));
+      first!.findByType("view" as never).props.onLayout(layout(0, 60));
+      last!.findByType("view" as never).props.onLayout(layout(0, 100));
+    });
     assert.equal(offsets.at(-1), 0);
     await act(() => tree.update(page("discography")));
-    assert.equal(offsets.at(-1), 64);
+    assert.equal(offsets.at(-1), 62);
     await act(() => tree.update(page("popular")));
     assert.equal(offsets.at(-1), 0);
   } finally {
@@ -140,6 +174,44 @@ test("Discography filters by release kind and keeps the active pill selected", a
     );
     pills[1]!.props.onPress();
     assert.equal(next, "albums");
+  } finally {
+    await act(() => tree.unmount());
+  }
+});
+
+test("Discography smoothly reveals the selected release kind when it changes offscreen", async () => {
+  const moves: { x: number; animated: boolean }[] = [];
+  const strip = {
+    scrollLeft: 0,
+    getBoundingClientRect: () => ({ left: 0, right: 120 }),
+    scrollTo: (move: { x: number; animated: boolean }) => moves.push(move),
+  };
+  const treeFor = (current: "all" | "albums") =>
+    createElement(ReleaseKindPills, {
+      kinds: [
+        { kind: "all", label: "allReleases" },
+        { kind: "albums", label: "albums" },
+      ],
+      current,
+      onChange: () => {},
+    });
+  let tree!: ReactTestRenderer;
+  await act(() => {
+    tree = create(treeFor("all"), {
+      createNodeMock: ({ type, props }) => {
+        if (type === "scroll-view") return strip;
+        const label = (props as { children?: { props?: { label?: string } } }).children?.props
+          ?.label;
+        return label === "Albums"
+          ? { getBoundingClientRect: () => ({ left: 170, right: 250 }) }
+          : { getBoundingClientRect: () => ({ left: 16, right: 80 }) };
+      },
+    });
+  });
+  try {
+    assert.deepEqual(moves, []);
+    await act(() => tree.update(treeFor("albums")));
+    assert.deepEqual(moves, [{ x: 130, animated: true }]);
   } finally {
     await act(() => tree.unmount());
   }

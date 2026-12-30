@@ -1,23 +1,26 @@
 import { useLocalisation } from "@/localisation/localisation";
 import type { ErrorBoundaryProps } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, ToastAndroid, View } from "react-native";
+import { ScrollView, ToastAndroid, View } from "react-native";
 import { Text } from "@/components/Text";
+import { Press } from "@/motion/Press";
 
 import { exportAppLog, saveAppLog } from "./appLog";
 
 function Action({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       onPress={onPress}
       className="justify-center"
       style={{ minHeight: 48, minWidth: 48 }}
+      depth={0}
+      haptic="selection"
     >
       <Text variant="body" weight={500} tone="accent">
         {label}
       </Text>
-    </Pressable>
+    </Press>
   );
 }
 

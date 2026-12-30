@@ -3,6 +3,7 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import { useScreenContent } from "@/lib/screenTiming";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import {
+  MOTION_MS,
   SEARCH_FILTERS,
   searchFilterSections,
   searchKeyRow,
@@ -25,15 +26,20 @@ import {
   useRef,
   useState,
 } from "react";
-import { TextInput, View } from "react-native";
-import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-reanimated";
+import { StyleSheet, TextInput, View } from "react-native";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  LayoutAnimationConfig,
+  ReduceMotion,
+  useReducedMotion,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
 import { EmptyState } from "@/components/EmptyState";
 import { Text } from "@/components/Text";
 import { showToast } from "@/overlay/toast";
-import { rise, riseReduced } from "@/motion/entry";
 import { perfMark, useRenderCount } from "@/perf/perf";
 import { RecentSearchList } from "@/search/RecentSearchList";
 import { rememberOpened, rememberSearch } from "@/search/recentSearches";
@@ -511,7 +517,7 @@ const SearchContent = memo(function SearchContent({
     return () => cancelAnimationFrame(frame);
   }, [pending, results, typed, query]);
 
-  // What's shown; a change of it rises in. Results and no results count as
+  // What's shown; a change crossfades in place. Results and no results count as
   // one, so refining a query never animates or remounts the list.
   const content = !active ? "recents" : results === null ? "preparing" : "results";
   // With YT Music on, its results (or its quiet line) show when the library has nothing.
@@ -523,47 +529,58 @@ const SearchContent = memo(function SearchContent({
     onlineLyrics.length === 0 &&
     onlineLyricsStatus === null;
   return (
-    <LayoutAnimationConfig skipEntering>
-      <Animated.View
-        key={content}
-        pointerEvents={pending ? "none" : "auto"}
-        importantForAccessibility={pending ? "no-hide-descendants" : "auto"}
-        accessibilityElementsHidden={pending}
-        entering={reduceMotion ? riseReduced : rise}
-        style={{ flex: 1 }}
-      >
-        {content === "recents" ? (
-          <RecentSearchList onPick={pickRecent} />
-        ) : content === "preparing" ? (
-          <Text
-            accessibilityLiveRegion="polite"
-            variant="subheadline"
-            tone="secondary"
-            style={{ paddingHorizontal: grid.margin, paddingTop: CELL * 3 }}
-          >
-            {strings.playbackText.gettingYourLibraryReadyToSearch}
-          </Text>
-        ) : noResults ? (
-          <EmptyState
-            icon={IconSearch}
-            title={strings.playbackText.noResults}
-            message={strings.playbackText.nothingInYourLibraryMatchesValue(query.trim())}
-          />
-        ) : (
-          <SearchResultsList
-            query={pending ? null : query}
-            rows={rows}
-            onOpen={remember}
-            onShowAll={showAll}
-            onShowAllLyrics={showAllLyrics}
-            onGeniusHit={openGeniusHit}
-            pendingGeniusHit={pendingGeniusHit}
-            onRetryGenius={lookupsFailed ? retryLookups : retryGeniusLyrics}
-            integrated={integrated}
-            selection={selection}
-          />
-        )}
-      </Animated.View>
-    </LayoutAnimationConfig>
+    <View style={{ flex: 1 }}>
+      <LayoutAnimationConfig skipEntering>
+        <Animated.View
+          key={content}
+          pointerEvents={pending ? "none" : "auto"}
+          importantForAccessibility={pending ? "no-hide-descendants" : "auto"}
+          accessibilityElementsHidden={pending}
+          entering={
+            reduceMotion
+              ? undefined
+              : FadeIn.duration(MOTION_MS.searchCrossfade).reduceMotion(ReduceMotion.Never)
+          }
+          exiting={
+            reduceMotion
+              ? undefined
+              : FadeOut.duration(MOTION_MS.searchCrossfade).reduceMotion(ReduceMotion.Never)
+          }
+          style={StyleSheet.absoluteFill}
+        >
+          {content === "recents" ? (
+            <RecentSearchList onPick={pickRecent} />
+          ) : content === "preparing" ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              variant="subheadline"
+              tone="secondary"
+              style={{ paddingHorizontal: grid.margin, paddingTop: CELL * 3 }}
+            >
+              {strings.playbackText.gettingYourLibraryReadyToSearch}
+            </Text>
+          ) : noResults ? (
+            <EmptyState
+              icon={IconSearch}
+              title={strings.playbackText.noResults}
+              message={strings.playbackText.nothingInYourLibraryMatchesValue(query.trim())}
+            />
+          ) : (
+            <SearchResultsList
+              query={pending ? null : query}
+              rows={rows}
+              onOpen={remember}
+              onShowAll={showAll}
+              onShowAllLyrics={showAllLyrics}
+              onGeniusHit={openGeniusHit}
+              pendingGeniusHit={pendingGeniusHit}
+              onRetryGenius={lookupsFailed ? retryLookups : retryGeniusLyrics}
+              integrated={integrated}
+              selection={selection}
+            />
+          )}
+        </Animated.View>
+      </LayoutAnimationConfig>
+    </View>
   );
 });

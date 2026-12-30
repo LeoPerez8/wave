@@ -7,9 +7,9 @@ import { Easing, FadeIn, Keyframe, ReduceMotion } from "react-native-reanimated"
  */
 export const ENTRY = {
   ease: Easing.out(Easing.exp),
-  /** A tab switch slides this far from the side of the tapped tab. */
-  slide: 32,
-  slideMs: 280,
+  /** A tab switch hints at its direction with a short 8dp travel. */
+  slide: 8,
+  slideMs: 180,
   /**
    * The opacity a tapped tab starts from. Not 0: the tab's content is there
    * from the first frame (at once for a kept tab), and fading it up from

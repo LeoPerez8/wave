@@ -92,6 +92,10 @@ const [{ openSongDetails }, { listedDetails, prepareSongDetails, preparedFileSiz
       "@/catalog/Hairline": stubModule(`export const Hairline = () => null;`),
       "@/motion/pressedRect": stubModule(`export const pressedRect = () => undefined;`),
       "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#888";`),
+      "@/motion/Press": stubModule(`
+        import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
+        export const Press = ({children,...props}) => createElement("press", props, children);
+      `),
       "@/lib/interactionCounts": stubModule(`export const countInteraction = () => {};`),
       "@/lib/backgroundWork": stubModule(
         `export const freeTurn = () => globalThis.__details.turn();`,

@@ -7,8 +7,15 @@ import {
   type ArtistTabEntry,
 } from "@wave/core";
 import { PlayShuffle } from "@/catalog/PlayShuffle";
-import { useState, type ReactNode } from "react";
-import { ScrollView, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  ScrollView,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+  type ScrollViewInstance,
+  type ViewInstance,
+} from "react-native";
 import Animated, {
   useAnimatedReaction,
   useAnimatedStyle,
@@ -245,8 +252,26 @@ export function ReleaseKindPills({
   onChange: (kind: ArtistReleaseKind) => void;
 }) {
   const { strings } = useLocalisation();
+  const reduced = useReducedMotion();
+  const strip = useRef<ScrollViewInstance>(null);
+  const items = useRef<Partial<Record<ArtistReleaseKind, ViewInstance | null>>>({});
+  useLayoutEffect(() => {
+    const row = strip.current;
+    const item = items.current[current];
+    if (!row || !item) return;
+    const viewport = row.getBoundingClientRect();
+    const target = item.getBoundingClientRect();
+    const delta =
+      target.left < viewport.left
+        ? target.left - viewport.left
+        : target.right > viewport.right
+          ? target.right - viewport.right
+          : 0;
+    if (delta !== 0) row.scrollTo({ x: Math.max(0, row.scrollLeft + delta), animated: !reduced });
+  }, [current, reduced]);
   return (
     <ScrollView
+      ref={strip}
       horizontal
       showsHorizontalScrollIndicator={false}
       style={{ marginHorizontal: -grid.margin, flexGrow: 0 }}
@@ -258,13 +283,19 @@ export function ReleaseKindPills({
       }}
     >
       {kinds.map(({ kind, label }) => (
-        <FilterPill
+        <View
           key={kind}
-          label={strings.library[label]}
-          appearance="discography"
-          selected={kind === current}
-          onPress={() => onChange(kind)}
-        />
+          ref={(view) => {
+            items.current[kind] = view;
+          }}
+        >
+          <FilterPill
+            label={strings.library[label]}
+            appearance="discography"
+            selected={kind === current}
+            onPress={() => onChange(kind)}
+          />
+        </View>
       ))}
     </ScrollView>
   );

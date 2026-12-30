@@ -10,7 +10,7 @@ import {
 } from "@wave/core";
 import type { DetailedSong } from "@wave/client/songDetails";
 import * as Haptics from "expo-haptics";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
@@ -18,6 +18,7 @@ import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
 import { countInteraction } from "@/lib/interactionCounts";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { Press } from "@/motion/Press";
 import { pressedRect } from "@/motion/pressedRect";
 import { leaveNowPlayingFor } from "@/nowPlaying/leaveNowPlaying";
 import { pathInSight } from "@/nowPlaying/pageInSight";
@@ -30,9 +31,6 @@ import { openReleaseDate, shownReleaseDate } from "./ReleaseDateSheet";
 import type { ReleaseDateSong } from "./releaseSong";
 import { openGenre, openSongStats } from "./routes";
 import { takeSongDetails, type KnownSongDetails } from "./songDetailsAhead";
-
-/** How far a touched value dims: as far as a menu's row does. */
-const PRESSED_OPACITY = 0.65;
 
 /** One value of a line, on its right: a tap opens what it [opens], with a chevron to say so. */
 function Value({ value, onPress }: { value: SongDetailValue; onPress: (() => void) | null }) {
@@ -54,12 +52,7 @@ function Value({ value, onPress }: { value: SongDetailValue; onPress: (() => voi
       </View>
     );
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={value.spoken}
-      onPress={onPress}
-      style={({ pressed }) => ({ opacity: pressed ? PRESSED_OPACITY : 1 })}
-    >
+    <Press accessibilityRole="button" accessibilityLabel={value.spoken} onPress={onPress}>
       <View className="min-h-12 flex-row items-center justify-end" style={{ gap: CELL / 2 }}>
         {words}
         <View className="shrink-0" style={{ marginRight: -CELL / 2 }}>
@@ -70,7 +63,7 @@ function Value({ value, onPress }: { value: SongDetailValue; onPress: (() => voi
           />
         </View>
       </View>
-    </Pressable>
+    </Press>
   );
 }
 
