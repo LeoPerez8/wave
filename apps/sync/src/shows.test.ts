@@ -4,6 +4,50 @@ import { harness } from "./testing.ts";
 
 const path = "/v1/shows?artist=Ana&countryCode=BR";
 
+const concert = {
+  id: "weekly:festival",
+  artistKey: "ana",
+  country: "BR",
+  startsAt: "2027-01-22T21:00:00-03:00",
+  venueStart: "2027-01-22T21:00:00",
+  city: "Rio",
+  venue: "Arena",
+  ticketUrl: "https://example.com/ana",
+  soldOut: true,
+};
+
+test("Brazil gets the shared calendar without provider credentials, even after an account leaves", async () => {
+  const service = await harness();
+  const old = { ...concert, startsAt: "2027-01-15T23:59:59", venueStart: "2027-01-15" };
+  await service.db.execute({
+    sql: "INSERT INTO weekly_shows (artist_key, week, state, shows, suppressed) VALUES ('ana', '2026-10-12', ?, ?, ?)",
+    args: [
+      '{"evidence":"private"}',
+      JSON.stringify([{ ...concert, notes: "private" }]),
+      JSON.stringify([{ ...old, notes: "private" }]),
+    ],
+  });
+  const session = await service.signIn();
+  const get = async (token: string, url = path) =>
+    (await service.request("GET", url, { session: token })).json();
+  const expected = { shows: [concert], suppressed: [old], failed: [] };
+  assert.deepEqual(await get(session, path.replace("Ana", "ANA")), expected);
+  assert.deepEqual(await get(session, path.replace("BR", "US")), { shows: [], failed: [] });
+  assert.deepEqual(await get(session, path.replace("Ana", "Other")), {
+    shows: [],
+    suppressed: [],
+    failed: [],
+  });
+  const removed = await service.request("DELETE", "/v1/account", {
+    session,
+    json: { idToken: await service.google.idToken() },
+  });
+  assert.equal(removed.status, 204);
+  const other = await service.signIn({ sub: "google-sub-2", email: "bo@example.com" });
+  assert.deepEqual(await get(other), expected);
+  assert.deepEqual(service.upstream.calls, []);
+});
+
 test("extra shows need a session and a fixed query even with all sources disabled", async () => {
   const service = await harness();
   assert.equal((await service.request("GET", path)).status, 401);
@@ -12,7 +56,7 @@ test("extra shows need a session and a fixed query even with all sources disable
     assert.equal((await service.request("GET", invalid, { session })).status, 400);
   }
   const response = await service.request("GET", path, { session });
-  assert.deepEqual(await response.json(), { shows: [], failed: [] });
+  assert.deepEqual(await response.json(), { shows: [], suppressed: [], failed: [] });
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.deepEqual(service.upstream.calls, []);
 });
@@ -29,6 +73,34 @@ const event = {
   venue: { city: "Rio", name: "Arena", country: "Brazil" },
   url: "https://www.bandsintown.com/e/456",
 };
+
+test("bad calendar data fails only that source, without disclosing invalid links", async () => {
+  const service = await harness({ shows: bands });
+  service.upstream.answer = () => Response.json([event]);
+  const session = await service.signIn();
+  for (const invalid of [
+    { artistKey: "other" },
+    { country: "PT" },
+    { ticketUrl: "https://user:password@example.com/" },
+    { ticketUrl: "https://example.com/show?access_token=private" },
+    { ticketUrl: "https://localhost/show" },
+    { ticketUrl: "https://127.0.0.1/show" },
+    { ticketUrl: "https://[::1]/show" },
+    { id: "weekly:" },
+  ]) {
+    await service.db.execute({
+      sql: "INSERT OR REPLACE INTO weekly_shows (artist_key, week, state, shows, suppressed) VALUES ('ana', '2026-10-12', '{}', ?, '[]')",
+      args: [JSON.stringify([{ ...concert, ...invalid }])],
+    });
+    const result = await (await service.request("GET", path, { session })).json();
+    assert.deepEqual(result.failed, []);
+    assert.equal(result.weeklyFailed, true);
+    assert.deepEqual(
+      result.shows.map((s: { ticketUrl: string }) => s.ticketUrl),
+      [event.url],
+    );
+  }
+});
 
 test("two accounts share successful lookups and a daily budget across artists", async () => {
   const service = await harness({ shows: bands });
@@ -48,7 +120,11 @@ test("two accounts share successful lookups and a daily budget across artists", 
     "https://rest.bandsintown.com/artists/Ana/events?date=upcoming&app_id=worker-only",
   );
   await get("Another", bo);
-  assert.deepEqual(await get("Third", session), { shows: [], failed: ["bandsintown"] });
+  assert.deepEqual(await get("Third", session), {
+    shows: [],
+    suppressed: [],
+    failed: ["bandsintown"],
+  });
   assert.equal(service.upstream.calls.length, 2);
   assert.ok(service.upstream.calls[1]!.at - service.upstream.calls[0]!.at >= 1000);
   service.now += 86400000;
@@ -137,11 +213,13 @@ test("the phone cannot choose a different host, follow a redirect or request Eve
   ]) {
     assert.deepEqual(await (await service.request("GET", query, { session })).json(), {
       shows: [],
+      ...(query.endsWith("BR") && { suppressed: [] }),
       failed: [],
     });
   }
   assert.deepEqual(await (await service.request("GET", path, { session })).json(), {
     shows: [],
+    suppressed: [],
     failed: ["eventim"],
   });
   assert.deepEqual(
@@ -161,6 +239,7 @@ test("limits must be explicit and malformed or disabled grants cost no calls", a
     const session = await service.signIn();
     assert.deepEqual(await (await service.request("GET", path, { session })).json(), {
       shows: [],
+      suppressed: [],
       failed: [],
     });
     assert.deepEqual(service.upstream.calls, []);
@@ -212,7 +291,7 @@ test("no cache or reply holds a reflected credential", async () => {
     Response.json([{ ...event, url: "https://tickets.example/?app_id=worker-only" }]);
   const session = await service.signIn();
   const result = await service.request("GET", path, { session });
-  assert.deepEqual(await result.json(), { shows: [], failed: ["bandsintown"] });
+  assert.deepEqual(await result.json(), { shows: [], suppressed: [], failed: ["bandsintown"] });
   assert.equal(service.upstream.cached(), 0);
 });
 
@@ -240,6 +319,7 @@ test("Songkick needs a grant that fits both search and calendar without caching"
     const session = await service.signIn();
     assert.deepEqual(await (await service.request("GET", path, { session })).json(), {
       shows: [],
+      suppressed: [],
       failed: [],
     });
     assert.deepEqual(service.upstream.calls, []);
@@ -264,7 +344,7 @@ test("a shorter grant cannot reuse the prior deployment's longer cache", async (
   current.now += 120000;
   current.upstream.answer = () => Response.json([]);
   const result = await current.request("GET", path, { session });
-  assert.deepEqual(await result.json(), { shows: [], failed: [] });
+  assert.deepEqual(await result.json(), { shows: [], suppressed: [], failed: [] });
   assert.equal(current.upstream.calls.length, 1);
 });
 
@@ -309,6 +389,10 @@ test("a hanging Songkick calendar expires before the phone's 20-second timeout",
   const pending = service.request("GET", path, { session });
   await started.promise;
   t.mock.timers.tick(19000);
-  assert.deepEqual(await (await pending).json(), { shows: [], failed: ["songkick"] });
+  assert.deepEqual(await (await pending).json(), {
+    shows: [],
+    suppressed: [],
+    failed: ["songkick"],
+  });
   calendar.resolve(Response.json({ resultsPage: { status: "ok", results: { event: [] } } }));
 });

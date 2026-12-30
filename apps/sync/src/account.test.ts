@@ -389,9 +389,9 @@ describe("DELETE /v1/account", () => {
     for (const session of [ana, anaOtherPhone]) {
       assert.equal((await service.request("GET", "/v1/pull", { session })).status, 401);
     }
-    // Usage warnings and per-source budgets belong to the Worker, independent of accounts.
+    // Warnings, provider budgets and the shared calendar are independent of accounts.
     const left = await service.db.execute(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('migrations', 'sqlite_sequence', 'usage_warnings', 'show_budgets')",
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('migrations', 'sqlite_sequence', 'usage_warnings', 'show_budgets', 'weekly_shows')",
     );
     // Whose each table's rows are: a sign-in window's key is `sub:` and the Google subject.
     const owners: Readonly<Record<string, string>> = {
