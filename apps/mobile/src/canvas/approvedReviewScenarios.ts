@@ -366,6 +366,51 @@ export const APPROVED_REVIEW_SCENARIOS: readonly UntargetedScenario[] = [
     },
   },
   {
+    name: "library-upcoming-shows",
+    route: "/library",
+    target: null,
+    shows: "Upcoming Shows as the Library's shelf, with three synthetic tickets (#3270).",
+    open: async () => {
+      await readyLibrary();
+      const { followArtistKey } = await import("@wave/core");
+      const { readLibrary } = await import("./libraryRead");
+      const { followCountry } = await import("@/settings/followCountry");
+      followCountry.set("BR");
+      const venues = [
+        ["São Paulo", "Casa do Porto"],
+        ["Curitiba", "Teatro da Serra"],
+        ["Recife", "Galpão do Cais"],
+      ] as const;
+      for (const [place, [city, venue]] of venues.entries()) {
+        const name = artists[place]!;
+        const artistKey = followArtistKey(name);
+        const day = new Date(Date.now() + (place + 2) * 7 * 86_400_000).toISOString().slice(0, 10);
+        await readLibrary((store) => store.setFollow({ name }, "shows"));
+        await readLibrary((store) =>
+          store.saveFollowShows({
+            key: artistKey,
+            attractionId: `canvas-${place}`,
+            country: "BR",
+            checkedAt: Date.now(),
+            shows: [
+              {
+                id: `canvas-show-${place}`,
+                artistKey,
+                country: "BR",
+                startsAt: `${day}T21:00:00`,
+                city,
+                venue,
+                ticketUrl: "https://tickets.example/",
+              },
+            ],
+          }),
+        );
+      }
+      const { libraryShelfChoice } = await import("@/library/libraryShelf");
+      libraryShelfChoice.setting.set("upcoming-shows");
+    },
+  },
+  {
     name: "approved-artist-discography",
     route: "/library/artists",
     target: null,

@@ -666,6 +666,23 @@ test("the empty ticket stack offers a pull and logs changes in card count only",
   }
 });
 
+test("the Library's shelf draws the tickets and leaves Home's pull to Home (#3270)", () => {
+  harness.logs = [];
+  harness.showCards = SHOWS;
+  harness.pull = undefined;
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(createElement(UpcomingShows, { title: "Upcoming shows", compact: true }));
+    });
+    assert.equal(harness.pull, undefined);
+    assert.ok(renderer!.root.findAllByType("Press" as never).length > 0);
+    assert.deepEqual(harness.logs, ["WaveShows Library cards=3 tickets=3"]);
+  } finally {
+    act(() => renderer?.unmount());
+  }
+});
+
 test("rapid swipes advance immediately while previous tickets are still returning", () => {
   harness.showCards = SHOWS;
   harness.openedUrls = [];
