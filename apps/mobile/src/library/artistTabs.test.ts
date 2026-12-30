@@ -81,6 +81,8 @@ test("artist sections mark the selected primary tab with an underline, not a pil
     });
     assert.equal(selected?.props.accessibilityState.selected, true);
     assert.equal(inactive?.props.accessibilityState.selected, false);
+    assert.equal(selected?.props.accessibilitySelected, true);
+    assert.equal(inactive?.props.accessibilitySelected, false);
     assert.equal(selected?.props.style.minHeight, 48);
     assert.equal(selected?.props.style.minWidth, 48);
     assert.equal(selected?.props.style.paddingLeft, 0);

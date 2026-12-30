@@ -130,6 +130,7 @@ export function UnderlinedTabs<Id extends string>({
             key={id}
             accessibilityRole="tab"
             accessibilityLabel={name}
+            accessibilitySelected={on}
             accessibilityState={{ selected: on }}
             haptic="selection"
             onLayout={({ nativeEvent }) => {

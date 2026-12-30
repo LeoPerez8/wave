@@ -225,8 +225,8 @@ const homeMostPlayed = (
     };
     await waitForControl(() => {
       const current = mostPlayed();
-      // React Native Web omits accessibilityState.selected. Check the actual tab underline.
-      if (!current?.tab.querySelector(".bg-accent")) return null;
+      if (current?.tab.getAttribute("aria-selected") !== "true") return null;
+      // Verify both the selected tab and its expected preview content.
       return current.preview?.textContent?.includes(expected[selected]) ? true : null;
     }, `${name} preview`);
   },
