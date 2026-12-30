@@ -6,6 +6,7 @@ import { useWindowDimensions, View } from "react-native";
 import { Text } from "@/components/Text";
 
 import { TextButton } from "@/components/TextButton";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -69,6 +70,8 @@ export function TitledSection({
   const { fontScale } = useWindowDimensions();
   const secondary = useThemeColor("secondary");
   const actionLineHeight = (label ? CELL * 2 : 26) * Math.max(1, fontScale);
+  const shownAction = selecting ? undefined : action;
+  const shownControl = selecting || action !== undefined ? undefined : control;
   const above = top ?? (first ? CELL : CELL * 5);
   const gap = label ? CELL : CELL * 1.5;
   if (open !== undefined) {
@@ -132,29 +135,36 @@ export function TitledSection({
             </Text>
           )}
           {note !== undefined && <SectionNote note={note} />}
-          {status !== undefined && (
-            <Text
-              variant="footnote"
-              tone="secondary"
-              numberOfLines={1}
-              accessibilityLiveRegion="polite"
-            >
-              {status}
-            </Text>
-          )}
+          <MotionSwap swapKey={status}>
+            {status !== undefined && (
+              <Text
+                variant="footnote"
+                tone="secondary"
+                numberOfLines={1}
+                accessibilityLiveRegion="polite"
+              >
+                {status}
+              </Text>
+            )}
+          </MotionSwap>
         </View>
-        {action !== undefined && !selecting ? (
-          <TextButton
-            label={action.label}
-            tone="secondary"
-            onPress={action.onPress}
-            hitSlop={{ top: CELL * 2, bottom: CELL * 2 }}
-            labelProps={{ style: { lineHeight: actionLineHeight } }}
-            style={{ minHeight: actionLineHeight, height: actionLineHeight, minWidth: CELL * 6 }}
-          />
-        ) : selecting ? null : (
-          control
-        )}
+        <MotionSwap
+          swapKey={shownAction ? "action" : shownControl == null ? undefined : "control"}
+          align="end"
+        >
+          {shownAction !== undefined ? (
+            <TextButton
+              label={shownAction.label}
+              tone="secondary"
+              onPress={shownAction.onPress}
+              hitSlop={{ top: CELL * 2, bottom: CELL * 2 }}
+              labelProps={{ style: { lineHeight: actionLineHeight } }}
+              style={{ minHeight: actionLineHeight, height: actionLineHeight, minWidth: CELL * 6 }}
+            />
+          ) : (
+            shownControl
+          )}
+        </MotionSwap>
       </View>
       {children}
     </View>

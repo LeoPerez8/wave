@@ -7,7 +7,7 @@ import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { CheckCell } from "./CheckCell";
+import { CheckSpace } from "./CheckCell";
 import { CELL, twoLineRowHeight } from "./grid";
 import { Mosaic } from "./Mosaic";
 
@@ -76,8 +76,8 @@ export function PlaylistEntry({
             : { minHeight: twoLineRowHeight(fontScale), gap: CELL * 1.5 }
         }
       >
-        {selecting && <CheckCell checked={checked} />}
-        <Mosaic paths={paths} size={CELL * 5} radius={RADIUS.badge} />
+        <CheckSpace checked={checked} owner={name} />
+        <Mosaic owner={name} paths={paths} size={CELL * 5} radius={RADIUS.badge} />
         <View className="flex-1">
           <Text verbatim variant="subheadline" weight={500} numberOfLines={1}>
             {name}

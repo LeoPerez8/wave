@@ -1,13 +1,21 @@
-import { fullRadius, reorderShift, reorderTarget } from "@wave/core";
+import { fullRadius, MOTION_MS, reorderShift, reorderTarget, reorderTravel } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
-import { useAnimatedStyle, useSharedValue, type SharedValue } from "react-native-reanimated";
+import {
+  Easing,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL, grid } from "@/catalog/grid";
 import { handleHold } from "@/motion/handleHold";
+import { layoutDuration, timingConfig } from "@/motion/motionDuration";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { useResetAfterRender } from "./resetAfterRender";
@@ -26,6 +34,13 @@ import { useResetAfterRender } from "./resetAfterRender";
 /** A 48dp target for a row's handle. */
 const HANDLE = CELL * 6;
 
+const GLIDE_EASE = Easing.out(Easing.exp);
+/** Rows glide aside, and a dropped one into its place, as a playlist's do (`catalog/rowDrag.ts`). */
+const glide = (ms: number) => {
+  "worklet";
+  return { ...timingConfig(layoutDuration(ms)), easing: GLIDE_EASE };
+};
+
 /** What every row of a list shares while one of them is dragged. */
 export interface RowReorder<Id> {
   /** Whether a row is being dragged (changes only as one is picked up and dropped). */
@@ -42,6 +57,8 @@ export interface RowReorder<Id> {
   readonly rowHeights: SharedValue<readonly number[]>;
   /** The place the gesture last told JS of, so it calls JS only when that changes. */
   readonly told: SharedValue<number>;
+  /** The row a finger holds, or -1: none while a drop settles, when no other can be picked up. */
+  readonly held: SharedValue<number>;
   /** Reports a row's laid-out height. */
   readonly measure: (id: Id, height: number) => void;
   readonly pickUp: (index: number) => void;
@@ -82,6 +99,7 @@ export const useRowReorder = <Id,>({
   const travel = useSharedValue(0);
   const rowHeights = useSharedValue<readonly number[]>([]);
   const told = useSharedValue(-1);
+  const held = useSharedValue(-1);
   const dragNow = useRef<Dragging<Id> | null>(null);
   const latest = useRef({ ids, move, assumed });
   useLayoutEffect(() => {
@@ -156,12 +174,13 @@ export const useRowReorder = <Id,>({
       travel,
       rowHeights,
       told,
+      held,
       measure,
       pickUp,
       dragTo,
       drop,
     }),
-    [dragging, from, to, height, travel, rowHeights, told, measure, pickUp, dragTo, drop],
+    [dragging, from, to, height, travel, rowHeights, told, held, measure, pickUp, dragTo, drop],
   );
 };
 
@@ -172,19 +191,29 @@ export const useRowReorder = <Id,>({
  */
 export const useReorderRow = <Id,>({
   index,
-  reorder: { from, to, height, travel, rowHeights, told, pickUp, dragTo, drop },
+  reorder: { from, to, height, travel, rowHeights, told, held, pickUp, dragTo, drop },
 }: {
   index: number;
   reorder: RowReorder<Id>;
 }) => {
   const fill = useThemeColor("fill");
 
+  const aside = useSharedValue(0);
+  useAnimatedReaction(
+    () =>
+      from.get() === -1 || from.get() === index
+        ? null
+        : reorderShift({ index, from: from.get(), to: to.get() }) * height.get(),
+    (shift, before) => {
+      if (shift === before) return;
+      // A drop has landed: the new order already has every row in its place.
+      aside.set(shift === null ? 0 : withTiming(shift, glide(MOTION_MS.rowRemoval)));
+    },
+  );
+
   const style = useAnimatedStyle(() => {
     const dragged = from.get() === index;
-    const shift =
-      from.get() === -1 || dragged
-        ? 0
-        : reorderShift({ index, from: from.get(), to: to.get() }) * height.get();
+    const shift = from.get() === -1 ? 0 : aside.get();
     return {
       zIndex: dragged ? 1 : 0,
       backgroundColor: dragged ? fill : "transparent",
@@ -202,6 +231,8 @@ export const useReorderRow = <Id,>({
         minDistance: handleHold.minDistance,
         onActivate: () => {
           "worklet";
+          if (from.get() !== -1 || held.get() !== -1) return;
+          held.set(index);
           travel.set(0);
           told.set(index);
           // Until JS picks the row up and hands over the heights, the place isn't known.
@@ -210,6 +241,7 @@ export const useReorderRow = <Id,>({
         },
         onUpdate: (event: { translationY: number }) => {
           "worklet";
+          if (held.get() !== index) return;
           travel.set(event.translationY);
           // JS hears of the drag only when its landing place changes (Performance rule 7).
           const heights = rowHeights.get();
@@ -226,10 +258,22 @@ export const useReorderRow = <Id,>({
         },
         onDeactivate: (event: { canceled: boolean }) => {
           "worklet";
-          scheduleOnRN(drop, event.canceled);
+          if (held.get() !== index) return;
+          const place = event.canceled ? index : told.get();
+          if (event.canceled) to.set(index);
+          travel.set(
+            withTiming(
+              reorderTravel({ from: index, to: place, rowHeight: rowHeights.get() }),
+              glide(MOTION_MS.skipOut),
+              () => {
+                held.set(-1);
+                scheduleOnRN(drop, event.canceled);
+              },
+            ),
+          );
         },
       }),
-      [travel, rowHeights, told, pickUp, dragTo, drop, index],
+      [from, to, held, travel, rowHeights, told, pickUp, dragTo, drop, index],
     ),
   );
 

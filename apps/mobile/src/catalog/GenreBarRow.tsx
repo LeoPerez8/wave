@@ -8,7 +8,7 @@ import { Press } from "@/motion/Press";
 import type { SelectableRowProps } from "@/selection/selectableRow";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { CheckCell } from "./CheckCell";
+import { CheckSpace } from "./CheckCell";
 import { CELL, FOOTNOTE_LINE, SUBHEADLINE_LINE } from "./grid";
 
 /** A row's bar, and its room: over the name, between the text and the bar, under the bar. */
@@ -98,11 +98,7 @@ export function GenreBarRow({
         className="flex-row"
         style={{ height, gap: CELL * 1.5, paddingLeft: inFamily ? INDENT : 0 }}
       >
-        {selecting && (
-          <View className="self-center">
-            <CheckCell checked={checked} />
-          </View>
-        )}
+        <CheckSpace checked={checked} owner={name} className="self-center" />
         <View className="flex-1 justify-end" style={{ paddingBottom: bar.bottom }}>
           <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
             <View className="flex-1 flex-row items-baseline" style={{ gap: CELL * 1.5 }}>

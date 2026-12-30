@@ -45,6 +45,11 @@ export const measureRectNow = (node: Measurable | null | undefined): OverlayRect
   return rect;
 };
 
+/** Whether any of [rect] shows in a window [width] by [height]; one not measured counts as shown. */
+export const inWindow = (rect: OverlayRect | undefined, width: number, height: number): boolean =>
+  rect === undefined ||
+  (rect.bottom > 0 && rect.top < height && rect.right > 0 && rect.left < width);
+
 /** A view a `Press` highlights in its place, with the highlight's corner radius. */
 interface PressHighlight {
   readonly view: Measurable | null | undefined;

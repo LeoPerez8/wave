@@ -241,7 +241,10 @@ function ReleaseTile({
     >
       <View>
         <Artwork uri={release.artworkUrl ?? undefined} size={COVER_ROW_TILE} radius={RADIUS.tile} />
-        {selection.selecting && <TileCheck checked={selection.isChecked(item)} />}
+        <TileCheck
+          checked={selection.selecting ? selection.isChecked(item) : undefined}
+          owner={`${release.title} ${follow.name}`}
+        />
       </View>
       <View style={{ paddingTop: CELL * 1.5 }}>
         <CardTitle>{release.title}</CardTitle>

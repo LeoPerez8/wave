@@ -10,6 +10,7 @@ import { CELL, grid } from "../grid";
 import { Mosaic } from "../Mosaic";
 import { TileCheck } from "../CheckCell";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionPresence } from "@/motion/MotionPresence";
 import type { RestIntent } from "@/motion/restIntent";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -30,6 +31,7 @@ export const SLEEVE_ROOM = coverTop({ sleeves: true });
  * importing playlist's [ring] shows over it.
  */
 function StackedMosaic({
+  owner,
   paths,
   size,
   radius,
@@ -38,6 +40,8 @@ function StackedMosaic({
   checked,
   ring,
 }: {
+  /** The playlist's name: a recycled card's next one shows its own at once. */
+  owner: string;
   paths: readonly string[];
   size: number;
   radius: number;
@@ -70,8 +74,8 @@ function StackedMosaic({
       {sleeves && sleeve(size * 0.76, 0, true)}
       {sleeves && sleeve(size * 0.88, edge + gap, false)}
       <View>
-        <Mosaic paths={paths} size={size} radius={radius} />
-        {checked !== undefined && <TileCheck checked={checked} />}
+        <Mosaic owner={owner} paths={paths} size={size} radius={radius} />
+        <TileCheck checked={checked} owner={owner} />
         {ring != null && <CoverRing ring={ring} cover={size} />}
       </View>
     </View>
@@ -117,14 +121,35 @@ const DETAIL_GLYPH = 13;
  * What a playlist is, before its detail line: a pinned one's pin, in the accent, and a
  * collaborative one's people glyph, in the line's colour.
  */
-function DetailGlyphs({ pinned, collaborative }: { pinned: boolean; collaborative: boolean }) {
+function DetailGlyphs({
+  owner,
+  pinned,
+  collaborative,
+}: {
+  owner: string;
+  pinned: boolean;
+  collaborative: boolean;
+}) {
   const [accent, secondary] = useThemeColor(["accent", "secondary"]);
   const glyph = { size: DETAIL_GLYPH, strokeWidth: ICON.menu.stroke };
   return (
-    <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-      {pinned && <IconPin {...glyph} color={accent} />}
-      {collaborative && <IconUsers {...glyph} color={secondary} />}
-    </View>
+    <>
+      <MotionPresence shown={pinned} owner={owner} space={DETAIL_GLYPH} gap={CELL / 2}>
+        <IconPin {...glyph} color={accent} />
+      </MotionPresence>
+      <MotionPresence shown={collaborative} owner={owner} space={DETAIL_GLYPH} gap={CELL / 2}>
+        <IconUsers {...glyph} color={secondary} />
+      </MotionPresence>
+    </>
+  );
+}
+
+/** The dot of a playlist another device changed, opening and closing its place in a row's [gap]. */
+function ChangedMark({ owner, changed, gap }: { owner: string; changed: boolean; gap: number }) {
+  return (
+    <MotionPresence shown={changed} owner={owner} space={CELL} gap={gap}>
+      <ChangedDot />
+    </MotionPresence>
   );
 }
 
@@ -189,6 +214,7 @@ export function PlaylistCard({
       onAccessibilityAction={onAccessibilityAction}
     >
       <StackedMosaic
+        owner={name}
         paths={paths}
         size={size}
         radius={RADIUS.tile}
@@ -204,14 +230,10 @@ export function PlaylistCard({
                 {name}
               </CardTitle>
             </View>
-            {changed && <ChangedDot />}
+            <ChangedMark owner={name} changed={changed} gap={CELL} />
           </View>
           <CardDetail
-            lead={
-              pinned || collaborative ? (
-                <DetailGlyphs pinned={pinned} collaborative={collaborative} />
-              ) : undefined
-            }
+            lead={<DetailGlyphs owner={name} pinned={pinned} collaborative={collaborative} />}
           >
             {detail}
           </CardDetail>
@@ -250,6 +272,7 @@ export function PlaylistCardRow({
       verbatim
       lead={
         <StackedMosaic
+          owner={name}
           paths={paths}
           size={size}
           radius={RADIUS.badge}
@@ -261,12 +284,14 @@ export function PlaylistCardRow({
       title={name}
       detail={detail}
       spokenDetail={plainDetail ? detail : strings.library.playlistRow(detail)}
-      detailLead={
-        pinned || collaborative ? (
-          <DetailGlyphs pinned={pinned} collaborative={collaborative} />
-        ) : undefined
+      detailLead={<DetailGlyphs owner={name} pinned={pinned} collaborative={collaborative} />}
+      trail={
+        trail === undefined || changed ? (
+          <ChangedMark owner={name} changed={changed} gap={CELL * 1.5} />
+        ) : (
+          trail
+        )
       }
-      trail={changed ? <ChangedDot /> : trail}
       extraLabel={markLabels({ pinned, changed }, strings)}
       onPress={onPress}
       onLongPress={onLongPress}

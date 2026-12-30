@@ -5,7 +5,7 @@ import { useWindowDimensions, View } from "react-native";
 import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
 
-import { CheckCell } from "./CheckCell";
+import { CheckSpace } from "./CheckCell";
 import { CELL, grid, twoLineRowHeight } from "./grid";
 import { RankNumber } from "./RankNumber";
 
@@ -59,7 +59,7 @@ export function UnavailableRow({
         className="flex-row items-center"
         style={{ height: twoLineRowHeight(fontScale), gap: CELL * 1.5 }}
       >
-        {selecting && <CheckCell checked={checked} />}
+        <CheckSpace checked={checked} owner={title} />
         {rank !== undefined && (
           <RankNumber rank={rank.number} top={rank.top && !unavailable} width={grid.rankCell} />
         )}

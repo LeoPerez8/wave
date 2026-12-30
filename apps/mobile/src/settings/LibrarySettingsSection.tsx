@@ -56,6 +56,7 @@ function LibraryHealthRow({ scanning }: { scanning: boolean }) {
       <Hairline />
       <SettingsPageRow
         title={strings.libraryHealth.title}
+        animateSummary
         summary={healthSummary(count.status === "ready" ? count.health : null, scanning, strings)}
         onPress={() => router.push("/settings/library-health")}
       />
@@ -94,6 +95,7 @@ export function LibrarySettingsSection() {
       <Hairline />
       <SettingsPageRow
         title={strings.settings.musicFolders}
+        animateSummary
         summary={strings.settings.musicFolderCount(roots.length)}
         onPress={() => router.push("/music-folders")}
       />

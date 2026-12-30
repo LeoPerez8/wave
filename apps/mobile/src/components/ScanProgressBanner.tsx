@@ -1,3 +1,4 @@
+import { MotionBar } from "@/motion/MotionBar";
 import { MotionSlot } from "@/motion/MotionSlot";
 import { formatNumber } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
@@ -88,12 +89,7 @@ function ScanLine({
       <Text variant="footnote" tone="secondary" tabular>
         {detail}
       </Text>
-      <View className="bg-separator" style={{ height: CELL / 4 }}>
-        <View
-          className="bg-accent"
-          style={{ height: CELL / 4, width: `${Math.round(Math.min(1, fraction) * 100)}%` }}
-        />
-      </View>
+      <MotionBar height={CELL / 4} fraction={Math.round(Math.min(1, fraction) * 100) / 100} />
     </View>
   );
 }

@@ -1,8 +1,9 @@
 import { fullRadius } from "@wave/core";
 import type { ComponentProps, ReactNode } from "react";
-import type { TextProps } from "react-native";
+import { StyleSheet, type TextProps } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { MotionSwap, MotionTint } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -42,6 +43,13 @@ const BODY_LABEL = textStyle("body", { weight: 500, tone: "none" });
 
 const MENU_INSET = { paddingHorizontal: CELL * 1.5, marginHorizontal: -CELL * 1.5 } as const;
 
+/** The side a changing label keeps to: the one it is set to. */
+const labelAlign = (props: TextButtonProps["labelProps"]): "start" | "center" | "end" => {
+  const set = StyleSheet.flatten(props?.style)?.textAlign;
+  if (set === "center" || props?.className?.includes("text-center")) return "center";
+  return set === "right" || props?.className?.includes("text-right") ? "end" : "start";
+};
+
 /** Text actions and pills, every one pressing through Press. */
 export function TextButton({
   label,
@@ -80,18 +88,25 @@ export function TextButton({
     labelVariant === undefined
       ? undefined
       : textStyle(labelVariant.variant, { weight: labelVariant.weight ?? 500, tone: "none" });
+  // What the ink stands for, not its colour: a new theme repaints every button at once.
   const content = (typeof children === "function" ? children(color) : children) ?? (
-    <PlainText
-      {...labelProps}
-      className={
-        role !== undefined
-          ? `${role.className} ${labelProps?.className ?? ""}`
-          : (labelProps?.className ?? BODY_LABEL.className)
-      }
-      style={[role?.style, { color }, labelProps?.style]}
+    <MotionSwap
+      swapKey={`${label} ${!disabled && ink !== undefined ? "ink" : look.color}`}
+      align={labelAlign(labelProps)}
+      hug
     >
-      {label}
-    </PlainText>
+      <PlainText
+        {...labelProps}
+        className={
+          role !== undefined
+            ? `${role.className} ${labelProps?.className ?? ""}`
+            : (labelProps?.className ?? BODY_LABEL.className)
+        }
+        style={[role?.style, { color }, labelProps?.style]}
+      >
+        {label}
+      </PlainText>
+    </MotionSwap>
   );
   const state = {
     disabled,
@@ -111,6 +126,13 @@ export function TextButton({
       className={`justify-center ${className}`}
       style={baseStyle}
     >
+      {variant !== "text" && (
+        <MotionTint
+          color={background}
+          swapKey={look.background ?? "none"}
+          radius={fullRadius(TARGET)}
+        />
+      )}
       {content}
     </Press>
   );

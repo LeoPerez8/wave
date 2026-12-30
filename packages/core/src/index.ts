@@ -351,6 +351,7 @@ export {
   reorderSlotTarget,
   reorderSlotTop,
   reorderTarget,
+  reorderTravel,
   withinDragGroup,
 } from "./reorder.ts";
 export type {
@@ -1043,7 +1044,7 @@ export { DISABLED_COVER_OPACITY, disabledTone } from "./disabledTone.ts";
 export type { DisabledPart } from "./disabledTone.ts";
 export { ICON } from "./icons.ts";
 export type { IconRole } from "./icons.ts";
-export { MOTION_MS, SPRINGS } from "./motion.ts";
+export { countsOn, MOTION_MS, SPRINGS } from "./motion.ts";
 export type { SliderRange } from "./slider.ts";
 export { LONG_PRESS_DELAY, readLongPressDelay, snapLongPressDelay } from "./longPress.ts";
 export {

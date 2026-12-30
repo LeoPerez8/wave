@@ -14,6 +14,7 @@ import { BODY_SIZE, heldText, textStyle } from "@/components/textVariants";
 import { drawnTextSizes } from "@/native/drawnTextSizes";
 
 import { IconButton } from "@/components/IconButton";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { useShuffleControl } from "@/nowPlaying/ShuffleMenu";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -131,16 +132,20 @@ export interface HeadAction {
   readonly onPress: () => void;
 }
 
-/** A head action as its 48dp teal icon. */
-export function HeadActionButton({ action }: { action: HeadAction }) {
+/** A head action as its 48dp teal icon; null while there is none, so one that comes or goes fades. */
+export function HeadActionButton({ action }: { action: HeadAction | null }) {
   return (
-    <IconButton
-      icon={action.icon}
-      label={action.accessibilityLabel}
-      onPress={action.onPress}
-      haptic="impact"
-      style={{ width: 48, height: 48 }}
-    />
+    <MotionSwap swapKey={action === null ? undefined : "action"}>
+      {action !== null && (
+        <IconButton
+          icon={action.icon}
+          label={action.accessibilityLabel}
+          onPress={action.onPress}
+          haptic="impact"
+          style={{ width: 48, height: 48 }}
+        />
+      )}
+    </MotionSwap>
   );
 }
 

@@ -31,3 +31,30 @@ export const rowTransition: LayoutAnimationFunction = (frame) => {
     },
   };
 };
+
+/** `rowTransition` for a list that scrolls sideways: its tiles close up or make room. */
+export const tileTransition: LayoutAnimationFunction = (frame) => {
+  "worklet";
+  const { currentOriginX, targetOriginX, windowWidth, windowHeight } = frame;
+  const duration = layoutDuration(MOTION_MS.skipIn);
+  if (
+    !duration ||
+    currentOriginX === targetOriginX ||
+    frame.currentGlobalOriginX >= windowWidth ||
+    frame.currentGlobalOriginX + frame.currentWidth <= 0 ||
+    frame.targetGlobalOriginX >= windowWidth ||
+    frame.targetGlobalOriginX + frame.targetWidth <= 0 ||
+    frame.targetGlobalOriginY >= windowHeight ||
+    frame.targetGlobalOriginY + frame.targetHeight <= 0
+  )
+    return { initialValues: {}, animations: {} };
+  return {
+    initialValues: { originX: currentOriginX },
+    animations: {
+      originX: withTiming(targetOriginX, {
+        ...timingConfig(duration),
+        easing: Easing.out(Easing.exp),
+      }),
+    },
+  };
+};

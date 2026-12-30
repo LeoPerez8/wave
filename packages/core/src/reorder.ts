@@ -71,6 +71,19 @@ export const reorderShift = ({ index, from, to }: ReorderRow): number => {
   return 0;
 };
 
+/** How far a dragged row travels to rest in the place it lands on, given every row's height, in dp. */
+export const reorderTravel = ({
+  from,
+  to,
+  rowHeight,
+}: Omit<ReorderRow, "index"> & { readonly rowHeight: readonly number[] }): number => {
+  "worklet";
+  let travel = 0;
+  for (let index = from + 1; index <= to; index++) travel += rowHeight[index] ?? 0;
+  for (let index = to; index < from; index++) travel -= rowHeight[index] ?? 0;
+  return travel;
+};
+
 /**
  * A heading between the rows (Up Next's second one, under "Added by you"). It takes a slot of its
  * own among them, so dragging a row across it moves it aside like any row.

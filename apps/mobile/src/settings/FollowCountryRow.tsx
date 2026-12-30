@@ -18,6 +18,7 @@ export function FollowCountryRow() {
       title={strings.shows.country}
       summary={name}
       wrapSummary
+      animateSummary
       onPress={() =>
         openOverlay({
           label: strings.shows.country,

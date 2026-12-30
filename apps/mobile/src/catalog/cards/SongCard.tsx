@@ -131,7 +131,7 @@ export function SongCard({
           radius={RADIUS.tile}
         />
       )}
-      {checked !== undefined && <TileCheck checked={checked} />}
+      <TileCheck checked={checked} owner={`${title} ${artist}`} />
       {!overlay && !shortcut && (
         <View style={{ paddingTop: captionTop }}>
           <CardTitle verbatim>{title}</CardTitle>

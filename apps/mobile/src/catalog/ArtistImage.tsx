@@ -2,16 +2,18 @@ import { Crossfade } from "@/motion/Crossfade";
 import { useLayoutEffect, type ReactNode } from "react";
 import { artistInitial, displayTag, fullRadius } from "@wave/core";
 import IconUser from "@tabler/icons-react-native/IconUser";
-import { Image } from "expo-image";
+import { Image, type ImageTransition } from "expo-image";
 import { Image as SoftwareImage, PixelRatio, View } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
 import { Text } from "@/components/Text";
 import { useArtistPhoto } from "@/library/artistPhotos";
 import { useLocalisation } from "@/localisation/localisation";
+import { useArrival } from "@/motion/useArrival";
 import { useCapturedImage, useInCapture } from "@/share/imageCapture";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { CoverArrival, loadFade } from "./CoverArrival";
 import { MONOGRAM_SHARE, monogramVariant } from "./monogramType";
 
 /** What an artist image needs: the artist's name and image (see `ArtistRow`). */
@@ -74,6 +76,7 @@ export function ArtistImage({
             : "thumbnail",
       );
   const circle = { width: size, height: size, borderRadius: square ? 0 : fullRadius(size) };
+  const arrives = useArrival(artist.name, uri !== undefined);
   const captured = useCapturedImage(uri);
   const initial = !awaitingPhoto && uri === undefined ? artist.name : undefined;
   useLayoutEffect(() => {
@@ -95,26 +98,40 @@ export function ArtistImage({
       />
     );
   }
+  const monogram = (
+    <ArtistMonogram name={artist.name} size={size} shareScale={shareScale} square={square} />
+  );
+  const photoOf = (
+    address: string,
+    { ground, fade, loaded }: { ground?: string; fade?: ImageTransition; loaded?: () => void },
+  ) => (
+    <Image
+      source={{ uri: address }}
+      // Medium URIs fall back to originals while the one-time migration is pending.
+      // Kept decoded in memory too: a recycled cell or a tab shown again draws it without
+      // decoding it again (#1556). expo-image's default skips Glide's memory cache.
+      cachePolicy={address.startsWith("content://") ? "memory" : "memory-disk"}
+      transition={fade}
+      onLoad={loaded}
+      // List rows are recycled; the key stops the previous artist's image flashing.
+      recyclingKey={address}
+      style={[circle, { backgroundColor: ground }]}
+      contentFit={fit}
+      accessibilityIgnoresInvertColors
+    />
+  );
+  const crossfades = large && square && !inCapture;
   const picture =
-    uri !== undefined ? (
-      <Image
-        source={{ uri }}
-        // Medium URIs fall back to originals while the one-time migration is pending.
-        // Kept decoded in memory too: a recycled cell or a tab shown again draws it without
-        // decoding it again (#1556). expo-image's default skips Glide's memory cache.
-        cachePolicy={uri.startsWith("content://") ? "memory" : "memory-disk"}
-        // List rows are recycled; the key stops the previous artist's image flashing.
-        recyclingKey={uri}
-        style={[circle, { backgroundColor: fill }]}
-        contentFit={fit}
-        accessibilityIgnoresInvertColors
-      />
+    uri === undefined ? (
+      (loadingPicture ?? monogram)
+    ) : arrives && !crossfades && !inCapture ? (
+      <CoverArrival placeholder={monogram} size={size}>
+        {(fade, loaded) => photoOf(uri, { fade, loaded })}
+      </CoverArrival>
     ) : (
-      (loadingPicture ?? (
-        <ArtistMonogram name={artist.name} size={size} shareScale={shareScale} square={square} />
-      ))
+      photoOf(uri, { ground: fill, fade: loadFade(uri) })
     );
-  if (!large || !square || inCapture) return picture;
+  if (!crossfades) return picture;
   return <Crossfade swapKey={uri ?? (loadingPicture ? "loading" : "initial")}>{picture}</Crossfade>;
 }
 

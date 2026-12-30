@@ -45,7 +45,7 @@ export function ArtistCard({
     >
       <View>
         <ArtistImage artist={artist} size={size} large />
-        {checked !== undefined && <TileCheck checked={checked} />}
+        <TileCheck checked={checked} owner={name} />
       </View>
       {!shortcut && (
         <View style={{ paddingTop: CELL * 1.5 }}>

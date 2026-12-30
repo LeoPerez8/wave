@@ -129,7 +129,7 @@ export function AlbumCard({
           size={size}
           radius={RADIUS.tile}
         />
-        {checked !== undefined && <TileCheck checked={checked} />}
+        <TileCheck checked={checked} owner={`${title} ${artist}`} />
       </Animated.View>
       {!shortcut && (
         <View style={{ paddingTop: captionTop }}>
