@@ -24,9 +24,9 @@ import { endedPlaysSql } from "./statsSongs.ts";
 export type DiscoveredArtist = PlayedEntityTotal<PlayedArtist> & DiscoveryArtistPlays;
 
 const songsHeard = (db: LibraryDatabase, from: number, to: number): DiscoverySongPlays[] =>
-  db.all<DiscoverySongPlays>(sql`SELECT plays AS "countedPlays",
+  db.all<DiscoverySongPlays>(sql`SELECT heard.song_id AS "songId", heard.latest AS "latest", plays AS "countedPlays",
       ${firstPlaySql(sql`heard.song_id`, true)} AS "firstHeard"
-    FROM (SELECT song_id, count(*) AS plays FROM play_events
+    FROM (SELECT song_id, max(started_at) AS latest, count(*) AS plays FROM play_events
       WHERE counted AND NOT removed AND imported_from IS NULL AND song_id IS NOT NULL
         AND started_at BETWEEN ${from} AND ${to}
       GROUP BY song_id) AS heard`);
