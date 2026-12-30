@@ -238,32 +238,35 @@ export function GenresList({ empty }: { empty: string }) {
   );
   return (
     <FindFrame find={find} of="genres">
-      <AnimatedLegendList
-        {...legendProps}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        renderScrollComponent={heldAnimatedListScroll}
-        ref={list}
-        className="flex-1"
-        data={rows}
-        keyExtractor={rowKey}
-        getItemType={rowType}
-        renderItem={renderItem}
-        extraData={rowState}
-        estimatedItemSize={genreRowHeight(fontScale, true)}
-        getFixedItemSize={(row: Row) => rowHeight(row, fontScale)}
-        recycleItems
-        contentContainerStyle={{
-          paddingLeft: grid.margin,
-          paddingRight: grid.margin,
-          paddingBottom: bottomInset,
-          minHeight: find.minHeight,
-        }}
-        initialScrollOffset={find.initialScrollOffset}
-        ListHeaderComponent={<ListTop find={find} of="genres" spine={spine} head={head} />}
-      />
+      <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
+        <AnimatedLegendList
+          {...legendProps}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          renderScrollComponent={heldAnimatedListScroll}
+          ref={list}
+          className="flex-1"
+          data={rows}
+          keyExtractor={rowKey}
+          getItemType={rowType}
+          renderItem={renderItem}
+          extraData={rowState}
+          estimatedItemSize={genreRowHeight(fontScale, true)}
+          getFixedItemSize={(row: Row) => rowHeight(row, fontScale)}
+          recycleItems
+          contentContainerStyle={{
+            paddingLeft: grid.margin,
+            paddingRight: grid.margin,
+            paddingBottom: bottomInset,
+            minHeight: find.minHeight,
+          }}
+          initialScrollOffset={find.initialScrollOffset}
+          ListHeaderComponent={<ListTop find={find} of="genres" spine={spine} head={head} />}
+        />
+      </View>
       {spine.show && find.found === null && (
         <AlphabetSpine
+          backdropId={spine.backdropId}
           entries={spine.entries}
           onJump={spine.onJump}
           topRow={spine.topRow}

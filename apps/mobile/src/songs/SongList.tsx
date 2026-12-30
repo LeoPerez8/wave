@@ -349,10 +349,18 @@ export function SongList<T>({
     <RowChecksContext value={checks}>
       <RowInsetContext value={inset}>
         {dragSelect === undefined ? (
-          listView
+          <View nativeID={spine?.backdropId} className="flex-1" collapsable={false}>
+            {listView}
+          </View>
         ) : (
           <GestureDetector gesture={dragSelect.gesture}>
-            <View ref={frameRef} className="flex-1" collapsable={false} onLayout={onFrameLayout}>
+            <View
+              nativeID={spine?.backdropId}
+              ref={frameRef}
+              className="flex-1"
+              collapsable={false}
+              onLayout={onFrameLayout}
+            >
               {listView}
             </View>
           </GestureDetector>
@@ -360,6 +368,7 @@ export function SongList<T>({
       </RowInsetContext>
       {spine?.show && (
         <AlphabetSpine
+          backdropId={spine.backdropId}
           entries={spine.entries}
           onJump={spine.onJump}
           topRow={spine.topRow}
