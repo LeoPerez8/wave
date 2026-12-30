@@ -20,37 +20,42 @@ import { ytArtistPageSongs } from "./artistPage";
 import { currentLibraryFinder } from "./libraryFinder";
 import { useStreamedMenu } from "./useStreamedMenu";
 
-/** A YouTube Music artist as their row knows them (a Search result). */
+/** A YouTube Music artist as their row knows them (a Search result, a recent search). */
 export interface YtArtistTarget {
-  /** Their artist page (`UC…`). */
-  readonly browseId: string;
+  /** Their artist page (`UC…`); null when only the name is known, which finds it. */
+  readonly browseId: string | null;
   readonly name: string;
   readonly artworkUrl?: string | null | undefined;
 }
 
 type Song = DiscoverSong<NativeYtSong, SongRow>;
 
+/** [artist]'s page and its songs (`ytArtistPageSongs`); null when they couldn't be read. */
+const readSongs = async (artist: YtArtistTarget) => {
+  const find = await currentLibraryFinder();
+  const result = await appRuntime.runPromise(Effect.result(ytArtistPageSongs(artist, find)));
+  return Result.isSuccess(result) ? result.success : null;
+};
+
 /**
  * Opens a YouTube Music artist's long-press menu: the artist menu every artist has (Core's
  * `artistMenu`, as a Library artist's `openArtistActions`), for the songs their page plays
  * (`ytArtistPageSongs`: what was saved for it, else read now). The songs are read first, so the
- * card opens ready. With none (offline, or nothing playable), Follow is left.
+ * card opens ready. With none (offline, YT Music off, or nothing playable), Follow is left.
  */
 export const openYtArtistActions = (artist: YtArtistTarget): void => {
   const anchor = pressedRect();
   const allowed = pressedMenuAllowed();
   void followUp(async () => {
-    const find = await currentLibraryFinder();
-    const result = await appRuntime.runPromise(
-      Effect.result(ytArtistPageSongs(artist.browseId, find)),
-    );
+    const read = ytMusicEnabled() ? await readSongs(artist) : null;
     if (!allowed()) return;
-    const songs = Result.isSuccess(result) ? result.success : [];
+    const { browseId, songs } = read ?? { browseId: artist.browseId, songs: [] };
+    const found = { ...artist, browseId };
     openOverlay({
       label: artist.name,
       anchor,
       sheet: true,
-      render: (close) => <YtArtistActionsMenu artist={artist} songs={songs} close={close} />,
+      render: (close) => <YtArtistActionsMenu artist={found} songs={songs} close={close} />,
     });
   });
 };
@@ -67,8 +72,10 @@ function YtArtistActionsMenu({
 }) {
   const follow = useFollow(artist.name);
   // As their page plays them: the Library's files for the songs it has, the rest streamed.
-  const context = { kind: "ytArtist", id: artist.browseId } as const;
-  const seed = { kind: "artist", id: artist.browseId, title: artist.name } as const;
+  // With no page found there are no songs, so nothing plays from the name.
+  const id = artist.browseId ?? artist.name;
+  const context = { kind: "ytArtist", id } as const;
+  const seed = { kind: "artist", id, title: artist.name } as const;
   const menu = useStreamedMenu(seed, songs, close);
   const planned = artistMenu({
     source: { kind: "stream" },
