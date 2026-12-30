@@ -81,7 +81,8 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 - **Delivery: fast mode by default.** Branch under `fast/`, run the tests of the files you change,
   open the PR and merge it by the merge rule. The lane checks, the review and the gate come after
   the delivery: CI skips the gate, publishes the ti APK, then runs the whole gate on main by itself
-  (a PR that changes CI itself gets the gate before merging).
+  (a PR that changes CI or a full-mode area gets the gate before merging: `GATE_FIRST` in
+  `scripts/ci/changes.ts`; a new file of those areas that it misses goes there).
   Meanwhile run the lane checks, review the merged commit and watch that run
   (`gh run list --workflow CI --event workflow_dispatch`). What they find goes in the next
   delivery, never holding this one; a failed gate opens one issue, which that delivery's PR closes.

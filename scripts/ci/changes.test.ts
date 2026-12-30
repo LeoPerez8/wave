@@ -1,13 +1,19 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { fixtureArguments, fixtureShell } from "./test-shell.ts";
 import { importSpecifiers } from "./run-tests.ts";
-import { changes, previousAppRelease, reachesUsers, releaseChanges } from "./changes.ts";
+import {
+  changes,
+  needsGateFirst,
+  previousAppRelease,
+  reachesUsers,
+  releaseChanges,
+} from "./changes.ts";
 
 const script = fileURLToPath(new URL("./changes.ts", import.meta.url));
 const run = (args: string[], stdin: string) =>
@@ -68,17 +74,55 @@ describe("changes", () => {
     assert.match(result, /^nativeTests=true$/m);
   });
 
-  it("says a PR touched CI only when it did, however broad it is", () => {
+  it("asks for the gate first only when a PR touched CI, however broad it is", () => {
     const broad = "apps/mobile/src/view.tsx\npackages/core/src/index.ts";
-    for (const [paths, ci] of [
+    for (const [paths, gateFirst] of [
       [broad, false],
       [`${broad}\nscripts/ci/changes.ts`, true],
       [`${broad}\n.github/workflows/ci.yml`, true],
     ] as const) {
       const result = run(["--pr"], paths);
       assert.match(result, /^allPackages=true$/m, paths);
-      assert.match(result, new RegExp(`^ci=${ci}$`, "m"), paths);
+      assert.match(result, new RegExp(`^gateFirst=${gateFirst}$`, "m"), paths);
     }
+  });
+  it("asks for the gate first for sync, migrations, Workers and signing", () => {
+    for (const path of [
+      "apps/sync/src/service.ts",
+      "apps/sync/wrangler.toml",
+      "apps/updates/src/worker.ts",
+      "apps/mobile/src/sync/WaveSync.ts",
+      "apps/desktop/src/main/sync/desktopSync.ts",
+      "apps/desktop/src/main/database.ts",
+      "apps/desktop/src/main/updates/updater.ts",
+      "apps/mobile/certs/certificate.pem",
+      "packages/client/src/sync/syncCycle.ts",
+      "packages/client/src/db/syncRows.ts",
+      "packages/client/src/db/starsMigration.ts",
+      "packages/core/src/syncWire.ts",
+    ])
+      assert.ok(needsGateFirst(["apps/mobile/src/view.tsx", path]), path);
+    for (const path of [
+      "apps/mobile/src/view.tsx",
+      "apps/mobile/src/sync/FirstRunCard.tsx",
+      "apps/mobile/src/library/syncStatements.ts",
+      "apps/sync/README.md",
+      "packages/client/src/db/albums.ts",
+      "packages/core/src/playerSync.ts",
+    ])
+      assert.ok(!needsGateFirst([path]), path);
+  });
+  it("knows every file that changes the Library's tables", () => {
+    const root = fileURLToPath(new URL("../../", import.meta.url));
+    const files = globSync("packages/client/src/**/*.ts", { cwd: root })
+      .map((path) => path.replaceAll("\\", "/"))
+      .filter((path) => !/\.test\.ts$|\/testDatabase\.ts$/.test(path))
+      .filter((path) => /(?:CREATE|ALTER) TABLE/.test(readFileSync(join(root, path), "utf8")));
+    assert.ok(files.length > 5);
+    assert.deepEqual(
+      files.filter((path) => !needsGateFirst([path])),
+      [],
+    );
   });
 
   it("keeps test modules out of runtime imports and re-exports", () => {
@@ -495,7 +539,7 @@ describe("changes.ts as a command", () => {
   it("prints one GitHub output line per area for the paths on stdin", () => {
     assert.equal(
       run([], "docs/spec.md\npackages/core/src/queue.ts\n"),
-      "app=false\ncore=true\nsync=false\nupdates=false\nworkspace=false\nci=false\nperf=false\ntsconfig=false\nnative=false\ndesktop=true\nallPackages=false\nnativeTests=false\ndesktopChecks=true\nphoneInputs=true\nphoneRelease=true\ndesktopRelease=true\n",
+      "app=false\ncore=true\nsync=false\nupdates=false\nworkspace=false\nci=false\nperf=false\ntsconfig=false\nnative=false\ndesktop=true\nallPackages=false\nnativeTests=false\ndesktopChecks=true\nphoneInputs=true\ngateFirst=false\nphoneRelease=true\ndesktopRelease=true\n",
     );
   });
 
@@ -545,7 +589,7 @@ describe("changes.ts as a command", () => {
   it("counts every area as changed with --all, as on pushes to main", () => {
     assert.equal(
       run(["--all"], ""),
-      "app=true\ncore=true\nsync=true\nupdates=true\nworkspace=true\nci=true\nperf=true\ntsconfig=true\nnative=true\ndesktop=true\nallPackages=true\nnativeTests=true\ndesktopChecks=true\nphoneInputs=true\nphoneRelease=true\ndesktopRelease=true\n",
+      "app=true\ncore=true\nsync=true\nupdates=true\nworkspace=true\nci=true\nperf=true\ntsconfig=true\nnative=true\ndesktop=true\nallPackages=true\nnativeTests=true\ndesktopChecks=true\nphoneInputs=true\ngateFirst=true\nphoneRelease=true\ndesktopRelease=true\n",
     );
   });
 });

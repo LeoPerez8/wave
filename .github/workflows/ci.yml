@@ -80,7 +80,8 @@ jobs:
       pull-requests: read
     outputs:
       # Fast mode (docs/spec/build-and-ci.md): a fast/ branch reaches the ti APK before the
-      # quality gate, which fast-gate runs right after. A PR that changes CI itself never skips it.
+      # quality gate, which fast-gate runs right after. A PR that changes CI, sync, a migration, a
+      # Worker or signing never skips it (GATE_FIRST in scripts/ci/changes.ts).
       fast: ${{ steps.fast.outputs.fast }}
       canvas: ${{ steps.canvas.outputs.canvas }}
       allPackages: ${{ steps.rule.outputs.allPackages }}
@@ -149,13 +150,13 @@ jobs:
         env:
           EVENT: ${{ github.event_name }} ${{ github.ref }}
           PR_BRANCH: ${{ env.IS_SAME_REPO_PR == 'true' && github.head_ref || '' }}
-          CI_CHANGED: ${{ steps.rule.outputs.ci }}
+          GATE_FIRST: ${{ steps.rule.outputs.gateFirst }}
           MESSAGE: ${{ github.event.head_commit.message }}
           OWNER: ${{ github.repository_owner }}
         run: |
           fast=false
           merge="^Merge pull request #[0-9]+ from $OWNER/fast/[^ ]+$"
-          if [[ "$PR_BRANCH" == fast/* && "$CI_CHANGED" != true ]]; then fast=true; fi
+          if [[ "$PR_BRANCH" == fast/* && "$GATE_FIRST" != true ]]; then fast=true; fi
           if [[ "$EVENT" == "push refs/heads/main" && "${MESSAGE%%$'\n'*}" =~ $merge ]]; then fast=true; fi
           echo "fast=$fast" | tee -a "$GITHUB_OUTPUT"
 
