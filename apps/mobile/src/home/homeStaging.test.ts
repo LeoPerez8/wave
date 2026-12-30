@@ -24,8 +24,8 @@ const firstFrame = (items: readonly HomeItem[], fontScale = 1, ytMusic = true) =
 const named = (items: readonly HomeItem[], count: number) =>
   items.slice(0, count).map((item) => (typeof item === "string" ? item : item.section));
 
-test("Home's sections start under the status bar and the large title's 56 dp, a cell under it", () => {
-  // The title starts 8 dp below the safe inset, centred on the gear.
+test("Home's sections start under the status bar and the large title's 64 dp, a cell under it", () => {
+  // The title starts 16 dp below the safe inset, centred on the gear.
   assert.equal(homeSectionsViewport(HEIGHT, STATUS_BAR), 800 - 24 - (16 + 32 + 16 + 8 - 40));
 });
 
