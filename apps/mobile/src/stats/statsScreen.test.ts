@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { stagedMounts } from "@wave/core";
 
 import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
 
@@ -17,6 +18,11 @@ const scope = {
   songs: 7,
   taste: undefined as unknown,
   lists: undefined as unknown,
+  fontScale: 1,
+  staged: null as null | {
+    readonly estimate: number | ((index: number) => number);
+    readonly count: number;
+  },
 };
 Object.assign(globalThis, { __stats: scope });
 
@@ -37,11 +43,11 @@ const [{ default: StatsScreen }] = await loadWithStubs<
   [MODULES[0]] as never,
   stubImports(
     MODULES,
-    /^(?:react|@wave\/core|@\/stats\/(?:MostPlayed|StatsChartSections|StatsPageCards))$/,
+    /^(?:react|@wave\/core|@\/stats\/(?:MostPlayed|StatsChartSections|StatsPageCards|statsSectionLayout)|\.\/statsSectionLayout)$/,
     {
       "react-native": {
         View: `"view"`,
-        useWindowDimensions: `() => ({ fontScale: 1, width: 400, height: 800 })`,
+        useWindowDimensions: `() => ({ fontScale: globalThis.__stats.fontScale, width: 400, height: 800 })`,
       },
       "@/lib/useListScroll": { useListScroll: `() => ({ scrollRef: null, scroll: null })` },
       "@/localisation/localisation": {
@@ -70,7 +76,13 @@ const [{ default: StatsScreen }] = await loadWithStubs<
       "./statsSongsRead": { useStatsSongs: reads("songLists", "globalThis.__stats.lists") },
       "@/chrome/chrome": { useChromeInset: `() => 0` },
       "@/components/ScreenHeader": { ScreenHeader: `"header"` },
-      "@/components/StagedSections": { StagedSections: `({ children }) => children` },
+      "@/components/StagedSections": {
+        StagedSections: `({ children, estimate }) => {
+          const list = Array.isArray(children) ? children.flat(Infinity).filter(Boolean) : children ? [children] : [];
+          globalThis.__stats.staged = { estimate, count: list.length };
+          return children;
+        }`,
+      },
       "@/library/routes": Object.fromEntries(
         [
           "openStatsGenre",
@@ -138,6 +150,59 @@ const withScreen = (check: (tree: ReactTestRenderer) => void) => {
   }
 };
 const all = (tree: ReactTestRenderer, type: string) => tree.root.findAllByType(type as never);
+
+const estimatesNow = () => {
+  const staged = scope.staged!;
+  return Array.from({ length: staged.count }, (_, index) =>
+    typeof staged.estimate === "function" ? staged.estimate(index) : staged.estimate,
+  );
+};
+
+const firstFrameSections = () => stagedMounts({ estimates: estimatesNow(), viewport: 800 })[0]!;
+
+test("Stats' first frame mounts only the sections and Top songs rows that start on screen", () => {
+  scope.recaps = [];
+  try {
+    withScreen((tree) => {
+      assert.equal(firstFrameSections(), 4, "without Recaps, Genres stays below the first frame");
+      assert.equal(
+        all(tree, "songs")[0]!.props.firstRows,
+        3,
+        "three Top songs rows start on screen",
+      );
+    });
+    scope.recaps = [{}];
+    withScreen((tree) => {
+      assert.equal(
+        firstFrameSections(),
+        5,
+        "Recaps, period tabs, total, cards and Most played start on screen",
+      );
+      assert.equal(all(tree, "songs")[0]!.props.firstRows, 0, "no Top songs row starts on screen");
+    });
+  } finally {
+    scope.recaps = [];
+  }
+});
+
+test("at larger text Stats mounts every section that starts on screen, never fewer", () => {
+  scope.recaps = [];
+  scope.fontScale = 2;
+  try {
+    withScreen((tree) => {
+      const estimates = estimatesNow();
+      assert.ok(
+        new Set(estimates).size > 1,
+        "sections are estimated one by one, not with one number",
+      );
+      assert.equal(firstFrameSections(), 4, "Most played starts on screen; Genres does not");
+      assert.equal(all(tree, "songs")[0]!.props.firstRows, 0, "no Top songs row starts on screen");
+    });
+  } finally {
+    scope.fontScale = 1;
+    scope.recaps = [];
+  }
+});
 
 test("Stats shows its sections in order, each opening its page, and reads no other page's plays", () => {
   scope.near = false;

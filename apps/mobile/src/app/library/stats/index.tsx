@@ -4,7 +4,7 @@ import { useScreenContent } from "@/lib/screenTiming";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import type { StatsPeriod, StatsRanking } from "@wave/core";
 import { useState } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
@@ -25,20 +25,16 @@ import { MostPlayed } from "@/stats/MostPlayed";
 import { NearScreen } from "@/stats/NearScreen";
 import { DiscoverySection, HoursSection } from "@/stats/StatsChartSections";
 import { StatsPageCards } from "@/stats/StatsPageCards";
+import { statsScreenLayout, type StatsSectionKind } from "@/stats/statsSectionLayout";
 import { StatsTotal } from "@/stats/StatsTotal";
 import { NothingPlayed, PeriodTabs } from "@/stats/StatsViews";
 import { RecapsRow } from "@/stats/RecapEntry";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 
-/**
- * A Stats section's height for mounting them across frames: a title and a few
- * rows, short so the first frame fills the screen.
- */
-const STATS_SECTION_ESTIMATE = grid.row * 3;
-
 /** Stats: the best of each of its pages, over a rolling period ending now, and the way into them. */
 export default function StatsScreen() {
   const { strings } = useLocalisation();
+  const { fontScale, height } = useWindowDimensions();
   const [period, setPeriod] = useState<StatsPeriod>(STATS_OPENING_PERIOD);
   const [ranking, setRanking] = useState<StatsRanking>("songs");
   const listening = useStatsListening(period);
@@ -56,6 +52,19 @@ export default function StatsScreen() {
     topSongs !== undefined &&
     genres !== undefined;
 
+  const showRecaps = recaps !== undefined && recaps.length > 0;
+  const showTopSongs = topSongs !== undefined && topSongs.length > 0;
+  const showGenres = genres !== undefined && genres.length > 0;
+  const kinds: StatsSectionKind[] = [];
+  if (showRecaps) kinds.push("recaps");
+  kinds.push("periods", "total");
+  if (topSongs?.length === 0) kinds.push("nothing");
+  kinds.push("cards");
+  if (showTopSongs) kinds.push("mostPlayed");
+  if (showGenres) kinds.push("genres");
+  kinds.push("hours", "discovery");
+  const layout = statsScreenLayout(kinds, fontScale, height, topSongs?.length ?? 0);
+
   const { scrollRef, scroll } = useListScroll(0);
   return (
     <View className="flex-1 bg-background">
@@ -66,8 +75,8 @@ export default function StatsScreen() {
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
       >
-        <StagedSections name="StatsSections" estimate={STATS_SECTION_ESTIMATE}>
-          {recaps !== undefined && recaps.length > 0 && (
+        <StagedSections name="StatsSections" estimate={(index) => layout.estimates[index] ?? 0}>
+          {showRecaps && (
             <TitledSection title={strings.stats.recaps} first>
               <RecapsRow recaps={recaps} />
             </TitledSection>
@@ -80,10 +89,16 @@ export default function StatsScreen() {
           <NearScreen scroll={scroll} ready={ready}>
             {(near) => <StatsPageCards near={near} />}
           </NearScreen>
-          {topSongs !== undefined && topSongs.length > 0 && (
-            <MostPlayed songs={topSongs} period={period} ranking={ranking} onRanking={setRanking} />
+          {showTopSongs && (
+            <MostPlayed
+              songs={topSongs}
+              period={period}
+              ranking={ranking}
+              onRanking={setRanking}
+              firstSongRows={layout.topSongRows}
+            />
           )}
-          {genres !== undefined && genres.length > 0 && (
+          {showGenres && (
             <TitledSection
               title={strings.stats.genres}
               open={{

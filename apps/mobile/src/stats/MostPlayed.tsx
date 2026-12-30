@@ -1,5 +1,5 @@
 import type { StatsPeriod, StatsRanking } from "@wave/core";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { CELL, twoLineRowHeight } from "@/catalog/grid";
@@ -9,6 +9,7 @@ import { useLocalisation } from "@/localisation/localisation";
 
 import { useTopAlbums, useTopArtists } from "./hooks";
 import type { Ranked, StatsSong } from "./Stats";
+import { MOST_PLAYED_ROWS } from "./statsSectionLayout";
 import {
   RankedAlbums,
   RankedArtists,
@@ -17,21 +18,25 @@ import {
   statsSongsContext,
 } from "./StatsViews";
 
-/** How many of each ranking Stats shows; its page has the rest. */
-const SHOWN = 5;
-
 const useShown = <A,>(ranking: readonly A[] | undefined): readonly A[] =>
-  useMemo(() => ranking?.slice(0, SHOWN) ?? [], [ranking]);
+  useMemo(() => ranking?.slice(0, MOST_PLAYED_ROWS) ?? [], [ranking]);
 
 function TopSongs({
   ranking,
   period,
+  firstRows,
 }: {
   ranking: readonly Ranked<StatsSong>[];
   period: StatsPeriod;
+  firstRows?: number | undefined;
 }) {
   return (
-    <RankedSongs ranking={useShown(ranking)} queued={ranking} context={statsSongsContext(period)} />
+    <RankedSongs
+      ranking={useShown(ranking)}
+      queued={ranking}
+      context={statsSongsContext(period)}
+      firstRows={firstRows}
+    />
   );
 }
 
@@ -52,14 +57,23 @@ export function MostPlayed({
   period,
   ranking,
   onRanking,
+  firstSongRows,
 }: {
   songs: readonly Ranked<StatsSong>[];
   period: StatsPeriod;
   ranking: StatsRanking;
   onRanking: (ranking: StatsRanking) => void;
+  /** Top songs rows that start on screen in Stats' first frame. */
+  firstSongRows?: number | undefined;
 }) {
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
+  const [showFirstRows, setShowFirstRows] = useState(true);
+  const firstRows = showFirstRows ? firstSongRows : undefined;
+  const choose = (next: StatsRanking) => {
+    setShowFirstRows(false);
+    onRanking(next);
+  };
   const title = strings.stats.mostPlayed;
   return (
     <TitledSection
@@ -70,11 +84,13 @@ export function MostPlayed({
       }}
     >
       <View style={{ gap: CELL * 2 }}>
-        <RankingTabs ranking={ranking} onChange={onRanking} />
+        <RankingTabs ranking={ranking} onChange={choose} />
         {/* As tall as a full ranking, however short each is: what follows stays put between toggles
             and while one is read. */}
-        <View style={{ minHeight: SHOWN * twoLineRowHeight(fontScale) }}>
-          {ranking === "songs" && <TopSongs ranking={songs} period={period} />}
+        <View style={{ minHeight: MOST_PLAYED_ROWS * twoLineRowHeight(fontScale) }}>
+          {ranking === "songs" && (
+            <TopSongs ranking={songs} period={period} firstRows={firstRows} />
+          )}
           {ranking === "artists" && <TopArtists period={period} />}
           {ranking === "albums" && <TopAlbums period={period} />}
         </View>

@@ -184,17 +184,24 @@ export function RankedSongs({
   ranking,
   queued,
   immediate,
+  firstRows,
   context,
 }: {
   ranking: readonly Ranked<StatsSong>[];
   /** The longer ranking a tap queues, when [ranking] is only its top. */
   queued?: readonly Ranked<StatsSong>[];
   immediate?: boolean;
+  /** How many rows start on screen in the first frame, when staged. */
+  firstRows?: number | undefined;
   /** What tapping a song plays: the ranking, from the song (see `statsSongsContext`). */
   context: QueueContext;
 }) {
   return (
-    <SongPreview immediate={immediate} {...useRankedSongRows(ranking, context, true, queued)} />
+    <SongPreview
+      immediate={immediate}
+      firstRows={firstRows}
+      {...useRankedSongRows(ranking, context, true, queued)}
+    />
   );
 }
 
