@@ -11,8 +11,8 @@ Use the [shared progress generator](../implement-spec/progress.md) when the scop
 
 Call the Skill tool with "tdd" where possible and choose the test seams yourself.
 
-Run focused tests while developing. Before review, run the lane checks in `AGENTS.md` once. Follow the merge rule in `AGENTS.md` for delivery. A ticket under a spec coordinator joins the integration PR.
+Run focused tests while developing. Follow the delivery and merge rules in `AGENTS.md`: the mode decides whether the lane checks and the review come after the merge (fast, the default) or before it (full). A ticket under a spec coordinator joins the integration PR.
 
 Once done, commit your work to the current branch.
 
-Then call the Skill tool with "matt-code-review" to review the work. Commit any fixes on top.
+At the mode's point for it, call the Skill tool with "matt-code-review" to review the work. In full mode, commit any fixes on top; in fast mode, they go in the next delivery.

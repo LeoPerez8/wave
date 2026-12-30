@@ -105,7 +105,7 @@ const setUp = (t: TestContext, files: Readonly<Record<string, string>> = FILES) 
     "-q",
     "--no-ff",
     "-m",
-    "Merge pull request #1 from someone/fix/1-watch",
+    "Merge pull request #1 from someone/fast/fix/1-watch",
     "fix/1-watch",
   );
 
