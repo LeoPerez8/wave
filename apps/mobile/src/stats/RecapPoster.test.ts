@@ -6,6 +6,8 @@ import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
 import type { LoadedRecap } from "./Stats.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+const lookup = { pending: true, registrations: [] as string[], settled: 0 };
+Object.assign(globalThis, { __recapPortrait: lookup });
 const modules = [import.meta.resolve("./RecapPoster.tsx")] as const;
 const [{ RecapPoster }] = await loadWithStubs<[typeof import("./RecapPoster.tsx")]>(
   [...modules],
@@ -29,9 +31,19 @@ const [{ RecapPoster }] = await loadWithStubs<[typeof import("./RecapPoster.tsx"
     },
     "@/share/imageCapture": {
       ImageCaptureContext: `(await import(${JSON.stringify(import.meta.resolve("react"))})).createContext(null)`,
-      useCapturedImage: "() => undefined",
+      useCapturedImage: `(key) => {
+        if (!key) return;
+        globalThis.__recapPortrait.registrations.push(key);
+        return () => { globalThis.__recapPortrait.settled++; };
+      }`,
     },
-    "@/settings/ytMusic": { useYtMusicEnabled: "() => true" },
+    "./PlayedEntityViews": {
+      usePlayedArtist: `(artist) => ({
+        awaitingPhoto: artist.online && globalThis.__recapPortrait.pending,
+        image: artist.online && !globalThis.__recapPortrait.pending ? { ...artist, imageUrl: 'https://portrait' } : artist
+      })`,
+    },
+    "@/settings/artistPhotos": { useArtistPhotosEnabled: "() => true" },
     "./recapFields": {
       useRecapPosterTint: '() => ({ink: "#ffffff"})',
       useRecapFieldImage: '() => ({state: "failed"})',
@@ -108,6 +120,27 @@ function poster(index: number, data = recap) {
   act(() => tree.unmount());
   return words;
 }
+
+test("a streaming-only artist on the Recap print gets the portrait shown in Stats", () => {
+  const artist = { online: true, id: "sol", name: "Sol", thumbPath: null, artworkPath: null };
+  const data = {
+    ...recap,
+    slides: [
+      { kind: "topArtists", artists: [{ item: artist, countedPlays: 3, listenedMs: 10000 }] },
+    ],
+  } as unknown as LoadedRecap;
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(createElement(RecapPoster, { recap: data, index: 1, width: 360 }));
+  });
+  assert.equal(lookup.registrations.length, 1);
+  assert.equal(lookup.settled, 0);
+  lookup.pending = false;
+  act(() => tree.update(createElement(RecapPoster, { recap: { ...data }, index: 1, width: 360 })));
+  assert.equal(lookup.settled, 1);
+  assert.equal(tree.root.findByType("portrait" as never).props.artist.imageUrl, "https://portrait");
+  act(() => tree.unmount());
+});
 
 test("the summary uses all plays and listening days, even with a single song and no genre", () => {
   assert.match(poster(0), /513.*124 reproduções.*Soleil.*Dias com música 14/);

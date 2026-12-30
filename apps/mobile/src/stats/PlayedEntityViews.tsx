@@ -134,6 +134,7 @@ export const usePlayedArtist = (artist: PlayedArtist, active = true) => {
   }, [active, artist.name, enabled, isOnlineArtist, photo?.name, sight]);
   return {
     unavailable: isOnlineArtist && !enabled,
+    awaitingPhoto: isOnlineArtist && enabled && active && photo?.name !== artist.name && online(),
     image: isOnlineArtist
       ? {
           ...artist,

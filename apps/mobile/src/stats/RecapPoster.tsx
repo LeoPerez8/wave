@@ -1,4 +1,4 @@
-import { memo, useContext, type ReactNode } from "react";
+import { memo, useContext, useLayoutEffect, type ReactNode } from "react";
 import { Image, View } from "react-native";
 
 import { Svg, Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg";
@@ -18,7 +18,8 @@ import { ArtistImage } from "@/catalog/ArtistImage";
 import { Artwork } from "@/catalog/Artwork";
 import { WaveMark } from "@/components/WaveMark";
 import { useLocalisation } from "@/localisation/localisation";
-import { useYtMusicEnabled } from "@/settings/ytMusic";
+import { useArtistPhotosEnabled } from "@/settings/artistPhotos";
+import { usePlayedArtist } from "./PlayedEntityViews";
 import type { StatsTaste } from "./taste";
 import type { CoverIdentity } from "@/catalog/songArtwork";
 import { ImageCaptureContext, useCapturedImage, type ImageCapture } from "@/share/imageCapture";
@@ -333,6 +334,27 @@ function Fade({ layout, artist = false }: { layout: Layout; artist?: boolean }) 
   );
 }
 
+function RankedPortrait({
+  item,
+  edge,
+  fit,
+}: {
+  item: NonNullable<Content["artist"]>["item"];
+  edge: number;
+  fit: "cover" | "contain";
+}) {
+  const photos = useArtistPhotosEnabled();
+  const { image, awaitingPhoto } = usePlayedArtist(item, photos);
+  // Hold the print through URL resolution. The child registers its bitmap
+  // before this layout effect releases the lookup, leaving no gap for Save.
+  const resolved = useCapturedImage("online" in item && photos ? item.name : null);
+  useLayoutEffect(() => {
+    if (!awaitingPhoto) resolved?.();
+  }, [awaitingPhoto, resolved]);
+  const source = photos ? image : { ...image, imageUrl: null };
+  return <ArtistImage fit={fit} artist={source} size={edge} large shareScale square />;
+}
+
 function ArtistPoster({
   content,
   layout,
@@ -343,16 +365,14 @@ function ArtistPoster({
   title: string;
 }) {
   const copy = useLocalisation().strings.recap;
-  const yt = useYtMusicEnabled();
   const { artist, discoveries } = content;
   if (!artist) return null;
   const { picture, line, stat, number, rule } = layout;
-  const source = "online" in artist.item ? { ...artist.item, placeholder: !yt } : artist.item;
   return (
     <>
       {picture(
         (edge, fit) => (
-          <ArtistImage fit={fit} artist={source} size={edge} large shareScale square />
+          <RankedPortrait item={artist.item} edge={edge} fit={fit} />
         ),
         -23,
         -45,
