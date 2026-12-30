@@ -25,7 +25,11 @@ const [{ FilterPill }] = await loadWithStubs<[typeof import("./FilterPill.tsx")]
     const Animated = { View: props => createElement("animatedView", props, props.children) };
     export default Animated;
   `),
-  "@/motion/motionDuration": stubModule("export const useReducedMotion = () => false;"),
+  "@/motion/motionDuration": stubModule(`
+    export const useReducedMotion = () => false;
+    export const motionDuration = value => value;
+    export const timingConfig = duration => ({ duration });
+  `),
   "@/components/Text": stubModule(`
     import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
     export const Text = props => createElement("text", props, props.children);

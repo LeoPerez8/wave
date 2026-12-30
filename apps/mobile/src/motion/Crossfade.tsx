@@ -6,8 +6,8 @@ import Animated, {
   FadeOut,
   LayoutAnimationConfig,
   ReduceMotion,
-  useReducedMotion,
 } from "react-native-reanimated";
+import { motionDuration, useReducedMotion } from "./motionDuration";
 
 /**
  * Shows [children] and crossfades to new ones whenever [swapKey] changes: the
@@ -35,10 +35,14 @@ export function Crossfade({
         key={swapKey}
         style={style}
         entering={
-          reduceMotion ? undefined : FadeIn.duration(duration).reduceMotion(ReduceMotion.Never)
+          reduceMotion
+            ? undefined
+            : FadeIn.duration(motionDuration(duration)).reduceMotion(ReduceMotion.Never)
         }
         exiting={
-          reduceMotion ? undefined : FadeOut.duration(duration).reduceMotion(ReduceMotion.Never)
+          reduceMotion
+            ? undefined
+            : FadeOut.duration(motionDuration(duration)).reduceMotion(ReduceMotion.Never)
         }
       >
         {children}

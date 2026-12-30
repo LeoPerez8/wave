@@ -11,7 +11,7 @@ import { MOTION_MS } from "@wave/core";
 
 import { CELL } from "@/catalog/grid";
 import { Press } from "@/motion/Press";
-import { useReducedMotion } from "@/motion/motionDuration";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { segmentAccessibility, segmentSelects, type SegmentRole } from "./segmentRules";
@@ -111,7 +111,7 @@ export function SegmentedControl<Id extends string>({
       return;
     }
     const config = {
-      duration: reduced ? 0 : MOTION_MS.segmentSwitch,
+      ...timingConfig(reduced ? 0 : motionDuration(MOTION_MS.segmentSwitch)),
       easing: PILL_EASE,
     };
     pillX.set(withTiming(x, config));
@@ -238,7 +238,7 @@ function SegmentFace<Id extends string>({
   useEffect(() => {
     progress.set(
       withTiming(on ? 1 : 0, {
-        duration: reduced ? 0 : MOTION_MS.tabSwitch,
+        ...timingConfig(reduced ? 0 : motionDuration(MOTION_MS.tabSwitch)),
         easing: PILL_EASE,
       }),
     );

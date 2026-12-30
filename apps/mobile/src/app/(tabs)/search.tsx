@@ -32,7 +32,6 @@ import Animated, {
   FadeOut,
   LayoutAnimationConfig,
   ReduceMotion,
-  useReducedMotion,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -40,6 +39,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { EmptyState } from "@/components/EmptyState";
 import { Text } from "@/components/Text";
 import { showToast } from "@/overlay/toast";
+import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import { perfMark, useRenderCount } from "@/perf/perf";
 import { RecentSearchList } from "@/search/RecentSearchList";
 import { rememberOpened, rememberSearch } from "@/search/recentSearches";
@@ -539,12 +539,16 @@ const SearchContent = memo(function SearchContent({
           entering={
             reduceMotion
               ? undefined
-              : FadeIn.duration(MOTION_MS.searchCrossfade).reduceMotion(ReduceMotion.Never)
+              : FadeIn.duration(motionDuration(MOTION_MS.searchCrossfade)).reduceMotion(
+                  ReduceMotion.Never,
+                )
           }
           exiting={
             reduceMotion
               ? undefined
-              : FadeOut.duration(MOTION_MS.searchCrossfade).reduceMotion(ReduceMotion.Never)
+              : FadeOut.duration(motionDuration(MOTION_MS.searchCrossfade)).reduceMotion(
+                  ReduceMotion.Never,
+                )
           }
           style={StyleSheet.absoluteFill}
         >

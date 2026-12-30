@@ -16,7 +16,7 @@ import { Text } from "@/components/Text";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { Press } from "@/motion/Press";
 import { MotionSlot } from "@/motion/MotionSlot";
-import { useReducedMotion } from "@/motion/motionDuration";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 
 /** A quiet, accessible disclosure used by account, folder and collaboration rows. */
 export function DisclosureSection({
@@ -49,7 +49,7 @@ export function DisclosureSection({
   useEffect(() => {
     rotation.set(
       withTiming(expanded ? 1 : 0, {
-        duration: reduced ? 0 : MOTION_MS.tabSwitch,
+        ...timingConfig(reduced ? 0 : motionDuration(MOTION_MS.tabSwitch)),
         easing: Easing.out(Easing.cubic),
       }),
     );

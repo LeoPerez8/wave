@@ -18,7 +18,7 @@ import { IconButton } from "@/components/IconButton";
 import { RecognizeIcon } from "@/components/RecognizeIcon";
 import { TextField } from "@/components/TextField";
 import { Crossfade } from "@/motion/Crossfade";
-import { useReducedMotion } from "@/motion/motionDuration";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { textStyle } from "@/components/textVariants";
 import { countTyping } from "@/lib/interactionCounts";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -87,7 +87,7 @@ export function SearchField({
   useEffect(() => {
     focus.set(
       withTiming(focused ? 1 : 0, {
-        duration: reduced ? 0 : MOTION_MS.tabSwitch,
+        ...timingConfig(reduced ? 0 : motionDuration(MOTION_MS.tabSwitch)),
         easing: FOCUS_EASE,
       }),
     );

@@ -14,7 +14,7 @@ import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { Press } from "@/motion/Press";
-import { useReducedMotion } from "@/motion/motionDuration";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 // Home sections already supply 12dp above and below each child. Apply this outside
@@ -81,7 +81,10 @@ export function UnderlinedTabs<Id extends string>({
       underlineReady.current = true;
       return;
     }
-    const config = { duration: reduced ? 0 : MOTION_MS.tabSwitch, easing: TINT_EASE };
+    const config = {
+      ...timingConfig(reduced ? 0 : motionDuration(MOTION_MS.tabSwitch)),
+      easing: TINT_EASE,
+    };
     underlineX.set(withTiming(selectedBounds.x, config));
     underlineWidth.set(withTiming(selectedBounds.width, config));
   }, [reduced, selectedBounds, underlineWidth, underlineX]);
@@ -193,7 +196,7 @@ function UnderlinedLabel({
   useEffect(() => {
     progress.set(
       withTiming(selected ? 1 : 0, {
-        duration: reduced ? 0 : MOTION_MS.tabSwitch,
+        ...timingConfig(reduced ? 0 : motionDuration(MOTION_MS.tabSwitch)),
         easing: TINT_EASE,
       }),
     );

@@ -14,7 +14,7 @@ import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import type { PressStyle } from "@/motion/Press";
-import { useReducedMotion } from "@/motion/motionDuration";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 /** A filter pill's drawn height; its touch target reaches 48dp through slop. */
@@ -54,7 +54,7 @@ export function FilterPill({
   useEffect(() => {
     progress.set(
       withTiming(selected ? 1 : 0, {
-        duration: reduced ? 0 : MOTION_MS.tabSwitch,
+        ...timingConfig(reduced ? 0 : motionDuration(MOTION_MS.tabSwitch)),
         easing: PILL_EASE,
       }),
     );

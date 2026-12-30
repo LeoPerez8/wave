@@ -44,6 +44,11 @@ const [{ ArtistTabBar, ReleaseKindPills }, held] = await loadWithStubs<
     export const withTiming = value => value;
     export default { View: "animated-view" };
   `),
+  "@/motion/motionDuration": stubModule(`
+    export const useReducedMotion = () => false;
+    export const motionDuration = value => value;
+    export const timingConfig = duration => ({ duration });
+  `),
   "@/motion/Press": stubModule('export const Press = "press";'),
   "@/components/Text": stubModule('export const Text = "text";'),
 });

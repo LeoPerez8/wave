@@ -1,4 +1,4 @@
-import { useReducedMotion } from "@/motion/motionDuration";
+import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import IconX from "@tabler/icons-react-native/IconX";
 import { ICON, joinArtists, MOTION_MS, RADIUS, type OpenedResult } from "@wave/core";
@@ -140,12 +140,16 @@ export function RecentSearchList({ onPick }: { onPick: (query: string) => void }
         style={StyleSheet.absoluteFill}
         entering={
           motion
-            ? FadeIn.duration(MOTION_MS.searchCrossfade).reduceMotion(ReduceMotion.Never)
+            ? FadeIn.duration(motionDuration(MOTION_MS.searchCrossfade)).reduceMotion(
+                ReduceMotion.Never,
+              )
             : undefined
         }
         exiting={
           motion
-            ? FadeOut.duration(MOTION_MS.searchCrossfade).reduceMotion(ReduceMotion.Never)
+            ? FadeOut.duration(motionDuration(MOTION_MS.searchCrossfade)).reduceMotion(
+                ReduceMotion.Never,
+              )
             : undefined
         }
       >
