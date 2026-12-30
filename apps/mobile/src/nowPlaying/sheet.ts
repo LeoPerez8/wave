@@ -58,8 +58,6 @@ export const sheetHeight = makeMutable(Dimensions.get("window").height);
  */
 let travel = Dimensions.get("window").height;
 export const nowPlayingTravel = (): number => travel;
-/** The window changed while the UI thread was ahead: its motion may still end at the old height. */
-let resizedAhead = false;
 
 /**
  * How far below open the sheet still takes touches. Past it, going back into the mini player,
@@ -379,9 +377,6 @@ const followUiStart = (
   )
     beginClose(undefined, source, atMs);
   step(event, velocity, serial);
-  if (!resizedAhead || uiStarts.getDirty() !== uiFollowed) return;
-  resizedAhead = false;
-  if (phase === "closing") step({ type: "close" });
 };
 
 /**
@@ -577,22 +572,46 @@ export const closeNowPlayingForLink = (navigate: () => void): void => {
 };
 
 /**
- * The window changed size: keep a closed sheet just out of sight, and send one still closing to
- * the new bottom, from as far on its way as it was.
+ * The close a resize sent to the new bottom got there. It ends the step it took over: the UI
+ * thread's own, number [serial], or the one JS was at, [generation]; a spring JS started since
+ * reports its own end.
  */
-export const resizeNowPlaying = (height: number): void => {
-  const before = travel;
-  travel = height;
+const resizedCloseDone = (serial: number, generation: number): void => {
+  if (uiSpring?.serial !== serial && generation !== motionGeneration) return;
+  uiSpring = null;
+  springDone(sheetTimingId, motionGeneration);
+};
+
+/**
+ * On the UI thread, whose copy of the phase knows of a tap JS hasn't heard of (#3286): the
+ * window is [height] now. A sheet out of sight waits just below it, one still closing goes to
+ * the new bottom from as far on its way as it was, and any other stays.
+ */
+const resizeOnUi = (height: number, generation: number): void => {
+  "worklet";
+  const before = sheetHeight.get();
   sheetHeight.set(height);
   sheetTouchEdge.set(height * TOUCHED_TO);
-  if (height === before) return;
-  // The UI thread started a motion JS hasn't heard of yet: `followUiStart` sees to it.
-  if (uiStarts.getDirty() !== uiFollowed) {
-    resizedAhead = true;
-    return;
-  }
-  if (phase === "hidden") sheetOffset.set(height);
-  if (phase !== "closing") return;
+  const now = PHASES[phaseOnUi.getDirty()];
+  if (now === "hidden") sheetOffset.set(height);
+  if (now !== "closing") return;
+  const serial = uiStarts.getDirty();
   if (before > 0) sheetOffset.set((sheetOffset.get() * height) / before);
-  step({ type: "close" });
+  sheetOffset.set(
+    carryVelocity(
+      withSpring(height, SPRINGS.settle, (finished) => {
+        "worklet";
+        if (finished === true) scheduleOnRN(resizedCloseDone, serial, generation);
+      }),
+      0,
+      true,
+    ),
+  );
+};
+
+/** The window changed size (see `resizeOnUi`). */
+export const resizeNowPlaying = (height: number): void => {
+  if (height === travel) return;
+  travel = height;
+  scheduleOnUI(resizeOnUi, height, motionGeneration);
 };
