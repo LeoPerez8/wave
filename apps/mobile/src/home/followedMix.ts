@@ -62,12 +62,14 @@ type Read = readonly (readonly ListedSong[] | null | undefined)[];
 
 /**
  * What the mix keeps of each release it is given, in order: no [disliked] song, and none an
- * earlier release already gave (a single that is also on the album).
+ * earlier release already gave (a single that is also on the album). Songs of one release are only
+ * the same by id: its "Part 1" and "Part 2" share a recording key.
  */
 const mixPick = (disliked: ReadonlySet<string>) => {
   const seen = new Set<string>();
-  return (songs: readonly ListedSong[]): ListedSong[] =>
-    songs.filter((entry) => {
+  return (songs: readonly ListedSong[]): ListedSong[] => {
+    const recordings: string[] = [];
+    const picked = songs.filter((entry) => {
       const id = discoverTrackId(entry);
       const { title, album, credit } =
         entry.source === "library"
@@ -76,9 +78,12 @@ const mixPick = (disliked: ReadonlySet<string>) => {
       const recording = recordingKeyOf({ title, album, credit });
       if (seen.has(id) || (recording !== null && seen.has(recording))) return false;
       seen.add(id);
-      if (recording !== null) seen.add(recording);
+      if (recording !== null) recordings.push(recording);
       return !disliked.has(id);
     });
+    for (const recording of recordings) seen.add(recording);
+    return picked;
+  };
 };
 
 /** One read per release of [cards], for a play that starts with the first and adds the rest. */
@@ -125,6 +130,12 @@ export const useFollowedMix = () => {
       for (const [place, entry] of entries.entries()) {
         if (answered.current.has(place) || keptSongs(entry) !== undefined) continue;
         if (entry.source.kind === "yt" && !online()) continue;
+        // One that failed before is loading again.
+        setRead((before) =>
+          before[place] === null
+            ? before.map((had, index) => (index === place ? undefined : had))
+            : before,
+        );
         const songs = await songsRead(entry);
         if (!current) return;
         if (songs !== null) answered.current.add(place);

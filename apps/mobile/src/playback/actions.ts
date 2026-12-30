@@ -36,6 +36,7 @@ import { ytMusicEnabled } from "@/settings/ytMusic";
 import { downloadMissingSongs } from "@/ytmusic/YtDownloads";
 import type { YtMusic } from "@/ytmusic/YtMusic";
 
+import { fillingPlay } from "./fillingPlay";
 import { Player, playbackState, positionState } from "./Player";
 import { Queue, currentPositionMs, queueState, toQueueTrack } from "./Queue";
 import { toUnsearchedQueueTrack, toYtQueueTrack, type QueueTrack } from "./queueTracks";
@@ -294,14 +295,19 @@ const playListed = async (
  * Plays a list that mixes the Library's songs and YT Music's (a Discover
  * mix, Search, an artist's or album's page) from `startIndex` (or shuffled),
  * queueing the rest: the Library's files, the others streamed. Missing songs
- * are left out, and a tapped one downloads instead.
+ * are left out, and a tapped one downloads instead. Ends an earlier play still adding its songs,
+ * even one of the same list ([context] is that play's own object only when it is the one asking).
  */
 export const playDiscoverSongs = (
   listed: readonly ListedSong[],
   listedStart: number | undefined,
   context: QueueContext,
   options: PlayOptions = {},
-): Promise<void> => playListed(listed, listedStart, (play) => startMixed(play, context, options));
+): Promise<void> =>
+  playListed(listed, listedStart, (play) => {
+    if (fillingPlay.get() !== context) fillingPlay.set(null);
+    return startMixed(play, context, options);
+  });
 
 /**
  * Plays a page's songs (Search's song results, an artist's or album's page)
