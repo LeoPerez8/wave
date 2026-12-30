@@ -88,11 +88,21 @@ const host = (name: string) =>
     `import { createElement } from ${reactModule}; export const ${name} = (props) => createElement(${JSON.stringify(name)}, props, props.children);`,
   );
 
-const [{ UpcomingShows }, { seenTickets }] = await loadWithStubs<
-  [typeof import("./UpcomingShows.tsx"), typeof import("./seenTickets.ts")]
->([import.meta.resolve("./UpcomingShows.tsx"), import.meta.resolve("./seenTickets.ts")], {
-  ...nativeStubs(),
-  "react-native": stubModule(`
+const [{ UpcomingShows }, { seenTickets }, { showStates }] = await loadWithStubs<
+  [
+    typeof import("./UpcomingShows.tsx"),
+    typeof import("./seenTickets.ts"),
+    typeof import("../settings/showStates.ts"),
+  ]
+>(
+  [
+    import.meta.resolve("./UpcomingShows.tsx"),
+    import.meta.resolve("./seenTickets.ts"),
+    import.meta.resolve("../settings/showStates.ts"),
+  ],
+  {
+    ...nativeStubs(),
+    "react-native": stubModule(`
       export const AppState = {}, View = "view", StyleSheet={absoluteFill:{}};
       export const Linking = {
         openURL: async (url) => { ${shared}.openedUrls.push(url); },
@@ -102,38 +112,38 @@ const [{ UpcomingShows }, { seenTickets }] = await loadWithStubs<
         return { width: 411, height: 800, fontScale: ${shared}.fontScale };
       };
     `),
-  "@/components/IconButton": stubModule('export const IconButton="button";'),
-  "@tabler/icons-react-native/IconEyeOff": stubModule('export default "EyeOff";'),
-  "@/overlay/undoToast": stubModule(
-    `export const showUndoToast=(_, undo)=>{${shared}.undo=undo;};`,
-  ),
-  "@/catalog/OnlinePortrait": stubModule(`
+    "@/components/IconButton": stubModule('export const IconButton="button";'),
+    "@tabler/icons-react-native/IconEyeOff": stubModule('export default "EyeOff";'),
+    "@/overlay/undoToast": stubModule(
+      `export const showUndoToast=(_, undo)=>{${shared}.undo=undo;};`,
+    ),
+    "@/catalog/OnlinePortrait": stubModule(`
       import { createElement } from ${reactModule};
       export const OnlinePortrait = (props) => {
         ${shared}.artistImageRenders += 1;
         return createElement("ArtistImage", {...props, artist:{name:props.name}});
       };
     `),
-  "./TicketPrint": stubModule(
-    'export const Barcode="Barcode";export const Perforation="Perforation";',
-  ),
-  "@/theme/useThemeColor": stubModule('export const useThemeColor=()=>"black";'),
-  "react-native-gesture-handler": stubModule(
-    `export const GestureDetector="GestureDetector",usePanGesture=config=>config;`,
-  ),
-  "react-native-worklets": stubModule("export const scheduleOnRN=(fn,...args)=>fn(...args);"),
-  "@/motion/motionDuration": stubModule(
-    `export const useReducedMotion=()=>${shared}.reduced===true,layoutDuration=x=>x,motionDuration=x=>x,timingConfig=duration=>({duration});`,
-  ),
-  "@/catalog/grid": stubModule(
-    `export const CELL = 8; export const grid = { margin: 16, gutter: 12 };`,
-  ),
-  "@/catalog/TitledSection": host("TitledSection"),
-  "@/components/Text": host("Text"),
-  "@/library/openFollowedArtist": stubModule(`
+    "./TicketPrint": stubModule(
+      'export const Barcode="Barcode";export const Perforation="Perforation";',
+    ),
+    "@/theme/useThemeColor": stubModule('export const useThemeColor=()=>"black";'),
+    "react-native-gesture-handler": stubModule(
+      `export const GestureDetector="GestureDetector",usePanGesture=config=>config;`,
+    ),
+    "react-native-worklets": stubModule("export const scheduleOnRN=(fn,...args)=>fn(...args);"),
+    "@/motion/motionDuration": stubModule(
+      `export const useReducedMotion=()=>${shared}.reduced===true,layoutDuration=x=>x,motionDuration=x=>x,timingConfig=duration=>({duration});`,
+    ),
+    "@/catalog/grid": stubModule(
+      `export const CELL = 8; export const grid = { margin: 16, gutter: 12 };`,
+    ),
+    "@/catalog/TitledSection": host("TitledSection"),
+    "@/components/Text": host("Text"),
+    "@/library/openFollowedArtist": stubModule(`
       export const openFollowedArtist = async (artist) => { ${shared}.openedArtists.push(artist); };
     `),
-  "@/localisation/localisation": stubModule(`
+    "@/localisation/localisation": stubModule(`
       const localisation = {
         language: "en",
         strings: {
@@ -149,44 +159,47 @@ const [{ UpcomingShows }, { seenTickets }] = await loadWithStubs<
       };
       export const useLocalisation = () => localisation;
     `),
-  "@/motion/Press": host("Press"),
-  "@/motion/pressedRect": stubModule(`export const pressedRect = () => null;`),
-  "@/overlay/alert": stubModule(`export const showMessage = () => {};`),
-  "@/overlay/MenuChoices": host("MenuChoices"),
-  "@/overlay/overlay": stubModule(`
+    "@/motion/Press": host("Press"),
+    "@/motion/pressedRect": stubModule(`export const pressedRect = () => null;`),
+    "@/overlay/alert": stubModule(`export const showMessage = () => {};`),
+    "@/overlay/MenuChoices": host("MenuChoices"),
+    "@/overlay/overlay": stubModule(`
       export const openOverlay = (entry) => { ${shared}.overlays.push(entry); };
     `),
-  "@/log/appLog": stubModule(
-    `export const appLog = (_, tag, text) => ${shared}.logs.push([tag,text].join(" "));`,
-  ),
-  "./HomeRefreshControl": stubModule(`export const useHomeRefresh = (id, offer) => {
+    "@/log/appLog": stubModule(
+      `export const appLog = (_, tag, text) => ${shared}.logs.push([tag,text].join(" "));`,
+    ),
+    "./HomeRefreshControl": stubModule(`export const useHomeRefresh = (id, offer) => {
       if (id === "upcoming-shows") ${shared}.pull = offer?.run;
     };`),
-  "./knownHomeFollow": stubModule(
-    `export const knownHomeFollow = { get: () => ({ shows: [{ id: "known" }] }) };`,
-  ),
-  "@/lib/screenSight": stubModule(`
+    "./knownHomeFollow": stubModule(
+      `export const knownHomeFollow = { get: () => ({ shows: [{ id: "known", country: "BR", city: "Niterói" }, { id: "elsewhere", country: "BR", city: "Recife" }] }) };`,
+    ),
+    "@/lib/screenSight": stubModule(`
       const sight = {
         visible: () => ${shared}.visible,
         subscribe: (listener) => { ${shared}.sight = listener; return () => {}; },
       };
       export const useScreenSight = () => sight;
     `),
-  "./useHomeFollow": stubModule(`
+    "./useHomeFollow": stubModule(`
       export const useHomeFollow = () => ({
         showCards: ${shared}.showCards,
         pullCalendar: () => ${shared}.calls++,
         follows: ${shared}.follows,
       });
     `),
-});
+  },
+);
 
-/** Read before any test marks a ticket: nothing was stored yet. */
+/** Read before any test marks a ticket: nothing was stored yet, and only Rio's shows were wanted. */
+showStates.set(["RJ"]);
 const firstSeen = [...seenTickets.get()];
+showStates.set([]);
 
 beforeEach(() => seenTickets.set(new Set()));
 
-test("the shows this phone already had start as seen", () => {
+test("the shows this phone already had start as seen, but for those of states not chosen", () => {
   assert.deepEqual(firstSeen, ["known"]);
 });
 

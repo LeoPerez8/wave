@@ -20,6 +20,7 @@ import { everyWhileInSight } from "@/lib/sight";
 import { useFollowedArtistsEnabled } from "@/settings/followedArtists";
 import { useDontPlayExplicit } from "@/settings/dontPlayExplicit";
 import { currentFollowCountry, followCountry } from "@/settings/followCountry";
+import { showStates } from "@/settings/showStates";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { appRuntime } from "@/library/runtime";
 import { LibraryStore } from "@/library/LibraryStore";
@@ -57,6 +58,7 @@ const useHomeFollowState = (reading: boolean) => {
   const explicit = useDontPlayExplicit();
   const yt = useYtMusicEnabled();
   followCountry.useValue();
+  const states = showStates.useValue();
   const [now, setNow] = useState(() => Date.now());
   const [visit, setVisit] = useState(() => {
     const known = knownHomeFollow.get() ?? empty;
@@ -206,6 +208,7 @@ const useHomeFollowState = (reading: boolean) => {
     ytMusic: yt,
     blockExplicit: explicit,
     country: currentFollowCountry(),
+    states,
     admitted: visit.admitted,
   });
   const latest = { ...cards, follows: visit.latest.follows };

@@ -1,11 +1,15 @@
+import { showInStates } from "@wave/core";
+
 import { persistedSetting } from "@/lib/persistedSetting";
+import { showStates } from "@/settings/showStates";
 
 import { knownHomeFollow } from "./knownHomeFollow";
 
 /**
  * The shows whose Home ticket was dealt with on this phone: sent to the back, hidden, or opened
  * at its artist or link (#3219). With nothing stored, the shows this phone already had count as
- * seen, so an update stamps only what arrives after it.
+ * seen, so an update stamps only what arrives after it. Those the chosen states hide don't: they
+ * were never on Home (#3272).
  */
 export const seenTickets = persistedSetting<ReadonlySet<string>>({
   key: "home.seenTickets",
@@ -16,7 +20,9 @@ export const seenTickets = persistedSetting<ReadonlySet<string>>({
     } catch {
       // A damaged value starts over from the shows already known.
     }
-    return new Set(knownHomeFollow.get()?.shows.map((show) => show.id));
+    const states = showStates.get();
+    const known = knownHomeFollow.get()?.shows.filter((show) => showInStates(show, states));
+    return new Set(known?.map((show) => show.id));
   },
   write: (ids) => JSON.stringify([...ids]),
 });

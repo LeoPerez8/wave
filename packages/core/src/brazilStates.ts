@@ -1,3 +1,6 @@
+import { BRAZIL_CITIES } from "./brazilCities.generated.ts";
+import { foldAccentsAndCase } from "./library.ts";
+
 /** Brazil's states and the Federal District by IBGE's two-letter code, in name order. */
 export const BRAZIL_STATES = [
   { code: "AC", name: "Acre" },
@@ -35,4 +38,45 @@ export type BrazilState = (typeof BRAZIL_STATES)[number]["code"];
 export const parseShowStates = (stored: string | null): readonly BrazilState[] => {
   const kept = new Set(stored?.split(","));
   return BRAZIL_STATES.filter((s) => kept.has(s.code)).map((s) => s.code);
+};
+
+/** A city's name as the generated list keeps it: no case, accents, apostrophes or hyphens. */
+export const brazilCityKey = (city: string): string =>
+  foldAccentsAndCase(city.replace(/['’‘`´]/g, "").replace(/[-‐‑]/g, " "));
+
+const isState = (code: string | undefined): code is BrazilState =>
+  BRAZIL_STATES.some((s) => s.code === code);
+
+let stateOfCity: Map<string, BrazilState> | undefined;
+
+/** Every city's state, read from the list the first time a city is looked up. */
+const citiesRead = (): Map<string, BrazilState> => {
+  if (stateOfCity === undefined) {
+    stateOfCity = new Map();
+    for (const { code } of BRAZIL_STATES)
+      for (const city of BRAZIL_CITIES[code].split("|")) stateOfCity.set(city, code);
+  }
+  return stateOfCity;
+};
+
+/**
+ * The state of a show's [city]: the one written after it ("Santa Luzia - MG"), else the only
+ * state with a city of that name or the one whose capital it is. Undefined when it can't be told.
+ */
+const brazilStateOf = (city: string): BrazilState | undefined => {
+  const written = /[-‐‑–—/,(]\s*([a-z]{2})\s*\)?\s*$/i.exec(city)?.[1]?.toUpperCase();
+  return isState(written) ? written : citiesRead().get(brazilCityKey(city));
+};
+
+/**
+ * Whether [show] is wanted with [states] chosen. With none chosen, outside Brazil, or in a city
+ * whose state can't be told, it is.
+ */
+export const showInStates = (
+  show: { readonly country: string; readonly city: string },
+  states: readonly BrazilState[],
+): boolean => {
+  if (states.length === 0 || show.country !== "BR") return true;
+  const state = brazilStateOf(show.city);
+  return state === undefined || states.includes(state);
 };

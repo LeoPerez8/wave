@@ -1,3 +1,4 @@
+import { showInStates, type BrazilState } from "./brazilStates.ts";
 import { compareNames } from "./compareNames.ts";
 import { compareStrings } from "./library.ts";
 import { releaseTitle } from "./ytArtist.ts";
@@ -273,6 +274,8 @@ export const followFeed = (
     readonly ytMusic?: boolean;
     readonly shows?: readonly FollowShow[];
     readonly country?: string;
+    /** The Brazilian states shows are wanted from (`showInStates`); absent or empty, all. */
+    readonly states?: readonly BrazilState[];
   },
 ) => {
   const follows = new Map(input.follows.map((f) => [f.key, f]));
@@ -287,7 +290,8 @@ export const followFeed = (
               !s.suppressed &&
               follows.get(s.artistKey)?.level === "shows" &&
               s.country === input.country &&
-              Date.parse(s.startsAt) > input.now;
+              Date.parse(s.startsAt) > input.now &&
+              showInStates(s, input.states ?? []);
             return eligible;
           })
           .sort(

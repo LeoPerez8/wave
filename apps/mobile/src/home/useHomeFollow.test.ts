@@ -7,6 +7,7 @@ import type { HomeFollowSnapshot } from "@wave/core";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const boundary = `data:text/javascript,${encodeURIComponent(`
+  import { useSyncExternalStore } from ${JSON.stringify(import.meta.resolve("react"))};
   import * as Effect from ${JSON.stringify(import.meta.resolve("effect/Effect"))};
   import { createHomeFollowReader } from ${JSON.stringify(import.meta.resolve("./homeFollowReader.ts"))};
   import { sightAfterFrame } from ${JSON.stringify(import.meta.resolve("../lib/sight.ts"))};
@@ -33,6 +34,15 @@ const boundary = `data:text/javascript,${encodeURIComponent(`
   export const useYtMusicEnabled = () => false;
   export const currentFollowCountry = () => saved.country;
   export const followCountry = { useValue: () => {} };
+  let states = [];
+  const statesListeners = new Set();
+  export const showStates = {
+    set: (value) => { states = value; for (const f of statesListeners) f(); },
+    useValue: () => useSyncExternalStore(
+      (f) => { statesListeners.add(f); return () => statesListeners.delete(f); },
+      () => states,
+    ),
+  };
   export let saved = { follows: [], releases: [], shows: [], country: "BR" };
   export const save = (value) => { saved = value; };
   export const keepSeenTickets = () => {};
@@ -124,6 +134,41 @@ test("pull admits saved weekly tickets even after a release read fails and the c
     io.work.fail = false;
     io.setCalendar(async () => false);
     io.save(empty);
+    act(() => renderer?.unmount());
+  }
+});
+
+test("choosing states filters the tickets at once, with nothing read again", async () => {
+  io.save({
+    ...savedTicket,
+    shows: [...savedTicket.shows, { ...savedTicket.shows[0]!, id: "weekly:rio", city: "Niterói" }],
+  });
+  let current: ReturnType<typeof useHomeFollow> | undefined;
+  function Cards() {
+    const value = useHomeFollow();
+    useLayoutEffect(() => {
+      current = value;
+    });
+    return null;
+  }
+  let renderer: ReturnType<typeof create> | undefined;
+  const ids = () => current!.showCards.map((show) => show.id);
+  try {
+    await act(async () => {
+      renderer = create(createElement(HomeFollowProvider, null, createElement(Cards)));
+    });
+    const { reads, checks } = io.work;
+    assert.deepEqual(ids(), ["weekly:arena", "weekly:rio"]);
+    act(() => io.showStates.set(["RJ"]));
+    assert.deepEqual(ids(), ["weekly:rio"]);
+    act(() => io.showStates.set(["AC"]));
+    assert.deepEqual(ids(), []);
+    act(() => io.showStates.set(["PE"]));
+    assert.deepEqual(ids(), ["weekly:arena"]);
+    assert.deepEqual([io.work.reads, io.work.checks], [reads, checks]);
+  } finally {
+    act(() => io.showStates.set([]));
+    io.save({ follows: [], releases: [], shows: [], country: "BR" });
     act(() => renderer?.unmount());
   }
 });

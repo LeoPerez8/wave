@@ -4347,7 +4347,7 @@ export type {
 } from "./nowPlayingButtons.ts";
 
 export * from "./followedArtists.ts";
-export * from "./brazilStates.ts";
+export { BRAZIL_STATES, parseShowStates, showInStates, type BrazilState } from "./brazilStates.ts";
 export * from "./showSources.ts";
 export * from "./followPlay.ts";
 export * from "./followArtistSearch.ts";
