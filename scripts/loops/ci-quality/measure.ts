@@ -172,7 +172,7 @@ const readActions = async () => {
   };
 };
 
-/** The files each merged fix/ PR changed. */
+/** The files each merged fix/ or fast/fix/ PR changed. */
 const readFixes = (): string[][] =>
   git(
     "log",
@@ -181,7 +181,7 @@ const readFixes = (): string[][] =>
     "--name-only",
     "--no-renames",
     "--extended-regexp",
-    "--grep=^Merge pull request #[0-9]+ from [^/]+/fix/",
+    "--grep=^Merge pull request #[0-9]+ from [^/]+/(fast/)?fix/",
     "--format=%x00",
     commit,
   )

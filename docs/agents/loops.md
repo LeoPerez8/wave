@@ -137,7 +137,7 @@ merges. Delete it to start them again. A worker checks for it before opening or 
   ```
 
   `owner` means leave the PR open for the owner. `loop` means you may merge it under the merge
-  rule in `AGENTS.md`, if the change is of the kind `reason` allows. If it isn't, the owner merges.
+  rule in `AGENTS.md`, in full mode, if the change is of the kind `reason` allows. If it isn't, the owner merges.
 
 The program gives `loop` only after the owner accepts ten different PRs in a row without a
 correction. A PR counts once, and only if GitHub has it as merged with the `loop` label. A revert
@@ -241,7 +241,7 @@ of an incomplete list isn't full coverage. For each loop, compare its inventory 
 - **the code:** screens, interactions, routes, jobs, packages and kinds of file the inventory and the
   notes don't name;
 - **real use:** what the newest round's `notes` and `metrics` show in use and nothing measures;
-- **what people found first:** the month's bug issues and merged `fix/` PRs. For each, ask which loop
+- **what people found first:** the month's bug issues and merged `fix/` and `fast/fix/` PRs. For each, ask which loop
   should have found it, and whether its inventory has that place.
 
 Report a gap only with its evidence: the file, the count or the issue. Then, for each loop with gaps,
