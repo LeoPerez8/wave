@@ -220,7 +220,7 @@ export function SelectionMark({
   }, [gather, gathering, reduced]);
   const gatherStyle = useAnimatedStyle(() => ({
     transform: [
-      { translateX: (gatherOffset - (scrollOffset?.get() ?? 0)) * gather.get() },
+      { translateX: (gatherOffset + (scrollOffset?.get() ?? 0)) * gather.get() },
       { scale: 1 - 0.22 * gather.get() },
     ],
   }));

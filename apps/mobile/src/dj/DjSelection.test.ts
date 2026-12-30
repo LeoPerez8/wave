@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
+import type { DjTileKey } from "@wave/core";
+import type { ArtistRow } from "@wave/client";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import {
@@ -61,16 +63,32 @@ const [{ DjSelectionRow }] = await loadWithStubs<[typeof import("./DjSelection.t
 );
 Object.assign(globalThis, { __djSelectionLocalisationRenders: 0 });
 
-test("scrolling the DJ selection keeps portrait gathering current without rerendering React", () => {
-  const tile = { kind: "artist" as const, key: "artist:1", name: "Artist", libraryId: 1 };
-  const artists = new Map([
-    [1, { id: 1, name: "Artist", online: false, thumbPath: null, artworkPath: null }],
-  ]);
+test("gathered DJ portraits reach the screen center across scroll positions without rerendering React", () => {
+  const tiles = Array.from({ length: 8 }, (_, index) => ({
+    kind: "artist" as const,
+    key: `artist:${index + 1}` as DjTileKey,
+    name: `Artist ${index + 1}`,
+    libraryId: index + 1,
+  }));
+  const artists = new Map(
+    tiles.map((tile, index) => [
+      index + 1,
+      {
+        id: index + 1,
+        name: tile.name,
+        sort: tile.name,
+        albumCount: 0,
+        trackCount: 0,
+        thumbPath: null,
+        artworkPath: null,
+      } satisfies ArtistRow,
+    ]),
+  );
   let tree!: ReactTestRenderer;
   act(() => {
     tree = create(
       createElement(DjSelectionRow, {
-        tiles: [tile],
+        tiles,
         artists,
         disabled: false,
         gathering: true,
@@ -84,23 +102,37 @@ test("scrolling the DJ selection keeps portrait gathering current without rerend
       globalThis as typeof globalThis & { __djSelectionLocalisationRenders: number }
     ).__djSelectionLocalisationRenders;
     const scroll = tree.root.findByType("scroll" as never);
-    act(() => scroll.props.onScroll({ contentOffset: { x: 48 } }));
-    const rendersAfterScroll = (
-      globalThis as typeof globalThis & { __djSelectionLocalisationRenders: number }
-    ).__djSelectionLocalisationRenders;
-    assert.equal(rendersAfterScroll, rendersBeforeScroll);
-    const mark = tree.root.findAllByType("view" as never).find((node) => {
+    const marks = tree.root.findAllByType("view" as never).filter((node) => {
       const transform = node.props.style?.transform;
       return (
         Array.isArray(transform) &&
         transform.some((item: { translateX?: number }) => item.translateX !== undefined)
       );
     });
-    assert.ok(mark);
-    assert.equal(mark.props.style.transform[0].translateX, 110);
-    const remove = tree.root.findByType("press" as never);
+    assert.equal(marks.length, tiles.length);
+
+    // Content centers are margin + index * (mark + gap) + half a mark.
+    // This set includes gather offsets on both sides of the viewport center.
+    const centers = tiles.map((_, index) => 16 + index * (52 + 16) + 26);
+    assert.ok(centers.some((center) => center < 200));
+    assert.ok(centers.some((center) => center > 200));
+    for (const scrollX of [0, 48, 160]) {
+      act(() => scroll.props.onScroll({ contentOffset: { x: scrollX } }));
+      for (const [index, mark] of marks.entries()) {
+        const translation = mark.props.style.transform[0]?.translateX;
+        const center = centers[index];
+        assert.ok(center !== undefined && translation !== undefined);
+        assert.equal(center - scrollX + translation, 200);
+      }
+    }
+    const rendersAfterScroll = (
+      globalThis as typeof globalThis & { __djSelectionLocalisationRenders: number }
+    ).__djSelectionLocalisationRenders;
+    assert.equal(rendersAfterScroll, rendersBeforeScroll);
+    const remove = tree.root.findAllByType("press" as never)[0];
+    assert.ok(remove);
     assert.equal(remove.props.accessibilityRole, "button");
-    assert.equal(remove.props.accessibilityLabel, "Remove Artist");
+    assert.equal(remove.props.accessibilityLabel, "Remove Artist 1");
   } finally {
     act(() => tree.unmount());
   }
