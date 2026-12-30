@@ -643,8 +643,8 @@ The prototype was approved on 2026-11-18 after an Impeccable critique; its decis
   and the Desktop jobs, so the two apps never hold each other back. The desktop's release job
   publishes the installers and the desktop's record (`wave-<version>.desktop.provenance.json`)
   to the version's GitHub Release on its own, creating the release when the phone hasn't, then
-  their update (`docs/release-provenance.md`, Desktop installers). A desktop `feat/` PR makes the
-  bump minor and a desktop `fix/` PR a patch, as the phone's do; a change to CI or docs alone,
+  their update (`docs/release-provenance.md`, Desktop installers). A desktop `feat/` PR (or `fast/feat/`) makes the
+  bump minor and a desktop `fix/` or `fast/fix/` PR a patch, as the phone's do; a change to CI or docs alone,
   the desktop's included, bumps nothing. The desktop's patch notes count from its own previous
   release (the newest GitHub Release of the channel holding a desktop installer; a stable one
   counts as the `-ti` release its desktop was built from), not from the channel's previous tag,
