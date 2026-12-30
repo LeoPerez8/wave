@@ -20,6 +20,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { IconButton } from "@/components/IconButton";
 import { countInteraction } from "@/lib/interactionCounts";
 import { FOOTNOTE_SIZE, heldText } from "@/components/textVariants";
+import { useDimming } from "@/motion/useDimming";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { useShuffleControl } from "@/nowPlaying/ShuffleMenu";
 import { ACTION_ICONS, type MenuAction } from "@/playback/actionIcons";
@@ -50,6 +51,8 @@ export interface MenuChoice {
    * its place, faded, and a finger on it chooses nothing.
    */
   readonly waiting?: boolean | undefined;
+  /** The reserved slot it fills, the same before and after its read: the row settles in place. */
+  readonly slot?: string | undefined;
   /** A song's Go to Album or Go to Artist: where it leads, under its label (#2377). */
   readonly destination?: MenuDestination | undefined;
 }
@@ -84,6 +87,41 @@ const NO_MORE: readonly MenuChoice[] = [];
 
 /** How faded a waiting row is drawn. */
 const WAITING_OPACITY = 0.4;
+
+/** Each card's share of their row. */
+const CARD_SHARE = { flex: 1 } as const;
+
+type ReservedProps = {
+  waiting: boolean;
+  style?: { readonly flex: number } | undefined;
+  children: ReactNode;
+};
+
+/**
+ * A row or card that may wait for its read (#1644): faded and untouchable, and it lights up in
+ * place as it settles. One that never waits costs no animation.
+ */
+function Reserved(props: ReservedProps) {
+  const [waited] = useState(props.waiting);
+  if (waited) return <Settling {...props} />;
+  return (
+    <View
+      style={[props.style, props.waiting && { opacity: WAITING_OPACITY }]}
+      pointerEvents={props.waiting ? "none" : "auto"}
+    >
+      {props.children}
+    </View>
+  );
+}
+
+function Settling({ waiting, style, children }: ReservedProps) {
+  const faded = useDimming(waiting, WAITING_OPACITY);
+  return (
+    <Animated.View style={[style, faded]} pointerEvents={waiting ? "none" : "auto"}>
+      {children}
+    </Animated.View>
+  );
+}
 
 /** One of a menu's cards, in their row before the list: a play card or a quick one (Core's `menuLayout`). */
 export interface MenuCardChoice {
@@ -224,12 +262,7 @@ export function MenuChoices({
   };
 
   const items = entries.map((entry, index) => (
-    <View
-      // A waiting row may stand for the entry the row above settled to.
-      key={entry.waiting === true ? `${entry.action}:waiting` : entry.action}
-      style={entry.waiting === true ? { opacity: WAITING_OPACITY } : undefined}
-      pointerEvents={entry.waiting === true ? "none" : "auto"}
-    >
+    <Reserved key={entry.slot ?? entry.action} waiting={entry.waiting === true}>
       {entry.action === "shuffle" ? (
         <ShuffleRow
           action={entry.action}
@@ -252,7 +285,7 @@ export function MenuChoices({
           accessibilityHint={accessibilityHint}
         />
       )}
-    </View>
+    </Reserved>
   ));
   const choices = (
     <View
@@ -262,18 +295,14 @@ export function MenuChoices({
       {cards.length > 0 && (
         <View className="flex-row" style={{ gap: CELL, paddingVertical: CELL }}>
           {cards.map(({ waiting, ...card }, index) => (
-            <View
-              key={card.action}
-              style={waiting === true ? { flex: 1, opacity: WAITING_OPACITY } : { flex: 1 }}
-              pointerEvents={waiting === true ? "none" : "auto"}
-            >
+            <Reserved key={card.action} waiting={waiting === true} style={CARD_SHARE}>
               <MenuCardButton
                 {...card}
                 caption={captions[index]}
                 held={held}
                 accessibilityHint={accessibilityHint}
               />
-            </View>
+            </Reserved>
           ))}
         </View>
       )}

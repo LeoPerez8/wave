@@ -58,6 +58,12 @@ const [{ MenuChoices }, { OverlayContentWidth }] = await loadWithStubs<
     `),
 });
 
+const flat = (style: unknown) =>
+  Object.assign({}, ...[style].flat(Infinity).filter(Boolean)) as {
+    flex?: number;
+    opacity?: number;
+  };
+
 const draw = async (actions: readonly ("addToQueue" | "shuffle")[]) => {
   let host: ReturnType<typeof create> | undefined;
   await act(() => {
@@ -158,14 +164,8 @@ test("a waiting card is drawn faded, and a finger on it chooses nothing, as a wa
   });
   // Each card sits in its own share of the row.
   const wrappers = host!.root
-    .findAll(
-      (node) =>
-        (node.type as unknown) === "view" && (node.props.style as { flex?: number }).flex === 1,
-    )
-    .map((wrapper) => [
-      (wrapper.props.style as { opacity?: number }).opacity,
-      wrapper.props.pointerEvents as string,
-    ]);
+    .findAll((node) => (node.type as unknown) === "view" && flat(node.props.style).flex === 1)
+    .map((wrapper) => [flat(wrapper.props.style).opacity, wrapper.props.pointerEvents as string]);
   await act(() => host!.unmount());
   assert.deepEqual(wrappers, [
     [undefined, "auto"],
@@ -220,4 +220,28 @@ test("a long-press menu arms no slide to choose: lifting the finger leaves it op
     const source = await readFile(new URL(file, import.meta.url), "utf8");
     assert.doesNotMatch(source, /SlideToChoose|heldTouch/, file);
   }
+});
+
+test("a waiting row lights up in place as its slot settles to another entry (#3310)", async () => {
+  const download = (row: object) =>
+    createElement(MenuChoices, {
+      cards: [],
+      entries: [
+        choice("magicQueue"),
+        { action: "downloadPlaylist", label: "Download", onPress() {}, slot: "download 0", ...row },
+      ] as never,
+    });
+  let host!: ReturnType<typeof create>;
+  await act(() => {
+    host = create(download({ waiting: true }));
+  });
+  const rows = () => host.root.findAll((node) => (node.type as unknown) === "row");
+  const waiting = rows()[1]!;
+  const holder = () => flat(waiting.parent!.parent!.props.style).opacity;
+  assert.equal(holder(), 0.4);
+  await act(() => host.update(download({ action: "removeDownloads", label: "Remove" })));
+  assert.equal(rows()[1], waiting, "the same row, so its label fades from one to the other");
+  assert.equal(waiting.props.label, "Remove");
+  assert.equal(holder(), 1);
+  await act(() => host.unmount());
 });

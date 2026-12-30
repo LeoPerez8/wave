@@ -28,3 +28,9 @@ export const miniLines = (state: PlaybackState, strings: Strings) => {
   const notice = playerNotice(playerTrouble(state), strings);
   return { notice, subtitle: notice ?? state.item?.artist ?? strings.playbackText.unknownArtist };
 };
+
+/** A function that gives back what it is given, or the last thing it was given in place of null. */
+export const keepsLast = <T>(): ((now: T | null) => T | null) => {
+  let last: T | null = null;
+  return (now) => (last = now ?? last);
+};

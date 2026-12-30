@@ -21,6 +21,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
   type ComponentRef,
   type RefObject,
@@ -43,13 +44,15 @@ import { Artwork } from "@/catalog/Artwork";
 import { CELL, grid } from "@/catalog/grid";
 import { useMiniPlayerHeight, useTabBarTop } from "@/chrome/chrome";
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
+import { PlayerRoomRelease } from "@/chrome/playerRoom";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { Glass } from "@/glass/Glass";
 import { NativeWaveGhost } from "@/glass/waveGlass";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { useBounceSpring } from "@/motion/bounce";
-import { MotionSlot, enterContent, leaveContent } from "@/motion/MotionSlot";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
 import { menuTouchOwnership, observeMenuTouchOwnership } from "@/motion/heldTouch";
 import {
@@ -77,10 +80,12 @@ import { useLongPressDelayMs } from "@/settings/longPressDelay";
 import { skipToNext, skipToPrevious, togglePlayPause } from "./actions";
 import { PlayPauseGlyph } from "./PlayPauseGlyph";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
-import { HELD_UP_SATURATION, miniCover, miniLines } from "./miniPlayerSong";
+import { useMiniPlayerArrival } from "./miniPlayerArrival";
+import { HELD_UP_SATURATION, keepsLast, miniCover, miniLines } from "./miniPlayerSong";
 import { MINI_ART, MINI_ART_INSET, ART_RADIUS, MINI_END, MINI_PLAY } from "./miniPlayerShape";
+import { swipeCarries, swipeCarriesFor } from "./miniPlayerSwipe";
 import { subscribeQueueAndTracks } from "./playingThumbnail";
-import { playbackState } from "./Player";
+import { playbackState, type PlaybackState } from "./Player";
 import { useNetworkSignal } from "./networkSignal";
 import { holdPlayingActions } from "./holdPlayingActions";
 import { useRenderCount } from "@/perf/perf";
@@ -146,22 +151,7 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
   const focused = useIsFocused();
   const covered = useNowPlayingShown();
   const active = focused && !covered && !reduceMotion;
-  const reveal = useSharedValue(shown ? 1 : 0);
-  const previous = useRef({ shown, active });
-  useLayoutEffect(() => {
-    reveal.set(
-      shown && !previous.current.shown && previous.current.active && active
-        ? withTiming(1, { ...timingConfig(motionDuration(MOTION_MS.skipIn)), easing: EASE_OUT })
-        : shown
-          ? 1
-          : 0,
-    );
-    previous.current = { shown, active };
-  }, [shown, active, reveal]);
-  const arrival = useAnimatedStyle(() => ({
-    opacity: reveal.get(),
-    transform: [{ translateY: (1 - reveal.get()) * height }],
-  }));
+  const { present, style: arrival } = useMiniPlayerArrival({ shown, active, height });
 
   // Now Playing grows out of the pill of the screen in sight, and goes back into it (#3267).
   const place = useRef<Rect | null>(null);
@@ -219,6 +209,7 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
       return;
     }
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    swipeCarriesFor(MOTION_MS.skipOut + MOTION_MS.skipIn);
     void skip(direction);
     if (reduceMotion) {
       offset.set(0);
@@ -311,14 +302,15 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
     transform: [{ translateX: offset.get() }],
   }));
 
-  if (!shown) return null;
+  if (!present) return <PlayerRoomRelease />;
 
   return (
     <>
       <OnFloatingChrome value>
         <GestureDetector gesture={openPan}>
           <Animated.View
-            pointerEvents="box-none"
+            pointerEvents={shown ? "box-none" : "none"}
+            importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
             className="absolute"
             ref={pill}
             style={[{ left: grid.margin, right: grid.margin, bottom, height }, arrival]}
@@ -401,6 +393,14 @@ type SongProps = {
   tapEnabled: SharedValue<boolean>;
 };
 
+/** What the song's part draws. */
+type ShownSong = {
+  readonly item: NonNullable<PlaybackState["item"]>;
+  readonly cover: string | undefined;
+  readonly playing: boolean;
+  readonly notice: string | null;
+};
+
 /** A tap on the song opens Now Playing from the UI thread, before JS hears the press (#1604). */
 const tapOpen = (): void => {
   "worklet";
@@ -426,14 +426,14 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
   useRenderCount("MiniPlayerSong");
   // Its own name, so a song change's span isn't read as the whole pill's.
   const renderEnd = useOwnRenderCost("MiniPlayerSong");
-  const item = usePlaybackField("item");
+  const loaded = usePlaybackField("item");
   const artAnchor = useRef<ComponentRef<typeof View>>(null);
   const creditsAnchor = useRef<ComponentRef<typeof View>>(null);
   const transportAnchor = useRef<ComponentRef<typeof View>>(null);
   const enabled = useYtMusicEnabled();
-  const cover = useSyncExternalStore(subscribeQueueAndTracks, () => miniCover(item, enabled));
-  const playing = usePlaybackField("playWhenReady");
-  const notice = useSyncExternalStore(
+  const cover = useSyncExternalStore(subscribeQueueAndTracks, () => miniCover(loaded, enabled));
+  const plays = usePlaybackField("playWhenReady");
+  const trouble = useSyncExternalStore(
     playbackState.subscribe,
     () => miniLines(playbackState.get(), strings).notice,
   );
@@ -451,7 +451,13 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
   const thumbnail = useAnimatedStyle(() => ({
     filter: saturation.get() === 1 ? [] : [{ saturate: saturation.get() }],
   }));
-  if (item === null) return null;
+  // The pill sinks away with the song it had.
+  const [lastSong] = useState(() => keepsLast<ShownSong>());
+  const song = lastSong(
+    loaded === null ? null : { item: loaded, cover, playing: plays, notice: trouble },
+  );
+  if (song === null) return null;
+  const { item, playing, notice } = song;
   const title = item.title ?? strings.playbackText.unknownTitle;
   const subtitle = notice ?? item.artist ?? strings.playbackText.unknownArtist;
 
@@ -487,7 +493,7 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
             onLayout={() => measureMiniPart("art", artAnchor, pill)}
           >
             <LiquidSwap identity={String(item.id)} disabled={!active} subtle>
-              <Artwork uri={cover} size={MINI_ART} radius={ART_RADIUS} />
+              <Artwork uri={song.cover} size={MINI_ART} radius={ART_RADIUS} />
             </LiquidSwap>
           </Animated.View>
           <View
@@ -496,14 +502,7 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
             className="flex-1"
             onLayout={() => measureMiniPart("credits", creditsAnchor, pill)}
           >
-            <Text verbatim numberOfLines={1} variant="body" weight={500}>
-              {title}
-            </Text>
-            <MotionSlot active={active} swapKey={notice ?? "artist"}>
-              <Text numberOfLines={1} variant="body" tone="secondary">
-                {subtitle}
-              </Text>
-            </MotionSlot>
+            <MiniPlayerLines title={title} subtitle={subtitle} active={active} />
           </View>
         </Press>
       </GestureDetector>
@@ -532,6 +531,37 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
     </>
   );
 });
+
+/** The title and artist: they fade to the next song's, unless a swipe carries them there. */
+function MiniPlayerLines({
+  title,
+  subtitle,
+  active,
+}: {
+  title: string;
+  subtitle: string;
+  active: boolean;
+}) {
+  const lines = `${title}\n${subtitle}`;
+  const [turn, setTurn] = useState({ lines, owner: 0 });
+  // Lines of another owner show at once.
+  if (turn.lines !== lines)
+    setTurn({ lines, owner: active && !swipeCarries() ? turn.owner : turn.owner + 1 });
+  return (
+    <>
+      <MotionSwap swapKey={title} owner={turn.owner} wraps>
+        <Text verbatim numberOfLines={1} variant="body" weight={500}>
+          {title}
+        </Text>
+      </MotionSwap>
+      <MotionSwap swapKey={subtitle} owner={turn.owner} wraps>
+        <Text numberOfLines={1} variant="body" tone="secondary">
+          {subtitle}
+        </Text>
+      </MotionSwap>
+    </>
+  );
+}
 
 /** Next track, the same for every song: a song change leaves it as it was. */
 const NextButton = memo(function NextButton() {
