@@ -63,6 +63,8 @@ export const MOTION_MS = {
   coverToShare: 640,
   /** An accepted party request going down to its place in the queue. */
   requestAccepted: 760,
+  /** A Look's card growing into the whole app, and the app going back into it. */
+  lookOpening: 680,
 } as const;
 
 /**
