@@ -35,7 +35,7 @@ import { openOverlay } from "@/overlay/overlay";
 
 import { appLog } from "@/log/appLog";
 import { useHomeRefresh } from "./HomeRefreshControl";
-import { keepSeenTickets, markTicketSeen, seenTickets } from "./seenTickets";
+import { markTicketSeen, seenTickets } from "./seenTickets";
 import { useHomeFollow } from "./useHomeFollow";
 
 /** A fixed date strip beside the artist portrait. */
@@ -189,7 +189,7 @@ const ShowCard = memo(function ShowCard({
               style={{
                 alignSelf: "center",
                 backgroundColor: dark ? "#ffffff" : "#000000",
-                borderRadius: 5,
+                borderRadius: RADIUS.row,
                 paddingHorizontal: CELL,
                 paddingVertical: 2,
                 transform: [{ rotate: "-9deg" }],
@@ -241,11 +241,16 @@ const hiddenTickets = persistedSetting<ReadonlySet<string>>({
   write: (ids) => (ids.size ? JSON.stringify([...ids]) : null),
 });
 
+/** Past a tab switch or a push, so putting the pile back costs the navigation nothing. */
+const LEAVE_MS = 600;
+
 /** The pile as this visit shows it. */
 interface Pile {
   readonly cards: readonly FollowShow[];
   /** The seen shows its order is made from. */
   readonly seen: ReadonlySet<string>;
+  /** Counts the times Home was left with the pile moved: each starts it from the top again. */
+  readonly visit: number;
   /** The ticket put on top by hiding another, or by its Undo. */
   readonly first?: string | undefined;
 }
@@ -280,25 +285,45 @@ export function UpcomingShows({
   const iconInk = useThemeColor("on-recap");
   const hidden = hiddenTickets.useValue();
   const seen = seenTickets.useValue();
-  useEffect(keepSeenTickets, []);
   // The order holds through a visit, so a ticket just dealt with stays where the swipe left it.
-  const [pile, setPile] = useState<Pile>(() => ({ cards, seen }));
+  const [pile, setPile] = useState<Pile>(() => ({ cards, seen, visit: 0 }));
   if (pile.cards !== cards) {
     const known = new Set(pile.cards.map((show) => show.id));
-    setPile(cards.every((show) => known.has(show.id)) ? { ...pile, cards } : { cards, seen });
+    setPile(
+      cards.every((show) => known.has(show.id))
+        ? { ...pile, cards }
+        : { cards, seen, visit: pile.visit },
+    );
   }
   const sight = useScreenSight();
-  useEffect(
-    () =>
-      sight.subscribe(() => {
-        if (sight.visible()) return;
-        const now = seenTickets.get();
-        setPile((pile) =>
-          pile.seen === now && pile.first === undefined ? pile : { cards: pile.cards, seen: now },
-        );
-      }),
-    [sight],
-  );
+  const turned = useRef(false);
+  useEffect(() => {
+    let leaving: ReturnType<typeof setTimeout> | undefined;
+    const restart = () => {
+      leaving = undefined;
+      const seen = seenTickets.get();
+      const moved = turned.current;
+      turned.current = false;
+      setPile((pile) =>
+        moved || pile.first !== undefined || pile.seen !== seen
+          ? { cards: pile.cards, seen, visit: pile.visit + 1 }
+          : pile,
+      );
+    };
+    const stop = sight.subscribe(() => {
+      const pending = leaving !== undefined;
+      clearTimeout(leaving);
+      leaving = undefined;
+      // Rebuilt once the next screen is up. Android holds timers in the background, so a return
+      // may find it still waiting.
+      if (!sight.visible()) leaving = setTimeout(restart, LEAVE_MS);
+      else if (pending) restart();
+    });
+    return () => {
+      stop();
+      clearTimeout(leaving);
+    };
+  }, [sight]);
   const rows = useMemo(() => {
     const visible = ticketPile(cards, pile.seen).flatMap((show) => {
       if (hidden.has(show.id)) return [];
@@ -327,6 +352,7 @@ export function UpcomingShows({
   const ids = useMemo(() => rows.map((row) => row.show.id), [rows]);
   const sentBack = useCallback(
     (index: number) => {
+      turned.current = true;
       const id = ids[index];
       if (id !== undefined) markTicketSeen(id);
     },
@@ -338,7 +364,7 @@ export function UpcomingShows({
         <TitledSection title={title}>
           <ShowStack
             heightDelta={heightDelta}
-            key={JSON.stringify(ids)}
+            key={JSON.stringify([pile.visit, ids])}
             width={cardWidth}
             size={rows.length}
             onSentBack={sentBack}

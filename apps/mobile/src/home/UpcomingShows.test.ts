@@ -234,7 +234,8 @@ test("each ticket keeps its own stamp until that ticket is sent back, hidden or 
   }
 });
 
-test("new shows go on top of the seen pile, whose order holds until Home is left", () => {
+test("new shows go on top of the seen pile, whose order holds until Home is left", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   harness.reduced = true;
   seenTickets.set(new Set(["show-1", "show-2"]));
   harness.showCards = SHOWS.slice(0, 2);
@@ -264,7 +265,18 @@ test("new shows go on top of the seen pile, whose order holds until Home is left
     assert.match(front(), /^Daft Punk/, "its place holds during the visit");
     harness.visible = false;
     act(() => harness.sight!());
+    assert.match(front(), /^Daft Punk/, "nothing is rebuilt while the next screen comes up");
+    act(() => t.mock.timers.tick(600));
     assert.match(front(), /^Radiohead/, "the next visit is back in date order");
+    harness.visible = true;
+    act(() => harness.sight!());
+    swipe();
+    assert.match(front(), /^Bjork/);
+    harness.visible = false;
+    act(() => harness.sight!());
+    harness.visible = true;
+    act(() => harness.sight!());
+    assert.match(front(), /^Radiohead/, "a pile all seen starts from the top again too");
   } finally {
     harness.visible = true;
     harness.reduced = false;
