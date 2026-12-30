@@ -12,14 +12,14 @@ import { CELL, grid } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 
-import { DISCOVER_ROW_HEAD } from "./homeOpening";
+import { HEADING_TARGET_MARGIN } from "./homeOpening";
 
 const TURN_MS = 600;
 const TARGET = CELL * 6;
 /** The target's room beside its drawing, the glyph's own 3dp included; it hangs over the right edge. */
 const INSET = (TARGET - ICON.button.size) / 2 + 3;
-/** Reaches the screen's edge. */
-const REACH = { right: grid.margin - INSET } as const;
+/** Reaches the screen's edge, and up as far as a tab row under the heading covers the target. */
+const REACH = { right: grid.margin - INSET, top: CELL } as const;
 /** The room Refresh takes in a heading. */
 export const REFRESH_WIDTH = TARGET - INSET;
 
@@ -44,7 +44,7 @@ export function RefreshButton({
   return (
     <IconButton
       size={TARGET}
-      style={{ marginVertical: (DISCOVER_ROW_HEAD.line - TARGET) / 2, marginRight: -INSET }}
+      style={{ marginVertical: HEADING_TARGET_MARGIN, marginRight: -INSET }}
       hitSlop={REACH}
       label={label}
       disabled={disabled}
