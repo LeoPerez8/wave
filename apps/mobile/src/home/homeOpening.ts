@@ -151,10 +151,10 @@ export const homePlaceholderHeight = (
 export const SECTION_GAP = CELL * 5;
 
 /**
- * Home's 32 dp title starts 8 dp below the safe inset, with 16 dp below it.
+ * Home's 32 dp title starts 16 dp below the safe inset, with 16 dp below it.
  * The first section starts one cell lower instead of the estimated section gap.
  */
-const HOME_TITLE = CELL + CELL * 4 + CELL * 2 + (CELL - SECTION_GAP);
+const HOME_TITLE = CELL * 2 + CELL * 4 + CELL * 2 + (CELL - SECTION_GAP);
 
 /**
  * The room Home's first frame has for its sections (`StagedSections`'s viewport,

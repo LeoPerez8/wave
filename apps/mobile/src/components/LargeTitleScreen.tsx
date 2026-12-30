@@ -229,8 +229,8 @@ export function LargeTitleScreen({
   refreshControl,
 }: Props) {
   useRenderCount("LargeTitleScreen");
-  // Home's 48 dp gear starts at the safe inset, centred on the 32 dp wordmark.
-  const top = useSafeAreaInsets().top + (waves ? 0 : 16);
+  // Home's 48 dp gear, centred on the 32 dp wordmark, keeps 8 dp clear of the status bar (#3221).
+  const top = useSafeAreaInsets().top + (waves ? 8 : 16);
   const bottom = useChromeInset();
   const scroll = useRef<ScrollViewInstance>(null);
   useTabScrollToTop(scroll);
