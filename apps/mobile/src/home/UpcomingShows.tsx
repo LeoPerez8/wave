@@ -1,7 +1,7 @@
 import { useThemeColor } from "@/theme/useThemeColor";
 import { ShelfSlot } from "./ShelfSlot";
 import { showCardDate, type FollowShow, type FollowedArtist } from "@wave/core";
-import { memo, useMemo } from "react";
+import { memo, useMemo, useRef } from "react";
 import { Linking, View, useWindowDimensions } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
@@ -48,18 +48,28 @@ const ShowCard = memo(function ShowCard({
   const edge = useThemeColor("secondary");
   const portrait = cardWidth - stubWidth - 17;
   const serial = show.startsAt.slice(0, 10).replaceAll("-", "").slice(2);
+  const touchX = useRef<number | null>(null);
   const { openTickets, menu } = showActions(show, artist, copy);
   return (
     <Press
       accessibilityRole="link"
       accessibilityLabel={`${artist.name}, ${date.spoken}, ${show.city}, ${show.venue}${remaining ? ", " + copy.more(remaining) : ""}`}
       accessibilityHint={copy.opensTickets}
-      onPress={openTickets}
+      onPressIn={(event) => {
+        touchX.current = event.nativeEvent.pageX;
+      }}
+      onPress={(event) => {
+        const x = touchX.current;
+        touchX.current = null;
+        if (x !== null && Math.abs(event.nativeEvent.pageX - x) > 8) return;
+        openTickets();
+      }}
       onLongPress={menu}
       haptic="selection"
       depth={0.02}
     >
       <View
+        pointerEvents="none"
         className="flex-row overflow-hidden bg-fill"
         style={{ width: cardWidth, borderRadius: 16, borderWidth: 1, borderColor: edge + "55" }}
       >
@@ -91,13 +101,17 @@ const ShowCard = memo(function ShowCard({
           className="justify-between"
           style={{
             width: stubWidth,
-            paddingHorizontal: stubWidth * 0.14,
+            paddingHorizontal: stubWidth * 0.12,
             paddingVertical: 17,
             gap: 10,
           }}
         >
           <View style={{ gap: 3 }}>
-            <Text variant="subheadline" weight={500} numberOfLines={2}>
+            <Text
+              variant={show.city.length > 12 ? "caption" : "subheadline"}
+              weight={500}
+              numberOfLines={2}
+            >
               {show.city}
             </Text>
             <Text variant="footnote" tone="secondary" numberOfLines={2}>

@@ -176,6 +176,11 @@ test("each Upcoming Shows ticket keeps its stub, portrait, perforation, barcode 
     // Section reads window dimensions once rather than once per card.
     assert.equal(harness.windowDimensionReads, 1);
 
+    act(() => {
+      cards[0]!.props.onPressIn({ nativeEvent: { pageX: 40 } });
+      cards[0]!.props.onPress({ nativeEvent: { pageX: 230 } });
+    });
+    assert.deepEqual(harness.openedUrls, []);
     // Tap opens tickets; long press opens the Go to Artist / Open Tickets menu.
     act(() => cards[0]!.props.onPress());
     assert.deepEqual(harness.openedUrls, ["https://tickets.example/show-1"]);
