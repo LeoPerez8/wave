@@ -120,7 +120,11 @@ test("Back collapses the portraits and keeps the same credit available", async (
   await finishExit();
   assert.equal(credit().props.accessibilityState.expanded, false);
   await act(() => credit().props.onPress());
-  await act(() => tree.root.findByProps({ accessibilityLabel: "Close" }).props.onPress());
+  const veil = tree.root.findByProps({ accessibilityLabel: "Close" });
+  // Touched, a veil that sank would darken the player and bare the window's edges.
+  assert.equal(veil.props.motion, "none");
+  assert.equal(veil.props.opacity, 0.2);
+  await act(() => veil.props.onPress());
   await finishExit();
   assert.equal(tree.root.findAllByProps({ size: 24 }).length, 2);
   assert.deepEqual(events, []);

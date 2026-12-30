@@ -135,3 +135,30 @@ test("a press shown highlighted animates from its first frame", async () => {
     await act(() => renderer?.unmount());
   }
 });
+
+test("a tap dims an unavailable tile from its own opacity and gives it back", async () => {
+  let renderer!: ReactTestRenderer;
+  await act(() => {
+    renderer = create(
+      createElement(
+        CardTile,
+        { width: 120, label: "Gone", onPress: noop, unavailable: true } as unknown as Parameters<
+          typeof CardTile
+        >[0],
+        "Gone",
+      ),
+    );
+  });
+  const target = () => pressables(renderer)[0]!;
+  const opacity = () => Object.assign({}, ...[target().props.style].flat(3)).opacity as number;
+  try {
+    assert.equal(opacity(), 0.4);
+    await act(() => target().props.onTouchStart({ nativeEvent: {} }));
+    await act(() => target().props.onPressIn({ nativeEvent: {} }));
+    assert.ok(opacity() < 0.4);
+    await act(() => target().props.onPressOut({ nativeEvent: {} }));
+    assert.equal(opacity(), 0.4);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});

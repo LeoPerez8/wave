@@ -236,8 +236,11 @@ function Picker({
           accessibilityRole="button"
           accessibilityLabel={strings.settings.close}
           onPress={close}
+          // A full-window veil only fades: sinking would show the window's edges round it.
+          motion="none"
           className="flex-1"
-          style={{ backgroundColor: scrim, opacity: 0.2 }}
+          opacity={0.2}
+          style={{ backgroundColor: scrim }}
         >
           {null}
         </Press>
