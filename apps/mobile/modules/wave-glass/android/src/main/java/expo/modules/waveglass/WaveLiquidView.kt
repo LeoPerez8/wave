@@ -198,7 +198,11 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
       glide = LiquidGlide(from, to, position, start, velocity, durationMs * animatorScale(context))
       invalidate()
     }
+    val before = row.scrollX
     val handled = super.dispatchTouchEvent(event)
+    // We draw the posters in place of the row. A dirty child may coalesce
+    // further invalidations until it draws again, so wake the host directly.
+    if (row.scrollX != before) invalidate()
     if (event.actionMasked == MotionEvent.ACTION_CANCEL && row.scrollX != startOffset) {
       if (ValueAnimator.areAnimatorsEnabled()) row.smoothScrollTo(startOffset, 0)
       else row.scrollTo(startOffset, 0)
@@ -288,11 +292,15 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   // finish its smoothstep after the scroll view has already reached its stop.
   private fun glideFrame(position: Float, resting: Boolean): LiquidGlide? {
     val frame = glide ?: return null
-    if (!frame.update(position, resting, SystemClock.uptimeMillis())) {
+    val previousSnap = frame.snapPage
+    val active = frame.update(position, resting, SystemClock.uptimeMillis())
+    if (previousSnap == null) frame.snapPage?.let { scroll?.scrollTo((it * stride).roundToInt(), 0) }
+    if (!active) {
       glide = null
       return null
     }
-    if (frame.animating) postInvalidateOnAnimation()
+    // Keep sampling even before the first native offset change.
+    postInvalidateOnAnimation()
     return frame
   }
 
@@ -301,11 +309,12 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     val pages = row.getChildAt(0) as? ViewGroup ?: return false
     val step = stride
     if (lastScroll < 0) lastScroll = row.scrollX
+    if (glide != null) row.computeScroll()
     val position = row.scrollX / step
     val jump = jumpFrom >= 0
     val resting = atRest(row.scrollX, step)
     val frame = glideFrame(position, resting)
-    if (!jump && frame == null && resting) return false
+    if (!jump && frame == null && (resting || row.scrollX / step != position)) return false
     val from = frame?.from ?: if (jump) jumpFrom else position.toInt()
     val to = frame?.to ?: if (jump) position.roundToInt() else from + 1
     val a = pages.getChildAt(from) ?: return false
@@ -349,7 +358,9 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     }
     canvas.save()
     canvas.scale(a.width.toFloat() / w, height.toFloat() / h)
-    if (Build.VERSION.SDK_INT >= 33) {
+    // Poster layers already contain the artwork. Refract their edges directly
+    // instead of filtering a two-page texture on every display frame.
+    if (!poster && Build.VERSION.SDK_INT >= 33) {
       val effect = shader ?: LiquidShader().also { shader = it }
       effect.draw(canvas, first, second, amount, axis, focus, velocity)
     } else {
