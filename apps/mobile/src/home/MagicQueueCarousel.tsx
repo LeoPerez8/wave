@@ -10,14 +10,10 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL, grid } from "@/catalog/grid";
+import { PageDots } from "@/components/PageDots";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { useStagedCount } from "@/lib/stagedCount";
-import {
-  fullRadius,
-  magicQueueCarouselRestarts,
-  pagerMounts,
-  type MagicQueueCarouselRow,
-} from "@wave/core";
+import { magicQueueCarouselRestarts, pagerMounts, type MagicQueueCarouselRow } from "@wave/core";
 
 /** A page of the carousel: what it draws, under a [key] that stays its own. */
 export interface CarouselPage {
@@ -178,7 +174,7 @@ function CarouselScrollView({
   );
 }
 
-const DOT = CELL * 0.75;
+const REST = { tone: "secondary", opacity: 0.72 } as const;
 /** The most dots drawn at once: a run around the page in sight. */
 const MAX_DOTS = 5;
 
@@ -204,8 +200,6 @@ export const CarouselPageDots = memo(function CarouselPageDots({
   trailing?: boolean;
   onIndex: (index: number) => void;
 }) {
-  const drawn = Math.min(count, MAX_DOTS);
-  const first = Math.min(count - drawn, Math.max(0, index - Math.floor(drawn / 2)));
   return (
     <View
       accessible
@@ -219,26 +213,13 @@ export const CarouselPageDots = memo(function CarouselPageDots({
       }}
       className="flex-row items-center"
       style={{
-        gap: CELL * 0.75,
         minWidth: CELL * 6,
         justifyContent: trailing ? "flex-end" : "flex-start",
         minHeight: inline ? CELL * 6 : CELL * 5.5,
         marginVertical: inline ? -11 : 0,
       }}
     >
-      {Array.from({ length: drawn }, (_, nth) => first + nth).map((place) => (
-        <View
-          key={place}
-          className={place === index ? "bg-foreground" : "bg-secondary"}
-          style={{
-            width: place === index ? CELL * 2 : DOT,
-            height: DOT,
-            borderRadius: fullRadius(DOT),
-
-            opacity: place === index ? 1 : 0.72,
-          }}
-        />
-      ))}
+      <PageDots count={count} index={index} max={MAX_DOTS} pill={CELL * 2} rest={REST} />
     </View>
   );
 });

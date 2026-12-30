@@ -15,12 +15,16 @@ interface Harness {
   scrollHandlers: number;
   scrollViewsMounted: number;
   scrollViewsUnmounted: number;
+  reduced: boolean;
+  timed: number[];
 }
 
 const harness: Harness = {
   scrollHandlers: 0,
   scrollViewsMounted: 0,
   scrollViewsUnmounted: 0,
+  reduced: false,
+  timed: [],
 };
 Object.assign(globalThis, { [HARNESS]: harness });
 
@@ -30,6 +34,12 @@ const [{ CarouselPageDots, MagicQueueCarousel }] = await loadWithStubs<
   ...nativeStubs(),
   "react-native-reanimated": stubModule(`
       import { useMemo, useRef, useState } from ${reactModule};
+      export default { View: "AnimatedView" };
+      export const Easing = { out: (ease) => ease, cubic: "cubic" };
+      export const useReducedMotion = () => ${shared}.reduced;
+      export const interpolateColor = (at, _input, colors) => colors[Math.round(at)];
+      export const withTiming = (value) => { ${shared}.timed.push(value); return value; };
+      export const useAnimatedStyle = (style) => ({ read: style });
       export const useAnimatedRef = () => useRef({ scrollTo: () => {} });
       export const useSharedValue = (initial) =>
         useState(() => {
@@ -160,15 +170,39 @@ test("the mixes' and playlists' row keeps only the pages near the one in sight, 
   act(() => renderer.update(row(10)));
   assert.equal(shown().length, 20, "the other rows keep every page");
   act(() => renderer.unmount());
+});
 
+test("the dots draw at most five, and the pill moves to the page in sight unless animations are off", () => {
+  let renderer!: ReactTestRenderer;
+  const row = (index: number) =>
+    createElement(CarouselPageDots, { count: 20, index, label: "", onIndex });
+  const dots = () =>
+    renderer.root
+      .findAllByType("AnimatedView" as never)
+      .map((dot) => dot.props.style[1].read())
+      .filter((dot) => dot.opacity > 0)
+      .map((dot) => [dot.transform[0].translateX, dot.width]);
+  // The pill in the middle of the run; the dots after it sit past its extra width.
+  const middle = [
+    [0, 6],
+    [12, 6],
+    [24, 16],
+    [46, 6],
+    [58, 6],
+  ];
+  harness.timed = [];
   act(() => {
-    renderer = create(
-      createElement(CarouselPageDots, { count: 20, index: 10, label: "", onIndex }),
-    );
+    renderer = create(row(10));
   });
-  const dots = renderer.root.findAll(
-    (node) => typeof node.type === "string" && node.props.style?.borderRadius !== undefined,
-  );
-  assert.equal(dots.length, 5);
+  assert.deepEqual(dots(), middle);
+  assert.deepEqual(harness.timed, [], "still on first show");
+  act(() => renderer.update(row(11)));
+  assert.deepEqual(harness.timed, [11, 9], "the pill and the run move together");
+  assert.deepEqual(dots(), middle);
+  harness.reduced = true;
+  act(() => renderer.update(row(12)));
+  assert.equal(harness.timed.length, 2, "no animation");
+  assert.deepEqual(dots(), middle);
+  harness.reduced = false;
   act(() => renderer.unmount());
 });

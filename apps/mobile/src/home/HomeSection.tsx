@@ -1,5 +1,4 @@
 import { LiquidSwap } from "@/motion/Liquid";
-import IconRefresh from "@tabler/icons-react-native/IconRefresh";
 import { useSmartCaption } from "@/madeForYou/smartRules";
 import { useMadeForYouCards } from "@/madeForYou/madeForYou";
 import { useReleasesForYouRefresh } from "@/madeForYou/releasesForYou";
@@ -58,7 +57,6 @@ import { SkeletonGroup, SongCardSkeleton } from "@/catalog/Skeletons";
 import { TitledSection } from "@/catalog/TitledSection";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
-import { IconButton } from "@/components/IconButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { openPlaylist, openStatsSeeAll } from "@/library/routes";
 import { songCount } from "@/library/TrackList";
@@ -90,6 +88,7 @@ import { useHomeDiscoverRows } from "./homeDiscoverRows";
 import { UnderlinedTabs, sectionTabMargins } from "@/components/UnderlinedTabs";
 import { useFromYourLibrary } from "./fromYourLibrary";
 import { CarouselPageDots, MagicQueueCarousel } from "./MagicQueueCarousel";
+import { RefreshPageButton } from "./RefreshPageButton";
 import { useReleaseMixes } from "./useReleaseMixes";
 import { useHomeArrangement } from "./homeArrangement";
 import { tapInYourOrbit, useInYourOrbit } from "./inYourOrbit";
@@ -793,13 +792,10 @@ const MagicQueueRow = memo(function MagicQueueRow({
           )}
         </MotionSlot>
         {!selection.selecting && (
-          <IconButton
-            icon={IconRefresh}
-            size={QUEUE_FOOTER}
+          <RefreshPageButton
             label={strings.discover.refreshPage}
             disabled={skeleton}
             onPress={refresh}
-            tone="secondary"
           />
         )}
       </View>

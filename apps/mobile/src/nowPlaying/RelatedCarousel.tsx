@@ -1,4 +1,4 @@
-import { fullRadius, relatedCarousel, relatedPageAt } from "@wave/core";
+import { relatedCarousel, relatedPageAt } from "@wave/core";
 import { Fragment, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   useWindowDimensions,
@@ -13,12 +13,13 @@ import { useReducedMotion } from "react-native-reanimated";
 import { BODY_LINE, CELL, grid } from "@/catalog/grid";
 import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { ClearRowsContext } from "@/catalog/SwipeableRow";
+import { PageDots } from "@/components/PageDots";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { RowInsetContext } from "@/songs/rowInset";
 import { useSongRows, type SongRowsOptions } from "@/songs/useSongRows";
 
-const DOT = 6;
+const REST = { tone: "foreground", opacity: 0.4 } as const;
 /** The dots' height for TalkBack's focus: the least a heading's line takes, with or without them. */
 const DOTS_HEIGHT = CELL * 3;
 const HEADING_TOP = CELL * 2.5;
@@ -93,20 +94,9 @@ export function RelatedCarousel<T>({
             accessibilityActions={ADJUST}
             onAccessibilityAction={adjust}
             className="flex-row items-center"
-            style={{ height: DOTS_HEIGHT, gap: DOT }}
+            style={{ height: DOTS_HEIGHT }}
           >
-            {pages.map((_, index) => (
-              <View
-                key={index}
-                className="bg-foreground"
-                style={{
-                  width: index === page ? DOT * 3 : DOT,
-                  height: DOT,
-                  borderRadius: fullRadius(DOT),
-                  opacity: index === page ? 1 : 0.4,
-                }}
-              />
-            ))}
+            <PageDots count={pages.length} index={page} pill={18} rest={REST} />
           </View>
         )}
       </RelatedHeading>
