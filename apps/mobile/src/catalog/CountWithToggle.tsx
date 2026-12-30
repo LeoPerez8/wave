@@ -1,5 +1,6 @@
 import { View } from "react-native";
 import { Text } from "@/components/Text";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { TextButton } from "@/components/TextButton";
 
 import { CELL } from "./grid";
@@ -24,9 +25,11 @@ export function CountWithToggle({
       style={{ columnGap: CELL * 1.5, marginVertical: toggle ? -CELL : 0 }}
     >
       {count !== null && (
-        <Text variant="footnote" tone="secondary" tabular style={{ maxWidth: "100%" }}>
-          {count}
-        </Text>
+        <MotionSwap swapKey={count} style={{ maxWidth: "100%" }}>
+          <Text variant="footnote" tone="secondary" tabular style={{ maxWidth: "100%" }}>
+            {count}
+          </Text>
+        </MotionSwap>
       )}
       {toggle !== null && (
         <TextButton

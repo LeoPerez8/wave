@@ -21,6 +21,7 @@ import {
 } from "@wave/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -35,6 +36,10 @@ import { useDislikedSongs } from "@/library/dislikes";
 import { router } from "@/lib/timingRouter";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { enterContent, leaveContent, MotionSlot } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
+import { rowTransition } from "@/motion/rowTransition";
 import { confirmAction } from "@/overlay/alert";
 import { addScreenBackHandler } from "@/overlay/back";
 import { BottomAction } from "@/settings/BottomAction";
@@ -44,6 +49,12 @@ import { madeForYouMoment } from "./madeForYouInputs";
 import { openLimitCard } from "./SmartLimitCard";
 import { openAddRuleCard, openRuleValueCard } from "./SmartRuleCards";
 import { saveSmartRules, useSmartRules } from "./smartRules";
+import {
+  draftRuleAdded,
+  draftRuleChanged,
+  draftRuleRemoved,
+  smartRulesDraft,
+} from "./smartRulesDraft";
 import { useTakenOutLists } from "./takenOut";
 
 /** One rule's row: its field over its value, a tap opening its value card, and its ×. */
@@ -58,8 +69,13 @@ function RuleRow({
 }) {
   const { strings } = useLocalisation();
   const { field, value } = smartRuleText(rule, strings);
+  const moving = !useReducedMotion();
   return (
-    <>
+    <Animated.View
+      entering={moving ? enterContent : undefined}
+      exiting={moving ? leaveContent : undefined}
+      layout={moving ? rowTransition : undefined}
+    >
       <View className="flex-row items-center" style={{ gap: CELL }}>
         <TextButton
           label={field}
@@ -71,9 +87,11 @@ function RuleRow({
           {() => (
             <>
               <Text variant="body">{field}</Text>
-              <Text variant="subheadline" tone="secondary">
-                {value}
-              </Text>
+              <MotionSwap swapKey={value} wraps>
+                <Text variant="subheadline" tone="secondary">
+                  {value}
+                </Text>
+              </MotionSwap>
             </>
           )}
         </TextButton>
@@ -86,7 +104,7 @@ function RuleRow({
         />
       </View>
       <Hairline />
-    </>
+    </Animated.View>
   );
 }
 
@@ -126,7 +144,10 @@ function Editor({ id, initial }: { id: SmartRulesId; initial: SmartRules }) {
   const { strings } = useLocalisation();
   const texts = strings.smartRules;
   const insets = useSafeAreaInsets();
-  const [draft, setDraft] = useState(initial);
+  const [edited, setEdited] = useState(() => smartRulesDraft(initial));
+  const draft = edited.rules;
+  const setDraft = (change: (rules: SmartRules) => SmartRules) =>
+    setEdited((last) => ({ ...last, rules: change(last.rules) }));
   const changed = !sameSmartRules(draft, initial);
   const saveable = smartRulesSaveable(draft);
 
@@ -156,6 +177,8 @@ function Editor({ id, initial }: { id: SmartRulesId; initial: SmartRules }) {
     [draft, candidates, dislikes],
   );
 
+  const nowLine = preview === null ? "" : smartRulesNowLine(preview, strings);
+
   const leave = useCallback(async () => {
     if (
       !changed ||
@@ -178,16 +201,12 @@ function Editor({ id, initial }: { id: SmartRulesId; initial: SmartRules }) {
     [leave],
   );
 
-  const setRule = (index: number, rule: SmartRule) =>
-    setDraft((rules) => ({
-      ...rules,
-      rules: rules.rules.map((old, place) => (place === index ? rule : old)),
-    }));
+  const setRule = (id: number, rule: SmartRule) =>
+    setEdited((last) => draftRuleChanged(last, id, rule));
   const addRule = (field: SmartRule["field"]) => {
     const rule = smartRuleAdded(field);
-    const index = draft.rules.length;
-    const add = (chosen: SmartRule) =>
-      setDraft((rules) => ({ ...rules, rules: [...rules.rules, chosen] }));
+    const added = edited.next;
+    const add = (chosen: SmartRule) => setEdited((last) => draftRuleAdded(last, chosen));
     // A list rule (genre, artist, album) has no value yet: it's added once its card's OK picks one.
     if (!smartRuleComplete(rule)) {
       openRuleValueCard(rule, add);
@@ -195,7 +214,7 @@ function Editor({ id, initial }: { id: SmartRulesId; initial: SmartRules }) {
     }
     add(rule);
     // Its value card opens where Add Rule's was, on the rule just added.
-    openRuleValueCard(rule, (chosen) => setRule(index, chosen));
+    openRuleValueCard(rule, (chosen) => setRule(added, chosen));
   };
 
   return (
@@ -231,20 +250,19 @@ function Editor({ id, initial }: { id: SmartRulesId; initial: SmartRules }) {
           </View>
           <View>
             <Hairline />
-            {draft.rules.map((rule, index) => (
-              <RuleRow
-                // The rule's place: two rules may be the same.
-                key={index}
-                rule={rule}
-                onChange={(chosen) => setRule(index, chosen)}
-                onRemove={() =>
-                  setDraft((rules) => ({
-                    ...rules,
-                    rules: rules.rules.filter((_, place) => place !== index),
-                  }))
-                }
-              />
-            ))}
+            <MotionSlot>
+              {draft.rules.map((rule, index) => {
+                const rowId = edited.ids[index]!;
+                return (
+                  <RuleRow
+                    key={rowId}
+                    rule={rule}
+                    onChange={(chosen) => setRule(rowId, chosen)}
+                    onRemove={() => setEdited((last) => draftRuleRemoved(last, rowId))}
+                  />
+                );
+              })}
+            </MotionSlot>
             <TextButton
               label={texts.addRule}
               accessibilityLabel={texts.addRule}
@@ -277,6 +295,7 @@ function Editor({ id, initial }: { id: SmartRulesId; initial: SmartRules }) {
                 <SettingsRow
                   label={texts.limit}
                   value={smartLimitText(draft.limit, strings)}
+                  animateValue
                   padding={CELL * 1.5}
                 />
               )}
@@ -287,15 +306,19 @@ function Editor({ id, initial }: { id: SmartRulesId; initial: SmartRules }) {
       </ScrollView>
       <BottomAction>
         <View style={{ gap: CELL * 1.5 }}>
-          <Text
-            variant="subheadline"
-            tone="secondary"
-            tabular
+          {/* The line fades in views of its own, so it's the box that says each change once. */}
+          <View
+            accessible
+            accessibilityLabel={nowLine}
             accessibilityLiveRegion="polite"
             style={{ minHeight: 20 }}
           >
-            {preview === null ? "" : smartRulesNowLine(preview, strings)}
-          </Text>
+            <MotionSwap swapKey={nowLine} wraps>
+              <Text variant="subheadline" tone="secondary" tabular>
+                {nowLine}
+              </Text>
+            </MotionSwap>
+          </View>
           <TextButton
             label={texts.save}
             variant="pill"
