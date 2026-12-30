@@ -53,6 +53,7 @@ const SHOWS: readonly FollowShow[] = [
 interface Harness {
   showCards: readonly FollowShow[];
   follows: readonly FollowedArtist[];
+  fontScale: number;
   windowDimensionReads: number;
   artistImageRenders: number;
   openedUrls: string[];
@@ -63,6 +64,7 @@ interface Harness {
 const harness: Harness = {
   showCards: SHOWS,
   follows: FOLLOWS,
+  fontScale: 1,
   windowDimensionReads: 0,
   artistImageRenders: 0,
   openedUrls: [],
@@ -87,7 +89,7 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
       };
       export const useWindowDimensions = () => {
         ${shared}.windowDimensionReads += 1;
-        return { width: 411, height: 800, fontScale: 1 };
+        return { width: 411, height: 800, fontScale: ${shared}.fontScale };
       };
     `),
     "@/catalog/ArtistImage": stubModule(`
@@ -247,5 +249,28 @@ test("the last ticket closes the shelf once and a new show reverses it", () => {
     assert.equal(timedAnimations(), 2);
   } finally {
     act(() => tree.unmount());
+  }
+});
+
+test("large text keeps the calendar together and lets the artist use a separate line", () => {
+  harness.fontScale = 2;
+  harness.showCards = SHOWS;
+  let tree!: ReactTestRenderer;
+  try {
+    act(() => {
+      tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
+    });
+    const rows = tree.root.findAllByType("Press" as never)[0]!.findAllByType("Text" as never);
+    assert.ok(
+      rows.some((row) => row.props.children === "Radiohead" && row.props.numberOfLines === 3),
+    );
+    assert.ok(
+      rows.some(
+        (row) => Array.isArray(row.props.children) && row.props.children.join("") === "Sun 20 Dec",
+      ),
+    );
+  } finally {
+    harness.fontScale = 1;
+    act(() => tree?.unmount());
   }
 });

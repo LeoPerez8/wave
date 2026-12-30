@@ -25,6 +25,7 @@ const STUB = CELL * 10;
 /** A fixed date strip beside the artist portrait. */
 const ShowCard = memo(function ShowCard({
   imageUrl,
+  fontScale,
   remaining,
   show,
   artist,
@@ -32,6 +33,7 @@ const ShowCard = memo(function ShowCard({
   stubWidth,
 }: {
   imageUrl?: string | undefined;
+  fontScale: number;
   remaining: number;
   show: FollowShow;
   artist: FollowedArtist;
@@ -51,6 +53,7 @@ const ShowCard = memo(function ShowCard({
   const ink = { color: dark ? "#f5f5f5" : "#19191b" };
   const muted = { color: dark ? "#b9b9bd" : "#535357" };
   const portrait = cardWidth - stubWidth - 17;
+  const stackedCaption = portrait / fontScale < 195;
   const serial = show.startsAt.slice(0, 10).replaceAll("-", "").slice(2);
   const touchX = useRef<number | null>(null);
   const { openTickets, menu } = showActions(show, artist, copy);
@@ -84,7 +87,7 @@ const ShowCard = memo(function ShowCard({
         }}
       >
         <View
-          className="flex-1 justify-between"
+          className="flex-1 justify-center"
           style={{ paddingTop: 7, paddingLeft: 7, paddingRight: 8 }}
         >
           <View
@@ -94,16 +97,22 @@ const ShowCard = memo(function ShowCard({
             <ArtistImage artist={artistImage} large square size={portrait} />
           </View>
           <View
-            className="flex-row items-center justify-between"
-            style={{ paddingHorizontal: 6, minHeight: ((cardWidth * 250) / 460) * 0.22, gap: 5 }}
+            className={stackedCaption ? "items-start" : "flex-row items-center justify-between"}
+            style={{ paddingHorizontal: 5, paddingVertical: 9, gap: stackedCaption ? 3 : 6 }}
           >
-            <View className="flex-1">
-              <Text numberOfLines={2} variant="body" weight={600} tone="none" style={ink}>
+            <View style={{ flexShrink: 1 }}>
+              <Text
+                numberOfLines={stackedCaption ? 3 : 2}
+                variant="body"
+                weight={600}
+                tone="none"
+                style={ink}
+              >
                 {artist.name}
               </Text>
             </View>
             <Text variant="caption" weight={500} tone="none" style={muted} tabular>
-              {date.day} {date.month}
+              {date.weekday} {date.day} {date.month}
             </Text>
           </View>
         </View>
@@ -111,28 +120,35 @@ const ShowCard = memo(function ShowCard({
           className="justify-between"
           style={{
             width: stubWidth,
-            paddingHorizontal: stubWidth * 0.12,
-            paddingVertical: 17,
+            paddingHorizontal: fontScale > 1.6 ? CELL : stubWidth * 0.12,
+            paddingVertical: 14,
             gap: 10,
           }}
         >
-          <View style={{ gap: 3 }}>
+          <View style={{ gap: 5 }}>
             <Text
               tone="none"
               style={ink}
-              variant={show.city.length > 12 ? "caption" : "subheadline"}
-              weight={500}
-              numberOfLines={2}
+              variant="caption"
+              weight={600}
+              numberOfLines={stackedCaption ? 3 : 2}
             >
               {show.city}
             </Text>
-            <Text variant="footnote" tone="none" style={muted} numberOfLines={2}>
+            <Text
+              variant={fontScale > 1.15 ? "caption" : "footnote"}
+              weight={fontScale > 1.15 ? 500 : 400}
+              tone="none"
+              style={muted}
+              numberOfLines={stackedCaption ? 3 : 2}
+            >
               {show.venue}
             </Text>
-            <Text variant="caption" weight={500} tone="none" style={muted}>
-              {date.weekday}
-              {date.time ? " \u00b7 " + date.time : ""}
-            </Text>
+            {date.time && (
+              <Text variant="footnote" weight={500} tone="none" tabular style={ink}>
+                {date.time}
+              </Text>
+            )}
           </View>
           <View style={{ gap: 5 }}>
             <Barcode color={ink.color} />
@@ -142,7 +158,7 @@ const ShowCard = memo(function ShowCard({
               tabular
               tone="none"
               className="text-center"
-              style={{ ...muted, letterSpacing: 3 }}
+              style={{ ...muted, letterSpacing: fontScale > 1.2 ? 1 : 3 }}
             >
               {serial}
             </Text>
@@ -174,7 +190,9 @@ export function ShowShelf({
 }) {
   const { width, fontScale } = useWindowDimensions();
   const cardWidth = showCardWidth(width);
-  const stubWidth = Math.round(((cardWidth * 150) / 460) * Math.min(1.25, Math.max(1, fontScale)));
+  const stubWidth = Math.round(
+    ((cardWidth * 150) / 460) * Math.min(1.38, 1 + Math.max(0, fontScale - 1) * 0.5),
+  );
   const followsByKey = useMemo(
     () => new Map(follows.map((follow) => [follow.key, follow])),
     [follows],
@@ -187,6 +205,7 @@ export function ShowShelf({
           const artist = followsByKey.get(show.artistKey);
           return (
             <ShowCard
+              fontScale={fontScale}
               imageUrl={imageUrl}
               remaining={rows.length - 1}
               key={show.id}
@@ -197,7 +216,7 @@ export function ShowShelf({
             />
           );
         }),
-    [cards, followsByKey, cardWidth, stubWidth, imageUrl],
+    [cards, followsByKey, cardWidth, stubWidth, imageUrl, fontScale],
   );
   return (
     <ShelfSlot>

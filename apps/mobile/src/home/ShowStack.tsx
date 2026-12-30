@@ -1,10 +1,15 @@
 import { Children, useState, type ReactNode } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { useThemeColor } from "@/theme/useThemeColor";
+
+const REVEAL = 7;
+
 export function ShowStack({ children, width }: { children: ReactNode; width: number }) {
+  const ground = useThemeColor("background");
   const cards = Children.toArray(children);
   const [cursor, setCursor] = useState(0);
   const offset = useSharedValue(0);
@@ -43,7 +48,7 @@ export function ShowStack({ children, width }: { children: ReactNode; width: num
   const count = Math.min(size, 3);
   return (
     <GestureDetector gesture={pan}>
-      <View style={{ width, paddingTop: (count - 1) * 10 }}>
+      <View style={{ width, paddingTop: (count - 1) * REVEAL }}>
         {Array.from({ length: count }, (_, i) => {
           const layer = count - 1 - i;
           const index = (cursor + layer) % size;
@@ -57,16 +62,28 @@ export function ShowStack({ children, width }: { children: ReactNode; width: num
                 layer
                   ? {
                       position: "absolute",
-                      top: (count - 1 - layer) * 10,
+                      top: (count - 1 - layer) * REVEAL,
                       left: 0,
+                      bottom: 0,
+                      overflow: "hidden",
+                      borderRadius: 16,
                       width,
                       transform: [{ scaleX: 1 - layer * 0.065 }],
-                      opacity: 1 - layer * 0.26,
+                      backgroundColor: ground,
                     }
                   : front
               }
             >
               {cards[index]}
+              {layer > 0 && (
+                <View
+                  pointerEvents="none"
+                  style={[
+                    StyleSheet.absoluteFill,
+                    { backgroundColor: ground, opacity: layer * 0.19 },
+                  ]}
+                />
+              )}
             </Animated.View>
           );
         })}
