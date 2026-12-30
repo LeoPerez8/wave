@@ -140,6 +140,12 @@ export const libraryPtBr: typeof libraryEn = {
   goToArtist: "Ir para o artista",
   albums: "Álbuns",
   singlesAndEps: "Singles e EPs",
+  releaseKinds: {
+    album: "Álbum",
+    ep: "EP",
+    single: "Single",
+    singleOrEp: "Single ou EP",
+  },
   appearsOn: "Aparece em",
   fansAlsoLike: "Fãs também curtem",
   yourAlbums: "Seus álbuns",

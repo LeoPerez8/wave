@@ -168,9 +168,12 @@ export const useLibraryArtistPage = (
   // its Singles & EPs the Library lacks, and the Library's albums the artist appears on.
   const releases = useMemo(
     (): ArtistReleases<AlbumCell> => ({
-      albums: [...detail.albums.map(libraryCell), ...additions.albums.map(ytCell)],
-      singles: additions.singles.map(ytCell),
-      appearsOn: detail.appearsOn.map(libraryCell),
+      albums: [
+        ...detail.albums.map((album) => libraryCell(album)),
+        ...additions.albums.map((album) => ytCell(album, "albums")),
+      ],
+      singles: additions.singles.map((album) => ytCell(album, "singles")),
+      appearsOn: detail.appearsOn.map((album) => libraryCell(album, true)),
     }),
     [detail.albums, detail.appearsOn, additions],
   );
@@ -191,7 +194,10 @@ export const useLibraryArtistPage = (
     [orderedSongs, yt.popular, ytLoading, kept, awards, inLibrary, detail.albums, releases],
   );
   // In Library's shelf: the artist's albums in the Library.
-  const yourAlbums = useMemo(() => detail.albums.map(libraryCell), [detail.albums]);
+  const yourAlbums = useMemo(
+    () => detail.albums.map((album) => libraryCell(album)),
+    [detail.albums],
+  );
   const context = useMemo(
     () => ({ kind: "artist", id: String(detail.artist.id) }) as const,
     [detail.artist.id],

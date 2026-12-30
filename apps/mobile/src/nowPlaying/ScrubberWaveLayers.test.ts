@@ -117,3 +117,35 @@ test("a fast-drag plus pulse wave fits inside its allocated height", () => {
   );
   assert.equal(height, 42, "the path does not reserve control-point distance as visible height");
 });
+
+test("Android draws independently bounded elapsed and remaining paths without an SVG clip", () => {
+  let renderer!: ReactTestRenderer;
+  act(() => {
+    renderer = create(
+      createElement(ScrubberWaveLayers, {
+        width: 160,
+        height: 42,
+        centre: 21,
+        overhang: 17,
+        android: true,
+        waveProps: { d: "M74 0Q80 5 86 0", strokeWidth: 4 },
+        elapsedWaveProps: { d: "M0 0Q37 5 74 2", strokeWidth: 4 },
+        clipProps: { x: 0, y: -21, width: 74, height: 42 },
+        ghostProps: { d: "", strokeOpacity: 0 },
+        dotProps: { cx: 74, r: 8 },
+        accent: "teal",
+        tertiary: "pewter",
+      }),
+    );
+  });
+
+  assert.equal(renderer.root.findAllByType("clipPath" as never).length, 0);
+  const waves = renderer.root.findAllByType("path" as never);
+  assert.deepEqual(
+    waves.slice(0, 2).map((path) => path.props.stroke),
+    ["pewter", "teal"],
+  );
+  assert.equal(waves[0]?.props.animatedProps.d, "M74 0Q80 5 86 0");
+  assert.equal(waves[1]?.props.animatedProps.d, "M0 0Q37 5 74 2");
+  assert.equal(renderer.root.findByType("circle" as never).props.animatedProps.cx, 74);
+});

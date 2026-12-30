@@ -85,6 +85,7 @@ import { ArtistTabSwipe } from "./ArtistTabSwipe";
 import { useFavoriteWithoutFileVideos } from "./favorites";
 import { entryText, FindField, NoMatch, useFindInLegendList } from "./FindInPlaylist";
 import { LibraryAlbumCard } from "./LibraryAlbumCard";
+import { discographyCardDetail, ytDiscographyKind } from "./discographyCardDetail";
 import { openAlbum, openArtistSongs } from "./routes";
 import { SEE_MORE_ROW } from "./SeeMoreRow";
 import { SimilarArtistsRow, similarArtistsRowHeight } from "./SimilarArtistsRow";
@@ -95,22 +96,33 @@ import { SongSortButton } from "./SongSortButton";
  * only YouTube Music has, with the year Core orders them by.
  */
 export type AlbumCell = { readonly year: number | null } & (
-  | { readonly kind: "library"; readonly album: AlbumRow }
-  | { readonly kind: "yt"; readonly album: YtArtistAlbum }
+  | {
+      readonly kind: "library";
+      readonly album: AlbumRow;
+      readonly appearsOn?: boolean;
+      /** YT Music's release kind when this local album matched a streamed artist card. */
+      readonly releaseKind?: "album" | "single" | "ep" | null;
+    }
+  | { readonly kind: "yt"; readonly album: YtArtistAlbum; readonly shelf: "albums" | "singles" }
 );
 
 /** A Library album as a cover. */
-export const libraryCell = (album: AlbumRow): AlbumCell => ({
+export const libraryCell = (album: AlbumRow, appearsOn = false): AlbumCell => ({
   kind: "library",
   album,
   year: album.year,
+  appearsOn,
 });
 
 /** A release only YouTube Music has as a cover. */
-export const ytCell = (album: YtArtistAlbum): AlbumCell => ({
+export const ytCell = (
+  album: YtArtistAlbum,
+  shelf: "albums" | "singles" = "albums",
+): AlbumCell => ({
   kind: "yt",
   album,
   year: album.year,
+  shelf,
 });
 
 /** A song of an artist page's tabs: the Library's or a stream, as either page lists them. */
@@ -227,6 +239,7 @@ function ReleaseCell({
   selection,
   releases,
   integrated,
+  discography = false,
 }: {
   cell: AlbumCell;
   size: number;
@@ -234,9 +247,23 @@ function ReleaseCell({
   releases: ListSelection<YtArtistAlbum>;
   /** Whether the page is an integrated view: the albums open integrated. */
   integrated: boolean;
+  /** Only Discography replaces the redundant artist credit with release metadata. */
+  discography?: boolean;
 }) {
+  const { strings } = useLocalisation();
   if (cell.kind === "yt")
-    return <YtReleaseCard album={cell.album} size={size} selection={releases} />;
+    return (
+      <YtReleaseCard
+        album={cell.album}
+        size={size}
+        selection={releases}
+        detail={
+          discography
+            ? discographyCardDetail(cell.year, ytDiscographyKind(cell.album, cell.shelf), strings)
+            : undefined
+        }
+      />
+    );
   const album = toAlbumSummary(cell.album);
   return (
     <LibraryAlbumCard
@@ -245,6 +272,16 @@ function ReleaseCell({
       artist={album.albumArtist}
       artworkUri={album.artworkUri}
       size={size}
+      line={
+        discography
+          ? discographyCardDetail(
+              cell.year,
+              cell.releaseKind === undefined ? "album" : cell.releaseKind,
+              strings,
+              cell.appearsOn ? album.albumArtist : null,
+            )
+          : undefined
+      }
       {...selectableRow(
         cell.album,
         selection,
@@ -585,6 +622,7 @@ export function ArtistTabsList<S extends ArtistPageSong>({
                   selection={albumSelection}
                   releases={releaseSelection}
                   integrated={integrated}
+                  discography
                 />
               ))}
             </ReleaseGridRow>

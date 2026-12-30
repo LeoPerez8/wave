@@ -76,6 +76,24 @@ export interface ScrubberWaveInput {
   readonly pulse?: { readonly position: number; readonly lift: number };
 }
 
+/** The globally anchored crest shared by the full-width and split scrubber paths. */
+const scrubberCrest = (
+  midpoint: number,
+  position: number,
+  amplitude: number,
+  lift: number,
+  pulse: ScrubberWaveInput["pulse"],
+  index: number,
+): number => {
+  "worklet";
+  const sideLift = lift > 0 ? lift * Math.exp(-(((midpoint - position) / 25) ** 2)) : 0;
+  const pulseLift =
+    pulse !== undefined && pulse.lift > 0
+      ? pulse.lift * Math.exp(-(((midpoint - pulse.position) / 16) ** 2))
+      : 0;
+  return (index % 2 === 0 ? -1 : 1) * 2 * (amplitude + sideLift + pulseLift);
+};
+
 /** One globally anchored path shared by both scrubber colors. Local lift never resets its phase. */
 export const scrubberWavePath = ({
   width,
@@ -97,16 +115,64 @@ export const scrubberWavePath = ({
     const end = Math.min(start + half, boundedWidth);
     const t = (end - start) / half;
     const mid = (start + end) / 2;
-    const sideLift = lift > 0 ? lift * Math.exp(-(((mid - join) / 25) ** 2)) : 0;
-    const pulseLift =
-      pulse !== undefined && pulse.lift > 0
-        ? pulse.lift * Math.exp(-(((mid - pulse.position) / 16) ** 2))
-        : 0;
-    const crest = (i % 2 === 0 ? -1 : 1) * 2 * (amplitude + sideLift + pulseLift);
+    const crest = scrubberCrest(mid, join, amplitude, lift, pulse, i);
     // De Casteljau clipping keeps the final partial half-wave on the same global phase.
     const clippedControlY = t * crest;
     const clippedEndY = 2 * t * (1 - t) * crest;
     d += `Q${(start + end) / 2} ${clippedControlY} ${end} ${clippedEndY}`;
   }
   return d;
+};
+
+/** The same globally phased scrubber wave as two bounded paths meeting at the playhead. */
+export const scrubberWaveSegments = (
+  input: ScrubberWaveInput,
+): {
+  readonly elapsed: string;
+  readonly remaining: string;
+} => {
+  "worklet";
+  const { width, wavelength, amplitude, lift = 0, pulse } = input;
+  const boundedWidth = Math.max(0, width);
+  if (boundedWidth <= 0 || wavelength <= 0) return { elapsed: "", remaining: "" };
+  const join = Math.max(0, Math.min(boundedWidth, input.position));
+  const half = wavelength / 2;
+  const paths = { elapsed: "", remaining: "" };
+  const append = (
+    side: "elapsed" | "remaining",
+    x0: number,
+    y0: number,
+    cx: number,
+    cy: number,
+    x1: number,
+    y1: number,
+  ) => {
+    const path = paths[side];
+    paths[side] =
+      path === "" ? `M${x0} ${y0}Q${cx} ${cy} ${x1} ${y1}` : `${path}Q${cx} ${cy} ${x1} ${y1}`;
+  };
+  const segments = Math.ceil(boundedWidth / half);
+  for (let i = 0; i < segments; i++) {
+    const x0 = i * half;
+    const x1 = Math.min(x0 + half, boundedWidth);
+    const fraction = (x1 - x0) / half;
+    const mid = (x0 + x1) / 2;
+    const crest = scrubberCrest(mid, join, amplitude, lift, pulse, i);
+    const p0 = { x: x0, y: 0 };
+    const p1 = { x: mid, y: fraction * crest };
+    const p2 = { x: x1, y: 2 * fraction * (1 - fraction) * crest };
+    if (join <= x0) {
+      append("remaining", p0.x, p0.y, p1.x, p1.y, p2.x, p2.y);
+    } else if (join >= x1) {
+      append("elapsed", p0.x, p0.y, p1.x, p1.y, p2.x, p2.y);
+    } else {
+      const t = (join - x0) / (x1 - x0);
+      const q0 = { x: p0.x + (p1.x - p0.x) * t, y: p0.y + (p1.y - p0.y) * t };
+      const q1 = { x: p1.x + (p2.x - p1.x) * t, y: p1.y + (p2.y - p1.y) * t };
+      const split = { x: q0.x + (q1.x - q0.x) * t, y: q0.y + (q1.y - q0.y) * t };
+      append("elapsed", p0.x, p0.y, q0.x, q0.y, split.x, split.y);
+      append("remaining", split.x, split.y, q1.x, q1.y, p2.x, p2.y);
+    }
+  }
+  return paths;
 };
