@@ -14,9 +14,9 @@ import { Text } from "@/components/Text";
 
 import { exportAppLog, saveAppLog } from "./appLog";
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+const Action = Animated.createAnimatedComponent(Pressable);
 
-function Action({
+function ErrorAction({
   label,
   onPress,
   reduceMotion,
@@ -34,7 +34,7 @@ function Action({
     }).start();
   };
   return (
-    <AnimatedPressable
+    <Action
       accessibilityRole="button"
       onPress={onPress}
       onPressIn={() => feedback(0.65)}
@@ -45,7 +45,7 @@ function Action({
       <Text variant="body" weight={500} tone="accent">
         {label}
       </Text>
-    </AnimatedPressable>
+    </Action>
   );
 }
 
@@ -93,12 +93,12 @@ export function ErrorScreen({ retry }: ErrorBoundaryProps) {
         </Text>
       )}
       <View className="mt-4 flex-row flex-wrap" style={{ columnGap: 24 }}>
-        <Action
+        <ErrorAction
           label={strings.settings.tryAgain}
           onPress={() => void retry()}
           reduceMotion={reduceMotion}
         />
-        <Action
+        <ErrorAction
           label={strings.settings.saveLogs}
           reduceMotion={reduceMotion}
           onPress={() => {
@@ -111,7 +111,7 @@ export function ErrorScreen({ retry }: ErrorBoundaryProps) {
             );
           }}
         />
-        <Action
+        <ErrorAction
           label={strings.settings.sendToLeo}
           reduceMotion={reduceMotion}
           onPress={() => {

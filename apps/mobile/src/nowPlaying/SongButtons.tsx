@@ -145,7 +145,7 @@ function ProgressRing({
             d="m5 12 4 4L19 6"
             fill="none"
             stroke={accent}
-            strokeWidth={2.2}
+            strokeWidth={ICON.button.stroke}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
