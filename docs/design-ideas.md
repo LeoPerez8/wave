@@ -570,7 +570,7 @@ player becomes its actions; a genre's name, count and bar becoming the page head
 growing into the first poster; a Habits day opening into History; and pull to refresh drawing the
 Wave line.
 
-The owner asked for more of the same kind. Eight further studies are pending review. The first is
+The owner asked for more of the same kind and approved all eight further studies. The first is
 the owner's own idea: tapping an artist in DJ sends three similar artists out from behind it, each
 sliding to its place while the rest of the grid slides to its new one. The others: accepting a
 playlist invite folds the bar into your picture, which joins the members; an accepted party request
