@@ -10,6 +10,7 @@ import { motionDuration, timingConfig, useReducedMotion } from "./motionDuration
 import { rowTransition } from "./rowTransition";
 
 const NONE: ReadonlySet<string> = new Set();
+const NO_KEYS: readonly string[] = [];
 const STILL = { initialValues: {}, animations: {} };
 
 /** The keys of [after] that weren't in [before]. */
@@ -20,6 +21,9 @@ export const arrivedKeys = (
   const old = new Set(before);
   return new Set(after.filter((key) => !old.has(key)));
 };
+
+const sameKeys = (one: readonly string[], other: readonly string[]): boolean =>
+  one === other || (one.length === other.length && one.every((key, at) => key === other[at]));
 
 /**
  * Rows that join a list already on screen fade in, and the ones there glide to their new places. The
@@ -46,22 +50,20 @@ export function useRowArrivals<T>(
   const opacity = useSharedValue(1);
   const gliding = useSharedValue(true);
   const arriving = useMemo(() => ({ opacity }), [opacity]);
-  const [batch, setBatch] = useState({ items, scope, arrives, added: NONE });
-  if (items !== batch.items || scope !== batch.scope) {
-    const moved = scope !== batch.scope;
-    const added =
-      !arrives || !batch.arrives || (moved && fresh === "still")
-        ? NONE
-        : arrivedKeys(moved ? [] : batch.items.map(keyOf), items.map(keyOf));
+  const keys = useMemo(() => (arrives ? items.map(keyOf) : NO_KEYS), [arrives, items, keyOf]);
+  const [batch, setBatch] = useState({ keys, scope, arrives, added: NONE });
+  const moved = scope !== batch.scope;
+  if (moved || arrives !== batch.arrives || !sameKeys(keys, batch.keys)) {
+    const lands = !arrives || !batch.arrives || (moved && fresh === "still");
+    const added = lands ? NONE : arrivedKeys(moved ? [] : batch.keys, keys);
     setBatch({
-      items,
+      keys,
       scope,
       arrives,
-      // The same rows published again don't cut short the fade they are in.
-      added:
-        !moved && added.size === 0 && items.length === batch.items.length ? batch.added : added,
+      // Rows leaving or changing order don't cut short a fade the others are in.
+      added: !lands && !moved && added.size === 0 ? batch.added : added,
     });
-  } else if (arrives !== batch.arrives) setBatch({ ...batch, arrives });
+  }
   const { added } = batch;
   const previous = useRef({ added, scope });
   useLayoutEffect(() => {
@@ -75,7 +77,7 @@ export function useRowArrivals<T>(
     }
     opacity.set(0);
     opacity.set(withTiming(1, timingConfig(motionDuration(MOTION_MS.tabSwitch))));
-  }, [items, added, scope, arrives, reduced, opacity, gliding]);
+  }, [keys, added, scope, arrives, reduced, opacity, gliding]);
   // Legend List owns the positions. Its animated container stays installed whatever the setting.
   const moveRow = useCallback<LayoutAnimationFunction>(
     (frame) => {

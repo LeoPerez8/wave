@@ -2,8 +2,9 @@
  * An invite's preview (docs/spec.md, Collaborative playlists): the playlist's page as it is, its
  * members and who added each song, only to look at: nothing plays, opens a menu or swipes. A
  * glass bar in the mini player's place says who invited, with Decline and Accept. Accept joins,
- * folds the bar into your picture, which rises to the members line, syncs and puts the playlist's page in the preview's place; Decline goes back. An invite that
- * left meanwhile (cancelled, or answered on another device) says so in the bar and closes.
+ * folds the bar into your picture, which rises to the members line, syncs and puts the playlist's
+ * page in the preview's place; Decline goes back. An invite that left meanwhile (cancelled, or
+ * answered on another device) says so in the bar and closes.
  */
 import {
   inviteSender,

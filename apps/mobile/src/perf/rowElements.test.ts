@@ -69,7 +69,7 @@ const [{ SongRow }, { PlaylistCardRow }, { default: IconGripVertical }] = await 
     "@/components/Text": host("Text", "PlainText"),
     "@/catalog/Artwork": host("Artwork"),
     "../Mosaic": host("Mosaic"),
-    "../CoverRing": host("CoverRing"),
+    "../CoverRing": host("FadingCoverRing"),
   },
 );
 
