@@ -38,12 +38,13 @@ test("the compact heading opens the original cover and falls back to the theme f
       .style.experimental_backgroundImage;
   assert.match(tint(), /#ff6610/);
   const button = () =>
-    tree.root.findAll(
-      (node) =>
-        node.type === "pressable" &&
-        node.props.accessibilityRole === "button" &&
-        node.props.accessibilityLabel === "View cover of Song",
-    );
+    tree.root
+      .findAllByType("pressable" as never)
+      .filter(
+        (node) =>
+          node.props.accessibilityRole === "button" &&
+          node.props.accessibilityLabel === "View cover of Song",
+      );
   assert.equal(button().length, 1);
   assert.equal(tree.root.findByType("artwork" as never).props.size, 44);
   act(() => button()[0]!.props.onPress({ currentTarget: 1 }));

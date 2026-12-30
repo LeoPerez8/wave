@@ -87,9 +87,9 @@ const openMenu = (level: "shows" | "releases" | null, country: string, shows: st
   const line = tree.root.findAllByType("text" as never)[1]?.props;
   assert.ok(phone.menu, "the overflow action prepares its menu");
   act(() => tree.update(phone.menu!));
-  const entries = tree.root.findAll(
-    (node) => node.type === "pressable" && node.props.accessibilityRole === "button",
-  );
+  const entries = tree.root
+    .findAllByType("pressable" as never)
+    .filter((node) => node.props.accessibilityRole === "button");
   return { button, line, entries, close: () => act(() => tree.unmount()) };
 };
 
