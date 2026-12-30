@@ -1,4 +1,4 @@
-import { ICON, networkSignalHoldsUp } from "@wave/core";
+import { ICON, networkSignalHoldsUp, RADIUS } from "@wave/core";
 import IconPlayerTrackNextFilled from "@tabler/icons-react-native/IconPlayerTrackNextFilled";
 import { memo, useSyncExternalStore, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -8,7 +8,7 @@ import { Artwork } from "@/catalog/Artwork";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { HELD_UP_SATURATION, miniCover, miniLines } from "@/playback/miniPlayerSong";
-import { MINI_ART, ART_RADIUS, MINI_BUTTON, MINI_PLAY } from "@/playback/miniPlayerShape";
+import { MINI_ART, MINI_BUTTON, MINI_PLAY } from "@/playback/miniPlayerShape";
 import { networkSignalState } from "@/playback/networkSignal";
 import { playbackState } from "@/playback/Player";
 import { subscribeQueueAndTracks } from "@/playback/playingThumbnail";
@@ -16,7 +16,13 @@ import { PlayPauseGlyph } from "@/playback/PlayPauseGlyph";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { useLineCut, useMiniParts, useMiniPartStyle, useSongDrawn } from "./playerMorph";
+import {
+  useLineCut,
+  useMiniCoverCorner,
+  useMiniParts,
+  useMiniPartStyle,
+  useSongDrawn,
+} from "./playerMorph";
 import type { SharedPart, Rect } from "./playerMorphGeometry";
 
 /** One of the pill's parts, laid out where the pill has it; the motion moves it from there. */
@@ -80,6 +86,7 @@ export const MiniCopies = memo(function MiniCopies() {
     networkSignalHoldsUp(networkSignalState.get().signal),
   );
   useSongDrawn("copies", item?.id);
+  const corner = useMiniCoverCorner();
   const { art, credits, transport } = useMiniParts();
   if (!item || !art || !credits || !transport) return null;
   const line = credits.height / 2;
@@ -92,9 +99,15 @@ export const MiniCopies = memo(function MiniCopies() {
       style={StyleSheet.absoluteFill}
     >
       <Copy part="cover" at={art}>
-        <View style={heldUp && { filter: [{ saturate: HELD_UP_SATURATION }] }}>
-          <Artwork uri={cover} size={MINI_ART} radius={ART_RADIUS} />
-        </View>
+        <Animated.View
+          style={[
+            { width: MINI_ART, height: MINI_ART, overflow: "hidden" },
+            heldUp && { filter: [{ saturate: HELD_UP_SATURATION }] },
+            corner,
+          ]}
+        >
+          <Artwork uri={cover} size={MINI_ART} radius={RADIUS.none} />
+        </Animated.View>
       </Copy>
       <Line part="title" at={{ ...credits, height: line }}>
         <Text verbatim numberOfLines={1} variant="body" weight={500}>
