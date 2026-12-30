@@ -49,6 +49,42 @@ test("one calendar read fills a fresh empty show cache without advancing provide
   assert.deepEqual(readFollowShows(db).artists, [{ ...row, shows: [weekly] }]);
   assert.equal(await Effect.runPromise(refreshWeeklyShows(store, calendar)), false);
 });
+test("calendar reports distinguish local, service and cache failures without payloads", async (t) => {
+  const db = await openTestDatabase();
+  t.after(() => closeTestDatabase(db));
+  const store = databaseFollowStore(db);
+  const reports: string[] = [];
+  const ports = { ...calendar, report: (summary: string) => reports.push(summary) };
+  await Effect.runPromise(refreshWeeklyShows(store, ports));
+  await Effect.runPromise(store.setFollow({ name: "ABBA" }, "shows"));
+  await Effect.runPromise(refreshWeeklyShows(store, { ...ports, online: () => false }));
+  await Effect.runPromise(
+    refreshWeeklyShows(store, {
+      ...ports,
+      ask: async () => {
+        throw { code: "ERR_WAVE_FORBIDDEN_REQUEST", message: "secret" };
+      },
+    }),
+  );
+  await Effect.runPromise(refreshWeeklyShows(store, { ...ports, ask: async () => ({}) }));
+  await Effect.runPromise(
+    refreshWeeklyShows(
+      {
+        ...store,
+        saveFollowShows: () => Effect.fail("secret"),
+      },
+      ports,
+    ),
+  );
+  assert.deepEqual(reports, [
+    "no show follows local=0 covered=0 received=0 saved=0",
+    "offline local=0 covered=0 received=0 saved=0",
+    "native route refused local=1 covered=0 received=0 saved=0",
+    "invalid response local=1 covered=0 received=0 saved=0",
+    "save failed local=1 covered=1 received=1 saved=0",
+  ]);
+});
+
 const events = {
   _embedded: {
     events: [
