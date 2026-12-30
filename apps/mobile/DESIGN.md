@@ -521,7 +521,7 @@ Adjust (`src/dj/DjAdjust.tsx`) is a glass sheet over DJ's grid, never a screen o
 
 ### Show Card
 
-Home's Upcoming Shows uses a single stack between the page margins. Up to two inset edges peek above the first ticket. The landscape ticket has a 16dp radius, a hairline and no shadow. Neutral graphite (#1c1c1e) or off-white (#fafafa) keeps the artist photo prominent. The inset portrait fills about two thirds of the width. The artist leads in Body 600, with the weekday and date alongside or below. A line of round perforations separates the fixed right stub. The city leads, followed by venue and optional time. Decorative bars and spaced date digits close the stub. Swiping cycles the stack without tilting or tearing. Tap opens the official page and long press opens the menu.
+Home's Upcoming Shows uses a single stack between the page margins. Up to two inset edges peek above the first ticket. The landscape ticket has a 16dp radius, a hairline and no shadow. Neutral graphite (#1c1c1e) or off-white (#fafafa) keeps the artist photo prominent. The inset portrait fills about two thirds of the width. The artist leads in Body 600, with the weekday and date alongside or below. A line of round perforations separates the fixed right stub. The city leads, followed by venue and optional time. A ticket not seen yet carries a tilted New stamp above the bars, in plain black and white that never takes the primary. Decorative bars and spaced date digits close the stub. Swiping cycles the stack without tilting or tearing. Tap opens the official page and long press opens the menu.
 
 ### Text Field
 

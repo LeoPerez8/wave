@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { beforeEach, test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
@@ -64,6 +64,8 @@ interface Harness {
   openedUrls: string[];
   openedArtists: FollowedArtist[];
   overlays: { label: string; render: (close: () => void) => unknown }[];
+  visible: boolean;
+  sight?: () => void;
 }
 
 const harness: Harness = {
@@ -77,6 +79,7 @@ const harness: Harness = {
   openedUrls: [],
   openedArtists: [],
   overlays: [],
+  visible: true,
 };
 Object.assign(globalThis, { [HARNESS]: harness });
 
@@ -85,11 +88,11 @@ const host = (name: string) =>
     `import { createElement } from ${reactModule}; export const ${name} = (props) => createElement(${JSON.stringify(name)}, props, props.children);`,
   );
 
-const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.tsx")]>(
-  [import.meta.resolve("./UpcomingShows.tsx")],
-  {
-    ...nativeStubs(),
-    "react-native": stubModule(`
+const [{ UpcomingShows }, { seenTickets }] = await loadWithStubs<
+  [typeof import("./UpcomingShows.tsx"), typeof import("./seenTickets.ts")]
+>([import.meta.resolve("./UpcomingShows.tsx"), import.meta.resolve("./seenTickets.ts")], {
+  ...nativeStubs(),
+  "react-native": stubModule(`
       export const AppState = {}, View = "view", StyleSheet={absoluteFill:{}};
       export const Linking = {
         openURL: async (url) => { ${shared}.openedUrls.push(url); },
@@ -99,42 +102,43 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
         return { width: 411, height: 800, fontScale: ${shared}.fontScale };
       };
     `),
-    "@/components/IconButton": stubModule('export const IconButton="button";'),
-    "@tabler/icons-react-native/IconEyeOff": stubModule('export default "EyeOff";'),
-    "@/overlay/undoToast": stubModule(
-      `export const showUndoToast=(_, undo)=>{${shared}.undo=undo;};`,
-    ),
-    "@/catalog/OnlinePortrait": stubModule(`
+  "@/components/IconButton": stubModule('export const IconButton="button";'),
+  "@tabler/icons-react-native/IconEyeOff": stubModule('export default "EyeOff";'),
+  "@/overlay/undoToast": stubModule(
+    `export const showUndoToast=(_, undo)=>{${shared}.undo=undo;};`,
+  ),
+  "@/catalog/OnlinePortrait": stubModule(`
       import { createElement } from ${reactModule};
       export const OnlinePortrait = (props) => {
         ${shared}.artistImageRenders += 1;
         return createElement("ArtistImage", {...props, artist:{name:props.name}});
       };
     `),
-    "./TicketPrint": stubModule(
-      'export const Barcode="Barcode";export const Perforation="Perforation";',
-    ),
-    "@/theme/useThemeColor": stubModule('export const useThemeColor=()=>"black";'),
-    "react-native-gesture-handler": stubModule(
-      `export const GestureDetector="GestureDetector",usePanGesture=config=>config;`,
-    ),
-    "react-native-worklets": stubModule("export const scheduleOnRN=(fn,...args)=>fn(...args);"),
-    "@/motion/motionDuration": stubModule(
-      `export const useReducedMotion=()=>${shared}.reduced===true,layoutDuration=x=>x,motionDuration=x=>x,timingConfig=duration=>({duration});`,
-    ),
-    "@/catalog/grid": stubModule(
-      `export const CELL = 8; export const grid = { margin: 16, gutter: 12 };`,
-    ),
-    "@/catalog/TitledSection": host("TitledSection"),
-    "@/components/Text": host("Text"),
-    "@/library/openFollowedArtist": stubModule(`
+  "./TicketPrint": stubModule(
+    'export const Barcode="Barcode";export const Perforation="Perforation";',
+  ),
+  "@/theme/useThemeColor": stubModule('export const useThemeColor=()=>"black";'),
+  "react-native-gesture-handler": stubModule(
+    `export const GestureDetector="GestureDetector",usePanGesture=config=>config;`,
+  ),
+  "react-native-worklets": stubModule("export const scheduleOnRN=(fn,...args)=>fn(...args);"),
+  "@/motion/motionDuration": stubModule(
+    `export const useReducedMotion=()=>${shared}.reduced===true,layoutDuration=x=>x,motionDuration=x=>x,timingConfig=duration=>({duration});`,
+  ),
+  "@/catalog/grid": stubModule(
+    `export const CELL = 8; export const grid = { margin: 16, gutter: 12 };`,
+  ),
+  "@/catalog/TitledSection": host("TitledSection"),
+  "@/components/Text": host("Text"),
+  "@/library/openFollowedArtist": stubModule(`
       export const openFollowedArtist = async (artist) => { ${shared}.openedArtists.push(artist); };
     `),
-    "@/localisation/localisation": stubModule(`
+  "@/localisation/localisation": stubModule(`
       const localisation = {
         language: "en",
         strings: {
           playbackText:{next:"Next"},upcomingShows: {
+            new: "New",
             hide: "Hide this ticket", hidden: "Ticket hidden",
             more: (n) => n + " more shows", openFailed: "Could not open tickets",
             soldOut:"Sold out", opensAnnouncement:"Opens the official announcement",goToArtist: "Go to Artist",
@@ -145,28 +149,129 @@ const [{ UpcomingShows }] = await loadWithStubs<[typeof import("./UpcomingShows.
       };
       export const useLocalisation = () => localisation;
     `),
-    "@/motion/Press": host("Press"),
-    "@/motion/pressedRect": stubModule(`export const pressedRect = () => null;`),
-    "@/overlay/alert": stubModule(`export const showMessage = () => {};`),
-    "@/overlay/MenuChoices": host("MenuChoices"),
-    "@/overlay/overlay": stubModule(`
+  "@/motion/Press": host("Press"),
+  "@/motion/pressedRect": stubModule(`export const pressedRect = () => null;`),
+  "@/overlay/alert": stubModule(`export const showMessage = () => {};`),
+  "@/overlay/MenuChoices": host("MenuChoices"),
+  "@/overlay/overlay": stubModule(`
       export const openOverlay = (entry) => { ${shared}.overlays.push(entry); };
     `),
-    "@/log/appLog": stubModule(
-      `export const appLog = (_, tag, text) => ${shared}.logs.push([tag,text].join(" "));`,
-    ),
-    "./HomeRefreshControl": stubModule(`export const useHomeRefresh = (id, offer) => {
+  "@/log/appLog": stubModule(
+    `export const appLog = (_, tag, text) => ${shared}.logs.push([tag,text].join(" "));`,
+  ),
+  "./HomeRefreshControl": stubModule(`export const useHomeRefresh = (id, offer) => {
       if (id === "upcoming-shows") ${shared}.pull = offer?.run;
     };`),
-    "./useHomeFollow": stubModule(`
+  "./knownHomeFollow": stubModule(
+    `export const knownHomeFollow = { get: () => ({ shows: [{ id: "known" }] }) };`,
+  ),
+  "@/lib/screenSight": stubModule(`
+      const sight = {
+        visible: () => ${shared}.visible,
+        subscribe: (listener) => { ${shared}.sight = listener; return () => {}; },
+      };
+      export const useScreenSight = () => sight;
+    `),
+  "./useHomeFollow": stubModule(`
       export const useHomeFollow = () => ({
         showCards: ${shared}.showCards,
         pullCalendar: () => ${shared}.calls++,
         follows: ${shared}.follows,
       });
     `),
-  },
-);
+});
+
+/** Read before any test marks a ticket: nothing was stored yet. */
+const firstSeen = [...seenTickets.get()];
+
+beforeEach(() => seenTickets.set(new Set()));
+
+test("the shows this phone already had start as seen", () => {
+  assert.deepEqual(firstSeen, ["known"]);
+});
+
+test("each ticket keeps its own stamp until that ticket is sent back, hidden or opened", () => {
+  harness.reduced = true;
+  harness.showCards = ["a", "b", "c", "d"].map((id) => ({ ...SHOWS[0]!, id, city: `City ${id}` }));
+  harness.overlays = [];
+  let tree!: ReactTestRenderer;
+  const front = () => tree.root.findAllByType("Press" as never).at(-1)!.props;
+  const seen = () => [...seenTickets.get()].join("");
+  const swipe = () =>
+    act(() =>
+      tree.root
+        .findByType("GestureDetector" as never)
+        .props.gesture.onDeactivate({ translationX: -200, canceled: false }),
+    );
+  try {
+    act(() => {
+      tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
+    });
+    assert.match(front().accessibilityLabel, /^New, .*City a/);
+    act(() => front().onLongPress());
+    assert.equal(seen(), "", "showing or opening the menu is not enough");
+    swipe();
+    assert.equal(seen(), "a");
+    assert.match(front().accessibilityLabel, /^New, .*City b/);
+    act(() => front().onPress());
+    assert.equal(seen(), "ab");
+    assert.match(front().accessibilityLabel, /^Radiohead, .*City b/);
+    swipe();
+    act(() => front().onLongPress());
+    const menu = harness.overlays.at(-1)!.render(() => {}) as {
+      props: { entries: { action: string; onPress: () => void }[] };
+    };
+    act(() => menu.props.entries.find((entry) => entry.action === "goToArtist")!.onPress());
+    assert.equal(seen(), "abc");
+    swipe();
+    act(() => tree.root.findByType("button" as never).props.onPress());
+    assert.equal(seen(), "abcd");
+    act(() => harness.undo!());
+  } finally {
+    harness.reduced = false;
+    harness.showCards = SHOWS;
+    act(() => tree?.unmount());
+  }
+});
+
+test("new shows go on top of the seen pile, whose order holds until Home is left", () => {
+  harness.reduced = true;
+  seenTickets.set(new Set(["show-1", "show-2"]));
+  harness.showCards = SHOWS.slice(0, 2);
+  let tree!: ReactTestRenderer;
+  const draw = () => createElement(UpcomingShows, { title: "Upcoming shows" });
+  const front = () =>
+    tree.root.findAllByType("Press" as never).at(-1)!.props.accessibilityLabel as string;
+  const swipe = () =>
+    act(() =>
+      tree.root
+        .findByType("GestureDetector" as never)
+        .props.gesture.onDeactivate({ translationX: -200, canceled: false }),
+    );
+  try {
+    act(() => {
+      tree = create(draw());
+    });
+    assert.match(front(), /^Radiohead/);
+    swipe();
+    harness.showCards = SHOWS;
+    act(() => tree.update(draw()));
+    assert.match(front(), /^New, Daft Punk/, "a later date still goes on top");
+    swipe();
+    assert.match(front(), /^Radiohead/);
+    swipe();
+    swipe();
+    assert.match(front(), /^Daft Punk/, "its place holds during the visit");
+    harness.visible = false;
+    act(() => harness.sight!());
+    assert.match(front(), /^Radiohead/, "the next visit is back in date order");
+  } finally {
+    harness.visible = true;
+    harness.reduced = false;
+    harness.showCards = SHOWS;
+    act(() => tree?.unmount());
+  }
+});
 
 test("hiding a ticket keeps the next on top, survives remount and undoes only that show", () => {
   harness.showCards = [SHOWS[0]!, { ...SHOWS[0]!, id: "encore", city: "Recife" }, SHOWS[2]!];
@@ -189,7 +294,7 @@ test("hiding a ticket keeps the next on top, survives remount and undoes only th
     act(() => tree.unmount());
     act(open);
     assert.equal(cards().length, 2);
-    assert.match(front().accessibilityLabel, /Sao Paulo/);
+    assert.match(front().accessibilityLabel, /^New, Daft Punk/);
     act(() => harness.undo!());
     assert.equal(cards().length, 3);
   } finally {
