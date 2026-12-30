@@ -125,8 +125,10 @@ const [{ TabBar }] = await loadWithStubs<[typeof import("./TabBar.tsx")]>(
     ),
     "@/settings/longPressDelay": stubModule(`export const useLongPressDelayMs = () => 400;`),
     "react-native-gesture-handler": stubModule(
-      `export const GestureDetector = ({ children }) => children;
+      `import { createElement } from ${react};
+       export const GestureDetector = (props) => createElement("Detector", props, props.children);
        export const GestureStateManager = { fail: () => {} };
+       export const usePanGesture = (config) => config;
        export const useManualGesture = () => ({});`,
     ),
     "react-native-worklets": stubModule(
@@ -262,5 +264,23 @@ test("at large text every tab name grows to the one size the longest has room fo
   } finally {
     await bar.close();
     delete phone.waveFontScale;
+  }
+});
+
+test("each pill catches its touches behind its tabs, so what is under the bar never hears them", async () => {
+  const bar = await drawn();
+  try {
+    const shields = bar.root.findAllByType("Detector" as never);
+    assert.equal(shields.length, 2, "the tabs' pill and Search's");
+    for (const { props, parent } of shields) {
+      assert.equal(props.gesture.enabled, undefined);
+      assert.ok(props.gesture.minDistance > 10_000, "it never activates");
+      const shield = parent!.parent!;
+      const pill = shield.parent!;
+      const at = pill.children.indexOf(shield);
+      assert.ok(at >= 0 && at < pill.children.length - 1, "under the tabs, whose presses go on");
+    }
+  } finally {
+    await bar.close();
   }
 });

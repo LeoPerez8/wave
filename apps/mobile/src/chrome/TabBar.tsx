@@ -39,6 +39,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { BACKDROP, chrome } from "./chrome";
 import { OnFloatingChrome } from "./onFloatingChrome";
+import { TouchShield } from "./TouchShield";
 import { openTabBarCard } from "./TabBarCard";
 import { openTabBarEditor } from "./TabBarEditor";
 import { nativeTabs, TAB_SCREENS } from "./tabScreens";
@@ -364,6 +365,7 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
       >
         <View className="flex-1 flex-row">
           <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
+          <TouchShield />
           {named.map((tab) => (
             <Tab key={tab} name={tab} nameScale={nameScale} onSwitch={onTabTap} />
           ))}
@@ -371,6 +373,7 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
         {search && (
           <View className="flex-row" style={{ width: chrome.tabBar }}>
             <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
+            <TouchShield />
             <Tab name="search" nameScale={null} onSwitch={onTabTap} onTap={requestSearchFocus} />
           </View>
         )}
