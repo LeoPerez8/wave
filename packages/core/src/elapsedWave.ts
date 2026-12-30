@@ -91,7 +91,7 @@ export const scrubberWavePath = ({
   const join = Math.max(0, Math.min(boundedWidth, position));
   const half = wavelength / 2;
   const segments = Math.ceil(boundedWidth / half);
-  let d = `M0 ${amplitude}`;
+  let d = "M0 0";
   for (let i = 0; i < segments; i++) {
     const start = i * half;
     const end = Math.min(start + half, boundedWidth);
@@ -104,8 +104,8 @@ export const scrubberWavePath = ({
         : 0;
     const crest = (i % 2 === 0 ? -1 : 1) * 2 * (amplitude + sideLift + pulseLift);
     // De Casteljau clipping keeps the final partial half-wave on the same global phase.
-    const clippedControlY = amplitude + t * crest;
-    const clippedEndY = amplitude + 2 * t * (1 - t) * crest;
+    const clippedControlY = t * crest;
+    const clippedEndY = 2 * t * (1 - t) * crest;
     d += `Q${(start + end) / 2} ${clippedControlY} ${end} ${clippedEndY}`;
   }
   return d;

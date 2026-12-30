@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { ghostWaveFrame, scrubberWavePath } from "@wave/core";
 
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 
@@ -21,7 +22,21 @@ const [{ ScrubberWaveLayers, scrubberWaveHeight }] = await loadWithStubs<
 
 test("elapsed and remaining strokes share the centred wave, clip frame and marker axis", () => {
   let renderer!: ReactTestRenderer;
-  const d = "M0 2.5Q8 -13.5 16 2.5Q24 18.5 32 2.5";
+  const d = scrubberWavePath({
+    width: 160,
+    position: 74,
+    wavelength: 16,
+    amplitude: 2.5,
+    lift: 8.1,
+    pulse: { position: 79.3, lift: 8 },
+  });
+  const ghost = ghostWaveFrame({
+    from: 74,
+    to: 160,
+    phase: 0.7,
+    wavelength: 16,
+    amplitude: 2.5,
+  });
   act(() => {
     renderer = create(
       createElement(ScrubberWaveLayers, {
@@ -31,7 +46,7 @@ test("elapsed and remaining strokes share the centred wave, clip frame and marke
         overhang: 17,
         waveProps: { d, strokeWidth: 4 },
         clipProps: { x: 0, y: -36, width: 74, height: 72 },
-        ghostProps: { d: "M74 2.5Q82 -1 90 2.5", strokeOpacity: 0.4 },
+        ghostProps: { d: ghost.d, strokeOpacity: ghost.opacity },
         dotProps: { cx: 74, r: 8 },
         accent: "teal",
         tertiary: "pewter",
@@ -67,6 +82,8 @@ test("elapsed and remaining strokes share the centred wave, clip frame and marke
   const marker = renderer.root.findByType("circle" as never);
   assert.equal(marker.props.cy, 0, "the marker sits on the same local horizontal axis");
   assert.equal(marker.props.animatedProps.cx, 74, "the marker follows the clip edge");
+  assert.match(d, /^M0 0/, "the full-width path uses the marker's local baseline");
+  assert.match(ghost.d, /^M74\.0 0\.00L/, "the ghost starts on that same baseline");
 });
 
 test("a fast-drag plus pulse wave fits inside its allocated height", () => {
@@ -75,11 +92,16 @@ test("a fast-drag plus pulse wave fits inside its allocated height", () => {
   const amplitude = 2.5;
   const maximumTouchAndSpeedLift = 8.1;
   const pulseLift = 8;
-  const pathExtremum = amplitude + 2 * (amplitude + maximumTouchAndSpeedLift + pulseLift);
+  const pathExtremum = amplitude + maximumTouchAndSpeedLift + pulseLift;
+  const strokeSlack = 4 / 2;
 
-  assert.ok(centre >= pathExtremum, "the lower edge stays inside the top half of the viewBox");
   assert.ok(
-    height - centre >= pathExtremum,
-    "the upper edge stays inside the bottom half of the viewBox",
+    centre >= pathExtremum + strokeSlack,
+    "the lower edge includes the real crest and half the stroke width",
   );
+  assert.ok(
+    height - centre >= pathExtremum + strokeSlack,
+    "the upper edge includes the real trough and half the stroke width",
+  );
+  assert.equal(height, 42, "the path does not reserve control-point distance as visible height");
 });

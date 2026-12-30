@@ -16,7 +16,7 @@ const AnimatedPath = createAnimatedComponent(Path);
 const AnimatedCircle = createAnimatedComponent(Circle);
 const AnimatedRect = createAnimatedComponent(Rect);
 
-/** ViewBox height for the biggest combined touch, speed and pulse lift. */
+/** ViewBox height for the bounded crest, stroke edge and marker. */
 export const scrubberWaveHeight = (
   amplitude: number,
   touchLift: number,
@@ -26,7 +26,7 @@ export const scrubberWaveHeight = (
   minimumHeight: number,
 ): number =>
   Math.max(
-    Math.ceil(amplitude + 2 * (amplitude + touchLift + speedLift + pulseLift)) * 2 + strokeWidth,
+    Math.ceil(2 * (amplitude + touchLift + speedLift + pulseLift) + strokeWidth),
     minimumHeight,
   );
 
