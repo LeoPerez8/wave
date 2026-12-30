@@ -1578,6 +1578,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "nowPlaying/playerCarry.tsx#carries": {
     bound: "one entry each for Now Playing's cover, title and artist, while the player draws them",
   },
+  "party/acceptedRequest.ts#places": {
+    bound: "one entry per waiting party request drawn, dropped as the party's waiting list changes",
+  },
   "nowPlaying/playerMorph.tsx#playerViews": {
     bound: "one entry per part Now Playing shares with the mini player, eight at most",
   },
