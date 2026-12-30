@@ -22,12 +22,13 @@ test("Home gets only this account's active shows in one private calendar without
   assert.equal((await service.request("GET", calendar)).status, 401);
   const session = await service.signIn();
   const old = { ...concert, startsAt: "2027-01-15T23:59:59", venueStart: "2027-01-15" };
-  for (const key of ["ana", "bo", "cat"]) {
+  for (const key of ["ana", "bo", "cat", "dani"]) {
     await service.db.execute({
       sql: `INSERT INTO follows (account_id,id,change_no,changed_at,phone_id,deleted,name,level)
             SELECT id,?,1,1,'phone',?,?,? FROM accounts`,
       args: [key, Number(key === "cat"), key.toUpperCase(), key === "bo" ? "releases" : "shows"],
     });
+    if (key === "dani") continue; // Synced follow without a published calendar row.
     await service.db.execute({
       sql: "INSERT INTO weekly_shows (artist_key, week, state, shows, suppressed) VALUES (?, '2026-10-12', '{}', ?, ?)",
       args: [
@@ -41,8 +42,13 @@ test("Home gets only this account's active shows in one private calendar without
   const answer = await service.request("GET", calendar, { session });
   assert.equal(answer.status, 200);
   assert.equal(answer.headers.get("cache-control"), "no-store");
-  assert.deepEqual(await answer.json(), { shows: [concert], suppressed: [old] });
+  assert.deepEqual(await answer.json(), {
+    artistKeys: ["ana", "dani"],
+    shows: [concert],
+    suppressed: [old],
+  });
   assert.deepEqual(await (await service.request("GET", calendar, { session: other })).json(), {
+    artistKeys: [],
     shows: [],
     suppressed: [],
   });
