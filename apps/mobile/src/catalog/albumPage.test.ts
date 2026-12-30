@@ -73,7 +73,7 @@ const [{ AlbumPage }, { useLibraryAlbumPage }] = await loadWithStubs<
     import { createElement } from ${react};
     export const PlayShuffle = props => createElement("play-shuffle", props);
     export const LineWithActions = ({ children }) => children;
-    export const HeadActionButton = () => null;
+    export const HeadActionButton = () => null, LINE_ACTION_ROOM = 44;
   `),
   "@/catalog/Skeletons": nothing(
     "HiddenSkeletonBox",

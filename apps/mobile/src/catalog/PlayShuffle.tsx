@@ -41,6 +41,9 @@ const CENTRED_TARGET_OVERHANG = -TITLE_CONTROL / 2;
 /** How far a line's actions reach into the page margin, so the last glyph ends on it. */
 const ACTIONS_OUTDENT = CELL * 1.5;
 
+/** The width one action takes from its line's text (`LineWithActions`), the gap before it included. */
+export const LINE_ACTION_ROOM = CELL + TITLE_CONTROL - ACTIONS_OUTDENT;
+
 /** A list action's face: its teal line icon and its label. */
 function ActionFace({ icon: Icon, label }: { icon: ComponentType<IconProps>; label: string }) {
   const accent = useThemeColor("accent");
