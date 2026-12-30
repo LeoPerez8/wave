@@ -14,6 +14,7 @@ const scope = {
   of: undefined as string | undefined,
   listening: undefined as unknown,
   language: "en",
+  played: [] as unknown[],
   discovery: undefined as unknown,
   opened: [] as unknown[],
   mounts: 0,
@@ -23,6 +24,7 @@ Object.assign(globalThis, { __statsPages: scope });
 const ROUTES = ["[ranking]", "time-listened", "genres", "discovery"].map((route) =>
   import.meta.resolve(`../app/library/stats/${route}.tsx`),
 );
+const statsViews = import.meta.resolve("./StatsViews.tsx");
 const ranking = (name: string) => `() => globalThis.__statsPages.rankings.${name}`;
 const VIEWS = {
   NothingPlayed: `"nothing"`,
@@ -41,7 +43,7 @@ const [rankings, timeListened, genres, discovery] = await loadWithStubs<
   { default: ComponentType }[]
 >(
   ROUTES,
-  stubImports(ROUTES, /^(?:react|@wave\/core)$/, {
+  stubImports([...ROUTES, statsViews], /^(?:react|@wave\/core|@\/lib\/usePositions)$/, {
     "react-native": { View: `"view"` },
     "expo-router": { useLocalSearchParams: `() => ({ ranking: "songs", period: "week" })` },
     "@/localisation/localisation": {
@@ -74,12 +76,17 @@ const [rankings, timeListened, genres, discovery] = await loadWithStubs<
     },
     "@/chrome/chrome": { useChromeInset: `() => 0` },
     "@/lib/useListScroll": { useListScroll: `() => ({ listProps: {} })` },
+    "@/playback/snapshotSongs": {
+      playRankedSongs: `(...args) => globalThis.__statsPages.played.push(args)`,
+    },
+    "@/selection/useListSelection": { useListSelection: `() => ({ end: () => {} })` },
+    "@/songs/mixedSongs": { mixedSongEntry: `item => item` },
     "@/songs/SongList": {
       SongList: `await (async () => {
         ${react}
-        return ({ data, song, renderSlot, queued, ListHeaderComponent, ListFooterComponent }) =>
-          react.createElement("list", { queued }, ListHeaderComponent, ...data.map((item, index) =>
-            song(item) === null ? renderSlot({ item, index }) : react.createElement("song", { entry: item })
+        return ({ data, song, renderSlot, onPlay, ListHeaderComponent, ListFooterComponent }) =>
+          react.createElement("list", null, ListHeaderComponent, ...data.map((item, index) =>
+            song(item) === null ? renderSlot({ item, index }) : react.createElement("song", { entry: item, onPress: () => onPlay(item) })
           ), ListFooterComponent);
       })()`,
     },
@@ -104,8 +111,7 @@ const [rankings, timeListened, genres, discovery] = await loadWithStubs<
     "@/stats/StatsPage": { StatsPage: `({ children }) => children` },
     "@/stats/StatsViews": {
       ...VIEWS,
-      useRankedSongRows: `(data, context, numbered, queued = data) =>
-        ({ data, song: entry => entry, queued, selection: { end: () => {} } })`,
+      useRankedSongRows: `(await import(${JSON.stringify(statsViews)})).useRankedSongRows`,
       RankingTabs: `await (async () => { ${react} return ${VIEWS.RankingTabs}; })()`,
     },
   }),
@@ -198,6 +204,19 @@ test("Time listened changes the bars and totals together once the selected perio
 const entries = (kind: string, length: number) =>
   Array.from({ length }, (_, index) => ({ item: { id: kind + index }, countedPlays: 1 }));
 
+test("A Discovery preview tap plays the full ranking from the tapped song", () => {
+  const songs = entries("song", 7);
+  scope.discovery = { songs, artists: [], newMusic: null, sources: [] };
+  scope.played = [];
+  withPage(discovery, (all) => {
+    assert.equal(all("song").length, 5);
+    act(() => all("song")[3]!.props.onPress());
+    assert.deepEqual(scope.played, [
+      [songs.map(({ item }) => item), 3, { kind: "stats", id: "discovery" }],
+    ]);
+  });
+});
+
 test("Discovery remembers each tab's expansion and reaches artists beyond the tenth", () => {
   const songs = entries("song", 6);
   const artists = entries("artist", 12);
@@ -218,7 +237,6 @@ test("Discovery remembers each tab's expansion and reaches artists beyond the te
       assert.equal(all("sources").length, 1);
     };
     check("Songs discovered", "See all", songs.slice(0, 5));
-    assert.deepEqual(all("list")[0]!.props.queued, songs);
     toggle();
     check("Songs discovered", "Show less", songs);
     select("artists");
