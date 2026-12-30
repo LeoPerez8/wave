@@ -556,3 +556,15 @@ Taste data appears in reserved space; Look states crossfade and YouTube Music se
 existing track favorite response. Search's in-place crossfade, a queue entry that opens space and
 fades in, and 8 dp of main-tab travel are approved replacements tracked in #3245 and #3241.
 Suggestion travel remains conditional on #3248.
+
+## Signature transitions and motion coverage (2026-12-30)
+
+Pending owner review. A reading of the code found 314 visible changes that still snap and 228 that
+animate; `docs/motion-coverage.json` lists them. Ten interactive studies over private captures were
+shown in the owner's thread: Now Playing's cover landing in the Lyrics and Queue header; an artist's
+portrait growing into the page photo; the search glyph travelling into the field (it would replace
+the approved 8 dp tab travel for Search only); a held song's cover rising into its menu; a song's
+cover joining the chosen playlist's mosaic; selection spreading from the held row while the mini
+player becomes its actions; a genre's name, count and bar becoming the page header; the Recap card
+growing into the first poster; a Habits day opening into History; and pull to refresh drawing the
+Wave line.
