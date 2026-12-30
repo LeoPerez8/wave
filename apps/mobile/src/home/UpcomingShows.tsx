@@ -1,3 +1,4 @@
+import { useSharedValue } from "react-native-reanimated";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { ShelfSlot } from "./ShelfSlot";
 import {
@@ -191,6 +192,7 @@ const ShowCard = memo(function ShowCard({
 const showCardWidth = (width: number): number => width - grid.margin * 2;
 
 export function UpcomingShows({ title }: { title: string }) {
+  const heightDelta = useSharedValue(0);
   const { showCards: cards, follows } = useHomeFollow();
   const { width, fontScale } = useWindowDimensions();
   const cardWidth = showCardWidth(width);
@@ -211,10 +213,15 @@ export function UpcomingShows({ title }: { title: string }) {
   );
   const ids = useMemo(() => rows.map((row) => row.show.id), [rows]);
   return (
-    <ShelfSlot>
+    <ShelfSlot heightDelta={heightDelta}>
       {rows.length > 0 && (
         <TitledSection title={title}>
-          <ShowStack key={JSON.stringify(ids)} width={cardWidth} size={rows.length}>
+          <ShowStack
+            heightDelta={heightDelta}
+            key={JSON.stringify(ids)}
+            width={cardWidth}
+            size={rows.length}
+          >
             {(index, next) => {
               const { artist, show } = rows[index]!;
               return (

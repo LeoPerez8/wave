@@ -392,3 +392,51 @@ test("the next ticket expands and brightens during the drag and resets on cancel
     act(() => tree?.unmount());
   }
 });
+
+test("the shelf follows a taller ticket during a swipe without a second height animation", () => {
+  harness.showCards = SHOWS.slice(0, 2);
+  let tree!: ReactTestRenderer;
+  try {
+    act(() => {
+      tree = create(createElement(UpcomingShows, { title: "Upcoming shows" }));
+    });
+    const pan = tree.root.findByType("GestureDetector" as never).props.gesture;
+    const views = tree.root.findAllByType("view" as never);
+    const measured = views.filter((node) => node.props.onLayout);
+    const frame = views.find(
+      (node) => Array.isArray(node.props.style) && node.props.style[0]?.overflow === "hidden",
+    )!;
+    const height = () => frame.props.style[1].height;
+    const measure = (i: number, value: number) =>
+      act(() => measured[i]!.props.onLayout({ nativeEvent: { layout: { height: value } } }));
+    assert.equal(height(), undefined);
+    measure(0, 280);
+    measure(1, 400);
+    measure(2, 200);
+    assert.equal(height(), 280);
+    act(() => pan.onUpdate({ translationX: 189.5 }));
+    assert.equal(height(), 380);
+    act(() => pan.onDeactivate({ translationX: 189.5, canceled: true }));
+    assert.equal(height(), 280);
+    act(() => pan.onUpdate({ translationX: -379 }));
+    assert.equal(height(), 480);
+    act(() => pan.onDeactivate({ translationX: -379, canceled: false }));
+    const finish = (globalThis as typeof globalThis & { __waveTimingDone: (done: boolean) => void })
+      .__waveTimingDone;
+    act(() => finish(true));
+    resetTimedAnimations();
+    measure(0, 480);
+    assert.equal(height(), 480);
+    assert.equal(timedAnimations(), 0);
+    measure(1, 200);
+    measure(2, 400);
+    act(() => pan.onUpdate({ translationX: 189.5 }));
+    assert.equal(height(), 380);
+    // A feed refresh can replace the stack mid-drag without a new natural measurement.
+    harness.showCards = SHOWS.slice(1);
+    act(() => tree.update(createElement(UpcomingShows, { title: "Upcoming shows" })));
+    assert.equal(height(), 480);
+  } finally {
+    act(() => tree?.unmount());
+  }
+});

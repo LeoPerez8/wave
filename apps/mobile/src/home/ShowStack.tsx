@@ -18,16 +18,25 @@ const REVEAL = 7;
 /** Mount only the ticket being read and the next two behind it. */
 export function ShowStack({
   size,
+  heightDelta,
   width,
   children,
 }: {
   size: number;
+  heightDelta: SharedValue<number>;
   width: number;
   children: (index: number, next: () => void) => ReactNode;
 }) {
   const reduced = useReducedMotion();
   const [cursor, setCursor] = useState(0);
   const offset = useSharedValue(0);
+  const currentHeight = useSharedValue(0);
+  const nextHeight = useSharedValue(0);
+  useLayoutEffect(() => () => heightDelta.set(0), [heightDelta]);
+  const difference = () => {
+    "worklet";
+    return currentHeight.get() && nextHeight.get() ? nextHeight.get() - currentHeight.get() : 0;
+  };
   const busy = useSharedValue(false);
   const next = useCallback(() => setCursor((i) => (i + 1) % size), [size]);
   // Reset the outgoing transform only once the new ticket is on top.
@@ -41,13 +50,19 @@ export function ShowStack({
     failOffsetY: [-10, 10],
     onUpdate: (event) => {
       "worklet";
-      if (!busy.get() && !reduced) offset.set(event.translationX);
+      if (!busy.get() && !reduced) {
+        offset.set(event.translationX);
+        heightDelta.set(difference() * Math.min(1, Math.abs(event.translationX) / width));
+      }
     },
     onDeactivate: (event) => {
       "worklet";
       if (busy.get()) return;
       if (event.canceled || Math.abs(event.translationX) < width * 0.17) {
-        if (!reduced) offset.set(withTiming(0, timingConfig(160)));
+        if (!reduced) {
+          heightDelta.set(withTiming(0, timingConfig(160)));
+          offset.set(withTiming(0, timingConfig(160)));
+        }
         return;
       }
       busy.set(true);
@@ -55,10 +70,12 @@ export function ShowStack({
         scheduleOnRN(next);
         return;
       }
+      heightDelta.set(withTiming(difference(), timingConfig(175)));
       offset.set(
         withTiming(Math.sign(event.translationX) * (width + 40), timingConfig(175), (finished) => {
           if (finished) scheduleOnRN(next);
           else {
+            heightDelta.set(0);
             busy.set(false);
             offset.set(0);
           }
@@ -70,17 +87,28 @@ export function ShowStack({
   const count = Math.min(size, 3);
   return (
     <GestureDetector gesture={pan}>
-      <View style={{ width, overflow: "hidden", paddingTop: (count - 1) * REVEAL }}>
+      <View style={{ width, paddingTop: (count - 1) * REVEAL }}>
         {Array.from({ length: count }, (_, i) => {
           const layer = count - 1 - i;
           const index = (cursor + layer) % size;
           // Keep the front link in place when its contents change so TalkBack retains focus.
           return layer === 0 ? (
-            <Animated.View key={layer} style={front}>
+            <Animated.View
+              key={layer}
+              onLayout={(e) => currentHeight.set(e.nativeEvent.layout.height)}
+              style={front}
+            >
               {children(index, next)}
             </Animated.View>
           ) : (
-            <BackTicket key={layer} layer={layer} count={count} width={width} offset={offset}>
+            <BackTicket
+              nextHeight={nextHeight}
+              key={layer}
+              layer={layer}
+              count={count}
+              width={width}
+              offset={offset}
+            >
               {children(index, next)}
             </BackTicket>
           );
@@ -93,12 +121,14 @@ export function ShowStack({
 /** Each rear ticket moves forward one position as the top one leaves. */
 function BackTicket({
   layer,
+  nextHeight,
   count,
   width,
   offset,
   children,
 }: {
   layer: number;
+  nextHeight: SharedValue<number>;
   count: number;
   width: number;
   offset: SharedValue<number>;
@@ -116,6 +146,7 @@ function BackTicket({
   const shade = useAnimatedStyle(() => ({ opacity: (layer - progress()) * 0.19 }));
   return (
     <Animated.View
+      onLayout={layer === 1 ? (e) => nextHeight.set(e.nativeEvent.layout.height) : undefined}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       pointerEvents="none"
@@ -124,7 +155,7 @@ function BackTicket({
           position: "absolute",
           top: (count - 1 - layer) * REVEAL,
           left: 0,
-          bottom: 0,
+          height: layer === 1 ? undefined : REVEAL * 2,
           overflow: "hidden",
           borderRadius: RADIUS.recap,
           width,
