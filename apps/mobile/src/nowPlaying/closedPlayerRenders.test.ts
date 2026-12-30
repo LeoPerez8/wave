@@ -93,6 +93,7 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
       return children;
     };
   `),
+  "@/motion/Crossfade": stubModule("export const Crossfade = ({ children }) => children ?? null;"),
   "./playerCarry": stubModule("export const Carried = ({ children }) => children;"),
   "./ArtistStack": stubModule("export const ArtistStack = ({fallback}) => fallback;"),
   "@/playback/actions": stubModule(`export const togglePlayPause = () => {};`),

@@ -1,5 +1,5 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { networkSignalLine, fullRadius } from "@wave/core";
+import { fullRadius, MOTION_MS, networkSignalLine, withOpacity } from "@wave/core";
 import IconPlayerPauseFilled from "@tabler/icons-react-native/IconPlayerPauseFilled";
 import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
 import IconPlayerTrackNextFilled from "@tabler/icons-react-native/IconPlayerTrackNextFilled";
@@ -19,6 +19,9 @@ import { playDownloadedSongs, usePlayDownloadedSongs } from "@/playback/playDown
 import { playbackState } from "@/playback/Player";
 import { holdPlayingActionsWithoutSlots } from "@/playback/holdPlayingActions";
 import { useCoverGestures } from "@/settings/coverGestures";
+import { Crossfade } from "@/motion/Crossfade";
+import { MotionPresence } from "@/motion/MotionPresence";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { useDimming } from "@/motion/useDimming";
 import { ArrivingPart, MorphingPart, PLAYER_PLAY, PLAYER_SKIP } from "./playerMorph";
 
@@ -30,6 +33,12 @@ const PLAY = CELL * 9;
 const SKIP = CELL * 7;
 /** How strong the teal disc behind the play button is once the internet is back after the wait. */
 const ASK_FILL = 0.22;
+const DISC = {
+  position: "absolute",
+  width: PLAY,
+  height: PLAY,
+  borderRadius: fullRadius(PLAY),
+} as const;
 
 /**
  * The band under the controls, over the gap above the footer slots, that
@@ -152,7 +161,6 @@ export function Transport({
           <MorphingPart part="play">
             <IconButton
               tone={ask ? "accent" : "primary"}
-              fillOpacity={ask ? ASK_FILL : undefined}
               style={{ borderRadius: fullRadius(PLAY) }}
               haptic="impact"
               icon={playing ? IconPlayerPauseFilled : IconPlayerPlayFilled}
@@ -166,7 +174,19 @@ export function Transport({
               iconSize={PLAYER_PLAY}
               size={PLAY}
             >
-              {(color) => <PlayPauseGlyph playing={playing} size={PLAYER_PLAY} color={color} />}
+              {(color) => (
+                <>
+                  <MotionPresence
+                    shown={ask}
+                    style={[DISC, { backgroundColor: withOpacity(color, ASK_FILL) }]}
+                  >
+                    {null}
+                  </MotionPresence>
+                  <MotionSwap swapKey={ask ? "ask" : "play"}>
+                    <PlayPauseGlyph playing={playing} size={PLAYER_PLAY} color={color} />
+                  </MotionSwap>
+                </>
+              )}
             </IconButton>
           </MorphingPart>
           <MorphingPart part="next">
@@ -190,24 +210,25 @@ export function Transport({
         <View style={SPACER} />
         <TransportSlot side="right">{right}</TransportSlot>
       </View>
-      {downloaded && !editing ? (
-        <ArrivingPart when="foot" pointerEvents="box-none" style={SIGNAL_LINE}>
-          <TextButton
-            label={strings.playbackText.playDownloadedSongs}
-            onPress={() => void playDownloadedSongs()}
-            style={DOWNLOADED_BUTTON}
-            hitSlop={DOWNLOADED_SLOP}
-            labelVariant={{ variant: "subheadline", weight: 500 }}
-          />
-        </ArrivingPart>
-      ) : (
-        line !== null &&
-        !editing && (
-          <ArrivingPart when="foot" pointerEvents="none" style={SIGNAL_LINE}>
-            <CatalogLine>{line}</CatalogLine>
-          </ArrivingPart>
-        )
-      )}
+      <ArrivingPart when="foot" pointerEvents="box-none" style={SIGNAL_LINE}>
+        <Crossfade
+          swapKey={editing ? "" : downloaded ? "downloaded" : (line ?? "")}
+          duration={MOTION_MS.tabSwitch}
+          pointerEvents={downloaded && !editing ? undefined : "none"}
+        >
+          {editing ? null : downloaded ? (
+            <TextButton
+              label={strings.playbackText.playDownloadedSongs}
+              onPress={() => void playDownloadedSongs()}
+              style={DOWNLOADED_BUTTON}
+              hitSlop={DOWNLOADED_SLOP}
+              labelVariant={{ variant: "subheadline", weight: 500 }}
+            />
+          ) : (
+            line !== null && <CatalogLine>{line}</CatalogLine>
+          )}
+        </Crossfade>
+      </ArrivingPart>
     </View>
   );
 }

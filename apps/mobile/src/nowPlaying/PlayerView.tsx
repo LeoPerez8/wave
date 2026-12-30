@@ -70,6 +70,8 @@ import { appRuntime } from "@/library/runtime";
 import { showError } from "@/overlay/alert";
 import { openStreamedSongAlbum } from "@/library/pageOpening";
 import { openAlbum } from "@/library/routes";
+import { Crossfade } from "@/motion/Crossfade";
+import { MotionGlyph } from "@/motion/MotionGlyph";
 import { Press } from "@/motion/Press";
 import { LiquidSwap } from "@/motion/Liquid";
 import { IconButton } from "@/components/IconButton";
@@ -471,15 +473,13 @@ function FavoriteStar({ title }: { title: string }) {
             <FavoriteSparks key={song} color={highlight} ref={sparks} />
           )}
           <Animated.View style={popStyle}>
-            {favorite ? (
-              <IconStarFilled size={ICON.button.size} color={highlight} />
-            ) : (
-              <IconStar
-                size={ICON.button.size}
-                color={highlight}
-                strokeWidth={ICON.button.stroke}
-              />
-            )}
+            <MotionGlyph
+              icon={favorite ? IconStarFilled : IconStar}
+              size={ICON.button.size}
+              color={highlight}
+              swapKey="star"
+              strokeWidth={ICON.button.stroke}
+            />
           </Animated.View>
         </View>
       )}
@@ -546,6 +546,8 @@ type Props = {
 const CHEVRON = 26;
 /** The star's column at the title's end, where the artist line shows who added the song. */
 const ADDER_COLUMN = CHEVRON;
+/** The column of a song nobody else added: its gap goes with it. */
+const NO_ADDER = { width: 0, marginLeft: -CELL } as const;
 /** What its touch target gains on each side, to reach 48. */
 const CHEVRON_SLOP = (48 - CHEVRON) / 2;
 
@@ -690,6 +692,8 @@ export function PlayerView({ item, details }: Props) {
       : streamedTo?.kind === "choose"
         ? { targets: streamedTo.targets }
         : null;
+  // Behind the Queue or a closed sheet the next song just lands.
+  const swaps = { active: visible, swapKey: item.id, duration: MOTION_MS.artworkSwap } as const;
   const artistCredit =
     shown && credits ? (
       <ArtistStack key={item.id} label={spoken ?? artist} fallback={direct} {...credits}>
@@ -729,23 +733,25 @@ export function PlayerView({ item, details }: Props) {
           <View className="min-w-0 flex-1 flex-row items-center">
             {/* Shrinks to the space the chevron leaves: the title scrolls inside it. */}
             <MorphingPart part="title" style={{ flexShrink: 1, minWidth: 0 }}>
-              <Carried
-                part="title"
-                song={item.id}
-                draw={{ text: title, weight: 500 }}
-                size={TITLE3_SIZE}
-              >
-                <MarqueeText
-                  text={title}
-                  group={marquee}
-                  index={0}
-                  standalone
-                  role="header"
-                  kind="title"
-                  // Held up by the network, the title eases back to the secondary colour.
-                  textStyle={titleStyle}
-                />
-              </Carried>
+              <Crossfade {...swaps}>
+                <Carried
+                  part="title"
+                  song={item.id}
+                  draw={{ text: title, weight: 500 }}
+                  size={TITLE3_SIZE}
+                >
+                  <MarqueeText
+                    text={title}
+                    group={marquee}
+                    index={0}
+                    standalone
+                    role="header"
+                    kind="title"
+                    // Held up by the network, the title eases back to the secondary colour.
+                    textStyle={titleStyle}
+                  />
+                </Carried>
+              </Crossfade>
             </MorphingPart>
             {relatedChevron && (
               <ArrivingPart when="credits">
@@ -769,16 +775,23 @@ export function PlayerView({ item, details }: Props) {
         {/* Who added the song ends the artist line, in the star's column; the artist shrinks first. */}
         <View className="flex-row items-center" style={{ gap: CELL }}>
           <MorphingPart part="artist" className="min-w-0 flex-1">
-            {artistCredit}
+            <Crossfade {...swaps}>{artistCredit}</Crossfade>
           </MorphingPart>
-          {adder !== undefined && (
-            <ArrivingPart when="credits" className="items-center" style={{ width: ADDER_COLUMN }}>
-              <MemberCircle initial={adder.initial} photoUrl={adder.photoUrl} />
-            </ArrivingPart>
-          )}
+          <ArrivingPart
+            when="credits"
+            className="items-center"
+            style={adder === undefined ? NO_ADDER : { width: ADDER_COLUMN }}
+          >
+            <Crossfade
+              active={visible}
+              swapKey={adder === undefined ? "none" : `${adder.name} ${adder.photoUrl ?? ""}`}
+            >
+              {adder && <MemberCircle initial={adder.initial} photoUrl={adder.photoUrl} />}
+            </Crossfade>
+          </ArrivingPart>
         </View>
         <ArrivingPart when="album">
-          <MotionSlot active={visible} swapKey={notice ?? "album"}>
+          <MotionSlot active={visible} swapKey={notice ?? `album ${item.id}`}>
             {notice === null ? (
               <MetaLink
                 label={album}

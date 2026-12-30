@@ -31,7 +31,12 @@ import {
   useSyncExternalStore,
 } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
-import Animated, { useAnimatedProps, useEvent, useReducedMotion } from "react-native-reanimated";
+import Animated, {
+  LayoutAnimationConfig,
+  useAnimatedProps,
+  useEvent,
+  useReducedMotion,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -43,7 +48,9 @@ import { TextButton } from "@/components/TextButton";
 import { NativeCover } from "@/glass/waveGlass";
 import { CoveredByNowPlaying } from "@/lib/screenSight";
 import { fingerDown } from "@/lib/backgroundWork";
+import { Crossfade } from "@/motion/Crossfade";
 import { endFlight, startFlight } from "@/motion/flight";
+import { MotionPresence } from "@/motion/MotionPresence";
 import { NativeVisibilitySurface } from "@/native/NativeVisibilitySurface";
 
 import { useCardsShownWhile } from "@/overlay/overlay";
@@ -67,7 +74,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { Background, useBackgroundColors, type GroundColors } from "./Background";
 import { useDimming } from "@/motion/useDimming";
-import { CloseHandle } from "./CloseHandle";
+import { CloseHandle, TopGlyph } from "./CloseHandle";
 import { NowPlayingSelectionChrome } from "./NowPlayingSelectionChrome";
 import { DismissArea } from "./DismissArea";
 import {
@@ -129,7 +136,7 @@ import { onRelatedOpened } from "./openRelated";
 import { useNowPlayingView } from "./panelsTurned";
 import { onPartyQrRequested } from "@/party/revealPartyQr";
 import { onPlayingLyricsRequested, showPlayingLyrics } from "./openLyrics";
-import { EditSlot, SlotButton, SlotDragPreview, type SlotContext } from "./SlotButtons";
+import { EditSlot, SlotButton, SlotDragPreview, SlotPlace, type SlotContext } from "./SlotButtons";
 import { useNowPlayingSlotDrag } from "./slotDrag";
 import { useWarmPanes } from "./useWarmPanes";
 import { usePlayingSongMenu } from "./songMenuSlots";
@@ -219,6 +226,14 @@ const openFullPlayingCard = (): void => openPlayingActions("full");
 
 /** Done sits on the side margin, where the header's icons draw their glyphs. */
 const DONE = { marginRight: 12 } as const;
+const HEADER = {
+  flex: 1,
+  flexDirection: "row",
+  alignItems: "center",
+  justifyContent: "space-between",
+} as const;
+const EDIT_HEADER = { ...HEADER, justifyContent: "flex-end" } as const;
+const FILLS = { flex: 1 } as const;
 
 /** Edit mode's line under the footer. */
 const EDIT_NOTE = {
@@ -227,7 +242,6 @@ const EDIT_NOTE = {
   right: 0,
   top: "100%",
   marginTop: CELL / 2,
-  textAlign: "center",
 } as const;
 
 /** One of the container's two clips, as large as the window. */
@@ -540,11 +554,16 @@ export function NowPlayingSheet() {
   // In edit mode every slot shows, outlined, and opens its card instead.
   const slotButton = (slot: number) => {
     const action = buttons[slot] ?? null;
-    if (editing) return <EditSlot key={slot} slot={slot} action={action} drag={slotDrag} />;
+    const place = (face: string, button: ReactNode) => (
+      <SlotPlace key={slot} face={face} moving={shown && !still}>
+        {button}
+      </SlotPlace>
+    );
+    if (editing) return place("edit", <EditSlot slot={slot} action={action} drag={slotDrag} />);
     const show =
       action === null ? "hidden" : nowPlayingSlotShow(action, slotSong, slotMenu.actions);
     if (action === null || show === "hidden") return null;
-    return <SlotButton key={slot} action={action} off={show === "off"} context={slotContext} />;
+    return place(action, <SlotButton action={action} off={show === "off"} context={slotContext} />);
   };
   // What edit mode dims: it shows through, takes no touches and screen readers skip it.
   const dimmed = {
@@ -622,48 +641,53 @@ export function NowPlayingSheet() {
                     paddingHorizontal: grid.margin - 12,
                   }}
                 >
-                  <ArrivingHeader
-                    className="flex-row items-center justify-between"
-                    style={{ height: CELL * 7 }}
-                  >
+                  <ArrivingHeader className="flex-row" style={{ height: CELL * 7 }}>
                     {/* In edit mode the header holds only Done, at the right; a drag down still closes. */}
-                    {editing ? (
-                      <View />
-                    ) : (
-                      <CloseHandle label={strings.playbackText.closeNowPlaying} ink={topInk} />
-                    )}
-                    {!editing && screen === "player" && view === "player" && (
-                      <PlayingFrom ink={topInk} />
-                    )}
-                    {/* A party running: its pill, the requests waiting (#48). */}
-                    {!editing && (
-                      <PartyPill
-                        ink={topInk}
-                        showing={
-                          screen === "queue" ? "queue" : view === "lyrics" ? "lyrics" : "cover"
-                        }
-                        openQueue={() => send({ type: "show", screen: "queue" })}
-                      />
-                    )}
-                    {editing && (
-                      <TextButton
-                        label={strings.playbackText.doneEditing}
-                        onPress={() => void send({ type: "done" })}
-                        ink={topInk}
-                        style={DONE}
-                      />
-                    )}
-                    {/* The playing song's card, anchored here; off while an unsearched entry's search runs. */}
-                    {!editing && songMenu !== "hidden" && (
-                      <IconButton
-                        icon={IconDotsVertical}
-                        ink={topInk}
-                        label={strings.playbackText.songMenu}
-                        disabled={songMenu === "off"}
-                        opensMenu
-                        onPress={openFullPlayingCard}
-                      />
-                    )}
+                    <Crossfade
+                      active={shown}
+                      swapKey={editing ? "edit" : "play"}
+                      duration={MOTION_MS.tabSwitch}
+                      style={editing ? EDIT_HEADER : HEADER}
+                    >
+                      {editing ? (
+                        <TextButton
+                          label={strings.playbackText.doneEditing}
+                          onPress={() => void send({ type: "done" })}
+                          ink={topInk}
+                          style={DONE}
+                        />
+                      ) : (
+                        <>
+                          <CloseHandle label={strings.playbackText.closeNowPlaying} ink={topInk} />
+                          <PlayingFrom
+                            ink={topInk}
+                            showing={screen === "player" && view === "player"}
+                          />
+                          {/* A party running: its pill, the requests waiting (#48). */}
+                          <PartyPill
+                            ink={topInk}
+                            showing={
+                              screen === "queue" ? "queue" : view === "lyrics" ? "lyrics" : "cover"
+                            }
+                            openQueue={() => send({ type: "show", screen: "queue" })}
+                          />
+                          {/* The playing song's card, anchored here; off while an unsearched entry's search runs. */}
+                          {songMenu !== "hidden" && (
+                            <IconButton
+                              icon={IconDotsVertical}
+                              renderIcon={(color) => (
+                                <TopGlyph icon={IconDotsVertical} color={color} />
+                              )}
+                              ink={topInk}
+                              label={strings.playbackText.songMenu}
+                              disabled={songMenu === "off"}
+                              opensMenu
+                              onPress={openFullPlayingCard}
+                            />
+                          )}
+                        </>
+                      )}
+                    </Crossfade>
                   </ArrivingHeader>
                 </DismissArea>
 
@@ -702,41 +726,49 @@ export function NowPlayingSheet() {
                       rise={rise}
                     >
                       <Animated.View className="flex-1" {...dimmed}>
-                        {item === null ? (
-                          <DismissArea style={{ flex: 1 }}>
-                            <View className="flex-1 items-center justify-center">
-                              <Text variant="subheadline" tone="secondary">
-                                {strings.playbackText.nothingIsPlaying}
-                              </Text>
-                            </View>
-                          </DismissArea>
-                        ) : (
-                          // Hidden while Related covers it, Lyrics stays open but follows no
-                          // playhead, and Back goes to the screens first.
-                          <PlayerOrLyrics
-                            view={view}
-                            inSight={playerPageInSight}
-                            lyricsName={strings.playbackText.lyrics}
-                            lyrics={
-                              <ArrivingPart when="screen" style={{ flex: 1 }}>
-                                <LyricsView
-                                  file={lyricsFile}
-                                  nonDTrackId={nonDTrackId}
-                                  item={item}
-                                  palette={palette}
-                                  gradient={nowPlayingGround.stops}
-                                  inSight={shown && screen === "player" && view === "lyrics"}
-                                  onShowPlayer={showPlayer}
-                                />
-                              </ArrivingPart>
-                            }
-                            player={
-                              <PartyCoverScreen value={shown && view === "player" ? screen : null}>
-                                <PlayerPane item={item} details={details} />
-                              </PartyCoverScreen>
-                            }
-                          />
-                        )}
+                        <Crossfade
+                          active={shown}
+                          swapKey={item === null ? "nothing" : "playing"}
+                          style={FILLS}
+                        >
+                          {item === null ? (
+                            <DismissArea style={{ flex: 1 }}>
+                              <View className="flex-1 items-center justify-center">
+                                <Text variant="subheadline" tone="secondary">
+                                  {strings.playbackText.nothingIsPlaying}
+                                </Text>
+                              </View>
+                            </DismissArea>
+                          ) : (
+                            // Hidden while Related covers it, Lyrics stays open but follows no
+                            // playhead, and Back goes to the screens first.
+                            <PlayerOrLyrics
+                              view={view}
+                              inSight={playerPageInSight}
+                              lyricsName={strings.playbackText.lyrics}
+                              lyrics={
+                                <ArrivingPart when="screen" style={{ flex: 1 }}>
+                                  <LyricsView
+                                    file={lyricsFile}
+                                    nonDTrackId={nonDTrackId}
+                                    item={item}
+                                    palette={palette}
+                                    gradient={nowPlayingGround.stops}
+                                    inSight={shown && screen === "player" && view === "lyrics"}
+                                    onShowPlayer={showPlayer}
+                                  />
+                                </ArrivingPart>
+                              }
+                              player={
+                                <PartyCoverScreen
+                                  value={shown && view === "player" ? screen : null}
+                                >
+                                  <PlayerPane item={item} details={details} />
+                                </PartyCoverScreen>
+                              }
+                            />
+                          )}
+                        </Crossfade>
                       </Animated.View>
 
                       <RelatedRiseArea>
@@ -761,29 +793,33 @@ export function NowPlayingSheet() {
                               className={`flex-row items-center ${footer.length === 1 ? "justify-center" : "justify-between"}`}
                               style={{ minHeight: CELL * 6 }}
                             >
-                              {footer}
+                              <LayoutAnimationConfig skipEntering>{footer}</LayoutAnimationConfig>
                             </View>
                             {/* Under the slots, in the sheet's bottom margin, so nothing above it moves. */}
-                            {editing && (
+                            <MotionPresence shown={editing} fades style={EDIT_NOTE}>
                               <Text
                                 variant="caption"
                                 tone="secondary"
-                                style={EDIT_NOTE}
+                                className="text-center"
                                 numberOfLines={1}
                               >
                                 {strings.playbackText.tapASlotToChooseItsAction}
                               </Text>
-                            )}
+                            </MotionPresence>
                           </ArrivingPart>
                         </DismissArea>
                       </RelatedRiseArea>
-                      {item !== null && !editing && (
+                      {item !== null && (
                         <ArrivingPart
                           when="foot"
                           pointerEvents="box-none"
                           style={StyleSheet.absoluteFill}
                         >
-                          <QueueEdgeMark onPress={openQueue} tapQueue={slotContext.tapQueue} />
+                          <QueueEdgeMark
+                            shown={!editing}
+                            onPress={openQueue}
+                            tapQueue={slotContext.tapQueue}
+                          />
                         </ArrivingPart>
                       )}
                     </ScreenPage>
