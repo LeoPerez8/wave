@@ -13,6 +13,7 @@ import kotlin.math.sin
  * Bending a shared contour keeps the two pages joined, even on Android 12. */
 internal class LiquidLens {
   private val edge = Path()
+  private val contour = FloatArray(33)
   private val band = Path()
   private val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
@@ -31,12 +32,13 @@ internal class LiquidLens {
     val position = if (reverse) progress else 1f - progress
     val centre = length * position
     edge.rewind()
-    for (i in 0..32) {
-      val t = i / 32f
+    for (i in contour.indices) {
+      val t = i.toFloat() / contour.lastIndex
       val d = (t - focus) * 4f
       val bow = -exp(-d * d)
       val wave = sin(2 * PI * (t + (1f - position) * .34)).toFloat()
       val x = centre + radius * (bow + .34f * wave)
+      contour[i] = x
       val y = t * span
       val px = if (vertical) y else x
       val py = if (vertical) x else y
@@ -46,29 +48,23 @@ internal class LiquidLens {
     canvas.clipRect(0, 0, a.width, a.height)
     val low = if (reverse) b else a
     val high = if (reverse) a else b
-    // Clip successive slices of the same recorded page. No bitmap copies,
-    // texture readbacks or shader compilation on the gesture path.
-    for (i in -5..4) {
-      val start = if (i == -5) -2f * length else i * radius / 4f
-      val end = if (i == 4) 2f * length else (i + 1) * radius / 4f
-      val offset = if (vertical) 0f else start
-      val top = if (vertical) start else 0f
-      band.rewind()
-      band.addPath(edge, offset, top)
-      if (vertical) {
-        band.lineTo(span, 4 * length + start)
-        band.lineTo(0f, 4 * length + start)
-      } else {
-        band.lineTo(4 * length + start, span)
-        band.lineTo(4 * length + start, 0f)
-      }
+    // The eight refracting strips share one narrow mask. Translate its clip,
+    // then undo that translation so only the lens shift affects the page.
+    liquidBands(contour, span, length, radius, { along, across, first ->
+      val x = if (vertical) across else along
+      val y = if (vertical) along else across
+      if (first) {
+        band.rewind()
+        band.moveTo(x, y)
+      } else band.lineTo(x, y)
+    }) { i, offset ->
       band.close()
+      val outer = i == -5 || i == 4
       canvas.save()
+      if (vertical) canvas.translate(0f, offset) else canvas.translate(offset, 0f)
       canvas.clipPath(band)
-      band.offset(if (vertical) 0f else end - start, if (vertical) end - start else 0f)
-      canvas.clipOutPath(band)
       val u = (i + .5f) / 4f
-      val shift = if (i == -5 || i == 4) 0f else -radius * u * exp(-3f * u * u) * 1.25f
+      val shift = if (outer) 0f else -radius * u * exp(-3f * u * u) * 1.25f - offset
       if (vertical) canvas.translate(0f, shift) else canvas.translate(shift, 0f)
       canvas.drawRenderNode(if (i < 0) low else high)
       canvas.restore()
