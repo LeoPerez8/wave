@@ -101,7 +101,7 @@ test("shows choices use the Portuguese catalogue", async () => {
 
 test("each Brazilian festival day names only followed performers, including on a saved Home", () => {
   const show = { ...ticketmasterShows(sample.events, "aurora")![0]!, id: "weekly:friday" };
-  const guest = { ...show, artistKey: "guest" };
+  const guest = { ...show, artistKey: "guest", festivalName: "Festival de Verão" };
   const input = {
     follows: [follow, { ...follow, key: "guest", name: "Guest" }],
     releases: [],
@@ -119,6 +119,10 @@ test("each Brazilian festival day names only followed performers, including on a
     ],
   };
   const feed = followFeed(input);
+  assert.deepEqual(
+    feed.showCards.map((s) => s.festivalName),
+    ["Festival de Verão", "Festival de Verão"],
+  );
   assert.deepEqual(
     feed.showCards.map((s) => s.artistNames),
     ["Aurora, Guest", undefined],

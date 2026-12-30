@@ -32,6 +32,7 @@ test("the work list groups active shows follows without exposing account data", 
 
 const event = {
   id: "festival-1",
+  festivalName: "Festival de Verão",
   status: "confirmed",
   source: "https://festival.example/day1",
   city: "Recife",
@@ -61,6 +62,7 @@ test("dry run, shared festival day, repeat and pending-only retry", async (t) =>
     shows.map((s) => s?.id),
     ["weekly:festival-1", "weekly:festival-1"],
   );
+  assert.equal(shows[0]?.festivalName, "Festival de Verão");
   assert.equal(shows[0]?.ticketUrl, event.source);
   assert.deepEqual((await apply(db, round, monday, true)).changes, []);
 });
