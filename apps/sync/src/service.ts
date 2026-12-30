@@ -1526,7 +1526,8 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
   const shows = withSession(async ({ url }, session) => {
     const params = showsParams(url.searchParams);
     if (!params) throw failure(400, "bad_request");
-    if (sources.length === 0) return proxiedAnswer(JSON.stringify({ shows: [], failed: [] }));
+    if (sources.length === 0 && params.countryCode !== "BR")
+      return proxiedAnswer(JSON.stringify({ shows: [], failed: [] }));
     await countUpstream(session.accountId, "shows", "maxShowLookupsPerDay");
     return proxiedAnswer(
       JSON.stringify(

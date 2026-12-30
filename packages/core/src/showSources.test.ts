@@ -241,3 +241,24 @@ test("a local-only Ticketmaster start in Rio cannot establish a UTC instant", ()
   };
   assert.deepEqual(mergeShows([local, utc], "BR", Date.parse("2028-01-01")), [local, utc]);
 });
+
+test("weekly tickets override duplicate listings and block superseded sessions", () => {
+  const listing = bandsintownShows([bit], artist, "BR")![0]!;
+  const old = { ...listing, id: "weekly:old" };
+  const moved = { ...old, id: "weekly:new", soldOut: true, startsAt: "2028-01-21T23:59:59" };
+  const answer = showsResponse({ shows: [moved], suppressed: [old], failed: [] }, "joao")!;
+  const next = { ...listing, id: "tm2", startsAt: "2028-01-21T20:00:00" };
+  const late = { ...listing, id: "tm3", startsAt: "2028-01-20T22:00:00" };
+  assert.deepEqual(
+    mergeShows([listing, next, late, ...answer.shows], "BR", 0, answer.suppressed).map((s) => [
+      s.id,
+      s.soldOut,
+    ]),
+    [
+      ["weekly:new", true],
+      ["tm3", undefined],
+    ],
+  );
+  assert.equal(showsResponse({ shows: [], suppressed: [{}], failed: [] }, "joao"), null);
+  assert.equal(showProvider("weekly:old"), "weekly");
+});

@@ -5,8 +5,7 @@
  */
 import {
   dueShowChecks,
-  mergeShows,
-  showProvider,
+  refreshedShows,
   showsPath,
   showsResponse,
   showCheckDay,
@@ -155,14 +154,10 @@ export const followShowsCheck = (ports: FollowShowsPorts) => {
                       follow.key,
                     );
                     if (tm === null && extra === null) return;
-                    const retained = cached.filter((show) => {
-                      const provider = showProvider(show.id);
-                      return provider === "ticketmaster"
-                        ? tm === null
-                        : extra === null || extra.failed.includes(provider);
-                    });
-                    const shows = mergeShows(
-                      [...(tm?.shows ?? []), ...(extra?.shows ?? []), ...retained],
+                    const shows = refreshedShows(
+                      cached,
+                      tm?.shows ?? null,
+                      extra,
                       country,
                       Date.now(),
                     );

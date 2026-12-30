@@ -93,12 +93,12 @@ const ShowCard = memo(function ShowCard({
     () => ({ name: artist.name, thumbPath: null, artworkPath: null }),
     [artist.name],
   );
-  const { openTickets, menu } = showActions(show, artist, copy);
+  const { openTickets, menu, names, city, hint } = showActions(show, artist, copy);
   return (
     <Press
       accessibilityRole="link"
-      accessibilityLabel={`${artist.name}, ${date.spoken}, ${show.city}, ${show.venue}${remaining ? ", " + copy.more(remaining) : ""}`}
-      accessibilityHint={copy.opensTickets}
+      accessibilityLabel={`${names}, ${date.spoken}, ${city}, ${show.venue}${remaining ? ", " + copy.more(remaining) : ""}`}
+      accessibilityHint={hint}
       onPress={openTickets}
       onLongPress={menu}
       haptic="selection"
@@ -132,10 +132,10 @@ const ShowCard = memo(function ShowCard({
           <ArtistImage artist={artistImage} size={CELL * 5} />
           <View>
             <Text numberOfLines={2} variant="body" weight={500}>
-              {artist.name}
+              {names}
             </Text>
             <Text numberOfLines={2} variant="footnote">
-              {show.city}
+              {city}
             </Text>
             <Text numberOfLines={2} variant="footnote" tone="secondary">
               {show.venue}
@@ -202,8 +202,13 @@ export function showActions(
   artist: FollowedArtist,
   copy: ReturnType<typeof useLocalisation>["strings"]["upcomingShows"],
 ) {
+  const names = show.artistNames ?? artist.name;
+  const city = show.soldOut ? copy.soldOut + " · " + show.city : show.city;
+  const hint = show.announcement ? copy.opensAnnouncement : copy.opensTickets;
   const openTickets = () => {
-    void Linking.openURL(show.ticketUrl).catch(() => showMessage(artist.name, copy.openFailed));
+    void Linking.openURL(show.ticketUrl).catch(() =>
+      showMessage(names, show.announcement ? copy.announcementFailed : copy.openFailed),
+    );
   };
   const goToArtist = () => {
     void openFollowedArtist(artist).catch(() => {});
@@ -211,7 +216,11 @@ export function showActions(
   // The long-press menu's entries, in order: the React overlay and the native host's plan.
   const entries: readonly MenuChoice[] = [
     { action: "goToArtist", label: copy.goToArtist, onPress: goToArtist },
-    { action: "openTickets", label: copy.openTickets, onPress: openTickets },
+    {
+      action: "openTickets",
+      label: show.announcement ? copy.openAnnouncement : copy.openTickets,
+      onPress: openTickets,
+    },
   ];
   const menu = () => {
     openOverlay({
@@ -231,7 +240,7 @@ export function showActions(
       ),
     });
   };
-  return { openTickets, entries, menu };
+  return { openTickets, entries, menu, names, city, hint };
 }
 
 export const showStubWidth = (fontScale: number) => STUB * Math.min(Math.max(1, fontScale), 1.5);

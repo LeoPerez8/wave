@@ -98,3 +98,34 @@ test("shows choices use the Portuguese catalogue", async () => {
   });
   assert.equal(entries[1]?.label, "Novas músicas e shows");
 });
+
+test("each Brazilian festival day names only followed performers, including on a saved Home", () => {
+  const show = { ...ticketmasterShows(sample.events, "aurora")![0]!, id: "weekly:friday" };
+  const guest = { ...show, artistKey: "guest" };
+  const input = {
+    follows: [follow, { ...follow, key: "guest", name: "Guest" }],
+    releases: [],
+    hidden: [],
+    countedPlays: [],
+    now,
+    country: "BR",
+    shows: [
+      show,
+      guest,
+      guest,
+      { ...show, artistKey: "unknown" },
+      { ...guest, id: "weekly:saturday", startsAt: "2026-12-29T21:00:00" },
+      { ...guest, suppressed: true, id: "weekly:cancelled" },
+    ],
+  };
+  const feed = followFeed(input);
+  assert.deepEqual(
+    feed.showCards.map((s) => s.artistNames),
+    ["Aurora, Guest", undefined],
+  );
+  assert.deepEqual(
+    feed.artistShows["guest"]?.map((s) => s.id),
+    ["weekly:friday", "weekly:saturday"],
+  );
+  assert.deepEqual(followFeed({ ...input, shows: feed.showCards }).showCards, feed.showCards);
+});

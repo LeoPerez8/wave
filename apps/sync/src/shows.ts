@@ -2,6 +2,7 @@ import {
   bandsintownShows,
   eventimShows,
   followArtistKey,
+  showsResponse,
   songkickArtistId,
   songkickShows,
   type FollowShow,
@@ -14,6 +15,7 @@ import {
   keepAnswer,
 } from "./proxy.ts";
 import type { Client } from "./turso.ts";
+import { weeklyLink } from "./weeklyLink.ts";
 
 export interface ShowSecrets {
   readonly BANDSINTOWN_APP_ID?: string;
@@ -249,6 +251,44 @@ export const showSources = (env: ShowSecrets): Source[] => {
   return sources;
 };
 
+// Keep the publisher's evidence and any extra fields out of the public projection.
+const publicShows = (value: unknown, key: string) => {
+  const shows: unknown = JSON.parse(String(value));
+  const parsed = showsResponse({ shows, failed: [] }, key);
+  if (!parsed || !Array.isArray(shows) || !shows.every((s) => s.artistKey === key))
+    throw new Error("Invalid calendar");
+  return parsed.shows.map((show) => {
+    const { id, artistKey, country, startsAt, venueStart, city, venue, ticketUrl } = show;
+    if (!/^weekly:\S+$/.test(id) || country !== "BR" || !weeklyLink(ticketUrl))
+      throw new Error("Invalid calendar entry");
+    return {
+      id,
+      artistKey,
+      country,
+      startsAt,
+      venueStart,
+      city,
+      venue,
+      ticketUrl,
+      ...(show.soldOut === true && { soldOut: true }),
+      ...(show.announcement === true && { announcement: true }),
+    };
+  });
+};
+
+const weeklyShows = async ({ db, artist }: Lookup) => {
+  const key = followArtistKey(artist);
+  const {
+    rows: [row],
+  } = await db.execute({
+    sql: "SELECT shows, suppressed FROM weekly_shows WHERE artist_key=?",
+    args: [key],
+  });
+  return row
+    ? { shows: publicShows(row.shows, key), suppressed: publicShows(row.suppressed, key) }
+    : { shows: [], suppressed: [] };
+};
+
 export const lookupShows = async (sources: Source[], options: LookupOptions) => {
   const lookup = { ...options, deadline: options.now() + LOOKUP_MS };
   // The deadline covers cache and database waits too. Keep each completed source.
@@ -257,11 +297,19 @@ export const lookupShows = async (sources: Source[], options: LookupOptions) => 
     timer = setTimeout(() => reject(new Error("Show lookup timed out")), LOOKUP_MS);
   });
   try {
-    const answers = await Promise.allSettled(
-      sources.map((source) => Promise.race([source.read(lookup, source), timeout])),
-    );
+    const [weekly, ...answers] = await Promise.allSettled([
+      options.countryCode === "BR" ? Promise.race([weeklyShows(lookup), timeout]) : null,
+      ...sources.map((source) => Promise.race([source.read(lookup, source), timeout])),
+    ] as const);
+    const calendar = weekly.status === "fulfilled" ? weekly.value : null;
     return {
-      shows: answers.flatMap((r) => (r.status === "fulfilled" ? r.value : [])),
+      shows: [
+        ...(calendar?.shows ?? []),
+        ...answers.flatMap((r) => (r.status === "fulfilled" ? r.value : [])),
+      ],
+      ...(calendar && { suppressed: calendar.suppressed }),
+      // Older clients reject the entire reply for any unknown name in failed.
+      ...(weekly.status === "rejected" && { weeklyFailed: true }),
       failed: sources.filter((_, i) => answers[i]?.status === "rejected").map((s) => s.name),
     };
   } finally {

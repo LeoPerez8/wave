@@ -220,7 +220,9 @@ export const createHomeFollow = (deps: HomeFollowDeps): HomeFollowShape => {
         })),
         shows: showCards.map((s) => ({
           id: s.id,
-          artist: artist(s.artistKey),
+          artist: s.artistNames ?? artist(s.artistKey),
+          ...(s.soldOut ? { soldOut: true } : {}),
+          ...(s.announcement ? { announcement: true } : {}),
           startsAt: s.startsAt,
           city: s.city,
           venue: s.venue,
