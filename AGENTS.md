@@ -80,7 +80,8 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 - Subagents run on Claude Opus or Codex, never Fable.
 - **Delivery: fast mode by default.** Branch under `fast/`, run the tests of the files you change,
   open the PR and merge it by the merge rule. The lane checks, the review and the gate come after
-  the delivery: CI skips the gate, publishes the ti APK, then runs the whole gate on main by itself.
+  the delivery: CI skips the gate, publishes the ti APK, then runs the whole gate on main by itself
+  (a PR that changes CI itself gets the gate before merging).
   Meanwhile run the lane checks, review the merged commit and watch that run
   (`gh run list --workflow CI --event workflow_dispatch`). What they find goes in the next
   delivery, never holding this one; a failed gate opens one issue, which that delivery's PR closes.
@@ -88,11 +89,12 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 - **Full mode.** Use it for a database migration, sync, a Worker or signing (a bug there can lose
   data, and the next delivery doesn't bring it back), for a loop's PR, for a PR from a fork, and
   when the owner asks for it. Branch without `fast/`; the lane checks and the review come before
-  the merge. A fast branch that turns out to touch one of these moves to a branch without `fast/`
-  before its PR opens.
+  the merge. A fast branch that turns out to touch one of these moves to a branch without `fast/`,
+  in a new PR if one is already open.
 - **Lane checks:** `pnpm test:affected`, the typecheck of each package you touched, `pnpm lint` and
-  `pnpm fallow:check --base origin/main` (the PR's base). After a fast merge, both compare with main
-  before it: `pnpm test:affected <merge>^1` and `--base <merge>^1`. Run them once per PR: in full
+  `pnpm fallow:check --base origin/main` (the PR's base). After a fast merge, they and the review compare with
+  main before it: `pnpm test:affected <merge>^1`, `--base <merge>^1` and `<merge>^1` as the review's
+  fixed point. Run them once per PR: in full
   mode, on the candidate you send to review. For a later commit (a review
   fix, a merge of main) run only the tests of the files it fixes: CI proves the rest. Never run whole
   suites (`pnpm test`) or Gradle in a lane to repeat what CI runs.

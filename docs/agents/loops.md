@@ -145,7 +145,7 @@ takes the trust away and restarts the count. Sign-in, data migrations, native de
 and release, CI and the repo's tooling, and the loops' own files always need the owner: `PROTECTED`
 in `scripts/loops/decide.ts` has the paths, and a new file of these kinds that it misses goes there. The one exception is the backend
 watch's billing rule, written in its definition's `emergency` and `acceptance`: the worker of a hard
-limit or an alarm merges its own PR once the merge rule in `AGENTS.md` is met, and deploys it.
+limit or an alarm merges its own PR once the merge rule in `AGENTS.md` is met in full mode, and deploys it.
 
 ## If the rule on `main` blocks a release
 
@@ -393,7 +393,7 @@ system's temporary folder, which the round deletes. The next round deletes what 
   this pace, and the 20 missed bugs that matter most, each with a file, a line and the change no
   test noticed. All of them are in `results.jsonl`. The type checker and other packages' tests
   aren't run, so they may still catch one.
-- **The order of work** is the files the most `fix/` PRs changed first. The seed decides the rest.
+- **The order of work** is the files the most `fix/` and `fast/fix/` PRs changed first. The seed decides the rest.
 - **Results are kept** in `~/.wave/loops/ci-quality/results.jsonl` for the 30 days of
   `coverage.maxAgeDays`, by the content of the file and of the tests that reach it. A changed file
   starts over. A new or changed test meets only the bugs the others missed, and a caught bug is
@@ -412,7 +412,7 @@ system's temporary folder, which the round deletes. The next round deletes what 
 - **`known.json` also lists tests:** those in `tests` can't run in a copy, so the files they reach
   get no bug. Those in `slow` run last. Those in `audits` only read the app's text, so they have no
   say on a bug.
-- **The inventory's weights** count the merged `fix/` PRs that touched each kind of place, with what
+- **The inventory's weights** count the merged `fix/` and `fast/fix/` PRs that touched each kind of place, with what
   can't be measured apart. In a place with 50 files or more, the kinds of bug share the weight by how
   often the code could have each. `node scripts/loops/ci-quality/measure.ts --inventory` prints it
   from today's history.
