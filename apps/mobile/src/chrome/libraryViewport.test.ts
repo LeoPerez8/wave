@@ -57,6 +57,7 @@ const [{ LibraryViewport }, { LibrarySurface }] = await loadWithStubs<
     `export const useLocalisation = () => ({language:"en",strings:{tabs:{library:"Library",playlists:"Playlists"}, settings:{followedArtists:"Followed"}, library:{noAudioIn:x=>x}}})`,
   ),
   "@/perf/perf": stubModule("export const useRenderCount = () => {}"),
+  "@/motion/MotionSlot": stubModule("export const MotionSlot = ({children}) => children"),
   "@/motion/menuRequest": stubModule("export const openArmedAnchoredMenu = () => {}"),
   "@/selection/useHomeSelection": stubModule(
     "export const useHomeSelection = () => ({end:()=>globalThis.__librarySurface.calls.push('end')})",
