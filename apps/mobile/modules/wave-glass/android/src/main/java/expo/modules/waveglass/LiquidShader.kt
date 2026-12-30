@@ -13,29 +13,60 @@ internal class LiquidShader {
   private val shader = RuntimeShader(SOURCE)
   private val atlas = RenderNode("Liquid pages")
 
+  private var lastProgress = Float.NaN
+  private var lastVelocity = Float.NaN
+  private var lastFocus = Float.NaN
+  private var lastReverse = false
+  private var lastVertical = false
+  private var left: RenderNode? = null
+  private var right: RenderNode? = null
+
   fun draw(canvas: Canvas, a: RenderNode, b: RenderNode, progress: Float,
            direction: String, focus: Float, velocity: Float) {
     val width = a.width
     val height = a.height
-    atlas.setPosition(0, 0, width * 2, height)
-    val input = atlas.beginRecording()
-    try {
-      input.drawRenderNode(a)
-      input.translate(a.width.toFloat(), 0f)
-      input.drawRenderNode(b)
-    } finally {
-      atlas.endRecording()
+    // Display lists reference the live child nodes, including late artwork.
+    // Only rebuild the two draw commands when their layout or identity changes.
+    val rebuild = left !== a || right !== b || atlas.width != width * 2 ||
+      atlas.height != height || !atlas.hasDisplayList()
+    if (rebuild) {
+      atlas.setPosition(0, 0, width * 2, height)
+      val input = atlas.beginRecording()
+      try {
+        input.drawRenderNode(a)
+        input.translate(width.toFloat(), 0f)
+        input.drawRenderNode(b)
+      } finally {
+        atlas.endRecording()
+      }
+      shader.setFloatUniform("size", width.toFloat(), height.toFloat())
+      left = a
+      right = b
     }
     val reverse = direction == "right" || direction == "down"
     val vertical = direction == "up" || direction == "down"
-    shader.setFloatUniform("size", width.toFloat(), height.toFloat())
-    shader.setFloatUniform("motion", progress, velocity, focus, if (reverse) -1f else 1f)
-    shader.setFloatUniform("vertical", if (vertical) 1f else 0f)
-    atlas.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"))
+    val moved = progress != lastProgress || velocity != lastVelocity ||
+      focus != lastFocus || reverse != lastReverse
+    if (rebuild || moved) {
+      shader.setFloatUniform("motion", progress, velocity, focus, if (reverse) -1f else 1f)
+      lastProgress = progress
+      lastVelocity = velocity
+      lastFocus = focus
+      lastReverse = reverse
+    }
+    if (rebuild || vertical != lastVertical || moved) {
+      if (rebuild || vertical != lastVertical) {
+        shader.setFloatUniform("vertical", if (vertical) 1f else 0f)
+        lastVertical = vertical
+      }
+      atlas.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"))
+    }
     canvas.drawRenderNode(atlas)
   }
 
   fun release() {
+    left = null
+    right = null
     if (atlas.hasDisplayList()) {
       atlas.discardDisplayList()
       atlas.setRenderEffect(null)

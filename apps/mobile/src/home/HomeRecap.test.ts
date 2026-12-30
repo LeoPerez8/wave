@@ -29,7 +29,7 @@ const [{ HomeRecap }] = await loadWithStubs<[typeof import("./HomeRecap.tsx")]>(
     "@/components/Text": stubModule('export const PlainText = "text";'),
     "@/components/textVariants": stubModule("export const titleLine = () => ({});"),
     "./recapFields": stubModule(
-      "export const useRecapTint = () => ({ ink: '#fff' }), useRecapFieldUri = () => undefined;",
+      "export const useRecapTint = () => ({ ink: '#fff' }), useRecapFieldSource = () => undefined;",
     ),
     "react-native": stubModule(`export const ScrollView = "scroll", Image = "image", View = "view";
       export const useWindowDimensions = () => ({ width: 390, fontScale: 1 });`),

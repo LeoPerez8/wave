@@ -15,6 +15,7 @@ const [{ RecapPoster }] = await loadWithStubs<[typeof import("./RecapPoster.tsx"
     "react-native-svg": {
       Svg: '"svg"',
       Circle: '"circle"',
+      Path: '"path"',
       Defs: '"defs"',
       LinearGradient: '"gradient"',
       Rect: '"rect"',

@@ -123,6 +123,9 @@ test("an expanded cover swipes to another poster, tap or Back restores controls,
     act(share);
     state.taste = { age: 42 };
     act(() => tree.update(screen()));
+    assert.equal(all("poster")[0]!.props.taste, undefined);
+    assert.equal(all("poster")[1]!.props.taste.age, 42);
+    assert.equal(all("poster")[2]!.props.taste, undefined);
     const exported = all("share")[0]!.props.renderPoster(360);
     assert.equal(exported.props.index, 5);
     assert.equal(exported.props.onExpandCover, undefined);
