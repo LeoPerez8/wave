@@ -95,7 +95,6 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
     "@/lib/screenReader": stubModule(
       "export const useScreenReader = () => globalThis.__coverViewer.reader;",
     ),
-    "@/nowPlaying/sheet": stubModule("export const openNowPlayingFromMiniPlayer = () => {};"),
     "@/localisation/localisation": stubModule(`
       import { catalogueOf } from ${core};
       const localisation = { language: "en", strings: catalogueOf("en") };

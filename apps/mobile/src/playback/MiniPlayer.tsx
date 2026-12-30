@@ -260,6 +260,11 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
       // Caught while it still goes back into the pill, the sheet leaves from where it is.
       openFrom.set(Math.min(sheetOffset.get(), sheetHeight.get()));
       const start = beginNowPlayingDragOnUi();
+      // Refused: the player is opening from an earlier touch, and this one is over.
+      if (start === null) {
+        openRevision.set(-1);
+        return;
+      }
       // JS checks the menus' claim again: this copy of it can lag (#1604).
       scheduleOnRN(beginNowPlayingDrag, revision, start);
     },

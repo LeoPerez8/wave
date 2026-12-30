@@ -343,7 +343,7 @@ test("a late end of an earlier spring doesn't overwrite the phase the UI thread 
 
 test("a swipe up a long-press menu owned on JS falls back, however far the UI thread moved it", () => {
   const revision = menuTouchOwnership.get().revision;
-  const start = sheet.beginNowPlayingDragOnUi();
+  const start = sheet.beginNowPlayingDragOnUi() ?? undefined;
   // The menu claimed the touch before JS heard the drag begin.
   menuTouchOwnership.claim();
   sheet.sheetOffset.set(300);
@@ -364,7 +364,7 @@ test("a swipe up begun as a close ends keeps the finger: JS hearing that end lat
   // JS is busy as the close's spring ends and the next swipe up begins.
   state.queue = [];
   settle(lastSpring());
-  const start = sheet.beginNowPlayingDragOnUi();
+  const start = sheet.beginNowPlayingDragOnUi() ?? undefined;
   flush(1);
   assert.equal(sheet.isNowPlayingShown(), false, "JS hears the close's end first");
   sheet.endNowPlayingDragOnUi(-500, -1200, revision);
