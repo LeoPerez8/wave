@@ -1,6 +1,6 @@
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { spineEntries, type IndexEntry } from "@wave/core";
-import { useCallback, useMemo, useState, type RefObject } from "react";
+import { useCallback, useId, useMemo, useState, type RefObject } from "react";
 import type { LayoutChangeEvent } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
 
@@ -27,6 +27,11 @@ export interface Spine {
   readonly onHeadLayout: (event: LayoutChangeEvent) => void;
   /** The list's scroll, when the spine goes up with a tall head (`AlphabetSpine`). */
   readonly scroll?: SharedValue<number> | undefined;
+  /**
+   * The `nativeID` for the view around the list, which the plate's glass shows through. It holds
+   * the page's background and the list, never the spine: glass can't be inside its own backdrop.
+   */
+  readonly backdropId: string;
 }
 
 /**
@@ -65,6 +70,7 @@ export const useSpineEntries = (
     (event: LayoutChangeEvent) => setHeadHeight(event.nativeEvent.layout.height),
     [],
   );
+  const backdropId = `wave-backdrop-spine-${useId()}`;
   const show = entries.length > 0;
   return {
     show,
@@ -76,5 +82,6 @@ export const useSpineEntries = (
     headHeight,
     onHeadLayout,
     scroll,
+    backdropId,
   };
 };

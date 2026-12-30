@@ -6,6 +6,7 @@ import {
   spineStep,
   type IndexEntry,
   MOTION_MS,
+  RADIUS,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { memo, useCallback, useMemo, useState } from "react";
@@ -16,7 +17,6 @@ import Animated, {
   type SharedValue,
   useAnimatedStyle,
   useDerivedValue,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withTiming,
@@ -25,6 +25,7 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { useChromeInset } from "@/chrome/chrome";
 import { Text } from "@/components/Text";
+import { Glass } from "@/glass/Glass";
 import { ENTRY } from "@/motion/entry";
 
 import { spineLetterChange } from "./spineLetterChange";
@@ -44,15 +45,15 @@ const PLATE = CELL * 10;
 const PLATE_TEXT = { letters: "index", years: "title1", months: "title2" } as const;
 /** The plate sits this far left of the spine's touch target, clear of the thumb. */
 const PLATE_GAP = CELL * 2;
-/** How small the plate starts as it grows in. */
-const PLATE_FROM = 0.92;
 /**
- * The plate's fade. It keeps running with reduce motion on (the plate then
- * only fades, without growing), as dialogs do.
+ * The plate's fade, at its final size: no zoom under its glass, as on a floating card (#1647).
+ * It keeps running with reduce motion on, as dialogs do.
  */
 const FADE = { easing: ENTRY.ease, reduceMotion: ReduceMotion.Never } as const;
 
 type Props = {
+  /** `nativeID` of the view around the list, which the plate's glass shows through (`Spine`). */
+  backdropId: string;
   /** The list's letters, years or months (Core `spineEntries`, `dateSpineEntries`), each with the row it starts on. */
   entries: readonly IndexEntry[];
   /** Called once per letter change; jump the list to that row. */
@@ -74,22 +75,36 @@ type Props = {
 /** Nothing holds the spine in place: it follows its head. */
 const LOOSE = -1;
 
-/** What the spine shows: the place last chosen, and whether a finger still holds it. */
-type Chosen = { readonly letter: string | null; readonly held: boolean };
+/**
+ * What the spine shows: the place last chosen, whether a finger still holds it, and whether the
+ * plate is on screen, its fade out included: its glass is mounted only then, so a scroll with the
+ * plate hidden records no backdrop.
+ */
+type Chosen = {
+  readonly letter: string | null;
+  readonly held: boolean;
+  readonly plate: boolean;
+};
 
 /**
  * Wave's signature move: a thin, tracked A–Z spine on the right edge, every
- * letter in a fixed place; a list sorted by date has its years or months there (#2660). Dragging it sets the letter in a plate beside the
+ * letter in a fixed place; a list sorted by date has its years or months there (#2660). Dragging it sets the letter in a glass plate beside the
  * finger, jumps the list there with a haptic tick per letter, and leaves the
  * list in view underneath.
  */
-export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0, scroll }: Props) {
+export function AlphabetSpine({
+  backdropId,
+  entries,
+  onJump,
+  topRow,
+  headHeight = 0,
+  scroll,
+}: Props) {
   const { strings, language } = useLocalisation();
-  const reduceMotion = useReducedMotion();
   const chromeInset = useChromeInset();
   const { fontScale } = useWindowDimensions();
   const [space, setSpace] = useState(0);
-  const [chosen, setChosen] = useState<Chosen>({ letter: null, held: false });
+  const [chosen, setChosen] = useState<Chosen>({ letter: null, held: false, plate: false });
   const heldLetter = useSharedValue<string | null>(null);
 
   const { layout, top } = useMemo(
@@ -121,14 +136,18 @@ export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0, scroll 
   const followStyle = useAnimatedStyle(() => ({ transform: [{ translateY: followed.get() }] }));
   const move = useCallback(
     (entry: IndexEntry) => {
-      setChosen({ letter: entry.letter, held: true });
+      setChosen({ letter: entry.letter, held: true, plate: true });
       void Haptics.selectionAsync();
       onJump(entry);
     },
     [onJump],
   );
   const release = useCallback(() => {
-    setChosen((current) => ({ letter: current.letter, held: false }));
+    setChosen((current) => ({ ...current, held: false }));
+  }, []);
+  // Not while a finger took the spine again as the plate faded.
+  const hidePlate = useCallback(() => {
+    setChosen((current) => (current.held ? current : { ...current, plate: false }));
   }, []);
   const moveOnUI = (y: number) => {
     "worklet";
@@ -157,7 +176,12 @@ export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0, scroll 
     onFinalize: () => {
       "worklet";
       // Out in half the time it came in, so the rows it lands on are clear at once.
-      shown.set(withTiming(0, { duration: MOTION_MS.tap / 2, ...FADE }));
+      shown.set(
+        withTiming(0, { duration: MOTION_MS.tap / 2, ...FADE }, (finished) => {
+          "worklet";
+          if (finished === true) scheduleOnRN(hidePlate);
+        }),
+      );
       heldLetter.set(null);
       // Once the plate is gone, so it never moves with the spine.
       heldAt.set(
@@ -177,20 +201,13 @@ export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0, scroll 
       Math.max(0, railHeight - PLATE),
       Math.max(0, fingerY.get() + CELL - PLATE / 2),
     );
-    const amount = shown.get();
-    return {
-      opacity: amount,
-      transform: [
-        { translateY: top },
-        { scale: reduceMotion ? 1 : PLATE_FROM + (1 - PLATE_FROM) * amount },
-      ],
-    };
+    return { opacity: shown.get(), transform: [{ translateY: top }] };
   });
 
   const step = (direction: 1 | -1) => {
     const entry = spineStep(entries, topRow(), direction, chosen.letter);
     if (entry === undefined) return;
-    setChosen({ letter: entry.letter, held: false });
+    setChosen({ letter: entry.letter, held: false, plate: false });
     onJump(entry);
     AccessibilityInfo.announceForAccessibility(spineName(entry.letter, language));
   };
@@ -210,13 +227,14 @@ export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0, scroll 
           pointerEvents="none"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          className="absolute items-center justify-center bg-fill"
+          className="absolute items-center justify-center"
           style={[
             { top: 0, right: grid.spineHit + PLATE_GAP, minWidth: PLATE, height: PLATE },
             kind !== "letters" && styles.datePlate,
             plateStyle,
           ]}
         >
+          {chosen.plate && <Glass backdropId={backdropId} cornerRadius={RADIUS.overlay} />}
           <Text variant={PLATE_TEXT[kind]} allowFontScaling={false} numberOfLines={1}>
             {chosen.letter === null ? null : spineName(chosen.letter, language)}
           </Text>

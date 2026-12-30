@@ -4,7 +4,7 @@
  * permission to round content containers: rows and fields stay square (`none`).
  */
 export const RADIUS = {
-  /** Flat fields, row containers and the spine plate. */
+  /** Flat fields and row containers. */
   none: 0,
   /** The explicit E badge and a playlist row's mosaic. */
   badge: 3,
@@ -16,7 +16,7 @@ export const RADIUS = {
   choice: 12,
   /** Recap's one corner, tiles and share images included. */
   recap: 16,
-  /** Dialog and menu cards, and a toast of more than one line. */
+  /** Dialog and menu cards, the spine's plate, and a toast of more than one line. */
   overlay: 24,
 } as const;
 

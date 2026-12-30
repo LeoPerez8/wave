@@ -234,6 +234,10 @@ export function SongList<T>({
   });
   const { render, still, model, menu, checks } = rows;
   const inset = spine?.show ? spine.rowInset : 0;
+  // What the spine plate's glass shows through: the rows over the page's background.
+  const backdrop = spine?.show
+    ? { nativeID: spine.backdropId, className: "flex-1 bg-background" }
+    : { className: "flex-1" };
   const placed = useCallback(
     (props: LegendListRenderItemProps<T>) => {
       const { item, index } = props;
@@ -349,10 +353,12 @@ export function SongList<T>({
     <RowChecksContext value={checks}>
       <RowInsetContext value={inset}>
         {dragSelect === undefined ? (
-          listView
+          <View {...backdrop} collapsable={false}>
+            {listView}
+          </View>
         ) : (
           <GestureDetector gesture={dragSelect.gesture}>
-            <View ref={frameRef} className="flex-1" collapsable={false} onLayout={onFrameLayout}>
+            <View {...backdrop} ref={frameRef} collapsable={false} onLayout={onFrameLayout}>
               {listView}
             </View>
           </GestureDetector>
@@ -360,6 +366,7 @@ export function SongList<T>({
       </RowInsetContext>
       {spine?.show && (
         <AlphabetSpine
+          backdropId={spine.backdropId}
           entries={spine.entries}
           onJump={spine.onJump}
           topRow={spine.topRow}
