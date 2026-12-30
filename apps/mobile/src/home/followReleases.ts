@@ -15,7 +15,7 @@ import { namedWork } from "@/lib/stepped";
 import { dontPlayExplicit } from "@/settings/dontPlayExplicit";
 import { followedArtistsEnabled } from "@/settings/followedArtists";
 import { currentFollowCountry } from "@/settings/followCountry";
-import { showsConfigured } from "@/library/showNotifications";
+import { showsConfigured } from "@/library/showsAvailability";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { withSearchTurn } from "@/ytmusic/searchAllowance";
 import { YtMusic, type YtMusicError } from "@/ytmusic/YtMusic";

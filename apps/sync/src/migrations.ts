@@ -687,6 +687,14 @@ const MIGRATIONS: readonly Migration[] = [
       "DROP TABLE timeline_owners",
     ],
   },
+  {
+    id: "0036_show_budgets",
+    statements: [
+      `CREATE TABLE show_budgets (
+        source TEXT PRIMARY KEY, day INTEGER NOT NULL, count INTEGER NOT NULL, next_at INTEGER NOT NULL
+      )`,
+    ],
+  },
 ];
 
 /**

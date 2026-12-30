@@ -21,8 +21,6 @@ const ALLOWED: Record<string, string> = {
     "the last visit's lists, each replaced once its own read answers",
   "home/ytAlbumSongCounts.ts#useYtAlbumSongCounts: store()":
     "the store itself, made once; the hook subscribes to it",
-  "library/FollowButton.tsx#FollowCard: showsNotificationsEnabled()":
-    "a state's first value; coming back to Wave reads it again",
   "library/hooks.ts#usePlaylists: knownPlaylists()":
     "what shows until the playlists' own subscribed read answers",
   "library/ReleaseDateSheet.tsx#ReleaseDateCard: today()":

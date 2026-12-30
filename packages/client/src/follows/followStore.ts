@@ -13,12 +13,7 @@ import {
   type FollowReleaseCache,
 } from "../db/followReleases.ts";
 import { saveFollow, selectFollow, selectFollows, type FollowTarget } from "../db/follows.ts";
-import {
-  markShowNotified,
-  readFollowShows,
-  saveFollowShows,
-  type FollowShowCacheRow,
-} from "../db/followShows.ts";
+import { readFollowShows, saveFollowShows, type FollowShowCacheRow } from "../db/followShows.ts";
 
 export interface FollowStore<E = unknown> {
   readonly listFollows: Effect.Effect<readonly FollowedArtist[], E>;
@@ -39,8 +34,6 @@ export interface FollowStore<E = unknown> {
   ) => Effect.Effect<ReturnType<typeof followReleaseListening>, E>;
   readonly followShowCache: Effect.Effect<ReturnType<typeof readFollowShows>, E>;
   readonly saveFollowShows: (row: FollowShowCacheRow) => Effect.Effect<void, E>;
-  /** Claims a show for its one notification: false when it was already claimed. */
-  readonly markShowNotified: (id: string) => Effect.Effect<boolean, E>;
 }
 
 /** The store straight over [db]; [saved] hears each follow a check changed (it waits to sync). */
@@ -63,5 +56,4 @@ export const databaseFollowStore = (
   followReleaseListening: (releases) => Effect.sync(() => followReleaseListening(db, releases)),
   followShowCache: Effect.sync(() => readFollowShows(db)),
   saveFollowShows: (row) => Effect.sync(() => saveFollowShows(db, row)),
-  markShowNotified: (id) => Effect.sync(() => markShowNotified(db, id, Date.now())),
 });

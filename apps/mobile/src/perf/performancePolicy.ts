@@ -101,7 +101,7 @@ export const NETWORK_SEEDS = [
     "schedulePreDownload",
   ].map((name) => `native/waveYtMusic.ts#${name}`),
   ...["album", "watchSong", "lyrics"].map((name) => `native/waveYtDownloads.ts#${name}`),
-  // The sync service's routes, Genius's and Ticketmaster's among them, sent with the session.
+  // The sync service's routes, Genius and shows among them, sent with the session.
   "native/waveAccount.ts#request",
 ];
 
@@ -787,7 +787,7 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
   "sync/askWaveService.ts#askWaveService": {
     kind: "opening",
     reason:
-      "Home and a followed artist's page start the Ticketmaster shows check only when one is due (checkDue). Each call waits for a settled turn, re-checks the switch and country, goes to the sync service's Ticketmaster routes only with a Wave account signed in, and fails without asking when Android says the phone is offline. A check costs at most two calls per artist (@wave/client's followShowsCheck.ts, which the phone gives this ask).",
+      "Home and a followed artist's page start the shows check only when one is due (checkDue). Each call waits for a settled turn, re-checks the switch and country, goes to the sync service's show routes only with a Wave account signed in, and fails without asking when Android says the phone is offline. A check costs at most three calls per artist (@wave/client's followShowsCheck.ts, which the phone gives this ask).",
     deferred: {
       settlement: "screen",
       connectivity: "android",

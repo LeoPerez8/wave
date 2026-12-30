@@ -1,7 +1,6 @@
 import {
   readFollowShows,
   saveFollowShows,
-  markShowNotified,
   type FollowShowCacheRow,
 } from "@wave/client/db/followShows";
 import {
@@ -35,12 +34,10 @@ import { type LibraryStoreAccess, LibraryStoreError } from "./libraryStoreAccess
 
 /** The Library store's follows, their shows and releases, and the follow suggestions dismissed. */
 export interface FollowStore {
-  /** Each shows-level artist's Ticketmaster attraction, country and last shows, and the show ids already notified. */
+  /** Each shows-level artist's Ticketmaster attraction, country and last shows. */
   readonly followShowCache: Effect.Effect<ReturnType<typeof readFollowShows>, LibraryStoreError>;
   /** Replaces one artist's saved shows (a new country replaces the old country's). */
   readonly saveFollowShows: (row: FollowShowCacheRow) => Effect.Effect<void, LibraryStoreError>;
-  /** Claims a show for its one notification: false when it was already claimed. */
-  readonly markShowNotified: (id: string) => Effect.Effect<boolean, LibraryStoreError>;
   readonly followReleaseCache: Effect.Effect<FollowReleaseCache, LibraryStoreError>;
   /** Replaces [key]'s kept releases; [deezerId], when given, is kept with them. */
   readonly saveFollowReleases: (
@@ -96,10 +93,6 @@ export const followStore = ({ db, attempt, writeAttempt }: LibraryStoreAccess): 
   return {
     followShowCache: attempt("read shows", (db) => readFollowShows(db)),
     saveFollowShows: (row) => writeAttempt("save shows", () => saveFollowShows(db, row)),
-    markShowNotified: (id) =>
-      writeAttempt("claim show", () => markShowNotified(db, id, Date.now())).pipe(
-        Effect.tap((claimed) => Effect.sync(() => claimed && followSaved())),
-      ),
     followReleaseCache: attempt("read follow release cache", (db) => readFollowReleases(db)),
     saveFollowReleases: (key, releases, checkedAt, deezerId) =>
       writeAttempt("save follow releases", () =>

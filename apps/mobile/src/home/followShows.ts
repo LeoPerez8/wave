@@ -1,17 +1,16 @@
 import { readHomeFollow } from "./knownHomeFollow";
-import { formatDate, type FollowCheckContext } from "@wave/core";
+import { type FollowCheckContext } from "@wave/core";
 import { followShowsCheck } from "@wave/client/follows/followShowsCheck";
 import * as Effect from "effect/Effect";
 import { LibraryStore } from "@/library/LibraryStore";
 
 import { followedArtistsEnabled } from "@/settings/followedArtists";
 import { currentFollowCountry } from "@/settings/followCountry";
-import { showsConfigured, showsNotificationsEnabled } from "@/library/showNotifications";
+import { showsConfigured } from "@/library/showsAvailability";
 import { showChecksToday } from "@/library/showChecksToday";
-import { WaveNative, online } from "@/native/waveNative";
+import { online } from "@/native/waveNative";
 import { askWaveService } from "@/sync/askWaveService";
 import { waveSignedIn } from "@/sync/waveSignedIn";
-import { currentLocalisation } from "@/localisation/localisation";
 import { settledTurnEffect } from "@/lib/backgroundWork";
 import { namedWork } from "@/lib/stepped";
 const savedListeners = new Set<() => void>();
@@ -24,7 +23,7 @@ export const subscribeFollowShows = (listener: () => void): (() => void) => {
 };
 /**
  * The shared show check (`@wave/client`) over the phone's settings. The native module sends
- * each call to the sync service's Ticketmaster routes with the session JS never sees.
+ * each call to the sync service's show routes with the session JS never sees.
  */
 const check = followShowsCheck({
   configured: showsConfigured,
@@ -37,19 +36,6 @@ const check = followShowsCheck({
   settle: settledTurnEffect.pipe(namedWork("Follows shows check")),
   saved: () => {
     for (const listener of savedListeners) listener();
-  },
-  notifications: {
-    enabled: showsNotificationsEnabled,
-    post: (artist, show) => {
-      const { language, strings } = currentLocalisation();
-      WaveNative.postShowNotification?.(
-        show.id,
-        artist.name,
-        `${formatDate(language, new Date(show.startsAt))}, ${show.city}, ${show.venue}`,
-        show.ticketUrl,
-        strings.shows.channel,
-      );
-    },
   },
 });
 /** Shared by Home, artist pages and the daily background task (`followCheckTask.ts`). */

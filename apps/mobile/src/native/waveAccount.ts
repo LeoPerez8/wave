@@ -43,7 +43,7 @@ declare class WaveAccountModule extends NativeModule<{
    */
   deleteAccount(webClientId: string): Promise<WaveSession | null>;
   /**
-   * Sends `POST /v1/push`, `GET /v1/pull?since=…`, a Genius or Ticketmaster
+   * Sends `POST /v1/push`, `GET /v1/pull?since=…`, a Genius or shows
    * request, a collaborative playlist's (Core's `isCollaborationRequest`) or
    * the update pass (`GET /v1/update-pass`), a gallery page (Core's `lookGalleryPath`) or an
    * apply of a community Look (`POST /v1/looks/apply`) with the session; any other route rejects with

@@ -25,17 +25,16 @@ export interface FollowLevelEntry {
   readonly action: FollowLevel | "unfollow";
   readonly label: string;
   readonly checked: boolean;
-  readonly line?: string;
 }
-/** What decides whether the shows level is offered: Ticketmaster's key and a country. */
+/** What decides whether the shows level is offered: a signed-in Wave account and a country. */
 interface ShowsOptions {
   readonly showsAvailable?: boolean;
   readonly country?: string;
 }
 /**
  * The one rule for the shows level, shared by the level card, the row icons
- * and their legend: offered with Ticketmaster's key and a country, and kept
- * for a follow already at shows (say, synced from a phone that has the key)
+ * and their legend: offered with a signed-in Wave account and a country, and kept
+ * for a follow already at shows (say, synced from another phone)
  * so its level never goes unseen or gets dropped by a tap.
  */
 const offersShows = (level: FollowLevel | null, options: ShowsOptions): boolean =>
@@ -48,7 +47,6 @@ const showsIconLabel = (strings: Catalogue, country: string | undefined): string
 export const followLevelEntries = (
   level: FollowLevel | null,
   options: ShowsOptions & {
-    readonly notificationsDenied?: boolean;
     readonly strings?: Catalogue;
   } = {},
 ): readonly FollowLevelEntry[] => [
@@ -63,9 +61,6 @@ export const followLevelEntries = (
           action: "shows" as const,
           label: (options.strings ?? en).shows.level,
           checked: level === "shows",
-          ...(options.notificationsDenied
-            ? { line: (options.strings ?? en).shows.notificationsOff }
-            : {}),
         },
       ]
     : []),
@@ -268,7 +263,7 @@ const oncePerKey = (releases: readonly FollowRelease[]): FollowRelease[] => {
   });
 };
 /**
- * Played and hidden releases never return; show notification receipts survive country changes.
+ * Played and hidden releases never return.
  * Only a release the owner can play is a card (`ytMusic`, on unless false, is YT Music's switch);
  * `followReleasesToSearch` names the others a check looks for.
  */
@@ -278,7 +273,6 @@ export const followFeed = (
     readonly ytMusic?: boolean;
     readonly shows?: readonly FollowShow[];
     readonly country?: string;
-    readonly notified?: readonly string[];
   },
 ) => {
   const follows = new Map(input.follows.map((f) => [f.key, f]));
@@ -309,12 +303,10 @@ export const followFeed = (
     showIds.add(show.id);
     return true;
   });
-  const notified = new Set(input.notified);
   const ytMusic = input.ytMusic !== false;
   return {
     showCards,
     artistShows,
-    toNotify: showCards.filter((s) => !notified.has(s.id)),
     releaseCards:
       input.enabled === false
         ? []
@@ -661,6 +653,8 @@ export const releaseCaptionLine = (
   `${strings.newReleases[release.type]} · ${releaseDateLine(release.releaseDate, now, strings)}`;
 
 export interface FollowShow {
+  /** Venue wall time when a source also supplies the absolute start. */
+  readonly venueStart?: string;
   readonly id: string;
   readonly artistKey: string;
   readonly country: string;
@@ -719,12 +713,19 @@ export const ticketmasterShows = (value: unknown, artistKey: string): FollowShow
     )
       return [];
     const start = e.dates.start;
+    const venueStart =
+      typeof start.localDate === "string" &&
+      /^\d{4}-\d\d-\d\d$/.test(start.localDate) &&
+      typeof start.localTime === "string" &&
+      /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(start.localTime)
+        ? start.localDate + "T" + start.localTime
+        : undefined;
     // Date-only shows remain visible through the local show date.
     const startsAt =
       typeof start.dateTime === "string"
         ? start.dateTime
         : typeof start.localDate === "string"
-          ? start.localDate + "T23:59:59"
+          ? (venueStart ?? start.localDate + "T23:59:59")
           : "";
     if (!Number.isFinite(Date.parse(startsAt))) return [];
     return [
@@ -733,6 +734,7 @@ export const ticketmasterShows = (value: unknown, artistKey: string): FollowShow
         artistKey,
         country: v.country.countryCode.toUpperCase(),
         startsAt,
+        ...(venueStart ? { venueStart } : {}),
         city: v.city.name,
         venue: v.name,
         ticketUrl: e.url,

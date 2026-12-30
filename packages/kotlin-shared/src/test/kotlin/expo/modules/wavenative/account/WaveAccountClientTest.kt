@@ -403,6 +403,7 @@ class WaveAccountClientTest {
     FakeWaveService { Reply(200, """{"page":{"totalElements":0}}""") }.use { service ->
       val client = signedIn(service)
       val allowed = listOf(
+        "/v1/shows?artist=Sigur%20R%C3%B3s&countryCode=BR",
         "/v1/ticketmaster/attractions?keyword=Coldplay",
         "/v1/ticketmaster/attractions?keyword=Simon%20%26%20Garfunkel",
         "/v1/ticketmaster/attractions?keyword=Bj%C3%B6rk%20AC%2FDC!'()*",
@@ -423,6 +424,9 @@ class WaveAccountClientTest {
         "GET" to "/v1/ticketmaster/events?attractionId=K1%2F..&countryCode=BR",
         "GET" to "/v1/ticketmaster/events?countryCode=BR&attractionId=K1",
         "GET" to "/v1/ticketmaster/venues?id=1",
+        "GET" to "/v1/shows?artist=A&countryCode=br",
+        "GET" to "/v1/shows?artist=A&countryCode=BR&url=x",
+        "POST" to "/v1/shows?artist=A&countryCode=BR",
       ))
         assertEquals("$method $path", WaveAccountFailure.FORBIDDEN_REQUEST, failure { client.request(method, path, null) })
       assertEquals(allowed.size, service.received.size)

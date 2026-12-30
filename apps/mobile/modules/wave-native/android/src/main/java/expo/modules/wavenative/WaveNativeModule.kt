@@ -453,12 +453,6 @@ class WaveNativeModule : Module() {
         mapOf("code" to code, "name" to java.util.Locale("", code).getDisplayCountry(display))
       }.sortedWith(compareBy(java.text.Collator.getInstance(display)) { it["name"] })
     }
-    /** Shows notifications: whether they can post, Android's settings for them, and posting one. */
-    Function("showNotificationsEnabled") { expo.modules.wavenative.shows.ShowNotifications.enabled(context) }
-    Function("openShowNotificationSettings") { expo.modules.wavenative.shows.ShowNotifications.settings(context) }
-    Function("postShowNotification") { id: String, title: String, body: String, url: String, channel: String ->
-      expo.modules.wavenative.shows.ShowNotifications.post(context, id, title, body, url, channel)
-    }
     /** A new invite's notification, on its own channel; false when it couldn't post. */
     Function("postInviteNotification") { id: String, title: String, body: String, channel: String ->
       expo.modules.wavenative.invites.InviteNotifications.post(context, id, title, body, channel)

@@ -265,7 +265,7 @@ test("operational records are counted against their lifecycles", async () => {
   assert.deepEqual(later.inventory?.providerUsage, {
     rows: 1,
     mostPerAccount: 1,
-    limitPerAccount: 3,
+    limitPerAccount: 4,
   });
   assert.equal(later.result, "compatible");
 });
@@ -416,18 +416,20 @@ test("a session unused for 90 days is counted as expired, apart from the valid o
   await pull(service, phone);
 });
 
-test("an account holding more provider-usage rows than its three categories is flagged; three is not", async () => {
+test("only provider-usage rows beyond the four categories are flagged", async () => {
   const service = await harness();
   await service.signIn();
   await service.signIn({ sub: "google-sub-2", email: "bia@example.com" });
   const accounts = await service.db.execute("SELECT id FROM accounts ORDER BY created_at, rowid");
   const [first, second] = accounts.rows.map((row) => String(row.id));
-  // Three categories for account-1, as the service counts them; four for account-2, from before.
+  // Only account-2 has a retired category.
   const day = Math.floor(service.now / DAY_MS);
   for (const [account, upstream] of [
+    [first, "shows"],
     [first, "genius"],
     [first, "ticketmaster:attractions"],
     [first, "ticketmaster:events"],
+    [second, "shows"],
     [second, "genius"],
     [second, "ticketmaster:attractions"],
     [second, "ticketmaster:events"],
@@ -452,6 +454,6 @@ test("an account holding more provider-usage rows than its three categories is f
   });
   assert.equal(report.result, "incompatible");
   assert.deepEqual(report.findings, [
-    { code: "provider-usage-over-limit", account: "account-2", count: 4, limit: 3 },
+    { code: "provider-usage-over-limit", account: "account-2", count: 5, limit: 4 },
   ]);
 });

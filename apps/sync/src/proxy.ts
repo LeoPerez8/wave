@@ -1,9 +1,9 @@
 /**
- * What the service's provider routes (Genius and Ticketmaster) share: one fixed request to
+ * What the service's provider routes share: one fixed request to
  * a provider, answered from Cloudflare's cache when another phone asked it
  * lately, and otherwise from the provider, with the Worker's own key. An
  * answer is cached by the provider request alone, never by the account that
- * asked. Only a successful JSON answer gets through: anything else, the
+ * asked. Only a successful answer of the expected type gets through: anything else, the
  * provider's error body included, is the caller's failure.
  *
  * Nothing here logs: a request names a song or an artist.
@@ -36,14 +36,16 @@ export interface UpstreamRequest {
   readonly ttlSeconds: number;
   /** Values an answer may never hold (the provider's key). */
   readonly secrets: readonly string[];
+  readonly html?: boolean;
+  readonly timeoutMs?: number;
 }
 
 import { sha256Hex } from "@wave/core";
 
-/** What a provider answered: its JSON as text, or a failure (with its status when it answered). */
+/** A successful body, or a failure with any status and retry delay the provider sent. */
 export type UpstreamResult =
   | { readonly ok: true; readonly body: string }
-  | { readonly ok: false; readonly status: number | null };
+  | { readonly ok: false; readonly status: number | null; readonly retryAfter?: string | null };
 
 /** What the proxy names itself to providers. */
 const PROXY_USER_AGENT = "Wave (https://github.com/LeoPerez8/wave)";
@@ -57,7 +59,7 @@ const UPSTREAM_TIMEOUT_MS = 10_000;
  * runs all of `askUpstream` against a stand-in.
  */
 export const timedFetch = (url: string, init: RequestInit): Promise<Response> =>
-  fetch(url, { ...init, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+  fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
 
 /**
  * Where [request]'s answer is cached: a URL on the service's own [origin]
@@ -103,7 +105,7 @@ const isJsonAnswer = (response: Response, body: string): boolean =>
 
 /**
  * Asks the provider [request], with no redirect followed: its body when it
- * answered 200 with JSON that holds none of [request]'s secrets, a failure
+ * answered 200 with the expected type and none of [request]'s secrets, a failure
  * otherwise. Never rejects.
  */
 export const askUpstream = async (
@@ -115,17 +117,25 @@ export const askUpstream = async (
     response = await upstream.fetch(request.url, {
       headers: { "user-agent": PROXY_USER_AGENT, ...request.headers },
       redirect: "manual",
+      ...(request.timeoutMs === undefined
+        ? {}
+        : {
+            signal: AbortSignal.timeout(Math.min(request.timeoutMs, UPSTREAM_TIMEOUT_MS)),
+          }),
     });
   } catch {
     return { ok: false, status: null };
   }
   if (response.status !== 200) {
     await response.body?.cancel().catch(() => {});
-    return { ok: false, status: response.status };
+    return { ok: false, status: response.status, retryAfter: response.headers.get("retry-after") };
   }
   try {
     const body = await response.text();
-    if (!isJsonAnswer(response, body)) return { ok: false, status: response.status };
+    const valid = request.html
+      ? /^text\/html\b/i.test(response.headers.get("content-type") ?? "")
+      : isJsonAnswer(response, body);
+    if (!valid) return { ok: false, status: response.status };
     if (holdsSecret(body, request.secrets)) return { ok: false, status: response.status };
     return { ok: true, body };
   } catch {

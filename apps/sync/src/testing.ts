@@ -434,6 +434,7 @@ export interface RequestOptions {
 }
 
 export interface HarnessOptions {
+  readonly shows?: SyncServiceOptions["shows"];
   readonly updatePassSigningKey?: string;
   readonly googleDesktopClientId?: string;
   readonly allowedEmails?: string;
@@ -492,6 +493,7 @@ export const harness = async (options: HarnessOptions = {}, db?: Client): Promis
     limits,
     log: (message) => logs.push(message),
     upstream,
+    ...(options.shows === undefined ? {} : { shows: options.shows }),
     wait: (ms) => pace.wait(ms),
     ...(ticketmasterKey === null
       ? {}
