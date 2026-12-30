@@ -108,6 +108,9 @@ const [{ PlayingFrom }] = await loadWithStubs<[typeof import("./PlayingFrom.tsx"
       import { createElement } from ${react};
       export const Text = (props) => createElement("words", props);
     `),
+    "@/motion/Crossfade": stubModule(
+      `export const Crossfade = ({ children }) => children ?? null;`,
+    ),
     "@/motion/Press": stubModule(`
       import { createElement } from ${react};
       export const Press = (props) => createElement("press", props);

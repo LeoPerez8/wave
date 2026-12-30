@@ -1575,6 +1575,9 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "nowPlaying/playerCarry.tsx#carries": {
+    bound: "one entry each for Now Playing's cover, title and artist, while the player draws them",
+  },
   "nowPlaying/playerMorph.tsx#playerViews": {
     bound: "one entry per part Now Playing shares with the mini player, eight at most",
   },

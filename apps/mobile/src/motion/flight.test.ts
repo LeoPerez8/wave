@@ -3,92 +3,18 @@ import { afterEach, beforeEach, mock, test } from "node:test";
 import { createElement, Fragment, type ReactNode } from "react";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 
-import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import { drawnStyle as flat, flightStubs, phone, viewAt as view } from "../perf/flightPhoneStub.ts";
+import { loadWithStubs } from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-/** The phone the stubs stand for: a clock the test moves, and Android's animation scale. */
-interface Phone {
-  scale: number;
-  reach: number;
-  running: Map<object, (ms: number) => void>;
-}
-const phone: Phone = { scale: 1, reach: 0, running: new Map() };
-Object.assign(globalThis, { __flightPhone: phone });
-
-const react = JSON.stringify(import.meta.resolve("react"));
 const [flight, layer] = await loadWithStubs<
   [typeof import("./flight.ts"), typeof import("./FlightLayer.tsx")]
 >([import.meta.resolve("./flight.ts"), import.meta.resolve("./FlightLayer.tsx")], {
-  ...nativeStubs(),
-  "react-native": stubModule(`
-    export const View = "view", Text = "text";
-    export const StyleSheet = { absoluteFill: {} };
-    export const Dimensions = { get: () => ({ width: 384, height: 832 }) };
-    export const useWindowDimensions = () => ({ width: 384, height: 832, fontScale: 1 });
-  `),
-  "react-native-worklets": stubModule(`
-    export const scheduleOnRN = (run, ...args) => run(...args);
-    export const scheduleOnUI = (run, ...args) => run(...args);
-  `),
-  // A timing runs on the test's clock, from wherever the value is when it's set.
-  "react-native-reanimated": stubModule(`
-    import { createElement, useEffect, useState } from ${react};
-    const { running } = globalThis.__flightPhone;
-    export const Easing = { linear: at => at };
-    export const ReduceMotion = {};
-    export const interpolateColor = (at, _, [from, to]) => at < 0.5 ? from : to;
-    const mix = (from, to, at) => typeof to === "number" ? from + (to - from) * at
-      : Object.fromEntries(Object.keys(to).map(key => [key, mix(from[key], to[key], at)]));
-    export const withTiming = (to, { duration }, done) => ({ timing: true, to, duration, done });
-    export const makeMutable = value => {
-      const heard = new Set();
-      const put = next => { value = next; for (const hear of [...heard]) hear(); };
-      const self = {
-        get: () => value,
-        heard,
-        set: next => {
-          running.delete(self);
-          if (next?.timing !== true) return put(next);
-          const from = value;
-          let spent = 0;
-          running.set(self, ms => {
-            spent += ms;
-            const at = next.duration > 0 ? Math.min(1, spent / next.duration) : 1;
-            if (at === 1) running.delete(self);
-            put(mix(from, next.to, at));
-            if (at === 1) next.done?.(true);
-          });
-        },
-      };
-      return self;
-    };
-    export const useAnimatedStyle = read => ({ live: read });
-    export const useAnimatedReaction = (prepare, react) => {
-      const [value] = useState(() => globalThis.__flightDrag);
-      useEffect(() => {
-        let before = null;
-        const hear = () => { const now = prepare(); react(now, before); before = now; };
-        hear();
-        value.heard.add(hear);
-        return () => value.heard.delete(hear);
-      }, []);
-    };
-    export const createAnimatedComponent = component => component;
-    export default { View: props => createElement("view", props), createAnimatedComponent };
-  `),
-  "./motionDuration": stubModule(`
-    export const motionDuration = ms => ms * globalThis.__flightPhone.scale;
-    export const timingConfig = duration => ({ duration });
-  `),
-  "@/chrome/chromeReach": stubModule(
-    `export const chromeReach = { get: () => globalThis.__flightPhone.reach };`,
-  ),
-  "expo-image": stubModule(`export const Image = "image";`),
-  "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#eee";`),
+  ...flightStubs,
 });
 const { endFlight, flights, returnFlight, startFlight } = flight;
-const { FlightEnd, FlightLayer, useFlightProgress } = layer;
+const { FlightEnd, FlightLayer, useFlightHeading, useFlightProgress } = layer;
 
 /** A gesture's position. */
 const dragValue = (start: number) => {
@@ -111,13 +37,6 @@ const page: Rect = { left: 0, top: 0, right: 384, bottom: 384 };
 let tree: ReactTestRenderer;
 /** Where each destination measures, by the part it is the end of. */
 let places: Record<string, Rect | undefined>;
-const view = (place: () => Rect | undefined) => ({
-  measureInWindow: (tell: (x: number, y: number, width: number, height: number) => void) => {
-    const { left, top, right, bottom } = place() ?? { left: 0, top: 0, right: 0, bottom: 0 };
-    tell(left, top, right - left, bottom - top);
-  },
-});
-
 const show = (screen: ReactNode) =>
   act(async () => {
     const content = createElement(Fragment, null, createElement(FlightLayer), screen);
@@ -138,13 +57,6 @@ const end = (part: string, extra: object = {}) =>
     part,
   );
 
-const flat = (style: unknown): Record<string, unknown> =>
-  Array.isArray(style)
-    ? Object.assign({}, ...style.map(flat))
-    : (((style as { live?: () => object } | undefined)?.live?.() ?? style ?? {}) as Record<
-        string,
-        unknown
-      >);
 const hosts = (type: string): ReactTestInstance[] =>
   tree.root.findAll((node) => (node.type as unknown) === type);
 /** The boxes the copies cover on screen now. */
@@ -436,4 +348,53 @@ test("only the last flights are kept to fly home", async () => {
     [...flights.get().keys()],
     [4, 5, 6, 7, 8, 9, 10, 11].map((at) => `shape:${at}`),
   );
+});
+
+const nameFrom = (place: object = {}) => ({
+  parts: { name: { draw: { text: "Name" }, from: { at: { ...row, right: 120 }, size: 15 } } },
+  ...place,
+});
+
+test("a title that takes two lines where it lands isn't flown as one", async () => {
+  await tap(nameFrom());
+  places["name"] = { left: 60, top: 40, right: 360, bottom: 104 };
+  await show(end("name", { size: 26 }));
+  assert.deepEqual(copies(), []);
+  await show(null);
+  await tap(nameFrom());
+  // As tall, but one line of a larger type.
+  await show(end("name", { size: 40 }));
+  assert.equal(copies().length, 1);
+});
+
+test("an end that stays leaves its flight landed, to fly home when its page says so", async () => {
+  await tap();
+  await show(end("portrait", { stays: true }));
+  await imageLoads();
+  await pass(600);
+  await show(null);
+  assert.deepEqual(copies(), []);
+  assert.equal(flights.get().get("artist")?.stage, "resting");
+  await show(end("portrait", { stays: true }));
+  await act(async () => void returnFlight("artist", { portrait: { image: "file:///b" } }));
+  assert.deepEqual(copies(), [page]);
+  // What it carries home is what its page shows by now.
+  assert.deepEqual(hosts("image")[0]!.props.source, { uri: "file:///b" });
+});
+
+test("a screen reads where the flight is heading until it is over", async () => {
+  const heard: string[] = [];
+  const Reads = () => {
+    heard.push(useFlightHeading("artist"));
+    return null;
+  };
+  const both = () => createElement(Fragment, null, createElement(Reads), end("portrait"));
+  await tap();
+  await show(both());
+  await imageLoads();
+  await pass(600);
+  await act(async () => void returnFlight("artist"));
+  await imageLoads();
+  await pass(600);
+  assert.deepEqual([...new Set(heard)], ["to", "rest", "from", ""]);
 });

@@ -62,6 +62,12 @@ export const MOTION_MS = {
   splashExit: 400,
   /** Now Playing's artwork ground crossfading on a track change. */
   artworkCrossfade: 700,
+  /** Now Playing's cover, title and artist flying to Lyrics' header and back. */
+  coverToLyrics: 560,
+  /** The same three flying to Share Song's card and back. */
+  coverToShare: 640,
+  /** An accepted party request going down to its place in the queue. */
+  requestAccepted: 760,
 } as const;
 
 /**

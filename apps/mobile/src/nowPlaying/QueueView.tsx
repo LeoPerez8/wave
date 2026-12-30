@@ -176,6 +176,7 @@ export function QueueHeader({
         item={item}
         onShowPlayer={onShowPlayer}
         showsAdder
+        turns
         animateChange={visible && !reduced}
         trailing={
           <View className="flex-row">

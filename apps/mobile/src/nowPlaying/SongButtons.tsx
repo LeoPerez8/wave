@@ -5,8 +5,8 @@ import IconThumbDownFilled from "@tabler/icons-react-native/IconThumbDownFilled"
 import IconDownload from "@tabler/icons-react-native/IconDownload";
 import IconPlaylistAdd from "@tabler/icons-react-native/IconPlaylistAdd";
 import IconRefreshAlert from "@tabler/icons-react-native/IconRefreshAlert";
-import { isDisliked, nowPlayingDownload, ICON } from "@wave/core";
-import { useEffect, useRef, useState } from "react";
+import { isDisliked, MOTION_MS, nowPlayingDownload, ICON } from "@wave/core";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import Animated, {
@@ -30,6 +30,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { useMissingSongDownloadStatus, useYtDownloadStatus } from "@/ytmusic/YtDownloads";
 
 import type { SlotChange } from "./ChangeSlotMenu";
+import { useNowPlayingShown } from "./sheet";
 import {
   nowPlayingSongActions,
   songActionFailed,
@@ -194,16 +195,25 @@ export function DownloadButton({
     setRequestedDownload(null);
   }, [target?.trackId]);
   const justCompleted = state.kind === "downloaded" && requestedDownload === target?.trackId;
+  const shown = useNowPlayingShown();
+  // Its states are different buttons, so what fades is the whole of them. The ring that closes
+  // on a finished download is its own change.
+  const inPlace = (face: string, button: ReactNode) => (
+    <Crossfade active={shown} swapKey={face} duration={MOTION_MS.tabSwitch}>
+      {button}
+    </Crossfade>
+  );
   if (target === null) return null;
   const download = (): void => {
     setRequestedDownload(state.kind === "downloaded" ? null : target.trackId);
     void nowPlayingSongActions.download(target).catch(songActionFailed);
   };
   if (state.kind === "downloaded")
-    return (
+    return inPlace(
+      justCompleted ? "busy" : "downloaded",
       <IconButton {...change} label={strings.playbackText.downloadedTapToDelete} onPress={download}>
         <ProgressRing fraction={1} complete animateCompletion={justCompleted} />
-      </IconButton>
+      </IconButton>,
     );
 
   if (state.kind === "waiting" || state.kind === "progress") {
@@ -229,20 +239,24 @@ export function DownloadButton({
       style: BOX,
     } as const;
     // Nothing to tap while it waits or downloads, but in a slot it still long-presses.
-    return change === undefined ? (
-      <View accessible {...progress}>
-        <Crossfade swapKey={state.kind}>{face}</Crossfade>
-      </View>
-    ) : (
-      <Press {...change} {...progress}>
-        <Crossfade swapKey={state.kind}>{face}</Crossfade>
-      </Press>
+    return inPlace(
+      "busy",
+      change === undefined ? (
+        <View accessible {...progress}>
+          <Crossfade swapKey={state.kind}>{face}</Crossfade>
+        </View>
+      ) : (
+        <Press {...change} {...progress}>
+          <Crossfade swapKey={state.kind}>{face}</Crossfade>
+        </Press>
+      ),
     );
   }
 
   const failed = state.kind === "failed";
   const Icon = failed ? IconRefreshAlert : IconDownload;
-  return (
+  return inPlace(
+    "idle",
     <IconButton
       {...change}
       icon={Icon}
@@ -250,7 +264,7 @@ export function DownloadButton({
       accessibilityHint={failed ? strings.playbackText.triesTheDownloadAgain : undefined}
       tone="secondary"
       onPress={download}
-    />
+    />,
   );
 }
 

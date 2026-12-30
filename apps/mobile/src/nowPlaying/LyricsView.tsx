@@ -43,7 +43,7 @@ import {
   type ReactNode,
   type ComponentRef,
 } from "react";
-import { ActivityIndicator, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   LayoutAnimationConfig,
   interpolateColor,
@@ -65,6 +65,9 @@ import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import { Crossfade } from "@/motion/Crossfade";
+import { MotionPresence } from "@/motion/MotionPresence";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { MotionSlot, enterContent, leaveContent } from "@/motion/MotionSlot";
 import { Press } from "@/motion/Press";
 import { rowTransition } from "@/motion/rowTransition";
@@ -92,6 +95,8 @@ import {
 import { isPlayheadLive, playhead, playheadVisibility } from "./playhead";
 import { RelatedRiseArea } from "./ScreenPages";
 import { TrackHeader } from "./TrackHeader";
+import { LYRICS_FLIGHT } from "./playerCarry";
+import { useLyricsArrival } from "./PlayerOrLyrics";
 import { geniusAboutKey, useGenius, type GeniusAboutCard } from "./useGenius";
 import { useLibraryLyrics, type LibraryLyricsShown } from "./useLibraryLyrics";
 import { useLyricsTranslation, type TranslationShown } from "./useLyricsTranslation";
@@ -124,6 +129,20 @@ interface Picking {
 
 /** The backdrop of a selected line: the ink, faint. */
 const useSelectedFill = (): string => withOpacity(useThemeColor("foreground"), 0.12);
+
+/** The ground of a line picked to share, under its words. */
+function PickedGround({ picked }: { picked: boolean }) {
+  const backgroundColor = useSelectedFill();
+  return (
+    <MotionPresence
+      shown={picked}
+      fades
+      style={[StyleSheet.absoluteFill, { backgroundColor, borderRadius: LINE_INSET.borderRadius }]}
+    >
+      {null}
+    </MotionPresence>
+  );
+}
 
 /** How wide each line's translation skeleton is, by its place: ragged, as lyrics are. */
 const TRANSLATION_SKELETON = ["64%", "48%", "72%", "56%", "68%"] as const;
@@ -426,7 +445,6 @@ const SyncedLine = memo(function SyncedLine({
   const [foreground, secondary] = useThemeColor(["foreground", "secondary"]);
   const translationLit = withOpacity(foreground, 0.72);
   const dim = picking ? secondary : dimTone;
-  const selectedFill = useSelectedFill();
   const reduceMotion = useReducedMotion();
   const on = picking ? selected : current;
   const lit = useSharedValue(on ? 1 : 0);
@@ -483,8 +501,9 @@ const SyncedLine = memo(function SyncedLine({
         // Picking gives its own haptic, another one for a tap that can't select.
         haptic={picking ? undefined : "selection"}
         depth={0.015}
-        style={[LINE_INSET, picking && selected && { backgroundColor: selectedFill }]}
+        style={LINE_INSET}
       >
+        {picking && <PickedGround picked={selected} />}
         {/* The room around the words grows with them; the backdrop around it stays the Press's. */}
         <Animated.View style={sizes.syncedLine}>
           {line.text === "" ? (
@@ -492,16 +511,18 @@ const SyncedLine = memo(function SyncedLine({
           ) : karaoke && current && !picking ? (
             <KaraokeText line={line} highlights={highlights} dimTone={dimTone} sizes={sizes} />
           ) : (
-            <Text
-              verbatim
-              variant="title2"
-              weight={500}
-              tone="none"
-              animated
-              style={[sizes.words, tint]}
-            >
-              <HighlightedLine text={line.text} highlights={highlights} />
-            </Text>
+            <MotionSwap swapKey={highlights.length > 0 ? "highlighted" : "plain"} wraps>
+              <Text
+                verbatim
+                variant="title2"
+                weight={500}
+                tone="none"
+                animated
+                style={[sizes.words, tint]}
+              >
+                <HighlightedLine text={line.text} highlights={highlights} />
+              </Text>
+            </MotionSwap>
           )}
           <LineTranslation loading={translating}>
             {translation !== null ? (
@@ -572,6 +593,7 @@ function SyncedLyrics({
   dimTone: string;
 } & LyricsInsightsProps) {
   useRenderCount("SyncedLyrics");
+  const moving = useContext(LyricsMoving);
   const lines = useMemo(
     () => (karaoke ? karaokeLyricLines(sourceLines) : sourceLines),
     [sourceLines, karaoke],
@@ -865,7 +887,11 @@ function SyncedLyrics({
           sizes={sizes}
         />
       ))}
-      {!isPicking && annotations !== null && <MoreInsights referents={annotations.unplaced} />}
+      {!isPicking && annotations !== null && (
+        <Animated.View entering={moving ? enterContent : undefined}>
+          <MoreInsights referents={annotations.unplaced} />
+        </Animated.View>
+      )}
     </PinchableLyrics>
   );
 }
@@ -895,7 +921,6 @@ function UnsyncedLyrics({
 } & LyricsInsightsProps) {
   const { strings } = useLocalisation();
   const moving = useContext(LyricsMoving);
-  const selectedFill = useSelectedFill();
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const linesTop = useSharedValue(0);
   const sizes = useLyricsScaleStyles(scale);
@@ -949,27 +974,27 @@ function UnsyncedLyrics({
             </>
           );
           // A tap can't seek here, so only a line with highlights takes a touch: a long press.
-          if (highlights.length === 0) {
-            return (
-              <Animated.View key={at} layout={moving ? rowTransition : undefined}>
-                <View style={style}>{shown}</View>
-              </Animated.View>
-            );
-          }
+          const touched = highlights.length > 0;
           return (
             <Animated.View key={at} layout={moving ? rowTransition : undefined}>
-              <Press
-                verbatim
-                accessibilityLabel={
-                  under.translation === null ? line : `${line}. ${under.translation}`
-                }
-                accessibilityHint={strings.playbackText.longPressForGeniussAnnotations}
-                {...lineAnnotations(highlights)}
-                depth={0.015}
-                style={style}
-              >
-                {shown}
-              </Press>
+              <MotionSwap swapKey={touched ? "highlighted" : "plain"} wraps>
+                {!touched ? (
+                  <View style={style}>{shown}</View>
+                ) : (
+                  <Press
+                    verbatim
+                    accessibilityLabel={
+                      under.translation === null ? line : `${line}. ${under.translation}`
+                    }
+                    accessibilityHint={strings.playbackText.longPressForGeniussAnnotations}
+                    {...lineAnnotations(highlights)}
+                    depth={0.015}
+                    style={style}
+                  >
+                    {shown}
+                  </Press>
+                )}
+              </MotionSwap>
             </Animated.View>
           );
         }
@@ -992,9 +1017,9 @@ function UnsyncedLyrics({
                 LINE_INSET,
                 { minHeight: CELL * 6, justifyContent: "center" },
                 under.translation !== null && { paddingBottom: CELL },
-                selected && { backgroundColor: selectedFill },
               ]}
             >
+              <PickedGround picked={selected} />
               <Text
                 verbatim
                 variant="title2"
@@ -1015,7 +1040,9 @@ function UnsyncedLyrics({
         );
       })}
       {picking === null && annotations !== null && (
-        <MoreInsights referents={annotations.unplaced} />
+        <Animated.View entering={moving ? enterContent : undefined}>
+          <MoreInsights referents={annotations.unplaced} />
+        </Animated.View>
       )}
     </PinchableLyrics>
   );
@@ -1051,22 +1078,28 @@ function PickingBar({
   onNext: () => void;
 }) {
   const { strings } = useLocalisation();
+  const picked =
+    count === 0
+      ? strings.playbackText.selectUpToValueLines(MAX_SHARED_LYRIC_LINES)
+      : strings.playbackText.valueOfValue(count, MAX_SHARED_LYRIC_LINES);
   return (
     <View
       className="flex-row items-center justify-between"
       style={{ minHeight: grid.row + CELL * 2, gap: CELL }}
     >
       <TextButton label={strings.playbackText.cancel} onPress={onCancel} />
-      <Text
-        variant="subheadline"
-        tone="secondary"
-        className="flex-1 text-center"
-        accessibilityLiveRegion="polite"
-      >
-        {count === 0
-          ? strings.playbackText.selectUpToValueLines(MAX_SHARED_LYRIC_LINES)
-          : strings.playbackText.valueOfValue(count, MAX_SHARED_LYRIC_LINES)}
-      </Text>
+      <View className="flex-1">
+        <MotionSwap swapKey={picked} align="center" wraps>
+          <Text
+            variant="subheadline"
+            tone="secondary"
+            className="text-center"
+            accessibilityLiveRegion="polite"
+          >
+            {picked}
+          </Text>
+        </MotionSwap>
+      </View>
       <TextButton label={strings.playbackText.next} onPress={onNext} disabled={count === 0} />
     </View>
   );
@@ -1293,6 +1326,7 @@ export function LyricsView({
   );
   const reduced = useReducedMotion();
   const moving = inSight && !reduced;
+  const arrival = useLyricsArrival();
   const path = file?.path ?? null;
   const library = useLibraryLyrics(file?.id ?? null, path);
   const nonD = useNonDLyrics(file === null ? nonDTrackId : null);
@@ -1448,64 +1482,78 @@ export function LyricsView({
                     item={item}
                     onShowPlayer={onShowPlayer}
                     artworkRef={registerArtwork}
+                    animateChange={moving}
+                    flight={LYRICS_FLIGHT}
                   />
                 </View>
-                {lines !== null && (
-                  // The icon's 48dp target reaches past the margin, so the glyph lines up with it.
-                  <View className="flex-row" style={{ marginRight: -12 }}>
-                    {shown?.kind === "synced" && (
-                      <IconButton
-                        icon={IconMicrophone2}
-                        label={strings.playbackText.karaoke}
-                        accessibilityRole="switch"
-                        accessibilityState={{ checked: karaokeOn }}
-                        tone={karaokeOn ? "accent" : "secondary"}
-                        onPress={() => setKaraokeOn(!karaokeOn)}
-                      />
+                <Animated.View style={arrival.buttons}>
+                  <Crossfade
+                    active={moving}
+                    swapKey={
+                      lines === null ? "none" : shown?.kind === "synced" ? "synced" : "plain"
+                    }
+                    duration={MOTION_MS.tabSwitch}
+                  >
+                    {lines !== null && (
+                      // The icon's 48dp target reaches past the margin, so the glyph lines up with it.
+                      <View className="flex-row" style={{ marginRight: -12 }}>
+                        {shown?.kind === "synced" && (
+                          <IconButton
+                            icon={IconMicrophone2}
+                            label={strings.playbackText.karaoke}
+                            accessibilityRole="switch"
+                            accessibilityState={{ checked: karaokeOn }}
+                            tone={karaokeOn ? "accent" : "secondary"}
+                            onPress={() => setKaraokeOn(!karaokeOn)}
+                          />
+                        )}
+                        <TranslateButton
+                          on={translationOn}
+                          onPress={() => setLyricsTranslationOn(!translationOn)}
+                        />
+                        <IconButton
+                          icon={IconShare3}
+                          label={strings.playbackText.shareLyrics}
+                          onPress={() => setPicked({ song, selection: null })}
+                        />
+                      </View>
                     )}
-                    <TranslateButton
-                      on={translationOn}
-                      onPress={() => setLyricsTranslationOn(!translationOn)}
-                    />
-                    <IconButton
-                      icon={IconShare3}
-                      label={strings.playbackText.shareLyrics}
-                      onPress={() => setPicked({ song, selection: null })}
-                    />
-                  </View>
-                )}
+                  </Crossfade>
+                </Animated.View>
               </View>
             )}
           </MotionSlot>
         </DismissArea>
       </RelatedRiseArea>
       <LyricsMoving value={moving}>
-        <LayoutAnimationConfig skipEntering>
-          <Animated.View
-            className="flex-1"
-            key={shown?.kind ?? "reading"}
-            entering={moving ? enterContent : undefined}
-            exiting={moving ? leaveContent : undefined}
-          >
-            <LyricsBody
-              shown={shown}
-              song={song}
-              dimTone={dimTone}
-              karaoke={karaokeOn}
-              picking={picking}
-              retry={nonD.shown === null ? library.retry : nonD.retry}
-              translation={translation.shown}
-              retryTranslation={translation.retry}
-              about={about}
-              loadingNote={loadingNote}
-              noInsights={noInsights}
-              failed={failed}
-              retryGenius={retryGenius}
-              annotations={annotations}
-              scale={scale}
-            />
-          </Animated.View>
-        </LayoutAnimationConfig>
+        <Animated.View className="flex-1" style={arrival.lines}>
+          <LayoutAnimationConfig skipEntering>
+            <Animated.View
+              className="flex-1"
+              key={`${song} ${shown?.kind ?? "reading"}`}
+              entering={moving ? enterContent : undefined}
+              exiting={moving ? leaveContent : undefined}
+            >
+              <LyricsBody
+                shown={shown}
+                song={song}
+                dimTone={dimTone}
+                karaoke={karaokeOn}
+                picking={picking}
+                retry={nonD.shown === null ? library.retry : nonD.retry}
+                translation={translation.shown}
+                retryTranslation={translation.retry}
+                about={about}
+                loadingNote={loadingNote}
+                noInsights={noInsights}
+                failed={failed}
+                retryGenius={retryGenius}
+                annotations={annotations}
+                scale={scale}
+              />
+            </Animated.View>
+          </LayoutAnimationConfig>
+        </Animated.View>
       </LyricsMoving>
     </View>
   );

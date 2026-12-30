@@ -14,6 +14,8 @@ type Mark = {
   space?: number | undefined;
   /** The row's gap, which the space takes with it. */
   gap?: number | undefined;
+  /** It only fades: a ground, or a line as wide as its row, which growing would push about. */
+  fades?: boolean | undefined;
   className?: string | undefined;
   style?: StyleProp<ViewStyle>;
 };
@@ -106,6 +108,7 @@ function MovingMark({
   children,
   space,
   gap = 0,
+  fades = false,
   className,
   style,
 }: Mark & { name: string; shown: boolean; land: Presence["land"] }) {
@@ -124,7 +127,10 @@ function MovingMark({
   }, [name, shown, progress, land, width, height]);
   const moved = useAnimatedStyle(() =>
     space === undefined
-      ? { opacity: progress.get(), transform: [{ scale: 0.86 + progress.get() * 0.14 }] }
+      ? {
+          opacity: progress.get(),
+          transform: [{ scale: fades ? 1 : 0.86 + progress.get() * 0.14 }],
+        }
       : { opacity: progress.get(), width: progress.get() * (space + gap) },
   );
   return (

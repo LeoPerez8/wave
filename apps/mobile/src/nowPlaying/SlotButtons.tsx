@@ -9,15 +9,18 @@ import IconRepeat from "@tabler/icons-react-native/IconRepeat";
 import IconRepeatOnce from "@tabler/icons-react-native/IconRepeatOnce";
 import IconShare3 from "@tabler/icons-react-native/IconShare3";
 import type { NowPlayingAction, NowPlayingSlot } from "@wave/core";
-import { ICON, RADIUS } from "@wave/core";
-import { useCallback, useMemo, type ComponentType } from "react";
+import { ICON, MOTION_MS, RADIUS } from "@wave/core";
+import { useCallback, useMemo, type ComponentType, type ReactNode } from "react";
 import { View, type AccessibilityActionEvent } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 import { heldTouchFree } from "@/motion/heldTouchFree";
+import { Crossfade } from "@/motion/Crossfade";
 import { MotionGlyph } from "@/motion/MotionGlyph";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { tileTransition } from "@/motion/rowTransition";
 import { useUiTap } from "./uiTap";
 import { CELL } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
@@ -270,6 +273,32 @@ export function SlotButton({
   }
 }
 
+/**
+ * A slot as its [face] changes (its button, or its outline in edit mode) and as the slots beside
+ * it come and go. [moving] is false out of sight and with animations removed.
+ */
+export function SlotPlace({
+  face,
+  moving,
+  children,
+}: {
+  face: string;
+  moving: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Animated.View
+      layout={moving ? tileTransition : undefined}
+      entering={moving ? enterContent : undefined}
+      exiting={moving ? leaveContent : undefined}
+    >
+      <Crossfade active={moving} swapKey={face} duration={MOTION_MS.tabSwitch}>
+        {children}
+      </Crossfade>
+    </Animated.View>
+  );
+}
+
 /** A slot's place: the size of its button. */
 const SLOT = CELL * 6;
 
@@ -331,9 +360,11 @@ export function EditSlot({
             borderRadius: RADIUS.choice,
           }}
         >
-          <Icon
+          <MotionGlyph
+            icon={Icon}
             size={action === null ? ICON.small.size : ICON.button.size}
             color={action === null ? tertiary : foreground}
+            swapKey={action === null ? "empty" : "held"}
             strokeWidth={ICON.button.stroke}
           />
         </IconButton>

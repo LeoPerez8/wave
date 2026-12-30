@@ -63,6 +63,21 @@ const part = (name: Parameters<typeof morph.useMiniPartStyle>[0]) => {
     return drawn;
   };
 };
+/** What [use] returns in a component, for the hooks that read a context. */
+const inComponent = <T>(use: () => T): T => {
+  let got: { readonly value: T } | undefined;
+  act(
+    () =>
+      void create(
+        createElement(() => {
+          got = { value: use() };
+          return null;
+        }),
+      ),
+  );
+  assert.ok(got);
+  return got.value;
+};
 const container = (offset: number) => {
   state.offset = offset;
   let drawn: Record<"top" | "bottom" | "content", Style> | undefined;
@@ -305,7 +320,7 @@ test("the two covers draw one corner all the way, on the approved line (#3298)",
   await Promise.resolve();
   const [, own] = view.props["style"] as [unknown, () => Style];
   const copy = part("cover");
-  const ownCorner = morph.useCoverCorner(SIDE) as unknown as () => Style;
+  const ownCorner = inComponent(() => morph.useCoverCorner(SIDE)) as unknown as () => Style;
   const copyCorner = morph.useMiniCoverCorner() as unknown as () => Style;
   const drawn = (style: Style, corner: Style): number =>
     Number(corner["borderRadius"]) * (style["transform"] as { scale?: number }[])[2]!.scale!;
@@ -335,4 +350,100 @@ test("over Lyrics the mini player's cover leaves with the corner it has there (#
   const corner = morph.useMiniCoverCorner() as unknown as () => Style;
   assert.equal(onUi(corner)["borderRadius"], 20);
   draw(true);
+});
+
+/** The player's three parts and the header's, laid out, with the pages [turned] so far. */
+const pages = async (cover: boolean, step = 1) => {
+  const turned = { at: 0, get: () => turned.at };
+  const parts = ["cover", "title", "artist"] as const;
+  const PLAYER = [ref(20, 100, 336, 336), ref(20, 450, 200, 26), ref(20, 480, 100, 22)];
+  const HEADER = [ref(20, 60, 56, 56), ref(88, 66, 160, 22), ref(88, 88, 80, 22)];
+  const places = [...PLAYER, ...HEADER];
+  let made = 0;
+  let tree: ReturnType<typeof create> | undefined;
+  morph.playerContent({} as never);
+  const Turns = () => {
+    morph.useTurnsToQueue(cover);
+    return null;
+  };
+  act(() => {
+    tree = create(
+      createElement(
+        morph.PagesTurned,
+        { value: turned as never },
+        createElement(Turns),
+        parts.map((name) =>
+          createElement(morph.MorphingPart, {
+            key: name,
+            part: name,
+            step: name === "cover" ? ({ get: () => step } as never) : undefined,
+          }),
+        ),
+        parts.map((name) => createElement(morph.TurnedPart, { key: `queue-${name}`, part: name })),
+      ),
+      { createNodeMock: () => places[made++]!.current },
+    );
+  });
+  const views = tree!.root.findAllByType("view" as never);
+  for (const view of views) (view.props["onLayout"] as (event: object) => void)({});
+  await Promise.resolve();
+  state.offset = 0;
+  const styles = views.map((view) => (view.props["style"] as [unknown, () => Style])[1]);
+  return {
+    at: (value: number) => {
+      turned.at = value;
+      return styles.map((read) => onUi(read));
+    },
+    leave: () => act(() => tree!.unmount()),
+  };
+};
+const REST = [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }];
+
+test("the cover and lines go to the Queue's header under the finger, one of each showing", async () => {
+  const { at, leave } = await pages(true);
+  assert.deepEqual(
+    at(0).map(({ opacity }) => opacity),
+    [1, 1, 1, 1, 1, 1],
+  );
+  assert.deepEqual(at(0)[0]!["transform"], REST);
+  const half = at(0.5);
+  assert.deepEqual(
+    half.map(({ opacity }) => opacity),
+    [1, 1, 1, 0, 0, 0],
+  );
+  // The page is half a window to the left by then: the cover stands midway on the screen.
+  const [x, y, scale] = half[0]!["transform"] as [Style, Style, Style];
+  assert.equal(Number(x["translateX"]) - 200, (48 - 188) / 2);
+  assert.equal(y["translateY"], (88 - 268) / 2);
+  assert.ok(Math.abs(Number(scale["scale"]) - 196 / 336) < 1e-9);
+  // The same place whichever way it goes, and a drag that stops holds it there.
+  at(0.8);
+  assert.deepEqual(at(0.5), half);
+  assert.deepEqual(
+    at(1).map(({ opacity }) => opacity),
+    [0, 0, 0, 1, 1, 1],
+  );
+  leave();
+});
+
+test("a paused cover arrives as large as the header's", async () => {
+  const { at, leave } = await pages(true, 0.9);
+  const [, , scale] = at(0.99999)[0]!["transform"] as [Style, Style, Style];
+  assert.ok(Math.abs(Number(scale["scale"]) * 0.9 * 336 - 56) < 0.01);
+  leave();
+});
+
+test("under a party's code only the lines are carried, and with animations removed nothing is", async () => {
+  const code = await pages(false);
+  assert.deepEqual(code.at(0.5)[0], { opacity: 1, transform: REST });
+  assert.deepEqual(
+    code.at(0.5).map(({ opacity }) => opacity),
+    [1, 1, 1, 1, 0, 0],
+  );
+  code.leave();
+  state.reduced = true;
+  const still = await pages(true);
+  for (const style of still.at(0.5)) assert.equal(style["opacity"], 1);
+  assert.deepEqual(still.at(0.5)[0]!["transform"], REST);
+  still.leave();
 });
