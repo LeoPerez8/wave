@@ -113,7 +113,7 @@ const [{ SongList }, { useDragSelect }, { useListSelection }, { AccessibilityInf
     ...nativeStubs(),
     ...stubImports(
       [...listUrls, import.meta.resolve("./useSongRows.tsx"), import.meta.resolve("./SongRow.tsx")],
-      /^react$|^@wave\/|^\.\/(?!useRowDirections|stagedRows)|^@\/selection\/|^@\/catalog\/grid$|^@\/localisation\/|^@\/components\/textVariants$|^@\/native\/drawnTextSizes$/,
+      /^react$|^@wave\/|^\.\/(?!useRowDirections|stagedRows)|^@\/selection\/|^@\/catalog\/grid$|^@\/localisation\/|^@\/components\/textVariants$|^@\/native\/drawnTextSizes$|^@\/motion\/Motion(Presence|Swap)$/,
       {
         "react-native": {
           View: '"view"',

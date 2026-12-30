@@ -14,6 +14,8 @@ type Mark = {
   space?: number | undefined;
   /** The row's gap, which the space takes with it. */
   gap?: number | undefined;
+  /** The mark's own height where it stands in a column, which opens and closes with it. */
+  tall?: number | undefined;
   className?: string | undefined;
   style?: StyleProp<ViewStyle>;
 };
@@ -106,6 +108,7 @@ function MovingMark({
   children,
   space,
   gap = 0,
+  tall,
   className,
   style,
 }: Mark & { name: string; shown: boolean; land: Presence["land"] }) {
@@ -122,17 +125,25 @@ function MovingMark({
     const timer = setTimeout(() => land(name), duration);
     return () => clearTimeout(timer);
   }, [name, shown, progress, land, width, height]);
+  const opens = space !== undefined || tall !== undefined;
   const moved = useAnimatedStyle(() =>
-    space === undefined
-      ? { opacity: progress.get(), transform: [{ scale: 0.86 + progress.get() * 0.14 }] }
-      : { opacity: progress.get(), width: progress.get() * (space + gap) },
+    tall !== undefined
+      ? { opacity: progress.get(), height: progress.get() * tall }
+      : space === undefined
+        ? { opacity: progress.get(), transform: [{ scale: 0.86 + progress.get() * 0.14 }] }
+        : { opacity: progress.get(), width: progress.get() * (space + gap) },
   );
   return (
     <Animated.View
       pointerEvents={shown ? "auto" : "none"}
       importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
       className={className}
-      style={[style, space !== undefined && { overflow: "hidden", marginRight: -gap }, moved]}
+      style={[
+        style,
+        opens && { overflow: "hidden" },
+        space !== undefined && { marginRight: -gap },
+        moved,
+      ]}
     >
       <View
         ref={view}
