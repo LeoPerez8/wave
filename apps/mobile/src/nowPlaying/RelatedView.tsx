@@ -1,4 +1,4 @@
-import { useReducedMotion } from "@/motion/motionDuration";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 
@@ -6,6 +6,7 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import {
   discoverSongs,
   discoverTrackId,
+  MOTION_MS,
   RADIUS,
   relatedPages,
   relatedHeadings,
@@ -18,6 +19,7 @@ import {
   cloneElement,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type ReactElement,
@@ -25,7 +27,14 @@ import {
 } from "react";
 import { useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 
-import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
+import Animated, {
+  LayoutAnimationConfig,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import { Crossfade } from "@/motion/Crossfade";
+import { MotionPresence } from "@/motion/MotionPresence";
 import { rowTransition } from "@/motion/rowTransition";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
 import { ArtistImage } from "@/catalog/ArtistImage";
@@ -96,6 +105,7 @@ const PLUS = { marginRight: -12 } as const;
 const PLUS_ROOM = CELL * 6 - 12;
 /** Under the songs and the artists, so the last of them clears the screen's bottom edge. */
 const BOTTOM = CELL * 2;
+const FILLS = { flex: 1 } as const;
 
 /**
  * Now Playing's Related screen, inside its panel (`RelatedPanel`): a one-row
@@ -222,95 +232,110 @@ export function RelatedView({
   );
   const withPlus = useCallback(
     (row: ReactElement, song: ListedSong): ReactNode =>
-      // While selecting a tap checks the row, so it shows no +.
-      selecting
-        ? row
-        : cloneElement(row as ReactElement<SongRowActions>, {
-            accessory: pluses.get(song),
-            accessoryWidth: PLUS_ROOM,
-          }),
-    [pluses, selecting],
+      // While selecting a tap checks the row, so its + leaves.
+      cloneElement(row as ReactElement<SongRowActions>, {
+        accessory: (
+          <MotionPresence shown={!selecting} owner={keyOf(song)} space={PLUS_ROOM}>
+            {pluses.get(song)}
+          </MotionPresence>
+        ),
+        accessoryWidth: selecting ? 0 : PLUS_ROOM,
+      }),
+    [pluses, selecting, keyOf],
   );
   return (
     <View className="flex-1">
       <RelatedHeader item={item} pages={pages} covered={selecting} />
-      {shown.status === "failed" ? (
-        <RecommendationsFailed
-          message={strings.playbackText.couldntLoadTheRelatedSongs}
-          onRetry={retry}
-          style={{ paddingTop: CELL * 2 }}
-        />
-      ) : shown.status === "loaded" && songs.length === 0 ? (
-        // A song whose watch page has no Related tab: nothing to read again.
-        <View>
-          <Text
-            accessibilityLiveRegion="polite"
-            variant="subheadline"
-            tone="secondary"
+      <Crossfade
+        active={moving}
+        swapKey={
+          shown.status === "loaded" && songs.length === 0
+            ? "empty"
+            : shown.status === "failed"
+              ? "failed"
+              : "songs"
+        }
+        duration={MOTION_MS.searchCrossfade}
+        style={FILLS}
+      >
+        {shown.status === "failed" ? (
+          <RecommendationsFailed
+            message={strings.playbackText.couldntLoadTheRelatedSongs}
+            onRetry={retry}
             style={{ paddingTop: CELL * 2 }}
-          >
-            {strings.playbackText.couldntLoadTheRelatedSongs}
-          </Text>
-          {headings.artists && <RelatedArtists artists={artists} />}
-        </View>
-      ) : (
-        <HeldScrollView
-          className="flex-1"
-          // To the screen's sides, so the next page and the artists run off the edge.
-          style={{ marginHorizontal: -grid.margin }}
-          onLayout={measureSpace}
-          showsVerticalScrollIndicator={false}
-          // While selecting, the last songs and the artists clear the selection bar.
-          contentContainerStyle={{
-            paddingHorizontal: grid.margin,
-            paddingBottom: selecting ? BOTTOM + chrome.selectionBar + chrome.gap : BOTTOM,
-          }}
-        >
-          <LayoutAnimationConfig skipEntering>
-            <Animated.View
-              key={shown.status}
-              entering={moving ? enterContent : undefined}
-              exiting={moving ? leaveContent : undefined}
+          />
+        ) : shown.status === "loaded" && songs.length === 0 ? (
+          // A song whose watch page has no Related tab: nothing to read again.
+          <View>
+            <Text
+              accessibilityLiveRegion="polite"
+              variant="subheadline"
+              tone="secondary"
+              style={{ paddingTop: CELL * 2 }}
             >
-              {waiting ? (
-                <>
-                  <RelatedHeading label={strings.playbackText.songs} />
-                  {reserved !== null && <CompactTrackSkeletons count={reserved} />}
-                </>
-              ) : (
-                <RelatedCarousel
-                  // A new answer, or a new page size, starts on the first page.
-                  key={`${keyOf(paged[0]!)}:${pageSize}`}
-                  pageSize={pageSize}
-                  screenWidth={space?.width ?? 0}
-                  heading={strings.playbackText.songs}
-                  compact
-                  data={paged}
-                  keyExtractor={keyOf}
-                  song={entry}
-                  context={RELATED}
-                  onPlay={playNow}
-                  onMenu={openMixedSongActions}
-                  decorateRow={withPlus}
-                  selection={listSelection}
-                />
-              )}
-            </Animated.View>
-          </LayoutAnimationConfig>
-          <LayoutAnimationConfig skipEntering>
-            {headings.artists && (
+              {strings.playbackText.couldntLoadTheRelatedSongs}
+            </Text>
+            {headings.artists && <RelatedArtists artists={artists} />}
+          </View>
+        ) : (
+          <HeldScrollView
+            className="flex-1"
+            // To the screen's sides, so the next page and the artists run off the edge.
+            style={{ marginHorizontal: -grid.margin }}
+            onLayout={measureSpace}
+            showsVerticalScrollIndicator={false}
+            // While selecting, the last songs and the artists clear the selection bar.
+            contentContainerStyle={{
+              paddingHorizontal: grid.margin,
+              paddingBottom: selecting ? BOTTOM + chrome.selectionBar + chrome.gap : BOTTOM,
+            }}
+          >
+            <LayoutAnimationConfig skipEntering>
               <Animated.View
-                layout={moving ? rowTransition : undefined}
-                onLayout={measureArtists}
+                key={shown.status}
                 entering={moving ? enterContent : undefined}
                 exiting={moving ? leaveContent : undefined}
               >
-                <RelatedArtists artists={artists} />
+                {waiting ? (
+                  <>
+                    <RelatedHeading label={strings.playbackText.songs} />
+                    {reserved !== null && <CompactTrackSkeletons count={reserved} />}
+                  </>
+                ) : (
+                  <RelatedCarousel
+                    // A new answer, or a new page size, starts on the first page.
+                    key={`${keyOf(paged[0]!)}:${pageSize}`}
+                    pageSize={pageSize}
+                    screenWidth={space?.width ?? 0}
+                    heading={strings.playbackText.songs}
+                    compact
+                    data={paged}
+                    keyExtractor={keyOf}
+                    song={entry}
+                    context={RELATED}
+                    onPlay={playNow}
+                    onMenu={openMixedSongActions}
+                    decorateRow={withPlus}
+                    selection={listSelection}
+                  />
+                )}
               </Animated.View>
-            )}
-          </LayoutAnimationConfig>
-        </HeldScrollView>
-      )}
+            </LayoutAnimationConfig>
+            <LayoutAnimationConfig skipEntering>
+              {headings.artists && (
+                <Animated.View
+                  layout={moving ? rowTransition : undefined}
+                  onLayout={measureArtists}
+                  entering={moving ? enterContent : undefined}
+                  exiting={moving ? leaveContent : undefined}
+                >
+                  <RelatedArtists artists={artists} />
+                </Animated.View>
+              )}
+            </LayoutAnimationConfig>
+          </HeldScrollView>
+        )}
+      </Crossfade>
     </View>
   );
 }
@@ -332,11 +357,20 @@ function RelatedHeader({
   const { strings } = useLocalisation();
   const { send } = pages;
   const from = strings.playbackText.fromSong(item.title ?? strings.playbackText.unknownTitle);
+  const reduced = useReducedMotion();
+  const inSight = pages.screen === "related";
+  const fades = inSight && !reduced;
+  const clear = useSharedValue(covered ? 0 : 1);
+  useLayoutEffect(() => {
+    const to = covered ? 0 : 1;
+    clear.set(fades ? withTiming(to, timingConfig(motionDuration(MOTION_MS.tabSwitch))) : to);
+  }, [covered, fades, clear]);
+  const uncovered = useAnimatedStyle(() => ({ opacity: clear.get() }));
   return (
     <RelatedDragArea pages={pages} style={HEADER}>
-      <View
+      <Animated.View
         className="flex-row items-center"
-        style={{ minHeight: CELL * 8, gap: CELL / 2, opacity: covered ? 0 : 1 }}
+        style={[{ minHeight: CELL * 8, gap: CELL / 2 }, uncovered]}
         pointerEvents={covered ? "none" : "auto"}
         importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
       >
@@ -362,13 +396,17 @@ function RelatedHeader({
             <Text variant="title3" numberOfLines={1}>
               {strings.playbackText.related}
             </Text>
-            <Text variant="footnote" tone="secondary" numberOfLines={1}>
-              {from}
-            </Text>
+            <Crossfade active={inSight} swapKey={from}>
+              <Text variant="footnote" tone="secondary" numberOfLines={1}>
+                {from}
+              </Text>
+            </Crossfade>
           </View>
-          <Artwork uri={item.artworkUri ?? undefined} size={CELL * 5.5} radius={RADIUS.row} />
+          <Crossfade active={inSight} swapKey={item.id}>
+            <Artwork uri={item.artworkUri ?? undefined} size={CELL * 5.5} radius={RADIUS.row} />
+          </Crossfade>
         </Press>
-      </View>
+      </Animated.View>
     </RelatedDragArea>
   );
 }

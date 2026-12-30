@@ -3,7 +3,7 @@ import IconCheck from "@tabler/icons-react-native/IconCheck";
 import IconX from "@tabler/icons-react-native/IconX";
 import { MOTION_MS, RADIUS } from "@wave/core";
 import { Pressable, View } from "react-native";
-import Animated, { FadeOut } from "react-native-reanimated";
+import Animated, { FadeOut, LayoutAnimationConfig } from "react-native-reanimated";
 
 import { Artwork } from "@/catalog/Artwork";
 import { SectionHead } from "@/catalog/CatalogLine";
@@ -13,6 +13,8 @@ import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { confirmAction } from "@/overlay/alert";
 import { SwipeableRow, swipeAccessibility, type RowSwipe } from "@/catalog/SwipeableRow";
+import { enterContent } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { useReducedMotion } from "@/motion/motionDuration";
 import { rowTransition } from "@/motion/rowTransition";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -20,7 +22,15 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { type PartyRequestShown } from "./party";
 import { decideRequest } from "./partySession";
 
-function RequestRow({ request, height }: { request: PartyRequestShown; height: number }) {
+function RequestRow({
+  request,
+  height,
+  moving,
+}: {
+  request: PartyRequestShown;
+  height: number;
+  moving: boolean;
+}) {
   const { strings } = useLocalisation();
   const text = strings.party;
   const [secondary] = useThemeColor(["secondary"]);
@@ -48,6 +58,7 @@ function RequestRow({ request, height }: { request: PartyRequestShown; height: n
   return (
     <Animated.View
       layout={reduced ? undefined : rowTransition}
+      entering={moving ? enterContent : undefined}
       exiting={reduced ? undefined : FadeOut.duration(MOTION_MS.rowRemoval)}
     >
       <SwipeableRow swipe={swipe}>
@@ -102,22 +113,33 @@ function RequestRow({ request, height }: { request: PartyRequestShown; height: n
   );
 }
 
-/** Guests' waiting requests, between History and Up Next. */
+/**
+ * Guests' waiting requests, between History and Up Next. [arriving] as the first one comes, so the
+ * whole section comes in; [moving] while the Queue is in sight.
+ */
 export function PartyRequestsSection({
   waiting,
   height,
+  arriving = false,
+  moving = false,
 }: {
   waiting: readonly PartyRequestShown[];
   height: number;
+  arriving?: boolean;
+  moving?: boolean;
 }) {
   const { strings } = useLocalisation();
   if (waiting.length === 0) return null;
   return (
-    <View>
-      <SectionHead label={strings.party.waitingHead(waiting.length)} />
-      {waiting.map((request) => (
-        <RequestRow height={height} key={request.id} request={request} />
-      ))}
-    </View>
+    <Animated.View entering={arriving && moving ? enterContent : undefined}>
+      <MotionSwap swapKey={strings.party.waitingHead(waiting.length)} wraps>
+        <SectionHead label={strings.party.waitingHead(waiting.length)} />
+      </MotionSwap>
+      <LayoutAnimationConfig skipEntering>
+        {waiting.map((request) => (
+          <RequestRow height={height} key={request.id} request={request} moving={moving} />
+        ))}
+      </LayoutAnimationConfig>
+    </Animated.View>
   );
 }
