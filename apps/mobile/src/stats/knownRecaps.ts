@@ -2,10 +2,10 @@ import { parseKnownRecaps, storedKnownRecaps, type RecapPeriod } from "@wave/cor
 
 import { persistedSetting } from "@/lib/persistedSetting";
 
-/** The last discovered availability on this phone, read synchronously on Home's first render. */
+/** Qualified periods, including those still waiting for their local release date. */
 export const knownRecapSetting = persistedSetting<readonly RecapPeriod[] | undefined>({
   key: "recaps.available",
-  read: (stored) => parseKnownRecaps(stored, Date.now()),
+  read: parseKnownRecaps,
   write: storedKnownRecaps,
   equals: (a, b) => storedKnownRecaps(a) === storedKnownRecaps(b),
 });

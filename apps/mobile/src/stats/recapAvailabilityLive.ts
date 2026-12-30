@@ -1,10 +1,10 @@
 import * as Effect from "effect/Effect";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
-import type { RecapPeriod } from "@wave/core";
+import { releasedRecaps, type RecapPeriod } from "@wave/core";
 
 import { appRuntime } from "@/library/runtime";
-import { freeTurnEffect } from "@/lib/backgroundWork";
+import { freeTurnEffect, settledOrAway } from "@/lib/backgroundWork";
 import { useScreenSight } from "@/lib/screenSight";
 import { isScreenSettled, onScreenSettled } from "@/lib/timing";
 import {
@@ -19,8 +19,11 @@ let shared: Promise<RecapAvailability> | undefined;
 let retained: RecapAvailability | undefined;
 
 /** The latest answer, including the previous session's; never starts a history read. */
-export const knownRecaps = (): readonly RecapPeriod[] | undefined =>
-  retained?.get() ?? knownRecapSetting.get();
+export const knownRecaps = (): readonly RecapPeriod[] | undefined => {
+  if (retained) return retained.get();
+  const eligible = knownRecapSetting.get();
+  return eligible && releasedRecaps(eligible, Date.now());
+};
 
 const getRecapAvailability = (): Promise<RecapAvailability> => {
   shared ??= appRuntime
@@ -32,7 +35,9 @@ const getRecapAvailability = (): Promise<RecapAvailability> => {
             version: stats.recapHistoryVersion,
             retained: knownRecapSetting,
             read: (now, signal) =>
-              appRuntime.runPromise(stats.recaps(now, freeTurnEffect), { signal }),
+              appRuntime.runPromise(stats.recaps(now, freeTurnEffect, "includePending"), {
+                signal,
+              }),
             schedule: (ms, run) => {
               const timer = setTimeout(run, ms);
               return () => clearTimeout(timer);
@@ -52,7 +57,17 @@ const getRecapAvailability = (): Promise<RecapAvailability> => {
   return shared;
 };
 
-/** Home and the Recap list share one answer; sight, sheet coverage and settlement gate refreshes. */
+/** One observer for the player's lifetime, including playback with the phone locked. */
+export const startRecapAvailability = async (): Promise<void> => {
+  const cache = await getRecapAvailability();
+  observeRecapAvailability(
+    cache,
+    { get: settledOrAway.settled, subscribe: settledOrAway.subscribe },
+    () => {},
+  );
+};
+
+/** Stats shares the player's answer and can request it before service startup settles. */
 export const useRecapAvailability = (enabled = true): readonly RecapPeriod[] | undefined => {
   const sight = useScreenSight();
   const [value, setValue] = useState(knownRecaps);

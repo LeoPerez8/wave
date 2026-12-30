@@ -26,10 +26,19 @@ import { startRecognizeTile } from "@/recognize/startRecognizeTile";
 import { applyCrossfade } from "@/settings/crossfade";
 import { applyNormalizeVolume } from "@/settings/normalizeVolume";
 import { applyStreamBuffer } from "@/settings/streamBuffer";
+import { recapStartup } from "@/stats/recapStartup";
 import { startListeningNow } from "@/sync/listeningNow";
 import { WaveSync } from "@/sync/WaveSync";
 import { startAppUpdates } from "@/updates/appUpdates";
 import { startDownloads } from "@/ytmusic/YtDownloads";
+
+const startRecaps = recapStartup(
+  async () => {
+    const { startRecapAvailability } = await import("@/stats/recapAvailabilityLive");
+    await startRecapAvailability();
+  },
+  (error) => console.warn("[wave] Could not start Recap availability, retrying", error),
+);
 
 /** What starts the app services: the Activity's root layout or the headless `WaveService` task. */
 export type ServicesStarter = "app" | "headless";
@@ -124,6 +133,9 @@ export const startServices = (by: ServicesStarter): void => {
   void connectPlayer();
   // Each song that starts goes up while the profile is public, with the app or without it.
   startListeningNow();
+  afterFirstSettled("recapAvailability", () => {
+    void startRecaps();
+  });
   startPlayingSearches();
   // It reads every playlist's unsearched songs: in the app, after the first screen.
   if (by === "app") afterFirstSettled("backgroundFill", startBackgroundFill);

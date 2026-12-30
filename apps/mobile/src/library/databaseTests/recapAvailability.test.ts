@@ -19,8 +19,8 @@ const at = (month: number, day = 1, h = 0, minute = 0) =>
 
 const announcementOnOpening = (
   available: readonly RecapPeriod[] | undefined,
-  opened: readonly string[],
-) => startHomeRecap({ available, opened, visible: true }).period;
+  dismissed: readonly string[],
+) => startHomeRecap({ available, dismissed, visible: true }).period;
 
 test("bounded listening pages preserve all Core availability without a whole-history statement", async () => {
   const fixture = await createFastAgainFixture();
@@ -153,7 +153,7 @@ test("a sync page invalidates persisted listening even when the next request fai
   }
 });
 
-test("shared availability and announcements follow actual threshold, opened, December/January and timezone changes", async () => {
+test("shared availability and announcements follow actual threshold, dismissed, December/January and timezone changes", async () => {
   const { sql } = await import("drizzle-orm");
   const { createRecapReplay } = await import("../../../bench/fastAgain/recapReplay.ts");
   const previousZone = process.env.TZ;
@@ -176,27 +176,24 @@ test("shared availability and announcements follow actual threshold, opened, Dec
     const id = Effect.runSync(replay.store.recordPlay(history));
     replay.at(at(10));
     const client = replay.attach(true);
-    let home = startHomeRecap({ available: replay.get(), opened: [], visible: true });
+    let home = startHomeRecap({ available: replay.get(), dismissed: [], visible: true });
     assert.equal(home.period, null, "the pending check reserves no card");
     await replay.drain();
     assert.deepEqual(replay.get(), []);
     replay.reset(true);
     Effect.runSync(replay.store.updatePlay(id, { ...history, listenedMs: 3 * hour }));
     await replay.drain();
-    home = homeRecapVisibility(home, { visible: true, available: replay.get(), opened: [] });
+    home = homeRecapVisibility(home, { visible: true, available: replay.get(), dismissed: [] });
     assert.equal(home.period, null, "reaching the threshold cannot insert a card during a visit");
-    home = homeRecapVisibility(home, { visible: false, available: replay.get(), opened: [] });
-    home = homeRecapVisibility(home, { visible: true, available: replay.get(), opened: [] });
-    assert.deepEqual(home.period, { kind: "month", year: 2026, month: 9 });
-    assert.deepEqual(announcementOnOpening(replay.get(), []), {
-      kind: "month",
-      year: 2026,
-      month: 9,
-    });
+    home = homeRecapVisibility(home, { visible: false, available: replay.get(), dismissed: [] });
+    home = homeRecapVisibility(home, { visible: true, available: replay.get(), dismissed: [] });
+    assert.equal(home.period, null);
+    assert.deepEqual(replay.get(), [{ kind: "month", year: 2026, month: 9 }]);
+    assert.equal(announcementOnOpening(replay.get(), []), null);
     const result = replay.get();
     replay.reset(true);
     assert.equal(announcementOnOpening(result, ["2026-09"]), null);
-    assert.equal(replay.work.statements, 0, "opened state never queries history");
+    assert.equal(replay.work.statements, 0, "dismissed state never queries history");
     Effect.runSync(
       replay.store.recordPlay({ ...history, startedAt: at(11, 30, 23, 45), listenedMs: 17 * hour }),
     );
@@ -204,8 +201,11 @@ test("shared availability and announcements follow actual threshold, opened, Dec
     await replay.drain();
     const november = { kind: "month", year: 2026, month: 11 } as const;
     assert.deepEqual(replay.get(), [november, { kind: "month", year: 2026, month: 9 }]);
-    assert.deepEqual(announcementOnOpening(replay.get(), []), november);
+    assert.equal(announcementOnOpening(replay.get(), []), null);
+    replay.reset(true);
     replay.at(at(12, 17));
+    assert.deepEqual(announcementOnOpening(replay.get(), []), { kind: "year", year: 2026 });
+    assert.equal(replay.work.reads, 0, "December 17 is ready before the scheduled refresh");
     await replay.drain();
     assert.deepEqual(replay.get(), [
       { kind: "year", year: 2026 },
@@ -217,13 +217,14 @@ test("shared availability and announcements follow actual threshold, opened, Dec
     Effect.runSync(
       replay.store.recordPlay({ ...history, startedAt: at(12, 31, 23, 45), listenedMs: 3 * hour }),
     );
-    replay.at(new Date(2027, 0, 1).getTime());
     await replay.drain();
-    assert.deepEqual(announcementOnOpening(replay.get(), ["2026", "2026-11"]), {
-      kind: "month",
-      year: 2026,
-      month: 12,
-    });
+    replay.reset(true);
+    replay.at(new Date(2027, 0, 1).getTime());
+    assert.deepEqual(announcementOnOpening(replay.get(), []), { kind: "year", year: 2026 });
+    assert.ok(replay.get()?.some((period) => period.kind === "month" && period.month === 12));
+    assert.equal(replay.work.reads, 0, "January 1 is ready before the scheduled refresh");
+    await replay.drain();
+    assert.equal(announcementOnOpening(replay.get(), ["2026"]), null);
     client.setActive(false);
     replay.reset(true);
     process.env.TZ = "Pacific/Kiritimati";

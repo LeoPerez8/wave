@@ -86,6 +86,12 @@ const periodEnd = (period: RecapPeriod): number =>
 export const periodOut = (period: RecapPeriod): number =>
   period.kind === "month" ? periodEnd(period) : yearOut(period.year);
 
+/** Apply the local release calendar to already qualified periods, including after a restart. */
+export const releasedRecaps = (
+  eligible: readonly RecapPeriod[],
+  now: number,
+): readonly RecapPeriod[] => eligible.filter((period) => periodOut(period) <= now);
+
 /**
  * The start of the stretch of time `time` falls in, local time, over which the
  * Recaps out can't change: a month's first instant, or 17 December. A cache of
@@ -560,15 +566,18 @@ export const createKeptRecapAvailability = () => {
       for (const entry of page.rows) addListening(sums, entry);
       pages.push({ after: page.after, next: page.next, sums });
     },
-    /** The periods with a Recap at [now], from the pages kept, as `availableRecaps` orders them. */
-    *finish(now: number): Generator<void, RecapPeriod[]> {
+    /** Include unreleased periods for a phone that may next start after their release. */
+    *finish(
+      now: number,
+      scope: "released" | "includePending" = "released",
+    ): Generator<void, RecapPeriod[]> {
       const sums: PeriodSums = new Map();
       for (const page of pages)
         for (const { period, listenedMs } of page.sums.values()) {
           addPeriod(sums, period, listenedMs);
           yield;
         }
-      return yield* periodsOutSteps(sums, now);
+      return yield* periodsOutSteps(sums, scope === "includePending" ? Infinity : now);
     },
   };
 };

@@ -23,11 +23,12 @@ test("a Recap discovered during a visit is shown on the first render after resta
       stored = storedKnownRecaps(value);
     },
   };
-  let answer: readonly RecapPeriod[] = [{ kind: "month", year: 2026, month: 9 }];
+  let answer: readonly RecapPeriod[] = [{ kind: "year", year: 2025 }];
   const jobs: (() => void)[] = [];
   const session = () =>
     shareRecapAvailability({
       version: makeExternalStore(0),
+      now: () => new Date(2026, 9, 1).getTime(),
       retained,
       read: async () => answer,
       schedule: (ms, run) => {
@@ -42,32 +43,87 @@ test("a Recap discovered during a visit is shown on the first render after resta
     client.detach();
   };
   const first = session();
-  const visit = startHomeRecap({ available: first.get(), opened: [], visible: true });
+  const visit = startHomeRecap({ available: first.get(), dismissed: [], visible: true });
   await refresh(first);
   assert.equal(
-    homeRecapVisibility(visit, { visible: true, available: first.get(), opened: [] }).period,
+    homeRecapVisibility(visit, { visible: true, available: first.get(), dismissed: [] }).period,
     null,
   );
   const restarted = session();
   assert.deepEqual(
-    startHomeRecap({ available: restarted.get(), opened: [], visible: true }).period,
+    startHomeRecap({ available: restarted.get(), dismissed: [], visible: true }).period,
     {
-      kind: "month",
-      year: 2026,
-      month: 9,
+      kind: "year",
+      year: 2025,
     },
   );
   assert.equal(
-    startHomeRecap({ available: restarted.get(), opened: ["2026-09"], visible: true }).period,
+    startHomeRecap({ available: restarted.get(), dismissed: ["2025"], visible: true }).period,
     null,
   );
   answer = [];
   await refresh(restarted);
   assert.equal(
-    startHomeRecap({ available: session().get(), opened: [], visible: true }).period,
+    startHomeRecap({ available: session().get(), dismissed: [], visible: true }).period,
     null,
     "an empty refresh replaces previously discovered availability for the next launch",
   );
+});
+
+test("the app keeps pending eligibility without a screen and resolves it before a refresh", async () => {
+  const december = { kind: "month", year: 2026, month: 12 } as const;
+  const year = { kind: "year", year: 2026 } as const;
+  let wall = new Date(2026, 11, 16, 23, 59).getTime();
+  const version = makeExternalStore(0);
+  const jobs: (() => void)[] = [];
+  let stored: string | null = null;
+  let answer: readonly RecapPeriod[] = [];
+  const session = () =>
+    shareRecapAvailability({
+      version,
+      now: () => wall,
+      retained: {
+        get: () => parseKnownRecaps(stored),
+        set: (value) => {
+          stored = storedKnownRecaps(value);
+        },
+      },
+      read: async () => answer,
+      schedule: (ms, run) => {
+        if (ms === 0) jobs.push(run);
+        return () => {};
+      },
+    });
+  const drain = async () => {
+    for (const run of jobs.splice(0)) run();
+    await flush();
+  };
+  const cache = session();
+  let changes = 0;
+  const app = cache.attach(true, () => changes++);
+  await drain();
+  const beforeRelease = cache.get();
+  answer = [year, december];
+  version.set(1);
+  await drain();
+  assert.deepEqual(cache.get(), []);
+  assert.equal(cache.get(), beforeRelease);
+  assert.equal(changes, 1, "pending periods alone do not change Stats");
+  wall = new Date(2026, 11, 17).getTime();
+  assert.deepEqual(session().get(), [year]);
+  assert.deepEqual(cache.get(), [year]);
+  cache.check();
+  await drain();
+  assert.equal(changes, 2);
+  wall = new Date(2027, 0, 1).getTime();
+  assert.deepEqual(session().get(), [year, december]);
+  wall = new Date(2026, 11, 16).getTime();
+  answer = [december];
+  version.set(2);
+  await drain();
+  wall = new Date(2026, 11, 17).getTime();
+  assert.deepEqual(session().get(), [], "a correction can revoke a pending year");
+  app.detach();
 });
 
 test("hidden invalidations coalesce; shared settled clients retain good data through cancellation, stale answers and errors", async () => {
@@ -156,7 +212,7 @@ test("hidden invalidations coalesce; shared settled clients retain good data thr
   cache.check();
   await start();
   assert.equal(pending.length, 5, "December boundary invalidates unchanged history");
-  pending[4]!.resolve([{ kind: "year", year: 2026 }]);
+  pending[4]!.resolve([{ kind: "month", year: 2026, month: 11 }]);
   await flush();
   assert.equal(notifications, 4);
   one.detach();

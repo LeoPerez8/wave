@@ -34,13 +34,14 @@ export interface HomeRecap {
 
 export interface HomeRecapInput {
   readonly available: readonly RecapPeriod[] | undefined;
-  readonly opened: readonly string[];
+  readonly dismissed: readonly string[];
   readonly visible: boolean;
 }
 
-export const startHomeRecap = ({ available, opened, visible }: HomeRecapInput): HomeRecap => ({
+export const startHomeRecap = ({ available, dismissed, visible }: HomeRecapInput): HomeRecap => ({
   visible,
-  period: recapToAnnounce(available ?? [], opened),
+  // December's monthly Recap comes out after the year. Only years compete on mobile Home.
+  period: recapToAnnounce(available?.filter((period) => period.kind === "year") ?? [], dismissed),
 });
 
 /**
