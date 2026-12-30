@@ -16,6 +16,13 @@ export interface Rect {
   readonly height: number;
 }
 
+/** Top of a bottom-anchored mini player in window coordinates, independent of its parent layout. */
+export const windowRelativePillTop = (
+  windowHeight: number,
+  bottom: number,
+  pillHeight: number,
+): number => Math.max(0, windowHeight - bottom - pillHeight);
+
 /** What the pill and the player both have, and the controls that join them on the way. */
 export type SharedPart = "cover" | "title" | "artist" | "play" | "next";
 export type MorphPart = SharedPart | "previous" | "left" | "right";

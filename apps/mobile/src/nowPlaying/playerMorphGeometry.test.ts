@@ -14,12 +14,21 @@ import {
   moveTo,
   placePart,
   stretch,
+  windowRelativePillTop,
   type Move,
   type SharedPart as MorphPart,
   type Rect,
   type Spot,
   type Spots,
 } from "./playerMorphGeometry.ts";
+
+test("a bottom-anchored mini player keeps a window-relative opening path", () => {
+  const top = windowRelativePillTop(800, 72, 56);
+  assert.equal(top, 672);
+  assert.equal(morphContainer(0.5, { x: 24, y: top, width: 352, height: 56 }, 400, 800).y, 336);
+  assert.equal(windowRelativePillTop(920, 72, 56), 792, "window resizing updates the anchor");
+  assert.equal(windowRelativePillTop(800, 104, 80), 616, "larger text and inset update it too");
+});
 
 /** A phone, its pill, and each part's box at both ends (the pill's inside the pill), in dp. */
 const centred = (x: number, y: number, size: number): Spot => ({
