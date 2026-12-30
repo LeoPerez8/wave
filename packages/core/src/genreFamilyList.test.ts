@@ -107,7 +107,7 @@ describe("genre families in the Library", () => {
       "Alternative 424: Alternative, Alternativo, Rock/Alternative",
       "Rock 370: Rock, Alternative Rock, Rock/Alternative",
     ]);
-    assert.deepEqual(families(genres([["Alternative", 416]]), pt), [
+    assert.deepEqual(families(genres([["Alternativo", 416]]), pt), [
       "Alternativo 416: Alternativo",
     ]);
   });
