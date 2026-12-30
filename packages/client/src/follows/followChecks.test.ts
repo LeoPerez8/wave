@@ -453,3 +453,37 @@ test("a partial outage keeps only failed providers' saved tickets", async () => 
     closeTestDatabase(db);
   }
 });
+
+test("a weekly outage keeps the confirmed date and does not resurrect a cancellation", async (t) => {
+  const db = await openTestDatabase();
+  t.after(() => closeTestDatabase(db));
+  const store = databaseFollowStore(db);
+  await Effect.runPromise(store.setFollow({ name: "ABBA" }, "shows"));
+  const old = {
+    id: "weekly:concert",
+    artistKey: "abba",
+    country: "BR",
+    city: "Sao Paulo",
+    venue: "Hall",
+    startsAt: "2099-05-01T23:59:59",
+    ticketUrl: "https://concert.example",
+  };
+  const moved = { ...old, startsAt: "2099-06-02T23:59:59", announcement: true };
+  for (const reply of [
+    { shows: [moved], suppressed: [old], failed: [] },
+    { shows: [], failed: [], weeklyFailed: true },
+    { shows: [], failed: [] },
+    null,
+  ]) {
+    const check = shows(store, (path) =>
+      path.includes("/attractions") ? attractions : path.includes("/events") ? events : reply,
+    );
+    assert.equal(await check.run(), true);
+    const saved = readFollowShows(db).artists[0]!;
+    assert.deepEqual(
+      saved.shows.filter((s) => !s.suppressed),
+      [moved],
+    );
+    await Effect.runPromise(store.saveFollowShows({ ...saved, checkedAt: 0 }));
+  }
+});

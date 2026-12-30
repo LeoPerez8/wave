@@ -12,7 +12,7 @@ export const showsParams = (params: URLSearchParams) => {
   return { artist, countryCode };
 };
 
-const providers = ["bandsintown", "songkick", "eventim"];
+const providers = ["bandsintown", "songkick", "eventim", "weekly"];
 export const showProvider = (id: string): string =>
   providers.find((p) => id.startsWith(p + ":")) ?? "ticketmaster";
 const text = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
@@ -46,20 +46,35 @@ const valid = (v: unknown): v is FollowShow =>
   text(v.venue) &&
   date(v.startsAt) &&
   (v.venueStart === undefined || date(v.venueStart)) &&
+  (v.soldOut === undefined || typeof v.soldOut === "boolean") &&
+  (v.announcement === undefined || typeof v.announcement === "boolean") &&
+  v.suppressed === undefined &&
+  v.artistNames === undefined &&
+  (!v.id.startsWith("weekly:") || v.country === "BR") &&
   ticket(v.ticketUrl);
 export const showsResponse = (
   value: unknown,
   artistKey: string,
-): { shows: FollowShow[]; failed: string[] } | null => {
+): { shows: FollowShow[]; suppressed?: FollowShow[]; failed: string[] } | null => {
   if (
     !isRecord(value) ||
     !Array.isArray(value.failed) ||
     !value.failed.every((p: unknown) => text(p) && providers.includes(p)) ||
+    (value.suppressed !== undefined &&
+      (!Array.isArray(value.suppressed) ||
+        !value.suppressed.every((s: unknown) => valid(s) && s.id.startsWith("weekly:")))) ||
     !Array.isArray(value.shows) ||
     !value.shows.every(valid)
   )
     return null;
-  return { shows: value.shows.map((s) => ({ ...s, artistKey })), failed: value.failed };
+  const suppressed = Array.isArray(value.suppressed)
+    ? value.suppressed.map((s: FollowShow) => ({ ...s, artistKey }))
+    : undefined;
+  return {
+    ...(suppressed ? { suppressed } : {}),
+    shows: value.shows.map((s) => ({ ...s, artistKey })),
+    failed: value.weeklyFailed === true ? [...value.failed, "weekly"] : value.failed,
+  };
 };
 
 const matchesCountry = (value: unknown, code: string, name?: string) =>
@@ -253,15 +268,16 @@ export const eventimShows = (
   return found ? shows : null;
 };
 
-/** Prefer the first provider for a session. Match UTC against a known instant,
+/** Prefer the weekly listing, then the first provider for a session. Match UTC against a known instant,
  * and a local clock against an offset time at the same venue. A date without
  * a time adds no ticket when a timed listing already covers that day. */
 export const mergeShows = (
   shows: readonly FollowShow[],
   country: string,
   now: number,
+  suppressed: readonly FollowShow[] = [],
 ): FollowShow[] => {
-  const rows = shows
+  const rows = [...shows, ...suppressed]
     .filter((s) => s.country === country && Date.parse(s.startsAt) > now && ticket(s.ticketUrl))
     .map((show) => {
       const place = JSON.stringify([
@@ -273,6 +289,7 @@ export const mergeShows = (
       const wall = (show.venueStart ?? time).replace(/(?:Z|[+-]\d\d:?\d\d)$/, "");
       return {
         show,
+        weekly: show.id.startsWith("weekly:"),
         day: place + wall.slice(0, 10),
         hasZone: /(?:Z|[+-]\d\d:?\d\d)$/.test(time),
         instant: place + Date.parse(time),
@@ -285,15 +302,73 @@ export const mergeShows = (
   );
   const offsets = new Map(zoned.map((r) => [r.local, r.instant]));
   const venueDays = new Map(zoned.map((r) => [r.instant, r.day]));
-  const timed = new Set(
-    rows.filter((r) => !r.unknown).map((r) => venueDays.get(r.instant) ?? r.day),
+  const dayOf = (r: (typeof rows)[number]) => venueDays.get(r.instant) ?? r.day;
+  const session = (r: (typeof rows)[number]) =>
+    r.hasZone ? r.instant : (offsets.get(r.local) ?? r.local);
+  const removals = new Set(suppressed);
+  const blocked = rows.filter((r) => removals.has(r.show));
+  const blockedDays = new Set(blocked.map(dayOf));
+  const wholeDays = new Set(blocked.filter((r) => r.unknown).map(dayOf));
+  const sessions = new Set(blocked.map(session));
+  const active = rows.filter(
+    (r) =>
+      !removals.has(r.show) &&
+      (r.weekly ||
+        !(
+          sessions.has(session(r)) ||
+          wholeDays.has(dayOf(r)) ||
+          (r.unknown && blockedDays.has(dayOf(r)))
+        )),
   );
+  // A date-only calendar entry owns the ticket, but keep the provider's
+  // start time. Leave any other sessions that day on separate tickets.
+  const timed = new Map(active.filter((r) => !r.unknown).map((r) => [dayOf(r), r]));
   const seen = new Set<string>();
-  return rows.flatMap((r) => {
-    if (r.unknown && timed.has(r.day)) return [];
-    const key = r.hasZone ? r.instant : (offsets.get(r.local) ?? r.local);
-    if (seen.has(key)) return [];
-    seen.add(key);
-    return [r.show];
+  return active
+    .sort((a, b) => Number(b.weekly) - Number(a.weekly))
+    .flatMap((r) => {
+      const match = r.unknown ? timed.get(dayOf(r)) : undefined;
+      if (match && (!r.weekly || match.weekly)) return [];
+      const key = session(match ?? r);
+      if (seen.has(key)) return [];
+      seen.add(key);
+      return [
+        match
+          ? {
+              ...r.show,
+              startsAt: match.show.startsAt,
+              ...(match.show.venueStart ? { venueStart: match.show.venueStart } : {}),
+            }
+          : r.show,
+      ];
+    });
+};
+
+/** Keep official removals across an outage, just like the listings themselves. */
+export const refreshedShows = (
+  cached: readonly FollowShow[],
+  ticketmaster: readonly FollowShow[] | null,
+  extra: ReturnType<typeof showsResponse>,
+  country: string,
+  now: number,
+): FollowShow[] => {
+  const retained = cached.filter((show) => {
+    const provider = showProvider(show.id);
+    if (provider === "weekly" && extra?.suppressed === undefined) return true;
+    return provider === "ticketmaster"
+      ? ticketmaster === null
+      : extra === null || extra.failed.includes(provider);
   });
+  const suppressed = [...(extra?.suppressed ?? []), ...retained.filter((s) => s.suppressed)].filter(
+    (s) => s.country === country && Date.parse(s.startsAt) > now,
+  );
+  const listings = [
+    ...(ticketmaster ?? []),
+    ...(extra?.shows ?? []),
+    ...retained.filter((s) => !s.suppressed),
+  ];
+  return [
+    ...mergeShows(listings, country, now, suppressed),
+    ...suppressed.map((s) => ({ ...s, suppressed: true })),
+  ];
 };

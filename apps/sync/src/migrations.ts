@@ -695,6 +695,18 @@ const MIGRATIONS: readonly Migration[] = [
       )`,
     ],
   },
+  {
+    id: "0037_weekly_shows",
+    statements: [
+      `CREATE TABLE weekly_shows (
+        artist_key TEXT PRIMARY KEY NOT NULL,
+        week TEXT NOT NULL,
+        state TEXT NOT NULL,
+        shows TEXT NOT NULL,
+        suppressed TEXT NOT NULL
+      )`,
+    ],
+  },
 ];
 
 /**

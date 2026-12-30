@@ -155,7 +155,8 @@ const ticketLink = (url: string) => /^https?:\/\//i.test(url);
 
 function ShowCard({ card }: { readonly card: HomeShowCard }) {
   const date = showCardDate(language, card.startsAt);
-  const place = [card.city, card.venue].filter(Boolean).join(" · ");
+  const copy = text.upcomingShows;
+  const place = [card.soldOut && copy.soldOut, card.city, card.venue].filter(Boolean).join(" · ");
   const body = (
     <>
       <span className="show-date" aria-hidden="true">
@@ -178,8 +179,8 @@ function ShowCard({ card }: { readonly card: HomeShowCard }) {
       href={card.ticketUrl}
       target="_blank"
       rel="noreferrer"
-      aria-label={`${label}. ${text.upcomingShows.opensTickets}`}
-      title={text.upcomingShows.openTickets}
+      aria-label={`${label}. ${card.announcement ? copy.opensAnnouncement : copy.opensTickets}`}
+      title={card.announcement ? copy.openAnnouncement : copy.openTickets}
     >
       {body}
     </a>

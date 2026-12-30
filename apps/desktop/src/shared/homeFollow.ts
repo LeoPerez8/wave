@@ -20,6 +20,8 @@ export interface HomeShowCard {
   readonly startsAt: string;
   readonly city: string;
   readonly venue: string;
+  readonly soldOut?: boolean;
+  readonly announcement?: boolean;
   readonly ticketUrl: string;
 }
 

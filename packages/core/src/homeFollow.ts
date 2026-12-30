@@ -149,6 +149,7 @@ export const parseHomeFollowSnapshot = (stored: string | null): HomeFollowSnapsh
       !v.shows.every(
         (s) =>
           record(s) &&
+          (s.artistNames === undefined || typeof s.artistNames === "string") &&
           fields(s, ["id", "artistKey", "country", "startsAt", "city", "venue", "ticketUrl"]),
       )
     )
