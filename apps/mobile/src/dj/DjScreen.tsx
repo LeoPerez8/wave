@@ -1,5 +1,13 @@
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { MotionSlot } from "@/motion/MotionSlot";
+import Animated, {
+  LayoutAnimationConfig,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import { MotionGlyph } from "@/motion/MotionGlyph";
+import { MotionPresence } from "@/motion/MotionPresence";
+import { enterContent, leaveContent, MotionSlot } from "@/motion/MotionSlot";
+import { MotionSwap, MotionTint } from "@/motion/MotionSwap";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { useListScroll } from "@/lib/useListScroll";
 import {
@@ -10,6 +18,7 @@ import {
   djGridLoadMore,
   djGridRefresh,
   djOpened,
+  djOpenedTiles,
   djOpeningGrid,
   djOpeningWork,
   djPagesNeeded,
@@ -107,6 +116,8 @@ import { startDj, startJam } from "./startDj";
 import { djGridMemory } from "./djGridMemory";
 import { DjSelectionRow, DjTilePicture } from "./DjSelection";
 import { readDjSimilar } from "./djSimilar";
+import { createScrollHold } from "./scrollHold";
+import { SimilarName, SimilarPicture } from "./SimilarOut";
 
 /** The bottom bar's height: Search and Adjust are circles this wide, Play a pill this tall. */
 const BAR = CELL * 8;
@@ -161,6 +172,8 @@ const similarOf = (name: string) =>
  * pick, it's the first tile.
  */
 const useDjGrid = () => {
+  // Similar artists that arrive mid-scroll wait: they may let places go, which moves the grid.
+  const [scrollHold] = useState(createScrollHold);
   const artistMixes = useBuiltArtistMixes();
   const [keptGrid] = useState(() => djGridMemory.get());
   const [library, setLibrary] = useState<DjLibrary>(() => recommendationSnapshot.peek().library);
@@ -377,21 +390,23 @@ const useDjGrid = () => {
       if (asked.current.has(page.key)) continue;
       asked.current.add(page.key);
       const settle = (similar: Awaited<ReturnType<typeof similarOf>>): void => {
-        asked.current.delete(page.key);
-        setState(
-          (current) =>
-            current &&
-            djReduce(current, {
-              type: "similar",
-              artist: page.artist,
-              artists: similar,
-              library: libraryArtists,
-            }),
-        );
+        scrollHold.run(() => {
+          asked.current.delete(page.key);
+          setState(
+            (current) =>
+              current &&
+              djReduce(current, {
+                type: "similar",
+                artist: page.artist,
+                artists: similar,
+                library: libraryArtists,
+              }),
+          );
+        });
       };
       void similarOf(page.artist).then(settle, () => settle(null));
     }
-  }, [state, libraryArtists]);
+  }, [state, libraryArtists, scrollHold]);
   const visibleOpening = state === null ? opening : { kind: "tiles" as const, tiles: state.tiles };
   return {
     state,
@@ -403,6 +418,7 @@ const useDjGrid = () => {
     loadMore,
     refresh,
     loadingMore,
+    scrollHold,
   };
 };
 
@@ -514,15 +530,19 @@ const ArtistTile = memo(function ArtistTile({
       selectable={selectable}
       onPress={() => onToggle(tile.key)}
     >
-      <DjTilePicture
-        size={size}
-        selected={selected}
-        picture={(inner) => <ArtistImage artist={image} size={inner} large />}
-      />
-      <View className="items-center" style={{ paddingTop: CELL }}>
-        <CardTitle centred>{tile.name}</CardTitle>
-        {djNewToYou(tile) && <CardDetail>{strings.dj.newToYou}</CardDetail>}
-      </View>
+      <SimilarPicture>
+        <DjTilePicture
+          size={size}
+          selected={selected}
+          picture={(inner) => <ArtistImage artist={image} size={inner} large />}
+        />
+      </SimilarPicture>
+      <SimilarName>
+        <View className="items-center" style={{ paddingTop: CELL }}>
+          <CardTitle centred>{tile.name}</CardTitle>
+          {djNewToYou(tile) && <CardDetail>{strings.dj.newToYou}</CardDetail>}
+        </View>
+      </SimilarName>
     </SelectableTile>
   );
 });
@@ -555,7 +575,7 @@ function PlaceholderTile({ size, fontScale }: { size: number; fontScale: number 
  * DJ opens with the artists and choices its last
  * queue was started with, kept on this phone (`djRemembered`). A tap selects
  * or unselects a tile, and a tile selected for the first time in an opening
- * opens up to 3 similar artist tiles right after it. The Your selection row under the title
+ * opens up to 3 similar artist tiles right after it, sliding out from behind it (`SimilarOut`). The Your selection row under the title
  * shows the selected artists in selection order, a tap on one unselecting it
  * (`DjSelectionRow`). The bottom bar holds three shapes: Search and Adjust as
  * glass circles, and Play as a filled pill in the primary colour, its count
@@ -575,16 +595,18 @@ function PlaceholderTile({ size, fontScale }: { size: number; fontScale: number 
 export function DjScreen() {
   // Its own state renders it without the stack's screen span (#1490).
   useRenderCost("DjScreen");
+  const moving = !useReducedMotion();
   const { strings } = useLocalisation();
   const insets = useSafeAreaInsets();
   // The Look preview bar floats at the bottom: DJ's bar and grid sit above it.
   const previewBarRoom = usePreviewBarRoom();
   const { width, fontScale } = useWindowDimensions();
-  const [accent, onAccent, secondary, tertiary] = useThemeColor([
+  const [accent, onAccent, secondary, tertiary, fill] = useThemeColor([
     "accent",
     "on-accent",
     "secondary",
     "tertiary",
+    "fill",
   ]);
   const [available, setAvailable] = useState(width - grid.margin * 2);
   const { size } = magicQueueGrid(available, fontScale);
@@ -598,6 +620,7 @@ export function DjScreen() {
     loadMore,
     refresh,
     loadingMore,
+    scrollHold,
   } = useDjGrid();
   const [done, setDone] = useState<DjDone>("idle");
   const { mode, switchable } = useDjMode();
@@ -630,6 +653,14 @@ export function DjScreen() {
     });
   }, [state, seed, settings]);
   const cells = useMemo(() => (state === undefined ? [] : djCells(state)), [state]);
+  const openedTiles = useMemo(
+    () => (state === undefined ? new Map() : djOpenedTiles(state)),
+    [state],
+  );
+  const gridShown = !searching && mode !== "jam";
+  useEffect(() => {
+    if (!gridShown) scrollHold.release();
+  }, [gridShown, scrollHold]);
   const onGridScroll = (event: NativeSyntheticEvent<NativeScrollEvent>): void => {
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
     if (contentOffset.y + layoutMeasurement.height >= contentSize.height - size * 3) loadMore();
@@ -650,6 +681,10 @@ export function DjScreen() {
   // What Play starts from: the people picked in Jam, the tiles selected in DJ.
   const count = jamMode ? jam.view.selection.length : seed.length;
   const play = count > 0 ? strings.dj.playCount(count) : strings.dj.play;
+  // The badge keeps its last count while it leaves.
+  const [badge, setBadge] = useState(count);
+  if (count > 0 && badge !== count) setBadge(count);
+  const badgeWidth = Math.max(COUNT, CELL * 1.5 + String(badge).length * CELL * 1.25 * fontScale);
   const summary = djSettingsSummary(settings, strings);
   const changed = djSettingsChanged(settings);
   // Play can't start and isn't starting: drawn disabled.
@@ -685,6 +720,7 @@ export function DjScreen() {
       {...(done === "empty" ? { message: strings.dj.noSongsFound } : {})}
     />
   );
+  const failure = failed ? done : undefined;
   // The bar's Play and the sheet's: one button, one start.
   const playButton = (
     <TextButton
@@ -699,17 +735,22 @@ export function DjScreen() {
     >
       {(color) => (
         <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-          {loading && <ActivityIndicator size="small" color={color} />}
-          {!loading && (
-            <IconPlayerPlay
-              size={ICON.button.size}
-              color={color}
-              strokeWidth={ICON.button.stroke}
-            />
-          )}
-          <Text variant="body" weight={500} tone="none" style={{ color }}>
-            {play}
-          </Text>
+          <MotionSwap swapKey={loading ? "loading" : canStart ? "ready" : "idle"} align="center">
+            {loading ? (
+              <ActivityIndicator size="small" color={color} />
+            ) : (
+              <IconPlayerPlay
+                size={ICON.button.size}
+                color={color}
+                strokeWidth={ICON.button.stroke}
+              />
+            )}
+          </MotionSwap>
+          <MotionSwap swapKey={play} hug>
+            <Text variant="body" weight={500} tone="none" style={{ color }}>
+              {play}
+            </Text>
+          </MotionSwap>
         </View>
       )}
     </TextButton>
@@ -732,40 +773,42 @@ export function DjScreen() {
           importantForAccessibility={adjusting ? "no-hide-descendants" : "auto"}
           accessibilityElementsHidden={adjusting}
         >
-          {searching ? (
-            <View style={{ paddingTop: insets.top + 4 }}>
-              <IconButton
-                icon={IconArrowLeft}
-                label={strings.dj.backToGrid}
-                onPress={() => setSearching(false)}
-              />
-            </View>
-          ) : (
-            <>
-              <ScreenHeader title={strings.dj.title} />
-              {switchable && (
-                <View style={{ paddingHorizontal: grid.margin, paddingBottom: CELL * 3 }}>
-                  <SegmentedControl<DjMode>
-                    label={strings.dj.modes}
-                    fill
-                    neutral="screen"
-                    disabled={loading}
-                    selected={mode}
-                    onSelect={(next) => {
-                      // The mode can't change while a start is loading.
-                      if (loading) return;
-                      setDone("idle");
-                      setDjMode(next);
-                    }}
-                    segments={[
-                      { id: "dj", label: strings.dj.modeDj },
-                      { id: "jam", label: strings.dj.modeJam },
-                    ]}
-                  />
-                </View>
-              )}
-            </>
-          )}
+          <MotionSlot swapKey={searching ? "back" : "title"}>
+            {searching ? (
+              <View style={{ paddingTop: insets.top + 4 }}>
+                <IconButton
+                  icon={IconArrowLeft}
+                  label={strings.dj.backToGrid}
+                  onPress={() => setSearching(false)}
+                />
+              </View>
+            ) : (
+              <>
+                <ScreenHeader title={strings.dj.title} />
+                {switchable && (
+                  <View style={{ paddingHorizontal: grid.margin, paddingBottom: CELL * 3 }}>
+                    <SegmentedControl<DjMode>
+                      label={strings.dj.modes}
+                      fill
+                      neutral="screen"
+                      disabled={loading}
+                      selected={mode}
+                      onSelect={(next) => {
+                        // The mode can't change while a start is loading.
+                        if (loading) return;
+                        setDone("idle");
+                        setDjMode(next);
+                      }}
+                      segments={[
+                        { id: "dj", label: strings.dj.modeDj },
+                        { id: "jam", label: strings.dj.modeJam },
+                      ]}
+                    />
+                  </View>
+                )}
+              </>
+            )}
+          </MotionSlot>
           <MotionSlot swapKey={searching ? "search" : undefined}>
             {searching && (
               <DjSearch
@@ -784,6 +827,7 @@ export function DjScreen() {
           <Animated.ScrollView
             ref={gridScroll}
             onScroll={onGridScroll}
+            {...scrollHold.handlers}
             scrollEventThrottle={100}
             refreshControl={
               <RefreshControl
@@ -856,6 +900,7 @@ export function DjScreen() {
                     accent={accent}
                     active={!searching && !adjusting}
                     appended={state?.appended}
+                    opened={openedTiles}
                   >
                     {state === undefined && opening?.kind === "skeleton" ? (
                       <TilesSkeleton size={size} fontScale={fontScale} />
@@ -897,7 +942,10 @@ export function DjScreen() {
             </View>
           </Animated.ScrollView>
           {!adjusting && failed && (
-            <View
+            <Animated.View
+              key={failure}
+              entering={moving ? enterContent : undefined}
+              exiting={moving ? leaveContent : undefined}
               className="absolute"
               style={{
                 left: grid.margin,
@@ -906,108 +954,125 @@ export function DjScreen() {
               }}
             >
               {failed}
-            </View>
+            </Animated.View>
           )}
         </View>
-        <View
-          accessibilityRole="toolbar"
-          accessibilityLabel={strings.dj.title}
-          pointerEvents="box-none"
-          className="absolute flex-row items-center"
-          style={{
-            display: searching ? "none" : "flex",
-            left: grid.margin,
-            right: grid.margin,
-            bottom: insets.bottom + CELL + previewBarRoom,
-            height: BAR,
-            gap: CELL,
-          }}
-        >
-          {!jamMode && (state !== undefined || opening?.kind === "nothing") && (
-            <View style={{ width: BAR, height: BAR }} className="items-center justify-center">
-              <Glass backdropId={BACKDROP.dj} cornerRadius={fullRadius(BAR)} />
-              <IconButton
-                icon={IconSearch}
-                label={strings.dj.search}
-                size={BAR}
-                iconSize={ICON.button.size}
-                strokeWidth={ICON.button.stroke}
-                disabled={loading}
-                onPress={() => setSearching(true)}
-              />
-            </View>
-          )}
-          <Press
-            accessibilityRole="button"
-            accessibilityLabel={strings.dj.adjustSummary(summary)}
-            accessibilityState={{ disabled: loading }}
-            disabled={loading}
-            onPress={() => setAdjusting(true)}
-            className="items-center justify-center"
-            // Dimmed as Search is: its icon takes the disabled tone, its glass stays.
-            style={{ width: BAR, height: BAR }}
-          >
-            <Glass backdropId={BACKDROP.dj} cornerRadius={fullRadius(BAR)} />
-            <View>
-              <IconAdjustmentsHorizontal
-                size={ICON.button.size}
-                color={loading ? tertiary : accent}
-                strokeWidth={ICON.button.stroke}
-              />
-              {changed && (
-                <View
-                  pointerEvents="none"
-                  className={`absolute rounded-full ${loading ? "bg-tertiary" : "bg-accent"}`}
-                  style={{
-                    top: -CHANGED_DOT / 3,
-                    right: -CHANGED_DOT / 3,
-                    width: CHANGED_DOT,
-                    height: CHANGED_DOT,
-                  }}
-                />
-              )}
-            </View>
-          </Press>
-          <Press
-            accessibilityRole="button"
-            accessibilityLabel={loading ? strings.dj.starting : play}
-            accessibilityState={{ disabled: !canStart || loading, busy: loading }}
-            disabled={!canStart || loading}
-            onPress={start}
-            haptic="impact"
-            // Disabled, an opaque fill with graphite ink, so the grid never shows through it.
-            className={`flex-1 flex-row items-center justify-center ${idle ? "bg-fill" : "bg-accent"}`}
-            style={{ height: BAR, borderRadius: fullRadius(BAR), gap: CELL }}
-          >
-            {loading ? (
-              <ActivityIndicator size="small" color={onAccent} />
-            ) : (
-              <IconPlayerPlay
-                size={ICON.button.size}
-                color={idle ? secondary : onAccent}
-                strokeWidth={ICON.button.stroke}
-              />
-            )}
-            <Text variant="body" weight={600} tone={idle ? "secondary" : "onAccent"}>
-              {strings.dj.play}
-            </Text>
-            {count > 0 && (
-              <View
-                className={`items-center justify-center ${idle ? "bg-background" : "bg-on-accent"}`}
-                style={{
-                  minWidth: COUNT,
-                  minHeight: COUNT,
-                  borderRadius: fullRadius(COUNT),
-                  paddingHorizontal: CELL * 0.75,
-                }}
+        <LayoutAnimationConfig skipEntering>
+          {!searching && (
+            <Animated.View
+              entering={moving ? enterContent : undefined}
+              exiting={moving ? leaveContent : undefined}
+              accessibilityRole="toolbar"
+              accessibilityLabel={strings.dj.title}
+              pointerEvents="box-none"
+              className="absolute flex-row items-center"
+              style={{
+                left: grid.margin,
+                right: grid.margin,
+                bottom: insets.bottom + CELL + previewBarRoom,
+                height: BAR,
+                gap: CELL,
+              }}
+            >
+              <MotionPresence
+                shown={!jamMode && (state !== undefined || opening?.kind === "nothing")}
+                space={BAR}
+                gap={CELL}
               >
-                <Text variant="subheadline" weight={500} tone={idle ? "secondary" : "accent"}>
-                  {String(count)}
-                </Text>
-              </View>
-            )}
-          </Press>
-        </View>
+                <View style={{ width: BAR, height: BAR }} className="items-center justify-center">
+                  <Glass backdropId={BACKDROP.dj} cornerRadius={fullRadius(BAR)} />
+                  <IconButton
+                    icon={IconSearch}
+                    label={strings.dj.search}
+                    size={BAR}
+                    iconSize={ICON.button.size}
+                    strokeWidth={ICON.button.stroke}
+                    disabled={loading}
+                    onPress={() => setSearching(true)}
+                  />
+                </View>
+              </MotionPresence>
+              <Press
+                accessibilityRole="button"
+                accessibilityLabel={strings.dj.adjustSummary(summary)}
+                accessibilityState={{ disabled: loading }}
+                disabled={loading}
+                onPress={() => setAdjusting(true)}
+                className="items-center justify-center"
+                // Dimmed as Search is: its icon takes the disabled tone, its glass stays.
+                style={{ width: BAR, height: BAR }}
+              >
+                <Glass backdropId={BACKDROP.dj} cornerRadius={fullRadius(BAR)} />
+                <View>
+                  <MotionGlyph
+                    icon={IconAdjustmentsHorizontal}
+                    size={ICON.button.size}
+                    color={loading ? tertiary : accent}
+                    swapKey={loading ? "tertiary" : "accent"}
+                    strokeWidth={ICON.button.stroke}
+                  />
+                  <MotionPresence
+                    shown={changed}
+                    className={`absolute rounded-full ${loading ? "bg-tertiary" : "bg-accent"}`}
+                    style={{
+                      top: -CHANGED_DOT / 3,
+                      right: -CHANGED_DOT / 3,
+                      width: CHANGED_DOT,
+                      height: CHANGED_DOT,
+                    }}
+                  >
+                    {null}
+                  </MotionPresence>
+                </View>
+              </Press>
+              <Press
+                accessibilityRole="button"
+                accessibilityLabel={loading ? strings.dj.starting : play}
+                accessibilityState={{ disabled: !canStart || loading, busy: loading }}
+                disabled={!canStart || loading}
+                onPress={start}
+                haptic="impact"
+                // Disabled, an opaque fill with graphite ink, so the grid never shows through it.
+                className={`flex-1 flex-row items-center justify-center ${idle ? "bg-fill" : "bg-accent"}`}
+                style={{ height: BAR, borderRadius: fullRadius(BAR), gap: CELL }}
+              >
+                <MotionTint
+                  color={idle ? fill : accent}
+                  swapKey={idle ? "fill" : "accent"}
+                  radius={fullRadius(BAR)}
+                />
+                <MotionSwap swapKey={loading ? "loading" : idle ? "idle" : "ready"} align="center">
+                  <View className="flex-row items-center" style={{ gap: CELL }}>
+                    {loading ? (
+                      <ActivityIndicator size="small" color={onAccent} />
+                    ) : (
+                      <IconPlayerPlay
+                        size={ICON.button.size}
+                        color={idle ? secondary : onAccent}
+                        strokeWidth={ICON.button.stroke}
+                      />
+                    )}
+                    <Text variant="body" weight={600} tone={idle ? "secondary" : "onAccent"}>
+                      {strings.dj.play}
+                    </Text>
+                  </View>
+                </MotionSwap>
+                <MotionPresence shown={count > 0} space={badgeWidth} gap={CELL}>
+                  <View
+                    className={`items-center justify-center ${idle ? "bg-background" : "bg-on-accent"}`}
+                    style={{ minHeight: COUNT, borderRadius: fullRadius(COUNT) }}
+                  >
+                    <MotionSwap swapKey={String(badge)} align="center">
+                      <Text variant="subheadline" weight={500} tone={idle ? "secondary" : "accent"}>
+                        {String(badge)}
+                      </Text>
+                    </MotionSwap>
+                  </View>
+                </MotionPresence>
+              </Press>
+            </Animated.View>
+          )}
+        </LayoutAnimationConfig>
         <DjAdjustScrim sheet={sheet} onClose={() => setAdjusting(false)} />
       </View>
       <DjAdjustSheet
@@ -1017,8 +1082,12 @@ export function DjScreen() {
         onChange={changeSettings}
         onClose={() => setAdjusting(false)}
       >
-        {adjusting && failed}
-        {playButton}
+        <View>
+          <MotionSlot swapKey={failure}>
+            {adjusting && failed && <View style={{ paddingBottom: CELL }}>{failed}</View>}
+          </MotionSlot>
+          {playButton}
+        </View>
       </DjAdjustSheet>
     </View>
   );

@@ -4,7 +4,7 @@
  * photo and name, ringed and checked when picked, dimmed once 6 are. What
  * shows and in which order is Core's (`jamView`).
  */
-import { fullRadius, MOTION_MS, type JamView } from "@wave/core";
+import { MOTION_MS, type JamView } from "@wave/core";
 import { useEffect } from "react";
 import { ScrollView, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -16,7 +16,13 @@ import { useLocalisation } from "@/localisation/localisation";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { AccountPhoto } from "@/settings/AccountPhoto";
 
-import { DjTilePicture, SELECTION_MARK, SelectionHeading, SelectionMark } from "./DjSelection";
+import {
+  DjTilePicture,
+  SELECTION_MARK,
+  SelectionEnd,
+  SelectionHeading,
+  SelectionMark,
+} from "./DjSelection";
 import { usePersonLook } from "./jamPersonLook";
 
 /** A dimmed tile's opacity, at 6 people picked. */
@@ -61,23 +67,7 @@ export function JamSelectionRow({
             />
           );
         })}
-        <View
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          className="border-tertiary"
-          style={{
-            width: SELECTION_MARK,
-            height: SELECTION_MARK,
-            borderRadius: fullRadius(SELECTION_MARK),
-            borderWidth: 1.5,
-            borderStyle: "dashed",
-          }}
-        />
-        {view.pickMore && (
-          <Text variant="footnote" tone="secondary">
-            {strings.dj.jamPickPeople}
-          </Text>
-        )}
+        <SelectionEnd hint={view.pickMore ? strings.dj.jamPickPeople : null} />
       </ScrollView>
     </View>
   );

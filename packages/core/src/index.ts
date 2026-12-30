@@ -199,6 +199,7 @@ export {
   keysToLoad,
   planPlayerSync,
   startApplied,
+  playsOnInPlace,
   swappedKeys,
   withOutdated,
 } from "./playerSync.ts";
@@ -308,8 +309,23 @@ export {
   pinchCover,
 } from "./coverViewer.ts";
 export type { CoverTouch } from "./coverViewer.ts";
-export { elapsedWavePath, scrubberWavePath, scrubberWaveSegments } from "./elapsedWave.ts";
-export type { ElapsedWave } from "./elapsedWave.ts";
+export {
+  PROGRESS_BAR,
+  progressBarAtRest,
+  progressBarPaths,
+  progressBarRestMs,
+  progressBarShape,
+  seekProgressBar,
+  skipProgressBar,
+  stayProgressBar,
+  stepProgressBar,
+} from "./progressBar.ts";
+export type {
+  ProgressBarDirection,
+  ProgressBarInput,
+  ProgressBarShape,
+  ProgressBarState,
+} from "./progressBar.ts";
 export {
   contrastRatio,
   cornerGround,
@@ -2043,14 +2059,7 @@ export {
   networkSignalRecheckMs,
 } from "./networkSignal.ts";
 export type { NetworkSignal, NetworkSignalInput, NetworkSignalTrail } from "./networkSignal.ts";
-export {
-  GHOST_WAVE,
-  MINI_GHOST_WAVE,
-  ghostWaveFrame,
-  ghostWavePeriodMs,
-  miniGhostWavePath,
-} from "./ghostWave.ts";
-export type { GhostWaveFrame } from "./ghostWave.ts";
+export { GHOST_WAVE, MINI_GHOST_WAVE, miniGhostWavePath } from "./ghostWave.ts";
 export type { PlayerErrorCode, RestorableTracks } from "./ytQueue.ts";
 export {
   downloadFailureAnswer,
@@ -4780,10 +4789,10 @@ export type { DjOpeningGrid, DjOpeningSources } from "./djOpening.ts";
 export { DJ_GRID_SETTING, readDjGridMemory, storedDjGridMemory } from "./djGridMemory.ts";
 export { djReopenedSteps, djRestoredGrid, djSelectionRestored } from "./djRemembered.ts";
 export type { DjReopenedSources } from "./djRemembered.ts";
-export { DJ_OPENED_TILES, djCells, djPageRead, djPagesNeeded } from "./dj.ts";
+export { DJ_OPENED_TILES, djCells, djOpenedTiles, djPageRead, djPagesNeeded } from "./dj.ts";
 export { djAlbumTile, djTileArtist } from "./dj.ts";
 export type { DjAlbum, DjAlbumTile, DjGenreTile } from "./dj.ts";
-export type { DjCell, DjPageRead, DjRow, DjSavedPage } from "./dj.ts";
+export type { DjCell, DjOpenedTile, DjPageRead, DjRow, DjSavedPage } from "./dj.ts";
 export { djSearchTiles } from "./djSearch.ts";
 export { djSeedFull } from "./dj.ts";
 export type { DjSearchFound } from "./djSearch.ts";

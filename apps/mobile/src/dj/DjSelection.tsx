@@ -5,6 +5,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 import Animated, {
   Easing,
+  LayoutAnimationConfig,
   LinearTransition,
   useAnimatedScrollHandler,
   useAnimatedStyle,
@@ -21,7 +22,9 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
+import { MotionPresence } from "@/motion/MotionPresence";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { usePlayedArtist } from "@/stats/PlayedEntityViews";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -292,8 +295,10 @@ export function SelectionHeading({
       className="flex-row flex-wrap items-end justify-between"
       style={{ paddingHorizontal: grid.margin }}
     >
-      <CatalogLine header>{strings.dj.selection(count)}</CatalogLine>
-      {count > 0 && (
+      <MotionSwap swapKey={String(count)}>
+        <CatalogLine header>{strings.dj.selection(count)}</CatalogLine>
+      </MotionSwap>
+      <MotionPresence shown={count > 0}>
         <TextButton
           label={strings.dj.clear}
           tone="accent"
@@ -304,8 +309,44 @@ export function SelectionHeading({
           style={{ minHeight: 0 }}
           hitSlop={headActionSlop(FOOTNOTE_LINE, fontScale)}
         />
-      )}
+      </MotionPresence>
     </View>
+  );
+}
+
+/** The dashed slot after the last mark, with [hint] beside it while too few are picked. */
+export function SelectionEnd({ hint }: { hint: string | null }) {
+  const moving = !useReducedMotion();
+  const layout = moving ? LinearTransition.duration(motionDuration(MOTION_MS.tap)) : undefined;
+  return (
+    <>
+      <Animated.View
+        layout={layout}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        className="border-tertiary"
+        style={{
+          width: MARK,
+          height: MARK,
+          borderRadius: fullRadius(MARK),
+          borderWidth: 1.5,
+          borderStyle: "dashed",
+        }}
+      />
+      <LayoutAnimationConfig skipEntering>
+        {hint !== null && (
+          <Animated.View
+            layout={layout}
+            entering={moving ? enterContent : undefined}
+            exiting={moving ? leaveContent : undefined}
+          >
+            <Text variant="footnote" tone="secondary">
+              {hint}
+            </Text>
+          </Animated.View>
+        )}
+      </LayoutAnimationConfig>
+    </>
   );
 }
 
@@ -368,23 +409,7 @@ export function DjSelectionRow({
             />
           ),
         )}
-        <View
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          className="border-tertiary"
-          style={{
-            width: MARK,
-            height: MARK,
-            borderRadius: fullRadius(MARK),
-            borderWidth: 1.5,
-            borderStyle: "dashed",
-          }}
-        />
-        {tiles.length === 0 && (
-          <Text variant="footnote" tone="secondary">
-            {strings.dj.selectionEmpty}
-          </Text>
-        )}
+        <SelectionEnd hint={tiles.length === 0 ? strings.dj.selectionEmpty : null} />
       </Animated.ScrollView>
     </View>
   );

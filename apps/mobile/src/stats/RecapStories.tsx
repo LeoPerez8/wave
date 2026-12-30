@@ -23,6 +23,7 @@ import { LiquidPager } from "@/motion/Liquid";
 import { Press } from "@/motion/Press";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { addScreenBackHandler } from "@/overlay/back";
+import { SharePreviewLayer } from "@/share/SharePreviewLayer";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { posterPages, posterRail, sharedPageIndex } from "./posterRail";
@@ -318,16 +319,18 @@ export function RecapStories({
           </View>
         )}
       </View>
-      {sharing && recap && (
-        <RecapSharePreview
-          title={recapTitle(recap.period, strings)}
-          colour={backdrop}
-          onClose={closeShare}
-          renderPoster={(width) => (
-            <RecapPoster recap={recap} taste={taste} index={sharedPoster} width={width} />
-          )}
-        />
-      )}
+      <SharePreviewLayer>
+        {sharing && recap ? (
+          <RecapSharePreview
+            title={recapTitle(recap.period, strings)}
+            colour={backdrop}
+            onClose={closeShare}
+            renderPoster={(width) => (
+              <RecapPoster recap={recap} taste={taste} index={sharedPoster} width={width} />
+            )}
+          />
+        ) : null}
+      </SharePreviewLayer>
     </View>
   );
 }

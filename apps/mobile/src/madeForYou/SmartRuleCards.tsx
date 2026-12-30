@@ -1,4 +1,3 @@
-import IconCheck from "@tabler/icons-react-native/IconCheck";
 import {
   ICON,
   smartPeriodChoices,
@@ -20,10 +19,12 @@ import { SettingsRow } from "@/components/SettingsRow";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { pressedRect } from "@/motion/pressedRect";
 import { CardEntries } from "@/overlay/CardEntries";
 import { openOverlay } from "@/overlay/overlay";
 
+import { CardCheck } from "./CardCheck";
 import { ListRuleCard } from "./SmartListRuleCard";
 import {
   DurationRuleCard,
@@ -74,13 +75,9 @@ function RadioRow({
             compact
             padding={CELL * 1.5}
             trailing={
-              checked && (
-                <IconCheck
-                  size={ICON.button.size}
-                  color={accent}
-                  strokeWidth={ICON.button.stroke}
-                />
-              )
+              <View style={{ width: ICON.button.size }}>
+                <CardCheck shown={checked} color={accent} />
+              </View>
             }
           />
           {!last && <Hairline />}
@@ -182,23 +179,25 @@ function TimeRuleCard({
             />
           ))}
         </View>
-        {period !== null && (
-          <View
-            className="flex-row flex-wrap"
-            accessibilityRole="radiogroup"
-            accessibilityLabel={labels[chosen.op]}
-            style={{ gap: CELL, paddingTop: CELL * 2, paddingBottom: CELL * 2 }}
-          >
-            {periods.map((choice) => (
-              <FilterPill
-                key={`${choice.count}${choice.unit}`}
-                label={texts.period(choice.count, choice.unit)}
-                selected={same(choice, period)}
-                onPress={() => choose(smartRuleWith(chosen, chosen.op, choice) as TimeRule)}
-              />
-            ))}
-          </View>
-        )}
+        <MotionSlot swapKey={period === null ? undefined : "periods"}>
+          {period !== null && (
+            <View
+              className="flex-row flex-wrap"
+              accessibilityRole="radiogroup"
+              accessibilityLabel={labels[chosen.op]}
+              style={{ gap: CELL, paddingTop: CELL * 2, paddingBottom: CELL * 2 }}
+            >
+              {periods.map((choice) => (
+                <FilterPill
+                  key={`${choice.count}${choice.unit}`}
+                  label={texts.period(choice.count, choice.unit)}
+                  selected={same(choice, period)}
+                  onPress={() => choose(smartRuleWith(chosen, chosen.op, choice) as TimeRule)}
+                />
+              ))}
+            </View>
+          )}
+        </MotionSlot>
       </CardEntries>
       <View className="flex-row justify-end">
         <TextButton

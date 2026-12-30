@@ -23,6 +23,8 @@ type Mark = {
   tall?: number | undefined;
   /** How long the mark waits, by where it sits, as it comes ([entering]) or goes. */
   wait?: ((rect: OverlayRect | undefined, entering: boolean) => number) | undefined;
+  /** It only fades: a ground, or a line as wide as its row, which growing would push about. */
+  fades?: boolean | undefined;
   className?: string | undefined;
   style?: StyleProp<ViewStyle>;
 };
@@ -117,6 +119,7 @@ function MovingMark({
   gap = 0,
   tall,
   wait,
+  fades = false,
   className,
   style,
 }: Mark & { name: string; shown: boolean; land: Presence["land"] }) {
@@ -141,7 +144,10 @@ function MovingMark({
     tall !== undefined
       ? { opacity: progress.get(), height: progress.get() * tall }
       : space === undefined
-        ? { opacity: progress.get(), transform: [{ scale: 0.86 + progress.get() * 0.14 }] }
+        ? {
+            opacity: progress.get(),
+            transform: [{ scale: fades ? 1 : 0.86 + progress.get() * 0.14 }],
+          }
         : { opacity: progress.get(), width: progress.get() * (space + gap) },
   );
   return (

@@ -26,6 +26,7 @@ import { ArtistImage, type ArtistImageSource } from "@/catalog/ArtistImage";
 import { artistRows, followArtistLink, followStreamedArtistLink } from "@/library/ArtistChoice";
 import { beginTiming } from "@/lib/timing";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionMark, usePresence } from "@/motion/MotionPresence";
 import { Press } from "@/motion/Press";
 import { closeNowPlayingForLink } from "@/nowPlaying/sheet";
 import { openOverlay } from "@/overlay/overlay";
@@ -75,7 +76,10 @@ export function ArtistStack({ ids, targets, label, children, fallback }: Props) 
 
   const handle = useRef<OverlayHandle | null>(null);
   useEffect(() => () => handle.current?.close(), []);
-  if (choices.length < 2) return fallback;
+  const credited = choices.length >= 2;
+  // Portraits read after the name was drawn open their own room beside it.
+  const portraits = usePresence(label, credited);
+  if (!credited || portraits === undefined) return fallback;
   // Limit the stack, keeping the rest of the credit available in the picker.
   const stack = choices.slice(0, STACK_LIMIT);
   const show = () => {
@@ -105,32 +109,34 @@ export function ArtistStack({ ids, targets, label, children, fallback }: Props) 
       depth={0.015}
       hitSlop={{ top: 4, bottom: 4 }}
       className="flex-row items-center"
-      style={{ alignSelf: "flex-start", maxWidth: "100%" }}
+      style={{ alignSelf: "flex-start", maxWidth: "100%", gap: STACK_GAP }}
     >
-      <View
-        importantForAccessibility="no-hide-descendants"
-        style={{
-          width: STACK_SIZE + (stack.length - 1) * STEP,
-          marginRight: 8,
-          opacity: expanded ? 0 : 1,
-        }}
+      <MotionMark
+        at={portraits}
+        space={STACK_SIZE + (stack.length - 1) * STEP}
+        gap={STACK_GAP}
+        style={STACK_ROOM}
       >
-        {stack.map((choice, i) => (
-          <View
-            key={choice.image.name}
-            className="absolute bg-background"
-            style={{
-              borderRadius: fullRadius(OUTER),
-              left: i * STEP,
-              top: -OUTER / 2,
-              padding: RIM,
-              zIndex: stack.length - i,
-            }}
-          >
-            <ArtistImage artist={choice.image} size={STACK_SIZE} />
-          </View>
-        ))}
-      </View>
+        <View
+          importantForAccessibility="no-hide-descendants"
+          style={{ height: OUTER, opacity: expanded ? 0 : 1 }}
+        >
+          {stack.map((choice, i) => (
+            <View
+              key={choice.image.name}
+              className="absolute bg-background"
+              style={{
+                borderRadius: fullRadius(OUTER),
+                left: i * STEP,
+                padding: RIM,
+                zIndex: stack.length - i,
+              }}
+            >
+              <ArtistImage artist={choice.image} size={STACK_SIZE} />
+            </View>
+          ))}
+        </View>
+      </MotionMark>
       <View style={{ flexShrink: 1, minWidth: 0 }}>{children}</View>
     </Press>
   );
@@ -141,6 +147,9 @@ const STACK_SIZE = 24;
 const RIM = 1;
 const OUTER = STACK_SIZE + 2 * RIM;
 const STEP = 16;
+const STACK_GAP = 8;
+/** The portraits stand over the line without making it taller. */
+const STACK_ROOM = { height: OUTER, marginVertical: -OUTER / 2 } as const;
 const INSET = 6;
 const ROW_PAD = 8;
 const ROW = 62;

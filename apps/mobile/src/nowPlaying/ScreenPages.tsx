@@ -45,6 +45,7 @@ import { screenTurned } from "./panelsTurned";
 import { useIsSelecting } from "@/selection/selection";
 import { beginTiming, timingUiStarted } from "@/lib/timing";
 import { handleSwipeSlop } from "@/motion/handleHold";
+import { MotionPresence } from "@/motion/MotionPresence";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -591,7 +592,10 @@ const MARK_PLACE = { position: "absolute", right: 0, top: "44%" } as const;
 export function QueueEdgeMark({
   onPress,
   tapQueue,
+  shown = true,
 }: {
+  /** False while the slots are edited. */
+  shown?: boolean;
   onPress: (event: import("react-native").GestureResponderEvent) => void;
   tapQueue: (() => void) | undefined;
 }) {
@@ -608,29 +612,31 @@ export function QueueEdgeMark({
   const { strings } = useLocalisation();
   const tertiary = useThemeColor("tertiary");
   return (
-    <RelatedRiseArea style={[MARK_TARGET, MARK_PLACE]}>
-      <GestureDetector gesture={tap}>
-        <Press
-          accessibilityRole="button"
-          accessibilityLabel={strings.playbackText.queue}
-          onPress={onPress}
-          haptic="selection"
-          depth={0}
-          className="items-end justify-center"
-          style={MARK_TARGET}
-        >
-          <View
-            style={[
-              MARK,
-              {
-                backgroundColor: tertiary,
-                borderTopLeftRadius: fullRadius(MARK.width, MARK.height),
-                borderBottomLeftRadius: fullRadius(MARK.width, MARK.height),
-              },
-            ]}
-          />
-        </Press>
-      </GestureDetector>
-    </RelatedRiseArea>
+    <MotionPresence shown={shown} fades style={MARK_PLACE}>
+      <RelatedRiseArea style={MARK_TARGET}>
+        <GestureDetector gesture={tap}>
+          <Press
+            accessibilityRole="button"
+            accessibilityLabel={strings.playbackText.queue}
+            onPress={onPress}
+            haptic="selection"
+            depth={0}
+            className="items-end justify-center"
+            style={MARK_TARGET}
+          >
+            <View
+              style={[
+                MARK,
+                {
+                  backgroundColor: tertiary,
+                  borderTopLeftRadius: fullRadius(MARK.width, MARK.height),
+                  borderBottomLeftRadius: fullRadius(MARK.width, MARK.height),
+                },
+              ]}
+            />
+          </Press>
+        </GestureDetector>
+      </RelatedRiseArea>
+    </MotionPresence>
   );
 }

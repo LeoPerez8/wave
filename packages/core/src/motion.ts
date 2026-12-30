@@ -11,17 +11,12 @@ export const MOTION_MS = {
   coverStar: 90,
   /** Now Playing's artist portraits expanding and collapsing. */
   artistStack: 320,
-  /** Scrubber pressure and speed ease over seven time constants each. */
-  scrubPressure: 7 * 68,
-  scrubSpeedDecay: 7 * 125,
   /** The mini player's song leaving the way a skip swipe pushed it. */
   skipOut: 120,
   /** The player glyph changing between Play and Pause. */
   playerControl: 170,
   /** The Now Playing artwork trading across a directional curved boundary. */
   artworkSwap: 390,
-  /** One pulse passing along the existing Now Playing progress wave. */
-  progressPulse: 520,
   /** A press's sink and dim, a card or toast coming in, the A–Z spine's plate. */
   tap: 140,
   /**
@@ -41,6 +36,11 @@ export const MOTION_MS = {
   starSparks: 480,
   /** How long the lyrics size pill stays once a pinch's fingers leave, before it fades as the star does. */
   lyricsSizeHold: 1000,
+  /**
+   * DJ's similar artists leaving from behind the one tapped (#3315), names and all. The grid makes
+   * room for them in its first three quarters.
+   */
+  similarOut: 720,
   /** The popped star's fade. */
   starFade: 220,
   /** A synced lyric line easing to and from the sung tint. */
@@ -57,6 +57,12 @@ export const MOTION_MS = {
   splashExit: 400,
   /** Now Playing's artwork ground crossfading on a track change. */
   artworkCrossfade: 700,
+  /** Now Playing's cover, title and artist flying to Lyrics' header and back. */
+  coverToLyrics: 560,
+  /** The same three flying to Share Song's card and back. */
+  coverToShare: 640,
+  /** An accepted party request going down to its place in the queue. */
+  requestAccepted: 760,
 } as const;
 
 /**

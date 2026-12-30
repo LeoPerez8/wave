@@ -94,6 +94,8 @@ import { IconButton } from "@/components/IconButton";
 import { FLOATING_PILL_ROOM, FloatingPillLook } from "@/components/FloatingPill";
 import { MotionSlot, enterContent, leaveContent } from "@/motion/MotionSlot";
 import { MotionGlyph } from "@/motion/MotionGlyph";
+import { MotionMark, usePresence } from "@/motion/MotionPresence";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { rowTransition } from "@/motion/rowTransition";
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import { usePerfVisible, useRenderCount } from "@/perf/perf";
@@ -176,6 +178,7 @@ export function QueueHeader({
         item={item}
         onShowPlayer={onShowPlayer}
         showsAdder
+        turns
         animateChange={visible && !reduced}
         trailing={
           <View className="flex-row">
@@ -328,6 +331,9 @@ function UpNextBar({ place, added, count }: { place: BarPlace; added: boolean; c
   const context = useQueueContext();
   const magic = useMagicQueueLabel();
   const text = strings.playbackText;
+  const label = added
+    ? text.addedByYou
+    : (magic ?? followQueueLabel(context, strings) ?? text.upNext);
   const style = useAnimatedStyle(() => ({
     transform: [{ translateY: placeOnList(place, heads).offset + heads.travel.get() }],
   }));
@@ -339,26 +345,35 @@ function UpNextBar({ place, added, count }: { place: BarPlace; added: boolean; c
         className="flex-1 flex-row items-end justify-between"
         style={{ paddingBottom: HEAD_GAP, columnGap: CELL }}
       >
-        <CatalogLine header className="shrink">
-          {added ? text.addedByYou : (magic ?? followQueueLabel(context, strings) ?? text.upNext)}
-        </CatalogLine>
-        {count > 0 && (
-          <View className="flex-row items-end" style={{ gap: CELL * 2 }}>
-            <Text variant="subheadline" tone="secondary" tabular>
-              {text.songCount(count)}
-            </Text>
-            {!selecting && (
-              <TextButton
-                label={text.clear}
-                tone="secondary"
-                accessibilityLabel={added ? text.clearAddedByYou : text.clearUpNext}
-                onPress={() => void (added ? clearAddedByYou() : clearUpNext())}
-                hitSlop={CLEAR_SLOP}
-                style={CLEAR_LOOK}
-              />
-            )}
-          </View>
-        )}
+        <MotionSwap swapKey={label} style={{ flexShrink: 1 }}>
+          <CatalogLine header className="shrink">
+            {label}
+          </CatalogLine>
+        </MotionSwap>
+        <MotionSwap
+          swapKey={count === 0 ? undefined : selecting ? "count" : "count and Clear"}
+          align="end"
+        >
+          {count > 0 && (
+            <View className="flex-row items-end" style={{ gap: CELL * 2 }}>
+              <MotionSwap swapKey={text.songCount(count)} align="end">
+                <Text variant="subheadline" tone="secondary" tabular>
+                  {text.songCount(count)}
+                </Text>
+              </MotionSwap>
+              {!selecting && (
+                <TextButton
+                  label={text.clear}
+                  tone="secondary"
+                  accessibilityLabel={added ? text.clearAddedByYou : text.clearUpNext}
+                  onPress={() => void (added ? clearAddedByYou() : clearUpNext())}
+                  hitSlop={CLEAR_SLOP}
+                  style={CLEAR_LOOK}
+                />
+              )}
+            </View>
+          )}
+        </MotionSwap>
       </View>
     </Animated.View>
   );
@@ -496,9 +511,10 @@ const UpNextRow = memo(function UpNextRow({
   const secondary = useThemeColor("secondary");
   const key = shown.rowKey;
   const { pan, style } = useDraggedRow(drag, key, index);
-  const accessory = useMemo(
+  const end = usePresence(key, !selecting);
+  const buttons = useMemo(
     () => (
-      <>
+      <View className="flex-row">
         <IconButton
           icon={IconX}
           iconSize={ICON.small.size}
@@ -518,7 +534,7 @@ const UpNextRow = memo(function UpNextRow({
             <IconMenu2 size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />
           </View>
         </GestureDetector>
-      </>
+      </View>
     ),
     [title, key, pan, secondary, strings],
   );
@@ -534,7 +550,15 @@ const UpNextRow = memo(function UpNextRow({
         accessibilityHint={
           selecting ? undefined : strings.playbackText.playsThisSongNowLongPressForSongActions
         }
-        accessory={selecting ? undefined : accessory}
+        // Null, not left out, once they have gone: the row then keeps its shape and its views.
+        accessory={
+          end ? (
+            <MotionMark at={end} space={grid.upNextTrailing}>
+              {buttons}
+            </MotionMark>
+          ) : null
+        }
+        accessoryWidth={selecting ? 0 : undefined}
         addedByInitial={adder?.initial}
         addedByPhotoUrl={adder?.photoUrl}
         addedByMore={adder?.more}
@@ -738,6 +762,25 @@ function useNewQueueKeys(nextKey: number, playingKey: string | null, motion: boo
     return () => clearTimeout(timer);
   }, [first]);
   return first;
+}
+
+/**
+ * Whether what is [present] came while in sight ([motion]), for as long as its entrance lasts:
+ * a cell that draws it again after a scroll must not play it again.
+ */
+function useJustCame(present: boolean, motion: boolean): boolean {
+  const [was, setWas] = useState({ present, motion });
+  const [came, setCame] = useState(false);
+  if (was.present !== present || was.motion !== motion) {
+    setWas({ present, motion });
+    setCame(present && !was.present && motion && was.motion);
+  }
+  useEffect(() => {
+    if (!came) return;
+    const timer = setTimeout(() => setCame(false), motionDuration(MOTION_MS.artworkCrossfade));
+    return () => clearTimeout(timer);
+  }, [came]);
+  return came;
 }
 
 const rowSize = (row: QueueRow, rowHeight: number, requestsHeight: number): number =>
@@ -1116,6 +1159,7 @@ export const UpNextList = memo(function UpNextList({
   const reduceMotion = useReducedMotion();
   const motion = visible && !reduceMotion && drag === null && pending.length === 0;
   const newKeys = useNewQueueKeys(queue.nextKey, playingKey, motion);
+  const requestsArriving = useJustCame(requests.length > 0, motion);
   const travel = useSharedValue(0);
   const groundTop = useSharedValue(0);
   const firstHead = useSharedValue(start);
@@ -1298,7 +1342,12 @@ export const UpNextList = memo(function UpNextList({
         return (
           <Animated.View exiting={motion ? leaveContent : undefined}>
             <Suspense fallback={null}>
-              <PartyRequestsSection waiting={requests} height={rowHeight} />
+              <PartyRequestsSection
+                waiting={requests}
+                height={rowHeight}
+                arriving={requestsArriving}
+                moving={motion}
+              />
             </Suspense>
           </Animated.View>
         );
@@ -1368,6 +1417,7 @@ export const UpNextList = memo(function UpNextList({
       selecting,
       adders,
       requests,
+      requestsArriving,
       openingShift,
       revealPicks,
       newKeys,
@@ -1392,11 +1442,23 @@ export const UpNextList = memo(function UpNextList({
       selection,
       adders,
       requests,
+      requestsArriving,
       rowHeight,
       motion,
       newKeys,
     }),
-    [tracks, missingIds, drag, selection, adders, requests, rowHeight, motion, newKeys],
+    [
+      tracks,
+      missingIds,
+      drag,
+      selection,
+      adders,
+      requests,
+      requestsArriving,
+      rowHeight,
+      motion,
+      newKeys,
+    ],
   );
 
   const failure = batchFailed ? (

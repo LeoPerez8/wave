@@ -1,8 +1,10 @@
 import {
+  currentEntry,
   joinArtists,
   librarySearchSong,
   lookUpSongVideo,
   lookUpSpotifyTrack,
+  MOTION_MS,
   parseTrackId,
   readSnapshotSongVideoId,
   SONG_LINKS_LOADING,
@@ -12,6 +14,7 @@ import {
   type SongLinkSpotify,
   type SongLinksState,
   type UnsearchedSong,
+  ytTrackId,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useSyncExternalStore } from "react";
@@ -22,12 +25,18 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { type SongRow } from "@wave/client";
 import { appRuntime } from "@/library/runtime";
 import { appLog } from "@/log/appLog";
+import { returnFlight, startFlight } from "@/motion/flight";
+import { partsToShare, SHARE_FLIGHT } from "@/nowPlaying/playerCarry";
+import { playbackState } from "@/playback/Player";
+import { queueState } from "@/playback/Queue";
 import { cacheStreamedCover } from "@/playback/queueTracks";
 import { spotifySignedIn } from "@/settings/spotifyAccount";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { askSpotifyAccount } from "@/spotify/askSpotify";
 import { searchRecordingInTurn } from "@/ytmusic/askYtMusic";
 import { YtMusic } from "@/ytmusic/YtMusic";
+
+import { CARRY_WINDOW } from "./shareArrival";
 
 const LOG_TAG = "SongShare";
 
@@ -50,6 +59,13 @@ export interface SongShareContent {
 
 /** The song whose share sheet is open, or null. */
 const shared = makeExternalStore<SongShareContent | null>(null);
+
+const playingTrackId = (): string | undefined => currentEntry(queueState.get())?.trackId;
+
+const playingLibraryId = (): number | undefined => {
+  const track = parseTrackId(playingTrackId() ?? "");
+  return track?.kind === "library" ? track.id : undefined;
+};
 
 /** Which sheet is open: what arrives for an earlier one is dropped. */
 let opened = 0;
@@ -77,13 +93,25 @@ const settled = <S>(what: string, lookUp: Promise<S>): Promise<S | { status: "fa
  * the song's links while YT Music is on: its video id, for Copy Link and YT
  * Music (Core's `lookUpSongVideo`), and apart from it its Spotify track
  * (`lookUpSpotifyTrack`). The sheet shows what it has meanwhile and takes
- * each answer if it's still open on that song.
+ * each answer if it's still open on that song. [playing]: it's the song Now Playing shows, whose
+ * cover, title and artist then fly from the player to the card.
  */
 const openSongShare = (
   content: Omit<SongShareContent, "links">,
+  playing: boolean,
   later?: Promise<Partial<SongShareContent>>,
   links?: () => Promise<SongLinkLookup>,
 ): void => {
+  const song = playing ? playbackState.get().item?.id : undefined;
+  const parts = song === undefined ? null : partsToShare(CARRY_WINDOW, song);
+  if (parts !== null)
+    startFlight(SHARE_FLIGHT, {
+      ms: MOTION_MS.coverToShare,
+      parts,
+      onEnd: (at) => {
+        if (at === "from") closeSongShare();
+      },
+    });
   const sheet = ++opened;
   const withLinks = ytMusicEnabled() && links !== undefined;
   shared.set({ ...content, links: withLinks ? SONG_LINKS_LOADING : null });
@@ -97,7 +125,7 @@ const openSongShare = (
       appLog("warn", LOG_TAG, `Couldn't read the cover: ${String(error)}`),
     );
   if (!withLinks) return;
-  const song = links();
+  const found = links();
   // Each destination's answer lands on its own: Spotify doesn't wait for the video, or fail it.
   /** Looks up the song's [what] with [find] and takes the answer as its [key] links. */
   const lookUp = <K extends keyof SongLinksState>(
@@ -105,7 +133,7 @@ const openSongShare = (
     what: string,
     find: (found: SongLinkLookup) => Promise<SongLinksState[K]>,
   ): void => {
-    void settled(what, song.then(find)).then((state) => {
+    void settled(what, found.then(find)).then((state) => {
       if (state.status !== "found") appLog("info", LOG_TAG, `No ${key} link: ${state.status}`);
       take({ links: { ...(shared.get()?.links ?? SONG_LINKS_LOADING), [key]: state } });
     });
@@ -117,6 +145,11 @@ const openSongShare = (
 export const closeSongShare = (): void => {
   opened += 1;
   shared.set(null);
+};
+
+/** Close and Back: the card gives the player its cover back, or fades when it can't. */
+export const leaveSongShare = (): void => {
+  if (!returnFlight(SHARE_FLIGHT)) closeSongShare();
 };
 
 export const useSongShare = (): SongShareContent | null =>
@@ -158,6 +191,7 @@ export const shareLibrarySong = (song: SongRow): void =>
       artworkUri: artworkUri(song, "original"),
       palette: null,
     },
+    playingLibraryId() === song.id,
     appRuntime.runPromise(
       Effect.gen(function* () {
         const store = yield* LibraryStore;
@@ -201,6 +235,7 @@ export const shareStreamedSong = (song: StreamedShareSong): void => {
       artworkUri: url ?? undefined,
       palette: null,
     },
+    song.videoId !== undefined && playingTrackId() === ytTrackId(song.videoId),
     url === null || local
       ? undefined
       : appRuntime.runPromise(
@@ -231,6 +266,7 @@ export const shareNowPlaying = (
   const track = trackId === null ? null : parseTrackId(trackId);
   openSongShare(
     { ...content, videoId: ytSong?.videoId, album: ytSong?.album ?? content.album },
+    true,
     undefined,
     track?.kind === "library"
       ? librarySongLinks(track.id)

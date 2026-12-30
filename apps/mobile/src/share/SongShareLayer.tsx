@@ -1,3 +1,7 @@
+import { useFlightHeading } from "@/motion/FlightLayer";
+import { SHARE_FLIGHT } from "@/nowPlaying/playerCarry";
+
+import { SharePreviewLayer } from "./SharePreviewLayer";
 import { SongSharePreview } from "./SongSharePreview";
 import { useSongShare } from "./songShare";
 
@@ -8,5 +12,12 @@ import { useSongShare } from "./songShare";
  */
 export function SongShareLayer() {
   const content = useSongShare();
-  return content === null ? null : <SongSharePreview content={content} />;
+  const heading = useFlightHeading(SHARE_FLIGHT);
+  return (
+    <SharePreviewLayer carries={heading === "to" || heading === "from"}>
+      {content === null ? null : (
+        <SongSharePreview content={content} leaving={heading === "from"} />
+      )}
+    </SharePreviewLayer>
+  );
 }

@@ -1,23 +1,19 @@
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import {
-  GHOST_WAVE,
   MOTION_MS,
-  UNDERLINE_WAVE,
+  PROGRESS_BAR,
   currentEntry,
-  ghostWaveFrame,
-  ghostWavePeriodMs,
   networkSignalLabel,
   extrapolatePosition,
   formatDuration,
   formatRemaining,
-  scrubberWaveSegments,
+  progressBarPaths,
   scrubHitSlop,
   scrubPosition,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import {
   useCallback,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useReducer,
@@ -25,7 +21,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Platform, StyleSheet, TextInput, View, type TextInputProps } from "react-native";
+import { StyleSheet, TextInput, View, type TextInputProps } from "react-native";
 import {
   GestureDetector,
   useExclusiveGestures,
@@ -33,38 +29,34 @@ import {
   useTapGesture,
 } from "react-native-gesture-handler";
 import Animated, {
-  cancelAnimation,
   createAnimatedComponent,
   Easing,
   useAnimatedProps,
+  useAnimatedStyle,
   useDerivedValue,
-  useReducedMotion,
   useSharedValue,
-  withRepeat,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
-import { type CircleProps, type PathProps, type RectProps } from "react-native-svg";
+import { type CircleProps, type PathProps } from "react-native-svg";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { withUniwind } from "uniwind";
 
-import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { textStyle } from "@/components/textVariants";
 import { perfCount, useRenderCount } from "@/perf/perf";
-import { motionDuration, timingConfig } from "@/motion/motionDuration";
+import { MotionSwap } from "@/motion/MotionSwap";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { seekTo } from "@/playback/actions";
 import { useNetworkSignal } from "@/playback/networkSignal";
 import { playbackState, positionState } from "@/playback/Player";
 import { queueState } from "@/playback/Queue";
-import { seekSignal } from "@/playback/seekSignal";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { nextEntryPulse } from "./entryPulse";
+import { NONE, useBarMotion } from "./barMotion";
 import { playhead, usePlayheadDuration } from "./playhead";
-import { DOT_RADIUS, TOUCH_HEIGHT } from "./scrubberAir";
-import { scrubDecay, scrubLift, SPEED_LIFT, TOUCH_LIFT } from "./scrubMotion";
-import { SCRUBBER_BAR_WIDTH, ScrubberWaveLayers, scrubberWaveHeight } from "./ScrubberWaveLayers";
+import { TOUCH_HEIGHT } from "./scrubberAir";
+import { ScrubberWaveLayers } from "./ScrubberWaveLayers";
 
 /** How far a screen reader's increment / decrement moves the playhead. */
 const STEP_MS = 10_000;
@@ -72,37 +64,13 @@ const STEP_MS = 10_000;
 /** Grows the touch box to Core's grab reach beyond the layout, so nothing around it moves. */
 const HIT_SLOP = scrubHitSlop(TOUCH_HEIGHT);
 
-const BAR_SCRUBBING = CELL / 2;
-/** The playing-song underline's wave, scaled up (same wavelength : amplitude). */
-const WAVELENGTH = CELL * 2;
-const AMPLITUDE = (WAVELENGTH * UNDERLINE_WAVE.amplitude) / UNDERLINE_WAVE.wavelength;
-/** Radius of the playhead's dot under a finger (16 dp across, 12 at rest). */
-const DOT_RADIUS_SCRUBBING = CELL;
-/** The travelling play and lyric pulse lifts the wave by this much. */
-const PULSE_LIFT = 8;
-/** Room past the biggest dot, so its anti-aliased edge isn't cut. */
-const DOT_SLACK = 1;
-/** Box tall enough for crest, trough and the boldest stroke around them, and for the biggest dot. */
-const HEIGHT = scrubberWaveHeight(
-  AMPLITUDE,
-  TOUCH_LIFT,
-  SPEED_LIFT,
-  PULSE_LIFT,
-  BAR_SCRUBBING,
-  (DOT_RADIUS_SCRUBBING + DOT_SLACK) * 2,
+/** Tall enough for the highest crest a finger lifts, with half its line. */
+const HEIGHT = Math.ceil(
+  2 * (PROGRESS_BAR.amplitude + PROGRESS_BAR.touchLift + PROGRESS_BAR.speedLift) +
+    PROGRESS_BAR.heldStroke,
 );
-const CENTRE = HEIGHT / 2;
-/**
- * How far the drawing reaches past each end of the bar, so a dot at 0:00 or
- * at the end is drawn whole.
- */
-const OVERHANG = DOT_RADIUS_SCRUBBING + DOT_SLACK;
-
-/** No ghost wave running. */
-const NO_GHOST = -1;
-
-/** No finger on the bar, or no release waiting for JavaScript. */
-const NONE = -1;
+/** Reaches past each end of the bar, so the biggest dot is drawn whole there, edges included. */
+const OVERHANG = Math.ceil(PROGRESS_BAR.heldDotRadius + PROGRESS_BAR.dotSwell + 1);
 
 const AnimatedTextInput = withUniwind(createAnimatedComponent(TextInput));
 
@@ -119,12 +87,10 @@ const letGo = (released: SharedValue<number>, at: number): void => {
 const playingKey = (): string | null => currentEntry(queueState.get())?.key ?? null;
 
 /**
- * The playhead: the elapsed part is a still teal wave, the shape of the
- * playing song's underline, that meets a flat pewter line at the playhead,
- * where a teal dot sits; then elapsed and remaining time. Touch anywhere on it, or a little above or
- * below its box (Core's `scrubHitSlop`), and drag to scrub;
- * the bar gets bolder, the dot grows, and the track seeks when the finger lifts.
- * A tap seeks to the point it touched.
+ * The playhead: an accent wave up to a dot, then a quiet line that is straight until something
+ * moves it (Core's `progressBar`); under them, elapsed and remaining time. Touch anywhere on it, or
+ * a little above or below its box (Core's `scrubHitSlop`), and drag to scrub: the track seeks when
+ * the finger lifts. A tap seeks to the point it touched.
  *
  * The finger is followed on the UI thread: the bar and the times move with it
  * while JavaScript is busy, and JavaScript hears only the release, which it
@@ -143,111 +109,44 @@ export function Scrubber() {
     playbackState.subscribe,
     () => playbackState.get().playWhenReady,
   );
-  const seek = useSyncExternalStore(seekSignal.subscribe, seekSignal.get);
-  // The network signal (Ghost wave, #1498): the reason takes the time left's place, and a
-  // ghost of the wave leaves the playhead and fades before it arrives.
+  // The network signal (#1498): the reason takes the time left's place.
   const { signal } = useNetworkSignal();
   const reasonText = networkSignalLabel(signal, strings);
   const reason = useSharedValue(reasonText ?? "");
   useLayoutEffect(() => reason.set(reasonText ?? ""), [reason, reasonText]);
-  const periodMs = ghostWavePeriodMs(signal);
   const reduceMotion = useReducedMotion();
-  const pulsePosition = useSharedValue(-2);
-  const pulseLift = useSharedValue(0);
-  const travelling = useSharedValue(false);
-  const seenSeek = useRef(seek.sequence);
-  const entryPulse = useRef({ entryKey, pending: false, playing });
+  const timeShown = useSharedValue(reasonText === null ? 1 : 0);
+  const waits = reasonText !== null;
   useLayoutEffect(() => {
-    const next = nextEntryPulse(
-      entryPulse.current,
-      entryKey,
-      playing,
-      width > 0 && duration > 0,
-      reduceMotion,
+    const target = waits ? 0 : 1;
+    timeShown.set(
+      reduceMotion
+        ? target
+        : withTiming(target, {
+            ...timingConfig(motionDuration(MOTION_MS.tabSwitch)),
+            easing: Easing.out(Easing.exp),
+          }),
     );
-    entryPulse.current = next.state;
-    if (!next.start) {
-      if (!playing || reduceMotion) {
-        cancelAnimation(pulsePosition);
-        cancelAnimation(pulseLift);
-        pulsePosition.set(-2);
-        pulseLift.set(0);
-      }
-      return;
-    }
-    cancelAnimation(pulsePosition);
-    cancelAnimation(pulseLift);
-    travelling.set(true);
-    pulseLift.set(PULSE_LIFT);
-    pulsePosition.set(-0.12);
-    pulsePosition.set(
-      withTiming(
-        1.12,
-        {
-          ...timingConfig(motionDuration(MOTION_MS.progressPulse * 1.24)),
-          easing: Easing.linear,
-        },
-        (finished) => {
-          if (finished) pulseLift.set(0);
-        },
-      ),
-    );
-  }, [entryKey, playing, width, duration, reduceMotion, pulsePosition, pulseLift, travelling]);
-  useLayoutEffect(() => {
-    if (seenSeek.current === seek.sequence) return;
-    seenSeek.current = seek.sequence;
-    if (seek.source !== "lyric") return;
-    cancelAnimation(pulsePosition);
-    cancelAnimation(pulseLift);
-    if (reduceMotion || duration <= 0) {
-      pulsePosition.set(-2);
-      pulseLift.set(0);
-      return;
-    }
-    travelling.set(false);
-    pulsePosition.set(Math.max(0, Math.min(1, seek.positionMs / duration)));
-    pulseLift.set(PULSE_LIFT);
-    pulseLift.set(withTiming(0, timingConfig(motionDuration(MOTION_MS.rowRemoval))));
-  }, [seek, duration, reduceMotion, pulsePosition, pulseLift, travelling]);
-  const ghostPhase = useSharedValue(NO_GHOST);
-  useEffect(() => {
-    if (periodMs === null) {
-      cancelAnimation(ghostPhase);
-      ghostPhase.set(NO_GHOST);
-      return;
-    }
-    if (reduceMotion) {
-      ghostPhase.set(GHOST_WAVE.stillPhase);
-      return;
-    }
-    ghostPhase.set(0);
-    ghostPhase.set(withRepeat(withTiming(1, { duration: periodMs, easing: Easing.linear }), -1));
-    return () => cancelAnimation(ghostPhase);
-  }, [periodMs, reduceMotion, ghostPhase]);
+  }, [timeShown, waits, reduceMotion]);
+  const timeStyle = useAnimatedStyle(() => ({ opacity: timeShown.get() }));
 
   // The shared playhead and the finger both stay on the UI thread.
   const bar = useSharedValue({ width, durationMs: duration });
   const entry = useSharedValue(entryKey);
   // Where the finger points while it's down.
   const scrub = useSharedValue(NONE);
-  const pressure = useSharedValue(0);
-  const speedLift = useSharedValue(0);
-  const press = useCallback(
-    (down: boolean) => {
-      "worklet";
-      const target = Number(down);
-      pressure.set(
-        reduceMotion
-          ? target
-          : withTiming(target, { duration: MOTION_MS.scrubPressure, easing: scrubDecay }),
-      );
-    },
-    [pressure, reduceMotion],
-  );
   // The entry the finger went down on.
   const grabbed = useSharedValue<string | null>(null);
   // Where the finger let go, shown until JavaScript has seeked there or dropped the seek.
   const released = useSharedValue(NONE);
+  const { shape, wake, seek } = useBarMotion({
+    width,
+    durationMs: duration,
+    playing,
+    signal,
+    scrub,
+    released,
+  });
   useLayoutEffect(() => bar.set({ width, durationMs: duration }), [bar, width, duration]);
   useLayoutEffect(() => entry.set(entryKey), [entry, entryKey]);
 
@@ -295,32 +194,25 @@ export function Scrubber() {
         onActivate: (event: { x: number }) => {
           "worklet";
           grabbed.set(entry.get());
-          press(true);
           scrub.set(at(event.x));
+          wake();
         },
-        onUpdate: (event: { x: number; velocityX: number }) => {
+        onUpdate: (event: { x: number }) => {
           "worklet";
           scrub.set(at(event.x));
-          // A slower move lets the previous peak keep fading, even past release.
-          const lift = scrubLift(event.velocityX, reduceMotion);
-          if (lift > 0 && lift >= speedLift.get()) {
-            speedLift.set(lift);
-            speedLift.set(
-              withTiming(0, { duration: MOTION_MS.scrubSpeedDecay, easing: scrubDecay }),
-            );
-          }
+          wake();
         },
         onDeactivate: (event: { x: number; canceled: boolean }) => {
           "worklet";
           scrub.set(NONE);
-          press(false);
+          wake();
           if (event.canceled) return;
           const target = at(event.x);
           released.set(target);
           scheduleOnRN(commit, target, grabbed.get());
         },
       };
-    }, [enabled, at, entry, grabbed, scrub, released, commit, press, speedLift, reduceMotion]),
+    }, [enabled, at, entry, grabbed, scrub, released, commit, wake]),
   );
   // The pan starts on the finger's first movement, so a finger that lifts
   // without moving never starts it: that touch is a tap, and seeks as a release does.
@@ -334,10 +226,11 @@ export function Scrubber() {
           "worklet";
           const target = at(event.x);
           released.set(target);
+          seek(false);
           scheduleOnRN(commit, target, entry.get());
         },
       }),
-      [enabled, at, entry, released, commit],
+      [enabled, at, entry, released, commit, seek],
     ),
   );
   // A touch is one or the other, so it seeks once.
@@ -350,69 +243,18 @@ export function Scrubber() {
     const ms = finger !== NONE ? finger : release !== NONE ? release : playhead.positionMs.get();
     return Math.min(ms, bar.get().durationMs);
   });
-  const scrubbing = useDerivedValue(() => scrub.get() !== NONE);
-  // Where the wave meets the line, in dp from the bar's left end.
-  const join = useDerivedValue(() => {
-    const { width: barWidth, durationMs: barDuration } = bar.get();
-    return barDuration > 0 ? (shown.get() / barDuration) * barWidth : 0;
-  });
-  const wave = useDerivedValue(() => {
-    const barWidth = bar.get().width;
-    const knownDuration = bar.get().durationMs > 0;
-    const pulse = knownDuration ? pulseLift.get() : 0;
-    const pulseAt = pulsePosition.get();
-    const lift = knownDuration ? TOUCH_LIFT * pressure.get() + speedLift.get() : 0;
-    return scrubberWaveSegments({
-      width: barWidth,
-      position: join.get(),
-      wavelength: WAVELENGTH,
-      amplitude: AMPLITUDE,
-      lift,
-      ...(pulse > 0 && pulseAt >= -0.12 && pulseAt <= 1.12
-        ? {
-            pulse: {
-              position: pulseAt * barWidth,
-              lift: pulse,
-              reach: travelling.get() ? barWidth * 0.105 : 16,
-            },
-          }
-        : {}),
-    });
-  });
-  const elapsedClipProps = useAnimatedProps<RectProps>(() => ({
-    x: 0,
-    y: -CENTRE,
-    width: join.get(),
-    height: HEIGHT,
+  const paths = useDerivedValue(() => progressBarPaths(shape.get()));
+  const remainingLineProps = useAnimatedProps<PathProps>(() => ({
+    d: paths.get().remaining,
+    strokeWidth: shape.get().stroke,
   }));
-  const remainingWaveProps = useAnimatedProps<PathProps>(() => ({
-    d: wave.get().remaining,
-    strokeWidth: SCRUBBER_BAR_WIDTH + (BAR_SCRUBBING - SCRUBBER_BAR_WIDTH) * pressure.get(),
+  const elapsedLineProps = useAnimatedProps<PathProps>(() => ({
+    d: paths.get().elapsed,
+    strokeWidth: shape.get().stroke,
   }));
-  const elapsedWaveProps = useAnimatedProps<PathProps>(() => ({
-    d: wave.get().elapsed,
-    strokeWidth: SCRUBBER_BAR_WIDTH + (BAR_SCRUBBING - SCRUBBER_BAR_WIDTH) * pressure.get(),
-  }));
-  const ghostProps = useAnimatedProps<PathProps>(() => {
-    const phase = ghostPhase.get();
-    if (phase === NO_GHOST || scrubbing.get() || bar.get().durationMs <= 0)
-      return { d: "", strokeOpacity: 0 };
-    const frame = ghostWaveFrame({
-      from: join.get(),
-      to: bar.get().width,
-      phase,
-      wavelength: WAVELENGTH,
-      amplitude: AMPLITUDE,
-    });
-    return { d: frame.d, strokeOpacity: frame.opacity };
-  });
   const dotProps = useAnimatedProps<CircleProps>(() => ({
-    cx: join.get(),
-    // No length, no playhead to mark.
-    r:
-      bar.get().durationMs > 0
-        ? DOT_RADIUS + (DOT_RADIUS_SCRUBBING - DOT_RADIUS) * pressure.get()
-        : 0,
+    cx: shape.get().join,
+    r: shape.get().dotRadius,
   }));
 
   // Native text props follow the same UI-thread position, including during a drag.
@@ -422,8 +264,7 @@ export function Scrubber() {
   });
   const remainingProps = useAnimatedProps(() => {
     const length = bar.get().durationMs;
-    const why = reason.get();
-    const text = why !== "" ? why : length > 0 ? formatRemaining(shown.get(), length) : "–:––";
+    const text = length > 0 ? formatRemaining(shown.get(), length) : "–:––";
     return { text, defaultValue: text, accessibilityLabel: text } as TextInputProps;
   });
   const accessibilityProps = useAnimatedProps(() => {
@@ -457,16 +298,12 @@ export function Scrubber() {
             <ScrubberWaveLayers
               width={width}
               height={HEIGHT}
-              centre={CENTRE}
               overhang={OVERHANG}
-              waveProps={remainingWaveProps}
-              elapsedWaveProps={elapsedWaveProps}
-              clipProps={elapsedClipProps}
-              ghostProps={ghostProps}
+              remainingProps={remainingLineProps}
+              elapsedProps={elapsedLineProps}
               dotProps={dotProps}
               accent={accent}
               tertiary={tertiary}
-              android={Platform.OS === "android"}
             />
           )}
         </Animated.View>
@@ -501,15 +338,26 @@ export function Scrubber() {
             className={`flex-1 ${TIME.className}`}
             style={[TIME.style, styles.liveTime]}
           />
-          <AnimatedTextInput
-            editable={false}
-            accessibilityRole="text"
-            underlineColorAndroid="transparent"
-            animatedProps={remainingProps}
-            className={`flex-1 ${TIME.className}`}
-            style={[TIME.style, styles.liveTime, styles.trailing]}
-          />
+          <Animated.View className="flex-1 flex-row" style={timeStyle}>
+            <AnimatedTextInput
+              editable={false}
+              accessibilityRole="text"
+              underlineColorAndroid="transparent"
+              animatedProps={remainingProps}
+              className={`flex-1 ${TIME.className}`}
+              style={[TIME.style, styles.liveTime, styles.trailing]}
+            />
+          </Animated.View>
         </Animated.View>
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.reason]}>
+          <MotionSwap swapKey={reasonText ?? undefined} align="end">
+            {waits && (
+              <Text variant="footnote" tone="secondary">
+                {reasonText}
+              </Text>
+            )}
+          </MotionSwap>
+        </View>
       </View>
     </View>
   );
@@ -519,5 +367,6 @@ const styles = StyleSheet.create({
   // A TextInput's own padding and box would move the digits off the Text's.
   liveTime: { padding: 0, margin: 0, textAlignVertical: "top" },
   placeholder: { opacity: 0 },
+  reason: { alignItems: "flex-end" },
   trailing: { textAlign: "right" },
 });

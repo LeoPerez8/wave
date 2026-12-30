@@ -54,6 +54,8 @@ export interface FlightPlace {
   readonly radius?: number | undefined;
   /** A text's font size there, before the phone's own text size. */
   readonly size?: number | undefined;
+  /** Its text ignores the phone's own text size there, as an image's does. */
+  readonly fixed?: boolean | undefined;
   /** A text's or shape's colour there, when it changes on the way. */
   readonly colour?: string | undefined;
   /** 1 when left out: 0 for a shape that is only there while it flies. */
@@ -164,6 +166,12 @@ const measureSource = ({ from }: FlightPart, plan: FlightPlan): OverlayRect | un
     rect.bottom <= floor + 1;
   return shows ? rect : undefined;
 };
+
+/** A text on more than one line has no one line to travel as. */
+const wraps = ({ draw }: FlightPart, { size, fixed }: FlightPlace, rect: OverlayRect): boolean =>
+  "text" in draw &&
+  size !== undefined &&
+  rect.bottom - rect.top > 2 * size * (fixed ? 1 : Dimensions.get("window").fontScale);
 
 /** Whether [part] has both its places, so a copy can take it. */
 export const canCarry = (
@@ -302,7 +310,8 @@ export const landFlight = (key: string, name: string, to: FlightPlace): void => 
   const flight = flights.get().get(key);
   const part = flight?.parts[name];
   if (flight === undefined || part === undefined) return;
-  const rect = measure(to.at);
+  const measured = measure(to.at);
+  const rect = measured && wraps(part, to, measured) ? undefined : measured;
   const place = (next: PartState): Flight => ({
     ...flight,
     parts: { ...flight.parts, [name]: next },
@@ -349,9 +358,13 @@ export const flightDrawn = (key: string, name: string): void => {
 
 /**
  * Sends it back the way it came, from wherever it is: Back, Undo, a card closing. False when
- * nothing will fly, and what called it closes as it does without a flight.
+ * nothing will fly, and what called it closes as it does without a flight. [draws] is what its
+ * parts show by now, when that changed since it landed (the next song's cover).
  */
-export const returnFlight = (key: string): boolean => {
+export const returnFlight = (
+  key: string,
+  draws?: Readonly<Record<string, FlightDrawing>>,
+): boolean => {
   const flight = flights.get().get(key);
   if (flight === undefined || flight.plan.progress !== undefined) return false;
   if (flight.heading === "from") return true;
@@ -359,8 +372,9 @@ export const returnFlight = (key: string): boolean => {
     run(key, { ...flight, heading: "from" });
     return true;
   }
-  const home = mapParts(flight, (part) => ({
+  const home = mapParts(flight, (part, name) => ({
     ...withTo(part, (part.to && measure(part.to.at)) ?? part.toRect),
+    draw: draws?.[name] ?? part.draw,
     fromRect: measureSource(part, flight.plan),
     drawn: false,
   }));

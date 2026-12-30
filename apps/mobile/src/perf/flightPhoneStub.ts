@@ -1,0 +1,109 @@
+/**
+ * Desktop tests only; never imported by the app. A phone for the shared flight (`motion/flight.ts`):
+ * a clock the test moves, Android's animation scale, and the native modules a flight draws with.
+ */
+import { nativeStubs, stubModule } from "./renderHarness.ts";
+
+/** The phone the stubs stand for: a clock the test moves, and Android's animation scale. */
+export interface Phone {
+  scale: number;
+  reach: number;
+  running: Map<object, (ms: number) => void>;
+}
+export const phone: Phone = { scale: 1, reach: 0, running: new Map() };
+Object.assign(globalThis, { __flightPhone: phone });
+
+const react = JSON.stringify(import.meta.resolve("react"));
+
+const motionStub = stubModule(`
+    export const motionDuration = ms => ms * globalThis.__flightPhone.scale;
+    export const timingConfig = duration => ({ duration });
+    export const layoutDuration = motionDuration, useReducedMotion = () => globalThis.__flightPhone.scale === 0;
+  `);
+
+export const flightStubs = {
+  ...nativeStubs(),
+  "react-native": stubModule(`
+    export const View = "view", Text = "text";
+    export const StyleSheet = { absoluteFill: {} };
+    export const Dimensions = { get: () => ({ width: 384, height: 832, fontScale: 1 }) };
+    export const useWindowDimensions = () => ({ width: 384, height: 832, fontScale: 1 });
+  `),
+  "react-native-worklets": stubModule(`
+    export const scheduleOnRN = (run, ...args) => run(...args);
+    export const scheduleOnUI = (run, ...args) => run(...args);
+  `),
+  // A timing runs on the test's clock, from wherever the value is when it's set.
+  "react-native-reanimated": stubModule(`
+    import { createElement, useEffect, useState } from ${react};
+    const { running } = globalThis.__flightPhone;
+    export const Easing = { linear: at => at };
+    export const ReduceMotion = {};
+    export const interpolateColor = (at, _, [from, to]) => at < 0.5 ? from : to;
+    const mix = (from, to, at) => typeof to === "number" ? from + (to - from) * at
+      : Object.fromEntries(Object.keys(to).map(key => [key, mix(from[key], to[key], at)]));
+    export const withTiming = (to, { duration }, done) => ({ timing: true, to, duration, done });
+    export const makeMutable = value => {
+      const heard = new Set();
+      const put = next => { value = next; for (const hear of [...heard]) hear(); };
+      const self = {
+        get: () => value,
+        heard,
+        set: next => {
+          running.delete(self);
+          if (next?.timing !== true) return put(next);
+          const from = value;
+          let spent = 0;
+          running.set(self, ms => {
+            spent += ms;
+            const at = next.duration > 0 ? Math.min(1, spent / next.duration) : 1;
+            if (at === 1) running.delete(self);
+            put(mix(from, next.to, at));
+            if (at === 1) next.done?.(true);
+          });
+        },
+      };
+      return self;
+    };
+    export const useAnimatedStyle = read => ({ live: read });
+    export const useAnimatedReaction = (prepare, react) => {
+      const [value] = useState(() => globalThis.__flightDrag);
+      useEffect(() => {
+        let before = null;
+        const hear = () => { const now = prepare(); react(now, before); before = now; };
+        hear();
+        value.heard.add(hear);
+        return () => value.heard.delete(hear);
+      }, []);
+    };
+    export const LayoutAnimationConfig = ({ children }) => children;
+    export const createAnimatedComponent = component => component;
+    export default { View: props => createElement("view", props), createAnimatedComponent };
+  `),
+  "./motionDuration": motionStub,
+  "@/motion/motionDuration": motionStub,
+  "@/chrome/chromeReach": stubModule(
+    `export const chromeReach = { get: () => globalThis.__flightPhone.reach };`,
+  ),
+  "expo-image": stubModule(`export const Image = "image";`),
+  "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#eee";`),
+};
+
+/** A host view that measures at [place] in the window, or not at all. */
+export const viewAt = (
+  place: () => { left: number; top: number; right: number; bottom: number } | undefined,
+) => ({
+  measureInWindow: (tell: (x: number, y: number, width: number, height: number) => void) => {
+    const { left, top, right, bottom } = place() ?? { left: 0, top: 0, right: 0, bottom: 0 };
+    tell(left, top, right - left, bottom - top);
+  },
+});
+
+/** A style as drawn now, its animated parts read. */
+export const drawnStyle = (style: unknown): Record<string, unknown> =>
+  Array.isArray(style)
+    ? Object.assign({}, ...style.map(drawnStyle))
+    : (((style as { live?: () => object } | undefined)?.live?.() ?? style ?? {}) as Record<
+        string,
+        unknown
+      >);

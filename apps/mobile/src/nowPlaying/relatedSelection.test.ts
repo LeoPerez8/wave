@@ -182,8 +182,12 @@ test("Related's rows can be selected in Now Playing, with Select All, and act on
     assert.ok(sel() !== undefined, "Related's rows are selectable, so their menu offers Select");
     assert.equal(sel()!.selecting, false);
     const before = scrollContent(renderer).paddingBottom;
-    const plain = carousel().decorateRow!(createElement("row"), carousel().data[1]!, 1);
-    assert.ok(isValidElement(plain), "outside selection, a row has its +");
+    const hasPlus = () => {
+      const row = carousel().decorateRow!(createElement("row"), carousel().data[1]!, 1);
+      assert.ok(isValidElement<{ accessory: ReactElement<{ shown: boolean }> }>(row));
+      return row.props.accessory.props.shown;
+    };
+    assert.equal(hasPlus(), true, "outside selection, a row has its +");
 
     // The menu's Select on the second song.
     await act(() => sel()!.start(carousel().data[1]!));
@@ -202,8 +206,7 @@ test("Related's rows can be selected in Now Playing, with Select All, and act on
     );
 
     // While selecting, rows lose their + and the songs clear the selection bar.
-    const row = createElement("row");
-    assert.equal(carousel().decorateRow!(row, carousel().data[1]!, 1), row, "no + while selecting");
+    assert.equal(hasPlus(), false, "no + while selecting");
     assert.ok(
       scrollContent(renderer).paddingBottom >= before + 64,
       "the last row clears the selection bar",

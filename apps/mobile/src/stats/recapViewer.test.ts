@@ -31,6 +31,7 @@ const [{ RecapStories }] = await loadWithStubs<[typeof import("./RecapStories.ts
       addScreenBackHandler:
         "(fn) => { globalThis.__viewer.back = fn; return () => { globalThis.__viewer.back = undefined; }; }",
     },
+    "@/share/SharePreviewLayer": { SharePreviewLayer: "({ children }) => children" },
     "./recapFields": { useRecapPosterTint: "() => ({ ink: 'teal' })" },
     "./recapMusic": { useRecapMusic: "() => ({ song: null, canMute: true })" },
     "./taste": { useRecapTaste: "() => globalThis.__viewer.taste" },
