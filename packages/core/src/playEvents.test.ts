@@ -94,6 +94,22 @@ const run = (
 };
 
 describe("trackPlays", () => {
+  test("editing the queue while the same entry plays counts one listen", () => {
+    const { started, ended } = run([
+      playing(0, "1", "a"),
+      moved(90_000, "1", "sync"),
+      playing(90_000, "1", "a"),
+      moved(110_000, "1", "playlist"),
+      playing(110_000, "1", "a"),
+      moved(3 * MIN, "2", "auto"),
+    ]);
+    assert.equal(started.length, 1);
+    assert.deepEqual(
+      ended.map((play) => [play.endReason, play.listenedMs]),
+      [["completed", 3 * MIN]],
+    );
+  });
+
   test("a streamed Recap song does not start a play event", () => {
     const { started, ended } = run([
       playing(0, "yt:v1", "yt:v1", { context: RECAP_PLAY_CONTEXT }),

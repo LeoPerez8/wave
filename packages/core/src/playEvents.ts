@@ -589,6 +589,14 @@ export const trackPlays = (state: PlayTrackerState, signal: PlaybackSignal): Pla
       ? { state: { play: { ...play, endedFade: { fade, at } }, fading }, steps: [] }
       : { state, steps: [] };
   }
+  // A queue edit can report the current entry again without moving playback.
+  // A jump back to its start comes separately as a seek, and a new lap as a repeat.
+  if (
+    signal.type === "transition" &&
+    (signal.reason === "sync" || signal.reason === "playlist") &&
+    signal.key === play?.key
+  )
+    return { state, steps: [] };
   if (signal.type === "transition" && signal.reason === "crossfade") {
     const ended = play?.endedFade ?? null;
     if (play !== null && ended !== null && ended.fade === signal.fade) {
