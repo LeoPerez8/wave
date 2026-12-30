@@ -37,6 +37,7 @@ export interface UpstreamRequest {
   /** Values an answer may never hold (the provider's key). */
   readonly secrets: readonly string[];
   readonly html?: boolean;
+  readonly timeoutMs?: number;
 }
 
 import { sha256Hex } from "@wave/core";
@@ -58,7 +59,7 @@ const UPSTREAM_TIMEOUT_MS = 10_000;
  * runs all of `askUpstream` against a stand-in.
  */
 export const timedFetch = (url: string, init: RequestInit): Promise<Response> =>
-  fetch(url, { ...init, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+  fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
 
 /**
  * Where [request]'s answer is cached: a URL on the service's own [origin]
@@ -116,6 +117,11 @@ export const askUpstream = async (
     response = await upstream.fetch(request.url, {
       headers: { "user-agent": PROXY_USER_AGENT, ...request.headers },
       redirect: "manual",
+      ...(request.timeoutMs === undefined
+        ? {}
+        : {
+            signal: AbortSignal.timeout(Math.min(request.timeoutMs, UPSTREAM_TIMEOUT_MS)),
+          }),
     });
   } catch {
     return { ok: false, status: null };

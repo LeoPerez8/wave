@@ -245,3 +245,70 @@ test("Songkick needs a grant that fits both search and calendar without caching"
     assert.deepEqual(service.upstream.calls, []);
   }
 });
+
+test("a shorter grant cannot reuse the prior deployment's longer cache", async () => {
+  const prior = await harness({ shows: bands });
+  prior.upstream.answer = () => Response.json([event]);
+  const session = await prior.signIn();
+  await prior.request("GET", path, { session });
+  const current = await harness(
+    {
+      shows: {
+        ...bands,
+        SHOW_LIMITS: JSON.stringify({ bandsintown: { ...limits, ttlSeconds: 60 } }),
+      },
+    },
+    prior.db,
+  );
+  Object.assign(current.upstream, { cache: prior.upstream.cache });
+  current.now += 120000;
+  current.upstream.answer = () => Response.json([]);
+  const result = await current.request("GET", path, { session });
+  assert.deepEqual(await result.json(), { shows: [], failed: [] });
+  assert.equal(current.upstream.calls.length, 1);
+});
+
+test("a Songkick wait that runs out the lookup deadline never starts a calendar request", async () => {
+  const service = await harness({
+    shows: { ...all, SHOW_LIMITS: JSON.stringify({ bandsintown: limits, songkick: limits }) },
+  });
+  const session = await service.signIn();
+  service.upstream.answer = (url) =>
+    url.includes("bandsintown.com")
+      ? Response.json([event])
+      : Response.json({
+          resultsPage: { status: "ok", results: { artist: [{ id: 54, displayName: "Ana" }] } },
+        });
+  service.wait = async () => {
+    service.now += 19000;
+  };
+  const result = await service.request("GET", path, { session });
+  const body = await result.json();
+  assert.equal(body.shows[0].ticketUrl, event.url);
+  assert.deepEqual(body.failed, ["songkick"]);
+  assert.equal(service.upstream.calls.length, 2);
+});
+
+test("a hanging Songkick calendar expires before the phone's 20-second timeout", async (t) => {
+  const service = await harness({
+    shows: { ...all, SHOW_LIMITS: JSON.stringify({ songkick: limits }) },
+  });
+  const session = await service.signIn();
+  const started = Promise.withResolvers<void>();
+  const calendar = Promise.withResolvers<Response>();
+  service.upstream.answer = (url) => {
+    if (url.includes("calendar.json")) {
+      started.resolve();
+      return calendar.promise;
+    }
+    return Response.json({
+      resultsPage: { status: "ok", results: { artist: [{ id: 54, displayName: "Ana" }] } },
+    });
+  };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pending = service.request("GET", path, { session });
+  await started.promise;
+  t.mock.timers.tick(19000);
+  assert.deepEqual(await (await pending).json(), { shows: [], failed: ["songkick"] });
+  calendar.resolve(Response.json({ resultsPage: { status: "ok", results: { event: [] } } }));
+});

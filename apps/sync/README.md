@@ -716,7 +716,9 @@ cache time (0 disables caching). Songkick needs at least two calls a day and at 
 that source. These bounds describe Wave's implementation. Provider terms may be stricter.
 
 Each uncached request, even a failed one, takes a turn in Turso across accounts and
-Worker instances. A busy source waits at most five seconds for a turn. A provider's
+Worker instances. A busy source waits at most five seconds for a turn. All calls and
+waits share a 15-second deadline. The phone receives completed results even when another
+source times out. Changing a source's cache duration invalidates its old cache keys. A provider's
 429 defers further calls until its `Retry-After` (seconds or HTTP date, one hour
 without a usable value). The cache holds parsed results only, keyed by a hash without
 credentials or account details. The phone receives no upstream errors, credentials or
