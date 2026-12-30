@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { View } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -8,6 +9,7 @@ import Animated, {
 
 import { Text } from "@/components/Text";
 import { ENTRY } from "@/motion/entry";
+import { MotionSwap } from "@/motion/MotionSwap";
 
 import { CELL } from "./grid";
 
@@ -16,26 +18,31 @@ import { CELL } from "./grid";
  * out, so the card measures its full height as it opens. Shown or hidden
  * later, the row's room for it eases open to the line's measured height (or
  * closed) while the line fades, so the card grows and shrinks without a jump;
- * with reduce motion the room opens at once and the line only fades.
+ * with reduce motion the room opens at once and the line only fades. Other text fades in place,
+ * and the room follows its height.
  */
 const LINE = { flexShrink: 0, paddingTop: CELL / 4 } as const;
 
 export function EntryLine({
   text,
   shown,
+  arrives = false,
   size = "subheadline",
 }: {
   text: string;
   shown: boolean;
+  /** It came to an entry already on screen, so it opens its room as one shown later does. */
+  arrives?: boolean | undefined;
   /** Its type size: Subheadline under an entry's Title 3, Footnote under a menu row's Body. */
   size?: "subheadline" | "footnote";
 }) {
   const reduceMotion = useReducedMotion();
-  const [shownAtFirst] = useState(shown);
+  const [shownAtFirst] = useState(shown && !arrives);
   // The line's own height, measured even while the row gives it no room.
   const height = useSharedValue(0);
-  const room = useSharedValue(shown ? 1 : 0);
-  const opacity = useSharedValue(shown ? 1 : 0);
+  const measured = useRef(false);
+  const room = useSharedValue(shownAtFirst ? 1 : 0);
+  const opacity = useSharedValue(shownAtFirst ? 1 : 0);
 
   useEffect(() => {
     const to = shown ? 1 : 0;
@@ -64,14 +71,23 @@ export function EntryLine({
       importantForAccessibility="no-hide-descendants"
     >
       {/* Never shrunk by the room around it, so it reports its full height. */}
-      <Text
-        variant={size}
-        tone="secondary"
+      <View
         style={LINE}
-        onLayout={(event) => height.set(event.nativeEvent.layout.height)}
+        onLayout={({ nativeEvent: { layout } }) => {
+          height.set(
+            reduceMotion || !measured.current
+              ? layout.height
+              : withTiming(layout.height, { duration: ENTRY.riseMs, easing: ENTRY.ease }),
+          );
+          measured.current = true;
+        }}
       >
-        {text}
-      </Text>
+        <MotionSwap swapKey={text} wraps>
+          <Text variant={size} tone="secondary">
+            {text}
+          </Text>
+        </MotionSwap>
+      </View>
     </Animated.View>
   );
 }

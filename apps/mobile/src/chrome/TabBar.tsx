@@ -16,7 +16,7 @@ import {
   GestureStateManager,
   useManualGesture,
 } from "react-native-gesture-handler";
-import { useSharedValue } from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
@@ -29,7 +29,10 @@ import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { Glass } from "@/glass/Glass";
 import { router } from "@/lib/timingRouter";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionPresence } from "@/motion/MotionPresence";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
 import { Press } from "@/motion/Press";
+import { cellTransition } from "@/motion/rowTransition";
 import { TabFaces } from "./TabFaces";
 import { useRenderCount } from "@/perf/perf";
 import { requestSearchFocus } from "@/search/focusRequest";
@@ -146,11 +149,9 @@ const TabFace = memo(function TabFace({
     <>
       <View>
         <Icon size={ICON.button.size} color={tint} strokeWidth={ICON.button.stroke} />
-        {dotted && (
-          <View pointerEvents="none" style={faces.dot}>
-            <ChangedDot />
-          </View>
-        )}
+        <MotionPresence shown={dotted} style={faces.dot}>
+          <ChangedDot />
+        </MotionPresence>
       </View>
       {nameScale !== null && (
         <Text
@@ -256,6 +257,8 @@ const TabFace = memo(function TabFace({
 
 const faces = StyleSheet.create({
   face: { alignItems: "center", justifyContent: "center", gap: 2 },
+  cell: { flex: 1, flexDirection: "row" },
+  search: { width: chrome.tabBar, flexDirection: "row" },
   /** The invite dot, on the icon's top-right corner. */
   dot: { position: "absolute", top: -CELL / 4, right: -CELL / 2 },
 });
@@ -364,16 +367,29 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
       >
         <View className="flex-1 flex-row">
           <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
-          {named.map((tab) => (
-            <Tab key={tab} name={tab} nameScale={nameScale} onSwitch={onTabTap} />
-          ))}
+          <LayoutAnimationConfig skipEntering skipExiting>
+            {named.map((tab) => (
+              <Animated.View
+                key={tab}
+                style={faces.cell}
+                layout={cellTransition}
+                entering={enterContent}
+                exiting={leaveContent}
+              >
+                <Tab name={tab} nameScale={nameScale} onSwitch={onTabTap} />
+              </Animated.View>
+            ))}
+          </LayoutAnimationConfig>
         </View>
-        {search && (
-          <View className="flex-row" style={{ width: chrome.tabBar }}>
-            <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
-            <Tab name="search" nameScale={null} onSwitch={onTabTap} onTap={requestSearchFocus} />
-          </View>
-        )}
+        {/* The pills take their size at once: glass resized on each frame would blur again each time. */}
+        <LayoutAnimationConfig skipEntering skipExiting>
+          {search && (
+            <Animated.View style={faces.search} entering={enterContent} exiting={leaveContent}>
+              <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
+              <Tab name="search" nameScale={null} onSwitch={onTabTap} onTap={requestSearchFocus} />
+            </Animated.View>
+          )}
+        </LayoutAnimationConfig>
       </View>
     </OnFloatingChrome>
   );
