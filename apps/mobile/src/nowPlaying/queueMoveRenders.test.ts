@@ -101,6 +101,9 @@ const [
   "./useRequestLanding": stubModule(
     `const none = new Set(); export const useRequestLanding = () => ({ landing: none, end() {} });`,
   ),
+  "./removedCovers": stubModule(
+    `const none = new Set(); export const useRemovedCovers = () => ({ away: none, restored: none, end() {} });`,
+  ),
   "./nextSong": stubModule(
     `export const useNextSong = () => {}, headerLines = null; export const NextSongEnd = ({ children }) => children;`,
   ),

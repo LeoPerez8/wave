@@ -54,6 +54,7 @@ import {
   useSyncExternalStore,
   lazy,
   Suspense,
+  type ComponentRef,
 } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -96,6 +97,7 @@ import { MotionSlot, enterContent, leaveContent } from "@/motion/MotionSlot";
 import { MotionGlyph } from "@/motion/MotionGlyph";
 import { MotionMark, usePresence } from "@/motion/MotionPresence";
 import { MotionSwap } from "@/motion/MotionSwap";
+import { measureRectNow } from "@/motion/measureRect";
 import { rowTransition } from "@/motion/rowTransition";
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import { usePerfVisible, useRenderCount } from "@/perf/perf";
@@ -139,6 +141,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { Background, type GroundColors } from "./Background";
 import { useQueueTracks } from "./hooks";
 import { useShuffleControl } from "./ShuffleMenu";
+import { useRemovedCovers } from "./removedCovers";
 import { TrackHeader } from "./TrackHeader";
 import { useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
 import { backToCurrentSong, queueHead, upNextEndSpace, upNextScroll } from "./upNextScroll";
@@ -469,6 +472,8 @@ type RowProps = {
   down: boolean;
   /** The row being dragged, or landing from a request, leaves a gap for the copy that moves. */
   lifted: boolean;
+  /** Its cover is on its way back from the toast. */
+  coverAway: boolean;
   drag: DragRows;
   actions: QueueRowActions;
   /** Up Next or History is selecting: no X, no grip, no screen-reader moves on any row. */
@@ -487,6 +492,7 @@ function sameUpNextRow(before: RowProps, after: RowProps): boolean {
     before.up === after.up &&
     before.down === after.down &&
     before.lifted === after.lifted &&
+    before.coverAway === after.coverAway &&
     before.drag === after.drag &&
     before.actions === after.actions &&
     before.selecting === after.selecting &&
@@ -511,6 +517,7 @@ const UpNextRow = memo(function UpNextRow({
   up,
   down,
   lifted,
+  coverAway,
   drag,
   actions,
   selecting,
@@ -574,6 +581,7 @@ const UpNextRow = memo(function UpNextRow({
         addedByPhotoUrl={adder?.photoUrl}
         addedByMore={adder?.more}
         reservesAddedBy={reservesAdder}
+        coverAway={coverAway}
       />
     </Animated.View>
   );
@@ -1218,6 +1226,21 @@ export const UpNextList = memo(function UpNextList({
     drawRow: drawLanding,
   });
   useNextSong({ active: motion, places, songRow });
+  const listView = useRef<ComponentRef<typeof View>>(null);
+  const removed = useRemovedCovers({
+    entries,
+    active: motion,
+    places,
+    left: () => {
+      const rect = measureRectNow(listView.current);
+      return rect && rect.left + (upNextChecked === null ? 0 : grid.stateCell + CELL * 1.5);
+    },
+  });
+  const { away: coversAway, restored, end: endReturns } = removed;
+  const endFlights = useCallback(() => {
+    endLandings();
+    endReturns();
+  }, [endLandings, endReturns]);
   const travel = useSharedValue(0);
   const glide = useSharedValue(0);
   const groundTop = useSharedValue(0);
@@ -1468,8 +1491,9 @@ export const UpNextList = memo(function UpNextList({
             justAdded
               ? enterQueuedSong
               : motion &&
-                  (revealPicks || (batchAt !== null && item.index >= batchAt)) &&
-                  item.entry.contextIndex !== null
+                  (restored.has(item.entry.key) ||
+                    ((revealPicks || (batchAt !== null && item.index >= batchAt)) &&
+                      item.entry.contextIndex !== null))
                 ? enterContent
                 : undefined
           }
@@ -1482,6 +1506,7 @@ export const UpNextList = memo(function UpNextList({
             // Only the last row's changes as Up Next grows or shrinks.
             down={item.index < entries.length - 1}
             lifted={drag?.key === item.entry.key || landing.has(item.entry.key)}
+            coverAway={coversAway.has(item.entry.key)}
             drag={rowDrag}
             actions={actions}
             selecting={selecting}
@@ -1496,6 +1521,8 @@ export const UpNextList = memo(function UpNextList({
       missingIds,
       drag,
       landing,
+      coversAway,
+      restored,
       rowDrag,
       entries.length,
       model,
@@ -1531,6 +1558,8 @@ export const UpNextList = memo(function UpNextList({
       missingIds,
       drag,
       landing,
+      coversAway,
+      restored,
       selection,
       adders,
       requests,
@@ -1544,6 +1573,8 @@ export const UpNextList = memo(function UpNextList({
       missingIds,
       drag,
       landing,
+      coversAway,
+      restored,
       selection,
       adders,
       requests,
@@ -1618,6 +1649,8 @@ export const UpNextList = memo(function UpNextList({
 
   return (
     <View
+      ref={listView}
+      collapsable={false}
       className="flex-1 overflow-hidden"
       onLayout={(event) => {
         const { y, height: measured } = event.nativeEvent.layout;
@@ -1656,7 +1689,7 @@ export const UpNextList = memo(function UpNextList({
           maintainVisibleContentPosition={false}
           alwaysRender={drag === null ? undefined : { keys: [drag.key] }}
           scrollEnabled={drag === null}
-          onScrollBeginDrag={endLandings}
+          onScrollBeginDrag={endFlights}
           scrollEventThrottle={16}
           // At least as tall as it takes to open at the start of Up Next. As rows are staged the
           // footer's room can shrink before they take its place, and Android would pull the

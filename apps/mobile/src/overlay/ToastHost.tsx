@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentRef,
   type ReactElement,
 } from "react";
 import { AccessibilityInfo, View } from "react-native";
@@ -32,8 +33,10 @@ import { Text } from "@/components/Text";
 import { Glass } from "@/glass/Glass";
 import { countInteraction } from "@/lib/interactionCounts";
 import { useBounceSpring } from "@/motion/bounce";
+import { measureRectNow, type Measurable } from "@/motion/measureRect";
 
 import { currentToast, dismissToast, removeToast, runToastAction, type Toast } from "./toast";
+import { ToastPlace } from "./toastPlace";
 import { useEnterAndLeave } from "./useEnterAndLeave";
 
 /** How far the toast drops as it comes in, in dp. */
@@ -118,6 +121,15 @@ function ToastPill({ toast, remove }: { toast: Toast; remove: (id: number) => vo
   // Where the action's touch area starts across the pill, in dp, once laid out.
   const [actionStart, setActionStart] = useState<number | null>(null);
   const { id, text, action, icon, leaving } = toast;
+  // The pill moves inside its place, so it rests at the place's own top.
+  const slot = useRef<ComponentRef<typeof View>>(null);
+  const pill = useRef<ComponentRef<typeof View>>(null);
+  const resting = useCallback((node: Measurable | null) => {
+    const [rect, at, from] = [node, slot.current, pill.current].map(measureRectNow);
+    if (!rect || !at || !from) return undefined;
+    const by = at.top - from.top;
+    return { ...rect, top: rect.top + by, bottom: rect.bottom + by };
+  }, []);
 
   // Screen readers say the line as it shows, and the action it offers.
   const spoken = action === null ? text : `${text}, ${action.label}`;
@@ -179,6 +191,7 @@ function ToastPill({ toast, remove }: { toast: Toast; remove: (id: number) => vo
 
   return (
     <View
+      ref={slot}
       pointerEvents="box-none"
       className="absolute items-center"
       style={{
@@ -199,6 +212,7 @@ function ToastPill({ toast, remove }: { toast: Toast; remove: (id: number) => vo
           onTap={() => dismissToast(id)}
         >
           <View
+            ref={pill}
             accessible
             accessibilityLabel={spoken}
             accessibilityHint={strings.settings.dismisses}
@@ -231,7 +245,7 @@ function ToastPill({ toast, remove }: { toast: Toast; remove: (id: number) => vo
                 importantForAccessibility="no-hide-descendants"
                 style={{ marginRight: CELL * 1.5, flexShrink: 0 }}
               >
-                {icon}
+                <ToastPlace value={resting}>{icon}</ToastPlace>
               </View>
             )}
             <Text

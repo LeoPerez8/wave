@@ -128,3 +128,16 @@ left edge.
   changes, and the card eases to its height.
 - In Recognize, Download, Cancel and Try Again are one row that changes in place, and the rows close
   up once it goes.
+
+## The Queue (#3328)
+
+- **The next song rises to the top.** The first row of Up Next lifts out and becomes the Queue's
+  header, over the song leaving it, and the rows under it move up a place. It goes the same way when
+  a song ends, is skipped, or that row is tapped. A jump further down, a step back and a list
+  scrolled away from that row change the header as before, since nothing in sight became it.
+- **A removed song's cover waits in the toast**, beside Undo, so what Undo brings back is in sight.
+  Undo opens the row in its place and sends the cover home. Several at once are a stack of three,
+  the first on top. A row out of sight takes its cover over the edge on its side.
+  - Clear on Up Next keeps its plain toast: it empties the list, and three covers would say three songs.
+- The queue changes at once and the motion follows it. Another skip or removal takes over from where
+  the last one is, and scrolling the list shows its rows as they are.
