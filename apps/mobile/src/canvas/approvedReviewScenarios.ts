@@ -225,7 +225,8 @@ const homeMostPlayed = (
     };
     await waitForControl(() => {
       const current = mostPlayed();
-      // The animated underline is a sibling of the tabs, so verify the selection by its content.
+      if (current?.tab.getAttribute("aria-selected") !== "true") return null;
+      // Verify both the selected tab and its expected preview content.
       return current.preview?.textContent?.includes(expected[selected]) ? true : null;
     }, `${name} preview`);
   },
