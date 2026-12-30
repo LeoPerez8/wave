@@ -1,5 +1,5 @@
 import { LiquidPager } from "@/motion/Liquid";
-import { memo, useEffect, useState, type ReactNode } from "react";
+import { memo, useDeferredValue, useEffect, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import Animated, {
   useAnimatedRef,
@@ -119,6 +119,8 @@ function CarouselScrollView({
   const [first] = useState(index);
   const { order, counts } = pagerMounts({ count: pages.length, index: first });
   const mounted = new Set(order.slice(0, useStagedCount(counts)));
+  // A jump draws its page alone; the pages near it join in a render of their own after.
+  const around = useDeferredValue(index);
   // The page the row itself last scrolled to: a swipe needs no move back to where it already is.
   const at = useSharedValue(index);
   // A changed page set (e.g. entering selection) can remount at a different offset.
@@ -167,7 +169,7 @@ function CarouselScrollView({
           importantForAccessibility={place === index ? "auto" : "no-hide-descendants"}
           style={{ width: pageWidth, paddingHorizontal: grid.margin }}
         >
-          {(mounted.has(place) && Math.abs(place - index) <= near) || place === index
+          {(mounted.has(place) && Math.abs(place - around) <= near) || place === index
             ? page.content
             : null}
         </View>

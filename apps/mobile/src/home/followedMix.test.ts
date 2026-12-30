@@ -11,6 +11,7 @@ const harness = {
   disliked: new Set<string>(),
   failing: new Set<string>(),
   asked: [] as string[],
+  loadings: [] as boolean[],
   known: undefined as unknown,
   mix: undefined as
     { listed: { song?: { title: string } }[]; loading: boolean; gone: boolean } | undefined,
@@ -66,6 +67,7 @@ const probe = () =>
   createElement(Probe, {
     onMix: (mix) => {
       harness.mix = mix;
+      harness.loadings.push((mix as { loading: boolean }).loading);
     },
   });
 const titles = () => harness.mix!.listed.map((entry) => entry.song!.title);
@@ -119,11 +121,13 @@ test("a release that couldn't be read is asked again when the phone comes back o
   assert.equal(harness.mix!.loading, false);
   assert.equal(harness.mix!.gone, false);
   harness.failing.clear();
+  harness.loadings = [];
   harness.online = false;
   await act(async () => tree.update(probe()));
   harness.online = true;
   await act(async () => tree.update(probe()));
   assert.deepEqual(titles(), ["single"]);
+  assert.ok(harness.loadings.includes(true), "the retry shows as loading, not as no answer");
   await act(async () => tree.unmount());
 });
 
@@ -155,6 +159,17 @@ test("a repeated recording shows once and a disliked song not at all, on the pag
   const tree = await opened();
   assert.deepEqual(titles(), ["hit"]);
   assert.equal((await readFollowedMix(cards as never)).length, 1);
+  await act(async () => tree.unmount());
+});
+
+test("two parts of a song on one release both stay", async () => {
+  harness.settled = false;
+  const parts = ["Song (Part 1)", "Song (Part 2)"];
+  harness.known = follow(
+    release("album", 2, { songs: parts.map((title) => kept(title).songs[0]!) }),
+  );
+  const tree = await opened();
+  assert.deepEqual(titles(), parts);
   await act(async () => tree.unmount());
 });
 
