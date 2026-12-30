@@ -1,14 +1,16 @@
 import { MOTION_MS, type DjArtistTile, type DjTile, type DjTileKey, fullRadius } from "@wave/core";
 import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
 import IconX from "@tabler/icons-react-native/IconX";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ScrollView, useWindowDimensions, View } from "react-native";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useWindowDimensions, View } from "react-native";
 import Animated, {
   Easing,
   LinearTransition,
+  useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
+  type SharedValue,
 } from "react-native-reanimated";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
@@ -144,6 +146,7 @@ function DjSelectionAvatar({
   disabled,
   gathering,
   gatherOffset,
+  scrollOffset,
   onPress,
 }: {
   tile: DjArtistTile;
@@ -151,6 +154,7 @@ function DjSelectionAvatar({
   disabled: boolean;
   gathering: boolean;
   gatherOffset: number;
+  scrollOffset?: SharedValue<number>;
   onPress: () => void;
 }) {
   const { image } = usePlayedArtist(
@@ -166,6 +170,7 @@ function DjSelectionAvatar({
       disabled={disabled}
       gathering={gathering}
       gatherOffset={gatherOffset}
+      scrollOffset={scrollOffset}
       onPress={onPress}
     />
   );
@@ -183,6 +188,7 @@ export function SelectionMark({
   onPress,
   gathering = false,
   gatherOffset = 0,
+  scrollOffset,
   paletteColor,
 }: {
   name: string;
@@ -191,6 +197,7 @@ export function SelectionMark({
   onPress: () => void;
   gathering?: boolean;
   gatherOffset?: number;
+  scrollOffset?: SharedValue<number>;
   paletteColor?: string;
 }) {
   const { strings } = useLocalisation();
@@ -212,7 +219,10 @@ export function SelectionMark({
     );
   }, [gather, gathering, reduced]);
   const gatherStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: gatherOffset * gather.get() }, { scale: 1 - 0.22 * gather.get() }],
+    transform: [
+      { translateX: (gatherOffset - (scrollOffset?.get() ?? 0)) * gather.get() },
+      { scale: 1 - 0.22 * gather.get() },
+    ],
   }));
   const paletteStyle = useAnimatedStyle(() => ({ opacity: 0.2 * gather.get() }));
   return (
@@ -324,17 +334,18 @@ export function DjSelectionRow({
 }) {
   const { strings } = useLocalisation();
   const { width } = useWindowDimensions();
-  const [scrollOffset, setScrollOffset] = useState(0);
+  const scrollOffset = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((event) => {
+    scrollOffset.set(event.contentOffset.x);
+  });
   return (
     <View style={{ marginHorizontal: -grid.margin }}>
       <SelectionHeading count={tiles.length} disabled={disabled} onClear={onClear} />
-      <ScrollView
+      <Animated.ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        onScroll={(event) => {
-          setScrollOffset(event.nativeEvent.contentOffset.x);
-        }}
-        scrollEventThrottle={100}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         contentContainerStyle={{
           paddingHorizontal: grid.margin,
           // Room for the remove badges, which stand 4dp out of their marks: the line sits 8dp over them.
@@ -351,9 +362,8 @@ export function DjSelectionRow({
               artist={tile.libraryId === null ? undefined : artists.get(tile.libraryId)}
               disabled={disabled}
               gathering={gathering}
-              gatherOffset={
-                width / 2 - (grid.margin + index * (MARK + CELL * 2) + MARK / 2 - scrollOffset)
-              }
+              gatherOffset={width / 2 - (grid.margin + index * (MARK + CELL * 2) + MARK / 2)}
+              scrollOffset={scrollOffset}
               onPress={() => onRemove(tile.key)}
             />
           ),
@@ -375,7 +385,7 @@ export function DjSelectionRow({
             {strings.dj.selectionEmpty}
           </Text>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
     </View>
   );
 }
