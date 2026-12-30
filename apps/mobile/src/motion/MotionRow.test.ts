@@ -21,8 +21,8 @@ const phone = {
 };
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __motionRows: phone });
 
-const [{ MotionRows, MotionRow }] = await loadWithStubs<[typeof import("./MotionRows.tsx")]>(
-  [import.meta.resolve("./MotionRows.tsx")],
+const [{ MotionRows, MotionRow }] = await loadWithStubs<[typeof import("./MotionRow.tsx")]>(
+  [import.meta.resolve("./MotionRow.tsx")],
   {
     ...nativeStubs(),
     "@/motion/motionDuration": import.meta.resolve("./motionDuration.ts"),

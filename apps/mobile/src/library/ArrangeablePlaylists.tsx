@@ -25,7 +25,9 @@ import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { CAPTION_TOP, titleLineHeight } from "@/catalog/cards/CardParts";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { useReducedMotion } from "@/motion/motionDuration";
-import { enterContent } from "@/motion/MotionSlot";
+import { MotionMark, usePresence } from "@/motion/MotionPresence";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { arrivedKeys } from "@/motion/rowArrivals";
 import { visibleCellTransition } from "@/motion/visibleCellTransition";
 import { CELL, grid } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
@@ -81,6 +83,8 @@ type CellProps = {
   handlers: DragHandlers;
   /** Newly opened pages don't animate their parked rows into view. */
   inSight: boolean;
+  /** Made or imported with the list on screen: it fades in. */
+  fresh: boolean;
   /** One shared system setting gates every cell's layout transition. */
   reduced: boolean;
 };
@@ -104,8 +108,10 @@ const ArrangeableCell = memo(function ArrangeableCell({
   renderListMenu,
   handlers,
   inSight,
+  fresh,
   reduced,
 }: CellProps) {
+  const at = usePresence(playlist.id, arrangeable);
   const children = renderPlaylist(playlist, index, arrangeable);
   const { columns, width, height } = cells;
   const list = layout === "list";
@@ -148,13 +154,18 @@ const ArrangeableCell = memo(function ArrangeableCell({
       >
         {/* Hidden, not removed, while selecting or finding: the cells keep their size. */}
         {/* The row's dots open its menu on tap. A hold activates the parent pan and cancels the tap. */}
-        {arrangeable && list && renderListMenu(playlist)}
-        {arrangeable && !list && (
-          <IconGripVertical
-            size={ICON.settings.size}
-            color={look.grip}
-            strokeWidth={ICON.button.stroke}
-          />
+        {at && (
+          <MotionMark at={at}>
+            {list ? (
+              renderListMenu(playlist)
+            ) : (
+              <IconGripVertical
+                size={ICON.settings.size}
+                color={look.grip}
+                strokeWidth={ICON.button.stroke}
+              />
+            )}
+          </MotionMark>
         )}
       </View>
     </GestureDetector>
@@ -174,6 +185,8 @@ const ArrangeableCell = memo(function ArrangeableCell({
         cellStyle,
       ]}
       layout={inSight && !reduced ? visibleCellTransition : undefined}
+      entering={fresh && inSight && !reduced ? enterContent : undefined}
+      exiting={inSight && !reduced ? leaveContent : undefined}
     >
       {list ? (
         <View className="flex-row items-center">
@@ -223,6 +236,9 @@ type Props = {
    */
   renderPlaylist: (playlist: PlaylistRow, index: number, arrangeable: boolean) => ReactNode;
 };
+
+const NO_KEYS: ReadonlySet<string> = new Set();
+const keyOf = (playlist: PlaylistRow): string => String(playlist.id);
 
 /** What finds a playlist in Find in Playlists: its name alone. */
 const playlistFind = (playlist: PlaylistRow): PlaylistFindText => playlistFindText(playlist.name);
@@ -312,6 +328,12 @@ const PlaylistCells = memo(function PlaylistCells({
   });
   usePageListOffset(listDrag.drag.scroll, find.initialOffset, true);
   const { scrollRef } = listDrag;
+  const [known, setKnown] = useState({ playlists: list.playlists, fresh: NO_KEYS });
+  if (known.playlists !== list.playlists)
+    setKnown({
+      playlists: list.playlists,
+      fresh: arrivedKeys(known.playlists.map(keyOf), list.playlists.map(keyOf)),
+    });
   // The tab bar's second tap scrolls it to the top, as the other lists.
   useTabScrollToTop(scrollRef, active);
 
@@ -332,6 +354,7 @@ const PlaylistCells = memo(function PlaylistCells({
         renderListMenu={renderListMenu}
         handlers={listDrag.handlers}
         inSight={inSight}
+        fresh={known.fresh.has(keyOf(playlist))}
         reduced={reduced}
       />
     );

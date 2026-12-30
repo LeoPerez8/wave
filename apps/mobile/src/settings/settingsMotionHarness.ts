@@ -7,7 +7,7 @@ Object.assign(globalThis, { __settingsMotion: motionDevice });
 export const motionStubs = {
   "@/motion/motionDuration": import.meta.resolve("../motion/motionDuration.ts"),
   "@/motion/MotionSlot": import.meta.resolve("../motion/MotionSlot.tsx"),
-  "@/motion/MotionRows": import.meta.resolve("../motion/MotionRows.tsx"),
+  "@/motion/MotionRow": import.meta.resolve("../motion/MotionRow.tsx"),
   "@/songs/useRowMotion": stubModule(
     "export const useRowMotion = () => ({ wrap: row => row, slide: undefined });",
   ),

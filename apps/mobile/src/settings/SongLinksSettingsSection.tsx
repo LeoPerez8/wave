@@ -13,7 +13,7 @@ import {
 import { WaveNative } from "@/native/waveNative";
 import IconLink from "@tabler/icons-react-native/IconLink";
 import { useThemeColor } from "@/theme/useThemeColor";
-import { MotionRow, MotionRows } from "@/motion/MotionRows";
+import { MotionRow, MotionRows } from "@/motion/MotionRow";
 import { AccountDisclosure, AccountServiceMark, type AccountToggle } from "./AccountServiceMark";
 import { setOfferCopiedLinks, useOfferCopiedLinksSetting } from "./offerCopiedLinks";
 import { openAppLinkSettings, useSongLinkSetup } from "./songLinkHandling";

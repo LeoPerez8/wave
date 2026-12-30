@@ -1,7 +1,5 @@
-import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import {
-  MOTION_MS,
   albumPageItems,
   discHeadText,
   ytTrackId,
@@ -12,13 +10,7 @@ import {
   type QueueContext,
 } from "@wave/core";
 import type { SongRow } from "@wave/client";
-import { rowTransition } from "@/motion/rowTransition";
-import Animated, {
-  type LayoutAnimationFunction,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
-import { useCallback, useMemo, useState, useRef, useLayoutEffect, type ReactElement } from "react";
+import { useCallback, useMemo } from "react";
 import { View } from "react-native";
 
 import { AlbumBackCover, type BackCoverArtist } from "@/catalog/AlbumBackCover";
@@ -37,6 +29,8 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { openDiscActions } from "@/library/DiscActions";
 import { useDragSelectPreview } from "@/library/dragSelectPreview";
 import { useLocalisation } from "@/localisation/localisation";
+import { Crossfade } from "@/motion/Crossfade";
+import { useRowArrivals } from "@/motion/rowArrivals";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { playPage } from "@/playback/actions";
@@ -120,52 +114,6 @@ const songKey = (song: ListedSong): string =>
 const itemKey = (item: Item): string =>
   item.type === "disc" ? `disc-${item.disc}` : songKey(item.entry.song);
 
-/** One clock per read, shared by the rows staged over the following frames.
- * A recycled cell joins at the current opacity, never starting another fade. */
-function useAlbumRows(items: readonly Item[]) {
-  const reduced = useReducedMotion();
-  const opacity = useSharedValue(1);
-  const [batch, setBatch] = useState(() => ({ items, added: new Set<string>() }));
-  if (items !== batch.items) {
-    const previous = new Set(batch.items.map(itemKey));
-    const added = new Set(items.map(itemKey).filter((key) => !previous.has(key)));
-    // Saving the first disc layout publishes the same tracks again.
-    setBatch({
-      items,
-      added: added.size === 0 && items.length === previous.size ? batch.added : added,
-    });
-  }
-  const previous = useRef(batch.added);
-  useLayoutEffect(() => {
-    const changed = previous.current !== batch.added;
-    previous.current = batch.added;
-    if (!changed || reduced || batch.added.size === 0) {
-      opacity.set(1);
-      return;
-    }
-    opacity.set(0);
-    opacity.set(withTiming(1, timingConfig(motionDuration(MOTION_MS.tabSwitch))));
-  }, [batch.added, reduced, opacity]);
-  // Legend owns the positions outside the song view. Keep its animated
-  // container installed across reads, including when animations are removed.
-  const moveRow = useCallback<LayoutAnimationFunction>(
-    (frame) => {
-      "worklet";
-      return reduced ? { initialValues: {}, animations: {} } : rowTransition(frame);
-    },
-    [reduced],
-  );
-  const decorateRow = useCallback(
-    (row: ReactElement, item: Item) => (
-      <Animated.View style={batch.added.has(itemKey(item)) ? { opacity } : undefined}>
-        {row}
-      </Animated.View>
-    ),
-    [batch.added, opacity],
-  );
-  return { decorateRow, moveRow };
-}
-
 const lengthOf = (song: ListedSong): number | null =>
   song.source === "library" ? song.track.durationMs : song.song.durationMs;
 
@@ -197,17 +145,19 @@ export function AlbumPage({
       <View className="flex-1 bg-background">
         <PageTopGradient cover={model.cover} />
         <ScreenHeader />
-        {model.status === "gone" ? (
-          <View style={{ paddingHorizontal: grid.margin }}>
-            <EmptyState
-              icon={IconStack2}
-              title={strings.library.gone.album}
-              message={strings.library.filesGone}
-            />
-          </View>
-        ) : (
-          <AlbumSongs model={model} sharedAlbumId={sharedAlbumId} />
-        )}
+        <Crossfade swapKey={model.status === "gone" ? "gone" : "album"} style={{ flex: 1 }}>
+          {model.status === "gone" ? (
+            <View style={{ paddingHorizontal: grid.margin }}>
+              <EmptyState
+                icon={IconStack2}
+                title={strings.library.gone.album}
+                message={strings.library.filesGone}
+              />
+            </View>
+          ) : (
+            <AlbumSongs model={model} sharedAlbumId={sharedAlbumId} />
+          )}
+        </Crossfade>
       </View>
     </CompactTitleFrame>
   );
@@ -218,7 +168,7 @@ function AlbumSongs({ model, sharedAlbumId }: { model: AlbumPageModel; sharedAlb
   const { context, credit, head, quiet } = model;
   const songs = model.songs ?? NO_SONGS;
   const items = useMemo(() => albumPageItems(songs), [songs]);
-  const { decorateRow, moveRow } = useAlbumRows(items);
+  const { decorateRow, moveRow } = useRowArrivals(items, itemKey);
   const listed = useMemo(() => songs.map((entry) => entry.song), [songs]);
   const play = usePlayPage(model.songs === undefined ? undefined : listed, context);
   const bottomInset = useChromeInset();

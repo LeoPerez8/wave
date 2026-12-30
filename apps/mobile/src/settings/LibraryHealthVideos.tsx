@@ -17,7 +17,7 @@ import {
 } from "@/library/libraryHealth";
 import { useLocalisation } from "@/localisation/localisation";
 import { Appear } from "@/motion/Appear";
-import { MotionRow, MotionRows } from "@/motion/MotionRows";
+import { MotionRow, MotionRows } from "@/motion/MotionRow";
 import { MotionSwap } from "@/motion/MotionSwap";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 

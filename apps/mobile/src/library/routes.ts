@@ -21,6 +21,9 @@ import { showInteractionRoute } from "@/lib/interactionCounts";
 import { activeTiming, continueTiming, timingCommitting, timingRouteCommitted } from "@/lib/timing";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { noteScreen } from "@/log/appLog";
+import { artistPageSubject } from "@/catalog/artistHero";
+import { genrePageSubject } from "@/catalog/genrePage";
+import { withFlight } from "@/motion/pageFlight";
 import { prefetchOnRest } from "@/lib/prefetchOnRest";
 import { revealNowPlayingLink } from "@/nowPlaying/sheet";
 
@@ -188,8 +191,9 @@ export const openAlbum = (id: number, known?: AlbumRow | null, from?: DetailOpen
  * for Online to be picked.
  */
 export const openArtist = (id: number, known?: ArtistRow | null, from?: DetailOpening): void =>
-  open("artist", id, known, integratedQuery(from));
-export const openGenre = (id: number, known?: GenreRow | null): void => open("genre", id, known);
+  open("artist", id, known, withFlight(integratedQuery(from), artistPageSubject(id)));
+export const openGenre = (id: number, known?: GenreRow | null): void =>
+  open("genre", id, known, withFlight("", genrePageSubject(id)));
 export const openPlaylist = (id: number, known?: PlaylistRow | null): void =>
   open("playlist", id, known);
 

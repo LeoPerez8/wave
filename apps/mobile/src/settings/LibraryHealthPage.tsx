@@ -2,7 +2,7 @@ import { useIsFocused } from "expo-router";
 import { DisclosureChevron } from "@/components/DisclosureChevron";
 import { Appear } from "@/motion/Appear";
 import { MotionBar } from "@/motion/MotionBar";
-import { MotionRow, MotionRows } from "@/motion/MotionRows";
+import { MotionRow, MotionRows } from "@/motion/MotionRow";
 import { MotionSlot } from "@/motion/MotionSlot";
 import { MotionSwap } from "@/motion/MotionSwap";
 import IconCheck from "@tabler/icons-react-native/IconCheck";

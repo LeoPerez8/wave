@@ -1812,6 +1812,8 @@ export {
   collaborativePageMembers,
   collaborativePagePull,
   entryAdder,
+  MEMBER_CIRCLES,
+  ownMemberLanding,
 } from "./collaborativePage.ts";
 export type {
   CollaborativePageMembers,

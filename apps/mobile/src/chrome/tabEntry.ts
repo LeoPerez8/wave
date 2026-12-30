@@ -11,6 +11,7 @@ import {
 
 import { measuredVerdict } from "@/glass/phoneEffects";
 import { ENTRY } from "@/motion/entry";
+import { recallSearchGlyph, sendSearchGlyph } from "@/search/glyphFlight";
 import { useTabBar } from "@/settings/tabBar";
 
 /**
@@ -18,7 +19,8 @@ import { useTabBar } from "@/settings/tabBar";
  * a tapped tab's arrival: the new screen slides in from the tapped tab's side
  * while it fades up from `ENTRY.tabOpacity`. It is never transparent, so the
  * content (ready at once for a kept tab) shows from the first frame. With
- * reduce motion it only fades. `useTabSwitches` decides when a tab enters:
+ * reduce motion it only fades. Search doesn't slide: its button's glyph flies into its field and
+ * back (`glyphFlight`), so the field stands still to receive it. `useTabSwitches` decides when a tab enters:
  * only after a tap, so launching, links and Back switch without motion.
  *
  * The motion starts once the tab's first frame is drawn (#1536): the frame that attaches, lays
@@ -60,7 +62,10 @@ export function useTabEntry() {
         if (timingId !== undefined) timingTransitionEnd(timingId);
         return;
       }
-      const direction = reduceMotion ? 0 : Math.sign(bar.indexOf(to) - bar.indexOf(from));
+      if (to === "search") sendSearchGlyph();
+      else if (from === "search") recallSearchGlyph();
+      const direction =
+        reduceMotion || to === "search" ? 0 : Math.sign(bar.indexOf(to) - bar.indexOf(from));
       const duration = reduceMotion ? ENTRY.fadeMs : ENTRY.slideMs;
       // From the layout effect of the commit showing the tab, so the UI thread mounts that commit
       // no later than the first frame below: that frame attaches and draws the tab, and the one

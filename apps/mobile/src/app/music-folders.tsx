@@ -28,7 +28,7 @@ import { promptForMusicFolder } from "@/library/promptForMusicFolder";
 import type { ScanRootSummary } from "@wave/client";
 import { includeMusicFolder, removeMusicFolder } from "@/library/runtime";
 import { confirmAction, showError } from "@/overlay/alert";
-import { MotionRow, MotionRows } from "@/motion/MotionRows";
+import { MotionRow, MotionRows } from "@/motion/MotionRow";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { DisclosureSection } from "@/components/DisclosureSection";
 import { groupMusicFolders, type MusicFolderLabel } from "@/library/musicFolderGroups";

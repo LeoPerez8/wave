@@ -19,7 +19,7 @@ import {
 import type { PlaylistEntryRow, PlaylistRow } from "@wave/client";
 import { playlistEntryDurationMs } from "@wave/client/db/playlists";
 import { router, useFocusEffect } from "expo-router";
-import { Fragment, useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -31,6 +31,7 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionRow } from "@/motion/MotionRow";
 import { MotionSlot } from "@/motion/MotionSlot";
 import { Press } from "@/motion/Press";
 
@@ -128,9 +129,10 @@ export function CollaborationScreen({
           />
         </View>
         <CatalogLine header>{t.members(rows.length)}</CatalogLine>
-        <View style={{ marginTop: CELL }}>
+        <View style={{ height: CELL }} />
+        <MotionSlot>
           {rows.map((row) => (
-            <Fragment key={row.accountId}>
+            <MotionRow key={row.accountId}>
               <MemberRow
                 row={row}
                 onRemove={
@@ -141,9 +143,9 @@ export function CollaborationScreen({
                 }
               />
               <Hairline />
-            </Fragment>
+            </MotionRow>
           ))}
-        </View>
+        </MotionSlot>
         <MotionSlot>
           {pending.length > 0 && (
             <View style={{ marginTop: CELL * 4 }}>
@@ -153,13 +155,13 @@ export function CollaborationScreen({
                 onToggle={() => setPendingOpen((open) => !open)}
               >
                 {pending.map((row) => (
-                  <Fragment key={row.accountId}>
+                  <MotionRow key={row.accountId}>
                     <InvitedRow
                       row={row}
                       onCancel={() => cancelInviteFlow(target, row.accountId)}
                     />
                     <Hairline />
-                  </Fragment>
+                  </MotionRow>
                 ))}
               </DisclosureSection>
             </View>

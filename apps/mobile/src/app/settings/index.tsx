@@ -25,7 +25,7 @@ import { ensurePlaylistHealth } from "@/library/playlistHealth";
 import { useRenderCount } from "@/perf/perf";
 import { SettingsPageRow } from "@/settings/SettingsPage";
 import { FindFrame, FindHead, NoMatch, useFindInList } from "@/library/FindInPlaylist";
-import { MotionRow, MotionRows } from "@/motion/MotionRows";
+import { MotionRow, MotionRows } from "@/motion/MotionRow";
 import { useSettingNeeds } from "@/settings/settingNeeds";
 import { useSettingsSummaries } from "@/settings/settingsSummaries";
 import { InstallNowButton } from "@/updates/InstallNowButton";

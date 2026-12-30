@@ -22,7 +22,7 @@ import {
   type PlaylistHealthState,
 } from "@/library/playlistHealth";
 import { useLocalisation } from "@/localisation/localisation";
-import { MotionRow, MotionRows } from "@/motion/MotionRows";
+import { MotionRow, MotionRows } from "@/motion/MotionRow";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import { BottomAction, useListBottomRoom } from "./BottomAction";

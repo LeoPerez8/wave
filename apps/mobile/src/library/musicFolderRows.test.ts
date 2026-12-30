@@ -41,7 +41,7 @@ const [{ default: Folders }] = await loadWithStubs<[typeof import("../app/music-
         "./Text": { Text: '"text"' },
         "@/catalog/Hairline": { Hairline: '"divider"' },
         "@/motion/Press": { Press: '"press"' },
-        "@/motion/MotionRows": {
+        "@/motion/MotionRow": {
           MotionRows: "({ children }) => children",
           MotionRow: "({ children }) => children",
         },

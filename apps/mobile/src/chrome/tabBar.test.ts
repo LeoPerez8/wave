@@ -106,6 +106,7 @@ const [{ TabBar }] = await loadWithStubs<[typeof import("./TabBar.tsx")]>(
        };`,
     ),
     "@/perf/perf": stubModule(`export const useRenderCount = () => {};`),
+    "@/search/glyphFlight": stubModule("export const searchButtonGlyph = { current: null };"),
     "@/search/focusRequest": stubModule(
       `export const requestSearchFocus = () => { ${t}.searchFocus++; };`,
     ),

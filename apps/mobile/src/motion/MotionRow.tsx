@@ -21,7 +21,11 @@ interface Moves {
   readonly exiting: (frame: ExitAnimationsValues) => ReturnType<typeof leaveContent>;
 }
 
-const RowMoves = createContext<Moves | null>(null);
+const RowMoves = createContext<Moves>({
+  layout: rowTransition,
+  entering: enterContent,
+  exiting: leaveContent,
+});
 
 /**
  * Around the `MotionRow`s of a short list drawn whole (a page's own rows, never a recycled list's):
@@ -30,7 +34,6 @@ const RowMoves = createContext<Moves | null>(null);
  * while its rows change.
  */
 export function MotionRows({ children }: { children?: ReactNode }) {
-  const reduced = useReducedMotion();
   const sight = useScreenSight();
   // One value for all its rows: going out of sight, which every push does, renders none of them.
   const seen = useSharedValue(true);
@@ -38,25 +41,22 @@ export function MotionRows({ children }: { children?: ReactNode }) {
     seen.set(sight.visible());
     return sight.subscribe((visible) => seen.set(visible));
   }, [sight, seen]);
-  const moves = useMemo<Moves | null>(
-    () =>
-      reduced
-        ? null
-        : {
-            layout: (frame) => {
-              "worklet";
-              return seen.get() ? rowTransition(frame) : STILL;
-            },
-            entering: (frame) => {
-              "worklet";
-              return seen.get() ? enterContent(frame) : STILL;
-            },
-            exiting: (frame) => {
-              "worklet";
-              return seen.get() ? leaveContent(frame) : STILL;
-            },
-          },
-    [reduced, seen],
+  const moves = useMemo<Moves>(
+    () => ({
+      layout: (frame) => {
+        "worklet";
+        return seen.get() ? rowTransition(frame) : STILL;
+      },
+      entering: (frame) => {
+        "worklet";
+        return seen.get() ? enterContent(frame) : STILL;
+      },
+      exiting: (frame) => {
+        "worklet";
+        return seen.get() ? leaveContent(frame) : STILL;
+      },
+    }),
+    [seen],
   );
   return (
     <RowMoves value={moves}>
@@ -66,8 +66,9 @@ export function MotionRows({ children }: { children?: ReactNode }) {
 }
 
 /**
- * One row of `MotionRows`, under a key of its own. What stands after the rows (a rule, a button)
- * is one too, so it follows them.
+ * A row of a short list that isn't recycled: it fades in and out, and closes up as another leaves.
+ * Key it by what it shows. Put the list in a `MotionSlot`, which eases what's under it, or in
+ * `MotionRows`, where what stands after the rows (a rule, a button) is a row too and follows them.
  */
 export function MotionRow({
   children,
@@ -79,13 +80,14 @@ export function MotionRow({
   arrives?: boolean | undefined;
   style?: StyleProp<ViewStyle>;
 }) {
+  const reduced = useReducedMotion();
   const moves = useContext(RowMoves);
   return (
     <Animated.View
       style={style}
-      layout={moves?.layout}
-      entering={arrives ? moves?.entering : undefined}
-      exiting={moves?.exiting}
+      layout={reduced ? undefined : moves.layout}
+      entering={reduced || !arrives ? undefined : moves.entering}
+      exiting={reduced ? undefined : moves.exiting}
     >
       {children}
     </Animated.View>

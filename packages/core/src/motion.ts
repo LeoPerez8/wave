@@ -61,6 +61,17 @@ export const MOTION_MS = {
   coverToLyrics: 560,
   /** The same three flying to Share Song's card and back. */
   coverToShare: 640,
+  /** The Search button's glyph flying into the field and drawing its underline, and back. */
+  searchGlyph: 520,
+  /** A genre family's bar splitting into its genres' bars, and closing again. */
+  familySplit: 760,
+  /** A tapped portrait growing into the artist page's photo, and back. */
+  portraitToPage: 620,
+  /** A tapped genre's name growing into its page's title, and back. */
+  genreToPage: 560,
+  /** An accepted invite's bar folding into your picture, which then rises to the members line. */
+  inviteFold: 340,
+  inviteRise: 560,
   /** An accepted party request going down to its place in the queue. */
   requestAccepted: 760,
 } as const;

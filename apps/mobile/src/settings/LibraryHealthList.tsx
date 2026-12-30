@@ -33,7 +33,7 @@ import {
 import { openAlbum, prefetchAlbum } from "@/library/routes";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { heldAnimatedListScroll, HeldScrollView } from "@/motion/HeldScrollLock";
-import { MotionRow, MotionRows } from "@/motion/MotionRows";
+import { MotionRow, MotionRows } from "@/motion/MotionRow";
 import { type MenuOptions, openAlbumActions, openTrackActions } from "@/playback/ActionsMenu";
 import { playSongs } from "@/playback/actions";
 import { showError } from "@/overlay/alert";

@@ -70,6 +70,28 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
 - In the rules editor, rules, groups and the second year open and close their own space. Filtering a
   rule's values slides the ones that stay; scrolling them never animates.
 
+## Artist, album and playlist pages (#3312)
+
+- **The portrait becomes the artist page.** The portrait tapped in a list grows into the page's top
+  photo and the name grows into its place, while the page under them fades in. Back takes them home.
+  - Only with the artist's picture already on the phone. One still online and an initial open the page
+    as before: the tap never waits for a picture.
+  - Such a page fades in instead of sliding, because a slide would carry the list off under the
+    photo. In Library › Artists the rows above and below part. They are gone by the time Android's
+    own fade hides the list, since a slower step would never be seen.
+- **Accepting an invite puts you among the members.** Once the service confirms, the bar folds into
+  your picture, which rises to your place on the members line. A failure
+  leaves the whole bar. The playlist's page takes the preview's place only after you land.
+  - Motion never reorders members: the owner stays first and you land last, in the place the
+    playlist's page keeps for you. With more members than fit, you land on the last circle and fade
+    away there, as the names count you in.
+- Songs, albums and artists that reach an open page from online fade in, in their place. What the
+  phone already had is there at once, and so are the results of a search as it's typed.
+- Rows close up around a song removed from a playlist and open for one put back. With the suggestions
+  in sight they don't, because the page holds the suggestions still. A playlist longer than 500 songs
+  isn't compared for new ones.
+- An artist's tabs fade as a whole: their rows aren't the same list, so none slides.
+
 ## Now Playing, party requests and sharing (#3309)
 
 The cover, title and artist are the song, so a screen that shows the same song receives them instead
@@ -107,22 +129,30 @@ left edge.
 - In Recognize, Download, Cancel and Try Again are one row that changes in place, and the rows close
   up once it goes.
 
-## Settings, accounts, History and Library Health (#3317)
+## Library lists, genres and Search (#3313)
 
-- **Rows of a page.** A row that goes fades out, one that comes fades in, and the rest slide to their
-  places, with whatever stands under them. This covers music folders, the settings a search finds,
-  apps that open song links, releases, and Library Health's lists. A page that was out of sight when
-  its rows changed shows them as they now are.
-- **Reading place.** When a play above the rows in sight leaves History or comes back, nothing
-  slides: the list moves its scroll by as much, and a slide would show a jump that didn't happen.
-- **Go to this moment.** A search opens the button's place in each row on screen, so the titles give
-  way instead of being cut. The tint on the play it opened at fades away.
-- **Followed Artists.** Preferences push the search, the tabs and the list down as they open.
-  Following and Suggestions trade by a fade, since the two lists share no rows.
-- **Library Health.** The line at the top fades when it changes subject (counting, the share, a run,
-  offline), never at each song, because a run can take seconds per song and would keep it blinking.
-  Its bar goes back at once when a run starts, as every bar does.
-- No Genre, No Lyrics and No Year or Track draw only the rows on screen, as No Cover does: every song
-  of a Library can be in them, and each one moving would hold the phone.
-- A note, an account's state or a switch's explanation fades to the next one and the rows below ease
-  to its height. A download's or an export's count changes plainly inside its line.
+- **A genre becomes its page.** The row's name grows into the title, its count lands on the count
+  line and its bar thins into the line under Find, while the other rows step aside. Back takes them
+  home. With Find scrolled out of sight there is no line to become, so the bar fades out at the top of
+  the page. A genre opened from elsewhere, or from a row cut by the screen's edge, opens as other
+  pages do.
+- **A family splits into its genres.** Each part of the family's bar drops and stretches into the bar
+  of its own genre. The fourth part stands for every genre after the third and goes to the fourth. A
+  part whose genre is out of sight stays where it is, and that genre is simply listed. Closing takes
+  the genres' names away at once, as the rows below close up over them, and the bars gather back.
+  Scrolling, a search or the other view puts every part where it was going, because the list has
+  moved under it.
+- **Search's glyph flies into the field** and draws its underline, then the placeholder shows. Another
+  tab sends it back. Search is the only tab that doesn't slide in, since its field has to stand still
+  to receive the glyph. The keyboard never waits for it, and words typed meanwhile show at once. The
+  button keeps its own glyph: an empty button would read as Search being gone. A phone measured weak
+  shows Search at once, as it does every tab.
+- Albums, Artists and Genres fade in whole when their order or view changes, because nearly every row
+  is somewhere else. Find and Favorites slide the rows that stay and fade in the ones that come. Albums
+  pairs its covers by row, so a narrowed grid mostly fades.
+- The A–Z spine fades as it comes and goes, but rows take their new width at once: easing it would lay
+  out every row on every frame.
+- In Search, Show all and the filters slide and fade the Library's rows. Typing never does, because
+  the results change with each letter.
+- A playlist's history moves the same way as its days, search and filters change it. The search field
+  stays mounted throughout, so it keeps the keyboard.

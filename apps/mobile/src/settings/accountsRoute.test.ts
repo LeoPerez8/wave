@@ -41,7 +41,7 @@ const [{ default: Accounts }] = await loadWithStubs<
       "@/pageGradient/PageGradient": { PageTopGradient: '"gradient"' },
       "@/catalog/Hairline": { Hairline: '"divider"' },
       "@/motion/Press": { Press: '"press"' },
-      "@/motion/MotionRows": {
+      "@/motion/MotionRow": {
         MotionRows: "({ children }) => children",
         MotionRow: "({ children }) => children",
       },

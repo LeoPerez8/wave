@@ -1,4 +1,4 @@
-import { MotionRow, MotionRows } from "@/motion/MotionRows";
+import { MotionRow, MotionRows } from "@/motion/MotionRow";
 import { MotionSlot } from "@/motion/MotionSlot";
 import { useIsFocused } from "expo-router";
 import { versionHistoryEntries, type VersionHistoryEntry } from "@wave/core";

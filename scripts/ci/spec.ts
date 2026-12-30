@@ -38,6 +38,7 @@ const LIMITS: Record<string, number> = {
   "docs/spec/visual-design.md": 5000,
   "docs/spec/navigation-motion.md": 500,
   "docs/spec/touch-and-motion.md": 2500,
+  "docs/spec/state-changes-settings.md": 600,
   "docs/spec/state-changes.md": 2500,
   "docs/spec/looks.md": 2350,
   "docs/spec/home.md": 3900,

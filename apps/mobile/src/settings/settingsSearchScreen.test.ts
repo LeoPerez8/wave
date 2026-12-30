@@ -36,6 +36,7 @@ const [{ default: SettingsScreen }] = await loadWithStubs<
     },
     "@/catalog/grid": { CELL: "8", grid: "{ row: 48, margin: 24 }" },
     "@/catalog/CatalogLine": { CatalogLine: '"line"' },
+    "@/motion/Crossfade": { Crossfade: "({ children }) => children" },
     "@/catalog/Hairline": { Hairline: '"hairline"' },
     "@/components/ScreenHeader": { ScreenHeader: '"header"' },
     "@/components/StagedSections": { StagedSections: '"sections"' },
@@ -48,7 +49,7 @@ const [{ default: SettingsScreen }] = await loadWithStubs<
       useListScroll:
         "(() => { const ref = { current: { scrollTo() {} } }, scroll = { get: () => 0 }; return () => ({ scrollRef: ref, scroll }); })()",
     },
-    "@/motion/MotionRows": {
+    "@/motion/MotionRow": {
       MotionRows: "({ children }) => children",
       MotionRow: "({ children }) => children",
     },
