@@ -20,11 +20,12 @@ import {
 } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
-import Animated from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { CAPTION_TOP, titleLineHeight } from "@/catalog/cards/CardParts";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { useReducedMotion } from "@/motion/motionDuration";
+import { enterContent } from "@/motion/MotionSlot";
 import { visibleCellTransition } from "@/motion/visibleCellTransition";
 import { CELL, grid } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
@@ -118,6 +119,13 @@ const ArrangeableCell = memo(function ArrangeableCell({
     liftedColor: look.lifted,
     handlers,
   });
+  const content = (
+    <LayoutAnimationConfig skipEntering>
+      <Animated.View key={layout} entering={inSight && !reduced ? enterContent : undefined}>
+        {children}
+      </Animated.View>
+    </LayoutAnimationConfig>
+  );
 
   const handle = (
     <GestureDetector gesture={grip}>
@@ -169,12 +177,12 @@ const ArrangeableCell = memo(function ArrangeableCell({
     >
       {list ? (
         <View className="flex-row items-center">
-          <View className="flex-1">{children}</View>
+          <View className="flex-1">{content}</View>
           {handle}
         </View>
       ) : (
         <View>
-          {children}
+          {content}
           {handle}
         </View>
       )}
