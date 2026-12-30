@@ -69,6 +69,8 @@ export type PressStyle = StyleProp<Omit<ViewStyle, "opacity"> & { opacity?: neve
 
 type Props = Omit<PressableProps, "children" | "style"> & {
   className?: string;
+  /** Selection state for roles such as tabs; React Native Web forwards this as aria-selected. */
+  accessibilitySelected?: boolean;
   style?: PressStyle;
   /** How opaque it is at rest; the press animation dims from here. */
   opacity?: number;
