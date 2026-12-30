@@ -14,19 +14,26 @@ import {
   type YourLookCard,
 } from "@wave/core";
 import { router } from "expo-router";
-import type { ReactNode } from "react";
+import { useCallback, useRef, type ComponentRef, type ReactNode } from "react";
 import { View } from "react-native";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import { currentPath } from "@/library/routes";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { Crossfade } from "@/motion/Crossfade";
-import { MotionSlot } from "@/motion/MotionSlot";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { MotionPresence } from "@/motion/MotionPresence";
+import { enterContent, leaveContent, MotionSlot } from "@/motion/MotionSlot";
+import { measureRectNow } from "@/motion/measureRect";
 import { pressedRect } from "@/motion/pressedRect";
+import { tileTransition } from "@/motion/rowTransition";
+import { isNowPlayingShown } from "@/nowPlaying/sheet";
 import { showAlert } from "@/overlay/alert";
 import { showToast } from "@/overlay/toast";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -40,6 +47,7 @@ import { askLookName } from "./LookNameSheet";
 import {
   cancelLookPreview,
   currentSnapshot,
+  LOOKS_PATH,
   previewLook,
   saveLook,
   saveOffer,
@@ -50,6 +58,7 @@ import {
   usePreviewedLook,
   useYourLooksRow,
 } from "./looks";
+import type { RevealCardPlace } from "./themeReveal";
 import { waveAccountAvailable } from "./waveAccount";
 
 /** A card's button: as wide as its screen, and tall enough for the screen and its lines (IconButton is square otherwise). */
@@ -64,6 +73,20 @@ const COMMUNITY_ROW = 8;
 
 /** The line under a card's name keeps one caption line's height, empty or not, so names line up. */
 const LINE = { width: LOOK_SCREEN.width, minHeight: CELL * 2 } as const;
+
+/**
+ * A card's mini screen and where it is: the app grows out of it as its Look is tried, and goes
+ * back into it on Cancel while its page is the one in sight.
+ */
+const useLookPlace = (origin: LookPreviewOrigin) => {
+  const screen = useRef<ComponentRef<typeof View>>(null);
+  const card = useCallback<RevealCardPlace>(() => {
+    if (currentPath() !== LOOKS_PATH[origin] || isNowPlayingShown()) return undefined;
+    const rect = measureRectNow(screen.current);
+    return rect && { ...rect, radius: RADIUS.choice };
+  }, [origin]);
+  return { screen, card };
+};
 
 /** A card's name under its mini screen. */
 function CardName({ children }: { children: string }) {
@@ -128,6 +151,7 @@ function LookCard({ card, previewed }: { card: YourLookCard; previewed: boolean 
   const { look, state, badge } = card;
   const label = strings.looks.look(look.name);
   const value = lookCardSpoken(state, badge, strings);
+  const { screen, card: place } = useLookPlace("appearance");
   return (
     <IconButton
       accessibilityRole="button"
@@ -135,12 +159,14 @@ function LookCard({ card, previewed }: { card: YourLookCard; previewed: boolean 
       accessibilityHint={strings.looks.lookHint}
       accessibilityState={{ selected: previewed }}
       accessibilityValue={value === null ? undefined : { text: value }}
-      onPress={() => previewLook(look, { origin: "appearance" })}
+      onPress={() => previewLook(look, { origin: "appearance", card: place })}
       onLongPress={() => openLookMenu(look, { anchor: pressedRect() })}
       depth={0.04}
       style={CARD_BUTTON}
     >
-      <LookScreen snapshot={look.snapshot} ring={previewed} badge={badge} />
+      <View ref={screen} collapsable={false}>
+        <LookScreen snapshot={look.snapshot} ring={previewed} badge={badge} />
+      </View>
       <CardName>{look.name}</CardName>
       <StateLine state={state} />
     </IconButton>
@@ -188,6 +214,7 @@ export function CommunityLookCard({
 }) {
   const { strings } = useLocalisation();
   const accent = useThemeColor("accent");
+  const { screen, card } = useLookPlace(origin);
   return (
     <IconButton
       accessibilityRole="button"
@@ -195,14 +222,18 @@ export function CommunityLookCard({
       accessibilityHint={strings.looks.communityHint}
       accessibilityState={{ selected: previewed }}
       accessibilityValue={checked ? { text: strings.looks.applied } : undefined}
-      onPress={() => previewLook(communityLookRow(look), { author: look.author.name, origin })}
+      onPress={() =>
+        previewLook(communityLookRow(look), { author: look.author.name, origin, card })
+      }
       onLongPress={() =>
         openLookMenu(communityLookRow(look), { anchor: pressedRect(), author: look.author.name })
       }
       depth={0.04}
       style={CARD_BUTTON}
     >
-      <LookScreen snapshot={look.snapshot} ring={previewed} />
+      <View ref={screen} collapsable={false}>
+        <LookScreen snapshot={look.snapshot} ring={previewed} />
+      </View>
       <CardName>{look.name}</CardName>
       <View
         className="mt-0.5 flex-row items-center"
@@ -217,9 +248,9 @@ export function CommunityLookCard({
         <Text variant="caption" tone="secondary" numberOfLines={1} className="flex-1">
           {lookAuthorLine(look.author)}
         </Text>
-        {checked ? (
+        <MotionPresence shown={checked} space={ICON.caption.size} gap={CELL / 2}>
           <IconCheck size={ICON.caption.size} strokeWidth={ICON.caption.stroke} color={accent} />
-        ) : null}
+        </MotionPresence>
       </View>
     </IconButton>
   );
@@ -334,14 +365,31 @@ function ChangedNotice({ notice }: { notice: LookChangedNotice }) {
 /** A row of cards that scrolls sideways, edge to edge. */
 function CardRow({ children }: { children: ReactNode }) {
   return (
-    <HeldScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={{ marginHorizontal: -grid.margin }}
-      contentContainerStyle={{ paddingHorizontal: grid.margin, gap: CELL * 3 }}
+    <View style={{ marginHorizontal: -grid.margin }}>
+      <MotionSlot>
+        <HeldScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: grid.margin, gap: CELL * 3 }}
+        >
+          <LayoutAnimationConfig skipEntering>{children}</LayoutAnimationConfig>
+        </HeldScrollView>
+      </MotionSlot>
+    </View>
+  );
+}
+
+/** A card's place in its row: it fades in and out while the others close up or make room. */
+function CardPlace({ children }: { children: ReactNode }) {
+  const reduced = useReducedMotion();
+  return (
+    <Animated.View
+      layout={reduced ? undefined : tileTransition}
+      entering={reduced ? undefined : enterContent}
+      exiting={reduced ? undefined : leaveContent}
     >
       {children}
-    </HeldScrollView>
+    </Animated.View>
   );
 }
 
@@ -395,12 +443,9 @@ function CommunityRow({
   return looks.slice(0, COMMUNITY_ROW).map((look) => {
     const id = communityLookRow(look).id;
     return (
-      <CommunityLookCard
-        key={look.id}
-        look={look}
-        previewed={previewedId === id}
-        checked={checkedId === id}
-      />
+      <CardPlace key={look.id}>
+        <CommunityLookCard look={look} previewed={previewedId === id} checked={checkedId === id} />
+      </CardPlace>
     );
   });
 }
@@ -422,9 +467,15 @@ export function LooksSettingsSection() {
     <View className="mb-10">
       <YourLooksHeading />
       <CardRow>
-        {row.current ? <CurrentCard snapshot={row.snapshot} /> : null}
+        {row.current ? (
+          <CardPlace key="current">
+            <CurrentCard snapshot={row.snapshot} />
+          </CardPlace>
+        ) : null}
         {row.cards.map((card) => (
-          <LookCard key={card.look.id} card={card} previewed={previewed?.id === card.look.id} />
+          <CardPlace key={card.look.id}>
+            <LookCard card={card} previewed={previewed?.id === card.look.id} />
+          </CardPlace>
         ))}
       </CardRow>
       {/* While a Look is previewed the floating bar (`LookPreviewHost`) speaks for it. */}
@@ -441,7 +492,7 @@ export function LooksSettingsSection() {
             <TextButton
               label={strings.looks.seeAll}
               tone="secondary"
-              onPress={() => router.push("/settings/community-looks")}
+              onPress={() => router.push(LOOKS_PATH.community)}
               {...HEAD_ACTION}
             />
           </View>

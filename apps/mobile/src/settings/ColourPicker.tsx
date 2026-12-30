@@ -22,6 +22,7 @@ import {
   pageTopTint,
   DARK_BACKGROUND_PICKER_RANGE,
   LIGHT_BACKGROUND_PICKER_RANGE,
+  MOTION_MS,
   pickColour,
   type ColourPickerPreview,
   type ColourPickerTarget,
@@ -33,9 +34,24 @@ import {
   type PageTopGroup,
   type PageTopTint,
 } from "@wave/core";
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import {
+  Easing,
+  useDerivedValue,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
 
 import { SettingsSectionHeading } from "@/settings/SettingsPage";
 import { CELL, grid } from "@/catalog/grid";
@@ -43,6 +59,9 @@ import { Hairline } from "@/catalog/Hairline";
 import { TextButton } from "@/components/TextButton";
 import { makeExternalStore, type ExternalStore } from "@wave/client/externalStore";
 import { appLog } from "@/log/appLog";
+import { motionDuration, timingConfig } from "@/motion/motionDuration";
+import { MotionSlot } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { WaveNative } from "@/native/waveNative";
 import { showAlert } from "@/overlay/alert";
 import { showToast } from "@/overlay/toast";
@@ -57,6 +76,7 @@ import {
   useThemeChoice,
 } from "./theme";
 import {
+  nearestTurn,
   pastedColour,
   pickerColour,
   pickerStart,
@@ -266,17 +286,20 @@ function SaveNote({
       : state === "saved"
         ? strings.settings.thisColourIsSaved
         : null;
-  if (note === null) return null;
   return (
-    <Text
-      accessibilityLiveRegion="polite"
-      variant="footnote"
-      tone="secondary"
-      className="text-right"
-      style={{ paddingTop: CELL }}
-    >
-      {note}
-    </Text>
+    <MotionSlot swapKey={note ?? "none"}>
+      {note === null ? null : (
+        <Text
+          accessibilityLiveRegion="polite"
+          variant="footnote"
+          tone="secondary"
+          className="text-right"
+          style={{ paddingTop: CELL }}
+        >
+          {note}
+        </Text>
+      )}
+    </MotionSlot>
   );
 }
 
@@ -302,6 +325,9 @@ function ColourFields({
   const [hsv, setHsv] = useState<Hsv>(() => hexToHsv(initial));
   const [text, setText] = useState(initial.slice(1));
   const hex = pickerColour(group, hsv);
+  // Each colour that comes without a finger on the picker, which its markers glide to.
+  const [jumps, setJumps] = useState(0);
+  const jump = () => setJumps((count) => count + 1);
 
   /** Shows `next` in the picker ([typed] when it came from the field); the app's recolour is up to `preview`. */
   const show = (next: Hsv, typed?: string) => {
@@ -314,15 +340,20 @@ function ColourFields({
 
   const drag = (next: Hsv) => preview.drag(show(next));
 
-  const step = (next: Hsv) => preview.pick(show(next));
+  const step = (next: Hsv) => {
+    jump();
+    preview.pick(show(next));
+  };
 
   const typed = (value: string) => {
     const entered = typedColour(group, value);
     // rgb() or #rrggbbaa, pasted from the keyboard, reads back as the hex it gave.
     setText(entered.hex !== null && !PLAIN_HEX.test(value) ? entered.hex.slice(1) : value);
     if (entered.hex === null) onColour(null, entered.error);
-    else if (entered.hex !== hex) preview.pick(show(hexToHsv(entered.hex), entered.hex));
-    else onColour(entered.hex);
+    else if (entered.hex !== hex) {
+      jump();
+      preview.pick(show(hexToHsv(entered.hex), entered.hex));
+    } else onColour(entered.hex);
   };
 
   // A Paste shows its colour as typing would.
@@ -330,8 +361,10 @@ function ColourFields({
     const pasted = pastes.get();
     if (pasted === null) return;
     setText(pasted.hex.slice(1));
-    if (pasted.hex !== hex) preview.pick(show(hexToHsv(pasted.hex), pasted.hex));
-    else onColour(pasted.hex);
+    if (pasted.hex !== hex) {
+      jump();
+      preview.pick(show(hexToHsv(pasted.hex), pasted.hex));
+    } else onColour(pasted.hex);
   });
   useEffect(() => pastes.subscribe(onPaste), [pastes]);
 
@@ -339,6 +372,7 @@ function ColourFields({
     <>
       <HueAndShade
         hsv={hsv}
+        jumps={jumps}
         range={
           group === "light"
             ? LIGHT_BACKGROUND_PICKER_RANGE
@@ -397,6 +431,18 @@ function AppliedSamples({
         : null,
     [choice, group, hex],
   );
+  const note =
+    error === "format"
+      ? strings.settings.enterA3Or6digitHexColour
+      : error === "range"
+        ? group === "light"
+          ? strings.settings.lightBackgroundRangeError
+          : strings.settings.darkBackgroundRangeError
+        : top === null &&
+            (applies.light.adjusted ||
+              (group !== "light" && group !== "dark" && applies.dark.adjusted))
+          ? strings.settings.adjustedColour(applies.light.adjusted, applies.dark.adjusted)
+          : "";
   return (
     <>
       {top !== null ? (
@@ -423,24 +469,16 @@ function AppliedSamples({
       )}
       <Hairline />
       {/* The line is reserved so the actions don't jump when the note appears. */}
-      <Text
-        accessibilityLiveRegion="polite"
-        variant="footnote"
-        tone="secondary"
-        style={{ minHeight: CELL * 6, paddingTop: CELL * 1.5 }}
-      >
-        {error === "format"
-          ? strings.settings.enterA3Or6digitHexColour
-          : error === "range"
-            ? group === "light"
-              ? strings.settings.lightBackgroundRangeError
-              : strings.settings.darkBackgroundRangeError
-            : top === null &&
-                (applies.light.adjusted ||
-                  (group !== "light" && group !== "dark" && applies.dark.adjusted))
-              ? strings.settings.adjustedColour(applies.light.adjusted, applies.dark.adjusted)
-              : ""}
-      </Text>
+      <MotionSwap swapKey={note} wraps>
+        <Text
+          accessibilityLiveRegion="polite"
+          variant="footnote"
+          tone="secondary"
+          style={{ minHeight: CELL * 6, paddingTop: CELL * 1.5 }}
+        >
+          {note}
+        </Text>
+      </MotionSwap>
     </>
   );
 }
@@ -502,18 +540,59 @@ function AppliesAs({ label, preview }: { label: string; preview: CustomInkPrevie
 }
 
 /**
+ * The picker's two markers: right under the finger as it drags, and gliding to a colour that came
+ * another way ([jumps] counts those), the hue's along its ring.
+ */
+const useMarkers = (
+  hue: number,
+  square: { readonly x: number; readonly y: number },
+  { centre, ringRadius }: { readonly centre: number; readonly ringRadius: number },
+  jumps: number,
+) => {
+  const turn = useSharedValue(hue);
+  const across = useSharedValue(square.x);
+  const down = useSharedValue(square.y);
+  const last = useRef({ turn: hue, jumps });
+  useLayoutEffect(() => {
+    const glides = last.current.jumps !== jumps;
+    const next = nearestTurn(last.current.turn, hue);
+    last.current = { turn: next, jumps };
+    const timing = {
+      ...timingConfig(motionDuration(MOTION_MS.skipIn)),
+      easing: Easing.out(Easing.exp),
+    };
+    const go = (value: SharedValue<number>, to: number) =>
+      value.set(glides ? withTiming(to, timing) : to);
+    go(turn, next);
+    go(across, square.x);
+    go(down, square.y);
+  }, [hue, square.x, square.y, jumps, turn, across, down]);
+  const ringX = useDerivedValue(
+    () => centre + ringRadius * Math.cos((turn.get() * Math.PI) / 180),
+    [centre, ringRadius],
+  );
+  const ringY = useDerivedValue(
+    () => centre + ringRadius * Math.sin((turn.get() * Math.PI) / 180),
+    [centre, ringRadius],
+  );
+  return { ring: { x: ringX, y: ringY }, square: { x: across, y: down } };
+};
+
+/**
  * The hue ring around the saturation and brightness square, drawn with Skia:
  * drag either (`onDrag` on each move, `onLift` when the finger leaves), or
  * step the hue with a screen reader (`onStep`).
  */
 function HueAndShade({
   hsv,
+  jumps,
   range,
   onDrag,
   onLift,
   onStep,
 }: {
   hsv: Hsv;
+  jumps: number;
   range?: ColourPickerRange;
   onDrag: (next: Hsv) => void;
   onLift: () => void;
@@ -544,7 +623,7 @@ function HueAndShade({
   });
 
   const { centre, ringRadius, ringWidth, square } = layout;
-  const markers = colourPickerMarkers(layout, hsv, range);
+  const markers = useMarkers(hsv.h, colourPickerMarkers(layout, hsv, range).square, layout, jumps);
   const hue = hsvToHex({ h: hsv.h, s: 1, v: 1 });
   const squareHue = hsvToHex({
     h: hsv.h,
@@ -634,7 +713,17 @@ function HueAndShade({
 }
 
 /** A picker handle: the colour it points at in a white ring, edged dark so it shows on white too. */
-function Marker({ x, y, r, colour }: { x: number; y: number; r: number; colour: string }) {
+function Marker({
+  x,
+  y,
+  r,
+  colour,
+}: {
+  x: SharedValue<number>;
+  y: SharedValue<number>;
+  r: number;
+  colour: string;
+}) {
   return (
     <>
       <Circle cx={x} cy={y} r={r + 1} color="#00000059" />

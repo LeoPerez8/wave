@@ -17,6 +17,7 @@ import { childStateOf, HeldRootState, sameOptions } from "@/chrome/navigationSta
 import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
 import { screenCostLayout } from "@/lib/renderCost";
+import { MotionPresence } from "@/motion/MotionPresence";
 import { Background, useBackgroundColors } from "@/nowPlaying/Background";
 import { useThemedGround } from "@/nowPlaying/hooks";
 import { useCurrentTrackId } from "@/playback/hooks";
@@ -165,7 +166,8 @@ const usePageCover = (source: PageCoverSource): PageCover => {
  * The page-top gradient, drawn behind the page's content while the option is on: put it
  * first in the page's root, above whose ground it draws. It moves up with the scope's list
  * as it scrolls; [inScroll] places it inside the scrolling content itself (a large title
- * screen), where it moves with it natively. Song changes crossfade (`useBackgroundColors`).
+ * screen), where it moves with it natively. Song changes crossfade (`useBackgroundColors`), and so
+ * does the option as it turns on, off or to the other colour.
  */
 export function PageTopGradient({
   cover,
@@ -175,11 +177,15 @@ export function PageTopGradient({
   inScroll?: boolean;
 }) {
   const mode = usePageGradient();
-  if (mode === "off") return null;
-  return mode === "custom" ? (
-    <CustomPageTopGradient cover={cover} inScroll={inScroll} />
-  ) : (
-    <PageTopGradientLayer cover={cover} inScroll={inScroll} primary={undefined} />
+  return (
+    <>
+      <MotionPresence shown={mode === "cover"} fades style={styles.place}>
+        <PageTopGradientLayer cover={cover} inScroll={inScroll} primary={undefined} />
+      </MotionPresence>
+      <MotionPresence shown={mode === "custom"} fades style={styles.place}>
+        <CustomPageTopGradient cover={cover} inScroll={inScroll} />
+      </MotionPresence>
+    </>
   );
 }
 
@@ -223,5 +229,7 @@ function PageTopGradientLayer({
 }
 
 const styles = StyleSheet.create({
+  // No height of its own: the layer is as tall as the window whatever it stands in.
+  place: { position: "absolute", top: 0, left: 0, right: 0 },
   layer: { position: "absolute", top: 0, left: 0, right: 0 },
 });

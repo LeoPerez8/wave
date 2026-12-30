@@ -141,6 +141,18 @@ test("theme swatch captures the old frame before recolouring without waiting for
   assert.equal(device.css.dark?.["--color-accent"], "#f08cb0");
 });
 
+test("the icon question doesn't lose where the colours spread from", async () => {
+  const { theme, device, revealOrigin } = await loadTheme();
+  revealOrigin.rememberThemeRevealOrigin(24, 80);
+
+  await theme.setThemeSwatch("primary", "rose", async () => {
+    assert.deepEqual(device.revealCalls, []);
+    return "action";
+  });
+
+  assert.deepEqual(device.revealCalls, [[24, 80, 180]]);
+});
+
 test("a failed native theme capture does not prevent or reject the theme change", async () => {
   const { theme, device, revealOrigin } = await loadTheme({}, { revealThemeFails: true });
   revealOrigin.rememberThemeRevealOrigin(24, 80);

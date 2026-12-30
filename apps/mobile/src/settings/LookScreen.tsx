@@ -34,6 +34,7 @@ import Svg, {
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionPresence } from "@/motion/MotionPresence";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 /** A card's mini screen at its full size, in dp. */
@@ -178,7 +179,7 @@ export function LookScreen({
   const height = LOOK_SCREEN.height * k;
   return (
     <View
-      className={`overflow-hidden ${ring ? "border-2 border-foreground" : plus ? "border border-dashed border-tertiary" : "border border-separator"}`}
+      className={`overflow-hidden ${plus ? "border border-dashed border-tertiary" : "border border-separator"}`}
       style={{
         width,
         height,
@@ -234,13 +235,10 @@ export function LookScreen({
       >
         <SampleSong sample={sample} title={strings.looks.sampleTitle} />
       </View>
-      {badge ? (
+      <MotionPresence shown={badge} style={{ position: "absolute", top: 4 * k, right: 4 * k }}>
         <View
           className="items-center justify-center rounded-full"
           style={{
-            position: "absolute",
-            top: 4 * k,
-            right: 4 * k,
             width: 18 * k,
             height: 18 * k,
             backgroundColor: "rgba(0,0,0,0.45)",
@@ -252,7 +250,7 @@ export function LookScreen({
             color="#ffffff"
           />
         </View>
-      ) : null}
+      </MotionPresence>
       {plus ? (
         <View
           className="items-center justify-center rounded-full"
@@ -268,6 +266,14 @@ export function LookScreen({
           <IconPlus size={ICON.menu.size * k} strokeWidth={ICON.button.stroke} color={onAccent} />
         </View>
       ) : null}
+      {/* Over the hairline, so a card taking or losing it keeps its size. */}
+      <MotionPresence shown={ring} fades style={{ position: "absolute", top: -1, left: -1 }}>
+        <View
+          pointerEvents="none"
+          className="border-2 border-foreground"
+          style={{ width, height, borderRadius: RADIUS.choice * k }}
+        />
+      </MotionPresence>
     </View>
   );
 }
