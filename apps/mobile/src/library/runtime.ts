@@ -5,7 +5,8 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import { AppState } from "react-native";
 
-import { freeTurn, namedAsyncWork, whenFree } from "@/lib/backgroundWork";
+import { freeTurn, freeTurnEffect, namedAsyncWork, whenFree } from "@/lib/backgroundWork";
+import { namedWork, runSteps } from "@/lib/stepped";
 import { appLog } from "@/log/appLog";
 import * as MagicQueue from "@/playback/MagicQueue";
 import * as PlaybackPersistence from "@/playback/PlaybackPersistence";
@@ -32,6 +33,7 @@ import {
   type FolderChoice,
 } from "./LibraryScan";
 import { clearArtistPhotos, downloadArtistPhotos, loadArtistPhotos } from "./artistPhotos";
+import { publishLibraryChange } from "./libraryChanges";
 import * as LibraryStore from "./LibraryStore";
 import * as NativeScanner from "./NativeScanner";
 import { PhoneGenres, phoneGenres } from "./phoneGenres";
@@ -68,6 +70,16 @@ export const restoreArtistPhotos = () => {
   void appRuntime.runPromiseExit(loadArtistPhotos);
 };
 
+/** Links the playlist entries no song has yet, in slices on free turns. */
+const linkPlaylistItems = (store: LibraryStore.LibraryStore["Service"]) =>
+  store.playlistItemSongsSteps.pipe(
+    Effect.flatMap((steps) => runSteps(steps, freeTurnEffect)),
+    namedWork("link playlist songs"),
+    Effect.map((changed) => {
+      if (changed) publishLibraryChange({ kind: "playlists" });
+    }),
+  );
+
 /**
  * The Library's startup upkeep (`LibraryStore.startupUpkeep`): a startup job once the first
  * screen settles, named in the JS block log. A failure is logged; the next start tries again.
@@ -80,7 +92,10 @@ export const runLibraryUpkeep = (): void =>
           store.startupUpkeep,
           Effect.andThen(
             store.keyFollowArtists(() => freeTurn("follow keys")),
-            store.keyPlaylistMatchTitles(() => freeTurn("match titles")),
+            Effect.andThen(
+              store.keyPlaylistMatchTitles(() => freeTurn("match titles")),
+              linkPlaylistItems(store),
+            ),
           ),
         ),
       ),

@@ -30,7 +30,9 @@ export class LibraryStoreError extends Data.TaggedError("LibraryStoreError")<{
   }
 }
 
-/** The block log's name for a read's own steps: its replay's (`backgroundWork.ts`). */
+/** The block log's name for a read's passes and row mapping: whose read it is. */
+const readReplayOf = (operation: string): string => `Library read: ${operation}`;
+/** Passed as a stepped read's slice: its steps go by the read's own name (`readReplayOf`). */
 export const LIBRARY_READ_REPLAY = "Library read replay";
 /** The block log's name for the steps that sum the play history while the kept totals settle. */
 export const PLAY_TOTALS_FALLBACK = "play totals fallback";
@@ -73,7 +75,7 @@ export const libraryStoreAccess = (
   ): Promise<A> => {
     let replayed: ReplayedRead<A>;
     try {
-      replayed = await replay(run, wait);
+      replayed = await replay(run, wait, readReplayOf(operation));
     } catch (cause) {
       // The synchronous read is the reference: it gives the result, or the error, it
       // always did. A read that can't replay is named once in the app log.
@@ -99,12 +101,13 @@ export const libraryStoreAccess = (
   ): Promise<A> => {
     let replayed: ReplayedRead<R>;
     try {
-      replayed = await replay(read, wait);
+      replayed = await replay(read, wait, readReplayOf(operation));
     } catch (cause) {
       if (cause instanceof NotReplayable) readsHere(operation, cause);
       return readHere(operation, (here) => finishSteps(steps(read(here))), rows);
     }
-    const worked = await finishReplaySteps(steps(replayed.value), now, slice, wait);
+    const name = slice === LIBRARY_READ_REPLAY ? readReplayOf(operation) : slice;
+    const worked = await finishReplaySteps(steps(replayed.value), now, name, wait);
     heldLibraryRead(operation, replayed.heldMs + worked.heldMs, worked.value, rows);
     return worked.value;
   };

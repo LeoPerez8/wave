@@ -71,7 +71,13 @@ test("the Library's layer build leaves its upkeep for after the first screen set
     .replace(/\n  const (?:watchTaste|startupUpkeep) = Effect\.[\s\S]*?\n  \}\);\n/g, "\n");
   // Relinking credits and keying recordings and titles stay in the opening, which reads them
   // (docs/performance/1359-emulator-block-check.md).
-  for (const step of ["watchTasteSources", "keyFollowArtists", "keyPlaylistMatchTitles"])
+  for (const step of [
+    "watchTasteSources",
+    "keyFollowArtists",
+    "keyPlaylistMatchTitles",
+    // A backlog of 14,684 playlist entries held Home's first frame for 22 s.
+    "linkPlaylistItemSongs",
+  ])
     assert.doesNotMatch(
       onBuild,
       new RegExp(`\\b${step}\\b`),

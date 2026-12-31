@@ -22,6 +22,7 @@ import {
 } from "@wave/client";
 import { eq } from "drizzle-orm";
 import * as schema from "@wave/client/db/schema";
+import { linkPlaylistItemSongsSteps } from "@wave/client/db/playlistItemSongs";
 import { keyPlaylistMatchTitles, playlistEntriesKeyed } from "@wave/client/db/playlistMatchTitles";
 import {
   type RecommendationEntryCursor,
@@ -509,6 +510,12 @@ export interface PlaylistStore {
   readonly keyPlaylistMatchTitles: (
     turn: () => Promise<void>,
   ) => Effect.Effect<void, LibraryStoreError>;
+  /**
+   * The songs of the playlist entries that have none yet (#2475), as steps for the scheduler's
+   * slices, each one short transaction; true when what a playlist lists may have changed. A
+   * step's failure is thrown from the steps.
+   */
+  readonly playlistItemSongsSteps: Effect.Effect<Generator<void, boolean>>;
 }
 
 const timelinePlaylist = (db: LibraryDatabase, playlistId: number) =>
@@ -912,5 +919,6 @@ export const playlistStore = ({
         try: () => keyPlaylistMatchTitles(db, turn).then(() => undefined),
         catch: (cause) => new LibraryStoreError({ operation: "key playlist match titles", cause }),
       }),
+    playlistItemSongsSteps: Effect.sync(() => linkPlaylistItemSongsSteps(db)),
   };
 };
