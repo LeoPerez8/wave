@@ -1,6 +1,6 @@
 import { MOTION_MS } from "@wave/core";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import Animated, {
+import {
   useSharedValue,
   type EntryAnimationsValues,
   type LayoutAnimationFunction,
@@ -9,6 +9,7 @@ import Animated, {
 import { useScreenSight } from "@/lib/screenSight";
 import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import { enterContent } from "@/motion/MotionSlot";
+import { OrderRow } from "@/motion/OrderRow";
 import { rowTransition } from "@/motion/rowTransition";
 import { useOrderFade } from "@/motion/useOrderFade";
 
@@ -18,6 +19,8 @@ import { changedAbove, rowChange, type RowChange, type ShownList } from "./rowCh
 export type RowMotion = Partial<Pick<ShownList<unknown>, "sort" | "query" | "reorders">> & {
   /** The first row in sight, by key, for a list that keeps it in place as rows above it change. */
   readonly anchor?: (() => string | undefined) | undefined;
+  /** How its rows move, for a list that times it by itself. */
+  readonly moves?: LayoutAnimationFunction | undefined;
 };
 
 const STILL = { initialValues: {}, animations: {} };
@@ -60,6 +63,7 @@ export function useRowMotion<T>(
     rows,
     enter: enterOrder,
     leave,
+    inSight,
     listKey: turned,
   } = useOrderFade(given, orders, { moves: !reduced, stays: chosen ? undefined : anchor });
   const until = useSharedValue(0);
@@ -92,22 +96,21 @@ export function useRowMotion<T>(
   const wrap = useCallback(
     (row: ReactNode, key: string, turns = true): ReactNode => {
       if (!follows) return row;
-      // Mounted anew only where a song has just come in, or in another order: any other cell keeps
-      // its row as it recycles. The view around it stays, so a cell never shows two songs.
       const comes = arrived?.has(key) === true;
-      const place = turns && turned(key) !== key ? "turned" : "row";
       return (
-        <Animated.View exiting={turns && !reduced ? leave : undefined}>
-          <Animated.View
-            key={comes ? key : place}
-            entering={reduced ? undefined : comes ? enter : turns ? enterOrder : undefined}
-          >
-            {row}
-          </Animated.View>
-        </Animated.View>
+        <OrderRow
+          inSight={turns ? inSight : undefined}
+          song={key}
+          turned={turns && turned(key) !== key}
+          comes={comes}
+          entering={reduced ? undefined : comes ? enter : turns ? enterOrder : undefined}
+          exiting={turns && !reduced ? leave : undefined}
+        >
+          {row}
+        </OrderRow>
       );
     },
-    [follows, arrived, turned, leave, enter, enterOrder, reduced],
+    [follows, arrived, inSight, turned, leave, enter, enterOrder, reduced],
   );
   const listKey = useCallback(
     (item: T, index: number) => turned(keyOf(item, index)),
@@ -116,11 +119,12 @@ export function useRowMotion<T>(
   return {
     rows,
     wrap,
-    slide: follows ? slide : undefined,
+    slide: follows ? (motion.moves ?? slide) : undefined,
     /** A row's key in the list. */
     listKey,
     /** The same, from its own key. */
     turned,
+    inSight,
     sorted: chosen,
   };
 }

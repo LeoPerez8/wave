@@ -44,8 +44,10 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
   title, the mini player and the tabs go before what replaces them shows, both ways. Leaving
   halfway goes back from where it was. Nothing is laid out again on the way.
 - **A song list's new order (#3330).** Choosing another order in Songs, a genre, Favorites or a
-  playlist keeps the rows in sight whole while the new order is laid out, then fades them out and the
-  new ones in, as Up Next does when shuffled. The list never stands empty. An order that comes by itself, as release dates arrive, does the same.
+  playlist keeps the rows in sight whole while the new order is laid out, then fades from one to
+  the other at one pace, as Up Next does when shuffled. The list never stands empty. An order that
+  comes by itself, as release dates arrive, does the same. Until the new rows are in, a touch on a row
+  does nothing: it would act on a song not yet seen.
   - The owner's condition is that it costs nothing to the list. Rows that walked to their new places
     needed a screenful of copies drawn at the tap, which a list of 2,600 songs couldn't spare (#3358).
 - **Rows in and out.** Find, a song removed and a few songs added slide the rows that stay; new ones fade in. More

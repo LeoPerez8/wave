@@ -11,6 +11,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const url = import.meta.resolve("./useRowMotion.tsx");
 const phone = globalThis as { waveStill?: boolean };
+const scope = globalThis as unknown as { __waveTimingDone?: (finished: boolean) => void };
 /** What waits for the UI thread. */
 const ui: (() => void)[] = [];
 Object.assign(globalThis, { __ui: ui });
@@ -22,7 +23,7 @@ const [{ useRowMotion }] = await loadWithStubs<[typeof import("./useRowMotion.ts
   `),
   ...stubImports(
     [url],
-    /^(react$|@wave\/client\/externalStore|@wave\/core|\.\/rowChange|@\/motion\/useOrderFade|react-native-reanimated)/,
+    /^(react$|@wave\/client\/externalStore|@wave\/core|\.\/rowChange|@\/motion\/(useOrderFade|OrderRow)$|react-native-reanimated)/,
     {
       "@/lib/screenSight": { useScreenSight: "() => ({ visible: () => true })" },
       "@/motion/rowTransition": { rowTransition: '() => "slides"' },
@@ -75,6 +76,22 @@ const listOf = (still: boolean, motion: RowMotion | undefined) => {
     entering: () =>
       view!.root.findAll((node) => node.type === "view" && node.props.entering?.({}) === "enters")
         .length,
+    /** Which rows take a touch, in the list's order. */
+    touched: () =>
+      view!.root
+        .findAll((node) => String(node.type) === "cell")
+        .map((cell) => cell.findAll((node) => node.props.pointerEvents === "none").length === 0),
+    /** What each row's own style shows of it, whatever its entrance does. */
+    ownOpacity: () =>
+      view!.root
+        .findAll((node) => String(node.type) === "view" && node.props.style?.opacity !== undefined)
+        .map((node) => node.props.style.opacity as number),
+    /** Android draws the change: the rows' entrances and exits start. */
+    draw: () =>
+      act(() => {
+        for (const node of view!.root.findAll(({ type }) => String(type) === "view"))
+          node.props.entering?.({});
+      }),
     leave: () => act(() => view!.unmount()),
   };
 };
@@ -133,5 +150,45 @@ test("a list that keeps the reader's place slides only for changes below its fir
   assert.equal(list.slides(), false);
   list.show(["a", "c", "e"]);
   assert.equal(list.slides(), true);
+  list.leave();
+});
+
+test("rows of another order take no touch until they can be seen, and are then seen for sure", async () => {
+  // They stand unseen over the old ones: a tap on a song still in sight played another (#3358).
+  const list = listOf(false, { sort: "title", reorders: true });
+  list.show(["a", "b", "c"]);
+  assert.deepEqual(list.touched(), [true, true, true]);
+  list.show(["c", "b", "a"], { sort: "artist" });
+  assert.deepEqual(list.touched(), [true, true, true], "the old rows are still the list's");
+  act(() => ui.splice(0).forEach((run) => run()));
+  assert.equal(list.order(), "cba");
+  assert.deepEqual(list.touched(), [false, false, false], "from the change that mounts them");
+  list.draw();
+  assert.deepEqual(list.touched(), [false, false, false]);
+  assert.deepEqual(list.ownOpacity(), [0, 0, 0]);
+  await act(async () => {
+    scope.__waveTimingDone!(true);
+    await new Promise((done) => setTimeout(done, 60));
+  });
+  assert.deepEqual(list.touched(), [true, true, true]);
+  // Android can lose the last frame of an entrance: React takes them to full itself.
+  assert.deepEqual(list.ownOpacity(), [1, 1, 1]);
+  list.leave();
+});
+
+test("rows of another order that come at once take touches at once", () => {
+  const list = listOf(true, { sort: "title" });
+  list.show(["a", "b"]);
+  list.show(["b", "a"], { sort: "artist" });
+  assert.deepEqual(list.touched(), [true, true]);
+  list.leave();
+});
+
+test("a song that came in stays the same row as others come", () => {
+  const list = listOf(false, { sort: "title" });
+  list.show(["a", "c"]);
+  list.show(["a", "b", "c"]);
+  list.show(["a", "b", "c", "d"]);
+  assert.deepEqual(list.mounts, ["a", "c", "b", "d"]);
   list.leave();
 });

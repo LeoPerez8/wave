@@ -6,7 +6,15 @@ import {
   type LegendListRenderItemProps,
 } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
-import { Fragment, createElement, isValidElement, useCallback, useMemo, useState } from "react";
+import {
+  Fragment,
+  createElement,
+  isValidElement,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react";
 import type { ComponentProps, ComponentType, ReactNode, Ref } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -62,7 +70,7 @@ export type SongListProps<T> = Omit<
      * then takes an animated ref (`useRowDrag`).
      */
     readonly animated?: boolean;
-    /** A transition on the animated list’s positioned cells, outside the row content. */
+    /** A transition on the animated list’s positioned cells, outside the row content. With `motion`, its `moves`. */
     readonly itemLayoutAnimation?: ComponentProps<typeof Animated.View>["layout"];
     /** Follows this order and Find's words: rows then fade, close up and make room as they change. */
     readonly motion?: RowMotion | undefined;
@@ -197,8 +205,17 @@ export function SongList<T>({
   const { height: windowHeight, fontScale } = useWindowDimensions();
   const listRef = useLegendListRef(ref);
   const clearance = useMiniPlayerClearance(listRef, list);
-  const { rows: data, wrap, slide, turned, sorted } = useRowMotion(ordered, keyExtractor, motion);
+  const {
+    rows: data,
+    wrap,
+    slide,
+    turned,
+    inSight,
+    sorted,
+  } = useRowMotion(ordered, keyExtractor, motion);
   const given = useStagedRows(data, stagedRows, windowHeight, fontScale, openingRows);
+  const followTurns = dragSelect?.followTurns;
+  useLayoutEffect(() => followTurns?.(inSight), [followTurns, inSight]);
   const selecting = selection?.selecting === true;
   // TalkBack's drag-select: "Select to here" on each row the list can check, while selecting.
   const selectToLabel =
@@ -354,7 +371,7 @@ export function SongList<T>({
       renderItem={row}
       extraData={state}
       recycleItems
-      {...(slides ? { itemLayoutAnimation: itemLayoutAnimation ?? slide } : {})}
+      {...(slides ? { itemLayoutAnimation: slide ?? itemLayoutAnimation } : {})}
       estimatedItemSize={twoLineRowHeight(fontScale)}
       getItemType={(item) => {
         const entry = song(item);

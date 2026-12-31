@@ -670,6 +670,7 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   const { decorateRow: withArrival, moveRow } = useRowArrivals(items, itemKey, {
     scope: tab,
     arrives: found === null && !reading,
+    query: findInArtist.query,
   });
   const decorateRow = useCallback(
     (row: ReactNode, item: Item<S>) => {
@@ -715,7 +716,6 @@ export function ArtistTabsList<S extends ArtistPageSong>({
           stagedRows
           openingRows={openingRows}
           onScrollBeginDrag={release}
-          motion={{ query: findInArtist.query }}
           data={items}
           keyExtractor={itemKey}
           song={source}

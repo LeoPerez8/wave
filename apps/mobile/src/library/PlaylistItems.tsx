@@ -776,17 +776,12 @@ export function PlaylistItems({
     const timer = setTimeout(() => filtering.set(false), duration);
     return () => clearTimeout(timer);
   }, [found, order.length, skeletons, anchored, filtering, reduceMotion, nativeRows, drag, screen]);
-  // Find has a motion of its own (`moveMatch`).
   const keepsYear = releaseDates !== undefined && !(anchored && recommending);
   const firstInSight = useCallback(() => {
     const at = list.current?.getState();
     const first: Item | undefined = at?.data[at.start];
     return first === undefined ? undefined : itemKey(first);
   }, []);
-  const followed = useMemo(
-    () => ({ sort, reorders: true, anchor: keepsYear ? firstInSight : undefined }),
-    [sort, keepsYear, firstInSight],
-  );
   const exitMatch = useCallback(
     (frame: ExitAnimationsValues) => {
       "worklet";
@@ -800,6 +795,15 @@ export function PlaylistItems({
       return filtering.get() ? rowTransition(frame) : { initialValues: {}, animations: {} };
     },
     [filtering],
+  );
+  const followed = useMemo(
+    () => ({
+      sort,
+      reorders: true,
+      anchor: keepsYear ? firstInSight : undefined,
+      moves: moveMatch,
+    }),
+    [sort, keepsYear, firstInSight, moveMatch],
   );
   const goToSuggestions = () => {
     const handle = list.current;
@@ -1269,7 +1273,6 @@ export function PlaylistItems({
       >
         <SongList
           animated
-          itemLayoutAnimation={moveMatch}
           ref={list}
           refScrollView={scrollRef}
           keyboardShouldPersistTaps="handled"

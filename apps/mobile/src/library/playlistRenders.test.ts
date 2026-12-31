@@ -779,8 +779,8 @@ test("filtering moves a surviving song in the viewport without animating parked 
         filter?: boolean;
         reduce?: boolean;
         list: ListProps & {
-          itemLayoutAnimation: (bounds: Record<string, number>) => {
-            animations: { originY?: number };
+          motion: {
+            moves: (bounds: Record<string, number>) => { animations: { originY?: number } };
           };
         };
       };
@@ -806,7 +806,7 @@ test("filtering moves a surviving song in the viewport without animating parked 
     tree = create(page());
   });
   try {
-    const move = shared.list.itemLayoutAnimation;
+    const move = shared.list.motion.moves;
     const first = shared.list.decorateRow(
       createElement("row"),
       shared.list.data[0],

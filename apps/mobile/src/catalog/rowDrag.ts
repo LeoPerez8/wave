@@ -141,6 +141,8 @@ export type DragRows = {
    * Returns the call that lets it go.
    */
   readonly placeRow: (key: string, place: (index: number) => void) => () => void;
+  /** Told that the row a finger may be dragging is no longer mounted. */
+  readonly unmounted: (key: string) => void;
 };
 
 /**
@@ -461,6 +463,31 @@ export function useRowDrag({
     [session, aside, lifted, waiting, translation, headingOffset],
   );
 
+  // Its row went while the song stayed (another order drew it anew, `useOrderFade`): no gesture is
+  // left to end the drag, so it ends here, with no move.
+  const letGo = useCallback(
+    (key: string) => {
+      // A song that left the list ends its drag as it began (`abandon`).
+      if (!keysNow.current.includes(key)) return;
+      scheduleOnUI(() => {
+        "worklet";
+        if (session.get()?.key === key || waiting.get() === key)
+          cancelDrag(session, aside, lifted, waiting, translation);
+      });
+      headingOffset.set(0);
+      setDrag((current) => (current?.key === key ? null : current));
+    },
+    [session, aside, lifted, waiting, translation, headingOffset],
+  );
+  const unmounted = useCallback(
+    (key: string) =>
+      scheduleOnUI(() => {
+        "worklet";
+        if (session.get()?.key === key || waiting.get() === key) scheduleOnRN(letGo, key);
+      }),
+    [session, waiting, letGo],
+  );
+
   const trackOffset = useCallback((offset: SharedValue<number>) => {
     const tracked = rows.current;
     tracked.add(offset);
@@ -500,6 +527,7 @@ export function useRowDrag({
       retarget,
       trackOffset,
       placeRow,
+      unmounted,
     }),
     [
       rowHeight,
@@ -516,6 +544,7 @@ export function useRowDrag({
       retarget,
       trackOffset,
       placeRow,
+      unmounted,
     ],
   );
 
@@ -557,6 +586,7 @@ export function useDraggedRow(rowDrag: DragRows, key: string, index: number, ena
     retarget,
     trackOffset,
     placeRow,
+    unmounted,
   } = rowDrag;
   const offset = useSharedValue(0);
   const rowIndex = useSharedValue(index);
@@ -589,6 +619,7 @@ export function useDraggedRow(rowDrag: DragRows, key: string, index: number, ena
   // the list moves it as its keys change (`placeRow`), whether or not the row renders again.
   useLayoutEffect(() => place(index, true), [place, index]);
   useLayoutEffect(() => placeRow(key, place), [placeRow, key, place]);
+  useLayoutEffect(() => () => unmounted(key), [unmounted, key]);
 
   // Rows glide aside as the drop target moves.
   useAnimatedReaction(
