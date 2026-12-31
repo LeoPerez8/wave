@@ -83,7 +83,14 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { DismissArea } from "./DismissArea";
 import { GeniusAbout } from "./GeniusAbout";
-import { HighlightedLine, MoreInsights, NO_HIGHLIGHTS, lineAnnotations } from "./GeniusAnnotations";
+import {
+  HighlightedLine,
+  HighlightsPassing,
+  MoreInsights,
+  NO_HIGHLIGHTS,
+  lineAnnotations,
+} from "./GeniusAnnotations";
+import { lineInSight, useHighlightFade, type HighlightGlow } from "./highlightFade";
 import type { LibraryFile } from "./hooks";
 import { KaraokeScreenOn } from "./KaraokeScreenOn";
 import {
@@ -356,6 +363,8 @@ type LineProps = {
   translating: boolean;
   /** Genius's annotated fragments on it (none while Share picks lines). */
   highlights: readonly GeniusHighlight[];
+  /** Those highlights' backdrops, while they come or go. */
+  glow: HighlightGlow | undefined;
   /** Its words are the title of the note open on it. */
   away: boolean;
   /** Where a hold finds what it draws; none for a line without highlights. */
@@ -384,12 +393,14 @@ function KaraokeText({
   dimTone,
   line,
   highlights,
+  bare,
   sizes,
   ...text
 }: Pick<ComponentProps<typeof Text>, "ref" | "onTextLayout"> & {
   dimTone: string;
   line: LyricLine;
   highlights: readonly GeniusHighlight[];
+  bare: boolean;
   sizes: LyricsScaleStyles;
 }) {
   const words = line.words ?? [];
@@ -416,6 +427,7 @@ function KaraokeText({
       <HighlightedLine
         text={line.text}
         highlights={highlights}
+        bare={bare}
         wordStarts={wordStarts}
         lit={(word) => word >= 0 && word <= sung}
       />
@@ -442,6 +454,7 @@ const SyncedLine = memo(function SyncedLine({
   translation,
   translating,
   highlights,
+  glow,
   away,
   verse,
   onHold,
@@ -521,6 +534,7 @@ const SyncedLine = memo(function SyncedLine({
         {/* The room around the words grows with them; the backdrop around it stays the Press's. */}
         <Animated.View style={sizes.syncedLine}>
           <View style={away ? AWAY : undefined}>
+            {glow && <HighlightsPassing text={line.text} glow={glow} style={sizes.words} />}
             {line.text === "" ? (
               <PauseDots current={!picking && current} />
             ) : karaoke && current && !picking ? (
@@ -528,23 +542,26 @@ const SyncedLine = memo(function SyncedLine({
                 {...drawn}
                 line={line}
                 highlights={highlights}
+                bare={glow?.arriving ?? false}
                 dimTone={dimTone}
                 sizes={sizes}
               />
             ) : (
-              <MotionSwap swapKey={highlights.length > 0 ? "highlighted" : "plain"} wraps>
-                <Text
-                  {...drawn}
-                  verbatim
-                  variant="title2"
-                  weight={500}
-                  tone="none"
-                  animated
-                  style={[sizes.words, tint]}
-                >
-                  <HighlightedLine text={line.text} highlights={highlights} />
-                </Text>
-              </MotionSwap>
+              <Text
+                {...drawn}
+                verbatim
+                variant="title2"
+                weight={500}
+                tone="none"
+                animated
+                style={[sizes.words, tint]}
+              >
+                <HighlightedLine
+                  text={line.text}
+                  highlights={highlights}
+                  bare={glow?.arriving ?? false}
+                />
+              </Text>
             )}
           </View>
           <LineTranslation loading={translating}>
@@ -698,6 +715,10 @@ function SyncedLyrics({
   const pinching = useRef(false);
   const sizes = useLyricsScaleStyles(scale);
   const isPicking = picking !== null;
+  const placed = isPicking ? null : annotations;
+  const glows = useHighlightFade(placed, moving, (line) =>
+    lineInSight(offsets.current[line], scrollOffset.current, height),
+  );
   const follow = useRef(lyricsFollowStart({ karaoke, picking: isPicking }));
   const resume = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The sung line, for scrolls that start outside a render (timers, layout callbacks).
@@ -706,7 +727,7 @@ function SyncedLyrics({
   const slide = useRef({ to: 0, since: 0 });
   const notes = useVerseNotes({
     lyrics: lines,
-    annotations: isPicking ? null : annotations,
+    annotations: placed,
     viewport: scroll,
     size: () => LINE_FONT.fontSize * scale.get(),
     colourOf: (at) => (at === currentIndex.current ? undefined : dimTone),
@@ -945,7 +966,8 @@ function SyncedLyrics({
           picking={isPicking}
           selected={picking?.isSelected(at) ?? false}
           {...translations[at]!}
-          highlights={isPicking ? NO_HIGHLIGHTS : (annotations?.lines[at] ?? NO_HIGHLIGHTS)}
+          highlights={placed?.lines[at] ?? NO_HIGHLIGHTS}
+          glow={glows.get(at)}
           away={away.has(at)}
           verse={(annotations?.lines[at]?.length ?? 0) > 0 ? notes.source : undefined}
           onHold={notes.hold}
@@ -1010,6 +1032,12 @@ function UnsyncedLyrics({
     viewport: scroll,
     size: () => LINE_FONT.fontSize * scale.get(),
   });
+  const places = useRef<{ readonly y: number; readonly height: number }[]>([]);
+  const top = useRef(0);
+  const height = useRef(0);
+  const glows = useHighlightFade(picking === null ? annotations : null, moving, (line) =>
+    lineInSight(places.current[line], top.current, height.current),
+  );
   return (
     <PinchableLyrics
       scale={scale}
@@ -1019,6 +1047,13 @@ function UnsyncedLyrics({
       style={{ flex: 1 }}
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{ paddingTop: CELL * 2, paddingBottom: CELL * 6 }}
+      onLayout={(event) => {
+        height.current = event.nativeEvent.layout.height;
+      }}
+      onScroll={(event) => {
+        top.current = event.nativeEvent.contentOffset.y;
+      }}
+      scrollEventThrottle={16}
     >
       <LyricsNotes
         {...{ about, loadingNote, noInsights, failed, retryGenius, translation, retryTranslation }}
@@ -1039,23 +1074,31 @@ function UnsyncedLyrics({
         const under = lineTranslation(translation, at, line);
         if (picking === null) {
           const highlights = annotations?.lines[at] ?? NO_HIGHLIGHTS;
+          const glow = glows.get(at);
           const style = [
             LINE_INSET,
             (under.translating || under.translation !== null) && { paddingBottom: CELL },
           ];
           const shown = (
             <>
-              <VerseText
-                source={highlights.length > 0 ? notes.source : undefined}
-                index={at}
-                verbatim
-                variant="title2"
-                weight={500}
-                animated
-                style={[sizes.words, notes.away.has(at) && AWAY]}
-              >
-                <HighlightedLine text={line} highlights={highlights} />
-              </VerseText>
+              <View>
+                {glow && <HighlightsPassing text={line} glow={glow} style={sizes.words} />}
+                <VerseText
+                  source={highlights.length > 0 ? notes.source : undefined}
+                  index={at}
+                  verbatim
+                  variant="title2"
+                  weight={500}
+                  animated
+                  style={[sizes.words, notes.away.has(at) && AWAY]}
+                >
+                  <HighlightedLine
+                    text={line}
+                    highlights={highlights}
+                    bare={glow?.arriving ?? false}
+                  />
+                </VerseText>
+              </View>
               <LineTranslation loading={under.translating}>
                 {under.translation !== null ? (
                   <Text verbatim variant="body" tone="secondary" animated style={sizes.translation}>
@@ -1070,25 +1113,29 @@ function UnsyncedLyrics({
           // A tap can't seek here, so only a line with highlights takes a touch: a long press.
           const touched = highlights.length > 0;
           return (
-            <Animated.View key={at} layout={moving ? rowTransition : undefined}>
-              <MotionSwap swapKey={touched ? "highlighted" : "plain"} wraps>
-                {!touched ? (
-                  <View style={style}>{shown}</View>
-                ) : (
-                  <Press
-                    verbatim
-                    accessibilityLabel={
-                      under.translation === null ? line : `${line}. ${under.translation}`
-                    }
-                    accessibilityHint={strings.playbackText.longPressForGeniussAnnotations}
-                    {...lineAnnotations(highlights, () => notes.hold(at))}
-                    depth={0.015}
-                    style={style}
-                  >
-                    {shown}
-                  </Press>
-                )}
-              </MotionSwap>
+            <Animated.View
+              key={at}
+              layout={moving ? rowTransition : undefined}
+              onLayout={({ nativeEvent: { layout } }) => {
+                places.current[at] = layout;
+              }}
+            >
+              {!touched ? (
+                <View style={style}>{shown}</View>
+              ) : (
+                <Press
+                  verbatim
+                  accessibilityLabel={
+                    under.translation === null ? line : `${line}. ${under.translation}`
+                  }
+                  accessibilityHint={strings.playbackText.longPressForGeniussAnnotations}
+                  {...lineAnnotations(highlights, () => notes.hold(at))}
+                  depth={0.015}
+                  style={style}
+                >
+                  {shown}
+                </Press>
+              )}
             </Animated.View>
           );
         }

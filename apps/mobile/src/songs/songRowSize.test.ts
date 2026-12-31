@@ -318,7 +318,7 @@ test("a row's star, title and marks animate on a change, never for the next song
     assert.equal(update({ starred: true }), 1);
     assert.equal(update({ starred: false }), 1);
     assert.equal(update({ playing: true }), 1, "the title turns to the playing one");
-    assert.equal(update({ dimmed: true }), 1);
+    assert.equal(update({ dimmed: true }), 2, "cut short, both titles it was drawing fade off");
     assert.equal(update({ rowKey: "next", starred: true, playing: true, progress: 0.5 }), 0);
   });
   phone.waveReduced = true;
@@ -404,8 +404,9 @@ test("a swipeable song keeps its duration and makes room for checks only on visi
       y = -500;
       act(() => tree.update(row(true)));
       y = 50;
+      resetTimedAnimations();
       act(() => tree.update(row(false, false, "new")));
-      assert.equal(timedAnimations(), reduced ? 0 : 3);
+      assert.equal(timedAnimations(), 0);
     } finally {
       act(() => tree.unmount());
       delete screen.waveReduced;

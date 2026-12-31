@@ -95,7 +95,7 @@ export function PlaylistHead({ model }: { model: PlaylistHeadModel }) {
   );
   return (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
-      <Crossfade swapKey={cover === undefined ? "loading" : "cover"}>
+      <Crossfade opaque swapKey={cover === undefined ? "loading" : "cover"}>
         {onCoverPress === undefined ? (
           picture
         ) : (

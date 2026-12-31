@@ -291,7 +291,7 @@ test("the mini player shows nothing until something plays, and leaves when it st
     assert.equal(timedAnimations(), 1);
     await report({ item: song("b") });
     await report({ item: song("a") });
-    assert.equal(timedAnimations(), 5, "the lines fade twice; the pill stays");
+    assert.equal(timedAnimations(), 9, "both lines trade places twice; the pill stays");
     assert.notEqual(renderer!.toJSON(), null);
     assert.equal(scope().shown.artwork, "file:///covers/a.jpg");
     await report({ status: "idle", item: null, playWhenReady: false });

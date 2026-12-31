@@ -715,6 +715,7 @@ function RecognizedStar({
             color={highlight}
             strokeWidth={starred ? undefined : ICON.button.stroke}
             swapKey="highlight"
+            blend={starred ? "covers" : "uncovers"}
           />
         </Animated.View>
       )}

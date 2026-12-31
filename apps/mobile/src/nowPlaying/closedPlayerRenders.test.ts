@@ -114,6 +114,7 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
       export const Easing = { out: x => x, exp: x => x };
       export const ReduceMotion = { Never: "never" };
       export const FadeIn = undefined, FadeOut = undefined;
+      export class Keyframe { duration() { return this; } reduceMotion() { return this; } }
       export const useReducedMotion = () => !!${shared}.shown.reduced;
       export const useSharedValue = (initial) => useState(() => {
         let v = initial;
@@ -429,6 +430,37 @@ test("opening after a song change shows the new song with no cover transition an
     );
     assert.deepEqual(s.shown.titleHeldUp, { heldUp: true, shown: true });
   } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("a song change shows the next song's star at once, and a tap still fades it (#3358)", async () => {
+  const s = scope();
+  s.sheetShown = true;
+  s.shown = {};
+  s.playback.state = { ...idle, status: "ready", isPlaying: true, item: song("a") };
+  s.queue.state = { entries, index: 0, context: { kind: "allSongs" } };
+  s.starLookup.state = {};
+  s.favorites.state = new Set([1]);
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(createElement(PlayerView, playerProps("a")));
+  });
+  const stars = () =>
+    renderer!.root
+      .findAll((node) => ["star", "starFilled"].includes(String(node.type)))
+      .map((node) => String(node.type));
+  try {
+    assert.deepEqual(stars(), ["starFilled"]);
+    await act(() => {
+      emit(s.queue, { entries, index: 1, context: { kind: "allSongs" } });
+      renderer!.update(createElement(PlayerView, playerProps("b")));
+    });
+    assert.deepEqual(stars(), ["star"], "nothing of the last song's star is left over it");
+    await act(() => emit(s.favorites, new Set([1, 2])));
+    assert.deepEqual(stars(), ["star", "starFilled"], "the same song's star fades");
+  } finally {
+    s.favorites.state = new Set();
     await act(() => renderer?.unmount());
   }
 });

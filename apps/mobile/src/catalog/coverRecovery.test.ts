@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { coverRecovery, type StoredCover } from "./coverRecovery.ts";
+import { brokenCovers, coverRecovery, type StoredCover } from "./coverRecovery.ts";
 
 const song = { title: "Flow", artist: "River", videoId: "song:42" };
 const art = "https://lh3.googleusercontent.com/cover=w120-h120";
@@ -119,4 +119,19 @@ test("an eligible mosaic tile with only its original address survives an offline
   state.allowed = false;
   assert.equal(await start()(art, tile, 120), "file:///1");
   assert.deepEqual(downloads, [art]);
+});
+
+test("a kept file that can't be drawn is downloaded again once, then left alone (#3358)", () => {
+  const broken = brokenCovers();
+  const cover = { path: "file:///1", url: art, pixels: 120 };
+  assert.equal(broken.usable(cover), cover);
+  broken.add(cover.path);
+  assert.ok(broken.has(cover.path));
+  assert.equal(broken.usable(cover), undefined, "so its cover is asked for again");
+  assert.equal(broken.downloaded(cover.path), cover.path);
+  assert.ok(!broken.has(cover.path));
+  broken.add(cover.path);
+  assert.equal(broken.usable(cover), cover, "never downloaded a third time");
+  broken.downloaded(cover.path);
+  assert.ok(broken.has(cover.path), "nor shown");
 });

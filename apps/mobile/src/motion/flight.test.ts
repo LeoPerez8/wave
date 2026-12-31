@@ -303,6 +303,21 @@ test("a card's flight goes back as it closes, with what it carries drawn afresh"
   await act(async () => assert.equal(returnFlight("artist"), false));
 });
 
+test("a flight on its own screen sets off within two frames, whatever hasn't loaded (#3358)", async () => {
+  await act(async () =>
+    startFlight("artist", {
+      ms: 600,
+      parts: {
+        portrait: { draw: { image: "file:///a" }, from: { at: row }, to: { at: page } },
+        bar: { draw: { shape: "#fff" }, from: { at: row }, to: { at: page } },
+      },
+    }),
+  );
+  assert.equal(phone.running.size, 0);
+  await act(async () => mock.timers.tick(34));
+  assert.equal(phone.running.size, 1);
+});
+
 test("only the last flights are kept to fly home", async () => {
   for (let at = 0; at < 12; at++) {
     await act(async () =>

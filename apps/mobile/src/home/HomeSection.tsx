@@ -538,7 +538,7 @@ function useMixCards(
           : () => openDiscoverMixActions(mix, { onSelect: () => selection.start(item) }),
     };
     return (
-      <Crossfade key={place} swapKey={shows.join("\n")}>
+      <Crossfade key={place} opaque swapKey={shows.join("\n")}>
         <PlaylistCard
           {...actions}
           shortcut={shortcuts}
@@ -648,7 +648,7 @@ const MagicQueuePage = memo(function MagicQueuePage({
             >
               {tiles.slice(0, mounted).map(({ key, tile }, place) => (
                 // A place crossfades between its previous and next song.
-                <Crossfade key={place} swapKey={key}>
+                <Crossfade key={place} opaque swapKey={key}>
                   {tile}
                 </Crossfade>
               ))}
@@ -974,7 +974,7 @@ function InYourOrbit({ title, selection }: SectionProps) {
               seed.source === "library" ? String(seed.song.id) : ytTrackId(seed.song.videoId);
             return (
               // A place crossfades between its previous and next song.
-              <Crossfade key={place} swapKey={key}>
+              <Crossfade key={place} opaque swapKey={key}>
                 <OrbitTile
                   seed={seed}
                   size={size}

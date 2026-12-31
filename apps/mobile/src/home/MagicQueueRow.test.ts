@@ -171,6 +171,8 @@ const homeStubs = {
     export const LayoutAnimationConfig = ({children})=>children;
     export const Easing = { out: value=>value, exp: "exp", cubic: "cubic", quad: "quad" };
     export const interpolateColor = (_value, _input, colors) => colors[0];
+    export const ReduceMotion = { Never: "never" };
+    export class Keyframe { duration() { return this; } reduceMotion() { return this; } }
     export const withTiming = value=>value;
     export const useAnimatedStyle = (style) => style();
     export const useAnimatedRef = () => useRef({ scrollTo: () => {} });

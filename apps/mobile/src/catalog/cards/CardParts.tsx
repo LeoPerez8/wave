@@ -3,6 +3,7 @@ import { useWindowDimensions, View, type PressableProps } from "react-native";
 
 import { Text } from "@/components/Text";
 
+import { FadesUnderNext } from "@/motion/Crossfade";
 import { MotionSwap } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
 import { leavesFrom, type FlightPlaceRef } from "@/motion/flightPlace";
@@ -66,6 +67,8 @@ export function CardTitle({
 }
 
 const SHRINKS = { flexShrink: 1 } as const;
+const SHORTCUT_WORDS = { flex: 1 } as const;
+const RECENT_WORDS = { flex: 1, gap: 3 } as const;
 
 /**
  * A card's second line: one line of secondary text in footnote,
@@ -297,7 +300,7 @@ export function CardTile({
           }
         >
           <View>{children}</View>
-          <View className="flex-1" style={recent ? { gap: 3 } : undefined}>
+          <FadesUnderNext style={recent ? RECENT_WORDS : SHORTCUT_WORDS}>
             <Text
               variant={recent ? "subheadline" : "footnote"}
               weight={500}
@@ -311,7 +314,7 @@ export function CardTile({
                 {recent.detail}
               </Text>
             ) : null}
-          </View>
+          </FadesUnderNext>
         </View>
       )}
     </Press>

@@ -46,11 +46,13 @@ function SharpCover({
   fit,
   radius,
   onLoad,
+  onError,
 }: {
   addresses: readonly string[];
   fit: "cover" | "contain";
   radius: number;
   onLoad: (address: string) => void;
+  onError: (address: string) => void;
 }) {
   const [failed, setFailed] = useState<readonly string[]>([]);
   const uri = addresses.find((address) => !failed.includes(address));
@@ -60,9 +62,13 @@ function SharpCover({
       source={{ uri }}
       // As the stored cover's below: a medium URI's fallback never stays on disk.
       cachePolicy={uri.startsWith("content://") ? "memory" : "memory-disk"}
-      transition={loadFade(uri)}
+      // Always over an online cover.
+      transition={loadFade(uri, addresses.at(-1))}
       onLoad={() => onLoad(uri)}
-      onError={() => setFailed((before) => [...before, uri])}
+      onError={() => {
+        setFailed((before) => [...before, uri]);
+        onError(uri);
+      }}
       style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
       contentFit={fit}
       accessibilityIgnoresInvertColors
@@ -89,7 +95,9 @@ export function Artwork({
   const pixels = PixelRatio.getPixelSizeForLayoutSize(size);
   const given = artworkUri(input, inCapture || fit === "contain" ? "original" : pixels);
   const found = useShownCover(given, identity, pixels, retry);
-  const { uri, stored } = hold ? { uri: found.address, stored: found.address } : found;
+  const { uri, stored, failed } = hold
+    ? { uri: found.address, stored: found.address, failed: undefined }
+    : found;
   const ready = useRef(onReady);
   useLayoutEffect(() => {
     ready.current = onReady;
@@ -150,6 +158,7 @@ export function Artwork({
           shown?.();
           loaded(under);
         },
+        onError: under === uri ? failed : undefined,
         transition: fade,
         // List rows are recycled; the key stops the previous track's artwork flashing.
         recyclingKey: coverKey,
@@ -183,11 +192,14 @@ export function Artwork({
             addresses={under === uri ? sharper : [uri, ...sharper]}
             radius={radius}
             onLoad={loaded}
+            onError={(address) => {
+              if (address === uri) failed?.();
+            }}
           />
         </View>
       );
     };
-    if (!arrives || inCapture) return pictured(fill, loadFade(under));
+    if (!arrives || inCapture) return pictured(fill, loadFade(under, found.address));
     return (
       <CoverArrival placeholder={placeholder} size={size}>
         {(fade, shown) => pictured(undefined, fade, shown)}

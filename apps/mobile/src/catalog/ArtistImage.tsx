@@ -132,7 +132,11 @@ export function ArtistImage({
       photoOf(uri, { ground: fill, fade: loadFade(uri) })
     );
   if (!crossfades) return picture;
-  return <Crossfade swapKey={uri ?? (loadingPicture ? "loading" : "initial")}>{picture}</Crossfade>;
+  return (
+    <Crossfade opaque swapKey={uri ?? (loadingPicture ? "loading" : "initial")}>
+      {picture}
+    </Crossfade>
+  );
 }
 
 /** The person glyph's stroke on an empty circle: decorative art, finer than any icon role. */

@@ -112,7 +112,7 @@ export function AlbumBackCover({
         className={centred ? "items-center" : "flex-row items-center"}
         style={{ gap: centred ? 18 : COVER_GAP }}
       >
-        <Crossfade swapKey={title === undefined ? "loading" : "cover"}>
+        <Crossfade opaque swapKey={title === undefined ? "loading" : "cover"}>
           {title === undefined ? (
             <HiddenSkeletonBox width={side} height={side} radius={radius} />
           ) : (

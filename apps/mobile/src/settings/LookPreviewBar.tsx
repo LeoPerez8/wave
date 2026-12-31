@@ -140,7 +140,7 @@ function LookPreviewBar({ preview }: { preview: LookPreview }) {
           style={{ gap: CELL * 1.25 }}
         >
           <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-            <Crossfade swapKey={preview.look.id} duration={MOTION_MS.tabSwitch}>
+            <Crossfade opaque swapKey={preview.look.id} duration={MOTION_MS.tabSwitch}>
               <LookScreen snapshot={preview.look.snapshot} width={THUMB} />
             </Crossfade>
           </View>

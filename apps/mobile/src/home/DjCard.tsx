@@ -63,6 +63,8 @@ const SLOTS = [
   { size: CELL * 11, left: CELL * 4, top: -CELL * 3 },
 ] as const;
 const ORDER = [3, 1, 0, 2] as const;
+/** Every place measures its face from the card's corner. */
+const FAN_PLACE = { position: "absolute", top: 0, left: 0 } as const;
 
 /**
  * The Library part of the recommendation snapshot, for the most played
@@ -193,16 +195,24 @@ export function DjCard() {
   const { width, fontScale } = useWindowDimensions();
   const isJam = mode === "jam";
   const faceCount = isJam ? (jam?.faces.length ?? 0) : faces.length;
-  const faceKey = (isJam ? (jam?.faces ?? []).map(({ id }) => id) : faces.map(({ key }) => key))
-    .slice(0, SLOTS.length)
-    .join("\n");
   const portraitWidth = faceCount === 0 ? 0 : CELL * 16;
   // The switch must stay on the same row when one mode has more photos.
   const stacked = width - grid.margin * 2 - CELL * 16 - 2 * PADDING < 166 * fontScale;
   const personFace = (person: JamPerson | undefined, rank: (typeof ORDER)[number]) => {
     if (!person) return null;
     const { name, photo } = look(person);
-    return <PersonFace key={person.id} name={name} photo={photo} slot={SLOTS[rank]} />;
+    return <PersonFace name={name} photo={photo} slot={SLOTS[rank]} />;
+  };
+  const faceAt = (rank: (typeof ORDER)[number]) => {
+    if (isJam) return personFace(jam?.faces[rank], rank);
+    const tile = faces[rank];
+    return tile === undefined ? null : (
+      <Face
+        tile={tile}
+        artist={tile.libraryId === null ? undefined : artists.get(tile.libraryId)}
+        slot={SLOTS[rank]}
+      />
+    );
   };
   const picker = switchable ? <ModePicker mode={mode} loading={loading} /> : null;
   const failure =
@@ -236,20 +246,17 @@ export function DjCard() {
         accessibilityElementsHidden
         style={{ ...absoluteFill }}
       >
-        <Crossfade swapKey={faceKey}>
-          {ORDER.map((rank) => {
-            if (isJam) return personFace(jam?.faces[rank], rank);
-            const tile = faces[rank];
-            return tile === undefined ? null : (
-              <Face
-                key={tile.key}
-                tile={tile}
-                artist={tile.libraryId === null ? undefined : artists.get(tile.libraryId)}
-                slot={SLOTS[rank]}
-              />
-            );
-          })}
-        </Crossfade>
+        {/* Each place of the fan fades by itself, so no face shows what is behind it. */}
+        {ORDER.map((rank) => (
+          <Crossfade
+            key={rank}
+            opaque
+            swapKey={(isJam ? jam?.faces[rank]?.id : faces[rank]?.key) ?? "none"}
+            style={FAN_PLACE}
+          >
+            {faceAt(rank)}
+          </Crossfade>
+        ))}
       </View>
       <View
         pointerEvents="box-none"

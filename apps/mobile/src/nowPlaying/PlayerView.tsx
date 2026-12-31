@@ -414,6 +414,7 @@ const useVisibleTrackId = (shown: boolean) =>
   );
 
 function useNowPlayingStar(): {
+  trackId: string | null;
   song: string | null;
   favorite: boolean;
   disabled: boolean;
@@ -430,7 +431,7 @@ function useNowPlayingStar(): {
     if (addOnly || !favorite) starPop.ask(target.trackId);
     void nowPlayingSongActions.star(target, addOnly).catch(songActionFailed);
   };
-  return { song: target?.trackId ?? null, favorite, disabled: target === null, star };
+  return { trackId, song: target?.trackId ?? null, favorite, disabled: target === null, star };
 }
 
 /** How small the star starts its pop from as it fills. */
@@ -444,7 +445,7 @@ const STAR_POP_FROM = 0.6;
 function FavoriteStar({ title }: { title: string }) {
   const { strings } = useLocalisation();
   const reduceMotion = useReducedMotion();
-  const { song, favorite, disabled, star } = useNowPlayingStar();
+  const { trackId, song, favorite, disabled, star } = useNowPlayingStar();
   const sparks = useRef<() => void>(null);
   const scale = useSharedValue(1);
   useEffect(() => {
@@ -482,6 +483,9 @@ function FavoriteStar({ title }: { title: string }) {
               size={ICON.button.size}
               color={highlight}
               swapKey="star"
+              blend={favorite ? "covers" : "uncovers"}
+              // The next song's star shows at once: only this song's own star fades (#3358).
+              owner={trackId ?? undefined}
               strokeWidth={ICON.button.stroke}
             />
           </Animated.View>
@@ -793,6 +797,7 @@ export function PlayerView({ item, details }: Props) {
             style={adder === undefined ? NO_ADDER : { width: ADDER_COLUMN }}
           >
             <Crossfade
+              opaque
               active={visible}
               swapKey={adder === undefined ? "none" : `${adder.name} ${adder.photoUrl ?? ""}`}
             >

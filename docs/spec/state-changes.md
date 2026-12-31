@@ -10,6 +10,13 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
   dot) opens and closes its own space. Counts that keep ticking fade once and then change plainly,
   so a number stays readable while it runs. A bar glides forward and goes back at once, since going
   back means a new run. A new theme never sets off these fades.
+- A swap never shows a gap, a double or a first look (#3358). New content is out of sight from the
+  commit that brings it, mounts once and stays as it lands. Pictures cover: the old one holds whole
+  under the new one, so the ground never shows through. Words and glyphs of another shape hand over,
+  the old ones almost gone as the new ones come. The same words in another ink, and a star that
+  fills, change on what is already there.
+- Genius's highlights reach lyrics on screen in one fade, behind words that are not drawn again. A
+  line out of sight just has them.
 - A recycled row shows its next item's state at once, and what a screen first draws is simply there.
   A row that isn't changing costs no more to mount than one with no motion.
 - Covers: a downloaded picture fades in as it loads. One kept on the phone is drawn from the first

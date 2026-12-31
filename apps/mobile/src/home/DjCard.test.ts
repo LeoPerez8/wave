@@ -258,7 +258,8 @@ test("left in Jam, the card shows the people picked and its Play starts their Ja
   jamModule.state.card = null;
 });
 
-test("the Home switch keeps an unready Jam separate from a playable artist selection", async () => {
+test("the Home switch keeps an unready Jam separate from a playable artist selection", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { djArtistTile } = await import("@wave/core");
   rememberedModule.state.tiles = [djArtistTile("Deftones")];
   jamModule.state.switchable = true;
@@ -277,6 +278,7 @@ test("the Home switch keeps an unready Jam separate from a playable artist selec
     change("jam");
     assert.equal(jamModule.state.mode, "jam");
     assert.equal(mode().props.selected, "jam");
+    act(() => t.mock.timers.tick(300));
     assert.equal(renderer!.root.findAllByType("artistImage" as never).length, 0);
     const before = routesModule.calls.length;
     act(() => {

@@ -402,7 +402,7 @@ function RelatedHeader({
               </Text>
             </Crossfade>
           </View>
-          <Crossfade active={inSight} swapKey={item.id}>
+          <Crossfade opaque active={inSight} swapKey={item.id}>
             <Artwork uri={item.artworkUri ?? undefined} size={CELL * 5.5} radius={RADIUS.row} />
           </Crossfade>
         </Press>

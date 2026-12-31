@@ -123,6 +123,7 @@ export function IconButton({
       {caption !== undefined && (
         <MotionSwap
           swapKey={`${caption} ${inkKey}`}
+          shape={caption}
           align={layout === "horizontal" ? "start" : "center"}
           hug
           style={layout === "horizontal" ? CAPTION_SHRINKS : undefined}
