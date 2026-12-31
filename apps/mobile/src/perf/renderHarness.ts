@@ -83,7 +83,7 @@ export const countingReanimated = stubModule(`
   export const ReduceMotion = { System: "system", Never: "never" };
   export const LayoutAnimationConfig = ({ children }) => children;
   export const createAnimatedComponent = component => component;
-  export const Easing = { out: value => value, exp: "exp", cubic: "cubic", quad: "quad", bezier: (...values) => values };
+  export const Easing = { out: value => value, inOut: value => value, exp: "exp", cubic: "cubic", quad: "quad", bezier: (...values) => values };
   export const interpolateColor = (_value, _input, colors) => colors[0];
   export const useReducedMotion = () => false;
   export const makeMutable = initial => {

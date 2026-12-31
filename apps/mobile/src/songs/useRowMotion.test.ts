@@ -33,7 +33,7 @@ const keyOf = (row: string) => row;
 const isSong = () => true;
 const sightOf = () => ({ top: 50, height: 250, rowHeight: 50 });
 
-const listOf = (still: boolean, motion: RowMotion | undefined) => {
+const listOf = (still: boolean, motion: RowMotion | undefined, inSight = true) => {
   phone.waveStill = still;
   const mounts: string[] = [];
   function Row({ id }: { id: string }) {
@@ -41,7 +41,7 @@ const listOf = (still: boolean, motion: RowMotion | undefined) => {
     return null;
   }
   function List({ rows, motion }: { rows: readonly string[]; motion: RowMotion | undefined }) {
-    const moves = useRowMotion(rows, keyOf, motion, { isSong, sightOf });
+    const moves = useRowMotion(rows, keyOf, motion, inSight ? { isSong, sightOf } : undefined);
     return rows.map((id) =>
       createElement(
         "cell",
@@ -67,6 +67,10 @@ const listOf = (still: boolean, motion: RowMotion | undefined) => {
       view!.root
         .findAll((node) => node.type === "view" && node.props.style?.animationName !== undefined)
         .map((node) => node.props.style.animationName["0%"].transform[0].translateY as number),
+    fading: () =>
+      view!.root.findAll(
+        (node) => node.type === "view" && node.props.style?.animationName?.["0%"].opacity === 0,
+      ).length,
     leave: () => act(() => view!.unmount()),
   };
 };
@@ -110,6 +114,18 @@ test("a walk ends as plain rows, and a new order halfway replaces it", async (t)
   list.leave();
 });
 
+test("a list that doesn't tell where its rows are fades in its new order", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const list = listOf(false, { sort: "following" }, false);
+  list.show(["a", "b"]);
+  assert.equal(list.fading(), 0);
+  list.show(["c", "d"], { sort: "hidden" });
+  assert.equal(list.fading(), 2);
+  act(() => t.mock.timers.tick(1000));
+  assert.equal(list.fading(), 0);
+  list.leave();
+});
+
 test("with Remove animations rows change at once", () => {
   const list = listOf(true, { sort: "title" });
   list.show(["a", "c"]);
@@ -127,5 +143,15 @@ test("a list that follows no change keeps its rows bare", () => {
   list.show(["a", "b", "c"]);
   assert.equal(list.slides(), false);
   assert.equal(list.entering(), 0);
+  list.leave();
+});
+
+test("a list that keeps the reader's place slides only for changes below its first row in sight", () => {
+  const list = listOf(false, { anchor: () => "c" });
+  list.show(["a", "b", "c", "d", "e"]);
+  list.show(["a", "c", "d", "e"]);
+  assert.equal(list.slides(), false);
+  list.show(["a", "c", "e"]);
+  assert.equal(list.slides(), true);
   list.leave();
 });

@@ -29,9 +29,13 @@ import {
   type HealthCopy,
 } from "@/library/libraryHealth";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionPresence } from "@/motion/MotionPresence";
+import { MotionRow, MotionRows } from "@/motion/MotionRow";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
 
 import { BottomAction, useListBottomRoom } from "./BottomAction";
+import { HealthListBody } from "./HealthListBody";
 import { SettingsEditorScreen } from "./SettingsPage";
 
 type Group = ReturnType<typeof duplicateChoices>[number];
@@ -76,36 +80,43 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
   };
   return (
     <SettingsEditorScreen title={h.problems.duplicates}>
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{
-          paddingHorizontal: grid.margin,
-          paddingBottom: bottomRoom,
-        }}
-      >
-        <Text variant="body" tone="secondary">
-          {h.listLine.duplicates(shown.length)}
-        </Text>
-        <Text
-          variant="footnote"
-          tone="secondary"
-          style={{ paddingTop: CELL, paddingBottom: CELL * 2 }}
+      <HealthListBody read={groups !== null}>
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{
+            paddingHorizontal: grid.margin,
+            paddingBottom: bottomRoom,
+          }}
         >
-          {h.mergeNote}
-        </Text>
-        {shown.map((g) => (
-          <DuplicateGroupRows
-            key={groupKey(g.choice)}
-            group={g}
-            alone={group !== null}
-            resolving={resolving}
-            language={language}
-          />
-        ))}
-        <Hairline />
-      </ScrollView>
-      {shown.length > 0 && (
-        <BottomAction>
+          <Text variant="body" tone="secondary">
+            {h.listLine.duplicates(shown.length)}
+          </Text>
+          <Text
+            variant="footnote"
+            tone="secondary"
+            style={{ paddingTop: CELL, paddingBottom: CELL * 2 }}
+          >
+            {h.mergeNote}
+          </Text>
+          <MotionRows>
+            {shown.map((g) => (
+              <MotionRow key={groupKey(g.choice)}>
+                <DuplicateGroupRows
+                  group={g}
+                  alone={group !== null}
+                  resolving={resolving}
+                  language={language}
+                />
+              </MotionRow>
+            ))}
+            <MotionRow>
+              <Hairline />
+            </MotionRow>
+          </MotionRows>
+        </ScrollView>
+      </HealthListBody>
+      <BottomAction>
+        {shown.length > 0 && (
           <TextButton
             variant="primary"
             className="items-center"
@@ -113,8 +124,8 @@ export function LibraryHealthDuplicates({ group }: { group: number | null }) {
             disabled={resolving}
             onPress={() => void resolve()}
           />
-        </BottomAction>
-      )}
+        )}
+      </BottomAction>
     </SettingsEditorScreen>
   );
 }
@@ -235,21 +246,27 @@ function DuplicateGroupRows({
                   }}
                 >
                   <View className="flex-row items-center justify-center" style={{ gap: CELL / 2 }}>
-                    {stays && (
+                    <MotionPresence shown={stays} space={ICON.small.size} gap={CELL / 2}>
                       <IconCheck
                         size={ICON.small.size}
                         strokeWidth={ICON.small.stroke}
                         color={accent}
                       />
-                    )}
-                    <Text
-                      variant="footnote"
-                      className="shrink text-center"
-                      weight={500}
-                      tone={stays ? "accent" : "secondary"}
+                    </MotionPresence>
+                    <MotionSwap
+                      swapKey={stays ? "stays" : "goes"}
+                      align="center"
+                      style={{ flexShrink: 1 }}
                     >
-                      {stays ? h.stays : h.goes}
-                    </Text>
+                      <Text
+                        variant="footnote"
+                        className="shrink text-center"
+                        weight={500}
+                        tone={stays ? "accent" : "secondary"}
+                      >
+                        {stays ? h.stays : h.goes}
+                      </Text>
+                    </MotionSwap>
                   </View>
                 </TextButton>
               );

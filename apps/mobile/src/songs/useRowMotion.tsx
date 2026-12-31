@@ -20,11 +20,14 @@ import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import { enterContent } from "@/motion/MotionSlot";
 import { rowTransition } from "@/motion/rowTransition";
 
-import { rowChange, type RowChange, type ShownList } from "./rowChange";
+import { changedAbove, rowChange, type RowChange, type ShownList } from "./rowChange";
 import { leftToWalk, planRowWalk, type RowMove, type RowsInSight, type RowWalk } from "./rowWalk";
 
 /** What of a list's state its rows' motion follows; a list without it changes at once. */
-export type RowMotion = Partial<Pick<ShownList<unknown>, "sort" | "query" | "reorders">>;
+export type RowMotion = Partial<Pick<ShownList<unknown>, "sort" | "query" | "reorders">> & {
+  /** The first row in sight, by key, for a list that keeps it in place as rows above it change. */
+  readonly anchor?: (() => string | undefined) | undefined;
+};
 
 const STILL = { initialValues: {}, animations: {} };
 
@@ -34,6 +37,8 @@ interface Walking {
   readonly began: number;
   readonly ms: number;
   readonly styles: ReadonlyMap<string, KeyframeStyle>;
+  /** What the rows without a style of their own do, in a list that doesn't tell where its rows are. */
+  readonly others?: KeyframeStyle;
 }
 
 const percent = (part: number): string => `${Math.round(part * 1000) / 10}%`;
@@ -53,6 +58,12 @@ const walkStyle = ({ from, shows }: RowMove, ms: number): KeyframeStyle => {
   );
 };
 
+const NO_WALK: RowWalk = { moves: new Map(), leaving: [] };
+const NO_STYLES: ReadonlyMap<string, KeyframeStyle> = new Map();
+
+const fadeStyle = (ms: number): KeyframeStyle =>
+  keyframes({ "0%": { opacity: 0 }, "100%": { opacity: 1 } }, ms);
+
 /** What a copy of a row leaving for a place out of sight does. */
 const leaveStyle = (by: number, ms: number): KeyframeStyle =>
   keyframes(
@@ -63,13 +74,17 @@ const leaveStyle = (by: number, ms: number): KeyframeStyle =>
 /**
  * A song list's rows as it is sorted, narrowed by Find, or takes a song in or out. One value for
  * the whole list: a row holds none, and scrolling, which also mounts and moves cells, is outside
- * the moment a change lasts. [sightOf] tells where the rows are as an order changes.
+ * the moment a change lasts. [sightOf] tells where the rows are as an order changes; without it, the
+ * new order fades in.
  */
 export function useRowMotion<T>(
   rows: readonly T[],
   keyOf: (item: T, index: number) => string,
   motion: RowMotion | undefined,
-  { isSong, sightOf }: { isSong: (item: T) => boolean; sightOf: () => RowsInSight | undefined },
+  {
+    isSong,
+    sightOf,
+  }: { isSong?: (item: T) => boolean; sightOf?: () => RowsInSight | undefined } = {},
 ) {
   const reduced = useReducedMotion();
   const sight = useScreenSight();
@@ -94,22 +109,31 @@ export function useRowMotion<T>(
   const walking = useSyncExternalStore(walks.subscribe, walks.get);
   const until = useSharedValue(0);
   const last = useRef(change);
+  const anchor = motion?.anchor;
   useLayoutEffect(() => {
     if (last.current === change) return;
     last.current = change;
-    const moves = !reduced && sight.visible();
+    const first = change.kind === "moved" ? anchor?.() : undefined;
+    const stays = first !== undefined && changedAbove(before, rows, keyOf, first);
+    const moves = !reduced && !stays && sight.visible();
     until.set(moves && change.kind === "moved" ? Date.now() + motionDuration(MOTION_MS.skipIn) : 0);
     if (change.kind !== "sorted") return;
-    const place = moves ? sightOf() : undefined;
-    if (place === undefined) return;
+    if (!moves) return;
     const now = Date.now();
+    if (sightOf === undefined) {
+      const ms = motionDuration(MOTION_MS.tabSwitch);
+      walks.set({ walk: NO_WALK, began: now, ms, styles: NO_STYLES, others: fadeStyle(ms) });
+      return;
+    }
+    const place = sightOf();
+    if (place === undefined) return;
     const earlier = walks.get();
     // An order that came by itself may bring the list's own scroll with it, so nothing walks.
     const walk = planRowWalk({
       before,
       after: rows,
       keyOf,
-      isSong: change.chosen ? isSong : () => false,
+      isSong: change.chosen && isSong !== undefined ? isSong : () => false,
       sight: place,
       away: (key) =>
         earlier === null ? 0 : leftToWalk(earlier.walk, key, (now - earlier.began) / earlier.ms),
@@ -120,7 +144,7 @@ export function useRowMotion<T>(
     const styles = new Map([...walk.moves].map(([key, move]) => [key, walkStyle(move, ms)]));
     // Before the new order is painted, so no row is seen in its place first.
     walks.set({ walk, began: now, ms, styles });
-  }, [change, before, rows, keyOf, isSong, sightOf, reduced, sight, until, walks]);
+  }, [change, before, rows, keyOf, isSong, sightOf, reduced, sight, until, walks, anchor]);
   useLayoutEffect(() => {
     if (walking === null) return;
     const timer = setTimeout(() => walks.set(null), walking.ms);
@@ -144,6 +168,7 @@ export function useRowMotion<T>(
   const arrived = change.kind === "moved" ? change.arrived : undefined;
   const follows = motion !== undefined;
   const styles = walking?.styles;
+  const others = walking?.others;
   const wrap = useCallback(
     (row: ReactNode, key: string): ReactNode => {
       if (!follows) return row;
@@ -152,14 +177,14 @@ export function useRowMotion<T>(
       return (
         <Animated.View
           key={comes ? key : "row"}
-          style={styles?.get(key)}
+          style={styles?.get(key) ?? others}
           entering={comes && !reduced ? enter : undefined}
         >
           {row}
         </Animated.View>
       );
     },
-    [follows, arrived, styles, enter, reduced],
+    [follows, arrived, styles, others, enter, reduced],
   );
   // A finger scrolls the rows away from under the copies, which don't scroll with them.
   const dropLeaving = useCallback(() => {

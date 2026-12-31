@@ -5,6 +5,7 @@ import {
   GENIUS_REFERENTS_PER_PAGE,
   geniusReferentsPage,
   geniusLineReferents,
+  geniusNoteLines,
   geniusLineSegments,
   geniusReferentsUrl,
   geniusSection,
@@ -274,4 +275,21 @@ test("referents are saved with the song's Genius answer; an answer saved before 
   ]);
   before.referents = [{ id: 1, fragment: "x", annotations: [{ text: 1 }] }];
   assert.equal(savedGenius(JSON.stringify(before), 200, song), null);
+});
+
+test("a held note gathers the lines its fragment runs over, not where it repeats", () => {
+  const note = (id: number, fragment: string): GeniusReferent => ({
+    id,
+    fragment,
+    annotations: [{ text: "Why.", authors: [], state: "accepted" }],
+  });
+  const chorus = ["Lanterns on the river", "carry me home tonight"];
+  const placed = placeGeniusReferents(
+    [...chorus, "Salt wind and slow bells", ...chorus],
+    [note(1, chorus.join("\n")), note(2, "salt wind"), note(3, "slow bells")],
+  );
+  assert.deepEqual(geniusNoteLines(placed, 1), [0, 1]);
+  assert.deepEqual(geniusNoteLines(placed, 3), [3, 4]);
+  assert.deepEqual(geniusNoteLines(placed, 2), [2], "two notes on one line keep to it");
+  assert.deepEqual(geniusNoteLines(placeGeniusReferents(["Plain"], []), 0), []);
 });

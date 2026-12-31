@@ -16,9 +16,13 @@ import {
   useVideoSwapRun,
 } from "@/library/libraryHealth";
 import { useLocalisation } from "@/localisation/localisation";
+import { Appear } from "@/motion/Appear";
+import { MotionRow, MotionRows } from "@/motion/MotionRow";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import { BottomAction, useListBottomRoom } from "./BottomAction";
+import { HealthListBody } from "./HealthListBody";
 import { SettingsEditorScreen } from "./SettingsPage";
 
 /**
@@ -51,58 +55,75 @@ export function LibraryHealthVideos() {
   const progress = run === null ? null : videoSwapProgress(run);
   return (
     <SettingsEditorScreen title={h.problems.videos}>
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{
-          paddingHorizontal: grid.margin,
-          paddingBottom: bottomRoom,
-        }}
-      >
-        <Text variant="body" tone="secondary" accessibilityLiveRegion="polite">
-          {progress !== null ? v.progress(progress.done, progress.total) : v.listLine(rows.length)}
-        </Text>
-        <Text
-          variant="footnote"
-          tone="secondary"
-          style={{ paddingTop: CELL, paddingBottom: CELL * 2 }}
+      <HealthListBody read={ready !== null}>
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{
+            paddingHorizontal: grid.margin,
+            paddingBottom: bottomRoom,
+          }}
         >
-          {v.note}
-        </Text>
-        {rows.map(({ id, state, file, original }) => (
-          <View key={id}>
-            <Hairline />
-            <View className="flex-row items-center py-2" style={{ minHeight: grid.row, gap: CELL }}>
-              <View className="flex-1" accessible>
-                <Text numberOfLines={1} variant="subheadline" weight={500}>
-                  {file.title}
-                </Text>
-                <Text numberOfLines={2} variant="footnote" tone="secondary" tabular>
-                  {state === "downloading"
-                    ? v.downloading
-                    : state === "queued"
-                      ? v.queued
-                      : v.line(
-                          file.artist,
-                          formatDuration(file.durationMs),
-                          original.durationMs === null ? "–" : formatDuration(original.durationMs),
-                        )}
-                </Text>
-              </View>
-              {!running && (
-                <TextButton
-                  label={v.swap}
-                  accessibilityLabel={v.swapFor(file.title)}
-                  disabled={!canSwap}
-                  onPress={() => void swapForOriginal([id])}
-                />
-              )}
-            </View>
-          </View>
-        ))}
-        <Hairline />
-      </ScrollView>
-      {(running || rows.length > 0) && (
-        <BottomAction>
+          <Text variant="body" tone="secondary" accessibilityLiveRegion="polite">
+            {progress !== null
+              ? v.progress(progress.done, progress.total)
+              : v.listLine(rows.length)}
+          </Text>
+          <Text
+            variant="footnote"
+            tone="secondary"
+            style={{ paddingTop: CELL, paddingBottom: CELL * 2 }}
+          >
+            {v.note}
+          </Text>
+          <MotionRows>
+            {rows.map(({ id, state, file, original }) => (
+              <MotionRow key={id}>
+                <Hairline />
+                <View
+                  className="flex-row items-center py-2"
+                  style={{ minHeight: grid.row, gap: CELL }}
+                >
+                  <View className="flex-1" accessible>
+                    <Text numberOfLines={1} variant="subheadline" weight={500}>
+                      {file.title}
+                    </Text>
+                    <MotionSwap swapKey={state ?? "details"} wraps>
+                      <Text numberOfLines={2} variant="footnote" tone="secondary" tabular>
+                        {state === "downloading"
+                          ? v.downloading
+                          : state === "queued"
+                            ? v.queued
+                            : v.line(
+                                file.artist,
+                                formatDuration(file.durationMs),
+                                original.durationMs === null
+                                  ? "–"
+                                  : formatDuration(original.durationMs),
+                              )}
+                      </Text>
+                    </MotionSwap>
+                  </View>
+                  <Appear>
+                    {!running && (
+                      <TextButton
+                        label={v.swap}
+                        accessibilityLabel={v.swapFor(file.title)}
+                        disabled={!canSwap}
+                        onPress={() => void swapForOriginal([id])}
+                      />
+                    )}
+                  </Appear>
+                </View>
+              </MotionRow>
+            ))}
+            <MotionRow>
+              <Hairline />
+            </MotionRow>
+          </MotionRows>
+        </ScrollView>
+      </HealthListBody>
+      <BottomAction>
+        {(running || rows.length > 0) && (
           <TextButton
             variant="pill"
             className="items-center"
@@ -112,8 +133,8 @@ export function LibraryHealthVideos() {
               running ? cancelVideoSwap() : void swapForOriginal(rows.map((row) => row.id))
             }
           />
-        </BottomAction>
-      )}
+        )}
+      </BottomAction>
     </SettingsEditorScreen>
   );
 }

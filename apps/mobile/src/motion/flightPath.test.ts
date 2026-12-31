@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { flightAt, flightFrame, type FlightLeg } from "./flightPath.ts";
+import { flightAt, flightFrame, homeFrom, type FlightLeg } from "./flightPath.ts";
 
 const row = { left: 24, top: 480, right: 72, bottom: 528 };
 const page = { left: 0, top: 0, right: 384, bottom: 384 };
@@ -65,4 +65,34 @@ test("a copy moves only within its part of the flight", () => {
   assert.equal(Math.round(flightAt(0.4, late) * 1e6) / 1e6, 0.5);
   assert.equal(flightAt(0.8, late), 1);
   assert.equal(flightAt(0.5, { window: [0, 1], ease: "out" }), 0.875);
+});
+
+test("a copy takes off from where its source had moved to, at the size it had shrunk to", () => {
+  const moved = { left: 100, top: 600, right: 124, bottom: 624 };
+  const start = flightFrame(0, leg, page, moved);
+  assert.equal(start.scaleX * leg.base.width, 24);
+  assert.equal(start.translateY + leg.base.height / 2, 612);
+  assert.equal(start.borderRadius * start.scaleX, 12, "its corner shrank with it");
+  assert.deepEqual(seen(1, leg), page);
+});
+
+test("turned round, it starts back from its own path and ends on its source wherever that is", () => {
+  const now = { left: 0, top: 700, right: 40, bottom: 740 };
+  assert.deepEqual(homeFrom(0.4, 0.4, row, now), row);
+  assert.deepEqual(homeFrom(0, 0.4, row, now), now);
+  assert.equal(homeFrom(0.2, 0.4, row, now).top, 590);
+});
+
+test("a destination may say how much of the copy shows there", () => {
+  assert.equal(flightFrame(1, leg, { ...page, opacity: 0 }).opacity, 0);
+  assert.equal(flightFrame(0.5, leg, { ...page, opacity: 0 }).opacity, 0.5);
+});
+
+test("a swinging path steps aside in the middle and leaves both ends alone", () => {
+  const swung = { ...leg, swing: 80 };
+  assert.equal(flightFrame(0, swung, page).translateX, flightFrame(0, leg, page).translateX);
+  assert.equal(
+    Math.round(flightFrame(0.5, swung, page).translateX - flightFrame(0.5, leg, page).translateX),
+    80,
+  );
 });

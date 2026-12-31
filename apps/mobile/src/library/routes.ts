@@ -22,8 +22,9 @@ import { activeTiming, continueTiming, timingCommitting, timingRouteCommitted } 
 import { makeExternalStore } from "@wave/client/externalStore";
 import { noteScreen } from "@/log/appLog";
 import { artistPageSubject } from "@/catalog/artistHero";
+import { landOnOpenPage, withFlight } from "@/motion/pageFlight";
+import { albumPageSubject, PLAYING_ALBUM } from "@/nowPlaying/albumFlight";
 import { genrePageSubject } from "@/catalog/genrePage";
-import { withFlight } from "@/motion/pageFlight";
 import { prefetchOnRest } from "@/lib/prefetchOnRest";
 import { revealNowPlayingLink } from "@/nowPlaying/sheet";
 
@@ -181,8 +182,13 @@ const integratedQuery = (from: DetailOpening | undefined): string =>
  * its release on YouTube Music on its own (Core's `ytLibraryAlbumView`);
  * otherwise it opens on Library and waits for Online to be picked.
  */
-export const openAlbum = (id: number, known?: AlbumRow | null, from?: DetailOpening): void =>
-  open("album", id, known, integratedQuery(from), from?.again);
+export const openAlbum = (id: number, known?: AlbumRow | null, from?: DetailOpening): void => {
+  const query = integratedQuery(from);
+  // Open already under Now Playing: the player lands on it as it is uncovered.
+  const uncovers = from?.again !== true && isDetailPath(currentPath(), "album", id);
+  if (uncovers) landOnOpenPage(PLAYING_ALBUM, albumPageSubject("album", id));
+  open("album", id, known, uncovers ? query : withFlight(query, PLAYING_ALBUM), from?.again);
+};
 
 /**
  * Opens a Library artist. Opened integrated ([from], from a streamed song's

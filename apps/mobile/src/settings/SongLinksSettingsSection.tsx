@@ -13,6 +13,7 @@ import {
 import { WaveNative } from "@/native/waveNative";
 import IconLink from "@tabler/icons-react-native/IconLink";
 import { useThemeColor } from "@/theme/useThemeColor";
+import { MotionRow, MotionRows } from "@/motion/MotionRow";
 import { AccountDisclosure, AccountServiceMark, type AccountToggle } from "./AccountServiceMark";
 import { setOfferCopiedLinks, useOfferCopiedLinksSetting } from "./offerCopiedLinks";
 import { openAppLinkSettings, useSongLinkSetup } from "./songLinkHandling";
@@ -41,24 +42,27 @@ export function SongLinksSettingsSection(toggle: AccountToggle) {
       detail={strings.settings.accountPurposeSongLinks}
       value={strings.settings.songLinksStatus[setup.handling]}
     >
-      <View>
+      <MotionRows>
         {setup.turnOff.map((step) => (
-          <SettingsPageRow
-            key={step.service}
-            title={step.button}
-            summary={step.step}
-            wrapSummary
-            onPress={() => openAppLinkSettings(step.packageName)}
-          />
+          <MotionRow key={step.service}>
+            <SettingsPageRow
+              title={step.button}
+              summary={step.step}
+              wrapSummary
+              onPress={() => openAppLinkSettings(step.packageName)}
+            />
+          </MotionRow>
         ))}
-        <SettingsPageRow
-          title={strings.settings.openSongLinksInWave}
-          summary={null}
-          onPress={() => void WaveNative.openLinkSettings?.()}
-        />
-        <SettingsNote>{setup.line}</SettingsNote>
-        <OfferCopiedLinks />
-      </View>
+        <MotionRow>
+          <SettingsPageRow
+            title={strings.settings.openSongLinksInWave}
+            summary={null}
+            onPress={() => void WaveNative.openLinkSettings?.()}
+          />
+          <SettingsNote>{setup.line}</SettingsNote>
+          <OfferCopiedLinks />
+        </MotionRow>
+      </MotionRows>
     </AccountDisclosure>
   );
 }

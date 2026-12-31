@@ -318,6 +318,23 @@ export const geniusLineReferents = (
   ).values(),
 ];
 
+/**
+ * The lyric lines whose words the note held on line [at] is about: every line its fragment runs
+ * over, there and not where it repeats. Only the held line when that one has several fragments,
+ * each with its own note.
+ */
+export const geniusNoteLines = (
+  { lines }: Pick<GeniusPlacement, "lines">,
+  at: number,
+): readonly number[] => {
+  const places = new Set(lines[at]?.map(({ referents }) => referents));
+  if (places.size !== 1) return places.size === 0 ? [] : [at];
+  // The parts of one place share its referents, and no other place does.
+  return lines.flatMap((highlights, line) =>
+    highlights.some(({ referents }) => places.has(referents)) ? [line] : [],
+  );
+};
+
 /** A run of a lyric line drawn alike: under one highlight (or none) and one word. */
 export interface GeniusLineSegment {
   readonly start: number;

@@ -13,10 +13,13 @@ export function MotionBar({
   fraction,
   height,
   rounded = false,
+  track = "bg-separator",
 }: {
   fraction: number;
   height: number;
   rounded?: boolean;
+  /** The class of the ground it fills. */
+  track?: string;
 }) {
   const reduced = useReducedMotion();
   const fill = useSharedValue(fraction);
@@ -57,7 +60,7 @@ export function MotionBar({
   }));
   const round = rounded ? "rounded-full" : "";
   return (
-    <View className={`overflow-hidden bg-separator ${round}`} style={{ height }}>
+    <View className={`overflow-hidden ${track} ${round}`} style={{ height }}>
       <Animated.View className={`bg-accent ${round}`} style={[{ height }, style]} />
     </View>
   );

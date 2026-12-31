@@ -95,11 +95,15 @@ function AccountRow({
           onPress={onDelete}
         />
       </View>
-      <Text accessibilityLiveRegion="polite" variant="footnote" tone="secondary">
-        {note === null
-          ? strings.settings.waveAccountSignOutNote
-          : waveAccountActionNotes(strings)[note]}
-      </Text>
+      <View accessibilityLiveRegion="polite">
+        <MotionSlot swapKey={note ?? "none"}>
+          <Text variant="footnote" tone="secondary">
+            {note === null
+              ? strings.settings.waveAccountSignOutNote
+              : waveAccountActionNotes(strings)[note]}
+          </Text>
+        </MotionSlot>
+      </View>
     </>
   );
 }
@@ -131,40 +135,49 @@ function PublicProfileSwitch() {
  */
 function MissingSongsDownloadRows() {
   const { strings } = useLocalisation();
+  const focused = useIsFocused();
   const { line, actions, summary } = useMissingSongsDownload();
-  if (line === null && summary === null) return null;
   return (
-    <View style={{ marginTop: SECTION_GAP }}>
-      <SettingsSectionHeading>{strings.settings.missingSongsHead}</SettingsSectionHeading>
-      {line !== null && (
-        <View className="justify-center" style={{ minHeight: grid.row }}>
-          <Text variant="body">{line}</Text>
+    <MotionSlot active={focused}>
+      {(line !== null || summary !== null) && (
+        <View style={{ marginTop: SECTION_GAP }}>
+          <SettingsSectionHeading>{strings.settings.missingSongsHead}</SettingsSectionHeading>
+          {/* Its buttons change with what the download is doing; its count alone changes plainly. */}
+          <MotionSlot active={focused} swapKey={actions.join(" ")}>
+            {line !== null && (
+              <View className="justify-center" style={{ minHeight: grid.row }}>
+                <Text variant="body">{line}</Text>
+              </View>
+            )}
+            {actions.length > 0 && (
+              <View className="flex-row flex-wrap items-center" style={{ columnGap: CELL * 3 }}>
+                {actions.map((action) => (
+                  <TextButton
+                    key={action}
+                    label={missingSongsDownloadActionLabels(strings)[action]}
+                    onPress={() => runMissingSongsDownloadAction(action)}
+                  />
+                ))}
+              </View>
+            )}
+          </MotionSlot>
+          <MotionSlot active={focused}>
+            {summary !== null && (
+              <View className="mt-3">
+                <Text variant="footnote" tone="secondary">
+                  {summary.line}
+                </Text>
+                {summary.songs.map((song) => (
+                  <Text key={song.videoId} numberOfLines={1} variant="footnote" tone="secondary">
+                    {`${song.title} · ${ytSongArtist(song)}`}
+                  </Text>
+                ))}
+              </View>
+            )}
+          </MotionSlot>
         </View>
       )}
-      {actions.length > 0 && (
-        <View className="flex-row flex-wrap items-center" style={{ columnGap: CELL * 3 }}>
-          {actions.map((action) => (
-            <TextButton
-              key={action}
-              label={missingSongsDownloadActionLabels(strings)[action]}
-              onPress={() => runMissingSongsDownloadAction(action)}
-            />
-          ))}
-        </View>
-      )}
-      {summary !== null && (
-        <View className="mt-3">
-          <Text variant="footnote" tone="secondary">
-            {summary.line}
-          </Text>
-          {summary.songs.map((song) => (
-            <Text key={song.videoId} numberOfLines={1} variant="footnote" tone="secondary">
-              {`${song.title} · ${ytSongArtist(song)}`}
-            </Text>
-          ))}
-        </View>
-      )}
-    </View>
+    </MotionSlot>
   );
 }
 
@@ -216,7 +229,7 @@ export function WaveAccountSettingsSection(toggle: AccountToggle) {
               />
             </View>
             <Hairline />
-            <SettingsNote accessibilityLiveRegion="polite">
+            <SettingsNote accessibilityLiveRegion="polite" swapKey={view.note}>
               {waveAccountNotes(strings)[view.note]}
             </SettingsNote>
           </>

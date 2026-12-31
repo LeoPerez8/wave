@@ -7,15 +7,20 @@ import { useFlightAway } from "@/motion/FlightLayer";
 import type { FlightDrawing, FlightPart, FlightPlace } from "@/motion/flight";
 import { measureRectNow, type Measurable } from "@/motion/measureRect";
 
+import { useAlbumFlight } from "./albumFlight";
+
 /**
  * What the player lends to the screens it turns into: its cover, title and artist, which fly
  * (`motion/flight.ts`) to Lyrics' header and to Share Song's card, and back. The Queue takes them
- * by the pages' own position instead, under the finger (`playerMorph.tsx`).
+ * by the pages' own position instead, under the finger (`playerMorph.tsx`). Its album's page takes
+ * the album line too (`albumDeparture.tsx`).
  */
 export const LYRICS_FLIGHT = "nowPlaying:lyrics";
 export const SHARE_FLIGHT = "songShare";
 
-type CarriedName = "cover" | "title" | "artist";
+export type CarriedName = SharedName | "album";
+type SharedName = "cover" | "title" | "artist";
+const SHARED: readonly SharedName[] = ["cover", "title", "artist"];
 
 interface Carry {
   readonly view: RefObject<ComponentRef<typeof View> | null>;
@@ -39,7 +44,7 @@ export const setPlayerInFront = (now: boolean): void => {
 export const partsToShare = (
   window: readonly [number, number],
   song: string,
-): Partial<Record<CarriedName, FlightPart>> | null => {
+): Partial<Record<SharedName, FlightPart>> | null => {
   const parts = inFront ? playerParts(window, song) : {};
   return Object.keys(parts).length === 0 ? null : parts;
 };
@@ -48,24 +53,34 @@ const drawable = ({ draw }: Carry): FlightDrawing | null =>
   // A copy lines up at its left edge, where a right-to-left line has its end.
   draw !== null && "text" in draw && readsRightToLeft(draw.text) ? null : draw;
 
+const partOf = (
+  name: CarriedName,
+  window?: readonly [number, number],
+  song?: string,
+): FlightPart | undefined => {
+  const carry = carries.get(name);
+  const draw = carry === undefined ? null : drawable(carry);
+  if (carry === undefined || draw === null || (song !== undefined && carry.song !== song))
+    return undefined;
+  return { draw, from: { ...carry.place, at: () => placeOf(name, song) }, window };
+};
+
 /** The parts the player draws now, each from its place there; [song] leaves out another's. */
 export const playerParts = (
   window?: readonly [number, number],
   song?: string,
-): Partial<Record<CarriedName, FlightPart>> => {
-  const parts: Partial<Record<CarriedName, FlightPart>> = {};
-  for (const [name, carry] of carries) {
-    const draw = drawable(carry);
-    if (draw === null || (song !== undefined && carry.song !== song)) continue;
-    const { song: from } = carry;
-    parts[name] = {
-      draw,
-      from: { ...carry.place, at: () => placeOf(name, song === undefined ? undefined : from) },
-      window,
-    };
+): Partial<Record<SharedName, FlightPart>> => {
+  const parts: Partial<Record<SharedName, FlightPart>> = {};
+  for (const name of SHARED) {
+    const part = partOf(name, window, song);
+    if (part !== undefined) parts[name] = part;
   }
   return parts;
 };
+
+/** One of the open player's parts as it draws [song]; undefined with the player not in front. */
+export const playerPart = (name: CarriedName, song: string): FlightPart | undefined =>
+  inFront ? partOf(name, undefined, song) : undefined;
 
 /** [name]'s view as it is by then: null once the player shows another song than [song]. */
 const placeOf = (name: CarriedName, song?: string): Measurable | OverlayRect | null => {
@@ -89,7 +104,7 @@ export const playerDrawings = (): Readonly<Record<string, FlightDrawing>> =>
     }),
   );
 
-/** One of the three, wrapped round what draws it: away while its copy stands in for it. */
+/** One of them, wrapped round what draws it: away while its copy stands in for it. */
 export function Carried({
   part,
   song,
@@ -112,6 +127,7 @@ export function Carried({
   const view = useRef<ComponentRef<typeof View>>(null);
   const inLyrics = useFlightAway(LYRICS_FLIGHT, part, "from");
   const inShare = useFlightAway(SHARE_FLIGHT, part, "from");
+  const inAlbum = useFlightAway(useAlbumFlight(), part, "from");
   useLayoutEffect(() => {
     carries.set(part, { view, song, draw, step, place: { radius, size, colour } });
     return () => {
@@ -119,7 +135,11 @@ export function Carried({
     };
   });
   return (
-    <View ref={view} collapsable={false} style={[style, { opacity: inLyrics || inShare ? 0 : 1 }]}>
+    <View
+      ref={view}
+      collapsable={false}
+      style={[style, { opacity: inLyrics || inShare || inAlbum ? 0 : 1 }]}
+    >
       {children}
     </View>
   );

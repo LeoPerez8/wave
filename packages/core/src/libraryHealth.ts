@@ -728,12 +728,10 @@ export interface HealthRunProgress {
   readonly total: number;
 }
 
-/**
- * The page's header line: the run's progress while the page's run goes on; offline while Fix
- * would have something to do; else the total and the share in order, just the total when
- * everything is in order. Counting while nothing is in memory yet.
- */
-export const healthHeader = (
+/** What the page's header line is about: its words fade when this changes, never at each count. */
+export type HealthHeaderKind = "counting" | "running" | "offline" | "clear" | "share";
+
+export const healthHeaderKind = (
   health: LibraryHealth | null,
   {
     run,
@@ -744,14 +742,32 @@ export const healthHeader = (
     readonly online: boolean;
     readonly lookupsOn: boolean;
   },
+): HealthHeaderKind => {
+  if (health === null) return "counting";
+  if (run !== null) return "running";
+  if (healthAllInOrder(health)) return "clear";
+  return !online && lookupsOn ? "offline" : "share";
+};
+
+/**
+ * The page's header line: the run's progress while the page's run goes on; offline while Fix
+ * would have something to do; else the total and the share in order, just the total when
+ * everything is in order. Counting while nothing is in memory yet.
+ */
+export const healthHeader = (
+  health: LibraryHealth | null,
+  context: Parameters<typeof healthHeaderKind>[1],
   strings: Catalogue = en,
 ): string => {
   const copy = strings.libraryHealth;
+  const { run } = context;
   if (health === null) return copy.headerCounting(null);
   if (run !== null) return libraryLookupProgress(run.done, run.total, strings).line;
-  const allInOrder = healthAllInOrder(health);
-  if (!online && lookupsOn && !allInOrder) return copy.offline;
-  return allInOrder ? copy.headerTotal(health.total) : copy.header(health.total, health.percent);
+  const kind = healthHeaderKind(health, context);
+  if (kind === "offline") return copy.offline;
+  return kind === "clear"
+    ? copy.headerTotal(health.total)
+    : copy.header(health.total, health.percent);
 };
 
 /** How full the header's bar is: the share in order, or the run's progress while it runs. */
