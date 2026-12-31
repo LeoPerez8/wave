@@ -1,6 +1,7 @@
 import { RADIUS } from "@wave/core";
+import { artworkUri as coverUri } from "@wave/client/artworkUri";
 import { useEffect, useLayoutEffect, useRef, type ComponentRef } from "react";
-import { Dimensions, View } from "react-native";
+import { Dimensions, PixelRatio, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 
 import { Artwork } from "../Artwork";
@@ -14,6 +15,7 @@ import {
   artworkFrameIsVisible,
   artworkTransform,
   rememberArtworkOpening,
+  type DrawnPicture,
 } from "@/motion/measuredArtwork";
 import { animateArtworkReturn } from "@/motion/artworkFlight";
 import { useReducedMotion } from "@/motion/motionDuration";
@@ -39,6 +41,12 @@ type Props = {
   /** In selection mode, whether it is checked: a check on the cover (tile), a leading check cell (row). */
   checked?: boolean | undefined;
   transitionKey?: string | undefined;
+};
+
+/** The picture `Artwork` draws of a cover on the device at [size]; an online one may be another. */
+const drawnAt = (cover: string, size: number): DrawnPicture | undefined => {
+  const image = coverUri(cover, PixelRatio.getPixelSizeForLayoutSize(size));
+  return image === undefined || /^https?:/i.test(image) ? undefined : { image, size };
 };
 
 /** An album on a shelf or in a grid: a square cover at [size], 6dp corners, the title and artist under it. */
@@ -98,6 +106,7 @@ export function AlbumCard({
         uri: artworkUri,
         frame,
         capturedAt: Date.now(),
+        drawn: drawnAt(artworkUri, size),
         node: artworkRef.current ?? undefined,
         returnTo: (settledFrame) => {
           if (reducedRef.current) return false;
