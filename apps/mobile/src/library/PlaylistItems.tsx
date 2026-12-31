@@ -767,7 +767,16 @@ export function PlaylistItems({
     return () => clearTimeout(timer);
   }, [found, order.length, skeletons, anchored, filtering, reduceMotion, nativeRows, drag, screen]);
   // Find has a motion of its own (`moveMatch`).
-  const followed = useMemo(() => ({ sort, reorders: true }), [sort]);
+  const keepsYear = releaseDates !== undefined && !(anchored && recommending);
+  const firstInSight = useCallback(() => {
+    const at = list.current?.getState();
+    const first: Item | undefined = at?.data[at.start];
+    return first === undefined ? undefined : itemKey(first);
+  }, []);
+  const followed = useMemo(
+    () => ({ sort, reorders: true, anchor: keepsYear ? firstInSight : undefined }),
+    [sort, keepsYear, firstInSight],
+  );
   const exitMatch = useCallback(
     (frame: ExitAnimationsValues) => {
       "worklet";
@@ -1278,7 +1287,7 @@ export function PlaylistItems({
           maintainVisibleContentPosition={
             anchored && recommending
               ? keepRecommendations
-              : releaseDates
+              : keepsYear
                 ? keepYearPosition
                 : undefined
           }

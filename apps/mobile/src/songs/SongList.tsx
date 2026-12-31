@@ -197,7 +197,7 @@ export function SongList<T>({
   const { height: windowHeight, fontScale } = useWindowDimensions();
   const listRef = useLegendListRef(ref);
   const clearance = useMiniPlayerClearance(listRef, list);
-  const { rows: data, wrap, slide, fades, sorted } = useRowMotion(ordered, keyExtractor, motion);
+  const { rows: data, wrap, slide, turned, sorted } = useRowMotion(ordered, keyExtractor, motion);
   const given = useStagedRows(data, stagedRows, windowHeight, fontScale, openingRows);
   const selecting = selection?.selecting === true;
   // TalkBack's drag-select: "Select to here" on each row the list can check, while selecting.
@@ -269,7 +269,8 @@ export function SongList<T>({
   );
   const row = useCallback(
     (props: LegendListRenderItemProps<T>) => {
-      const content = wrap(placed(props), keyExtractor(props.item, props.index));
+      const { item, index } = props;
+      const content = wrap(placed(props), keyExtractor(item, index), song(item) !== null);
       return (
         <SpineRow inset={inset}>
           {itemEntering !== undefined || itemExiting !== undefined ? (
@@ -282,13 +283,13 @@ export function SongList<T>({
         </SpineRow>
       );
     },
-    [placed, wrap, keyExtractor, inset, itemEntering, itemExiting],
+    [placed, wrap, keyExtractor, song, inset, itemEntering, itemExiting],
   );
   // Legend List draws a mounted row again only when its item or this changes, and a disc's head and
   // what a list wraps its rows in (`decorateRow`) are as tall as the text makes them (#2755).
   const state = useMemo(
-    () => ({ rows: rows.state, extraData, fontScale, fades }),
-    [rows.state, extraData, fontScale, fades],
+    () => ({ rows: rows.state, extraData, fontScale }),
+    [rows.state, extraData, fontScale],
   );
   // Same props: the Reanimated list only drives its scroll view from the UI thread.
   // Its rows slide only in that list, so one with a motion is given it too (#3358).
@@ -308,12 +309,27 @@ export function SongList<T>({
     },
     [keyExtractor, song],
   );
+  const album = context.kind === "album" || context.kind === "ytAlbum";
+  // A song is another row in another order (`useOrderFade`); the slots among them stay.
+  const listKey = useCallback(
+    (item: T, index: number) => {
+      const key = (album ? albumCellKey : keyExtractor)(item, index);
+      return song(item) === null ? key : turned(key);
+    },
+    [album, albumCellKey, keyExtractor, song, turned],
+  );
+  const { alwaysRender } = list;
+  const kept = useMemo(
+    () => alwaysRender?.keys && { ...alwaysRender, keys: alwaysRender.keys.map(turned) },
+    [alwaysRender, turned],
+  );
   const listView = (
     <List
       // It stops scrolling while a long-pressed finger is held, in its scroll view (#1560).
       renderScrollComponent={slides ? heldAnimatedListScroll : heldListScroll}
       {...list}
       {...clearance}
+      alwaysRender={kept ?? alwaysRender}
       ref={listRef}
       data={given}
       // Holding a song in its place is for rows that change by themselves. A chosen order starts
@@ -334,9 +350,7 @@ export function SongList<T>({
         )
       }
       ListFooterComponent={given === data ? ListFooterComponent : null}
-      keyExtractor={
-        context.kind === "album" || context.kind === "ytAlbum" ? albumCellKey : keyExtractor
-      }
+      keyExtractor={listKey}
       renderItem={row}
       extraData={state}
       recycleItems

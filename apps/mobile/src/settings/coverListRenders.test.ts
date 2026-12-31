@@ -54,7 +54,7 @@ const [{ LibraryHealthList }] = await loadWithStubs<[typeof import("./LibraryHea
   {
     ...nativeStubs(),
     "react-native-worklets": stubModule(
-      "export const scheduleOnRN = (run, ...args) => run(...args);",
+      "export const scheduleOnRN = (run, ...args) => run(...args), scheduleOnUI = scheduleOnRN;",
     ),
     "react-native": stubModule(`
       export const View = "view";

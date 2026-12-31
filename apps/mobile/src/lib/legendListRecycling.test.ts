@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement, createRef } from "react";
+import { createElement, createRef, Profiler, useLayoutEffect } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import type { LegendListRef } from "@legendapp/list/react-native";
 
@@ -152,6 +152,67 @@ test("a cell in sight never takes another row, so none slides in from another's 
     }
   } finally {
     list.unmount();
+    laidOut.row = 800;
+  }
+});
+
+test("another order swaps the rows in sight in one commit that draws little more than a screen", async () => {
+  laidOut.row = ROW;
+  const slide = () => ({ initialValues: {}, animations: {} });
+  const mounted: string[] = [];
+  const Song = ({ name }: { name: string }) => {
+    useLayoutEffect(() => {
+      mounted.push(name);
+      return () => void mounted.splice(mounted.indexOf(name), 1);
+    }, [name]);
+    return null;
+  };
+  /** How many of each order were mounted after each commit. */
+  const commits: { old: number; next: number }[] = [];
+  const count = (end: string) => mounted.filter((name) => name.endsWith(end)).length;
+  const drawn = (data: Songs, order: string) =>
+    createElement(
+      Profiler,
+      {
+        id: "list",
+        onRender: () => void commits.push({ old: count("|0"), next: count("|1") }),
+      },
+      createElement(AnimatedLegendList<string>, {
+        data,
+        keyExtractor: (song) => song + order,
+        renderItem: ({ item }) => createElement(Song, { key: order, name: item + order }),
+        getFixedItemSize: () => ROW,
+        estimatedItemSize: ROW,
+        estimatedListSize: { width: 400, height: SCREEN },
+        itemLayoutAnimation: slide,
+        maintainVisibleContentPosition: false,
+        recycleItems: true,
+      }),
+    );
+  const wait = (ms: number) => act(() => new Promise<void>((done) => setTimeout(done, ms)));
+  const first = songs(2_600);
+  let tree!: ReactTestRenderer;
+  await act(async () => void (tree = create(drawn(first, "|0"))));
+  try {
+    await wait(50);
+    const inSight = Math.ceil(SCREEN / ROW);
+    assert.ok(count("|0") >= inSight);
+    commits.length = 0;
+    await act(async () => tree.update(drawn(shuffled(first), "|1")));
+    const swapped = commits.findIndex(({ next }) => next > 0);
+    assert.ok(
+      commits.slice(0, swapped).every(({ old }) => old >= inSight),
+      "whole until then",
+    );
+    assert.equal(commits[swapped]!.old, 0, "no song of both orders");
+    const { next } = commits[swapped]!;
+    assert.ok(next >= inSight && next <= inSight + 2, `${next} rows drawn in the swap`);
+    await wait(200);
+    assert.equal(count("|1"), next, "nothing more is drawn while they fade");
+    await wait(300);
+    assert.ok(count("|1") > next, "the rest of the draw distance follows");
+  } finally {
+    act(() => tree.unmount());
     laidOut.row = 800;
   }
 });

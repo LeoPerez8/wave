@@ -1,5 +1,5 @@
 diff --git a/react-native.js b/react-native.js
-index b3c5a30..63dc393 100644
+index b3c5a30..f278c31 100644
 --- a/react-native.js
 +++ b/react-native.js
 @@ -3834,6 +3834,17 @@ function getExpandedContainerPoolSize(dataLength, numContainers) {
@@ -47,7 +47,24 @@ index b3c5a30..63dc393 100644
        const index = state.indexByKey.get(key);
        if (index !== void 0 && (index < startBuffered || index > endBuffered)) {
          const distance = index < startBuffered ? startBuffered - index : index - endBuffered;
-@@ -4727,12 +4738,14 @@ function runOrScheduleMVCPRecalculate(ctx) {
+@@ -4323,6 +4334,16 @@ function calculateItemsInView(ctx, params = {}) {
+     if (minIndexSizeChanged !== void 0) {
+       state.minIndexSizeChanged = void 0;
+     }
++    // Wave: when most rows in sight go at once (another order), only the ones that take their place
++    // are drawn with that change; the rest of the draw distance follows once those have faded in (#3358).
++    if (dataChanged && state.props.recycleItems && state.props.positionComponentInternal && state.idsInView.filter((id) => indexByKey.get(id) === void 0).length * 2 > state.idsInView.length) {
++      scrollBufferTop = scrollBufferBottom = Math.min(drawDistance, INITIAL_DRAW_DISTANCE) / 2;
++      updateScrollRange();
++      state.scheduledWork.timeout(() => {
++        var _a4;
++        return (_a4 = state.triggerCalculateItemsInView) == null ? void 0 : _a4.call(state);
++      }, 400, "fullDrawDistancePrewarm");
++    }
+     let protectedContainerKeys;
+     if (dataChanged && doMVCP && state.props.maintainVisibleContentPosition.data && state.didContainersLayout && state.idsInView.length > 0) {
+       const shouldRestorePosition = state.props.maintainVisibleContentPosition.shouldRestorePosition;
+@@ -4727,12 +4748,14 @@ function runOrScheduleMVCPRecalculate(ctx) {
      calculateItemsInView(ctx, { doMVCP: true });
    }
  }
@@ -66,7 +83,7 @@ index b3c5a30..63dc393 100644
        set$(ctx, "otherAxisSize", otherAxisSize);
      }
    }
-@@ -4791,7 +4804,16 @@ function updateItemSizesBatch(ctx, measurements) {
+@@ -4791,7 +4814,16 @@ function updateItemSizesBatch(ctx, measurements) {
    var _a3;
    const state = ctx.state;
    const result = {};
@@ -84,7 +101,7 @@ index b3c5a30..63dc393 100644
      const ownsMeasuredItem = measurement.containerId === void 0 || peek$(ctx, `containerItemKey${measurement.containerId}`) === measurement.itemKey;
      if (ownsMeasuredItem) {
        const index = state.indexByKey.get(measurement.itemKey);
-@@ -4833,7 +4855,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+@@ -4833,7 +4865,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
      }
      const size2 = resolvedMeasurementItem.fixedItemSize;
      if (size2 !== void 0 && size2 === sizesKnown.get(itemKey)) {
@@ -93,7 +110,7 @@ index b3c5a30..63dc393 100644
        return { didMeasureUserScrollAnchorResetItem };
      }
    }
-@@ -4864,7 +4886,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+@@ -4864,7 +4896,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
    if (minIndexSizeChanged !== void 0) {
      state.minIndexSizeChanged = state.minIndexSizeChanged !== void 0 ? Math.min(state.minIndexSizeChanged, minIndexSizeChanged) : minIndexSizeChanged;
    }
@@ -102,7 +119,7 @@ index b3c5a30..63dc393 100644
    if (didContainersLayout || checkAllSizesKnown(state, state.startBuffered, state.endBuffered)) {
      const canMaintainScrollAtEnd = shouldMaintainScrollAtEnd && !!(maintainScrollAtEnd == null ? void 0 : maintainScrollAtEnd.onItemLayout);
      return {
-@@ -5793,17 +5815,20 @@ function ScrollAdjust() {
+@@ -5793,17 +5825,20 @@ function ScrollAdjust() {
    const ctx = useStateContext();
    const bias = 1e7;
    const [scrollAdjust, scrollAdjustUserOffset] = useArr$(["scrollAdjust", "scrollAdjustUserOffset"]);
@@ -126,7 +143,7 @@ index b3c5a30..63dc393 100644
        }
      }
    );
-@@ -6279,7 +6304,9 @@ function handleLayout(ctx, layoutParam, setCanRender) {
+@@ -6279,7 +6314,9 @@ function handleLayout(ctx, layoutParam, setCanRender) {
      checkThresholds(ctx);
      if (state) {
        const crossAxisPadding = state.props.horizontal ? (state.props.stylePaddingTop || 0) + (state.props.stylePaddingBottom || 0) : (state.props.stylePaddingLeft || 0) + (state.props.stylePaddingRight || 0);
@@ -137,7 +154,7 @@ index b3c5a30..63dc393 100644
      }
      if (IS_DEV && measuredLength === 0) {
        warnDevOnce(
-@@ -6710,6 +6737,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -6710,6 +6747,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
      const mode = (_a3 = options == null ? void 0 : options.mode) != null ? _a3 : "sizes";
      state.sizes.clear();
      state.sizesKnown.clear();
@@ -145,7 +162,7 @@ index b3c5a30..63dc393 100644
      invalidateContainerFixedItemSizes(state);
      for (const key in state.averageSizes) {
        delete state.averageSizes[key];
-@@ -6717,9 +6745,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -6717,9 +6755,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
      state.minIndexSizeChanged = 0;
      state.scrollForNextCalculateItemsInView = void 0;
      state.pendingTotalSize = void 0;
@@ -158,7 +175,7 @@ index b3c5a30..63dc393 100644
        state.idCache.length = 0;
        state.positions.length = 0;
 diff --git a/react-native.mjs b/react-native.mjs
-index 40e87cd..7175771 100644
+index 40e87cd..ce453e6 100644
 --- a/react-native.mjs
 +++ b/react-native.mjs
 @@ -3813,6 +3813,17 @@ function getExpandedContainerPoolSize(dataLength, numContainers) {
@@ -206,7 +223,24 @@ index 40e87cd..7175771 100644
        const index = state.indexByKey.get(key);
        if (index !== void 0 && (index < startBuffered || index > endBuffered)) {
          const distance = index < startBuffered ? startBuffered - index : index - endBuffered;
-@@ -4706,12 +4717,14 @@ function runOrScheduleMVCPRecalculate(ctx) {
+@@ -4302,6 +4313,16 @@ function calculateItemsInView(ctx, params = {}) {
+     if (minIndexSizeChanged !== void 0) {
+       state.minIndexSizeChanged = void 0;
+     }
++    // Wave: when most rows in sight go at once (another order), only the ones that take their place
++    // are drawn with that change; the rest of the draw distance follows once those have faded in (#3358).
++    if (dataChanged && state.props.recycleItems && state.props.positionComponentInternal && state.idsInView.filter((id) => indexByKey.get(id) === void 0).length * 2 > state.idsInView.length) {
++      scrollBufferTop = scrollBufferBottom = Math.min(drawDistance, INITIAL_DRAW_DISTANCE) / 2;
++      updateScrollRange();
++      state.scheduledWork.timeout(() => {
++        var _a4;
++        return (_a4 = state.triggerCalculateItemsInView) == null ? void 0 : _a4.call(state);
++      }, 400, "fullDrawDistancePrewarm");
++    }
+     let protectedContainerKeys;
+     if (dataChanged && doMVCP && state.props.maintainVisibleContentPosition.data && state.didContainersLayout && state.idsInView.length > 0) {
+       const shouldRestorePosition = state.props.maintainVisibleContentPosition.shouldRestorePosition;
+@@ -4706,12 +4727,14 @@ function runOrScheduleMVCPRecalculate(ctx) {
      calculateItemsInView(ctx, { doMVCP: true });
    }
  }
@@ -225,7 +259,7 @@ index 40e87cd..7175771 100644
        set$(ctx, "otherAxisSize", otherAxisSize);
      }
    }
-@@ -4770,7 +4783,16 @@ function updateItemSizesBatch(ctx, measurements) {
+@@ -4770,7 +4793,16 @@ function updateItemSizesBatch(ctx, measurements) {
    var _a3;
    const state = ctx.state;
    const result = {};
@@ -243,7 +277,7 @@ index 40e87cd..7175771 100644
      const ownsMeasuredItem = measurement.containerId === void 0 || peek$(ctx, `containerItemKey${measurement.containerId}`) === measurement.itemKey;
      if (ownsMeasuredItem) {
        const index = state.indexByKey.get(measurement.itemKey);
-@@ -4812,7 +4834,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+@@ -4812,7 +4844,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
      }
      const size2 = resolvedMeasurementItem.fixedItemSize;
      if (size2 !== void 0 && size2 === sizesKnown.get(itemKey)) {
@@ -252,7 +286,7 @@ index 40e87cd..7175771 100644
        return { didMeasureUserScrollAnchorResetItem };
      }
    }
-@@ -4843,7 +4865,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+@@ -4843,7 +4875,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
    if (minIndexSizeChanged !== void 0) {
      state.minIndexSizeChanged = state.minIndexSizeChanged !== void 0 ? Math.min(state.minIndexSizeChanged, minIndexSizeChanged) : minIndexSizeChanged;
    }
@@ -261,7 +295,7 @@ index 40e87cd..7175771 100644
    if (didContainersLayout || checkAllSizesKnown(state, state.startBuffered, state.endBuffered)) {
      const canMaintainScrollAtEnd = shouldMaintainScrollAtEnd && !!(maintainScrollAtEnd == null ? void 0 : maintainScrollAtEnd.onItemLayout);
      return {
-@@ -5772,17 +5794,20 @@ function ScrollAdjust() {
+@@ -5772,17 +5804,20 @@ function ScrollAdjust() {
    const ctx = useStateContext();
    const bias = 1e7;
    const [scrollAdjust, scrollAdjustUserOffset] = useArr$(["scrollAdjust", "scrollAdjustUserOffset"]);
@@ -285,7 +319,7 @@ index 40e87cd..7175771 100644
        }
      }
    );
-@@ -6258,7 +6283,9 @@ function handleLayout(ctx, layoutParam, setCanRender) {
+@@ -6258,7 +6293,9 @@ function handleLayout(ctx, layoutParam, setCanRender) {
      checkThresholds(ctx);
      if (state) {
        const crossAxisPadding = state.props.horizontal ? (state.props.stylePaddingTop || 0) + (state.props.stylePaddingBottom || 0) : (state.props.stylePaddingLeft || 0) + (state.props.stylePaddingRight || 0);
@@ -296,7 +330,7 @@ index 40e87cd..7175771 100644
      }
      if (IS_DEV && measuredLength === 0) {
        warnDevOnce(
-@@ -6689,6 +6716,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -6689,6 +6726,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
      const mode = (_a3 = options == null ? void 0 : options.mode) != null ? _a3 : "sizes";
      state.sizes.clear();
      state.sizesKnown.clear();
@@ -304,7 +338,7 @@ index 40e87cd..7175771 100644
      invalidateContainerFixedItemSizes(state);
      for (const key in state.averageSizes) {
        delete state.averageSizes[key];
-@@ -6696,9 +6724,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -6696,9 +6734,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
      state.minIndexSizeChanged = 0;
      state.scrollForNextCalculateItemsInView = void 0;
      state.pendingTotalSize = void 0;

@@ -1573,10 +1573,13 @@ test("a fresh lined-up song opens space and fades in without a side flash", asyn
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const list = withAdded(1, 3);
   const renderer = await drawQueue(list);
+  const visible = { targetGlobalOriginY: 220, targetHeight: 56, windowHeight: 800 };
+  // A row also has the reorder's entrance (`useOrderFade`), which does nothing outside one.
   const entering = () =>
     renderer.root
       .findAll((node) => String(node.type) === "view" && typeof node.props.entering === "function")
-      .map((node) => node.props.entering);
+      .map((node) => node.props.entering)
+      .filter((effect) => effect(visible).animations.opacity !== undefined);
   try {
     assert.equal(entering().length, 0);
     const next = {
@@ -1589,7 +1592,6 @@ test("a fresh lined-up song opens space and fades in without a side flash", asyn
       ],
     };
     await act(() => show(next));
-    const visible = { targetGlobalOriginY: 220, targetHeight: 56, windowHeight: 800 };
     const effects = entering();
     assert.equal(effects.length, 1);
     const [fade] = effects.map((effect) => effect(visible));
