@@ -4403,6 +4403,7 @@ export type {
   HabitCell,
   HabitDay,
   HabitGrid,
+  HabitHourCell,
   HabitHours,
   HabitHoursView,
   HabitPart,

@@ -373,8 +373,16 @@ export interface HabitGrid {
   readonly summary: string;
 }
 
+/** A square of the map, with the two lines of the label that follows a finger over it. */
+export interface HabitHourCell extends HabitCell {
+  /** "Friday, 6 PM to 8 PM" */
+  readonly when: string;
+  /** "2 h 35 min · ERRA" */
+  readonly heard: string;
+}
+
 export interface HabitHoursView extends HabitGrid {
-  readonly cells: readonly HabitCell[];
+  readonly cells: readonly HabitHourCell[];
   /** "Friday at 6 PM is your time." */
   readonly line: string;
   readonly weekdays: readonly string[];
@@ -426,6 +434,11 @@ export const habitHoursView = (
       ] as const;
       return {
         shade: shadeOf(listenedMs, most),
+        when: text.hourLabel(...when),
+        heard:
+          listenedMs <= 0
+            ? text.hourLabelQuiet
+            : [shown(listenedMs), ...(artist === null ? [] : [artist])].join(" · "),
         said:
           listenedMs <= 0
             ? text.hourQuiet(...when)

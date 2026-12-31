@@ -19,6 +19,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CellGrid } from "./CellGrid";
 import { startDayFlight } from "./dayFlight";
+import { HOLD_MS, HourSlide } from "./HourSlide";
 import { HourCard, type OpenedHour } from "./HourCard";
 
 /** The weekdays' names beside the map, at font scale 1, and a square's height there. */
@@ -83,23 +84,25 @@ export function HoursMap({ hours }: { hours: readonly HabitHours[] }) {
             ))}
           </View>
           <View className="flex-1">
-            <CellGrid
-              cells={view.cells}
-              opens={everyHour}
-              summary={view.summary}
-              cellHeight={cellHeight}
-              radius={HOUR_RADIUS}
-              selected={tapped}
-              start={view.best}
-
-              onPress={(cell, place) => {
-                const songs = hours[cell]!.songs;
-                const again = cell === tapped;
-                const colour = chartShade(accent, background, view.cells[cell]!.shade);
-                setTapped(again ? null : cell);
-                setOpened(again || songs === 0 ? null : { cell, songs, colour, place });
-              }}
-            />
+            <HourSlide cells={view.cells} radius={HOUR_RADIUS}>
+              <CellGrid
+                cells={view.cells}
+                opens={everyHour}
+                summary={view.summary}
+                cellHeight={cellHeight}
+                radius={HOUR_RADIUS}
+                selected={tapped}
+                start={view.best}
+                tapWithin={HOLD_MS}
+                onPress={(cell, place) => {
+                  const songs = hours[cell]!.songs;
+                  const again = cell === tapped;
+                  const colour = chartShade(accent, background, view.cells[cell]!.shade);
+                  setTapped(again ? null : cell);
+                  setOpened(again || songs === 0 ? null : { cell, songs, colour, place });
+                }}
+              />
+            </HourSlide>
           </View>
         </View>
         {/* Its line is there before the tap, so what follows doesn't move. */}

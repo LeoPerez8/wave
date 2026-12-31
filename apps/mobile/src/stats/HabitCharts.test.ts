@@ -133,3 +133,27 @@ test("the same square tapped again closes its card, and takes no more touches me
     );
     assert.ok(listed(tree).length === 0 || card.length > 0);
   }));
+
+test("a hold carries the label from square to square with nothing read, and lifting takes it away", () =>
+  withMap((tree) => {
+    const { hold } = scope.__hour;
+    act(() => hold!.onActivate(middleOf(FRIDAY_EVENING)));
+    assert.ok(words(tree).includes("Friday, 6 PM to 8 PM"));
+    assert.ok(words(tree).includes("50 min · ERRA"));
+    act(() => hold!.onUpdate(middleOf(SATURDAY_NOON)));
+    assert.ok(words(tree).includes("Saturday, 12 PM to 2 PM"));
+    act(() => hold!.onFinalize());
+    assert.ok(!words(tree).includes("Saturday, 12 PM to 2 PM"));
+    assert.deepEqual(scope.__hour.read, []);
+  }));
+
+test("a touch as long as the hold isn't a tap", (t) =>
+  withMap((tree) => {
+    const now = t.mock.method(Date, "now", () => 0);
+    const press = tree.root.findByType("Press" as never);
+    const { x, y } = middleOf(FRIDAY_EVENING);
+    act(() => press.props.onPressIn({ nativeEvent: { locationX: x, locationY: y } }));
+    now.mock.mockImplementation(() => 400);
+    act(() => press.props.onPress());
+    assert.deepEqual(listed(tree), []);
+  }));

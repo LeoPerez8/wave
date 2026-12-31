@@ -57,6 +57,10 @@ test("the map says the hour listened most, and each hour how long and to whom", 
   assert.deepEqual(en.weekdays, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
   assert.equal(en.cells.length, 12 * 7);
   assert.equal(en.cells[friday]?.said, "Friday, 6 PM to 8 PM: 2 h 35 min, mostly ERRA");
+  assert.equal(en.cells[friday]?.when, "Friday, 6 PM to 8 PM");
+  assert.equal(en.cells[friday]?.heard, "2 h 35 min · ERRA");
+  assert.equal(en.cells[11 * 7 + 6]?.heard, "No music yet");
+  assert.equal(habitHoursView(hours!, "pt-BR").cells[friday]?.when, "Sexta, das 18h às 20h");
   assert.equal(en.cells[friday]?.shade, 1);
   assert.equal(en.cells[11 * 7 + 6]?.said, "Sunday, 10 PM to 12 AM: no music yet");
   const quiet = en.cells[0]!.shade;
