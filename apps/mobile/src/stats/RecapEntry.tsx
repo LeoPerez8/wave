@@ -12,10 +12,12 @@ import { useEffect, useState } from "react";
 import { Image, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { PlainText } from "@/components/Text";
+import { StagedSections } from "@/components/StagedSections";
 import { titleLine } from "@/components/textVariants";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { CELL, grid } from "@/catalog/grid";
 import { scheduleWhenFree } from "@/lib/backgroundWorkTurns";
+import { useTransitionOver } from "@/lib/useTransitionOver";
 import { openRecap } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
@@ -224,10 +226,11 @@ function CardFoot({ rest, ink }: { rest: string; ink: string }) {
  * Stats' Recaps row: a tile for every Recap, newest first (each year ahead of
  * its months), scrolling sideways to the screen's edges. Each tile crops its
  * field: a year's spans two columns, a month's is square. Tapping one plays its
- * stories.
+ * stories. The page comes with the tiles in sight, and the others follow it.
  */
 export function RecapsRow({ recaps }: { recaps: readonly RecapPeriod[] }) {
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width } = useWindowDimensions();
+  const arrived = useTransitionOver();
   // Keep full month names readable as system type grows, on the catalog's cell grid.
   const side = Math.ceil((TILE * Math.max(1, fontScale)) / CELL) * CELL;
   return (
@@ -237,9 +240,17 @@ export function RecapsRow({ recaps }: { recaps: readonly RecapPeriod[] }) {
       style={{ marginHorizontal: -grid.margin }}
       contentContainerStyle={{ paddingHorizontal: grid.margin, gap: TILE_GAP }}
     >
-      {recaps.map((period) => (
-        <RecapTile key={recapId(period)} period={period} side={side} />
-      ))}
+      <StagedSections
+        name="RecapsRow"
+        estimate={side}
+        gap={TILE_GAP}
+        viewport={width}
+        waitFor={arrived}
+      >
+        {recaps.map((period) => (
+          <RecapTile key={recapId(period)} period={period} side={side} />
+        ))}
+      </StagedSections>
     </ScrollView>
   );
 }

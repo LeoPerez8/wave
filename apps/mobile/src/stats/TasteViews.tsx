@@ -13,7 +13,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { BarChart } from "./BarChart";
 import { ShareBar } from "./ChartParts";
 import { RankedSongs } from "./StatsViews";
-import type { HeardOnDevice } from "./taste";
+import { readStatsDecade, type HeardOnDevice } from "./taste";
 
 /** The musical age: the number, and nothing that explains it. */
 export function MusicalAge({ age }: { age: number }) {
@@ -52,7 +52,11 @@ export function DecadesHeard({ decades }: { decades: PlaysByDecade }) {
         axis={bars.map(({ decade }) => String(decade % 100).padStart(2, "0"))}
         summary={text.decadesSummary(bars[0]!.decade, bars.at(-1)!.decade, percent, most)}
         strong={strongest}
-        onOpen={(index) => openStatsDecade(bars[index]!.decade)}
+        onOpen={(index) => {
+          const { decade } = bars[index]!;
+          readStatsDecade(decade);
+          openStatsDecade(decade);
+        }}
       />
     </View>
   );

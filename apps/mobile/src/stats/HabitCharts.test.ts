@@ -137,6 +137,17 @@ test("the same square tapped again closes its card, and takes no more touches me
     assert.ok(listed(tree).length === 0 || card.length > 0);
   }));
 
+test("closing flies the covers the card already had, not ones that load as it goes", () =>
+  withMap((tree) => {
+    const covers = () => tree.root.findAllByType("Artwork" as never);
+    tap(tree, FRIDAY_EVENING);
+    const drawn = covers();
+    assert.equal(drawn.length, 5);
+    tap(tree, FRIDAY_EVENING);
+    assert.ok(covers().every((cover) => drawn.includes(cover)));
+    assert.equal(covers().length, 5);
+  }));
+
 test("a hold carries the label from square to square with nothing read, and lifting takes it away", () =>
   withMap((tree) => {
     const { hold } = scope.__hour;

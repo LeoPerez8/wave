@@ -6,7 +6,7 @@ rows and the player.
 
 ## Theme, history and Stats changes (#3246)
 
-- Choosing a theme colour starts a radial reveal at the selected swatch. The old frame is copied off the main thread; when the copy or the new colours come late, the colours simply change (#3358). The new theme reaches the app's surfaces and controls; artwork keeps its original colours. Swatch marks change with a short crossfade.
+- Choosing a theme colour starts a radial reveal at the selected swatch. The old frame is copied off the main thread; when the copy or the new colours come late, the colours simply change; after a late copy the next ones are half the size (#3358). The new theme reaches the app's surfaces and controls; artwork keeps its original colours. Swatch marks change with a short crossfade.
 - A Look moving between Applied, Changed and Published changes its state mark and label in place. Conditional YouTube Music settings open and close with their contents and surrounding rows easing into the available space; the switch and account actions respond immediately.
 - Listening History keeps its rows in one continuous list across midnight. The date heading that follows the visible day changes in place, and moving to another date keeps the list attached to its chosen day while the visible month label changes in place.
 - When Stats changes period, keep rank numbers at their positions. Entries present in both periods move to their new ranks; newcomers fade in and departures fade out. Keep the ranking's existing tie order and chart. Discovery rankings follow the same movement when their tabs or expansion change.

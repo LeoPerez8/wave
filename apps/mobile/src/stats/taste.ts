@@ -1,6 +1,7 @@
 import { songRows, type Ranked, type StatsSong } from "@wave/client/db/statsQueries";
 import {
   decadeSongs,
+  localDay,
   longListBurstPace,
   playedReleaseKeysSteps,
   playsByDecade,
@@ -21,7 +22,13 @@ import { screenTurnEffect } from "@/lib/backgroundWork";
 import { namedWork, runSteps } from "@/lib/stepped";
 import { LibraryStore } from "@/library/LibraryStore";
 import { releaseAnswers } from "@/library/releaseAnswers";
-import { keepRecentlyOpened, libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
+import {
+  keepRecentlyOpened,
+  libraryQuery,
+  peekLibraryQuery,
+  useLibraryQuery,
+  type LibraryQuery,
+} from "@/library/sharedQueries";
 import { typedReleaseDates } from "@/library/typedReleaseDates";
 
 /** What was heard on a device, its top songs' rows loaded. */
@@ -37,6 +44,8 @@ export interface StatsTaste {
   readonly decades: PlaysByDecade | null;
   readonly library: ReturnType<typeof statsLibraryHeard>;
   readonly devices: readonly HeardOnDevice[];
+  /** The songs the decades count, for the page a bar opens. */
+  readonly released: Effect.Success<typeof releasedSongs>;
 }
 
 const READS = { plays: true, tracks: true } as const;
@@ -80,10 +89,11 @@ const rowsOf = (songs: readonly { readonly id: number; readonly countedPlays: nu
     });
   });
 
-const readRecapTaste = Effect.map(releasedSongs, (released) => ({
+const agesOf = (released: StatsTaste["released"]) => ({
   age: statsMusicalAge(released, new Date().getFullYear()),
   decades: playsByDecade(released),
-}));
+});
+const readRecapTaste = Effect.map(releasedSongs, agesOf);
 
 /** Recap has no device rankings or Library coverage to read. */
 export const useRecapTaste = () => {
@@ -97,7 +107,7 @@ export const useRecapTaste = () => {
 
 const readTaste = Effect.gen(function* () {
   const store = yield* LibraryStore;
-  const taste = yield* readRecapTaste;
+  const released = yield* releasedSongs;
   const now = Date.now();
   const history = yield* store.statsTasteHistory(now);
   const devices = yield* Effect.forEach(statsDevices(history.devices), (heard) =>
@@ -108,42 +118,60 @@ const readTaste = Effect.gen(function* () {
     })),
   );
   return {
-    ...taste,
+    ...agesOf(released),
+    released,
     library: statsLibraryHeard(history.library),
     devices,
   };
 });
 
-/**
- * What Taste and Library shows, or undefined while first read: once its card or the page shows. The age is
- * worked out from today, so the local day is in its key.
- */
+/** The age is worked out from today, so the local [day] is in its key. */
+const tasteOn = (day: string) =>
+  libraryQuery<StatsTaste>(`stats:taste:${day}`, DATED_READS, readTaste);
+
+/** What Taste and Library shows, or undefined while first read: once its card or the page shows. */
 export const useStatsTaste = (): StatsTaste | undefined => {
   const { day } = useLocalDay();
-  const tasteQuery = useMemo(
-    () => libraryQuery<StatsTaste>(`stats:taste:${day}`, DATED_READS, readTaste),
-    [day],
-  );
+  const tasteQuery = useMemo(() => tasteOn(day), [day]);
   useEffect(() => keepRecentlyOpened(tasteQuery), [tasteQuery]);
   return useLastDefined(useLibraryQuery<StatsTaste | undefined>(tasteQuery, undefined));
 };
+
+/**
+ * The songs of the decade starting in [decade]. Its first read takes the dates the bar tapped was
+ * drawn from: dating every song heard again left the page empty for over a second (#3358).
+ */
+const decadeOf = (decade: number | undefined): LibraryQuery<readonly Ranked<StatsSong>[]> => {
+  const query: LibraryQuery<readonly Ranked<StatsSong>[]> = libraryQuery<
+    readonly Ranked<StatsSong>[]
+  >(
+    `stats:decade:${decade}`,
+    DATED_READS,
+    decade === undefined
+      ? Effect.succeed([])
+      : Effect.suspend(() => {
+          const drawn =
+            peekLibraryQuery(query) === undefined
+              ? peekLibraryQuery(tasteOn(localDay(Date.now())))?.released
+              : undefined;
+          return Effect.flatMap(
+            drawn === undefined ? releasedSongs : Effect.succeed(drawn),
+            (songs) => rowsOf(decadeSongs(songs, decade)),
+          );
+        }),
+    LONG_LIST,
+  );
+  return query;
+};
+
+/** Starts the read of the decade a tap is about to open, so its songs come with its page. */
+export const readStatsDecade = (decade: number): void => keepRecentlyOpened(decadeOf(decade));
 
 /** The songs of the decade starting in [decade], most played first; undefined while first read. */
 export const useStatsDecade = (
   decade: number | undefined,
 ): readonly Ranked<StatsSong>[] | undefined => {
-  const decadeQuery = useMemo(
-    () =>
-      libraryQuery<readonly Ranked<StatsSong>[]>(
-        `stats:decade:${decade}`,
-        DATED_READS,
-        decade === undefined
-          ? Effect.succeed([])
-          : Effect.flatMap(releasedSongs, (songs) => rowsOf(decadeSongs(songs, decade))),
-        LONG_LIST,
-      ),
-    [decade],
-  );
+  const decadeQuery = useMemo(() => decadeOf(decade), [decade]);
   useEffect(() => keepRecentlyOpened(decadeQuery), [decadeQuery]);
   return useLibraryQuery<readonly Ranked<StatsSong>[] | undefined>(decadeQuery, undefined);
 };

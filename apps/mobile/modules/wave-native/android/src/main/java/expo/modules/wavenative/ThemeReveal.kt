@@ -10,6 +10,7 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -22,6 +23,7 @@ import android.view.animation.DecelerateInterpolator
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /**
@@ -35,6 +37,11 @@ internal object ThemeReveal {
   /** JS changes the colours at 50 ms: a copy shown after that would bring the old ones back. */
   private const val COPY_WITHIN_MS = 40L
 
+  /** The side of a copy on a phone too slow for a whole one: a quarter of the pixels to read. */
+  private const val SMALLER = 0.5f
+
+  /** Set once a whole copy came late: the next ones are smaller, drawn up to the window's size. */
+  @Volatile private var slow = false
   private var active: RevealView? = null
   private var asked = 0
   private val main = Handler(Looper.getMainLooper())
@@ -74,7 +81,7 @@ internal object ThemeReveal {
     activity: Activity,
     durationMs: Double,
     held: (Boolean) -> Unit,
-    shape: (Bitmap, Shape?) -> Shape,
+    shape: (Frame, Shape?) -> Shape,
   ) {
     val decor = activity.window.decorView as? ViewGroup ?: return held(false)
     if (decor.width <= 0 || decor.height <= 0 || durationMs <= 0) return held(false)
@@ -84,12 +91,12 @@ internal object ThemeReveal {
     active?.hold()
     copyWindow(activity, decor.width, decor.height) { frame ->
       if (request != asked) {
-        frame?.recycle()
+        frame?.release()
         return@copyWindow held(false)
       }
       val before = active
       if (frame == null || SystemClock.uptimeMillis() - since > COPY_WITHIN_MS || !decor.isAttachedToWindow) {
-        frame?.recycle()
+        frame?.release()
         before?.finish()
         return@copyWindow held(false)
       }
@@ -119,14 +126,21 @@ internal object ThemeReveal {
    * The window as last drawn, glass and hardware pictures included, which a software draw can't do.
    * Asked for on [copies] because the request itself blocks its thread before Android 14.
    */
-  private fun copyWindow(activity: Activity, width: Int, height: Int, done: (Bitmap?) -> Unit) {
+  private fun copyWindow(activity: Activity, width: Int, height: Int, done: (Frame?) -> Unit) {
     val window = activity.window
     copies.post {
       try {
-        val frame = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        PixelCopy.request(window, frame, { result ->
-          if (result == PixelCopy.SUCCESS) frame.prepareToDraw()
-          main.post { done(if (result == PixelCopy.SUCCESS) frame else null) }
+        val since = SystemClock.uptimeMillis()
+        val side = if (slow) SMALLER else 1f
+        val pixels = Bitmap.createBitmap(
+          (width * side).roundToInt().coerceAtLeast(1),
+          (height * side).roundToInt().coerceAtLeast(1),
+          Bitmap.Config.ARGB_8888,
+        )
+        PixelCopy.request(window, pixels, { result ->
+          if (SystemClock.uptimeMillis() - since > COPY_WITHIN_MS) slow = true
+          if (result == PixelCopy.SUCCESS) pixels.prepareToDraw() else pixels.recycle()
+          main.post { done(if (result == PixelCopy.SUCCESS) Frame(pixels, width, height) else null) }
         }, copies)
       } catch (_: RuntimeException) {
         main.post { done(null) }
@@ -137,13 +151,13 @@ internal object ThemeReveal {
   }
 
   /** The card alone, cut out of [frame]; null when none of it is on screen. */
-  private fun picture(frame: Bitmap, card: RevealCard): Bitmap? {
+  private fun picture(frame: Frame, card: RevealCard): Bitmap? {
     val width = card.width.toInt()
     val height = card.height.toInt()
     if (width <= 0 || height <= 0) return null
     return try {
       Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
-        Canvas(it).drawBitmap(frame, -card.left, -card.top, null)
+        frame.draw(Canvas(it), -card.left, -card.top)
       }
     } catch (_: RuntimeException) {
       null
@@ -152,15 +166,28 @@ internal object ThemeReveal {
 
   private const val TURN_SLOP_DP = 12f
 
-  /** What a reveal draws over the live app, at a place from [at] to [end]. */
-  private abstract class Shape(protected val frame: Bitmap, var at: Float, val end: Float) {
-    abstract val easing: TimeInterpolator
-    abstract fun draw(canvas: Canvas)
-    open fun release() = frame.recycle()
-    fun drawWhole(canvas: Canvas) = canvas.drawBitmap(frame, 0f, 0f, null)
+  /** The window as it was, [width] by [height], whatever size its [pixels] were copied at. */
+  private class Frame(private val pixels: Bitmap, val width: Int, val height: Int) {
+    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val place = RectF()
+
+    fun draw(canvas: Canvas, left: Float = 0f, top: Float = 0f) {
+      place.set(left, top, left + width, top + height)
+      canvas.drawBitmap(pixels, null, place, paint)
+    }
+
+    fun release() = pixels.recycle()
   }
 
-  private class Spread(frame: Bitmap, private val x: Float, private val y: Float) : Shape(frame, 0f, 1f) {
+  /** What a reveal draws over the live app, at a place from [at] to [end]. */
+  private abstract class Shape(protected val frame: Frame, var at: Float, val end: Float) {
+    abstract val easing: TimeInterpolator
+    abstract fun draw(canvas: Canvas)
+    open fun release() = frame.release()
+    fun drawWhole(canvas: Canvas) = frame.draw(canvas)
+  }
+
+  private class Spread(frame: Frame, private val x: Float, private val y: Float) : Shape(frame, 0f, 1f) {
     override val easing = DecelerateInterpolator()
     private val reach = ceil(
       hypot(max(x, frame.width - x).toDouble(), max(y, frame.height - y).toDouble()),
@@ -178,7 +205,7 @@ internal object ThemeReveal {
   }
 
   private class CardGrowth(
-    frame: Bitmap,
+    frame: Frame,
     val card: RevealCard,
     val opening: Boolean,
     from: Float,
