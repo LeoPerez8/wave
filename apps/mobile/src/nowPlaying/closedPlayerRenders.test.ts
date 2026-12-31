@@ -433,6 +433,37 @@ test("opening after a song change shows the new song with no cover transition an
   }
 });
 
+test("a song change shows the next song's star at once, and a tap still fades it (#3358)", async () => {
+  const s = scope();
+  s.sheetShown = true;
+  s.shown = {};
+  s.playback.state = { ...idle, status: "ready", isPlaying: true, item: song("a") };
+  s.queue.state = { entries, index: 0, context: { kind: "allSongs" } };
+  s.starLookup.state = {};
+  s.favorites.state = new Set([1]);
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(createElement(PlayerView, playerProps("a")));
+  });
+  const stars = () =>
+    renderer!.root
+      .findAll((node) => ["star", "starFilled"].includes(String(node.type)))
+      .map((node) => String(node.type));
+  try {
+    assert.deepEqual(stars(), ["starFilled"]);
+    await act(() => {
+      emit(s.queue, { entries, index: 1, context: { kind: "allSongs" } });
+      renderer!.update(createElement(PlayerView, playerProps("b")));
+    });
+    assert.deepEqual(stars(), ["star"], "nothing of the last song's star is left over it");
+    await act(() => emit(s.favorites, new Set([1, 2])));
+    assert.deepEqual(stars(), ["star", "starFilled"], "the same song's star fades");
+  } finally {
+    s.favorites.state = new Set();
+    await act(() => renderer?.unmount());
+  }
+});
+
 test("shown, the player shows why playback stopped in the album's place", async () => {
   const s = scope();
   s.sheetShown = true;
