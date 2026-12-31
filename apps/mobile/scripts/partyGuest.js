@@ -3,6 +3,7 @@ import { growingLibraryMatches } from "../../../packages/core/src/ytMusic.ts";
 import { partyEn } from "../../../packages/core/src/catalogue/partyEn.ts";
 import { partyPtBr } from "../../../packages/core/src/catalogue/partyPtBr.ts";
 import { createCovers } from "./partyCovers.ts";
+import { createPlane } from "./partyPlane.js";
 
 /** Songs added to the list each time the guest nears its end. */
 const PAGE = 30;
@@ -175,14 +176,18 @@ function requestRow(item) {
 function showRequests() {
   const all = guest?.history ?? [];
   if (!all.length) return;
+  const answers = [];
   for (const item of all) {
     const receipt = receipts[item.id];
     if (receipt) {
+      if (item.status === "waiting" && receipt.status !== "waiting") answers.push(item);
       item.status = receipt.status;
       item.position = receipt.position;
     }
     if (ended && item.status === "waiting") item.status = "missed";
   }
+  if (answers.length)
+    write(answered, answers.map((item) => item.title + " · " + statusOf(item)).join(". "));
   save();
   const sorted = [...all].sort(
     (a, b) => rank(a) - rank(b) || (a.status === "queued" ? a.position - b.position : 0),
@@ -217,19 +222,39 @@ function say(message) {
   toast.textContent = message;
   if (message) toastTimer = setTimeout(() => say(""), 6000);
 }
-const foot = node("footer", "", "foot", notice, toast, dock);
+/** The host's answers in words, for whoever doesn't see the planes. */
+const answered = live(node("p", "", "sr"));
+const foot = node("footer", "", "foot", notice, toast, answered, dock);
+
+// The planes. An answer from while the guest was away is only shown: nobody saw it leave.
+/** The page hears of what it missed within a poll of coming back. */
+const CATCH_UP = 5000;
+let offline = false;
+let backAt = -Infinity;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "hidden") backAt = Date.now();
+});
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+function canMove(row) {
+  if (document.visibilityState === "hidden" || Date.now() - backAt < CATCH_UP) return false;
+  if (offline || calm.matches || sheet.open || !row.isConnected || !row.animate) return false;
+  const { top, bottom } = row.getBoundingClientRect();
+  return bottom > 0 && top < innerHeight;
+}
 
 // Requesting a song.
-let sending = false;
+/** The song whose request is on its way to the phone. */
+let sending = null;
 let lastRequest = -Infinity;
 async function request(song) {
   // iOS keeps the keyboard open over the bar and its messages.
   search.blur();
-  if (sending) return;
+  if (sending !== null) return;
   if (Date.now() - lastRequest < 5000) return say(text.cooldown);
   lastRequest = Date.now();
-  sending = true;
+  sending = song.id;
   say("");
+  patchRows();
   try {
     const response = await post("/request", { id: song.id, guest: guest.id, name: guest.name });
     if (response.status === 429) return say(text.cooldown);
@@ -246,13 +271,13 @@ async function request(song) {
           status: "waiting",
         });
       showRequests();
-      patchRows();
     } else if (result.kind === "guestLimit") say(text.limit(result.limit));
     else say(result.kind === "queued" ? text.queuedAt(result.position) : text[result.kind]);
   } catch {
     say(text.offline);
   } finally {
-    sending = false;
+    sending = null;
+    patchRows();
   }
 }
 
@@ -297,6 +322,7 @@ function standing(song) {
   // is authoritative for this guest's own request.
   const own = guest.history?.find((item) => item.token === song.id && LIVE.includes(item.status));
   if (own) return own;
+  if (song.id === sending) return { status: "waiting" };
   if (song.id === state.playing?.id) return { status: "playing" };
   const position = state.queued?.[song.id];
   return position > 0 ? { status: "queued", position } : null;
@@ -307,6 +333,7 @@ function songRow(song) {
   button.addEventListener("click", () => request(song));
   const label = node("span");
   label.tabIndex = -1;
+  const plane = icon("plane");
   const el = node(
     "li",
     "",
@@ -320,8 +347,19 @@ function songRow(song) {
       node("small", "", "", node("span", song.credit, "t"), ago),
     ),
     button,
+    plane,
     label,
   );
+  const show = createPlane({
+    row: el,
+    button,
+    plane,
+    label,
+    dock,
+    sky: foot,
+    copy: (style, value) => node("i", value, style),
+    canMove,
+  });
   return {
     el,
     patch() {
@@ -329,23 +367,26 @@ function songRow(song) {
       const played = state.played?.[song.id];
       const minutes = played ? Math.max(0, Math.floor((Date.now() - played) / 60000)) : 30;
       write(ago, !status && minutes < 30 ? "\u00a0· " + text.playedAgo(minutes) : "");
-      if (status) {
-        write(label, statusOf(status));
-        label.className = statusStyle(status.status);
-        label.hidden = false;
+      show(status ? (status.status === "waiting" ? "wait" : "set") : "ask", () => {
+        const { activeElement } = document;
+        button.hidden = !!status;
+        label.hidden = !status;
+        plane.hidden = status?.status !== "waiting";
         // The guest may have scrolled away since.
-        if (document.activeElement === button) label.focus({ preventScroll: true });
-        button.hidden = true;
-        return;
-      }
-      const vote = waiting.has(song.id);
-      write(button, vote ? "+1" : text.ask);
-      button.setAttribute(
-        "aria-label",
-        vote ? text.voteSong(song.title) : text.askSong(song.title),
-      );
-      button.hidden = false;
-      label.hidden = true;
+        const pass = (from, to) => activeElement === from && to.focus({ preventScroll: true });
+        if (status) {
+          write(label, statusOf(status));
+          label.className = statusStyle(status.status);
+          return pass(button, label);
+        }
+        const vote = waiting.has(song.id);
+        write(button, vote ? "+1" : text.ask);
+        button.setAttribute(
+          "aria-label",
+          vote ? text.voteSong(song.title) : text.askSong(song.title),
+        );
+        pass(label, button);
+      });
     },
   };
 }
@@ -501,7 +542,6 @@ function finish(update) {
 }
 
 let revision = -1;
-let offline = false;
 async function poll() {
   try {
     const update = await read("/state?since=" + revision);

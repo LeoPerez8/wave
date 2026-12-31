@@ -118,6 +118,14 @@ left edge.
 - **An accepted party request** goes down to its song's row and turns into it on the way. A place out
   of sight takes it to the edge of the list, where it fades. Scrolling or dragging ends the flight
   and shows the row. One accepted by a swipe has already left sideways, so its song fades in.
+- **A guest's request is a paper plane.** On the guest page, Request folds into a small plane that
+  waits beside Waiting. When the host accepts, it flies to Your requests and the row shows its place
+  in the queue. Each request has its own plane.
+  - It folds at the tap, before the phone answers. A refused, expired or undelivered request unfolds
+    into the button again, with no alarm: the bar and the message already say why.
+  - An answer from while the page was in the background or offline is just there, and so is one for a
+    row out of sight.
+  - The plane is never the only sign: the state stays in words, and a screen reader hears the answer.
 - An image being shared never holds a change half way: colours and copies land before it's drawn.
 - A destination that can say why it's disabled keeps that line's room, so the answer moves nothing.
 
