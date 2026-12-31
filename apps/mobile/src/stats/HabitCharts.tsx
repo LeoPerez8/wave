@@ -14,6 +14,7 @@ import { Text } from "@/components/Text";
 import { openHistoryAt } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
 
+import { MotionSwap } from "@/motion/MotionSwap";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CellGrid } from "./CellGrid";
@@ -90,11 +91,13 @@ export function HoursMap({ hours }: { hours: readonly HabitHours[] }) {
         </View>
         {/* Its line is there before the tap, so what follows doesn't move. */}
         <View style={{ minHeight: FOOTNOTE_LINE * fontScale, marginTop: CELL }}>
-          {tapped !== null && (
-            <Text variant="footnote" tone="secondary" accessibilityLiveRegion="polite">
-              {view.cells[tapped]?.said}
-            </Text>
-          )}
+          <MotionSwap swapKey={tapped === null ? undefined : String(tapped)} wraps>
+            {tapped !== null && (
+              <Text variant="footnote" tone="secondary" accessibilityLiveRegion="polite">
+                {view.cells[tapped]?.said}
+              </Text>
+            )}
+          </MotionSwap>
         </View>
       </View>
     </View>

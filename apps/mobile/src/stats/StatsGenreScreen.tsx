@@ -102,7 +102,7 @@ function Genre({ family, period }: { family: string; period: StatsPeriod }) {
           ]}
         />
       </View>
-      <MotionSlot>
+      <MotionSlot swapKey={page === undefined ? "loading" : "ready"}>
         {tab === "songs" && (
           <View style={{ paddingBottom: CELL }}>
             {page === undefined ? (

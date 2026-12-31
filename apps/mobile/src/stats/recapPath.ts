@@ -35,3 +35,33 @@ export const recapPosterShownAt = (progress: number): number => {
   "worklet";
   return sceneStep(progress, 0.35, 0.75);
 };
+
+/** Where a poster has a cover: its middle in the window, its side, tilt and whether it's a circle. */
+export interface CoverPlace {
+  readonly x: number;
+  readonly y: number;
+  readonly size: number;
+  readonly angle: number;
+  readonly round: boolean;
+}
+
+/** A cover on its way from its place on the poster to the middle of a window [width] by [height]. */
+export const coverGrowthAt = (
+  progress: number,
+  from: CoverPlace | undefined,
+  width: number,
+  height: number,
+) => {
+  "worklet";
+  if (from === undefined) return { opacity: progress, radius: 0, x: 0, y: 0, angle: 0, scale: 1 };
+  const size = Math.min(width, height);
+  return {
+    // The poster draws the same cover under it: only a crop that differs shows in this fade.
+    opacity: sceneStep(progress, 0, 0.12),
+    radius: from.round ? mix(size / 2, 0, progress) : 0,
+    x: mix(from.x - width / 2, 0, progress),
+    y: mix(from.y - height / 2, 0, progress),
+    angle: mix(from.angle, 0, progress),
+    scale: mix(from.size / size, 1, progress),
+  };
+};

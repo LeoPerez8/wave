@@ -1,4 +1,4 @@
-import { memo, useContext, type ReactNode } from "react";
+import { memo, useContext, useRef, type ComponentRef, type ReactNode } from "react";
 import { Image, View } from "react-native";
 
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
@@ -26,11 +26,13 @@ import type { CoverIdentity } from "@/catalog/songArtwork";
 import { FlightEnd, useFlightProgress } from "@/motion/FlightLayer";
 import { sceneStep } from "@/motion/sceneStep";
 import { ImageCaptureContext, useCapturedImage, type ImageCapture } from "@/share/imageCapture";
+import { measureRectNow } from "@/motion/measureRect";
 import type { LoadedRecap } from "./Stats";
+import type { CoverPlace } from "./recapPath";
 import { useRecapFieldImage, useRecapPosterTint } from "./recapFields";
 
 const GROUND = "#101116";
-type Expand = (cover: (size: number) => ReactNode) => void;
+type Expand = (cover: (size: number) => ReactNode, from: CoverPlace | undefined) => void;
 type Taste = Pick<StatsTaste, "age" | "decades">;
 
 function posterContent(recap: LoadedRecap) {
@@ -85,6 +87,30 @@ function posterContent(recap: LoadedRecap) {
     albumIdentity,
     artists,
   };
+}
+
+/** Over a picture: opens it, saying where its middle is in the window. */
+function ExpandButton({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: (middle: { x: number; y: number } | undefined) => void;
+}) {
+  const place = useRef<ComponentRef<typeof View>>(null);
+  return (
+    <TextButton
+      label={label}
+      accessibilityLabel={label}
+      className="absolute inset-0"
+      onPress={() => {
+        const at = measureRectNow(place.current);
+        onPress(at && { x: (at.left + at.right) / 2, y: (at.top + at.bottom) / 2 });
+      }}
+    >
+      <View ref={place} collapsable={false} className="absolute inset-0" />
+    </TextButton>
+  );
 }
 
 /** Fixed artboard geometry shared by all poster designs. */
@@ -188,14 +214,15 @@ function posterLayout(
     >
       {render(size * scale, "cover")}
       {expand && (
-        <TextButton
+        <ExpandButton
           label={label}
-          accessibilityLabel={label}
-          className="absolute inset-0"
-          onPress={() => expand((size) => render(size, "contain"))}
-        >
-          <View />
-        </TextButton>
+          onPress={(middle) =>
+            expand(
+              (size) => render(size, "contain"),
+              middle && { ...middle, size: size * scale, angle, round },
+            )
+          }
+        />
       )}
     </View>
   );

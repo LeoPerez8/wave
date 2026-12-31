@@ -2,13 +2,23 @@ import {
   chartCellAt,
   chartCellRect,
   chartShade,
+  MOTION_MS,
   type HabitCell,
   type OverlayRect,
 } from "@wave/core";
 import { useRef, useState, type ComponentRef } from "react";
-import { View, type AccessibilityActionEvent, type LayoutChangeEvent } from "react-native";
+import {
+  StyleSheet,
+  View,
+  type AccessibilityActionEvent,
+  type LayoutChangeEvent,
+} from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
 import { measureRectNow } from "@/motion/measureRect";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { enterContent } from "@/motion/MotionSlot";
+import { useGlide } from "@/motion/useGlide";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -17,6 +27,49 @@ const GAP = 2;
 const RINGED_RADIUS = 1;
 /** Seven days down each column. */
 const ROWS = 7;
+
+type Size = { width: number; height: number };
+
+/** The ring round the square tapped, sliding to the next one from where it is. */
+function CellRing({ index, count, radius }: { index: number; count: number; radius: number }) {
+  const [grid, setGrid] = useState<Size | null>(null);
+  return (
+    <View
+      pointerEvents="none"
+      style={StyleSheet.absoluteFill}
+      onLayout={({ nativeEvent }) => setGrid(nativeEvent.layout)}
+    >
+      {grid !== null && (
+        <SlidingRing
+          at={chartCellRect(index, count, ROWS, grid.width, grid.height, GAP)}
+          radius={radius}
+        />
+      )}
+    </View>
+  );
+}
+
+function SlidingRing({ at, radius }: { at: OverlayRect; radius: number }) {
+  const reduced = useReducedMotion();
+  const x = useGlide(at.left, MOTION_MS.tabSwitch);
+  const y = useGlide(at.top, MOTION_MS.tabSwitch);
+  const place = useAnimatedStyle(() => ({
+    transform: [{ translateX: x.get() }, { translateY: y.get() }],
+  }));
+  return (
+    <Animated.View
+      entering={reduced ? undefined : enterContent}
+      className="absolute border-2 border-foreground"
+      style={[
+        { width: at.right - at.left, height: at.bottom - at.top, borderRadius: radius },
+        place,
+      ]}
+    >
+      {/* The ring stands clear of the square, which may be as bright. */}
+      <View className="flex-1 border border-background" style={{ borderRadius: RINGED_RADIUS }} />
+    </Animated.View>
+  );
+}
 
 /**
  * A static grid of squares in shades of the theme's primary colour, down each column from Monday:
@@ -117,19 +170,13 @@ export function CellGrid({
               {column.map((cell, row) => (
                 <View
                   key={row}
-                  className={selected === at * ROWS + row ? "border-2 border-foreground" : ""}
-                  style={[
-                    cellHeight === undefined ? { aspectRatio: 1 } : { height: cellHeight },
-                    { borderRadius: radius },
-                    // The ring stands clear of the square, which may be as bright.
-                    selected === at * ROWS + row && { padding: 1 },
-                  ]}
+                  style={cellHeight === undefined ? { aspectRatio: 1 } : { height: cellHeight }}
                 >
                   {cell !== null && (
                     <View
                       className="flex-1"
                       style={{
-                        borderRadius: selected === at * ROWS + row ? RINGED_RADIUS : radius,
+                        borderRadius: radius,
                         backgroundColor: chartShade(accent, background, cell.shade),
                       }}
                     />
@@ -139,6 +186,7 @@ export function CellGrid({
             </View>
           ))}
         </View>
+        {selected !== null && <CellRing index={selected} count={cells.length} radius={radius} />}
       </Press>
     </View>
   );

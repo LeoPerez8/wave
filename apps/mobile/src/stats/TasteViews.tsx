@@ -7,6 +7,7 @@ import { CELL } from "@/catalog/grid";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Text } from "@/components/Text";
 import { openStatsDecade, openStatsNeverPlayed } from "@/library/routes";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { useLocalisation } from "@/localisation/localisation";
 
 import { BarChart } from "./BarChart";
@@ -98,9 +99,11 @@ export function DevicesHeard({ devices }: { devices: readonly HeardOnDevice[] })
         onSelect={setChosen}
         segments={devices.map(({ device }) => ({ id: device, label: text.device[device] }))}
       />
-      <Text variant="body" accessibilityLabel={line.spoken}>
-        {line.text}
-      </Text>
+      <MotionSwap swapKey={shown.device} wraps>
+        <Text variant="body" accessibilityLabel={line.spoken}>
+          {line.text}
+        </Text>
+      </MotionSwap>
       <RankedSongs
         key={shown.device}
         ranking={shown.songs}

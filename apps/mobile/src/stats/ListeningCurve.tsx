@@ -244,6 +244,7 @@ export function ListeningCurve({
     <TitledSection
       titleLines={titleLines}
       title={current.title}
+      titleSwap={selected ? "inspecting" : listening.period}
       top={CELL * 2}
       open={{
         hint: strings.stats.opens(strings.statsListening.title),

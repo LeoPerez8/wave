@@ -27,6 +27,7 @@ export function TitledSection({
   titleLines,
   action,
   open,
+  titleSwap,
   titlePlace,
   titleAway = false,
   note,
@@ -47,6 +48,11 @@ export function TitledSection({
    * end, and screen readers hear [hint] ("Opens Habits").
    */
   open?: { readonly hint: string; readonly onPress: () => void } | undefined;
+  /**
+   * An [open] section's title fades to its next one as this changes. Titles that follow a finger
+   * keep it the same, and change plainly.
+   */
+  titleSwap?: string | undefined;
   /** Where a copy of an [open] section's title leaves from as its page opens. */
   titlePlace?: Ref<ComponentRef<typeof View>> | undefined;
   /** Whether that copy is away, so the title leaves its place to it. */
@@ -84,14 +90,16 @@ export function TitledSection({
     // The button fills a target's height out of the room around the title, which stays in place.
     const reach = Math.min(gap, Math.max(0, (CELL * 6 - actionLineHeight) / 2));
     const line = (
-      <Text
-        variant="title3"
-        weight={500}
-        numberOfLines={titleLines ? undefined : 1}
-        className="shrink"
-      >
-        {title}
-      </Text>
+      <MotionSwap swapKey={titleSwap} style={{ flexShrink: 1 }}>
+        <Text
+          variant="title3"
+          weight={500}
+          numberOfLines={titleLines ? undefined : 1}
+          className="shrink"
+        >
+          {title}
+        </Text>
+      </MotionSwap>
     );
     return (
       <View style={{ marginTop: above - reach, gap: gap - reach }}>

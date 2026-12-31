@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
+import { createElement, type ComponentProps } from "react";
 import { act, create } from "react-test-renderer";
 
 import { UNDERLINE_WAVE, type OrbitSong, type ServedOrbit } from "@wave/core";
@@ -119,6 +119,11 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
     `),
     "react-native-worklets": stubModule(
       "export const scheduleOnRN = (fn, ...args) => fn(...args);",
+    ),
+    // The shared marks and swaps have their own tests: here, only what they show.
+    "@/motion/MotionSwap": stubModule("export const MotionSwap = ({ children }) => children;"),
+    "@/motion/MotionPresence": stubModule(
+      "export const MotionPresence = ({ shown, children }) => (shown ? children : null);",
     ),
     "@/motion/heldTouchFree": stubModule(
       `export const heldTouchFree = {get: () => !${shared}.held};`,
@@ -354,7 +359,7 @@ test("listening and cover updates leave other people's song cards mounted and id
     show({ kind: "listening", song: playing });
     update();
     assert.equal(lineButton(renderer)?.props.accessibilityLabel, "Eva is listening to Civil War");
-    const entering = renderer.root.find(
+    const entering = lineButton(renderer)!.find(
       (node) => node.type === ("view" as never) && typeof node.props.entering === "function",
     );
     assert.equal(entering.props.entering().initialValues.opacity, 0);
@@ -444,6 +449,34 @@ test("without a line, the head has no line button", async () => {
   const renderer = await renderWithLine(null);
   assert.equal(lineButton(renderer), undefined);
   await act(async () => renderer.unmount());
+});
+
+test("the ring slides to the person chosen, and is simply there where the strip opens", async (t) => {
+  const original = harness.shown;
+  harness.shown = {
+    carousels: ["eva", "luz"].map((accountId) => ({
+      orbit: { ...eva, accountId, name: accountId },
+      line: null,
+    })),
+    invitation: false,
+    edit: [],
+  };
+  const tree = await renderSection(homeSelection(false).selection);
+  t.after(() => {
+    act(() => tree.unmount());
+    harness.shown = original;
+  });
+  const ring = () =>
+    tree.root.find(
+      (node) => node.type === "view" && /border-foreground/.test(node.props.className ?? ""),
+    ).props.style[1].transform[0].translateX;
+  const opened = ring();
+  const props = tree.root.findByType(OtherOrbitsSection).props as ComponentProps<
+    typeof OtherOrbitsSection
+  >;
+  act(() => tree.root.findByProps({ accessibilityLabel: "luz" }).props.onPress());
+  act(() => tree.update(createElement(OtherOrbitsSection, props)));
+  assert.ok(ring() > opened);
 });
 
 test("each live portrait has the native underline sized by its own name, even when unselected", async (t) => {

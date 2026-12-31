@@ -66,6 +66,7 @@ const [{ default: StatsScreen }] = await loadWithStubs<
       "@/components/Text": { Text: `"text"` },
       "@/motion/Press": { Press: `"press"` },
       "@/motion/MotionSlot": { MotionSlot: `({ children }) => children` },
+      "@/home/ShelfSlot": { ShelfSlot: `({ children }) => children` },
       "@/motion/Crossfade": { Crossfade: `({ children }) => children` },
       "@/theme/useThemeColor": { useThemeColor: `() => "grey"` },
       "@tabler/icons-react-native/IconChevronRight": { default: `"chevron"` },

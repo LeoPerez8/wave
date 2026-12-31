@@ -17,7 +17,9 @@ import {
   type DjMode,
 } from "@wave/core";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
+import { Crossfade } from "@/motion/Crossfade";
 import { MotionSlot } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, View, useWindowDimensions } from "react-native";
@@ -191,6 +193,9 @@ export function DjCard() {
   const { width, fontScale } = useWindowDimensions();
   const isJam = mode === "jam";
   const faceCount = isJam ? (jam?.faces.length ?? 0) : faces.length;
+  const faceKey = (isJam ? (jam?.faces ?? []).map(({ id }) => id) : faces.map(({ key }) => key))
+    .slice(0, SLOTS.length)
+    .join("\n");
   const portraitWidth = faceCount === 0 ? 0 : CELL * 16;
   // The switch must stay on the same row when one mode has more photos.
   const stacked = width - grid.margin * 2 - CELL * 16 - 2 * PADDING < 166 * fontScale;
@@ -231,18 +236,20 @@ export function DjCard() {
         accessibilityElementsHidden
         style={{ ...absoluteFill }}
       >
-        {ORDER.map((rank) => {
-          if (isJam) return personFace(jam?.faces[rank], rank);
-          const tile = faces[rank];
-          return tile === undefined ? null : (
-            <Face
-              key={tile.key}
-              tile={tile}
-              artist={tile.libraryId === null ? undefined : artists.get(tile.libraryId)}
-              slot={SLOTS[rank]}
-            />
-          );
-        })}
+        <Crossfade swapKey={faceKey}>
+          {ORDER.map((rank) => {
+            if (isJam) return personFace(jam?.faces[rank], rank);
+            const tile = faces[rank];
+            return tile === undefined ? null : (
+              <Face
+                key={tile.key}
+                tile={tile}
+                artist={tile.libraryId === null ? undefined : artists.get(tile.libraryId)}
+                slot={SLOTS[rank]}
+              />
+            );
+          })}
+        </Crossfade>
       </View>
       <View
         pointerEvents="box-none"
@@ -280,9 +287,11 @@ export function DjCard() {
           accessibilityElementsHidden
           style={{ flexGrow: 1, justifyContent: "center", paddingBottom: CELL }}
         >
-          <Text variant="footnote" weight={500} tone="foreground" numberOfLines={1}>
-            {failure ?? namesLine}
-          </Text>
+          <MotionSwap swapKey={failure ?? namesLine}>
+            <Text variant="footnote" weight={500} tone="foreground" numberOfLines={1}>
+              {failure ?? namesLine}
+            </Text>
+          </MotionSwap>
         </View>
         <TextButton
           label={label}
@@ -305,7 +314,7 @@ export function DjCard() {
         >
           <View className="flex-row items-center justify-center" style={{ gap: CELL / 2 }}>
             <View style={{ width: ICON.button.size, height: ICON.button.size }}>
-              <MotionSlot swapKey={loading ? "loading" : "ready"}>
+              <MotionSlot swapKey={loading ? "loading" : pickPeople ? "pick" : "ready"}>
                 <View className="items-center justify-center" style={{ height: ICON.button.size }}>
                   {loading ? (
                     <ActivityIndicator size="small" color="#000000" />
@@ -326,16 +335,18 @@ export function DjCard() {
                 </View>
               </MotionSlot>
             </View>
-            <Text
-              variant="body"
-              weight={600}
-              tone="none"
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={{ color: "#000000", flexShrink: 1 }}
-            >
-              {label}
-            </Text>
+            <MotionSwap swapKey={label} hug style={{ flexShrink: 1 }}>
+              <Text
+                variant="body"
+                weight={600}
+                tone="none"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                style={{ color: "#000000", flexShrink: 1 }}
+              >
+                {label}
+              </Text>
+            </MotionSwap>
           </View>
         </TextButton>
       </View>

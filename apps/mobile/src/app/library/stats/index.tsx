@@ -23,6 +23,7 @@ import {
   useStatsListening,
   useTopSongs,
 } from "@/stats/hooks";
+import { ShelfSlot } from "@/home/ShelfSlot";
 import { GenrePodium } from "@/stats/GenrePodium";
 import { MostPlayed } from "@/stats/MostPlayed";
 import { NearScreen } from "@/stats/NearScreen";
@@ -77,35 +78,53 @@ export default function StatsScreen() {
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
       >
         <StagedSections name="StatsSections" estimate={STATS_SECTION_ESTIMATE}>
-          {recaps !== undefined && recaps.length > 0 && (
-            <TitledSection title={strings.stats.recaps} first>
-              <RecapsRow recaps={recaps} />
-            </TitledSection>
-          )}
+          <ShelfSlot>
+            {recaps !== undefined && recaps.length > 0 && (
+              <TitledSection title={strings.stats.recaps} first>
+                <RecapsRow recaps={recaps} />
+              </TitledSection>
+            )}
+          </ShelfSlot>
           <View style={{ marginTop: CELL * 2 }}>
             <PeriodTabs period={period} onChange={choose} />
           </View>
           <StatsTotal listening={listening} flight={flight} />
-          {topSongs?.length === 0 && <NothingPlayed period={songsPeriod} />}
+          {/* Each mounts its slot with its first read, so only a change of period moves it. */}
+          {topSongs !== undefined && (
+            <ShelfSlot>{topSongs.length === 0 && <NothingPlayed period={songsPeriod} />}</ShelfSlot>
+          )}
           <NearScreen scroll={scroll} ready={ready}>
             {(near) => <StatsPageCards near={near} />}
           </NearScreen>
-          {topSongs !== undefined && topSongs.length > 0 && (
-            <MostPlayed songs={topSongs} period={period} ranking={ranking} onRanking={setRanking} />
+          {topSongs !== undefined && (
+            <ShelfSlot>
+              {topSongs.length > 0 && (
+                <MostPlayed
+                  songs={topSongs}
+                  period={period}
+                  ranking={ranking}
+                  onRanking={setRanking}
+                />
+              )}
+            </ShelfSlot>
           )}
-          {genres !== undefined && genres.length > 0 && (
-            <TitledSection
-              title={strings.stats.genres}
-              open={{
-                hint: strings.stats.opens(strings.stats.genres),
-                onPress: () => openStatsGenres(period),
-              }}
-            >
-              <GenrePodium
-                genres={genres}
-                onOpen={(family) => openStatsGenre(family.key, genresPeriod)}
-              />
-            </TitledSection>
+          {genres !== undefined && (
+            <ShelfSlot>
+              {genres.length > 0 && (
+                <TitledSection
+                  title={strings.stats.genres}
+                  open={{
+                    hint: strings.stats.opens(strings.stats.genres),
+                    onPress: () => openStatsGenres(period),
+                  }}
+                >
+                  <GenrePodium
+                    genres={genres}
+                    onOpen={(family) => openStatsGenre(family.key, genresPeriod)}
+                  />
+                </TitledSection>
+              )}
+            </ShelfSlot>
           )}
           <NearScreen scroll={scroll} ready={ready}>
             {(near) => <HoursSection near={near} />}
