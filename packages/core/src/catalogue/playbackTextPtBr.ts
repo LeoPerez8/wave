@@ -35,6 +35,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   checkYourConnectionAndTryAgain: "Verifique sua conexão e tente novamente.",
   clear: "Limpar",
   clearSearch: "Limpar busca",
+  completeWithValue: (name: string) => `Completar com ${name}`,
   /** Search's shelf of community playlists (docs/spec.md, Language). */
   communityPlaylists: "Playlists da comunidade",
   closeNowPlaying: "Fechar Tocando agora",

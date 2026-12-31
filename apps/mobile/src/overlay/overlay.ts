@@ -2,6 +2,7 @@ import { highlightedOrigin, originOfNewCard } from "@wave/core";
 import type { OverlayAlign, OverlayRect } from "@wave/core";
 import type { ReactNode } from "react";
 import { createContext, useSyncExternalStore } from "react";
+import type { SharedValue } from "react-native-reanimated";
 
 import { makeExternalStore } from "@wave/client/externalStore";
 import { readCardOriginWith } from "@/motion/cardOrigin";
@@ -49,6 +50,8 @@ export interface OverlayRequest {
    * a veil (`OverlayFill`). Its content is rendered once, as with `keepsContent`.
    */
   readonly fills?: boolean;
+  /** A floating card that forms out of what opened it: how much of it and its veil shows, 0 to 1. */
+  readonly forms?: SharedValue<number> | undefined;
   /** A full-window transition that drives its own opacity and movement. */
   readonly fillMotionMs?: number;
 }

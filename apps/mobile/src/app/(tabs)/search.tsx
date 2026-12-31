@@ -3,6 +3,7 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import { useScreenContent } from "@/lib/screenTiming";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import {
+  likeliestArtist,
   MOTION_MS,
   searchFilterSections,
   searchKeyRow,
@@ -44,6 +45,7 @@ import { perfMark, useRenderCount } from "@/perf/perf";
 import { RecentSearchList } from "@/search/RecentSearchList";
 import { rememberOpened, rememberSearch } from "@/search/recentSearches";
 import type { SongRow } from "@wave/client";
+import { makeExternalStore } from "@wave/client/externalStore";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import {
   listedTrackItem,
@@ -74,6 +76,8 @@ import { usePlayableGeniusHits } from "@/search/playableGeniusHits";
 import { geniusHitLookup } from "@/search/GeniusHitActions";
 import { geniusHitOpener } from "@wave/client/geniusHitMenu";
 import { openRecognize, recognizeAvailable } from "@/recognize/RecognizeCard";
+import { growRecognize } from "@/recognize/RecognizeGrowth";
+import type { Completions } from "@/search/ArtistCompletion";
 import { useSearchRequests } from "@/search/queryRequest";
 import { useYtMusicSection } from "@/search/ytMusicSearch";
 import { useSearchFieldFocus } from "@/search/fieldFocus";
@@ -97,7 +101,9 @@ const NO_GENIUS_HITS: readonly GeniusLyricsHit[] = [];
 const NO_FILTERS: readonly SearchFilter[] = [];
 
 /** Search's Recognize Song button opens the listening card; none in a build without Recognize. */
-const recognizeSong = recognizeAvailable ? () => openRecognize() : undefined;
+const recognizeSong = recognizeAvailable
+  ? (from: Parameters<typeof growRecognize>[0]) => growRecognize(from, openRecognize)
+  : undefined;
 
 /**
  * The Search tab: results update as you type, grouped by type under a top
@@ -129,6 +135,7 @@ export default function SearchScreen() {
   // The tab's tap raises the keyboard; the Library is read only once it has.
   const focus = useSearchFieldFocus(field);
 
+  const [completions] = useState<Completions>(() => makeExternalStore<string | null>(null));
   const typed = useRef("");
   const commands = useRef<SearchCommands>(null);
   const submit = useCallback(() => commands.current?.submit(typed.current), []);
@@ -180,12 +187,14 @@ export default function SearchScreen() {
           onFocusChange={focus.onFocusChange}
           onRecognize={recognizeSong}
           glyphFlight={SEARCH_GLYPH}
+          completions={completions}
         />
       </View>
       <SearchFilterPills on={filters} onToggle={toggleFilter} />
       <SearchContent
         query={deferredQuery}
         typed={typed}
+        completions={completions}
         commands={commands}
         libraryWanted={focus.libraryWanted}
         filters={filters}
@@ -209,6 +218,7 @@ type SearchCommands = {
 const SearchContent = memo(function SearchContent({
   query,
   typed,
+  completions,
   commands,
   libraryWanted,
   filters,
@@ -220,6 +230,7 @@ const SearchContent = memo(function SearchContent({
 }: {
   query: string;
   typed: RefObject<string>;
+  completions: Completions;
   commands: RefObject<SearchCommands | null>;
   libraryWanted: boolean;
   filters: readonly SearchFilter[];
@@ -264,6 +275,16 @@ const SearchContent = memo(function SearchContent({
         : namedSongOnTop(libraryResults, query, find(namedInLibrary)),
     [libraryResults, namedInLibrary, find, query],
   );
+  // The field offers the rest of the name, for the text it has by then. While the next letter is
+  // still being searched for, the last answer stands.
+  const artist = useMemo(() => {
+    const found = matches?.groups.find(({ kind }) => kind === "artist")?.items ?? [];
+    const artists = found.flatMap((hit) => (hit.kind === "artist" ? [hit.artist] : []));
+    return likeliestArtist(query, artists);
+  }, [matches, query]);
+  useEffect(() => {
+    if (matches !== null || !active) completions.set(artist);
+  }, [completions, artist, matches, active]);
   const placement = useSongsInPlace(holding, view?.songs ?? NO_YT_SONGS, find);
   // Lyrics read their word index once typing pauses, or on submit; the rest answers from memory.
   const {

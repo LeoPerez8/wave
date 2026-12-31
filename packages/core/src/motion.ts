@@ -65,6 +65,10 @@ export const MOTION_MS = {
   playerToAlbum: 720,
   /** The Search button's glyph flying into the field and drawing its underline, and back. */
   searchGlyph: 520,
+  /** Recognize's bars spreading along Search's field and going down to its card, and back. */
+  recognizeGrowth: 900,
+  /** The rest of an artist's name turning to ink in Search's field once taken. */
+  nameCompleted: 260,
   /** A tapped Search filter sliding to the front of the pills, and its section rising. */
   filterToFront: 420,
   /** How much later each pill makes room for it than the one before. */

@@ -57,6 +57,7 @@ import expo.modules.wavenative.launcher.LauncherIconSwitcher
 import expo.modules.wavenative.launcher.TaskIcon
 import expo.modules.wavenative.launch.LaunchTheme
 import expo.modules.wavenative.launch.LaunchThemeStore
+import expo.modules.wavenative.locale.KeyboardLetters
 import expo.modules.wavenative.locale.PreferredLanguages
 import expo.modules.wavenative.locale.PreferredLanguageObserver
 import expo.modules.wavenative.lookup.AutoFixJobs
@@ -560,6 +561,11 @@ class WaveNativeModule : Module() {
     AsyncFunction("readClipboardText") {
       val clipboard = context.getSystemService(ClipboardManager::class.java)
       clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+    }.runOnQueue(Queues.MAIN)
+
+    /** Whether the keyboard is turning the letters typed so far into others (`KeyboardLetters`). */
+    AsyncFunction("keyboardConverts") {
+      KeyboardLetters.converting(appContext.currentActivity?.currentFocus)
     }.runOnQueue(Queues.MAIN)
 
     /**

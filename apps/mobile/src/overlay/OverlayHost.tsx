@@ -819,8 +819,13 @@ function OverlayCard({
       ? { ...shape.tint, borderRadius: shape.radius, backgroundColor: tintColour }
       : { width: 0, height: 0 };
   });
+  const { forms } = entry.request;
   const veilStyle = useAnimatedStyle(() => ({
-    opacity: idle ? (preview.get() ? 1 : 0) : Math.max(progress.get(), veilShown.get()),
+    opacity: idle
+      ? preview.get()
+        ? 1
+        : 0
+      : Math.max(progress.get(), veilShown.get()) * (forms?.get() ?? 1),
   }));
   // A floating card fades in at its final size, with no zoom under its glass (#1647). A sheet
   // slides up from the bottom edge as it enters and down as it leaves, a drag adding to it.
@@ -840,7 +845,7 @@ function OverlayCard({
               },
             ],
           }
-        : { opacity: progress.get() },
+        : { opacity: progress.get() * (forms?.get() ?? 1) },
   );
   // A sheet's inner padding: room for its grabber on top, the gesture bar's inset at its foot.
   const paddingTop = sheet ? (expandable ? CELL * 6 : SHEET_GRAB) : OVERLAY_PADDING.vertical;
