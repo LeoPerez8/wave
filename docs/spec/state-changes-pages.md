@@ -79,6 +79,10 @@ rows and the player.
   pairs its covers by row, so a narrowed grid mostly fades.
 - The A–Z spine fades as it comes and goes, but rows take their new width at once: easing it would lay
   out every row on every frame.
+- **A chosen filter comes to the front (#3331).** Its pill slides to the start of the row as its section
+  goes to the top of the results: rows already in sight slide up, and those further down rise into
+  place together. Turning it off sends the pill back, from wherever it is. The pills never change
+  places for a screen reader, so its focus stays on the one tapped.
 - In Search, Show all and the filters slide and fade the Library's rows. Typing never does, because
   the results change with each letter.
 - A playlist's history moves the same way as its days, search and filters change it. The search field

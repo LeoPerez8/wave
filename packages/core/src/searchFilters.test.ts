@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   searchFilterSections,
+  searchFilterShifts,
   searchSongParts,
   toggleSearchFilter,
   type NamedSong,
@@ -36,18 +37,40 @@ const counts = (some: Partial<SearchFilterCounts>): SearchFilterCounts => ({
   ...some,
 });
 
-test("several pills can be on, kept in the carousel's order; tapping an on pill turns it off", () => {
+test("a tapped pill comes to the front of those on; tapping an on pill turns it off", () => {
   const songsOn = toggleSearchFilter([], "albums");
   assert.deepEqual(songsOn, ["albums"]);
   const both = toggleSearchFilter(songsOn, "songs");
   assert.deepEqual(both, ["songs", "albums"]);
-  assert.deepEqual(toggleSearchFilter(both, "albums"), ["songs"]);
+  assert.deepEqual(toggleSearchFilter(both, "artists"), ["artists", "songs", "albums"]);
+  assert.deepEqual(toggleSearchFilter(both, "songs"), ["albums"]);
   assert.deepEqual(toggleSearchFilter(["songs"], "songs"), []);
 });
 
-test("pills on give one section each, in the carousel's order", () => {
+test("pills on stand at the front, the rest keep their order, and each goes back to its place", () => {
+  const widths = { songs: 60, coversAndRemixes: 120, albums: 50, artists: 60, lyrics: 50 };
+  const widthOf = (filter: keyof typeof widths) => widths[filter];
+  const none = { songs: 0, coversAndRemixes: 0, albums: 0, artists: 0, lyrics: 0 };
+  assert.deepEqual(searchFilterShifts([], widthOf, 4), none);
+  assert.deepEqual(searchFilterShifts(["songs"], widthOf, 4), none);
+  assert.deepEqual(searchFilterShifts(["albums"], widthOf, 4), {
+    ...none,
+    songs: 54,
+    coversAndRemixes: 54,
+    albums: -188,
+  });
+  assert.deepEqual(searchFilterShifts(["lyrics", "albums"], widthOf, 4), {
+    songs: 108,
+    coversAndRemixes: 108,
+    albums: -134,
+    artists: 54,
+    lyrics: -306,
+  });
+});
+
+test("pills on give one section each, in the pills' order", () => {
   const found = counts({ songs: 8, coversAndRemixes: 13, albums: 3, artists: 2, lyrics: 4 });
-  assert.deepEqual(searchFilterSections(["albums", "songs"], found), ["songs", "albums"]);
+  assert.deepEqual(searchFilterSections(["albums", "songs"], found), ["albums", "songs"]);
   assert.deepEqual(searchFilterSections(["coversAndRemixes"], found), ["coversAndRemixes"]);
   // None on: Search as without filters.
   assert.deepEqual(searchFilterSections([], found), []);

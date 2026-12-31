@@ -4,7 +4,6 @@ import { useScreenContent } from "@/lib/screenTiming";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import {
   MOTION_MS,
-  SEARCH_FILTERS,
   searchFilterSections,
   searchKeyRow,
   toggleSearchFilter,
@@ -183,7 +182,7 @@ export default function SearchScreen() {
           glyphFlight={SEARCH_GLYPH}
         />
       </View>
-      <SearchFilterPills pills={SEARCH_FILTERS} on={filters} onToggle={toggleFilter} />
+      <SearchFilterPills on={filters} onToggle={toggleFilter} />
       <SearchContent
         query={deferredQuery}
         typed={typed}
@@ -582,6 +581,7 @@ const SearchContent = memo(function SearchContent({
               ) : (
                 <SearchResultsList
                   query={pending ? null : query}
+                  filters={filters}
                   rows={rows}
                   onOpen={remember}
                   onShowAll={showAll}

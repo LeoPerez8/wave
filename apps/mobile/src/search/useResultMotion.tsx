@@ -1,15 +1,18 @@
-import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
-import { MOTION_MS } from "@wave/core";
-import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
+import { MOTION_MS, type SearchFilter } from "@wave/core";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Animated, {
+  Easing,
+  useAnimatedStyle,
   useSharedValue,
+  withTiming,
   type EntryAnimationsValues,
   type ExitAnimationsValues,
   type LayoutAnimationFunction,
 } from "react-native-reanimated";
 import { useScreenSight } from "@/lib/screenSight";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
-import { useRowArrivals } from "@/motion/rowArrivals";
+import { arrivedKeys, useRowArrivals } from "@/motion/rowArrivals";
 import { rowTransition } from "@/motion/rowTransition";
 import type { ResultRow } from "./rows";
 
@@ -22,6 +25,13 @@ const online = (row: ResultRow) =>
 
 type Change = { until: number; added: string[]; removed: string[] };
 
+/** The rows a screen shows: those after them come from out of sight. */
+const IN_SIGHT = 16;
+/** How far such a row rises to its place, in dp. */
+const RISE = 48;
+const RISE_EASE = Easing.out(Easing.cubic);
+const NONE: ReadonlySet<string> = new Set();
+
 const rowKey = (row: ResultRow): string => row.key;
 
 /** A recycled cell can mount long after its answer arrived. Only the keys changed by
@@ -29,13 +39,52 @@ const rowKey = (row: ResultRow): string => row.key;
  * transition belongs to Legend's container, which skips reuse for a different key.
  *
  * The Library's rows change for the same query only when the owner asks for it (Show all, a
- * filter): those that join share one fade, and keep their place in the tree as a query is typed. */
-export function useResultMotion(query: string | null, rows: readonly ResultRow[]) {
+ * filter): those that join share one fade, and keep their place in the tree as a query is typed.
+ *
+ * A filter turned on puts its section on top (#3331): its rows in sight slide up there, and those
+ * further down rise into place together. */
+export function useResultMotion(
+  query: string | null,
+  rows: readonly ResultRow[],
+  filters: readonly SearchFilter[],
+) {
   const reduced = useReducedMotion();
   const sight = useScreenSight();
   const { arrivalOf } = useRowArrivals(rows, rowKey, { scope: query ?? "", fresh: "still" });
   const previous = useRef({ query, rows });
   const change = useSharedValue<Change | null>(null);
+  const [batch, setBatch] = useState({ filters, rows, rising: NONE });
+  if (batch.filters !== filters || batch.rows !== rows) {
+    const added = filters.length > batch.filters.length;
+    setBatch({
+      filters,
+      rows,
+      rising: added
+        ? arrivedKeys(batch.rows.slice(0, IN_SIGHT).map(rowKey), rows.map(rowKey))
+        : batch.filters === filters
+          ? batch.rising
+          : NONE,
+    });
+  }
+  const { rising } = batch;
+  const rise = useSharedValue(1);
+  useLayoutEffect(() => {
+    if (rising.size === 0 || reduced) {
+      rise.set(1);
+      return;
+    }
+    rise.set(0);
+    rise.set(
+      withTiming(1, {
+        ...timingConfig(motionDuration(MOTION_MS.filterToFront)),
+        easing: RISE_EASE,
+      }),
+    );
+  }, [rising, reduced, rise]);
+  const rises = useAnimatedStyle(() => ({
+    opacity: rise.get(),
+    transform: [{ translateY: RISE * (1 - rise.get()) }],
+  }));
   useLayoutEffect(() => {
     const before = previous.current;
     previous.current = { query, rows };
@@ -71,7 +120,9 @@ export function useResultMotion(query: string | null, rows: readonly ResultRow[]
   const decorate = useCallback(
     (child: ReactNode, row: ResultRow) => {
       const key = row.key;
-      if (!online(row)) return <Animated.View style={arrivalOf(key)}>{child}</Animated.View>;
+      const rose = rising.has(key);
+      if (!online(row))
+        return <Animated.View style={rose ? rises : arrivalOf(key)}>{child}</Animated.View>;
       const enter = (frame: EntryAnimationsValues) => {
         "worklet";
         const update = change.get();
@@ -89,14 +140,15 @@ export function useResultMotion(query: string | null, rows: readonly ResultRow[]
       return (
         <Animated.View
           key={key}
-          entering={reduced ? undefined : enter}
+          entering={reduced || rose ? undefined : enter}
           exiting={reduced ? undefined : leave}
+          style={rose ? rises : undefined}
         >
           {child}
         </Animated.View>
       );
     },
-    [change, reduced, arrivalOf],
+    [change, reduced, arrivalOf, rising, rises],
   );
   return { decorate, listMotion: { animated: true, itemLayoutAnimation } };
 }

@@ -37,7 +37,7 @@ export const flightStubs = {
   "react-native-reanimated": stubModule(`
     import { createElement, useEffect, useState } from ${react};
     const { running } = globalThis.__flightPhone;
-    export const Easing = { linear: at => at, cubic: at => at, out: ease => ease };
+    export const Easing = { linear: at => at, cubic: at => at, out: ease => ease, inOut: ease => ease };
     export const useSharedValue = initial => useState(() => makeMutable(initial))[0];
     export const interpolate = (at, [from, to], [low, high]) =>
       low + (high - low) * Math.min(1, Math.max(0, (at - from) / (to - from)));
