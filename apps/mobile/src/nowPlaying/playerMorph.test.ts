@@ -447,3 +447,25 @@ test("under a party's code only the lines are carried, and with animations remov
   assert.deepEqual(still.at(0.5)[0]!["transform"], REST);
   still.leave();
 });
+
+test("the album line is where the credits have dropped to, and rests when the player is open", () => {
+  const rest = { left: 24, top: 560, right: 106, bottom: 582 };
+  const now = morph.partNow("album", rest);
+  const at = (offset: number) => {
+    state.offset = offset;
+    return onUi(now);
+  };
+  assert.deepEqual(at(0), rest);
+  const half = at(HEIGHT / 2);
+  const closed = at(HEIGHT);
+  assert.ok(rest.top < half.top && half.top < closed.top, "it goes down with the sheet");
+  assert.equal(half.bottom - half.top, 22);
+  assert.deepEqual([half.left, half.right], [24, 106]);
+});
+
+test("the cover, once closed, is the mini player's", () => {
+  morph.measureMiniPart("art", ref(8, 6, 44, 44), ref(0, 0, 0, 0));
+  const read = morph.partNow("cover", { left: 0, top: 0, right: 1, bottom: 1 });
+  state.offset = 0;
+  assert.deepEqual(onUi(read), { left: 0, top: 0, right: 1, bottom: 1 });
+});

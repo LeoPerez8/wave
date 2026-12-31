@@ -15,6 +15,7 @@ import { View } from "react-native";
 
 import { Hairline } from "@/catalog/Hairline";
 import { router } from "@/lib/timingRouter";
+import { MotionGlyph } from "@/motion/MotionGlyph";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { ChoiceRow } from "./ChoiceRow";
@@ -73,9 +74,11 @@ export function SwipeDirectionRow({
       accessibilityHint={enabled ? strings.settings.swipeHint(side) : undefined}
       onPress={() => router.push(route)}
       leading={
-        <Glyph
+        <MotionGlyph
+          icon={Glyph}
           size={ICON.button.size}
           color={enabled ? foreground : tertiary}
+          swapKey={enabled ? "foreground" : "tertiary"}
           strokeWidth={ICON.button.stroke}
         />
       }

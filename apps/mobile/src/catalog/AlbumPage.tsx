@@ -10,9 +10,10 @@ import {
   type QueueContext,
 } from "@wave/core";
 import type { SongRow } from "@wave/client";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { View } from "react-native";
 
+import { useAlbumLanding } from "@/catalog/albumLanding";
 import { AlbumBackCover, type BackCoverArtist } from "@/catalog/AlbumBackCover";
 import { grid } from "@/catalog/grid";
 import { QuietFooter } from "@/catalog/QuietFooter";
@@ -168,7 +169,13 @@ function AlbumSongs({ model, sharedAlbumId }: { model: AlbumPageModel; sharedAlb
   const { context, credit, head, quiet } = model;
   const songs = model.songs ?? NO_SONGS;
   const items = useMemo(() => albumPageItems(songs), [songs]);
-  const { decorateRow, moveRow } = useRowArrivals(items, itemKey);
+  const { decorateRow: arriveRow, moveRow } = useRowArrivals(items, itemKey);
+  const landing = useAlbumLanding(items, credit, context);
+  const { row: landRow } = landing;
+  const decorateRow = useCallback(
+    (row: ReactNode, item: Item) => landRow(item, arriveRow(row, item)),
+    [landRow, arriveRow],
+  );
   const listed = useMemo(() => songs.map((entry) => entry.song), [songs]);
   const play = usePlayPage(model.songs === undefined ? undefined : listed, context);
   const bottomInset = useChromeInset();
@@ -237,6 +244,7 @@ function AlbumSongs({ model, sharedAlbumId }: { model: AlbumPageModel; sharedAlb
       ref={list}
       className="flex-1"
       stagedRows
+      onScrollBeginDrag={landing.settle}
       data={items}
       itemLayoutAnimation={moveRow}
       decorateRow={decorateRow}
@@ -264,21 +272,28 @@ function AlbumSongs({ model, sharedAlbumId }: { model: AlbumPageModel; sharedAlb
       contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
       ListHeaderComponent={
         <CompactTitleHead>
-          {/* With nothing known and nothing read, the quiet state stands alone. */}
-          {!(quietInPlace && head === undefined) && (
-            <AlbumBackCover
-              title={head?.title}
-              artworkUri={head?.artworkUri}
-              artist={head?.artist ?? null}
-              transitionKey={sharedAlbumId === undefined ? undefined : `album:${sharedAlbumId}`}
-              furniture={model.info}
-              loading={headLoading}
-              download={loading ? null : listDownloadAction(model.download.button)}
-              progress={model.download}
-              onPlay={headLoading || quietInPlace ? null : play}
-            />
+          {landing.head(
+            <>
+              {/* With nothing known and nothing read, the quiet state stands alone. */}
+              {!(quietInPlace && head === undefined) && (
+                <AlbumBackCover
+                  title={head?.title}
+                  flight={landing.flight}
+                  artworkUri={head?.artworkUri}
+                  artist={head?.artist ?? null}
+                  transitionKey={sharedAlbumId === undefined ? undefined : `album:${sharedAlbumId}`}
+                  furniture={model.info}
+                  loading={headLoading}
+                  download={loading ? null : listDownloadAction(model.download.button)}
+                  progress={model.download}
+                  onPlay={headLoading || quietInPlace ? null : play}
+                />
+              )}
+              {quietInPlace && (
+                <QuietState offline={quiet.reason === "offline"} retry={quiet.retry} />
+              )}
+            </>,
           )}
-          {quietInPlace && <QuietState offline={quiet.reason === "offline"} retry={quiet.retry} />}
         </CompactTitleHead>
       }
       ListFooterComponent={

@@ -13,10 +13,13 @@ import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionD
 import { enterContent } from "@/motion/MotionSlot";
 import { rowTransition } from "@/motion/rowTransition";
 
-import { rowChange, type RowChange, type ShownList } from "./rowChange";
+import { changedAbove, rowChange, type RowChange, type ShownList } from "./rowChange";
 
 /** What of a list's state its rows' motion follows; a list without it changes at once. */
-export type RowMotion = Partial<Pick<ShownList<unknown>, "sort" | "query">>;
+export type RowMotion = Partial<Pick<ShownList<unknown>, "sort" | "query">> & {
+  /** The first row in sight, by key, for a list that keeps it in place as rows above it change. */
+  readonly anchor?: (() => string | undefined) | undefined;
+};
 
 const STILL = { initialValues: {}, animations: {} };
 
@@ -45,16 +48,22 @@ export function useRowMotion<T>(
   const until = useSharedValue(0);
   const opacity = useSharedValue(1);
   const last = useRef(change);
+  const drawn = useRef(rows);
+  const anchor = motion?.anchor;
   useLayoutEffect(() => {
+    const before = drawn.current;
+    drawn.current = rows;
     if (last.current === change) return;
     last.current = change;
-    const moves = !reduced && sight.visible();
+    const first = change.kind === "moved" ? anchor?.() : undefined;
+    const stays = first !== undefined && changedAbove(before, rows, keyOf, first);
+    const moves = !reduced && !stays && sight.visible();
     until.set(moves && change.kind === "moved" ? Date.now() + motionDuration(MOTION_MS.skipIn) : 0);
     if (moves && change.kind === "sorted") {
       opacity.set(0);
       opacity.set(withTiming(1, timingConfig(motionDuration(MOTION_MS.tabSwitch))));
     } else opacity.set(1);
-  }, [change, reduced, sight, until, opacity]);
+  }, [change, reduced, sight, until, opacity, rows, keyOf, anchor]);
 
   const slide = useCallback<LayoutAnimationFunction>(
     (frame) => {

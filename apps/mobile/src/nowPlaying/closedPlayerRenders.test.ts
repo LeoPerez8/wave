@@ -94,6 +94,9 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
     };
   `),
   "@/motion/Crossfade": stubModule("export const Crossfade = ({ children }) => children ?? null;"),
+  "./albumDeparture": stubModule(
+    "export const AlbumDeparture = () => null, flyToAlbum = () => {};",
+  ),
   "./playerCarry": stubModule("export const Carried = ({ children }) => children;"),
   "./ArtistStack": stubModule("export const ArtistStack = ({fallback}) => fallback;"),
   "@/playback/actions": stubModule(`export const togglePlayPause = () => {};`),

@@ -53,9 +53,27 @@ left edge.
   destinations rise one after another. Close gives them back, unless the song changed: then the
   sheet fades. Sharing any other song, or from another screen, fades too. From a menu the cover
   doesn't wait for the menu to go down, because a tap acts at once.
+- **Player to its album.** From the album's name in the player, the cover shrinks into the album
+  page's cover, the name becomes the title and the song drops into its row, while the player closes
+  into the mini player with the same cover. The page's other content arrives during the flight.
+  - A song further down the list has its name go to the edge and fade there. The page never scrolls
+    to it.
+  - Everything leaves from where the closing player has it when the page is ready, not from where it
+    rested at the tap. Back halfway sends it down to the mini player, and opening the player halfway
+    takes it back there. Scrolling the page ends the flight.
+  - A line flies only where the page shows the same words: an album's artist can differ from the
+    song's.
 - **An accepted party request** goes down to its song's row and turns into it on the way. A place out
   of sight takes it to the edge of the list, where it fades. Scrolling or dragging ends the flight
   and shows the row. One accepted by a swipe has already left sideways, so its song fades in.
+- **A guest's request is a paper plane.** On the guest page, Request folds into a small plane that
+  waits beside Waiting. When the host accepts, it flies to Your requests and the row shows its place
+  in the queue. Each request has its own plane.
+  - It folds at the tap, before the phone answers. A refused, expired or undelivered request unfolds
+    into the button again, with no alarm: the bar and the message already say why.
+  - An answer from while the page was in the background or offline is just there, and so is one for a
+    row out of sight.
+  - The plane is never the only sign: the state stays in words, and a screen reader hears the answer.
 - An image being shared never holds a change half way: colours and copies land before it's drawn.
 - A destination that can say why it's disabled keeps that line's room, so the answer moves nothing.
 

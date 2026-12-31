@@ -61,6 +61,8 @@ export const MOTION_MS = {
   coverToLyrics: 560,
   /** The same three flying to Share Song's card and back. */
   coverToShare: 640,
+  /** Now Playing's cover, song, artist and album flying to the album's page. */
+  playerToAlbum: 720,
   /** The Search button's glyph flying into the field and drawing its underline, and back. */
   searchGlyph: 520,
   /** A genre family's bar splitting into its genres' bars, and closing again. */

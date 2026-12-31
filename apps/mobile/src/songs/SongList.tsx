@@ -23,7 +23,14 @@ import { ListSpine } from "@/catalog/ListSpine";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
-import { BODY_LINE, CELL, grid, songRowHeight, twoLineRowHeight } from "@/catalog/grid";
+import {
+  CELL,
+  DISC_MENU,
+  discHeadHeight,
+  grid,
+  songRowHeight,
+  twoLineRowHeight,
+} from "@/catalog/grid";
 import { SpineRow } from "@/library/SpineHead";
 import type { Spine } from "@/library/useSpine";
 import { heldAnimatedListScroll, heldListScroll } from "@/motion/HeldScrollLock";
@@ -90,18 +97,6 @@ export type SongListProps<T> = Omit<
      */
     readonly dragSelect?: ReturnType<typeof useDragSelect<T>> | undefined;
   };
-
-/** A disc head's ⋯ button: a 48dp touch target, and the least height of the head's line. */
-const DISC_MENU = CELL * 6;
-
-/**
- * A disc's head at [fontScale]: its title line (the ⋯ button's 48dp, taller once larger text
- * needs it, so the title never clips) 16dp under the disc before; the first disc's sits right
- * under the album's head.
- */
-const discHeadHeight = (index: number, fontScale: number): number =>
-  (index === 0 ? 0 : CELL * 2) +
-  Math.max(DISC_MENU, Math.ceil(BODY_LINE * Math.max(1, fontScale)) + CELL);
 
 /**
  * A disc's head (`discHeadHeight`): "Disc 2 · 46 min" in the body size, primary and medium, read

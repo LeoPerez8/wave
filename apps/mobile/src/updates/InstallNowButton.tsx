@@ -1,5 +1,6 @@
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
+import { Appear } from "@/motion/Appear";
 
 import { tapInstallNow, useUpdateButtonLook } from "./appUpdates";
 
@@ -11,14 +12,17 @@ import { tapInstallNow, useUpdateButtonLook } from "./appUpdates";
 export function InstallNowButton() {
   const { strings } = useLocalisation();
   const look = useUpdateButtonLook();
-  if (look !== "installNow" && look !== "installing") return null;
   // Held disabled while Android has the APK: a tap couldn't add to that install.
   return (
-    <TextButton
-      label={strings.appUpdates.installNow}
-      accessibilityLabel={strings.appUpdates.installNow}
-      disabled={look === "installing"}
-      onPress={tapInstallNow}
-    />
+    <Appear>
+      {(look === "installNow" || look === "installing") && (
+        <TextButton
+          label={strings.appUpdates.installNow}
+          accessibilityLabel={strings.appUpdates.installNow}
+          disabled={look === "installing"}
+          onPress={tapInstallNow}
+        />
+      )}
+    </Appear>
   );
 }

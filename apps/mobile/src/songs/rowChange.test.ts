@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { rowChange } from "./rowChange.ts";
+import { changedAbove, rowChange } from "./rowChange.ts";
 
 const change = (
   before: string,
@@ -53,4 +53,13 @@ test("a first read, a sync or a dragged song animates nothing here", () => {
     ["abc", "xyzw"],
   ] as const)
     assert.deepEqual(change(before, now), { kind: "none" }, `${before} → ${now}`);
+});
+
+test("only a change above the first row in sight leaves the rest where they are", () => {
+  const above = (before: string, now: string, first: string) =>
+    changedAbove([...before], [...now], (key) => key, first);
+  assert.equal(above("abcd", "bcd", "c"), true, "one above it went");
+  assert.equal(above("bcd", "abcd", "c"), true, "Undo put one back above it");
+  assert.equal(above("abcd", "abd", "b"), false, "one under it went: the rows below close up");
+  assert.equal(above("abcd", "abcd", "c"), false);
 });
