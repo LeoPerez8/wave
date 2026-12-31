@@ -1,5 +1,5 @@
-import { PendingIntentsContext } from "expo-router/build/global-state/routingQueueContext";
-import { use, useEffect } from "react";
+import { usePendingIntents } from "expo-router/build/global-state/routingQueueContext";
+import { useEffect } from "react";
 
 import { timingDispatched } from "./timing";
 
@@ -11,7 +11,7 @@ import { timingDispatched } from "./timing";
  * Renders nothing, and only itself re-renders as the queue changes.
  */
 export function TimingDispatchProbe(): null {
-  const intents = use(PendingIntentsContext);
+  const intents = usePendingIntents();
   useEffect(() => {
     if (intents.length > 0) timingDispatched();
   }, [intents]);
