@@ -7,24 +7,43 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
-import { LAUNCH_LOGO } from "@wave/core";
+import { LAUNCH_LOGO, launchLogoWaves, LOGO_WAVES, MOTION_MS } from "@wave/core";
 
-const kotlin = readFileSync(
-  new URL(
-    "../../modules/wave-native/android/src/main/java/expo/modules/wavenative/launch/LaunchLogoExit.kt",
-    import.meta.url,
-  ),
-  "utf8",
-);
-
-const constant = (name: string): number => {
-  const match = new RegExp(`const val ${name} = ([\\d_]+)L`).exec(kotlin);
-  assert.ok(match, `LaunchLogoExit.kt declares ${name}`);
-  return Number(match[1]!.replaceAll("_", ""));
+const constants = (file: string) => {
+  const kotlin = readFileSync(
+    new URL(
+      `../../modules/wave-native/android/src/main/java/expo/modules/wavenative/launch/${file}`,
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  return (name: string): number => {
+    const match = new RegExp(`const val ${name} = (-?[\\d_.]+)[Lf]`).exec(kotlin);
+    assert.ok(match, `${file} declares ${name}`);
+    return Number(match[1]!.replaceAll("_", ""));
+  };
 };
 
 describe("LaunchLogoExit.kt", () => {
   test("keeps the native fade duration in step with Core", () => {
-    assert.equal(constant("FADE_MS"), LAUNCH_LOGO.fadeMs);
+    assert.equal(constants("LaunchLogoExit.kt")("FADE_MS"), LAUNCH_LOGO.fadeMs);
+  });
+});
+
+describe("OpeningWave.kt", () => {
+  test("starts from the logo the splash draws", () => {
+    const constant = constants("OpeningWave.kt");
+    assert.equal(constant("DURATION_MS"), MOTION_MS.openingWave);
+    assert.equal(constant("CYCLE_MS"), LAUNCH_LOGO.cycleMs);
+    assert.equal(constant("ANDROID_12_MOTION_MS"), LAUNCH_LOGO.android12MotionMs);
+    assert.equal(constant("STROKE"), LOGO_WAVES.stroke);
+    assert.equal(constant("AMPLITUDE"), LOGO_WAVES.amplitude);
+    assert.equal(constant("PERIOD"), LOGO_WAVES.period);
+    assert.equal(constant("GAP"), LOGO_WAVES.gap);
+    assert.equal(constant("CREST_TOP"), LOGO_WAVES.crestX.top);
+    assert.equal(constant("CREST_BOTTOM"), LOGO_WAVES.crestX.bottom);
+    const scale = launchLogoWaves().top.stroke / LOGO_WAVES.stroke;
+    assert.ok(Math.abs(constant("LOGO_SCALE") - scale) < 0.01, `the logo's scale is ${scale}`);
+    assert.equal(constants("OpeningWaveMotion.kt")("ICON_DP"), LAUNCH_LOGO.size);
   });
 });

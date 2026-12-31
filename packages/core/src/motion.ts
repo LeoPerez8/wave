@@ -55,6 +55,8 @@ export const MOTION_MS = {
   recapLineStagger: 120,
   /** The launch splash fading out over the first screen. */
   splashExit: 400,
+  /** The launch splash's logo going down to become the mini player, instead of that fade. */
+  openingWave: 620,
   /** Now Playing's artwork ground crossfading on a track change. */
   artworkCrossfade: 700,
   /** Now Playing's cover, title and artist flying to Lyrics' header and back. */

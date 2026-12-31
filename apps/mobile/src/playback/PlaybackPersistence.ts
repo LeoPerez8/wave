@@ -20,6 +20,7 @@ import { Player, playbackState } from "./Player";
 import { Queue, currentPositionMs, queueState, settledQueue, toQueueTrack } from "./Queue";
 import { observeQueueSaves } from "@wave/client/queueSaves";
 import { learnUnknownQueueTracks, queueTracks, type QueueTrack } from "./queueTracks";
+import { followQueueForOpening } from "./openingSong";
 import { onSavePlaceForReload, takePlayingAtReload } from "./reloadResume";
 import { copyForEarlierVersions, savedYtQueueTracks, saveQueueWithTracks } from "./savedYtTracks";
 
@@ -98,7 +99,7 @@ export const layer = Layer.effectDiscard(
     /** The restore is over, so a save can't overwrite the saved place with an empty queue. */
     let restored = false;
 
-    const saves = yield* Effect.acquireRelease(
+    const { saves, followOpening } = yield* Effect.acquireRelease(
       Effect.sync(() => {
         const saves = observeQueueSaves({
           playback: playbackState,
@@ -150,10 +151,15 @@ export const layer = Layer.effectDiscard(
           copyForEarlierVersions(store);
           return Effect.runPromise(store.savePosition(currentPositionMs()).pipe(Effect.ignore));
         });
+        let stopOpening: (() => void) | undefined;
         return {
           saves,
+          followOpening: () => {
+            stopOpening = followQueueForOpening(queueState);
+          },
           stop: () => {
             saves.stop();
+            stopOpening?.();
             stopLearning();
             leaving.remove();
             stopReloadSaves();
@@ -161,7 +167,7 @@ export const layer = Layer.effectDiscard(
         };
       }),
       ({ stop }) => queue.flush.pipe(Effect.andThen(Effect.sync(stop))),
-    ).pipe(Effect.map(({ saves }) => saves));
+    );
 
     // Saving starts after the restore so an empty queue at startup can't overwrite the saved one.
     yield* Effect.forkScoped(
@@ -171,6 +177,7 @@ export const layer = Layer.effectDiscard(
           Effect.sync(() => {
             restored = true;
             saves.start();
+            followOpening();
             restoreDone();
           }),
         ),

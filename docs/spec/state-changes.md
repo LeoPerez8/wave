@@ -141,3 +141,19 @@ left edge.
   them. It is a gradient, not a blur, which would be worked out again on every frame of a scroll. The
   sung line is never dimmed: a fade shrinks as that line nears it. The first line shows whole until
   the lyrics are scrolled.
+
+## The opening (#3325)
+
+- When Wave opens with a queue, the splash logo's two lines go down over Home, join, straighten and
+  thicken into the mini player. Home is clear in the first 40% of the motion, sooner than with the
+  fade, and takes touches throughout. The motion runs without JS, which is busiest then.
+- The saved queue comes back later than Home shows. So Home keeps the mini player's place from its
+  first frame, empty and untouchable, and the song fades in when it loads. A queue that doesn't come
+  back lets the empty pill sink.
+- The splash's fade stays whenever the logo has nowhere to land: nothing queued, Remove animations,
+  a link, share or shortcut that opened Wave, another screen or Now Playing over Home, a mini player
+  not laid out yet, or a splash and a Home that differ in light and dark. The first opening after the
+  update that brings this also fades: no session has noted a queue yet.
+- Another screen that comes over Home on the way takes the lines away in 120 ms.
+- On Android 12 the splash can't follow the theme, so the lines leave in the shipped colours and take
+  the pill's on the way. From Android 13 they leave in the icon's.
