@@ -1,10 +1,19 @@
 import { makeExternalStore } from "@wave/client/externalStore";
-import { storageUsage, type PhoneStorage } from "@wave/core";
+import {
+  isOnCard,
+  storageSliceLabel,
+  storageUsage,
+  type PhoneStorage,
+  type StoragePart,
+} from "@wave/core";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { AppState, View } from "react-native";
+import { useSharedValue } from "react-native-reanimated";
+import { useLoadedScanRoots } from "@/library/hooks";
 import { onLibraryChange, onScanFinished } from "@/library/libraryChanges";
 import { readLocalStorage, readPhoneStorage } from "@/settings/storageReadings";
+import { LitBy, StorageBar, StorageRing, unrollStorage } from "@/settings/StorageBar";
 import { SECTION_GAP, SettingsPageRow } from "@/settings/SettingsPage";
 import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
@@ -70,11 +79,25 @@ function followStorage(readings: Readings) {
 function useUsage(readings: Readings) {
   const { language, strings } = useLocalisation();
   const { phone, files } = useSyncExternalStore(readings.subscribe, readings.get);
-  return { s: strings.library.storage, usage: storageUsage(phone, files, language) };
+  const roots = useLoadedScanRoots();
+  const inside = roots === null ? null : !roots.some(({ path }) => isOnCard(path));
+  return {
+    language,
+    s: strings.library.storage,
+    usage: storageUsage(phone, files, language, inside),
+  };
 }
 
 function StorageSheet({ readings }: { readings: Readings }) {
-  const { s, usage } = useUsage(readings);
+  const { language, s, usage } = useUsage(readings);
+  const { slices } = usage;
+  const picked = useSharedValue(-1);
+  const [pick, setPick] = useState<number | null>(null);
+  const under = pick === null ? undefined : slices?.[pick];
+  const lit = (part: StoragePart | null) => ({
+    slice: slices?.findIndex((slice) => slice.part === part) ?? -1,
+    picked,
+  });
   function row(label: string, value: string, sub = false) {
     return (
       <View
@@ -102,21 +125,32 @@ function StorageSheet({ readings }: { readings: Readings }) {
   return (
     <>
       <CardHeading always>
-        <Text variant="title3" weight={500}>
-          {s.title}
-        </Text>
+        <View className="flex-1">
+          <Text variant="title3" weight={500}>
+            {s.title}
+          </Text>
+        </View>
+        {under !== undefined && (
+          <Text variant="body" tabular importantForAccessibility="no">
+            {storageSliceLabel(under, language)}
+          </Text>
+        )}
       </CardHeading>
-      {row(s.wave, usage.wave)}
-      <View style={{ paddingBottom: 12 }}>
-        {row(s.app, usage.app, true)}
-        {row(s.data, usage.data, true)}
-        {row(s.cache, usage.cache, true)}
-      </View>
+      <StorageBar slices={slices} picked={picked} onPick={setPick} />
+      <LitBy {...lit("wave")}>
+        {row(s.wave, usage.wave)}
+        <View style={{ paddingBottom: 12 }}>
+          {row(s.app, usage.app, true)}
+          {row(s.data, usage.data, true)}
+          {row(s.cache, usage.cache, true)}
+        </View>
+      </LitBy>
       <Hairline />
-      {row(usage.local, usage.songs)}
+      <LitBy {...lit("songs")}>{row(usage.local, usage.songs)}</LitBy>
+      <LitBy {...lit("other")}>{row(s.other, usage.other)}</LitBy>
       <Hairline />
-      {row(s.free, usage.free)}
-      {row(s.capacity, usage.capacity)}
+      <LitBy {...lit("free")}>{row(s.free, usage.free)}</LitBy>
+      <LitBy {...lit(null)}>{row(s.capacity, usage.capacity)}</LitBy>
     </>
   );
 }
@@ -125,12 +159,15 @@ export function StorageRow() {
   const [readings] = useState(makeReadings);
   useFocusEffect(useCallback(() => followStorage(readings), [readings]));
   const { s, usage } = useUsage(readings);
-  const show = () =>
+  const { slices } = usage;
+  const show = () => {
+    unrollStorage(slices);
     openOverlay({
       sheet: true,
       label: s.title,
       render: () => <StorageSheet readings={readings} />,
     });
+  };
   return (
     <View style={{ marginTop: SECTION_GAP }}>
       <Hairline />
@@ -139,6 +176,7 @@ export function StorageRow() {
         summary={usage.summary}
         wrapSummary
         animateSummary
+        detail={<StorageRing slices={slices} />}
         onPress={show}
       />
     </View>

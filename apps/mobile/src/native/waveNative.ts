@@ -304,6 +304,11 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
   endPartyServer(): Promise<void>;
   partyActive(): Promise<boolean>;
   partyScreenAwake(keep: boolean): void;
+  /**
+   * The names of the folders directly inside [path], hidden ones left out, in no order; null when
+   * it can't be read. Absent from an APK built before it.
+   */
+  subfolders?(path: string): Promise<readonly string[] | null>;
   /** Opens the system folder picker and resolves the picked folder's absolute path. */
   pickFolder(): Promise<FolderPick>;
   /** Opens the system file picker for M3U playlists; one result per picked file, none when cancelled. */

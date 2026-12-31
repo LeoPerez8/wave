@@ -126,3 +126,22 @@ rows and the player.
   of a Library can be in them, and each one moving would hold the phone.
 - A note, an account's state or a switch's explanation fades to the next one and the rows below ease
   to its height. A download's or an export's count changes plainly inside its line.
+
+## Storage and Music folders (#3345)
+
+- **Storage's ring becomes its bar.** The ring leaves the row as the sheet rises and straightens into
+  the bar on the way; closing rolls it up again, from wherever it is. With the ring out of sight, or
+  still waiting for its numbers, the sheet simply opens.
+  - Ring and bar stay quiet until every number is read. A finger on the bar lights its slice's rows
+    and names its share. A slice too small to see is drawn wider than it is.
+  - With a music folder on a card the songs have no slice: Wave adds up their sizes without telling
+    which are inside the phone's capacity.
+- **Folders on branches.** Under each music folder its subfolders stand on a trunk, with a full branch
+  for one in the Library and a dashed one for one left out. A button on the row changes it in place,
+  with the picker's rules and warnings: the branch fills from the trunk, or empties. The songs follow
+  with the rescan, during which no folder can change. The picker stays for folders outside the tree.
+  - Only an open level is read, after the tap, and a long one opens 30 folders at a time: a card can
+    hold hundreds. So a closed folder can't say whether it has any inside, only how many are left out.
+  - A folder left out has no arrow, because nothing inside it can be put back alone. One no longer on
+    the phone stays listed, or nothing could put it back.
+  - A music folder with something left out starts open, as does the only one.

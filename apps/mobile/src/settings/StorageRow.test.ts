@@ -22,6 +22,8 @@ const device = {
   local: (): Effect.Effect<{ count: number; bytes: number }> =>
     Effect.succeed({ count: device.count, bytes: device.count * 4e6 }),
   reads: 0,
+  roots: [{ path: "/storage/emulated/0/Music" }] as { path: string }[] | null,
+  unrolled: undefined as readonly { part: string }[] | null | undefined,
   count: 0,
   free: 48,
 };
@@ -50,6 +52,13 @@ const [{ StorageRow }] = await loadWithStubs<[typeof import("./StorageRow.tsx")]
     "@/catalog/Hairline": stubModule(`export const Hairline="line";`),
     "@/components/Text": stubModule(`export const Text="text";`),
     "@/overlay/CardHeading": stubModule(`export const CardHeading="heading";`),
+    "@/library/hooks": stubModule(
+      `export const useLoadedScanRoots=()=>globalThis.__storage.roots;`,
+    ),
+    "@/settings/StorageBar": stubModule(`
+      export const StorageRing="ring", StorageBar="bar", LitBy="lit";
+      export const unrollStorage=slices=>{globalThis.__storage.unrolled=slices};
+    `),
     "@/overlay/overlay": stubModule(
       `export const openOverlay=sheet=>{globalThis.__storage.sheet=sheet};`,
     ),
@@ -124,6 +133,8 @@ test("the row and open sheet follow focus, file changes, scan completion and res
     "50 MB",
     "No local songs",
     "0 MB",
+    "Everything else",
+    "207.7 GB",
     "Free",
     "48 GB",
     "Capacity",
@@ -215,4 +226,66 @@ test("only the visible row's latest file read runs, while phone storage updates 
   assert.match(summary(), /12 MB/);
   leave();
   act(() => tree.unmount());
+});
+
+test("the ring stays quiet until every number is read, then unrolls as the row is tapped", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const flush = () => act(async () => t.mock.timers.tick(1000));
+  device.local = () => Effect.succeed({ count: 3, bytes: 12e9 });
+  device.roots = null;
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(createElement(StorageRow));
+  });
+  const ring = () => tree.root.findByType("ring" as never).props.slices;
+  const tap = () => tree.root.findByType("button" as never).props.onPress();
+  const parts = () => device.unrolled?.map(({ part }) => part);
+  assert.equal(ring(), null);
+  tap();
+  assert.equal(device.unrolled, null);
+  const leave = device.focus();
+  await flush();
+  assert.equal(ring(), null);
+  device.roots = [{ path: "/storage/emulated/0/Music" }];
+  act(() => tree.update(createElement(StorageRow)));
+  tap();
+  assert.deepEqual(parts(), ["wave", "songs", "other", "free"]);
+  assert.equal(ring(), device.unrolled);
+  device.roots = [{ path: "/storage/1A2B-3C4D/Music" }];
+  act(() => tree.update(createElement(StorageRow)));
+  tap();
+  assert.deepEqual(parts(), ["wave", "other", "free"]);
+  leave();
+  act(() => tree.unmount());
+});
+
+test("a finger on the bar names its slice, and each slice has its row", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(createElement(StorageRow));
+  });
+  device.roots = [{ path: "/storage/emulated/0/Music" }];
+  const leave = device.focus();
+  await act(async () => t.mock.timers.tick(1000));
+  act(() => tree.root.findByType("button" as never).props.onPress());
+  let sheet!: ReactTestRenderer;
+  act(() => {
+    sheet = create(device.sheet!.render());
+  });
+  const texts = () => sheet.root.findAllByType("text" as never).map((node) => node.props.children);
+  assert.deepEqual(
+    sheet.root.findAllByType("lit" as never).map(({ props }) => props.slice),
+    [0, 1, 2, 3, -1],
+  );
+  const bar = sheet.root.findByType("bar" as never);
+  act(() => bar.props.onPick(1));
+  assert.ok(texts().includes("Songs · 5%"));
+  act(() => bar.props.onPick(null));
+  assert.ok(!texts().includes("Songs · 5%"));
+  leave();
+  act(() => {
+    sheet.unmount();
+    tree.unmount();
+  });
 });

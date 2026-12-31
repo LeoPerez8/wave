@@ -12,6 +12,8 @@ export const libraryPtBr: typeof libraryEn = {
     data: "Dados",
     cache: "Cache",
     free: "Livre",
+    other: "Todo o resto",
+    share: (name, percent) => `${name} · ${percent < 1 ? "<1" : percent}%`,
     capacity: "Capacidade",
     wave: "Wave",
     local: (count: number | null): string =>

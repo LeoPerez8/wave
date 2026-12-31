@@ -4,13 +4,13 @@ import { describeFolder } from "@wave/core";
 import { showError, showMessage } from "@/overlay/alert";
 
 import { scanState } from "./LibraryScan";
-import { chooseExcludedMusicFolder } from "./runtime";
+import { excludeMusicFolder } from "./runtime";
 
 /**
- * Opens the system folder picker and excludes the folder, explaining picks
+ * Excludes the folder [path], or the one picked with the system folder picker, explaining one
  * that can't be excluded. Folders can't change while a scan runs.
  */
-export const promptForExcludedFolder = async (): Promise<void> => {
+export const promptForExcludedFolder = async (path?: string): Promise<void> => {
   if (scanState.get().status === "scanning") {
     await showMessage(
       currentLocalisation().strings.settings.waveIsScanning,
@@ -19,7 +19,7 @@ export const promptForExcludedFolder = async (): Promise<void> => {
     return;
   }
   try {
-    const choice = await chooseExcludedMusicFolder();
+    const choice = await excludeMusicFolder(path);
     switch (choice.kind) {
       case "outside":
         await showMessage(

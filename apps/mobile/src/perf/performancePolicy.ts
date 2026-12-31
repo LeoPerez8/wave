@@ -1248,6 +1248,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "songs/SongRow.tsx#SongRow": {
     reason: "The one song row: row press, long-press menu, selection and swipe.",
   },
+  "settings/FolderTree.tsx#Branch": {
+    reason: "A folder's whole row, which opens the folders inside it; its button is an IconButton.",
+  },
   "settings/LibraryHealthPage.tsx#ProblemRowFrame": {
     reason:
       "Library Health's problem rows, the Library's and the Playlists': count, name and line open the list, beside the row's own button.",

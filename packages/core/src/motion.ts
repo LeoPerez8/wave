@@ -84,6 +84,10 @@ export const MOTION_MS = {
   verseToNote: 620,
   /** The trail round a held skip button running to the mark a jump lit. */
   skipComet: 240,
+  /** Storage's ring unrolling into its sheet's bar, and rolling up again. */
+  ringToBar: 640,
+  /** A music folder's branch filling as it joins the Library, or giving way to its dashes. */
+  branchFill: 420,
   /** A Look's card growing into the whole app, and the app going back into it. */
   lookOpening: 680,
 } as const;

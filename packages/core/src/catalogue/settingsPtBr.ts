@@ -388,6 +388,10 @@ export const settingsPtBr: typeof settingsEn = {
   accountPurposeSpotify: "Importa playlists",
   accountPurposeSongLinks: "Abre links de música no Wave",
   songLinksStatus: { all: "Todos os links", some: "Alguns links", none: "Nenhum link" },
+  excludeNamed: (name) => `Excluir ${name}`,
+  moreFolders: (count) => `Mostrar mais (${formatNumber("pt-BR", count)})`,
+  noFoldersInside: "Nenhuma pasta dentro",
+  couldntReadThisFolder: "O Wave não conseguiu ler o que há dentro",
   theFoldersOnYourPhoneThatWave:
     "As pastas do telefone cujas músicas o Wave mostra, e as pastas dentro delas que ele ignora.",
   rescanLibrary: "Verificar Biblioteca de novo",

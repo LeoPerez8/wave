@@ -25,6 +25,10 @@ export const libraryEn = {
     data: "Data",
     cache: "Cache",
     free: "Free",
+    /** What isn't Wave's: other apps, their files and the system. */
+    other: "Everything else",
+    /** A slice of the storage bar: "Songs · 7%". */
+    share: (name: string, percent: number): string => `${name} · ${percent < 1 ? "<1" : percent}%`,
     capacity: "Capacity",
     wave: "Wave",
     local: (count: number | null): string =>
