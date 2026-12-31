@@ -61,8 +61,13 @@ export const selectSongsWritten = (
     .orderBy(...BY_TITLE)
     .all();
 
-/** One-time upgrade, bounded reads and writes with a task yield between pages. */
-export const backfillRecordingTitles = async (db: LibraryDatabase): Promise<void> => {
+const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/** One-time upgrade, bounded reads and writes with a task yield ([turn]) between pages. */
+export const backfillRecordingTitles = async (
+  db: LibraryDatabase,
+  turn: (wait: () => Promise<void>) => Promise<void> = (wait) => wait(),
+): Promise<void> => {
   while (true) {
     const rows = db
       .select({ id: tracks.id, title: tracks.title })
@@ -78,6 +83,6 @@ export const backfillRecordingTitles = async (db: LibraryDatabase): Promise<void
           .where(eq(tracks.id, row.id))
           .run();
     });
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await turn(nextTask);
   }
 };

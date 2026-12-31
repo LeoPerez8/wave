@@ -8,7 +8,7 @@
  * upgrade, at start and after a pull. On the wire an entry is still its recording key and video
  * id: the song stays on this phone.
  */
-import { joinArtists, readPlaylistEntrySong, type SongCandidate, type YtSong } from "@wave/core";
+import { joinArtists, readPlaylistEntrySong, type YtSong } from "@wave/core";
 import { sql } from "drizzle-orm";
 
 import { chunks } from "./chunks.ts";
@@ -16,11 +16,12 @@ import type { LibraryDatabase } from "./database.ts";
 import {
   linkFileSongs,
   linkToSong,
+  linkToSongs,
   snapshotCandidate,
   songIdsFor,
   streamCandidate,
   unlinkedTracks,
-  type SongCredit,
+  type SongLink,
 } from "./songs.ts";
 import { itemSongsReady } from "./songItems.ts";
 
@@ -87,9 +88,7 @@ const recordingKeyOf = (libraryEntry: string | null): string | null => {
  * unavailable one by what was listed (a play's snapshot credit, Core's `c:` and `k:` aliases);
  * null for one that can't be read.
  */
-const itemCandidate = (
-  item: UnlinkedItem,
-): { group: string; candidate: SongCandidate; credit: SongCredit } | null => {
+const itemCandidate = (item: UnlinkedItem): (SongLink & { readonly group: string }) | null => {
   const stored = item.ytSong === null ? null : readPlaylistEntrySong(item.ytSong);
   if (stored === null) return null;
   const recordingKey = recordingKeyOf(item.libraryEntry);
@@ -116,7 +115,8 @@ const ITEMS_AT_ONCE = 100;
 /**
  * Gives the items without a song in the run after [after] theirs; returns the last item read,
  * or null when none was left. Library entries take their file's song (linking it first if it
- * has none), stored songs link once per video or listed song.
+ * has none), stored songs link once per video or listed song, the new ones in statements that
+ * don't grow with the run (`linkToSongs`).
  */
 const linkRun = (db: LibraryDatabase, after: number): number | null => {
   const items = db.all<UnlinkedItem & { trackId: number | null }>(
@@ -135,10 +135,7 @@ const linkRun = (db: LibraryDatabase, after: number): number | null => {
         some.map((id) => sql`${id}`),
         sql`, `,
       )})`);
-  const groups = new Map<
-    string,
-    { link: NonNullable<ReturnType<typeof itemCandidate>>; ids: number[] }
-  >();
+  const groups = new Map<string, { link: SongLink; ids: number[] }>();
   for (const item of items) {
     if (item.trackId !== null) continue;
     const link = itemCandidate(item);
@@ -147,15 +144,20 @@ const linkRun = (db: LibraryDatabase, after: number): number | null => {
     if (group === undefined) groups.set(link.group, { link, ids: [item.id] });
     else group.ids.push(item.id);
   }
-  for (const { link, ids } of groups.values()) {
-    const { songId } = linkToSong(db, link.candidate, link.credit);
-    db.run(
-      sql`UPDATE playlist_items SET song_id = ${songId} WHERE id IN (${sql.join(
-        ids.map((id) => sql`${id}`),
-        sql`, `,
-      )})`,
-    );
-  }
+  const linking = [...groups.values()];
+  linkToSongs(
+    db,
+    linking.map(({ link }) => link),
+    (linked) => {
+      const songs = linked.flatMap(({ at, songId }) => linking[at]!.ids.map((id) => [id, songId]));
+      db.run(sql`
+        WITH linked(id, song_id) AS (
+          SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]')
+          FROM json_each(${JSON.stringify(songs)}))
+        UPDATE playlist_items SET song_id = linked.song_id FROM linked
+        WHERE playlist_items.id = linked.id`);
+    },
+  );
   return items.at(-1)?.id ?? null;
 };
 

@@ -77,6 +77,8 @@ export const initializeReleaseAnswers = async (db: LibraryDatabase, reads: ReadC
             reads,
             (reader) => selectReleaseAnswers(reader, keys),
             () => performance.now(),
+            undefined,
+            "Library read: read the release answers",
           )
         ).value,
       readNow: (key) => selectReleaseAnswer(db, key),

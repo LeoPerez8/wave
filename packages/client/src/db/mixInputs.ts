@@ -292,21 +292,38 @@ export interface MixStreamedPlays {
   readonly song: YtAlbumSong | null;
 }
 
-/** A row with its credits decoded, and its cursor. */
-const streamedPlaysRow = (
-  row: Omit<MixStreamedPlays, "credits" | "song"> & { cursor: number; credits: string },
-): { readonly cursor: number; readonly plays: Omit<MixStreamedPlays, "song"> } => ({
-  cursor: row.cursor,
+/** What names no artist: most streamed songs' credits, which Core works out. */
+const NO_CREDITS: MixStreamedPlays["credits"] = [];
+
+/**
+ * A row (in `mixStreamedPlaysPage`'s select order) with its credits and song decoded, and its
+ * cursor: all of a row's work, which a replay does in steps.
+ */
+const streamedPlaysRow = ([
+  cursor,
+  videoId,
+  recordingKey,
+  trackId,
+  plays,
+  countedPlays,
+  countedListenedMs,
+  latestPlayAt,
+  firstPlayedAt,
+  credits,
+  song,
+]: readonly unknown[]): { readonly cursor: number; readonly plays: MixStreamedPlays } => ({
+  cursor: cursor as number,
   plays: {
-    videoId: row.videoId,
-    recordingKey: row.recordingKey,
-    trackId: row.trackId,
-    credits: JSON.parse(row.credits) as [number, string][],
-    plays: row.plays,
-    countedPlays: row.countedPlays,
-    countedListenedMs: row.countedListenedMs,
-    latestPlayAt: row.latestPlayAt,
-    firstPlayedAt: row.firstPlayedAt,
+    videoId: videoId as string,
+    recordingKey: recordingKey as string | null,
+    trackId: trackId as number | null,
+    credits: credits === "[]" ? NO_CREDITS : (JSON.parse(credits as string) as [number, string][]),
+    plays: plays as number,
+    countedPlays: countedPlays as number,
+    countedListenedMs: countedListenedMs as number,
+    latestPlayAt: latestPlayAt as number,
+    firstPlayedAt: firstPlayedAt as number,
+    song: song === null ? null : (JSON.parse(song as string) as YtAlbumSong | null),
   },
 });
 
@@ -332,7 +349,7 @@ export const mixStreamedPlaysPage = (db: LibraryDatabase, after: number, limit: 
   const latest = sql`ORDER BY started_at DESC LIMIT 1`;
   // One statement walking the totals by song id: each column an indexed lookup of its song's.
   const track = songFileSql(sql`t.song_id`);
-  const rows = decodedRows(
+  const rows = decodedValues(
     db,
     sql`
     SELECT t.song_id AS cursor, ${stream("video_id", latest)} AS "videoId",
@@ -341,7 +358,10 @@ export const mixStreamedPlaysPage = (db: LibraryDatabase, after: number, limit: 
       ${stream("coalesce(sum(listened_ms), 0)", sql`AND counted`)} AS "countedListenedMs",
       ${stream("coalesce(max(started_at), 0)", sql`AND counted`)} AS "latestPlayAt",
       ${stream("min(started_at)")} AS "firstPlayedAt",
-      ${creditsJson(sql`t.song_id`, track, sql`s.credit_source`)} AS credits
+      ${creditsJson(sql`t.song_id`, track, sql`s.credit_source`)} AS credits,
+      (SELECT streamed_song FROM play_events
+        WHERE video_id = ${stream("video_id", latest)} AND streamed_song IS NOT NULL
+        ORDER BY started_at DESC LIMIT 1) AS song
     FROM song_totals AS t JOIN songs AS s ON s.id = t.song_id
     WHERE t.song_id > ${after}
       AND EXISTS (SELECT 1 FROM play_events WHERE song_id = t.song_id AND video_id IS NOT NULL
@@ -349,15 +369,16 @@ export const mixStreamedPlaysPage = (db: LibraryDatabase, after: number, limit: 
     ORDER BY t.song_id ${limited(limit)}`,
     streamedPlaysRow,
   );
-  const songs = streamedSongsOf(
-    db,
-    rows.map((row) => row.plays.videoId),
-  );
+  // Only a video whose plays kept no song (another phone's) is made from a snapshot: asking for
+  // every song again by video read and mapped the thousands of rows twice.
+  const unkept = rows.flatMap(({ plays }) => (plays.song === null ? [plays.videoId] : []));
+  const songs = unkept.length === 0 ? null : streamedSongsOf(db, unkept);
   return {
-    rows: rows.map(({ plays }): MixStreamedPlays => ({
-      ...plays,
-      song: songs.get(plays.videoId) ?? null,
-    })),
+    rows: rows.map(({ plays }): MixStreamedPlays =>
+      plays.song !== null || songs === null
+        ? plays
+        : { ...plays, song: songs.get(plays.videoId) ?? null },
+    ),
     next: limit === null ? null : (rows.at(-1)?.cursor ?? null),
   };
 };

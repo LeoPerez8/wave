@@ -203,6 +203,14 @@ interface Pass {
   readonly handed: Set<string>;
   /** Every statement this pass got rows for, in the order it asked. */
   readonly asked: Map<string, Asked>;
+  /** The read's parts worked out so far (`readPart`), by name. */
+  readonly parts: Map<string, Part>;
+}
+
+/** A part of a read (`readPart`): what it gave, and the statements it asked for. */
+interface Part {
+  readonly value: unknown;
+  readonly asked: readonly (readonly [string, Asked])[];
 }
 
 /** The pass running now. Passes are synchronous, so one at a time. */
@@ -468,7 +476,7 @@ export interface ReplayedRead<A> {
 
 /**
  * Runs a replay step: as it is, unless the app names it (`runReplayPassesWith`). [name] is the
- * step's own name, if its caller gave one (`finishReplaySteps`).
+ * step's own name, if its caller gave one (`replayRead`, `finishReplaySteps`).
  */
 type ReplayRunner = <B>(run: () => B, name?: string) => B;
 let replayPass: ReplayRunner = (run) => run();
@@ -524,6 +532,30 @@ export const decodedValues = <A>(
   }
 };
 
+/**
+ * [run]'s value, worked out once per replay: a part of a read that asks for several statements in
+ * turn, each made from the last one's rows. The passes after the one that finished the part take
+ * its value, so none of them does its work again; a Recap's plays went over the same thousands of
+ * songs in every pass. [name] tells the read's parts apart. The value is shared by the passes, so
+ * the read mustn't change it. Outside a replay it's just [run].
+ */
+export const readPart = <A>(name: string, run: () => A): A => {
+  const pass = current;
+  if (pass === null) return run();
+  const kept = pass.parts.get(name);
+  if (kept !== undefined) {
+    for (const [key, asked] of kept.asked) {
+      pass.asked.set(key, asked);
+      pass.handed.add(key);
+    }
+    return kept.value as A;
+  }
+  const before = new Set(pass.asked.keys());
+  const value = run();
+  pass.parts.set(name, { value, asked: [...pass.asked].filter(([key]) => !before.has(key)) });
+  return value;
+};
+
 /** Gives the JS thread up between steps of mapping rows: a new task, so frames and touches go first. */
 let yieldReplay: () => Promise<void> = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -539,6 +571,7 @@ const mapInSteps = async (
   now: () => number,
   wait?: ReplayWait,
   park?: ReadPark,
+  name?: string,
 ) => {
   const out: unknown[] = [];
   let heldMs = 0;
@@ -549,7 +582,7 @@ const mapInSteps = async (
     replayPass(() => {
       do out.push(map(rows[out.length]));
       while (out.length < rows.length && now() - start < REPLAY_STEP_MS);
-    });
+    }, name);
     heldMs += now() - start;
     if (out.length < rows.length) await yieldReplay();
   }
@@ -612,18 +645,20 @@ const learn = (read: object, asked: ReadonlyMap<string, Asked>): void => {
 
 /**
  * Runs [read] with its statements on [connection], as described at the top; with [wait], each of
- * its JS steps waits for it first.
+ * its JS steps waits for it first, and [name] names those steps (`runReplayPassesWith`).
  */
 export const replayRead = <A>(
   connection: ReadConnection,
   read: (db: LibraryDatabase) => A,
   now: () => number,
   wait?: ReplayWait,
+  name?: string,
 ): Promise<ReplayedRead<A>> =>
   connection.snapshot(
     async (query, park) => {
       const rows = new Map<string, readonly unknown[]>();
       const mapped = new Map<string, MappedRows>();
+      const parts = new Map<string, Part>();
       let heldMs = 0;
       for (const [key, { statement, mapping }] of plans.get(read)?.ahead ?? []) {
         // A statement fetched ahead that fails is left to the pass that asks for it, if any.
@@ -631,7 +666,7 @@ export const replayRead = <A>(
         if (fetched === null) continue;
         rows.set(key, fetched);
         if (mapping === undefined || fetched.length <= MAPPED_IN_PASS) continue;
-        const done = await mapInSteps(fetched, mapping, now, wait, park);
+        const done = await mapInSteps(fetched, mapping, now, wait, park, name);
         heldMs += done.heldMs;
         mapped.set(key, { print: mapping.print, rows: done.rows, ahead: true });
       }
@@ -643,9 +678,9 @@ export const replayRead = <A>(
         const start = now();
         let stopped: Miss | Unmapped;
         const asked = new Map<string, Asked>();
-        current = { rows, mapped, handed: new Set(), asked };
+        current = { rows, mapped, handed: new Set(), asked, parts };
         try {
-          const value = replayPass(() => read(replayDb()));
+          const value = replayPass(() => read(replayDb()), name);
           learn(read, asked);
           return { value, heldMs: heldMs + now() - start, statements: asked.size };
         } catch (error) {
@@ -659,7 +694,7 @@ export const replayRead = <A>(
         }
         if (stopped instanceof Miss) rows.set(stopped.key, await query(stopped.statement, wait));
         else {
-          const done = await mapInSteps(stopped.rows, stopped.mapping, now, wait, park);
+          const done = await mapInSteps(stopped.rows, stopped.mapping, now, wait, park, name);
           heldMs += done.heldMs;
           mapped.set(stopped.key, { print: stopped.mapping.print, rows: done.rows });
         }
@@ -678,6 +713,7 @@ export const replayRead = <A>(
  * result (the rows in it are shared, and no read's caller changes them); only the caller
  * whose replay ran is told the JS time it held. A shared replay waits (`ReplayWait`) only when
  * every caller's read waits: one that doesn't (a screen's) isn't held for a background job's.
+ * Its steps go by the name the caller that started it gave.
  */
 export const sharedReplays = (connection: ReadConnection, now: () => number) => {
   interface UnderWay {
@@ -695,7 +731,11 @@ export const sharedReplays = (connection: ReadConnection, now: () => number) => 
         : replayed.value;
     return ran ? { ...replayed, value } : { value, heldMs: 0, statements: 0 };
   };
-  return <A>(read: (db: LibraryDatabase) => A, wait?: ReplayWait): Promise<ReplayedRead<A>> => {
+  return <A>(
+    read: (db: LibraryDatabase) => A,
+    wait?: ReplayWait,
+    name?: string,
+  ): Promise<ReplayedRead<A>> => {
     const running = joinable.get(read);
     if (running !== undefined) {
       running.callers++;
@@ -721,6 +761,7 @@ export const sharedReplays = (connection: ReadConnection, now: () => number) => 
       read,
       now,
       wait === undefined ? undefined : () => entry?.wait?.() ?? null,
+      name,
     );
     entry = { replay, callers: 1, wait };
     joinable.set(read, entry);

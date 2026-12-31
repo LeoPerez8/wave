@@ -29,6 +29,7 @@ import { selectAlbums } from "./albums.ts";
 import { selectArtists } from "./artists.ts";
 import { keptArtistFirstPlays, keptPlayedTotals, keptTotalsSettled } from "./keptPlayTotals.ts";
 import { readCredits } from "./credits.ts";
+import { readPart } from "./offThreadReads.ts";
 import { libraryCreditRows, playedLibrary } from "./playedLibrary.ts";
 import * as schema from "./schema.ts";
 import type { LibraryDatabase } from "./database.ts";
@@ -856,17 +857,20 @@ export const recapPlays = (
   window: StatsWindow,
   includeStreamedGenres = true,
 ): RecapPlays => {
-  const songs = songPlayTotals(db, window).map(({ song, ...totals }) => ({
-    ...totals,
-    id: song.kind === "library" ? song.id : song.videoId,
-  }));
-  const { albums, artists } = playedEntityTotals(db, window);
-  const genreIds = countedGenreSongIds(songs);
+  const songs = readPart("songs", () =>
+    songPlayTotals(db, window).map(({ song, ...totals }) => ({
+      ...totals,
+      id: song.kind === "library" ? song.id : song.videoId,
+    })),
+  );
+  const { albums, artists } = readPart("albums and artists", () => playedEntityTotals(db, window));
   return {
     songs,
     artists,
     albums,
-    songGenres: songGenres(db, genreIds, includeStreamedGenres),
+    songGenres: readPart("genres", () =>
+      songGenres(db, countedGenreSongIds(songs), includeStreamedGenres),
+    ),
     artistFirstPlays:
       artists.length === 0
         ? []

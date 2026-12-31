@@ -7,6 +7,8 @@
 import {
   EMPTY_SYNC_TABLES,
   finishSteps,
+  joinArtists,
+  readPlaylistEntrySong,
   readPullPage,
   type PlaylistSong,
   type UnsearchedSong,
@@ -16,6 +18,7 @@ import { asc, eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { chunks } from "./chunks.ts";
 import { creditSplits, relinkCredits } from "./credits.ts";
 import { removeSongs } from "./missingSongs.ts";
 import { linkPlaylistItemSongs, linkPlaylistItemSongsSteps } from "./playlistItemSongs.ts";
@@ -26,7 +29,7 @@ import {
   settleUnsearchedEntries,
 } from "./playlists.ts";
 import * as schema from "./schema.ts";
-import { linkFileSongs } from "./songs.ts";
+import { linkFileSongs, linkToSong, snapshotCandidate, streamCandidate } from "./songs.ts";
 import { keyRecordings } from "./sync.ts";
 import { applyPulledPage, selectUnpushed } from "./syncRows.ts";
 import {
@@ -34,6 +37,7 @@ import {
   closeTestDatabase,
   migrateTestDatabase,
   openTestDatabase,
+  traceQueries,
   type TestDatabase,
 } from "./testDatabase.ts";
 
@@ -389,4 +393,340 @@ test("the upgrade gives every existing item its song, once", async () => {
   } finally {
     closeTestDatabase(db);
   }
+});
+
+/** Every third video a song already here shares its recording with, and some listed again or by name. */
+const backlogSong = (at: number): PlaylistSong => {
+  const title = `Song ${at}`;
+  const artists = [`Artist ${at % 700}`, ...(at % 5 === 0 ? [`Guest ${at % 90}`] : [])];
+  const song = { artists, album: `Album ${at % 900}`, durationMs: 180_000 + (at % 40) * 1000 };
+  // An entry only listed, which some video before it already is.
+  if (at % 11 === 0)
+    return {
+      source: "unsearched",
+      song: {
+        title: `Song ${at - 1}`,
+        artworkUrl: null,
+        ...song,
+        artists: [`Artist ${(at - 1) % 700}`],
+      },
+    };
+  // The same video under another credit, and another upload of the recording before it.
+  if (at % 13 === 0) return stream(yt(`v${at - 2}`, `${title} (Live)`, song));
+  // One song's video under another's credit: the two merge.
+  if (at % 19 === 0) {
+    const of = at - 4;
+    return stream(
+      yt(`v${at - 1}`, `Song ${of}`, {
+        artists: [`Artist ${of % 700}`],
+        album: `Album ${of % 900}`,
+        durationMs: 180_000 + (of % 40) * 1000,
+      }),
+    );
+  }
+  if (at % 17 === 0) {
+    const of = at - 3;
+    return stream(
+      yt(`v${at}`, `Song ${of}`, {
+        artists: [`Artist ${of % 700}`, ...(of % 5 === 0 ? [`Guest ${of % 90}`] : [])],
+        album: `Album ${of % 900}`,
+        durationMs: 180_000 + (of % 40) * 1000,
+      }),
+    );
+  }
+  return stream(yt(`v${at}`, title, song));
+};
+
+/** Adds entries no song has yet to [playlistId], as a version from before this linking left them. */
+const leaveWaiting = (
+  db: TestDatabase,
+  playlistId: number,
+  entries: readonly PlaylistSong[],
+  prefix = "b",
+): void => {
+  const rows = entries.map((entry, at) => {
+    if (entry.source === "library") throw new Error("a backlog has no files");
+    return [
+      at,
+      JSON.stringify(entry.source === "stream" ? entry.song : { ...entry.song, unsearched: true }),
+    ];
+  });
+  db.run(sql`DROP TRIGGER IF EXISTS playlist_item_song_insert`);
+  db.run(sql`INSERT INTO playlist_items (sync_id, playlist_id, yt_song, order_key, added_at, changed_at, phone_id)
+    SELECT printf('%s%06d', ${prefix}, json_extract(value, '$[0]')), ${playlistId}, json_extract(value, '$[1]'),
+      printf('a%06d', json_extract(value, '$[0]')), ${NOW}, ${NOW}, 'phone' FROM json_each(${JSON.stringify(rows)})`);
+};
+
+/** A Library of 40 files and a playlist of [size] entries no song has yet. */
+const withBacklog = async (size: number): Promise<TestDatabase> => {
+  const db = await openTestDatabase();
+  for (let at = 0; at < 40; at++) addSong(db, `Song ${at}`, at % 2 === 0 ? `v${at}` : null);
+  const { playlistId } = createPlaylist(db, "Backlog", [], NOW);
+  leaveWaiting(
+    db,
+    playlistId,
+    Array.from({ length: size }, (_, at) => backlogSong(at)),
+  );
+  return db;
+};
+
+/** What linking writes: the songs with their credits and aliases, and each entry's song. */
+const linkedAs = (db: TestDatabase) => ({
+  songs: db.all<{ id: number; duration_ms: number | null }>(sql`SELECT * FROM songs ORDER BY id`),
+  aliases: db.all(sql`SELECT * FROM song_aliases ORDER BY alias, song_id`),
+  artists: db.all(sql`SELECT * FROM song_artists ORDER BY song_id, position`),
+  entries: db.all<{ song_id: number | null; deleted: number }>(
+    sql`SELECT sync_id, song_id, track_id, deleted FROM playlist_items ORDER BY id`,
+  ),
+});
+
+/**
+ * Links a run of 100 entries a lookup, a song and an update at a time, each video or listed song
+ * once a run: the result the batched statements must give.
+ */
+const linkOneByOne = (db: TestDatabase): void => {
+  const waiting = db.all<{ id: number; ytSong: string }>(
+    sql`SELECT id AS "id", yt_song AS "ytSong" FROM playlist_items WHERE song_id IS NULL ORDER BY id`,
+  );
+  for (const run of chunks(waiting, 100)) {
+    const groups = new Map<string, { link: ReturnType<typeof streamCandidate>; ids: number[] }>();
+    for (const item of run) {
+      const stored = readPlaylistEntrySong(item.ytSong);
+      assert.ok(stored);
+      const { title, artists, album, durationMs, artworkUrl } = stored.song;
+      const [group, link] =
+        stored.source === "stream"
+          ? [stored.song.videoId, streamCandidate(stored.song, null)]
+          : [
+              JSON.stringify([title, artists, album, durationMs]),
+              snapshotCandidate({
+                recordingKey: null,
+                title,
+                artist: joinArtists(artists),
+                album,
+                durationMs,
+                artworkUrl,
+              }),
+            ];
+      const held = groups.get(group);
+      if (held === undefined) groups.set(group, { link, ids: [item.id] });
+      else held.ids.push(item.id);
+    }
+    for (const { link, ids } of groups.values()) {
+      const { songId } = linkToSong(db, link.candidate, link.credit);
+      for (const id of ids)
+        db.run(sql`UPDATE playlist_items SET song_id = ${songId} WHERE id = ${id}`);
+    }
+  }
+};
+
+/** The first row that differs: a diff of whole tables this long runs out of memory. */
+const sameRows = (
+  got: ReturnType<typeof linkedAs>,
+  expected: ReturnType<typeof linkedAs>,
+): void => {
+  for (const table of ["songs", "aliases", "artists", "entries"] as const) {
+    assert.equal(got[table].length, expected[table].length, table);
+    got[table].forEach((row, at) => assert.deepEqual(row, expected[table][at], table));
+  }
+};
+
+/** What [link] leaves of a backlog of [size] entries. */
+const linkedBacklog = async (size: number, link: (db: TestDatabase) => void) => {
+  const db = await withBacklog(size);
+  try {
+    link(db);
+    return linkedAs(db);
+  } finally {
+    closeTestDatabase(db);
+  }
+};
+
+const inOneTransaction = (db: TestDatabase): void =>
+  db.transaction((tx) => linkPlaylistItemSongs(tx));
+
+test("a backlog of 5,000 entries links as it did an entry at a time, ids included", async () => {
+  const oneByOne = await linkedBacklog(5000, (db) =>
+    db.transaction((tx) => linkOneByOne(tx as unknown as TestDatabase)),
+  );
+  assert.ok(oneByOne.songs.length > 3500);
+  assert.ok(
+    oneByOne.entries.some((entry) => entry.deleted === 1),
+    "some songs merged",
+  );
+  sameRows(await linkedBacklog(5000, inOneTransaction), oneByOne);
+  // A pull's steps too.
+  sameRows(
+    await linkedBacklog(5000, (db) => finishSteps(linkPlaylistItemSongsSteps(db))),
+    oneByOne,
+  );
+});
+
+test("linking stopped half way leaves every entry to the next start, with the same result", async () => {
+  const expected = await linkedBacklog(420, linkOneByOne);
+  for (const left of [1, 3]) {
+    const stopped = await linkedBacklog(420, (db) => {
+      const before = linkedAs(db);
+      assert.throws(
+        () =>
+          db.transaction((tx) => {
+            // The first runs link; a later one fails.
+            tx.run(
+              sql.raw(`CREATE TEMP TRIGGER stop BEFORE UPDATE OF song_id ON main.playlist_items
+              WHEN new.id > ${left * 100} BEGIN SELECT raise(ABORT, 'stopped'); END`),
+            );
+            linkPlaylistItemSongs(tx);
+          }),
+        (error: Error) => String(error.cause ?? error).includes("stopped"),
+      );
+      sameRows(linkedAs(db), before);
+      inOneTransaction(db);
+    });
+    sameRows(stopped, expected);
+  }
+});
+
+/** Songs nothing else is. */
+const others = (prefix: string, size = 40) =>
+  Array.from({ length: size }, (_, at) =>
+    stream(yt(`${prefix}${at}`, `${prefix} number ${at}`, { album: `${prefix} ${at}` })),
+  );
+
+test("a video listed again within 100 entries is linked once, by its first credit", async () => {
+  const linked = async (link: (db: TestDatabase) => void) => {
+    const db = await openTestDatabase();
+    try {
+      const playlist = (name: string) => createPlaylist(db, name, [], NOW).playlistId;
+      leaveWaiting(db, playlist("One"), [
+        stream(yt("v1", "First name")),
+        stream(yt("v9", "Second name")),
+        ...others("o"),
+      ]);
+      leaveWaiting(db, playlist("Two"), [stream(yt("v1", "Second name"))], "c");
+      link(db);
+      return linkedAs(db);
+    } finally {
+      closeTestDatabase(db);
+    }
+  };
+  const once = await linked(inOneTransaction);
+  assert.deepEqual(once, await linked(linkOneByOne));
+  assert.ok(once.entries.every((entry) => entry.deleted === 0));
+});
+
+/** What one run of 100 leaves of [entries], [heard] linked first: batched, and one by one. */
+const bothWays = async (heard: readonly YtAlbumSong[], entries: readonly PlaylistSong[]) => {
+  const linked = async (link: (db: TestDatabase) => void) => {
+    const db = await openTestDatabase();
+    try {
+      for (const song of heard) {
+        const { candidate, credit } = streamCandidate(song, null);
+        linkToSong(db, candidate, credit);
+      }
+      leaveWaiting(db, createPlaylist(db, "Drive", [], NOW).playlistId, entries);
+      link(db);
+      return linkedAs(db);
+    } finally {
+      closeTestDatabase(db);
+    }
+  };
+  const batched = await linked(inOneTransaction);
+  sameRows(batched, await linked(linkOneByOne));
+  return batched;
+};
+
+test("a song joined earlier in the run takes its entry along when it merges into another", async () => {
+  const [a, b] = [yt("a", "Low Tide"), yt("b", "Night Bus", { album: "Elsewhere" })];
+  const { songs, entries } = await bothWays(
+    [a, b],
+    [stream(b), stream(yt("n", "New song")), stream({ ...b, videoId: "a" })],
+  );
+  assert.equal(songs.length, 2, "one of the two heard, and the new one");
+  const songOf = entries.map((entry) => entry.song_id);
+  assert.equal(songOf[0], songOf[2], "both entries of the merged song are the survivor's");
+  assert.ok(songs.some((song) => song.id === songOf[0]));
+});
+
+test("an entry known only by what an earlier one added to its song joins that song", async () => {
+  const heard = yt("a", "Low Tide");
+  const { songs } = await bothWays(
+    [heard],
+    // The first joins by the video and adds its own names; the second has just those names.
+    [stream(yt("a", "Maré baixa")), stream(yt("z", "Maré baixa"))],
+  );
+  assert.equal(songs.length, 1);
+});
+
+test("a song listed with length 0 is kept with none, so its length can still come", async () => {
+  const timeless = yt("a", "Low Tide", { durationMs: 0 });
+  const { songs } = await bothWays(
+    [],
+    [
+      stream(timeless),
+      stream(yt("b", "Night Bus", { durationMs: 0 })),
+      stream(yt("c", "Low Tide")),
+    ],
+  );
+  assert.deepEqual(
+    songs.map((song) => song.duration_ms),
+    [200_000, null],
+  );
+});
+
+test("entries whose songs are here already take a lookup each, and one update a run", async () => {
+  const db = await openTestDatabase();
+  try {
+    const { playlistId } = createPlaylist(db, "Heard", [], NOW);
+    const heard = Array.from({ length: 200 }, (_, at) =>
+      yt(`h${at}`, `Heard ${at}`, { album: `Album ${at}` }),
+    );
+    for (const song of heard) {
+      const { candidate, credit } = streamCandidate(song, null);
+      linkToSong(db, candidate, credit);
+    }
+    // Every other one is new: joining a song that's here must not split their batch.
+    leaveWaiting(
+      db,
+      playlistId,
+      heard.flatMap((song, at) => [
+        stream(song),
+        stream(yt(`n${at}`, `New ${at}`, { album: `Fresh ${at}` })),
+      ]),
+    );
+    const { queries } = traceQueries(db, () => linkPlaylistItemSongs(db));
+    assert.equal(items(db, playlistId).filter((item) => item.songId === null).length, 0);
+    assert.ok(queries.length <= 200 + 4 * 10 + 10, `${queries.length} statements`);
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("a backlog twice as long links in twice the statements, none reading a whole table", async () => {
+  // Only new videos: each run of them takes the same few statements.
+  const cost = async (size: number) => {
+    const db = await openTestDatabase();
+    try {
+      const { playlistId } = createPlaylist(db, "Backlog", [], NOW);
+      appendPlaylistSongs(
+        db,
+        playlistId,
+        Array.from({ length: size }, (_, at) => stream(yt(`n${at}`, `New ${at}`))),
+        NOW,
+      );
+      const { queries } = traceQueries(db, () => linkPlaylistItemSongs(db));
+      assert.equal(items(db, playlistId).filter((item) => item.songId === null).length, 0);
+      for (const { sql: text, plan } of queries)
+        assert.doesNotMatch(
+          plan.join("\n"),
+          /SCAN (songs|song_aliases|song_artists|playlist_items)\b/,
+          text,
+        );
+      return queries.length;
+    } finally {
+      closeTestDatabase(db);
+    }
+  };
+  const [half, whole] = [await cost(400), await cost(800)];
+  assert.ok(whole <= half * 2, `${half} statements for 400, ${whole} for 800`);
+  assert.ok(whole < 800 / 2, `${whole} statements for 800 entries`);
 });

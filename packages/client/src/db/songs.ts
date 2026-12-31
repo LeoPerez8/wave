@@ -42,6 +42,7 @@ import { sql, type SQL } from "drizzle-orm";
 
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
+import { decodedRows } from "./offThreadReads.ts";
 import { hasStars, mergeStars, starFiled } from "./stars.ts";
 import { mergeSongItems, playSongFiles } from "./songItems.ts";
 
@@ -279,18 +280,9 @@ export interface SongSums {
  * `streamedSongsOf` shows with the credit and cover the song keeps (#2472).
  */
 export const songRankings = (db: LibraryDatabase, totals: SQL): SongPlayTotals[] =>
-  db
-    .all<{
-      songId: number;
-      trackId: number | null;
-      videoId: string | null;
-      titleSort: string | null;
-      title: string | null;
-      countedPlays: number;
-      listenedMs: number;
-      latestPlayAt: number;
-    }>(
-      sql`WITH totals AS (${totals}),
+  decodedRows(
+    db,
+    sql`WITH totals AS (${totals}),
         shown AS (SELECT totals.*, ${songFileSql(sql`totals."songId"`)} AS track_id FROM totals)
       SELECT shown."songId" AS "songId", shown.track_id AS "trackId",
         CASE WHEN shown.track_id IS NULL THEN ${songVideoSql(sql`shown."songId"`)} END AS "videoId",
@@ -298,12 +290,27 @@ export const songRankings = (db: LibraryDatabase, totals: SQL): SongPlayTotals[]
         shown."countedPlays", shown."listenedMs", shown."latestPlayAt"
       FROM shown LEFT JOIN tracks ON tracks.id = shown.track_id
       LEFT JOIN songs ON songs.id = shown."songId"`,
-    )
-    .map(({ songId, trackId, videoId, titleSort, title, ...sums }): SongPlayTotals =>
-      trackId !== null
-        ? { song: shownSong(songId, trackId, videoId), sortKey: titleSort ?? "", ...sums }
-        : { song: shownSong(songId, trackId, videoId), sortKey: sortKey(title ?? ""), ...sums },
-    );
+    songRanking,
+  );
+
+/** A song's row as `songRankings` reads it, as its ranking shows it. */
+const songRanking = ({
+  songId,
+  trackId,
+  videoId,
+  titleSort,
+  title,
+  ...sums
+}: SongSums & {
+  readonly trackId: number | null;
+  readonly videoId: string | null;
+  readonly titleSort: string | null;
+  readonly title: string | null;
+}): SongPlayTotals => ({
+  song: shownSong(songId, trackId, videoId),
+  sortKey: trackId !== null ? (titleSort ?? "") : sortKey(title ?? ""),
+  ...sums,
+});
 
 /** What a song shows as: its file, else the video it was last streamed as, else its own id. */
 const shownSong = (
@@ -341,15 +348,18 @@ export interface LinkedSong {
 /**
  * Links [candidate] to its song (Core's `linkSong`) and applies the result: a new song with
  * [credit], or the song it joins (taking [credit] when it's from a source as good or better),
- * the songs it merges moving into it. Its aliases are added.
+ * the songs it merges moving into it. Its aliases are added. [beforeSongs] runs before a song is
+ * added or merged away, never when the candidate joins one as it is (`linkToSongs`).
  */
 export const linkToSong = (
   db: LibraryDatabase,
   candidate: SongCandidate,
   credit: SongCredit,
+  beforeSongs?: () => void,
 ): LinkedSong => {
   const hits = lookUp(db, songAliases(candidate));
   const linking: SongLinking = linkSong(candidate, hits);
+  if (linking.kind !== "join") beforeSongs?.();
   let songId: number;
   let merged: readonly number[] = [];
   if (linking.kind === "new") songId = insertSong(db, credit);
@@ -381,6 +391,112 @@ export const linkToSong = (
       )}`,
     );
   return { songId, merged };
+};
+
+/** A song to link, with what a new song would be credited as. */
+export interface SongLink {
+  readonly candidate: SongCandidate;
+  readonly credit: SongCredit;
+}
+
+/** Adds a song per credit of [credits], in order, and returns their ids: `insertSong` for many. */
+const insertSongs = (db: LibraryDatabase, credits: readonly SongCredit[]): number[] => {
+  const songs = credits.map((credit) => [
+    credit.source,
+    credit.title,
+    credit.artist,
+    credit.album,
+    credit.albumArtist,
+    credit.albumKey,
+    known(credit.durationMs),
+    credit.artworkHash,
+    credit.artworkUrl,
+  ]);
+  // Rows take their ids in the order they go in; the statement may give them back in any.
+  const ids = db
+    .all<{ id: number }>(
+      sql`INSERT INTO songs (credit_source, title, artist, album, album_artist, album_key,
+          duration_ms, artwork_hash, artwork_url)
+        SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'),
+          json_extract(value, '$[2]'), json_extract(value, '$[3]'), json_extract(value, '$[4]'),
+          json_extract(value, '$[5]'), json_extract(value, '$[6]'), json_extract(value, '$[7]'),
+          json_extract(value, '$[8]')
+        FROM json_each(${JSON.stringify(songs)}) ORDER BY key
+        RETURNING id AS "id"`,
+    )
+    .map((row) => row.id)
+    .sort((a, b) => a - b);
+  const artists = credits.flatMap((credit, at) =>
+    (credit.artists ?? []).map(({ key, name }, position) => [ids[at], position, key, name]),
+  );
+  if (artists.length > 0)
+    db.run(sql`INSERT OR IGNORE INTO song_artists (song_id, position, artist_key, name)
+      SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'),
+        json_extract(value, '$[2]'), json_extract(value, '$[3]')
+      FROM json_each(${JSON.stringify(artists)})`);
+  return ids;
+};
+
+/**
+ * Links [links] in order as `linkToSong` would one by one, with a fixed number of statements for
+ * all those that make a new song, whatever their number: a backlog of thousands of streamed songs
+ * is nearly all of those. The others (an alias a song already has, or one before them in [links]
+ * offers) go through `linkToSong` in their turn. [linked] gets the songs of some links, by their
+ * place in [links], before any later link can merge those songs away: write them there.
+ */
+export const linkToSongs = (
+  db: LibraryDatabase,
+  links: readonly SongLink[],
+  linked: (songs: readonly { readonly at: number; readonly songId: number }[]) => void,
+): void => {
+  const offered = links.map(({ candidate }) => songAliases(candidate));
+  // The aliases songs have, those the links joining one add as they go too.
+  const taken = new Set(
+    db
+      .all<{ alias: string }>(
+        sql`SELECT DISTINCT alias AS "alias" FROM song_aliases
+          WHERE alias IN (SELECT value FROM json_each(${JSON.stringify(offered.flat())}))`,
+      )
+      .map((row) => row.alias),
+  );
+  // Links whose new song isn't written yet, the aliases those will have, and the songs joined
+  // whose links [linked] hasn't had: all written before a song is added or merged away, so songs
+  // take the ids they would one by one.
+  let fresh: number[] = [];
+  const freshAliases = new Set<string>();
+  let songs: { at: number; songId: number }[] = [];
+  const write = () => {
+    if (fresh.length > 0) {
+      const ids = insertSongs(
+        db,
+        fresh.map((at) => links[at]!.credit),
+      );
+      const aliases = fresh.flatMap((at, nth) => offered[at]!.map((alias) => [alias, ids[nth]]));
+      if (aliases.length > 0)
+        db.run(sql`INSERT OR IGNORE INTO song_aliases (alias, song_id)
+          SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]')
+          FROM json_each(${JSON.stringify(aliases)})`);
+      songs.push(...fresh.map((at, nth) => ({ at, songId: ids[nth]! })));
+    }
+    for (const alias of freshAliases) taken.add(alias);
+    fresh = [];
+    freshAliases.clear();
+    if (songs.length > 0) linked(songs);
+    songs = [];
+  };
+  for (const [at, { candidate, credit }] of links.entries()) {
+    const aliases = offered[at]!;
+    if (aliases.some((alias) => freshAliases.has(alias))) write();
+    if (aliases.some((alias) => taken.has(alias))) {
+      const { songId } = linkToSong(db, candidate, credit, write);
+      songs.push({ at, songId });
+      for (const alias of aliases) taken.add(alias);
+    } else {
+      fresh.push(at);
+      for (const alias of aliases) freshAliases.add(alias);
+    }
+  }
+  write();
 };
 
 /** The songs [candidate] would be linked to (`linkToSong`), the one that stays first; writes nothing. */

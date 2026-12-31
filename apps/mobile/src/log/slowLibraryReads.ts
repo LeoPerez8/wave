@@ -47,6 +47,9 @@ export const timeLibraryRead = timing.read;
 /** An off-thread read's JS time, measured by the read itself. */
 export const heldLibraryRead = timing.held;
 
+/** Writes the Library's slow opening (`libraryOpening.ts`), once the log is connected. */
+export const libraryOpeningSlow = (line: string): void => log?.write(line);
+
 const namedHere = new Set<string>();
 /**
  * A read that can't leave the JS thread (#1348: it writes, or asks the
