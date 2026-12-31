@@ -3,7 +3,7 @@ import { afterEach, beforeEach, mock, test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { drawnStyle, flightStubs, phone } from "../perf/flightPhoneStub.ts";
+import { drawnStyle, flightStubs, phone, viewAt } from "../perf/flightPhoneStub.ts";
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 
 // A page a flight opens comes in over its list, on the flight's own first frame (#3358).
@@ -11,14 +11,31 @@ import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const at = (path: string) => import.meta.resolve(path);
-const [{ PageArrival }, { endFlight, flightDrawn, flights, landFlight, startFlight }] =
-  await loadWithStubs<[typeof import("./PageArrival.tsx"), typeof import("./flight.ts")]>(
-    [at("./PageArrival.tsx"), at("./flight.ts")],
-    {
-      ...flightStubs,
-      "expo-router": stubModule("export const useLocalSearchParams = () => ({});"),
-    },
-  );
+/** What Android is told of how pages close, and what the phone draws. */
+const told = { closes: [] as string[][], effects: "full" as "full" | "simple" };
+Object.assign(globalThis, { __pageArrival: told });
+const [
+  { PageArrival },
+  { endFlight, flightDrawn, flights, landFlight, startFlight },
+  { FlightEnd },
+  { startPageFlight, withFlight },
+] = await loadWithStubs<
+  [
+    typeof import("./PageArrival.tsx"),
+    typeof import("./flight.ts"),
+    typeof import("./FlightLayer.tsx"),
+    typeof import("./pageFlight.ts"),
+  ]
+>([at("./PageArrival.tsx"), at("./flight.ts"), at("./FlightLayer.tsx"), at("./pageFlight.ts")], {
+  ...flightStubs,
+  "expo-router": stubModule("export const useLocalSearchParams = () => ({});"),
+  "@/glass/phoneEffects": stubModule(
+    "export const phoneEffects = () => globalThis.__pageArrival.effects;",
+  ),
+  "@/native/waveNative": stubModule(`export const WaveNative = {
+    closePageWith: (...told) => globalThis.__pageArrival.closes.push(told),
+  };`),
+});
 
 let tree: ReactTestRenderer;
 let renders = 0;
@@ -61,10 +78,11 @@ beforeEach(() => {
   Object.assign(phone, { scale: 1, reach: 0 });
   phone.running.clear();
   renders = 0;
+  Object.assign(told, { closes: [], effects: "full" });
 });
 afterEach(async () => {
   await act(async () => tree.unmount());
-  endFlight("page:1");
+  for (const key of flights.get().keys()) endFlight(key);
   mock.timers.reset();
 });
 
@@ -110,4 +128,91 @@ test("a slower page asks for longer", async () => {
 test("a page that slides in is just there", async () => {
   await open("default");
   assert.equal(page(), undefined);
+});
+
+/** Where the tapped row is; null once it is gone or shows another item. */
+let row: { left: number; top: number; right: number; bottom: number } | null;
+const ROW = { left: 24, top: 200, right: 72, bottom: 248 };
+const HERO = { left: 0, top: 0, right: 384, bottom: 384 };
+/** Opens the screen of route [name] from the row, as a push does, and lands its flight: its key. */
+const landOn = async (name: string, plan: object = {}): Promise<string> => {
+  row = ROW;
+  const flight = startPageFlight(
+    "a",
+    {
+      ms: 600,
+      parts: { cover: { draw: { image: "file:///a" }, from: { at: () => row } } },
+      ...plan,
+    },
+    "cover",
+  )!;
+  withFlight("", "a");
+  // A screen that brings its own stack isn't given the params of its page.
+  const route = { key: `${name}-${flight}`, name, params: name === "library" ? {} : { flight } };
+  await act(async () => {
+    tree = create(
+      createElement(
+        PageArrival,
+        { route, animation: "fade" } as never,
+        createElement(FlightEnd, { flight, part: "cover" }, "cover"),
+      ),
+      { createNodeMock: () => viewAt(() => HERO) },
+    );
+  });
+  await act(async () => flightDrawn(flight, "cover"));
+  await pass(600);
+  assert.deepEqual(told.closes, [], "open, it asks for nothing");
+  return flight;
+};
+const landed = () => [...flights.get().values()][0];
+/** The album's page: its flight ends as it lands. */
+const once = { onEnd: () => [...flights.get().keys()].forEach(endFlight) };
+const back = () => act(async () => tree.unmount());
+
+test("Back with its row in place fades the page as its picture flies home", async () => {
+  await landOn("artist/[id]");
+  await back();
+  assert.equal(landed()?.towards, "from");
+  assert.deepEqual(told.closes, []);
+});
+
+test("Back halfway in turns the flight round, and the page fades", async () => {
+  await landOn("artist/[id]", { ms: 2400 });
+  assert.equal(landed()?.stage, "flying");
+  await back();
+  assert.equal(landed()?.towards, "from");
+  assert.deepEqual(told.closes, []);
+});
+
+for (const [why, change] of [
+  ["its row is gone or shows another item", () => (row = null)],
+  ["its row scrolled away", () => (row = { ...ROW, top: -30, bottom: 18 })],
+  ["its row is in a hidden tab", () => (row = { left: 0, top: 0, right: 0, bottom: 0 })],
+  ["its flight was dropped for newer ones", (flight: string) => endFlight(flight)],
+] as const)
+  test(`Back closes the page as any other when ${why}`, async () => {
+    const flight = await landOn("artist/[id]");
+    await act(async () => void change(flight));
+    await back();
+    assert.equal(flights.get().size, 0);
+    assert.deepEqual(told.closes, [[`artist/[id]-${flight}`, "default"]]);
+  });
+
+test("so does the album the player opened, whose flight ends as it lands", async () => {
+  const flight = await landOn("library", once);
+  await back();
+  assert.deepEqual(told.closes, [[`library-${flight}`, "default"]]);
+});
+
+test("with simple effects it closes at once, as any page then does", async () => {
+  told.effects = "simple";
+  const flight = await landOn("library", once);
+  await back();
+  assert.deepEqual(told.closes, [[`library-${flight}`, "none"]]);
+});
+
+test("a Recap goes down, as one opened without a flight", async () => {
+  const flight = await landOn("recap/[id]", once);
+  await back();
+  assert.deepEqual(told.closes, [[`recap/[id]-${flight}`, "fade_from_bottom"]]);
 });

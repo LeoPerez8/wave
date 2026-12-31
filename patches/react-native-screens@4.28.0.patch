@@ -1,7 +1,52 @@
+diff --git a/android/src/main/java/com/swmansion/rnscreens/PageClose.kt b/android/src/main/java/com/swmansion/rnscreens/PageClose.kt
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/android/src/main/java/com/swmansion/rnscreens/PageClose.kt
+@@ -0,0 +1,21 @@
++package com.swmansion.rnscreens
++
++import java.util.concurrent.ConcurrentHashMap
++
++/**
++ * Wave: how a page closes when that isn't how it opened. Whether anything flies home is only known as
++ * React removes the page, too late for a prop of its own to reach it (src/motion/PageArrival.tsx).
++ */
++object PageClose {
++    private val animations = ConcurrentHashMap<String, Screen.StackAnimation>()
++
++    /** The page of route [screenId] closes with [animation]. Called in React's commit, before Android has it. */
++    fun set(
++        screenId: String,
++        animation: Screen.StackAnimation,
++    ) {
++        animations[screenId] = animation
++    }
++
++    internal fun take(screen: Screen): Screen.StackAnimation = screen.screenId?.let(animations::remove) ?: screen.stackAnimation
++}
 diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt
 index 2372cac..722c5c9 100644
 --- a/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt
 +++ b/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt
+@@ -202,7 +202,7 @@
+                 shouldUseOpenAnimation = previousTopScreenRemainsInStack || isPushReplace
+                 // if the replace animation is `push`, the new top screen provides the animation, otherwise the previous one
+                 stackAnimation =
+-                    if (shouldUseOpenAnimation) newTop.screen.stackAnimation else topScreenWrapper?.screen?.stackAnimation
++                    if (shouldUseOpenAnimation) newTop.screen.stackAnimation else topScreenWrapper?.screen?.let(PageClose::take)
+             } else {
+                 // mTopScreen was not present before so newTop is the first screen added to a stack
+                 // and we don't want the animation when it is entering
+@@ -212,7 +212,7 @@
+         } else if (newTop != null && topScreenWrapper != null && topScreenWillChange) {
+             // otherwise if we are performing top screen change we do "close animation"
+             shouldUseOpenAnimation = false
+-            stackAnimation = topScreenWrapper?.screen?.stackAnimation
++            stackAnimation = topScreenWrapper?.screen?.let(PageClose::take)
+         }
+ 
+         goingForward = shouldUseOpenAnimation
 @@ -455,6 +455,7 @@ class ScreenStack(
              return (
                  Build.VERSION.SDK_INT >= 33 ||

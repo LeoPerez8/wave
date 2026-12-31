@@ -24,6 +24,8 @@ import android.provider.Settings
 import androidx.core.view.WindowInsetsControllerCompat
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.ReactContext
+import com.swmansion.rnscreens.PageClose
+import com.swmansion.rnscreens.Screen
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.events.OnActivityResultPayload
 import expo.modules.kotlin.exception.Exceptions
@@ -464,6 +466,17 @@ class WaveNativeModule : Module() {
     }
     /** The phone's preferred languages, in order: Wave's per-app language when set, else the system's. */
     Function("preferredLanguages") { PreferredLanguages.read(context) }
+    /** Called in React's commit that removes the page, on its thread, so the pop finds it. */
+    Function("closePageWith") { route: String, animation: String ->
+      PageClose.set(
+        route,
+        when (animation) {
+          "none" -> Screen.StackAnimation.NONE
+          "fade_from_bottom" -> Screen.StackAnimation.FADE_FROM_BOTTOM
+          else -> Screen.StackAnimation.DEFAULT
+        },
+      )
+    }
     /** What Android draws text at, by size, at a font scale. */
     Function("drawnTextSizes") { fontScale: Double, largest: Int ->
       drawnTextSizes(context, fontScale.toFloat(), largest)

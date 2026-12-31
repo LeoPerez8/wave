@@ -26,6 +26,7 @@
   "WaveNative.cancelAudioMeasurement",
   "WaveNative.cancelScan",
   "WaveNative.charging",
+  "WaveNative.closePageWith",
   "WaveNative.connectivity",
   "WaveNative.drawnTextSizes",
   "WaveNative.getDefaultMusicFolder",

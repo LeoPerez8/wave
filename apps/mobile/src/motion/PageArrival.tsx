@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { stackTransition } from "@wave/core";
+import { useEffect, useInsertionEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { StyleSheet } from "react-native";
 import Animated, {
   Easing,
@@ -7,10 +8,12 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { phoneEffects } from "@/glass/phoneEffects";
+import { WaveNative } from "@/native/waveNative";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { flights, endFlight } from "./flight";
-import { FADES_IN, flightOf } from "./pageFlight";
+import { FADES_IN, flightOf, type PageRoute } from "./pageFlight";
 
 /** Android's animation scale doesn't change how long it keeps the screen under this one. */
 const FADE_MS = 300;
@@ -22,23 +25,57 @@ const isHeld = (key: string): boolean => {
   return flight?.towards === "to" && (flight.stage === "waiting" || flight.stage === "loading");
 };
 
+/** How a page of [name] closes when no flight opened it. */
+const usualClose = (name: string | undefined) =>
+  name === "recap/[id]"
+    ? "fade_from_bottom"
+    : (stackTransition(phoneEffects()).animation ?? "default");
+
+/**
+ * The page of [route] is closing. With nothing to fly home (its flight is over, its row scrolled away
+ * or shows something else) it closes as any page does. The row can only be measured in the commit
+ * that uncovers it, so this asks once the flight has (`leaveFlight`), before Android gets the commit.
+ */
+const closePage = ({ key, name }: PageRoute, flight: string): void =>
+  queueMicrotask(() =>
+    queueMicrotask(() => {
+      if (key === undefined || flights.get().get(flight)?.towards === "from") return;
+      WaveNative.closePageWith(key, usualClose(name));
+    }),
+  );
+
 /** The screen of [route], which fades in with its flight if its [animation] does, and else is just there. */
 export function PageArrival({
   route,
   animation,
   children,
 }: {
-  route: Parameters<typeof flightOf>[0];
+  route: PageRoute;
   animation: string | undefined;
   children: ReactNode;
 }) {
   // Its transition may change while it's open; it arrives once.
   const [arrives] = useState(animation === FADES_IN.animation);
-  return arrives ? <Arriving flight={flightOf(route) ?? ""}>{children}</Arriving> : children;
+  return arrives ? (
+    <Arriving route={route} flight={flightOf(route) ?? ""}>
+      {children}
+    </Arriving>
+  ) : (
+    children
+  );
 }
 
-function Arriving({ flight, children }: { flight: string; children: ReactNode }) {
-  const [key] = useState(flight);
+function Arriving({
+  route,
+  flight,
+  children,
+}: {
+  route: PageRoute;
+  flight: string;
+  children: ReactNode;
+}) {
+  const [opened] = useState({ route, key: flight });
+  const { key } = opened;
   const background = useThemeColor("background");
   const shown = useSharedValue(0);
   useLayoutEffect(() => {
@@ -62,6 +99,11 @@ function Arriving({ flight, children }: { flight: string; children: ReactNode })
     const timer = setTimeout(() => setTimeout(() => isHeld(key) && endFlight(key), 0), within);
     return () => clearTimeout(timer);
   }, [key]);
+  // As a flight's own ends, it hears only of its removal: a deeper page freezing it isn't one.
+  useInsertionEffect(() => {
+    if (opened.key === "") return;
+    return () => closePage(opened.route, opened.key);
+  }, [opened]);
   const style = useAnimatedStyle(() => ({ opacity: shown.get() }));
   return (
     // As one picture: faded view by view, a mini player that both screens draw would dim on the way.

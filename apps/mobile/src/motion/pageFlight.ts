@@ -90,7 +90,7 @@ export const usePageFlight = (page?: string): string => {
   return landed || opened;
 };
 
-interface PageRoute {
+export interface PageRoute {
   readonly key?: string | undefined;
   readonly name?: string | undefined;
   readonly params?: object | undefined;
@@ -131,7 +131,8 @@ export const openedByFlight = (route: PageRoute): boolean => flightOf(route) !==
 /**
  * How a screen that fades in arrives: its ground and content come in over the screen it covers,
  * which stays whole under them. Android only keeps that one there (`rns_page_hold`, in the
- * react-native-screens patch) and fades the closing page off it (`rns_page_leave`).
+ * react-native-screens patch) and fades the closing page off it (`rns_page_leave`), unless nothing
+ * flies home (`closePageWith`).
  */
 export const FADES_IN = {
   animation: "fade",

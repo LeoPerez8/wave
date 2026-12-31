@@ -256,6 +256,11 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    */
   drawnTextSizes?(fontScale: number, largest: number): number[];
   phoneCountry?(): string;
+  /**
+   * The page of route [route] closes with [animation], whatever it opened with. Heard by the pop of
+   * the commit under way.
+   */
+  closePageWith(route: string, animation: "default" | "none" | "fade_from_bottom"): void;
   showCountries?(language: string): { code: string; name: string }[];
   /**
    * Posts a new invite's notification on the Playlist invites channel, a tap opening its
