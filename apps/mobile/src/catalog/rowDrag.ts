@@ -17,6 +17,7 @@ import {
   useReducer,
   useRef,
   useState,
+  type RefObject,
 } from "react";
 import { usePanGesture } from "react-native-gesture-handler";
 import {
@@ -34,7 +35,9 @@ import { easeOutExpo } from "@/motion/easeOutExpo";
 import { grid } from "@/catalog/grid";
 import { liftedTop } from "@/catalog/liftedRow";
 import { useListScroll } from "@/lib/useListScroll";
+import { holdRows, type MovingList } from "@/library/listJump";
 import { handleHold } from "@/motion/handleHold";
+import { landRows, seatRow, stepAside, useRowSeat, type RowSeat } from "@/motion/rowSeat";
 import { perfCount } from "@/perf/perf";
 
 /**
@@ -114,6 +117,27 @@ const cancelDrag = (
   rest(aside, lifted);
 };
 
+/** A drop JavaScript has taken, until the list has rendered after it. */
+type Landing = {
+  readonly key: string;
+  /** How far the row was carried from its place, in dp. */
+  readonly carried: number;
+};
+
+/** Where the rows and the heading between them stand in an order, in dp from the first row. */
+const placesIn = (keys: readonly string[], rowHeight: number, heading: ReorderHeading | null) => ({
+  heading: heading === null ? null : heading.at * rowHeight,
+  rowOf: (key: string): number | null => {
+    const index = keys.indexOf(key);
+    if (index === -1) return null;
+    const slot = reorderSlot(index, heading);
+    return reorderSlotTop({ from: slot, to: slot, rowHeight, heading });
+  },
+});
+
+/** How a mounted row is moved without a render of its own. */
+type PlacedRow = { readonly seat: RowSeat; readonly place: (index: number) => void };
+
 /** The dragged row, for the lifted copy and the rows' looks (a re-render on start and on landing). */
 type Drag = { readonly key: string };
 
@@ -133,14 +157,13 @@ export type DragRows = {
   readonly move: (translationY: number) => void;
   readonly drop: (canceled: boolean) => void;
   readonly retarget: () => void;
-  /** Hands the list a mounted row's offset, so a landing drop can reset it; returns the call that lets it go. */
-  readonly trackOffset: (offset: SharedValue<number>) => () => void;
   /**
-   * Hands the list how to move a mounted row to a new index (#1441): when [keys] change, the
-   * list moves each row whose place changed, so a row needn't render again only for its index.
+   * Hands the list a mounted row's seat and how to move it to a new index (#1441): when [keys]
+   * change, the list moves each row whose place changed, so a row needn't render again only for
+   * its index.
    * Returns the call that lets it go.
    */
-  readonly placeRow: (key: string, place: (index: number) => void) => () => void;
+  readonly placeRow: (key: string, row: PlacedRow) => () => void;
   /** Told that the row a finger may be dragging is no longer mounted. */
   readonly unmounted: (key: string) => void;
 };
@@ -157,8 +180,10 @@ export type DragRows = {
  * names the perf counters (`<counter>.start`, `.target`, `.end`). A heading [headingHeight] tall
  * stands over the row at [headingAt] (0: none), and steps aside as a row does; [onDrop] hears
  * whether a row landed [below] it. [landsUnder] lets a row from above land right under it.
+ * [list] is the Legend List itself: a drop lands with its cells' transitions held.
  */
 export function useRowDrag({
+  list,
   keys,
   rowHeight,
   bottomInset,
@@ -173,6 +198,7 @@ export function useRowDrag({
   landsUnder = true,
   onDrop: dropped,
 }: {
+  list: RefObject<MovingList | null>;
   keys: readonly string[];
   rowHeight: number;
   bottomInset: number;
@@ -202,7 +228,7 @@ export function useRowDrag({
   const heading = useSharedValue<ReorderHeading | null>(
     headingAt > 0 ? { at: headingAt, height: headingHeight } : null,
   );
-  const headingOffset = useSharedValue(0);
+  const headingSeat = useRowSeat();
   useLayoutEffect(() => {
     count.set(keys.length);
     extent.set(rowsExtent);
@@ -238,10 +264,9 @@ export function useRowDrag({
 
   const [drag, setDrag] = useState<Drag | null>(null);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
-  // Mounted rows' offsets.
-  const rows = useRef(new Set<SharedValue<number>>());
-  // True from a drop landing until the list has rendered its new order.
-  const landing = useRef(false);
+  // Mounted rows by key.
+  const placed = useRef(new Map<string, PlacedRow>());
+  const landing = useRef<Landing | null>(null);
   const keysNow = useRef(keys);
   const droppedNow = useRef(dropped);
   useLayoutEffect(() => {
@@ -255,15 +280,20 @@ export function useRowDrag({
   }, [counter]);
 
   const onDrop = useCallback(
-    (key: string, from: number, to: number, below: boolean, moved: boolean) => {
+    (key: string, carried: number, from: number, to: number, below: boolean, moved: boolean) => {
       perfCount(`${counter}.end`);
       scheduleOnUI(settle, aside);
-      landing.current = true;
-      setDrag(null);
-      rerender();
-      if (moved) droppedNow.current(key, from, to, below);
+      const land = () => {
+        landing.current = { key, carried };
+        setDrag(null);
+        rerender();
+        if (moved) droppedNow.current(key, from, to, below);
+      };
+      // A cell with a transition takes its new place later than the rest of its commit does.
+      if (moved && list.current !== null) holdRows(list.current, land);
+      else land();
     },
-    [aside, counter],
+    [aside, counter, list],
   );
 
   const drop = useCallback(
@@ -277,12 +307,13 @@ export function useRowDrag({
       if (to !== current.to) aside.set({ from, to, live: true });
       // The lifted row settles into the gap it was dropped on, then the drop lands.
       const slot = reorderSlotTop({ from, to, rowHeight, heading: heading.get() });
+      const carried = slot - reorderSlotTop({ from, to: from, rowHeight, heading: heading.get() });
       const start = reorderLanding({ from, to: from, heading: heading.get() });
       const landed = reorderLanding({ from, to, heading: heading.get() });
       liftedY.set(withTiming(slot, SETTLE));
       translation.set(
         withTiming(slot - scrolled() - anchor.get(), SETTLE, () => {
-          scheduleOnRN(onDrop, key, start.index, landed.index, landed.below, to !== from);
+          scheduleOnRN(onDrop, key, carried, start.index, landed.index, landed.below, to !== from);
         }),
       );
     },
@@ -422,6 +453,7 @@ export function useRowDrag({
   );
 
   // The heading glides aside as a row does.
+  const { ui: headingUi } = headingSeat;
   useAnimatedReaction(
     () => {
       const current = aside.get();
@@ -432,18 +464,41 @@ export function useRowDrag({
     },
     (shift, before) => {
       if (shift === null || shift === before) return;
-      headingOffset.set(withTiming(shift * rowHeight, STEP_ASIDE));
+      stepAside(headingUi, shift * rowHeight, STEP_ASIDE);
     },
   );
 
-  // After the render a drop landed in, every row is in its place for the new
-  // order: offsets reset, and the next drag can start.
+  // The render a drop landed in, whatever order it brought: each row is drawn back by as much as
+  // its place moved, in the commit that moves it, and the next drag can start.
+  const before = useRef({ keys, headingAt, headingRoom, rowHeight });
+  const freeCells = useCallback(() => list.current?.holdItemTransitions?.(0), [list]);
   useLayoutEffect(() => {
-    if (!landing.current) return;
-    landing.current = false;
-    for (const offset of rows.current) offset.set(0);
-    headingOffset.set(0);
-    scheduleOnUI(rest, aside, lifted);
+    const was = before.current;
+    before.current = { keys, headingAt, headingRoom, rowHeight };
+    const drop = landing.current;
+    if (drop === null) return;
+    landing.current = null;
+    const places = (order: typeof was) =>
+      placesIn(
+        order.keys,
+        order.rowHeight,
+        order.headingAt > 0 ? { at: order.headingAt, height: order.headingRoom } : null,
+      );
+    const old = places(was);
+    const now = places(before.current);
+    const moved = (from: number | null, to: number | null) =>
+      from === null || to === null ? 0 : to - from;
+    const rows = Array.from(placed.current, ([key, { seat }]) =>
+      seatRow(seat, moved(old.rowOf(key), now.rowOf(key)), key === drop.key ? drop.carried : null),
+    );
+    rows.push(seatRow(headingSeat, moved(old.heading, now.heading)));
+    scheduleOnUI(() => {
+      "worklet";
+      landRows(rows, STEP_ASIDE);
+      rest(aside, lifted);
+      // By now the commit has handed over its moves.
+      scheduleOnRN(freeCells);
+    });
   });
 
   // The dragged row left the list under the drag.
@@ -457,10 +512,10 @@ export function useRowDrag({
   useLayoutEffect(
     () => () => {
       scheduleOnUI(cancelDrag, session, aside, lifted, waiting, translation);
-      headingOffset.set(0);
+      scheduleOnUI(stepAside, headingUi, 0);
       setDrag(null);
     },
-    [session, aside, lifted, waiting, translation, headingOffset],
+    [session, aside, lifted, waiting, translation, headingUi],
   );
 
   // Its row went while the song stayed (another order drew it anew, `useOrderFade`): no gesture is
@@ -474,10 +529,10 @@ export function useRowDrag({
         if (session.get()?.key === key || waiting.get() === key)
           cancelDrag(session, aside, lifted, waiting, translation);
       });
-      headingOffset.set(0);
+      scheduleOnUI(stepAside, headingUi, 0);
       setDrag((current) => (current?.key === key ? null : current));
     },
-    [session, aside, lifted, waiting, translation, headingOffset],
+    [session, aside, lifted, waiting, translation, headingUi],
   );
   const unmounted = useCallback(
     (key: string) =>
@@ -488,27 +543,17 @@ export function useRowDrag({
     [session, waiting, letGo],
   );
 
-  const trackOffset = useCallback((offset: SharedValue<number>) => {
-    const tracked = rows.current;
-    tracked.add(offset);
-    return () => {
-      tracked.delete(offset);
-    };
-  }, []);
-
-  // Mounted rows by key, each with how to move it to a new index.
-  const placed = useRef(new Map<string, (index: number) => void>());
-  const placeRow = useCallback((key: string, place: (index: number) => void) => {
+  const placeRow = useCallback((key: string, row: PlacedRow) => {
     const rowsByKey = placed.current;
-    rowsByKey.set(key, place);
+    rowsByKey.set(key, row);
     return () => {
-      if (rowsByKey.get(key) === place) rowsByKey.delete(key);
+      if (rowsByKey.get(key) === row) rowsByKey.delete(key);
     };
   }, []);
   // The order changed (a song played, one removed, a drop landed): each mounted row learns its
   // new index on the UI thread, without a render of its own.
   useLayoutEffect(() => {
-    keys.forEach((key, index) => placed.current.get(key)?.(index));
+    keys.forEach((key, index) => placed.current.get(key)?.place(index));
   }, [keys]);
 
   const rowDrag = useMemo<DragRows>(
@@ -525,7 +570,6 @@ export function useRowDrag({
       move,
       drop,
       retarget,
-      trackOffset,
       placeRow,
       unmounted,
     }),
@@ -542,7 +586,6 @@ export function useRowDrag({
       move,
       drop,
       retarget,
-      trackOffset,
       placeRow,
       unmounted,
     ],
@@ -558,7 +601,7 @@ export function useRowDrag({
   return {
     drag,
     rowDrag,
-    headingOffset,
+    headingSeat,
     liftedStyle,
     height,
     scroll: listScroll,
@@ -569,7 +612,8 @@ export function useRowDrag({
 
 /**
  * A row's side: its handle's pan (off while [enabled] is false), and its offset (stepping aside, or
- * following the finger while it's the lifted row).
+ * following the finger while it's the lifted row), which its view takes with its [seat]
+ * (`SeatedRow`).
  */
 export function useDraggedRow(rowDrag: DragRows, key: string, index: number, enabled = true) {
   const {
@@ -584,13 +628,12 @@ export function useDraggedRow(rowDrag: DragRows, key: string, index: number, ena
     move,
     drop,
     retarget,
-    trackOffset,
     placeRow,
     unmounted,
   } = rowDrag;
-  const offset = useSharedValue(0);
+  const seat = useRowSeat();
+  const { ui } = seat;
   const rowIndex = useSharedValue(index);
-  useLayoutEffect(() => trackOffset(offset), [trackOffset, offset]);
 
   // A new index lands with the offset it calls for, in one step on the UI thread.
   const placedAt = useRef(index);
@@ -602,7 +645,10 @@ export function useDraggedRow(rowDrag: DragRows, key: string, index: number, ena
         "worklet";
         rowIndex.set(next);
         const current = aside.get();
-        offset.set(
+        // A drop is landing: the list seats the rows (`landRows`).
+        if (!current.live && current.from !== -1) return;
+        stepAside(
+          ui,
           current.live
             ? reorderShift({
                 index: reorderSlot(next, heading.get()),
@@ -613,12 +659,12 @@ export function useDraggedRow(rowDrag: DragRows, key: string, index: number, ena
         );
       });
     },
-    [rowIndex, aside, heading, offset, rowHeight],
+    [rowIndex, aside, heading, ui, rowHeight],
   );
   // [index] as the row last rendered (a row mounting mid-drag steps aside at once); after that
   // the list moves it as its keys change (`placeRow`), whether or not the row renders again.
   useLayoutEffect(() => place(index, true), [place, index]);
-  useLayoutEffect(() => placeRow(key, place), [placeRow, key, place]);
+  useLayoutEffect(() => placeRow(key, { seat, place }), [placeRow, key, seat, place]);
   useLayoutEffect(() => () => unmounted(key), [unmounted, key]);
 
   // Rows glide aside as the drop target moves.
@@ -635,7 +681,7 @@ export function useDraggedRow(rowDrag: DragRows, key: string, index: number, ena
     },
     (shift, before) => {
       if (shift === null || shift === before) return;
-      offset.set(withTiming(shift * rowHeight, STEP_ASIDE));
+      stepAside(ui, shift * rowHeight, STEP_ASIDE);
     },
   );
 
@@ -655,10 +701,10 @@ export function useDraggedRow(rowDrag: DragRows, key: string, index: number, ena
   );
 
   const style = useAnimatedStyle(() => {
-    if (lifted.get() !== key) return { transform: [{ translateY: offset.get() }] };
+    if (lifted.get() !== key) return { transform: [{ translateY: ui.offset.get() }] };
     const slot = reorderSlot(rowIndex.get(), heading.get());
     const top = reorderSlotTop({ from: slot, to: slot, rowHeight, heading: heading.get() });
-    return { transform: [{ translateY: liftedY.get() - top }] };
+    return { transform: [{ translateY: ui.rest.get() + liftedY.get() - top }] };
   });
 
   const pan = usePanGesture(
@@ -695,5 +741,5 @@ export function useDraggedRow(rowDrag: DragRows, key: string, index: number, ena
     ),
   );
 
-  return { pan, style };
+  return { pan, style, seat };
 }

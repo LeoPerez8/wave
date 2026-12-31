@@ -512,7 +512,10 @@ test("a position change re-renders only the Queue rows whose state changed (#144
     };
     await act(() => drag.begin("k5", 3, 0));
     const rowView = row.findByType("view" as never);
-    const [, style] = rowView.props.style as [unknown, { transform: { translateY: number }[] }];
+    const [[, style]] = rowView.props.style as [
+      [unknown, { transform: { translateY: number }[] }],
+      unknown,
+    ];
     assert.equal(style.transform[0]!.translateY, 0, "the row's place followed the queue");
   } finally {
     await act(() => renderer?.unmount());
@@ -1267,10 +1270,10 @@ test("Queue rows, their list slots and where it opens share one height at font s
       (node) =>
         typeof node.type === "string" &&
         Array.isArray(node.props.style) &&
-        node.props.style[0]?.opacity === 1,
+        node.props.style[0]?.[0]?.opacity === 1,
     );
     assert.equal(drawn.length, 6, "one box for each Up Next row");
-    for (const row of drawn) assert.equal(row.props.style[0].height, 100);
+    for (const row of drawn) assert.equal(row.props.style[0][0].height, 100);
   } finally {
     delete phone.waveFontScale;
     await act(() => renderer?.unmount());

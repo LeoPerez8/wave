@@ -1,8 +1,8 @@
 /** What a list moved with its rows gives: the native scroll view it moves. */
-interface MovingList {
+export interface MovingList {
   readonly getNativeScrollRef: () => unknown;
-  /** Wave's patch: its rows take their places at once for a while, with no transition. */
-  readonly holdItemTransitions?: () => void;
+  /** Wave's patch: its rows take their places at once for [ms] (a second), with no transition. */
+  readonly holdItemTransitions?: (ms?: number) => void;
 }
 
 /** What a jump needs of a list: its own jump too. */

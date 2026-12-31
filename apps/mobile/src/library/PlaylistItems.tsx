@@ -120,6 +120,7 @@ import { useLateContent } from "@/motion/lateContent";
 import { usePageFlight } from "@/motion/pageFlight";
 import { useRowArrivals } from "@/motion/rowArrivals";
 import { rowTransition } from "@/motion/rowTransition";
+import { SeatedRow } from "@/motion/SeatedRow";
 import { useScreenSight } from "@/lib/screenSight";
 import { MotionSlot, leaveContent } from "@/motion/MotionSlot";
 import { Press } from "@/motion/Press";
@@ -319,7 +320,7 @@ const DraggableEntry = memo(function DraggableEntry({
   arrival: { readonly opacity: SharedValue<number> } | undefined;
 }) {
   const secondary = useThemeColor("secondary");
-  const { pan, style } = useDraggedRow(drag, rowKey, index, grip);
+  const { pan, style, seat } = useDraggedRow(drag, rowKey, index, grip);
   const at = usePresence(rowKey, grip);
   const accessory = useMemo(
     () => (
@@ -337,12 +338,13 @@ const DraggableEntry = memo(function DraggableEntry({
     [pan, at, secondary, drag.rowHeight],
   );
   return (
-    <Animated.View
+    <SeatedRow
+      seat={seat}
       exiting={exiting}
       style={[{ height: drag.rowHeight }, lifted ? GONE : (arrival ?? SHOWN), style]}
     >
       {cloneElement(row, { accessory, ...GRIP_ROOM, handleWidth: grip ? GRIP_WIDTH : 0 })}
-    </Animated.View>
+    </SeatedRow>
   );
 });
 
@@ -613,6 +615,7 @@ export function PlaylistItems({
   const draggable = abilities.reorder && !nativeRows;
   const keys = useMemo(() => (draggable ? order.map(entryKey) : NO_KEYS), [draggable, order]);
   const { drag, rowDrag, liftedStyle, height, scroll, scrollRef } = useRowDrag({
+    list,
     keys,
     rowHeight,
     bottomInset,

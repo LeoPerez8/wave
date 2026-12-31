@@ -38,7 +38,7 @@ const [{ useDownloadsDrag, useDragGrip }] = await loadWithStubs<
     "export const usePanGesture = config => config, GestureDetector = null;",
   ),
   "react-native-worklets": stubModule(
-    "export const scheduleOnRN = (run, ...args) => run(...args);",
+    "export const scheduleOnRN = (run, ...args) => run(...args), scheduleOnUI = scheduleOnRN;",
   ),
   "@/lib/useListScroll": stubModule(
     "const scroll = { get: () => 0, set() {} }; export const useListScroll = () => ({ scrollRef: {}, scroll });",
@@ -62,8 +62,11 @@ const list = {
   groups: [{ key: "g", queued: ids.map((id) => ({ id })), started: 0 }],
   downloading: [],
 } as unknown as DownloadingList<NativeYtSong>;
+/** What the list was asked about its cells' transitions, by when: a time in ms, or none to hold. */
+const held: { ms: number | undefined; moved: number }[] = [];
 const listRef = {
   current: {
+    holdItemTransitions: (ms?: number) => void held.push({ ms, moved: moved.length }),
     getState: () => ({
       sizes: new Map(ids.map((id) => [id, ROW])),
       getAverageItemSizes: () => ({}),
@@ -122,9 +125,11 @@ test("a dropped download glides to its place before the order changes, and nothi
       page.grips[2]!.onActivate();
     });
     assert.equal(page.drag().drag?.key, "a");
-    await act(() => scope.__waveTimingDone!(true));
+    held.length = 0;
+    await act(async () => scope.__waveTimingDone!(true));
     assert.equal(page.drag().drag, null);
     assert.deepEqual(moved, [["b", "a", "c"]]);
+    assert.deepEqual(held[0], { ms: undefined, moved: 0 }, "cells don't slide to the new order");
   } finally {
     await page.close();
     moved.length = 0;

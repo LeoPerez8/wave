@@ -100,7 +100,9 @@ import { useCoveredOrder } from "@/motion/useCoveredOrder";
 import { listPicture } from "@/motion/listPicture";
 import { MotionSwap } from "@/motion/MotionSwap";
 import { OrderRow } from "@/motion/OrderRow";
+import type { SeatOffset } from "@/motion/rowSeat";
 import { rowTransition } from "@/motion/rowTransition";
+import { SeatedRow } from "@/motion/SeatedRow";
 import { usePerfVisible, useRenderCount } from "@/perf/perf";
 import {
   clearAddedByYou,
@@ -271,7 +273,7 @@ type Heads = {
   readonly first: SharedValue<number>;
   readonly second: SharedValue<number | null>;
   /** How far a drag moves the second heading aside. */
-  readonly shift: SharedValue<number>;
+  readonly aside: SeatOffset;
   /** Residual travel of sticky headers, which Legend positions separately from its rows. */
   readonly travel: SharedValue<number>;
 };
@@ -280,14 +282,14 @@ type Heads = {
 type BarPlace = "first" | "second";
 
 /** Where the heading at [place] stands now, on the UI thread. */
-const placeOnList = (place: BarPlace, { scroll, first, second, shift }: Heads) => {
+const placeOnList = (place: BarPlace, { scroll, first, second, aside }: Heads) => {
   "worklet";
   return queueHead(place, {
     scroll: scroll.get(),
     height: BAR,
     first: first.get(),
     second: second.get(),
-    shift: shift.get(),
+    shift: aside.offset.get() - aside.rest.get(),
   });
 };
 
@@ -308,8 +310,9 @@ function BarGround({ place, ground }: { place: BarPlace; ground: Ground }) {
   const { colors, top, heads } = ground;
   const { height } = useWindowDimensions();
   const style = useAnimatedStyle(() => {
-    const { first, second, scroll, shift } = heads;
-    const start = place === "first" ? first.get() : (second.get() ?? 0) + shift.get();
+    const { first, second, scroll, aside } = heads;
+    const start =
+      place === "first" ? first.get() : (second.get() ?? 0) + aside.offset.get() - aside.rest.get();
     return {
       opacity: scroll.get() > start ? 1 : 0,
       transform: [{ translateY: -top.get() - placeOnList(place, heads).top }],
@@ -525,7 +528,7 @@ const UpNextRow = memo(function UpNextRow({
   useRenderCount("UpNextRow");
   const secondary = useThemeColor("secondary");
   const key = shown.rowKey;
-  const { pan, style } = useDraggedRow(drag, key, index);
+  const { pan, style, seat } = useDraggedRow(drag, key, index);
   const end = usePresence(key, !selecting);
   const buttons = useMemo(
     () => (
@@ -554,7 +557,7 @@ const UpNextRow = memo(function UpNextRow({
     [title, key, pan, secondary, strings, actions],
   );
   return (
-    <Animated.View style={[{ height: drag.rowHeight, opacity: lifted ? 0 : 1 }, style]}>
+    <SeatedRow seat={seat} style={[{ height: drag.rowHeight, opacity: lifted ? 0 : 1 }, style]}>
       <SongRow
         {...shown}
         onPress={actions.onPress}
@@ -579,7 +582,7 @@ const UpNextRow = memo(function UpNextRow({
         addedByMore={adder?.more}
         reservesAddedBy={reservesAdder}
       />
-    </Animated.View>
+    </SeatedRow>
   );
 }, sameUpNextRow);
 
@@ -1150,8 +1153,10 @@ const UpNextRows = memo(function UpNextRows({
     () => Array.from({ length: dragCount }, (_, index) => entries[index]!.key),
     [entries, dragCount],
   );
-  const { drag, rowDrag, headingOffset, liftedStyle, height, scroll, stickyScroll, scrollRef } =
+  const listRef = useLegendListRef();
+  const { drag, rowDrag, headingSeat, liftedStyle, height, scroll, stickyScroll, scrollRef } =
     useRowDrag({
+      list: listRef,
       keys,
       rowHeight,
       bottomInset: endInset,
@@ -1177,7 +1182,6 @@ const UpNextRows = memo(function UpNextRows({
   const changesPlainly = useRef((): boolean => false);
   /** Tells the row at a height of the list as it stands, as of the last commit. */
   const rowsNow = useRef((): ((y: number) => QueueRow | null) => () => null);
-  const listRef = useLegendListRef();
   const listView = useRef<ComponentRef<typeof View>>(null);
   useLayoutEffect(
     () =>
@@ -1414,8 +1418,8 @@ const UpNextRows = memo(function UpNextRows({
   ]);
 
   const heads = useMemo<Heads>(
-    () => ({ scroll, first: firstHead, second: secondHead, shift: headingOffset, travel }),
-    [scroll, firstHead, secondHead, headingOffset, travel],
+    () => ({ scroll, first: firstHead, second: secondHead, aside: headingSeat.ui, travel }),
+    [scroll, firstHead, secondHead, headingSeat, travel],
   );
   const barGround = useMemo<Ground>(
     () => ({ colors: ground, top: groundTop, heads }),
@@ -1468,6 +1472,7 @@ const UpNextRows = memo(function UpNextRows({
     void listRef.current?.scrollToOffset({ offset: openAt, animated: !reduceMotion });
   }, [listRef, openAt, reduceMotion]);
 
+  const { offset: headingOffset } = headingSeat.ui;
   const openingShift = useAnimatedStyle(() => ({
     transform: [{ translateY: headingOffset.get() }],
   }));
@@ -1507,7 +1512,11 @@ const UpNextRows = memo(function UpNextRows({
         );
       if (item.kind === "opening")
         return (
-          <Animated.View style={openingShift} exiting={motion ? leaveContent : undefined}>
+          <SeatedRow
+            seat={headingSeat}
+            style={openingShift}
+            exiting={motion ? leaveContent : undefined}
+          >
             <MagicOpeningLine
               key={`${item.status.sessionId}:${language}`}
               status={item.status}
@@ -1515,7 +1524,7 @@ const UpNextRows = memo(function UpNextRows({
               visible={item.visible}
               lines={statusLines}
             />
-          </Animated.View>
+          </SeatedRow>
         );
       if (item.kind === "requests")
         return (
@@ -1601,6 +1610,7 @@ const UpNextRows = memo(function UpNextRows({
       requests,
       requestsArriving,
       openingShift,
+      headingSeat,
       revealPicks,
       newKeys,
       batchAt,

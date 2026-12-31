@@ -77,7 +77,7 @@ const [
       export const GestureDetector = "detector";
     `),
     "react-native-worklets": stubModule(
-      "export const scheduleOnRN = (fn, ...args) => fn(...args);",
+      "export const scheduleOnRN = (fn, ...args) => fn(...args), scheduleOnUI = scheduleOnRN;",
     ),
     "expo-image": stubModule('export const Image = "picture";'),
     "@/lib/interactionCounts": stubModule("export const countInteraction = () => {};"),
@@ -198,7 +198,7 @@ test("a dropped row settles before its new order renders, and none lifts meanwhi
     });
     for (const index of [0, 1, 2]) {
       // oxlint-disable-next-line react-hooks/rules-of-hooks -- A fixed list of rows.
-      handles[index] = useReorderRow({ index, reorder }).handle as never;
+      handles[index] = useReorderRow({ id: String(index), index, reorder }).handle as never;
     }
     rows.push({ held: reorder.held.get(), from: reorder.from.get() });
     return null;

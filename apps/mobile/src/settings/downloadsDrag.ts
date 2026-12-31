@@ -37,6 +37,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { CELL, grid } from "@/catalog/grid";
 import { useResetAfterRender } from "@/components/resetAfterRender";
 import { glide } from "@/components/RowReorder";
+import { holdRows } from "@/library/listJump";
 import { handleHold } from "@/motion/handleHold";
 import { measureRect, type Measurable } from "@/motion/measureRect";
 import type { NativeYtSong } from "@/native/waveYtMusic";
@@ -322,17 +323,24 @@ export function useDownloadsDrag({
       scopeHeights.set([]);
       held.set(null);
       settling.set(false);
-      resetAfterRender();
-      setDrag(null);
-      if (current === null || canceled) return;
-      const from = current.ids[current.from] ?? "";
-      land(
-        current.drag.kind === "song"
-          ? { kind: "song", groupKey: current.drag.groupKey, from, to: current.over }
-          : { kind: "group", from, to: current.over },
-      );
+      const landDrop = () => {
+        resetAfterRender();
+        setDrag(null);
+        if (current === null || canceled) return;
+        const from = current.ids[current.from] ?? "";
+        land(
+          current.drag.kind === "song"
+            ? { kind: "song", groupKey: current.drag.groupKey, from, to: current.over }
+            : { kind: "group", from, to: current.over },
+        );
+      };
+      // A cell with a transition takes its new place later than the rest of its commit, which takes
+      // the rows' offsets away.
+      if (current !== null && !canceled && listRef.current !== null)
+        holdRows(listRef.current, landDrop);
+      else landDrop();
     },
-    [land, scopeHeights, held, settling, resetAfterRender],
+    [land, scopeHeights, held, settling, resetAfterRender, listRef],
   );
   const settle = useCallback(
     (canceled: boolean) => {
