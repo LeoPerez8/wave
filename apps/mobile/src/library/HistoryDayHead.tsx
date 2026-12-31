@@ -1,4 +1,4 @@
-import { entryDivider, historyMonthTitle, RADIUS, type OverlayRect } from "@wave/core";
+import { entryDivider, historyMonthTitle, type OverlayRect } from "@wave/core";
 import type { ListeningHistoryMonth } from "@wave/client/db/listeningHistory";
 import { memo } from "react";
 import { View } from "react-native";
@@ -7,7 +7,6 @@ import { CardChoiceRow } from "@/catalog/CardChoiceRow";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import { MotionHighlight } from "@/motion/MotionHighlight";
 import { CardEntries } from "@/overlay/CardEntries";
 import { useOverlayFlow } from "@/overlay/flow";
 import { openOverlay } from "@/overlay/overlay";
@@ -71,19 +70,13 @@ export const openHistoryMonths = (
 export const HistoryDayHead = memo(function HistoryDayHead({
   title,
   first,
-  lit,
 }: {
   title: string;
   first: boolean;
-  /** Lights the date once as this changes: the day a calendar's square opened. */
-  lit?: string | undefined;
 }) {
   return (
     <View style={{ marginTop: first ? 0 : CELL * 2, paddingTop: CELL * 3, paddingBottom: CELL }}>
-      <View>
-        <MotionHighlight run={lit} owner={title} radius={RADIUS.badge} />
-        <CatalogLine header>{title}</CatalogLine>
-      </View>
+      <CatalogLine header>{title}</CatalogLine>
     </View>
   );
 });

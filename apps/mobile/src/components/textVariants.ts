@@ -9,10 +9,13 @@ import { keptLineHeight, type DrawnTextSizes } from "@wave/core";
 
 type Weight = 300 | 400 | 500 | 600;
 
+/** Large Title's letter spacing, for a copy of one. */
+export const LARGE_TITLE_TRACKING = -0.6;
+
 /** Each role's weights, the first its own; DESIGN.md's hierarchy table lists the rest. */
 const VARIANTS = {
   index: { size: "text-index", weights: [300] },
-  largeTitle: { size: "text-large-title", weights: [300], tracking: -0.6 },
+  largeTitle: { size: "text-large-title", weights: [300], tracking: LARGE_TITLE_TRACKING },
   title1: { size: "text-title1", weights: [300], tracking: -0.4 },
   albumTitle: { size: "text-album-title", weights: [300], tracking: -0.55 },
   title2: { size: "text-title2", weights: [400, 500] },
@@ -115,11 +118,9 @@ export const SUBHEADLINE_SIZE = 15;
 /** Caption's (`--text-caption`), for the same. */
 export const CAPTION_SIZE = 12;
 /** The index's (`--text-index`), for the same. */
-export const INDEX_SIZE = 56;
-/** A catalog line's (`--text-catalog`), for the same. */
-export const CATALOG_SIZE = 12;
+const INDEX_SIZE = 56;
 /** Title 1's (`--text-title1`), for the same. */
-export const TITLE1_SIZE = 28;
+const TITLE1_SIZE = 28;
 /** Title 3's (`--text-title3`), for the same. */
 export const TITLE3_SIZE = 20;
 /** The light title beside an album cover, also used to predict its wrapping. */
@@ -177,7 +178,7 @@ export const titleLine = (
 };
 
 /** Large Title to Body 500, matching global.css at both ends of the scroll. */
-export const LARGE_TITLE_SIZE = 26;
+const LARGE_TITLE_SIZE = 26;
 export const COMPACT_TITLE_SCALE = 16 / LARGE_TITLE_SIZE;
 
 export function headerTitleStyle(scale: number) {
@@ -187,6 +188,7 @@ export function headerTitleStyle(scale: number) {
     fontSize,
     lineHeight: fontSize + 6,
     fontWeight: scale <= COMPACT_TITLE_SCALE ? "500" : "300",
-    letterSpacing: -0.6 * ((scale - COMPACT_TITLE_SCALE) / (1 - COMPACT_TITLE_SCALE)),
+    letterSpacing:
+      LARGE_TITLE_TRACKING * ((scale - COMPACT_TITLE_SCALE) / (1 - COMPACT_TITLE_SCALE)),
   } as const;
 }

@@ -675,18 +675,6 @@ export function PlayerView({ item, details }: Props) {
       {words}
     </Carried>
   );
-  const carryAlbum = (words: ReactNode) => (
-    <Carried
-      part="album"
-      song={item.id}
-      draw={{ text: album, weight: 300 }}
-      size={BODY_SIZE}
-      colour={secondary}
-      style={{ alignSelf: "flex-start", maxWidth: "100%" }}
-    >
-      {words}
-    </Carried>
-  );
   const direct = (
     <MetaLink
       wrap={carryArtist}
@@ -810,8 +798,7 @@ export function PlayerView({ item, details }: Props) {
             {notice === null ? (
               <MetaLink
                 label={album}
-                wrap={carryAlbum}
-                fly={() => flyToAlbum(item.id, currentTrackId)}
+                fly={() => flyToAlbum(item.id)}
                 open={openPlayingAlbum}
                 hint={strings.playbackText.opensTheAlbum}
                 timingKind="albumLink"

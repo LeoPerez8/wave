@@ -1,3 +1,71 @@
+diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt
+index 2372cac..722c5c9 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt
+@@ -455,6 +455,7 @@ class ScreenStack(
+             return (
+                 Build.VERSION.SDK_INT >= 33 ||
+                     stackAnimation === StackAnimation.SLIDE_FROM_BOTTOM ||
++                    stackAnimation === StackAnimation.FADE ||
+                     stackAnimation === StackAnimation.FADE_FROM_BOTTOM ||
+                     stackAnimation === StackAnimation.IOS_FROM_RIGHT ||
+                     stackAnimation === StackAnimation.IOS_FROM_LEFT
+diff --git a/android/src/main/java/com/swmansion/rnscreens/utils/FragmentTransactionKt.kt b/android/src/main/java/com/swmansion/rnscreens/utils/FragmentTransactionKt.kt
+index c80aff1..298a7a1 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/utils/FragmentTransactionKt.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/utils/FragmentTransactionKt.kt
+@@ -22,10 +22,11 @@ internal fun FragmentTransaction.setTweenAnimations(
+                     R.anim.rns_no_animation_20,
+                 )
+ 
++            // Wave: the page fades itself in, over the screen it covers.
+             StackAnimation.FADE ->
+                 this.setCustomAnimations(
+-                    R.anim.rns_fade_in,
+-                    R.anim.rns_fade_out,
++                    R.anim.rns_page_hold,
++                    R.anim.rns_page_hold,
+                 )
+ 
+             StackAnimation.SLIDE_FROM_RIGHT ->
+@@ -71,8 +72,8 @@ internal fun FragmentTransaction.setTweenAnimations(
+ 
+             StackAnimation.FADE ->
+                 this.setCustomAnimations(
+-                    R.anim.rns_fade_in,
+-                    R.anim.rns_fade_out,
++                    R.anim.rns_page_hold,
++                    R.anim.rns_page_leave,
+                 )
+ 
+             StackAnimation.SLIDE_FROM_RIGHT ->
+diff --git a/android/src/main/res/base/anim/rns_page_hold.xml b/android/src/main/res/base/anim/rns_page_hold.xml
+new file mode 100644
+index 0000000..d5dba1c
+--- /dev/null
++++ b/android/src/main/res/base/anim/rns_page_hold.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Wave: keeps the screen under one that fades itself in (src/motion/PageArrival.tsx). Longer than
++     that fade and what it waits for: the screen under it goes when this ends. -->
++<alpha xmlns:android="http://schemas.android.com/apk/res/android"
++    android:fromAlpha="1.0"
++    android:toAlpha="1.0"
++    android:duration="700"
++    />
+diff --git a/android/src/main/res/base/anim/rns_page_leave.xml b/android/src/main/res/base/anim/rns_page_leave.xml
+new file mode 100644
+index 0000000..6695c98
+--- /dev/null
++++ b/android/src/main/res/base/anim/rns_page_leave.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Wave: a page closing off the screen under it, which is whole from the start. -->
++<alpha xmlns:android="http://schemas.android.com/apk/res/android"
++    android:fromAlpha="1.0"
++    android:toAlpha="0.0"
++    android:duration="220"
++    />
 diff --git a/common/cpp/react/renderer/components/rnscreens/RNSScreenComponentDescriptor.h b/common/cpp/react/renderer/components/rnscreens/RNSScreenComponentDescriptor.h
 index 2389f94a28fe4543c2737c1b8de379dcfaa8947f..5473eb4de7e5a0266d073c345c85605e3ba12258 100644
 --- a/common/cpp/react/renderer/components/rnscreens/RNSScreenComponentDescriptor.h

@@ -5,14 +5,13 @@ import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { grid } from "@/catalog/grid";
-import { TitleEnd } from "@/motion/rowPage";
 import { usePageScroll, usePageScrollStart } from "@/pageGradient/pageScroll";
 import { usePageGradient } from "@/settings/pageGradient";
 
 import { CompactTitle, CompactTitleGround } from "./CompactTitle";
 import { BackButton } from "./BackButton";
 import { Text } from "./Text";
-import { COMPACT_TITLE_SCALE, headerTitleStyle, LARGE_TITLE_SIZE } from "./textVariants";
+import { COMPACT_TITLE_SCALE, headerTitleStyle } from "./textVariants";
 import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
 import { TITLE_CONTROL, TITLE_CONTROL_OUTDENT, TITLE_LEADING_OUTDENT } from "./titleMenu";
 
@@ -75,14 +74,10 @@ function HeaderTitle({
   return (
     // The title hugs its text, so a long press's highlight does too, up to the row's room.
     <View className="mr-1 flex-1 items-start">
-      <TitleEnd title={title} size={LARGE_TITLE_SIZE} oneLine style={HUGS}>
-        {words}
-      </TitleEnd>
+      <View style={{ maxWidth: "100%" }}>{words}</View>
     </View>
   );
 }
-
-const HUGS = { maxWidth: "100%" } as const;
 
 // Back's glyph and the last control's sit on the page's margins.
 const ROW = {

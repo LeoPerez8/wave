@@ -18,13 +18,11 @@ const [{ PlaylistHead }, { endFlight, flights, startFlight }] = await loadWithSt
     {
       "@/catalog/grid": { CELL: "8" },
       "@/catalog/playlistFlight": { PlaylistCover: "'mosaic'", playlistCoverSize: "() => 300" },
-      "@/components/textVariants": { CATALOG_SIZE: "12", TITLE1_SIZE: "28" },
       "@/localisation/localisation": {
         useLocalisation: "() => ({ strings: { playlists: {} } })",
       },
       "@/motion/pageFlight": { usePageFlight: "() => 'page'" },
       "@/motion/Crossfade": { Crossfade: "({ children }) => children" },
-      "@/motion/rowPage": { TitleEnd: "() => null", CountEnd: "() => null" },
       "@/components/CompactTitle": { CompactTitleMark: "({ children }) => children" },
     },
   ),
@@ -61,6 +59,7 @@ test("Back from a playlist scrolled far down brings the cover from where it land
     );
   });
   mock.timers.tick(100);
+  mock.timers.tick(1);
   await act(async () => phone.running.forEach((tick) => tick(1000)));
   cover = { ...landed, top: -5000, bottom: -4700 };
   await act(async () => tree.unmount());

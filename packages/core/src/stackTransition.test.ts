@@ -12,12 +12,6 @@ describe("stackTransition", () => {
     assert.deepEqual(stackTransition("simple"), { animation: "none" });
   });
 
-  test("a page a flight opens fades over its list, unless effects are simple", () => {
-    assert.deepEqual(stackTransition("full", true), { animation: "fade" });
-    assert.deepEqual(stackTransition("simple", true), { animation: "none" });
-    assert.equal(stackTransition("full", true), stackTransition("full", true));
-  });
-
   test("the same effects give the same object, so stack options keep their identity", () => {
     assert.equal(stackTransition("simple"), stackTransition("simple"));
     assert.equal(stackTransition("full"), stackTransition("full"));

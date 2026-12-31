@@ -1,6 +1,6 @@
 import { useLyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 import { PerfProfiler } from "@/lib/renderCost";
-import { openedByFlight } from "@/motion/pageFlight";
+import { FADES_IN, openedByFlight } from "@/motion/pageFlight";
 import { pageScreenLayout } from "@/pageGradient/PageGradient";
 import { startMediumCovers } from "@/library/mediumCovers";
 import "../../global.css";
@@ -348,7 +348,7 @@ export default function RootLayout() {
                       name="recap/[id]"
                       options={({ route }) => ({
                         // Rising would carry it away from under the card that grows into it.
-                        animation: openedByFlight(route) ? "fade" : "fade_from_bottom",
+                        ...(openedByFlight(route) ? FADES_IN : { animation: "fade_from_bottom" }),
                         gestureEnabled: false,
                       })}
                     />
@@ -361,7 +361,7 @@ export default function RootLayout() {
                     />
                   </Stack.Protected>
                   <Stack.Protected guard={!granted}>
-                    <Stack.Screen name="access" options={{ animation: "fade" }} />
+                    <Stack.Screen name="access" options={FADES_IN} />
                   </Stack.Protected>
                   {/* It leaves for Home as it opens, so it never slides in. */}
                   <Stack.Screen name="+not-found" options={{ animation: "none" }} />

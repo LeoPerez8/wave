@@ -23,8 +23,6 @@ const [{ HistoryMonthSelector }] = await loadWithStubs<
     "@/components/Text": { Text: '"text"' },
     "@/components/IconButton": { IconButton: '"icon-button"' },
     "@/motion/Press": { Press: '"press"' },
-    "@/motion/flight": { endFlight: "() => {}" },
-    "@/motion/pageFlight": { usePageFlight: '() => ""' },
     "@/motion/MotionSlot": {
       MotionSlot: '"motion-slot"',
     },

@@ -44,7 +44,7 @@ const react = JSON.stringify(import.meta.resolve("react"));
 
 const [{ GenresList }] = await loadWithStubs<[typeof import("./GenresList.tsx")]>([url], {
   ...nativeStubs(),
-  ...stubImports([url], /^react$|^@wave\/|^\.\/genreView$/, {
+  ...stubImports([url], /^react$|^react-native-reanimated$|^@wave\/|^\.\/genreView$/, {
     "react-native": {
       View: '"view"',
       useWindowDimensions: `() => ({ fontScale: ${PHONE}.fontScale })`,
@@ -92,10 +92,6 @@ const [{ GenresList }] = await loadWithStubs<[typeof import("./GenresList.tsx")]
       browseOrder: "({ key }) => key",
     },
     "@/catalog/ListSpine": { ListSpine: "() => null" },
-    "@/motion/PartingRows": {
-      PartingRows: "({ children }) => children",
-      PartingRow: "({ children }) => children",
-    },
     "@/motion/rowArrivals": {
       useRowArrivals: `(() => {
         const arrivals = { arrivalOf: () => undefined, moveRow: undefined };
@@ -208,8 +204,6 @@ test("a family of one genre opens that genre, with nothing to unfold", () =>
     await press("Jazz");
     assert.deepEqual(phone.opened, [1]);
     assert.deepEqual(rows(), ["Jazz", "Metal"]);
-    assert.equal(row("Jazz").props.opens, 1, "its name becomes that genre's title");
-    assert.equal(row("Metal").props.opens, undefined);
   }));
 
 test("a family's Play, Shuffle and menu act on the same genres", () =>

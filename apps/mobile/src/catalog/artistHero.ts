@@ -1,24 +1,17 @@
-import type { OverlayRect } from "@wave/core";
 import { artworkUri, type ArtworkSource } from "@wave/client/artworkUri";
 
 /** The hero photo's height as a share of the screen's width: the tabs stay on the first screen. */
 const HERO_SHARE = 0.92;
 /** The scrim's share of the hero, from its foot: the name sits on it. */
-const SCRIM_SHARE = 0.72;
+export const SCRIM_SHARE = 0.72;
 
 /** The artist's name over the hero: Large Title's size. */
 export const HERO_NAME_SIZE = 26;
 
-/** Where the artist page's hero draws its photo and scrim on a screen [width] wide, unscrolled. */
-export const heroPlaces = (
-  width: number,
-): { readonly height: number; readonly photoTop: number; readonly scrim: OverlayRect } => {
+/** How the artist page's hero, on a screen [width] wide, cuts its square photo. */
+export const heroPhoto = (width: number): { readonly height: number; readonly top: number } => {
   const height = Math.round(width * HERO_SHARE);
-  return {
-    height,
-    photoTop: -(width - height) / 2,
-    scrim: { left: 0, top: height * (1 - SCRIM_SHARE), right: width, bottom: height },
-  };
+  return { height, top: -(width - height) / 2 };
 };
 
 /** What the flight to Library artist [id]'s page is called (`startPageFlight`, `withFlight`). */
@@ -39,9 +32,8 @@ export const flyingPortrait = (
   return { image, preview };
 };
 
-/** How much of the page under the photo shows, with its flight at [progress]. */
-export const pageShown = (progress: number): number => {
-  "worklet";
-  const left = 1 - Math.max(0, Math.min(1, (progress - 0.5) / 0.4));
-  return 1 - left ** 3;
-};
+/**
+ * The photo and name are in place by this share of their flight. In the rest they give way to the
+ * page's own, with the buttons they covered.
+ */
+export const HERO_LANDS = 0.7;

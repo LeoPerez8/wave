@@ -35,7 +35,6 @@ const [{ useArtistSource }, { flights, endFlight }, { FlightEnd, FlightLayer }, 
       "@/localisation/localisation": stubModule(
         `export const useLocalisation = () => ({ language: "en" });`,
       ),
-      "@/motion/PartingRows": stubModule("export const usePartRows = () => () => {};"),
     },
   );
 const photo = (uri: string) =>

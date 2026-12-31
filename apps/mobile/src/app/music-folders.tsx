@@ -29,7 +29,6 @@ import type { ScanRootSummary } from "@wave/client";
 import { includeMusicFolder, removeMusicFolder } from "@/library/runtime";
 import { confirmAction, showError } from "@/overlay/alert";
 import { MotionRow, MotionRows } from "@/motion/MotionRow";
-import { PageBody } from "@/motion/rowPage";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { DisclosureSection } from "@/components/DisclosureSection";
 import { canListFolders, FolderTree } from "@/settings/FolderTree";
@@ -136,29 +135,28 @@ export default function MusicFoldersScreen() {
     <View className="flex-1 bg-background">
       <PageTopGradient />
       <ScreenHeader title={strings.settings.musicFolders} />
-      <PageBody>
-        <Animated.ScrollView
-          ref={scrollRef}
-          scrollEventThrottle={16}
-          contentContainerStyle={{
-            paddingHorizontal: grid.margin,
-            paddingBottom: insets.bottom + 48 + previewBarRoom,
-          }}
-        >
-          <ScanProgressBanner />
-          {loaded ? (
-            <FolderLists roots={roots} excluded={excluded} scanning={scanning} />
-          ) : (
-            // The moment it takes to read them: blank, as the Library's lists are, but heard.
-            <View
-              accessible
-              accessibilityLabel={strings.settings.loadingMusicFolders}
-              accessibilityState={{ busy: true }}
-              style={{ minHeight: grid.row }}
-            />
-          )}
-        </Animated.ScrollView>
-      </PageBody>
+
+      <Animated.ScrollView
+        ref={scrollRef}
+        scrollEventThrottle={16}
+        contentContainerStyle={{
+          paddingHorizontal: grid.margin,
+          paddingBottom: insets.bottom + 48 + previewBarRoom,
+        }}
+      >
+        <ScanProgressBanner />
+        {loaded ? (
+          <FolderLists roots={roots} excluded={excluded} scanning={scanning} />
+        ) : (
+          // The moment it takes to read them: blank, as the Library's lists are, but heard.
+          <View
+            accessible
+            accessibilityLabel={strings.settings.loadingMusicFolders}
+            accessibilityState={{ busy: true }}
+            style={{ minHeight: grid.row }}
+          />
+        )}
+      </Animated.ScrollView>
     </View>
   );
 }

@@ -109,7 +109,6 @@ function FieldCrop({
  */
 export function RecapCard({ period, onDismiss }: { period: RecapPeriod; onDismiss: () => void }) {
   const { strings } = useLocalisation();
-  const sizes = useDrawnTextSizes();
   const { fontScale } = useWindowDimensions();
   const { ink } = useRecapTint(recapEntryField(period.kind));
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -121,19 +120,12 @@ export function RecapCard({ period, onDismiss }: { period: RecapPeriod; onDismis
     words: (
       <View style={{ flex: 1, justifyContent: "flex-end", padding: CELL * 2 }}>
         <ReadyLine period={period} ink={ink} />
-        {/* The headline's own room: its copy is on its way to the poster. */}
-        <PlainText
-          numberOfLines={1}
-          className="font-sans text-index text-on-recap"
-          style={[titleLine("index", sizes), { opacity: 0, marginTop: CELL / 2 }]}
-        >
-          {headline}
-        </PlainText>
+        <Headline ink={ink}>{headline}</Headline>
         <CardFoot rest={rest.join(" ")} ink={ink} />
       </View>
     ),
   };
-  const { card, title, away, fly } = useRecapFlight(period, headline, ink, face);
+  const { card, away, fly } = useRecapFlight(period, face);
   useEffect(() => scheduleWhenFree(() => prepareRecap(period), "Recap ahead of its tap"), [period]);
   const open = () => {
     fly();
@@ -167,25 +159,25 @@ export function RecapCard({ period, onDismiss }: { period: RecapPeriod; onDismis
       >
         {face.art}
         <ReadyLine period={period} ink={ink} />
-        <View
-          ref={title}
-          collapsable={false}
-          className="self-start"
-          style={{ marginTop: CELL / 2 }}
-        >
-          <PlainText
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.6}
-            className="font-sans text-index font-bold text-on-recap"
-            style={[titleLine("index", sizes), { color: ink, letterSpacing: -1 }]}
-          >
-            {headline}
-          </PlainText>
-        </View>
+        <Headline ink={ink}>{headline}</Headline>
         <CardFoot rest={rest.join(" ")} ink={ink} />
       </Press>
     </View>
+  );
+}
+
+function Headline({ ink, children }: { ink: string; children: string }) {
+  const sizes = useDrawnTextSizes();
+  return (
+    <PlainText
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={0.6}
+      className="self-start font-sans text-index font-bold text-on-recap"
+      style={[titleLine("index", sizes), { color: ink, letterSpacing: -1, marginTop: CELL / 2 }]}
+    >
+      {children}
+    </PlainText>
   );
 }
 

@@ -76,16 +76,6 @@ export const shownAt = (props: Readonly<Record<string, unknown>>, part: number):
   return next === last ? to : from + ((to - from) * (part * 100 - last)) / (next - last);
 };
 
-const WRITES_KEY = "__waveSharedValueWrites";
-
-/** How many times a shared value has been set since the last reset (each a UI-thread update). */
-export const sharedValueWrites = (): number =>
-  (globalThis as unknown as Record<string, number | undefined>)[WRITES_KEY] ?? 0;
-
-export const resetSharedValueWrites = (): void => {
-  (globalThis as unknown as Record<string, number>)[WRITES_KEY] = 0;
-};
-
 /**
  * Reanimated as the tests see it: a shared value is a plain box and an
  * animated style is computed once, each counted as it is made (what costs a
@@ -117,7 +107,7 @@ export const countingReanimated = stubModule(`
   export const makeMutable = initial => {
     counts.sharedValues++;
     let value = initial;
-    const write = next => { globalThis.${WRITES_KEY} = (globalThis.${WRITES_KEY} ?? 0) + 1; value = next; };
+    const write = next => { value = next; };
     return { get: () => value, set: write, get value() { return value; }, set value(next) { write(next); } };
   };
   export const useSharedValue = initial => useState(() => makeMutable(initial))[0];
@@ -275,24 +265,10 @@ export const mappingReanimated = stubModule(`
   export default { View, createAnimatedComponent };
 `);
 
-const still = "{ title: null, figure: null, cover: null, fly() {} }";
-const held = "({ children }) => children";
-/** The rows and pages a flight joins, where nothing flies: they show what they hold. */
+/** The cards a flight leaves from, where nothing flies. */
 export const stillFlights = {
-  "@/motion/rowPage": stubModule(`
-    const page = ${still}, held = ${held};
-    export const useRowPage = () => page, CROSSING = [0, 1];
-    export const TitleEnd = held, CountEnd = held, PageBody = held;
-  `),
-  "@/motion/PartingRows": stubModule(`
-    export const PartingRows = ${held}, PartingRow = PartingRows, usePartRows = () => () => {};
-  `),
-  "@/motion/pushPage": stubModule(`
-    import { router } from "@/lib/timingRouter";
-    export const pushPage = path => router.push(path);
-  `),
   "../playlistFlight": stubModule(`
-    const page = ${still};
+    const page = { cover: null, fly() {} };
     export const usePlaylistSource = () => page;
   `),
 };

@@ -45,12 +45,19 @@ const end = (part: string, extra: object = {}) =>
 
 const hosts = (type: string): ReactTestInstance[] =>
   tree.root.findAll((node) => (node.type as unknown) === type);
+/** Whether something round [node] keeps it out of sight. */
+const hidden = ({ parent }: ReactTestInstance): boolean =>
+  parent !== null &&
+  (((parent.type as unknown) === "view" && flat(parent.props.style)["opacity"] === 0) ||
+    hidden(parent));
 /** The boxes the copies cover on screen now. */
 const copies = (): Rect[] =>
-  hosts("view").flatMap(({ props }) => {
-    const style = flat(props.style);
+  hosts("view").flatMap((node) => {
+    const style = flat(node.props.style);
+    // One that only loads is out of sight.
+    if (hidden(node)) return [];
     const moves = style["transform"] as Record<string, number>[] | undefined;
-    if (moves === undefined || style["width"] === undefined) return [];
+    if (!moves?.some((move) => "translateX" in move) || style["width"] === undefined) return [];
     const { translateX, translateY, scaleX, scaleY } = Object.assign({}, ...moves);
     const width = style["width"] as number;
     const height = style["height"] as number;
@@ -112,10 +119,11 @@ afterEach(async () => {
   mock.timers.reset();
 });
 
-test("nothing is drawn while idle, nor by the tap itself", async () => {
-  assert.deepEqual(hosts("view"), []);
+test("nothing is drawn while idle, and the tap itself only starts to load the picture", async () => {
+  assert.equal(hosts("view").length, 0);
   await tap();
-  assert.deepEqual(hosts("view"), []);
+  assert.equal(hosts("image").length, 1);
+  assert.deepEqual(copies(), []);
   assert.equal(phone.running.size, 0);
 });
 
@@ -124,8 +132,9 @@ test("a tapped portrait grows into the page's and hands over to it", async () =>
   await show(end("portrait"));
   // The page's own never shows ahead of the copy.
   assert.equal(shown("portrait"), 0);
-  assert.deepEqual(copies(), [row]);
+  assert.deepEqual(copies(), [], "the row shows its own until the copy is ready");
   await imageLoads();
+  assert.deepEqual(copies(), [row]);
   await pass(300);
   assert.deepEqual(copies(), [{ left: 12, top: 240, right: 228, bottom: 456 }]);
   await pass(300);
@@ -222,13 +231,78 @@ test("an image that isn't ready stays out, and never holds the parts that are", 
     },
   });
   await show(createElement(Fragment, null, end("portrait"), end("name", { size: 26 })));
-  assert.equal(copies().length, 2);
+  assert.equal(copies().length, 0);
   assert.equal(phone.running.size, 0);
-  await act(async () => mock.timers.tick(100));
+  await act(async () => (mock.timers.tick(100), mock.timers.tick(1)));
   assert.equal(copies().length, 1);
   await pass(150);
   assert.equal(shown("portrait"), 0.5);
   assert.equal(shown("name"), 0);
+});
+
+const LED = {
+  lead: "portrait",
+  parts: {
+    portrait: {
+      draw: { image: "file:///a" },
+      from: { at: row },
+      window: [0, 0.8],
+      dissolves: true,
+    },
+    name: { draw: { text: "Name" }, from: { at: { ...row, right: 120 }, size: 15 } },
+  },
+};
+
+test("without its lead's picture the whole flight gives way, and no name flies alone", async () => {
+  await tap(LED);
+  await show(createElement(Fragment, null, end("portrait"), end("name", { size: 26 })));
+  await act(async () => (mock.timers.tick(100), mock.timers.tick(1)));
+  assert.equal(flights.get().size, 0);
+  assert.deepEqual(copies(), []);
+  assert.deepEqual([shown("portrait"), shown("name")], [1, 1]);
+});
+
+test("a page's ends land, and their loaded pictures leave, in one change for all", async () => {
+  const cover = { draw: { image: "file:///a" }, from: { at: row } };
+  places = { cover: page, disc: page };
+  await tap({ parts: { cover, disc: { ...cover, draw: { image: "file:///b" } } } });
+  let changes = 0;
+  const stop = flights.subscribe(() => changes++);
+  await imageLoads();
+  assert.equal(changes, 0, "a picture ready before its page is no news");
+  await show(createElement(Fragment, null, end("cover"), end("disc")));
+  stop();
+  assert.equal(flights.get().get("artist")?.stage, "flying");
+  assert.equal(changes, 1);
+});
+
+test("a picture that shrinks on its way loads at the size its source has it", async () => {
+  await tap({}, { left: 24, top: 120, right: 360, bottom: 456 });
+  const box = hosts("view").find(
+    ({ props }) =>
+      "translateX" in ((flat(props.style)["transform"] as object[] | undefined)?.[0] ?? {}),
+  );
+  assert.equal(flat(box!.props.style)["width"], 336);
+});
+
+test("a lead that dissolves shows its end under it from its landing, and leaves it at once", async () => {
+  await tap({ ...LED, keeps: true });
+  await show(createElement(Fragment, null, end("portrait"), end("name", { size: 26 })));
+  await imageLoads();
+  await pass(470);
+  assert.equal(shown("portrait"), 0);
+  await pass(20);
+  assert.equal(shown("portrait"), 1);
+  await pass(110);
+  assert.equal(hosts("image").length, 1, "its picture waits for Back");
+  assert.deepEqual(copies(), [], "out of sight");
+  await show(null);
+  assert.equal(flights.get().get("artist")?.stage, "flying", "with nothing to load");
+  assert.deepEqual(copies()[0], page);
+  await pass(60);
+  assert.notDeepEqual(copies()[0], page, "it doesn't wait where it landed");
+  await pass(420);
+  assert.equal(flights.get().size, 0);
 });
 
 test("a destination that comes too late opens as usual", async () => {

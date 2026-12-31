@@ -101,10 +101,9 @@ export function useViewerArea(fullscreen: boolean, count: number) {
     const before = stood.current;
     if (now === null || now.poster === 0) return;
     stood.current = { width: now.poster, middle: now.middle };
-    if (before === null) return;
-    // The new room, before it's painted with the old poster.
+    // The new room, before it's painted with the old poster, or with none.
     setArea({ width: now.width, height: now.height });
-    if (reduced) return;
+    if (before === null || reduced) return;
     const timing = {
       ...timingConfig(motionDuration(MOTION_MS.skipIn)),
       easing: Easing.out(Easing.exp),

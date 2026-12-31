@@ -114,6 +114,7 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
     export const flights = { get: () => new Map(), subscribe: () => () => {} };
     export const settleFlight = () => {}, landFlight = () => {};
   `),
+    "expo-image": stubModule(`export const Image = "image";`),
     "@/theme/useThemeColor": stubModule("export const useThemeColor = () => 'white';"),
     "@/motion/Crossfade": stubModule("export const Crossfade = ({ children }) => children;"),
     "@/motion/ArtworkOpeningView": stubModule(

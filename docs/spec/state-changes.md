@@ -76,16 +76,12 @@ left edge.
   sheet fades. Sharing any other song, or from another screen, fades too. From a menu the cover
   doesn't wait for the menu to go down, because a tap acts at once.
 - **Player to its album.** From the album's name in the player, the cover shrinks into the album
-  page's cover, the name becomes the title and the song drops into its row, while the player closes
-  into the mini player with the same cover. The page comes with the rows the screen has room for,
-  and what is still being read shows once the flight has landed: nothing renders on the way (#3358).
-  - A song further down the list has its name go to the edge and fade there. The page never scrolls
-    to it.
-  - Everything leaves from where the closing player has it when the page is ready, not from where it
+  page's cover, while the player closes into the mini player with the same cover and the page fades
+  in with its title, artist and songs. The page comes with the rows the screen has room for, and what
+  is still being read shows once it has landed: nothing renders on the way (#3358).
+  - It leaves from where the closing player has it when the page is ready, not from where it
     rested at the tap. Back halfway sends it down to the mini player, and opening the player halfway
     takes it back there. Scrolling the page ends the flight.
-  - A line flies only where the page shows the same words: an album's artist can differ from the
-    song's.
 - **An accepted party request** goes down to its song's row and turns into it on the way. A place out
   of sight takes it to the edge of the list, where it fades. Scrolling or dragging ends the flight
   and shows the row. One accepted by a swipe has already left sideways, so its song fades in.

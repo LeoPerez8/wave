@@ -1,10 +1,9 @@
 import type { PhoneEffects } from "./phoneEffects.ts";
 
 /** The part of a stack's screen options that decides how a push and a pop arrive. */
-export type StackTransition = { readonly animation?: "none" | "fade" };
+export type StackTransition = { readonly animation?: "none" };
 
 const SLIDE: StackTransition = Object.freeze({});
-const FADE: StackTransition = Object.freeze({ animation: "fade" });
 const AT_ONCE: StackTransition = Object.freeze({ animation: "none" });
 
 /**
@@ -16,9 +15,6 @@ const AT_ONCE: StackTransition = Object.freeze({ animation: "none" });
  *   for a fade of at most 80 ms; Android's native-stack fade is fixed at 150 ms
  *   (react-native-screens' `rns_fade_in`, which ignores `animationDuration`), so the fade this
  *   bound allows is none: the first drawn frame is the final one.
- *
- * With `full` effects a page a flight opened ([flown], #3312) fades: a slide would carry the list
- * away from under the portrait that grows out of it.
  */
-export const stackTransition = (effects: PhoneEffects, flown = false): StackTransition =>
-  effects === "simple" ? AT_ONCE : flown ? FADE : SLIDE;
+export const stackTransition = (effects: PhoneEffects): StackTransition =>
+  effects === "simple" ? AT_ONCE : SLIDE;

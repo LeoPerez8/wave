@@ -64,7 +64,7 @@ const [{ AlbumPage }, { FlightLayer }, flight, { startPageFlight }, { albumFligh
       ...nativeStubs(),
       ...stubImports(
         urls,
-        /^react$|^@wave\/|^\.\/|^@\/(songs|catalog)\/(SongList|grid|albumLanding|albumOpening|AlbumBackCover|AlbumPage|mixedSongs|songListSources)$|^@\/motion\/|^@\/selection\/dragRows$|^@\/localisation\/|^@\/components\/textVariants$|^@\/native\/drawnTextSizes$/,
+        /^react$|^@wave\/|^\.\/|^@\/(songs|catalog)\/(SongList|grid|albumLanding|albumOpening|AlbumBackCover|AlbumPage|mixedSongs|songListSources)$|^@\/motion\/|^@\/nowPlaying\/albumFlight$|^@\/selection\/dragRows$|^@\/localisation\/|^@\/components\/textVariants$|^@\/native\/drawnTextSizes$/,
         {
           "react-native-gesture-handler": { GestureDetector: children },
           "@/library/SpineHead": { SpineRow: children },
@@ -262,21 +262,18 @@ const settle = () =>
     for (const run of opening.following) run();
   });
 /** The tap on the album's name in the player. */
-const fly = (kind: Kind) => {
+const fly = () => {
   const at = { left: 24, top: 120, right: 360, bottom: 456 };
   const key = startPageFlight(
     "playingAlbum",
     {
       ms: 720,
-      parts: {
-        cover: { draw: { image: "file:///cover" }, from: { at } },
-        title: { draw: { text: "Song 5" }, from: { at, size: 20 } },
-      },
-      onEnd: () => endFlight(albumFlight.get().key),
+      parts: { cover: { draw: { image: "file:///cover" }, from: { at } } },
+      onEnd: () => endFlight(albumFlight.get()),
     },
     "cover",
   )!;
-  albumFlight.set({ key, trackId: kind === "library" ? "6" : "yt:v5" });
+  albumFlight.set(key);
   opening.params = { flight: key };
   return key;
 };
@@ -335,7 +332,7 @@ for (const kind of ["library", "stream"] as const) {
   });
 
   test(`from the player a long ${kind} album renders nothing while its flight moves`, async () => {
-    const key = fly(kind);
+    const key = fly();
     await mount(model(kind, 120));
     const { rows } = since();
     assert.ok(rows > 4 && rows <= SCREEN, `${rows} rows come with the page`);
