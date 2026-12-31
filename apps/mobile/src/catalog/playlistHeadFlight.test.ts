@@ -9,7 +9,7 @@ import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const head = import.meta.resolve("./PlaylistHead.tsx");
-const [{ PlaylistHead }, { endFlight, flights, startFlight }] = await loadWithStubs<
+const [{ PlaylistHead }, { flights, startFlight }] = await loadWithStubs<
   [typeof import("./PlaylistHead.tsx"), typeof import("../motion/flight.ts")]
 >([head, import.meta.resolve("../motion/flight.ts")], {
   ...stubImports(
@@ -29,13 +29,15 @@ const [{ PlaylistHead }, { endFlight, flights, startFlight }] = await loadWithSt
   ...flightStubs,
 });
 
-test("Back from a playlist scrolled far down brings the cover from where it landed", async (t) => {
+test("Back from a playlist scrolled far down closes it with nothing flying", async (t) => {
   mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => mock.timers.reset());
   Object.assign(phone, { scale: 1, reach: 0 });
   const landed = { left: 24, top: 90, right: 324, bottom: 390 };
   let cover = landed;
   startFlight("page", {
+    lead: "cover",
+    opensPage: true,
     parts: {
       cover: {
         draw: { shape: "red" },
@@ -61,8 +63,8 @@ test("Back from a playlist scrolled far down brings the cover from where it land
   mock.timers.tick(100);
   mock.timers.tick(1);
   await act(async () => phone.running.forEach((tick) => tick(1000)));
+  assert.equal(flights.get().get("page")?.stage, "resting");
   cover = { ...landed, top: -5000, bottom: -4700 };
   await act(async () => tree.unmount());
-  assert.deepEqual(flights.get().get("page")?.parts["cover"]?.toRect, landed);
-  endFlight("page");
+  assert.equal(flights.get().get("page"), undefined);
 });

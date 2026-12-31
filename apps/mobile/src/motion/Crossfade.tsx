@@ -31,6 +31,14 @@ type Props = {
   pointerEvents?: "none" | "box-none" | undefined;
 };
 
+type HandOverProps = Props & {
+  /**
+   * What shows now goes with no fade at the next change, nor any fade of its own views: something
+   * else moves over its place. Say so in a render before that change; Reanimated reads it there.
+   */
+  dropsOld?: boolean | undefined;
+};
+
 /**
  * Shows [children] and fades to new ones whenever [swapKey] changes, the old ones untouchable from
  * then on. It mounts still (no fade on first show) and, with reduce motion on, every change is a
@@ -41,7 +49,12 @@ type Props = {
  * over another. A picture is [opaque]: the old one holds whole under the new one as it fades in, so
  * the ground never shows through. Words beside such a picture go in `FadesUnderNext`.
  */
-export function Crossfade({ opaque = false, ...props }: Props & { opaque?: boolean | undefined }) {
+export function Crossfade({
+  opaque = false,
+  ...props
+}:
+  | (Props & { opaque: boolean | undefined; dropsOld?: never })
+  | (HandOverProps & { opaque?: false })) {
   return opaque ? <PictureCrossfade {...props} /> : <HandOver {...props} />;
 }
 
@@ -52,28 +65,36 @@ function HandOver({
   active = true,
   style,
   pointerEvents,
-}: Props) {
+  dropsOld,
+}: HandOverProps) {
   const still = useReducedMotion() || !active;
   const ms = motionDuration(duration);
+  const view = (
+    <Animated.View
+      key={swapKey}
+      style={style}
+      pointerEvents={pointerEvents}
+      entering={
+        still
+          ? undefined
+          : FadeIn.delay(ms * COMES_AT)
+              .duration(ms * (1 - COMES_AT))
+              .reduceMotion(ReduceMotion.Never)
+      }
+      exiting={still ? undefined : FadeOut.duration(ms * GONE_BY).reduceMotion(ReduceMotion.Never)}
+    >
+      {children}
+    </Animated.View>
+  );
   return (
     <LayoutAnimationConfig skipEntering>
-      <Animated.View
-        key={swapKey}
-        style={style}
-        pointerEvents={pointerEvents}
-        entering={
-          still
-            ? undefined
-            : FadeIn.delay(ms * COMES_AT)
-                .duration(ms * (1 - COMES_AT))
-                .reduceMotion(ReduceMotion.Never)
-        }
-        exiting={
-          still ? undefined : FadeOut.duration(ms * GONE_BY).reduceMotion(ReduceMotion.Never)
-        }
-      >
-        {children}
-      </Animated.View>
+      {dropsOld === undefined ? (
+        view
+      ) : (
+        <LayoutAnimationConfig key={swapKey} skipExiting={dropsOld || undefined}>
+          {view}
+        </LayoutAnimationConfig>
+      )}
     </LayoutAnimationConfig>
   );
 }

@@ -46,8 +46,8 @@ export const measureRectNow = (node: Measurable | null | undefined): OverlayRect
 };
 
 /**
- * For a `FlightEnd`'s `place`: where an end is while its top shows. A page scrolled past its head
- * has it above the window, and what flies home then leaves from where it landed.
+ * For a `FlightEnd`'s `place`: where an end is while its top shows. A page scrolled past it has rows
+ * there, so Back then flies nothing home (`leaveFlight`).
  */
 export const headInSight = (view: Measurable | null): OverlayRect | undefined => {
   const rect = measureRectNow(view);
