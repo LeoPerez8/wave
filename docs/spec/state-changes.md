@@ -42,10 +42,10 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
   The bar of actions takes the tab bar's place (the mini player's, on a page with no tabs) at its full
   size from the first frame, one glass and never two, and its actions arrive one after another. The
   title, the mini player and the tabs go before what replaces them shows, both ways. Leaving
-  halfway goes back from where it was. Nothing is laid out or drawn again on the way.
+  halfway goes back from where it was. Nothing is laid out again on the way.
 - **A song list's new order (#3330).** Choosing another order in Songs, a genre, Favorites or a
   playlist keeps the rows in sight whole while the new order is laid out, then fades them out and the
-  new ones in, as Up Next does when shuffled. The list never stands empty while it works. An order that comes by itself, as release dates arrive, does the same.
+  new ones in, as Up Next does when shuffled. The list never stands empty. An order that comes by itself, as release dates arrive, does the same.
   - The owner's condition is that it costs nothing to the list. Rows that walked to their new places
     needed a screenful of copies drawn at the tap, which a list of 2,600 songs couldn't spare (#3358).
 - **Rows in and out.** Find, a song removed and a few songs added slide the rows that stay; new ones fade in. More
