@@ -1418,6 +1418,10 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "Now Playing's cover with Cover gestures on: a tap plays or pauses, a double-tap favorites, a hold opens the song's menu.",
   },
+  "nowPlaying/HeldQueueList.tsx#HeldQueueList": {
+    reason:
+      "A view over the Queue as its order changes: a tap or a long press goes to the row in sight there.",
+  },
   "nowPlaying/LyricsView.tsx#SyncedLine": {
     reason:
       "A synced lyric line is the target: a tap seeks to it, a long press opens its Genius annotations.",
