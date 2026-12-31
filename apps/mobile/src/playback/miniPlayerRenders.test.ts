@@ -150,7 +150,7 @@ const [{ MiniPlayer }, { swipeCarriesFor }] = await loadWithStubs<
       export const menuTouchOwnership = { get: () => owner, allows: () => true };
       export const observeMenuTouchOwnership = () => () => {};
     `),
-  "@/nowPlaying/uiTap": stubModule(`export const useUiTap = () => ({});`),
+  "@/nowPlaying/uiTap": stubModule(`export const useUiTap = () => ({}), UI_TAP_FACE = {};`),
   "@/nowPlaying/playerMorph": stubModule(`
       export const measureMiniPart = () => {};
       export const placeMiniPlayer = (_of, rect) => { ${shared}.placed = rect; };

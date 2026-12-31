@@ -40,7 +40,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { BackExclusion } from "@/native/BackExclusion";
 import { NativeVisibilitySurface } from "@/native/NativeVisibilitySurface";
 import { heldTouchFree } from "@/motion/heldTouchFree";
-import { useUiTap } from "./uiTap";
+import { UI_TAP_FACE, useUiTap } from "./uiTap";
 import { createPageTurn, createRelatedMotion } from "./pageTurn";
 import { screenTurned } from "./panelsTurned";
 import { useIsSelecting } from "@/selection/selection";
@@ -621,6 +621,7 @@ export function QueueEdgeMark({
         {front && <BackExclusion />}
         <GestureDetector gesture={tap}>
           <Press
+            {...UI_TAP_FACE}
             accessibilityRole="button"
             accessibilityLabel={strings.playbackText.queue}
             onPress={onPress}

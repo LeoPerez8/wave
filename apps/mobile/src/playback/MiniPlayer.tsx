@@ -74,7 +74,7 @@ import {
 } from "@/nowPlaying/playerMorph";
 import type { Rect } from "@/nowPlaying/playerMorphGeometry";
 import { windowRelativePillTop } from "@/nowPlaying/playerMorphGeometry";
-import { useUiTap } from "@/nowPlaying/uiTap";
+import { UI_TAP_FACE, useUiTap } from "@/nowPlaying/uiTap";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 
 import { skipToNext, skipToPrevious, togglePlayPause } from "./actions";
@@ -485,6 +485,7 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
     <>
       <GestureDetector gesture={tap}>
         <Press
+          {...UI_TAP_FACE}
           accessibilityRole="button"
           accessibilityLabel={strings.playbackText.nowPlayingValueValue(title, subtitle)}
           accessibilityHint={strings.playbackText.opensNowPlaying}
