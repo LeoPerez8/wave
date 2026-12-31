@@ -8,6 +8,7 @@ import {
   type GeniusReferent,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
+import type { ReactNode } from "react";
 import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
@@ -39,13 +40,15 @@ const explained = (fragment: string): string =>
 /**
  * The annotation card: each referent's fragment (or section), then its
  * annotations with who wrote them, an unreviewed one marked as genius.com
- * marks it.
+ * marks it. [title], the lines held for it, says a lone fragment already.
  */
-function AnnotationCard({
+export function AnnotationCard({
   referents,
+  title,
   close,
 }: {
   referents: readonly GeniusReferent[];
+  title?: ReactNode;
   close: () => void;
 }) {
   const { strings } = useLocalisation();
@@ -54,12 +57,19 @@ function AnnotationCard({
       <CardEntries>
         <View style={{ gap: CELL, paddingTop: CELL, paddingBottom: CELL * 2 }}>
           <CatalogLine header>{strings.playbackText.geniusAnnotations}</CatalogLine>
+          {title}
           <View style={{ gap: CELL }}>
             {referents.map((referent) => (
               <View key={referent.id} style={{ gap: CELL }}>
-                <Text variant="subheadline" weight={500}>
-                  {explained(referent.fragment)}
-                </Text>
+                {(title === undefined || referents.length > 1) && (
+                  <Text
+                    variant="subheadline"
+                    weight={500}
+                    tone={title === undefined ? "foreground" : "secondary"}
+                  >
+                    {explained(referent.fragment)}
+                  </Text>
+                )}
                 {referent.annotations.map((annotation, at) => (
                   <View key={at} style={{ gap: CELL / 2, paddingTop: CELL }}>
                     {annotation.state === "pending" && (
@@ -91,7 +101,7 @@ function AnnotationCard({
  * How screen readers name the annotations on [referents]: the fragment, or
  * each of them when a line's long press opens several.
  */
-const annotationLabel = (referents: readonly GeniusReferent[]): string =>
+export const annotationLabel = (referents: readonly GeniusReferent[]): string =>
   currentLocalisation().strings.playbackText.annotationOn(
     referents.map((referent) => explained(referent.fragment)).join(", "),
   );
@@ -149,17 +159,17 @@ const actionName = (referents: readonly GeniusReferent[]): string => `genius-${r
  * A lyric line's way to its annotations, spread on its `Press`: a long press
  * (after Settings' long-press delay) gives the long-press haptic and opens
  * every annotation on the line, and screen readers get one action for each
- * highlight. Nothing for a line without highlights.
+ * highlight. Nothing for a line without highlights. [hold] opens them its own way.
  */
 export const lineAnnotations = (
   highlights: readonly GeniusHighlight[],
+  hold: () => void = () => openAnnotations(geniusLineReferents(highlights)),
 ): {
   readonly onLongPress?: () => void;
   readonly accessibilityActions?: { name: string; label: string }[];
   readonly onAccessibilityAction?: (event: { nativeEvent: { actionName: string } }) => void;
 } => {
-  const all = geniusLineReferents(highlights);
-  if (all.length === 0) return {};
+  if (highlights.length === 0) return {};
   // One action a place: the parts of a highlight running over lines share their referents,
   // and a fragment repeated on the line opens the same annotations.
   const places = [
@@ -170,7 +180,7 @@ export const lineAnnotations = (
   return {
     onLongPress: () => {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      openAnnotations(all);
+      hold();
     },
     accessibilityActions: places.map((referents) => ({
       name: actionName(referents),

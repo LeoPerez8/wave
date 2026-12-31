@@ -32,7 +32,7 @@ import { setLyricsScale, useLyricsScale } from "@/settings/lyricsScale";
 import { LyricsSizePill, type LyricsSizePillState } from "./LyricsSizePill";
 
 /** Title2 and Body (global.css): a lyric line's size and its translation's, before the pinch. */
-const LINE_FONT = { fontSize: 22, lineHeight: 28 } as const;
+export const LINE_FONT = { fontSize: 22, lineHeight: 28 } as const;
 const TRANSLATION_FONT = { fontSize: 16, lineHeight: 22 } as const;
 
 /**

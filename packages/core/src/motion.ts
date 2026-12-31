@@ -72,6 +72,8 @@ export const MOTION_MS = {
   nextSong: 720,
   /** A removed song's cover going to wait in the toast, and back to its row. */
   coverToToast: 640,
+  /** A held lyric line becoming the title of its note, and back to its place. */
+  verseToNote: 620,
 } as const;
 
 /**

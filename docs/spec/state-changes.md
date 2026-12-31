@@ -141,3 +141,14 @@ left edge.
   - Clear on Up Next keeps its plain toast: it empties the list, and three covers would say three songs.
 - The queue changes at once and the motion follows it. Another skip or removal takes over from where
   the last one is, and scrolling the list shows its rows as they are.
+
+## A held lyric (#3329)
+
+- Holding a line with a Genius note lifts its words out of the lyrics to become the card's title, and
+  the card opens around them. A note on several lines gathers them all. A line with several notes
+  goes alone, since each note has its own fragment, quoted on the card.
+- Closing sends the words back to their gap. The lyrics follow the song meanwhile, so they land where
+  the line is by then, and the lyrics hold still only while they land. A line out of sight by then,
+  or another song's lyrics, takes nothing back.
+- Words travel above the growing card, never inside it, so none is cut. A card opened from More
+  insights or by a screen reader has no line to lift and fades in.
