@@ -1002,3 +1002,52 @@ test("a grid swipe follows the photo order, includes Mine and keeps a single gri
   assert.deepEqual(selected(), ["Mine"], "Home left mid-swipe stays where it was");
   assert.deepEqual(harness.queues, []);
 });
+
+test("a swipe lets go of its drag when the person changes under it, or no neighbour was drawn", async (t) => {
+  const original = harness.shown;
+  harness.shown = { carousels: [{ orbit: eva, line: null }], edit: [], invitation: false };
+  let tree!: ReturnType<typeof create>;
+  t.after(() => {
+    act(() => tree?.unmount());
+    harness.shown = original;
+  });
+  await act(async () => {
+    tree = create(
+      createElement(OtherOrbitsSection, {
+        title: "Orbits",
+        selection: homeSelection(false).selection as never,
+        ownGrid: createElement("own-grid"),
+      }),
+    );
+  });
+  const pan = () => tree.root.findByType("gesture" as never).props.gesture;
+  const surface = () => tree.root.findByType("drag" as never).props;
+  const faces = () =>
+    tree.root
+      .findAllByType("Press" as never)
+      .filter((press) => press.props.accessibilityState !== undefined);
+  const chosen = () =>
+    faces().find((press) => press.props.accessibilityState.selected)?.props.accessibilityLabel;
+  const letGo = (translationX: number) =>
+    act(() => pan().onDeactivate({ translationX, velocityX: 0, canceled: false }));
+  const atRest = () => [surface().progress.get(), surface().target.get()];
+
+  // Swiped before the next grid had mounted: the person changes and the page stays.
+  pan().onUpdate({ translationX: -200, velocityX: 0, y: 85 });
+  letGo(-200);
+  assert.equal(chosen(), "Eva");
+  assert.equal(surface().dragged.get(), surface().page);
+  assert.deepEqual(atRest(), [0, 0], "nothing of the drag is left on the page it stayed on");
+
+  // Mine is tapped while a swipe settles.
+  await act(() => harness.free?.());
+  pan().onUpdate({ translationX: 200, velocityX: 0, y: 85 });
+  letGo(200);
+  act(() => faces()[0]!.props.onPress());
+  assert.equal(chosen(), "Mine");
+  act(() =>
+    (globalThis as unknown as { __waveTimingDone: (ok: boolean) => void }).__waveTimingDone(true),
+  );
+  assert.equal(surface().dragged.get(), surface().page);
+  assert.deepEqual(atRest(), [0, 0]);
+});

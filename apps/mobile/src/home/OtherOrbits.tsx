@@ -859,13 +859,22 @@ function OrbitSwipe({
   const finish = useCallback(
     (step: number, origin: string | null, person: string | null, slid: boolean) => {
       const { people, current, index, pick, selecting } = latest.current;
-      if (!mounted.current || current !== origin) return;
+      if (!mounted.current) return;
       const to = people[index + step];
-      if (!step || selecting || index < 0 || !to || to.id !== person || !heldTouchFree.get()) {
+      const lands =
+        current === origin &&
+        step !== 0 &&
+        !selecting &&
+        index >= 0 &&
+        to?.id === person &&
+        heldTouchFree.get();
+      // Only a page that turns leaves its drag behind. On one that stays, what is left of it would
+      // draw the next neighbour to mount over the grid in place (#3358).
+      if (!lands || !slid) {
         progress.set(0);
         target.set(0);
-        return;
       }
+      if (!lands) return;
       if (slid) setPage((p) => p + step);
       countInteraction("swipe");
       pick(to.id);

@@ -9,9 +9,19 @@ import { LiquidHost } from "./LiquidHost.android";
 const Surface = createAnimatedComponent(LiquidHost);
 
 /** One component for all three, so a page dragged into place goes on as it is. */
-function Page({ inPlace = false, children }: { inPlace?: boolean; children: ReactNode }) {
+function Page({
+  number,
+  inPlace = false,
+  children,
+}: {
+  number: number;
+  inPlace?: boolean;
+  children: ReactNode;
+}) {
   return (
     <View
+      // The surface finds its pages by this (LiquidPages.kt), wherever they are among its children.
+      nativeID={`liquid-page:${number}`}
       collapsable={false}
       pointerEvents={inPlace ? "auto" : "none"}
       importantForAccessibility={inPlace ? "auto" : "no-hide-descendants"}
@@ -51,12 +61,15 @@ export function LiquidDrag({
   });
   return (
     <Surface animatedProps={animatedProps} durationMs={ORBIT_DURATION} direct page={page}>
-      {/* All three are always there: the page in place is the surface's second child. */}
-      <Page key={page - 1}>{before}</Page>
-      <Page key={page} inPlace>
+      <Page key={page - 1} number={page - 1}>
+        {before}
+      </Page>
+      <Page key={page} number={page} inPlace>
         {children}
       </Page>
-      <Page key={page + 1}>{after}</Page>
+      <Page key={page + 1} number={page + 1}>
+        {after}
+      </Page>
     </Surface>
   );
 }
