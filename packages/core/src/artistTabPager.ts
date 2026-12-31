@@ -72,18 +72,33 @@ export const chooseArtistTab = (
     : { visit: { tab: to, query: "" }, opening: artistTabOpening(place), endsSelection: true };
 
 /**
- * The least height of the list's content: the scroll that pins the bar and a screen's height
- * under it, so a tab shorter than the screen still opens right under the pinned bar. Undefined
- * until the bar is measured.
+ * The scroll that puts what is [under] dp into the tab's list right under the pinned bar: Find in
+ * artist's field, clear of the keyboard. Null until the bar is measured.
+ */
+export const artistTabScroll = (
+  place: Omit<ArtistTabBarPlace, "scroll">,
+  under: number,
+): number | null => {
+  const at = pinsAt(place);
+  return at === null ? null : at + under;
+};
+
+/**
+ * The least height of the list's content: the scroll that pins the bar, or that brings what is
+ * [under] dp into the tab up to it, and a screen's height under it. A tab shorter than the screen
+ * still opens right under the pinned bar, and Find's field stays where it is however few songs it
+ * finds. Undefined until the bar is measured.
  */
 export const artistTabsMinHeight = ({
   viewportHeight,
+  under = 0,
   ...place
 }: Omit<ArtistTabBarPlace, "scroll"> & {
   /** The list's height on screen, in dp. */
   readonly viewportHeight: number;
+  readonly under?: number;
 }): number | undefined => {
-  const at = pinsAt(place);
+  const at = artistTabScroll(place, under);
   return at === null ? undefined : at + viewportHeight;
 };
 

@@ -119,39 +119,20 @@ test("with Remove animations every change is there at once", async () => {
   assert.equal(glides(), false);
 });
 
-test("the rows Find narrows a list to glide to their places, and none fades in", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: 1_000 });
-  await show("abcd", { scope: "songs", query: "" });
-  for (const [rows, query] of [
-    ["bd", "x"],
-    ["d", "xy"],
-    ["bd", "x"],
+test("what Find narrows a list to, and what clearing it brings back, is there at once (#3358)", async () => {
+  await show("Asbtc", { scope: "songs" });
+  for (const [rows, arrives] of [
+    ["bc", false],
+    ["c", false],
+    ["Asbtc", true],
   ] as const) {
-    t.mock.timers.tick(10_000);
-    assert.equal(glides(), false);
-    await show(rows, { scope: "songs", arrives: false, query });
-    assert.equal(glides(), true, query);
+    await show(rows, { scope: "songs", arrives });
+    assert.equal(glides(), false, rows);
     assert.equal(fading(rows), "");
   }
-  t.mock.timers.tick(10_000);
-  await show("b", { scope: "songs", arrives: false, query: "x" });
-  assert.equal(glides(), false, "a read under the same words just lands");
-});
-
-test("as Find is cleared what comes back waits, out of sight, for the rows there to make room (#3358)", async () => {
-  await show("Asbtc", { scope: "songs", query: "" });
-  await show("bc", { scope: "songs", arrives: false, query: "x" });
-  await show("c", { scope: "songs", arrives: false, query: "xy" });
-  await show("Asbtc", { scope: "songs", query: "" });
-  assert.equal(glides(), true);
-  assert.equal(fading("Asbtc"), "Asbt", "from the commit that mounts them");
-  const shows = () => arrivals.arrivalOf("A")!.opacity.get();
-  pass(120);
-  assert.equal(shows(), 0, "the found song is all but in its place");
-  pass(90);
-  assert.equal(shows(), 0.5);
-  pass(90);
-  assert.equal(fading("Asbtc"), "");
+  await show("Asbtcd", { scope: "songs", arrives: true });
+  assert.equal(glides(), true, "a song that joins later still makes the others room");
+  assert.equal(fading("Asbtcd"), "d");
 });
 
 test("a row that joins is out of sight in its first commit, before any effect", async () => {

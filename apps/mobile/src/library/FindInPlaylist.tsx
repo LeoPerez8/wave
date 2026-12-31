@@ -143,7 +143,8 @@ export interface FindInList<T = unknown> {
  * so its rows stay put as the field leaves or rejoins it. Off ([findable]
  * false), nothing is prepared and the list shows whole. [inTab]: the field
  * sits in the list under a page's tabs (the artist page's), not over its head,
- * so the list opens at its top and Keep Find Field Visible doesn't pin it.
+ * so the list opens at its top, Keep Find Field Visible doesn't pin it, and clearing the query
+ * leaves the list where it is: nothing over the field came or went.
  * [indexing] says when the index may be built (`FindIndexing`).
  */
 export function useFindInList<T>(
@@ -214,18 +215,21 @@ export function useFindInList<T>(
   const saved = useRef<number | null>(null);
   const [restore, setRestore] = useState<{ readonly y: number } | null>(null);
   const current = useRef("");
-  const onChange = useCallback((next: string) => {
-    const was = hasFindQuery(current.current);
-    const is = hasFindQuery(next);
-    if (!was && is) saved.current = scroll.current.offset();
-    if (was && !is && saved.current !== null) {
-      setRestore({ y: saved.current });
-      saved.current = null;
-    }
-    current.current = next;
-    setQueried(true);
-    setQuery(next);
-  }, []);
+  const onChange = useCallback(
+    (next: string) => {
+      const was = hasFindQuery(current.current);
+      const is = hasFindQuery(next);
+      if (!inTab && !was && is) saved.current = scroll.current.offset();
+      if (was && !is && saved.current !== null) {
+        setRestore({ y: saved.current });
+        saved.current = null;
+      }
+      current.current = next;
+      setQueried(true);
+      setQuery(next);
+    },
+    [inTab],
+  );
   const clear = useCallback(() => {
     if (current.current === "") return;
     saved.current = null;

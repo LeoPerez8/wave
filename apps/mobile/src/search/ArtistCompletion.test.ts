@@ -23,7 +23,7 @@ const [{ SearchField }] = await loadWithStubs<
   [typeof import("./SearchField.tsx"), typeof import("./ArtistCompletion.tsx")]
 >([url, own], {
   ...flightStubs,
-  ...stubImports([url, own], /^react$|^@wave\/|ArtistCompletion$/, {
+  ...stubImports([url, own], /^react$|^@wave\/|ArtistCompletion$|useTypedText$/, {
     "@/catalog/grid": { CELL: "8", grid: "{ row: 48, stateCell: 32 }" },
     "@/localisation/localisation": {
       useLocalisation:

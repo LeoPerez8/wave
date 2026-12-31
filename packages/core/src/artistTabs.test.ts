@@ -193,15 +193,21 @@ describe("artistTabItems", () => {
       ]);
     });
 
-    test("Find narrows the songs kept, the headings stepping aside, and plays them all", () => {
+    test("Find narrows the songs kept, what is over the field staying, and plays them all", () => {
       // [found] are places in the tab's songs: t3 is In Library's second.
       const view = artistTabItems(inLibraryPage({ found: [1] }));
-      assert.deepEqual(view.items, [{ type: "find" }, { type: "song", song: "t3", index: 1 }]);
+      assert.deepEqual(view.items, [
+        { type: "section", label: "yourAlbums" },
+        { type: "albums" },
+        { type: "countedSection", label: "yourSongs", count: 2 },
+        { type: "find" },
+        { type: "song", song: "t3", index: 1 },
+      ]);
       assert.deepEqual(view.play, ["t1", "t3"]);
     });
 
     test("a query that finds nothing says No songs match", () => {
-      assert.deepEqual(artistTabItems(inLibraryPage({ found: [] })).items, [
+      assert.deepEqual(artistTabItems(inLibraryPage({ found: [] })).items.slice(-2), [
         { type: "find" },
         { type: "noMatch" },
       ]);
@@ -271,6 +277,20 @@ describe("artistTabItems", () => {
   });
 
   describe("Find in artist", () => {
+    test("nothing over the field comes or goes as Home is searched (#3358)", () => {
+      const home = page({
+        libraryAlbums: true,
+        inLibrary: { offered: true, rows: ["t1"] },
+        about: { description: "Bio" },
+      });
+      const over = [{ type: "librarySummary" }, { type: "albums" }, { type: "find" }];
+      assert.deepEqual(artistTabItems(home).items.slice(0, 3), over);
+      assert.deepEqual(artistTabItems({ ...home, found: [1] }).items, [
+        ...over,
+        { type: "song", song: "t2", index: 1 },
+      ]);
+    });
+
     test("narrows Popular to the songs found, each keeping its place, under the field", () => {
       const view = artistTabItems(page({ found: [2, 0] }));
       assert.deepEqual(view.items, [
