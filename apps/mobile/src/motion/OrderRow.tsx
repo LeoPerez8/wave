@@ -21,6 +21,10 @@ export interface OrderInSight {
  * Until its order can be seen the row takes no touch: it stands over the old one, still in sight,
  * and a tap on that one would act on this one's song (#3358). A finger on the old row does nothing
  * from then on either, since that row is gone.
+ *
+ * It is also at no opacity by its own style until then, which React then takes to full. Android loses
+ * the frames of an entrance whose view it hasn't mounted yet, the last one too, and a row that only
+ * [entering] brought in could stay out of sight for good.
  */
 export function OrderRow({
   inSight,
@@ -43,23 +47,35 @@ export function OrderRow({
   style?: ViewProps["style"];
   children: ReactNode;
 }) {
-  const [shown, setShown] = useState({ song, turned, mount: 0 });
-  let { mount } = shown;
+  const [shown, setShown] = useState({
+    song,
+    turned,
+    mount: 0,
+    order: orderOf(inSight, entering),
+  });
+  let { mount, order } = shown;
   if (shown.song !== song || shown.turned !== turned) {
-    if (shown.turned !== turned || comes) mount++;
-    setShown({ song, turned, mount });
+    if (shown.turned !== turned || comes) {
+      mount++;
+      order = orderOf(inSight, entering);
+    }
+    setShown({ song, turned, mount, order });
   }
   const unseen = useSyncExternalStore(
     inSight?.seen.subscribe ?? never,
-    () => inSight !== undefined && inSight.order > inSight.seen.get(),
+    () => inSight !== undefined && order > inSight.seen.get(),
   );
   return (
     <Animated.View style={style} exiting={exiting} pointerEvents={unseen ? "none" : "auto"}>
-      <Animated.View key={mount} entering={entering}>
+      <Animated.View key={mount} entering={entering} style={unseen ? styles.unseen : styles.seen}>
         {children}
       </Animated.View>
     </Animated.View>
   );
 }
 
+/** Which order a row mounts with; 0 for one that is simply there. */
+const orderOf = (inSight: OrderInSight | undefined, entering: ViewProps["entering"]) =>
+  entering === undefined ? 0 : (inSight?.order ?? 0);
 const never = () => () => {};
+const styles = { unseen: { opacity: 0 }, seen: { opacity: 1 } };

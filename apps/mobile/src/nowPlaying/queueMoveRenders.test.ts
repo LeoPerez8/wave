@@ -1657,7 +1657,10 @@ test("a song of the new order takes no touch over the one still in sight (#3358)
     const views = renderer.root.findAll(
       (node) => String(node.type) === "view" && typeof node.props.entering === "function",
     );
-    await act(() => views.forEach((view) => view.props.entering({})));
+    await act(async () => {
+      for (const view of views) view.props.entering({});
+      await new Promise((settled) => setTimeout(settled, 60));
+    });
     assert.deepEqual(touched(), [true]);
   } finally {
     scope().reshuffles = 0;

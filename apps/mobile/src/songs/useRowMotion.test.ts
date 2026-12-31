@@ -81,6 +81,11 @@ const listOf = (still: boolean, motion: RowMotion | undefined) => {
       view!.root
         .findAll((node) => String(node.type) === "cell")
         .map((cell) => cell.findAll((node) => node.props.pointerEvents === "none").length === 0),
+    /** What each row's own style shows of it, whatever its entrance does. */
+    ownOpacity: () =>
+      view!.root
+        .findAll((node) => String(node.type) === "view" && node.props.style?.opacity !== undefined)
+        .map((node) => node.props.style.opacity as number),
     /** Android draws the change: the rows' entrances and exits start. */
     draw: () =>
       act(() => {
@@ -148,7 +153,7 @@ test("a list that keeps the reader's place slides only for changes below its fir
   list.leave();
 });
 
-test("rows of another order take no touch until they can be seen", () => {
+test("rows of another order take no touch until they can be seen, and are then seen for sure", async () => {
   // They stand unseen over the old ones: a tap on a song still in sight played another (#3358).
   const list = listOf(false, { sort: "title", reorders: true });
   list.show(["a", "b", "c"]);
@@ -160,8 +165,14 @@ test("rows of another order take no touch until they can be seen", () => {
   assert.deepEqual(list.touched(), [false, false, false], "from the change that mounts them");
   list.draw();
   assert.deepEqual(list.touched(), [false, false, false]);
-  act(() => scope.__waveTimingDone!(true));
+  assert.deepEqual(list.ownOpacity(), [0, 0, 0]);
+  await act(async () => {
+    scope.__waveTimingDone!(true);
+    await new Promise((done) => setTimeout(done, 60));
+  });
   assert.deepEqual(list.touched(), [true, true, true]);
+  // Android can lose the last frame of an entrance: React takes them to full itself.
+  assert.deepEqual(list.ownOpacity(), [1, 1, 1]);
   list.leave();
 });
 
