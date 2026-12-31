@@ -41,6 +41,7 @@ import {
   type SongRow,
 } from "@wave/client";
 import { knownPlaylists, listPlaylistsRemembered } from "./playlists";
+import { readsAhead } from "./readAhead";
 import { appRuntime } from "./runtime";
 import {
   albumRowInMemory,
@@ -345,6 +346,12 @@ export const useLoadedArtists = (active = true): readonly ArtistRow[] | null =>
   useLibraryQuery<readonly ArtistRow[] | null>(active ? listArtists : null, null);
 export const useGenres = (): readonly GenreRow[] => useLibraryQuery(listGenres, NO_GENRES);
 
+const detailQuery = <A>(
+  kind: string,
+  id: number,
+  get: (store: LibraryStore["Service"], id: number) => Effect.Effect<A | null, LibraryStoreError>,
+) => storeQuery(`${kind}:${id}`, TRACKS, (store) => get(store, id));
+
 /**
  * A detail screen's data: `undefined` while loading, `null` once the item is
  * gone from the library (removed folder, deleted files).
@@ -356,10 +363,7 @@ const useDetail = <A>(
   /** The page from memory (`libraryMemory.ts`): while there is one, the Library isn't asked. */
   inMemory?: A,
 ): A | null | undefined => {
-  const query = useMemo(
-    () => storeQuery(`${kind}:${id}`, TRACKS, (store) => get(store, id)),
-    [kind, get, id],
-  );
+  const query = useMemo(() => detailQuery(kind, id, get), [kind, get, id]);
   const read = useLibraryQuery<A | null | undefined>(
     inMemory === undefined ? query : null,
     undefined,
@@ -434,6 +438,9 @@ export const linkRowsAhead = (
 /** An album's page: from memory once Search's index holds the Library's lists (#1352). */
 export const useAlbum = (id: number): AlbumDetail | null | undefined =>
   useDetail("album", id, getAlbum, useMemoryAlbum(id));
+readsAhead("artist", (id) => {
+  if (artistRowInMemory(id) === undefined) keepRecentlyOpened(detailQuery("artist", id, getArtist));
+});
 /** An artist's page: from memory once Search's index holds the Library's lists (#1352). */
 export const useArtist = (id: number): ArtistDetail | null | undefined =>
   useDetail("artist", id, getArtist, useMemoryArtist(id));
@@ -514,6 +521,8 @@ export const playlistQuery = (id: number): LibraryQuery<PlaylistDetail | null> =
       burstPace: (detail) => longListBurstPace(detail?.items.length ?? 0),
     },
   );
+
+readsAhead("playlist", (id) => keepRecentlyOpened(playlistQuery(id)));
 
 /** Library › Favorites' query: re-read when a star or a song changes. */
 export const favoriteEntriesQuery = storeQuery(

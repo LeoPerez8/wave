@@ -7,6 +7,7 @@ import { releaseStatus } from "@/library/releaseDates";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import {
+  keepSame,
   listDuration,
   playlistAbilities,
   playlistDownloadOrigin,
@@ -312,8 +313,16 @@ export const useLibraryPlaylistPage = (playlistId: number): PlaylistPageModel =>
   useEffect(() => {
     if (playlistId >= 0) playlistOpened(playlistId, settled);
   }, [playlistId, settled]);
+  const readRow = detail?.playlist;
+  // The list's own row while the read says the same, so the head isn't drawn again for its songs.
+  const row = useMemo(
+    () => (known === undefined || readRow === undefined ? readRow : keepSame(known, readRow)),
+    [known, readRow],
+  );
   const shown: Shown | null | undefined =
-    detail === undefined && known !== undefined ? { playlist: known, items: undefined } : detail;
+    detail === undefined && known !== undefined
+      ? { playlist: known, items: undefined }
+      : detail && row && { playlist: row, items: detail.items };
   // A collaborative playlist: its members, who added each song, its own pull.
   const collaboration = useShownCollaborations().get(playlistId);
   useCollaborativePage(playlistId, collaboration);

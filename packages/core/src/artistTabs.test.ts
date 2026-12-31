@@ -99,6 +99,17 @@ describe("artistTabItems", () => {
       );
     });
 
+    test("a Library page not read yet has its tabs in their places, over nothing", () => {
+      const view = artistTabItems(page({ unread: true, songs: [], stats: true }));
+      assert.deepEqual(
+        view.tabs.map(({ tab }) => tab),
+        ["popular", "discography", "inLibrary", "about"],
+      );
+      assert.deepEqual(view.items, []);
+      const about = artistTabItems(page({ unread: true, chosen: "about", stats: true }));
+      assert.deepEqual(about.items, [{ type: "stats" }]);
+    });
+
     test("About shows when it has anything: a description, shows, stats or similar artists", () => {
       assert.deepEqual(tabsOf({ about: { description: "Formed in 1992." } }), ["popular", "about"]);
       assert.deepEqual(tabsOf({ shows: true }), ["popular", "about"]);

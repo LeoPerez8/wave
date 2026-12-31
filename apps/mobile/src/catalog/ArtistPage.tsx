@@ -16,6 +16,7 @@ import { useHeroArrival } from "@/catalog/artistFlight";
 import { grid } from "@/catalog/grid";
 import { Crossfade } from "@/motion/Crossfade";
 import { useHeldInFlight } from "@/motion/FlightLayer";
+import { useLateContent } from "@/motion/lateContent";
 import { usePageFlight } from "@/motion/pageFlight";
 import { QuietFooter } from "@/catalog/QuietFooter";
 import { TrackSkeletons } from "@/catalog/Skeletons";
@@ -61,6 +62,8 @@ export interface ArtistPageShown<S extends ArtistSong> {
   /** The hero's photo, and whether it is still being read (a skeleton while nothing is known). */
   readonly hero: ArtistImageSource;
   readonly heroLoading: boolean;
+  /** Whether the Library is still being read: what it brings comes in at once (`useLateContent`). */
+  readonly reading?: boolean;
   /** The page-top gradient's cover (`PageTopGradient`): a local path, "loading", or the playing song's. */
   readonly cover: string | null | "loading" | undefined;
   /** Whether Play and Shuffle play the open tab (once there's something to play). */
@@ -123,11 +126,15 @@ function ArtistTabs<S extends ArtistSong>({
     [statsOf],
   );
   const flight = usePageFlight();
+  const reading = model.reading === true;
+  const arrival = useLateContent(!reading);
   const head = (play: readonly S[]) => (
     <ArtistHero
       artist={hero}
       flight={songsOnly ? "" : flight}
       loading={heroLoading}
+      arrival={arrival}
+      playComes={model.known.unread === true}
       onPlay={
         playable && play.length > 0
           ? (shuffle) => void playPage(play, undefined, context, { shuffle })
@@ -139,6 +146,8 @@ function ArtistTabs<S extends ArtistSong>({
     <ArtistTabsList
       known={model.known}
       head={songsOnly ? null : head}
+      reading={reading}
+      arrival={arrival}
       context={context}
       entry={entry}
       yourAlbums={model.yourAlbums}

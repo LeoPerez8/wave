@@ -25,6 +25,7 @@ import { artistPageSubject } from "@/catalog/artistHero";
 import { landOnOpenPage, opensUnseen, withFlight } from "@/motion/pageFlight";
 import { albumPageSubject, PLAYING_ALBUM } from "@/nowPlaying/albumFlight";
 import { playlistPageSubject } from "@/catalog/playlistPageSubject";
+import { readAhead } from "./readAhead";
 import { prefetchOnRest } from "@/lib/prefetchOnRest";
 import { revealNowPlayingLink } from "@/nowPlaying/sheet";
 
@@ -199,11 +200,15 @@ export const openAlbum = (id: number, known?: AlbumRow | null, from?: DetailOpen
  * them (Core's `ytArtistSectionAsks`); otherwise it opens on Library and waits
  * for Online to be picked.
  */
-export const openArtist = (id: number, known?: ArtistRow | null, from?: DetailOpening): void =>
+export const openArtist = (id: number, known?: ArtistRow | null, from?: DetailOpening): void => {
+  readAhead("artist", id);
   open("artist", id, known, withFlight(integratedQuery(from), artistPageSubject(id)));
+};
 export const openGenre = (id: number, known?: GenreRow | null): void => open("genre", id, known);
-export const openPlaylist = (id: number, known?: PlaylistRow | null): void =>
+export const openPlaylist = (id: number, known?: PlaylistRow | null): void => {
+  readAhead("playlist", id);
   open("playlist", id, known, withFlight("", playlistPageSubject(id)));
+};
 
 /** The playlist [id] in place of the screen showing: an accepted invite's preview becomes it. */
 export const replaceWithPlaylist = (id: number): void => {
