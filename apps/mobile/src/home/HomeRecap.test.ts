@@ -27,6 +27,10 @@ const [{ HomeRecap }] = await loadWithStubs<[typeof import("./HomeRecap.tsx")]>(
     "@/lib/backgroundWorkTurns": stubModule(
       "export const scheduleWhenFree = (run) => { run(); return () => {}; };",
     ),
+    "@/lib/useTransitionOver": stubModule("export const useTransitionOver = () => true;"),
+    "@/components/StagedSections": stubModule(
+      "export const StagedSections = ({ children }) => children;",
+    ),
     "./preparedRecap": stubModule(
       "export const prepareRecap = (period) => globalThis.__prepared.push(period);",
     ),
