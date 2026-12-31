@@ -3,6 +3,7 @@ import {
   type AnimationCallback,
   type EasingFunction,
 } from "react-native-reanimated";
+import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 /** The most a flight moves on in one frame: two of a 60 Hz screen's. */
 const STEP_MS = 34;
@@ -55,3 +56,14 @@ export const onFlightClock = <T>(
     } as never;
   });
 };
+
+const inTwoFrames = (run: () => void): void => {
+  "worklet";
+  requestAnimationFrame(() => requestAnimationFrame(() => scheduleOnRN(run)));
+};
+
+/**
+ * Runs [run] once the commit under way is on screen. A first page can take the UI thread hundreds of
+ * milliseconds to mount, and until then nothing on it, or in flight to it, can load or say so.
+ */
+export const onceMounted = (run: () => void): void => scheduleOnUI(inTwoFrames, run);

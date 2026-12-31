@@ -36,4 +36,4 @@ export const flyingPortrait = (
  * The photo and name are in place by this share of their flight. In the rest they give way to the
  * page's own, with the buttons they covered.
  */
-export const HERO_LANDS = 0.7;
+export const HERO_LANDS = 0.62;

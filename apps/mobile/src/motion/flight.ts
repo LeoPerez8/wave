@@ -6,7 +6,7 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 import { chromeReach } from "@/chrome/chromeReach";
 
-import { onFlightClock } from "./flightClock";
+import { onceMounted, onFlightClock } from "./flightClock";
 import { cornerAt, flightAt } from "./flightPath";
 import { measureRectNow, type Measurable } from "./measureRect";
 import { motionDuration, timingConfig } from "./motionDuration";
@@ -407,11 +407,12 @@ const load = (key: string, flight: Flight, later = false): void => {
   const leg = ++legs;
   put(key, { ...flight, stage: "loading", leg, trip: flight.trip + 1 }, later);
   takeOffSoon(key, leg);
-  // A busy phone may owe this thread the news of a copy already drawn: that is heard first.
-  setTimeout(
-    () => setTimeout(() => takeOff(key, leg, true), 0),
-    staysOnScreen(flight.plan) ? DRAW_IN_PLACE_WITHIN_MS : DRAW_WITHIN_MS,
-  );
+  const leaveWithin = (ms: number) =>
+    // A busy phone may owe this thread the news of a copy already drawn: that is heard first.
+    setTimeout(() => setTimeout(() => takeOff(key, leg, true), 0), ms);
+  if (staysOnScreen(flight.plan)) leaveWithin(DRAW_IN_PLACE_WITHIN_MS);
+  else if (flight.towards === "from") leaveWithin(DRAW_WITHIN_MS);
+  else onceMounted(() => leaveWithin(DRAW_WITHIN_MS));
 };
 
 /** Sends the parts of [plan] on their way. Call it as the tap happens, before the push. */
@@ -581,6 +582,10 @@ export const leaveFlight = (key: string): void => {
   queueMicrotask(() => {
     const now = flights.get().get(key);
     if (now === undefined || now.towards === "from") return;
+    // Its page only drew that place anew, with what it read since: the flight stays with it.
+    const drawnAnew = ([name, { to }]: [string, PartState]) =>
+      to !== undefined && to !== flight.parts[name]?.to;
+    if (Object.entries(now.parts).some(drawnAnew)) return;
     put(key, {
       ...now,
       parts: mapParts(now, (part, name) => {

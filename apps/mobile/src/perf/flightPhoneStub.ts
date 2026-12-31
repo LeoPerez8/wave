@@ -27,6 +27,7 @@ const motionStub = stubModule(`
 const clockStub = stubModule(`
     import { withTiming } from "react-native-reanimated";
     export const onFlightClock = (to, duration, _, done) => withTiming(to, { duration }, done);
+    export const onceMounted = run => run();
   `);
 
 export const flightStubs = {

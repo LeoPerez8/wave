@@ -82,7 +82,7 @@ export const MOTION_MS = {
   /** A genre family's bar splitting into its genres' bars, and closing again. */
   familySplit: 760,
   /** A tapped portrait growing into the artist page's photo, and back. */
-  portraitToPage: 620,
+  portraitToPage: 700,
   /** A tapped playlist's cover growing into its page's, and back. */
   mosaicToPage: 680,
   /** An accepted invite's bar folding into your picture, which then rises to the members line. */

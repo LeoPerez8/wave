@@ -8,13 +8,13 @@ import { WaveNative } from "@/native/waveNative";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { flights, endFlight } from "./flight";
-import { onFlightClock } from "./flightClock";
+import { onceMounted, onFlightClock } from "./flightClock";
 import { FADES_IN, flightOf, type PageRoute } from "./pageFlight";
 
 /** Android's animation scale doesn't change how long it keeps the screen under this one. */
 const FADE_MS = 300;
 const FADE = Easing.inOut(Easing.quad);
-/** A page whose flight can't leave by then fades in without it. */
+/** A page whose flight can't leave this soon after it's mounted fades in without it. */
 const TAKE_OFF_WITHIN_MS = 100;
 
 const isHeld = (key: string): boolean => {
@@ -92,9 +92,17 @@ function Arriving({
   }, [key, shown]);
   useEffect(() => {
     const within = flights.get().get(key)?.plan.takeOffWithin ?? TAKE_OFF_WITHIN_MS;
-    // A busy phone may owe this thread the news that the copies are drawn: that is heard first.
-    const timer = setTimeout(() => setTimeout(() => isHeld(key) && endFlight(key), 0), within);
-    return () => clearTimeout(timer);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let left = false;
+    onceMounted(() => {
+      if (left) return;
+      // A busy phone may owe this thread the news that the copies are drawn: that is heard first.
+      timer = setTimeout(() => setTimeout(() => isHeld(key) && endFlight(key), 0), within);
+    });
+    return () => {
+      left = true;
+      clearTimeout(timer);
+    };
   }, [key]);
   // As a flight's own ends, it hears only of its removal: a deeper page freezing it isn't one.
   useInsertionEffect(() => {
