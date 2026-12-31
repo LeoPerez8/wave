@@ -3,13 +3,7 @@ import { View, useWindowDimensions } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { useThemeColor } from "@/theme/useThemeColor";
-import {
-  genreFamilyName,
-  RADIUS,
-  statsGenrePodium,
-  type GenreFamily,
-  type RecapGenre,
-} from "@wave/core";
+import { genreFamilyName, statsGenrePodium, type GenreFamily, type RecapGenre } from "@wave/core";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Text } from "@/components/Text";
@@ -92,17 +86,11 @@ export function GenrePodium({
                     height: bar.height,
                   }}
                 >
-                  {/* Its own ground: a press dims the bar towards that, not to its neighbours' edges. */}
-                  <View
-                    style={{
-                      flex: 1,
-                      backgroundColor: background,
-                      borderTopLeftRadius: RADIUS.tile,
-                      borderTopRightRadius: RADIUS.tile,
-                      opacity: away(bar.family.key).bar ? 0 : 1,
-                    }}
-                  >
+                  <View style={{ flex: 1, opacity: away(bar.family.key).bar ? 0 : 1 }}>
+                    {/* A press that dimmed it would show its neighbours' edges through it, and
+                        flash as the flight takes it off whole. */}
                     <Press
+                      motion="none"
                       accessible={false}
                       importantForAccessibility="no"
                       onPress={() => open(bar.family)}
@@ -122,6 +110,7 @@ export function GenrePodium({
                 // By place: the name standing there changes under the bar that moved over it.
                 <Press
                   key={bar.rank}
+                  motion="none"
                   accessibilityRole="button"
                   accessibilityLabel={labelOf(bar)}
                   onPress={() => open(bar.family)}

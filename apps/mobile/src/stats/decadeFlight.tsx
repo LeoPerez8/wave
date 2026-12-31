@@ -1,5 +1,5 @@
 import { MOTION_MS, RADIUS, type OverlayRect } from "@wave/core";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useWindowDimensions, View } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,6 +11,7 @@ import { statsDecadeSubject } from "@/library/routes";
 import { endFlight, flights } from "@/motion/flight";
 import { FlightEnd, useFlightAway } from "@/motion/FlightLayer";
 import { inSight, samePlace, startSceneFlight, useSceneProgress } from "@/motion/flightScene";
+import { motionDuration } from "@/motion/motionDuration";
 
 import { RADIUS_WIDE, type OpenedBar } from "./BarChart";
 import {
@@ -109,10 +110,17 @@ export function DecadeRowsStart({
 }) {
   const { height, fontScale } = useWindowDimensions();
   const row = twoLineRowHeight(fontScale);
+  // The rows fade in over them: gone at once, they would leave a frame with neither.
+  const [greys, setGreys] = useState(waiting);
+  useEffect(() => {
+    if (waiting) return undefined;
+    const covered = setTimeout(() => setGreys(false), motionDuration(2 * MOTION_MS.tabSwitch));
+    return () => clearTimeout(covered);
+  }, [waiting]);
   return (
     <View pointerEvents="none" className="absolute inset-x-0 bottom-0">
       <FlightEnd flight={flight} part={ROWS} style={{ height: 1 }} />
-      {waiting && (
+      {(waiting || greys) && (
         <View className="absolute" style={{ top: 1, left: COVER_LEFT - grid.margin }}>
           {Array.from({ length: Math.min(songs, Math.ceil(height / row)) }, (_, index) => (
             <View key={index} className="justify-center" style={{ height: row }}>

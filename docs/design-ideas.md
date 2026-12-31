@@ -618,6 +618,10 @@ the Look preview.
 
 DJ's three similar artists pass under their neighbours, not over them as the study drew it.
 
+**Dropped after it was built (2026-12-31, #3358).** Home's seven bars spreading into the Stats curve,
+approved in round two. On the phone the bars and the title crossed over Home's songs, and on Back
+they lay on top of them. Stats opens from there with the usual transition.
+
 ## Carousel controls on Home (2026-12-30, #3320)
 
 **Accepted.** One place for a carousel's controls: title on the left, page dots and Refresh at the

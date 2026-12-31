@@ -85,7 +85,10 @@ const withItems = <A>(
       : [{ item, countedPlays: entry.countedPlays, listenedMs: entry.listenedMs }];
   });
 
-/** A Recap's song ranking as Stats ranks songs: a Library song by its id, a streamed one by its video id. */
+/**
+ * A Recap's song ranking as Stats ranks songs: a Library song by its id, a streamed one by its video
+ * id. Unlike Stats, it leaves out a Library song with no file.
+ */
 const recapSongs = <E>(store: RecapSongReads<E>, ranking: readonly EntityPlayTotals[]) => {
   const refs = ranking.map(({ id }): TrackRef =>
     typeof id === "number" ? { kind: "library", id } : { kind: "yt", videoId: id },
@@ -93,7 +96,8 @@ const recapSongs = <E>(store: RecapSongReads<E>, ranking: readonly EntityPlayTot
   return Effect.map(songRows(store, refs), (rowOf) =>
     ranking.flatMap(({ countedPlays, listenedMs }, index) => {
       const item = rowOf(refs[index]!);
-      return item === undefined ? [] : [{ item, countedPlays, listenedMs }];
+      const gone = item === undefined || (item.source === "library" && item.track.path === null);
+      return gone ? [] : [{ item, countedPlays, listenedMs }];
     }),
   );
 };

@@ -5,7 +5,7 @@ import {
   useReducedMotion,
 } from "@/motion/motionDuration";
 import { MOTION_MS } from "@wave/core";
-import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 import Animated, {
   Easing,
@@ -74,20 +74,29 @@ export function MotionSlot({
   swapKey,
   active = true,
   heightDelta,
+  ownHeight = false,
 }: {
   children?: ReactNode;
   swapKey?: string | number | undefined;
   active?: boolean | undefined;
   /** A child can preview its pending height without resizing the measured view on every frame. */
   heightDelta?: SharedValue<number> | undefined;
+  /**
+   * What it shows now moves its own height (a card opening in it): once that has arrived the frame
+   * takes it as it is. Following it from here would run late, and cut its foot (#3358).
+   */
+  ownHeight?: boolean | undefined;
 }) {
   const reduced = useReducedMotion();
   const moving = active && !reduced;
   const last = useRef<number | undefined>(undefined);
-  const height = useSharedValue<number | undefined>(undefined);
+  const height = useSharedValue<number | "auto" | undefined>(undefined);
+  const free = useRef(false);
   const frame = useAnimatedStyle(() => {
     const natural = height.get();
-    return { height: heightDelta && natural !== undefined ? natural + heightDelta.get() : natural };
+    return {
+      height: heightDelta && typeof natural === "number" ? natural + heightDelta.get() : natural,
+    };
   });
   const measure = useCallback(
     ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
@@ -100,6 +109,7 @@ export function MotionSlot({
       // needs its handover.
       if (!heightDelta && previous !== undefined && Math.abs(next - previous) < 1) return;
       last.current = next;
+      if (free.current) return;
       // Hand the preview back to natural layout once, retaining the slot's enter/exit animation.
       if (heightDelta) {
         heightDelta.set(0);
@@ -120,8 +130,20 @@ export function MotionSlot({
     [height, moving, heightDelta],
   );
   useLayoutEffect(() => {
-    if (!moving) height.set(last.current);
+    if (!moving && !free.current) height.set(last.current);
   }, [moving, height]);
+  useEffect(() => {
+    if (!ownHeight) return undefined;
+    const arrived = setTimeout(() => {
+      free.current = true;
+      height.set("auto");
+    }, motionDuration(MOTION_MS.skipIn));
+    return () => {
+      clearTimeout(arrived);
+      free.current = false;
+      height.set(last.current);
+    };
+  }, [ownHeight, height]);
   return (
     <Animated.View style={[{ overflow: SLOT_OVERFLOW }, frame]}>
       <View collapsable={false} style={{ flexShrink: 0 }} onLayout={measure}>

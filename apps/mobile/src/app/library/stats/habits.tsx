@@ -26,7 +26,10 @@ export default function StatsHabitsScreen() {
       <Text variant="footnote" tone="secondary">
         {habits?.year ?? " "}
       </Text>
-      <MotionSlot swapKey={habits === undefined ? "loading" : "ready"}>
+      <MotionSlot
+        swapKey={habits === undefined ? "loading" : "ready"}
+        ownHeight={habits !== undefined}
+      >
         {habits?.days.length === 0 && habits.streaks === null && habits.hours === null && (
           <EmptyState icon={IconChartBar} title={text.noneTitle} message={text.noneMessage} />
         )}

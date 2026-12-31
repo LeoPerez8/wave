@@ -74,9 +74,9 @@ test("the podium draws #1 in front, reads its families in rank order and opens e
     assert.equal(summary.props.accessibilityLabel, "#1, Rock, 50%; #2, Pop, 30%; #3, Jazz, 20%");
     for (const press of barPresses())
       assert.deepEqual(
-        [press.parent!.props.style.backgroundColor, press.parent!.props.style.opacity],
-        ["#ffffff", 1],
-        "a press that dims it shows its own ground, not its neighbours",
+        [press.props.motion, press.parent!.props.style.opacity],
+        ["none", 1],
+        "a press leaves the bar opaque over its neighbours",
       );
     // On screen Pop, Rock, Jazz; drawn back to front, so Rock comes last.
     assert.deepEqual(
