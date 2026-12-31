@@ -22,6 +22,7 @@ import {
   type HealthRunEnd,
   type SongTagOutcome,
   missingProblems,
+  problemsLost,
   tagLookupsToast,
   unreachableServices,
   type TagLookupStop,
@@ -148,10 +149,14 @@ export const onFixSongsRunEnd = (listener: (end: HealthRunEnd) => void): (() => 
   };
 };
 
-const lookedListeners = new Set<(path: string, failed: boolean) => void>();
+type LookedListener = (path: string, lost: readonly FixProblem[]) => void;
+const lookedListeners = new Set<LookedListener>();
 
-/** Calls [listener] with each file a run is done with, and whether something went wrong with it. */
-export const onSongLookedUp = (listener: (path: string, failed: boolean) => void): (() => void) => {
+/**
+ * Calls [listener] with each file a run is done with, wherever it was started, and the problems it
+ * failed at (Core's `problemsLost`).
+ */
+export const onSongLookedUp = (listener: LookedListener): (() => void) => {
   lookedListeners.add(listener);
   return () => {
     lookedListeners.delete(listener);
@@ -233,7 +238,8 @@ const pass = async (run: FixRun): Promise<RunOutcome> => {
         if (outcome.kind !== "failed" && outcome.instrumental && health)
           instrumentals.add(song.path);
         run.results.push({ title: song.title, outcome });
-        if (health) for (const tell of lookedListeners) tell(song.path, outcome.kind === "failed");
+        const lost = problemsLost(song, outcome, answered);
+        for (const tell of lookedListeners) tell(song.path, lost);
         showProgress(run);
       },
       run.healthPaths,
@@ -550,6 +556,10 @@ export const cancelFixSongs = (): void => {
   fixRun?.controller.abort();
   forgetFixSongsReload();
 };
+
+/** The end of a cancelled run still winding down; null when there is none. */
+export const cancelledRunEnding = (): Promise<void> | null =>
+  fixRun?.controller.signal.aborted === true ? runEnded : null;
 
 export const readMenuSound = (ids: number[], videos: string[]) =>
   appRuntime

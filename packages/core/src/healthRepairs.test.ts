@@ -10,8 +10,12 @@ const setup = () => {
   return { clock, repairs: createHealthRepairs(() => clock.now) };
 };
 type Repairs = ReturnType<typeof createHealthRepairs>;
-const label = (repairs: Repairs, problem: "lyrics" | "cover", now: number, first = false) =>
-  healthRepairLabel(repairs.now()[problem], { now, first, running: true }, libraryHealthEn);
+const label = (
+  repairs: Repairs,
+  problem: "lyrics" | "cover" | "place",
+  now: number,
+  first = false,
+) => healthRepairLabel(repairs.now()[problem], { now, first, running: true }, libraryHealthEn);
 
 test("each problem counts its own songs as the run looks them up, with the time", () => {
   const { clock, repairs } = setup();
@@ -22,9 +26,9 @@ test("each problem counts its own songs as the run looks them up, with the time"
     fraction: 0,
   });
   assert.deepEqual(label(repairs, "cover", 1000), { kind: "queued", text: "Queued", fraction: 0 });
-  repairs.looked("a", false);
-  repairs.looked("c", false);
-  repairs.looked("unknown", false);
+  repairs.looked("a", []);
+  repairs.looked("c", []);
+  repairs.looked("unknown", []);
   clock.now = 20_000;
   assert.deepEqual(label(repairs, "lyrics", 20_000), {
     kind: "fixing",
@@ -37,8 +41,8 @@ test("each problem counts its own songs as the run looks them up, with the time"
 test("a song looked up twice counts once, and songs sent meanwhile join the count", () => {
   const { repairs } = setup();
   repairs.send({ lyrics: ["a", "b"] });
-  repairs.looked("a", false);
-  repairs.looked("a", false);
+  repairs.looked("a", []);
+  repairs.looked("a", []);
   repairs.send({ lyrics: ["b", "c"] });
   assert.equal(label(repairs, "lyrics", 1000)?.text, "Fixing · 1 of 3 · 0:00");
 });
@@ -46,7 +50,7 @@ test("a song looked up twice counts once, and songs sent meanwhile join the coun
 test("with nothing left it is done, in the time it took", () => {
   const { clock, repairs } = setup();
   repairs.send({ lyrics: ["a", "b"] });
-  for (const song of ["a", "b"]) repairs.looked(song, false);
+  for (const song of ["a", "b"]) repairs.looked(song, []);
   clock.now = 31_000;
   repairs.end("done");
   clock.now = 90_000;
@@ -62,9 +66,9 @@ test("with nothing left it is done, in the time it took", () => {
 test("songs nothing was found for are no failure", () => {
   const { repairs } = setup();
   repairs.send({ lyrics: ["a", "b", "c"] });
-  for (const song of ["a", "b", "c"]) repairs.looked(song, false);
+  for (const song of ["a", "b", "c"]) repairs.looked(song, []);
   repairs.end("done");
-  repairs.settle({ lyrics: ["b", "somebody else's"] });
+  repairs.settle({ lyrics: ["b"] });
   assert.deepEqual(label(repairs, "lyrics", 1000), {
     kind: "left",
     text: "2 of 3 · 1 not found",
@@ -75,8 +79,8 @@ test("songs nothing was found for are no failure", () => {
 test("a song that couldn't be fixed is a failure, unless it no longer lacks anything", () => {
   const { repairs } = setup();
   repairs.send({ lyrics: ["a", "b"], cover: ["a"] });
-  repairs.looked("a", true);
-  repairs.looked("b", false);
+  repairs.looked("a", ["lyrics", "cover"]);
+  repairs.looked("b", []);
   repairs.end("done");
   repairs.settle({ lyrics: ["a", "b"], cover: [] });
   assert.equal(label(repairs, "lyrics", 1000)?.kind, "failed");
@@ -88,7 +92,7 @@ test("a run that stopped by itself fails the rows it didn't finish", () => {
   for (const end of ["failed", { unreachable: ["Deezer"] }] as const) {
     const { repairs } = setup();
     repairs.send({ lyrics: ["a"], cover: ["a", "b"] });
-    repairs.looked("a", false);
+    repairs.looked("a", []);
     repairs.end(end);
     repairs.settle({ lyrics: ["a"], cover: ["b"] });
     assert.equal(label(repairs, "lyrics", 1000)?.kind, "left");
@@ -118,17 +122,60 @@ test("a problem the stopped run never got to has no label, and a row read aloud 
     healthRepairLabel(repairs.now().lyrics, read, libraryHealthEn)?.text,
     "Fixing · 0 of 1",
   );
-  repairs.looked("a", true);
+  repairs.looked("a", ["lyrics", "cover"]);
   repairs.end({ unreachable: [] });
   repairs.settle({ lyrics: ["a"], cover: ["b"] });
   assert.equal(label(repairs, "cover", 1000), null);
   assert.equal(label(repairs, "lyrics", 1000)?.kind, "failed");
 });
 
+test("a song fails only for what its services didn't answer", () => {
+  const { repairs } = setup();
+  repairs.send({ lyrics: ["a", "b"], place: ["a", "b"] });
+  for (const song of ["a", "b"]) repairs.looked(song, ["lyrics"]);
+  repairs.end("done");
+  repairs.settle({ lyrics: ["a", "b"], place: ["a"] });
+  assert.equal(label(repairs, "lyrics", 1000)?.text, "0 of 2 · 2 failed");
+  assert.equal(label(repairs, "place", 1000)?.text, "1 of 2 · 1 not found");
+});
+
+test("an ended label follows the counts, and goes once other songs lack the same", () => {
+  const { repairs } = setup();
+  repairs.send({ lyrics: ["a", "b", "c", "d"], cover: ["a"] });
+  for (const song of ["a", "b", "c"]) repairs.looked(song, song === "a" ? ["lyrics"] : []);
+  repairs.looked("d", []);
+  repairs.recount({ lyrics: ["a"] });
+  assert.equal(repairs.now().lyrics?.left, null, "a repair going on isn't counted yet");
+  repairs.end("done");
+  repairs.settle({ lyrics: ["a", "b", "c"], cover: [] });
+  assert.equal(label(repairs, "lyrics", 1000)?.text, "1 of 4 · 1 failed");
+  // Two left as they are, the failed one among them.
+  repairs.recount({ lyrics: ["c"], cover: [] });
+  assert.deepEqual(label(repairs, "lyrics", 1000)?.text, "3 of 4 · 1 not found");
+  repairs.recount({ lyrics: ["c"], cover: ["new"] });
+  assert.deepEqual(Object.keys(repairs.now()), ["lyrics"]);
+});
+
+test("a row sent during the run counts the songs it already looked up, for whatever row", () => {
+  const { repairs } = setup();
+  repairs.looked("menu", ["cover"]);
+  repairs.send({ lyrics: ["a", "b"] });
+  repairs.looked("a", ["cover"]);
+  repairs.send({ cover: ["menu", "a", "c"] });
+  assert.equal(label(repairs, "cover", 1000)?.text, "Fixing · 2 of 3 · 0:00");
+  for (const song of ["b", "c"]) repairs.looked(song, []);
+  repairs.end("done");
+  repairs.settle({ lyrics: [], cover: ["a", "c"] });
+  assert.equal(repairs.now().cover?.failed, 1);
+  // Another run looks everything up again.
+  repairs.send({ cover: ["a"] });
+  assert.equal(repairs.now().cover?.done, 0);
+});
+
 test("another try starts over, and leaving the page forgets what is done", () => {
   const { clock, repairs } = setup();
   repairs.send({ lyrics: ["a", "b"], cover: ["a"] });
-  for (const song of ["a", "b"]) repairs.looked(song, false);
+  for (const song of ["a", "b"]) repairs.looked(song, []);
   repairs.end("done");
   repairs.settle({ lyrics: ["b"], cover: [] });
   repairs.forgetDone();

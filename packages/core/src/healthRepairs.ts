@@ -18,7 +18,7 @@ export interface HealthRepair {
   readonly endedAt: number | null;
   /** How many still lack it, once counted after the run; null until then. */
   readonly left: number | null;
-  /** How many of those couldn't be looked up or written. */
+  /** How many of those a service didn't answer for, or couldn't be written. */
   readonly failed: number;
   /** Its run ended by itself before it got to all of them. */
   readonly stopped: boolean;
@@ -35,13 +35,30 @@ interface Tracked {
 
 export const createHealthRepairs = (clock: () => number) => {
   const tracked = new Map<HealthProblem, Tracked>();
+  /** What the run going on lost of each song it is done with: it reports none of them again. */
+  const looked = new Map<string, readonly HealthProblem[]>();
   const change = (it: Tracked, next: Partial<HealthRepair>): void => {
     it.repair = { ...it.repair, ...next };
+  };
+  const done = (problem: HealthProblem, it: Tracked, song: string): void => {
+    const lost = looked.get(song);
+    if (lost === undefined || !it.waiting.delete(song)) return;
+    if (lost.includes(problem)) it.failed.add(song);
+    change(it, { done: it.songs.size - it.waiting.size });
+  };
+  /** Counts what is left of [it], or drops it when songs it never had lack the same. */
+  const count = (problem: HealthProblem, it: Tracked, lacking: RepairSongs): void => {
+    const left = lacking[problem] ?? [];
+    if (left.some((song) => !it.songs.has(song))) tracked.delete(problem);
+    else change(it, { left: left.length, failed: left.filter((s) => it.failed.has(s)).length });
   };
   return {
     now: (): HealthRepairs =>
       Object.fromEntries([...tracked].map(([problem, { repair }]) => [problem, repair])),
-    /** Songs sent to the run: they join a repair going on, and start an ended one over. */
+    /**
+     * Songs sent to the run: they join a repair going on, and start an ended one over. Those the
+     * run already looked up, for another row or a menu, are done.
+     */
     send: (sent: RepairSongs): void => {
       for (const [problem, songs] of Object.entries(sent) as [HealthProblem, readonly string[]][]) {
         let it = tracked.get(problem);
@@ -69,19 +86,18 @@ export const createHealthRepairs = (clock: () => number) => {
           it.waiting.add(song);
         }
         change(it, { total: it.songs.size });
+        for (const song of songs) done(problem, it, song);
       }
     },
-    /** The run is done with [song]; [failed] when it couldn't be looked up or written. */
-    looked: (song: string, failed: boolean): void => {
-      for (const it of tracked.values()) {
-        if (it.repair.endedAt !== null || !it.waiting.delete(song)) continue;
-        if (failed) it.failed.add(song);
-        change(it, { done: it.songs.size - it.waiting.size });
-      }
+    /** The run is done with [song], having failed at [lost] (`problemsLost`). */
+    looked: (song: string, lost: readonly HealthProblem[]): void => {
+      looked.set(song, lost);
+      for (const [problem, it] of tracked) if (it.repair.endedAt === null) done(problem, it, song);
     },
     /** The run ended. The rows keep their count until `settle`; a cancelled one's go as before. */
     end: (end: HealthRunEnd): void => {
       const endedAt = clock();
+      looked.clear();
       for (const [problem, it] of tracked) {
         if (it.repair.endedAt !== null) continue;
         if (end === "cancelled") tracked.delete(problem);
@@ -90,14 +106,12 @@ export const createHealthRepairs = (clock: () => number) => {
     },
     /** The Library was counted after the run: [lacking] are the songs each problem still has. */
     settle: (lacking: RepairSongs): void => {
-      for (const [problem, it] of tracked) {
-        if (it.repair.endedAt === null || it.repair.left !== null) continue;
-        const left = (lacking[problem] ?? []).filter((song) => it.songs.has(song));
-        change(it, {
-          left: left.length,
-          failed: left.filter((song) => it.failed.has(song)).length,
-        });
-      }
+      for (const [problem, it] of tracked)
+        if (it.repair.endedAt !== null && it.repair.left === null) count(problem, it, lacking);
+    },
+    /** The counts changed since: the settled ones follow them. */
+    recount: (lacking: RepairSongs): void => {
+      for (const [problem, it] of tracked) if (it.repair.left !== null) count(problem, it, lacking);
     },
     /** Forgets those with nothing left, which only say so until the page is left. */
     forgetDone: (): void => {

@@ -76,6 +76,7 @@ and [state-changes-pages.md](state-changes-pages.md) the other pages.
   - Songs with nothing found turn it quiet grey, since lyrics that don't exist are common. A real
     failure (no answer, a file that can't be written) turns its words red and shakes it once. Tapping
     either tries again.
+  - An ended label follows the count (a song left as is), and goes once another song lacks the same.
   - A row the stopped run never got to has no label, and neither has a cancelled run: both offer Fix.
   - Music Videos fills one too while it swaps, without the time. The Playlists rows have none, since
     their work reports no progress.

@@ -27,6 +27,7 @@ import com.facebook.react.bridge.ReactContext
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.events.OnActivityResultPayload
 import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -108,6 +109,8 @@ import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** A square of a playlist image's original as JS passes it (Core's `FramingSquare`), in px. */
 /**
@@ -472,7 +475,9 @@ class WaveNativeModule : Module() {
     }
 
     /** The names of the folders directly inside [path]; null when it can't be read. */
-    AsyncFunction("subfolders") { path: String -> Subfolders.of(File(path)) }
+    AsyncFunction("subfolders") Coroutine { path: String ->
+      withContext(Dispatchers.IO) { Subfolders.of(File(path)) }
+    }
 
     /**
      * Opens the system folder picker. Resolves `{ status: "picked", path }`,

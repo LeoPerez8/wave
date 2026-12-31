@@ -5245,6 +5245,7 @@ export {
   fillingOnly,
   genreReplacementsDue,
   missingProblems,
+  problemsLost,
   nextAutoFixMs,
 } from "./autoFix.ts";
 export type {
