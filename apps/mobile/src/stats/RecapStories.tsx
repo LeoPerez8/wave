@@ -231,7 +231,7 @@ export function RecapStories({
           )}
         </LayoutAnimationConfig>
         <Arrival style={{ flex: 1 }}>
-          {recap && (
+          {recap != null && (
             <>
               <View
                 ref={view}
@@ -398,7 +398,7 @@ export function RecapStories({
           </View>
         )}
       </View>
-      {cover && <CoverGrowing cover={cover} ground={backdrop} onGone={coverGone} />}
+      {cover !== null && <CoverGrowing cover={cover} ground={backdrop} onGone={coverGone} />}
       <SharePreviewLayer>
         {sharing && recap ? (
           <RecapSharePreview
