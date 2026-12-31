@@ -155,12 +155,10 @@ export default function SettingsScreen() {
   const scrolling = useRef<{ offset: () => number; view: () => ScrollViewInstance | null } | null>(
     null,
   );
-  const find = useFindInList(
-    settings,
-    settingFindText,
-    () => scrolling.current?.offset() ?? 0,
-    (y) => scrolling.current?.view()?.scrollTo({ y, animated: false }),
-  );
+  const find = useFindInList(settings, settingFindText, {
+    offset: () => scrolling.current?.offset() ?? 0,
+    scrollTo: (y) => scrolling.current?.view()?.scrollTo({ y, animated: false }),
+  });
   // Its scroll moves the page-top gradient.
   const { scrollRef, scroll } = useListScroll(find.initialOffset);
   useLayoutEffect(() => {

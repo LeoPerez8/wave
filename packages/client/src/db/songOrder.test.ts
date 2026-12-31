@@ -193,7 +193,7 @@ describe("selectSongFindTexts", () => {
     const db = await openTestDatabase();
     const airbag = addTrack(db, { title: "Airbag", artist: "Radiohead", album: "OK Computer" });
     const gone = addMissingSong(db, { title: "Gone", artist: "Nobody", album: "Lost" });
-    const texts = selectSongFindTexts(db);
+    const texts = new Map(selectSongFindTexts(db, null).texts);
     assert.equal(texts.size, 2);
     assert.deepEqual(texts.get(airbag), {
       title: "Airbag",
@@ -204,7 +204,23 @@ describe("selectSongFindTexts", () => {
   });
 
   test("an empty Library has nothing to find", async () => {
-    assert.equal(selectSongFindTexts(await openTestDatabase()).size, 0);
+    assert.equal(selectSongFindTexts(await openTestDatabase(), null).texts.length, 0);
+  });
+
+  test("goes on from the last song read, each song once", async () => {
+    const db = await seed();
+    const read: number[] = [];
+    let after: number | null = null;
+    do {
+      const slice: ReturnType<typeof selectSongFindTexts> = selectSongFindTexts(db, after, 40);
+      assert.ok(slice.texts.length <= 40);
+      read.push(...slice.texts.map(([id]) => id));
+      after = slice.next;
+    } while (after !== null);
+    assert.deepEqual(
+      read,
+      [...new Set(everySong(db).map(({ id }) => id))].sort((a, b) => a - b),
+    );
   });
 });
 

@@ -1,13 +1,54 @@
-/** What a jump needs of a list: its own jump, and the native scroll view it moves. */
-interface JumpingList {
-  readonly scrollToIndex: (to: { index: number; animated: false }) => unknown;
+/** What a list moved with its rows gives: the native scroll view it moves. */
+interface MovingList {
   readonly getNativeScrollRef: () => unknown;
   /** Wave's patch: its rows take their places at once for a while, with no transition. */
   readonly holdItemTransitions?: () => void;
 }
 
+/** What a jump needs of a list: its own jump too. */
+interface JumpingList extends MovingList {
+  readonly scrollToIndex: (to: { index: number; animated: false }) => unknown;
+}
+
 /** Each scroll view's jumps: how many were asked for, as only the last moves it, and if any was drawn. */
 const jumps = new WeakMap<object, { asked: number; drawn: boolean }>();
+
+/** Has [list]'s rows take their places at once for a while, from its next commit on, and runs [then] after it. */
+export const holdRows = (list: MovingList, then: () => void): void => {
+  list.holdItemTransitions?.();
+  // React draws a store's change in the microtask it queued as the store changed: each of these
+  // is later than the change before it.
+  queueMicrotask(then);
+};
+
+/** Starts a move of [list], in place of any before it; null when it has no scroll view to move. */
+const startMove = (list: MovingList) => {
+  const view = list.getNativeScrollRef() as { scrollTo: (...to: unknown[]) => void } | null;
+  const scrollTo = view?.scrollTo;
+  if (view == null || scrollTo === undefined) return null;
+  const its = jumps.get(view) ?? { asked: 0, drawn: false };
+  jumps.set(view, its);
+  const jump = ++its.asked;
+  const isLast = () => its.asked === jump;
+  /** Lets [go] move the list: its scroll view follows once the rows there are drawn. */
+  return (go: () => unknown): void => {
+    if (!isLast()) return;
+    const first = !its.drawn;
+    its.drawn = true;
+    view.scrollTo = (...to) => {
+      const move = () => {
+        if (isLast()) scrollTo.apply(view, to);
+      };
+      if (first) requestAnimationFrame(move);
+      else queueMicrotask(move);
+    };
+    try {
+      void go();
+    } finally {
+      view.scrollTo = scrollTo;
+    }
+  };
+};
 
 /**
  * Takes [list] to row [index] at once, its rows with it. The list tells its scroll view to move
@@ -22,36 +63,29 @@ const jumps = new WeakMap<object, { asked: number; drawn: boolean }>();
  * runs a move before the views made with it. Later jumps reuse them.
  */
 export const jumpWithRows = (list: JumpingList, index: number): void => {
-  const view = list.getNativeScrollRef() as { scrollTo: (...to: unknown[]) => void } | null;
-  const scrollTo = view?.scrollTo;
-  if (view == null || scrollTo === undefined) {
-    void list.scrollToIndex({ index, animated: false });
+  const go = () => list.scrollToIndex({ index, animated: false });
+  const move = startMove(list);
+  if (move === null) {
+    void go();
     return;
   }
-  const its = jumps.get(view) ?? { asked: 0, drawn: false };
-  jumps.set(view, its);
-  const jump = ++its.asked;
-  const isLast = () => its.asked === jump;
-  list.holdItemTransitions?.();
-  // React draws a store's change in the microtask it queued as the store changed: each of these
-  // is later than the change before it.
-  queueMicrotask(() => {
-    if (!isLast()) return;
-    const first = !its.drawn;
-    its.drawn = true;
-    view.scrollTo = (...to) => {
-      const move = () => {
-        if (isLast()) scrollTo.apply(view, to);
-      };
-      if (first) requestAnimationFrame(move);
-      else queueMicrotask(move);
-    };
-    try {
-      void list.scrollToIndex({ index, animated: false });
-    } finally {
-      view.scrollTo = scrollTo;
-    }
-  });
+  holdRows(list, () => move(go));
+};
+
+/**
+ * Takes [list] to [offset] in the commit that changed its rows, from a layout effect, so the rows
+ * drawn are already those of the new place. It changed them through `holdRows`.
+ */
+export const landWithRows = (
+  list: MovingList & {
+    readonly scrollToOffset: (to: { offset: number; animated: false }) => unknown;
+  },
+  offset: number,
+): void => {
+  const go = () => list.scrollToOffset({ offset, animated: false });
+  const move = startMove(list);
+  if (move === null) void go();
+  else move(go);
 };
 
 /** Reads the rows round a place, then calls back: `prepare` of the pages a list is read in. */

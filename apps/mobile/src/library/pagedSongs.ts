@@ -15,6 +15,9 @@ import {
 
 import { registerPerfMeta } from "@/perf/perf";
 
+import { freeTurnEffect } from "@/lib/backgroundWork";
+import { namedWork } from "@/lib/stepped";
+import { readFindTexts } from "./genreOrder";
 import { LibraryStore } from "./LibraryStore";
 import { type SongOrder, type SongSummary } from "@wave/client";
 import { useSightedStore } from "@/lib/screenSight";
@@ -60,12 +63,14 @@ const findTextsQuery = libraryQuery(
   "songFindTexts",
   { tracks: true },
   // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-  LibraryStore.use((store) => store.songFindTexts),
+  LibraryStore.use((store) => readFindTexts(store.songFindTexts, freeTurnEffect)).pipe(
+    namedWork("Song find texts"),
+  ),
 );
 
 /**
  * What finds each Library song by Track id (Find in Songs), or null until
- * read. Asked only once [wanted] (a query typed), so opening Songs reads no
+ * read. Asked only once [wanted] (its field used), so opening Songs reads no
  * row's details; then followed as every shared Library query is.
  */
 export const useSongFindTexts = (wanted: boolean): ReadonlyMap<number, PlaylistFindText> | null =>
