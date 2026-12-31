@@ -64,6 +64,9 @@ class GainStage(
   }
 
   override fun queueInput(inputBuffer: ByteBuffer) {
+    // No sample came: the song and the switch wait for one. Media3 also gives its shared empty
+    // buffer as an empty output, and a buffer can't be copied into itself (#3359).
+    if (!inputBuffer.hasRemaining()) return
     pending?.let(::start)
     pending = null
     followSwitch()
