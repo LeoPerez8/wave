@@ -17,7 +17,7 @@ export const MOTION_MS = {
   playerControl: 170,
   /** The Now Playing artwork trading across a directional curved boundary. */
   artworkSwap: 390,
-  /** A press's sink and dim, a card or toast coming in, the A–Z spine's curve. */
+  /** A press's sink and dim, a card or toast coming in, the A–Z spine's bubble. */
   tap: 140,
   /**
    * A row leaving its list (a swipe action that removes it, a reorder stepping aside), a toast

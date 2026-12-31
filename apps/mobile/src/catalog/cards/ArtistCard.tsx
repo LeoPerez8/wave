@@ -5,6 +5,7 @@ import { BODY_SIZE, SUBHEADLINE_SIZE } from "@/components/textVariants";
 import { useArtistSource } from "../artistFlight";
 import { ArtistImage, type ArtistImageSource } from "../ArtistImage";
 import { TileCheck, useCheck } from "../CheckCell";
+import { usePassedBy } from "../passedBy";
 import { CELL, grid } from "../grid";
 import { useLocalisation } from "@/localisation/localisation";
 
@@ -43,6 +44,7 @@ export function ArtistCard({
   checked,
 }: Props & { size: number; checked?: boolean | undefined }) {
   const { strings } = useLocalisation();
+  const passed = usePassedBy(name);
   const check = useCheck(checked, name);
   const { portrait, label, portraitAway, labelAway, fly } = useArtistSource(
     artist,
@@ -66,7 +68,11 @@ export function ArtistCard({
     >
       <View>
         <View ref={portrait} collapsable={false} style={portraitAway ? AWAY : undefined}>
-          <ArtistImage artist={artist} size={size} large />
+          <ArtistImage
+            artist={passed ? { ...artist, placeholder: true } : artist}
+            size={size}
+            large
+          />
         </View>
         {check && <TileCheck check={check} />}
       </View>
@@ -99,6 +105,7 @@ export function ArtistCardRow({
   checked?: boolean | undefined;
 }) {
   const { strings } = useLocalisation();
+  const passed = usePassedBy(name);
   const { portrait, label, portraitAway, labelAway, fly } = useArtistSource(
     artist,
     checked === undefined ? opens : undefined,
@@ -111,7 +118,7 @@ export function ArtistCardRow({
     <CardRow
       lead={
         <View ref={portrait} collapsable={false} style={portraitAway ? AWAY : undefined}>
-          <ArtistImage artist={artist} size={THUMB} />
+          <ArtistImage artist={passed ? { ...artist, placeholder: true } : artist} size={THUMB} />
         </View>
       }
       titleRef={label}

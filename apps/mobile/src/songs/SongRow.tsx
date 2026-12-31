@@ -57,6 +57,7 @@ import {
 } from "@/catalog/grid";
 import { MEMBER_CIRCLE_ROW, MemberCircle } from "@/catalog/MemberCircle";
 import { useLocalisation } from "@/localisation/localisation";
+import { NO_COVER, usePassedBy } from "@/catalog/passedBy";
 import { RankNumber } from "@/catalog/RankNumber";
 import { SwipeableRow, swipeAccessibility, type SwipeSide } from "@/catalog/SwipeableRow";
 import { usePlayingTitleStyle, WavyUnderline } from "@/catalog/WavyUnderline";
@@ -239,6 +240,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const { rowKey, onPress, onLongPress, onSwipe, swipeRight, swipeLeft, removes } = props;
   const { extraActions = NO_ACTIONS, onExtraAction } = props;
   const { language } = useLocalisation();
+  const passed = usePassedBy(rowKey);
   const reduced = useReducedMotion();
   // Only a cell that actually displayed this unavailable entry can reveal its recording.
   const [unresolved, setUnresolved] = useState<string | null>(null);
@@ -481,6 +483,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                 radius={RADIUS.row}
                 onReady={coverReady}
                 timed
+                {...(passed ? NO_COVER : undefined)}
               />
             </View>
           ) : !props.fileNotFound && props.number !== undefined ? (
