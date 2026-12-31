@@ -1535,6 +1535,10 @@ export const OWN_DEFERRALS: Record<string, { readonly reason: string }> = {
     reason:
       "A tapped flight takes off once every end its page's one commit lays out has landed, and flies home after the commit that shows its source again (#3308): both within the tap's own turn, with no work of their own. The scheduler would hold them for the very transition they draw.",
   },
+  "motion/PageArrival.tsx": {
+    reason:
+      "Gives up a page's flight whose copies aren't drawn in time (#3358), once the news already owed to this thread is heard. The scheduler would leave the page unseen until the phone is quiet.",
+  },
   "nowPlaying/playerMorph.tsx": {
     reason: "gathers one layout pass's events into a single measure before the next frame draws",
   },

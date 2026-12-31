@@ -104,7 +104,7 @@ const copy = () => {
   const boxes = tree!.root
     .findAll((node) => (node.type as unknown) === "view")
     .map((node) => drawnStyle(node.props.style))
-    .filter((style) => Array.isArray(style["transform"]));
+    .filter((style) => "translateX" in ((style["transform"] as object[] | undefined)?.[0] ?? {}));
   const box = boxes.at(-1)!;
   const [, down] = box["transform"] as [object, { translateY: number }];
   return { y: Math.round(down.translateY + Number(box["height"]) / 2), opacity: box["opacity"] };
