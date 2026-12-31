@@ -9,6 +9,7 @@ import { drizzle } from "drizzle-orm/expo-sqlite";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { openDatabaseAsync, openDatabaseSync } from "expo-sqlite";
+import { opening } from "./libraryOpening.ts";
 import { syncStatements } from "./syncStatements.ts";
 
 /**
@@ -22,7 +23,9 @@ export const sqliteDriverLayer = Layer.effect(
   SqliteDriver,
   Effect.try({
     try: () => {
+      opening.begin();
       const client = openDatabaseSync("wave.db");
+      opening.mark("open the file");
       const reads =
         typeof openDatabaseAsync === "function"
           ? readConnections(async () => {

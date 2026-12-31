@@ -12,6 +12,7 @@ import {
   finishReplaySteps,
   NotReplayable,
   readConnections,
+  readPart,
   replayRead,
   runReplayPassesWith,
   sharedReplays,
@@ -713,4 +714,57 @@ test("a job stopped between its passes gives way to a later read too (#2612)", a
   assert.equal(menu?.value, 120);
   finger!.lift();
   await job;
+});
+
+test("a part of a read is worked out once, however many passes follow it", async () => {
+  const db = await library();
+  const reads = readConnections(async () => asyncReadClient(db));
+  const worked = { first: 0, second: 0 };
+  const read = (from: LibraryDatabase) => {
+    const first = readPart("first", () => {
+      const ids = from.all<{ id: number }>(sql`SELECT id FROM tracks ORDER BY id LIMIT 5`);
+      worked.first++;
+      return ids.map((row) => row.id);
+    });
+    const second = readPart("second", () => {
+      const titles = first.map(
+        (id) => from.all<{ title: string }>(sql`SELECT title FROM tracks WHERE id = ${id}`)[0]!,
+      );
+      worked.second++;
+      return titles.map((row) => row.title);
+    });
+    // The first part's statement asked for again gives its rows as ever.
+    const again = from.all<{ id: number }>(sql`SELECT id FROM tracks ORDER BY id LIMIT 5`);
+    return { first, second, again, count: countTracks(from) };
+  };
+  const replayed = await replayRead(reads, read, () => 0);
+  assert.deepEqual(worked, { first: 1, second: 1 });
+  assert.equal(replayed.statements, 7, "the parts' statements count as the read's");
+  assert.deepEqual(replayed.value, read(db));
+  // Read again, all of them are fetched ahead.
+  let passes = 0;
+  runReplayPassesWith((run) => (passes++, run()));
+  try {
+    assert.deepEqual((await replayRead(reads, read, () => 0)).value, read(db));
+    assert.equal(passes, 1);
+  } finally {
+    runReplayPassesWith((run) => run());
+  }
+});
+
+test("a replay's passes and its rows' mapping run under the name of the read", async () => {
+  const db = await library();
+  const reads = readConnections(async () => asyncReadClient(db));
+  const names = new Set<string | undefined>();
+  runReplayPassesWith((pass, name) => (names.add(name), pass()));
+  try {
+    await sharedReplays(reads, () => 0)(
+      (from) => listSongs(from),
+      undefined,
+      "Library read: songs",
+    );
+    assert.deepEqual([...names], ["Library read: songs"]);
+  } finally {
+    runReplayPassesWith((pass) => pass());
+  }
 });

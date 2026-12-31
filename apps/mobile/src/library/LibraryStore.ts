@@ -34,6 +34,7 @@ import { statsStore, type StatsStore } from "./statsStore.ts";
 import { tasteStore, type TasteStore } from "./tasteStore.ts";
 import { mixStore, type MixStore } from "./mixStore.ts";
 import { graphStore, type GraphStore } from "./graphStore.ts";
+import { opening } from "./libraryOpening.ts";
 import { libraryStoreAccess, LibraryStoreError } from "./libraryStoreAccess.ts";
 
 export { LibraryStoreError };
@@ -66,6 +67,8 @@ export class LibraryStore extends Context.Service<LibraryStore, SubjectStores>()
 
 const make = Effect.gen(function* () {
   const db = yield* ClientDatabase;
+  // The driver opened it and the client set it up and migrated it (`libraryOpening.ts`).
+  opening.mark("set up and migrate");
   // Library reads leave the JS thread on the read connections (#1348).
   const { reads, initializeReleaseAnswers } = yield* SqliteDriver;
   // Release-answer migration is cache upkeep. Keep it off Library construction so a KV or
@@ -83,10 +86,12 @@ const make = Effect.gen(function* () {
     try: () => relinkCreditsIfUnlinked(db, splits),
     catch: (cause) => new LibraryStoreError({ operation: "split artist credits", cause }),
   });
+  opening.mark("credits");
   yield* Effect.try({
     try: () => keyRecordings(db),
     catch: (cause) => new LibraryStoreError({ operation: "key the Library's songs", cause }),
   });
+  opening.mark("recording keys");
   // Every file and play has its song (#2468): the migration links them all, and this links
   // whatever a write left without one: a pass over the files and an indexed read otherwise.
   // A pull's plays left unlinked (the app closed before its sync linked them) link in one
@@ -95,16 +100,22 @@ const make = Effect.gen(function* () {
     try: () => db.transaction((tx) => linkSongs(tx)),
     catch: (cause) => new LibraryStoreError({ operation: "link the Library's songs", cause }),
   });
+  opening.mark("songs' links");
   // Every playlist item has its song (#2475): triggers link most as they're written, and this
   // links the rest (a video or listed song no song had yet), an indexed read once each has one.
+  // One commit: closed half way, all of them are left for the next start, in the same runs.
   yield* Effect.try({
-    try: () => linkPlaylistItemSongs(db),
+    try: () => db.transaction((tx) => linkPlaylistItemSongs(tx)),
     catch: (cause) => new LibraryStoreError({ operation: "link playlist items' songs", cause }),
   });
+  opening.mark("playlist items' links");
   yield* Effect.tryPromise({
-    try: () => backfillRecordingTitles(db),
+    try: () =>
+      backfillRecordingTitles(db, (wait) => opening.givingUpThread("recording titles", wait)),
     catch: (cause) => new LibraryStoreError({ operation: "key recording titles", cause }),
   });
+  opening.mark("recording titles");
+  opening.end();
 
   const changes = playChanges();
   const songList = lastSongList();
