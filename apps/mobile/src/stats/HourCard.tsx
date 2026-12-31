@@ -24,6 +24,7 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
+import { ClearRowsContext } from "@/catalog/SwipeableRow";
 import { useLastDefined } from "@/home/useLocalDay";
 import { Crossfade } from "@/motion/Crossfade";
 import { measureRectNow } from "@/motion/measureRect";
@@ -126,7 +127,9 @@ function HourSongs({
     <>
       <View style={{ padding: PAD }}>
         <RowInsetContext value={PAD * 2}>
-          <SongPreview immediate {...rows} song={countedSong} decorateRow={decorateRow} />
+          <ClearRowsContext value>
+            <SongPreview immediate {...rows} song={countedSong} decorateRow={decorateRow} />
+          </ClearRowsContext>
         </RowInsetContext>
       </View>
       {filling && (
