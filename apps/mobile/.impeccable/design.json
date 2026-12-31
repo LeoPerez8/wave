@@ -347,12 +347,12 @@
       {
         "name": "duration-tap",
         "value": "140ms (owner-set, 0–600ms in 20ms steps)",
-        "purpose": "Press dim-and-sink and the spine curve's opening; 0 makes the press an instant dim."
+        "purpose": "Press dim-and-sink and the spine bubble's opening; 0 makes the press an instant dim."
       },
       {
         "name": "duration-spine-out",
         "value": "0.5 × duration-tap",
-        "purpose": "The spine's curve closing, so the rows it landed on are clear at once."
+        "purpose": "The spine's bubble closing, so the rows it landed on are clear at once."
       },
       {
         "name": "press-dim",

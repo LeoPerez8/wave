@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
+import { createElement, Profiler } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { dateSpineEntries, spineEntries, sortKey, type IndexEntry } from "@wave/core";
+import { dateSpineEntries, spineEntries, spineName, sortKey, type IndexEntry } from "@wave/core";
 
 import {
   animationCounts,
@@ -48,6 +48,7 @@ const [{ AlphabetSpine }] = await loadWithStubs<[typeof import("./AlphabetSpine.
     "react-native": stubModule(`
       export * from ${JSON.stringify(native["react-native"])};
       export const AccessibilityInfo = { announceForAccessibility: () => {} };
+      export const PixelRatio = { roundToNearestPixel: (size) => size };
     `),
     // As Reanimated sets a value: a new one cancels the timing under way, and a timing already at
     // its target calls back at once. A set from JavaScript waits for the UI thread.
@@ -86,11 +87,6 @@ const [{ AlphabetSpine }] = await loadWithStubs<[typeof import("./AlphabetSpine.
       };
       export const useSharedValue = (initial) => useState(() => mutable(initial))[0];
     `),
-    "react-native-svg": stubModule(
-      ["Svg", "Defs", "LinearGradient", "Rect", "Stop"]
-        .map((name) => `export const ${name} = "${name}";`)
-        .join("\n"),
-    ),
     "react-native-gesture-handler": stubModule(`
       export const usePanGesture = (config) => (globalThis.__spinePhone.pan = config);
       export const GestureDetector = ({ children }) => children;
@@ -115,34 +111,56 @@ const months = dateSpineEntries(
 
 const open = async (entries: readonly IndexEntry[]) => {
   const jumps: string[] = [];
+  let renders = 0;
   const spine = (now: readonly IndexEntry[]) =>
-    createElement(AlphabetSpine, {
-      entries: now,
-      onJump: (entry) => jumps.push(entry.letter),
-      topRow: () => 0,
-    });
+    createElement(
+      Profiler,
+      { id: "spine", onRender: () => void renders++ },
+      createElement(AlphabetSpine, {
+        entries: now,
+        onJump: (entry) => jumps.push(entry.letter),
+        topRow: () => 0,
+      }),
+    );
   let view!: ReactTestRenderer;
   await act(() => {
     view = create(spine(entries));
   });
   const frame = view.root.findAll((node) => typeof node.props.onLayout === "function")[0]!;
   await act(() => frame.props.onLayout({ nativeEvent: { layout: { height: 700 } } }));
-  const words = () =>
+  const texts = () =>
     view.root
       .findAll((node) => (node.type as unknown) === "word")
-      .map((node) => node.props.children as string);
+      .map((node) => ({ node, text: node.props.children as string }));
+  /** The bubble's one text, every place on a line of its own. */
+  const reel = () => texts().find(({ text }) => text.includes("\n"));
+  /** What the views round the bubble's text are given, from the text out. */
+  const around = () => {
+    const styles: Record<string, unknown>[] = [];
+    for (let node = reel()?.node.parent; node; node = node.parent)
+      if ((node.type as unknown) === "view" && node.props.style)
+        styles.push(...[node.props.style].flat(9));
+    return styles;
+  };
+  const moved = (style: Record<string, unknown> | undefined) =>
+    (style?.transform as { translateY: number }[] | undefined)?.[0]?.translateY;
   return {
     jumps,
-    words,
-    show: (now: readonly IndexEntry[]) => act(() => view.update(spine(now))),
-    veiled: () => view.root.findAll((node) => (node.type as unknown) === "Svg").length > 0,
-    /** How far the curve is open, by its veil; null while it isn't mounted. */
-    opened: () => {
-      const veil = view.root.findAll((node) => (node.type as unknown) === "Svg")[0];
-      let around = veil?.parent;
-      while (around && (around.type as unknown) !== "view") around = around.parent;
-      return around ? (around.props.style[1].opacity as number) : null;
+    renders: () => renders,
+    /** The words on the spine itself. */
+    words: () => texts().flatMap(({ text }) => (text.includes("\n") ? [] : [text])),
+    /** The word the bubble's window is on. */
+    shown: () => {
+      const turned = around().find((style) => style.transform !== undefined);
+      return reel()?.text.split("\n")[-moved(turned)! / 80];
     },
+    /** How far down the bubble is. */
+    top: () => moved(around().find((style) => typeof style.opacity === "number")),
+    show: (now: readonly IndexEntry[]) => act(() => view.update(spine(now))),
+    bubbled: () => reel() !== undefined,
+    /** How far in the bubble is; null while it isn't mounted. */
+    opened: () =>
+      (around().find((style) => typeof style.opacity === "number")?.opacity as number) ?? null,
     step: () => {
       const rail = view.root.findAll((node) => node.props.onAccessibilityAction)[0]!;
       return act(() =>
@@ -191,34 +209,44 @@ for (const [kind, entries] of [
   ["letters", letters],
   ["months", months],
 ] as const)
-  test(`${kind} curve only while a finger holds the spine, each word drawn once`, async () => {
+  test(`${kind} show a bubble only while a finger holds the spine, and step without a render`, async () => {
     resetAnimationCounts();
     const spine = await open(entries);
     const still = spine.words();
     const atRest = animationCounts().animatedStyles;
-    assert.equal(spine.veiled(), false);
+    assert.equal(spine.bubbled(), false);
 
     touch(1);
     await settle();
-    assert.equal(spine.veiled(), true);
-    assert.deepEqual(spine.words(), still, "the spine's own words make way for the curve's");
-    assert.ok(animationCounts().animatedStyles > atRest);
-    onUI(() => phone.pan.onUpdate(over(2)));
-    await settle();
     await elapse();
     assert.equal(spine.opened(), 1);
-    assert.deepEqual(spine.jumps, [entries[1]!.letter, entries[2]!.letter]);
+    assert.deepEqual(spine.words(), still);
+    assert.ok(animationCounts().animatedStyles - atRest <= 2, "two moving views, however long");
+    const renders = spine.renders();
+    for (const place of [2, 1, 2]) {
+      onUI(() => phone.pan.onUpdate(over(place)));
+      assert.equal(spine.shown(), spineName(entries[place]!.letter, "en"), "before JavaScript");
+      assert.equal(
+        spine.top(),
+        kind === "letters" ? Math.max(0, over(place).y - 40) : 0,
+        "by the finger, within the spine",
+      );
+      await settle();
+    }
+    assert.equal(spine.renders(), renders, "a step renders nothing");
+    assert.equal(phone.running.size, 0, "nor starts a timing");
 
     lift();
     await settle();
-    assert.equal(spine.veiled(), true, "still closing");
+    assert.equal(spine.bubbled(), true, "still closing");
     await elapse();
-    assert.equal(spine.veiled(), false, "closed, it is gone");
+    assert.equal(spine.bubbled(), false, "closed, it is gone");
     assert.deepEqual(spine.words(), still);
+    assert.equal(spine.jumps.at(-1), entries[2]!.letter);
     await spine.leave();
   });
 
-/** A touch after whatever came before opens the curve from closed, and its lift closes it. */
+/** A touch after whatever came before opens the bubble from closed, and its lift closes it. */
 const opensAndCloses = async (spine: Awaited<ReturnType<typeof open>>) => {
   touch(3);
   await settle();
@@ -230,7 +258,7 @@ const opensAndCloses = async (spine: Awaited<ReturnType<typeof open>>) => {
   assert.equal(spine.opened(), null);
 };
 
-test("a tap that ends before the curve mounts leaves nothing open", async () => {
+test("a tap that ends before the bubble mounts leaves nothing open", async () => {
   const spine = await open(letters);
   touch(1);
   lift();
@@ -242,7 +270,7 @@ test("a tap that ends before the curve mounts leaves nothing open", async () => 
   await spine.leave();
 });
 
-test("a finger that lifts as the curve mounts leaves nothing open", async () => {
+test("a finger that lifts as the bubble mounts leaves nothing open", async () => {
   const spine = await open(letters);
   touch(1);
   await runJS();
@@ -255,7 +283,7 @@ test("a finger that lifts as the curve mounts leaves nothing open", async () => 
   await spine.leave();
 });
 
-test("a curve that mounts while the last one closes leaves nothing open", async () => {
+test("a bubble that mounts while the last one closes leaves nothing open", async () => {
   const spine = await open(letters);
   touch(1);
   await settle();
@@ -263,7 +291,7 @@ test("a curve that mounts while the last one closes leaves nothing open", async 
   lift();
   await runJS();
   await spine.step();
-  assert.equal(spine.opened(), null, "a screen-reader step takes the curve away");
+  assert.equal(spine.opened(), null, "a screen-reader step takes the bubble away");
   touch(2);
   lift();
   await settle();
@@ -273,7 +301,7 @@ test("a curve that mounts while the last one closes leaves nothing open", async 
   await spine.leave();
 });
 
-test("with Remove animations the curve goes at each lift and opens again at each touch", async () => {
+test("with Remove animations the bubble goes at each lift and opens again at each touch", async () => {
   phone.removesAnimations = true;
   const spine = await open(letters);
   for (let time = 0; time < 3; time++) await opensAndCloses(spine);
@@ -283,16 +311,16 @@ test("with Remove animations the curve goes at each lift and opens again at each
 
 for (const [when, before] of [
   ["before JavaScript has heard of the first", () => Promise.resolve()],
-  ["as the first one's curve mounts", runJS],
+  ["as the first one's bubble mounts", runJS],
   [
-    "once the first one's curve is there",
+    "once the first one's bubble is there",
     async () => {
       await runJS();
       runUI();
     },
   ],
 ] as const)
-  test(`a second touch right after a tap opens the curve, ${when}`, async () => {
+  test(`a second touch right after a tap opens the bubble, ${when}`, async () => {
     const spine = await open(letters);
     touch(1);
     lift();
@@ -308,7 +336,7 @@ for (const [when, before] of [
     await spine.leave();
   });
 
-test("JavaScript catching up in one render still opens the second touch's curve", async () => {
+test("JavaScript catching up in one render still opens the second touch's bubble", async () => {
   const spine = await open(letters);
   touch(1);
   await runJS();
@@ -328,7 +356,7 @@ test("JavaScript catching up in one render still opens the second touch's curve"
   await spine.leave();
 });
 
-test("a touch as the curve closes opens it again from where it is", async () => {
+test("a touch as the bubble closes opens it again from where it is", async () => {
   const spine = await open(letters);
   touch(1);
   await settle();

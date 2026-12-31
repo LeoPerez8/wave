@@ -72,14 +72,19 @@ export function useCheck(checked: boolean | undefined, owner: Owner): Check | un
   return at && { at, checked: last, owner };
 }
 
-/** `CheckCell` first in a row, its cell and the row's [gap] opening and closing with the selection. */
+/**
+ * `CheckCell` first in a row, its cell and the row's [gap] opening and closing with the selection.
+ * An [empty] one only makes the same room, for what lines up with such a row.
+ */
 export function CheckSpace({
   check,
   gap = CELL * 1.5,
+  empty = false,
   className,
 }: {
   check: Check;
   gap?: number;
+  empty?: boolean;
   className?: string;
 }) {
   return (
@@ -90,7 +95,7 @@ export function CheckSpace({
       wait={selectionDelay}
       className={className}
     >
-      <CheckCell checked={check.checked} owner={check.owner} />
+      {empty ? null : <CheckCell checked={check.checked} owner={check.owner} />}
     </MotionMark>
   );
 }

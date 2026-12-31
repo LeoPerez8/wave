@@ -31,14 +31,7 @@ import { ListSpine } from "@/catalog/ListSpine";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
-import {
-  CELL,
-  DISC_MENU,
-  discHeadHeight,
-  grid,
-  songRowHeight,
-  twoLineRowHeight,
-} from "@/catalog/grid";
+import { DISC_MENU, discHeadHeight, grid, songRowHeight, twoLineRowHeight } from "@/catalog/grid";
 import { SpineRow } from "@/library/SpineHead";
 import type { Spine } from "@/library/useSpine";
 import { heldAnimatedListScroll, heldListScroll } from "@/motion/HeldScrollLock";
@@ -53,7 +46,7 @@ import { RowChecksContext } from "./rowChecks";
 import { RowInsetContext } from "./rowInset";
 import type { SongRowActions } from "./SongRow";
 import { useSongRows, type SongRowsOptions } from "./useSongRows";
-import { RankNumber } from "@/catalog/RankNumber";
+import { FixedRankLabels } from "./FixedRankLabels";
 import { LeavingRows, useRowMotion, type RowMotion } from "./useRowMotion";
 import { useStagedRows, type OpeningRows } from "./stagedRows";
 import { useMiniPlayerClearance } from "./miniPlayerClearance";
@@ -495,6 +488,9 @@ export function SongPreview<T>(
       ? [count]
       : listMounts({ count, perFrame: SONG_PREVIEW_PER_FRAME, screen: count }),
   );
+  const { selection } = props;
+  const checkableAt = (index: number): boolean =>
+    selection?.selecting === true && selection.checkable?.(props.data[index]!) !== false;
   return (
     <View>
       {props.data.slice(0, shown).map((item, index) => (
@@ -524,27 +520,9 @@ export function SongPreview<T>(
           )}
         </Fragment>
       ))}
-      {props.fixedRankLabels && <FixedRankLabels count={Math.min(shown, props.data.length)} />}
-    </View>
-  );
-}
-
-/** Rank labels stay at the slots while keyed song rows animate between them. */
-function FixedRankLabels({ count }: { count: number }) {
-  const { fontScale } = useWindowDimensions();
-  return (
-    <View
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      className="absolute top-0"
-      style={{ left: grid.stateCell + CELL * 1.5 }}
-    >
-      {Array.from({ length: count }, (_, index) => (
-        <View key={index} style={{ height: twoLineRowHeight(fontScale) }}>
-          <RankNumber rank={index + 1} top={index === 0} width={grid.rankCell} />
-        </View>
-      ))}
+      {props.fixedRankLabels && (
+        <FixedRankLabels count={Math.min(shown, count)} checkable={checkableAt} />
+      )}
     </View>
   );
 }
