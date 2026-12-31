@@ -12,7 +12,7 @@ import { useCallback } from "react";
 import type { SongListEntry } from "./songListSources";
 import { songRowState, type SongListSnapshot } from "./songRowState";
 import { useDislikedSongs } from "@/library/dislikes";
-import { currentRouteNow, useCurrentPath } from "@/library/routes";
+import { currentRouteNow, useCurrentRoute, type CurrentRoute } from "@/library/routes";
 import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 import { useSwipeSettings } from "@/settings/swipeActions";
 import { useBuiltLibraryFinders } from "@/ytmusic/libraryFinder";
@@ -20,13 +20,18 @@ import { ytAlbumPageHere } from "@/ytmusic/routes";
 import { streamedArtistContextNow } from "@/ytmusic/streamedArtist";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 const NO_SWIPE: RowSwipeActions = { right: null, left: null };
+const pathOf = (route: CurrentRoute): string => route.pathname;
+const nowhere = (): string => "";
 export function useRowDirections(ytMusic: boolean) {
   const settings = useSwipeSettings();
   // Only a direction set to Dislike shows whether a song is disliked: unfollowed otherwise.
   const dislikeSwipes = swipesChoose(settings, "dislike");
   const followedDislikes = useDislikedSongs(dislikeSwipes);
   const disliked = dislikeSwipes ? followedDislikes : NO_DISLIKES;
-  const here = useCurrentPath(false);
+  // Only a Go to depends on the page showing. The route's store hears of a pushed page as that
+  // page commits, so a list that read it there drew all its rows a second time (#3358).
+  const goes = swipesChoose(settings, "goToAlbum") || swipesChoose(settings, "goToArtist");
+  const here = useCurrentRoute(goes ? pathOf : nowhere, false);
   // A finder built since is read by the rows' next directions.
   const finders = useBuiltLibraryFinders();
   const directionsOf = useCallback(
