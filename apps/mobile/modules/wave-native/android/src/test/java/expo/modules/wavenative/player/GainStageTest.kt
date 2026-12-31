@@ -113,6 +113,26 @@ class GainStageTest {
     assertArrayEquals(ShortArray(20) { 10_000 }, samples)
   }
 
+  /** The sink hands on Media3's shared empty buffer, which it also gives as an empty output (#3359). */
+  @Test
+  fun anEmptyBufferIsNoStartAndLeavesTheSongAndTheSwitchToTheNextOne() {
+    on = false
+    startSong(0)
+    stage.queueInput(AudioProcessor.EMPTY_BUFFER)
+    assertEquals(0, stage.output.remaining())
+    assertEquals(emptyList<SongGain>(), started)
+
+    assertArrayEquals(ShortArray(20) { 10_000 }, play(frames = 10))
+    assertEquals(listOf(SongGain(0.0, GainSource.OFF)), started)
+
+    // Between two buffers, and with the switch turned meanwhile.
+    stage.queueInput(AudioProcessor.EMPTY_BUFFER)
+    on = true
+    stage.queueInput(AudioProcessor.EMPTY_BUFFER)
+    assertTrue(play(frames = 2_000).drop(2 * 882).all { it.toInt() == 5012 })
+    assertEquals(1, started.size)
+  }
+
   @Test
   fun aFormatItCantScalePassesThroughUntouched() {
     val float = AudioProcessor.AudioFormat(44_100, 2, C.ENCODING_PCM_FLOAT)

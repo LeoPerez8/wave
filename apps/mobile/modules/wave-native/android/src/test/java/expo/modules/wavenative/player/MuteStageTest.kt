@@ -23,6 +23,16 @@ class MuteStageTest {
     assertArrayEquals(shortArrayOf(10_000, 10_000, 10_000, 10_000), audible)
   }
 
+  @Test
+  fun anEmptyBufferPassesMutedOrNot() {
+    for (muted in listOf(true, false)) {
+      val stage = MuteStage { muted }
+      stage.configure(AudioProcessor.AudioFormat(44_100, 2, C.ENCODING_PCM_16BIT))
+      stage.queueInput(AudioProcessor.EMPTY_BUFFER)
+      assertEquals(0, stage.output.remaining())
+    }
+  }
+
   private fun play(stage: MuteStage): ShortArray {
     val input = ByteBuffer.allocateDirect(8).order(ByteOrder.nativeOrder())
     repeat(4) { input.putShort(10_000) }
