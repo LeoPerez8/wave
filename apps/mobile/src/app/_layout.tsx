@@ -22,6 +22,7 @@ import { useEffect } from "react";
 import { TimingDispatchProbe } from "@/lib/TimingDispatchProbe";
 import type { GestureResponderEvent } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { FingerWatch } from "@/motion/FingerWatch";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import {
@@ -338,50 +339,52 @@ export default function RootLayout() {
           <SafeAreaProvider>
             <StatusBar style="auto" />
             {/* A Look's preview floats over every screen, Now Playing included (#1839). */}
-            <OverlayHost floating={granted ? <LookPreviewHost /> : null}>
-              <UnderNowPlaying>
-                <Stack
-                  screenListeners={timingStackListeners}
-                  screenLayout={pageScreenLayout}
-                  screenOptions={screenOptions}
-                >
-                  <Stack.Protected guard={granted}>
-                    <Stack.Screen name="(tabs)" />
-                    {/* A Recap's stories cover the whole screen, mini player and tab bar too. */}
-                    <Stack.Screen
-                      name="recap/[id]"
-                      options={({ route }) => ({
-                        // Rising would carry it away from under the card that grows into it.
-                        ...(openedByFlight(route) ? FADES_IN : { animation: "fade_from_bottom" }),
-                        gestureEnabled: false,
-                      })}
-                    />
-                    {/* DJ covers them too: its Done bar takes the mini player's place. */}
-                    <Stack.Screen name="dj" options={{ animation: "fade_from_bottom" }} />
-                    {/* A smart playlist's rules editor covers them too: Save sits at the bottom. */}
-                    <Stack.Screen
-                      name="smart-rules/[id]"
-                      options={{ animation: "fade_from_bottom", gestureEnabled: false }}
-                    />
-                  </Stack.Protected>
-                  <Stack.Protected guard={!granted}>
-                    <Stack.Screen name="access" options={FADES_IN} />
-                  </Stack.Protected>
-                  {/* It leaves for Home as it opens, so it never slides in. */}
-                  <Stack.Screen name="+not-found" options={{ animation: "none" }} />
-                </Stack>
-              </UnderNowPlaying>
-              {/* Always mounted, out of sight until opened, so a tap only starts its spring. */}
-              {granted ? (
-                <PerfProfiler id="NowPlayingSheet">
-                  <NowPlayingSheet />
-                </PerfProfiler>
-              ) : null}
-              {/* The song share sheet (Share in Now Playing and song menus), over both. */}
-              <SongShareLayer />
-              {/* Opens Library › Playlists › Import's and Export's pickers as overlay cards. */}
-              <YtLibraryPickerHost />
-            </OverlayHost>
+            <FingerWatch>
+              <OverlayHost floating={granted ? <LookPreviewHost /> : null}>
+                <UnderNowPlaying>
+                  <Stack
+                    screenListeners={timingStackListeners}
+                    screenLayout={pageScreenLayout}
+                    screenOptions={screenOptions}
+                  >
+                    <Stack.Protected guard={granted}>
+                      <Stack.Screen name="(tabs)" />
+                      {/* A Recap's stories cover the whole screen, mini player and tab bar too. */}
+                      <Stack.Screen
+                        name="recap/[id]"
+                        options={({ route }) => ({
+                          // Rising would carry it away from under the card that grows into it.
+                          ...(openedByFlight(route) ? FADES_IN : { animation: "fade_from_bottom" }),
+                          gestureEnabled: false,
+                        })}
+                      />
+                      {/* DJ covers them too: its Done bar takes the mini player's place. */}
+                      <Stack.Screen name="dj" options={{ animation: "fade_from_bottom" }} />
+                      {/* A smart playlist's rules editor covers them too: Save sits at the bottom. */}
+                      <Stack.Screen
+                        name="smart-rules/[id]"
+                        options={{ animation: "fade_from_bottom", gestureEnabled: false }}
+                      />
+                    </Stack.Protected>
+                    <Stack.Protected guard={!granted}>
+                      <Stack.Screen name="access" options={FADES_IN} />
+                    </Stack.Protected>
+                    {/* It leaves for Home as it opens, so it never slides in. */}
+                    <Stack.Screen name="+not-found" options={{ animation: "none" }} />
+                  </Stack>
+                </UnderNowPlaying>
+                {/* Always mounted, out of sight until opened, so a tap only starts its spring. */}
+                {granted ? (
+                  <PerfProfiler id="NowPlayingSheet">
+                    <NowPlayingSheet />
+                  </PerfProfiler>
+                ) : null}
+                {/* The song share sheet (Share in Now Playing and song menus), over both. */}
+                <SongShareLayer />
+                {/* Opens Library › Playlists › Import's and Export's pickers as overlay cards. */}
+                <YtLibraryPickerHost />
+              </OverlayHost>
+            </FingerWatch>
             {/* Covers and titles on their way from one place to another, over everything. */}
             <FlightLayer />
           </SafeAreaProvider>

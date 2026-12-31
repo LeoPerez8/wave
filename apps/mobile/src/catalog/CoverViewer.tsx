@@ -28,15 +28,11 @@ import {
   useSimultaneousGestures,
   useTapGesture,
 } from "react-native-gesture-handler";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { Artwork } from "@/catalog/Artwork";
 import { CELL, grid } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
@@ -57,8 +53,6 @@ const CLOSE_RISE = CELL * 1.5;
 
 /** The sharper cover is laid out this many times larger than it shows, for the zoom to use. */
 const SHARPER = 2;
-
-const EASE = Easing.out(Easing.exp);
 
 interface ViewedCover {
   /** A tap on a menu preview returns to the menu. */
@@ -108,7 +102,7 @@ function CoverViewer({ cover, close }: { cover: ViewedCover; close: () => void }
   const drop = useSharedValue(0);
   const settle = (dropped: CoverTouch, velocityY: number, canceled: boolean): void => {
     if (!canceled && coverDropCloses(side, dropped, velocityY)) close();
-    else drop.set(withTiming(0, { duration: MOTION_MS.tap, easing: EASE }));
+    else drop.set(withTiming(0, { duration: MOTION_MS.tap, easing: easeOutExpo }));
   };
   const pan = usePanGesture({
     onUpdate: (event) => {

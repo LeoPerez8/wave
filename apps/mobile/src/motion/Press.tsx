@@ -21,7 +21,6 @@ import {
 } from "react-native";
 import {
   createAnimatedComponent,
-  Easing,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -30,6 +29,7 @@ import {
 } from "react-native-reanimated";
 import { withUniwind } from "uniwind";
 
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
 import { useLocalisation } from "@/localisation/localisation";
 import { menuPress } from "@/lib/menuPress";
@@ -62,7 +62,6 @@ const AnimatedPressable = withUniwind(createAnimatedComponent(Pressable));
 let lastKey = 0;
 
 /** Ease-out exponential: fast to respond, quiet to settle. */
-const EASE = Easing.out(Easing.exp);
 
 /** A press's own style. Its opacity goes in `opacity`: one here is lost to the press animation. */
 export type PressStyle = StyleProp<Omit<ViewStyle, "opacity"> & { opacity?: never }>;
@@ -164,12 +163,14 @@ const PressMotion = memo(function PressMotion({
   // A finger already down when this mounted sinks it now.
   useLayoutEffect(() => {
     if (pressedTarget.current !== 0)
-      pressed.set(withTiming(pressedTarget.current, { duration: MOTION_MS.tap, easing: EASE }));
+      pressed.set(
+        withTiming(pressedTarget.current, { duration: MOTION_MS.tap, easing: easeOutExpo }),
+      );
   }, [pressed, pressedTarget]);
   // Highlighted sinks and dims just like a press, with the same timing.
   useEffect(() => {
     const value = highlighted ? 1 : 0;
-    lit.set(withTiming(value, { duration: MOTION_MS.tap, easing: EASE }));
+    lit.set(withTiming(value, { duration: MOTION_MS.tap, easing: easeOutExpo }));
   }, [highlighted, lit]);
   return null;
 });
@@ -501,7 +502,9 @@ export function Press({
     pressedTarget.current = value;
     if (motionRef.current === null) armMotion.current?.();
     else
-      motionRef.current.pressed.set(withTiming(value, { duration: MOTION_MS.tap, easing: EASE }));
+      motionRef.current.pressed.set(
+        withTiming(value, { duration: MOTION_MS.tap, easing: easeOutExpo }),
+      );
   };
 
   return (

@@ -295,6 +295,10 @@ export const nativeStubs = (
     export const Platform = { OS: ${JSON.stringify(platform)} };
   `),
   "react-native-reanimated": countingReanimated,
+  "react-native-worklets": stubModule(`
+    export const scheduleOnRN = (run, ...args) => run(...args);
+    export const scheduleOnUI = (run, ...args) => run(...args);
+  `),
   "react-native-svg": stubModule(`
     export const Svg = "Svg", Path = "Path", Circle = "Circle";
     export default Svg;

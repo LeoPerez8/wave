@@ -1,3 +1,4 @@
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import {
   layoutDuration,
   motionDuration,
@@ -8,7 +9,6 @@ import { MOTION_MS } from "@wave/core";
 import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 import Animated, {
-  Easing,
   type SharedValue,
   type EntryAnimationsValues,
   type ExitAnimationsValues,
@@ -122,7 +122,7 @@ export function MotionSlot({
         moving && previous !== undefined
           ? withTiming(next, {
               ...timingConfig(motionDuration(MOTION_MS.skipIn)),
-              easing: Easing.out(Easing.exp),
+              easing: easeOutExpo,
             })
           : next,
       );

@@ -12,13 +12,9 @@ import {
 } from "@wave/core";
 import { useEffect, useState, type ReactNode } from "react";
 import { View } from "react-native";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { FilterPill } from "@/components/FilterPill";
@@ -128,7 +124,7 @@ function SecondYear({ shown, children }: { shown: boolean; children: ReactNode }
         ? to
         : withTiming(to, {
             ...timingConfig(motionDuration(MOTION_MS.skipIn)),
-            easing: Easing.out(Easing.exp),
+            easing: easeOutExpo,
           }),
     );
   }, [open, reduced, shown]);

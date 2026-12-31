@@ -1,6 +1,7 @@
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { layoutDuration, timingConfig } from "@/motion/motionDuration";
 import { MOTION_MS } from "@wave/core";
-import { Easing, withTiming, type LayoutAnimationFunction } from "react-native-reanimated";
+import { withTiming, type LayoutAnimationFunction } from "react-native-reanimated";
 
 /** Move and resize a mounted cell only when both geometries are on screen. */
 export const visibleCellTransition: LayoutAnimationFunction = (frame) => {
@@ -19,7 +20,7 @@ export const visibleCellTransition: LayoutAnimationFunction = (frame) => {
     frame.targetGlobalOriginY + frame.targetHeight <= 0
   )
     return { initialValues: {}, animations: {} };
-  const timing = { ...timingConfig(duration), easing: Easing.out(Easing.exp) };
+  const timing = { ...timingConfig(duration), easing: easeOutExpo };
   return {
     initialValues: {
       originX: currentOriginX,

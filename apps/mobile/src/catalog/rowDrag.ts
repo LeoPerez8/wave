@@ -20,7 +20,6 @@ import {
 } from "react";
 import { usePanGesture } from "react-native-gesture-handler";
 import {
-  Easing,
   scrollTo,
   useAnimatedReaction,
   useAnimatedStyle,
@@ -31,6 +30,7 @@ import {
 } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { grid } from "@/catalog/grid";
 import { liftedTop } from "@/catalog/liftedRow";
 import { useListScroll } from "@/lib/useListScroll";
@@ -53,11 +53,10 @@ const AUTOSCROLL_EDGE = grid.row;
 /** Auto-scroll speed at the very edge, in dp per second. */
 const AUTOSCROLL_SPEED = grid.row * 12;
 
-const EASE_OUT = Easing.out(Easing.exp);
 /** Rows stepping aside. Like every `withTiming`, it jumps under the system's reduce-motion setting. */
-const STEP_ASIDE = { duration: MOTION_MS.rowRemoval, easing: EASE_OUT };
+const STEP_ASIDE = { duration: MOTION_MS.rowRemoval, easing: easeOutExpo };
 /** The dropped row settling into its slot. */
-const SETTLE = { duration: 120, easing: EASE_OUT };
+const SETTLE = { duration: 120, easing: easeOutExpo };
 
 /**
  * The live drag, on the UI thread. Places are slots (Core's `reorderSlot`): the rows' indexes,

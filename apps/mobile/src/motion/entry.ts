@@ -1,4 +1,4 @@
-import { Easing } from "react-native-reanimated";
+import { easeOutExpo } from "@/motion/easeOutExpo";
 
 /**
  * How content that a tap brings in arrives: it slides a short way from where
@@ -6,7 +6,7 @@ import { Easing } from "react-native-reanimated";
  * and settles quietly. With reduce motion it only fades.
  */
 export const ENTRY = {
-  ease: Easing.out(Easing.exp),
+  ease: easeOutExpo,
   /** A tab switch hints at its direction with a short 8dp travel. */
   slide: 8,
   slideMs: 180,

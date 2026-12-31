@@ -1,3 +1,4 @@
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { Text } from "@/components/Text";
 import { TextField } from "@/components/TextField";
 import { textStyle } from "@/components/textVariants";
@@ -46,7 +47,6 @@ import {
 import { View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import {
-  Easing,
   useDerivedValue,
   useSharedValue,
   withTiming,
@@ -559,7 +559,7 @@ const useMarkers = (
     last.current = { turn: next, jumps };
     const timing = {
       ...timingConfig(motionDuration(MOTION_MS.skipIn)),
-      easing: Easing.out(Easing.exp),
+      easing: easeOutExpo,
     };
     const go = (value: SharedValue<number>, to: number) =>
       value.set(glides ? withTiming(to, timing) : to);

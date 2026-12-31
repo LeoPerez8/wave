@@ -16,7 +16,6 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
-  Easing,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -26,6 +25,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { CELL } from "@/catalog/grid";
 import { BACKDROP } from "@/chrome/chrome";
 import { SettingsSlider } from "@/components/SettingsSlider";
@@ -59,7 +59,6 @@ const STEPS: SliderRange = { min: 1, max: 5, step: 1 };
 const NEW_MUSIC_STEPS: SliderRange = { min: 0, max: 5, step: 1 };
 
 /** Ease-out exponential: fast to respond, quiet to settle. */
-const EASE = Easing.out(Easing.exp);
 
 /** Whether Adjust's sheet is up, and how far it has come in (0 to 1). */
 export type DjAdjustSheetState = {
@@ -83,7 +82,7 @@ export const useDjAdjustSheet = (open: boolean): DjAdjustSheetState => {
     if (!shown) return;
     const gone = () => setShown(false);
     progress.set(
-      withTiming(open ? 1 : 0, { duration: MOTION_MS.tap, easing: EASE }, (finished) => {
+      withTiming(open ? 1 : 0, { duration: MOTION_MS.tap, easing: easeOutExpo }, (finished) => {
         if (finished && !open) scheduleOnRN(gone);
       }),
     );
@@ -164,7 +163,7 @@ export function DjAdjustSheet({
   }, [open, offsetY]);
 
   const endDrag = (translationY: number, velocityY: number, canceled: boolean): void => {
-    const settle = { duration: MOTION_MS.tap, easing: EASE };
+    const settle = { duration: MOTION_MS.tap, easing: easeOutExpo };
     if (
       canceled ||
       !djAdjustSheetSwipeCloses({ translationY, velocityY, height: height.current })

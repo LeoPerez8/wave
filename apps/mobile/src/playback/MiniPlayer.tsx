@@ -1,3 +1,4 @@
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { LiquidSwap } from "@/motion/Liquid";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { countInteraction } from "@/lib/interactionCounts";
@@ -29,7 +30,6 @@ import {
 import { View, useWindowDimensions } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
-  Easing,
   LayoutAnimationConfig,
   type SharedValue,
   useAnimatedStyle,
@@ -99,8 +99,6 @@ const GHOST_INSET = CELL / 2;
 
 /** Horizontal travel before the drag takes over from a tap, in dp. */
 const DRAG_SLOP = CELL * 1.5;
-
-const EASE_OUT = Easing.out(Easing.exp);
 
 const skip = (direction: SkipDirection): Promise<void> =>
   direction === "next" ? skipToNext() : skipToPrevious();
@@ -227,9 +225,9 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
     const out = direction === "next" ? -widthRef.current : widthRef.current;
     offset.set(
       withSequence(
-        withTiming(out, { duration: MOTION_MS.skipOut, easing: EASE_OUT }),
+        withTiming(out, { duration: MOTION_MS.skipOut, easing: easeOutExpo }),
         withTiming(-out / 3, { duration: 0 }),
-        withTiming(0, { duration: MOTION_MS.skipIn, easing: EASE_OUT }),
+        withTiming(0, { duration: MOTION_MS.skipIn, easing: easeOutExpo }),
       ),
     );
   };

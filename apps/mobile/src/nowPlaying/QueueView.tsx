@@ -1,3 +1,4 @@
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import {
   layoutDuration,
   motionDuration,
@@ -1355,7 +1356,7 @@ const UpNextRows = memo(function UpNextRows({
       travel.set(
         withTiming(0, {
           ...timingConfig(layoutDuration(MOTION_MS.skipIn)),
-          easing: Easing.out(Easing.exp),
+          easing: easeOutExpo,
         }),
       );
     });

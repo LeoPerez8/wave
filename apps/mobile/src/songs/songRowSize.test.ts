@@ -473,9 +473,12 @@ test("a ranking's fixed numbers stand where its rows' own do, and move with the 
   }
 });
 
-test("entering and leaving selection each render the rows in sight twice: as it starts and as it lands (#3358)", async (t) => {
+test("entering and leaving selection each render the rows in sight twice: as it starts and as it lands (#3358)", (t) => {
+  /** The UI thread has drawn the checks' move to its end. */
+  const checksLand = () =>
+    (globalThis as { __waveTimingDone?: (finished: boolean) => void }).__waveTimingDone?.(true);
   // The checks' clock is the whole app's: what the tests above started ends first.
-  await new Promise((done) => setTimeout(done, 400));
+  act(checksLand);
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const props = createSongListModel().row(song, {}, "song");
   let commits = 0;
@@ -513,9 +516,9 @@ test("entering and leaving selection each render the rows in sight twice: as it 
       act(() => tree.update(list(selecting)));
       assert.equal(commits, 1, "the render that starts it");
       assert.deepEqual(animated(), ["opacity", "transform"], "and nothing that lays out again");
-      act(() => t.mock.timers.tick(389));
+      act(() => t.mock.timers.tick(5_000));
       assert.equal(commits, 1, "nothing renders while it moves");
-      act(() => t.mock.timers.tick(1));
+      act(checksLand);
       assert.equal(commits, 2, "every row lands in one");
       act(() => t.mock.timers.tick(5_000));
       assert.equal(commits, 2);

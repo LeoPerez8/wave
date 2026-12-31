@@ -1527,6 +1527,9 @@ export const OWN_PRESS: Record<string, Exception> = {
  * on their own, by file, and say why that isn't background work or why it can't move yet.
  */
 export const OWN_DEFERRALS: Record<string, { readonly reason: string }> = {
+  "library/listJump.ts": {
+    reason: "A jump's native scroll waits, within the same turn, for the rows React draws there.",
+  },
   "perf/phoneLegendList.ts": {
     reason: "Desktop tests only: the frames of the phone it stands for, never in the app.",
   },
