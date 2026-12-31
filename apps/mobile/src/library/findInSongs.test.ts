@@ -93,8 +93,11 @@ const [{ SongsList }] = await loadWithStubs<[typeof import("./SongsList.tsx")]>(
         app.tell = tell;
         return wanted ? app.texts : null;
       };
-      const pages = { row: () => ({}), rowOf: () => ({}) };
-      export const usePagedSongs = () => ({ pages, version: 0 });`),
+      const pages = {
+        row: () => ({}), rowOf: () => ({}), prepareOrder: (rows, index, ready) => ready(),
+      };
+      export const useSongPages = () => pages;
+      export const usePagedSongs = () => 0;`),
     "@/search/SearchField": stubModule('export const SearchField = "search";'),
   },
 );

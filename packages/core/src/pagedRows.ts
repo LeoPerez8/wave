@@ -50,6 +50,11 @@ export interface PagedRows<K, R> {
    * are held or can't be read: at once when they are held already. A newer place replaces it.
    */
   readonly prepare: (index: number, ready: () => void) => void;
+  /**
+   * As `prepare`, for a place in [next], the keys the list is about to have (a query's results, or
+   * the whole list again). Each call is answered, whatever comes after it.
+   */
+  readonly prepareOrder: (next: readonly K[], index: number, ready: () => void) => void;
   /** The row at [index], or undefined while it loads. */
   readonly row: (index: number) => R | undefined;
   /** The row of [key], or undefined while it isn't held (not read yet). */
@@ -64,6 +69,12 @@ interface Held<R> {
   /** Undefined when the read no longer found the key (it left the Library). */
   readonly row: R | undefined;
   readonly order: number;
+}
+
+/** Rows still to come, and what to do then. */
+interface Waiting<K> {
+  readonly keys: readonly K[];
+  readonly ready: () => void;
 }
 
 /**
@@ -89,16 +100,21 @@ export const createPagedRows = <K, R>(options: {
   // Until the list says what it shows, the top of it.
   let view = { start: 0, end: pageSize };
   /** The place the list is about to go to: its rows still to come, and what to do then. */
-  let going: { readonly keys: readonly K[]; readonly ready: () => void } | undefined;
+  let going: Waiting<K> | undefined;
+  /** The orders about to come, each waiting for the rows it starts with. */
+  let coming: readonly Waiting<K>[] = [];
   const listeners = new Set<() => void>();
   const counts = { reads: 0, rowsRead: 0, staleRows: 0 };
 
   const pageOf = (index: number): number => Math.floor(index / pageSize);
-  const lastPage = (): number => pageOf(Math.max(0, keys.length - 1));
-  /** The pages the list has round the rows [start, end). */
-  const pagesRound = ({ start, end }: { start: number; end: number }): number[] => {
+  /** The pages a list of [length] has round the rows [start, end). */
+  const pagesRound = (
+    { start, end }: { start: number; end: number },
+    length = keys.length,
+  ): number[] => {
     const first = Math.max(0, pageOf(start) - ahead);
-    const last = Math.min(lastPage(), pageOf(Math.max(start, end - 1)) + ahead);
+    const lastPage = pageOf(Math.max(0, length - 1));
+    const last = Math.min(lastPage, pageOf(Math.max(start, end - 1)) + ahead);
     const out: number[] = [];
     for (let page = first; page <= last; page++) out.push(page);
     return out;
@@ -124,12 +140,17 @@ export const createPagedRows = <K, R>(options: {
       for (const listener of listeners) listener();
     };
 
-  /** Goes to the place the list waits to go to, once none of its rows is being read. */
+  const isRead = (waiting: Waiting<K>): boolean => !waiting.keys.some((key) => reading.has(key));
+
+  /** Goes to the places waited for, once none of their rows is being read. */
   const arrive = (): void => {
-    if (going === undefined || going.keys.some((key) => reading.has(key))) return;
-    const { ready } = going;
-    going = undefined;
-    ready();
+    const read = coming.filter(isRead);
+    coming = coming.filter((waiting) => !read.includes(waiting));
+    if (going !== undefined && isRead(going)) {
+      read.push(going);
+      going = undefined;
+    }
+    for (const { ready } of read) ready();
   };
 
   /** Those of [asked] that aren't read for this order nor being read. */
@@ -141,6 +162,18 @@ export const createPagedRows = <K, R>(options: {
     for (const key of wanted) reading.set(key, order);
     counts.reads += 1;
     read(wanted, settled(wanted, order));
+  };
+
+  /** Reads what is missing of [order] round [index]; gives what to wait for. */
+  const readRound = (
+    order: readonly K[],
+    index: number,
+    missing: (keys: readonly K[]) => readonly K[],
+  ): readonly K[] => {
+    const pages = pagesRound({ start: index, end: index + 1 }, order.length);
+    const near = order.slice(pages[0]! * pageSize, (pages.at(-1)! + 1) * pageSize);
+    ask(missing(near));
+    return near.filter((key) => !held.has(key));
   };
 
   /** Reads the pages near the screen. */
@@ -171,11 +204,15 @@ export const createPagedRows = <K, R>(options: {
       load();
     },
     prepare: (index, ready) => {
-      const pages = pagesRound({ start: index, end: index + 1 });
-      const near = keys.slice(pages[0]! * pageSize, (pages.at(-1)! + 1) * pageSize);
       going = undefined;
-      ask(unread(near));
-      going = { keys: near.filter((key) => !held.has(key)), ready };
+      going = { keys: readRound(keys, index, unread), ready };
+      arrive();
+    },
+    prepareOrder: (next, index, ready) => {
+      // Its order reads them again once it comes: what is held will do until then.
+      const missing = (near: readonly K[]) =>
+        near.filter((key) => !held.has(key) && !reading.has(key));
+      coming = [...coming, { keys: readRound(next, index, missing), ready }];
       arrive();
     },
     row: (index) => {

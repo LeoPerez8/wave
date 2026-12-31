@@ -100,19 +100,23 @@ registerPerfMeta("songPages", () => ({ ...shownPages?.stats() }));
 
 const keyOf = (row: SongSummary): number => row.id;
 
+/** The pages of a list of songs, which `usePagedSongs` fills. */
+export const useSongPages = (): PagedRows<number, SongSummary> =>
+  useState(() => createPagedRows({ read: readSummaries, keyOf }))[0];
+
 /**
  * The rows of [ids] (an order's, or the songs Find in Songs found in it),
- * read a page at a time around the rows on screen (Core's
- * `createPagedRows`). Tell it what is on screen with `view`; `version`
+ * read into [pages] a page at a time around the rows on screen (Core's
+ * `createPagedRows`). Tell it what is on screen with `view`; the version given back
  * changes whenever rows arrive. New ids (a scan, an edit, another sort, a
  * query) keep the rows read so far showing while those on screen are read
  * again, except [known]: rows read along with the ids (a genre's first page).
  */
 export const usePagedSongs = (
+  pages: PagedRows<number, SongSummary>,
   ids: readonly number[] | null,
   known?: readonly SongSummary[],
-): { readonly pages: PagedRows<number, SongSummary>; readonly version: number } => {
-  const [pages] = useState(() => createPagedRows({ read: readSummaries, keyOf }));
+): number => {
   /** How many times rows have arrived: what re-renders the list. */
   const arrived = useRef(0);
 
@@ -140,5 +144,5 @@ export const usePagedSongs = (
   useLayoutEffect(() => {
     if (ids !== null) pages.setOrder(ids, known);
   }, [pages, ids, known, inMemory]);
-  return { pages, version };
+  return version;
 };
