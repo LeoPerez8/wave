@@ -58,7 +58,7 @@ export const coverGrowthAt = (
     return { opacity: progress, radius: RADIUS.none, x: 0, y: 0, angle: 0, scale: 1 };
   const size = Math.min(width, height);
   return {
-    // The poster draws the same cover under it: only a crop that differs shows in this fade.
+    // The poster draws the same cover under it.
     opacity: sceneStep(progress, 0, 0.12),
     radius: from.round ? mix(size / 2, 0, progress) : 0,
     x: mix(from.x - width / 2, 0, progress),
