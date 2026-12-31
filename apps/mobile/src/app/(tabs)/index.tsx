@@ -8,9 +8,12 @@ import { homeItems, type HomeSectionId, type RecapPeriod } from "@wave/core";
 import { Link, useFocusEffect } from "expo-router";
 import { createContext, memo, use, useCallback, useState, type ReactNode } from "react";
 import { Pressable, View, useWindowDimensions } from "react-native";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { MotionSlot } from "@/motion/MotionSlot";
+import { enterContent, leaveContent, MotionSlot } from "@/motion/MotionSlot";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { useArrival } from "@/motion/useArrival";
 import { CELL, grid } from "@/catalog/grid";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
@@ -61,11 +64,27 @@ function HomeLine({ children, top }: { children: string; top: number }) {
 /**
  * Home's empty state ([nothing]) when there is nothing to show (#2452): no
  * song, playlist, play, favourite or followed artist, with YT Music off.
- * Someone who only streams gets Home's sections ([children]). Its own
+ * Someone who only streams gets Home's sections ([children]). It fades over the sections that take
+ * its place: they keep their own native views, which Android holds the scroll by. Its own
  * component, so the counts it follows re-render only it.
  */
 function HomeOpening({ nothing, children }: { nothing: ReactNode; children: ReactNode }) {
-  return useNothingToShow() ? nothing : children;
+  const empty = useNothingToShow();
+  const arrived = useArrival("empty", empty);
+  const reduced = useReducedMotion();
+  return (
+    <>
+      {empty && (
+        <Animated.View
+          entering={arrived && !reduced ? enterContent : undefined}
+          exiting={reduced ? undefined : leaveContent}
+        >
+          {nothing}
+        </Animated.View>
+      )}
+      {!empty && children}
+    </>
+  );
 }
 
 /** From Home's first render on, the app leaving saves what Home shows for the next cold start. */

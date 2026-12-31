@@ -114,6 +114,7 @@ const [rankings, timeListened, genres, discovery] = await loadWithStubs<
     "@/stats/GenreMonths": { GenreMonths: `"months"` },
     "@/stats/BarChart": { BarChart: `"chart"` },
     "@/stats/MostListened": { MostListened: `"most"` },
+    "@/motion/Arrival": { Arrival: "({children})=>children" },
     "@/motion/MotionSlot": { MotionSlot: "({children})=>children" },
     "@/stats/StatFacts": { StatFacts: `"facts"` },
     "@/stats/StatsPage": { StatsPage: `({ children }) => children` },

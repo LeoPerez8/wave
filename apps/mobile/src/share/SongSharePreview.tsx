@@ -46,7 +46,7 @@ import { SharePreviewFrame } from "./SharePreviewFrame";
 import type { ImageSource } from "./shareImage";
 import { SONG_CARD_ASPECT, SongCard } from "./SongCard";
 import { groundAt, groundStart, type GroundStart } from "./shareArrival";
-import { leaveSongShare, type SongShareContent } from "./songShare";
+import { landSongShare, leaveSongShare, type SongShareContent } from "./songShare";
 import { StoryGround } from "./StoryGround";
 import { useCardCover } from "./useCoverCapture";
 import { useDrawingCorners, useImageShare } from "./useImageShare";
@@ -216,12 +216,7 @@ export function SongSharePreview({
     logTag: LOG_TAG,
     storyBackground: colours.story,
     prepare: async (destination) => {
-      if (!(await cover.prepare())) return false;
-      if (flights.get().get(SHARE_FLIGHT)?.stage === "flying") {
-        // The card is drawn whole: what still flies to it lands now.
-        endFlight(SHARE_FLIGHT);
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      }
+      if (!(await cover.prepare()) || !(await landSongShare())) return false;
       if (destination !== "instagramStories") await square.startDrawing();
       return true;
     },

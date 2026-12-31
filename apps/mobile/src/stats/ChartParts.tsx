@@ -1,8 +1,12 @@
 import { chartAxis, RADIUS } from "@wave/core";
 import { useWindowDimensions, View } from "react-native";
+import Animated from "react-native-reanimated";
 
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { MotionSwap } from "@/motion/MotionSwap";
+import { visibleCellTransition } from "@/motion/visibleCellTransition";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 /** A caption's line at font scale 1. */
@@ -70,23 +74,27 @@ export function ShareRow({
         <Text variant="body" className="flex-1">
           {label}
         </Text>
-        {value !== undefined && (
-          <Text variant="footnote" tone="secondary" tabular>
-            {value}
-          </Text>
-        )}
+        <MotionSwap swapKey={value} align="end">
+          {value !== undefined && (
+            <Text variant="footnote" tone="secondary" tabular>
+              {value}
+            </Text>
+          )}
+        </MotionSwap>
       </View>
       <ShareBar size={size} />
     </View>
   );
 }
 
-/** A bar filled to [size] (0 to 1). */
+/** A bar filled to [size] (0 to 1), growing or shrinking to a new one. */
 export function ShareBar({ size }: { size: number }) {
+  const reduced = useReducedMotion();
   const [accent, fill] = useThemeColor(["accent", "fill"]);
   return (
     <View style={{ height: CELL, borderRadius: RADIUS.row, backgroundColor: fill }}>
-      <View
+      <Animated.View
+        layout={reduced ? undefined : visibleCellTransition}
         style={{
           height: CELL,
           borderRadius: RADIUS.row,

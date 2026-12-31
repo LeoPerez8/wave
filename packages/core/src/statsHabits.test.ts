@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import {
   chartCellAt,
+  chartCellRect,
   habitDaysView,
   habitHoursView,
   habitPartName,
@@ -338,4 +339,15 @@ test("a tap opens the square under the finger, else the nearest within reach", (
   assert.equal(chartCellAt([true, ...Array<boolean>(9).fill(false)], 1, 200, 20, 100, 5), null);
   const all = opens.map(() => true);
   assert.equal(chartCellAt(all, 2, 60, 40, 25, 30), 3);
+});
+
+test("a cell's place leaves out the gaps, so what opens from it covers the square alone", () => {
+  // Three columns of two, 20 by 14 dp each, 2 dp apart.
+  assert.deepEqual(chartCellRect(0, 6, 2, 64, 30, 2), { left: 0, top: 0, right: 20, bottom: 14 });
+  assert.deepEqual(chartCellRect(5, 6, 2, 64, 30, 2), {
+    left: 44,
+    top: 16,
+    right: 64,
+    bottom: 30,
+  });
 });

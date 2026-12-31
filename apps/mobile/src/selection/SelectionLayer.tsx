@@ -56,7 +56,8 @@ export function SelectionLayer({
     last.current = selecting;
     if (!moves) {
       progress.set(target);
-      if (changed) land();
+      // Also what was still on its way as the screen was covered: its timer is gone.
+      land();
       return;
     }
     if (!changed) return;

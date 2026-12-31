@@ -18,20 +18,23 @@ import {
 } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 import Animated, { FadeInDown, FadeOutUp, useSharedValue } from "react-native-reanimated";
-import Svg, { Defs, LinearGradient, Stop, Path, Line, Circle, Rect } from "react-native-svg";
+import Svg, { Path, Line, Circle, Rect } from "react-native-svg";
 
 import { CELL, grid } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
 import { Text } from "@/components/Text";
 import { openHistoryAt, openStatsTimeListened } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
+import { FlightEnd } from "@/motion/FlightLayer";
 import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { chartActions } from "./chartActions";
 import { ChartAxis } from "./ChartParts";
+import { CurveFill } from "./CurveFill";
+import { CURVE_HEIGHT, curveGeometry } from "./curveGeometry";
+import { CURVE_PART } from "./weekFlight";
 
-const HEIGHT = 128;
 const TAP_SLOP = 8;
 const INSPECTION_MS = 350;
 
@@ -77,25 +80,6 @@ function Figure({ fact, compact, wrap }: { fact: StatsFigure; compact: boolean; 
       </Text>
     </View>
   );
-}
-
-/** Midpoint controls keep the curve inside its neighbours, including zero days. */
-function geometry(chart: StatsListeningChart, width: number) {
-  const peak = Math.max(1, ...chart.bars.map((b) => b.value));
-  const pitch = width / chart.bars.length;
-  const points = chart.bars.map(({ value }, i) => ({
-    x: (i + 0.5) * pitch,
-    y: HEIGHT - 8 - (value / peak) * (HEIGHT - 16),
-  }));
-  const first = points[0]!;
-  let line = "M" + first.x + " " + first.y;
-  for (let i = 1; i < points.length; i++) {
-    const prev = points[i - 1]!,
-      next = points[i]!,
-      mid = (prev.x + next.x) / 2;
-    line += " C" + mid + " " + prev.y + " " + mid + " " + next.y + " " + next.x + " " + next.y;
-  }
-  return { line, fill: line + " V" + HEIGHT + " H" + first.x + " Z", points };
 }
 
 /** Observe down without claiming a vertical scroll. The native recognizers distinguish a tap from inspection. */
@@ -157,16 +141,19 @@ function NativeInspection({
 export function ListeningCurve({
   listening,
   chart,
+  flight = "",
 }: {
   listening: StatsListeningInput;
   chart: StatsListeningChart;
+  /** The flight that brings Home's week here, whose bars become this curve. */
+  flight?: string;
 }) {
   const { language, strings } = useLocalisation();
   const window = useWindowDimensions();
   const width = window.width - 2 * grid.margin;
   const [accent, background] = useThemeColor(["accent", "background"]);
   const readouts = useMemo(() => listeningReadouts(listening, language), [listening, language]);
-  const { line, fill, points } = useMemo(() => geometry(chart, width), [chart, width]);
+  const { line, fill, points } = useMemo(() => curveGeometry(chart, width), [chart, width]);
   const [index, setIndex] = useState<number | null>(null);
   const selected = index === null ? undefined : points[index];
   const current = index === null ? readouts.total : (readouts.points[index] ?? readouts.total);
@@ -199,23 +186,17 @@ export function ListeningCurve({
     );
     if (i !== null) open(i);
   }
-  const drawn = (
-    <View pointerEvents="none">
-      <Svg width={width} height={HEIGHT}>
-        <Defs>
-          <LinearGradient id="listeningFill" x1="0%" y1="0%" x2="0%" y2="100%">
-            <Stop offset="0%" stopColor={accent} stopOpacity={0.3} />
-            <Stop offset="100%" stopColor={accent} stopOpacity={0} />
-          </LinearGradient>
-        </Defs>
-        <Path d={fill} fill="url(#listeningFill)" />
+  const still = (
+    <>
+      <Svg width={width} height={CURVE_HEIGHT}>
+        <CurveFill id="listeningFill" path={fill} colour={accent} />
         <Path d={line} fill="none" stroke={accent} strokeWidth={3} strokeLinecap="round" />
         {selected && (
           <>
             <Rect
               x={selected.x}
               y={0}
-              height={HEIGHT}
+              height={CURVE_HEIGHT}
               width={width - selected.x}
               fill={background}
               opacity={0.55}
@@ -224,7 +205,7 @@ export function ListeningCurve({
               x1={selected.x}
               x2={selected.x}
               y1={0}
-              y2={HEIGHT}
+              y2={CURVE_HEIGHT}
               stroke={accent}
               opacity={0.55}
             />
@@ -241,6 +222,17 @@ export function ListeningCurve({
         )}
       </Svg>
       <ChartAxis labels={chart.axis} bars={points.length} width={width} />
+    </>
+  );
+  const drawn = (
+    <View pointerEvents="none">
+      {flight === "" ? (
+        still
+      ) : (
+        <FlightEnd flight={flight} part={CURVE_PART} stays>
+          {still}
+        </FlightEnd>
+      )}
     </View>
   );
   const longest = Math.max(
@@ -252,6 +244,7 @@ export function ListeningCurve({
     <TitledSection
       titleLines={titleLines}
       title={current.title}
+      titleSwap={selected ? "inspecting" : listening.period}
       top={CELL * 2}
       open={{
         hint: strings.stats.opens(strings.statsListening.title),
