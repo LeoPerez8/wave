@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type ReactNode,
 } from "react";
 import { View } from "react-native";
 
@@ -115,6 +116,12 @@ function FollowTab({
   return null;
 }
 
+/**
+ * Declares every tab to the navigator, which reads the triggers from its children's elements, and
+ * draws none: a trigger drawn follows the navigation, so all of them rendered on every push (#3358).
+ */
+const DeclaredTabs = (_: { children: ReactNode }): null => null;
+
 type TabsShownProps = {
   /** The tabs kept mounted (`useKeptTabs`). */
   kept: readonly TabBarTab[];
@@ -140,11 +147,13 @@ const TabsShown = memo(function TabsShown({ kept, attached, onTabTap }: TabsShow
         <View nativeID={BACKDROP.tabs} collapsable={false} className="flex-1">
           <TabSlot detachInactiveScreens={TAB_SCREENS.detach} renderFn={renderTabs} />
         </View>
-        {/* Declares every tab; the visible triggers, those on the bar, live in TabBar. */}
-        <TabList style={{ display: "none" }}>
-          {TABS.map(([name, href]) => (
-            <TabTrigger key={name} name={name} href={href} />
-          ))}
+        {/* The visible triggers, those on the bar, live in TabBar. */}
+        <TabList asChild>
+          <DeclaredTabs>
+            {TABS.map(([name, href]) => (
+              <TabTrigger key={name} name={name} href={href} />
+            ))}
+          </DeclaredTabs>
         </TabList>
         {/* A list selecting swaps the mini player and tab bar for its selection bar. */}
         <SelectionLayer backdropId={BACKDROP.tabs}>
