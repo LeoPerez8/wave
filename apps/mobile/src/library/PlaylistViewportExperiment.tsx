@@ -359,6 +359,9 @@ function Viewport({
 const describe = (row: PlaylistRow) => playlistFindText(row.name);
 const NO_FACTS = new Map();
 
+/** The native list takes itself to what Find finds, and back. */
+const KEEPS_ITS_PLACE = { offset: () => 0, scrollTo: () => {} };
+
 /**
  * The Playlists list as one native list (#2252): every playlist, with its whole menu planned
  * ahead of any hold, its download line, and Find's field and the list's head as its first cell.
@@ -383,12 +386,7 @@ export function PlaylistViewportExperiment({
   onSelect: (playlist: PlaylistRow) => void;
 }) {
   const { strings, language } = useLocalisation();
-  const find = useFindInList(
-    list.sorted,
-    describe,
-    () => 0,
-    () => {},
-  );
+  const find = useFindInList(list.sorted, describe, KEEPS_ITS_PLACE);
   const finding = find.found !== null;
   const shown = finding ? find.shown : list.playlists;
   const pins = pinnedPlaylists.useValue();

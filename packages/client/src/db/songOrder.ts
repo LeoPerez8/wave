@@ -17,7 +17,7 @@ import {
   type PlaylistFindText,
   type SongOrderField,
 } from "@wave/core";
-import { asc, desc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
+import { asc, desc, eq, gt, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import { chunks } from "./chunks.ts";
@@ -284,23 +284,44 @@ export const songFindColumns = {
   album: schema.albums.title,
 };
 
-/** A row of `songFindColumns` as its Track id and what finds it. */
-export const songFindEntry = ({
-  id,
-  ...text
-}: PlaylistFindText & { readonly id: number }): readonly [number, PlaylistFindText] => [id, text];
+/** What finds a stretch of songs. */
+export interface FindTextsSlice {
+  /** Each song's title, artist credit and album, by Track id. */
+  readonly texts: readonly (readonly [number, PlaylistFindText])[];
+  /** The Track id the next stretch goes on from, or null after the last song. */
+  readonly next: number | null;
+}
+
+/** The slice of at most [limit] songs that [rows] of `songFindColumns` make. */
+export const findTextsSlice = (
+  rows: readonly (PlaylistFindText & { readonly id: number })[],
+  limit: number,
+): FindTextsSlice => ({
+  texts: rows.map(({ id, ...text }) => [id, text]),
+  next: rows.length < limit ? null : rows.at(-1)!.id,
+});
+
+/** Songs each read of find texts takes: a few milliseconds, then a turn back. */
+export const FIND_SLICE = 500;
 
 /**
- * What finds each song of the Library, missing songs included, by Track id:
- * its title, artist credit and album (Find in Songs, #530). Read only once a
- * query is typed, so opening Songs still reads no row's details.
+ * What finds the next [limit] songs of the Library after the song [after] (from the first without
+ * one), missing songs included: title, artist credit and album (Find in Songs, #530). Read only
+ * once the field is used, so opening Songs still reads no row's details.
  */
-export const selectSongFindTexts = (db: LibraryDatabase): ReadonlyMap<number, PlaylistFindText> => {
+export const selectSongFindTexts = (
+  db: LibraryDatabase,
+  after: number | null,
+  limit: number = FIND_SLICE,
+): FindTextsSlice => {
   const { tracks, albums } = schema;
   const rows = db
     .select(songFindColumns)
     .from(tracks)
     .innerJoin(albums, eq(tracks.albumId, albums.id))
+    .where(after === null ? undefined : gt(tracks.id, after))
+    .orderBy(asc(tracks.id))
+    .limit(limit)
     .all();
-  return new Map(rows.map(songFindEntry));
+  return findTextsSlice(rows, limit);
 };

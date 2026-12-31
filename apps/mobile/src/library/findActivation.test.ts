@@ -38,12 +38,7 @@ test("Find builds no index behind a list and prepares it on first focus", async 
     return { title, artist: "Band", album: "Record" };
   };
   function List() {
-    const find = useFindInList(
-      songs,
-      describe,
-      () => 0,
-      () => {},
-    );
+    const find = useFindInList(songs, describe, { offset: () => 0, scrollTo: () => {} });
     return createElement(FindField, { find, of: "playlist" });
   }
   let renderer: ReactTestRenderer | undefined;
@@ -91,8 +86,7 @@ test("a long list's query waits for its index, built a song a turn, and keeps wh
     const shown = useFindInList(
       songs,
       describe,
-      () => 0,
-      () => {},
+      { offset: () => 0, scrollTo: () => {} },
       true,
       false,
       false,
@@ -163,8 +157,7 @@ test("a field in a tab clears where it is; over a list, the list goes back (#335
     const { onChange } = useFindInList(
       songs,
       describe,
-      () => 120,
-      (y) => scrolls.push(y),
+      { offset: () => 120, scrollTo: (y) => scrolls.push(y) },
       true,
       inTab,
     );
@@ -180,7 +173,7 @@ test("a field in a tab clears where it is; over a list, the list goes back (#335
       });
       await act(() => change("pearl"));
       await act(() => change(""));
-      assert.deepEqual(scrolls, inTab ? [] : [120]);
+      assert.deepEqual(scrolls, inTab ? [] : [0, 120]);
       await act(() => renderer?.unmount());
     }
   } finally {

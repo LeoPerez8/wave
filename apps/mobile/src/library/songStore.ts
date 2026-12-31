@@ -15,7 +15,6 @@ import type {
   YtSong,
   LibrarySongSort,
   YtAlbumSong,
-  PlaylistFindText,
 } from "@wave/core";
 import {
   selectMatchingSong,
@@ -67,6 +66,7 @@ import {
   selectSongSummaries,
   selectSongsWithIds,
   selectSongsWithVideos,
+  type FindTextsSlice,
   type SongOrder,
   type SongSummary,
 } from "@wave/client/db/songOrder";
@@ -109,8 +109,10 @@ export interface SongStore {
    * for the rows on screen).
    */
   readonly listSongOrder: (sort: LibrarySongSort) => Effect.Effect<SongOrder, LibraryStoreError>;
-  /** What finds each Library song by id (its title, artist and album), for Find in Songs. */
-  readonly songFindTexts: Effect.Effect<ReadonlyMap<number, PlaylistFindText>, LibraryStoreError>;
+  /** What finds the next stretch of the Library's songs after the Track [after] (from the first without one). */
+  readonly songFindTexts: (
+    after: number | null,
+  ) => Effect.Effect<FindTextsSlice, LibraryStoreError>;
   /** What the Songs list's rows of [ids] show, in that order; ids gone are left out. */
   readonly songSummaries: (
     ids: readonly number[],
@@ -293,7 +295,12 @@ export const songStore = (
         (result) => result.ids.length,
       ),
 
-    songFindTexts: attempt("read songs to find", (db) => selectSongFindTexts(db)),
+    songFindTexts: (after) =>
+      attempt(
+        "read songs to find",
+        (db) => selectSongFindTexts(db, after),
+        (result) => result.texts.length,
+      ),
 
     songSummaries: (ids) => attempt("read songs", (db) => selectSongSummaries(db, ids)),
 
