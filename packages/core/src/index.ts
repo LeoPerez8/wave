@@ -5126,6 +5126,7 @@ export {
   artistTabBarPinned,
   artistTabOpening,
   chooseArtistTab,
+  artistTabScroll,
   artistTabsMinHeight,
   settleArtistTabSwipe,
 } from "./artistTabPager.ts";

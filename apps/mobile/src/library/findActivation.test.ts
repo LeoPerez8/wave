@@ -146,3 +146,47 @@ test("a long list's query waits for its index, built a song a turn, and keeps wh
     });
   }
 });
+
+test("a field in a tab clears where it is; over a list, the list goes back (#3358)", async () => {
+  Object.assign(globalThis, {
+    requestAnimationFrame: (run: () => void) => (run(), 0),
+    cancelAnimationFrame: () => {},
+  });
+  const songs = ["Pearl", "Moon"];
+  const describe = (title: string) => ({ title });
+  let change!: (query: string) => void;
+  let scrolls: number[] = [];
+  const keep = (onChange: typeof change) => {
+    change = onChange;
+  };
+  function List({ inTab }: { inTab: boolean }) {
+    const { onChange } = useFindInList(
+      songs,
+      describe,
+      () => 120,
+      (y) => scrolls.push(y),
+      true,
+      inTab,
+    );
+    useLayoutEffect(() => keep(onChange));
+    return null;
+  }
+  try {
+    for (const inTab of [true, false]) {
+      scrolls = [];
+      let renderer: ReactTestRenderer | undefined;
+      await act(() => {
+        renderer = create(createElement(List, { inTab }));
+      });
+      await act(() => change("pearl"));
+      await act(() => change(""));
+      assert.deepEqual(scrolls, inTab ? [] : [120]);
+      await act(() => renderer?.unmount());
+    }
+  } finally {
+    Object.assign(globalThis, {
+      requestAnimationFrame: undefined,
+      cancelAnimationFrame: undefined,
+    });
+  }
+});

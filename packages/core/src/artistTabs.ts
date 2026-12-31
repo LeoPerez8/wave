@@ -312,14 +312,13 @@ export const artistTabItems = <
   if (tab === "inLibrary") {
     const { rows } = input.inLibrary;
     const { found } = input;
-    // A query narrows the songs under the field: Your albums and the count step aside. Local rows are available while online songs load.
+    // A query narrows the songs under the field, and what's over it stays: nothing moves the field
+    // as it's typed in. Local rows are available while online songs load.
     const items: ArtistTabItem<S, R, A, C>[] = [
-      ...(found === null && input.libraryAlbums
+      ...(input.libraryAlbums
         ? [{ type: "section" as const, label: HEADING.yourAlbums }, { type: "albums" as const }]
         : []),
-      ...(found === null
-        ? [{ type: "countedSection" as const, label: HEADING.yourSongs, count: rows.length }]
-        : []),
+      { type: "countedSection", label: HEADING.yourSongs, count: rows.length },
       ...songItems<S, R, A, C>({ songs: rows, found, settled: true }),
     ];
     return { tabs, tab, items, play: rows };
@@ -327,13 +326,12 @@ export const artistTabItems = <
   if (tab !== "popular")
     return { tabs, tab, items: tab === "about" ? about : discography, play: songs };
   const items: ArtistTabItem<S, R, A, C>[] = [];
-  const overview = input.found === null;
-  if (overview && (input.libraryAlbums || input.inLibrary.offered)) {
+  if (input.libraryAlbums || input.inLibrary.offered) {
     items.push({ type: "librarySummary" });
     if (input.libraryAlbums) items.push({ type: "albums" });
   }
   items.push(...songItems<S, R, A, C>({ ...input, pageCount: input.pageCount ?? 1 }));
-  if (overview) {
+  if (input.found === null) {
     const covers: C[] = [];
     for (const row of discography) {
       if (row.type === "covers") covers.push(...row.covers);

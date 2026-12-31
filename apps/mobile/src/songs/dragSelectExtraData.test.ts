@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { createElement } from "react";
+import { createElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import type { SongRow } from "@wave/client";
 import { playlistAbilities, selectionOf, type QueueContext } from "@wave/core";
@@ -17,8 +17,12 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 interface Seen {
   extraData?: { readonly rows: object; readonly extraData: object | undefined };
   selection?: ListSelection<unknown>;
+  /** What the artist page gave its list last. */
+  list?: ComponentProps<typeof import("./SongList.tsx").SongList<{ readonly type: string }>>;
+  /** Where the page told the list to scroll. */
+  scrolls: object[];
 }
-const seen: Seen = {};
+const seen: Seen = { scrolls: [] };
 Object.assign(globalThis, { dragSelectExtraDataTest: { seen } });
 
 const react = JSON.stringify(import.meta.resolve("react"));
@@ -113,7 +117,7 @@ const stubs = {
   ),
   "@/overlay/back": stubModule("export const addScreenBackHandler = () => () => {};"),
   "@/lib/useListScroll": stubModule(
-    "const held = { scroll: { get: () => 0 }, scrollRef: {}, listProps: {} }; export const useListScroll = () => held, usePageListOffset = () => null;",
+    "const scrollTo = (to) => globalThis.dragSelectExtraDataTest.seen.scrolls.push(to); const held = { scroll: { get: () => 0 }, scrollRef: { current: { scrollTo } }, listProps: {} }; export const useListScroll = () => held, usePageListOffset = () => null;",
   ),
   "@/lib/screenSight": stubModule(
     "export const useScreenSight = () => ({visible: () => true}), useSightedStore = (_, get) => get();",
@@ -135,7 +139,7 @@ const stubs = {
      export const FindFrame = "frame", FindHead = "head", FindField = "field", NoMatch = "none";
      export const entryText = () => null;
      export const useFindInList = (shown) =>
-       useMemo(() => ({ shown, found: null, query: "", clear: () => {}, openingOffset: 0 }), [shown]);
+       useMemo(() => ({ shown, found: null, query: "", clear: () => {}, onFocusChange: () => {}, openingOffset: 0 }), [shown]);
      export const useFindInLegendList = (_, shown) => useFindInList(shown);`,
   ),
   "./PlaylistRecommendations": stubModule(
@@ -155,9 +159,13 @@ const stubs = {
   ),
   // The list's extraData as `SongList` makes it, over the rows' real state.
   "@/songs/SongList": stubModule(
-    `import { useSongRows } from ${JSON.stringify(at(REAL.rows).href)};
+    `import { useImperativeHandle } from ${react};
+     import { useSongRows } from ${JSON.stringify(at(REAL.rows).href)};
      const { seen } = globalThis.dragSelectExtraDataTest;
      export const SongList = (props) => {
+       seen.list = props;
+       // The Find row starts 200 dp into the tab.
+       useImperativeHandle(props.ref, () => ({ getState: () => ({ positionByKey: () => 200 }) }));
        seen.extraData = { rows: useSongRows(props).state, extraData: props.extraData };
        return null;
      };`,
@@ -208,7 +216,7 @@ const NONE: readonly never[] = [];
 /** No row is drawn here: the list's stub only takes its props. */
 const entry = () => assert.fail("no row is drawn");
 const target = (): ActionItems => ({ kind: "track", items: [] });
-const artist = (head: (() => null) | null) =>
+const artist = (head: (() => null) | null, popularFooter: ReactElement | null = null) =>
   createElement(ArtistTabsList<ArtistPageSong>, {
     known: KNOWN,
     head,
@@ -217,6 +225,7 @@ const artist = (head: (() => null) | null) =>
     yourAlbums: NONE,
     integrated: false,
     shows: NONE,
+    popularFooter,
     target,
   });
 
@@ -268,6 +277,57 @@ test("the artist page's covers still hear of each check", async () => {
     assert.notEqual(seen.extraData!.extraData, extraData);
   } finally {
     await act(() => tree?.unmount());
+  }
+});
+
+test("the artist page's quiet line is its list's last row, not a footer drawn a commit before the rows (#3358)", async () => {
+  let tree: ReactTestRenderer | undefined;
+  await act(() => {
+    tree = create(artist(() => null, createElement("quiet")));
+  });
+  try {
+    assert.deepEqual(
+      seen.list!.data!.map(({ type }) => type),
+      ["find", "song", "song", "song", "footer"],
+    );
+    assert.equal(seen.list!.ListFooterComponent, undefined);
+  } finally {
+    await act(() => tree?.unmount());
+  }
+});
+
+test("focusing Find in artist brings its row under the pinned tabs, with room to stay there (#3358)", async () => {
+  Object.assign(globalThis, { requestAnimationFrame: (run: () => void) => run() });
+  seen.scrolls = [];
+  let tree: ReactTestRenderer | undefined;
+  let row: ReactTestRenderer | undefined;
+  await act(() => {
+    tree = create(artist(() => null));
+  });
+  try {
+    const head = seen.list!.ListHeaderComponent as ReactElement<{
+      children: ReactElement<{ onLayout?: (event: object) => void }>[];
+    }>;
+    const bar = head.props.children.find((child) => child?.props?.onLayout !== undefined)!;
+    await act(() => bar.props.onLayout!({ nativeEvent: { layout: { y: 400 } } }));
+    const slot = seen.list!.renderSlot as unknown as (slot: object) => ReactNode;
+    await act(() => {
+      row = create(slot({ item: { type: "find" } }) as ReactElement);
+    });
+    const field = row!.root.findByType("field" as never);
+    await act(() => field.props.find.onFocusChange(true));
+    assert.deepEqual(seen.scrolls, [{ y: 600, animated: true }]);
+    assert.deepEqual(
+      (seen.list!.contentContainerStyle as { minHeight?: number }).minHeight,
+      600 + 800,
+      "as tall as a screen under it, however few songs are found",
+    );
+    await act(() => field.props.find.onFocusChange(false));
+    assert.equal(seen.scrolls.length, 1);
+  } finally {
+    await act(() => row?.unmount());
+    await act(() => tree?.unmount());
+    Object.assign(globalThis, { requestAnimationFrame: undefined });
   }
 });
 

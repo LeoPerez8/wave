@@ -50,7 +50,7 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
   - The owner's condition: it costs the list nothing. Rows walking to their places
     needed a screenful of copies at the tap, too much for 2,600 songs (#3358).
 - **Rows in and out.** Find, a song removed and a few songs added slide the rows that stay; new ones fade in,
-  as Find is cleared only once the others have made room. More
+  as Find is cleared only once the others have made room. The artist page's Find changes whole. More
   songs at once, as a scan or a sync brings, are another list and change at once.
 - **The sort card's highlight (#3338).** One highlight slides to the choice touched, and the words
   change colour exactly where it passes. A finger can go on over the choices, with a tick for each. The

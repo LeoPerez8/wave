@@ -28,6 +28,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { ArtistCompletion, type Completions } from "./ArtistCompletion";
 import { FieldGlyph } from "./glyphFlight";
+import { useTypedText } from "./useTypedText";
 
 /** What the owner types: Body, in ink. */
 const FIELD_TEXT = textStyle("body");
@@ -91,8 +92,8 @@ type Props = {
  */
 export function SearchField({
   ref,
-  value,
-  onChange,
+  value: given,
+  onChange: onType,
   onSubmit,
   placeholder = currentLocalisation().strings.playbackText.searchMusic,
   accessibilityLabel = currentLocalisation().strings.playbackText.searchYourLibrary,
@@ -104,6 +105,7 @@ export function SearchField({
   glyphFlight = "",
   completions,
 }: Props) {
+  const [value, onChange] = useTypedText(given, onType);
   const row = useRef<ComponentRef<typeof View>>(null);
   const caret = useRef({ text: value, end: value.length });
   const [caretInside, setCaretInside] = useState(false);

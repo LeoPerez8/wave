@@ -8,7 +8,16 @@ import {
   type LyricsPinchHold,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
-import { createContext, use, useEffect, useMemo, type ReactNode } from "react";
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  type ComponentRef,
+  type ReactNode,
+} from "react";
 import { View } from "react-native";
 import { GestureDetector, useNativeGesture, usePinchGesture } from "react-native-gesture-handler";
 import Animated, {
@@ -29,6 +38,7 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { CELL } from "@/catalog/grid";
 import { BACKDROP } from "@/chrome/chrome";
 import { countInteraction } from "@/lib/interactionCounts";
+import { listPicture } from "@/motion/listPicture";
 import { layoutDuration, timingConfig } from "@/motion/motionDuration";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { keptLyricsScale, setLyricsScale, useLyricsScale } from "@/settings/lyricsScale";
@@ -169,9 +179,10 @@ const light = (): void => {
  * from the left edge and around what holds still: the sung line while it's on
  * screen ([sungTop], its place in the lyrics, -1 for none), otherwise the
  * point between the fingers. Nothing is laid out and nothing scrolls. Once
- * they leave, the lines fade, take the new size and wrap at it (#1659) out of
- * sight, the lyrics scroll so the held point is where it was, and they fade
- * back. The sung line's new place is measured on [sungLine], a mark it
+ * they leave, a picture of the lines as they are stands over them
+ * (`listPicture`) while they take the new size, wrap at it (#1659) and scroll
+ * so the held point is where it was; then it fades over them, so there is text
+ * throughout. Without a picture the lines fade out and back instead. The sung line's new place is measured on [sungLine], a mark it
  * carries, and a mark whose height follows [scale] says when the lines are
  * laid out. What's above [linesTop] (Genius's About card, the notes) keeps
  * its size ([KeptSize]). Core's `lyricsScale` keeps the scale on its range
@@ -257,6 +268,15 @@ export function PinchableLyrics({
     opacity: shown.get(),
     transform: [{ translateY: heldAt.get() * (1 - zoom.get()) }, { scale: zoom.get() }],
   }));
+  const area = useRef<ComponentRef<typeof View>>(null);
+  const picture = useMemo(() => listPicture(() => area.current), []);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   /** Frames since the lines took their new size, -1 while the fingers are down. */
   const released = useSharedValue(-1);
 
@@ -281,11 +301,14 @@ export function PinchableLyrics({
     return Math.max(1, (measure(body)?.height ?? 0) - linesAt);
   };
 
+  const uncover = useCallback(() => void picture.fade(), [picture]);
+
   const finish = (held: Anchor): void => {
     "worklet";
     anchor.set(null);
     released.set(-1);
     shown.set(withTiming(1, timingConfig(layoutDuration(MOTION_MS.tap))));
+    scheduleOnRN(uncover);
     if (onPinchEnd !== undefined) scheduleOnRN(onPinchEnd, held.sung);
   };
 
@@ -324,6 +347,18 @@ export function PinchableLyrics({
     pinchHeld.set(false);
     scheduleOnRN(setLyricsScale, size.get());
     requestAnimationFrame(settle);
+  };
+
+  const fadeOut = (): void => {
+    "worklet";
+    shown.set(withTiming(0, timingConfig(layoutDuration(MOTION_MS.tap)), layOut));
+  };
+
+  const cover = (): void => {
+    void picture.cover().then((covered) => {
+      if (!mounted.current) picture.drop();
+      else scheduleOnUI(covered ? layOut : fadeOut);
+    });
   };
 
   const pinch = usePinchGesture({
@@ -374,7 +409,7 @@ export function PinchableLyrics({
         finish(held);
         return;
       }
-      shown.set(withTiming(0, timingConfig(layoutDuration(MOTION_MS.tap)), layOut));
+      scheduleOnRN(cover);
     },
   });
 
@@ -385,7 +420,7 @@ export function PinchableLyrics({
         onLayout={(event) => viewHeight.set(event.nativeEvent.layout.height)}
       >
         {/* The lines: what the size pill's glass shows through. */}
-        <View nativeID={BACKDROP.lyrics} collapsable={false} className="flex-1">
+        <View ref={area} nativeID={BACKDROP.lyrics} collapsable={false} className="flex-1">
           <GestureDetector gesture={drag}>
             <Animated.ScrollView
               ref={scroll}
