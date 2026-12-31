@@ -69,16 +69,21 @@ function ExportRows() {
   return (
     <View style={{ marginTop: SECTION_GAP }}>
       <SettingsSectionHeading>{strings.settings.exportHead}</SettingsSectionHeading>
-      {line !== null && (
-        <View className="justify-center" style={{ minHeight: grid.row }}>
-          <Text accessibilityLiveRegion="polite" variant="body">
-            {line}
-          </Text>
-        </View>
-      )}
+      <MotionSlot>
+        {line !== null && (
+          <>
+            <View className="justify-center" style={{ minHeight: grid.row }}>
+              <Text accessibilityLiveRegion="polite" variant="body">
+                {line}
+              </Text>
+            </View>
+            <Hairline />
+          </>
+        )}
+      </MotionSlot>
       <SettingsActionRow
         label={strings.imports.exportToYtMusic}
-        leadingHairline={line !== null}
+        leadingHairline={false}
         onPress={() => void openYtExport()}
         note={strings.imports.exportSignInMessage}
       />
@@ -143,23 +148,25 @@ export function YtMusicSettingsSection(toggle: AccountToggle) {
           )}
         </MotionSlot>
 
-        {view !== null && (
-          <View style={{ marginTop: SECTION_GAP }}>
-            <SettingsSectionHeading>{strings.settings.ytMusicAccountHead}</SettingsSectionHeading>
-            {view.kind === "account" ? (
-              <>
-                <AccountRow account={view.account} onSignOut={account.signOut} />
-                {enabled && <ExportRows />}
-              </>
-            ) : (
-              <SignInRows
-                action={view.action}
-                note={ytAccountNotes(strings)[view.note]}
-                onSignIn={account.signIn}
-              />
-            )}
-          </View>
-        )}
+        <MotionSlot swapKey={view?.kind}>
+          {view !== null && (
+            <View style={{ marginTop: SECTION_GAP }}>
+              <SettingsSectionHeading>{strings.settings.ytMusicAccountHead}</SettingsSectionHeading>
+              {view.kind === "account" ? (
+                <>
+                  <AccountRow account={view.account} onSignOut={account.signOut} />
+                  <MotionSlot>{enabled && <ExportRows />}</MotionSlot>
+                </>
+              ) : (
+                <SignInRows
+                  action={view.action}
+                  note={ytAccountNotes(strings)[view.note]}
+                  onSignIn={account.signIn}
+                />
+              )}
+            </View>
+          )}
+        </MotionSlot>
       </View>
     </AccountDisclosure>
   );

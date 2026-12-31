@@ -61,10 +61,10 @@ const [{ LibraryHealthList }] = await loadWithStubs<[typeof import("./LibraryHea
     "react-native-safe-area-context": stubModule(`
       export const useSafeAreaInsets = () => ({ bottom: 0 });
     `),
-    "@legendapp/list/react-native": stubModule(`
+    "@legendapp/list/reanimated": stubModule(`
       import { createElement, Fragment } from ${react};
       // What Legend List draws of the rows it's given: a window of them, not all.
-      export const LegendList = ({ data, keyExtractor, renderItem, getFixedItemSize, ListHeaderComponent }) => {
+      export const AnimatedLegendList = ({ data, keyExtractor, renderItem, getFixedItemSize, ListHeaderComponent }) => {
         globalThis.${SCOPE_KEY}.rowHeight = getFixedItemSize();
         return createElement("view", null, ListHeaderComponent, data.slice(0, 20).map(item =>
           createElement(Fragment, { key: keyExtractor(item) }, renderItem({ item }))));
@@ -105,12 +105,16 @@ const [{ LibraryHealthList }] = await loadWithStubs<[typeof import("./LibraryHea
     "@/motion/HeldScrollLock": stubModule(`
       import { createElement } from ${react};
       ${passThrough("HeldScrollView")}
-      export const heldListScroll = () => null;
+      export const heldAnimatedListScroll = () => null;
     `),
     "@/playback/actions": stubModule(`export const playSongs = async () => {};`),
     "@/overlay/alert": stubModule(`export const showError = () => {};`),
-    "@/songs/SongList": stubModule(`export const SongPreview = () => null;`),
+    "@/songs/SongList": stubModule(`export const SongList = () => null;`),
     "@/songs/songListSources": stubModule(`export const librarySongEntry = () => null;`),
+    "@/lib/screenSight": stubModule(`
+      const sight = { visible: () => true, subscribe: () => () => {} };
+      export const useScreenSight = () => sight;
+    `),
     "./LibraryHealthPage": stubModule(`export const useHealthContext = () => ({ context: null });`),
     "./SettingsPage": stubModule(`
       import { createElement } from ${react};

@@ -29,7 +29,7 @@ export default function SwipeActionsSettingsScreen() {
           onValueChange={setSwipesOn}
         />
         <Hairline />
-        <SettingsNote>
+        <SettingsNote swapKey={enabled ? "on" : "off"}>
           {enabled
             ? strings.settings.swipeASongSidewaysInAList
             : strings.settings.songRowsDontSwipeEveryActionIs}

@@ -1,23 +1,15 @@
-import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
-import { MOTION_MS } from "@wave/core";
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { View } from "react-native";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsRow } from "@/components/SettingsRow";
 import { Text } from "@/components/Text";
 import { useThemeColor } from "@/theme/useThemeColor";
+import { DisclosureChevron } from "./DisclosureChevron";
 import { Press } from "@/motion/Press";
 import { MotionSwap } from "@/motion/MotionSwap";
 import { MotionSlot } from "@/motion/MotionSlot";
-import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 
 /** A quiet, accessible disclosure used by account, folder and collaboration rows. */
 export function DisclosureSection({
@@ -45,22 +37,7 @@ export function DisclosureSection({
   accountHeader?: boolean;
 }) {
   const secondary = useThemeColor("secondary");
-  const reduced = useReducedMotion();
-  const rotation = useSharedValue(expanded ? 1 : 0);
-  useEffect(() => {
-    rotation.set(
-      withTiming(expanded ? 1 : 0, {
-        ...timingConfig(reduced ? 0 : motionDuration(MOTION_MS.tabSwitch)),
-        easing: Easing.out(Easing.cubic),
-      }),
-    );
-  }, [expanded, reduced, rotation]);
-  const arrow = useAnimatedStyle(() => ({ transform: [{ rotate: `${rotation.get() * 180}deg` }] }));
-  const chevron = (
-    <Animated.View style={arrow}>
-      <IconChevronDown size={20} color={secondary} strokeWidth={1.5} />
-    </Animated.View>
-  );
+  const chevron = <DisclosureChevron expanded={expanded} color={secondary} />;
   return (
     <View>
       <View className="flex-row items-center">
