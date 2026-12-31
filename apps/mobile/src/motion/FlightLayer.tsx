@@ -98,7 +98,7 @@ const legOf = (
           height: Math.max(heightOf(from), heightOf(to)),
         }
       : "node" in draw
-        ? { width: widthOf(from), height: heightOf(from) }
+        ? { width: draw.side ?? widthOf(from), height: draw.side ?? heightOf(from) }
         : {
             width: Math.max(widthOf(from), widthOf(to)),
             height: Math.max(heightOf(from), heightOf(to)),

@@ -18,6 +18,7 @@ import { useAlbumLanding } from "@/catalog/albumLanding";
 import { useAlbumOpening } from "@/catalog/albumOpening";
 import { AlbumBackCover, type BackCoverArtist } from "@/catalog/AlbumBackCover";
 import { grid } from "@/catalog/grid";
+import { useFootSwap } from "@/catalog/footSwap";
 import { QuietFooter } from "@/catalog/QuietFooter";
 import { QuietState } from "@/catalog/QuietState";
 import { TrackSkeletons } from "@/catalog/Skeletons";
@@ -257,6 +258,37 @@ function AlbumSongs({ model, sharedAlbumId }: { model: AlbumPageModel; sharedAlb
   // Nothing to list and nothing coming: the quiet state takes the songs' place.
   const quietInPlace = quiet !== null && songs.length === 0 && !loading;
 
+  const coming = loading || model.songs === undefined || model.reading;
+  const line = quiet === null || quietInPlace ? undefined : quietLine(quiet.reason, strings);
+  const ends = useFootSwap(
+    coming ? `coming:${items.length}` : line,
+    coming ? (
+      <TrackSkeletons leading="number" />
+    ) : line !== undefined ? (
+      <QuietFooter line={line} retry={quiet?.retry ?? null} />
+    ) : null,
+    <CompactTitleHead>
+      <>
+        {/* With nothing known and nothing read, the quiet state stands alone. */}
+        {!(quietInPlace && head === undefined) && (
+          <AlbumBackCover
+            title={head?.title}
+            flight={flight}
+            artworkUri={head?.artworkUri}
+            artist={head?.artist ?? null}
+            transitionKey={sharedAlbumId === undefined ? undefined : `album:${sharedAlbumId}`}
+            furniture={model.info}
+            loading={headLoading}
+            download={loading ? null : listDownloadAction(model.download.button)}
+            progress={model.download}
+            onPlay={headLoading || quietInPlace ? null : play}
+          />
+        )}
+        {quietInPlace && <QuietState offline={quiet.reason === "offline"} retry={quiet.retry} />}
+      </>
+    </CompactTitleHead>,
+  );
+
   return (
     <FlightFade flight={opener} window={WORDS_COME} fills>
       <SongList
@@ -291,37 +323,8 @@ function AlbumSongs({ model, sharedAlbumId }: { model: AlbumPageModel; sharedAlb
           if (item.type === "song") runMixedSongSwipe(item.entry.song, shown);
         }}
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
-        ListHeaderComponent={
-          <CompactTitleHead>
-            <>
-              {/* With nothing known and nothing read, the quiet state stands alone. */}
-              {!(quietInPlace && head === undefined) && (
-                <AlbumBackCover
-                  title={head?.title}
-                  flight={flight}
-                  artworkUri={head?.artworkUri}
-                  artist={head?.artist ?? null}
-                  transitionKey={sharedAlbumId === undefined ? undefined : `album:${sharedAlbumId}`}
-                  furniture={model.info}
-                  loading={headLoading}
-                  download={loading ? null : listDownloadAction(model.download.button)}
-                  progress={model.download}
-                  onPlay={headLoading || quietInPlace ? null : play}
-                />
-              )}
-              {quietInPlace && (
-                <QuietState offline={quiet.reason === "offline"} retry={quiet.retry} />
-              )}
-            </>
-          </CompactTitleHead>
-        }
-        ListFooterComponent={
-          loading || model.songs === undefined || model.reading ? (
-            <TrackSkeletons leading="number" />
-          ) : quiet !== null && !quietInPlace ? (
-            <QuietFooter line={quietLine(quiet.reason, strings)} retry={quiet.retry} />
-          ) : null
-        }
+        ListHeaderComponent={ends.head}
+        ListFooterComponent={ends.foot}
       />
     </FlightFade>
   );

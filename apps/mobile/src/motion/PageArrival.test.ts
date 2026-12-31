@@ -15,7 +15,7 @@ const at = (path: string) => import.meta.resolve(path);
 /** What Android is told of how pages close, and what the phone draws. */
 const told = {
   closes: [] as string[][],
-  hidden: [] as string[],
+  released: [] as [route: string, covers: boolean][],
   effects: "full" as "full" | "simple",
 };
 Object.assign(globalThis, { __pageArrival: told });
@@ -39,7 +39,7 @@ const [
   ),
   "@/native/waveNative": stubModule(`export const WaveNative = {
     closePageWith: (...told) => globalThis.__pageArrival.closes.push(told),
-    hideFlightEnds: (route) => globalThis.__pageArrival.hidden.push(route),
+    releasePage: (...told) => globalThis.__pageArrival.released.push(told),
   };`),
 });
 
@@ -84,7 +84,7 @@ beforeEach(() => {
   Object.assign(phone, { scale: 1, reach: 0 });
   phone.running.clear();
   renders = 0;
-  Object.assign(told, { closes: [], hidden: [], effects: "full" });
+  Object.assign(told, { closes: [], released: [], effects: "full" });
 });
 afterEach(async () => {
   await act(async () => tree.unmount());
@@ -197,18 +197,32 @@ test("Back with its row in place fades the page as its picture flies home", asyn
   assert.deepEqual(told.closes, []);
 });
 
-test("the closing page's own picture goes once the copy covers it, and not before", async () => {
+test("the closing page holds until the copy covers it, and only then does the copy move", async () => {
   const draw = { image: "file:///a" };
   const cover = { draw, from: { at: () => row }, window: [0, 0.6], dissolves: true };
   const flight = await landOn("artist/[id]", { parts: { cover } });
   await back();
   await act(async () => flightDrawn(flight, "cover"));
   assert.equal(landed()?.stage, "flying");
-  assert.deepEqual(told.hidden, []);
+  const { progress } = landed()!;
+  await pass(30);
+  assert.deepEqual(told.released, []);
+  assert.ok(progress.get() > 0.6, "a copy moves from the end of its window on");
+  await pass(30);
+  assert.deepEqual(told.released, [[`artist/[id]-${flight}`, true]]);
+  assert.equal(progress.get(), 0.6);
   await pass(60);
-  assert.deepEqual(told.hidden, []);
-  await pass(60);
-  assert.deepEqual(told.hidden, [`artist/[id]-${flight}`]);
+  assert.ok(progress.get() < 0.6);
+});
+
+test("a flight home that can't leave lets the page go as it is", async () => {
+  const flight = await landOn("artist/[id]");
+  await back();
+  assert.equal(landed()?.stage, "loading", "its picture has to load again");
+  assert.deepEqual(told.released, []);
+  await act(async () => (mock.timers.tick(100), mock.timers.tick(1)));
+  assert.equal(landed(), undefined);
+  assert.deepEqual(told.released, [[`artist/[id]-${flight}`, false]]);
 });
 
 test("Back halfway in turns the flight round, and the page fades", async () => {
@@ -287,27 +301,32 @@ test("a Recap goes down, as one opened without a flight", async () => {
   assert.deepEqual(told.closes, [[`recap/[id]-${flight}`, "fade_from_bottom"]]);
 });
 
-test("on Back Android is done as the page has faded: the screen under it holds no longer", () => {
-  const anim = (name: string) =>
-    readFileSync(
-      new URL(
-        `../../node_modules/react-native-screens/android/src/main/res/base/anim/${name}.xml`,
-        import.meta.url,
-      ),
-      "utf8",
-    );
-  const lasts = (xml: string) =>
-    ["startOffset", "duration"].reduce(
-      (ms, name) => ms + Number(new RegExp(`:${name}="(\\d+)"`).exec(xml)?.[1] ?? 0),
-      0,
-    );
-  const kotlin = readFileSync(
-    new URL(
-      "../../node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/utils/FragmentTransactionKt.kt",
-      import.meta.url,
-    ),
+const android = (path: string) =>
+  readFileSync(
+    new URL(`../../node_modules/react-native-screens/android/src/main/${path}`, import.meta.url),
     "utf8",
   );
-  const [, under] = /R\.anim\.(\w+),\s+R\.anim\.rns_page_leave,/.exec(kotlin)!;
-  assert.equal(lasts(anim(under!)), lasts(anim("rns_page_leave")));
+const anim = (name: string) => android(`res/base/anim/${name}.xml`);
+const lasts = (name: string) => Number(/:duration="(\d+)"/.exec(anim(name))?.[1]);
+/** The animations of a page that opens, or closes, without a flight: the one that comes, then the other. */
+const [opens, closes] = [
+  ...android("java/com/swmansion/rnscreens/utils/FragmentTransactionKt.kt").matchAll(
+    /StackAnimation\.DEFAULT ->\s+this\.setCustomAnimations\(\s+R\.anim\.(\w+),\s+R\.anim\.(\w+),/g,
+  ),
+].map(([, comes, goes]) => [comes!, goes!] as const);
+
+test("a page opens and closes in place, so no strip of the screen under it shows beside it", () => {
+  for (const name of [...opens!, ...closes!]) assert.doesNotMatch(anim(name), /translate|scale/);
+});
+
+test("the screen under a page is whole for as long as the page isn't", () => {
+  const [enter, under] = opens!;
+  assert.ok(lasts(under) > lasts(enter));
+  const kotlin = android("java/com/swmansion/rnscreens/ScreenStackFragment.kt");
+  for (const name of closes!)
+    assert.match(
+      kotlin,
+      new RegExp(`R\\.anim\\.${name}\\) return PageLeave\\(`),
+      "one clock for both",
+    );
 });

@@ -13,6 +13,7 @@ import { View } from "react-native";
 
 import type { ArtistImageSource } from "@/catalog/ArtistImage";
 import { useHeroArrival } from "@/catalog/artistFlight";
+import { OVER_PHOTO } from "@/catalog/artistHero";
 import { grid } from "@/catalog/grid";
 import { Crossfade } from "@/motion/Crossfade";
 import { useHeldInFlight } from "@/motion/FlightLayer";
@@ -196,6 +197,7 @@ export function ArtistPage<S extends ArtistSong>({
         <ScreenHeader
           overlay={shown !== null && !songsOnly}
           rowStyle={headerArrival}
+          rowID={OVER_PHOTO}
           title={shown !== null && songsOnly ? shown.name : undefined}
           actions={
             shown === null || songsOnly || shown.follow === null ? null : (

@@ -28,7 +28,7 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { ArtistImage, type ArtistImageSource } from "@/catalog/ArtistImage";
 import { HeroScrim, useHeroArrival } from "@/catalog/artistFlight";
-import { HERO_NAME_SIZE, heroPhoto } from "@/catalog/artistHero";
+import { HERO_NAME_SIZE, heroPhoto, OVER_PHOTO } from "@/catalog/artistHero";
 import { CELL, grid } from "@/catalog/grid";
 import {
   AlbumCardSkeleton,
@@ -106,7 +106,11 @@ export function ArtistHero({
           <HeroScrim />
         </View>
       </FlightEnd>
-      <View style={{ paddingHorizontal: grid.margin, alignItems: "center", gap: CELL }}>
+      <View
+        nativeID={OVER_PHOTO}
+        collapsable={false}
+        style={{ paddingHorizontal: grid.margin, alignItems: "center", gap: CELL }}
+      >
         <Crossfade
           swapKey={artist.name === "" ? "loading" : "name"}
           style={{ alignSelf: "stretch", alignItems: "center" }}

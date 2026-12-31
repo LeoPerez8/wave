@@ -43,6 +43,10 @@ rows and the player.
     opens nothing.
   - With nothing to fly home, Back is the standard transition: a row gone, moved out of sight or in
     another tab, and always the album opened from the player.
+  - The standard transition is a fade in place. A page that slides takes its ground along and leaves a
+    strip of the old screen beside it.
+  - Going back, the picture stands still until it covers its place on the page, then moves. What it
+    covered there goes with the page's picture and never shows again beside it.
   - The picture leads. Without it the whole flight gives way to the page's fade: a name never flies
     alone.
   - A copy keeps one picture and one crop all the way and dissolves into the page's own, so its
@@ -68,6 +72,7 @@ rows and the player.
   - Motion never reorders members: the owner stays first and you land last, in the place the
     playlist's page keeps for you. With more members than fit, you land on the last circle and fade
     away there, as the names count you in.
+- An album's loading rows and the line or songs that take their place crossfade.
 - Songs, albums and artists that reach an open page from online fade in, in their place. What the
   phone already had is there at once, and so are the results of a search as it's typed.
 - Rows close up around a song removed from a playlist and open for one put back. With the suggestions

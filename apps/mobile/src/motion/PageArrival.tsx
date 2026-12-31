@@ -39,7 +39,7 @@ const closePage = ({ key, name }: PageRoute, flight: string): void =>
       if (key === undefined) return;
       if (flights.get().get(flight)?.towards === "from") {
         // React has let go of the page by now: only Android can still hide what it draws there.
-        onceCovered(flight, () => WaveNative.hideFlightEnds?.(key));
+        onceCovered(flight, (covers) => WaveNative.releasePage?.(key, covers));
         return;
       }
       WaveNative.closePageWith(key, usualClose(name));

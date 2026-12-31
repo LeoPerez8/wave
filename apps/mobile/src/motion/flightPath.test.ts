@@ -112,13 +112,13 @@ test("a circle turns square along the whole way, and drawn corners go from one t
   assert.equal(cornerAt(0.5, { radius: 4, side: 48 }, { radius: 12, side: 336 }), 8);
 });
 
-test("a copy gives way after landing, and going back covers its end within its first steps", () => {
+test("a copy gives way after landing, and going back is whole over its end before it leaves it", () => {
   assert.deepEqual(
     [0.5, 0.8, 0.9, 1].map((at) => Math.round(dissolvedAt(at, 0.8) * 100)),
     [100, 100, 50, 0],
   );
   assert.deepEqual(
-    [0.8, 0.725, 0.65, 0.2].map((at) => Math.round(dissolvedAt(at, 0.8, 1) * 100)),
+    [0.9, 0.85, 0.8, 0.2].map((at) => Math.round(dissolvedAt(at, 0.8, 1) * 100)),
     [0, 50, 100, 100],
   );
 });

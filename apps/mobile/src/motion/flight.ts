@@ -90,9 +90,15 @@ export type FlightDrawing =
   | { readonly shape: string }
   /**
    * Anything else (a glyph, a wrapped verse), laid out at `from`'s box and stretched to `to`'s. One
-   * that [waits] calls `onDrawn` once it shows, as an image does by itself.
+   * that [waits] calls `onDrawn` once it shows, as an image does by itself. A picture that grows is
+   * laid out as a square of [side], its larger end: Android draws a half-faded copy at the size it is
+   * laid out at, and stretched it is soft.
    */
-  | { readonly node: (copy: FlightCopy) => ReactElement; readonly waits?: boolean | undefined };
+  | {
+      readonly node: (copy: FlightCopy) => ReactElement;
+      readonly waits?: boolean | undefined;
+      readonly side?: number | undefined;
+    };
 
 export interface FlightCopy {
   readonly progress: SharedValue<number>;
@@ -238,16 +244,25 @@ export const afterFlights = (run: () => void): void => {
 
 let legs = 0;
 
-const covers = new Map<string, () => void>();
-/** Runs [run] once the copies of [key], on its way home, cover what they left: it can go. */
-export const onceCovered = (key: string, run: () => void): void => void covers.set(key, run);
+const covers = new Map<string, (covered: boolean) => void>();
+/**
+ * Runs [run] once the copies of [key], on its way home, cover what they left: it can go, and only
+ * then do they move. With false if they never will.
+ */
+export const onceCovered = (key: string, run: (covered: boolean) => void): void =>
+  void covers.set(key, run);
+const tellCovered = (key: string, covered: boolean): void => {
+  const run = covers.get(key);
+  covers.delete(key);
+  run?.(covered);
+};
 
 /** [later]: whoever changes it tells of it, with what else changes in the same moment. */
 const put = (key: string, flight: Flight | undefined, later = false): void => {
   const next = new Map(all);
   if (flight === undefined) {
     if (!next.delete(key)) return;
-    covers.delete(key);
+    tellCovered(key, false);
   } else next.set(key, flight);
   let resting = [...next].filter(([, { stage }]) => stage === "resting");
   for (; resting.length > KEPT; resting = resting.slice(1)) next.delete(resting[0]![0]);
@@ -313,10 +328,17 @@ const arrive = (key: string, leg: number): void => {
   flight.plan.onEnd?.(flight.towards);
 };
 
-const covered = (key: string, leg: number): void => {
-  if (flights.get().get(key)?.leg !== leg) return;
-  covers.get(key)?.();
-  covers.delete(key);
+/** The copies cover what they left. The page gives it up in the frame they move in, or sooner. */
+const covered = (key: string, leg: number, landed: number): void => {
+  const flight = flights.get().get(key);
+  if (flight?.leg !== leg) return;
+  tellCovered(key, true);
+  scheduleOnUI(goOn, flight.progress, 0, flight.ms * landed, key, leg);
+};
+
+/** They already did, on the way out. */
+const whole = (key: string, leg: number): void => {
+  if (flights.get().get(key)?.leg === leg) tellCovered(key, true);
 };
 
 interface TakeOff {
@@ -335,9 +357,26 @@ const leavesAt = ({ lead }: FlightPlan, parts: Flight["parts"]): number => {
   return part?.dissolves ? (part.window?.[1] ?? 1) : 1;
 };
 
+const goOn = (
+  progress: SharedValue<number>,
+  goal: number,
+  ms: number,
+  key: string,
+  leg: number,
+): void => {
+  "worklet";
+  progress.set(
+    // Linear: each copy eases along its own path, so the way back is the same path reversed.
+    onFlightClock(goal, ms, Easing.linear, (finished) => {
+      if (finished) scheduleOnRN(arrive, key, leg);
+    }),
+  );
+};
+
 /**
  * Moves [progress] on to [goal] from where it is, in the share of [ms] the rest of the way takes. One
- * going back from its very end starts from [landed].
+ * going back from past where its lead [landed] first covers its end, in place, and waits there for
+ * the page to have let go of it (`covered`).
  */
 const advance = (
   progress: SharedValue<number>,
@@ -348,34 +387,30 @@ const advance = (
   turned: SharedValue<number>,
   landed: number,
   sources: readonly TakeOff[],
-  whole: SharedValue<number>,
 ): void => {
   "worklet";
   if (goal === 0) {
-    const uncovered =
-      landed === 1 ? 0 : progress.get() === 1 ? COVERS_IN : Math.max(0, progress.get() - landed);
-    // On the copies' own clock: the page keeps its picture until they have it, however slow the phone.
-    whole.set(
-      onFlightClock(1, ms * uncovered, Easing.linear, (finished) => {
-        if (finished) scheduleOnRN(covered, key, leg);
-      }),
-    );
     turned.set(progress.get());
-    if (progress.get() === 1) progress.set(landed);
+    if (progress.get() === 1) progress.set(Math.min(1, landed + COVERS_IN));
+    const covering = Math.max(0, progress.get() - landed);
+    if (landed < 1 && covering > 0) {
+      progress.set(
+        onFlightClock(landed, ms * covering, Easing.linear, (finished) => {
+          if (finished) scheduleOnRN(covered, key, leg, landed);
+        }),
+      );
+      return;
+    }
+    scheduleOnRN(whole, key, leg);
   }
   // Going out again it lands as it does the first time.
   else if (turned.get() === 1) turned.set(progress.get());
   else if (progress.get() === 0) for (const { now, tookOff } of sources) tookOff.set(now());
-  const left = ms * Math.abs(goal - progress.get());
-  progress.set(
-    // Linear: each copy eases along its own path, so the way back is the same path reversed.
-    onFlightClock(goal, left, Easing.linear, (finished) => {
-      if (finished) scheduleOnRN(arrive, key, leg);
-    }),
-  );
+  goOn(progress, goal, ms * Math.abs(goal - progress.get()), key, leg);
 };
 
 const run = (key: string, flight: Flight): void => {
+  if (flight.towards === "to") tellCovered(key, false);
   const flying: Flight = { ...flight, stage: "flying", leg: ++legs };
   put(key, flying);
   scheduleOnUI(
@@ -388,7 +423,6 @@ const run = (key: string, flight: Flight): void => {
     flying.turned,
     leavesAt(flying.plan, flying.parts),
     takeOffs(flying.parts),
-    makeMutable(0),
   );
 };
 
