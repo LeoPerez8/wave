@@ -12,6 +12,7 @@
  * nothing here goes to the Wave account.
  */
 import {
+  albumKey,
   linkSong,
   RECORDING_LENGTH_TOLERANCE_MS,
   libraryMatches,
@@ -20,10 +21,12 @@ import {
   snapshotSongRef,
   songCreditOf,
   titleAliasRange,
+  splitCredit,
   videoAlias,
   takesSongCredit,
   identityKey,
   sortKey,
+  ytSongArtist,
   type LibrarySongKey,
   type RecordingMatchSide,
   type SongAliasHit,
@@ -40,26 +43,44 @@ import { sql, type SQL } from "drizzle-orm";
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { decodedRows } from "./offThreadReads.ts";
-import {
-  snapshotCandidate,
-  streamCandidate,
-  type SongCredit,
-  type SongLink,
-} from "./songCandidates.ts";
-import {
-  linksWaiting,
-  linkWaitingItemsOf,
-  type LinkLimits,
-  type LinkedSongs,
-  type SongLinker,
-} from "./waitingItems.ts";
 import { hasStars, mergeStars, starFiled } from "./stars.ts";
 import { mergeSongItems, playSongFiles } from "./songItems.ts";
 
+/** What a song shows: its credit, from its best source (Core's `takesSongCredit`). */
+export interface SongCredit {
+  readonly source: SongCreditSource;
+  readonly title: string;
+  /** The artist credit as shown. */
+  readonly artist: string;
+  readonly album: string | null;
+  readonly albumArtist: string | null;
+  /** Core's `albumKey` of the album it's on, when known. */
+  readonly albumKey: string | null;
+  readonly durationMs: number | null;
+  readonly artworkHash: string | null;
+  readonly artworkUrl: string | null;
+  /**
+   * The artists the credit names, in credit order; null for a file's, which its
+   * `track_artists` name while it's in the Library (`keepLeavingCredits` keeps them as it goes).
+   */
+  readonly artists: readonly { readonly key: string; readonly name: string }[] | null;
+}
+
+/** The artists [names] are, each once, in order. */
+export const creditArtists = (
+  names: readonly string[],
+): { readonly key: string; readonly name: string }[] => {
+  const seen = new Set<string>();
+  return names.flatMap((name) => {
+    const key = identityKey(name);
+    if (key === "" || seen.has(key)) return [];
+    seen.add(key);
+    return [{ key, name }];
+  });
+};
+
 const known = (ms: number | null | undefined): number | null =>
   ms === null || ms === undefined || ms <= 0 ? null : ms;
-
-export { snapshotCandidate, streamCandidate, type SongCredit } from "./songCandidates.ts";
 
 /** An alias row found, with its song's credit as stored. */
 interface StoredHit extends SongAliasHit {
@@ -318,32 +339,27 @@ export const shownSongs = (
       .map(({ songId, trackId, videoId }) => [songId, shownSong(songId, trackId, videoId)]),
   );
 
-/** What linking a candidate did: its song, and the songs merged, each into which. */
+/** What linking a candidate did: its song, and the songs merged into it. */
 export interface LinkedSong {
   readonly songId: number;
-  readonly merged: ReadonlyMap<number, number>;
+  readonly merged: readonly number[];
 }
 
 /**
  * Links [candidate] to its song (Core's `linkSong`) and applies the result: a new song with
  * [credit], or the song it joins (taking [credit] when it's from a source as good or better),
- * the songs it merges moving into it. Its aliases are added. The playlist entries still waiting for
- * their song that are this one take it first, as they would have had it already.
+ * the songs it merges moving into it. Its aliases are added. [beforeSongs] runs before a song is
+ * added or merged away, never when the candidate joins one as it is (`linkToSongs`).
  */
 export const linkToSong = (
   db: LibraryDatabase,
   candidate: SongCandidate,
   credit: SongCredit,
+  beforeSongs?: () => void,
 ): LinkedSong => {
-  const before = linkWaitingItemsOf(db, { aliases: songAliases(candidate) }, songLinker);
-  const { songId, merged } = linkOne(db, candidate, credit);
-  return { songId, merged: new Map([...before, ...merged]) };
-};
-
-/** `linkToSong` with no look at the entries waiting for a song. */
-const linkOne = (db: LibraryDatabase, candidate: SongCandidate, credit: SongCredit): LinkedSong => {
   const hits = lookUp(db, songAliases(candidate));
   const linking: SongLinking = linkSong(candidate, hits);
+  if (linking.kind !== "join") beforeSongs?.();
   let songId: number;
   let merged: readonly number[] = [];
   if (linking.kind === "new") songId = insertSong(db, credit);
@@ -374,8 +390,14 @@ const linkOne = (db: LibraryDatabase, candidate: SongCandidate, credit: SongCred
         sql`, `,
       )}`,
     );
-  return { songId, merged: new Map(merged.map((gone) => [gone, songId])) };
+  return { songId, merged };
 };
+
+/** A song to link, with what a new song would be credited as. */
+export interface SongLink {
+  readonly candidate: SongCandidate;
+  readonly credit: SongCredit;
+}
 
 /** Adds a song per credit of [credits], in order, and returns their ids: `insertSong` for many. */
 const insertSongs = (db: LibraryDatabase, credits: readonly SongCredit[]): number[] => {
@@ -419,20 +441,16 @@ const insertSongs = (db: LibraryDatabase, credits: readonly SongCredit[]): numbe
  * Links [links] in order as `linkToSong` would one by one, with a fixed number of statements for
  * all those that make a new song, whatever their number: a backlog of thousands of streamed songs
  * is nearly all of those. The others (an alias a song already has, or one before them in [links]
- * offers) are linked in their turn, a few statements each, and a merge takes dozens: past
- * [limits], and after a merge when it has any, the rest is left for another call. [linked] gets
- * the songs of some links, by their place in [links], before any later link can merge those songs
- * away: write them there.
+ * offers) go through `linkToSong` in their turn. [linked] gets the songs of some links, by their
+ * place in [links], before any later link can merge those songs away: write them there.
  */
-const linkToSongs = (
+export const linkToSongs = (
   db: LibraryDatabase,
   links: readonly SongLink[],
   linked: (songs: readonly { readonly at: number; readonly songId: number }[]) => void,
-  limits?: LinkLimits,
-): LinkedSongs => {
-  const some = limits === undefined ? links : links.slice(0, limits.links);
-  const offered = some.map(({ candidate }) => songAliases(candidate));
-  // Every alias a song has, or takes as the links go.
+): void => {
+  const offered = links.map(({ candidate }) => songAliases(candidate));
+  // The aliases songs have, those the links joining one add as they go too.
   const taken = new Set(
     db
       .all<{ alias: string }>(
@@ -441,41 +459,44 @@ const linkToSongs = (
       )
       .map((row) => row.alias),
   );
-  const merged = new Map<number, number>();
+  // Links whose new song isn't written yet, the aliases those will have, and the songs joined
+  // whose links [linked] hasn't had: all written before a song is added or merged away, so songs
+  // take the ids they would one by one.
   let fresh: number[] = [];
-  const addFresh = () => {
-    if (fresh.length === 0) return;
-    const ids = insertSongs(
-      db,
-      fresh.map((at) => some[at]!.credit),
-    );
-    const aliases = fresh.flatMap((at, nth) => offered[at]!.map((alias) => [alias, ids[nth]]));
-    if (aliases.length > 0)
-      db.run(sql`INSERT OR IGNORE INTO song_aliases (alias, song_id)
-        SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]')
-        FROM json_each(${JSON.stringify(aliases)})`);
-    linked(fresh.map((at, nth) => ({ at, songId: ids[nth]! })));
-    fresh = [];
-  };
-  let joins = 0;
-  let count = 0;
-  for (const [at, { candidate, credit }] of some.entries()) {
-    const held = offered[at]!.some((alias) => taken.has(alias));
-    if (held && limits !== undefined && (joins === limits.joins || merged.size > 0)) break;
-    count = at + 1;
-    for (const alias of offered[at]!) taken.add(alias);
-    if (!held) {
-      fresh.push(at);
-      continue;
+  const freshAliases = new Set<string>();
+  let songs: { at: number; songId: number }[] = [];
+  const write = () => {
+    if (fresh.length > 0) {
+      const ids = insertSongs(
+        db,
+        fresh.map((at) => links[at]!.credit),
+      );
+      const aliases = fresh.flatMap((at, nth) => offered[at]!.map((alias) => [alias, ids[nth]]));
+      if (aliases.length > 0)
+        db.run(sql`INSERT OR IGNORE INTO song_aliases (alias, song_id)
+          SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]')
+          FROM json_each(${JSON.stringify(aliases)})`);
+      songs.push(...fresh.map((at, nth) => ({ at, songId: ids[nth]! })));
     }
-    joins += 1;
-    addFresh();
-    const song = linkOne(db, candidate, credit);
-    linked([{ at, songId: song.songId }]);
-    for (const [gone, into] of song.merged) merged.set(gone, into);
+    for (const alias of freshAliases) taken.add(alias);
+    fresh = [];
+    freshAliases.clear();
+    if (songs.length > 0) linked(songs);
+    songs = [];
+  };
+  for (const [at, { candidate, credit }] of links.entries()) {
+    const aliases = offered[at]!;
+    if (aliases.some((alias) => freshAliases.has(alias))) write();
+    if (aliases.some((alias) => taken.has(alias))) {
+      const { songId } = linkToSong(db, candidate, credit, write);
+      songs.push({ at, songId });
+      for (const alias of aliases) taken.add(alias);
+    } else {
+      fresh.push(at);
+      for (const alias of aliases) freshAliases.add(alias);
+    }
   }
-  addFresh();
-  return { count, merged };
+  write();
 };
 
 /** The songs [candidate] would be linked to (`linkToSong`), the one that stays first; writes nothing. */
@@ -532,16 +553,13 @@ export const songsOfRecording = (
 };
 
 /**
- * Stores the video [videoId] on the song [id] (#2472: a snapshot song's search found it),
+ * Stores the video [videoId] on the song [songId] (#2472: a snapshot song's search found it),
  * so the song plays it from now on. When another song already has that video, the two are one
  * song and merge (Core's `linkSong`: the oldest survives, their plays add up). Returns the song
  * it is now.
  */
-export const linkSongVideo = (db: LibraryDatabase, id: number, videoId: string): number => {
+export const linkSongVideo = (db: LibraryDatabase, songId: number, videoId: string): number => {
   const alias = videoAlias(videoId);
-  // The entries waiting for either song take it first, which can merge this one into another.
-  const now = linkWaitingItemsOf(db, { aliases: [alias], songIds: [id] }, songLinker);
-  const songId = now.get(id) ?? id;
   const hits = lookUp(db, [alias]);
   if (hits.some((hit) => hit.songId === songId) && hits.length === 1) return songId;
   const linking = linkSong({ videoIds: [videoId], durationMs: null }, [
@@ -587,17 +605,6 @@ const readTracks = (db: LibraryDatabase, ids: readonly number[]): TrackRow[] =>
     ),
   );
 
-const trackCandidate = (track: TrackRow): SongCandidate => ({
-  trackId: track.id,
-  videoIds: track.videoId === null || track.videoId === "" ? [] : [track.videoId],
-  recordingKey: track.recordingKey,
-  title: track.title,
-  artist: track.artist,
-  album: track.album,
-  albumArtist: track.albumArtist ?? track.artist,
-  durationMs: track.durationMs,
-});
-
 const trackCredit = (track: TrackRow): SongCredit => ({
   source: "file",
   title: track.title,
@@ -621,15 +628,21 @@ const trackCredit = (track: TrackRow): SongCredit => ({
 export const linkFileSongs = (db: LibraryDatabase, ids: readonly number[]): void => {
   const stars = hasStars(db);
   const linked: number[] = [];
-  const tracks = readTracks(db, [...new Set(ids)]);
-  // The playlist entries waiting for these files' songs take them first: they then play the file,
-  // and those its song merges leave one entry a playlist.
-  if (linksWaiting(db)) {
-    const aliases = tracks.flatMap((track) => songAliases(trackCandidate(track)));
-    linkWaitingItemsOf(db, { aliases }, songLinker);
-  }
-  for (const track of tracks) {
-    const { songId } = linkOne(db, trackCandidate(track), trackCredit(track));
+  for (const track of readTracks(db, [...new Set(ids)])) {
+    const { songId } = linkToSong(
+      db,
+      {
+        trackId: track.id,
+        videoIds: track.videoId === null || track.videoId === "" ? [] : [track.videoId],
+        recordingKey: track.recordingKey,
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+        albumArtist: track.albumArtist ?? track.artist,
+        durationMs: track.durationMs,
+      },
+      trackCredit(track),
+    );
     // Its plays recorded before it had a song, or under another one, follow (`song_file_plays`).
     db.run(sql`INSERT INTO song_files (track_id, song_id) VALUES (${track.id}, ${songId})
       ON CONFLICT (track_id) DO UPDATE SET song_id = excluded.song_id
@@ -676,16 +689,6 @@ export const unlinkedTracks = (db: LibraryDatabase, ids: readonly number[]): num
       )
       .map((row) => row.id),
   );
-
-/** This module's linking, for the entries waiting for their song (`waitingItems.ts`). */
-export const songLinker: SongLinker = {
-  songs: linkToSongs,
-  files: (db, trackIds) => {
-    const unlinked = unlinkedTracks(db, trackIds);
-    if (unlinked.length > 0) linkFileSongs(db, unlinked);
-    return unlinked.length;
-  },
-};
 
 /** The song of the Library file [trackId], linking it first if it has none yet. */
 export const songOfTrack = (db: LibraryDatabase, trackId: number): number | null => {
@@ -736,6 +739,66 @@ export const keepLeavingCredits = (db: LibraryDatabase, leaving: readonly number
   }
 };
 
+/** A play's song as a streamed song: its video, recording key and the song as queued. */
+export const streamCandidate = (
+  song: YtAlbumSong,
+  recordingKey: string | null,
+): { candidate: SongCandidate; credit: SongCredit } => ({
+  candidate: {
+    videoIds: [song.videoId],
+    recordingKey,
+    title: song.title,
+    artist: ytSongArtist(song),
+    album: song.album,
+    albumArtist: song.artists[0] ?? null,
+    durationMs: song.durationMs,
+  },
+  credit: {
+    source: "stream",
+    title: song.title,
+    artist: ytSongArtist(song),
+    album: song.album,
+    albumArtist: song.artists[0] ?? null,
+    albumKey: song.album === null ? null : albumKey(song.album, song.artists[0] ?? ""),
+    durationMs: song.durationMs,
+    artworkHash: null,
+    artworkUrl: song.artworkUrl,
+    artists: creditArtists(song.artists),
+  },
+});
+
+/** A play's song as its snapshot shows it: what a pulled or deleted song's play kept. */
+export const snapshotCandidate = (play: {
+  readonly recordingKey: string | null;
+  readonly title: string;
+  readonly artist: string;
+  readonly album: string | null;
+  readonly durationMs: number | null;
+  readonly artworkUrl?: string | null;
+  readonly albumKey?: string | null;
+  readonly artists?: SongCredit["artists"];
+}): { candidate: SongCandidate; credit: SongCredit } => ({
+  candidate: {
+    recordingKey: play.recordingKey,
+    title: play.title,
+    artist: play.artist,
+    album: play.album,
+    durationMs: play.durationMs,
+  },
+  credit: {
+    source: "play",
+    title: play.title,
+    artist: play.artist,
+    album: play.album,
+    albumArtist: null,
+    albumKey: play.albumKey ?? null,
+    durationMs: play.durationMs,
+    artworkHash: null,
+    artworkUrl: play.artworkUrl ?? null,
+    artists: play.artists ?? creditArtists(splitCredit(play.artist)),
+  },
+});
+
 /** The album key (Core's `albumKey`) a recording key (Core's `recordingKey`) starts with. */
 export const albumKeyOfRecording = (recordingKey: string): string => {
   const [title = "", albumArtist = ""] = recordingKey.split("\u001f");
@@ -781,20 +844,15 @@ const parsed = <A>(json: string | null): A | null => {
   }
 };
 
-/** The song the plays of a group whose latest play is [latest] link to, by [link]. */
-const linkGroup = (
-  db: LibraryDatabase,
-  latest: UnlinkedPlay,
-  kept: KeptCredits,
-  link: typeof linkToSong,
-): LinkedSong => {
+/** The song the plays of a group whose latest play is [latest] link to. */
+const linkGroup = (db: LibraryDatabase, latest: UnlinkedPlay, kept: KeptCredits): LinkedSong => {
   if (latest.trackId !== null) {
     const held = fileSong(db, latest.trackId);
-    if (held !== null) return { songId: held, merged: new Map() };
+    if (held !== null) return { songId: held, merged: [] };
     // A Library file not linked yet: its own song.
     linkFileSongs(db, unlinkedTracks(db, [latest.trackId]));
     const linked = fileSong(db, latest.trackId);
-    if (linked !== null) return { songId: linked, merged: new Map() };
+    if (linked !== null) return { songId: linked, merged: [] };
   }
   const snapshot = parsed<{
     title?: string;
@@ -803,9 +861,9 @@ const linkGroup = (
     artworkUrl?: string | null;
   }>(latest.snapshot);
   const streamed = parsed<YtAlbumSong>(latest.streamedSong);
-  let offered: SongLink;
+  let link: { candidate: SongCandidate; credit: SongCredit };
   if (latest.videoId !== null && streamed !== null && Array.isArray(streamed.artists))
-    offered = streamCandidate({ ...streamed, videoId: latest.videoId }, latest.recordingKey);
+    link = streamCandidate({ ...streamed, videoId: latest.videoId }, latest.recordingKey);
   else {
     const ofRecording =
       latest.recordingKey === null ? null : albumKeyOfRecording(latest.recordingKey);
@@ -828,7 +886,7 @@ const linkGroup = (
       albumKey: keyOfAlbum,
       ...(artists === undefined || artists.length === 0 ? {} : { artists }),
     });
-    offered =
+    link =
       latest.videoId === null
         ? fromSnapshot
         : {
@@ -836,14 +894,14 @@ const linkGroup = (
             credit: { ...fromSnapshot.credit, source: "stream" },
           };
   }
-  const linked = link(db, offered.candidate, offered.credit);
+  const linked = linkToSong(db, link.candidate, link.credit);
   if (latest.trackId !== null) {
     // A deleted file's plays keep their song by the file, as a file's do, and count for the
     // artists it kept when the song names none (one whose file is in the Library).
     db.run(sql`INSERT INTO song_files (track_id, song_id) VALUES (${latest.trackId}, ${linked.songId})
       ON CONFLICT (track_id) DO NOTHING`);
-    if (offered.credit.artists !== null && !hasArtists(db, linked.songId))
-      writeSongArtists(db, linked.songId, offered.credit.artists);
+    if (link.credit.artists !== null && !hasArtists(db, linked.songId))
+      writeSongArtists(db, linked.songId, link.credit.artists);
   }
   return linked;
 };
@@ -900,11 +958,9 @@ const linkGroups = (
     for (let next = mergedInto.get(at); next !== undefined; next = mergedInto.get(at)) at = next;
     return at;
   };
-  // Asked once: most often no entry waits for its song.
-  const link = linksWaiting(db) ? linkToSong : linkOne;
   const linked = groups.map(({ latest, ids }) => {
-    const { songId, merged } = linkGroup(db, latest, kept, link);
-    for (const [gone, into] of merged) mergedInto.set(gone, into);
+    const { songId, merged } = linkGroup(db, latest, kept);
+    for (const id of merged) mergedInto.set(id, songId);
     return { songId, ids };
   });
   const bySong = new Map<number, number[]>();

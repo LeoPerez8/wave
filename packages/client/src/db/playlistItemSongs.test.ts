@@ -29,8 +29,6 @@ import {
   settleUnsearchedEntries,
 } from "./playlists.ts";
 import * as schema from "./schema.ts";
-import { rewriteEntries } from "./videoOriginals.ts";
-import { fixPlaylistLinkRuns } from "./waitingItems.ts";
 import { linkFileSongs, linkToSong, snapshotCandidate, streamCandidate } from "./songs.ts";
 import { keyRecordings } from "./sync.ts";
 import { applyPulledPage, selectUnpushed } from "./syncRows.ts";
@@ -484,7 +482,7 @@ const linkedAs = (db: TestDatabase) => ({
 
 /**
  * Links a run of 100 entries a lookup, a song and an update at a time, each video or listed song
- * once a run: how the opening linked them all before it left them for later.
+ * once a run: the result the batched statements must give.
  */
 const linkOneByOne = (db: TestDatabase): void => {
   const waiting = db.all<{ id: number; ytSong: string }>(
@@ -522,30 +520,6 @@ const linkOneByOne = (db: TestDatabase): void => {
   }
 };
 
-test("a backlog of 12,000 entries links as it did an entry at a time", async () => {
-  const linked = async (link: (db: TestDatabase) => void) => {
-    const db = await withBacklog(12_000);
-    try {
-      link(db);
-      return linkedAs(db);
-    } finally {
-      closeTestDatabase(db);
-    }
-  };
-  const inRuns = await linked((db) => finishSteps(linkPlaylistItemSongsSteps(db)));
-  assert.ok(inRuns.songs.length > 8000);
-  assert.ok(
-    inRuns.entries.some((entry) => entry.deleted === 1),
-    "some songs merged",
-  );
-  const oneByOne = await linked((db) =>
-    db.transaction((tx) => linkOneByOne(tx as unknown as TestDatabase)),
-  );
-  sameRows(inRuns, oneByOne);
-  // The upgrade's step too.
-  sameRows(await linked((db) => db.transaction((tx) => linkPlaylistItemSongs(tx))), oneByOne);
-});
-
 /** The first row that differs: a diff of whole tables this long runs out of memory. */
 const sameRows = (
   got: ReturnType<typeof linkedAs>,
@@ -557,279 +531,112 @@ const sameRows = (
   }
 };
 
-/**
- * The songs as a listener sees them, whatever their ids: each one's credit and aliases with the
- * entries it has, and what each entry plays.
- */
-const songsSeen = (db: TestDatabase): string[] =>
-  db
-    .all<{ row: string }>(
-      sql`SELECT json_array(s.title, s.artist, s.album, s.duration_ms, s.credit_source,
-          (SELECT json_group_array(alias) FROM (SELECT alias FROM song_aliases
-            WHERE song_id = s.id AND alias NOT LIKE 't:%' ORDER BY alias)),
-          (SELECT json_group_array(name) FROM (SELECT name FROM song_artists
-            WHERE song_id = s.id ORDER BY position)),
-          (SELECT json_group_array(entry) FROM (
-            SELECT json_array(sync_id, track_id, json_extract(yt_song, '$.videoId'), deleted) AS entry
-            FROM playlist_items WHERE song_id = s.id ORDER BY sync_id)),
-          (SELECT count(*) FROM play_events WHERE song_id = s.id)) AS "row"
-        FROM songs AS s`,
-    )
-    .map(({ row }) => row)
-    .toSorted();
-
-/** Runs [between] with every entry linked at once at the opening, then with steps still to go. */
-const bothWays = async (
-  fill: (db: TestDatabase) => void,
-  between: (db: TestDatabase) => void,
-  stepsBefore = 0,
-) => {
-  const open = async (link: (db: TestDatabase) => () => void) => {
-    const db = await openTestDatabase();
-    try {
-      fill(db);
-      const finish = link(db);
-      between(db);
-      finish();
-      assert.equal(db.all(sql`SELECT 1 FROM playlist_items WHERE song_id IS NULL`).length, 0);
-      assert.equal(db.all(sql`SELECT 1 FROM playlist_link_runs`).length, 0);
-      return songsSeen(db);
-    } finally {
-      closeTestDatabase(db);
-    }
-  };
-  const atOnce = await open((db) => {
-    db.transaction((tx) => linkOneByOne(tx as unknown as TestDatabase));
-    return () => {};
-  });
-  const inSteps = await open((db) => {
-    fixPlaylistLinkRuns(db);
-    const steps = linkPlaylistItemSongsSteps(db);
-    for (let step = 0; step < stepsBefore; step++) steps.next();
-    return () => finishSteps(steps);
-  });
-  assert.deepEqual(inSteps, atOnce);
-  return inSteps;
+/** What [link] leaves of a backlog of [size] entries. */
+const linkedBacklog = async (size: number, link: (db: TestDatabase) => void) => {
+  const db = await withBacklog(size);
+  try {
+    link(db);
+    return linkedAs(db);
+  } finally {
+    closeTestDatabase(db);
+  }
 };
 
-const playlistOf = (db: TestDatabase, name: string): number =>
-  createPlaylist(db, name, [], NOW).playlistId;
+const inOneTransaction = (db: TestDatabase): void =>
+  db.transaction((tx) => linkPlaylistItemSongs(tx));
 
-/** Forty songs nothing else is. */
+test("a backlog of 5,000 entries links as it did an entry at a time, ids included", async () => {
+  const oneByOne = await linkedBacklog(5000, (db) =>
+    db.transaction((tx) => linkOneByOne(tx as unknown as TestDatabase)),
+  );
+  assert.ok(oneByOne.songs.length > 3500);
+  assert.ok(
+    oneByOne.entries.some((entry) => entry.deleted === 1),
+    "some songs merged",
+  );
+  sameRows(await linkedBacklog(5000, inOneTransaction), oneByOne);
+  // A pull's steps too.
+  sameRows(
+    await linkedBacklog(5000, (db) => finishSteps(linkPlaylistItemSongsSteps(db))),
+    oneByOne,
+  );
+});
+
+test("linking stopped half way leaves every entry to the next start, with the same result", async () => {
+  const expected = await linkedBacklog(420, linkOneByOne);
+  for (const left of [1, 3]) {
+    const stopped = await linkedBacklog(420, (db) => {
+      const before = linkedAs(db);
+      assert.throws(
+        () =>
+          db.transaction((tx) => {
+            // The first runs link; a later one fails.
+            tx.run(
+              sql.raw(`CREATE TEMP TRIGGER stop BEFORE UPDATE OF song_id ON main.playlist_items
+              WHEN new.id > ${left * 100} BEGIN SELECT raise(ABORT, 'stopped'); END`),
+            );
+            linkPlaylistItemSongs(tx);
+          }),
+        (error: Error) => String(error.cause ?? error).includes("stopped"),
+      );
+      sameRows(linkedAs(db), before);
+      inOneTransaction(db);
+    });
+    sameRows(stopped, expected);
+  }
+});
+
+/** Songs nothing else is. */
 const others = (prefix: string, size = 40) =>
   Array.from({ length: size }, (_, at) =>
     stream(yt(`${prefix}${at}`, `${prefix} number ${at}`, { album: `${prefix} ${at}` })),
   );
 
 test("a video listed again within 100 entries is linked once, by its first credit", async () => {
-  const fill = (db: TestDatabase) => {
-    leaveWaiting(db, playlistOf(db, "One"), [
-      stream(yt("v1", "First name")),
-      stream(yt("v9", "Second name")),
-      ...others("o"),
-    ]);
-    leaveWaiting(db, playlistOf(db, "Two"), [stream(yt("v1", "Second name"))], "c");
-  };
-  const reference = await openTestDatabase();
-  const whole = await openTestDatabase();
-  const stepped = await openTestDatabase();
-  try {
-    for (const db of [reference, whole, stepped]) fill(db);
-    linkOneByOne(reference);
-    linkPlaylistItemSongs(whole);
-    finishSteps(linkPlaylistItemSongsSteps(stepped));
-    assert.deepEqual(linkedAs(whole), linkedAs(reference));
-    assert.deepEqual(linkedAs(stepped), linkedAs(reference));
-    assert.ok(linkedAs(stepped).entries.every((entry) => entry.deleted === 0));
-  } finally {
-    for (const db of [reference, whole, stepped]) closeTestDatabase(db);
-  }
-});
-
-test("linking killed at any step and started again gives the same", async () => {
-  const size = 420;
-  const reference = await withBacklog(size);
-  linkOneByOne(reference);
-  const expected = linkedAs(reference);
-  closeTestDatabase(reference);
-  for (const killedEvery of [1, 2, 3, 7]) {
-    const db = await withBacklog(size);
+  const linked = async (link: (db: TestDatabase) => void) => {
+    const db = await openTestDatabase();
     try {
-      let left = true;
-      while (left) {
-        fixPlaylistLinkRuns(db);
-        const steps = linkPlaylistItemSongsSteps(db);
-        for (let step = 0; left && step <= killedEvery; step++) left = steps.next().done !== true;
-        steps.return();
-      }
-      sameRows(linkedAs(db), expected);
+      const playlist = (name: string) => createPlaylist(db, name, [], NOW).playlistId;
+      leaveWaiting(db, playlist("One"), [
+        stream(yt("v1", "First name")),
+        stream(yt("v9", "Second name")),
+        ...others("o"),
+      ]);
+      leaveWaiting(db, playlist("Two"), [stream(yt("v1", "Second name"))], "c");
+      link(db);
+      return linkedAs(db);
     } finally {
       closeTestDatabase(db);
     }
-  }
-});
-
-test("a file that lands before its entry is linked plays there, and merges what it always did", async () => {
-  const seen = await bothWays(
-    (db) =>
-      leaveWaiting(db, playlistOf(db, "Drive"), [
-        ...others("o", 120),
-        stream(yt("v1", "Low Tide (Audio)", { album: null })),
-        stream(yt("v2", "Night Bus")),
-        // The file is both: one stays.
-        stream(yt("v3", "Slow Train")),
-        stream(yt("v4", "Another name", { album: "Elsewhere" })),
-      ]),
-    (db) => {
-      addSong(db, "Low Tide", "v1");
-      addSong(db, "Night Bus");
-      addSong(db, "Slow Train", "v4");
-    },
-    2,
-  );
-  const entries = seen.join("\n");
-  assert.match(entries, /b000120\\",\d/);
-  assert.match(entries, /b000121\\",\d/);
-  assert.match(entries, /b00012[23]\\",[^\]]*,1\]/);
-});
-
-test("an entry rewritten before it is linked keeps who it was", async () => {
-  const listedSong: UnsearchedSong = {
-    title: "Low Tide",
-    artists: ["Paper Kites"],
-    album: "Paper Moon",
-    durationMs: 200_000,
-    artworkUrl: null,
   };
-  const fill = (db: TestDatabase) =>
-    leaveWaiting(db, playlistOf(db, "Drive"), [
-      ...others("o", 120),
-      { source: "unsearched", song: listedSong },
-      stream(yt("v7", "Found elsewhere", { album: "Other" })),
-    ]);
-  const settled = await bothWays(fill, (db) => {
-    settleUnsearchedEntries(db, listedSong, stream(yt("v7", "Found elsewhere")), NOW + 1);
-  });
-  assert.ok(settled.some((song) => song.includes("c:low tide") && song.includes("v:v7")));
-  await bothWays(fill, (db) => {
-    const entry = db.get<{ id: number; ytSong: string }>(
-      sql`SELECT id AS "id", yt_song AS "ytSong" FROM playlist_items WHERE sync_id = 'b000005'`,
-    )!;
-    const original = yt("orig", "The original");
-    rewriteEntries(
-      db,
-      [
-        {
-          itemId: entry.id,
-          from: entry.ytSong,
-          ytSong: JSON.stringify(original),
-          takes: original,
-        },
-      ],
-      NOW + 1,
-    );
-  });
+  const once = await linked(inOneTransaction);
+  assert.deepEqual(once, await linked(linkOneByOne));
+  assert.ok(once.entries.every((entry) => entry.deleted === 0));
 });
 
-test("a star, and an entry added, before a song's entries are linked change nothing", async () => {
-  await bothWays(
-    (db) =>
-      leaveWaiting(db, playlistOf(db, "Drive"), [
-        stream(yt("v1", "First name")),
-        ...others("o", 130),
-        stream(yt("v1", "Second name")),
-        stream(yt("v2", "Second name")),
-      ]),
-    (db) => {
-      const song = yt("v1", "Third name");
-      const { candidate, credit } = streamCandidate(song, null);
-      linkToSong(db, candidate, credit);
-    },
-    1,
-  );
-});
-
-test("any one change half way through leaves songs, entries and stars as linking at once does", async () => {
-  for (let seed = 0; seed < 16; seed++) {
-    let state = seed * 7919 + 13;
-    const pick = (below: number): number => {
-      state = (state * 1103515245 + 12345) & 0x7fffffff;
-      return state % below;
-    };
-    // Few titles and videos, so most entries meet.
-    const some = (): YtAlbumSong => {
-      const title = pick(60);
-      return yt(`v${pick(70)}`, `T${title}${pick(6) === 0 ? " (Live)" : ""}`, {
-        artists: [`A${title % 5}`],
-        album: `B${title % 7}`,
-        durationMs: pick(8) === 0 ? 189_000 : 180_000,
-      });
-    };
-    const size = 80 + pick(120);
-    const entries = Array.from({ length: size }, (): PlaylistSong => {
-      const song = some();
-      const { title, artists, album, durationMs } = song;
-      return pick(4) === 0
-        ? { source: "unsearched", song: { title, artists, album, durationMs, artworkUrl: null } }
-        : stream(song);
-    });
-    const [at, song] = [pick(size), some()];
-    const entry = entries[at]!;
-    await bothWays(
-      (db) => {
-        leaveWaiting(db, playlistOf(db, "One"), entries.slice(0, size >> 1));
-        leaveWaiting(db, playlistOf(db, "Two"), entries.slice(size >> 1), "c");
-      },
-      (db) => {
-        if (seed % 3 === 0) addSong(db, song.title, song.videoId);
-        else if (entry.source === "unsearched")
-          settleUnsearchedEntries(db, entry.song, stream(song), NOW + 1);
-        else {
-          const { candidate, credit } = streamCandidate(song, null);
-          linkToSong(db, candidate, credit);
-        }
-      },
-      1 + pick(12),
-    );
-  }
-});
-
-test("no step takes more than a few statements, joins and merges included", async () => {
+test("entries whose songs are here already take a lookup each, and one update a run", async () => {
   const db = await openTestDatabase();
   try {
-    const heard = Array.from({ length: 100 }, (_, at) =>
+    const { playlistId } = createPlaylist(db, "Heard", [], NOW);
+    const heard = Array.from({ length: 200 }, (_, at) =>
       yt(`h${at}`, `Heard ${at}`, { album: `Album ${at}` }),
     );
     for (const song of heard) {
       const { candidate, credit } = streamCandidate(song, null);
       linkToSong(db, candidate, credit);
     }
+    // Every other one is new: joining a song that's here must not split their batch.
     leaveWaiting(
       db,
-      playlistOf(db, "Joins"),
-      heard.map((song) => stream({ ...song, title: `${song.title} (Live)` })),
+      playlistId,
+      heard.flatMap((song, at) => [
+        stream(song),
+        stream(yt(`n${at}`, `New ${at}`, { album: `Fresh ${at}` })),
+      ]),
     );
-    // Each is one song's video under another's credit: the two merge.
-    leaveWaiting(
-      db,
-      playlistOf(db, "Merges"),
-      Array.from({ length: 60 }, (_, at) =>
-        stream(yt(`h${at}`, `Heard ${at + 30}`, { album: `Album ${at + 30}` })),
-      ),
-      "c",
-    );
-    let merges = 0;
-    const steps = linkPlaylistItemSongsSteps(db, () => void (merges += 1));
-    const costs: number[] = [];
-    for (let done = false; !done;) {
-      const { queries } = traceQueries(db, () => {
-        done = steps.next().done === true;
-      });
-      costs.push(queries.length);
-    }
-    assert.ok(merges > 20, `${merges} merges`);
-    assert.ok(Math.max(...costs) <= 40, `steps of ${costs.join(", ")} statements`);
-    assert.ok(costs.toSorted((a, b) => a - b)[costs.length >> 1]! <= 30, costs.join(", "));
+    const { queries } = traceQueries(db, () => linkPlaylistItemSongs(db));
+    assert.equal(items(db, playlistId).filter((item) => item.songId === null).length, 0);
+    assert.ok(queries.length <= 200 + 4 * 10 + 10, `${queries.length} statements`);
   } finally {
     closeTestDatabase(db);
   }

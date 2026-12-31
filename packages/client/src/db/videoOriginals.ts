@@ -24,7 +24,7 @@ import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 
 import { readCredits } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
-import { linkItemsFirst, songsOfItems, songsTakeVideo } from "./playlistItemSongs.ts";
+import { songsOfItems, songsTakeVideo } from "./playlistItemSongs.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import * as schema from "./schema.ts";
 import { stamped, stampedOnItsOwn } from "./sync.ts";
@@ -187,7 +187,6 @@ export const rewriteEntries = (
     const stamp = onItsOwn ? stampedOnItsOwn(playlistItems) : stamped(playlistItems, now);
     let swapped = 0;
     for (const { itemId, from, ytSong, takes } of writes) {
-      linkItemsFirst(tx, [itemId], takes ?? readPlaylistYtSong(ytSong));
       const songs = songsOfItems(tx, [itemId]);
       const written = tx
         .update(playlistItems)

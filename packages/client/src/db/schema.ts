@@ -653,19 +653,6 @@ export const playlistItems = sqliteTable(
   ],
 );
 
-/**
- * The runs of playlist items still to link to their songs, in order (`waitingItems.ts`), so
- * linking them a few at a time gives what linking them at once does. Empty once all have one.
- */
-export const playlistLinkRuns = sqliteTable("playlist_link_runs", {
-  /** The run's last item: it holds those without a song from the run before it up to this one. */
-  lastItemId: integer("last_item_id").primaryKey(),
-  /** Fixed after others were: an item whose video a song took since takes that song. */
-  late: integer("late", { mode: "boolean" }).notNull().default(false),
-  /** Songs merged by a link out of turn, still to announce. */
-  merged: integer("merged", { mode: "boolean" }).notNull().default(false),
-});
-
 /** Playlist Timeline actions. Older Graveyard rows are represented as incomplete legacy actions. */
 export const playlistTimelineActions = sqliteTable(
   "playlist_timeline_actions",

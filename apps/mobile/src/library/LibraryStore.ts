@@ -7,11 +7,11 @@
 import { Database as ClientDatabase, SqliteDriver, databaseLayer } from "@wave/client";
 import { sqliteDriverLayer } from "./sqliteDriver.ts";
 import { backfillRecordingTitles } from "@wave/client/db/matchingSong";
-import { fixPlaylistLinkRuns } from "@wave/client/db/waitingItems";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { creditSplits, relinkCreditsIfUnlinked } from "@wave/client/db/credits";
+import { linkPlaylistItemSongs } from "@wave/client/db/playlistItemSongs";
 import { linkSongs } from "@wave/client/db/songs";
 import { keyRecordings } from "@wave/client/db/sync";
 import { playlistStore, type PlaylistStore } from "./playlistStore.ts";
@@ -101,19 +101,20 @@ const make = Effect.gen(function* () {
     catch: (cause) => new LibraryStoreError({ operation: "link the Library's songs", cause }),
   });
   opening.mark("songs' links");
+  // Every playlist item has its song (#2475): triggers link most as they're written, and this
+  // links the rest (a video or listed song no song had yet), an indexed read once each has one.
+  // One commit: closed half way, all of them are left for the next start, in the same runs.
+  yield* Effect.try({
+    try: () => db.transaction((tx) => linkPlaylistItemSongs(tx)),
+    catch: (cause) => new LibraryStoreError({ operation: "link playlist items' songs", cause }),
+  });
+  opening.mark("playlist items' links");
   yield* Effect.tryPromise({
     try: () =>
       backfillRecordingTitles(db, (wait) => opening.givingUpThread("recording titles", wait)),
     catch: (cause) => new LibraryStoreError({ operation: "key recording titles", cause }),
   });
   opening.mark("recording titles");
-  // The playlist entries no song has yet link after the first screen; only which of them go
-  // together is fixed here, before anything can write (`waitingItems.ts`).
-  yield* Effect.try({
-    try: () => fixPlaylistLinkRuns(db),
-    catch: (cause) => new LibraryStoreError({ operation: "read the entries to link", cause }),
-  });
-  opening.mark("entries to link");
   opening.end();
 
   const changes = playChanges();

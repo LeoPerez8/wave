@@ -47,7 +47,6 @@ import * as dbSchema from "../db/schema.ts";
 import { joinMovedStars } from "../db/duplicateSongs.ts";
 import { syncMissingSongsSteps } from "../db/missingSongs.ts";
 import { linkPlaylistItemSongsSteps } from "../db/playlistItemSongs.ts";
-import { linksWaiting } from "../db/waitingItems.ts";
 import { keepReceivedInvites } from "../db/receivedInvites.ts";
 import { settleSongList, songListDue } from "../db/songListRevision.ts";
 import { playerColourStamp, stampInheritedPlayerColours } from "../db/sync.ts";
@@ -390,27 +389,11 @@ interface AccountPull {
   readonly takesPlayRemovals: boolean;
 }
 
-/**
- * Links the playlist entries still waiting for their song. Songs it merges can take an entry out
- * of a playlist and move plays and stars, so all three are read again.
- */
-const linkEntriesSteps = (
-  db: LibraryDatabase,
-  applied: (changes: PulledChanges) => void,
-): Generator<void, void> =>
-  linkPlaylistItemSongsSteps(db, () =>
-    applied({ ...nothingSeen(), playlists: true, favorites: true, plays: true }),
-  );
-
-/**
- * Pulls every page changed after the cursor kept, applying each: once every entry here has its
- * song, which a pulled change of the entry would otherwise lose.
- */
+/** Pulls every page changed after the cursor kept, applying each. */
 const pullAll = async (input: SyncCycleInput, seen: Seen): Promise<AccountPull> => {
   const { db } = input;
   let pulled = false;
   let takesPlayRemovals = false;
-  if (linksWaiting(db)) await applying(input, seen, (applied) => linkEntriesSteps(db, applied));
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const since = encodeURIComponent(selectSyncCursor(db) ?? "0");
     const body = await send(input, "GET", `/v1/pull?since=${since}`, null);
@@ -470,7 +453,7 @@ function* settleSteps(
   if (pulled) {
     yield* linkSongsSteps(db);
     // The pulled entries' songs a trigger couldn't find (#2475).
-    yield* linkEntriesSteps(db, applied);
+    yield* linkPlaylistItemSongsSteps(db);
     yield;
     // Two songs another phone merged are one here too (#2650).
     if (joinMovedStars(db, input.now()))
@@ -972,8 +955,6 @@ const collaborativePlaylist = async (
     await settle(input, seen, { pulled, songs: seen.songs, plan: false });
     return { pulled: seen, pushed: 0 };
   }
-  if (linksWaiting(input.db))
-    await applying(input, seen, (applied) => linkEntriesSteps(input.db, applied));
   const step = await syncMemberPlaylist(input, service, seen, held.syncId, false);
   if (step === "refused") {
     // Left on another device, or ended: only the account pull tells which (`applyMembership`).

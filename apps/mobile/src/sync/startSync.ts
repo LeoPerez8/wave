@@ -13,8 +13,12 @@ import { onPlaylistsEdited, playlistsChanged } from "@/library/playlists";
 import { appRuntime } from "@/library/runtime";
 import { rereadHiddenReleasesForYou } from "@/madeForYou/releasesForYou";
 import { WaveAccount } from "@/native/waveAccount";
-import { onPlaysRecorded, type PlaysRecorded } from "@/playback/PlayHistory";
-import { rereadPlays } from "@/playback/rereadPlays";
+import {
+  onPlaysRecorded,
+  playHistoryChanged,
+  playHistoryEdited,
+  type PlaysRecorded,
+} from "@/playback/PlayHistory";
 import { syncedLooks } from "@/settings/looks";
 
 import type { SyncedChanges } from "@wave/client/sync/syncCycle";
@@ -63,8 +67,15 @@ const showPulled = (changes: SyncedChanges): void => {
   if (changes.playlists) playlistsChanged();
   // Missing songs that left keep their stars, as favorites without a file.
   if (changes.favorites || changes.library) reloadFavorites();
-  // Shown at once when a removal or its Undo came.
-  if (changes.plays || changes.playRemovals) void rereadPlays(changes.playRemovals);
+  if (changes.plays || changes.playRemovals) {
+    // The sync wrote them itself: Favorites' Last played reads the history again, then the
+    // screens over plays re-read, at once when a removal or its Undo came.
+    void appRuntime
+      // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+      .runPromise(LibraryStore.use((store) => store.playsWrittenElsewhere))
+      .catch(() => {})
+      .then(() => (changes.playRemovals ? playHistoryEdited("any") : playHistoryChanged()));
+  }
   if (changes.follows) {
     reloadFollows().catch(() => {});
     void rereadHiddenReleasesForYou();

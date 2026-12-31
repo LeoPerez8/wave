@@ -75,7 +75,7 @@ const [historyModule, { removePlaysWithUndo }, { startSync }] = await loadWithSt
       import.meta.resolve("../playback/PlayHistory.ts"),
       import.meta.resolve("../lib/screenSight.ts"),
     ],
-    /^(react$|effect\/|@wave\/|\.\/libraryChanges$|@\/library\/libraryChanges$|@\/playback\/(PlayHistory|rereadPlays)$|@\/lib\/screenSight$|\.\/(screenKey|sight|storeSelector)$)/,
+    /^(react$|effect\/|@wave\/|\.\/libraryChanges$|@\/library\/libraryChanges$|@\/playback\/PlayHistory$|@\/lib\/screenSight$|\.\/(screenKey|sight|storeSelector)$)/,
     {
       "expo-router": { useNavigation: "() => globalThis.openHistoryTest.navigation" },
       "react-native": { AppState: "globalThis.openHistoryTest.appState" },

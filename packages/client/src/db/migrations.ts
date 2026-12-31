@@ -2072,13 +2072,6 @@ const m0119 = `CREATE TABLE playlist_timeline_cursors (
 );`;
 
 // Keep foreign-key checks on artwork removal local to the referenced rows.
-// The runs of playlist entries still to link to their songs, this phone only (`waitingItems.ts`).
-const m0122 = `CREATE TABLE playlist_link_runs (
-  last_item_id integer PRIMARY KEY NOT NULL,
-  late integer NOT NULL DEFAULT 0,
-  merged integer NOT NULL DEFAULT 0
-);`;
-
 const m0121 = `CREATE INDEX tracks_artwork_ref ON tracks(artwork_hash) WHERE artwork_hash IS NOT NULL;
 --> statement-breakpoint
 CREATE INDEX albums_artwork_ref ON albums(artwork_hash) WHERE artwork_hash IS NOT NULL;
@@ -2522,7 +2515,6 @@ export default {
       { idx: 119, when: 1_802_088_000_000, tag: "0119_timeline_cursor", breakpoints: true },
       { idx: 120, when: 1_802_174_400_000, tag: "0120_legacy_removal_songs", breakpoints: true },
       { idx: 121, when: 1_802_260_800_000, tag: "0121_artwork_refs", breakpoints: true },
-      { idx: 122, when: 1_802_347_200_000, tag: "0122_playlist_link_runs", breakpoints: true },
     ],
   },
   migrations: {
@@ -2648,6 +2640,5 @@ export default {
     m0119,
     m0120,
     m0121,
-    m0122,
   },
 };

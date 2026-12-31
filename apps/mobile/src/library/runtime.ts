@@ -5,7 +5,8 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import { AppState } from "react-native";
 
-import { whenFree } from "@/lib/backgroundWork";
+import { freeTurn, namedAsyncWork, whenFree } from "@/lib/backgroundWork";
+import { appLog } from "@/log/appLog";
 import * as MagicQueue from "@/playback/MagicQueue";
 import * as PlaybackPersistence from "@/playback/PlaybackPersistence";
 import * as PlayHistory from "@/playback/PlayHistory";
@@ -66,6 +67,28 @@ export const appRuntime = ManagedRuntime.make(appLayer);
 export const restoreArtistPhotos = () => {
   void appRuntime.runPromiseExit(loadArtistPhotos);
 };
+
+/**
+ * The Library's startup upkeep (`LibraryStore.startupUpkeep`): a startup job once the first
+ * screen settles, named in the JS block log. A failure is logged; the next start tries again.
+ */
+export const runLibraryUpkeep = (): void =>
+  void namedAsyncWork("Library upkeep", () =>
+    appRuntime.runPromiseExit(
+      Effect.flatMap(LibraryStore.LibraryStore, (store) =>
+        Effect.andThen(
+          store.startupUpkeep,
+          Effect.andThen(
+            store.keyFollowArtists(() => freeTurn("follow keys")),
+            store.keyPlaylistMatchTitles(() => freeTurn("match titles")),
+          ),
+        ),
+      ),
+    ),
+  ).then((exit) => {
+    if (Exit.isFailure(exit))
+      appLog("warn", "library", `Library upkeep failed: ${Cause.pretty(exit.cause)}`);
+  });
 
 let optimizeOnLeave: { remove: () => void } | null = null;
 
