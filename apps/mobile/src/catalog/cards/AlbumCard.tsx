@@ -4,6 +4,7 @@ import { Dimensions, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 
 import { Artwork } from "../Artwork";
+import { NO_COVER, usePassedBy } from "../passedBy";
 import { TileCheck, useCheck } from "../CheckCell";
 import { grid } from "../grid";
 import { useLocalisation } from "@/localisation/localisation";
@@ -60,6 +61,7 @@ export function AlbumCard({
   captionTop?: number | undefined;
 }) {
   const { strings } = useLocalisation();
+  const passed = usePassedBy(`${title} ${artist}`);
   const check = useCheck(checked, `${title} ${artist}`);
   const artworkRef = useRef<ComponentRef<typeof View>>(null);
   const mounted = useRef(true);
@@ -129,6 +131,7 @@ export function AlbumCard({
           uri={artworkUri}
           size={size}
           radius={RADIUS.tile}
+          {...(passed ? NO_COVER : undefined)}
         />
         {check && <TileCheck check={check} />}
       </Animated.View>
@@ -157,6 +160,7 @@ export function AlbumCardRow({
   checked,
 }: Props) {
   const { strings } = useLocalisation();
+  const passed = usePassedBy(`${title} ${artist}`);
   return (
     <CardRow
       lead={
@@ -165,6 +169,7 @@ export function AlbumCardRow({
           uri={artworkUri}
           size={THUMB}
           radius={RADIUS.row}
+          {...(passed ? NO_COVER : undefined)}
         />
       }
       title={title}

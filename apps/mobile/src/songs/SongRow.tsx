@@ -57,6 +57,7 @@ import {
 } from "@/catalog/grid";
 import { MEMBER_CIRCLE_ROW, MemberCircle } from "@/catalog/MemberCircle";
 import { useLocalisation } from "@/localisation/localisation";
+import { NO_COVER, usePassedBy } from "@/catalog/passedBy";
 import { RankNumber } from "@/catalog/RankNumber";
 import { SwipeableRow, swipeAccessibility, type SwipeSide } from "@/catalog/SwipeableRow";
 import { usePlayingTitleStyle, WavyUnderline } from "@/catalog/WavyUnderline";
@@ -67,6 +68,7 @@ import { useRenderCount } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { useRowChecked } from "./rowChecks";
 import type { SongRowPresentation } from "./songListModel";
+import { ROW_GAP, songRowLine } from "./songRowLine";
 import { VersionTitle } from "./VersionTitle";
 
 const nativeMenus =
@@ -165,7 +167,6 @@ type LeadName = { readonly variant: "title3" | "body"; readonly lines: number };
 /** What `VersionTitle` judges a one-line title by. */
 type TitleRoom = { readonly fontScale: number; readonly room: number };
 
-const ROW_GAP = CELL * 1.5;
 /**
  * The width a row's title has in a window [width] wide, from what the row draws beside it, in a
  * row between the page's margins; `VersionTitle` takes off the list's own inset (`RowInsetContext`).
@@ -239,6 +240,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const { rowKey, onPress, onLongPress, onSwipe, swipeRight, swipeLeft, removes } = props;
   const { extraActions = NO_ACTIONS, onExtraAction } = props;
   const { language } = useLocalisation();
+  const passed = usePassedBy(rowKey);
   const reduced = useReducedMotion();
   // Only a cell that actually displayed this unavailable entry can reveal its recording.
   const [unresolved, setUnresolved] = useState<string | null>(null);
@@ -455,7 +457,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       depth={0.015}
     >
       {content ?? (
-        <View className="flex-row items-center" style={{ height: rowHeight, gap: ROW_GAP }}>
+        <View {...songRowLine(rowHeight)}>
           {check}
           {props.leading === "rankedCover" && (
             <RankNumber rank={props.number} top={props.top} width={grid.rankCell} />
@@ -481,6 +483,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                 radius={RADIUS.row}
                 onReady={coverReady}
                 timed
+                {...(passed ? NO_COVER : undefined)}
               />
             </View>
           ) : !props.fileNotFound && props.number !== undefined ? (

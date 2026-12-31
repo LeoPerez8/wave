@@ -85,7 +85,7 @@ export function SpineChange({ layout, labels, children }: Shown & { children: Re
                   ),
                 ]}
               >
-                <SpineWord active={false}>{label}</SpineWord>
+                <SpineWord>{label}</SpineWord>
               </Animated.View>
             );
           })}
