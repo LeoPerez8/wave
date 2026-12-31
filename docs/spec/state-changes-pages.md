@@ -118,6 +118,10 @@ rows and the player.
 - **Genre.** The tapped bar grows into the top of the genre's page with its name and share, while the
   others drop. Its light stays at the top and fades.
 - **A day in Habits** opens into Listening History, where that day's date lights for a moment.
+- **A decade in Taste** (#3326). The tapped bar leaves the chart, grows and splits into the covers of
+  its page, one a song, so the bar shows what it was made of. The two digits under it complete the
+  page's title. The page never waits for its songs: until they are read, grey squares hold their
+  places. From a scrolled page, Back starts at the covers in sight.
 - Back reverses each one from wherever it is. When either place is gone (scrolled away, another
   poster, period or month), the page closes as usual instead of flying to a wrong place.
 - **Home at rest costs nothing more.** What its first frame draws is still, and a section with
@@ -127,6 +131,15 @@ rows and the player.
     section would lay out the whole page on each frame.
   - Choosing Mixes or Playlists, or a Most played tab, shows the list at once as it fades, and the
     underline slides. A swipe keeps the underline under the finger.
+- **An hour in the map** (#3324). The tapped square grows into a card under the map and its songs'
+  covers come out of it, the most played first. Another square changes the songs without closing the
+  card; the same one closes it back into the square.
+- **A label over the finger** (#3344) names each hour as the finger slides over the map. It needs a
+  hold first, so the page still scrolls from there. The first label waits for that hold and the next
+  ones come at once.
+- **The Recap hour** (#3342) and its weekday arrive on a station board, whose flaps turn until they
+  stop at the answer. It runs once each time the Recap is opened, as its poster comes into view, and
+  on no other poster: repeated on every number it would tire. The shared image shows the end.
 - The ring round a person in the orbits, and round an hour in the map, slides to the next one. The
   curve's title changes plainly under a finger and fades only as inspecting starts and ends.
 - **The Recap viewer.** Entering or leaving full screen moves the poster from the size and place it

@@ -71,6 +71,8 @@ export const MOTION_MS = {
   hourToCard: 860,
   /** A decade's bar in Taste splitting into its page's covers, and back. */
   barToCovers: 900,
+  /** The Recap hour and weekday flipping on their station board until they stop. */
+  stationBoard: 3000,
   /** A Recap's card growing into its first poster, and back. */
   cardToPoster: 700,
   /** Now Playing's cover, song, artist and album flying to the album's page. */

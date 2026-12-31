@@ -1,7 +1,7 @@
 import { memo, useContext, useRef, type ComponentRef, type ReactNode } from "react";
 import { Image, View } from "react-native";
 
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { Svg, Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { PlainText } from "@/components/Text";
 import {
@@ -29,6 +29,8 @@ import { ImageCaptureContext, useCapturedImage, type ImageCapture } from "@/shar
 import { measureRectNow } from "@/motion/measureRect";
 import type { LoadedRecap } from "./Stats";
 import type { CoverPlace } from "./recapPath";
+import { StationFlaps } from "./StationBoard";
+import { stationBoard } from "./stationFlaps";
 import { useRecapFieldImage, useRecapPosterTint } from "./recapFields";
 
 const GROUND = "#101116";
@@ -599,18 +601,24 @@ function Bars({
   );
 }
 
+/** On the artboard: a digit's width on the station board, and the most a letter of the day takes. */
+const DIGIT = 93;
+const LETTER_PITCH = 25;
+
 function HabitsPoster({
   content,
   layout,
   tint,
   title,
   yearly,
+  board,
 }: {
   content: Content;
   layout: Layout;
   tint: RecapTint;
   title: string;
   yearly: boolean;
+  board: SharedValue<number> | undefined;
 }) {
   const copy = useLocalisation().strings.recap;
   const { habits, highlights, summary } = content;
@@ -620,15 +628,43 @@ function HabitsPoster({
   const peak = Math.max(0, ...months);
   const peakIndex = months.indexOf(peak);
   const hour = copy.hour(habits.peakHour);
+  const day = copy.dayNames[habits.peakWeekday]!;
+  const { digits, suffix, letters } = stationBoard(hour, day);
+  const { scale, ink } = layout;
+  const pitch = Math.min(LETTER_PITCH, 151 / letters.length);
+  // "PM" is two letters as wide as an "h" is tall.
+  const small = suffix.length > 1;
   return (
     <>
       <PosterField tint={tint} />
       <View style={{ ...box(0, 0, 360, 640), backgroundColor: "#08091292" }} />
       {line(title, 20, 74, 318, 31)}
-      {line(hour, 15, hour.length > 4 ? 132 : 111, 330, hour.length > 4 ? 96 : 120)}
+      <View accessible accessibilityLabel={hour} style={box(21, 118, 318, 112)}>
+        <StationFlaps
+          flaps={digits}
+          board={board}
+          width={DIGIT * scale}
+          height={112 * scale}
+          gap={6 * scale}
+          ink={ink}
+        />
+        {line(suffix, digits.length * (DIGIT + 6) + 2, small ? 35 : -13, 116, small ? 58 : 108)}
+      </View>
       {line(copy.posterHour, 22, 241, 318, 17, 1, true)}
       {rule(294)}
-      {stat(copy.peakDay, copy.dayNames[habits.peakWeekday]!, 21, 312)}
+      <View accessible accessibilityLabel={`${copy.peakDay}, ${day}`} style={box(21, 312, 151, 65)}>
+        {line(copy.peakDay, 0, 0, 151, 13, 1, true)}
+        <View style={box(0, 23, 151, 34)}>
+          <StationFlaps
+            flaps={letters}
+            board={board}
+            width={(pitch - 2) * scale}
+            height={34 * scale}
+            gap={2 * scale}
+            ink={ink}
+          />
+        </View>
+      </View>
       {stat(copy.streak, copy.days(habits.longestStreakDays), 185, 312)}
       {rule(389)}
       {yearly && peak > 0 ? (
@@ -797,6 +833,7 @@ export const RecapPoster = memo(function RecapPoster({
   taste,
   onExpandCover,
   flight = "",
+  board,
 }: {
   recap: LoadedRecap;
   index: number;
@@ -805,6 +842,8 @@ export const RecapPoster = memo(function RecapPoster({
   onExpandCover?: Expand | undefined;
   /** The flight whose card grows into this poster. */
   flight?: string | undefined;
+  /** How far the hour's station board has come (`useStationBoard`); stopped without it. */
+  board?: SharedValue<number> | undefined;
 }) {
   const { strings, language } = useLocalisation();
   const copy = strings.recap;
@@ -841,6 +880,7 @@ export const RecapPoster = memo(function RecapPoster({
           title={titles[3]!}
           tint={tint}
           yearly={recap.period.kind === "year"}
+          board={board}
         />
       )}
       {index === 4 && taste && <AgePoster layout={layout} taste={taste} />}
