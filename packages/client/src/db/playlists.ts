@@ -67,7 +67,7 @@ import {
   countSummarized,
 } from "./playlistWork.ts";
 import { keptPlaylistPlays } from "./keptPlayTotals.ts";
-import { songsOfItems, songsTakeVideo } from "./playlistItemSongs.ts";
+import { linkItemsFirst, songsOfItems, songsTakeVideo } from "./playlistItemSongs.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import { removedPlayIds } from "./playRemovals.ts";
 import { playlistAllDownloaded, selectAllDownloadedPlaylists } from "./removeDownloads.ts";
@@ -1130,6 +1130,11 @@ export const writePlaylistLinks = (
       .all())
       kept.add(id);
   }
+  // One still waiting for its song takes it before it plays another's file.
+  linkItemsFirst(
+    db,
+    found.links.map(({ itemId }) => itemId),
+  );
   let changed = 0;
   for (const { itemId, trackId, replaces } of found.links) {
     if (!kept.has(trackId)) continue;
@@ -1197,20 +1202,26 @@ export const settleTryAgain = (
   db.transaction((tx) => {
     const { playlists, playlistItems } = schema;
     const stillUnavailable = and(eq(playlistItems.playlistId, playlistId), live, storedUnavailable);
-    const waiting = new Map(
-      chunks(answered.map(({ search }) => search.itemId)).flatMap((ids) =>
-        tx
-          .select({
-            itemId: playlistItems.id,
-            id: playlistItems.syncId,
-            addedAt: playlistItems.addedAt,
-          })
-          .from(playlistItems)
-          .where(and(inArray(playlistItems.id, ids), stillUnavailable))
-          .all()
-          .map(({ itemId, ...added }) => [itemId, added] as const),
-      ),
-    );
+    const readUnavailable = () =>
+      new Map(
+        chunks(answered.map(({ search }) => search.itemId)).flatMap((ids) =>
+          tx
+            .select({
+              itemId: playlistItems.id,
+              id: playlistItems.syncId,
+              addedAt: playlistItems.addedAt,
+            })
+            .from(playlistItems)
+            .where(and(inArray(playlistItems.id, ids), stillUnavailable))
+            .all()
+            .map(({ itemId, ...added }) => [itemId, added] as const),
+        ),
+      );
+    let waiting = readUnavailable();
+    let linked = false;
+    for (const { itemId, song } of tryAgainSettles(answered, waiting, []).replace)
+      linked = linkItemsFirst(tx, [itemId], song) || linked;
+    if (linked) waiting = readUnavailable();
     // What the playlist holds of the songs found, so none goes in twice.
     const candidates = tryAgainSettles(answered, waiting, []).replace.map(
       ({ song }): PlaylistSong => ({ source: "stream", song }),
@@ -1260,24 +1271,32 @@ export const settleUnsearchedEntries = (
   db.transaction((tx) => {
     const { playlists, playlistItems } = schema;
     const key = unsearchedTrackId(song);
-    const holders = tx
-      .select({
-        itemId: playlistItems.id,
-        playlistId: playlistItems.playlistId,
-        id: playlistItems.syncId,
-        addedAt: playlistItems.addedAt,
-        ytSong: sql<string>`${playlistItems.ytSong}`,
-      })
-      .from(playlistItems)
-      .where(and(live, sql`${storedUnsearchedTitle} = ${song.title}`))
-      .orderBy(asc(playlistItems.playlistId), ...IN_ORDER)
-      .all()
-      .flatMap(({ ytSong, ...entry }) => {
-        const stored = decode(entry.playlistId, ytSong);
-        return stored?.source === "unsearched" && unsearchedTrackId(stored.song) === key
-          ? [{ ...entry, listed: stored.song }]
-          : [];
-      });
+    const readHolders = () =>
+      tx
+        .select({
+          itemId: playlistItems.id,
+          playlistId: playlistItems.playlistId,
+          id: playlistItems.syncId,
+          addedAt: playlistItems.addedAt,
+          ytSong: sql<string>`${playlistItems.ytSong}`,
+        })
+        .from(playlistItems)
+        .where(and(live, sql`${storedUnsearchedTitle} = ${song.title}`))
+        .orderBy(asc(playlistItems.playlistId), ...IN_ORDER)
+        .all()
+        .flatMap(({ ytSong, ...entry }) => {
+          const stored = decode(entry.playlistId, ytSong);
+          return stored?.source === "unsearched" && unsearchedTrackId(stored.song) === key
+            ? [{ ...entry, listed: stored.song }]
+            : [];
+        });
+    let holders = readHolders();
+    const linked = linkItemsFirst(
+      tx,
+      holders.map((holder) => holder.itemId),
+      becomes.source === "stream" ? becomes.song : null,
+    );
+    if (linked) holders = readHolders();
     if (holders.length === 0) return { rewritten: 0, removed: 0, playlistIds: [] };
     const playlistIds = [...new Set(holders.map((holder) => holder.playlistId))];
     const held = playlistIds.flatMap((playlistId) => heldEntriesAmong(tx, playlistId, [becomes]));

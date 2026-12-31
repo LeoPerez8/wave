@@ -5,9 +5,7 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import { AppState } from "react-native";
 
-import { freeTurn, freeTurnEffect, namedAsyncWork, whenFree } from "@/lib/backgroundWork";
-import { namedWork, runSteps } from "@/lib/stepped";
-import { appLog } from "@/log/appLog";
+import { whenFree } from "@/lib/backgroundWork";
 import * as MagicQueue from "@/playback/MagicQueue";
 import * as PlaybackPersistence from "@/playback/PlaybackPersistence";
 import * as PlayHistory from "@/playback/PlayHistory";
@@ -33,7 +31,6 @@ import {
   type FolderChoice,
 } from "./LibraryScan";
 import { clearArtistPhotos, downloadArtistPhotos, loadArtistPhotos } from "./artistPhotos";
-import { publishLibraryChange } from "./libraryChanges";
 import * as LibraryStore from "./LibraryStore";
 import * as NativeScanner from "./NativeScanner";
 import { PhoneGenres, phoneGenres } from "./phoneGenres";
@@ -69,41 +66,6 @@ export const appRuntime = ManagedRuntime.make(appLayer);
 export const restoreArtistPhotos = () => {
   void appRuntime.runPromiseExit(loadArtistPhotos);
 };
-
-/** Links the playlist entries no song has yet, in slices on free turns. */
-const linkPlaylistItems = (store: LibraryStore.LibraryStore["Service"]) =>
-  store.playlistItemSongsSteps.pipe(
-    Effect.flatMap((steps) => runSteps(steps, freeTurnEffect)),
-    namedWork("link playlist songs"),
-    Effect.map((changed) => {
-      if (changed) publishLibraryChange({ kind: "playlists" });
-    }),
-  );
-
-/**
- * The Library's startup upkeep (`LibraryStore.startupUpkeep`): a startup job once the first
- * screen settles, named in the JS block log. A failure is logged; the next start tries again.
- */
-export const runLibraryUpkeep = (): void =>
-  void namedAsyncWork("Library upkeep", () =>
-    appRuntime.runPromiseExit(
-      Effect.flatMap(LibraryStore.LibraryStore, (store) =>
-        Effect.andThen(
-          store.startupUpkeep,
-          Effect.andThen(
-            store.keyFollowArtists(() => freeTurn("follow keys")),
-            Effect.andThen(
-              store.keyPlaylistMatchTitles(() => freeTurn("match titles")),
-              linkPlaylistItems(store),
-            ),
-          ),
-        ),
-      ),
-    ),
-  ).then((exit) => {
-    if (Exit.isFailure(exit))
-      appLog("warn", "library", `Library upkeep failed: ${Cause.pretty(exit.cause)}`);
-  });
 
 let optimizeOnLeave: { remove: () => void } | null = null;
 

@@ -202,6 +202,7 @@ test("an install at 2.23.3's last migration gets these with its Library, answers
         "genre_artist_answers",
         "genre_changes",
         "genre_pairs",
+        "playlist_link_runs",
         "playlist_timeline_actions",
         "playlist_timeline_cursors",
         "playlist_timeline_hidden",

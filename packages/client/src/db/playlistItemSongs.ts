@@ -5,25 +5,22 @@
  * column and the triggers that give an item written with a Library file or a known video its
  * song in SQL (a sync's pull, an import, an append, a link); `linkPlaylistItemSongs` links the
  * rest (a video or listed song no song has yet), once per file, video or listed song, at the
- * upgrade, at start and after a pull. On the wire an entry is still its recording key and video
+ * upgrade, and `linkPlaylistItemSongsSteps` after each start and around a pull. On the wire an entry is still its recording key and video
  * id: the song stays on this phone.
  */
-import { joinArtists, readPlaylistEntrySong, type YtSong } from "@wave/core";
+import { videoAlias, type YtSong } from "@wave/core";
 import { sql } from "drizzle-orm";
 
-import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
-import {
-  linkFileSongs,
-  linkToSong,
-  linkToSongs,
-  snapshotCandidate,
-  songIdsFor,
-  streamCandidate,
-  unlinkedTracks,
-  type SongLink,
-} from "./songs.ts";
+import { streamCandidate } from "./songCandidates.ts";
 import { itemSongsReady } from "./songItems.ts";
+import { linkToSong, songIdsFor, songLinker } from "./songs.ts";
+import {
+  linkEveryItem,
+  linkWaitingItemsOf,
+  linkWaitingStep,
+  linksWaiting,
+} from "./waitingItems.ts";
 
 /** The video id of the stored song [ytSong] (an SQL expression), as `schema.ts`'s `videoIdIn`. */
 const videoOf = (ytSong: string) =>
@@ -66,137 +63,52 @@ WHEN new.yt_song IS NOT NULL AND new.yt_song IS NOT old.yt_song
 END;
 `;
 
-/** An item without a song, as linking reads it. */
-interface UnlinkedItem {
-  readonly id: number;
-  readonly ytSong: string | null;
-  readonly libraryEntry: string | null;
-}
-
-const recordingKeyOf = (libraryEntry: string | null): string | null => {
-  if (libraryEntry === null) return null;
-  try {
-    const { songId } = JSON.parse(libraryEntry) as { songId?: unknown };
-    return typeof songId === "string" ? songId : null;
-  } catch {
-    return null;
-  }
-};
-
 /**
- * The song a stored entry is, to link: a YT Music song by its video, an unsearched or
- * unavailable one by what was listed (a play's snapshot credit, Core's `c:` and `k:` aliases);
- * null for one that can't be read.
+ * Links every playlist item without a song, in steps of one short transaction each, and does
+ * nothing more once each has one (an indexed read). A sync runs it before and after its pull, and
+ * each start once the first screen settled: never in the Library's opening, which Home's first
+ * frame waits for (a backlog of 14,684 entries held it for 22 s). The songs come out as linking
+ * all of them at once does (`waitingItems.ts`). [merged] is called after a step that merged songs,
+ * which can take an entry out of a playlist and move plays and stars.
  */
-const itemCandidate = (item: UnlinkedItem): (SongLink & { readonly group: string }) | null => {
-  const stored = item.ytSong === null ? null : readPlaylistEntrySong(item.ytSong);
-  if (stored === null) return null;
-  const recordingKey = recordingKeyOf(item.libraryEntry);
-  if (stored.source === "stream")
-    return { group: `v:${stored.song.videoId}`, ...streamCandidate(stored.song, recordingKey) };
-  const { title, artists, album, durationMs, artworkUrl } = stored.song;
-  const listed = snapshotCandidate({
-    recordingKey,
-    title,
-    artist: joinArtists(artists),
-    album,
-    durationMs,
-    artworkUrl,
-  });
-  return {
-    group: JSON.stringify([recordingKey, title, artists, album, durationMs]),
-    ...listed,
-  };
-};
-
-/** Items without a song read a step. */
-const ITEMS_AT_ONCE = 25;
-
-/** What a run of linking did: the last item it read, and whether what a playlist lists may differ. */
-interface LinkedRun {
-  readonly last: number;
-  readonly changed: boolean;
-}
-
-/**
- * Gives the items without a song in the run after [after] theirs; null when none was left.
- * Library entries take their file's song (linking it first if it has none), stored songs link
- * once per video or listed song, in statements that don't grow with the run (`linkToSongs`).
- */
-const linkRun = (db: LibraryDatabase, after: number): LinkedRun | null => {
-  const items = db.all<UnlinkedItem & { trackId: number | null }>(
-    sql`SELECT id AS "id", track_id AS "trackId", yt_song AS "ytSong",
-        library_entry AS "libraryEntry"
-      FROM playlist_items WHERE song_id IS NULL AND id > ${after} ORDER BY id
-      LIMIT ${ITEMS_AT_ONCE}`,
-  );
-  const last = items.at(-1)?.id;
-  if (last === undefined) return null;
-  const files = items.flatMap((item) => (item.trackId === null ? [] : [item.trackId]));
-  const unlinked = unlinkedTracks(db, files);
-  linkFileSongs(db, unlinked);
-  for (const some of chunks(files))
-    db.run(sql`UPDATE playlist_items
-      SET song_id = (SELECT song_id FROM song_files WHERE track_id = playlist_items.track_id)
-      WHERE song_id IS NULL AND track_id IN (${sql.join(
-        some.map((id) => sql`${id}`),
-        sql`, `,
-      )})`);
-  const groups = new Map<string, { link: SongLink; ids: number[] }>();
-  for (const item of items) {
-    if (item.trackId !== null) continue;
-    const link = itemCandidate(item);
-    if (link === null) continue;
-    const group = groups.get(link.group);
-    if (group === undefined) groups.set(link.group, { link, ids: [item.id] });
-    else group.ids.push(item.id);
-  }
-  const linking = [...groups.values()];
-  const merged = linkToSongs(
-    db,
-    linking.map(({ link }) => link),
-    (linked) => {
-      const songs = linked.flatMap(({ at, songId }) => linking[at]!.ids.map((id) => [id, songId]));
-      db.run(sql`
-        WITH linked(id, song_id) AS (
-          SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]')
-          FROM json_each(${JSON.stringify(songs)}))
-        UPDATE playlist_items SET song_id = linked.song_id FROM linked
-        WHERE playlist_items.id = linked.id`);
-    },
-  );
-  // Two songs of one playlist that merge leave one entry, and a file just linked plays in its own.
-  return { last, changed: merged || unlinked.length > 0 };
-};
-
-/**
- * Links every playlist item without a song (a run of `ITEMS_AT_ONCE` a step, each run in one
- * transaction), and does nothing more once each has one (an indexed read). Bounded: one link
- * per file, video or listed song in a run. A sync runs it after its pull, and each start once the
- * first screen settled: never in the Library's opening, which Home's first frame waits for (a
- * backlog of 14,684 entries held it for 22 s). An entry without its song yet lists and plays as
- * any other. Returns whether what a playlist lists may have changed.
- */
-export function* linkPlaylistItemSongsSteps(db: LibraryDatabase): Generator<void, boolean> {
-  if (!itemSongsReady(db)) return false;
-  let changed = false;
+export function* linkPlaylistItemSongsSteps(
+  db: LibraryDatabase,
+  merged: () => void = () => {},
+): Generator<void, void> {
+  if (!itemSongsReady(db)) return;
   for (let after = 0; ;) {
     yield;
     const from = after;
-    const run = db.transaction((tx) => linkRun(tx, from));
-    if (run === null) return changed;
-    changed ||= run.changed;
-    after = run.last;
+    const step = db.transaction((tx) => linkWaitingStep(tx, from, songLinker));
+    if (step === null) return;
+    if (step.merged) merged();
+    after = step.after;
   }
 }
 
-/** `linkPlaylistItemSongsSteps` at once, in the caller's transaction: the upgrade's step. */
+/** Links every item without a song at once, in the caller's transaction: the upgrade's step. */
 export const linkPlaylistItemSongs = (db: LibraryDatabase): void => {
-  if (!itemSongsReady(db)) return;
-  for (let run = linkRun(db, 0); run !== null; run = linkRun(db, run.last));
+  if (itemSongsReady(db)) linkEveryItem(db, songLinker);
 };
 
-/** The songs of the items [itemIds]: read before a write that can move them. */
+/**
+ * Before the items [itemIds] are rewritten, to play the song [becomes] when given: those still
+ * waiting for their song take it, or the write would lose who they were, and so do the others
+ * their songs and that video's can meet. Returns whether any could wait: songs can have merged
+ * then, and taken items out of their playlists, so what was read of them is read again.
+ */
+export const linkItemsFirst = (
+  db: LibraryDatabase,
+  itemIds: readonly number[],
+  becomes: YtSong | null = null,
+): boolean => {
+  if (itemIds.length === 0 || !linksWaiting(db)) return false;
+  const aliases = becomes === null ? [] : [videoAlias(becomes.videoId)];
+  linkWaitingItemsOf(db, { itemIds, aliases }, songLinker);
+  return true;
+};
+
+/** The songs of the items [itemIds]: read before a write that can move them (`linkItemsFirst`). */
 export const songsOfItems = (db: LibraryDatabase, itemIds: readonly number[]): number[] =>
   itemIds.length === 0 || !itemSongsReady(db)
     ? []

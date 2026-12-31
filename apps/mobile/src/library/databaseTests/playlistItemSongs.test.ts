@@ -36,7 +36,7 @@ test("opening the Library leaves a backlog of entries for the upkeep's short ste
       .n;
   const store = await loadLibraryStore(root, db);
   assert.equal(left(), 200);
-  const steps = await Effect.runPromise(store.playlistItemSongsSteps);
+  const steps = await Effect.runPromise(store.playlistItemSongsSteps(() => {}));
   let most = 0;
   for (let done = false, before = left(); !done; before = left()) {
     done = steps.next().done === true;

@@ -68,12 +68,13 @@ import {
   linkPlaylistEntries,
   movePlaylistItem,
   removePlaylistItems,
-  replacePlaylistSongs,
-  restoreRemovedPlaylistItem,
-  restorePlaylistItems,
-  selectPlaylistRemovals,
   renamePlaylist,
+  replacePlaylistSongs,
+  restorePlaylistItems,
+  restoreRemovedPlaylistItem,
   selectPlaylist,
+  selectPlaylistEntries,
+  selectPlaylistRemovals,
   selectPlaylists,
   undoPlaylistReplacements,
 } from "../db/playlists.ts";
@@ -97,7 +98,8 @@ import {
   selectSyncCursor,
 } from "../db/syncRows.ts";
 import { songListDue } from "../db/songListRevision.ts";
-import { linkSongs, songOfTrack } from "../db/songs.ts";
+import { linkSongs, linkToSong, songOfTrack, streamCandidate } from "../db/songs.ts";
+import { fixPlaylistLinkRuns } from "../db/waitingItems.ts";
 import { restoreStars } from "../db/stars.ts";
 import {
   keepReleaseVideos,
@@ -2272,6 +2274,46 @@ describe("syncCycle", () => {
     assert.deepEqual(playlistTitles(b.db), [{ name: "Day", songs: ["Lucky"] }]);
     // Joining, the pulled page, settling and the push's read (nothing to push): a turn each.
     assert.equal(turns, 4);
+  });
+
+  test("entries waiting for their song take it before the account rewrites them, merges told", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    const stream = (videoId: string, title: string) => ({
+      source: "stream" as const,
+      song: { ...streamedSong(videoId, OK_COMPUTER[0]!).song, title, album: null, albumId: null },
+    });
+    const { playlistId } = createPlaylist(a.db, "Day", [stream("v1", "One")], a.now());
+    await a.sync();
+    await b.sync();
+    // As the Library opened with it waiting: it is one song's video under another's name.
+    b.db.run(sql`UPDATE playlist_items SET song_id = NULL`);
+    b.db.run(sql`DELETE FROM song_aliases`);
+    b.db.run(sql`DELETE FROM songs`);
+    for (const { song } of [stream("v1", "Zero"), stream("v8", "One")]) {
+      const { candidate, credit } = streamCandidate(song, null);
+      linkToSong(b.db, candidate, credit);
+    }
+    fixPlaylistLinkRuns(b.db);
+    const [entry] = selectPlaylistEntries(a.db, playlistId);
+    assert.ok(entry);
+    a.db.run(sql`UPDATE playlist_items SET yt_song = ${JSON.stringify(stream("v3", "Three").song)},
+      changed_at = ${a.now()}, pushed = 0 WHERE id = ${entry.itemId}`);
+    await a.sync();
+
+    const { pulled } = await b.sync();
+    assert.ok(pulled.playlists && pulled.favorites && pulled.plays, "the merge is told");
+    // The song it was stays, with its video and both names.
+    const aliases = b.db
+      .all<{ alias: string }>(
+        sql`SELECT alias FROM song_aliases WHERE song_id =
+        (SELECT song_id FROM song_aliases WHERE alias = 'v:v1')`,
+      )
+      .map((row) => row.alias);
+    assert.ok(aliases.includes("v:v8"));
+    assert.ok(aliases.some((alias) => alias.startsWith("c:one")));
+    assert.deepEqual(b.db.all(sql`SELECT 1 FROM playlist_items WHERE song_id IS NULL`), []);
   });
 
   test("signing out while a pulled page waits for its turn applies none of it", async () => {

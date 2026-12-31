@@ -30,6 +30,8 @@ import { leavingSong, leavingSongColumns } from "./leavingSong.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import { pruneOrphans, saveMissingSongs } from "./save.ts";
 import * as schema from "./schema.ts";
+import { songLinker } from "./songs.ts";
+import { linkWaitingItemsOf } from "./waitingItems.ts";
 import { resendStars, starredFiles } from "./stars.ts";
 import { leavingFileSongs, leavingPlaySource } from "./songItems.ts";
 import { stamped } from "./sync.ts";
@@ -558,6 +560,8 @@ export const removeTracks = (
   entries: "stay" | "leave",
 ): void => {
   if (trackIds.length === 0) return;
+  // Entries still waiting for these songs take them first: what the songs keep is theirs too.
+  linkWaitingItemsOf(tx, { trackIds }, songLinker);
   if (entries === "stay") keepPlaylistEntries(tx, trackIds, now);
   keepStars(tx, trackIds, "send");
   const { tracks } = schema;
@@ -595,6 +599,7 @@ export const signOut = (db: LibraryDatabase, splits: CreditSplits): void => {
   );
   const plan = signOutPlan({ missing, entries });
   db.transaction((tx) => {
+    linkWaitingItemsOf(tx, { trackIds: missing.map((song) => song.id) }, songLinker);
     for (const { entry } of plan.toYtMusic) {
       const song = missing.find((each) => each.id === entry.trackId);
       const ytSong = song === undefined ? null : missingSongYtSong(song);

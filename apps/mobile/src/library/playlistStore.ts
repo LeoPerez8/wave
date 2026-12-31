@@ -512,10 +512,10 @@ export interface PlaylistStore {
   ) => Effect.Effect<void, LibraryStoreError>;
   /**
    * The songs of the playlist entries that have none yet (#2475), as steps for the scheduler's
-   * slices, each one short transaction; true when what a playlist lists may have changed. A
+   * slices, each one short transaction; [merged] is called after one that merged songs. A
    * step's failure is thrown from the steps.
    */
-  readonly playlistItemSongsSteps: Effect.Effect<Generator<void, boolean>>;
+  readonly playlistItemSongsSteps: (merged: () => void) => Effect.Effect<Generator<void, void>>;
 }
 
 const timelinePlaylist = (db: LibraryDatabase, playlistId: number) =>
@@ -919,6 +919,6 @@ export const playlistStore = ({
         try: () => keyPlaylistMatchTitles(db, turn).then(() => undefined),
         catch: (cause) => new LibraryStoreError({ operation: "key playlist match titles", cause }),
       }),
-    playlistItemSongsSteps: Effect.sync(() => linkPlaylistItemSongsSteps(db)),
+    playlistItemSongsSteps: (merged) => Effect.sync(() => linkPlaylistItemSongsSteps(db, merged)),
   };
 };

@@ -7,6 +7,7 @@
 import { Database as ClientDatabase, SqliteDriver, databaseLayer } from "@wave/client";
 import { sqliteDriverLayer } from "./sqliteDriver.ts";
 import { backfillRecordingTitles } from "@wave/client/db/matchingSong";
+import { fixPlaylistLinkRuns } from "@wave/client/db/waitingItems";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -101,10 +102,18 @@ const make = Effect.gen(function* () {
   });
   opening.mark("songs' links");
   yield* Effect.tryPromise({
-    try: () => backfillRecordingTitles(db),
+    try: () =>
+      backfillRecordingTitles(db, (wait) => opening.givingUpThread("recording titles", wait)),
     catch: (cause) => new LibraryStoreError({ operation: "key recording titles", cause }),
   });
   opening.mark("recording titles");
+  // The playlist entries no song has yet link after the first screen; only which of them go
+  // together is fixed here, before anything can write (`waitingItems.ts`).
+  yield* Effect.try({
+    try: () => fixPlaylistLinkRuns(db),
+    catch: (cause) => new LibraryStoreError({ operation: "read the entries to link", cause }),
+  });
+  opening.mark("entries to link");
   opening.end();
 
   const changes = playChanges();

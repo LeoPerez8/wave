@@ -53,6 +53,11 @@ const keyBatch = (db: LibraryDatabase): number => {
   return rows.length;
 };
 
+/** Keys every entry whose match title isn't kept yet, at once: few, once `keyPlaylistMatchTitles` ran. */
+export const keyMatchTitlesNow = (db: LibraryDatabase): void => {
+  while (keyBatch(db) === KEY_BATCH);
+};
+
 /**
  * Keys the entries whose match title isn't kept yet (#1661): those saved before the column, and
  * any a writer stored without it (the column's trigger clears a title it made stale). It keys

@@ -15,7 +15,8 @@ import { joinSongs, songsBefore, splitSongs, type MovedHistory } from "./duplica
 import { pruneOrphans } from "./save.ts";
 import * as schema from "./schema.ts";
 import { mergeSongItems } from "./songItems.ts";
-import { linkFileSongs, songOfTrack } from "./songs.ts";
+import { linkFileSongs, songLinker, songOfTrack } from "./songs.ts";
+import { linkWaitingItemsOf } from "./waitingItems.ts";
 import { stamped } from "./sync.ts";
 import { leaveKeys } from "./syncRows.ts";
 import { deleteTracksById } from "./tracks.ts";
@@ -194,6 +195,8 @@ const mergeHistory = (
   now: number,
 ): MovedHistory => {
   const { playEvents, playlistItems } = schema;
+  // Entries still waiting for either song take it first, so a playlist holding both keeps one.
+  linkWaitingItemsOf(tx, { trackIds: [to, from] }, songLinker);
   const into = songOfTrack(tx, to);
   const gone = songOfTrack(tx, from);
   if (into === null || gone === null) throw new Error("a merged Track has no song");

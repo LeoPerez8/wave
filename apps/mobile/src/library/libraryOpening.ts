@@ -10,7 +10,16 @@ const SLOW_MS = 50;
  */
 export const libraryOpening = (now: () => number, write: (line: string) => void) => {
   let last: number | null = null;
-  let steps: { readonly name: string; readonly ms: number }[] = [];
+  let steps: { readonly name: string; ms: number }[] = [];
+  const mark = (name: string) => {
+    const at = now();
+    const step = steps.find((each) => each.name === name);
+    if (last !== null) {
+      if (step === undefined) steps.push({ name, ms: at - last });
+      else step.ms += at - last;
+    }
+    last = at;
+  };
   return {
     /** The opening begins, or begins again (a new runtime). */
     begin: () => {
@@ -18,10 +27,12 @@ export const libraryOpening = (now: () => number, write: (line: string) => void)
       steps = [];
     },
     /** What ran since the last mark was [name]. */
-    mark: (name: string) => {
-      const at = now();
-      if (last !== null) steps.push({ name, ms: at - last });
-      last = at;
+    mark,
+    /** Waits for [wait] in the step [name]: the thread runs other work then, which isn't held. */
+    givingUpThread: async (name: string, wait: () => Promise<void>) => {
+      mark(name);
+      await wait();
+      last = now();
     },
     /** The opening is over. */
     end: () => {

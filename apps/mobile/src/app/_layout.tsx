@@ -51,12 +51,8 @@ import { useLauncherShortcuts } from "@/launcher/launcherShortcuts";
 import { useOpenSharedText } from "@/library/sharedText";
 import { YtLibraryPickerHost } from "@/library/YtLibraryPickerHost";
 import { launchScanDone } from "@/library/replacementDuplicates";
-import {
-  optimizeLibraryDatabase,
-  restoreArtistPhotos,
-  runLibraryUpkeep,
-  startInitialScan,
-} from "@/library/runtime";
+import { optimizeLibraryDatabase, restoreArtistPhotos, startInitialScan } from "@/library/runtime";
+import { runLibraryUpkeep } from "@/library/libraryUpkeep";
 import { ErrorScreen } from "@/log/ErrorScreen";
 import { startPhoneEffects } from "@/glass/phoneEffects";
 import { afterFlights } from "@/motion/flight";

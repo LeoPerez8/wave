@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
-import { normalizeTrack } from "@wave/core";
+import { finishSteps, normalizeTrack } from "@wave/core";
 import { keyPlaylistMatchTitles } from "@wave/client/db/playlistMatchTitles";
 import { playlistItems } from "@wave/client/db/schema";
 import {
@@ -129,6 +129,8 @@ test("a download's entries link off the JS thread: the main connection never rea
       1,
     );
     const store = await loadLibraryStore(root, db, { offThreadReads: true });
+    // The upkeep has linked the entries: while some wait, a download links its own in its write.
+    finishSteps(await Effect.runPromise(store.playlistItemSongsSteps(() => {})));
     // The download lands: its song is in the Library, and Night held it before its streamed copy.
     const reckoner = addTrack(db, { title: "Reckoner", artist: "Radiohead", durationMs: 180_000 });
     appendPlaylistSongs(db, night.playlistId, [{ source: "library", trackId: reckoner }], 0);
