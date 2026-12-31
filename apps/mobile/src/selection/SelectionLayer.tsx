@@ -23,7 +23,8 @@ const SHOWN = { pointerEvents: "box-none", importantForAccessibility: "auto" } a
 
 /**
  * Trades the floating controls for the selection's, and back along the same path from wherever it
- * was. The bar's glass stands in its place throughout; what is on it fades and rises. The navigator and its list stay mounted underneath.
+ * was. The bar's glass stands in its place throughout; what is on it fades and rises. The navigator
+ * and its list stay mounted underneath.
  */
 export function SelectionLayer({
   backdropId,
@@ -42,10 +43,13 @@ export function SelectionLayer({
   const travelling = moves && (state.selecting === selecting ? state.travelling : true);
 
   const last = useRef(selecting);
+  // The tabs' layer lies covered under Library's, whose heading still shows the ended selection.
+  const moved = useRef(false);
   useLayoutEffect(() => {
     const target = selecting ? 1 : 0;
     const land = () => {
-      if (!selecting) forgetLastSelection();
+      if (!selecting && (focused || moved.current)) forgetLastSelection();
+      moved.current = false;
       setState((current) =>
         current.selecting === selecting && current.travelling
           ? { selecting, travelling: false }
@@ -61,12 +65,13 @@ export function SelectionLayer({
       return;
     }
     if (!changed) return;
+    moved.current = true;
     // The way back from half way takes half the time.
     const duration = motionDuration(MOTION_MS.artworkSwap) * Math.abs(target - progress.get());
     progress.set(withTiming(target, { ...timingConfig(duration), easing: Easing.linear }));
     const timer = setTimeout(land, duration);
     return () => clearTimeout(timer);
-  }, [selecting, moves, progress]);
+  }, [selecting, moves, focused, progress]);
 
   const travel = useMemo(() => ({ progress, leaving: !selecting }), [progress, selecting]);
   const navigation = useAnimatedStyle(() => ({

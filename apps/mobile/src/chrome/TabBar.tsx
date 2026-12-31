@@ -4,7 +4,6 @@ import { useTabTrigger } from "expo-router/ui";
 import {
   memo,
   useCallback,
-  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -27,7 +26,6 @@ import { useInvitesWaiting } from "@/collaboration/invites";
 import { Text } from "@/components/Text";
 import { CAPTION_SIZE, heldText } from "@/components/textVariants";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
-import { Glass } from "@/glass/Glass";
 import { router } from "@/lib/timingRouter";
 import { useLocalisation } from "@/localisation/localisation";
 import { MotionPresence } from "@/motion/MotionPresence";
@@ -38,12 +36,12 @@ import { TabFaces } from "./TabFaces";
 import { useRenderCount } from "@/perf/perf";
 import { requestSearchFocus } from "@/search/focusRequest";
 import { searchButtonGlyph } from "@/search/glyphFlight";
-import { GlassTakenContext } from "@/selection/selectionTravel";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 import { useTabBar } from "@/settings/tabBar";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { BACKDROP, chrome } from "./chrome";
+import { ChromeGlass } from "./ChromeGlass";
 import { OnFloatingChrome } from "./onFloatingChrome";
 import { TouchShield } from "./TouchShield";
 import { openTabBarCard } from "./TabBarCard";
@@ -334,15 +332,7 @@ function UiTap({
 
 const CORNER = fullRadius(chrome.tabBar);
 
-/** A pill's glass; hidden, but kept, while the selection bar's stands in its place. */
-function PillGlass() {
-  const taken = useContext(GlassTakenContext);
-  return (
-    <View pointerEvents="none" className="absolute inset-0" style={{ opacity: taken ? 0 : 1 }}>
-      <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
-    </View>
-  );
-}
+const pillGlass = <ChromeGlass backdropId={BACKDROP.tabs} cornerRadius={CORNER} lowest />;
 
 /**
  * The floating glass tab bar the owner arranges: Home and the tabs after it
@@ -383,7 +373,7 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
         }}
       >
         <View className="flex-1 flex-row">
-          <PillGlass />
+          {pillGlass}
           <TouchShield />
           <LayoutAnimationConfig skipEntering skipExiting>
             {named.map((tab) => (
@@ -403,7 +393,7 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
         <LayoutAnimationConfig skipEntering skipExiting>
           {search && (
             <Animated.View style={faces.search} entering={enterContent} exiting={leaveContent}>
-              <PillGlass />
+              {pillGlass}
               <TouchShield />
               <Tab name="search" nameScale={null} onSwitch={onTabTap} onTap={requestSearchFocus} />
             </Animated.View>

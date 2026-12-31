@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement, useContext } from "react";
+import { createContext, createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import {
@@ -11,17 +11,30 @@ import {
   stubModule,
   timedAnimations,
 } from "../perf/renderHarness.ts";
-import { buttonPart, GlassTakenContext, TRAVEL } from "./selectionTravel.ts";
+import { buttonPart, TRAVEL } from "./selectionTravel.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const react = JSON.stringify(import.meta.resolve("react"));
 const phone = globalThis as { waveReduced?: boolean; waveFocused?: boolean };
-const [{ SelectionLayer }, store] = await loadWithStubs<
-  [typeof import("./SelectionLayer.tsx"), typeof import("./selection.ts")]
->([import.meta.resolve("./SelectionLayer.tsx"), import.meta.resolve("./selection.ts")], {
-  ...nativeStubs(),
-  "react-native-reanimated": stubModule(`
+/** Whether the screens inside are the focused ones, where a test says so. */
+const Focus = createContext<boolean | undefined>(undefined);
+Object.assign(globalThis, { waveFocusContext: Focus });
+const [{ SelectionLayer }, store, { ChromeGlass }] = await loadWithStubs<
+  [
+    typeof import("./SelectionLayer.tsx"),
+    typeof import("./selection.ts"),
+    typeof import("../chrome/ChromeGlass.tsx"),
+  ]
+>(
+  [
+    import.meta.resolve("./SelectionLayer.tsx"),
+    import.meta.resolve("./selection.ts"),
+    import.meta.resolve("../chrome/ChromeGlass.tsx"),
+  ],
+  {
+    ...nativeStubs(),
+    "react-native-reanimated": stubModule(`
     export * from "${countingReanimated}";
     export { default } from "${countingReanimated}";
     export const useReducedMotion = () => globalThis.waveReduced === true;
@@ -29,15 +42,25 @@ const [{ SelectionLayer }, store] = await loadWithStubs<
     export const interpolate = (at, [from, to], [start, end]) =>
       start + (end - start) * Math.min(1, Math.max(0, (at - from) / (to - from)));
   `),
-  "expo-router": stubModule("export const useIsFocused = () => globalThis.waveFocused !== false;"),
-  "@/selection/selection": import.meta.resolve("./selection.ts"),
-  // The chrome as far as what it reads: the count, while selecting and on the way out.
-  "@/selection/SelectionChrome": stubModule(`
+    "expo-router": stubModule(`
+    import { useContext } from ${react};
+    export const useIsFocused = () =>
+      useContext(globalThis.waveFocusContext) ?? globalThis.waveFocused !== false;
+  `),
+    "@/glass/Glass": stubModule(`
+    import { createElement } from ${react};
+    export const Glass = () => createElement("glass");
+  `),
+    "@/selection/selectionTravel": import.meta.resolve("./selectionTravel.ts"),
+    "@/selection/selection": import.meta.resolve("./selection.ts"),
+    // The chrome as far as what it reads: the count, while selecting and on the way out.
+    "@/selection/SelectionChrome": stubModule(`
     import { createElement } from ${react};
     import { useSelectionSummary } from ${JSON.stringify(import.meta.resolve("./selection.ts"))};
     export const SelectionChrome = () => createElement("bar", { count: useSelectionSummary()?.count });
   `),
-});
+  },
+);
 
 const songs = {};
 const start = () =>
@@ -46,10 +69,19 @@ const start = () =>
     { items: () => ["a", "b"], keyOf: (key: string) => key, target: () => null },
     "a",
   );
-/** The tab bar as far as its glass, which stands down for the bar's. */
-const Player = () => createElement("player", { glass: !useContext(GlassTakenContext) } as object);
+/** The controls as far as their glass: the lowest pill's, and one that stands above it. */
+const Player = () =>
+  createElement(
+    "player",
+    null,
+    createElement(ChromeGlass, { backdropId: "b", cornerRadius: 1, lowest: true }),
+    createElement(ChromeGlass, { backdropId: "b", cornerRadius: 1, lowest: false }),
+  );
 const glasses = (tree: ReactTestRenderer) =>
-  tree.root.findAll(({ type, props }) => (type as unknown) === "bar" || props["glass"] === true)
+  tree.root.findAll(({ type }) => (type as unknown) === "bar").length +
+  tree.root
+    .findAll(({ type, props }) => type === ChromeGlass && props["lowest"] === true)
+    .filter((glass) => glass.findAll(({ props }) => props["style"]?.opacity === 0).length === 0)
     .length;
 const shown = (tree: ReactTestRenderer) =>
   ["bar", "player"].filter((type) => tree.root.findAllByType(type as never).length > 0);
@@ -111,6 +143,38 @@ test("one glass stands at the foot of the screen from the first frame to the las
     }
     assert.deepEqual(counts, [1, 1, 1, 1, 1]);
   });
+});
+
+test("only the lowest pill's glass stands down: one above the bar keeps its own", () => {
+  drawn((tree) => {
+    act(start);
+    const hidden = tree.root
+      .findAllByType(ChromeGlass)
+      .map((glass) => glass.findAll(({ props }) => props["style"]?.opacity === 0).length > 0);
+    assert.deepEqual(hidden, [true, false]);
+  });
+});
+
+test("the heading keeps its count on the way out with the tabs' own layer covered below", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let tree!: ReactTestRenderer;
+  const layer = (focused: boolean) =>
+    createElement(
+      Focus,
+      { value: focused, key: String(focused) },
+      createElement(SelectionLayer, { backdropId: "b" }, createElement(Player)),
+    );
+  act(() => {
+    tree = create([layer(false), layer(true)] as never);
+  });
+  act(start);
+  act(() => t.mock.timers.tick(390));
+  act(store.endSelection);
+  assert.equal(count(tree), 1);
+  act(() => t.mock.timers.tick(200));
+  assert.equal(count(tree), 1);
+  act(() => t.mock.timers.tick(190));
+  act(() => tree.unmount());
 });
 
 test("with Remove animations, or on a covered screen, the controls trade places at once", () => {

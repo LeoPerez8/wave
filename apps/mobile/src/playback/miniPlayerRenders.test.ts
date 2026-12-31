@@ -113,6 +113,7 @@ const [{ MiniPlayer }, { swipeCarriesFor }] = await loadWithStubs<
   "@/chrome/chrome": stubModule(`
       export const useMiniPlayerHeight = () => 56;
       export const useTabBarTop = () => 80;
+      export const useOverTabBar = () => true;
     `),
   "@/chrome/onFloatingChrome": stubModule(
     `export const OnFloatingChrome = ({ children }) => children;`,

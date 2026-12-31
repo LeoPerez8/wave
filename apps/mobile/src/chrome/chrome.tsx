@@ -63,10 +63,13 @@ export const useHasNowPlaying = (): boolean =>
 /** Height of the mini player pill: its title and artist's row, taller at larger text (#2637). */
 export const useMiniPlayerHeight = (): number => twoLineRowHeight(useWindowDimensions().fontScale);
 
+/** Whether the floating tab bar is under the current screen. */
+export const useOverTabBar = (): boolean => useContext(ChromeContext);
+
 /** Distance from the bottom of the screen to the top of the tab bar, or to the inset without one. */
 export const useTabBarTop = (): number => {
   const insets = useSafeAreaInsets();
-  const tabBar = useContext(ChromeContext);
+  const tabBar = useOverTabBar();
   return insets.bottom + chrome.gap + (tabBar ? chrome.tabBar + chrome.gap : 0);
 };
 
