@@ -223,12 +223,12 @@ function Genres({ hooks, period }: { hooks: Hooks; period: "week" | "all" }) {
 }
 
 function Listening({ hooks }: { hooks: Hooks }) {
-  const listening = hooks.useStatsListening("week");
+  const listening = hooks.useStatsListening("month");
   return listening === undefined ? null : createElement("listening", { first: listening });
 }
 
 function Genre({ hooks }: { hooks: Hooks }) {
-  hooks.useStatsGenre("rock", "week");
+  hooks.useStatsGenre("rock", "month");
   return null;
 }
 
@@ -248,19 +248,19 @@ const reset = (): void => {
 for (const [build, hooks] of Object.entries(builds)) {
   test(`${build}: Stats draws the queries kept at startup, re-read on plays and songs`, async () => {
     reset();
-    answer("stats:topSongs:week:10", ["kept"]);
+    answer("stats:topSongs:month:10", ["kept"]);
     let renderer: ReactTestRenderer | undefined;
     try {
       await act(() => {
-        renderer = create(createElement(Ranking, { hooks, period: "week", limit: 10 }));
+        renderer = create(createElement(Ranking, { hooks, period: "month", limit: 10 }));
       });
       assert.equal(shownFirst(renderer), "kept", "the first frame draws what memory holds");
       const kept = new Map(hooks.statsOpeningQueries().map((query) => [query.key, query]));
-      assert.ok(kept.has("stats:topSongs:week:10"), "the drawn query is the one kept");
-      assert.deepEqual(kept.get("stats:topSongs:week:10")?.reads, { plays: true, tracks: true });
+      assert.ok(kept.has("stats:topSongs:month:10"), "the drawn query is the one kept");
+      assert.deepEqual(kept.get("stats:topSongs:month:10")?.reads, { plays: true, tracks: true });
       reads.length = 0;
-      await Effect.runPromise(kept.get("stats:topSongs:week:10")!.read as Effect.Effect<unknown>);
-      assert.deepEqual(reads, ["topSongs week 10"]);
+      await Effect.runPromise(kept.get("stats:topSongs:month:10")!.read as Effect.Effect<unknown>);
+      assert.deepEqual(reads, ["topSongs month 10"]);
     } finally {
       await act(() => renderer?.unmount());
     }
@@ -268,14 +268,14 @@ for (const [build, hooks] of Object.entries(builds)) {
 
   test(`${build}: See all draws Stats' top until its own ranking answers`, async () => {
     reset();
-    answer("stats:topSongs:week:10", ["top"]);
+    answer("stats:topSongs:month:10", ["top"]);
     let renderer: ReactTestRenderer | undefined;
     try {
       await act(() => {
-        renderer = create(createElement(Ranking, { hooks, period: "week", limit: 100 }));
+        renderer = create(createElement(Ranking, { hooks, period: "month", limit: 100 }));
       });
       assert.equal(shownFirst(renderer), "top");
-      await act(() => answer("stats:topSongs:week:100", ["all"]));
+      await act(() => answer("stats:topSongs:month:100", ["all"]));
       assert.equal(shownFirst(renderer), "all");
     } finally {
       await act(() => renderer?.unmount());
@@ -286,21 +286,21 @@ for (const [build, hooks] of Object.entries(builds)) {
     reset();
     const violet = { id: "violet", position: 1 };
     const blue = { id: "blue", position: 2 };
-    answer("stats:topSongs:week:10", [violet, blue]);
+    answer("stats:topSongs:month:10", [violet, blue]);
     let renderer: ReactTestRenderer | undefined;
     try {
       await act(() => {
-        renderer = create(createElement(Ranking, { hooks, period: "week", limit: 10 }));
+        renderer = create(createElement(Ranking, { hooks, period: "month", limit: 10 }));
       });
       await act(() =>
-        renderer!.update(createElement(Ranking, { hooks, period: "month", limit: 10 })),
+        renderer!.update(createElement(Ranking, { hooks, period: "week", limit: 10 })),
       );
       assert.equal(
         shownFirst(renderer),
         violet,
         "the displayed song identity stays stable while loading",
       );
-      await act(() => answer("stats:topSongs:month:10", [blue, violet]));
+      await act(() => answer("stats:topSongs:week:10", [blue, violet]));
       assert.equal(
         shownFirst(renderer),
         blue,

@@ -5,7 +5,7 @@ Recap and what a play counts for are in [stats.md](stats.md).
 
 ## Stats' main screen
 
-It opens on 7 days (#3314). From the top (#2952): Recaps, the period tabs, the total, **Time listened**, two cards (**Taste and Library**, **Songs**), **Most played**, **Genres**, **Map of hours** and **Discovery**.
+It opens on 30 days; a tap on Home's week opens it on 7, for that visit only (#3314). From the top (#2952): Recaps, the period tabs, the total, **Time listened**, two cards (**Taste and Library**, **Songs**), **Most played**, **Genres**, **Map of hours** and **Discovery**.
 
 - **Titles.** Each section's title but Recaps' ends in a chevron and is one button that opens its whole page; TalkBack says which. The listening curve uses its date range as the title. A section the tabs don't move says its period beside the title.
 - **The two cards (#2959).** Side by side, each a button that opens its page and says one fact from it, whatever the tabs say. Taste and Library says the musical age, else the share of the Library heard, else the decade heard most. Songs says the first song of its first list and why it is there. They are read after the rest of the screen, in room kept for them.

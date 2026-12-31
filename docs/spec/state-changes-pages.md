@@ -112,8 +112,9 @@ rows and the player.
 - **Recap.** Home's card grows into the first poster and its year lands in the poster's corner. The
   card reads its Recap ahead once Home is quiet, because a poster that isn't ready can't be grown
   into. A tile in Stats' Recaps opens as usual: its Recap isn't read before the tap.
-- **Week.** Home's seven bars spread and the line of Stats' curve draws through their tops. Stats
-  opens on 7 days for this: the curve has to be the same seven days.
+- **Week.** Home's seven bars spread and the line of Stats' curve draws through their tops. From
+  here Stats opens on 7 days, for that visit: the curve has to be the same seven days. Every other
+  way in opens on 30.
 - **Genre.** The tapped bar grows into the top of the genre's page with its name and share, while the
   others drop. Its light stays at the top and fades.
 - **A day in Habits** opens into Listening History, where that day's date lights for a moment.

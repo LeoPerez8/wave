@@ -5,7 +5,8 @@ import { endFlight } from "@/motion/flight";
 import { FlightStage } from "@/motion/flightScene";
 import { usePageFlight } from "@/motion/pageFlight";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
-import type { StatsPeriod, StatsRanking } from "@wave/core";
+import { statsPeriodRoute, type StatsPeriod, type StatsRanking } from "@wave/core";
+import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -43,7 +44,10 @@ const STATS_SECTION_ESTIMATE = grid.row * 3;
 /** Stats: the best of each of its pages, over a rolling period ending now, and the way into them. */
 export default function StatsScreen() {
   const { strings } = useLocalisation();
-  const [period, setPeriod] = useState<StatsPeriod>(STATS_OPENING_PERIOD);
+  const params = useLocalSearchParams<{ period?: string }>();
+  const [period, setPeriod] = useState<StatsPeriod>(
+    statsPeriodRoute(params.period) ?? STATS_OPENING_PERIOD,
+  );
   const [ranking, setRanking] = useState<StatsRanking>("songs");
   const listening = useStatsListening(period);
   const topSongs = useTopSongs(period);

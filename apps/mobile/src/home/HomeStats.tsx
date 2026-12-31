@@ -21,7 +21,7 @@ export function HomeStats() {
   const { title, titleAway, row, bar, barsAway, fly } = useWeekFlight(input);
   if (input === undefined) return <HomeSectionSpace id="stats" />;
   const week = homeListeningWeek(input, language);
-  const action = statsTitleAction(strings);
+  const action = statsTitleAction(strings, "week");
   const open = {
     ...action,
     onPress: () => {

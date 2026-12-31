@@ -99,7 +99,7 @@ const [rankings, timeListened, genres, discovery] = await loadWithStubs<
       })()`,
     },
     "@/stats/hooks": {
-      STATS_OPENING_PERIOD: `"week"`,
+      STATS_OPENING_PERIOD: `"month"`,
       useTopSongs: ranking("songs"),
       useTopAlbums: ranking("albums"),
       useTopArtists: ranking("artists"),

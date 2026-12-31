@@ -252,10 +252,12 @@ export const useKnownRow = <S extends DetailScreen>(
   return known;
 };
 
-/** Stats, pushed from Home; a Library stack screen so the mini player stays. */
+/** Stats, on [period] or the one it opens on; a Library stack screen so the mini player stays. */
 const statsHref = "/library/stats" as const;
-export const openStats = (): void =>
-  router.push(`${statsHref}${withFlight("", STATS_SUBJECT)}` as typeof statsHref);
+export const openStats = (period?: StatsPeriod): void => {
+  const query = period === undefined ? "" : `?period=${period}`;
+  router.push(`${statsHref}${withFlight(query, STATS_SUBJECT)}` as typeof statsHref);
+};
 /** What the flight from Home's week is called (`motion/pageFlight.ts`). */
 export const STATS_SUBJECT = "stats";
 

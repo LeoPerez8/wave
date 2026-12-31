@@ -311,8 +311,8 @@ export const useStatsGenre = (
     undefined,
   );
 
-/** The period Stats opens on. */
-export const STATS_OPENING_PERIOD: StatsPeriod = "week";
+/** The period Stats opens on, unless its route names one. */
+export const STATS_OPENING_PERIOD: StatsPeriod = "month";
 
 /**
  * What Stats and its See all open on, kept in memory from startup (`readyScreens.ts`, #1352):
