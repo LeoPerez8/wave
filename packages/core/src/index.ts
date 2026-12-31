@@ -4388,6 +4388,8 @@ export { chartCellAt, chartCellRect } from "./chartCells.ts";
 export {
   daysBefore,
   habitDaysView,
+  habitHourSongs,
+  habitHourSpans,
   habitHoursView,
   habitPartName,
   habitRecordLines,

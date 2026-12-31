@@ -9,7 +9,12 @@ import { listeningHistoryAround } from "./listeningHistory.ts";
 import { recordPlay } from "./playHistory.ts";
 import { removePlays, restorePlays } from "./playRemovals.ts";
 import { shownSongs } from "./songs.ts";
-import { statsHabitsInput, statsHabitsPage } from "./statsHabits.ts";
+import {
+  habitHourPlays,
+  statsHabitsInput,
+  statsHabitsPage,
+  statsHourSongs,
+} from "./statsHabits.ts";
 import { statsDatabaseReads } from "./statsQueries.ts";
 import { addTrack, openTestDatabase, traceQueries, type TestDatabase } from "./testDatabase.ts";
 
@@ -39,6 +44,12 @@ const heard = (
   ...overrides,
 });
 const page = () => statsHabits(statsHabitsInput(db, NOW));
+const reads = () => ({
+  ...statsDatabaseReads(db),
+  statsHabitsInput: (now: number) => Effect.sync(() => statsHabitsInput(db, now)),
+  habitHourPlays: (cell: number, now: number) => Effect.sync(() => habitHourPlays(db, cell, now)),
+  shownSongs: (ids: readonly number[]) => Effect.sync(() => shownSongs(db, ids)),
+});
 /** The days with music, as month, day and minutes. */
 const days = () =>
   page().days.flatMap(({ start, listenedMs, playId }) => {
@@ -139,16 +150,7 @@ test("each part of the day ranks its songs, a file and its stream as one", () =>
     albumId: null,
   });
   removePlays(db, [removed], NOW);
-  const { parts, records, streaks } = Effect.runSync(
-    statsHabitsPage(
-      {
-        ...statsDatabaseReads(db),
-        statsHabitsInput: (now) => Effect.sync(() => statsHabitsInput(db, now)),
-        shownSongs: (ids) => Effect.sync(() => shownSongs(db, ids)),
-      },
-      () => NOW,
-    ),
-  );
+  const { parts, records, streaks } = Effect.runSync(statsHabitsPage(reads(), () => NOW));
   assert.deepEqual(
     parts.map(({ id, songs }) => [
       id,
@@ -199,4 +201,47 @@ test("the plays are read through the history's index", () => {
     steps.every((step) => step.startsWith("SEARCH")),
     steps.join("; "),
   );
+});
+
+// Friday from 6 PM to 8 PM; December 18 and 11 were Fridays.
+const FRIDAY_EVENING = 9 * 7 + 4;
+
+test("an hour's songs are those played then in the last 12 months, the most played first", () => {
+  const [soWhat, airbag, creep] = ["So What", "Airbag", "Creep"].map((title) =>
+    addTrack(db, { title }),
+  ) as [number, number, number];
+  for (const when of [at(12, 18, 18), at(12, 11, 19), at(12, 4, 18)])
+    recordPlay(db, heard(airbag, when));
+  recordPlay(db, heard(soWhat, at(12, 18, 19)));
+  // Another hour, another day, more than 12 months ago, removed, not counted.
+  recordPlay(db, heard(creep, at(12, 18, 20)));
+  recordPlay(db, heard(creep, at(12, 17, 18)));
+  recordPlay(db, heard(creep, new Date(2025, 11, 19, 18).getTime()));
+  removePlays(db, [recordPlay(db, heard(creep, at(12, 11, 18)))], NOW);
+  recordPlay(
+    db,
+    heard(creep, at(11, 27, 18), { listenedMs: 5_000, counted: false, endReason: "skipped" }),
+  );
+  saveImportedPlays(db, [{ trackId: creep, startedAt: at(11, 20, 18) }]);
+  const songs = Effect.runSync(statsHourSongs(reads(), FRIDAY_EVENING, () => NOW));
+  assert.deepEqual(
+    songs.map(({ item, countedPlays }) => [
+      item.source === "library" ? item.track.title : item.song.title,
+      countedPlays,
+    ]),
+    [
+      ["Airbag", 3],
+      ["So What", 1],
+    ],
+  );
+  assert.deepEqual(Effect.runSync(statsHourSongs(reads(), 0, () => NOW)), []);
+});
+
+test("an hour's plays are looked up in the history's index, never scanned for", () => {
+  recordPlay(db, heard(addTrack(db, { title: "So What" }), at(12, 18, 18)));
+  const { queries } = traceQueries(db, () => habitHourPlays(db, FRIDAY_EVENING, NOW));
+  assert.equal(queries.length, 1);
+  const steps = queries[0]!.plan.filter((step) => step.includes("play_events"));
+  assert.equal(steps.length, 1);
+  assert.match(steps[0]!, /^SEARCH .*play_events_history_idx \(started_at>\? AND started_at<\?\)/);
 });

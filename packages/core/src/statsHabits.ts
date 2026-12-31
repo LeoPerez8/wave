@@ -41,6 +41,8 @@ export interface HabitHours {
   readonly listenedMs: number;
   /** Who was heard most then. */
   readonly artist: string | null;
+  /** How many songs its card lists (`habitHourSongs`). */
+  readonly songs: number;
 }
 
 /** A local calendar day. [playId] is its latest play, where Listening History opens. */
@@ -119,7 +121,7 @@ const PARTS: readonly { readonly id: HabitPartId; readonly from: number }[] = [
   { id: "night", from: 0 },
 ];
 const PART_HOURS = 6;
-/** How many songs a part of the day shows. */
+/** How many songs a part of the day or an hour of the map shows. */
 const LISTED = 5;
 
 /** Monday first, in both languages. */
@@ -151,6 +153,28 @@ export const daysBefore = (
     start: startOf(index + 1),
     end: startOf(index),
   }));
+};
+
+/**
+ * The plays of the map's square [cell]: its two hours on each of its weekdays of the last 12
+ * months up to [now], the latest first, by the local calendar. A read looks up only these.
+ */
+export const habitHourSpans = (
+  cell: number,
+  now: number,
+): readonly { readonly start: number; readonly end: number }[] => {
+  const from = hoursFrom(now);
+  const today = new Date(now);
+  const hour = Math.floor(cell / WEEK) * SPAN;
+  const spans: { start: number; end: number }[] = [];
+  for (let ago = (weekdayOf(today) - (cell % WEEK) + WEEK) % WEEK; ; ago += WEEK) {
+    const at = (hours: number) =>
+      new Date(today.getFullYear(), today.getMonth(), today.getDate() - ago, hours).getTime();
+    const start = Math.max(from, at(hour));
+    const end = Math.min(now + 1, at(hour + SPAN));
+    if (at(hour + SPAN) <= from) return spans;
+    if (start < end) spans.push({ start, end });
+  }
 };
 
 const heardDays = ({ now, plays }: Pick<HabitsInput, "now" | "plays">): HabitDay[] => {
@@ -189,11 +213,13 @@ const heardHours = (
   const cells = Array.from({ length: SPANS * WEEK }, () => ({
     listenedMs: 0,
     artists: new Map<string, { name: string; listenedMs: number }>(),
+    songs: new Set<number>(),
   }));
   for (const { startedAt, listenedMs, songId } of plays) {
     const date = new Date(startedAt);
     const cell = cells[Math.floor(date.getHours() / SPAN) * WEEK + weekdayOf(date)]!;
     cell.listenedMs += listenedMs;
+    if (songId !== null) cell.songs.add(songId);
     for (const { key, name } of (songId === null ? undefined : artists.get(songId)) ?? []) {
       const heard = cell.artists.get(key);
       if (heard === undefined) cell.artists.set(key, { name, listenedMs });
@@ -204,7 +230,11 @@ const heardHours = (
     let most: { name: string; listenedMs: number } | null = null;
     for (const artist of cell.artists.values())
       if (most === null || artist.listenedMs > most.listenedMs) most = artist;
-    return { listenedMs: cell.listenedMs, artist: most?.name ?? null };
+    return {
+      listenedMs: cell.listenedMs,
+      artist: most?.name ?? null,
+      songs: Math.min(LISTED, cell.songs.size),
+    };
   });
 };
 
@@ -267,31 +297,34 @@ const mostOfAnArtist = (
   return best;
 };
 
-const heardParts = (plays: readonly HabitPlay[]): HabitPart<HabitSong>[] => {
-  const songs = PARTS.map(() => new Map<number, PlayTotals>());
+/** The songs played most in [plays], ranked as Stats ranks songs: an hour's, or a part of the day's. */
+export const habitHourSongs = (plays: readonly HabitPlay[]): readonly HabitSong[] => {
+  const songs = new Map<number, PlayTotals>();
   for (const { startedAt, listenedMs, songId } of plays) {
     if (songId === null) continue;
-    const from = Math.floor(new Date(startedAt).getHours() / PART_HOURS) * PART_HOURS;
-    const part = songs[PARTS.findIndex((each) => each.from === from)]!;
-    const song = part.get(songId);
-    part.set(songId, {
+    const song = songs.get(songId);
+    songs.set(songId, {
       id: songId,
       sortKey: "",
       countedPlays: (song?.countedPlays ?? 0) + 1,
       listenedMs: (song?.listenedMs ?? 0) + listenedMs,
-      latestPlayAt: startedAt,
+      latestPlayAt: Math.max(song?.latestPlayAt ?? 0, startedAt),
     });
   }
-  return PARTS.flatMap(({ id }, at) => {
-    const listed = rankPlays([...songs[at]!.values()], LISTED);
-    return listed.length === 0
-      ? []
-      : [
-          {
-            id,
-            songs: listed.map((song) => ({ songId: song.id, countedPlays: song.countedPlays })),
-          },
-        ];
+  return rankPlays([...songs.values()], LISTED).map(({ id, countedPlays }) => ({
+    songId: id,
+    countedPlays,
+  }));
+};
+
+const heardParts = (plays: readonly HabitPlay[]): HabitPart<HabitSong>[] => {
+  // By six hours of the day, from midnight.
+  const heard: HabitPlay[][] = PARTS.map(() => []);
+  for (const play of plays)
+    heard[Math.floor(new Date(play.startedAt).getHours() / PART_HOURS)]!.push(play);
+  return PARTS.flatMap(({ id, from }) => {
+    const songs = habitHourSongs(heard[from / PART_HOURS]!);
+    return songs.length === 0 ? [] : [{ id, songs }];
   });
 };
 

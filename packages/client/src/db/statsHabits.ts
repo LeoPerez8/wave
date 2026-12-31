@@ -4,12 +4,15 @@
  */
 import {
   daysBefore,
+  habitHourSongs,
+  habitHourSpans,
   habitPlaysFrom,
   habitsFrom,
   statsHabits,
   type HabitArtist,
   type HabitPart,
   type HabitPlay,
+  type HabitSong,
   type HabitsInput,
   type SongPlayTotals,
   type StatsHabits,
@@ -91,17 +94,67 @@ export const statsHabitsInput = (db: LibraryDatabase, now: number): HabitsInput 
   };
 };
 
+/**
+ * The plays of the map's square [cell] (Core's `habitHourSpans`): an index lookup for each of its
+ * weekdays of the last 12 months, so the read never goes over the other hours.
+ */
+export const habitHourPlays = (db: LibraryDatabase, cell: number, now: number): HabitPlay[] =>
+  decodedValues(
+    db,
+    sql`SELECT heard.id, heard.started_at, heard.listened_ms, heard.song_id
+      FROM json_each(${JSON.stringify(habitHourSpans(cell, now))}) AS span
+      CROSS JOIN (SELECT id, started_at, listened_ms, song_id FROM ${LISTED_PLAYS}) AS heard
+      WHERE heard.started_at >= span.value ->> 'start'
+        AND heard.started_at < span.value ->> 'end'`,
+    playRow,
+  );
+
 /** Stats' Habits page, the songs of each part of the day with their rows. */
 export interface StatsHabitsPage extends Omit<StatsHabits, "parts"> {
   readonly parts: readonly HabitPart<Ranked<StatsSong>>[];
 }
 
-interface StatsHabitsReads<E> extends Pick<StatsReads<E>, "songsByIds" | "streamedSongsByIds"> {
-  readonly statsHabitsInput: (now: number) => Effect.Effect<HabitsInput, E>;
+interface HabitSongReads<E> extends Pick<StatsReads<E>, "songsByIds" | "streamedSongsByIds"> {
   readonly shownSongs: (
     ids: readonly number[],
   ) => Effect.Effect<ReadonlyMap<number, SongPlayTotals["song"]>, E>;
 }
+
+interface StatsHabitsReads<E> extends HabitSongReads<E> {
+  readonly statsHabitsInput: (now: number) => Effect.Effect<HabitsInput, E>;
+}
+
+/** Each of [rankings]' songs with its row, in order; one that left the Library is left out. */
+const rowsOf = <E>(
+  store: HabitSongReads<E>,
+  rankings: readonly (readonly HabitSong[])[],
+): Effect.Effect<readonly (readonly Ranked<StatsSong>[])[], E> =>
+  Effect.gen(function* () {
+    const ids = [...new Set(rankings.flat().map(({ songId }) => songId))];
+    if (ids.length === 0) return rankings.map(() => []);
+    const shown = yield* store.shownSongs(ids);
+    const rowOf = yield* songRows(store, [...shown.values()]);
+    return rankings.map((songs) =>
+      songs.flatMap(({ songId, countedPlays }): Ranked<StatsSong>[] => {
+        const song = shown.get(songId);
+        const item = song === undefined ? undefined : rowOf(song);
+        return item === undefined ? [] : [{ item, countedPlays }];
+      }),
+    );
+  });
+
+/** The songs played most in the map's square [cell], as of [now]. */
+export const statsHourSongs = <E>(
+  store: HabitSongReads<E> & {
+    readonly habitHourPlays: (cell: number, now: number) => Effect.Effect<readonly HabitPlay[], E>;
+  },
+  cell: number,
+  now = Date.now,
+): Effect.Effect<readonly Ranked<StatsSong>[], E> =>
+  Effect.gen(function* () {
+    const plays = yield* store.habitHourPlays(cell, now());
+    return (yield* rowsOf(store, [habitHourSongs(plays)]))[0]!;
+  });
 
 /** Stats' Habits page as of [now]. */
 export const statsHabitsPage = <E>(
@@ -110,19 +163,15 @@ export const statsHabitsPage = <E>(
 ): Effect.Effect<StatsHabitsPage, E> =>
   Effect.gen(function* () {
     const { parts, ...habits } = statsHabits(yield* store.statsHabitsInput(now()));
-    const ids = [...new Set(parts.flatMap(({ songs }) => songs.map(({ songId }) => songId)))];
-    if (ids.length === 0) return { ...habits, parts: [] };
-    const shown = yield* store.shownSongs(ids);
-    const rowOf = yield* songRows(store, [...shown.values()]);
+    const rankings = yield* rowsOf(
+      store,
+      parts.map(({ songs }) => songs),
+    );
     return {
       ...habits,
-      parts: parts.flatMap(({ id, songs }) => {
-        const ranking = songs.flatMap(({ songId, countedPlays }): Ranked<StatsSong>[] => {
-          const song = shown.get(songId);
-          const item = song === undefined ? undefined : rowOf(song);
-          return item === undefined ? [] : [{ item, countedPlays }];
-        });
-        return ranking.length === 0 ? [] : [{ id, songs: ranking }];
+      parts: parts.flatMap(({ id }, at) => {
+        const songs = rankings[at]!;
+        return songs.length === 0 ? [] : [{ id, songs }];
       }),
     };
   });
