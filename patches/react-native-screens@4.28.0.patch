@@ -117,7 +117,7 @@ new file mode 100644
 index 0000000..1111111
 --- /dev/null
 +++ b/android/src/main/java/com/swmansion/rnscreens/PageHold.kt
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,60 @@
 +package com.swmansion.rnscreens
 +
 +import android.view.View
@@ -130,12 +130,16 @@ index 0000000..1111111
 + * Wave: the animation of [page] as it opens, and of the screen it covers, which it keeps drawn.
 + * The page fades itself in once its flight leaves (src/motion/PageArrival.tsx). JavaScript decides
 + * when, and may be busy for longer than any time chosen here: this ends just after the page is whole.
++ * [covered] is that other screen, for its own animation only.
 + */
 +internal class PageHold(
 +    page: Screen?,
++    covered: Screen?,
 +) : AlphaAnimation(1f, 1f) {
 +    private val page = WeakReference(page)
++    private val covered = WeakReference(covered)
 +    private var arrival = WeakReference<View>(null)
++    private var layered = false
 +
 +    init {
 +        duration = ENDS_MS
@@ -151,16 +155,103 @@ index 0000000..1111111
 +        return view.alpha < 1f
 +    }
 +
++    private fun layer() {
++        val covered = covered.get() ?: return
++        val view = arrival.get() ?: return
++        layered = true
++        // This runs as the screen is drawn: its layer can only change between two frames.
++        view.post { PageLayers.hold(covered, view) }
++    }
++
 +    override fun getTransformation(
 +        currentTime: Long,
 +        outTransformation: Transformation,
 +    ): Boolean {
-+        if (isArriving()) startTime = currentTime
++        if (isArriving()) {
++            startTime = currentTime
++            if (!layered) layer()
++        }
 +        return super.getTransformation(currentTime, outTransformation)
 +    }
 +
 +    private companion object {
 +        const val ENDS_MS = 50L
++    }
++}
+diff --git a/android/src/main/java/com/swmansion/rnscreens/PageLayers.kt b/android/src/main/java/com/swmansion/rnscreens/PageLayers.kt
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/android/src/main/java/com/swmansion/rnscreens/PageLayers.kt
+@@ -0,0 +1,70 @@
++package com.swmansion.rnscreens
++
++import android.os.SystemClock
++import android.view.View
++import android.view.ViewTreeObserver
++
++/**
++ * Wave: while a page fades in, it and the screen it covers are one picture each. Nothing in either
++ * moves then, yet each frame drew all of both again, once on screen and once more behind every glass
++ * bar: 21 ms a frame over a list of playlists, on a phone that has 16 (#3358).
++ *
++ * The [arrival] gives its layer up in the frame that shows it whole, and [covered] once it's gone.
++ * Whatever ends the opening (Back, a stack replaced), both do as soon as either leaves the window.
++ */
++internal class PageLayers private constructor(
++    private val covered: Screen,
++    private val arrival: View,
++) : ViewTreeObserver.OnPreDrawListener,
++    View.OnAttachStateChangeListener {
++    private val frames = arrival.viewTreeObserver
++    private var wholeAt = UNSET
++
++    private fun begin() {
++        covered.setTransitioning(true)
++        arrival.setLayerType(View.LAYER_TYPE_HARDWARE, null)
++        covered.addOnAttachStateChangeListener(this)
++        arrival.addOnAttachStateChangeListener(this)
++        frames.addOnPreDrawListener(this)
++    }
++
++    private fun end() {
++        covered.removeOnAttachStateChangeListener(this)
++        arrival.removeOnAttachStateChangeListener(this)
++        if (frames.isAlive) frames.removeOnPreDrawListener(this)
++        arrival.setLayerType(View.LAYER_TYPE_NONE, null)
++        covered.setTransitioning(false)
++    }
++
++    override fun onPreDraw(): Boolean {
++        if (arrival.alpha < 1f) return true
++        val now = SystemClock.uptimeMillis()
++        if (wholeAt == UNSET) {
++            wholeAt = now
++            arrival.setLayerType(View.LAYER_TYPE_NONE, null)
++        } else if (now - wholeAt > COVERED_FOR_MS) {
++            end()
++        }
++        return true
++    }
++
++    override fun onViewAttachedToWindow(view: View) = Unit
++
++    override fun onViewDetachedFromWindow(view: View) = end()
++
++    internal companion object {
++        private const val UNSET = -1L
++
++        /** Longer than `PageHold` keeps the covered screen under a whole page. */
++        private const val COVERED_FOR_MS = 100L
++
++        fun hold(
++            covered: Screen,
++            arrival: View,
++        ) {
++            if (arrival.alpha < 1f && arrival.isAttachedToWindow && covered.isAttachedToWindow) {
++                PageLayers(covered, arrival).begin()
++            }
++        }
 +    }
 +}
 diff --git a/android/src/main/java/com/swmansion/rnscreens/PageLeave.kt b/android/src/main/java/com/swmansion/rnscreens/PageLeave.kt
@@ -267,7 +358,7 @@ index 1111111..2222222 100644
          enter: Boolean,
          nextAnim: Int,
      ): Animation? {
-+        if (nextAnim == R.anim.rns_page_hold) return PageHold(screen.container?.topScreen)
++        if (nextAnim == R.anim.rns_page_hold) return PageHold(screen.container?.topScreen, screen.takeIf { !enter })
 +        if (nextAnim == R.anim.rns_page_leave) return PageLeave(PageClose.holding, 0f)
 +        if (nextAnim == R.anim.rns_page_stay) return PageLeave(PageClose.holding, 1f)
          // Ensure onCreateAnimator is called

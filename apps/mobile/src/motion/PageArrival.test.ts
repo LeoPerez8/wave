@@ -344,3 +344,22 @@ test("the screen under a page is whole for as long as the page isn't", () => {
       "one clock for both",
     );
 });
+
+test("while a page fades in, the screen under it is one picture and not drawn whole each frame", () => {
+  const rnscreens = "java/com/swmansion/rnscreens";
+  assert.match(
+    android(`${rnscreens}/ScreenStackFragment.kt`),
+    /R\.anim\.rns_page_hold\) return PageHold\(screen\.container\?\.topScreen, screen\.takeIf \{ !enter \}\)/,
+  );
+  const layers = android(`${rnscreens}/PageLayers.kt`);
+  const ends = /private fun end\(\) \{([\s\S]*?)\n {4}\}/.exec(layers)?.[1] ?? "";
+  assert.match(ends, /arrival\.setLayerType\(View\.LAYER_TYPE_NONE/);
+  assert.match(
+    ends,
+    /covered\.setTransitioning\(false\)/,
+    "a list kept as a picture scrolls badly",
+  );
+  const keeps = Number(/COVERED_FOR_MS = (\d+)L/.exec(layers)?.[1]);
+  const holds = Number(/ENDS_MS = (\d+)L/.exec(android(`${rnscreens}/PageHold.kt`))?.[1]);
+  assert.ok(keeps > holds, "it is one picture for as long as it is under the page");
+});
