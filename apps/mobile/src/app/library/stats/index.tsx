@@ -75,7 +75,7 @@ export default function StatsScreen() {
     <View className="flex-1 bg-background">
       <PageTopGradient />
       <FlightStage flight={flight} />
-      <ScreenHeader title={strings.home.sections.stats} titleFlight={flight} />
+      <ScreenHeader title={strings.home.sections.stats} />
       <HeldAnimatedScrollView
         ref={scrollRef}
         scrollEventThrottle={16}

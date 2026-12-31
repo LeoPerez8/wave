@@ -35,6 +35,7 @@ export const playbackTextEn = {
   checkYourConnectionAndTryAgain: "Check your connection and try again.",
   clear: "Clear",
   clearSearch: "Clear search",
+  completeWithValue: (name: string) => `Complete with ${name}`,
   /** Search's shelf of community playlists (docs/spec.md, Language). */
   communityPlaylists: "Community playlists",
   closeNowPlaying: "Close Now Playing",

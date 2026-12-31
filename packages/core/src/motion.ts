@@ -79,12 +79,22 @@ export const MOTION_MS = {
   playerToAlbum: 720,
   /** The Search button's glyph flying into the field and drawing its underline, and back. */
   searchGlyph: 520,
+  /** Recognize's bars spreading along Search's field and going down to its card, and back. */
+  recognizeGrowth: 900,
+  /** The rest of an artist's name turning to ink in Search's field once taken. */
+  nameCompleted: 260,
+  /** A tapped Search filter sliding to the front of the pills, and its section rising. */
+  filterToFront: 420,
+  /** How much later each pill makes room for it than the one before. */
+  filterStagger: 20,
   /** A genre family's bar splitting into its genres' bars, and closing again. */
   familySplit: 760,
   /** A tapped portrait growing into the artist page's photo, and back. */
   portraitToPage: 620,
-  /** A tapped genre's name growing into its page's title, and back. */
-  genreToPage: 560,
+  /** A tapped row's name growing into its page's title, and back. */
+  rowToPage: 560,
+  /** A tapped playlist's covers parting, growing and joining as its page's cover, and back. */
+  mosaicToPage: 680,
   /** An accepted invite's bar folding into your picture, which then rises to the members line. */
   inviteFold: 340,
   inviteRise: 560,

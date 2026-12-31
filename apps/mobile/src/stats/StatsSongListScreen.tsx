@@ -57,7 +57,7 @@ export function StatsSongListScreen({
     <View className="flex-1 bg-background">
       <PageTopGradient />
       <FlightStage flight={flight} />
-      <ScreenHeader title={title} titleFlight={flight} titleCarried={titleCarried} />
+      <ScreenHeader title={title} titleCarried={titleCarried} />
       {songs?.length === 0 ? (
         <View style={{ paddingHorizontal: grid.margin }}>{empty}</View>
       ) : (

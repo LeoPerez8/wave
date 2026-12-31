@@ -58,11 +58,14 @@ const [{ openRecognize }] = await loadWithStubs<[typeof import("./RecognizeCard.
       "export const cancelYtDownload=null, downloadYtSong=null, useYtDownloadStatus=()=>globalThis.__recognition.status??null;",
     ),
     "@/overlay/overlay": stubModule(
-      "export const openOverlay=({render})=>{globalThis.__recognition.card=render(()=>{});return {};};",
+      `import {createContext} from ${JSON.stringify(import.meta.resolve("react"))}; export const OverlayId=createContext(undefined), whenOverlayCloses=null; export const openOverlay=({render})=>{globalThis.__recognition.card=render(()=>{});return {};};`,
     ),
     "@/theme/useThemeColor": stubModule('export const useThemeColor=()=>"ink";'),
     "./resolveRecognitionSave": stubModule("export const resolveRecognitionSave=null;"),
     "./microphone": stubModule("export const hasMicrophone=null;"),
+    "./RecognizeGrowth": stubModule(
+      "export const RecognizeLanding=({children})=>children, recognizeGrowing=()=>undefined, foldRecognize=null, finishRecognizeGrowth=null;",
+    ),
     "./recognizeDeps": stubModule("export const recognizeDeps=()=>({});"),
     "@wave/client/recognizeSession": stubModule(
       "export const startRecognizeSession=(_,source,show)=>{globalThis.__recognition.show=show;return {cancel(){}};};",

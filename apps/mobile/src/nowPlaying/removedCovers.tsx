@@ -67,12 +67,16 @@ const undone = makeExternalStore<
   (Removal & { readonly from: ReadonlyMap<string, OverlayRect> }) | null
 >(null);
 
-/** The covers of [entries], about to leave the queue: read before it changes. */
+/**
+ * The covers the toast may show of [entries], about to leave the queue: read before it changes.
+ * Each one measures the list, so a long selection reads no more than the stack holds, and one
+ * for the playing song, which stays.
+ */
 export const coversOf = (
   entries: readonly { readonly key: string; readonly trackId: string }[],
 ): ReadonlyMap<string, Cover> =>
   new Map(
-    entries.map(({ key, trackId }) => {
+    entries.slice(0, STACK + 1).map(({ key, trackId }) => {
       const track = queueTracks.get().get(trackId);
       return [key, { key, uri: artworkUri(track, "thumbnail"), from: coverInSight?.(key) }];
     }),

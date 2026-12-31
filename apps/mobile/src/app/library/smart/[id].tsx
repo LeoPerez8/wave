@@ -81,6 +81,7 @@ import { SongList } from "@/songs/SongList";
 import { mixedSongEntry, openMixedSongActions, runMixedSongSwipe } from "@/songs/mixedSongs";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import type { SongListEntry } from "@/songs/songListSources";
+import { playsOffline, usePlayableFirst } from "@/songs/usePlayableFirst";
 
 type Listed = MixedSong<NativeYtSong, SongRow>;
 
@@ -180,7 +181,8 @@ const useOpenedSmartPlaylist = (
  * the new one is ready: no spinner, no skeleton. With a newer Wave's rules it
  * says to update Wave, with See Updates, and nothing plays or opens the
  * editor; its menu still has Restore Original. Playing records the
- * playlist's context and queues the list as the page shows it.
+ * playlist's context and queues the list as the page shows it. Offline a while, the songs that
+ * play come first (`usePlayableFirst`).
  */
 export default function SmartPlaylistScreen() {
   const { id = "" } = useLocalSearchParams<{ id: string }>();
@@ -358,45 +360,53 @@ function SmartPlaylistSongs({
   const isOnline = useSyncExternalStore(subscribeConnectivity, online);
   // Before the first lookup (Home's focus or the daily task starts it), the page waits for it.
   const loading = playlist.status === "loading";
-  const items = useMemo(
-    (): readonly Item[] =>
-      playlist.songs.flatMap((entry, place): Item[] => {
-        const song = listed(entry);
-        const key = song.source === "library" ? `l${song.track.id}` : `s${song.song.videoId}`;
-        const row: Item = {
-          type: "song",
-          key,
-          song,
-          place,
-          plays: entry.plays,
-          position: entry.position,
-          takesOut: takeOutPlace(playlist.id, entry),
-        };
-        if (entry.release?.first !== true) return [row];
-        return [
-          {
-            type: "release",
-            key: `r${entry.release.key}`,
-            line: madeForYouReleaseLine(entry.release, strings, language),
-          },
-          row,
-        ];
-      }),
-    [playlist, strings, language],
-  );
-  const songs = useMemo(() => playlist.songs.map(listed), [playlist]);
-  const context = useMemo(() => smartPlayContext(playlist.id), [playlist]);
+  const context = useMemo(() => smartPlayContext(playlist.id), [playlist.id]);
+  const order = usePlayableFirst(playlist.songs, listed, context);
+  const items = useMemo((): readonly Item[] => {
+    const lines = new Set<string>();
+    return order.rows.flatMap((entry, place): Item[] => {
+      const song = listed(entry);
+      const key = song.source === "library" ? `l${song.track.id}` : `s${song.song.videoId}`;
+      const row: Item = {
+        type: "song",
+        key,
+        song,
+        place,
+        plays: entry.plays,
+        position: entry.position,
+        takesOut: takeOutPlace(playlist.id, entry),
+      };
+      const { release } = entry;
+      if (release === undefined || release.key === order.rows[place - 1]?.release?.key)
+        return [row];
+      // Offline, a release has a line over its songs that play and one over the others.
+      const again = lines.has(release.key);
+      lines.add(release.key);
+      return [
+        {
+          type: "release",
+          key: again ? `r${release.key}:others` : `r${release.key}`,
+          line: madeForYouReleaseLine(release, strings, language),
+        },
+        row,
+      ];
+    });
+  }, [playlist.id, order.rows, strings, language]);
   // The queue is the list as the page shows it: playing freezes it.
   const play = useCallback(
     (start: number | undefined, shuffle = false) =>
-      void playDiscoverSongs(songs, start, context, { shuffle }),
-    [songs, context],
+      void playDiscoverSongs((shuffle ? order.shuffled : order.rows).map(listed), start, context, {
+        shuffle,
+      }),
+    [order.shuffled, order.rows, context],
   );
 
-  const streams = playlist.songs.filter((entry) => entry.source === "stream").length;
+  const streams = playlist.songs.some((entry) => entry.source === "stream");
   const offlineLine =
-    !isOnline && streams > 0
-      ? strings.madeForYou.offlineCount(playlist.songs.length - streams)
+    !isOnline && streams
+      ? strings.madeForYou.offlineCount(
+          playlist.songs.filter((entry) => playsOffline(listed(entry))).length,
+        )
       : null;
   const countLine = smartPlaylistCountLine(
     playlist,
@@ -547,6 +557,7 @@ function SmartPlaylistSongs({
       <ScreenHeader actions={menu} />
       <SongList
         {...listProps}
+        {...order.listProps}
         ref={list}
         className="flex-1"
         data={items}

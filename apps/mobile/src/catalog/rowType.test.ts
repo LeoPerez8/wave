@@ -28,6 +28,7 @@ const NOT_LIST_ROWS: Readonly<Record<string, string>> = {
   "overlay/CardHeading.tsx": "a menu's heading",
   "overlay/ToastHost.tsx": "a toast's action",
   "playback/MiniPlayer.tsx": "the mini player, which keeps its type (#2850)",
+  "search/ArtistCompletion.tsx": "the search field's own text, completed",
   "settings/DownloadsList.tsx": "a download group's heading",
   "settings/LookMenu.tsx": "a menu's heading",
   "settings/LookPreviewBar.tsx": "the previewed look's name",

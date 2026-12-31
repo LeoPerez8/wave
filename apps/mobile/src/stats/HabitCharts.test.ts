@@ -36,6 +36,9 @@ const [{ HoursMap }] = await loadWithStubs<[typeof import("./HabitCharts.tsx")]>
     "./dayFlight": stubModule("export const startDayFlight = () => {};"),
     "@/components/Text": stubModule('export const Text = "Text";'),
     "@/components/ScreenHeader": stubModule("export const useOverlayHeaderHeight = () => 80;"),
+    "@/catalog/SwipeableRow": stubModule(`
+      import { createContext } from ${JSON.stringify(import.meta.resolve("react"))};
+      export const ClearRowsContext = createContext(false);`),
     "@/catalog/Artwork": stubModule('export const Artwork = "Artwork";'),
     "@/songs/SongList": stubModule('export const SongPreview = "SongPreview";'),
     "@/songs/mixedSongs": stubModule("export const mixedSongEntry = () => ({});"),

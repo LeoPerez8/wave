@@ -1,59 +1,68 @@
-import type { SearchFilter } from "@wave/core";
-import { useLayoutEffect, useRef } from "react";
-import { ScrollView, View, type ScrollViewInstance, type ViewInstance } from "react-native";
+import { MOTION_MS, SEARCH_FILTERS, searchFilterShifts, type SearchFilter } from "@wave/core";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  ScrollView,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+  type ScrollViewInstance,
+} from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from "react-native-reanimated";
 
 import { grid } from "@/catalog/grid";
 import { FILTER_PILL_CHECK_WIDTH, FILTER_PILL_SLOP, FilterPill } from "@/components/FilterPill";
 import { useLocalisation } from "@/localisation/localisation";
-import { useReducedMotion } from "@/motion/motionDuration";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
+
+const GAP = 4;
+const SLIDE = Easing.inOut(Easing.cubic);
+
+type Widths = Record<SearchFilter, number>;
+type Props = {
+  on: readonly SearchFilter[];
+  onToggle: (filter: SearchFilter) => void;
+};
 
 /**
  * Search's filter pills (#1815), a carousel under the field that runs edge to edge to show it
- * scrolls: [pills] in the carousel's order (Core's `SEARCH_FILTERS`), shown before anything is
- * typed too.
+ * scrolls, shown before anything is typed too. Those [on] stand at its front, the last one tapped
+ * first (#3331), and the others stay in sight after them.
  * An on pill deepens its neutral fill and adds an accent check mark, so selection is clear without
  * making the filter row heavy. Each is announced with its selected state; tapping toggles it.
  */
-export function SearchFilterPills({
-  pills,
-  on,
-  onToggle,
-}: {
-  pills: readonly SearchFilter[];
-  on: readonly SearchFilter[];
-  onToggle: (filter: SearchFilter) => void;
-}) {
+export function SearchFilterPills(props: Props) {
+  const { language } = useLocalisation();
+  const { fontScale } = useWindowDimensions();
+  // Other words or letter sizes are other widths, measured anew.
+  return <Pills key={`${language}:${fontScale}`} {...props} />;
+}
+
+function Pills({ on, onToggle }: Props) {
   const { strings } = useLocalisation();
   const reduced = useReducedMotion();
   const strip = useRef<ScrollViewInstance>(null);
-  const items = useRef<Partial<Record<SearchFilter, ViewInstance | null>>>({});
-  const previous = useRef(on);
-  useLayoutEffect(() => {
-    const added = on.find((filter) => !previous.current.includes(filter));
-    previous.current = on;
-    const row = strip.current;
-    const item = added && items.current[added];
-    if (!row || !item) return;
-
-    // Project the selected pill's final width; its check is still animating into the row.
-    const viewport = row.getBoundingClientRect();
-    const target = item.getBoundingClientRect();
-    const expandedTarget = { left: target.left, right: target.right + FILTER_PILL_CHECK_WIDTH };
-    let { left, right } = expandedTarget;
-    for (const filter of on) {
-      if (filter === added) continue;
-      const other = items.current[filter]?.getBoundingClientRect();
-      if (!other) continue;
-      left = Math.min(left, other.left);
-      right = Math.max(right, other.right);
-    }
-    // Show all checks if they fit. Otherwise the new choice takes priority.
-    if (right - left > viewport.width) ({ left, right } = expandedTarget);
-    const delta = Math.min(
-      Math.floor(left - viewport.left),
-      Math.max(0, Math.ceil(right - viewport.right)),
-    );
-    if (delta !== 0) row.scrollTo({ x: row.scrollLeft + delta, animated: !reduced });
+  const measured = useRef<Partial<Widths>>({});
+  /** Each pill's width without its check, once all are laid out. */
+  const [widths, setWidths] = useState<Widths | null>(null);
+  const checkOf = (filter: SearchFilter) => (on.includes(filter) ? FILTER_PILL_CHECK_WIDTH : 0);
+  const measure = (filter: SearchFilter, width: number): void => {
+    // Only at rest, as first laid out: later layouts come from a check on its way.
+    if (measured.current[filter] !== undefined) return;
+    measured.current[filter] = width - checkOf(filter);
+    const { songs, coversAndRemixes, albums, artists, lyrics } = measured.current;
+    if (songs && coversAndRemixes && albums && artists && lyrics)
+      setWidths({ songs, coversAndRemixes, albums, artists, lyrics });
+  };
+  const count = useRef(on.length);
+  useEffect(() => {
+    const chosen = on.length > count.current;
+    count.current = on.length;
+    if (chosen) strip.current?.scrollTo({ x: 0, animated: !reduced });
   }, [on, reduced]);
   const labels: Readonly<Record<SearchFilter, string>> = {
     songs: strings.playbackText.songs,
@@ -62,7 +71,8 @@ export function SearchFilterPills({
     artists: strings.playbackText.artists,
     lyrics: strings.playbackText.lyricsSearchSection,
   };
-  if (pills.length === 0) return null;
+  const shifts =
+    widths && searchFilterShifts(on, (filter) => widths[filter] + checkOf(filter), GAP);
   return (
     <ScrollView
       ref={strip}
@@ -72,30 +82,73 @@ export function SearchFilterPills({
       accessibilityLabel={strings.playbackText.searchFilters}
       style={{ flexGrow: 0 }}
       contentContainerStyle={{
-        gap: 4,
+        gap: GAP,
         paddingHorizontal: grid.margin,
       }}
     >
-      {pills.map((filter) => {
-        const selected = on.includes(filter);
-        return (
-          <View
-            key={filter}
-            ref={(view) => {
-              items.current[filter] = view;
-            }}
-            style={{ paddingVertical: FILTER_PILL_SLOP }}
-          >
-            <FilterPill
-              label={labels[filter]}
-              selected={selected}
-              style={{ paddingHorizontal: 6 }}
-              onPress={() => onToggle(filter)}
-              appearance="search"
-            />
-          </View>
-        );
-      })}
+      {SEARCH_FILTERS.map((filter, index) => (
+        <Place
+          key={filter}
+          shift={shifts?.[filter]}
+          // The tapped pill leaves first, and the others make room one after another.
+          delay={on[0] === filter ? 0 : MOTION_MS.filterStagger * (index + 1)}
+          onWidth={(width) => measure(filter, width)}
+        >
+          <FilterPill
+            label={labels[filter]}
+            selected={on.includes(filter)}
+            style={{ paddingHorizontal: 6 }}
+            onPress={() => onToggle(filter)}
+            appearance="search"
+          />
+        </Place>
+      ))}
     </ScrollView>
+  );
+}
+
+/**
+ * A pill, [shift] dp from its own place in the row. Only its drawing moves: moving its view in the
+ * tree would take a screen reader's focus off it.
+ */
+function Place({
+  shift,
+  delay,
+  onWidth,
+  children,
+}: {
+  /** Undefined until the row is measured. */
+  shift: number | undefined;
+  delay: number;
+  onWidth: (width: number) => void;
+  children: ReactNode;
+}) {
+  const reduced = useReducedMotion();
+  const x = useSharedValue(shift ?? 0);
+  const last = useRef(shift);
+  useEffect(() => {
+    if (shift === undefined || shift === last.current) return;
+    const jumps = reduced || last.current === undefined;
+    last.current = shift;
+    x.set(
+      jumps
+        ? shift
+        : withDelay(
+            motionDuration(delay),
+            withTiming(shift, {
+              ...timingConfig(motionDuration(MOTION_MS.filterToFront)),
+              easing: SLIDE,
+            }),
+          ),
+    );
+  }, [shift, delay, reduced, x]);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  return (
+    <Animated.View
+      onLayout={({ nativeEvent }: LayoutChangeEvent) => onWidth(nativeEvent.layout.width)}
+      style={[{ paddingVertical: FILTER_PILL_SLOP }, style]}
+    >
+      {children}
+    </Animated.View>
   );
 }

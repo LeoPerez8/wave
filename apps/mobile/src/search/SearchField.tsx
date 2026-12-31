@@ -1,7 +1,7 @@
 import { ICON } from "@wave/core";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import IconX from "@tabler/icons-react-native/IconX";
-import { type ComponentRef, type Ref, useEffect, useState } from "react";
+import { type ComponentRef, type Ref, useEffect, useRef, useState } from "react";
 import { StyleSheet, type TextInput, View } from "react-native";
 import Animated, {
   Easing,
@@ -18,12 +18,15 @@ import { IconButton } from "@/components/IconButton";
 import { RecognizeIcon } from "@/components/RecognizeIcon";
 import { TextField } from "@/components/TextField";
 import { Crossfade } from "@/motion/Crossfade";
-import { FlightEnd, useFlightProgress } from "@/motion/FlightLayer";
+import { FlightEnd, useFlightAway, useFlightProgress } from "@/motion/FlightLayer";
+import type { Measurable } from "@/motion/measureRect";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { textStyle } from "@/components/textVariants";
 import { countTyping } from "@/lib/interactionCounts";
+import { RECOGNIZE_FLIGHT, RECOGNIZE_PART } from "@/recognize/RecognizeGrowth";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { ArtistCompletion, type Completions } from "./ArtistCompletion";
 import { FieldGlyph } from "./glyphFlight";
 
 /** What the owner types: Body, in ink. */
@@ -46,7 +49,11 @@ const styles = StyleSheet.create({
   glyph: { alignSelf: "flex-start" },
   line: { height: StyleSheet.hairlineWidth, transformOrigin: "right" },
   words: { flex: 1 },
+  unseen: { color: "transparent" },
 });
+
+/** The button was tapped: where it and the field are, for the bars that grow from it. */
+type OnRecognize = (from: { button: Measurable | null; field: Measurable | null }) => void;
 
 type Props = {
   ref?: Ref<ComponentRef<typeof TextInput>>;
@@ -65,11 +72,13 @@ type Props = {
   /** The field took or lost the focus. */
   onFocusChange?: (focused: boolean) => void;
   /** Search's own field: a Recognize Song button holds the clear button's cell while the field is empty. */
-  onRecognize?: () => void;
+  onRecognize?: OnRecognize;
   /** The clear button was tapped, after the field was emptied (Search turns its filter pills off). */
   onClear?: () => void;
   /** Search's own field: the flight that brings its glyph, with the underline drawn behind it. */
   glyphFlight?: string;
+  /** Search's own field: the artist whose name it offers to complete. */
+  completions?: Completions;
 };
 
 /**
@@ -93,7 +102,11 @@ export function SearchField({
   onRecognize,
   onClear,
   glyphFlight = "",
+  completions,
 }: Props) {
+  const row = useRef<ComponentRef<typeof View>>(null);
+  const caret = useRef({ text: value, end: value.length });
+  const [caretInside, setCaretInside] = useState(false);
   const { strings } = useLocalisation();
   const [separator, accent] = useThemeColor(["separator", "accent"]);
   const [focused, setFocused] = useState(false);
@@ -116,42 +129,80 @@ export function SearchField({
   const words = useAnimatedStyle(() => ({
     opacity: empty ? interpolate(arrival.get(), WORDS_WINDOW, [0, 1], "clamp") : 1,
   }));
+  const input = (unseen: boolean) => (
+    <TextField
+      ref={ref}
+      className={FIELD_TEXT.className}
+      style={[
+        FIELD_TEXT.style,
+        { height: grid.row, padding: 0, minWidth: 0 },
+        unseen && styles.unseen,
+      ]}
+      value={value}
+      onChangeText={(text) => {
+        countTyping();
+        caret.current.text = text;
+        // Android may say where the caret is before what was typed or deleted.
+        if (caret.current.end >= text.length) setCaretInside(false);
+        onChange(text);
+      }}
+      onSelectionChange={
+        completions === undefined
+          ? undefined
+          : ({ nativeEvent: { selection } }) => {
+              caret.current.end = selection.end;
+              setCaretInside(
+                selection.start !== selection.end || selection.end < caret.current.text.length,
+              );
+            }
+      }
+      onSubmitEditing={onSubmit}
+      onLayout={onLayout}
+      onFocus={() => {
+        setFocused(true);
+        onFocusChange?.(true);
+      }}
+      onBlur={() => {
+        setFocused(false);
+        onFocusChange?.(false);
+      }}
+      autoFocus={autoFocus}
+      placeholder={placeholder}
+      returnKeyType="search"
+      autoCapitalize="none"
+      autoCorrect={false}
+      accessibilityLabel={accessibilityLabel}
+    />
+  );
   return (
     <View>
-      <View className="flex-row items-center" style={{ height: grid.row }}>
+      <View
+        ref={row}
+        collapsable={false}
+        className="flex-row items-center"
+        style={{ height: grid.row }}
+      >
         <View style={{ width: grid.stateCell }}>
           <FlightEnd flight={glyphFlight} part="glyph" style={styles.glyph}>
             <FieldGlyph />
           </FlightEnd>
         </View>
         <Animated.View style={[styles.words, words]}>
-          <TextField
-            ref={ref}
-            className={FIELD_TEXT.className}
-            style={[FIELD_TEXT.style, { height: grid.row, padding: 0, minWidth: 0 }]}
-
-            value={value}
-            onChangeText={(text) => {
-              countTyping();
-              onChange(text);
-            }}
-            onSubmitEditing={onSubmit}
-            onLayout={onLayout}
-            onFocus={() => {
-              setFocused(true);
-              onFocusChange?.(true);
-            }}
-            onBlur={() => {
-              setFocused(false);
-              onFocusChange?.(false);
-            }}
-            autoFocus={autoFocus}
-            placeholder={placeholder}
-            returnKeyType="search"
-            autoCapitalize="none"
-            autoCorrect={false}
-            accessibilityLabel={accessibilityLabel}
-          />
+          {completions === undefined ? (
+            input(false)
+          ) : (
+            <ArtistCompletion
+              typed={value}
+              completions={completions}
+              ready={focused && !caretInside}
+              onTake={(name) => {
+                caret.current = { text: name, end: name.length };
+                onChange(name);
+              }}
+            >
+              {input}
+            </ArtistCompletion>
+          )}
         </Animated.View>
         <View style={{ width: TARGET, height: TARGET, marginRight: -OVERHANG }}>
           <Crossfade
@@ -172,19 +223,31 @@ export function SearchField({
                 iconSize={ICON.button.size}
               />
             ) : onRecognize !== undefined ? (
-              <IconButton
-                icon={RecognizeIcon}
-                label={strings.playbackText.recognizeSong}
-                onPress={onRecognize}
-                tone="secondary"
-                size={TARGET}
-                iconSize={ICON.button.size}
-              />
+              <RecognizeButton onPress={(button) => onRecognize({ button, field: row.current })} />
             ) : null}
           </Crossfade>
         </View>
       </View>
       <Animated.View style={[styles.line, line]} />
+    </View>
+  );
+}
+
+/** Recognize Song's button, away while its bars are on their way to the card and back. */
+function RecognizeButton({ onPress }: { onPress: (button: Measurable | null) => void }) {
+  const { strings } = useLocalisation();
+  const cell = useRef<ComponentRef<typeof View>>(null);
+  const away = useFlightAway(RECOGNIZE_FLIGHT, RECOGNIZE_PART, "from");
+  return (
+    <View ref={cell} collapsable={false} style={{ opacity: away ? 0 : 1 }}>
+      <IconButton
+        icon={RecognizeIcon}
+        label={strings.playbackText.recognizeSong}
+        onPress={() => onPress(cell.current)}
+        tone="secondary"
+        size={TARGET}
+        iconSize={ICON.button.size}
+      />
     </View>
   );
 }

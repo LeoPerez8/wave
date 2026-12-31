@@ -17,6 +17,23 @@ test("title and short queries keep their top result, as do equally good timed ma
   assert.equal(searchLeadSong("other", true, [{ id: "plain", timed: false }]), "other");
 });
 
+test("songs chosen by the pills are selected in the order their sections stand", () => {
+  const input = {
+    phrase: false,
+    current: true,
+    matches: [],
+    lead: null,
+    songs: ["a"],
+    covers: ["b"],
+    total: 1,
+    identity: (id: string) => id,
+  };
+  const chosen = (...sections: ("songs" | "coversAndRemixes" | "albums")[]) =>
+    searchSongGroups({ ...input, sections }).selectable;
+  assert.deepEqual(chosen("songs", "coversAndRemixes"), ["a", "b"]);
+  assert.deepEqual(chosen("coversAndRemixes", "albums", "songs"), ["b", "a"]);
+});
+
 test("only current phrase matches leave Songs, and the cap counts unseen tracks", () => {
   const input = {
     sections: [],

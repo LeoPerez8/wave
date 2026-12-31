@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { grid } from "@/catalog/grid";
 import { FlightEnd, useFlightAway, useFlightProgress } from "@/motion/FlightLayer";
+import { usePageFlight } from "@/motion/pageFlight";
+import { TitleEnd } from "@/motion/rowPage";
 import { sceneStep } from "@/motion/sceneStep";
 import { usePageScroll, usePageScrollStart } from "@/pageGradient/pageScroll";
 import { usePageGradient } from "@/settings/pageGradient";
@@ -39,14 +41,13 @@ export function useOverlayHeaderHeight(): number {
 function HeaderTitle({
   title,
   titleLongPress,
-  flight,
   carried,
 }: {
   title: string;
   titleLongPress: TitleLongPress | undefined;
-  flight: string | undefined;
   carried: string | undefined;
 }) {
+  const flight = usePageFlight();
   const scroll = usePageScroll();
   const start = usePageScrollStart();
   const shrink = useAnimatedStyle(() => {
@@ -86,13 +87,9 @@ function HeaderTitle({
   return (
     // The title hugs its text, so a long press's highlight does too, up to the row's room.
     <View className="mr-1 flex-1 items-start">
-      {flight ? (
-        <FlightEnd flight={flight} part="name" size={LARGE_TITLE_SIZE} style={HUGS}>
-          {words}
-        </FlightEnd>
-      ) : (
-        <View style={HUGS}>{words}</View>
-      )}
+      <TitleEnd title={title} size={LARGE_TITLE_SIZE} style={HUGS}>
+        {words}
+      </TitleEnd>
     </View>
   );
 }
@@ -166,7 +163,6 @@ export function ScreenHeader({
   actions,
   overlay = false,
   rowStyle,
-  titleFlight,
   titleCarried,
 }: {
   title?: string | undefined;
@@ -180,9 +176,7 @@ export function ScreenHeader({
   overlay?: boolean;
   /** An animated style for the row of an [overlay] header. */
   rowStyle?: ComponentProps<typeof Animated.View>["style"];
-  /** The flight that brings the title from the row tapped, as its `name`. */
-  titleFlight?: string | undefined;
-  /** The only letters of the title it brings; the others fade in round them. */
+  /** The only letters of the title the page's flight brings; the others fade in round them. */
   titleCarried?: string | undefined;
 }) {
   const insets = useSafeAreaInsets();
@@ -198,12 +192,7 @@ export function ScreenHeader({
           <CompactTitle />
         </View>
       ) : (
-        <HeaderTitle
-          title={title}
-          titleLongPress={titleLongPress}
-          flight={titleFlight}
-          carried={titleCarried}
-        />
+        <HeaderTitle title={title} titleLongPress={titleLongPress} carried={titleCarried} />
       )}
       {title !== undefined && <TitleMenuButton titleLongPress={titleLongPress} />}
       {actions}
