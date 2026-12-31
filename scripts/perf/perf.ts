@@ -10,6 +10,8 @@
 //        (--read-only: a phone with a real user's data, e.g. the weak reference phone; no install,
 //        kill, log clear or compile, only scenarios that change nothing; docs/agents/weak-phone.md)
 //        (--wait-idle: waits for an idle Wave before each touch, as `ab` does)
+//        (--idle-below <ms>, also for `ab`: the CPU a second Wave counts as idle under, 150 by default;
+//        raise it over a steady rate both builds share, which the numbers leave out anyway, #3318)
 //        (--launch-settle: how long a launch settles before the steps, the fixture's launchSettleMs
 //        by default; a longer one lets the launch's background work start, e.g. a --stale scan)
 //        (--scenario glass runs the glass comparison's scenarios; --glass needs a perf build)
@@ -184,6 +186,7 @@ const { values, positionals } = parseArgs({
     "data-b": { type: "string" },
     "during-work": { type: "boolean", default: false },
     "wait-idle": { type: "boolean", default: false },
+    "idle-below": { type: "string" },
     again: { type: "boolean", default: false },
   },
 });
@@ -475,6 +478,9 @@ const sha256 = (file: string): string =>
 const perfOptions = (
   over: Pick<RunOptions, "label" | "scenarios" | "out" | "apkFile"> & Partial<RunOptions>,
 ): RunOptions => {
+  const idleBelow = values["idle-below"] === undefined ? undefined : Number(values["idle-below"]);
+  if (idleBelow !== undefined && !(idleBelow > 0))
+    fail(`--idle-below takes ms of CPU a second, not ${values["idle-below"]}`);
   const manual: Record<string, string> = {};
   for (const pair of values.meta) {
     const at = pair.indexOf("=");
@@ -504,6 +510,7 @@ const perfOptions = (
         : Number(values["launch-settle"]),
     memoryIdleMs: fixture.memoryIdleMs,
     flushTimeoutMs: fixture.flushTimeoutMs,
+    ...(idleBelow === undefined ? {} : { quietMsPerS: idleBelow }),
     playing: values.playing,
     commit: values.commit ?? null,
     runnerCommit: gitCommit(),

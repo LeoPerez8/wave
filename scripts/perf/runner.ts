@@ -116,6 +116,8 @@ export interface RunOptions {
    * (`perf.ts ab`, #2258).
    */
   readonly quietBeforeTouch?: boolean;
+  /** The CPU a second, in ms, Wave counts as idle under; [QUIET_MS_PER_S] when unset (#3318). */
+  readonly quietMsPerS?: number;
   /**
    * The phone holds a real user's data (the weak reference phone, #1550): Wave is never
    * killed or restarted, the phone's log is never cleared, nothing is installed or
@@ -631,7 +633,7 @@ export const runPerf = async (
             };
       const msPerS = idle === null ? Infinity : idle.processMs;
       const waitedMs = elapsedMs(readings[0] ?? null, to) ?? polls * QUIET_POLL_MS;
-      if (span === QUIET_SPAN_POLLS && msPerS < QUIET_MS_PER_S)
+      if (span === QUIET_SPAN_POLLS && msPerS < (options.quietMsPerS ?? QUIET_MS_PER_S))
         return { reached: true, waitedMs, msPerS: Math.round(msPerS), idle };
       if (waitedMs >= QUIET_TIMEOUT_MS)
         return {

@@ -351,6 +351,11 @@ const OPEN_SONGS: readonly Action[] = [
   { kind: "tap", target: { text: "Songs" } },
 ];
 
+/** The letters down the right edge of a list. */
+const SIDE_INDEX: Target = { desc: "Alphabet index" };
+/** Taste and Library's chart of decades, whose middle is a bar: a tap there opens that decade. */
+const DECADES: Target = { desc: "60, 70, 80, 90, 00, 10, 20" };
+
 /** [song]'s row held until its menu opens, then the menu's Select: selection mode with it checked. */
 const selectSong = (song: string): readonly Action[] => [
   { kind: "hold", target: { descPrefix: song }, durationMs: 800 },
@@ -553,6 +558,69 @@ export const SCENARIOS: readonly Scenario[] = [
       "Stats and back (#2691), from Home flung to its end, where Stats has the only See all in sight.",
     setup: Array.from({ length: 14 }, (): Action => ({ kind: "fling", direction: "up" })),
     steps: () => pushPop({ desc: "See all" }),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "push-album",
+    readOnly: true,
+    byName: true,
+    summary: "Library › Albums › Amber Bridges, the seed's first album, and back (#3318).",
+    setup: [
+      { kind: "tap", target: tab("Library") },
+      { kind: "tap", target: { text: "Albums" } },
+    ],
+    steps: () => pushPop({ descPrefix: "Amber Bridges, " }),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "stats-decade",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Home's end › Stats › Taste and Library › a decade's bar, and back out of each (#3318).",
+    setup: Array.from({ length: 20 }, (): Action => ({ kind: "fling", direction: "up" })),
+    steps: () => {
+      const [openStats, leaveStats] = pushPop({ desc: "See all" }) as [Step, Step];
+      const [openTaste, leaveTaste] = pushPop({ descPrefix: "Taste and Library, " }) as [
+        Step,
+        Step,
+      ];
+      const [openDecade, leaveDecade] = pushPop(DECADES) as [Step, Step];
+      return [
+        named("stats", openStats),
+        named("taste", openTaste),
+        named("decade", openDecade),
+        named("decade", leaveDecade),
+        named("taste", leaveTaste),
+        named("stats", leaveStats),
+      ];
+    },
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "shuffle-songs",
+    byName: true,
+    summary:
+      "Library › Songs: Shuffle over the whole list, then paused again, unmeasured (#3318). Replaces the queue.",
+    setup: OPEN_SONGS,
+    steps: () => [{ measure: "shuffle", action: { kind: "tap", target: { text: "Shuffle" } } }],
+    teardown: [{ kind: "tap", target: { descPrefix: "Pause " } }],
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "drag-index",
+    readOnly: true,
+    byName: true,
+    summary: "Library › Songs: a finger dragged down the side index, then back up (#3318).",
+    setup: OPEN_SONGS,
+    steps: () => [
+      { measure: "down", action: drag(SIDE_INDEX, { x: 0, y: -150 }, { x: 0, y: 150 }, 1_200) },
+      { measure: "up", action: drag(SIDE_INDEX, { x: 0, y: 150 }, { x: 0, y: -150 }, 1_200) },
+    ],
     iterations: 10,
     warmup: 1,
   },
