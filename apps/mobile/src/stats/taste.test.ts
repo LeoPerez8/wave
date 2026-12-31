@@ -10,11 +10,15 @@ import { loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 interface Drawn {
+  readonly key: string;
   readonly reads: LibraryReads;
   readonly read: Effect.Effect<unknown>;
   readonly traits?: LibraryQueryTraits<unknown>;
 }
 const drawn: Drawn[] = [];
+/** What the registry holds, by key, and the pages opened. */
+const kept = new Map<string, unknown>();
+const opened: Drawn[] = [];
 /** 60 songs of 2004, each played once on the phone. */
 const store = {
   playedReleases: () =>
@@ -34,9 +38,14 @@ const store = {
       })),
     ),
   statsTasteHistory: () => Effect.succeed({ library: { songs: 80, heard: 60 }, devices: [] }),
+  shownSongs: (ids: readonly number[]) =>
+    Effect.succeed(new Map(ids.map((id) => [id, { kind: "library", id }]))),
+  librarySongs: (ids: readonly number[]) => Effect.succeed(ids.map((id) => ({ id }))),
 };
 Object.assign(globalThis, {
   __tasteQueries: drawn,
+  __tasteKept: kept,
+  __tasteOpened: opened,
   __tasteStore: Effect.succeed(store),
   __turns: { free: Effect.never, screen: Effect.void },
 });
@@ -52,6 +61,8 @@ const [taste] = await loadWithStubs<[typeof import("./taste.ts")]>(
       "@/library/sharedQueries": {
         libraryQuery: `(key, reads, read, traits) => ({ key, reads, read, traits })`,
         useLibraryQuery: `(query) => void globalThis.__tasteQueries.push(query)`,
+        peekLibraryQuery: `(query) => globalThis.__tasteKept.get(query.key)`,
+        keepRecentlyOpened: `(query) => void globalThis.__tasteOpened.push(query)`,
       },
       "@/library/LibraryStore": { LibraryStore: `globalThis.__tasteStore` },
       // As under a finger that never lifts: no free turn comes.
@@ -126,4 +137,21 @@ test("Recap reads only release years for the same age and decade breakdown as Ta
     unknown
   >;
   assert.deepEqual(poster, { age, decades });
+});
+
+test("a decade opens with the dates its bar was drawn from, and dates its songs anew later", async (t) => {
+  const shown = queryOf(taste.useStatsTaste);
+  kept.set(shown.key, await Effect.runPromise(shown.read));
+  t.after(() => kept.clear());
+  const played = t.mock.method(store, "playedReleases");
+  taste.readStatsDecade(2000);
+  const tapped = opened.at(-1)!;
+  const page = queryOf(() => taste.useStatsDecade(2000));
+  assert.equal(page.key, tapped.key);
+  const songs = (await Effect.runPromise(tapped.read)) as readonly unknown[];
+  assert.equal(songs.length, 60);
+  assert.equal(played.mock.callCount(), 0);
+  kept.set(page.key, songs);
+  await Effect.runPromise(page.read);
+  assert.equal(played.mock.callCount(), 1);
 });

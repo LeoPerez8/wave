@@ -163,7 +163,7 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
     kind: "recent",
     name: "decadeQuery",
     reason:
-      "One decade of the page before it, read as it opens and kept once opened; its title draws at once.",
+      "One decade of the page before it, read from its tap with the dates that page has, and kept once opened; its title draws at once.",
   },
   "stats/taste.ts#useNeverPlayed": {
     kind: "recent",
