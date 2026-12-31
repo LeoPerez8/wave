@@ -46,6 +46,20 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
     queued: "Na fila",
     stopped: (service) => `Parou: o ${service} não respondeu`,
   },
+  repair: {
+    fixing: (done, total, time) =>
+      [`Corrigindo · ${count(done)} de ${count(total)}`, time].filter(Boolean).join(" · "),
+    done: (n, time) =>
+      [`${count(n)} ${plural("pt-BR", n, { one: "pronta", other: "prontas" })}`, time]
+        .filter(Boolean)
+        .join(" · "),
+    notFound: (done, total, left) =>
+      `${count(done)} de ${count(total)} · ${count(left)} ${plural("pt-BR", left, { one: "não encontrada", other: "não encontradas" })}`,
+    failed: (done, total, failed) =>
+      `${count(done)} de ${count(total)} · ${count(failed)} ${plural("pt-BR", failed, { one: "falhou", other: "falharam" })}`,
+    stopped: (done, total) => `Parou em ${count(done)} de ${count(total)}`,
+    tryAgain: "Tenta estas músicas de novo",
+  },
   actions: {
     fix: "Corrigir",
     see: "Ver",
@@ -192,7 +206,8 @@ export const libraryHealthPtBr: typeof libraryHealthEn = {
   genreUpdates: {
     title: "Gêneros atualizados",
     note: "O Wave achou um gênero que combina mais com estas músicas. Desfazer traz o gênero antigo de volta, e o Wave não o troca de novo.",
-    line: (artist, before, after) => `${before} → ${after} · ${artistPtBr(artist)}`,
+    becomes: (after) => ` → ${after}`,
+    artist: (artist) => ` · ${artistPtBr(artist)}`,
     undoFor: (title) => `Desfazer a troca de gênero de “${title}”`,
     couldntUndo: "Não foi possível trazer o gênero antigo de volta",
   },

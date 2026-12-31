@@ -88,6 +88,13 @@ export const ensureUpdatedGenres = (): void => {
   if (stale) readWhenFree();
 };
 
+/** The last genre Wave replaced, and when. */
+let lastReplaced = { trackId: -1, at: 0 };
+
+/** Whether [trackId]'s genre is the last one replaced, at or after [since]: its row just changed. */
+export const genreReplacedSince = (trackId: number, since: number): boolean =>
+  lastReplaced.trackId === trackId && lastReplaced.at >= since;
+
 /**
  * Replaces a song's genre with the one Library Health offers. Null on an APK that can't replace
  * only the genre the offer was made against.
@@ -97,7 +104,10 @@ export const replaceGenre =
     ? null
     : async (song: Parameters<typeof updates.replace>[0]): Promise<GenreReplaced> => {
         const replaced = await updates.replace(song);
-        if (replaced === "replaced") readWhenFree();
+        if (replaced === "replaced") {
+          lastReplaced = { trackId: song.id, at: Date.now() };
+          readWhenFree();
+        }
         return replaced;
       };
 

@@ -1255,6 +1255,10 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "Library Health's problem rows, the Library's and the Playlists': count, name and line open the list, beside the row's own button.",
   },
+  "settings/RepairLabel.tsx#RepairLabel": {
+    reason:
+      "Its own face: the label that fills as Wave repairs a problem, and tries again what is left.",
+  },
   "settings/LibraryHealthPage.tsx#ZeroCategories": {
     reason: "Its own face: the clear category count expands or collapses the zero count rows.",
   },

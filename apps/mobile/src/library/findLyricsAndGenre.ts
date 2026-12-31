@@ -148,6 +148,16 @@ export const onFixSongsRunEnd = (listener: (end: HealthRunEnd) => void): (() => 
   };
 };
 
+const lookedListeners = new Set<(path: string, failed: boolean) => void>();
+
+/** Calls [listener] with each file a run is done with, and whether something went wrong with it. */
+export const onSongLookedUp = (listener: (path: string, failed: boolean) => void): (() => void) => {
+  lookedListeners.add(listener);
+  return () => {
+    lookedListeners.delete(listener);
+  };
+};
+
 /** How [outcome] ended, as Library Health reads it. */
 const runEnd = (outcome: RunOutcome | null): HealthRunEnd =>
   outcome === null || outcome.error !== undefined
@@ -223,6 +233,7 @@ const pass = async (run: FixRun): Promise<RunOutcome> => {
         if (outcome.kind !== "failed" && outcome.instrumental && health)
           instrumentals.add(song.path);
         run.results.push({ title: song.title, outcome });
+        if (health) for (const tell of lookedListeners) tell(song.path, outcome.kind === "failed");
         showProgress(run);
       },
       run.healthPaths,

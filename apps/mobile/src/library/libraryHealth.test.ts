@@ -42,6 +42,8 @@ interface Edges {
   change: (change: LibraryChange) => void;
   scanFinished: () => void;
   runEnded: (end: HealthRunEnd) => void;
+  /** The run is done with the file at a path. */
+  looked: (path: string, failed: boolean) => void;
   /** Files the run learned are instrumentals. */
   wordless: Set<string>;
   toasts: string[];
@@ -100,7 +102,7 @@ const load = async (files: HealthFile[], stored: Edges["stored"] = new Map()) =>
     // Load ${Math.random()}: each test its own edges.
     import * as Effect from ${JSON.stringify(import.meta.resolve("effect/Effect"))};
     import { makeExternalStore } from ${JSON.stringify(import.meta.resolve("@wave/client/externalStore"))};
-    const changes = new Set(), scans = new Set(), ends = new Set();
+    const changes = new Set(), scans = new Set(), ends = new Set(), looks = new Set();
     export const edges = {
       files: [],
       reads: { all: 0, ids: [], songRows: [] },
@@ -109,6 +111,7 @@ const load = async (files: HealthFile[], stored: Edges["stored"] = new Map()) =>
       change: (c) => { for (const l of changes) l(c); },
       scanFinished: () => { for (const l of scans) l(); },
       runEnded: (end) => { for (const l of ends) l(end); },
+      looked: (path, failed) => { for (const l of looks) l(path, failed); },
       deferFree: false,
       freeTurns: [],
       free: () => { const turns = edges.freeTurns.splice(0); for (const run of turns) run(); },
@@ -144,6 +147,7 @@ const load = async (files: HealthFile[], stored: Edges["stored"] = new Map()) =>
     edges.wordless = new Set();
     export const takeInstrumentals = () => new Set(edges.wordless);
     export const onFixSongsRunEnd = (l) => { ends.add(l); return () => ends.delete(l); };
+    export const onSongLookedUp = (l) => { looks.add(l); return () => looks.delete(l); };
     export const onLibraryChange = (l) => { changes.add(l); return () => changes.delete(l); };
     export const onScanFinished = (l) => { scans.add(l); return () => scans.delete(l); };
     export const scanState = { get: () => ({ status: edges.scanning ? "scanning" : "idle" }) };
@@ -857,4 +861,28 @@ test("a run's instrumentals are left as is for lyrics", async () => {
   await settle();
   assert.deepEqual(ready(health).health.counts.lyrics.ids, [2]);
   assert.equal(edges.marks().size, 1);
+});
+
+test("each problem's repair counts the files the run looks up, and settles with the count after it (#3346)", async () => {
+  const { edges, health } = await load([
+    file(1, { hasLyrics: false }),
+    file(2, { hasLyrics: false, genre: null }),
+    file(3, { hasLyrics: false }),
+  ]);
+  health.followLibraryHealth();
+  await settle();
+  health.fixFromHealth(["lyrics", "genre"]);
+  edges.looked("/music/2.mp3", false);
+  edges.looked("/music/1.mp3", true);
+  assert.equal(health.healthRepairs.get().lyrics?.done, 2);
+  assert.equal(health.healthRepairs.get().genre?.done, 1);
+  edges.looked("/music/3.mp3", false);
+  edges.files = [file(1, { hasLyrics: false }), file(2), file(3, { hasLyrics: false })];
+  edges.runEnded("done");
+  assert.equal(health.healthRepairs.get().lyrics?.left, null, "not counted yet");
+  await settle();
+  const { lyrics, genre } = health.healthRepairs.get();
+  assert.deepEqual([lyrics?.left, lyrics?.failed, genre?.left], [2, 1, 0]);
+  health.forgetDoneRepairs();
+  assert.deepEqual(Object.keys(health.healthRepairs.get()), ["lyrics"]);
 });

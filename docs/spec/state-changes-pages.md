@@ -145,3 +145,23 @@ rows and the player.
   - A folder left out has no arrow, because nothing inside it can be put back alone. One no longer on
     the phone stays listed, or nothing could put it back.
   - A music folder with something left out starts open, as does the only one.
+
+## Repairs on their rows (#3346)
+
+- **A label on each repair.** In Library Health a row being fixed trades its source for a label that
+  fills with the songs looked up, with the count and the time. The run looks a song up for all it
+  lacks, so several rows fill together; one with none done yet says Queued.
+  - Nothing left turns it green, and the row stays at zero until the page is left, or the label would
+    go before it was read.
+  - Songs with nothing found turn it quiet grey, since lyrics that don't exist are common. A real
+    failure (no answer, a file that can't be written) turns its words red and shakes it once. Tapping
+    either tries again.
+  - A row the stopped run never got to has no label, and neither has a cancelled run: both offer Fix.
+  - Music Videos fills one too while it swaps, without the time. The Playlists rows have none, since
+    their work reports no progress.
+- **A genre corrected on its row.** In Updated Genres a line strikes the old genre through and the new
+  one writes itself beside it, when Wave replaces it with the list open. Rows that were already there
+  when it opened are still, or a whole list would play at once.
+  - Undo gives the genre back at the tap, and the count falls then; the row plays the change back from
+    wherever it is and leaves. An undo that couldn't be written plays it forwards again.
+  - A line too long for one row, out of sight, or with animations off changes at once.
