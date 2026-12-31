@@ -421,6 +421,33 @@ function FreezableTabScreen(props: ComponentProps<typeof Screen>) {
 }
 
 /**
+ * [render], giving a tab as it was drawn last while nothing of it changed. `TabSlot` asks for every
+ * tab on each navigation, so without this a push drew the screen around each hidden tab (#3358).
+ */
+const keepingUnchanged = (render: RenderTab): RenderTab => {
+  const drawn = new Map<
+    string,
+    { props: TabContentProps; isFocused: boolean; loaded: boolean; element: ReturnType<RenderTab> }
+  >();
+  return (descriptor, at) => {
+    const { name } = descriptor.route;
+    // Its nested state is read now: the route keeps its object while that changes.
+    const props = { name, descriptor, childState: childStateOf(descriptor.route) };
+    const last = drawn.get(name);
+    if (
+      last !== undefined &&
+      last.isFocused === at.isFocused &&
+      last.loaded === at.loaded &&
+      changedTabContent(last.props, props).length === 0
+    )
+      return last.element;
+    const element = render(descriptor, at);
+    drawn.set(name, { props, isFocused: at.isFocused, loaded: at.loaded, element });
+    return element;
+  };
+};
+
+/**
  * Renders the tab screens for `TabSlot` as expo-router's default does, with [screens]' choices
  * (`TAB_SCREENS`): a tab not [kept] isn't rendered while hidden (a kept one is, even before its
  * first visit), a weak phone's hidden tab freezes, and a comparison bundle's can keep its layout. Each tab has its page-top gradient's scope
@@ -428,14 +455,13 @@ function FreezableTabScreen(props: ComponentProps<typeof Screen>) {
  * (`TabContent`), so a switch renders neither the tab left nor the tab shown. Perf builds
  * mark each tab's commit and layout (`tab.commit`, `tab.layout`).
  */
-export const renderTabScreens =
-  (
-    kept: readonly string[],
-    screens: TabScreens = TAB_SCREENS,
-    attached: readonly string[] = NONE,
-    library: ComponentType | null = nativeTabs ? NativeLibrary : null,
-  ): RenderTab =>
-  (descriptor, { isFocused, loaded }) => {
+export const renderTabScreens = (
+  kept: readonly string[],
+  screens: TabScreens = TAB_SCREENS,
+  attached: readonly string[] = NONE,
+  library: ComponentType | null = nativeTabs ? NativeLibrary : null,
+): RenderTab =>
+  keepingUnchanged((descriptor, { isFocused, loaded }) => {
     const name = descriptor.route.name;
     const { lazy = true } = descriptor.options;
     // A kept tab renders hidden even before its first visit: a warmed one (`warmTabScreen`).
@@ -528,7 +554,7 @@ export const renderTabScreens =
         </TabScreen>
       </TabShown>
     );
-  };
+  });
 
 const styles = StyleSheet.create({
   // expo-router's own (TabSlot's defaultTabsSlotRender).
