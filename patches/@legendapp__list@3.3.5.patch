@@ -112,6 +112,14 @@ index b3c5a30..56e3c83 100644
        state.indexByKey.clear();
        state.idCache.length = 0;
        state.positions.length = 0;
+@@ -6766,6 +6783,7 @@
+         return index === void 0 ? void 0 : state.positions[index];
+       },
+       scroll: state.scroll,
++      headerSize: peek$(ctx, "headerSize") || 0,
+       scrollLength: state.scrollLength,
+       scrollVelocity: getScrollVelocity(state),
+       sizeAtIndex: (index) => state.sizesKnown.get(getId(state, index)),
 diff --git a/react-native.mjs b/react-native.mjs
 index 40e87cd..ed6d15a 100644
 --- a/react-native.mjs
@@ -226,3 +234,11 @@ index 40e87cd..ed6d15a 100644
        state.indexByKey.clear();
        state.idCache.length = 0;
        state.positions.length = 0;
+@@ -6745,6 +6762,7 @@
+         return index === void 0 ? void 0 : state.positions[index];
+       },
+       scroll: state.scroll,
++      headerSize: peek$(ctx, "headerSize") || 0,
+       scrollLength: state.scrollLength,
+       scrollVelocity: getScrollVelocity(state),
+       sizeAtIndex: (index) => state.sizesKnown.get(getId(state, index)),
