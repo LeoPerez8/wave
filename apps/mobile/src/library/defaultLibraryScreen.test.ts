@@ -39,6 +39,7 @@ const [{ default: LibraryScreen }] = await loadWithStubs<
   "@/theme/useThemeColor": stubModule("export const useThemeColor=()=> 'runtime-accent';"),
   "./EntryLine": stubModule("export const EntryLine='line';"),
   "./Hairline": stubModule("export const Hairline='hairline';"),
+  "@/motion/MotionRow": stubModule("export const MotionRow=({children})=>children;"),
   "@/library/LibraryShell": stubModule(`
     export const LibraryShell=({children})=>children;
     export const useLibraryEntries=()=>({entries:globalThis.defaultLibraryScreenTest.entries});

@@ -729,7 +729,7 @@ function LandingName({
         <FlightEnd flight={flight} part="title" size={19 * scale} fixed colour={ink} stays>
           <PlainText
             allowFontScaling={false}
-            className="font-sans font-bold"
+            className="font-sans font-bold text-on-recap"
             style={{
               opacity: 0,
               fontSize: 19 * scale,

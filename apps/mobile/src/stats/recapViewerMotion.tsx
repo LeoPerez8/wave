@@ -1,4 +1,4 @@
-import { MOTION_MS } from "@wave/core";
+import { fullRadius, MOTION_MS } from "@wave/core";
 import {
   useCallback,
   useLayoutEffect,
@@ -68,7 +68,7 @@ export function PageMarker({ index, count, tint }: { index: number; count: numbe
       style={[{ width: `${100 / count}%`, paddingHorizontal: CELL / 2 }, place]}
     >
       <View className="rounded-full" style={{ height: 3, backgroundColor: tint }}>
-        <MotionTint color={tint} swapKey={tint} radius={1.5} />
+        <MotionTint color={tint} swapKey={tint} radius={fullRadius(3)} />
       </View>
     </Animated.View>
   );

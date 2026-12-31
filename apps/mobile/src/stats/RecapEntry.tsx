@@ -124,7 +124,7 @@ export function RecapCard({ period, onDismiss }: { period: RecapPeriod; onDismis
         {/* The headline's own room: its copy is on its way to the poster. */}
         <PlainText
           numberOfLines={1}
-          className="font-sans text-index"
+          className="font-sans text-index text-on-recap"
           style={[titleLine("index", sizes), { opacity: 0, marginTop: CELL / 2 }]}
         >
           {headline}
