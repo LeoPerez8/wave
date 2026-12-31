@@ -51,7 +51,11 @@ import { useRecapMusic } from "./recapMusic";
 import { RecapPoster } from "./RecapPoster";
 import { RecapSharePreview } from "./RecapShare";
 import type { LoadedRecap } from "./Stats";
+import { useStationBoard } from "./StationBoard";
 import { useRecapTaste } from "./taste";
+
+/** The poster of the strongest hour. */
+const HOUR_POSTER = 3;
 
 /** The first poster, fading in under the card that grows into its place. */
 function LandingPoster({ flight, children }: { flight: string; children: ReactNode }) {
@@ -83,6 +87,7 @@ export function RecapStories({
   const insets = useSafeAreaInsets();
   const [poster, setPoster] = useState(0);
   const centred = useSharedValue(0);
+  const board = useStationBoard(poster === HOUR_POSTER);
   const [fullscreen, setFullscreen] = useState(false);
   const [cover, setCover] = useState<GrownCover | null>(null);
   const coverGone = useCallback(() => setCover(null), []);
@@ -147,6 +152,7 @@ export function RecapStories({
         width={rail.width}
         onExpandCover={fullscreen ? undefined : expandCover}
         flight={id === 0 ? flight : undefined}
+        board={id === HOUR_POSTER ? board : undefined}
       />
     );
     return (

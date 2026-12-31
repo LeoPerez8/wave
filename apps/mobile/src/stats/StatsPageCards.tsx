@@ -1,5 +1,4 @@
 import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
-import { artworkUri } from "@wave/client/artworkUri";
 import { ICON, RADIUS, statsSongLine } from "@wave/core";
 import type { ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
@@ -13,6 +12,7 @@ import { Press } from "@/motion/Press";
 import { Crossfade } from "@/motion/Crossfade";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { statsSongCover } from "./songCover";
 import { useStatsSongs } from "./statsSongsRead";
 import { useStatsTaste } from "./taste";
 
@@ -149,15 +149,7 @@ function SongsCard({ lists }: { lists?: ReturnType<typeof useStatsSongs> }) {
   return (
     <PageCard title={text.title} fact={`${title}, ${why("spoken")}`} onOpen={openStatsSongs}>
       <View style={{ marginBottom: CELL }}>
-        <Artwork
-          uri={
-            item.source === "library"
-              ? artworkUri(item.track, "thumbnail")
-              : (item.song.artworkUrl ?? undefined)
-          }
-          size={grid.rowCover}
-          radius={RADIUS.row}
-        />
+        <Artwork uri={statsSongCover(item)} size={grid.rowCover} radius={RADIUS.row} />
       </View>
       <Text variant="subheadline" numberOfLines={1}>
         {title}

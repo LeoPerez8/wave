@@ -12,6 +12,9 @@ export const statsHabitsEn = {
   hourHeard: (day: string, from: string, to: string, time: string, artist: string | null) =>
     `${day}, ${from} to ${to}: ${time}${artist === null ? "" : `, mostly ${artist}`}`,
   hourQuiet: (day: string, from: string, to: string) => `${day}, ${from} to ${to}: no music yet`,
+  /** Over the finger sliding on the map: the hour, over how long and who, or that it was silent. */
+  hourLabel: (day: string, from: string, to: string) => `${day}, ${from} to ${to}`,
+  hourLabelQuiet: "No music yet",
   /** The map as TalkBack reads it. */
   hoursSummary: (day: string, hour: string, time: string) =>
     `Time listened by weekday and hour. Most: ${day} at ${hour}, ${time}`,

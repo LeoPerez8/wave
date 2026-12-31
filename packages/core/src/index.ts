@@ -4390,6 +4390,8 @@ export { chartCellAt, chartCellRect } from "./chartCells.ts";
 export {
   daysBefore,
   habitDaysView,
+  habitHourSongs,
+  habitHourSpans,
   habitHoursView,
   habitPartName,
   habitRecordLines,
@@ -4403,6 +4405,7 @@ export type {
   HabitCell,
   HabitDay,
   HabitGrid,
+  HabitHourCell,
   HabitHours,
   HabitHoursView,
   HabitPart,

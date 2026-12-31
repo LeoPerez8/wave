@@ -3,6 +3,8 @@ import { useLocalSearchParams } from "expo-router";
 import { useMemo } from "react";
 
 import { useLocalisation } from "@/localisation/localisation";
+import { usePageFlight } from "@/motion/pageFlight";
+import { decadeDigits, DecadeRowsStart } from "@/stats/decadeFlight";
 import { StatsSongListScreen } from "@/stats/StatsSongListScreen";
 import { NothingPlayed } from "@/stats/StatsViews";
 import { useStatsDecade } from "@/stats/taste";
@@ -10,7 +12,9 @@ import { useStatsDecade } from "@/stats/taste";
 /** Stats › Taste and Library › a decade: the songs that came out in it, as Stats ranks songs. */
 export default function StatsDecadeScreen() {
   const { statsTaste } = useLocalisation().strings;
-  const decade = statsDecadeRoute(useLocalSearchParams<{ decade: string }>().decade);
+  const params = useLocalSearchParams<{ decade: string; songs?: string }>();
+  const decade = statsDecadeRoute(params.decade);
+  const flight = usePageFlight();
   const songs = useStatsDecade(decade);
   const context = useMemo(
     (): QueueContext => ({ kind: "stats", id: `decade-${decade}` }),
@@ -22,6 +26,17 @@ export default function StatsDecadeScreen() {
       songs={songs}
       context={context}
       numbered
+      flight={flight}
+      titleCarried={decade === undefined ? undefined : decadeDigits(decade)}
+      rowsStart={
+        flight !== "" && (
+          <DecadeRowsStart
+            flight={flight}
+            songs={Number(params.songs ?? 0)}
+            waiting={songs === undefined}
+          />
+        )
+      }
       empty={<NothingPlayed period="all" />}
     />
   );

@@ -43,6 +43,16 @@ const [{ RecapPoster }] = await loadWithStubs<[typeof import("./RecapPoster.tsx"
       })`,
     },
     "@/settings/artistPhotos": { useArtistPhotosEnabled: "() => true" },
+    "./stationFlaps": {
+      stationBoard: `(await import(${JSON.stringify(import.meta.resolve("./stationFlaps.ts"))})).stationBoard`,
+    },
+    "./StationBoard": {
+      StationFlaps: `await (async () => {
+        const { createElement } = await import(${JSON.stringify(import.meta.resolve("react"))});
+        return ({ flaps }) =>
+          createElement("text", null, flaps.map(({ faces }) => faces.at(-1)).join(""));
+      })()`,
+    },
     "./recapFields": {
       useRecapPosterTint: '() => ({ink: "#ffffff"})',
       useRecapFieldImage: '() => ({state: "failed"})',
@@ -101,8 +111,8 @@ function poster(index: number, data = recap) {
           age: 38,
           decades: {
             bars: [
-              { decade: 1990, plays: 100 },
-              { decade: 2000, plays: 300 },
+              { decade: 1990, plays: 100, songs: 40 },
+              { decade: 2000, plays: 300, songs: 90 },
             ],
             strongest: 1,
             total: 401,
@@ -209,7 +219,7 @@ test("enlarging an artist or album shows the entire picture without changing its
 
 test("only yearly habits name a leading month", () => {
   const month = poster(3);
-  assert.match(month, /21h Horário favorito Dia favorito Sábado Maior sequência 4 dias/);
+  assert.match(month, /21 h Horário favorito Dia favorito SÁBADO Maior sequência 4 dias/);
   assert.doesNotMatch(month, /por mês/);
   const year = poster(3, {
     ...recap,
@@ -217,6 +227,16 @@ test("only yearly habits name a leading month", () => {
     highlights: { ...recap.highlights!, months: [50, 330, 133, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
   });
   assert.match(year, /Fevereiro liderou com 330 minutos/);
+});
+
+test("a screen reader hears the hour and the day in words, not flap by flap", () => {
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(createElement(RecapPoster, { recap, index: 3, width: 360 }));
+  });
+  for (const words of ["21h", "Dia favorito, Sábado"])
+    assert.equal(tree.root.findByProps({ accessibilityLabel: words }).props.accessible, true);
+  act(() => tree.unmount());
 });
 
 test("musical age always prints its all-time scope and uses just the dated plays", () => {

@@ -287,8 +287,13 @@ export const openStatsDiscovery = (): void => router.push("/library/stats/discov
 /** Stats' Taste and Library page, its songs never played, and a decade's, by its first year. */
 export const openStatsTaste = (): void => router.push("/library/stats/taste");
 export const openStatsNeverPlayed = (): void => router.push("/library/stats/never-played");
-export const openStatsDecade = (decade: number): void =>
-  router.push(`/library/stats/decade/${decade}`);
+/** [songs] is how many it lists, for their places before they are read. */
+export const openStatsDecade = (decade: number, songs: number): void =>
+  router.push(
+    `/library/stats/decade/${decade}${withFlight(`?songs=${songs}`, statsDecadeSubject(decade))}` as `/library/stats/decade/${number}`,
+  );
+/** What the flight from a decade's bar to its page is called. */
+export const statsDecadeSubject = (decade: number): string => `stats-decade:${decade}`;
 
 /** A song as its stats page is opened: how its plays are found, and its names for the first frame. */
 export interface StatsOfSong {

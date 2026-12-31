@@ -162,6 +162,9 @@ rows and the player.
 - **Genre.** The tapped bar grows into the top of the genre's page with its name and share, while the
   others drop. Its light stays at the top and fades.
 - **A day in Habits** opens into Listening History, where that day's date lights for a moment.
+- **A decade in Taste** (#3326). The tapped bar grows and splits into its page's covers, one a song,
+  so it shows what it was made of. Its two digits complete the page's title. The page never waits for
+  its songs: grey squares hold their places.
 - Back reverses each one from wherever it is. When either place is gone (scrolled away, another
   poster, period or month), the page closes as usual instead of flying to a wrong place.
 - **Home at rest costs nothing more.** What its first frame draws is still, and a section with
@@ -171,6 +174,12 @@ rows and the player.
     section would lay out the whole page on each frame.
   - Choosing Mixes or Playlists, or a Most played tab, shows the list at once as it fades, and the
     underline slides. A swipe keeps the underline under the finger.
+- **An hour in the map** (#3324) grows into a card under the map, and its songs' covers come out of
+  it. Another square changes the songs in place; the same one closes the card.
+- **A label over the finger** (#3344) names each hour as it slides over the map. It starts with a
+  hold, so the page still scrolls from there.
+- **The Recap hour** (#3342) and its weekday arrive on a station board, once each time the Recap opens
+  and on no other poster: repeated on every number it would tire.
 - The ring round a person in the orbits, and round an hour in the map, slides to the next one. The
   curve's title changes plainly under a finger and fades only as inspecting starts and ends.
 - **The Recap viewer.** Entering or leaving full screen moves the poster from the size and place it
