@@ -47,7 +47,7 @@ export const startPageFlight = (
   if (opensUnseen()) return undefined;
   const key = `page:${++count}`;
   opening = undefined;
-  startFlight(key, { ...plan, lead, landWithin: MOUNTS_WITHIN_MS });
+  startFlight(key, { ...plan, lead, opensPage: true, landWithin: MOUNTS_WITHIN_MS });
   if (flights.get().get(key)?.parts[lead]?.fromRect === undefined) {
     endFlight(key);
     return undefined;
