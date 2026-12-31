@@ -1,0 +1,232 @@
+diff --git a/build/fork/getStateFromPath.js b/build/fork/getStateFromPath.js
+index 3006e9c..9fb5137 100644
+--- a/build/fork/getStateFromPath.js
++++ b/build/fork/getStateFromPath.js
+@@ -110,32 +110,50 @@ function getStateFromPath(path, options, segments = []) {
+     }
+     return result;
+ }
+-/**
+- * Reference to the most recently computed config resources.
+- */ let cachedConfigResources = [
+-    undefined,
+-    prepareConfigResources()
+-];
++// Wave: the route config is read once and sorted once per set of groups. Every path that wasn't
++// opened before used to build it all again. The sort only looks at the route groups in the
++// segments, `(tabs)` and the like, by their place (`getRouteConfigSorter`).
++const configResources = new WeakMap();
++const isGroup = (segment)=>segment.startsWith('(') && segment.endsWith(')');
+ function getConfigResources(options, previousSegments) {
+-    // Recompute every time because config resources depend on the current state.
+-    cachedConfigResources = [
+-        options,
+-        prepareConfigResources(options, previousSegments)
+-    ];
+-    return cachedConfigResources[1];
++    if (options === undefined || options === null) {
++        return sortConfigResources(readConfigs(options), previousSegments);
++    }
++    let read = configResources.get(options);
++    if (read === undefined) {
++        read = {
++            ...readConfigs(options),
++            sorted: new Map()
++        };
++        configResources.set(options, read);
++    }
++    const groups = previousSegments.map((segment)=>isGroup(segment) ? segment : '').join('/');
++    let sorted = read.sorted.get(groups);
++    if (sorted === undefined) {
++        sorted = sortConfigResources(read, previousSegments);
++        read.sorted.set(groups, sorted);
++    }
++    return sorted;
+ }
+-function prepareConfigResources(options, previousSegments) {
++function readConfigs(options) {
+     if (options) {
+         (0, _validatePathConfig.validatePathConfig)(options);
+     }
+     const initialRoutes = getInitialRoutes(options);
+-    const configs = getNormalizedConfigs(initialRoutes, options?.screens, previousSegments);
++    return {
++        initialRoutes,
++        normalized: getNormalizedConfigs(initialRoutes, options?.screens)
++    };
++}
++function sortConfigResources({ initialRoutes, normalized }, previousSegments) {
++    const configs = [
++        ...normalized
++    ].sort(_getStateFromPathforks.getRouteConfigSorter(previousSegments));
+     checkForDuplicatedConfigs(configs);
+-    const configWithRegexes = getConfigsWithRegexes(configs);
+     return {
+         initialRoutes,
+         configs,
+-        configWithRegexes
++        configWithRegexes: getConfigsWithRegexes(configs)
+     };
+ }
+ function getInitialRoutes(options) {
+@@ -148,9 +166,9 @@ function getInitialRoutes(options) {
+     }
+     return initialRoutes;
+ }
+-function getNormalizedConfigs(initialRoutes, screens = {}, previousSegments) {
++function getNormalizedConfigs(initialRoutes, screens = {}) {
+     // Create a normalized configs array which will be easier to use
+-    return [].concat(...Object.keys(screens).map((key)=>createNormalizedConfigs(key, screens, [], initialRoutes, []))).map(_getStateFromPathforks.appendIsInitial(initialRoutes)).sort(_getStateFromPathforks.getRouteConfigSorter(previousSegments));
++    return [].concat(...Object.keys(screens).map((key)=>createNormalizedConfigs(key, screens, [], initialRoutes, []))).map(_getStateFromPathforks.appendIsInitial(initialRoutes));
+ }
+ function checkForDuplicatedConfigs(configs) {
+     // Check for duplicate patterns in the config
+diff --git a/build/global-state/RoutingQueueDrainer.js b/build/global-state/RoutingQueueDrainer.js
+index 29ea9eb..2355ce6 100644
+--- a/build/global-state/RoutingQueueDrainer.js
++++ b/build/global-state/RoutingQueueDrainer.js
+@@ -81,7 +81,7 @@ function isPreloadIntent(intent) {
+     return intent.type === 'NAVIGATE_TO_HREF' && intent.payload.options.event === 'PRELOAD';
+ }
+ function RoutingQueueDrainer({ processIntent }) {
+-    const intents = _react().use(_routingQueueContext.PendingIntentsContext);
++    const intents = (0, _routingQueueContext.usePendingIntents)();
+     const { dequeue, startTransition, transitionMode } = _react().use(_routingQueueContext.RoutingQueueApiContext);
+     const lastProcessed = _react().useRef(undefined);
+     _react().useEffect(()=>{
+diff --git a/build/global-state/routingQueueContext.d.ts b/build/global-state/routingQueueContext.d.ts
+index 4bdec30..f9b481f 100644
+--- a/build/global-state/routingQueueContext.d.ts
++++ b/build/global-state/routingQueueContext.d.ts
+@@ -9,9 +9,14 @@ export type RoutingQueueApi = {
+     setTransitionMode: (mode: NavigationTransitionMode) => void;
+ };
+ export declare const RoutingQueueApiContext: import("react").Context<RoutingQueueApi | undefined>;
+-export declare const PendingIntentsContext: import("react").Context<RoutingIntent[]>;
++export declare const PendingIntentsContext: import("react").Context<{
++    get: () => RoutingIntent[];
++    set: (update: (previous: RoutingIntent[]) => RoutingIntent[]) => void;
++    subscribe: (listener: () => void) => () => void;
++}>;
+ export declare const NavigationPendingContext: import("react").Context<boolean>;
+ export declare function RoutingQueueProvider({ children }: PropsWithChildren): import("react").JSX.Element;
++export declare function usePendingIntents(): RoutingIntent[];
+ export declare function useEnqueueRoutingIntent(): (intent: RoutingIntent) => void;
+ export declare function useSetRoutingTransitionMode(): (mode: NavigationTransitionMode) => void;
+ export declare function ImperativeRoutingQueueBridge({ enqueue, setTransitionMode, }: Pick<RoutingQueueApi, 'enqueue' | 'setTransitionMode'>): null;
+diff --git a/build/global-state/routingQueueContext.js b/build/global-state/routingQueueContext.js
+index ef2e2a6..fee10e3 100644
+--- a/build/global-state/routingQueueContext.js
++++ b/build/global-state/routingQueueContext.js
+@@ -10,6 +10,7 @@ Object.defineProperty(exports, "__esModule", {
+     RoutingQueueApiContext: null,
+     RoutingQueueProvider: null,
+     useEnqueueRoutingIntent: null,
++    usePendingIntents: null,
+     useSetRoutingTransitionMode: null
+ });
+ function _export(target, all) {
+@@ -37,6 +38,9 @@ _export(exports, {
+     get useEnqueueRoutingIntent () {
+         return useEnqueueRoutingIntent;
+     },
++    get usePendingIntents () {
++        return usePendingIntents;
++    },
+     get useSetRoutingTransitionMode () {
+         return useSetRoutingTransitionMode;
+     }
+@@ -63,10 +67,33 @@ const throwMissingRoutingQueue = ()=>{
+     throw new Error('Attempted to navigate from a component rendered outside the Expo Router root. Render the component inside `ExpoRoot`. If this happened inside `ExpoRoot`, please report a bug at https://github.com/expo/expo/issues.');
+ };
+ const RoutingQueueApiContext = /*#__PURE__*/ (0, _react().createContext)(undefined);
+-const PendingIntentsContext = /*#__PURE__*/ (0, _react().createContext)(EMPTY);
++// Wave: the queue is a store handed down once, not a context value. A context that changes at the
++// root makes React walk every mounted screen for its readers, twice on each navigation.
++function createIntentStore() {
++    let queue = EMPTY;
++    const listeners = new Set();
++    return {
++        get: ()=>queue,
++        set: (update)=>{
++            const next = update(queue);
++            if (next === queue) return;
++            queue = next;
++            for (const listener of [
++                ...listeners
++            ])listener();
++        },
++        subscribe: (listener)=>{
++            listeners.add(listener);
++            return ()=>{
++                listeners.delete(listener);
++            };
++        }
++    };
++}
++const PendingIntentsContext = /*#__PURE__*/ (0, _react().createContext)(createIntentStore());
+ const NavigationPendingContext = /*#__PURE__*/ (0, _react().createContext)(false);
+ function RoutingQueueProvider({ children }) {
+-    const [queue, setQueue] = (0, _react().useState)(EMPTY);
++    const [store] = (0, _react().useState)(createIntentStore);
+     const [isPending, startTransition] = (0, _react().useTransition)();
+     const [transitionMode, setTransitionMode] = (0, _react().useState)(_router.getDefaultTransitionMode);
+     const api = (0, _react().useMemo)(()=>({
+@@ -75,13 +102,13 @@ function RoutingQueueProvider({ children }) {
+                 const queued = {
+                     ...intent
+                 };
+-                setQueue((previous)=>[
++                store.set((previous)=>[
+                         ...previous,
+                         queued
+                     ]);
+             },
+             // Keep intents added between the drained render and this state update.
+-            dequeue: (processed)=>setQueue((previous)=>{
++            dequeue: (processed)=>store.set((previous)=>{
+                     const removed = new Set(processed);
+                     const next = previous.filter((intent)=>!removed.has(intent));
+                     return next.length === 0 ? EMPTY : next;
+@@ -90,20 +117,25 @@ function RoutingQueueProvider({ children }) {
+             transitionMode,
+             setTransitionMode
+         }), [
++        store,
+         startTransition,
+         transitionMode
+     ]);
+     return /*#__PURE__*/ (0, _jsxruntime().jsx)(RoutingQueueApiContext.Provider, {
+         value: api,
+         children: /*#__PURE__*/ (0, _jsxruntime().jsx)(NavigationPendingContext.Provider, {
+-            value: isPending || queue.length > 0,
++            value: isPending,
+             children: /*#__PURE__*/ (0, _jsxruntime().jsx)(PendingIntentsContext.Provider, {
+-                value: queue,
++                value: store,
+                 children: children
+             })
+         })
+     });
+ }
++function usePendingIntents() {
++    const store = (0, _react().use)(PendingIntentsContext);
++    return (0, _react().useSyncExternalStore)(store.subscribe, store.get, store.get);
++}
+ function useEnqueueRoutingIntent() {
+     const api = (0, _react().use)(RoutingQueueApiContext);
+     if (api === undefined) {
+diff --git a/build/global-state/useIsNavigating.js b/build/global-state/useIsNavigating.js
+index 5017589..6b9d976 100644
+--- a/build/global-state/useIsNavigating.js
++++ b/build/global-state/useIsNavigating.js
+@@ -18,7 +18,8 @@ function _react() {
+ }
+ const _routingQueueContext = require("./routingQueueContext");
+ function useIsNavigating() {
+-    return (0, _react().use)(_routingQueueContext.NavigationPendingContext);
++    const queued = (0, _routingQueueContext.usePendingIntents)().length > 0;
++    return (0, _react().use)(_routingQueueContext.NavigationPendingContext) || queued;
+ }
+ 
+ //# sourceMappingURL=useIsNavigating.js.map
