@@ -174,3 +174,26 @@ test("a swipe up takes the player over while it closes, and from below the windo
   settle();
   assert.equal(offset(), 0);
 });
+
+test("a close held for the page under it hides when told, unless it opened again (#3358)", () => {
+  let hide = () => {};
+  const free = sheet.holdNowPlayingHide((run) => {
+    hide = run;
+    return true;
+  });
+  openWhole();
+  sheet.closeNowPlaying();
+  settle();
+  assert.equal(offset(), 800);
+  assert.equal(sheet.isNowPlayingShown(), true, "down, and still to be rendered away");
+  hide();
+  assert.equal(sheet.isNowPlayingShown(), false);
+
+  openWhole();
+  sheet.closeNowPlaying();
+  settle();
+  openWhole();
+  hide();
+  assert.equal(sheet.isNowPlayingShown(), true);
+  free();
+});

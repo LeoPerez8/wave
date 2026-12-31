@@ -207,10 +207,27 @@ const runAfterClose = (): void => {
   then?.();
 };
 
+let hideWaits: ((hide: () => void) => boolean) | null = null;
+/**
+ * Closed, the sheet hides only when [waits] calls back, if it says it will (true). Hiding renders
+ * the player and wakes the screen under it, which a flight to that screen's page can't have in
+ * its middle (#3358). Returns what takes [waits] away.
+ */
+export const holdNowPlayingHide = (waits: (hide: () => void) => boolean): (() => void) => {
+  hideWaits = waits;
+  return () => {
+    if (hideWaits === waits) hideWaits = null;
+  };
+};
+
 const springDone = (id: number | undefined, generation: number): void => {
   if (generation !== motionGeneration) return;
   if (id !== undefined) timingTransitionEnd(id);
-  step({ type: "closed" });
+  const hide = () => {
+    // Opened again meanwhile, it isn't closed any more.
+    if (generation === motionGeneration) step({ type: "closed" });
+  };
+  if (hideWaits?.(hide) !== true) hide();
 };
 
 /** A spring the UI thread started came to rest, or was taken over (not `finished`). */

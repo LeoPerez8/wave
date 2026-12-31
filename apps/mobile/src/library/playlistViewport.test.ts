@@ -56,7 +56,9 @@ const [{ PlaylistViewportExperiment, PlaylistDetailViewport }] = await loadWithS
   "@/ytmusic/streamedArtist": stubModule(
     'export const streamedArtistContextNow=()=>({here:"/playlist",artists:[]})',
   ),
-  "@/ytmusic/libraryFinder": stubModule("export const knownLibraryFinder=()=>null"),
+  "@/ytmusic/libraryFinder": stubModule(
+    "export const knownLibraryFinder=()=>null; const none={read:()=>null}; export const useBuiltLibraryFinders=()=>none;",
+  ),
   "@/ytmusic/listDownloadProgress": stubModule(
     'export const useListDownloadLines=()=>new Map([["playlist:3",{en:"Downloading · 1 of 4"}]])',
   ),

@@ -15,7 +15,7 @@ import { useDislikedSongs } from "@/library/dislikes";
 import { currentRouteNow, useCurrentPath } from "@/library/routes";
 import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 import { useSwipeSettings } from "@/settings/swipeActions";
-import { knownLibraryFinder } from "@/ytmusic/libraryFinder";
+import { useBuiltLibraryFinders } from "@/ytmusic/libraryFinder";
 import { ytAlbumPageHere } from "@/ytmusic/routes";
 import { streamedArtistContextNow } from "@/ytmusic/streamedArtist";
 import type { NativeYtSong } from "@/native/waveYtMusic";
@@ -27,10 +27,13 @@ export function useRowDirections(ytMusic: boolean) {
   const followedDislikes = useDislikedSongs(dislikeSwipes);
   const disliked = dislikeSwipes ? followedDislikes : NO_DISLIKES;
   const here = useCurrentPath(false);
+  // A finder built since is read by the rows' next directions.
+  const finders = useBuiltLibraryFinders();
   const directionsOf = useCallback(
     (entry: SongListEntry, starred: boolean, state: ReturnType<typeof songRowState>["state"]) => {
       const { source } = entry;
-      if (source.kind === "ytMusic")
+      if (source.kind === "ytMusic") {
+        const find = finders.read();
         return songRowSwipeDirections(
           {
             kind: "ytMusic",
@@ -38,7 +41,7 @@ export function useRowDirections(ytMusic: boolean) {
               favorite: starred,
               // By its video, or as the Library song it is by now, as its menu reads it.
               disliked: isDisliked(disliked, {
-                id: knownLibraryFinder()?.(source.song)?.id,
+                id: find?.(source.song)?.id,
                 videoId: source.song.videoId,
               }),
               album: (source.song as NativeYtSong).albumId,
@@ -47,7 +50,7 @@ export function useRowDirections(ytMusic: boolean) {
               inPlaylist: entry.facts?.inPlaylist === true,
             },
             download: state.download,
-            inLibrary: knownLibraryFinder() === null || knownLibraryFinder()?.(source.song) != null,
+            inLibrary: find === null || find(source.song) !== null,
             artists: streamedArtistLink(
               source.song.artists ?? [],
               streamedArtistContextNow(currentRouteNow()),
@@ -55,6 +58,7 @@ export function useRowDirections(ytMusic: boolean) {
           },
           settings,
         );
+      }
       if (source.kind === "unavailable")
         return songRowSwipeDirections({ kind: "unavailable" }, settings);
       if (entry.facts === undefined) return NO_SWIPE;
@@ -74,7 +78,7 @@ export function useRowDirections(ytMusic: boolean) {
         settings,
       );
     },
-    [here, ytMusic, settings, disliked],
+    [here, ytMusic, settings, disliked, finders],
   );
 
   /** A play's row: its song's directions, as that song's own row has them, then the play's. */

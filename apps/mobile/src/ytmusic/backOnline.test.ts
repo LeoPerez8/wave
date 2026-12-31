@@ -15,6 +15,9 @@ const phone = {
   connected: makeExternalStore(false),
   /** The pages asked for, each answered by the test. */
   asked: [] as ((page: unknown) => void)[],
+  /** What waits for the player's flight to land; undefined while none is on its way. */
+  landed: undefined as (() => void)[] | undefined,
+  settled: true,
   artist: { status: "ready", saved: null, failure: null } as unknown,
 };
 Object.assign(globalThis, { __backOnline: phone });
@@ -29,7 +32,10 @@ const network = {
 };
 const FAKES = {
   "@/native/waveNative": network,
-  "@/lib/screenTiming": { useScreenSettled: `() => true`, useSettledOnce: `() => true` },
+  "@/lib/screenTiming": {
+    useScreenSettled: `() => ${shared}.settled`,
+    useSettledOnce: `() => true`,
+  },
   "@/lib/screenSight": { useScreenSight: `() => ({ visible: () => true })` },
   "@/settings/ytMusic": { useYtMusicEnabled: `() => true` },
   "@/settings/ytMobileData": { useYtOnlineAllowed: `() => true` },
@@ -42,7 +48,11 @@ const FAKES = {
     askYtMusic: `() => new Promise((answer) => ${shared}.asked.push(answer))`,
   },
   "./knownYtPages": { keptYtList: `() => undefined`, keepYtList: `() => {}` },
-  "./libraryFinder": { useLoadedLibraryFinder: `() => null` },
+  "./libraryFinder": { useLoadedLibraryFinder: `() => null`, useBuiltLibraryFinder: `() => null` },
+  "@/nowPlaying/albumFlight": {
+    albumFlightAloft: `() => ${shared}.landed !== undefined`,
+    afterAlbumFlight: `(run) => ${shared}.landed !== undefined && (${shared}.landed.push(run), true)`,
+  },
   "./artistSection": {
     useSavedYtArtist: `() => ({ state: ${shared}.artist, enabled: true, openedAt: 0, show() {} })`,
   },
@@ -104,6 +114,29 @@ test("an album opened offline is read once the phone is back, and a later drop l
   await screen.online(true);
   assert.equal(phone.asked.length, 1, "a page read whole isn't read again");
   await screen.close();
+});
+
+test("an album the player flies to is asked for on the way and shows its songs once it landed (#3358)", async () => {
+  const { Result } = await import("effect");
+  phone.settled = false;
+  try {
+    const waits = await opened(() => useYtListPage("yt-album", "MPRE2"));
+    await waits.online(true);
+    assert.equal(phone.asked.length, 0, "without a flight it waits for the screen to settle");
+    await waits.close();
+
+    phone.landed = [];
+    const flown = await opened(() => useYtListPage("yt-album", "MPRE3"));
+    await flown.online(true);
+    assert.equal(phone.asked.length, 1);
+    await act(async () => phone.asked[0]!(Result.succeed({ songs: [] })));
+    assert.equal(flown.now().load.status, "loading", "nothing renders in the middle of the flight");
+    await act(async () => phone.landed!.forEach((run) => run()));
+    assert.equal(flown.now().load.status, "loaded");
+    await flown.close();
+  } finally {
+    Object.assign(phone, { landed: undefined, settled: true });
+  }
 });
 
 test("an artist's page opened offline leaves the offline line once the phone is back", async () => {

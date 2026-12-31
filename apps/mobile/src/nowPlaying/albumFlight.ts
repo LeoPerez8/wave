@@ -32,5 +32,19 @@ export const albumFlightAloft = (): boolean => {
   return flight !== undefined && flight.towards === "to" && flight.stage !== "resting";
 };
 
+/**
+ * Runs [run] a frame after the album's page has everything that flew to it: work that would
+ * otherwise render in the middle of the flight (#3358). False when nothing flies: it isn't run.
+ */
+export const afterAlbumFlight = (run: () => void): boolean => {
+  if (!albumFlightAloft()) return false;
+  const stop = flights.subscribe(() => {
+    if (albumFlightAloft()) return;
+    stop();
+    requestAnimationFrame(run);
+  });
+  return true;
+};
+
 export const useAlbumFlightAloft = (): boolean =>
   useSyncExternalStore(flights.subscribe, albumFlightAloft);

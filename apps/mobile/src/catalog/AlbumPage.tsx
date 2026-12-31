@@ -12,8 +12,10 @@ import {
 import type { SongRow } from "@wave/client";
 import { useCallback, useMemo, type ReactNode } from "react";
 import { View } from "react-native";
+import Animated from "react-native-reanimated";
 
 import { useAlbumLanding } from "@/catalog/albumLanding";
+import { useAlbumOpening } from "@/catalog/albumOpening";
 import { AlbumBackCover, type BackCoverArtist } from "@/catalog/AlbumBackCover";
 import { grid } from "@/catalog/grid";
 import { QuietFooter } from "@/catalog/QuietFooter";
@@ -169,13 +171,24 @@ function AlbumSongs({ model, sharedAlbumId }: { model: AlbumPageModel; sharedAlb
   const { context, credit, head, quiet } = model;
   const songs = model.songs ?? NO_SONGS;
   const items = useMemo(() => albumPageItems(songs), [songs]);
-  const { decorateRow: arriveRow, moveRow } = useRowArrivals(items, itemKey);
+  const { arrivalOf, moveRow } = useRowArrivals(items, itemKey);
   const landing = useAlbumLanding(items, credit, context);
-  const { row: landRow } = landing;
+  const { row: landRow, settle } = landing;
+  const { rows: openingRows, styleOf, release } = useAlbumOpening(items, itemKey, landing.flight);
   const decorateRow = useCallback(
-    (row: ReactNode, item: Item) => landRow(item, arriveRow(row, item)),
-    [landRow, arriveRow],
+    (row: ReactNode, item: Item) => {
+      const key = itemKey(item);
+      return landRow(
+        item,
+        <Animated.View style={arrivalOf(key) ?? styleOf(key)}>{row}</Animated.View>,
+      );
+    },
+    [landRow, arrivalOf, styleOf],
   );
+  const onScrollBeginDrag = useCallback(() => {
+    settle();
+    release();
+  }, [settle, release]);
   const listed = useMemo(() => songs.map((entry) => entry.song), [songs]);
   const play = usePlayPage(model.songs === undefined ? undefined : listed, context);
   const bottomInset = useChromeInset();
@@ -244,7 +257,8 @@ function AlbumSongs({ model, sharedAlbumId }: { model: AlbumPageModel; sharedAlb
       ref={list}
       className="flex-1"
       stagedRows
-      onScrollBeginDrag={landing.settle}
+      openingRows={openingRows}
+      onScrollBeginDrag={onScrollBeginDrag}
       data={items}
       itemLayoutAnimation={moveRow}
       decorateRow={decorateRow}

@@ -18,7 +18,12 @@ const PAGE: Record<string, Rect> = {
   album: { left: 142, top: 112, right: 251, bottom: 135 },
 };
 /** The closing player, as the UI thread has it: how far everything has gone down. */
-const player = { down: 0, off: [] as boolean[], opening: new Set<() => void>() };
+const player = {
+  down: 0,
+  off: [] as boolean[],
+  opening: new Set<() => void>(),
+  waits: (_: () => void): boolean => false,
+};
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __albumDeparture: player });
 
 const [departure, carry, flight, layer, page, album] = await loadWithStubs<
@@ -53,6 +58,10 @@ const [departure, carry, flight, layer, page, album] = await loadWithStubs<
         const { opening } = globalThis.__albumDeparture;
         opening.add(listener);
         return () => opening.delete(listener);
+      };
+      export const holdNowPlayingHide = (waits) => {
+        globalThis.__albumDeparture.waits = waits;
+        return () => {};
       };
     `),
   },
@@ -150,6 +159,25 @@ test("the cover, song and album leave from where the closing player has them", a
   await pass(720);
   assert.equal(aloft(), 0, "landed, there is nothing left to send home");
   assert.equal(player.off.at(-1), false);
+});
+
+test("the player hides for good a frame after the flight landed, not in its middle (#3358)", async () => {
+  const waiting: (() => void)[] = [];
+  Object.assign(globalThis, { requestAnimationFrame: (run: () => void) => waiting.push(run) });
+  let hidden = 0;
+  const hide = () => void hidden++;
+  assert.equal(player.waits(hide), false, "without a flight it hides at once");
+  const key = (await tap())!;
+  await draw("entry-1", key);
+  await decoded();
+  await pass(300);
+  assert.equal(player.waits(hide), true);
+  await pass(300);
+  assert.equal(waiting.length, 0);
+  await pass(120);
+  assert.equal(waiting.length, 1);
+  for (const run of waiting) run();
+  assert.equal(hidden, 1);
 });
 
 test("Now Playing opened again half way takes them back", async () => {

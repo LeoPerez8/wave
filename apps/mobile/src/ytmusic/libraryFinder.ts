@@ -5,7 +5,8 @@ import {
   type PlaylistItem,
   type YtSong,
 } from "@wave/core";
-import { useEffect, useMemo, useState } from "react";
+import { makeExternalStore } from "@wave/client/externalStore";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { freeTurnEffect } from "@/lib/backgroundWork";
 import { namedWork, runSteps } from "@/lib/stepped";
@@ -28,17 +29,27 @@ export type FindInLibrary = (
 
 const nothing: FindInLibrary = () => null;
 
-/** How to build a finder between frames, before its first use would build it all at once. */
+/**
+ * How to build a finder between frames, before its first use would build it all at once. One that
+ * is built has none.
+ */
 const preparations = new WeakMap<FindInLibrary, () => Generator<void, void>>();
 
 /** Core's `libraryFinder` over [songs], built on its first use: a list may never ask. */
 const finderOver = (songs: readonly SongRow[]): FindInLibrary => {
   let built: FindInLibrary | null = null;
-  const find: FindInLibrary = (song) => (built ??= libraryFinder(songs))(song);
+  const find: FindInLibrary = (song) => {
+    if (built === null) {
+      built = libraryFinder(songs);
+      preparations.delete(find);
+    }
+    return built(song);
+  };
   preparations.set(find, function* () {
     if (built !== null) return;
     const stepped = yield* libraryFinderSteps(songs);
     built ??= stepped;
+    preparations.delete(find);
   });
   return find;
 };
@@ -86,6 +97,36 @@ export const currentLibraryFinderInSlices = async (name: string): Promise<FindIn
 /** The last finder built, unfollowed, or null before the Library was first read: for a row's render. */
 export const knownLibraryFinder = (): FindInLibrary | null => finders.known();
 
+const building = new WeakSet<FindInLibrary>();
+
+const buildBetweenFrames = (find: FindInLibrary): void => {
+  const prepare = preparations.get(find);
+  if (prepare === undefined || building.has(find)) return;
+  building.add(find);
+  appRuntime
+    .runPromise(runSteps(prepare(), freeTurnEffect).pipe(namedWork("Library finder")))
+    .then(() => built.set({ read: builtLibraryFinder }))
+    .catch(() => {})
+    .finally(() => building.delete(find));
+};
+
+/**
+ * `knownLibraryFinder` for what is drawn as a page opens (#3358): null too while the finder isn't
+ * built, which it then is between frames. Building it in a render held the thread for the whole
+ * Library. `useBuiltLibraryFinders` renders again once it's there.
+ */
+const builtLibraryFinder = (): FindInLibrary | null => {
+  const find = finders.known();
+  if (find === null || !preparations.has(find)) return find;
+  buildBetweenFrames(find);
+  return null;
+};
+
+/** Another one each time a finder that something was drawn without is there. */
+const built = makeExternalStore({ read: builtLibraryFinder });
+export const useBuiltLibraryFinders = (): { readonly read: () => FindInLibrary | null } =>
+  useSyncExternalStore(built.subscribe, built.get);
+
 /**
  * The shared finder, or null until the Library is first read. It follows the
  * Library (the shared `songs` query) only while [active]; inactive, or until
@@ -94,6 +135,23 @@ export const knownLibraryFinder = (): FindInLibrary | null => finders.known();
 export const useLoadedLibraryFinder = (active = true): FindInLibrary | null => {
   const songs = useLibraryQuery(active ? songsQuery : null, null);
   return songs === null ? finders.known() : finders.over(songs);
+};
+
+/**
+ * `useLoadedLibraryFinder` for a page that opens (#3358): null until the finder is built, between
+ * frames once [active], so the page never builds it in a render. From then on it follows the
+ * Library as that one does.
+ */
+export const useBuiltLibraryFinder = (active = true): FindInLibrary | null => {
+  const find = useLoadedLibraryFinder(active);
+  useBuiltLibraryFinders();
+  const [had, setHad] = useState(false);
+  const ready = find !== null && (had || !preparations.has(find));
+  if (ready && !had) setHad(true);
+  useEffect(() => {
+    if (active && !ready && find !== null) buildBetweenFrames(find);
+  }, [active, ready, find]);
+  return ready ? find : null;
 };
 
 /**
@@ -115,10 +173,12 @@ const everything: InLibrary = () => true;
  * song taken as in the Library until the Library has been read, so Download
  * never shows only to go away.
  */
-export const useLoadedInLibrary = (active = true): InLibrary => {
-  const find = useLoadedLibraryFinder(active);
-  return useMemo(() => (find === null ? everything : (song) => find(song) !== null), [find]);
-};
+export const useLoadedInLibrary = (active = true): InLibrary =>
+  useInLibraryOf(useLoadedLibraryFinder(active));
+
+/** `useLoadedInLibrary` by [find], which the caller follows. */
+export const useInLibraryOf = (find: FindInLibrary | null): InLibrary =>
+  useMemo(() => (find === null ? everything : (song) => find(song) !== null), [find]);
 
 /** Whether the Library has a song, once it's been worked out for a whole list. */
 export interface InLibraryAnswer {

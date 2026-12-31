@@ -53,6 +53,7 @@ import { songCount } from "@/library/TrackList";
 import { useScreenSettled } from "@/lib/screenTiming";
 import { online } from "@/native/waveNative";
 import type { NativeYtPlaylist, NativeYtSong } from "@/native/waveYtMusic";
+import { afterAlbumFlight, albumFlightAloft } from "@/nowPlaying/albumFlight";
 import { showToast } from "@/overlay/toast";
 import { playDiscoverSongs } from "@/playback/actions";
 import { listedTrackItem, trackItemKey, tracksTarget } from "@/playback/actionTargets";
@@ -73,11 +74,7 @@ import { askYtMusic } from "./askYtMusic";
 import { useBeenOnline } from "./beenOnline";
 import { DownloadProgressLine } from "./DownloadGroupControls";
 import { keepYtList, keptYtList } from "./knownYtPages";
-import {
-  useInLibraryBetweenFrames,
-  useLoadedInLibrary,
-  useLoadedLibraryFinder,
-} from "./libraryFinder";
+import { useBuiltLibraryFinder, useInLibraryBetweenFrames, useInLibraryOf } from "./libraryFinder";
 import type { YtListHead, YtListScreen } from "./routes";
 import {
   runYtDownloadAction,
@@ -179,6 +176,9 @@ const readPage =
  */
 export const useYtListPage = (screen: YtListScreen, id: string) => {
   const settled = useScreenSettled();
+  // The player's flight brings the page: asked as it comes, the answer shows once it has landed.
+  const [flown] = useState(() => screen === "yt-album" && albumFlightAloft());
+  const asks = settled || flown;
   const connected = useBeenOnline();
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
@@ -191,12 +191,15 @@ export const useYtListPage = (screen: YtListScreen, id: string) => {
     null,
   );
   useEffect(() => {
-    if (!settled || !connected || known !== undefined) return;
+    if (!asks || !connected || known !== undefined) return;
     let current = true;
     const cancel = new AbortController();
     const show = (load: YtListLoad) => {
       keepYtList(screen, id, load);
-      if (current) setAnswer({ key, load });
+      const answered = () => {
+        if (current) setAnswer({ key, load });
+      };
+      if (!afterAlbumFlight(answered)) answered();
     };
     let shown: YtListPage | null = null;
     const onPage = (page: YtListPage, done: boolean) => {
@@ -229,7 +232,7 @@ export const useYtListPage = (screen: YtListScreen, id: string) => {
       current = false;
       cancel.abort();
     };
-  }, [screen, id, key, settled, connected, known]);
+  }, [screen, id, key, asks, connected, known]);
   const load: YtListLoad =
     answer?.key === key
       ? answer.load
@@ -345,8 +348,9 @@ export const useYtAlbumDownloadButton = (
 ): YtListDownload => {
   const settled = useScreenSettled();
   const active = settled && songs.length > 0;
-  const inLibrary = useLoadedInLibrary(active);
-  const loaded = useLoadedLibraryFinder(active) !== null;
+  const find = useBuiltLibraryFinder(active);
+  const inLibrary = useInLibraryOf(find);
+  const loaded = find !== null;
   const group = origin === null ? null : downloadGroupKey(origin);
   const download = useYtAlbumDownload(songs, inLibrary, group);
   const { language } = useLocalisation();

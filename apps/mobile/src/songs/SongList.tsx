@@ -55,7 +55,7 @@ import type { SongRowActions } from "./SongRow";
 import { useSongRows, type SongRowsOptions } from "./useSongRows";
 import { RankNumber } from "@/catalog/RankNumber";
 import { LeavingRows, useRowMotion, type RowMotion } from "./useRowMotion";
-import { useStagedRows } from "./stagedRows";
+import { useStagedRows, type OpeningRows } from "./stagedRows";
 import { useMiniPlayerClearance } from "./miniPlayerClearance";
 import type { SongListEntry } from "./songListSources";
 
@@ -99,6 +99,8 @@ export type SongListProps<T> = Omit<
      * starts sooner. The footer waits for the last row.
      */
     readonly stagedRows?: boolean;
+    /** With `stagedRows`: which rows may come while the screen opens (`useAlbumOpening`). */
+    readonly openingRows?: OpeningRows | undefined;
     /**
      * In selection mode, a swipe scrolls and a hold starts drag-select.
      * Each selectable song row also offers TalkBack's "Select to here" then.
@@ -197,6 +199,7 @@ export function SongList<T>({
   lifted,
   extraData,
   stagedRows = false,
+  openingRows,
   dragSelect,
   ListHeaderComponent,
   ListFooterComponent,
@@ -209,7 +212,7 @@ export function SongList<T>({
   const { height: windowHeight, fontScale } = useWindowDimensions();
   const listRef = useLegendListRef(ref);
   const clearance = useMiniPlayerClearance(listRef, list);
-  const given = useStagedRows(data, stagedRows, windowHeight, fontScale);
+  const given = useStagedRows(data, stagedRows, windowHeight, fontScale, openingRows);
   const head = useRef(0);
   const isSong = useCallback((item: T) => song(item) !== null, [song]);
   const sightOf = useCallback(() => {
