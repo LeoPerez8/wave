@@ -228,6 +228,8 @@ class WaveNativeModule : Module() {
       Prop("drawsHidden") { view: TabSurface, enabled: Boolean -> view.drawHidden(enabled) }
     }
 
+    View(BackExclusionView::class) { Name("BackExclusion") }
+
     Function("hasAllFilesAccess") { Environment.isExternalStorageManager() }
 
     View(PlaylistReferenceView::class) {
