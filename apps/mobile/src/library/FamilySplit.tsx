@@ -2,13 +2,13 @@ import { MOTION_MS, type ListedFamily } from "@wave/core";
 import type { GenreRow } from "@wave/client";
 import { useEffect, useId, useMemo, type ComponentProps, type ReactNode } from "react";
 import { Dimensions, View } from "react-native";
-import Animated, { interpolate, useAnimatedStyle } from "react-native-reanimated";
 
 import { familyGenreBars, familySegments, PLAY_WINDOW, splitWindows } from "@/catalog/genreBars";
 import { GenreBarRow } from "@/catalog/GenreBarRow";
 import { chromeReach } from "@/chrome/chromeReach";
 import { endFlight, flights, returnFlight, startFlight } from "@/motion/flight";
-import { useFlightAway, useFlightProgress } from "@/motion/FlightLayer";
+import { FlightFade } from "@/motion/FlightFade";
+import { useFlightAway } from "@/motion/FlightLayer";
 import { measureRectNow, type Measurable } from "@/motion/measureRect";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -98,19 +98,12 @@ export function useFamilySplit(entries: unknown) {
 
 /** What an open family's split brings in during [window] of it; there already without one. */
 export function SplitFade({
-  flight,
   window = PLAY_WINDOW,
-  children,
-}: {
-  flight: string;
+  ...fade
+}: Omit<ComponentProps<typeof FlightFade>, "window"> & {
   window?: readonly [number, number];
-  children: ReactNode;
 }) {
-  const progress = useFlightProgress(flight, 1, true);
-  const style = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.get(), window, [0, 1], "clamp"),
-  }));
-  return <Animated.View style={style}>{children}</Animated.View>;
+  return <FlightFade window={window} {...fade} />;
 }
 
 /** The [index]th genre of an open family: its row fades in once its bar has left the family's. */
