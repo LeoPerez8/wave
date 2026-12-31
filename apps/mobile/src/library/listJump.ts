@@ -2,16 +2,21 @@
 interface JumpingList {
   readonly scrollToIndex: (to: { index: number; animated: false }) => unknown;
   readonly getNativeScrollRef: () => unknown;
+  /** Wave's patch: its rows take their places at once for a while, with no transition. */
+  readonly holdItemTransitions?: () => void;
 }
 
-/** How many jumps each scroll view was sent on; one that another has overtaken doesn't move it. */
-const jumps = new WeakMap<object, number>();
+/** Each scroll view's jumps: how many were asked for, as only the last moves it, and if any was drawn. */
+const jumps = new WeakMap<object, { asked: number; drawn: boolean }>();
 
 /**
  * Takes [list] to row [index] at once, its rows with it. The list tells its scroll view to move
  * before React has drawn the rows it moves to, and Android may show a frame or more of the empty
  * place between the two (#3358). Here the view hears of the move right after those rows, and
  * Wave's patch keeps the rows it leaves until Android has moved.
+ *
+ * Cells with a transition come late to their new places, so they lose it first, a commit before
+ * they move: Reanimated can count the moves of a commit before it hears what that commit changed.
  *
  * A view's first jump waits one frame more: Android has yet to make the views of those rows, and
  * runs a move before the views made with it. Later jumps reuse them.
@@ -23,22 +28,30 @@ export const jumpWithRows = (list: JumpingList, index: number): void => {
     void list.scrollToIndex({ index, animated: false });
     return;
   }
-  const jump = (jumps.get(view) ?? 0) + 1;
-  jumps.set(view, jump);
-  view.scrollTo = (...to) => {
-    const move = () => {
-      if (jumps.get(view) === jump) scrollTo.apply(view, to);
+  const its = jumps.get(view) ?? { asked: 0, drawn: false };
+  jumps.set(view, its);
+  const jump = ++its.asked;
+  const isLast = () => its.asked === jump;
+  list.holdItemTransitions?.();
+  // React draws a store's change in the microtask it queued as the store changed: each of these
+  // is later than the change before it.
+  queueMicrotask(() => {
+    if (!isLast()) return;
+    const first = !its.drawn;
+    its.drawn = true;
+    view.scrollTo = (...to) => {
+      const move = () => {
+        if (isLast()) scrollTo.apply(view, to);
+      };
+      if (first) requestAnimationFrame(move);
+      else queueMicrotask(move);
     };
-    // React draws a store's change in the microtask it queued as the store changed: this one is
-    // later.
-    if (jump > 1) queueMicrotask(move);
-    else requestAnimationFrame(move);
-  };
-  try {
-    void list.scrollToIndex({ index, animated: false });
-  } finally {
-    view.scrollTo = scrollTo;
-  }
+    try {
+      void list.scrollToIndex({ index, animated: false });
+    } finally {
+      view.scrollTo = scrollTo;
+    }
+  });
 };
 
 /** Reads the rows round a place, then calls back: `prepare` of the pages a list is read in. */

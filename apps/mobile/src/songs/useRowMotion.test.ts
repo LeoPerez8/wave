@@ -19,7 +19,10 @@ Object.assign(globalThis, {
   __ui: ui,
   requestAnimationFrame: (run: () => void) => frames.push(run),
 });
-const [{ useRowMotion }] = await loadWithStubs<[typeof import("./useRowMotion.tsx")]>([url], {
+const scrubUrl = import.meta.resolve("../catalog/spineScrub.ts");
+const [{ useRowMotion }, { listPassing }] = await loadWithStubs<
+  [typeof import("./useRowMotion.tsx"), typeof import("../catalog/spineScrub.ts")]
+>([url, scrubUrl], {
   ...nativeStubs(),
   "react-native-worklets": stubModule(`
     export const scheduleOnUI = run => void globalThis.__ui.push(run);
@@ -27,7 +30,7 @@ const [{ useRowMotion }] = await loadWithStubs<[typeof import("./useRowMotion.ts
   `),
   ...stubImports(
     [url],
-    /^(react$|@wave\/client\/externalStore|@wave\/core|\.\/rowChange|@\/motion\/(useOrderFade|OrderRow)$|react-native-reanimated)/,
+    /^(react$|@\/catalog\/spineScrub$|@wave\/client\/externalStore|@wave\/core|\.\/rowChange|@\/motion\/(useOrderFade|OrderRow)$|react-native-reanimated)/,
     {
       "@/lib/screenSight": { useScreenSight: "() => ({ visible: () => true })" },
       "@/motion/rowTransition": { rowTransition: '() => "slides"' },
@@ -80,6 +83,9 @@ const listOf = (still: boolean, motion: RowMotion | undefined) => {
     entering: () =>
       view!.root.findAll((node) => node.type === "view" && node.props.entering?.({}) === "enters")
         .length,
+    /** How many rows Android hides until the UI thread has said how they enter. */
+    hidden: () =>
+      view!.root.findAll(({ type, props }) => String(type) === "view" && props.entering).length,
     /** Which rows take a touch, in the list's order. */
     touched: () =>
       view!.root
@@ -198,4 +204,33 @@ test("a song that came in stays the same row as others come", () => {
   list.show(["a", "b", "c", "d"]);
   assert.deepEqual(list.mounts, ["a", "c", "b", "d"]);
   list.leave();
+});
+
+test("only a row that comes has an entrance: Android hides one with it until the UI thread answers", async () => {
+  // A jump's new rows were unseen for that long on a list that stood empty (#3358).
+  const list = listOf(false, { sort: "title", reorders: true });
+  list.show(["a", "b"]);
+  assert.equal(list.hidden(), 0);
+  list.show(["b", "a"], { sort: "artist" });
+  act(() => ui.splice(0).forEach((run) => run()));
+  assert.equal(list.hidden(), 2);
+  for (let frame = 0; frame < 3; frame++)
+    act(() => [frames, ui].forEach((due) => due.splice(0).forEach((run) => run())));
+  await act(async () => {
+    scope.__waveTimingDone!(true);
+    await new Promise((done) => setTimeout(done, 60));
+  });
+  listPassing.set(true);
+  list.show(["b", "a", "c"], { sort: "artist" });
+  assert.equal(list.hidden(), 2, "a row the list draws once the turn is over");
+  listPassing.set(false);
+  list.leave();
+
+  const jumped = listOf(false, { sort: "title" });
+  jumped.show(["a", "c"]);
+  listPassing.set(true);
+  jumped.show(["a", "b", "c"]);
+  assert.equal(jumped.hidden(), 0);
+  listPassing.set(false);
+  jumped.leave();
 });

@@ -22,6 +22,8 @@ const SCREEN = 800;
 const COUNT = 2_600;
 /** The list's rows end here: its last jump can't go further. */
 const LAST = COUNT * ROW - SCREEN;
+/** How long a slow phone takes to place a cell Reanimated moves for it. */
+const PLACED = 140;
 /** What fits on screen and around it, at the place left and at the one gone to. */
 const MOST_MOUNTED = 90;
 
@@ -47,17 +49,40 @@ const scrub = async (
   let tree: ReactTestRenderer | undefined;
   native.scrollTo = ({ y }) => void sent.push({ y, at: Date.now() + lag });
 
+  /**
+   * Where Android has each cell. A cell with a transition as it moves stays where it stood until
+   * Reanimated has asked the UI thread how it goes, even when the answer is "at once".
+   */
+  const placed = new Map<unknown, { top: number; to: number; at: number; slides: boolean }>();
+  const place = () => {
+    for (const cell of tree?.root.findAll((node) => String(node.type) === "cell") ?? []) {
+      const { top } = Object.assign({}, ...[cell.props["style"]].flat(9).filter(Boolean));
+      const slides = cell.props["layout"] !== undefined;
+      const last = placed.get(cell);
+      if (last !== undefined && last.to !== top) {
+        if (last.at <= Date.now()) last.top = last.to;
+        last.at = slides || last.slides ? Date.now() + PLACED : 0;
+        last.to = top;
+      }
+      if (last === undefined) placed.set(cell, { top, to: top, at: 0, slides });
+      else last.slides = slides;
+    }
+  };
   const mounted = () => {
+    place();
     const places = new Map<number, string>();
     if (tree === undefined) return places;
     for (const { props, parent } of tree.root.findAll((node) => String(node.type) === "song")) {
       let cell = parent;
       let top: unknown;
-      while (cell !== null && top === undefined) {
+      let native: { top: number; to: number; at: number } | undefined;
+      while (cell !== null && native === undefined) {
         const style = Object.assign({}, ...[cell.props["style"]].flat(9).filter(Boolean));
-        if (style.position === "absolute") top = style.top;
+        if (style.position === "absolute") top ??= style.top;
+        native = placed.get(cell);
         cell = cell.parent;
       }
+      if (native !== undefined) top = native.at <= Date.now() ? native.to : native.top;
       places.set(top as number, props["name"] as string);
     }
     return places;
@@ -131,6 +156,11 @@ const scrub = async (
     checks: () => checks,
     landed,
     rows: () => mounted().size,
+    /** Whether each cell has a transition. */
+    slides: () =>
+      tree!.root
+        .findAll(({ type }) => String(type) === "cell")
+        .map(({ props }) => props["layout"] !== undefined),
     end: () => {
       act(() => tree?.unmount());
       native.scrollTo = () => {};
@@ -222,6 +252,29 @@ for (const lag of [0, 110, 400])
     }
   });
 
+/** Lets what this turn queued run. */
+const turn = () => new Promise<void>((done) => setImmediate(done));
+
+test("a jump's rows lose their transition a commit before they move, and have it again after", async (t) => {
+  const list = await scrub(t, AnimatedLegendList as unknown as typeof LegendList, true, 0);
+  try {
+    assert.ok(list.slides().every(Boolean));
+    await list.jump(1_000);
+    assert.ok(list.slides().every((slides) => !slides));
+    await list.pass(900);
+    await list.jump(400);
+    await list.pass(900);
+    assert.ok(
+      list.slides().every((slides) => !slides),
+      "each jump has its own time",
+    );
+    await list.pass(200);
+    assert.ok(list.slides().length > 0 && list.slides().every(Boolean));
+  } finally {
+    list.end();
+  }
+});
+
 test("only a list's first jump waits a frame for its rows, and never undoes a later one", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const moves: number[] = [];
@@ -231,12 +284,12 @@ test("only a list's first jump waits a frame for its rows, and never undoes a la
     scrollToIndex: ({ index }: { index: number }) => view.scrollTo({ y: index }),
   };
   jumpWithRows(list, 1);
-  await Promise.resolve();
+  await turn();
   assert.deepEqual(moves, []);
   t.mock.timers.tick(1);
   assert.deepEqual(moves, [1]);
   jumpWithRows(list, 2);
-  await Promise.resolve();
+  await turn();
   assert.deepEqual(moves, [1, 2]);
 
   const other = { scrollTo: view.scrollTo };
@@ -246,7 +299,7 @@ test("only a list's first jump waits a frame for its rows, and never undoes a la
   };
   jumpWithRows(second, 3);
   jumpWithRows(second, 4);
-  await Promise.resolve();
+  await turn();
   t.mock.timers.tick(1);
   assert.deepEqual(moves, [1, 2, 4]);
 });

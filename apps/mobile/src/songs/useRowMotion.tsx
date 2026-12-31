@@ -6,6 +6,7 @@ import {
   type LayoutAnimationFunction,
 } from "react-native-reanimated";
 
+import { listPassing } from "@/catalog/spineScrub";
 import { useScreenSight } from "@/lib/screenSight";
 import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import { enterContent } from "@/motion/MotionSlot";
@@ -96,7 +97,8 @@ export function useRowMotion<T>(
   const wrap = useCallback(
     (row: ReactNode, key: string, turns = true): ReactNode => {
       if (!follows) return row;
-      const comes = arrived?.has(key) === true;
+      // A jump's rows are simply there, however lately they came in (`jumpWithRows`).
+      const comes = arrived?.has(key) === true && !listPassing.get();
       return (
         <OrderRow
           inSight={turns ? inSight : undefined}

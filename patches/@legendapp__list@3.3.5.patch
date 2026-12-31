@@ -1,5 +1,5 @@
 diff --git a/react-native.js b/react-native.js
-index b3c5a306b293f797a8b338adfca3060c0f6db22b..f08990297667eed985915acbe0d75fcc403cc37f 100644
+index b3c5a306b293f797a8b338adfca3060c0f6db22b..9c7f4a11519a1a8ca2a95cd3733c53ed0037f0d9 100644
 --- a/react-native.js
 +++ b/react-native.js
 @@ -1545,6 +1545,7 @@ function doScrollTo(ctx, params) {
@@ -221,8 +221,22 @@ index b3c5a306b293f797a8b338adfca3060c0f6db22b..f08990297667eed985915acbe0d75fcc
        state.indexByKey.clear();
        state.idCache.length = 0;
        state.positions.length = 0;
+@@ -6773,6 +6837,13 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+       start: state.startNoBuffer,
+       startBuffered: state.startBuffered
+     }),
++    // Wave: until a second after the last call, the time a jump has to show, the rows' cells have no
++    // transition. Reanimated keeps back each cell with one until the UI thread has answered for it,
++    // while Android already shows the place the list jumped to: it stood empty (#3358).
++    holdItemTransitions: () => {
++      set$(ctx, "holdsItemTransitions", true);
++      state.scheduledWork.timeout(() => set$(ctx, "holdsItemTransitions", false), 1e3, "holdItemTransitions");
++    },
+     reportContentInset: (inset) => {
+       const didChange = setContentInsetOverride(ctx, inset);
+       updateScroll(ctx, state.scroll, true, { markHasScrolled: false });
 diff --git a/react-native.mjs b/react-native.mjs
-index 40e87cda8c9bc79a889e5542f29af429a24b24d4..fc586b34728910174fb4fd523918d8ffd14fcad7 100644
+index 40e87cda8c9bc79a889e5542f29af429a24b24d4..ebf292e97189575b7adacc5f239df516854ba53c 100644
 --- a/react-native.mjs
 +++ b/react-native.mjs
 @@ -1524,6 +1524,7 @@ function doScrollTo(ctx, params) {
@@ -444,14 +458,29 @@ index 40e87cda8c9bc79a889e5542f29af429a24b24d4..fc586b34728910174fb4fd523918d8ff
        state.indexByKey.clear();
        state.idCache.length = 0;
        state.positions.length = 0;
+@@ -6752,6 +6816,13 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+       start: state.startNoBuffer,
+       startBuffered: state.startBuffered
+     }),
++    // Wave: until a second after the last call, the time a jump has to show, the rows' cells have no
++    // transition. Reanimated keeps back each cell with one until the UI thread has answered for it,
++    // while Android already shows the place the list jumped to: it stood empty (#3358).
++    holdItemTransitions: () => {
++      set$(ctx, "holdsItemTransitions", true);
++      state.scheduledWork.timeout(() => set$(ctx, "holdsItemTransitions", false), 1e3, "holdItemTransitions");
++    },
+     reportContentInset: (inset) => {
+       const didChange = setContentInsetOverride(ctx, inset);
+       updateScroll(ctx, state.scroll, true, { markHasScrolled: false });
 diff --git a/reanimated.js b/reanimated.js
-index f1265fad74189591b5aae86cf2e3a31f9c0fdb02..48fe7204a6b46efd07541a2de6cadd73a404fc48 100644
+index f1265fad74189591b5aae86cf2e3a31f9c0fdb02..9f12d5cf75efbd82866a658c06b9b5c21c1539f1 100644
 --- a/reanimated.js
 +++ b/reanimated.js
-@@ -114,18 +114,9 @@ var ReanimatedPositionView = typedMemo(function ReanimatedPositionViewComponent(
+@@ -113,19 +113,11 @@ var ReanimatedPositionViewSticky = typedMemo(function ReanimatedPositionViewStic
+ var ReanimatedPositionView = typedMemo(function ReanimatedPositionViewComponent(props) {
    const ctx = useStateContext();
    const { id, horizontal, style, refView, children, recycleItems, layoutTransition, ...rest } = props;
-   const [positionValue = POSITION_OUT_OF_VIEW] = useArr$([`containerPosition${id}`]);
+-  const [positionValue = POSITION_OUT_OF_VIEW] = useArr$([`containerPosition${id}`]);
 -  const prevItemKeyRef = React__namespace.useRef(void 0);
 -  let shouldSkipTransitionForRecycleReuse = false;
 -  if (recycleItems && layoutTransition) {
@@ -464,29 +493,32 @@ index f1265fad74189591b5aae86cf2e3a31f9c0fdb02..48fe7204a6b46efd07541a2de6cadd73
 -  } else {
 -    prevItemKeyRef.current = void 0;
 -  }
++  const [positionValue = POSITION_OUT_OF_VIEW, holdsTransitions] = useArr$([`containerPosition${id}`, "holdsItemTransitions"]);
 +  // Wave: the transition stays on a view that takes another row. Android can count the views' moves
 +  // before a changed `layout` arrives, so dropping it stopped the view's next slide instead. Only
-+  // a view out of sight takes another row, and Wave's transitions leave those alone (#3358).
++  // a view out of sight takes another row, and Wave's transitions leave those alone (#3358). A jump
++  // drops it a commit before the move (`holdItemTransitions`).
    const viewStyle = React__namespace.useMemo(
      () => [style, horizontal ? { left: positionValue } : { top: positionValue }],
      [horizontal, positionValue, style]
-@@ -133,7 +124,7 @@ var ReanimatedPositionView = typedMemo(function ReanimatedPositionViewComponent(
+@@ -133,7 +125,7 @@ var ReanimatedPositionView = typedMemo(function ReanimatedPositionViewComponent(
    return /* @__PURE__ */ React__namespace.createElement(
      Reanimated__default.default.View,
      {
 -      layout: shouldSkipTransitionForRecycleReuse ? void 0 : layoutTransition,
-+      layout: layoutTransition,
++      layout: holdsTransitions ? void 0 : layoutTransition,
        ref: refView,
        style: viewStyle,
        ...rest
 diff --git a/reanimated.mjs b/reanimated.mjs
-index 29a00d5dc084fd408a0e0a0a4d64e856d0ed1525..750125d210dd2d258db24e87e07ab5d663241147 100644
+index 29a00d5dc084fd408a0e0a0a4d64e856d0ed1525..896bb64da9b68277c3f34dd1d2baa770dd1244ac 100644
 --- a/reanimated.mjs
 +++ b/reanimated.mjs
-@@ -90,18 +90,9 @@ var ReanimatedPositionView = typedMemo(function ReanimatedPositionViewComponent(
+@@ -89,19 +89,11 @@ var ReanimatedPositionViewSticky = typedMemo(function ReanimatedPositionViewStic
+ var ReanimatedPositionView = typedMemo(function ReanimatedPositionViewComponent(props) {
    const ctx = useStateContext();
    const { id, horizontal, style, refView, children, recycleItems, layoutTransition, ...rest } = props;
-   const [positionValue = POSITION_OUT_OF_VIEW] = useArr$([`containerPosition${id}`]);
+-  const [positionValue = POSITION_OUT_OF_VIEW] = useArr$([`containerPosition${id}`]);
 -  const prevItemKeyRef = React.useRef(void 0);
 -  let shouldSkipTransitionForRecycleReuse = false;
 -  if (recycleItems && layoutTransition) {
@@ -499,18 +531,20 @@ index 29a00d5dc084fd408a0e0a0a4d64e856d0ed1525..750125d210dd2d258db24e87e07ab5d6
 -  } else {
 -    prevItemKeyRef.current = void 0;
 -  }
++  const [positionValue = POSITION_OUT_OF_VIEW, holdsTransitions] = useArr$([`containerPosition${id}`, "holdsItemTransitions"]);
 +  // Wave: the transition stays on a view that takes another row. Android can count the views' moves
 +  // before a changed `layout` arrives, so dropping it stopped the view's next slide instead. Only
-+  // a view out of sight takes another row, and Wave's transitions leave those alone (#3358).
++  // a view out of sight takes another row, and Wave's transitions leave those alone (#3358). A jump
++  // drops it a commit before the move (`holdItemTransitions`).
    const viewStyle = React.useMemo(
      () => [style, horizontal ? { left: positionValue } : { top: positionValue }],
      [horizontal, positionValue, style]
-@@ -109,7 +100,7 @@ var ReanimatedPositionView = typedMemo(function ReanimatedPositionViewComponent(
+@@ -109,7 +101,7 @@ var ReanimatedPositionView = typedMemo(function ReanimatedPositionViewComponent(
    return /* @__PURE__ */ React.createElement(
      Reanimated.View,
      {
 -      layout: shouldSkipTransitionForRecycleReuse ? void 0 : layoutTransition,
-+      layout: layoutTransition,
++      layout: holdsTransitions ? void 0 : layoutTransition,
        ref: refView,
        style: viewStyle,
        ...rest

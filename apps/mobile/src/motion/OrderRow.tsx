@@ -15,8 +15,9 @@ export interface OrderInSight {
 /**
  * A cell's row in a list that reorders. What the cell shows mounts anew only in another order
  * ([turned]) or as a song that has just come in ([comes]) takes it, and so plays [entering]; any
- * other song takes the row as it is, and an entrance over leaves it alone. The view around it stays
- * and leaves by [exiting], so a cell never shows two songs.
+ * other song takes the row as it is, and an entrance over leaves it alone. A row that is simply
+ * there has no entrance either: Android would hide it until the UI thread answers (#3358). The view
+ * around it stays and leaves by [exiting], so a cell never shows two songs.
  *
  * Until its order can be seen the row takes no touch: it stands over the old one, still in sight,
  * and a tap on that one would act on this one's song (#3358). A finger on the old row does nothing
@@ -47,19 +48,18 @@ export function OrderRow({
   style?: ViewProps["style"];
   children: ReactNode;
 }) {
-  const [shown, setShown] = useState({
-    song,
-    turned,
-    mount: 0,
-    order: orderOf(inSight, entering),
+  const [shown, setShown] = useState(() => {
+    const order = orderOf(inSight, entering);
+    return { song, turned, mount: 0, order, enters: comes || order > 0 };
   });
-  let { mount, order } = shown;
+  let { mount, order, enters } = shown;
   if (shown.song !== song || shown.turned !== turned) {
     if (shown.turned !== turned || comes) {
       mount++;
       order = orderOf(inSight, entering);
+      enters = comes || order > 0;
     }
-    setShown({ song, turned, mount, order });
+    setShown({ song, turned, mount, order, enters });
   }
   const unseen = useSyncExternalStore(
     inSight?.seen.subscribe ?? never,
@@ -67,15 +67,21 @@ export function OrderRow({
   );
   return (
     <Animated.View style={style} exiting={exiting} pointerEvents={unseen ? "none" : "auto"}>
-      <Animated.View key={mount} entering={entering} style={unseen ? styles.unseen : styles.seen}>
+      <Animated.View
+        key={mount}
+        entering={enters ? entering : undefined}
+        style={unseen ? styles.unseen : styles.seen}
+      >
         {children}
       </Animated.View>
     </Animated.View>
   );
 }
 
-/** Which order a row mounts with; 0 for one that is simply there. */
+/** The order a row mounts with while it has yet to be seen; 0 for one that is simply there. */
 const orderOf = (inSight: OrderInSight | undefined, entering: ViewProps["entering"]) =>
-  entering === undefined ? 0 : (inSight?.order ?? 0);
+  entering !== undefined && inSight !== undefined && inSight.order > inSight.seen.get()
+    ? inSight.order
+    : 0;
 const never = () => () => {};
 const styles = { unseen: { opacity: 0 }, seen: { opacity: 1 } };

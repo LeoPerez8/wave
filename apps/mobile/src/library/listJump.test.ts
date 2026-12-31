@@ -9,6 +9,7 @@ test("a jump moves the scroll view once the rows it lands on are drawn", async (
   const { scrollTo } = view;
   const list = {
     getNativeScrollRef: () => view,
+    holdItemTransitions: () => queueMicrotask(() => done.push("lost their transitions")),
     // As Legend List does: the rows' stores change, for React to draw, and then the view moves.
     scrollToIndex: ({ index }: { index: number }) => {
       queueMicrotask(() => done.push("drew"));
@@ -19,10 +20,12 @@ test("a jump moves the scroll view once the rows it lands on are drawn", async (
     run(0);
     return 0;
   };
+  const turn = () => new Promise<void>((over) => setImmediate(over));
   jumpWithRows(list, 0);
+  await turn();
   done.length = 0;
   jumpWithRows(list, 10);
   assert.equal(view.scrollTo, scrollTo, "any other scroll of the list goes straight");
-  await Promise.resolve();
-  assert.deepEqual(done.slice(-2), ["drew", "scrolled 560"]);
+  await turn();
+  assert.deepEqual(done, ["lost their transitions", "drew", "scrolled 560"]);
 });
