@@ -472,10 +472,10 @@ const withBacklog = async (size: number): Promise<TestDatabase> => {
 
 /** What linking writes: the songs with their credits and aliases, and each entry's song. */
 const linkedAs = (db: TestDatabase) => ({
-  songs: db.all(sql`SELECT * FROM songs ORDER BY id`),
+  songs: db.all<{ id: number; duration_ms: number | null }>(sql`SELECT * FROM songs ORDER BY id`),
   aliases: db.all(sql`SELECT * FROM song_aliases ORDER BY alias, song_id`),
   artists: db.all(sql`SELECT * FROM song_artists ORDER BY song_id, position`),
-  entries: db.all<{ deleted: number }>(
+  entries: db.all<{ song_id: number | null; deleted: number }>(
     sql`SELECT sync_id, song_id, track_id, deleted FROM playlist_items ORDER BY id`,
   ),
 });
@@ -612,6 +612,65 @@ test("a video listed again within 100 entries is linked once, by its first credi
   const once = await linked(inOneTransaction);
   assert.deepEqual(once, await linked(linkOneByOne));
   assert.ok(once.entries.every((entry) => entry.deleted === 0));
+});
+
+/** What one run of 100 leaves of [entries], [heard] linked first: batched, and one by one. */
+const bothWays = async (heard: readonly YtAlbumSong[], entries: readonly PlaylistSong[]) => {
+  const linked = async (link: (db: TestDatabase) => void) => {
+    const db = await openTestDatabase();
+    try {
+      for (const song of heard) {
+        const { candidate, credit } = streamCandidate(song, null);
+        linkToSong(db, candidate, credit);
+      }
+      leaveWaiting(db, createPlaylist(db, "Drive", [], NOW).playlistId, entries);
+      link(db);
+      return linkedAs(db);
+    } finally {
+      closeTestDatabase(db);
+    }
+  };
+  const batched = await linked(inOneTransaction);
+  sameRows(batched, await linked(linkOneByOne));
+  return batched;
+};
+
+test("a song joined earlier in the run takes its entry along when it merges into another", async () => {
+  const [a, b] = [yt("a", "Low Tide"), yt("b", "Night Bus", { album: "Elsewhere" })];
+  const { songs, entries } = await bothWays(
+    [a, b],
+    [stream(b), stream(yt("n", "New song")), stream({ ...b, videoId: "a" })],
+  );
+  assert.equal(songs.length, 2, "one of the two heard, and the new one");
+  const songOf = entries.map((entry) => entry.song_id);
+  assert.equal(songOf[0], songOf[2], "both entries of the merged song are the survivor's");
+  assert.ok(songs.some((song) => song.id === songOf[0]));
+});
+
+test("an entry known only by what an earlier one added to its song joins that song", async () => {
+  const heard = yt("a", "Low Tide");
+  const { songs } = await bothWays(
+    [heard],
+    // The first joins by the video and adds its own names; the second has just those names.
+    [stream(yt("a", "Maré baixa")), stream(yt("z", "Maré baixa"))],
+  );
+  assert.equal(songs.length, 1);
+});
+
+test("a song listed with length 0 is kept with none, so its length can still come", async () => {
+  const timeless = yt("a", "Low Tide", { durationMs: 0 });
+  const { songs } = await bothWays(
+    [],
+    [
+      stream(timeless),
+      stream(yt("b", "Night Bus", { durationMs: 0 })),
+      stream(yt("c", "Low Tide")),
+    ],
+  );
+  assert.deepEqual(
+    songs.map((song) => song.duration_ms),
+    [200_000, null],
+  );
 });
 
 test("entries whose songs are here already take a lookup each, and one update a run", async () => {
