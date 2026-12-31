@@ -250,3 +250,33 @@ test("the row a list keeps in its place is the same row in the next order", asyn
   await uiThread();
   assert.deepEqual(["a", "b", "c"].map(now.listKey), ["a~", "b", "c"]);
 });
+
+test("rows take no touch from before the change until the new order is half in", async () => {
+  const turning = () => now.inSight.turning.get();
+  await show("abc", 0);
+  assert.equal(turning(), false);
+  await show("cab", 1);
+  assert.deepEqual([now.rows, turning()], ["abc", true], "before the old rows go");
+  await uiThread();
+  await frame(DRAWN);
+  await play(0.4);
+  await frame();
+  assert.equal(turning(), true);
+  await play(0.6);
+  await frame();
+  assert.deepEqual([turning(), unseen()], [false, true]);
+  await play(1);
+  await turn("bca", 2);
+  await show("bca", 2, { moves: false });
+  assert.equal(turning(), false, "nor does a turn cut short leave them without");
+});
+
+test("the change waits for the finger on a row, and then shows the last order", async () => {
+  let lift = () => {};
+  const options = { moves: true, whenLifted: (run: () => void) => void (lift = run) };
+  await show("abc", 0, options);
+  await turn("cab", 1, options);
+  assert.equal(now.rows, "abc");
+  await act(async () => lift());
+  assert.equal(now.rows, "cab");
+});

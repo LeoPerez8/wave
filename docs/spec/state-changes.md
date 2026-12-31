@@ -46,7 +46,7 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
 - **A song list's new order (#3330).** Choosing another order in Songs, a genre, Favorites or a
   playlist keeps the rows in sight whole while the new order is laid out, then fades one into
   the other, as Up Next does when shuffled. The list never stands empty. An order that
-  comes by itself, as release dates arrive, does the same. Until the new rows are in, they take no touch.
+  comes by itself, as release dates arrive, does the same. A tap plays the song in sight: the old order's until the new one is half in.
   - The owner's condition: it costs the list nothing. Rows walking to their places
     needed a screenful of copies at the tap, too much for 2,600 songs (#3358).
 - **Rows in and out.** Find, a song removed and a few songs added slide the rows that stay; new ones fade in,

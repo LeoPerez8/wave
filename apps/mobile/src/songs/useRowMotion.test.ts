@@ -163,16 +163,16 @@ test("a list that keeps the reader's place slides only for changes below its fir
   list.leave();
 });
 
-test("rows of another order take no touch until they can be seen, and are then seen for sure", async () => {
+test("no row takes a touch as one order gives way to another, and the new ones are then seen for sure", async () => {
   // They stand unseen over the old ones: a tap on a song still in sight played another (#3358).
   const list = listOf(false, { sort: "title", reorders: true });
   list.show(["a", "b", "c"]);
   assert.deepEqual(list.touched(), [true, true, true]);
   list.show(["c", "b", "a"], { sort: "artist" });
-  assert.deepEqual(list.touched(), [true, true, true], "the old rows are still the list's");
+  assert.deepEqual(list.touched(), [false, false, false], "the list answers for the old rows");
   act(() => ui.splice(0).forEach((run) => run()));
   assert.equal(list.order(), "cba");
-  assert.deepEqual(list.touched(), [false, false, false], "from the change that mounts them");
+  assert.deepEqual(list.touched(), [false, false, false]);
   list.draw();
   assert.deepEqual(list.touched(), [false, false, false]);
   assert.deepEqual(list.ownOpacity(), [0, 0, 0]);

@@ -380,5 +380,16 @@ export function useSongRows<T>({
     },
     [items, shownOf],
   );
-  return { render, still, model, state, menu, checks };
+  /** The key a tap on [item]'s row acts on, or undefined where a tap does nothing. */
+  const tapKey = useCallback(
+    (item: T, index: number) => {
+      const key = keyExtractor(item, index);
+      const row = shownOf(item, key);
+      return row === null || row.shown.disabled || row.entry.source.kind === "discHeader"
+        ? undefined
+        : key;
+    },
+    [keyExtractor, shownOf],
+  );
+  return { render, still, model, state, press, tapKey, menu, checks };
 }

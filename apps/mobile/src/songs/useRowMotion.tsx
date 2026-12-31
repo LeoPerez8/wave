@@ -36,6 +36,7 @@ export function useRowMotion<T>(
   given: readonly T[],
   keyOf: (item: T, index: number) => string,
   motion: RowMotion | undefined,
+  whenLifted?: (run: () => void) => void,
 ) {
   const reduced = useReducedMotion();
   const sight = useScreenSight();
@@ -66,7 +67,11 @@ export function useRowMotion<T>(
     leave,
     inSight,
     listKey: turned,
-  } = useOrderFade(given, orders, { moves: !reduced, stays: chosen ? undefined : anchor });
+  } = useOrderFade(given, orders, {
+    moves: !reduced,
+    stays: chosen ? undefined : anchor,
+    whenLifted,
+  });
   const until = useSharedValue(0);
   const last = useRef(change);
   useLayoutEffect(() => {

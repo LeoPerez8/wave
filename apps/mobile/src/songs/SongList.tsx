@@ -16,7 +16,7 @@ import {
   useState,
 } from "react";
 import type { ComponentProps, ComponentType, ReactNode, Ref } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   FadeIn,
@@ -31,7 +31,7 @@ import { ListSpine } from "@/catalog/ListSpine";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
-import { DISC_MENU, discHeadHeight, songRowHeight, twoLineRowHeight } from "@/catalog/grid";
+import { DISC_MENU, discHeadHeight, grid, songRowHeight, twoLineRowHeight } from "@/catalog/grid";
 import { SpineRow } from "@/library/SpineHead";
 import type { Spine } from "@/library/useSpine";
 import { heldAnimatedListScroll, heldListScroll } from "@/motion/HeldScrollLock";
@@ -48,6 +48,7 @@ import type { SongRowActions } from "./SongRow";
 import { useSongRows, type SongRowsOptions } from "./useSongRows";
 import { FixedRankLabels } from "./FixedRankLabels";
 import { useRowMotion, type RowMotion } from "./useRowMotion";
+import { useFingerLift, useTurnTaps } from "./useTurnTaps";
 import { useStagedRows, type OpeningRows } from "./stagedRows";
 import { useMiniPlayerClearance } from "./miniPlayerClearance";
 import type { SongListEntry } from "./songListSources";
@@ -205,6 +206,7 @@ export function SongList<T>({
   const { height: windowHeight, fontScale } = useWindowDimensions();
   const listRef = useLegendListRef(ref);
   const clearance = useMiniPlayerClearance(listRef, list);
+  const finger = useFingerLift();
   const {
     rows: data,
     wrap,
@@ -212,7 +214,7 @@ export function SongList<T>({
     turned,
     inSight,
     sorted,
-  } = useRowMotion(ordered, keyExtractor, motion);
+  } = useRowMotion(ordered, keyExtractor, motion, finger.whenLifted);
   const given = useStagedRows(data, stagedRows, windowHeight, fontScale, openingRows);
   const followTurns = dragSelect?.followTurns;
   useLayoutEffect(() => followTurns?.(inSight), [followTurns, inSight]);
@@ -258,7 +260,27 @@ export function SongList<T>({
     onRowAction: onListedAction,
     decorateRow,
   });
-  const { render, still, model, menu, checks } = rows;
+  const { render, still, model, press, tapKey, menu, checks } = rows;
+  const taps = useTurnTaps({
+    list: listRef,
+    data: given,
+    keyOf: tapKey,
+    // A decorated row may hold a button at its end, which is no tap on its song.
+    end: decorateRow === undefined ? 0 : grid.margin + grid.upNextTrailing,
+    inSight,
+    finger,
+    onTap: press,
+  });
+  const touches = motion === undefined ? undefined : taps.touches;
+  const onDragHeader = dragSelect?.onHeaderLayout;
+  const onTapHeader = taps.onHeaderLayout;
+  const onHeaderLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      onDragHeader?.(event);
+      onTapHeader(event);
+    },
+    [onDragHeader, onTapHeader],
+  );
   const inset = spine?.show ? spine.rowInset : 0;
   const placed = useCallback(
     (props: LegendListRenderItemProps<T>) => {
@@ -353,11 +375,11 @@ export function SongList<T>({
       // where the list stands.
       maintainVisibleContentPosition={sorted ? undefined : list.maintainVisibleContentPosition}
       ListHeaderComponent={
-        dragSelect === undefined || ListHeaderComponent == null ? (
+        (dragSelect === undefined && motion === undefined) || ListHeaderComponent == null ? (
           ListHeaderComponent
         ) : (
-          // Drag-select finds the rows in sight below the header.
-          <View onLayout={dragSelect.onHeaderLayout}>
+          // Drag-select, and a tap as the order turns, find the rows in sight below the header.
+          <View onLayout={onHeaderLayout}>
             {isValidElement(ListHeaderComponent) ? (
               ListHeaderComponent
             ) : (
@@ -408,12 +430,18 @@ export function SongList<T>({
     <RowChecksContext value={checks}>
       <RowInsetContext value={inset}>
         {dragSelect === undefined ? (
-          <View className="flex-1" collapsable={false}>
+          <View className="flex-1" collapsable={false} {...touches}>
             {listView}
           </View>
         ) : (
           <GestureDetector gesture={dragSelect.gesture}>
-            <View ref={frameRef} className="flex-1" collapsable={false} onLayout={onFrameLayout}>
+            <View
+              ref={frameRef}
+              className="flex-1"
+              collapsable={false}
+              onLayout={onFrameLayout}
+              {...touches}
+            >
               {listView}
             </View>
           </GestureDetector>

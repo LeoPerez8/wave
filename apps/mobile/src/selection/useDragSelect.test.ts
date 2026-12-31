@@ -70,6 +70,7 @@ test("a finger held on rows that turn, or that can't be seen yet, checks nothing
   const inSight = (order: number) => ({
     order,
     seen: { get: () => seen, subscribe: () => () => {} },
+    turning: { get: () => false, subscribe: () => () => {} },
   });
   const holds = (during = () => {}) => {
     checks = 0;

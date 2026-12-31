@@ -22,6 +22,8 @@ const FORGOTTEN = 2000;
 const SETTLES = 50;
 /** The frames the new rows are given to be mounted and drawn before they show. */
 const DRAWN = 2;
+/** How much of the new order shows once it is what the eye reads, and a tap means. */
+const READ = 0.5;
 
 const still = (): LayoutAnimation => {
   "worklet";
@@ -52,6 +54,8 @@ type OrderFade = {
   readonly moves: boolean;
   /** The key of a row the list keeps in its place through the reorder, which stays whole there. */
   readonly stays?: (() => string | undefined) | undefined;
+  /** Runs what it is given once no finger is down on a row, whose tap its change would lose. */
+  readonly whenLifted?: ((run: () => void) => void) | undefined;
 };
 
 /**
@@ -64,14 +68,22 @@ type OrderFade = {
  *
  * [orders] counts the reorders; any other change of [rows] shows at once. One that comes during a
  * turn waits for its end.
+ *
+ * From before the change until the new order is half in, no row takes a touch (`OrderRow`), and
+ * [inSight]'s `turning` says so.
  */
-export function useOrderFade<Rows>(rows: Rows, orders: number, { moves, stays }: OrderFade) {
+export function useOrderFade<Rows>(
+  rows: Rows,
+  orders: number,
+  { moves, stays, whenLifted }: OrderFade,
+) {
   // Read by the transitions on the UI thread, and set there before the new order is drawn.
   const turning = useSharedValue(false);
   const turnOf = useSharedValue(orders);
   /** How much of the new order's rows shows, and how little of the last one's. */
   const coming = useSharedValue(1);
   const [seen] = useState(() => makeExternalStore(orders));
+  const [givesWay] = useState(() => makeExternalStore(false));
   const [shown, setShown] = useState<{
     rows: Rows;
     orders: number;
@@ -109,12 +121,19 @@ export function useOrderFade<Rows>(rows: Rows, orders: number, { moves, stays }:
         coming.set(1);
       });
       seen.set(turn);
+      givesWay.set(false);
       running.current = null;
       const begin = next.current;
       next.current = null;
       begin?.();
     },
-    [turning, coming, seen],
+    [turning, coming, seen, givesWay],
+  );
+  const read = useCallback(
+    (turn: number) => {
+      if (turn === running.current) givesWay.set(false);
+    },
+    [givesWay],
   );
   const settleSoon = useCallback(
     (turn: number) => void setTimeout(settle, SETTLES, turn),
@@ -134,14 +153,16 @@ export function useOrderFade<Rows>(rows: Rows, orders: number, { moves, stays }:
       }
       setReady({ orders, stays: stays?.() });
     };
+    const lifted = () => (whenLifted === undefined ? swap() : whenLifted(swap));
     const begin = () => {
       running.current = orders;
+      givesWay.set(true);
       scheduleOnUI(() => {
         "worklet";
         turnOf.set(orders);
         turning.set(true);
         coming.set(0);
-        scheduleOnRN(swap);
+        scheduleOnRN(lifted);
       });
     };
     if (running.current === null) begin();
@@ -149,7 +170,7 @@ export function useOrderFade<Rows>(rows: Rows, orders: number, { moves, stays }:
     return () => {
       next.current = null;
     };
-  }, [waits, orders, stays, turning, turnOf, coming]);
+  }, [waits, orders, stays, whenLifted, givesWay, turning, turnOf, coming]);
 
   // After it: the fade starts once Android has the rows. The commit is handed to
   // Android as this task ends, so what the next one sends it comes after the rows.
@@ -172,13 +193,19 @@ export function useOrderFade<Rows>(rows: Rows, orders: number, { moves, stays }:
               if (finished) scheduleOnRN(settleSoon, turned);
             }),
           );
+          requestAnimationFrame(half);
+        };
+        const half = () => {
+          if (!turning.get() || turnOf.get() !== turned) return;
+          if (coming.get() < READ) requestAnimationFrame(half);
+          else scheduleOnRN(read, turned);
         };
         requestAnimationFrame(look);
       }),
     );
     const late = setTimeout(settle, FORGOTTEN, turned);
     return () => clearTimeout(late);
-  }, [turned, settle, settleSoon, turning, turnOf, coming]);
+  }, [turned, settle, settleSoon, read, turning, turnOf, coming]);
 
   // Out of sight, a turn is over at once.
   useLayoutEffect(
@@ -218,7 +245,10 @@ export function useOrderFade<Rows>(rows: Rows, orders: number, { moves, stays }:
     [turning, turnOf, turned, coming],
   );
 
-  const inSight = useMemo<OrderInSight>(() => ({ order: turned, seen }), [turned, seen]);
+  const inSight = useMemo<OrderInSight>(
+    () => ({ order: turned, seen, turning: givesWay }),
+    [turned, seen, givesWay],
+  );
   const order = (waits ? shown.orders : orders) % 2;
   const keptKey = kept?.key;
   const keptOrder = kept?.order;

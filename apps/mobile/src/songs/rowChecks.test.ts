@@ -113,7 +113,7 @@ const [{ SongList }, { useDragSelect }, { useListSelection }, { AccessibilityInf
     ...nativeStubs(),
     ...stubImports(
       [...listUrls, import.meta.resolve("./useSongRows.tsx"), import.meta.resolve("./SongRow.tsx")],
-      /^react$|^@wave\/|^\.\/(?!useRowDirections|stagedRows|useRowMotion)|^@\/selection\/|^@\/catalog\/grid$|^@\/localisation\/|^@\/components\/textVariants$|^@\/native\/drawnTextSizes$|^@\/motion\/Motion(Presence|Swap)$|^@\/catalog\/CheckCell$|^\.\/grid$|^react-native-reanimated$/,
+      /^react$|^@wave\/|^\.\/(?!useRowDirections|stagedRows|useRowMotion|useTurnTaps)|^@\/selection\/|^@\/catalog\/grid$|^@\/localisation\/|^@\/components\/textVariants$|^@\/native\/drawnTextSizes$|^@\/motion\/Motion(Presence|Swap)$|^@\/catalog\/CheckCell$|^\.\/grid$|^react-native-reanimated$/,
       {
         "react-native": {
           View: '"view"',
@@ -123,6 +123,7 @@ const [{ SongList }, { useDragSelect }, { useListSelection }, { AccessibilityInf
         "react-native-gesture-handler": { GestureDetector: "({ children }) => children" },
         "@/library/SpineHead": { SpineRow: "({ children }) => children" },
         "./stagedRows": { useStagedRows: "(data) => data" },
+        "./useTurnTaps": { useFingerLift: "() => ({})", useTurnTaps: "() => ({})" },
         "./useRowMotion": {
           useRowMotion: "(rows) => ({ rows, wrap: (row) => row, turned: (key) => key })",
         },

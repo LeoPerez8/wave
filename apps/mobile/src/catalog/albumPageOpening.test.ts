@@ -142,6 +142,9 @@ const [{ AlbumPage }, { FlightLayer }, flight, { startPageFlight }, { albumFligh
         export const useRowDirections = () => directions;
       `),
       "./miniPlayerClearance": stubModule("export const useMiniPlayerClearance = () => ({});"),
+      "./useTurnTaps": stubModule(
+        "export const useFingerLift = () => ({}); export const useTurnTaps = () => ({});",
+      ),
       "./useRowMotion": stubModule(`
         export const useRowMotion = (rows) => ({ rows, wrap, turned: (key) => key });
         const wrap = (row) => row;
