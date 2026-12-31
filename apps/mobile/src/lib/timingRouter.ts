@@ -1,5 +1,7 @@
 import { router as expoRouter } from "expo-router";
 
+import { opensUnseen } from "@/motion/pageFlight";
+
 import { abandonRest, navigateAdopting } from "./prefetchOnRest";
 import { activeTiming, beginTiming, hasTimingTouch, timingLinkNavigated } from "./timing";
 
@@ -23,10 +25,12 @@ const hrefKey = (href: Parameters<typeof expoRouter.push>[0]): string =>
 /**
  * Same router API, with the navigating event's timestamp captured before dispatch. A push or a
  * tab switch adopts the screen built while the finger rested, or drops it (`navigateAdopting`).
+ * A push over a page still unseen does nothing (`opensUnseen`).
  */
 export const router: typeof expoRouter = {
   ...expoRouter,
   push: (...args) => {
+    if (opensUnseen(hrefKey(args[0]))) return;
     start("push", destination(args[0]));
     const id = activeTiming()?.id;
     navigateAdopting(hrefKey(args[0]), () => {

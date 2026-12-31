@@ -24,13 +24,14 @@ let opening:
   { readonly screen: YtListScreen; readonly id: string; readonly head: YtListHead } | undefined;
 
 const open = (screen: YtListScreen, id: string, head: YtListHead | undefined): void => {
-  opening = head === undefined ? undefined : { screen, id, head };
   const path = libraryPagePath(screen, id);
   const uncovers = currentPath() === path;
   if (screen === "yt-album" && uncovers)
     landOnOpenPage(PLAYING_ALBUM, albumPageSubject("ytAlbum", id));
   const query = screen === "yt-album" && !uncovers ? withFlight("", PLAYING_ALBUM) : "";
-  pushOrUncover(`${path}${query}` as Href, uncovers);
+  pushOrUncover(`${path}${query}`, uncovers, () => {
+    opening = head === undefined ? undefined : { screen, id, head };
+  });
 };
 
 /**
@@ -85,10 +86,9 @@ export const useYtListHead = (screen: YtListScreen, id: string): YtListHead | un
  * opener drew them, head the page until the artist's page has been read.
  */
 export const openYtArtist = (browseId: string, name?: string, cover?: string | null): void => {
-  openingArtist(browseId, cover);
   const query = name === undefined || name === "" ? "" : `?name=${encodeURIComponent(name)}`;
   const path = libraryPagePath("yt-artist", browseId);
-  pushOrUncover(`${path}${query}` as Href, currentPath() === path);
+  pushOrUncover(`${path}${query}`, currentPath() === path, () => openingArtist(browseId, cover));
 };
 
 /** The cover the opener drew for the artist page [browseId], read once as it mounts. */
@@ -110,7 +110,7 @@ export const openYtArtistNamed = (name: string, offline = false): void => {
   const { pathname, params } = currentRouteNow();
   const here = pathname.endsWith("/songs") ? null : ytArtistPageHere(pathname, params);
   pushOrUncover(
-    `${libraryPagePath("yt-artist", YT_ARTIST_BY_NAME)}?name=${encodeURIComponent(name)}${offline ? "&offline=1" : ""}` as Href,
+    `${libraryPagePath("yt-artist", YT_ARTIST_BY_NAME)}?name=${encodeURIComponent(name)}${offline ? "&offline=1" : ""}`,
     here !== null && artistPhotoName(here) === artistPhotoName(name),
   );
 };

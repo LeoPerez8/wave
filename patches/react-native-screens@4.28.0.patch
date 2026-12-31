@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..1111111
 --- /dev/null
 +++ b/android/src/main/java/com/swmansion/rnscreens/PageClose.kt
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,62 @@
 +package com.swmansion.rnscreens
 +
 +import android.view.View
@@ -47,6 +47,18 @@ index 0000000..1111111
 +        screen.screenId?.let(ends::remove)
 +    }
 +
++    /**
++     * React let go of [screen]. The update that closes it was queued before this one, so what is left
++     * by then nobody will ask for: a page closed below the top has no animation to end.
++     */
++    internal fun drop(screen: Screen) {
++        val id = screen.screenId ?: return
++        UiThreadUtil.runOnUiThread {
++            animations.remove(id)
++            if (!screen.isAttachedToWindow) ends.remove(id)
++        }
++    }
++
 +    /** What flies home from the closing page of route [screenId] covers its places by now. */
 +    fun hideEnds(screenId: String) {
 +        UiThreadUtil.runOnUiThread {
@@ -59,7 +71,7 @@ new file mode 100644
 index 0000000..1111111
 --- /dev/null
 +++ b/android/src/main/java/com/swmansion/rnscreens/PageHold.kt
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,45 @@
 +package com.swmansion.rnscreens
 +
 +import android.view.View
@@ -69,9 +81,9 @@ index 0000000..1111111
 +import java.lang.ref.WeakReference
 +
 +/**
-+ * Wave: keeps a screen drawn under [page], which fades itself in once its flight leaves
-+ * (src/motion/PageArrival.tsx). JavaScript decides when, and may be busy for longer than any time
-+ * chosen here: this lasts until the page is whole.
++ * Wave: the animation of [page] as it opens, and of the screen it covers, which it keeps drawn.
++ * The page fades itself in once its flight leaves (src/motion/PageArrival.tsx). JavaScript decides
++ * when, and may be busy for longer than any time chosen here: this ends just after the page is whole.
 + */
 +internal class PageHold(
 +    page: Screen?,
@@ -80,7 +92,7 @@ index 0000000..1111111
 +    private var arrival = WeakReference<View>(null)
 +
 +    init {
-+        duration = HOLDS_MS + ENDS_MS
++        duration = ENDS_MS
 +    }
 +
 +    private fun isArriving(): Boolean {
@@ -97,13 +109,12 @@ index 0000000..1111111
 +        currentTime: Long,
 +        outTransformation: Transformation,
 +    ): Boolean {
-+        if (startTime >= 0 && currentTime - startTime > HOLDS_MS && isArriving()) startTime = currentTime - HOLDS_MS
++        if (isArriving()) startTime = currentTime
 +        return super.getTransformation(currentTime, outTransformation)
 +    }
 +
 +    private companion object {
-+        const val HOLDS_MS = 900L
-+        const val ENDS_MS = 100L
++        const val ENDS_MS = 50L
 +    }
 +}
 diff --git a/android/src/main/java/com/swmansion/rnscreens/Screen.kt b/android/src/main/java/com/swmansion/rnscreens/Screen.kt
@@ -164,7 +175,7 @@ index 1111111..2222222 100644
          enter: Boolean,
          nextAnim: Int,
      ): Animation? {
-+        if (!enter && nextAnim == R.anim.rns_page_hold) return PageHold(screen.container?.topScreen)
++        if (nextAnim == R.anim.rns_page_hold) return PageHold(screen.container?.topScreen)
          // Ensure onCreateAnimator is called
          return null
      }
@@ -192,11 +203,27 @@ index c80aff1..298a7a1 100644
                  this.setCustomAnimations(
 -                    R.anim.rns_fade_in,
 -                    R.anim.rns_fade_out,
-+                    R.anim.rns_page_hold,
++                    R.anim.rns_page_stay,
 +                    R.anim.rns_page_leave,
                  )
  
              StackAnimation.SLIDE_FROM_RIGHT ->
+diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenViewManager.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenViewManager.kt
+index 3333333..4444444 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/ScreenViewManager.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/ScreenViewManager.kt
+@@ -37,6 +37,11 @@
+ 
+     override fun createViewInstance(reactContext: ThemedReactContext) = Screen(reactContext)
+ 
++    override fun onDropViewInstance(view: Screen) {
++        super.onDropViewInstance(view)
++        PageClose.drop(view)
++    }
++
+     override fun setActivityState(
+         view: Screen,
+         activityState: Float,
 diff --git a/android/src/main/res/base/anim/rns_page_hold.xml b/android/src/main/res/base/anim/rns_page_hold.xml
 new file mode 100644
 index 0000000..d5dba1c
@@ -204,12 +231,12 @@ index 0000000..d5dba1c
 +++ b/android/src/main/res/base/anim/rns_page_hold.xml
 @@ -0,0 +1,8 @@
 +<?xml version="1.0" encoding="utf-8"?>
-+<!-- Wave: a page that fades itself in (src/motion/PageArrival.tsx). For the screen under it,
-+     PageHold.kt takes this one's place. -->
++<!-- Wave: a page that fades itself in, and the screen under it. Only a name: PageHold.kt takes its
++     place for both. -->
 +<alpha xmlns:android="http://schemas.android.com/apk/res/android"
 +    android:fromAlpha="1.0"
 +    android:toAlpha="1.0"
-+    android:duration="1000"
++    android:duration="50"
 +    />
 diff --git a/android/src/main/res/base/anim/rns_page_leave.xml b/android/src/main/res/base/anim/rns_page_leave.xml
 new file mode 100644
@@ -225,6 +252,19 @@ index 0000000..6695c98
 +    android:toAlpha="0.0"
 +    android:startOffset="60"
 +    android:duration="160"
++    />
+diff --git a/android/src/main/res/base/anim/rns_page_stay.xml b/android/src/main/res/base/anim/rns_page_stay.xml
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/android/src/main/res/base/anim/rns_page_stay.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Wave: the screen a closing page uncovers. As long as rns_page_leave.xml, start included. -->
++<alpha xmlns:android="http://schemas.android.com/apk/res/android"
++    android:fromAlpha="1.0"
++    android:toAlpha="1.0"
++    android:duration="220"
 +    />
 diff --git a/common/cpp/react/renderer/components/rnscreens/RNSScreenComponentDescriptor.h b/common/cpp/react/renderer/components/rnscreens/RNSScreenComponentDescriptor.h
 index 2389f94a28fe4543c2737c1b8de379dcfaa8947f..5473eb4de7e5a0266d073c345c85605e3ba12258 100644

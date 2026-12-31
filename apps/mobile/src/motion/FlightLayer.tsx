@@ -38,6 +38,7 @@ import {
   flights,
   landFlight,
   leaveFlight,
+  settleFlight,
   type Flight,
   type FlightDrawing,
   type FlightGoal,
@@ -662,10 +663,19 @@ export function FlightEnd({
   useLayoutEffect(land, [land, awaited]);
   // An insertion effect ends only as the view is removed. A layout effect would also end when a
   // deeper page freezes this one, and send the copy home under it.
+  const inSight = useRef(false);
   useInsertionEffect(() => {
-    if (end === "to" && !stays) return () => leaveFlight(key);
-    return undefined;
+    if (end !== "to" || stays) return undefined;
+    // Closed along with the page over it, it isn't what leaves the screen: nothing flies from it.
+    return () => (inSight.current ? leaveFlight(key) : settleFlight(key));
   }, [key, end, stays]);
+  // As it's removed, this one ends after the one above.
+  useLayoutEffect(() => {
+    inSight.current = true;
+    return () => {
+      inSight.current = false;
+    };
+  }, []);
   const fading = look === "fading";
   const carried = flight?.parts[part];
   // Under a copy that dissolves it shows from the moment that one has landed.
