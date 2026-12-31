@@ -74,7 +74,7 @@ export const MOTION_MS = {
   /** A Recap's card growing into its first poster, and back. */
   cardToPoster: 700,
   /** Now Playing's cover flying to the album's page. */
-  playerToAlbum: 460,
+  playerToAlbum: 540,
   /** The Search button's glyph flying into the field and drawing its underline, and back. */
   searchGlyph: 520,
   /** Recognize's bars spreading along Search's field and going down to its card, and back. */

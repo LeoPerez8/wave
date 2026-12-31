@@ -1,5 +1,4 @@
 import { MOTION_MS, type OverlayRect } from "@wave/core";
-import { makeExternalStore } from "@wave/client/externalStore";
 import type { ReactElement } from "react";
 import { Dimensions } from "react-native";
 import { Easing, makeMutable, withTiming, type SharedValue } from "react-native-reanimated";
@@ -191,7 +190,23 @@ const DRAW_WITHIN_MS = 100;
 const KEPT = 8;
 
 /** Every flight by its key, the one started last at the end. */
-export const flights = makeExternalStore<ReadonlyMap<string, Flight>>(new Map());
+let all: ReadonlyMap<string, Flight> = new Map();
+let told = all;
+const listeners = new Set<() => void>();
+export const flights = {
+  get: () => all,
+  subscribe: (listener: () => void): (() => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
+};
+
+/** Tells who follows them of what changed since the last time, once. */
+const tell = (): void => {
+  if (told === all) return;
+  told = all;
+  for (const listener of listeners) listener();
+};
 
 /** The one landed flight whose copies stay mounted: that of the page opened last. */
 export const keptFlight = (all: ReadonlyMap<string, Flight>): string | undefined => {
@@ -201,14 +216,16 @@ export const keptFlight = (all: ReadonlyMap<string, Flight>): string | undefined
 
 let legs = 0;
 
-const put = (key: string, flight: Flight | undefined): void => {
-  const next = new Map(flights.get());
+/** [later]: whoever changes it tells of it, with what else changes in the same moment. */
+const put = (key: string, flight: Flight | undefined, later = false): void => {
+  const next = new Map(all);
   if (flight === undefined) {
     if (!next.delete(key)) return;
   } else next.set(key, flight);
   let resting = [...next].filter(([, { stage }]) => stage === "resting");
   for (; resting.length > KEPT; resting = resting.slice(1)) next.delete(resting[0]![0]);
-  flights.set(next);
+  all = next;
+  if (!later) tell();
 };
 
 const measure = (at: FlightSpot): OverlayRect | undefined => {
@@ -356,11 +373,17 @@ const takeOff = (key: string, leg: number, late: boolean): void => {
   });
 };
 
-const load = (key: string, flight: Flight): void => {
+/** After the commit under way, in which the other ends of a page land too: one render for them all. */
+const takeOffSoon = (key: string, leg: number): void =>
+  queueMicrotask(() => {
+    takeOff(key, leg, false);
+    tell();
+  });
+
+const load = (key: string, flight: Flight, later = false): void => {
   const leg = ++legs;
-  put(key, { ...flight, stage: "loading", leg, trip: flight.trip + 1 });
-  // The other ends of a page land in the same commit as the first.
-  queueMicrotask(() => takeOff(key, leg, false));
+  put(key, { ...flight, stage: "loading", leg, trip: flight.trip + 1 }, later);
+  takeOffSoon(key, leg);
   // A busy phone may owe this thread the news of a copy already drawn: that is heard first.
   setTimeout(() => setTimeout(() => takeOff(key, leg, true), 0), DRAW_WITHIN_MS);
 };
@@ -431,15 +454,15 @@ export const landFlight = (key: string, name: string, to: FlightPlace): void => 
     parts: { ...flight.parts, [name]: next },
   });
   if (flight.stage === "waiting") {
-    if (rect !== undefined) load(key, place(withTo({ ...part, to }, rect)));
+    if (rect !== undefined) load(key, place(withTo({ ...part, to }, rect)), true);
     // Refused: nothing on the page waits for it, unless another end lands in this same commit.
     else if (measured !== undefined) queueMicrotask(() => dropWaiting(key, flight.leg));
     return;
   }
   if (flight.towards === "from" || rect === undefined) return;
   if (flight.stage === "loading") {
-    put(key, place(withTo({ ...part, to }, rect)));
-    queueMicrotask(() => takeOff(key, flight.leg, false));
+    put(key, place(withTo({ ...part, to }, rect)), true);
+    takeOffSoon(key, flight.leg);
     return;
   }
   const known = part.toRect;
@@ -472,7 +495,8 @@ export const flightDrawn = (key: string, name: string): void => {
   const part = flight?.parts[name];
   if (flight === undefined || part === undefined || part.drawn) return;
   if (flight.stage === "flying") return;
-  put(key, { ...flight, parts: { ...flight.parts, [name]: { ...part, drawn: true } } });
+  // Nothing shows it: only the takeoff it may bring is told.
+  put(key, { ...flight, parts: { ...flight.parts, [name]: { ...part, drawn: true } } }, true);
   takeOff(key, flight.leg, false);
 };
 

@@ -262,6 +262,28 @@ test("without its lead's picture the whole flight gives way, and no name flies a
   assert.deepEqual([shown("portrait"), shown("name")], [1, 1]);
 });
 
+test("a page's ends land, and their loaded pictures leave, in one change for all", async () => {
+  const cover = { draw: { image: "file:///a" }, from: { at: row } };
+  places = { cover: page, disc: page };
+  await tap({ parts: { cover, disc: { ...cover, draw: { image: "file:///b" } } } });
+  let changes = 0;
+  const stop = flights.subscribe(() => changes++);
+  await imageLoads();
+  assert.equal(changes, 0, "a picture ready before its page is no news");
+  await show(createElement(Fragment, null, end("cover"), end("disc")));
+  stop();
+  assert.equal(flights.get().get("artist")?.stage, "flying");
+  assert.equal(changes, 1);
+});
+
+test("a picture that shrinks on its way loads at the size its source has it", async () => {
+  await tap({}, { left: 24, top: 120, right: 360, bottom: 456 });
+  const box = hosts("view").find(
+    ({ props }) => "translateX" in (flat(props.style)["transform"]?.[0] ?? {}),
+  );
+  assert.equal(flat(box!.props.style)["width"], 336);
+});
+
 test("a lead that dissolves shows its end under it from its landing, and leaves it at once", async () => {
   await tap({ ...LED, keeps: true });
   await show(createElement(Fragment, null, end("portrait"), end("name", { size: 26 })));

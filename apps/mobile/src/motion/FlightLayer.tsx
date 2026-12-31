@@ -124,9 +124,13 @@ const sourceNow = (
   return turned > 0 ? homeFrom(progress, turned, tookOff.get(), now()) : tookOff.get();
 };
 
-/** Until a copy knows where it lands it only loads, out of sight and about as large as it will be. */
+/**
+ * Until a copy knows where it lands it only loads, out of sight and about as large as it will be: as
+ * its source when that is already large, whose picture is then in memory at that size.
+ */
 const loadingLeg = (part: FlightPart, from: OverlayRect, ease: FlightLeg["ease"]): FlightLeg => {
-  const side = Dimensions.get("window").width;
+  const { width } = Dimensions.get("window");
+  const side = widthOf(from) > width / 2 ? widthOf(from) : width;
   const to = { left: 0, top: 0, right: side, bottom: side };
   return legOf(part, from, "image" in part.draw ? to : from, ease, (size) => size);
 };

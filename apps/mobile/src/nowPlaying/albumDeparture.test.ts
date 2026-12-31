@@ -140,9 +140,28 @@ test("the cover alone leaves, from where the closing player has it", async () =>
   assert.deepEqual(Object.keys(parts), ["cover"]);
   assert.equal(parts["cover"]!.tookOff!.get().top, REST["cover"]!.top + 90);
   assert.equal(player.off.at(-1), true, "the mini player keeps its own cover");
-  await pass(460);
+  await pass(540);
   assert.equal(aloft(), 0, "landed, there is nothing left to send home");
   assert.equal(player.off.at(-1), false);
+});
+
+test("the page draws the player's own picture, and keeps it once landed", async () => {
+  const seen: unknown[] = [];
+  const Page = ({ flight: key, uri }: { flight: string; uri: string }) => {
+    seen.push(album.useFlownCover(key, uri));
+    return null;
+  };
+  const key = (await tap())!;
+  let pages!: ReactTestRenderer;
+  await act(async () => {
+    pages = create(createElement(Page, { flight: key, uri: "file:///cover" }));
+  });
+  await act(async () => endFlight(key));
+  await act(async () => pages.update(createElement(Page, { flight: key, uri: "file:///cover" })));
+  assert.deepEqual(seen.at(-1), { image: "file:///cover", size: 336 });
+  await act(async () => pages.update(createElement(Page, { flight: key, uri: "file:///other" })));
+  assert.equal(seen.at(-1), undefined, "another picture is the page's own to draw");
+  await act(async () => pages.unmount());
 });
 
 test("Now Playing opened again half way takes them back", async () => {
@@ -155,7 +174,7 @@ test("Now Playing opened again half way takes them back", async () => {
     for (const listener of player.opening) listener();
   });
   assert.equal(album.albumFlightAloft(), false);
-  assert.ok(Math.abs(flights.get().get(key)!.turned.get() - 300 / 460) < 1e-9);
+  assert.ok(Math.abs(flights.get().get(key)!.turned.get() - 300 / 540) < 1e-9);
   await pass(300);
   assert.equal(aloft(), 0);
 });

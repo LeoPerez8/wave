@@ -28,7 +28,13 @@ export const flyToAlbum = (song: string): void => {
     {
       ms: MOTION_MS.playerToAlbum,
       parts: {
-        cover: { ...cover, from: { ...cover.from, at: rect, now: partNow("cover", rect) } },
+        cover: {
+          ...cover,
+          from: { ...cover.from, at: rect, now: partNow("cover", rect) },
+          // Its album's own cover may be another picture: the two never swap in one frame.
+          window: [0, 0.85],
+          dissolves: true,
+        },
       },
       // Landed, the player it left is closed: Back from the page has nothing to give it.
       onEnd: (end) => {

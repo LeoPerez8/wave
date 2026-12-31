@@ -1,5 +1,6 @@
+import { artworkUri } from "@wave/client/artworkUri";
 import { makeExternalStore } from "@wave/client/externalStore";
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
 import { flights } from "@/motion/flight";
 
@@ -28,3 +29,23 @@ export const albumFlightAloft = (): boolean => {
 
 export const useAlbumFlightAloft = (): boolean =>
   useSyncExternalStore(flights.subscribe, albumFlightAloft);
+
+/** The player's own picture, and how large it has it drawn, in dp. */
+export interface FlownCover {
+  readonly image: string;
+  readonly size: number;
+}
+
+/**
+ * The picture [flight] brings from the player when it is that of the page's cover [uri] too: drawn
+ * from it, the page's comes from memory and is the same one the copy leaves in its place.
+ */
+export const useFlownCover = (flight: string, uri: string | undefined): FlownCover | undefined =>
+  // Kept once the flight is over: the page's picture never changes for having landed.
+  useMemo(() => {
+    const cover = flights.get().get(flight)?.parts["cover"];
+    if (cover?.fromRect === undefined || !("image" in cover.draw)) return undefined;
+    const { image } = cover.draw;
+    if (artworkUri(image, "original") !== artworkUri(uri, "original")) return undefined;
+    return { image, size: cover.fromRect.right - cover.fromRect.left };
+  }, [flight, uri]);

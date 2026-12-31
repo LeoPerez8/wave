@@ -92,8 +92,9 @@ const [{ AlbumPage }, { useLibraryAlbumPage }] = await loadWithStubs<
   "@/theme/useThemeColor": stubModule("export const useThemeColor = () => 'white';"),
   "@/motion/pageFlight": stubModule("export const usePageFlight = () => '';"),
   "@/nowPlaying/albumFlight": stubModule(`
-    export const albumPageSubject = () => "";
+    export const albumPageSubject = () => "", useFlownCover = () => undefined;
   `),
+  "expo-image": stubModule(`export const Image = "image";`),
   "@/catalog/Artwork": nothing("Artwork"),
   "@/catalog/CoverViewer": nothing("openCoverViewer"),
   "@/components/CompactTitle": stubModule(`

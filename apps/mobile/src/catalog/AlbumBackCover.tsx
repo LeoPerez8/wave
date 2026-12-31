@@ -1,4 +1,5 @@
 import { drawnTextSize, largeCoverRadius, linesOf } from "@wave/core";
+import { Image } from "expo-image";
 import { useWindowDimensions, View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
@@ -21,6 +22,7 @@ import { FlightEnd } from "@/motion/FlightLayer";
 import { headInSight } from "@/motion/measureRect";
 import { Press } from "@/motion/Press";
 import { drawnTextSizes } from "@/native/drawnTextSizes";
+import { useFlownCover, type FlownCover } from "@/nowPlaying/albumFlight";
 import { DownloadProgressLine } from "@/ytmusic/DownloadGroupControls";
 import { Crossfade } from "@/motion/Crossfade";
 import { ArtworkOpeningView } from "@/motion/ArtworkOpeningView";
@@ -182,6 +184,27 @@ export function AlbumBackCover({
   );
 }
 
+/** The picture the player flew here, laid out as large as there: the same one, already decoded. */
+function LandedCover({ cover, side, radius }: { cover: FlownCover; side: number; radius: number }) {
+  const { image, size } = cover;
+  return (
+    <View style={{ width: side, height: side, borderRadius: radius, overflow: "hidden" }}>
+      <Image
+        source={{ uri: image }}
+        cachePolicy={image.startsWith("content://") ? "memory" : "memory-disk"}
+        style={{
+          width: size,
+          height: size,
+          transformOrigin: "top left",
+          transform: [{ scale: side / size }],
+        }}
+        contentFit="cover"
+        accessibilityIgnoresInvertColors
+      />
+    </View>
+  );
+}
+
 /** The cover, a button that opens it at the screen's width (`CoverViewer`) when there is one. */
 function PageCover({
   title,
@@ -199,9 +222,14 @@ function PageCover({
   transitionKey?: string | undefined;
 }) {
   const { library } = useLocalisation().strings;
+  const flown = useFlownCover(flight, uri);
   const artwork = (
     <FlightEnd flight={flight} part="cover" radius={radius} place={headInSight}>
-      <Artwork uri={uri} size={side} radius={radius} />
+      {flown === undefined ? (
+        <Artwork uri={uri} size={side} radius={radius} />
+      ) : (
+        <LandedCover cover={flown} side={side} radius={radius} />
+      )}
     </FlightEnd>
   );
   const cover = transitionKey ? (
