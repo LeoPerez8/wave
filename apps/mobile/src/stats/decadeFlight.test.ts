@@ -75,13 +75,12 @@ const decades = {
 };
 const standing = { left: 24, top: 300, right: 360, bottom: 412 };
 let chart = standing;
-/** Where the page's rows start now: its end's bottom edge. */
-let rowsTop = 178;
+/** Where the page's rows start: its end's bottom edge. */
+const rowsTop = 178;
 
 const styleOf = (node: ReactTestInstance): Record<string, unknown> =>
   Object.assign({}, ...[node.props.style].flat(3).map((one) => one?.live?.() ?? one)) as never;
 
-let heard = decades;
 const open = async (waiting = true) => {
   let tree!: ReturnType<typeof create>;
   let key = "";
@@ -90,7 +89,7 @@ const open = async (waiting = true) => {
     createElement(
       "app",
       null,
-      createElement(DecadesHeard, { decades: heard }),
+      createElement(DecadesHeard, { decades }),
       key !== "" &&
         createElement(
           "page",
@@ -151,12 +150,10 @@ const pass = (ms: number) =>
 beforeEach(() => {
   phone.scale = 1;
   chart = standing;
-  rowsTop = 178;
-  heard = decades;
   for (const key of flights.get().keys()) endFlight(key);
 });
 
-test("a decade of three songs splits into three on its page's rows, and Back mends the bar", async () => {
+test("a decade of three songs splits into three on its page's rows, and Back closes it plainly", async () => {
   const { tree, tap, back, bars, pieces, key } = await open();
   await tap(80);
   assert.deepEqual(opened.at(-1), [1990, 3]);
@@ -172,9 +169,7 @@ test("a decade of three songs splits into three on its page's rows, and Back men
   assert.equal(flights.get().get(key())?.stage, "resting");
   assert.deepEqual(bars(), [1, 1]);
   await back();
-  assert.deepEqual(bars(), [0, 1], "the bar is on its way home");
-  await pass(900);
-  assert.deepEqual(bars(), [1, 1]);
+  assert.deepEqual(bars(), [1, 1], "nothing crosses the page it goes back to");
   assert.equal(flights.get().size, 0);
   await act(async () => tree.unmount());
 });
@@ -189,30 +184,6 @@ test("Back in the middle turns round from there", async () => {
   assert.equal(flight.progress.get(), at);
   await pass(300);
   assert.equal(flights.get().size, 0);
-  await act(async () => tree.unmount());
-});
-
-test("from a scrolled page the pieces leave the rows it shows", async () => {
-  const { tree, tap, back, pieces } = await open(false);
-  await tap(250);
-  await pass(900);
-  rowsTop = 178 - 1000;
-  await back();
-  await pass(449);
-  const tops = pieces().map(({ top }) => top as number);
-  assert.ok(tops[0]! >= 76 && tops[0]! < 76 + 60, `${tops[0]}`);
-  await act(async () => tree.unmount());
-});
-
-test("a bar that changed height while its page was open isn't flown home to its old one", async () => {
-  const { tree, tap, back, bars } = await open();
-  await tap(80);
-  await pass(900);
-  const [first, second] = decades.bars;
-  heard = { ...decades, bars: [{ ...first!, plays: 30 }, second!] };
-  await back();
-  assert.equal(flights.get().size, 0);
-  assert.deepEqual(bars(), [1, 1]);
   await act(async () => tree.unmount());
 });
 

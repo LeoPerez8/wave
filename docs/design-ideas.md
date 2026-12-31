@@ -620,7 +620,10 @@ DJ's three similar artists pass under their neighbours, not over them as the stu
 
 **Dropped after it was built (2026-12-31, #3358).** Home's seven bars spreading into the Stats curve,
 approved in round two. On the phone the bars and the title crossed over Home's songs, and on Back
-they lay on top of them. Stats opens from there with the usual transition.
+they lay on top of them. The tapped podium bar growing into the genre's page had the same fault, and
+a bright block as wide as the screen: redrawn as a bar that carries its name to the title, it still
+cut long names, showed two weights at once and lay over Stats on Back. Both open with the usual
+transition. A decade's bar keeps its way in, not its way back.
 
 ## Carousel controls on Home (2026-12-30, #3320)
 

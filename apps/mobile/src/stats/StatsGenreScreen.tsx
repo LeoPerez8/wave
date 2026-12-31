@@ -10,10 +10,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Text } from "@/components/Text";
-import { FlightStage } from "@/motion/flightScene";
 import { MotionSlot } from "@/motion/MotionSlot";
-import { usePageFlight } from "@/motion/pageFlight";
-import { PageBody } from "@/motion/rowPage";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
@@ -21,7 +18,6 @@ import { playRankedSongs } from "@/playback/snapshotSongs";
 
 import { useStatsGenre, useStatsGenres } from "./hooks";
 import { NothingPlayed, GenreRanking, statsGenreContext } from "./StatsViews";
-import { usePageArrival } from "./usePageArrival";
 
 type Tab = "songs" | "artists";
 
@@ -44,8 +40,7 @@ function GenreGone() {
 function Genre({ family, period }: { family: string; period: StatsPeriod }) {
   const { strings } = useLocalisation();
   const [tab, setTab] = useState<Tab>("songs");
-  const flight = usePageFlight();
-  const page = usePageArrival(flight, useStatsGenre(family, period), true);
+  const page = useStatsGenre(family, period);
   useScreenContent(page !== undefined);
   // The bar tapped is in memory: the title and the share stand before the songs are read.
   const bar = useStatsGenres(period)?.find((genre) => genre.family.key === family);
@@ -91,7 +86,6 @@ function Genre({ family, period }: { family: string; period: StatsPeriod }) {
   );
   return (
     <>
-      <FlightStage flight={flight} />
       <ScreenHeader
         title={known ? genreFamilyName(known.family.name, strings) : strings.stats.genres}
       />
@@ -100,9 +94,7 @@ function Genre({ family, period }: { family: string; period: StatsPeriod }) {
           <NothingPlayed period={period} />
         </View>
       ) : (
-        <PageBody>
-          <GenreRanking page={page} tab={tab} context={context} header={header} />
-        </PageBody>
+        <GenreRanking page={page} tab={tab} context={context} header={header} />
       )}
     </>
   );

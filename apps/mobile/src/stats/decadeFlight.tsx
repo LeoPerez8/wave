@@ -70,7 +70,7 @@ function DecadeScene({
   );
   // A list that hasn't laid out yet: under the page's period, Play and Shuffle.
   const top = landed?.bottom ?? ceiling + FOOTNOTE_LINE * fontScale + CELL * 3 + TITLE_CONTROL;
-  const rows = decadeRows(songs, twoLineRowHeight(fontScale), top, ceiling, height);
+  const rows = decadeRows(songs, twoLineRowHeight(fontScale), top, height);
   const grows = useAnimatedStyle(() => decadeColumnAt(progress.get(), bar, rows, RADIUS_WIDE));
   return (
     <>
@@ -142,7 +142,8 @@ export function DecadeRowsStart({
 
 /**
  * The flight from a decade's bar to its page: the bar splits into the covers of its songs, and
- * its two digits complete the page's title. Back brings them home while the bar still stands there.
+ * its two digits complete the page's title. Back on the way turns it round; from the page it closes
+ * as usual, as a column over Taste's words and digits over its title would read as a mistake (#3358).
  */
 export function useDecadeFlight() {
   const [flown, setFlown] = useState({ key: "", index: -1 });
@@ -157,7 +158,7 @@ export function useDecadeFlight() {
     if (flights.get().has(last.current)) endFlight(last.current);
     const key = startSceneFlight(statsDecadeSubject(decade), {
       ms: MOTION_MS.barToCovers,
-      still: () => samePlace(opened.place(), place),
+      still: (landed) => landed === undefined && samePlace(opened.place(), place),
       draw: (flight) => (
         <DecadeScene flight={flight} bar={place} songs={songs} colour={opened.colour} />
       ),

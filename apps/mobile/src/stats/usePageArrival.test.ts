@@ -18,38 +18,26 @@ const [{ usePageArrival }] = await loadWithStubs<[typeof import("./usePageArriva
 );
 
 let drawn: string | undefined;
-function Page({ read, atOnce }: { read: string | undefined; atOnce: boolean }) {
-  const shown = usePageArrival("page:1", read, atOnce);
+function Page({ read }: { read: string | undefined }) {
+  const shown = usePageArrival("page:1", read);
   useLayoutEffect(() => {
     drawn = shown;
   }, [shown]);
   return null;
 }
-const open = (atOnce: boolean, first?: string) => {
-  heading.__heading = "to";
+
+test("rows mount once the flight to their page has landed, and stay as it closes", () => {
   let tree!: ReactTestRenderer;
   act(() => {
-    tree = create(createElement(Page, { read: first, atOnce }));
+    tree = create(createElement(Page, { read: "rows" }));
   });
-  return (read: string | undefined, now: string) => {
+  const then = (now: string) => {
     heading.__heading = now;
-    act(() => tree.update(createElement(Page, { read, atOnce })));
+    act(() => tree.update(createElement(Page, { read: "rows" })));
     return drawn;
   };
-};
-
-test("rows read while the page's flight is on its way mount once it has landed, and stay", () => {
-  for (const atOnce of [false, true]) {
-    const then = open(atOnce);
-    assert.equal(then("rows", "to"), undefined);
-    assert.equal(then("rows", "rest"), "rows");
-    assert.equal(then("rows", "from"), "rows");
-  }
-});
-
-test("rows in memory as the page opens wait too, unless it draws them at once", () => {
-  open(false, "rows");
-  assert.equal(drawn, undefined);
-  open(true, "rows");
-  assert.equal(drawn, "rows");
+  assert.equal(drawn, undefined, "even in memory as it opens");
+  assert.equal(then("to"), undefined);
+  assert.equal(then("rest"), "rows");
+  assert.equal(then("from"), "rows");
 });

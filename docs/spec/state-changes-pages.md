@@ -135,15 +135,13 @@ rows and the player.
   into. A tile in Stats' Recaps opens as usual: its Recap isn't read before the tap.
 - **Home's week** opens Stats with the usual page transition, on the same 7 days for that visit
   (#3358). Every other way in opens on 30.
-- **Genre.** The tapped bar takes its name up to the title of the genre's page and turns into that
-  page's ground on the way (#3358). It stays opaque and no wider than it stood, clear of the status
-  bar. The other bars stay with their own page.
+- **A genre's bar** opens its page with the usual transition too (#3358).
 - **A day in Habits** opens into Listening History, where that day's date lights for a moment.
 - **A decade in Taste** (#3326). The tapped bar grows and splits into its page's covers, one a song,
   so it shows what it was made of. Its two digits complete the page's title. The page never waits for
   its songs: grey squares hold their places until the bar has landed, because rows that mount while
-  it moves make it stutter (#3358). A genre's page keeps its songs back the same way.
-- Back reverses each one from wherever it is. When either place is gone (scrolled away, another
+  it moves make it stutter. From the page, Back closes it as usual (#3358).
+- Back reverses each of the others from wherever it is. When either place is gone (scrolled away, another
   poster, period or month), the page closes as usual instead of flying to a wrong place.
 - **Home at rest costs nothing more.** What its first frame draws is still, and a section with
   something to show from its first read mounts no slot. One that was empty opens its space. One that

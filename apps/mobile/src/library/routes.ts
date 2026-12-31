@@ -319,11 +319,7 @@ export const openHistoryMonthAt = ({ start, latestPlayId }: ListeningHistoryMont
 
 /** A genre family's page, for the period selected on Stats (read back with Core's `statsGenreRoute`). */
 export const openStatsGenre = (family: string, period: StatsPeriod): void =>
-  router.push(
-    `/library/stats/genre/${encodeURIComponent(family)}${withFlight(`?period=${period}`, statsGenreSubject(family))}`,
-  );
-/** What a flight to a genre family's page is called (`motion/pageFlight.ts`). */
-export const statsGenreSubject = (family: string): string => `stats-genre:${family}`;
+  router.push(`/library/stats/genre/${encodeURIComponent(family)}?period=${period}`);
 
 /** A Recap's stories, full screen over everything (read back with Core's `parseRecapId`). */
 const recapHref = (period: RecapPeriod) => `/recap/${recapId(period)}` as const;

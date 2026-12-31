@@ -30,9 +30,6 @@ const [{ StatsGenreScreen }] = await loadWithStubs<[typeof import("./StatsGenreS
         "./rankingSelection": { selectableArtists: "()=>[]" },
         "@/selection/useListSelection": { useListSelection: "()=>({end:()=>{}})" },
         "react-native": { View: `"view"` },
-        "@/motion/flightScene": { FlightStage: `"flightStage"` },
-        "@/motion/pageFlight": { usePageFlight: `() => ""` },
-        "@/motion/rowPage": { PageBody: `"pageBody"` },
         "@/catalog/grid": { CELL: "8", grid: "{ margin: 24 }" },
         "@/catalog/PlayShuffle": { PlayShuffle: `"playShuffle"` },
         "@/catalog/Skeletons": { PlayShuffleSkeleton: `"playShuffleSkeleton"` },
@@ -52,7 +49,6 @@ const [{ StatsGenreScreen }] = await loadWithStubs<[typeof import("./StatsGenreS
           playRankedSongs: `(songs, at, context, options) =>
         globalThis.__genrePage.played.push([songs, options.shuffle])`,
         },
-        "./usePageArrival": { usePageArrival: "(_flight, read) => read" },
         "./hooks": {
           useStatsGenre: `() => globalThis.__genrePage.page`,
           useStatsGenres: `() => [{ family: { key: "rock", name: "Rock" }, share: 0.5 }]`,

@@ -19,23 +19,12 @@ export interface DecadeRows {
   readonly row: number;
 }
 
-/**
- * The rows in sight of a list of [songs] rows [row] high whose first starts at [top], between
- * [ceiling] (the header) and [floor]: scrolled, those the page shows now. Never more than its
- * songs, and never none.
- */
-export const decadeRows = (
-  songs: number,
-  row: number,
-  top: number,
-  ceiling: number,
-  floor: number,
-): DecadeRows => {
-  const first = Math.min(songs - 1, Math.max(0, Math.ceil((ceiling - top) / row)));
-  const start = top + first * row;
-  const count = Math.max(1, Math.min(songs - first, Math.ceil((floor - start) / row)));
-  return { count, top: start, row };
-};
+/** The rows in sight of a list of [songs] rows [row] high from [top] to [floor]: never none. */
+export const decadeRows = (songs: number, row: number, top: number, floor: number): DecadeRows => ({
+  count: Math.max(1, Math.min(songs, Math.ceil((floor - top) / row))),
+  top,
+  row,
+});
 
 /**
  * The bar on its way to a column of covers, whole until it splits. Laid out once as [bar] from its
