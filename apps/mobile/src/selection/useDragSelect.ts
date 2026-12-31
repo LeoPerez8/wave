@@ -148,7 +148,7 @@ export function useDragSelect<T>({
       }
       return low;
     },
-    [list],
+    [list.current],
   );
 
   const moveTo = useCallback(
@@ -174,8 +174,16 @@ export function useDragSelect<T>({
   const highest = useSharedValue(0);
   const zoneSince = useSharedValue(-1);
   const toldStep = useSharedValue(0);
+  const toldFinger = useSharedValue(0);
   const row = grid.row;
-  const moveToFinger = useCallback((offset: number) => moveTo(finger.current.y, offset), [moveTo]);
+  const scrollOffset = scroll?.scroll;
+  const moveToFinger = useCallback(
+    (y: number, offset?: number) => {
+      finger.current.y = y;
+      moveTo(y, offset);
+    },
+    [moveTo],
+  );
   const uiScroll = useFrameCallback((frame) => {
     if (scroll === undefined || !dragging.get()) return;
     const top = edgeTop.get();
@@ -197,7 +205,7 @@ export function useDragSelect<T>({
     const step = Math.round(next / row);
     if (step === toldStep.get()) return;
     toldStep.set(step);
-    scheduleOnRN(moveToFinger, next);
+    scheduleOnRN(moveToFinger, fingerY.get(), next);
   }, false);
 
   // The edge auto-scroll on JS, for a list without its scroll view: one frame callback while a
@@ -227,17 +235,26 @@ export function useDragSelect<T>({
       f.frame = requestAnimationFrame(frame);
     };
     finger.current.frame = requestAnimationFrame(frame);
-  }, [list, moveTo]);
+  }, [list.current, moveTo]);
 
-  const finish = useCallback(() => {
-    cancelAnimationFrame(finger.current.frame);
-    dragging.set(false);
-    uiScroll.setActive(false);
-    const current = drag.current;
-    drag.current = null;
-    if (current === null) return;
-    latest.current.selection.set(endDragSelect(current), true);
-  }, [dragging, uiScroll]);
+  const finish = useCallback(
+    (y?: number, offset?: number, canceled = false) => {
+      cancelAnimationFrame(finger.current.frame);
+      dragging.set(false);
+      uiScroll.setActive(false);
+      const current = drag.current;
+      if (current === null) return;
+      // The lift's row, at the list's final offset, even when JS hears of it late.
+      if (!canceled && y !== undefined) {
+        finger.current.y = y;
+        moveTo(y, offset);
+      }
+      const ended = drag.current ?? current;
+      drag.current = null;
+      latest.current.selection.set(endDragSelect(ended), true);
+    },
+    [dragging, uiScroll, moveTo],
+  );
   useEffect(() => finish, [finish]);
 
   const begin = useCallback(
@@ -258,6 +275,7 @@ export function useDragSelect<T>({
       const covered =
         rect === undefined ? { top: 0, bottom: 0 } : coveredEdges(rect, selectionChromeEdges.get());
       finger.current = { ...finger.current, y, covered, zoneSince: -1, lastTick: 0, floor };
+      toldFinger.set(Math.floor(y / row));
       moveTo(y);
       if (scroll === undefined) {
         scrollFrames();
@@ -276,11 +294,13 @@ export function useDragSelect<T>({
       uiScroll.setActive(true);
     },
     [
-      list,
+      list.current,
       rowAt,
       moveTo,
       scrollFrames,
       scroll,
+      toldFinger,
+      row,
       fingerY,
       frameHeight,
       edgeTop,
@@ -298,23 +318,54 @@ export function useDragSelect<T>({
     useMemo(
       () => ({
         enabled: selection.selecting,
-        runOnJS: true,
         activateAfterLongPress: 350,
         // As on a reorder handle, distance must never activate the pan during the hold.
         minDistance: handleHold.minDistance,
         // The row under the finger loses its press (no highlight, no tap on lift) as the drag starts.
         cancelsJSResponder: true,
-        onBegin: () => touchBegan(),
-        onActivate: (event: { y: number; translationY: number }) =>
-          begin(event.y - event.translationY, event.y),
-        onUpdate: (event: { y: number }) => {
-          finger.current.y = event.y;
-          fingerY.set(event.y);
-          moveTo(event.y, scroll?.scroll.get());
+        onBegin: () => {
+          "worklet";
+          scheduleOnRN(touchBegan);
         },
-        onFinalize: () => finish(),
+        onActivate: (event: { y: number; translationY: number }) => {
+          "worklet";
+          scheduleOnRN(begin, event.y - event.translationY, event.y);
+        },
+        onUpdate: (event: { y: number }) => {
+          "worklet";
+          fingerY.set(event.y);
+          const step = Math.floor(event.y / row);
+          if (step === toldFinger.get()) return;
+          toldFinger.set(step);
+          scheduleOnRN(
+            moveToFinger,
+            event.y,
+            scrollOffset === undefined ? undefined : scrollOffset.get(),
+          );
+        },
+        onFinalize: (event: { canceled?: boolean }) => {
+          "worklet";
+          // Stop the UI-thread edge scroll at the lift, before JS can run.
+          dragging.set(false);
+          scheduleOnRN(
+            finish,
+            fingerY.get(),
+            scrollOffset === undefined ? undefined : scrollOffset.get(),
+            event?.canceled === true,
+          );
+        },
       }),
-      [selection.selecting, begin, moveTo, finish, fingerY, scroll],
+      [
+        selection.selecting,
+        begin,
+        moveToFinger,
+        finish,
+        fingerY,
+        toldFinger,
+        row,
+        dragging,
+        scrollOffset,
+      ],
     ),
   );
 
