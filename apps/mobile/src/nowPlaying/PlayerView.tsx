@@ -39,7 +39,7 @@ import {
   lazy,
   Suspense,
 } from "react";
-import { View } from "react-native";
+import { PixelRatio, View } from "react-native";
 import Animated, {
   LayoutAnimationConfig,
   ReduceMotion,
@@ -80,6 +80,7 @@ import { CoverPress } from "./CoverPress";
 import { CoverSwap } from "./CoverSwap";
 import { MotionSlot, enterContent, leaveContent } from "@/motion/MotionSlot";
 import { PartyCoverScreen, useParty } from "@/party/party";
+import { MINI_ART } from "@/playback/miniPlayerShape";
 import { networkSignalState } from "@/playback/networkSignal";
 import { playbackState, type PlaybackState } from "@/playback/Player";
 import { playerTrouble } from "@/playback/playbackStores";
@@ -89,6 +90,7 @@ import {
   CoverShadow,
   MorphingPart,
   useCoverCorner,
+  useCoverDrawn,
   useSongDrawn,
   useTurnsToQueue,
 } from "./playerMorph";
@@ -228,6 +230,13 @@ function NowPlayingArtwork({ song, uri, signal, streamed, shown, step }: Artwork
     };
   });
   const size = Math.max(0, Math.min(box.width, box.height));
+  // The mini player's own picture of it, already in memory, lies under it until it loads (#3358).
+  const small =
+    streamed === null
+      ? artworkUri(uri, PixelRatio.getPixelSizeForLayoutSize(MINI_ART))
+      : (streamed.thumb ?? undefined);
+  const under = small === uri ? undefined : small;
+  const drawn = useCoverDrawn(under ?? uri);
   // A large cover's corner, from the thumbnail's.
   const corner = useCoverCorner(size);
   // A party's QR code takes the cover's place until Show Cover (#48).
@@ -253,11 +262,12 @@ function NowPlayingArtwork({ song, uri, signal, streamed, shown, step }: Artwork
         corner,
       ]}
     >
-      {streamed !== null && streamed.thumb !== null ? (
+      {under !== undefined ? (
         <Image
-          key={`thumb-${streamed.key}`}
-          source={{ uri: streamed.thumb }}
-          cachePolicy={coverCache(streamed.thumb)}
+          key={`thumb-${streamed?.key ?? under}`}
+          source={{ uri: under }}
+          cachePolicy={coverCache(under)}
+          onLoad={drawn}
           style={{ position: "absolute", width: size, height: size }}
           contentFit="cover"
           accessibilityIgnoresInvertColors
@@ -276,6 +286,8 @@ function NowPlayingArtwork({ song, uri, signal, streamed, shown, step }: Artwork
           style={{ width: size, height: size }}
           contentFit="cover"
           transition={catchUp ? 0 : 240}
+          onLoad={drawn}
+          onError={drawn}
           recyclingKey={uri}
           accessibilityIgnoresInvertColors
         />

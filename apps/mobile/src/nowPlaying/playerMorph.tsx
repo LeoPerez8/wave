@@ -162,6 +162,23 @@ export function useSongDrawn(by: "copies" | "player", song: string | undefined):
 }
 
 /**
+ * Whether the player's cover has a picture to show. Opening can mount it anew, and it is an empty
+ * square until one loads: on the way up the mini player's copy stands in for it (#3358).
+ */
+const coverDrawn = makeMutable(true);
+/** Tells the motion which [cover] the player shows (null: none to load); call what it returns once a picture of it is in. */
+export function useCoverDrawn(cover: string | null): () => void {
+  const loaded = useRef<string | null>(null);
+  useLayoutEffect(() => coverDrawn.set(cover === null || loaded.current === cover), [cover]);
+  // One that leaves has nothing to hold back.
+  useLayoutEffect(() => () => coverDrawn.set(true), []);
+  return () => {
+    loaded.current = cover;
+    coverDrawn.set(true);
+  };
+}
+
+/**
  * All the motion reads. A style that names this object follows every value in it: Reanimated
  * looks for shared values inside the plain objects a style's own worklet names, not inside the
  * functions it calls, so each style passes it on.
@@ -178,6 +195,7 @@ const MOTION = {
   coverOff,
   scrubberRoom,
   sameSong,
+  coverDrawn,
   queueCover,
   turning,
 };
@@ -479,16 +497,16 @@ const placeNow = (motion: typeof MOTION, part: MorphPart, progress: number) => {
   );
 };
 
-/** Whether [part] waits for the player to draw the copies' song. A plain sheet has no copies. */
+/**
+ * Whether [part] waits for the player to draw the copies' song, or the cover for its picture until
+ * the sheet is up. A plain sheet has no copies.
+ */
 const heldBack = (motion: typeof MOTION, part: MorphPart, still: boolean): boolean => {
   "worklet";
-  return (
-    !motion.sameSong.get() &&
-    (part === "cover" || part === "title" || part === "artist") &&
-    !still &&
-    motion.pill.get().width > 0 &&
-    morphProgress(motion.sheetOffset.get(), motion.sheetHeight.get()) > 0
-  );
+  const progress = morphProgress(motion.sheetOffset.get(), motion.sheetHeight.get());
+  if (still || motion.pill.get().width <= 0 || progress <= 0) return false;
+  if (part === "cover" && !motion.coverDrawn.get() && progress < 1) return true;
+  return !motion.sameSong.get() && (part === "cover" || part === "title" || part === "artist");
 };
 
 /**
