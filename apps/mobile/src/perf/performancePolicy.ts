@@ -1527,6 +1527,10 @@ export const OWN_PRESS: Record<string, Exception> = {
  * on their own, by file, and say why that isn't background work or why it can't move yet.
  */
 export const OWN_DEFERRALS: Record<string, { readonly reason: string }> = {
+  "perf/phoneLegendList.ts": {
+    reason:
+      "Desktop tests only: its zero timer stands in for the phone's requestAnimationFrame. The app never loads it.",
+  },
   "motion/flight.ts": {
     reason:
       "A tapped flight takes off once every end its page's one commit lays out has landed, and flies home after the commit that shows its source again (#3308): both within the tap's own turn, with no work of their own. The scheduler would hold them for the very transition they draw.",
