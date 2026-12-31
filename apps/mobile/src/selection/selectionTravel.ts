@@ -23,7 +23,7 @@ export const SelectionTravelContext = createContext<SelectionTravel | null>(null
 /** The parts of the travel each piece moves in. */
 export const TRAVEL = {
   /** The mini player's and tab bar's content goes. */
-  navigation: [0, 0.35],
+  navigation: [0, 0.25],
   /** The screen's title goes before the heading that takes its place comes. */
   title: [0, 0.25],
   header: [0.25, 0.7],

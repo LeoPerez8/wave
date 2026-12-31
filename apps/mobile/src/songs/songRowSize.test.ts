@@ -69,7 +69,7 @@ const [
       `export const WavyUnderline = () => null, usePlayingTitleStyle = () => ({});`,
     ),
     "@/catalog/SwipeableRow": stubModule(
-      `export const SwipeableRow = ({ children }) => children, swipeAccessibility = () => ({});`,
+      `export const NO_SWIPE = {}, SwipeableRow = ({ children }) => children, swipeAccessibility = () => ({});`,
     ),
   },
 );

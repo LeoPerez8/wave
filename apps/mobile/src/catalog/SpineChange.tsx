@@ -49,7 +49,7 @@ export function SpineChange({ layout, labels, children }: Shown & { children: Re
                 {
                   "0%": { opacity: 0 },
                   "60%": { opacity: 0 },
-                  "85%": { opacity: 1 },
+                  "90%": { opacity: 1 },
                   "100%": { opacity: 1 },
                 },
                 ms,
@@ -77,8 +77,8 @@ export function SpineChange({ layout, labels, children }: Shown & { children: Re
                   keyframes(
                     {
                       "0%": { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] },
-                      "55%": { opacity: 1 },
-                      "80%": { opacity: 0, transform: [{ translateY: by }, { scale: 0.7 }] },
+                      "30%": { opacity: 1 },
+                      "60%": { opacity: 0, transform: [{ translateY: by }, { scale: 0.7 }] },
                       "100%": { opacity: 0, transform: [{ translateY: by }, { scale: 0.7 }] },
                     },
                     ms,

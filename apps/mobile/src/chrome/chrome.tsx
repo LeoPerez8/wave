@@ -57,7 +57,7 @@ export function ChromeProvider({ tabBar, children }: { tabBar: boolean; children
 }
 
 /** Whether a track is loaded, so the mini player is showing. Ignores position ticks. */
-export const useHasNowPlaying = (): boolean =>
+const useHasNowPlaying = (): boolean =>
   useSyncExternalStore(playbackState.subscribe, () => playbackState.get().item !== null);
 
 /** Height of the mini player pill: its title and artist's row, taller at larger text (#2637). */

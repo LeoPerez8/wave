@@ -126,7 +126,7 @@ rows and the player.
   - Play and a tap follow the list as it shows. Shuffle draws only from the songs that play, since
     the queue would stop at one that needs the connection.
   - A release of New releases mix split this way has its line over each part.
-- The rows walk as they do to a chosen order. The offline notice opens its own space above them.
+- The rows fade to it as they do to a chosen order. The offline notice opens its own space above them.
 
 ## Home, Stats and Recap (#3314)
 

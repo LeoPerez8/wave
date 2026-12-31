@@ -41,8 +41,6 @@ const [{ SelectionLayer }, store, { ChromeGlass }, { HiddenWhileSelecting }] = a
     export { default } from "${countingReanimated}";
     export const useReducedMotion = () => globalThis.waveReduced === true;
     export const Easing = { linear: value => value };
-    export const interpolate = (at, [from, to], [start, end]) =>
-      start + (end - start) * Math.min(1, Math.max(0, (at - from) / (to - from)));
   `),
     "expo-router": stubModule(`
     import { useContext } from ${react};
@@ -232,6 +230,7 @@ test("the bar's buttons rise one after another, all in place as the travel ends"
   const parts = Array.from({ length: 8 }, (_, index) => buttonPart(index));
   for (const [index, [from, to]] of parts.entries()) {
     assert.ok(to <= 1 && from >= TRAVEL.header[0]);
+    assert.ok(from >= TRAVEL.navigation[1], "no button shows over what the mini player still says");
     if (index > 0) assert.ok(from >= parts[index - 1]![0]);
   }
 });

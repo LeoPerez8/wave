@@ -60,7 +60,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { CHECK_ROOM } from "@/selection/checkClock";
 import { NO_COVER, usePassedBy } from "@/catalog/passedBy";
 import { RankNumber } from "@/catalog/RankNumber";
-import { SwipeableRow, swipeAccessibility, type SwipeSide } from "@/catalog/SwipeableRow";
+import { NO_SWIPE, SwipeableRow, swipeAccessibility, type SwipeSide } from "@/catalog/SwipeableRow";
 import { usePlayingTitleStyle, WavyUnderline } from "@/catalog/WavyUnderline";
 import type { Measurable } from "@/motion/measureRect";
 import { Press } from "@/motion/Press";
@@ -134,7 +134,6 @@ const FILE_MARK = 18;
 /** The downloaded and starred marks, sized to sit on the artist line's type. */
 const STATE_MARK = 14;
 
-const NO_SWIPE = { left: null, right: null };
 const NO_ACTIONS: readonly AccessibilityActionInfo[] = [];
 /**
  * The trailing column: the length's width, which grows with its text; a ranking's compact plays ("5×") from that width,
