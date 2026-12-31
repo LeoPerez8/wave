@@ -135,14 +135,22 @@ function PagedSongList({
   const list = useRef<LegendListRef>(null);
   useTabScrollToTop(list);
   const bottomInset = useChromeInset();
-  // Find in Songs: what finds each song is read once a query is first typed.
+  // Find in Songs: what finds each song is read once its field is used.
   const [findWanted, setFindWanted] = useState(false);
   const findTexts = useSongFindTexts(findWanted);
   const findTextsState = useLibraryQueryState("songFindTexts");
   const describe = useCallback((id: number) => findTexts?.get(id) ?? null, [findTexts]);
-  const find = useFindInLegendList(list, order.ids, describe, true);
+  const find = useFindInLegendList(
+    list,
+    order.ids,
+    describe,
+    true,
+    false,
+    false,
+    findTexts === null ? "notYet" : "inTurns",
+  );
   const { listProps, scroll, scrollRef } = useListScroll(find.initialOffset, true);
-  if (!findWanted && hasFindQuery(find.query)) setFindWanted(true);
+  if (!findWanted && find.wanted) setFindWanted(true);
   const { found, shown: shownIds } = find;
   const { pages, version } = usePagedSongs(shownIds);
   useScreenContent(shownIds.length === 0 || pages.row(0) !== undefined || version > 0);
@@ -274,12 +282,10 @@ function PagedSongList({
         onViewableItemsChanged={onViewableItemsChanged}
         ListHeaderComponent={
           <SpineHead spine={spine}>
-            <FindHead find={find} header={header} of="songs" allRead={findTexts !== null} />
-            <LibraryReadNote
-              queryKey="songFindTexts"
-              state={found !== null && findTexts === null ? findTextsState : "ready"}
-              list="songMatches"
-            />
+            <FindHead find={find} header={header} of="songs" />
+            {hasFindQuery(find.query) && findTexts === null && findTextsState === "error" && (
+              <LibraryReadNote queryKey="songFindTexts" state="error" list="songMatches" />
+            )}
           </SpineHead>
         }
       />

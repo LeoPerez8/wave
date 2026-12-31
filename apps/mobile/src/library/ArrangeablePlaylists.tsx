@@ -302,12 +302,10 @@ const PlaylistCells = memo(function PlaylistCells({
   );
   // The scroll handles Find keeps the list's place with, once the drag machinery has them.
   const scrolling = useRef<ListDrag | null>(null);
-  const find = useFindInList(
-    list.sorted,
-    playlistFind,
-    () => scrolling.current?.drag.scroll.get() ?? 0,
-    (y) => scrolling.current?.scrollRef.current?.scrollTo({ y, animated: false }),
-  );
+  const find = useFindInList(list.sorted, playlistFind, {
+    offset: () => scrolling.current?.drag.scroll.get() ?? 0,
+    scrollTo: (y) => scrolling.current?.scrollRef.current?.scrollTo({ y, animated: false }),
+  });
   // One object for the list's life: a new one on a re-render (Keep Find Field Visible
   // toggled) would snap the list back to where it opened.
   const [contentOffset] = useState(() => ({ x: 0, y: find.initialOffset }));

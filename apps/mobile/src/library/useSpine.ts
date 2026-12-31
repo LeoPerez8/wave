@@ -6,15 +6,18 @@ import type { SharedValue } from "react-native-reanimated";
 
 import { grid } from "@/catalog/grid";
 
-import { goWithRows, type PrepareRows } from "./listJump";
+import { goWithRows, type PrepareRows, type WhenSettled } from "./listJump";
 
 /** What a list needs to draw the spine and follow it. */
 export interface Spine {
   readonly show: boolean;
   /** The spine's letters, years or months, each with the list row it starts on. */
   readonly entries: readonly IndexEntry[];
-  /** Jumps the list to a place's first row, once its rows are read, and says when it is there. */
-  readonly onJump: (entry: IndexEntry, landed?: () => void) => void;
+  /**
+   * Jumps the list to a place's first row, once its rows are read and [whenSettled] lets it, and
+   * says when it is there.
+   */
+  readonly onJump: (entry: IndexEntry, landed?: () => void, whenSettled?: WhenSettled) => void;
   /** The row at the top of the list on screen. */
   readonly topRow: () => number;
   /** Where the list's rows end on the right: clear of the spine's touch target when it shows, the margin otherwise. */
@@ -55,7 +58,8 @@ export const useSpineEntries = (
   { scroll, prepare }: { scroll?: SharedValue<number>; prepare?: PrepareRows } = {},
 ): Spine => {
   const onJump = useCallback(
-    (entry: IndexEntry, landed?: () => void) => goWithRows(list, entry.index, prepare, landed),
+    (entry: IndexEntry, landed?: () => void, whenSettled?: WhenSettled) =>
+      goWithRows(list, entry.index, prepare, landed, whenSettled),
     [list, prepare],
   );
   const topRow = useCallback(() => list.current?.getState().start ?? 0, [list]);

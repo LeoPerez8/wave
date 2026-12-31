@@ -79,7 +79,12 @@ const listOf = (t: TestContext) => {
     taps,
     turning,
     rowY,
-    down: (y: number, x?: number) => given.touches.onTouchStart(event(y, 0, x)),
+    down: (y: number, x?: number, at = 0) => given.touches.onTouchStart(event(y, at, x)),
+    /** A finger down on a row Android let take it: the list hears it after the row. */
+    downOnRow: (y: number) => {
+      finger.onRowTouch();
+      given.touches.onTouchStart(event(y, 0));
+    },
     up: (y: number, at = 60, x?: number) => given.touches.onTouchEnd(event(y, at, x)),
     cancel: () => given.touches.onTouchCancel(),
     whenLifted: (run: () => void) => finger.whenLifted(run),
@@ -102,9 +107,24 @@ test("a tap as the order turns is for the row in sight, before and after the new
   list.turning.set(false);
   list.up(list.rowY(4));
   assert.deepEqual(list.taps, ["b", "b", "e"]);
-  list.down(list.rowY(1));
+  list.downOnRow(list.rowY(1));
   list.up(list.rowY(1));
   assert.equal(list.taps.length, 3, "a row answers for itself once the new order is half in");
+  list.end();
+});
+
+test("a finger that Android kept from the rows as the turn ended is still the list's", (t) => {
+  const list = listOf(t);
+  t.mock.method(performance, "now", () => 1_000);
+  list.turning.set(true);
+  list.show("eca-b");
+  list.turning.set(false);
+  const y = list.rowY(1);
+  for (const at of [990, 1_010, 1_200]) {
+    list.down(y, undefined, at);
+    list.up(y, at + 60);
+  }
+  assert.deepEqual(list.taps, ["b", "c"], "the old row, the new one, and then none");
   list.end();
 });
 

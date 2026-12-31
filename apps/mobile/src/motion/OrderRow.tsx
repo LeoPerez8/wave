@@ -38,6 +38,7 @@ export function OrderRow({
   comes,
   entering,
   exiting,
+  onTouchStart,
   style,
   children,
 }: {
@@ -49,6 +50,8 @@ export function OrderRow({
   comes: boolean;
   entering: ViewProps["entering"];
   exiting: ViewProps["exiting"];
+  /** Hears each touch the row takes, whatever in it answers. */
+  onTouchStart?: ViewProps["onTouchStart"];
   style?: ViewProps["style"];
   children: ReactNode;
 }) {
@@ -74,7 +77,12 @@ export function OrderRow({
     () => inSight?.turning.get() === true,
   );
   return (
-    <Animated.View style={style} exiting={exiting} pointerEvents={turning ? "none" : "auto"}>
+    <Animated.View
+      style={style}
+      exiting={exiting}
+      pointerEvents={turning ? "none" : "auto"}
+      onTouchStart={onTouchStart}
+    >
       <Animated.View
         key={mount}
         entering={enters ? entering : undefined}

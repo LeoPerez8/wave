@@ -215,7 +215,7 @@ export default function ListeningHistoryScreen() {
   const list = useRef<LegendListRef>(null);
   const find = useFindInLegendList(list, NO_LOCAL_ROWS, noLocalText, true);
   const { listProps } = useListScroll(find.initialOffset);
-  const searching = hasFindQuery(find.query);
+  const searching = hasFindQuery(find.words);
   const {
     rows: plays,
     noMatches,
@@ -228,7 +228,7 @@ export default function ListeningHistoryScreen() {
     loadNewer,
     refresh,
     keepsPlace,
-  } = useListeningHistory(find.query, around, () => (list.current?.getState().start ?? 0) > 0);
+  } = useListeningHistory(find.words, around, () => (list.current?.getState().start ?? 0) > 0);
   useScreenContent(!loading || plays.length > 0);
   const bottom = useChromeInset();
   const accent = useThemeColor("accent");
@@ -326,24 +326,24 @@ export default function ListeningHistoryScreen() {
     ({ item }) => {
       firstRow.current = item.key;
       const start = historyMonthOf(item.kind === "day" ? item.time : item.play.startedAt).start;
-      if (lastMonth.current?.query !== find.query || lastMonth.current.start !== start) {
-        lastMonth.current = { query: find.query, start };
+      if (lastMonth.current?.query !== find.words || lastMonth.current.start !== start) {
+        lastMonth.current = { query: find.words, start };
         setVisibleMonth(lastMonth.current);
       }
       const key = historyDayHandoff(item);
       if (
         key !== undefined &&
-        (lastDay.current?.query !== find.query || lastDay.current.key !== key)
+        (lastDay.current?.query !== find.words || lastDay.current.key !== key)
       ) {
-        lastDay.current = { query: find.query, key };
+        lastDay.current = { query: find.words, key };
         setVisibleDay(lastDay.current);
       }
     },
-    [find.query],
+    [find.words],
   );
   const first = rows[headingIndex] ?? rows[0];
   const shownMonth =
-    visibleMonth?.query === find.query
+    visibleMonth?.query === find.words
       ? visibleMonth.start
       : ((first === undefined
           ? months[0]?.start
@@ -351,7 +351,7 @@ export default function ListeningHistoryScreen() {
   const firstDayKey = first === undefined ? undefined : historyDayHandoff(first);
   const dayAtVisiblePosition = pinnedHistoryDay(
     rows,
-    visibleDay?.query === find.query ? visibleDay.key : firstDayKey,
+    visibleDay?.query === find.words ? visibleDay.key : firstDayKey,
     searching,
   );
   const pinnedDay = dayAtVisiblePosition ?? pinnedHistoryDay(rows, firstDayKey, searching);
@@ -470,7 +470,7 @@ export default function ListeningHistoryScreen() {
                     className="flex-1"
                     data={rows}
                     keyExtractor={rowKey}
-                    motion={{ query: find.query, anchor: placeKept ? firstInSight : undefined }}
+                    motion={{ query: find.words, anchor: placeKept ? firstInSight : undefined }}
                     song={(row) =>
                       row.kind === "play"
                         ? historyEntry(row.play, stateOf(row.play), language, selecting)

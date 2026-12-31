@@ -50,8 +50,8 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
   - The owner's condition: it costs the list nothing. Rows walking to their places
     needed a screenful of copies at the tap, too much for 2,600 songs (#3358).
 - **Rows in and out.** Find, a song removed and a few songs added slide the rows that stay; new ones fade in,
-  as Find is cleared only once the others have made room. The artist page's Find changes whole. More
-  songs at once, as a scan or a sync brings, are another list and change at once.
+  as Find is cleared only once those have made room. A Find that moves the list, and the artist page's, lands whole. More
+  songs at once (a scan, a sync) change at once.
 - **The sort card's highlight (#3338).** One highlight slides to the choice touched, and the words
   change colour exactly where it passes. A finger can go on over the choices, with a tick for each. The
   list sorts once, as the finger lifts; lifted away from the card, nothing is sorted. A choice with a
@@ -133,13 +133,14 @@ left edge.
 - **The list changes under a picture of itself (#3358).** Another song playing, a removal, its Undo
   or a shuffle: the picture fades off the new rows, and nothing else in the list moves. With no row
   in sight to move, or one being dragged, the change just shows.
-  - The next song used to rise into the header, and a removed cover to fly to the toast. Neither could
-    be clean on a busy phone, so both went.
+  - Neither the next song rising into the header nor a removed cover flying to the toast was clean on a
+    busy phone.
 - The header's cover and words, in Lyrics too, change in one frame, never waiting for the list. The
   last song stays whole until the new cover has loaded, 0.4 s at most.
 - **A removed song's cover is in the toast**, beside Undo. Several at once are a stack of three.
-  - Clear on Up Next keeps its plain toast: it empties the list, and three covers would say three songs.
+  - Clear keeps its plain toast: three covers would say three songs.
 - Another skip or removal lets a fade end, then goes to the newest queue.
+- A tap acts on the rows that show more: the picture's until half gone.
 
 ## A held lyric (#3329)
 

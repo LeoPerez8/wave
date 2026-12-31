@@ -1,5 +1,12 @@
 import { stackTransition } from "@wave/core";
-import { useEffect, useInsertionEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useInsertionEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { StyleSheet } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 
@@ -7,9 +14,10 @@ import { phoneEffects } from "@/glass/phoneEffects";
 import { WaveNative } from "@/native/waveNative";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { flights, giveUpFlight, onceCovered } from "./flight";
+import { endFlight, flights, giveUpFlight, onceCovered } from "./flight";
 import { onceMounted, onFlightClock } from "./flightClock";
 import { FADES_IN, flightOf, type PageRoute } from "./pageFlight";
+import { PageLeaving } from "./pageLeaving";
 
 /** Android's animation scale doesn't change how long it keeps the screen under this one. */
 const FADE_MS = 300;
@@ -42,6 +50,8 @@ const closePage = ({ key, name }: PageRoute, flight: string): void =>
         onceCovered(flight, (covers) => WaveNative.releasePage?.(key, covers));
         return;
       }
+      // One whose head wasn't on the page any more (Find) still rests, with nowhere left to land.
+      endFlight(flight);
       WaveNative.closePageWith(key, usualClose(name));
     }),
   );
@@ -58,12 +68,24 @@ export function PageArrival({
 }) {
   // Its transition may change while it's open; it arrives once.
   const [arrives] = useState(animation === FADES_IN.animation);
-  return arrives ? (
-    <Arriving route={route} flight={flightOf(route) ?? ""}>
-      {children}
-    </Arriving>
-  ) : (
-    children
+  const leaving = useRef(false);
+  // As a flight's own ends, it hears only of its removal: a deeper page freezing it isn't one.
+  useInsertionEffect(() => {
+    leaving.current = false;
+    return () => {
+      leaving.current = true;
+    };
+  }, []);
+  return (
+    <PageLeaving value={leaving}>
+      {arrives ? (
+        <Arriving route={route} flight={flightOf(route) ?? ""}>
+          {children}
+        </Arriving>
+      ) : (
+        children
+      )}
+    </PageLeaving>
   );
 }
 
@@ -107,10 +129,8 @@ function Arriving({
     };
   }, [key]);
   // As a flight's own ends, it hears only of its removal: a deeper page freezing it isn't one.
-  useInsertionEffect(() => {
-    if (opened.key === "") return;
-    return () => closePage(opened.route, opened.key);
-  }, [opened]);
+  // Android holds every page that fades in until it's told how this one goes, flight or not (`access`).
+  useInsertionEffect(() => () => closePage(opened.route, opened.key), [opened]);
   const style = useAnimatedStyle(() => ({ opacity: shown.get() }));
   return (
     // As one picture: faded view by view, a mini player that both screens draw would dim on the way.

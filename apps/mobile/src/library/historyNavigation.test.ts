@@ -64,7 +64,8 @@ const [{ default: History }] = await loadWithStubs<[typeof import("../app/settin
         "@/settings/SettingsPage": { SettingsEditorScreen: '"settings"' },
         "@/library/FindInPlaylist": {
           FindFrame: '"frame"',
-          useFindInLegendList: "() => ({ query: globalThis.historyNavigation.query })",
+          useFindInLegendList:
+            "() => ({ query: globalThis.historyNavigation.query, words: globalThis.historyNavigation.query })",
         },
         "@/library/useListeningHistory": {
           useListeningHistory: "() => globalThis.historyNavigation.page",

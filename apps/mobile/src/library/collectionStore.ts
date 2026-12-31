@@ -32,7 +32,6 @@ import {
   type GenreCursor,
   type GenreOpening,
   type GenreOrderSlice,
-  type GenreFindTexts,
 } from "@wave/client/db/genrePages";
 import type { RowPage } from "@wave/client/db/database";
 import {
@@ -45,7 +44,11 @@ import {
   type NamedRows,
 } from "@wave/client/db/links";
 import type { TrackScope } from "@wave/client/db/tracks";
-import { selectAlbumSongCounts, type AlbumSongCount } from "@wave/client/db/songOrder";
+import {
+  selectAlbumSongCounts,
+  type AlbumSongCount,
+  type FindTextsSlice,
+} from "@wave/client/db/songOrder";
 import type { LibraryStoreAccess, LibraryStoreError } from "./libraryStoreAccess.ts";
 
 /** The Library store's albums, artists and genres: their lists, their pages and the links to them. */
@@ -128,7 +131,7 @@ export interface CollectionStore {
   readonly genreFindTexts: (
     id: number,
     after: number | null,
-  ) => Effect.Effect<GenreFindTexts, LibraryStoreError>;
+  ) => Effect.Effect<FindTextsSlice, LibraryStoreError>;
   /** Each of [albumIds]' song count, and its song when it holds one (Home's one-song albums). */
   readonly albumSongCounts: (
     albumIds: readonly number[],

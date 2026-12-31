@@ -37,6 +37,7 @@ import { SearchField } from "@/search/SearchField";
 import { useKeepFindVisible } from "@/settings/keepFindVisible";
 
 import type { SongRow } from "@wave/client";
+import { holdRows, landWithRows } from "./listJump";
 import { appRuntime } from "./runtime";
 
 /**
@@ -88,6 +89,11 @@ export type FindIndexing = "atOnce" | "inTurns" | "notYet";
 
 export interface FindInList<T = unknown> {
   readonly query: string;
+  /**
+   * The words the list is narrowed by. [query], but a commit behind it when the list also has to
+   * move, for a list that finds its rows by itself (Settings › History).
+   */
+  readonly words: string;
   /** The field is focused or holds a query: what Find reads is wanted now. */
   readonly wanted: boolean;
   readonly onFocusChange: (focused: boolean) => void;
@@ -134,11 +140,22 @@ export interface FindInList<T = unknown> {
   readonly minHeight: number | undefined;
 }
 
+/** The scroll handles of a list Find narrows. */
+interface FindScroll {
+  readonly offset: () => number;
+  readonly scrollTo: (y: number) => void;
+  /** Runs [change] once its rows take their new places at once, with no slide. */
+  readonly hold?: (change: () => void) => void;
+  /** Goes to [y] in the commit that changed its rows; without it, [scrollTo] a frame later. */
+  readonly land?: (y: number) => void;
+}
+
 /**
  * Find in Playlist over [songs] (Core's `createFindableList`): what the
  * query finds, and the scroll position kept while it's typed. Starting a
- * query remembers where the list was ([offset]); clearing it puts the list
- * back there ([scrollTo]) once the full list is shown again. Keep Find
+ * query remembers where the list was; what each query finds starts at the first
+ * song found, however deep the list stood, and clearing it puts the list
+ * back where it was, both with the rows that belong there. Keep Find
  * Field Visible turned on or off moves the open list by the field's height,
  * so its rows stay put as the field leaves or rejoins it. Off ([findable]
  * false), nothing is prepared and the list shows whole. [inTab]: the field
@@ -150,8 +167,7 @@ export interface FindInList<T = unknown> {
 export function useFindInList<T>(
   songs: readonly T[],
   describe: (song: T) => PlaylistFindText | null,
-  offset: () => number,
-  scrollTo: (y: number) => void,
+  handles: FindScroll,
   findable = true,
   inTab = false,
   deferFilter = false,
@@ -167,6 +183,7 @@ export function useFindInList<T>(
   // Read once, as the list opens.
   const [initialOffset] = useState(placement.initialOffset);
   const [query, setQuery] = useState("");
+  const [words, setWords] = useState("");
   // Set with the first query, in its render: from then on the list gets no initial scroll.
   const [queried, setQueried] = useState(false);
   const list = useMemo(
@@ -174,8 +191,8 @@ export function useFindInList<T>(
     [songs, describe, findable],
   );
   // Keep the input responsive. Clearing must restore the full list before its saved scroll.
-  const deferred = useDeferredValue(deferFilter ? query : "");
-  const filter = deferFilter && hasFindQuery(query) ? deferred : query;
+  const deferred = useDeferredValue(deferFilter ? words : "");
+  const filter = deferFilter && hasFindQuery(words) ? deferred : words;
   // Built between frames only: the last list whose index is in answers until this one's is.
   const inTurns = indexing !== "atOnce";
   const [indexed, setIndexed] = useState<FindableList<T> | null>(null);
@@ -192,6 +209,33 @@ export function useFindInList<T>(
   const [focused, onFocusChange] = useState(false);
   const wanted = findable && (focused || hasFindQuery(query));
   const preparingFind = wanted && indexing !== "notYet";
+  // The list's latest scroll handles, for a change made after the render that passed them.
+  const scroll = useRef(handles);
+  useLayoutEffect(() => {
+    scroll.current = handles;
+  });
+  const openingOffset = placement.initialOffset;
+  const current = useRef("");
+  const saved = useRef<number | null>(null);
+  /** The words whose results show, or null while the whole list does. */
+  const showing = useRef<string | null>(null);
+  /** The first song found would be out of sight where the list stands. */
+  const away = useRef(false);
+  /** Makes a [change] to what the list shows, its rows held first when it has to move with them. */
+  const narrow = useCallback(
+    (change: () => void) => {
+      const { offset, hold } = scroll.current;
+      const y = offset();
+      const finds = hasFindQuery(current.current);
+      if (!inTab && finds && showing.current === null) saved.current = y;
+      away.current = !inTab && finds && showing.current !== current.current && y > openingOffset;
+      const goesBack =
+        !finds && showing.current !== null && saved.current !== null && saved.current !== y;
+      if (hold !== undefined && (away.current || goesBack)) hold(change);
+      else change();
+    },
+    [inTab, openingOffset],
+  );
   useEffect(() => {
     if (!preparingFind) return;
     const preparing = new AbortController();
@@ -201,47 +245,50 @@ export function useFindInList<T>(
       })
       .then(
         () => {
-          if (inTurns && !preparing.signal.aborted) setIndexed(list);
+          if (!inTurns || preparing.signal.aborted) return;
+          narrow(() => {
+            if (!preparing.signal.aborted) setIndexed(list);
+          });
         },
         () => {},
       );
     return () => preparing.abort();
-  }, [list, preparingFind, inTurns]);
-  // The list's latest scroll handles, for a change made after the render that passed them.
-  const scroll = useRef({ offset, scrollTo });
-  useLayoutEffect(() => {
-    scroll.current = { offset, scrollTo };
-  });
-  const saved = useRef<number | null>(null);
-  const [restore, setRestore] = useState<{ readonly y: number } | null>(null);
-  const current = useRef("");
+  }, [list, preparingFind, inTurns, narrow]);
   const onChange = useCallback(
     (next: string) => {
-      const was = hasFindQuery(current.current);
-      const is = hasFindQuery(next);
-      if (!inTab && !was && is) saved.current = scroll.current.offset();
-      if (was && !is && saved.current !== null) {
-        setRestore({ y: saved.current });
-        saved.current = null;
-      }
       current.current = next;
       setQueried(true);
       setQuery(next);
+      narrow(() => setWords(current.current));
     },
-    [inTab],
+    [narrow],
   );
   const clear = useCallback(() => {
     if (current.current === "") return;
     saved.current = null;
     current.current = "";
     setQuery("");
+    setWords("");
   }, []);
-  // The full list is back on screen: return to where it was.
-  useEffect(() => {
-    if (restore === null) return;
-    const frame = requestAnimationFrame(() => scroll.current.scrollTo(restore.y));
+  // Other results are on screen, or the whole list again: go where they start, or back.
+  const results = found === null ? null : filter;
+  useLayoutEffect(() => {
+    if (showing.current === results) return;
+    showing.current = results;
+    const { land, scrollTo } = scroll.current;
+    if (results !== null) {
+      if (away.current) (land ?? scrollTo)(0);
+      away.current = false;
+      return;
+    }
+    const y = saved.current;
+    saved.current = null;
+    if (y === null) return;
+    land?.(y);
+    // Again once the header is back: until then the end of the list is out of reach.
+    const frame = requestAnimationFrame(() => (scroll.current.land ?? scroll.current.scrollTo)(y));
     return () => cancelAnimationFrame(frame);
-  }, [restore]);
+  }, [results]);
   // The field left or rejoined the list: move it by the field, read before the list relays out.
   const placedPinned = useRef(pinned);
   useLayoutEffect(() => {
@@ -256,6 +303,7 @@ export function useFindInList<T>(
   return useMemo(
     () => ({
       query,
+      words,
       wanted,
       onFocusChange,
       onChange,
@@ -271,6 +319,7 @@ export function useFindInList<T>(
     }),
     [
       query,
+      words,
       wanted,
       onFocusChange,
       onChange,
@@ -304,8 +353,17 @@ export function useFindInLegendList<T>(
   return useFindInList(
     songs,
     describe,
-    () => list.current?.getState().scroll ?? 0,
-    (y) => void list.current?.scrollToOffset({ offset: y, animated: false }),
+    {
+      offset: () => list.current?.getState().scroll ?? 0,
+      scrollTo: (y) => void list.current?.scrollToOffset({ offset: y, animated: false }),
+      hold: (change) => {
+        if (list.current === null) change();
+        else holdRows(list.current, change);
+      },
+      land: (y) => {
+        if (list.current !== null) landWithRows(list.current, y);
+      },
+    },
     enabled,
     inTab,
     deferFilter,

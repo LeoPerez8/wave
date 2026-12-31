@@ -282,6 +282,107 @@ test("so it does when a deeper page covered it: what closes in sight is that one
   assert.deepEqual(told.closes, [[route.key, "default"]]);
 });
 
+// Find takes the head out of the list while a query is typed, and puts it back once it's cleared.
+/** Shows the open page of [flight] with its head, or without. */
+const shows = (name: string, flight: string, head: boolean) =>
+  act(async () =>
+    tree.update(
+      createElement(
+        PageArrival,
+        {
+          route: { key: `${name}-${flight}`, name, params: { flight } },
+          animation: "fade",
+        } as never,
+        head ? createElement(FlightEnd, { flight, part: "cover" }, "cover") : null,
+      ),
+    ),
+  );
+
+test("a head that leaves its open page takes nothing home, and Back closes the page as any other", async () => {
+  const flight = await landOn("artist/[id]");
+  await shows("artist/[id]", flight, false);
+  assert.equal(landed()?.stage, "resting");
+  assert.equal(phone.running.size, 0, "nothing moves");
+  assert.deepEqual(told.closes, []);
+  await back();
+  assert.equal(flights.get().size, 0, "and nothing is kept for a page that is gone");
+  assert.deepEqual(told.closes, [[`artist/[id]-${flight}`, "default"]]);
+});
+
+test("the head back on its page, Back flies home as before", async () => {
+  const flight = await landOn("artist/[id]");
+  for (const head of [false, true, false, true]) {
+    await shows("artist/[id]", flight, head);
+    assert.equal(landed()?.stage, "resting");
+  }
+  await back();
+  assert.equal(landed()?.towards, "from");
+  assert.deepEqual(told.closes, []);
+});
+
+test("a head that leaves its open page mid-flight takes the copy with it", async () => {
+  const flight = await landOn("artist/[id]", { ms: 2400 });
+  assert.equal(landed()?.stage, "flying");
+  await shows("artist/[id]", flight, false);
+  assert.equal(landed(), undefined);
+});
+
+test("a head back while the list is scrolled past it is where Back leaves from, once in sight", async () => {
+  const flight = await landOn("artist/[id]");
+  const SCROLLED = { ...HERO, top: HERO.top + 52, bottom: HERO.bottom + 52 };
+  let at: typeof HERO | undefined;
+  const put = (head: boolean) =>
+    act(async () =>
+      tree.update(
+        createElement(
+          PageArrival,
+          {
+            route: { key: `artist/[id]-${flight}`, name: "artist/[id]", params: { flight } },
+            animation: "fade",
+          } as never,
+          head
+            ? createElement(
+                FlightEnd,
+                {
+                  flight,
+                  part: "cover",
+                  place: (view: unknown) => (view ? at : undefined),
+                } as never,
+                "cover",
+              )
+            : null,
+        ),
+      ),
+    );
+  await put(false);
+  await put(true);
+  at = SCROLLED;
+  await back();
+  assert.equal(landed()?.towards, "from");
+  assert.deepEqual(landed()?.parts["cover"]?.toRect, SCROLLED);
+});
+
+test("one of two ends of a cover that changes picture mid-flight goes, and the flight goes on", async () => {
+  const flight = await landOn("artist/[id]", { ms: 2400 });
+  const pictures = (...keys: string[]) =>
+    act(async () =>
+      tree.update(
+        createElement(
+          PageArrival,
+          {
+            route: { key: `artist/[id]-${flight}`, name: "artist/[id]", params: { flight } },
+            animation: "fade",
+          } as never,
+          keys.map((key) => createElement(FlightEnd, { key, flight, part: "cover" }, key)),
+        ),
+      ),
+    );
+  await pictures("a", "b");
+  await pictures("b");
+  assert.equal(landed()?.stage, "flying");
+  assert.equal(landed()?.towards, "to");
+});
+
 test("so does the album the player opened, whose flight ends as it lands", async () => {
   const flight = await landOn("library", once);
   await back();
@@ -299,6 +400,20 @@ test("a Recap goes down, as one opened without a flight", async () => {
   const flight = await landOn("recap/[id]", once);
   await back();
   assert.deepEqual(told.closes, [[`recap/[id]-${flight}`, "fade_from_bottom"]]);
+});
+
+test("a page that fades in with no flight tells Android how it closes, so it isn't held (#3358)", async () => {
+  await act(async () => {
+    tree = create(
+      createElement(
+        PageArrival,
+        { route: { key: "access-1", name: "access", params: {} }, animation: "fade" } as never,
+        createElement(Page),
+      ),
+    );
+  });
+  await back();
+  assert.deepEqual(told.closes, [["access-1", "default"]]);
 });
 
 const android = (path: string) =>
