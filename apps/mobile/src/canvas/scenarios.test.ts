@@ -122,6 +122,7 @@ test("the main screens and every Settings route have named scenarios", () => {
     "now-playing-translation-failed": "/",
     "mini-player-notice": "/",
     "now-playing-notice": "/",
+    "player-to-queue": "/",
     "up-next": "/",
     "up-next-magic-search": "/",
     "up-next-magic-refining": "/",

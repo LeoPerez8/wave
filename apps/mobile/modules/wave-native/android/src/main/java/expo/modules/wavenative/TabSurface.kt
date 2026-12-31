@@ -63,6 +63,9 @@ class TabSurface(context: Context, appContext: AppContext) : ExpoView(context, a
   init {
     // The scrubber draws half a thumb beyond each end of its inset touch area.
     clipChildren = false
+    // ExpoView clips what it draws to its own box unless this is off too, which cut the player's
+    // cover and lines on their way to the Queue's header at their page's edge (#3358).
+    clipToPadding = false
     syncFocus(false)
     showAsPresented()
   }

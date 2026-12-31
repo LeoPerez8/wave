@@ -130,6 +130,7 @@ import { magicOpeningStatus, type MagicOpeningStatus } from "@/playback/magicOpe
 import { magicSession } from "@/playback/magicSessionStore";
 import { MagicOpeningLine, magicLineHeight } from "./MagicOpeningLine";
 import { useNextSong } from "./nextSong";
+import { PagesTurned } from "./playerMorph";
 import { queueState } from "@/playback/Queue";
 import type { PlaybackState } from "@/playback/Player";
 import type { QueueTrack } from "@/playback/queueTracks";
@@ -1225,7 +1226,8 @@ export const UpNextList = memo(function UpNextList({
     places,
     drawRow: drawLanding,
   });
-  useNextSong({ active: motion, places, songRow });
+  const turned = use(PagesTurned);
+  useNextSong({ active: motion, settled: () => turned.get() === 1, places, songRow });
   const listView = useRef<ComponentRef<typeof View>>(null);
   const removed = useRemovedCovers({
     entries,

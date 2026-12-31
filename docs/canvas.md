@@ -313,6 +313,11 @@ in `src/canvas/statsTasteScenarios.ts`) saves made-up songs of seven decades and
 canvas's plays in memory with a year of them on three devices: every section, nothing heard yet, the
 2000s' songs, and the Library's songs never played.
 
+The player to the Queue (`player-to-queue`, `-artists`, `-long`, `-rtl`, `-code`, `-paused`, in
+`src/canvas/playerToQueueScenarios.ts`, #3358) plays a made-up song in Now Playing, to drag to the
+Queue with the mouse; use `db=empty`. The canvas has none of the phone's native views, so a cut one
+of them makes there (as `TabSurface`'s was) doesn't show here.
+
 Undo on the actions that lacked it (`undo-<what was done>`, in `src/canvas/undoScenarios.ts`, a
 proposal for #80) shows each screen just after its action, the toast up. The action is the app's own
 on the page's database; the downloads and saved colours are made up, and Undo restores nothing yet.

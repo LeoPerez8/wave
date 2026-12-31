@@ -283,7 +283,11 @@ const [
   "@/catalog/Artwork": stubModule('export const Artwork = "artwork";'),
   "@/catalog/MemberCircle": stubModule(nothing("MemberCircle")),
   "@/motion/Press": stubModule('export const Press = "press";'),
-  "./playerMorph": stubModule("export const TurnedPart = ({ children }) => children;"),
+  "./playerMorph": stubModule(
+    `import { createContext } from ${react};
+     export const TurnedPart = ({ children }) => children;
+     export const PagesTurned = createContext({ get: () => 1 });`,
+  ),
   "./playingAdder": stubModule("export const usePlayingAdder = () => undefined;"),
 });
 

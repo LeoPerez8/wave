@@ -28,6 +28,7 @@ import { beginTiming } from "@/lib/timing";
 import { useLocalisation } from "@/localisation/localisation";
 import { MotionMark, usePresence } from "@/motion/MotionPresence";
 import { Press } from "@/motion/Press";
+import { GoneByQueue } from "@/nowPlaying/playerMorph";
 import { closeNowPlayingForLink } from "@/nowPlaying/sheet";
 import { openOverlay } from "@/overlay/overlay";
 import { Text } from "@/components/Text";
@@ -117,25 +118,27 @@ export function ArtistStack({ ids, targets, label, children, fallback }: Props) 
         gap={STACK_GAP}
         style={STACK_ROOM}
       >
-        <View
-          importantForAccessibility="no-hide-descendants"
-          style={{ height: OUTER, opacity: expanded ? 0 : 1 }}
-        >
-          {stack.map((choice, i) => (
-            <View
-              key={choice.image.name}
-              className="absolute bg-background"
-              style={{
-                borderRadius: fullRadius(OUTER),
-                left: i * STEP,
-                padding: RIM,
-                zIndex: stack.length - i,
-              }}
-            >
-              <ArtistImage artist={choice.image} size={STACK_SIZE} />
-            </View>
-          ))}
-        </View>
+        <GoneByQueue>
+          <View
+            importantForAccessibility="no-hide-descendants"
+            style={{ height: OUTER, opacity: expanded ? 0 : 1 }}
+          >
+            {stack.map((choice, i) => (
+              <View
+                key={choice.image.name}
+                className="absolute bg-background"
+                style={{
+                  borderRadius: fullRadius(OUTER),
+                  left: i * STEP,
+                  padding: RIM,
+                  zIndex: stack.length - i,
+                }}
+              >
+                <ArtistImage artist={choice.image} size={STACK_SIZE} />
+              </View>
+            ))}
+          </View>
+        </GoneByQueue>
       </MotionMark>
       <View style={{ flexShrink: 1, minWidth: 0 }}>{children}</View>
     </Press>

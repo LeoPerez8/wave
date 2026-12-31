@@ -277,19 +277,34 @@ export const turnedAt = (turned: number): number => {
 };
 
 /**
+ * When the Queue's header's own part comes in under the player's, over the pages' turn, and when
+ * the player's then leaves. They are in one place all along, so only what they draw apart, a long
+ * line's end, fades; it is gone before the header's buttons come to where it was.
+ */
+export const TURN_FADES = { header: [0.7, 0.78], player: [0.78, 0.86] } as const;
+
+/** Moves [own], one end of the turn, to where the part is, its page [slid] dp from its rest. */
+const turnTo = (own: Spot, slid: number, turned: number, from: Spot, to: Spot): Move => {
+  "worklet";
+  const at = turnedAt(turned);
+  const place = { x: lerp(from.x, to.x, at) - slid, y: lerp(from.y, to.y, at), scale: 1 };
+  return moveTo(own, place, lerp(from.size, to.size, at) / own.size);
+};
+
+/**
  * Moves one of the player's shared parts, at rest at [from], to its place in the Queue's header
  * ([to]) as the page is [turned] of the way there: its own page has slid that share of [width] to
  * the left, which this undoes. Both spots are where they rest on the screen.
  */
 export const turnMove = (turned: number, width: number, from: Spot, to: Spot): Move => {
   "worklet";
-  const at = turnedAt(turned);
-  const place = {
-    x: lerp(from.x, to.x, at) + turned * width,
-    y: lerp(from.y, to.y, at),
-    scale: 1,
-  };
-  return moveTo(from, place, lerp(from.size, to.size, at) / from.size);
+  return turnTo(from, -turned * width, turned, from, to);
+};
+
+/** The same place for the header's own part, whose page is still to the right of it. */
+export const headerTurnMove = (turned: number, width: number, from: Spot, to: Spot): Move => {
+  "worklet";
+  return turnTo(to, (1 - turned) * width, turned, from, to);
 };
 
 /** The cover's corner before its own scale, so what shows goes from [from] to [to] evenly. */

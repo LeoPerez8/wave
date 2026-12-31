@@ -40,10 +40,12 @@ const item = (key: string) => ({
 });
 
 let scrolled = 0;
+let settled = true;
 let tree: ReactTestRenderer | undefined;
 function Queue({ active = true }: { active?: boolean }) {
   useNextSong({
     active,
+    settled: () => settled,
     places: () => ({
       top: 100,
       bottom: 700,
@@ -105,6 +107,7 @@ beforeEach(async () => {
   mock.timers.enable({ apis: ["setTimeout"] });
   phone.scale = 1;
   scrolled = 0;
+  settled = true;
   queueState.set(queueAt(0));
   playbackState.set({ item: item("a") });
   headerLines.current = viewAt(() => ({ left: 84, top: 30, right: 264, bottom: 86 })) as never;
@@ -159,6 +162,14 @@ test("going back meanwhile, or closing the Queue, ends it at once", async () => 
   await change(() => queueState.set(queueAt(1)));
   await load();
   await act(async () => tree!.update(page(false)));
+  assert.deepEqual(texts(), []);
+  assert.deepEqual(headerAway(), [false, false, false]);
+});
+
+test("a song that changes with the pages half turned leaves the travelling header alone (#3358)", async () => {
+  settled = false;
+  await change(() => queueState.set(queueAt(1)));
+  await load();
   assert.deepEqual(texts(), []);
   assert.deepEqual(headerAway(), [false, false, false]);
 });

@@ -174,18 +174,21 @@ const rise = (
  */
 export function useNextSong({
   active,
+  settled,
   places,
   songRow,
 }: {
   /** The Queue is in sight and still: nothing dragged. */
   active: boolean;
+  /** The pages are at rest: turning, the header is on its way between them and just changes. */
+  settled: () => boolean;
   places: () => QueuePlaces;
   songRow: (key: string) => SongRowPresentation | null;
 }): void {
   const secondary = useThemeColor("secondary");
-  const drawn = useRef({ places, songRow, secondary });
+  const drawn = useRef({ places, settled, songRow, secondary });
   useLayoutEffect(() => {
-    drawn.current = { places, songRow, secondary };
+    drawn.current = { places, settled, songRow, secondary };
   });
   useLayoutEffect(() => {
     if (!active) return;
@@ -206,7 +209,8 @@ export function useNextSong({
       turn = now;
       if (now.key === key) return;
       const { current } = drawn;
-      if (rises) rise(current.songRow(now.key!), before, current.places(), current.secondary);
+      if (rises && current.settled())
+        rise(current.songRow(now.key!), before, current.places(), current.secondary);
       else endFlight(FLIGHT);
     });
     return () => {

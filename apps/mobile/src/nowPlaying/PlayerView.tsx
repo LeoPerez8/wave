@@ -86,6 +86,7 @@ import { playerTrouble } from "@/playback/playbackStores";
 import { queueState } from "@/playback/Queue";
 import {
   ArrivingPart,
+  ArtistWords,
   CoverShadow,
   MorphingPart,
   useCoverCorner,
@@ -668,7 +669,7 @@ export function PlayerView({ item, details }: Props) {
       size={BODY_SIZE}
       style={{ alignSelf: "flex-start", maxWidth: "100%" }}
     >
-      {words}
+      <ArtistWords>{words}</ArtistWords>
     </Carried>
   );
   const carryAlbum = (words: ReactNode) => (
