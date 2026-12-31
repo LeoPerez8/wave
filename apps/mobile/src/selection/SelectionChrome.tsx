@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { grid } from "@/catalog/grid";
 import { chrome, useHasNowPlaying, useMiniPlayerHeight, useTabBarTop } from "@/chrome/chrome";
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
+import { TouchShield } from "@/chrome/TouchShield";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { CAPTION_SIZE, heldText, textStyle, TITLE3_SIZE } from "@/components/textVariants";
@@ -244,6 +245,7 @@ function ActionBar({
         }}
       >
         <BarGlass backdropId={backdropId} bottom={bottom} />
+        <TouchShield />
         {target !== null && <BarButtons target={target} />}
       </View>
     </OnFloatingChrome>
