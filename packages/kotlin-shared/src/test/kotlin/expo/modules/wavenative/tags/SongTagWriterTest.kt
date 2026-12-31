@@ -453,6 +453,23 @@ class SongTagWriterTest {
   }
 
   @Test
+  fun aRequestedGenreReplacementStillWritesWhileOwnLyricsStay() {
+    val file = copyOf("tagged.flac")
+    writer.write(file, lyrics = "Typed by hand", genre = "Rock")
+    val report = writer.write(
+      file,
+      lyrics = NEW_LYRICS,
+      genre = "Nu Metal",
+      keepOwn = true,
+      replaceGenre = true,
+      wholeOnly = false,
+    )
+    assertEquals(TagWriteReport(LyricsDestination.NONE, TagDestination.TAGS), report)
+    assertEquals("Typed by hand", reader.read(file).lyrics)
+    assertEquals("Nu Metal", reader.read(file).genre)
+  }
+
+  @Test
   fun aSidecarIsNotCreatedForAFileThatTakesTags() {
     val file = copyOf("tagged.flac")
     writer.write(file, lyrics = NEW_LYRICS, genre = null)

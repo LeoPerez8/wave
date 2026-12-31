@@ -86,9 +86,11 @@ data class TagWriteReport(
  * Lyrics view would show it over the tags. With nothing to write the file
  * isn't touched at all.
  *
- * With `keepOwn` (Wave fixing on its own) nothing is replaced: lyrics in the tags or a sidecar and a
- * genre the file has stay, whatever the index said when they were looked up, and a song that can't
- * be replaced whole ([WholeRewrite]) isn't written at all.
+ * With `keepOwn` (Fix Songs, by hand or on its own) nothing is replaced: lyrics in the tags or a
+ * sidecar and a genre the file has stay, whatever the index said when they were looked up, unless
+ * `replaceGenre` asks for the genre to be replaced (a replacement the listener chose). With
+ * `wholeOnly` (Wave on its own) a song that can't be replaced whole ([WholeRewrite]) isn't written
+ * at all.
  *
  * Lyrics are LRC for synced lyrics, plain text otherwise. Throws a
  * [TagWriteStepException] naming the step that failed (reading the file or
@@ -113,6 +115,8 @@ class SongTagWriter(private val storage: SongStorage = SongStorage()) {
     replaceCover: Boolean = false,
     albumArtist: String? = null,
     keepOwn: Boolean = false,
+    replaceGenre: Boolean = false,
+    wholeOnly: Boolean = keepOwn,
   ): TagWriteReport {
     if (keepOwn) {
       val asRead = stateOf(file)
@@ -121,13 +125,13 @@ class SongTagWriter(private val storage: SongStorage = SongStorage()) {
       return writeFound(
         file,
         lyrics.takeIf { own?.lyrics == null && Sidecars.find(file) == null },
-        genre.takeIf { own?.genre == null },
+        genre.takeIf { own?.genre == null || replaceGenre },
         place, advisory, originalDate, cover, album, replaceCover, albumArtist,
-        wholeOnly = true,
+        wholeOnly = wholeOnly,
         asRead = asRead,
       )
     }
-    return writeFound(file, lyrics, genre, place, advisory, originalDate, cover, album, replaceCover, albumArtist, wholeOnly = false, asRead = null)
+    return writeFound(file, lyrics, genre, place, advisory, originalDate, cover, album, replaceCover, albumArtist, wholeOnly = wholeOnly, asRead = null)
   }
 
   private fun writeFound(

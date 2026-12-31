@@ -120,6 +120,10 @@ class FoundReleaseRecord : Record {
   @Field val replaceCover: Boolean = false
   /** Lyrics and a genre the file has stay too (`SongTagWriter.write`). */
   @Field val keepOwn: Boolean = false
+  /** A listener-requested genre replacement replaces the file's genre even with `keepOwn`. */
+  @Field val replaceGenre: Boolean = false
+  /** Refuse a write that can't be done whole (Wave fixing on its own); default true with `keepOwn`. */
+  @Field val wholeOnly: Boolean = true
 }
 
 class FramingSquareRecord : Record {
@@ -787,12 +791,15 @@ class WaveNativeModule : Module() {
               replaceCover = release?.replaceCover == true,
               albumArtist = release?.albumArtist,
               keepOwn = release?.keepOwn == true,
+              replaceGenre = release?.replaceGenre == true,
+              wholeOnly = release?.keepOwn == true && release?.wholeOnly == true,
             )
           val tagsChanged =
             report.lyrics == LyricsDestination.TAGS ||
               listOf(report.genre, report.trackNumber, report.year, report.explicit, report.cover, report.album).any { it == TagDestination.TAGS }
           // A sidecar alone leaves the tags as they were, but the index learns the song has lyrics.
-          val reindex = tagsChanged || report.lyrics == LyricsDestination.SIDECAR
+          // A kept file value is indexed too when nothing was written: the scan reads what it has.
+          val reindex = tagsChanged || report.lyrics == LyricsDestination.SIDECAR || release?.keepOwn == true
           // A download's file waits for its fill-in to be done (`downloadFilledIn`), so it's scanned once.
           if (tagsChanged) AndroidMediaScans.get(context).add(listOf(path))
           report.toMap() + ("coverMissed" to (release?.coverUrl != null && cover == null)) + indexedAgain(file, reindex)
