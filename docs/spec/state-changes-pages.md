@@ -96,6 +96,19 @@ rows and the player.
 - Only what the page shows the same is carried. A count that the page words differently ("3 of 12
   songs"), a name long enough to wrap and a playlist with no covers fade in with the page.
 
+## Offline, what plays rises (#3327)
+
+- In a smart playlist or a mix, the songs that need the connection dim as it drops. Four seconds
+  later the ones on the phone gather at the top and the others go under them, each with the number it
+  had. The connection's return, once it lasts as long, brings the list's order back.
+  - Only in lists Wave builds. A playlist, an album or Favorites keeps its order, which isn't Wave's
+    to change.
+  - The list waits for a scroll to rest and for a selection to end. Opened offline, it opens gathered.
+  - Play and a tap follow the list as it shows. Shuffle draws only from the songs that play, since
+    the queue would stop at one that needs the connection.
+  - A release of New releases mix split this way has its line over each part.
+- The rows walk as they do to a chosen order. The offline notice opens its own space above them.
+
 ## Appearance, Looks and Downloads (#3316)
 
 - **A Look.** The tapped card grows until it is the whole app, already in the Look's colours: its

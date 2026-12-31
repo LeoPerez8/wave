@@ -2,7 +2,7 @@
 const FLING_WITHIN_MS = 60;
 
 /**
- * Work that would move the grid waits while a finger, or the fling it left, scrolls it, and then
+ * Work that would move a list waits while a finger, or the fling it left, scrolls it, and then
  * runs in the order it came.
  */
 export const createScrollHold = () => {
@@ -21,7 +21,7 @@ export const createScrollHold = () => {
       waiting.push(work);
       if (resting === undefined) settle();
     },
-    /** The grid left the screen, whose end of scroll may never be heard. */
+    /** The list left the screen, whose end of scroll may never be heard. */
     release: (): void => {
       finger = false;
       flying = false;

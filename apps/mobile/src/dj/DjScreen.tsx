@@ -116,7 +116,7 @@ import { startDj, startJam } from "./startDj";
 import { djGridMemory } from "./djGridMemory";
 import { DjSelectionRow, DjTilePicture } from "./DjSelection";
 import { readDjSimilar } from "./djSimilar";
-import { createScrollHold } from "./scrollHold";
+import { createScrollHold } from "@/motion/scrollHold";
 import { SimilarName, SimilarPicture } from "./SimilarOut";
 
 /** The bottom bar's height: Search and Adjust are circles this wide, Play a pill this tall. */
