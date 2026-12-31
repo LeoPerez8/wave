@@ -102,7 +102,6 @@ function HourSongs({
   cell,
   ranking,
   filled,
-  filling,
   width,
   height,
   row,
@@ -110,14 +109,13 @@ function HourSongs({
   cell: number;
   ranking: readonly Ranked<StatsSong>[];
   filled: SharedValue<number>;
-  /** While its covers are on their way out or back in. */
-  filling: boolean;
   width: number;
   height: number;
   row: number;
 }) {
   const context = useMemo((): QueueContext => ({ kind: "stats", id: `hour-${cell}` }), [cell]);
   const rows = useRankedSongRows(ranking, context);
+  const reduced = useReducedMotion();
   const decorateRow = useCallback(
     (element: ReactElement, _: Ranked<StatsSong>, index: number) => (
       <FillingRow filled={filled} index={index}>
@@ -135,7 +133,8 @@ function HourSongs({
           </ClearRowsContext>
         </RowInsetContext>
       </View>
-      {filling && (
+      {/* There while the card stands too, unseen: mounted as it closes, they would be blank. */}
+      {!reduced && (
         <View
           pointerEvents="none"
           accessibilityElementsHidden
@@ -168,7 +167,7 @@ const run = (
   goal: 0 | 1,
   ms: number,
   delay: number,
-  landed: () => void,
+  landed?: () => void,
   // Linear: what follows it eases by itself.
   easing: typeof Easing.linear | typeof HOME = Easing.linear,
 ): void => {
@@ -176,9 +175,15 @@ const run = (
     ...timingConfig(ms * Math.abs(goal - value.get())),
     easing,
   };
-  const move = withTiming(goal, timing, (finished) => {
-    if (finished) scheduleOnRN(landed);
-  });
+  const move = withTiming(
+    goal,
+    timing,
+    landed &&
+      ((finished) => {
+        "worklet";
+        if (finished) scheduleOnRN(landed);
+      }),
+  );
   value.set(delay > 0 ? withDelay(delay, move) : move);
 };
 
@@ -202,7 +207,7 @@ function Opened({
   const ground = useThemeColor("fill");
   const row = twoLineRowHeight(fontScale);
   const { cell, colour } = hour;
-  // The read and its rows hold the frames up, so they wait for the card to be whole (#3358).
+  // Its rows hold the frames up, so they wait for the card to be whole (#3358).
   const [whole, setWhole] = useState(false);
   const landed = useCallback(() => setWhole(true), []);
   const read = useHourSongs(cell, whole || reduced);
@@ -215,9 +220,6 @@ function Opened({
   const opened = useSharedValue(reduced ? 1 : 0);
   const filled = useSharedValue(reduced ? 1 : 0);
   const square = useSharedValue<OverlayRect>({ left: 0, top: 0, right: width, bottom: 0 });
-  const [full, setFull] = useState(false);
-  if (full && !open) setFull(false);
-  const filledUp = useCallback(() => setFull(true), []);
 
   // It leaves from the square tapped, and goes home to the one tapped last, wherever they are.
   const latest = useRef(hour);
@@ -250,8 +252,8 @@ function Opened({
   useEffect(() => {
     if (reduced || !ready) return;
     const ms = motionDuration(MOTION_MS.hourToCard);
-    run(filled, open ? 1 : 0, ms * (1 - CARD_SHARE), 0, open ? filledUp : () => {});
-  }, [open, ready, reduced, filled, filledUp]);
+    run(filled, open ? 1 : 0, ms * (1 - CARD_SHARE), 0);
+  }, [open, ready, reduced, filled]);
 
   const room = useAnimatedStyle(() => ({ height: tall.get() * hourRoomAt(opened.get()) }));
   const panel = useAnimatedStyle(() => {
@@ -273,7 +275,6 @@ function Opened({
               cell={drawn.cell}
               ranking={drawn.songs}
               filled={filled}
-              filling={!full && !reduced}
               width={width}
               height={drawn.songs.length * row + PAD * 2}
               row={row}
@@ -287,8 +288,7 @@ function Opened({
 
 /**
  * The songs played most in the hour tapped, in a card its square grows into under the map (#3324).
- * It opens at the tap with the room they need, and once it is whole they are read and their covers
- * come out of it.
+ * It opens at the tap with the room they need, and once it is whole their covers come out of it.
  * Another [hour] trades them in place; none takes the card back into the square.
  */
 export function HourCard({ hour }: { hour: OpenedHour | null }) {

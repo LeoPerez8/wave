@@ -47,6 +47,11 @@ test("the covers come out of the middle, the most played first, each to its own 
   ]);
   const scaleOf = (index: number) => (cover(0.4, index).transform[2] as { scale: number }).scale;
   for (let index = 1; index <= LAST; index++) assert.ok(scaleOf(index) < scaleOf(index - 1));
+  assert.deepEqual(
+    [cover(0.999, 0).opacity, cover(1, 0).opacity],
+    [1, 0],
+    "the row's own cover takes over in a full card",
+  );
   assert.deepEqual(cover(1, LAST).transform, [
     { translateX: 12 },
     { translateY: 236 },

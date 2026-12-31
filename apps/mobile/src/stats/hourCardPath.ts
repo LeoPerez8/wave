@@ -43,7 +43,10 @@ export const hourRoomAt = (progress: number): number => {
   return leaves(progress, 0.95);
 };
 
-/** The cover of row [index] on its way out of the middle of the card to its place at [left], [top]. */
+/**
+ * The cover of row [index] on its way out of the middle of the card to its place at [left], [top].
+ * In a full card it gives way to the row's own, the same picture in the same place.
+ */
 export const hourCoverAt = (
   filled: number,
   index: number,
@@ -56,7 +59,7 @@ export const hourCoverAt = (
   const at = sceneStep(filled, start, 0.47 + 0.0625 * index);
   const half = grid.rowCover / 2;
   return {
-    opacity: sceneStep(filled, start, start + 0.12),
+    opacity: filled === 1 ? 0 : sceneStep(filled, start, start + 0.12),
     transform: [
       { translateX: mix(middle.x - half, left, at) },
       { translateY: mix(middle.y - half, top, at) },
