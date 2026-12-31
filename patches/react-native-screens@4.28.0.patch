@@ -96,19 +96,21 @@ index 0000000..d5dba1c
 +<alpha xmlns:android="http://schemas.android.com/apk/res/android"
 +    android:fromAlpha="1.0"
 +    android:toAlpha="1.0"
-+    android:duration="700"
++    android:duration="1000"
 +    />
 diff --git a/android/src/main/res/base/anim/rns_page_leave.xml b/android/src/main/res/base/anim/rns_page_leave.xml
 new file mode 100644
 index 0000000..6695c98
 --- /dev/null
 +++ b/android/src/main/res/base/anim/rns_page_leave.xml
-@@ -0,0 +1,7 @@
+@@ -0,0 +1,9 @@
 +<?xml version="1.0" encoding="utf-8"?>
-+<!-- Wave: a page closing off the screen under it, which is whole from the start. -->
++<!-- Wave: a page closing off the screen under it, which is whole from the start. It holds until
++     what flies home covers its place (COVERS_IN in src/motion/flightPath.ts). -->
 +<alpha xmlns:android="http://schemas.android.com/apk/res/android"
 +    android:fromAlpha="1.0"
 +    android:toAlpha="0.0"
++    android:startOffset="60"
 +    android:duration="220"
 +    />
 diff --git a/common/cpp/react/renderer/components/rnscreens/RNSScreenComponentDescriptor.h b/common/cpp/react/renderer/components/rnscreens/RNSScreenComponentDescriptor.h

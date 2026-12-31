@@ -82,8 +82,7 @@ function GrownMosaic({
 }: {
   small: readonly string[];
   from: number;
-  /** Undefined while they wait their turn. */
-  large: readonly string[] | undefined;
+  large: readonly string[];
   size: number;
   radius?: number | undefined;
   /** The small ones show. */
@@ -102,17 +101,15 @@ function GrownMosaic({
       >
         <Mosaic owner="small" paths={small} size={from} radius={RADIUS.none} onReady={onReady} />
       </View>
-      {large !== undefined && (
-        <Animated.View style={sharpens}>
-          <Mosaic
-            owner="head"
-            paths={large}
-            size={size}
-            radius={RADIUS.none}
-            onReady={() => sharp.set(withTiming(1, timingConfig(motionDuration(SHARPENS_MS))))}
-          />
-        </Animated.View>
-      )}
+      <Animated.View needsOffscreenAlphaCompositing style={sharpens}>
+        <Mosaic
+          owner="head"
+          paths={large}
+          size={size}
+          radius={RADIUS.none}
+          onReady={() => sharp.set(withTiming(1, timingConfig(motionDuration(SHARPENS_MS))))}
+        />
+      </Animated.View>
     </View>
   );
 }
@@ -130,8 +127,6 @@ function CoverCopy({
   onDrawn: () => void;
 }) {
   const [size] = useState(() => playlistCoverSize(Dimensions.get("window").width));
-  // The large ones wait for the small to show, so the tap doesn't pay for them.
-  const [drawn, setDrawn] = useState(false);
   return (
     <View
       style={{
@@ -141,16 +136,8 @@ function CoverCopy({
         transform: [{ scale: from / size }],
       }}
     >
-      <GrownMosaic
-        small={small}
-        from={from}
-        large={drawn ? large : undefined}
-        size={size}
-        onReady={() => {
-          setDrawn(true);
-          onDrawn();
-        }}
-      />
+      {/* Both from the tap on: once the page mounts, nothing here gets a turn until it has landed. */}
+      <GrownMosaic small={small} from={from} large={large} size={size} onReady={onDrawn} />
     </View>
   );
 }

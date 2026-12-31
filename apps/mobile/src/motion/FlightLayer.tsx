@@ -208,6 +208,8 @@ function Copy({
   }, []);
   const copy = (
     <Animated.View
+      // As one picture: Android else fades each of its layers, and what is behind shows through them all.
+      needsOffscreenAlphaCompositing={dissolves}
       style={[
         { position: "absolute", left: 0, top: 0, width, height },
         "text" in draw ? { justifyContent: "center" } : { overflow: "hidden" },

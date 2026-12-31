@@ -308,6 +308,11 @@ export const timingSurfaceCommitted = (id: number, ends = true): void => {
 
 /** Called in each native stack's screenListeners, including hardware and gesture pops. */
 const nativeTransitions = new Map<string, number>();
+/** What a transition's end waits for: the flight that goes with it may land after it. */
+let afterMotion = (run: () => void): void => run();
+export const endTransitionsAfter = (after: typeof afterMotion): void => {
+  afterMotion = after;
+};
 export const timingStackListeners = {
   transitionStart: (event: { target?: string; data: { closing: boolean } }): void => {
     let active = session.active();
@@ -323,7 +328,8 @@ export const timingStackListeners = {
     if (event.target === undefined) return;
     const id = nativeTransitions.get(event.target);
     nativeTransitions.delete(event.target);
-    if (id !== undefined && ![...nativeTransitions.values()].includes(id)) session.end(id);
+    if (id !== undefined && ![...nativeTransitions.values()].includes(id))
+      afterMotion(() => session.end(id));
   },
 };
 

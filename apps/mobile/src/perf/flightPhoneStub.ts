@@ -23,6 +23,12 @@ const motionStub = stubModule(`
     export const layoutDuration = motionDuration, useReducedMotion = () => globalThis.__flightPhone.scale === 0;
   `);
 
+// The test's clock never stalls, and moves as far at once as the test says.
+const clockStub = stubModule(`
+    import { withTiming } from "react-native-reanimated";
+    export const onFlightClock = (to, duration, _, done) => withTiming(to, { duration }, done);
+  `);
+
 export const flightStubs = {
   // The real rows and pages: what flies is under test.
   ...Object.fromEntries(Object.entries(nativeStubs()).filter(([name]) => !(name in stillFlights))),
@@ -76,6 +82,8 @@ export const flightStubs = {
     export const createAnimatedComponent = component => component;
     export default { View: props => createElement("view", props), createAnimatedComponent };
   `),
+  "./flightClock": clockStub,
+  "@/motion/flightClock": clockStub,
   "./motionDuration": motionStub,
   "@/motion/motionDuration": motionStub,
   "@/chrome/chromeReach": stubModule(

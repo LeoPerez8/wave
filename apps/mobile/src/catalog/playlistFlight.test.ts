@@ -122,7 +122,7 @@ test("the cover leaves once the row's own picture shows, whole", async () => {
   const key = (await tap())!;
   await draw(FOUR, key);
   assert.equal(mosaics(false).length, 2, "the one on its way, whole, and the page's");
-  assert.equal(mosaics(true).length, 1, "the tap loads only the page's own");
+  assert.equal(mosaics(true).length, 2, "the page's own load from the tap on, over both");
   await loaded(false);
   assert.equal(source.coverAway, true);
   await pass(700);

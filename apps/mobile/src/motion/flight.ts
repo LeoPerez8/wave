@@ -6,6 +6,7 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 import { chromeReach } from "@/chrome/chromeReach";
 
+import { onFlightClock } from "./flightClock";
 import { cornerAt, flightAt } from "./flightPath";
 import { measureRectNow, type Measurable } from "./measureRect";
 import { motionDuration, timingConfig } from "./motionDuration";
@@ -219,6 +220,19 @@ export const keptFlight = (all: ReadonlyMap<string, Flight>): string | undefined
   return last?.[1].plan.keeps ? last[0] : undefined;
 };
 
+/** Runs [run] once nothing is on its way: a page's deferred work, done mid-flight, stops it in sight. */
+export const afterFlights = (run: () => void): void => {
+  const busy = () =>
+    [...all.values()].some(({ stage }) => stage === "loading" || stage === "flying");
+  if (!busy()) return run();
+  const stop = flights.subscribe(() => {
+    if (busy()) return;
+    stop();
+    // The frame it lands in is still its own.
+    requestAnimationFrame(run);
+  });
+};
+
 let legs = 0;
 
 /** [later]: whoever changes it tells of it, with what else changes in the same moment. */
@@ -332,7 +346,7 @@ const advance = (
   const left = ms * Math.abs(goal - progress.get());
   progress.set(
     // Linear: each copy eases along its own path, so the way back is the same path reversed.
-    withTiming(goal, { ...timingConfig(left), easing: Easing.linear }, (finished) => {
+    onFlightClock(goal, left, Easing.linear, (finished) => {
       if (finished) scheduleOnRN(arrive, key, leg);
     }),
   );
@@ -498,7 +512,7 @@ const retarget = (
   ms: number,
 ): void => {
   "worklet";
-  toNow.set(withTiming({ ...rect }, timingConfig(ms * (1 - progress.get()))));
+  toNow.set(onFlightClock({ ...rect }, ms * (1 - progress.get()), Easing.inOut(Easing.quad)));
 };
 
 /** The copy of [name] is on screen (`FlightLayer`), or ready to be, while it waits to know where to. */

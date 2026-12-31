@@ -13,6 +13,7 @@ import {
   timingTouch,
   timingTouchEnded,
   timingTouchTakenOver,
+  endTransitionsAfter,
   timingStackListeners,
   startTimingFrameCollection,
 } from "@/lib/timing";
@@ -57,6 +58,7 @@ import {
 } from "@/library/runtime";
 import { ErrorScreen } from "@/log/ErrorScreen";
 import { startPhoneEffects } from "@/glass/phoneEffects";
+import { afterFlights } from "@/motion/flight";
 import { FlightLayer } from "@/motion/FlightLayer";
 import { NowPlayingSheet, UnderNowPlaying } from "@/nowPlaying/NowPlayingSheet";
 import { PERF_ENABLED, perfTouch, useRenderCount } from "@/perf/perf";
@@ -75,6 +77,8 @@ import { useThemeColor, useThemeColorSource } from "@/theme/useThemeColor";
 import { logTabScreens, useStackScreenOptions } from "@/chrome/tabScreens";
 import { startPrebuiltDestinations } from "@/chrome/prebuiltDestinations";
 import { useRememberedPathReads } from "@/chrome/pathReads";
+
+endTransitionsAfter(afterFlights);
 
 /** Every touch holds background work; a perf build also notes its native timestamp. */
 const onRootTouchStart = (event: GestureResponderEvent): void => {

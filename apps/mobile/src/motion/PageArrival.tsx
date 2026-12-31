@@ -1,22 +1,19 @@
 import { stackTransition } from "@wave/core";
 import { useEffect, useInsertionEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { StyleSheet } from "react-native";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import Animated, { Easing, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 
 import { phoneEffects } from "@/glass/phoneEffects";
 import { WaveNative } from "@/native/waveNative";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { flights, endFlight } from "./flight";
+import { onFlightClock } from "./flightClock";
 import { FADES_IN, flightOf, type PageRoute } from "./pageFlight";
 
 /** Android's animation scale doesn't change how long it keeps the screen under this one. */
 const FADE_MS = 300;
+const FADE = Easing.inOut(Easing.quad);
 /** A page whose flight can't leave by then fades in without it. */
 const TAKE_OFF_WITHIN_MS = 100;
 
@@ -86,7 +83,7 @@ function Arriving({
       if (isHeld(key)) return false;
       stop?.();
       stop = undefined;
-      shown.set(withTiming(1, { duration: FADE_MS, easing: Easing.inOut(Easing.quad) }));
+      shown.set(onFlightClock(1, FADE_MS, FADE));
       return true;
     };
     if (arrive()) return;

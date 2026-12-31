@@ -6,14 +6,17 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from "rea
 import { drawnStyle as flat, flightStubs, phone, viewAt as view } from "../perf/flightPhoneStub.ts";
 import { loadWithStubs } from "../perf/renderHarness.ts";
 
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+Object.assign(globalThis, {
+  IS_REACT_ACT_ENVIRONMENT: true,
+  requestAnimationFrame: (run: () => void) => run(),
+});
 
 const [flight, layer] = await loadWithStubs<
   [typeof import("./flight.ts"), typeof import("./FlightLayer.tsx")]
 >([import.meta.resolve("./flight.ts"), import.meta.resolve("./FlightLayer.tsx")], {
   ...flightStubs,
 });
-const { endFlight, flights, returnFlight, startFlight } = flight;
+const { afterFlights, endFlight, flights, returnFlight, startFlight } = flight;
 const { FlightEnd, FlightLayer, useFlightHeading, useFlightProgress } = layer;
 
 type Rect = { left: number; top: number; right: number; bottom: number };
@@ -455,4 +458,18 @@ test("a screen reads where the flight is heading until it is over", async () => 
   await imageLoads();
   await pass(600);
   assert.deepEqual([...new Set(heard)], ["to", "rest", "from", ""]);
+});
+
+test("what a page left for later waits until nothing is on its way", async () => {
+  const done: string[] = [];
+  afterFlights(() => done.push("at rest"));
+  assert.deepEqual(done, ["at rest"]);
+  await tap();
+  await show(end("portrait"));
+  afterFlights(() => done.push("landed"));
+  await imageLoads();
+  await pass(300);
+  assert.deepEqual(done, ["at rest"]);
+  await pass(400);
+  assert.deepEqual(done, ["at rest", "landed"]);
 });
