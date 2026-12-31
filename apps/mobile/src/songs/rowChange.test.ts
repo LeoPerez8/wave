@@ -27,9 +27,9 @@ test("typing in Find moves the rows that stay, whatever leaves", () => {
   });
 });
 
-test("another order fades in, once its rows are there", () => {
+test("a chosen order is told from one that came by itself, once its rows are there", () => {
   const sort = ["title", "added"];
-  assert.deepEqual(change("abc", "cba", { sort }), { kind: "sorted" });
+  assert.deepEqual(change("abc", "cba", { sort }), { kind: "sorted", chosen: true });
   const rows = ["a"];
   const list = { rows, query: "" };
   const keyOf = (key: string) => key;
@@ -39,10 +39,18 @@ test("another order fades in, once its rows are there", () => {
 });
 
 test("a list that names no order is sorted when more than one song is elsewhere", () => {
-  assert.deepEqual(change("abcd", "dcba"), { kind: "sorted" });
-  assert.deepEqual(change("abcd", "bdac"), { kind: "sorted" });
+  assert.deepEqual(change("abcd", "dcba"), { kind: "sorted", chosen: false });
+  assert.deepEqual(change("abcd", "bdac"), { kind: "sorted", chosen: false });
   for (const dragged of ["bcda", "dabc", "acbd"])
     assert.deepEqual(change("abcd", dragged), { kind: "none" }, `a drag to ${dragged}`);
+});
+
+test("release dates that come in reorder a playlist under the same sort", () => {
+  const list = { sort: "releaseDate", query: "", reorders: true };
+  assert.deepEqual(
+    rowChange({ ...list, rows: [..."abcd"] }, { ...list, rows: [..."bdac"] }, (key) => key),
+    { kind: "sorted", chosen: false },
+  );
 });
 
 test("a first read, a sync or a dragged song animates nothing here", () => {

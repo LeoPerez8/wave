@@ -4,7 +4,6 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, type ReactNode } from "react";
 import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import { libraryEntryHolds, type HomeSectionId, type LibraryEntryId } from "@wave/core";
-import { router } from "@/lib/timingRouter";
 
 import { Hairline } from "@/catalog/Hairline";
 import { useInvitesWaiting } from "@/collaboration/invites";
@@ -25,6 +24,8 @@ import { RescanRefreshControl } from "@/library/RescanRefreshControl";
 import { useLocalisation } from "@/localisation/localisation";
 import { useRenderCount } from "@/perf/perf";
 import { MotionSlot } from "@/motion/MotionSlot";
+import { PartingRow, PartingRows } from "@/motion/PartingRows";
+import { pushPage } from "@/motion/pushPage";
 import { openArmedAnchoredMenu } from "@/motion/menuRequest";
 import { useHomeSelection } from "@/selection/useHomeSelection";
 
@@ -42,6 +43,9 @@ function LibraryShelfSection({ id }: { id: HomeSectionId }) {
     <HomeSection id={id} home={home} selection={selection} compact />
   );
 }
+
+/** The shelf's place among the rows that step aside: under every entry. */
+const AFTER_ENTRIES = Number.MAX_SAFE_INTEGER;
 
 const entryPath = (id: LibraryEntryId) => {
   if (id === "recognized") return RECOGNIZED_SONGS_PATH;
@@ -63,7 +67,8 @@ export function useLibraryEntries() {
       id,
       label: libraryEntryLabel(id, strings),
       count: id === "followed" ? undefined : id === "recognized" ? recognized : counts?.[id],
-      onPress: () => router.push(entryPath(id)),
+      opens: entryPath(id),
+      onPress: () => pushPage(entryPath(id)),
       changed: id === "playlists" && invitesWaiting ? strings.collaboration.waiting : undefined,
     })),
   };
@@ -117,10 +122,14 @@ export function LibraryShell({ children }: { children: ReactNode }) {
       titleLongPress={libraryShelfTitleLongPress}
       refreshControl={<RescanRefreshControl />}
     >
-      <ScanState />
-      <Hairline />
-      {children}
-      <LibraryShelf />
+      <PartingRows>
+        <ScanState />
+        <Hairline />
+        {children}
+        <PartingRow index={AFTER_ENTRIES}>
+          <LibraryShelf />
+        </PartingRow>
+      </PartingRows>
     </LargeTitleScreen>
   );
 }

@@ -32,7 +32,7 @@ import Animated from "react-native-reanimated";
 import { ListSpine } from "@/catalog/ListSpine";
 import { returnPendingArtworkToSource } from "@/motion/measuredArtwork";
 import { ArtistCardRow } from "@/catalog/cards/ArtistCard";
-import { CountLine } from "@/catalog/CatalogLine";
+import { CountLine } from "@/catalog/CountLine";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
@@ -288,7 +288,7 @@ function NameList<A>({
   return (
     <ListOrNothing empty={favorites.unfilteredCount === 0 ? empty : null}>
       <FindFrame find={find} of={findIn.of} aside={<FavoritesPill pill={favorites.pill} />}>
-        <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
+        <View collapsable={false} className="flex-1">
           <PartingRows>
             <AnimatedLegendList
               {...legendProps}
@@ -488,7 +488,7 @@ export function AlbumsList({ empty }: { empty: string }) {
     <ReadList waited={waited}>
       <ListOrNothing empty={all.length === 0 ? empty : null}>
         <FindFrame find={find} of="albums" aside={<FavoritesPill pill={favorites.pill} />}>
-          <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
+          <View collapsable={false} className="flex-1">
             <AnimatedLegendList
               {...legendProps}
               keyboardShouldPersistTaps="handled"

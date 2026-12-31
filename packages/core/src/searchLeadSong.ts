@@ -30,11 +30,12 @@ export const searchSongGroups = <T, K>(input: {
   const keep = (row: T) => !excluded.has(identity(row));
   const remaining = songs.filter(keep);
   const versions = sections.includes("coversAndRemixes") ? covers.filter(keep) : [];
-  const selectable = [
-    ...(lead === null ? [] : [lead]),
-    ...(!filtered || sections.includes("songs") ? remaining : []),
-    ...versions,
-  ];
+  // As they stand on screen: selected songs keep this order.
+  const selectable = filtered
+    ? sections.flatMap((section) =>
+        section === "songs" ? remaining : section === "coversAndRemixes" ? versions : [],
+      )
+    : [...(lead === null ? [] : [lead]), ...remaining];
   return {
     remaining,
     covers: versions,

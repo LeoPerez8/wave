@@ -206,7 +206,7 @@ function LibraryPlaylistHead({
   return (
     <PlaylistHead
       model={{
-        cover: { kind: "mosaic", paths: playlist.artworkPaths },
+        cover: { kind: "mosaic", paths: playlist.artworkPaths, small: playlist.thumbPaths },
         onCoverPress: abilities.changeImage ? () => openPlaylistCoverCard(playlist) : undefined,
         coverOverlay: <ImportCoverRing playlistId={playlist.id} cover={cover} />,
         title: playlist.name,
@@ -344,6 +344,7 @@ export const useLibraryPlaylistPage = (playlistId: number): PlaylistPageModel =>
     // One known to be empty says so at once.
     entries: items ?? (playlist?.trackCount === 0 ? NO_ENTRIES : undefined),
     customOrder: sort.key === "custom",
+    sort: `${sort.key}:${sort.descending}`,
     releaseDates,
     spine,
     members: collaboration?.members,

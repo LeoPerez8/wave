@@ -302,3 +302,41 @@ test("the Library's rows fade in when Show all or a filter brings them, never as
     act(() => tree?.unmount());
   }
 });
+
+test("a filter turned on brings its section up from out of sight; one turned off doesn't", () => {
+  let tree: ReactTestRenderer | undefined;
+  const artists = Array.from({ length: 20 }, (_, index) => `Artist ${index}`);
+  const draw = (filters: readonly string[], names: readonly string[]) => {
+    const props = {
+      query: "a",
+      filters,
+      rows: names.map((name) => ({
+        type: "hit",
+        key: name,
+        top: false,
+        hit: { kind: "artist", name, artist: { id: 1 } },
+      })),
+      selection: { selecting: false, start: ignore },
+      onOpen: ignore,
+    } as unknown as ComponentProps<typeof SearchResultsList>;
+    act(() => {
+      const element = createElement(SearchResultsList, props);
+      if (tree) tree.update(element);
+      else tree = create(element);
+    });
+    let row = tree!.root.findByType("artist" as never).parent;
+    while (row !== null && row.props.style === undefined) row = row.parent;
+    return row?.props.style?.transform !== undefined;
+  };
+  const none: string[] = [];
+  try {
+    assert.equal(draw(none, artists), false);
+    // The stub draws the first row: one that was in sight slides, one further down rises.
+    assert.equal(draw(["albums"], artists.slice(3)), false);
+    assert.equal(draw(none, artists), false);
+    assert.equal(draw(["albums"], artists.slice(18)), true);
+    assert.equal(draw(none, artists), false);
+  } finally {
+    act(() => tree?.unmount());
+  }
+});

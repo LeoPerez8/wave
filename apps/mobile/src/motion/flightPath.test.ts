@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { flightAt, flightFrame, homeFrom, type FlightLeg } from "./flightPath.ts";
+import { flightAt, flightFrame, homeFrom, keptUnder, type FlightLeg } from "./flightPath.ts";
 
 const row = { left: 24, top: 480, right: 72, bottom: 528 };
 const page = { left: 0, top: 0, right: 384, bottom: 384 };
@@ -95,4 +95,26 @@ test("a swinging path steps aside in the middle and leaves both ends alone", () 
     Math.round(flightFrame(0.5, swung, page).translateX - flightFrame(0.5, leg, page).translateX),
     80,
   );
+});
+
+test("a playlist's name goes under its growing cover and never touches it, whatever row it leaves", () => {
+  const cover = { left: 24, top: 160, right: 360, bottom: 496 };
+  const title = { left: 24, top: 512, right: 214, bottom: 546 };
+  const window = [0.12, 0.9] as const;
+  for (const top of [120, 284, 480, 650]) {
+    const small = { left: 24, top, right: 72, bottom: top + 48 };
+    const words = { left: 84, top: top + 5, right: 190, bottom: top + 25 };
+    const own = { leg: { from: words, window, ease: "inOut" as const }, to: title };
+    const over = { leg: { from: small, window, ease: "inOut" as const }, to: cover };
+    const mix = (from: number, to: number, at: number) => from + (to - from) * at;
+    for (let step = 0; step <= 100; step++) {
+      const at = flightAt(step / 100, over.leg);
+      const down = keptUnder(step / 100, own, over);
+      const beside = mix(words.left, title.left, at) >= mix(small.right, cover.right, at);
+      const under = mix(words.top, title.top, at) + down >= mix(small.bottom, cover.bottom, at);
+      assert.ok(beside || under, `row at ${top}, ${step}% of the way`);
+    }
+    assert.ok(Math.abs(keptUnder(0, own, over)) < 1e-9, "it leaves from its row");
+    assert.ok(Math.abs(keptUnder(1, own, over)) < 1e-9, "and lands in its place");
+  }
 });

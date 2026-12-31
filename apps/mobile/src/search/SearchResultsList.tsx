@@ -5,8 +5,10 @@ import {
   type GeniusLyricsHit,
   type OpenedResult,
   type QueueContext,
+  type SearchFilter,
   type SearchKind,
 } from "@wave/core";
+import type { LegendListRef } from "@legendapp/list/react-native";
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { useWindowDimensions, View } from "react-native";
 
@@ -58,6 +60,7 @@ const NOTE_ROW = CELL * 6;
 
 /** A community playlist YouTube Music lists no cover for. */
 const NO_COVERS: readonly string[] = [];
+const NO_FILTERS: readonly SearchFilter[] = [];
 
 /** Non-song results stay in place while selecting. */
 const ignore = (): void => undefined;
@@ -111,6 +114,8 @@ const songItem = (row: ResultRow): TrackItem | null => {
 
 type Props = {
   query: string | null;
+  /** The filter pills on: the last one tapped has its section on top. */
+  filters?: readonly SearchFilter[];
   rows: readonly ResultRow[];
   /** Called when a result opens, to keep it among the recent searches (`ResultTapContext`). */
   onOpen: (opened: OpenedResult | null) => void;
@@ -403,6 +408,7 @@ const swipe: NonNullable<SongListProps<ResultRow>["onSongSwipe"]> = (row, side) 
  */
 export const SearchResultsList = memo(function SearchResultsList({
   query,
+  filters = NO_FILTERS,
   rows,
   onOpen: remember,
   onShowAll,
@@ -415,7 +421,14 @@ export const SearchResultsList = memo(function SearchResultsList({
 }: Props) {
   const { language } = useLocalisation();
   const bottomInset = useChromeInset();
-  const { decorate, listMotion } = useResultMotion(query, rows);
+  const { decorate, listMotion } = useResultMotion(query, rows, filters);
+  const list = useRef<LegendListRef>(null);
+  const chosen = useRef(filters.length);
+  useLayoutEffect(() => {
+    const added = filters.length > chosen.current;
+    chosen.current = filters.length;
+    if (added) void list.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [filters]);
   const { fontScale } = useWindowDimensions();
   const slotSize = useCallback((row: ResultRow) => itemSize(row, fontScale), [fontScale]);
   const { selecting, isChecked, toggle } = selection;
@@ -456,6 +469,7 @@ export const SearchResultsList = memo(function SearchResultsList({
   return (
     <View className="flex-1">
       <SongList
+        ref={list}
         className="flex-1"
         {...listMotion}
         decorateRow={decorate}

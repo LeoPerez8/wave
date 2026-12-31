@@ -495,7 +495,7 @@ export type {
   PlaylistPlace,
   PlaylistRemoval,
 } from "./playlists.ts";
-export { resolveRowSwipe, rowSwipeArmed } from "./rowGestures.ts";
+export { resolveRowSwipe, rowSwipeArmed, rowSwipeReach } from "./rowGestures.ts";
 export type { RowSwipeSide, RowSwipeSides } from "./rowGestures.ts";
 export {
   currentLyricIndex,
@@ -4155,9 +4155,11 @@ export {
   topNamedSong,
 } from "./titleArtistQuery.ts";
 export type { NamedSong, SplitSongs } from "./titleArtistQuery.ts";
+export { likeliestArtist, restOfName } from "./artistCompletion.ts";
 export {
   SEARCH_FILTERS,
   searchFilterSections,
+  searchFilterShifts,
   searchSongParts,
   toggleSearchFilter,
 } from "./searchFilters.ts";
@@ -5413,6 +5415,7 @@ export type {
   SmartSongRule,
   SmartYears,
 } from "./smartSongRules.ts";
+export * from "./playableFirst.ts";
 export * from "./smartPlaylistPage.ts";
 
 export {

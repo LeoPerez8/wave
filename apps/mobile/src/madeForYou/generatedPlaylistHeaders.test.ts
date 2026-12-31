@@ -57,7 +57,17 @@ const [{ default: SmartPlaylistScreen }, { YtSongList }] = await loadWithStubs<
       CompactTitleMark: '"mark"',
       useCompactTitleTopList: "() => ({})",
     },
-    "@/songs/SongList": { SongList: "props => props.ListHeaderComponent" },
+    "@/songs/SongList": {
+      SongList: "props => { globalThis.waveHeaderList = props; return props.ListHeaderComponent; }",
+    },
+    "@/songs/usePlayableFirst": {
+      usePlayableFirst:
+        "(listed) => ({ shuffled: listed, listProps: {}, rows: globalThis.waveHeaderRows ?? listed })",
+      playsOffline: "() => false",
+    },
+    "@/playback/actions": {
+      playDiscoverSongs: "(songs, start) => { globalThis.wavePlayed = songs[start]; }",
+    },
     "@/components/ScreenHeader": { ScreenHeader: "props => props.actions ?? null" },
     "@/components/IconButton": { IconButton: '"icon"' },
     "@/components/Text": { Text: '"text"' },
@@ -187,4 +197,36 @@ test("the original page explains the inclusive cutoff and keeps the count when e
     act(() => tree?.unmount());
     Object.assign(globalThis, { waveHeaderPlaylist: playlist });
   }
+});
+
+test("a release split by the offline order keeps its line over each part, and a tap plays the row's song", async () => {
+  const song = (id: string, key: string, first = false) => ({
+    source: "stream",
+    song: { videoId: id },
+    release: { key, first, type: "single", releasedAt: 0 },
+  });
+  const songs = [song("a1", "a", true), song("a2", "a"), song("b1", "b", true)];
+  const phone = globalThis as unknown as {
+    waveHeaderPlaylist: unknown;
+    waveHeaderRows?: unknown;
+    wavePlayed?: { song: { videoId: string } };
+    waveHeaderList: { data: { key: string }[]; onPlay: (item: unknown) => void };
+  };
+  phone.waveHeaderPlaylist = { id: "releases-for-you", status: "ready", songs };
+  const shown = async () => {
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = create(createElement(SmartPlaylistScreen));
+    });
+    const { data, onPlay } = phone.waveHeaderList;
+    onPlay(data.at(-1));
+    act(() => tree.unmount());
+    return data.map(({ key }) => key);
+  };
+  assert.deepEqual(await shown(), ["ra", "sa1", "sa2", "rb", "sb1"]);
+  phone.waveHeaderRows = [songs[1], songs[2], songs[0]];
+  assert.deepEqual(await shown(), ["ra", "sa2", "rb", "sb1", "ra:others", "sa1"]);
+  assert.equal(phone.wavePlayed?.song.videoId, "a1");
+  delete phone.waveHeaderRows;
+  phone.waveHeaderPlaylist = playlist;
 });

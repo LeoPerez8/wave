@@ -119,7 +119,6 @@ function Genre({ family, period }: { family: string; period: StatsPeriod }) {
     <>
       <FlightStage flight={flight} />
       <ScreenHeader
-        titleFlight={flight}
         title={known ? genreFamilyName(known.family.name, strings) : strings.stats.genres}
       />
       {page === null ? (

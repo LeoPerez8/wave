@@ -1334,6 +1334,10 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "An Upcoming Shows ticket card: the whole card opens the tickets, and holding it tilts it.",
   },
+  "search/ArtistCompletion.tsx#ArtistCompletion": {
+    reason:
+      "The rest of an artist's name inside Search's field (#3339): a run of the field's own text, set on its line, with no button's face.",
+  },
   "search/LyricResultRows.tsx#LyricResultRow": {
     reason:
       "Search's Lyrics row for a Library or saved streamed match, with its matched line: a tap plays the song, a long press opens its menu.",

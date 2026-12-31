@@ -9,14 +9,13 @@ import { useLocalisation } from "@/localisation/localisation";
 import { motionDuration, timingConfig } from "@/motion/motionDuration";
 import { Press } from "@/motion/Press";
 import type { SelectableRowProps } from "@/selection/selectableRow";
+import { leavesFrom } from "@/motion/flightPlace";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CheckSpace, useCheck } from "./CheckCell";
 import { useGenreSource } from "./genreFlight";
 import { BAR, INDENT, PART_GAP, THIN } from "./genreBars";
 import { CELL } from "./grid";
-
-const AWAY = { opacity: 0 } as const;
 
 type Props = SelectableRowProps & {
   name: string;
@@ -105,17 +104,21 @@ export function GenreBarRow({
           <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
             <View className="flex-1 flex-row items-baseline" style={{ gap: CELL * 1.5 }}>
               <View className="flex-1 items-start">
-                <View ref={title} collapsable={false} style={nameAway && AWAY}>
+                {leavesFrom(
+                  title,
+                  nameAway,
                   <Text variant="subheadline" weight={500} numberOfLines={1}>
                     {name}
-                  </Text>
-                </View>
+                  </Text>,
+                )}
               </View>
-              <View ref={figure} collapsable={false} style={countAway && AWAY}>
+              {leavesFrom(
+                figure,
+                countAway,
                 <Text variant="footnote" tone="secondary" tabular numberOfLines={1}>
                   {songs}
-                </Text>
-              </View>
+                </Text>,
+              )}
             </View>
             {open !== undefined && (
               <View style={{ width: ICON.small.size }}>

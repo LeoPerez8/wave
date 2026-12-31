@@ -176,6 +176,7 @@ test("a clear row draws its edges at mount, since a backdrop would show through 
 });
 
 interface PanConfig {
+  readonly onActivate: () => void;
   readonly onUpdate: (event: { translationX: number }) => void;
   readonly onDeactivate: (event: {
     translationX: number;
@@ -186,6 +187,7 @@ interface PanConfig {
 const scope = globalThis as unknown as {
   __wavePan?: PanConfig;
   __waveTicks?: number;
+  __waveSpringDone?: (finished: boolean) => void;
   __waveTimingDone?: (finished: boolean) => void;
 };
 
@@ -218,6 +220,38 @@ test("a swipe ticks once each time it arms, and again after it backs off and arm
     pan.onDeactivate({ translationX: 0, velocityX: 0, canceled: true });
     pan.onUpdate({ translationX: 130 });
     assert.equal(scope.__waveTicks, 4, "a new swipe arms afresh");
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("only a row being dragged has a ring and the word that it can be let go", async () => {
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(
+        SwipeableRow,
+        { swipe } as unknown as RowProps,
+        createElement("text", null, "x"),
+      ),
+    );
+  });
+  const rings = () => renderer!.root.findAll((node) => (node.type as unknown) === "Svg").length;
+  const words = () => labels(renderer!).map((node) => node.props.children);
+  try {
+    await act(() => {
+      rowViews(renderer!)[0]!.props.onLayout({ nativeEvent: { layout: { width: 300 } } });
+      rowViews(renderer!)[0]!.props.onTouchStart({ nativeEvent: {} });
+    });
+    assert.equal(rings(), 0, "a tap draws none");
+    await act(() => scope.__wavePan!.onActivate());
+    assert.equal(rings(), 2);
+    assert.deepEqual(words(), ["Add to Queue", "Release", "Remove", "Release"]);
+    await act(() => {
+      scope.__wavePan!.onDeactivate({ translationX: 40, velocityX: 0, canceled: false });
+      scope.__waveSpringDone!(true);
+    });
+    assert.equal(rings(), 0, "back at rest it is a plain row again");
   } finally {
     await act(() => renderer?.unmount());
   }

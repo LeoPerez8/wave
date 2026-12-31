@@ -77,12 +77,56 @@ rows and the player.
 - Albums, Artists and Genres fade in whole when their order or view changes, because nearly every row
   is somewhere else. Find and Favorites slide the rows that stay and fade in the ones that come. Albums
   pairs its covers by row, so a narrowed grid mostly fades.
-- The A–Z spine fades as it comes and goes, but rows take their new width at once: easing it would lay
+- When a new order changes the index's places, the old letters gather in even groups where the months or
+  years then show, and spread out again on the way back (#3330).
+- The A–Z spine comes in from its edge and fades as it goes, but rows take their new width at once: easing it would lay
   out every row on every frame.
+- **A chosen filter comes to the front (#3331).** Its pill slides to the start of the row, which scrolls there, as its section
+  goes to the top of the results: rows already in sight slide up, and those further down rise into
+  place together. Turning it off sends the pill back, from wherever it is. The pills never change
+  places for a screen reader, so its focus stays on the one tapped.
+- **Recognize grows from its button (#3339).** The button's five bars spread along the field, move as
+  sound does and go down to the card, which forms round them; the card's own wave takes over. Wave
+  listens from the tap, and the card can be cancelled from then too. The bars aren't a level meter: the
+  microphone's level isn't read for them. Closing the card while it listens plays it all back, from
+  wherever it is. A result, or any reason it can't listen, shows the card at once and ends the motion.
+  Opened from anywhere else, the card just fades in.
+- **Search completes an artist (#3339).** As an artist's name is typed, the rest shows dimmed in the
+  field. A tap on it or a swipe right writes it in, turning from dimmed to ink; nothing else ever does.
+  - It is the Library artist with the most songs among those found that start that way. Once a whole
+    name is typed, a longer one isn't offered. It comes with the results, so no key waits for it.
+  - It hides with a selection, with the caret inside the text, without the keyboard, and while the
+    keyboard is still turning the letters into others (pinyin), whose draft isn't what was meant.
+  - A right-to-left name isn't offered, because its rest wouldn't stand after what's typed.
 - In Search, Show all and the filters slide and fade the Library's rows. Typing never does, because
   the results change with each letter.
 - A playlist's history moves the same way as its days, search and filters change it. The search field
   stays mounted throughout, so it keeps the keyboard.
+
+## Playlists, and rows named as their page (#3332)
+
+- **A playlist opens from its mosaic.** The four covers of the row or card tapped part, grow and join
+  again as the page's cover, with the name and the count beside them, while the other playlists make
+  way. The small covers stay until the page's large ones are drawn. A playlist with its own picture
+  grows whole. The name keeps below the cover all the way. Back takes them home.
+- **A row becomes the page it names.** In Library, Settings and Library Health, the row's name rises
+  into the page's title and its count goes to the line above the list, as the other rows part. A row
+  that opens a page of another name (About) moves nothing.
+- Only what the page shows the same is carried. A count that the page words differently ("3 of 12
+  songs"), a name long enough to wrap and a playlist with no covers fade in with the page.
+
+## Offline, what plays rises (#3327)
+
+- In a smart playlist or a mix, the songs that need the connection dim as it drops. Four seconds
+  later the ones on the phone gather at the top and the others go under them, each with the number it
+  had. The connection's return, once it lasts as long, brings the list's order back.
+  - Only in lists Wave builds. A playlist, an album or Favorites keeps its order, which isn't Wave's
+    to change.
+  - The list waits for a scroll to rest and for a selection to end. Opened offline, it opens gathered.
+  - Play and a tap follow the list as it shows. Shuffle draws only from the songs that play, since
+    the queue would stop at one that needs the connection.
+  - A release of New releases mix split this way has its line over each part.
+- The rows walk as they do to a chosen order. The offline notice opens its own space above them.
 
 ## Appearance, Looks and Downloads (#3316)
 

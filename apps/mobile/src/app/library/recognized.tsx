@@ -28,6 +28,7 @@ import {
   type RecognizedSongEntry,
 } from "@/library/recognizedSongs";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { PageBody } from "@/motion/rowPage";
 import { pressedRect } from "@/motion/pressedRect";
 import { confirmAction } from "@/overlay/alert";
 import { MenuChoices } from "@/overlay/MenuChoices";
@@ -128,35 +129,37 @@ export default function RecognizedSongsScreen() {
         title={strings.recognizedSongs.title}
         titleLongPress={empty ? undefined : recognizedOptions}
       />
-      <SongList
-        {...listProps}
-        ref={list}
-        className="flex-1"
-        data={rows}
-        motion={FOLLOWED}
-        keyExtractor={recognizedRowKey}
-        song={(row) => (row.kind === "song" ? songEntry(row.song, language) : null)}
-        context={RECOGNIZED_CONTEXT}
-        selection={selection}
-        dragSelect={dragSelect}
-        renderSlot={({ item, index }) =>
-          // A day's label sits 8dp over its songs, 40dp under the day before.
-          item.kind === "day" ? (
-            <View style={{ paddingTop: index === 0 ? CELL : SECTION_GAP, paddingBottom: CELL }}>
-              <CatalogLine header>{item.title}</CatalogLine>
-            </View>
-          ) : null
-        }
-        slotType={slotType}
-        slotSize={slotSize}
-        onPlay={(row) => {
-          if (row.kind === "song") openRecognize({ kind: "match", match: row.song.match });
-        }}
-        onMenu={(row, options) => {
-          if (row.kind === "song") openRecognizedSongMenu(row.song, options);
-        }}
-        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom }}
-      />
+      <PageBody>
+        <SongList
+          {...listProps}
+          ref={list}
+          className="flex-1"
+          data={rows}
+          motion={FOLLOWED}
+          keyExtractor={recognizedRowKey}
+          song={(row) => (row.kind === "song" ? songEntry(row.song, language) : null)}
+          context={RECOGNIZED_CONTEXT}
+          selection={selection}
+          dragSelect={dragSelect}
+          renderSlot={({ item, index }) =>
+            // A day's label sits 8dp over its songs, 40dp under the day before.
+            item.kind === "day" ? (
+              <View style={{ paddingTop: index === 0 ? CELL : SECTION_GAP, paddingBottom: CELL }}>
+                <CatalogLine header>{item.title}</CatalogLine>
+              </View>
+            ) : null
+          }
+          slotType={slotType}
+          slotSize={slotSize}
+          onPlay={(row) => {
+            if (row.kind === "song") openRecognize({ kind: "match", match: row.song.match });
+          }}
+          onMenu={(row, options) => {
+            if (row.kind === "song") openRecognizedSongMenu(row.song, options);
+          }}
+          contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom }}
+        />
+      </PageBody>
     </View>
   );
 }

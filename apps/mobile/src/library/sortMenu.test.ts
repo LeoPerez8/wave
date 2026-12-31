@@ -11,11 +11,21 @@ import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+interface Pan {
+  readonly onUpdate: (event: object) => void;
+  readonly onDeactivate: (event: object) => void;
+  readonly onFinalize: () => void;
+}
 interface Opened {
   readonly label: string;
   readonly render: (close: () => void) => ReactNode;
 }
-const state = globalThis as unknown as { __sortMenuOpened: Opened[] };
+const state = globalThis as unknown as {
+  __sortMenuOpened: Opened[];
+  __sortMenuPlaces: number[][];
+  __sortMenuPan: Pan;
+};
+state.__sortMenuPlaces = [];
 state.__sortMenuOpened = [];
 
 const react = JSON.stringify(import.meta.resolve("react"));
@@ -29,7 +39,28 @@ const [{ openSortMenu }] = await loadWithStubs<[typeof import("./SortMenu.tsx")]
   [import.meta.resolve("./SortMenu.tsx")],
   {
     ...nativeStubs(),
-    "react-native": stubModule(`export const View = "view", Text = "text";`),
+    "react-native": stubModule(`
+      export const Text = "text";
+      const window = (x, y, width, height) => ({ measureInWindow: (told) => told(x, y, width, height) });
+      const pills = [];
+      export const View = (props) => {
+        useImperativeHandle(props.ref, () => {
+          if (props.pointerEvents === "none") return window(0, 0, 300, 400);
+          // Pills in pairs, a row of 64 each; anything else measured is a row.
+          const place = globalThis.__sortMenuPlaces.shift() ?? [0, 0, 1, 1];
+          return window(...place);
+        }, []);
+        return createElement("view", props);
+      };
+      import { createElement, useImperativeHandle } from ${react};
+    `),
+    "react-native-gesture-handler": stubModule(`
+      export const usePanGesture = (config) => (globalThis.__sortMenuPan = config);
+      export const GestureDetector = ({ children }) => children;
+    `),
+    "react-native-worklets": stubModule(
+      `export const scheduleOnRN = (run, ...args) => run(...args);`,
+    ),
     "@/catalog/CardChoiceRow": host("CardChoiceRow"),
     "@/catalog/CatalogLine": host("CatalogLine"),
     "@/catalog/Hairline": host("Hairline"),
@@ -130,5 +161,52 @@ test("a playlist's Custom stays a row of its own, chosen with one tap", async ()
   menu.rows[0]!.press();
   assert.equal(menu.closed(), 1);
   assert.deepEqual(menu.chosen, [PLAYLIST_SONG_SORTS[0]]);
+  await menu.unmount();
+});
+
+test("a finger slides over the choices and only letting go sorts", async () => {
+  state.__sortMenuPlaces = [0, 1, 2, 3].flatMap((row) => [
+    [150, row * 64 + 16, 60, 32],
+    [220, row * 64 + 16, 60, 32],
+  ]);
+  const menu = await draw(songSortsFor("songs"), { key: "title", descending: false });
+  const at = (absoluteX: number, absoluteY: number) => ({ absoluteX, absoluteY, canceled: false });
+  const filled = () =>
+    menu.root.findAll(
+      (node) =>
+        (node.type as unknown) === "view" && node.props.className === "rounded-full bg-foreground",
+    ).length;
+  assert.equal(filled(), 1, "the sort shown is filled before a touch");
+  const touch = menu.root.find(
+    (node) => (node.type as unknown) === "view" && node.props.onTouchStart,
+  );
+  await act(() => touch.props.onTouchStart({ nativeEvent: { pageX: 170, pageY: 30 } }));
+  assert.equal(filled(), 0, "the one highlight takes over");
+  await act(() => state.__sortMenuPan.onUpdate(at(240, 90)));
+  await act(() => state.__sortMenuPan.onUpdate(at(240, 160)));
+  assert.deepEqual([menu.chosen, menu.closed()], [[], 0], "the list waits for the finger");
+  await act(() => {
+    state.__sortMenuPan.onDeactivate(at(240, 160));
+    state.__sortMenuPan.onFinalize();
+  });
+  assert.deepEqual(menu.chosen, [{ key: "album", descending: true }]);
+  assert.equal(menu.closed(), 1);
+  await menu.unmount();
+});
+
+test("a finger lifted away from the card sorts nothing and leaves it open", async () => {
+  state.__sortMenuPlaces = Array.from({ length: 8 }, (_, at) => [150, at * 32, 60, 32]);
+  const menu = await draw(songSortsFor("songs"), { key: "title", descending: false });
+  const touch = menu.root.find(
+    (node) => (node.type as unknown) === "view" && node.props.onTouchStart,
+  );
+  await act(() => touch.props.onTouchStart({ nativeEvent: { pageX: 170, pageY: 10 } }));
+  const away = { absoluteX: 170, absoluteY: 700, canceled: false };
+  await act(() => {
+    state.__sortMenuPan.onUpdate(away);
+    state.__sortMenuPan.onDeactivate(away);
+    state.__sortMenuPan.onFinalize();
+  });
+  assert.deepEqual([menu.chosen, menu.closed()], [[], 0]);
   await menu.unmount();
 });
