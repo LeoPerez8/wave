@@ -7,6 +7,8 @@ import { View } from "react-native";
 
 import { Text } from "@/components/Text";
 import { IconButton } from "@/components/IconButton";
+import { endFlight } from "@/motion/flight";
+import { usePageFlight } from "@/motion/pageFlight";
 import { Press } from "@/motion/Press";
 import { measureRectNow } from "@/motion/measureRect";
 import { useLocalisation } from "@/localisation/localisation";
@@ -25,6 +27,12 @@ export function HistoryMonthSelector({
 }) {
   const titleRef = useRef<ComponentRef<typeof View>>(null);
   const { language, strings } = useLocalisation();
+  const flight = usePageFlight();
+  const goTo = (month: ListeningHistoryMonth) => {
+    // Another month is another screen: the day this one opened from isn't what Back returns to.
+    endFlight(flight);
+    openHistoryMonthAt(month);
+  };
   const index = Math.max(
     0,
     months.findIndex((month) => month.start === shown),
@@ -49,7 +57,7 @@ export function HistoryMonthSelector({
         disabled={index >= months.length - 1}
         onPress={() => {
           const previous = months[index + 1];
-          if (previous) openHistoryMonthAt(previous);
+          if (previous) goTo(previous);
         }}
       />
       <View ref={titleRef} className="flex-1">
@@ -58,12 +66,7 @@ export function HistoryMonthSelector({
           accessibilityLabel={title}
           className="min-h-12 items-center justify-center"
           onPress={() =>
-            openHistoryMonths(
-              months,
-              month.start,
-              openHistoryMonthAt,
-              measureRectNow(titleRef.current),
-            )
+            openHistoryMonths(months, month.start, goTo, measureRectNow(titleRef.current))
           }
         >
           <MotionSlot swapKey={month.start}>
@@ -80,7 +83,7 @@ export function HistoryMonthSelector({
         disabled={index === 0}
         onPress={() => {
           const next = months[index - 1];
-          if (next) openHistoryMonthAt(next);
+          if (next) goTo(next);
         }}
       />
     </View>

@@ -4384,7 +4384,7 @@ export * from "./homeFollow.ts";
 export * from "./ticketPile.ts";
 export { genrePlayShares } from "./recap.ts";
 export { statsGenrePodium, countedGenreSongIds } from "./statsGenres.ts";
-export { chartCellAt } from "./chartCells.ts";
+export { chartCellAt, chartCellRect } from "./chartCells.ts";
 export {
   daysBefore,
   habitDaysView,

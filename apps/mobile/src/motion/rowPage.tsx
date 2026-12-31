@@ -114,9 +114,9 @@ export function TitleEnd({
   const [lands] = useState(() =>
     flightBrings(flight, "name", (name) => name.toLowerCase() === title.toLowerCase()),
   );
-  // Nothing on the page waits for a name that isn't its own.
+  // Nothing on the page waits for a name that isn't its own. A flight without one isn't the title's.
   useEffect(() => {
-    if (!lands) dropWaiting(flight);
+    if (!lands && flightBrings(flight, "name", () => true)) dropWaiting(flight);
   }, [lands, flight]);
   return lands ? (
     <FlightEnd flight={flight} part="name" size={size} style={style}>

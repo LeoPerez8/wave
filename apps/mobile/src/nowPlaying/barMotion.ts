@@ -95,6 +95,8 @@ export function useBarMotion({
   const source = useSharedValue(now);
   const state = useSharedValue(progressBarAtRest(barInput(now, 0, NONE, NONE, false)));
   const mounted = useSharedValue(true);
+  /** The song's jump back to its start is a turn or a seek already told of, not a loop. */
+  const told = useSharedValue(false);
   const loop = useSharedValue({ running: false, woke: true, at: 0 });
 
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -191,9 +193,12 @@ export function useBarMotion({
   useAnimatedReaction(
     () => playhead.positionMs.get(),
     (at, before) => {
-      if (before === null || at > LOOP_EDGE_MS || before - at < 2 * LOOP_EDGE_MS) return;
       const { width: barWidth, durationMs: length } = source.get();
-      if (length <= 0 || before < length - LOOP_EDGE_MS) return;
+      // Until the jump comes, the player still reports the song's last moments.
+      const known = told.get();
+      if (known && (at <= LOOP_EDGE_MS || at < length - LOOP_EDGE_MS)) told.set(false);
+      if (before === null || at > LOOP_EDGE_MS || before - at < 2 * LOOP_EDGE_MS) return;
+      if (known || length <= 0 || before < length - LOOP_EDGE_MS) return;
       if (scrub.get() === NONE && released.get() === NONE)
         skip(1, (Math.min(before, length) / length) * barWidth);
     },
@@ -224,13 +229,15 @@ export function useBarMotion({
     const follow = () => {
       const next = nextSongTurn(turn, queueState.get(), itemId());
       turn = next.state;
+      if (next.turned !== null) told.set(true);
       if (next.turned === "stay") scheduleOnUI(stay);
       else if (next.turned !== null) scheduleOnUI(turned, next.turned);
     };
     const stopQueue = queueState.subscribe(follow);
     const stopPlayback = playbackState.subscribe(follow);
     const stopSeeks = seekSignal.subscribe(() => {
-      const { source: from } = seekSignal.get();
+      const { source: from, positionMs } = seekSignal.get();
+      if (positionMs <= LOOP_EDGE_MS) told.set(true);
       if (from === "previousRestart") scheduleOnUI(turned, -1);
       // The finger's own seeks moved the bar as it lifted.
       else if (from !== "scrubber") scheduleOnUI(seek, from === "lyric");
@@ -240,7 +247,7 @@ export function useBarMotion({
       stopPlayback();
       stopSeeks();
     };
-  }, [shape, skip, stay, seek]);
+  }, [shape, told, skip, stay, seek]);
 
   return { shape, wake, seek };
 }

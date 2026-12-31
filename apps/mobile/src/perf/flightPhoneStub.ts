@@ -36,7 +36,7 @@ export const flightStubs = {
   `),
   // A timing runs on the test's clock, from wherever the value is when it's set.
   "react-native-reanimated": stubModule(`
-    import { createElement, useEffect, useState } from ${react};
+    import { createElement, useState } from ${react};
     const { running } = globalThis.__flightPhone;
     export const Easing = { linear: at => at, cubic: at => at, out: ease => ease };
     export const useSharedValue = initial => useState(() => makeMutable(initial))[0];
@@ -48,11 +48,9 @@ export const flightStubs = {
       : Object.fromEntries(Object.keys(to).map(key => [key, mix(from[key], to[key], at)]));
     export const withTiming = (to, { duration }, done) => ({ timing: true, to, duration, done });
     export const makeMutable = value => {
-      const heard = new Set();
-      const put = next => { value = next; for (const hear of [...heard]) hear(); };
+      const put = next => { value = next; };
       const self = {
         get: () => value,
-        heard,
         set: next => {
           running.delete(self);
           if (next?.timing !== true) return put(next);
@@ -70,16 +68,6 @@ export const flightStubs = {
       return self;
     };
     export const useAnimatedStyle = read => ({ live: read });
-    export const useAnimatedReaction = (prepare, react) => {
-      const [value] = useState(() => globalThis.__flightDrag);
-      useEffect(() => {
-        let before = null;
-        const hear = () => { const now = prepare(); react(now, before); before = now; };
-        hear();
-        value.heard.add(hear);
-        return () => value.heard.delete(hear);
-      }, []);
-    };
     export const LayoutAnimationConfig = ({ children }) => children;
     export const createAnimatedComponent = component => component;
     export default { View: props => createElement("view", props), createAnimatedComponent };

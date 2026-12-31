@@ -18,7 +18,7 @@ export interface FlightLeg {
   readonly ease: "inOut" | "out";
 }
 
-const mix = (from: number, to: number, at: number): number => {
+export const mix = (from: number, to: number, at: number): number => {
   "worklet";
   return from + (to - from) * at;
 };
@@ -32,6 +32,17 @@ export const flightAt = (
   const t = Math.max(0, Math.min(1, (progress - start) / Math.max(end - start, 1e-6)));
   if (ease === "out") return 1 - (1 - t) ** 3;
   return t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+};
+
+/** How much of the colour it crosses over a text has taken at [progress] (`FlightPart.over`). */
+export const coveredAt = (
+  progress: number,
+  [enters, inside, leaves, outside]: readonly [number, number, number, number],
+): number => {
+  "worklet";
+  const share = (start: number, end: number) =>
+    Math.max(0, Math.min(1, (progress - start) / Math.max(end - start, 1e-6)));
+  return share(enters, inside) - share(leaves, outside);
 };
 
 /**

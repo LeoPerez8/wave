@@ -5,8 +5,9 @@ import { CELL, grid } from "@/catalog/grid";
 import { UnderlinedTabs, sectionTabMargins } from "@/components/UnderlinedTabs";
 import { useLocalisation } from "@/localisation/localisation";
 import { Appear } from "@/motion/Appear";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { CarouselPageDots, MagicQueueCarousel } from "./MagicQueueCarousel";
-import { shortcutPages } from "./ShortcutPages";
+import { PER_PAGE, shortcutPages } from "./ShortcutPages";
 
 type List = "artists" | "playlists";
 
@@ -31,8 +32,15 @@ export function ShortcutTabs({
   } = useLocalisation();
   const width = useWindowDimensions().width - grid.margin * 2;
   const mixes = shortcutPages(artists, width, "mix");
-  const personal = shortcutPages(playlists, width, "playlist");
   const [saved, save] = useState({ artists: 0, playlists: 0 });
+  const personalPages = Math.ceil(playlists.length / PER_PAGE);
+  const personal = shortcutPages(
+    playlists,
+    width,
+    "playlist",
+    false,
+    Math.min(saved.playlists, personalPages - 1),
+  );
   const active = selected === "artists" ? mixes : personal;
   const page = Math.min(saved[selected], active.length - 1);
   const offset = selecting || selected === "artists" ? 0 : mixes.length;
@@ -47,34 +55,38 @@ export function ShortcutTabs({
   };
   return (
     <>
-      {!selecting && (
-        <View className="flex-row items-center justify-between" style={sectionTabMargins}>
-          <View className="shrink">
-            <UnderlinedTabs
-              label={home.mixesAndPlaylists}
-              segments={[
-                { id: "artists", label: labels.artists },
-                { id: "playlists", label: labels.playlists },
-              ]}
-              selected={selected}
-              onSelect={onSelect}
-              swipe={{ position, boundary: mixes.length - 1 }}
-            />
-          </View>
-          <View style={{ marginLeft: CELL }}>
-            <Appear swapKey={selected}>
-              {active.length > 1 && (
-                <CarouselPageDots
-                  count={active.length}
-                  index={page}
-                  label={labels[selected]}
-                  onIndex={(next) => show(offset + next)}
+      <View style={selecting ? undefined : sectionTabMargins}>
+        <MotionSlot>
+          {!selecting && (
+            <View className="flex-row items-center justify-between">
+              <View className="shrink">
+                <UnderlinedTabs
+                  label={home.mixesAndPlaylists}
+                  segments={[
+                    { id: "artists", label: labels.artists },
+                    { id: "playlists", label: labels.playlists },
+                  ]}
+                  selected={selected}
+                  onSelect={onSelect}
+                  swipe={{ position, boundary: mixes.length - 1 }}
                 />
-              )}
-            </Appear>
-          </View>
-        </View>
-      )}
+              </View>
+              <View style={{ marginLeft: CELL }}>
+                <Appear swapKey={selected}>
+                  {active.length > 1 && (
+                    <CarouselPageDots
+                      count={active.length}
+                      index={page}
+                      label={labels[selected]}
+                      onIndex={(next) => show(offset + next)}
+                    />
+                  )}
+                </Appear>
+              </View>
+            </View>
+          )}
+        </MotionSlot>
+      </View>
       {children(
         <MagicQueueCarousel
           liquid="mixes"

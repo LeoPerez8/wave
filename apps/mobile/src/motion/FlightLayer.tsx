@@ -16,11 +16,9 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, {
   interpolateColor,
   makeMutable,
-  useAnimatedReaction,
   useAnimatedStyle,
   type SharedValue,
 } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
 
 import { Text } from "@/components/Text";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
@@ -29,7 +27,6 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import {
   canCarry,
   dropWaiting,
-  endFlight,
   endLook,
   flightDrawn,
   flights,
@@ -41,7 +38,14 @@ import {
   type FlightPart,
   type FlightPlace,
 } from "./flight";
-import { flightAt, flightFrame, homeFrom, keptUnder, type FlightLeg } from "./flightPath";
+import {
+  coveredAt,
+  flightAt,
+  flightFrame,
+  homeFrom,
+  keptUnder,
+  type FlightLeg,
+} from "./flightPath";
 import type { Measurable } from "./measureRect";
 
 /** The standard crossfade, for an end whose copy could not fly. */
@@ -306,9 +310,16 @@ function Ink({
   const from = part.from.colour ?? own;
   const to = part.to?.colour ?? own;
   const property = "shape" in draw ? "backgroundColor" : "color";
-  const colour = useAnimatedStyle(() => ({
-    [property]: interpolateColor(flightAt(progress.get(), leg), [0, 1], [from, to]),
-  }));
+  const { over } = part;
+  const colour = useAnimatedStyle(() => {
+    const along = interpolateColor(flightAt(progress.get(), leg), [0, 1], [from, to]);
+    return {
+      [property]:
+        over === undefined
+          ? along
+          : interpolateColor(coveredAt(progress.get(), over.until), [0, 1], [along, over.colour]),
+    };
+  });
   if ("shape" in draw) return <Animated.View style={[StyleSheet.absoluteFill, colour]} />;
   const fontSize = Math.max(leg.text?.from ?? 0, leg.text?.to ?? 0);
   const words = {
@@ -334,17 +345,6 @@ function Ink({
   );
 }
 
-/** Ends a flight a drag leads once its position rests at either end. */
-function EndsAtRest({ flight, progress }: { flight: string; progress: SharedValue<number> }) {
-  useAnimatedReaction(
-    () => progress.get() > 0 && progress.get() < 1,
-    (between, before) => {
-      if (before === true && !between) scheduleOnRN(endFlight, flight);
-    },
-  );
-  return null;
-}
-
 /** Draws the copies above everything, and nothing while none flies. Mounted once, at the root. */
 export function FlightLayer() {
   const all = useSyncExternalStore(flights.subscribe, flights.get);
@@ -359,9 +359,6 @@ export function FlightLayer() {
     >
       {aloft.map(([key, { plan, born, parts, progress, shown, turned }]) => (
         <Fragment key={`${key}:${born}`}>
-          {plan.progress === undefined ? null : (
-            <EndsAtRest flight={key} progress={plan.progress} />
-          )}
           {Object.entries(parts).map(([name, part]) =>
             canCarry(part) ? (
               <Copy

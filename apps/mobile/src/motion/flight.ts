@@ -33,9 +33,6 @@ import { motionDuration, timingConfig } from "./motionDuration";
  * - Both places on one screen: give each part its `to` as well, and it leaves at once.
  * - A card or a pane that closes before it unmounts calls `returnFlight(key)` as it starts to
  *   close. False means nothing will fly: close as usual. `onEnd("from")` says it got home.
- * - A drag: pass its shared value as `progress` (0 at `from`, 1 at `to`) as the gesture begins.
- *   The copies follow it and leave when it rests at 0 or 1. Measure ends that are off screen at
- *   rest yourself and pass their rects.
  * - A source that moves by itself as the copies take off (a sheet closing): give it `now`.
  * - What moves along (rows stepping aside, a page rising): `useFlightProgress(key, rest)`.
  * - A list row hides what flew with `useFlightAway`, its one subscription, not a `FlightEnd`.
@@ -103,6 +100,14 @@ export interface FlightPart {
   readonly window?: readonly [number, number] | undefined;
   /** How far its path arcs up at the middle, in dp. */
   readonly lift?: number | undefined;
+  /**
+   * The colour a text takes while something else in flight is under it: from `until[0]` to
+   * `until[1]` it turns to it and from `until[2]` to `until[3]` back, as shares of the flight.
+   */
+  readonly over?: {
+    readonly colour: string;
+    readonly until: readonly [number, number, number, number];
+  };
   /** How far its path swings to the right at the middle, in dp. */
   readonly swing?: number | undefined;
   /** The part it never touches: it dips under that one's foot first, and stays there as it grows. */
@@ -111,11 +116,9 @@ export interface FlightPart {
 
 export interface FlightPlan {
   readonly parts: Readonly<Record<string, FlightPart>>;
-  /** How long the whole way takes at Android's normal animation scale; not used with `progress`. */
+  /** How long the whole way takes at Android's normal animation scale. */
   readonly ms?: number | undefined;
   readonly ease?: "inOut" | "out" | undefined;
-  /** A gesture's own position, which the copies follow instead of a clock. */
-  readonly progress?: SharedValue<number> | undefined;
   /** Its sources scroll under the floating chrome: one the chrome covers isn't flown. */
   readonly underChrome?: boolean | undefined;
   /** It arrived at its destination, or back home. */
@@ -271,17 +274,16 @@ const advance = (
 const run = (key: string, flight: Flight): void => {
   const flying: Flight = { ...flight, stage: "flying", leg: ++legs };
   put(key, flying);
-  if (flying.plan.progress === undefined)
-    scheduleOnUI(
-      advance,
-      flying.progress,
-      flying.towards === "to" ? 1 : 0,
-      flying.ms,
-      key,
-      flying.leg,
-      flying.turned,
-      takeOffs(flying.parts),
-    );
+  scheduleOnUI(
+    advance,
+    flying.progress,
+    flying.towards === "to" ? 1 : 0,
+    flying.ms,
+    key,
+    flying.leg,
+    flying.turned,
+    takeOffs(flying.parts),
+  );
 };
 
 /** Takes off once every copy that can fly is drawn, or [late] with those that are. */
@@ -303,7 +305,7 @@ const load = (key: string, flight: Flight): void => {
   setTimeout(() => takeOff(key, leg, true), DRAW_WITHIN_MS);
 };
 
-/** Sends the parts of [plan] on their way. Call it as the tap or the drag happens, before the push. */
+/** Sends the parts of [plan] on their way. Call it as the tap happens, before the push. */
 export const startFlight = (key: string, plan: FlightPlan): void => {
   if (motionDuration(1) === 0) {
     put(key, undefined);
@@ -311,7 +313,7 @@ export const startFlight = (key: string, plan: FlightPlan): void => {
   }
   const known = flights.get().get(key);
   if (known?.stage === "flying") {
-    if (known.plan.progress === undefined && known.towards === "from")
+    if (known.towards === "from")
       run(key, { ...known, plan: { ...known.plan, onEnd: plan.onEnd }, towards: "to" });
     return;
   }
@@ -319,7 +321,7 @@ export const startFlight = (key: string, plan: FlightPlan): void => {
     plan,
     born: ++legs,
     ms: motionDuration(plan.ms ?? MOTION_MS.artworkSwap),
-    progress: plan.progress ?? makeMutable(0),
+    progress: makeMutable(0),
     shown: makeMutable(1),
     turned: makeMutable(0),
     stage: "waiting",
@@ -342,7 +344,7 @@ export const startFlight = (key: string, plan: FlightPlan): void => {
   };
   // Started again, it counts as the last one.
   put(key, undefined);
-  if (plan.progress !== undefined || Object.values(plan.parts).some(({ to }) => to !== undefined)) {
+  if (Object.values(plan.parts).some(({ to }) => to !== undefined)) {
     load(key, flight);
     return;
   }
@@ -429,7 +431,7 @@ export const returnFlight = (
   draws?: Readonly<Record<string, FlightDrawing>>,
 ): boolean => {
   const flight = flights.get().get(key);
-  if (flight === undefined || flight.plan.progress !== undefined) return false;
+  if (flight === undefined) return false;
   if (flight.towards === "from") return true;
   if (flight.stage === "flying") {
     run(key, { ...flight, towards: "from" });
@@ -542,10 +544,9 @@ export const endLook = (
   if (flight === undefined || part === undefined) return "here";
   if (flight.stage === "flying") {
     if (canCarry(part)) return "away";
-    return end === "to" && flight.plan.progress === undefined ? "fading" : "here";
+    return end === "to" ? "fading" : "here";
   }
   // The end it leaves stays until the copy covers it; the one it goes to never shows early.
-  if (flight.stage === "loading" && flight.plan.progress === undefined && flight.towards === end)
-    return "away";
+  if (flight.stage === "loading" && flight.towards === end) return "away";
   return "here";
 };

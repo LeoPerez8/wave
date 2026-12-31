@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { StagedSections } from "@/components/StagedSections";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
+import { Arrival } from "@/motion/Arrival";
 import { StatsPage } from "@/stats/StatsPage";
 import { StatsSongRows } from "@/stats/StatsSongRows";
 import { useStatsSongs } from "@/stats/statsSongsRead";
@@ -22,20 +23,23 @@ export default function StatsSongListsScreen() {
       <Text variant="footnote" tone="secondary">
         {strings.stats.periods.year.label}
       </Text>
-      {lists !== undefined && lists.length === 0 && (
-        <EmptyState
-          icon={IconChartBar}
-          title={strings.statsSongs.noneTitle}
-          message={strings.statsSongs.noneMessage}
-        />
-      )}
-      <StagedSections name="StatsSongLists" estimate={LIST_ESTIMATE}>
-        {lists?.map((list) => (
-          <TitledSection key={list.kind} title={strings.statsSongs.lists[list.kind]}>
-            <StatsSongRows {...list} />
-          </TitledSection>
-        ))}
-      </StagedSections>
+      <Arrival>
+        {lists === undefined ? null : lists.length === 0 ? (
+          <EmptyState
+            icon={IconChartBar}
+            title={strings.statsSongs.noneTitle}
+            message={strings.statsSongs.noneMessage}
+          />
+        ) : (
+          <StagedSections name="StatsSongLists" estimate={LIST_ESTIMATE}>
+            {lists.map((list) => (
+              <TitledSection key={list.kind} title={strings.statsSongs.lists[list.kind]}>
+                <StatsSongRows {...list} />
+              </TitledSection>
+            ))}
+          </StagedSections>
+        )}
+      </Arrival>
     </StatsPage>
   );
 }

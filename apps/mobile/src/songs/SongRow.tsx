@@ -275,7 +275,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const coverReady = useCallback((uri: string | undefined) => {
     shownCover.current = uri;
   }, []);
-  const [held, setHeld] = useState(false);
+  const [held, setHeld] = useState<string | null>(null);
   const away = useHeldAway(held);
   const leaves = !props.dimmed && !props.fadedCover && !props.fileNotFound;
   const { title, secondLine } = props;

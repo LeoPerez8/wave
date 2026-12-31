@@ -114,6 +114,8 @@ export const BODY_SIZE = 16;
 export const SUBHEADLINE_SIZE = 15;
 /** Caption's (`--text-caption`), for the same. */
 export const CAPTION_SIZE = 12;
+/** The index's (`--text-index`), for the same. */
+export const INDEX_SIZE = 56;
 /** A catalog line's (`--text-catalog`), for the same. */
 export const CATALOG_SIZE = 12;
 /** Title 1's (`--text-title1`), for the same. */
@@ -155,7 +157,7 @@ const TITLE_SIZES: Partial<Record<TextVariant, { fontSize: number; lineHeight: n
   largeTitle: { fontSize: 26, lineHeight: 32 },
   title1: { fontSize: TITLE1_SIZE, lineHeight: 34 },
   albumTitle: ALBUM_TITLE,
-  index: { fontSize: 56, lineHeight: 64 },
+  index: { fontSize: INDEX_SIZE, lineHeight: 64 },
 };
 const sameLine = {};
 

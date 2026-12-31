@@ -61,6 +61,14 @@ export const MOTION_MS = {
   coverToLyrics: 560,
   /** The same three flying to Share Song's card and back. */
   coverToShare: 640,
+  /** Stats' podium bar growing into the top of its genre's page, and back. */
+  barToGenre: 760,
+  /** Home's seven days spreading into Stats' curve, and back. */
+  weekToCurve: 820,
+  /** A day of Habits' calendar opening into Listening History, and back. */
+  dayToHistory: 620,
+  /** A Recap's card growing into its first poster, and back. */
+  cardToPoster: 700,
   /** Now Playing's cover, song, artist and album flying to the album's page. */
   playerToAlbum: 720,
   /** The Search button's glyph flying into the field and drawing its underline, and back. */

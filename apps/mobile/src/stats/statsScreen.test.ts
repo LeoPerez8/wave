@@ -15,6 +15,7 @@ const scope = {
   newMusic: undefined as unknown,
   recaps: [] as unknown,
   songs: 7,
+  params: {} as { period?: string },
   taste: undefined as unknown,
   lists: undefined as unknown,
 };
@@ -43,6 +44,7 @@ const [{ default: StatsScreen }] = await loadWithStubs<
         View: `"view"`,
         useWindowDimensions: `() => ({ fontScale: 1, width: 400, height: 800 })`,
       },
+      "expo-router": { useLocalSearchParams: `() => globalThis.__stats.params` },
       "@/lib/useListScroll": { useListScroll: `() => ({ scrollRef: null, scroll: null })` },
       "@/localisation/localisation": {
         useLocalisation: `await (async () => {
@@ -52,6 +54,8 @@ const [{ default: StatsScreen }] = await loadWithStubs<
         })()`,
       },
       "@/lib/screenTiming": { useScreenContent: `() => {}` },
+      "@/motion/pageFlight": { usePageFlight: `() => ""` },
+      "@/motion/flightScene": { FlightStage: `"stage"` },
       "@/motion/HeldScrollLock": { HeldAnimatedScrollView: `"scroll"` },
       "@/catalog/grid": {
         CELL: "8",
@@ -64,6 +68,7 @@ const [{ default: StatsScreen }] = await loadWithStubs<
       "@/components/Text": { Text: `"text"` },
       "@/motion/Press": { Press: `"press"` },
       "@/motion/MotionSlot": { MotionSlot: `({ children }) => children` },
+      "@/home/ShelfSlot": { ShelfSlot: `({ children }) => children` },
       "@/motion/Crossfade": { Crossfade: `({ children }) => children` },
       "@/theme/useThemeColor": { useThemeColor: `() => "grey"` },
       "@tabler/icons-react-native/IconChevronRight": { default: `"chevron"` },
@@ -174,6 +179,24 @@ test("Stats shows its sections in order, each opening its page, and reads no oth
     );
     assert.deepEqual(scope.read, []);
   });
+});
+
+test("Stats opens on 30 days, and on the route's period for that visit alone", () => {
+  const opensOn = () => {
+    let period: unknown;
+    withScreen((tree) => {
+      period = all(tree, "periods")[0]!.props.period;
+    });
+    return period;
+  };
+  assert.equal(opensOn(), "month");
+  try {
+    scope.params = { period: "week" };
+    assert.equal(opensOn(), "week");
+  } finally {
+    scope.params = {};
+  }
+  assert.equal(opensOn(), "month");
 });
 
 test("Most played opens on five songs, and keeps its toggle across periods", () => {
