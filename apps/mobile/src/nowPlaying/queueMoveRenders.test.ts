@@ -46,6 +46,8 @@ interface Scope {
   /** The options the last song menu opened with. */
   menu?: { onSelect?: () => void; playlistItem?: unknown };
   played?: string[];
+  /** The rows removed. */
+  removed?: string[];
   /** How many times Up Next's Clear ran. */
   cleared?: number;
   /** How many times Added by you's Clear ran. */
@@ -245,7 +247,7 @@ const [
       const scope = ${shared};
       export const cycleRepeat = () => {}, toggleShuffle = () => {};
       export const playQueueEntry = (key) => void (scope.played ??= []).push(key);
-      export const removeQueueEntries = () => {};
+      export const removeQueueEntries = (keys) => void (scope.removed ??= []).push(...keys);
       export const moveQueueEntry = async (move) => { (scope.moves ??= []).push(move); };
       export const clearAddedByYou = async () => { scope.clearedAdded = (scope.clearedAdded ?? 0) + 1; };
       export const clearUpNext = async () => { scope.cleared = (scope.cleared ?? 0) + 1; };
@@ -575,9 +577,9 @@ test("whatever takes a row's place changes the list under a picture, and nothing
       await drawAll();
       assert.deepEqual(did, ["cover", "fade"], name);
       assert.deepEqual(drawnSongs(), songs(to), name);
-      assert.deepEqual(free(renderer), [true, true], `${name}: the next tap has the new rows`);
       await faded();
       await runUI();
+      assert.deepEqual(free(renderer), [true, true], `${name}: the next tap has the new rows`);
     } finally {
       scope().ui = scope().left = scope().enters = undefined!;
       await act(() => renderer.unmount());
@@ -1934,7 +1936,8 @@ test("a shuffle changes the list under a picture of it, taken at the tap (#3358)
     assert.equal(scope().scrolledTo, 320, "a fling ends where it is");
     assert.equal(scope().listRenders, 0, "with nothing of the list drawn again");
     press("k3");
-    assert.deepEqual(scope().played, [], "a tap that Android sent before it knew");
+    assert.deepEqual(scope().played, ["k3"], "a tap that Android sent before it knew");
+    scope().played = [];
 
     scope().reshuffles = 1;
     await act(() => show(queueAt(1, REVERSED)));
@@ -1995,6 +1998,50 @@ test("a Queue put away as it is shuffled drops the picture and is free (#3358)",
   } finally {
     scope().reshuffles = 0;
     askedShuffle.set(null);
+    await act(() => renderer.unmount());
+  }
+});
+
+/** Taps the list while it is held, [y] dp down it and [x] across its 360. */
+const tapHeld = (renderer: ReactTestRenderer, x: number, y: number, long = false) => {
+  const [view] = renderer.root.findAll(
+    (node) => String(node.type) === "press" && node.props["onLayout"] !== undefined,
+  );
+  assert.equal(view!.props["pointerEvents"], "auto", "the held list hears the tap");
+  view!.props["onLayout"]({ nativeEvent: { layout: { width: 360 } } });
+  view!.props["onPressIn"]({ nativeEvent: { locationX: x, locationY: y } });
+  view!.props[long ? "onLongPress" : "onPress"]();
+};
+
+test("a tap while Next's rows come acts on the row the eye reads (#3358)", async () => {
+  const renderer = await drawQueue(queueAt(1));
+  // Under the heading: the second row, which is k3 until the picture is half gone.
+  const second = 64 + 56 + 20;
+  const [row, remove, handle] = [100, 290, 340];
+  const taps = () => {
+    Object.assign(scope(), { played: [], removed: [], menu: undefined });
+    for (const x of [row, remove, handle]) tapHeld(renderer, x, second);
+    tapHeld(renderer, row, second, true);
+    const { played, removed, menu } = scope();
+    return { played, removed, menu: menu !== undefined };
+  };
+  const k3 = { played: ["k3"], removed: ["k3"], menu: true };
+  try {
+    scope().scroll!.set(scope().list!.initialScrollOffset as number);
+    await act(() => show(queueAt(2)));
+    assert.deepEqual(taps(), k3, "before the picture stands");
+    await pictured(true);
+    assert.equal(drawnSongs()[0], "k3", "the list itself has the new rows");
+    assert.deepEqual(taps(), k3, "over the new rows");
+    // A finger down on a row before it all began: the row may be another song's by now.
+    Object.assign(scope(), { played: [] });
+    (scope().props!["k4"]!["onPress"] as (key: string) => void)("k4");
+    assert.deepEqual(scope().played, []);
+    await drawAll();
+    assert.deepEqual(taps(), k3, "as the fade begins");
+    await faded();
+    assert.deepEqual(free(renderer), [true, true]);
+  } finally {
     await act(() => renderer.unmount());
   }
 });
