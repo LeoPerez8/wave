@@ -7,6 +7,7 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 import { chromeReach } from "@/chrome/chromeReach";
 
+import { flightAt } from "./flightPath";
 import { measureRectNow, type Measurable } from "./measureRect";
 import { motionDuration, timingConfig } from "./motionDuration";
 
@@ -136,8 +137,12 @@ interface PartState extends FlightPart {
 
 export interface Flight {
   readonly plan: FlightPlan;
+  /** Tells it from an earlier flight of the same key, whose copies it must not take over. */
+  readonly born: number;
   readonly ms: number;
   readonly progress: SharedValue<number>;
+  /** How much of its copies shows: all of them, but as `fadeFlight` takes them away. */
+  readonly shown: SharedValue<number>;
   /** How far it had come as it turned round; 0 until it does. */
   readonly turned: SharedValue<number>;
   /**
@@ -312,8 +317,10 @@ export const startFlight = (key: string, plan: FlightPlan): void => {
   }
   const flight: Flight = {
     plan,
+    born: ++legs,
     ms: motionDuration(plan.ms ?? MOTION_MS.artworkSwap),
     progress: plan.progress ?? makeMutable(0),
+    shown: makeMutable(1),
     turned: makeMutable(0),
     stage: "waiting",
     towards: "to",
@@ -479,6 +486,51 @@ export const settleFlight = (key: string): void =>
 
 /** Takes its copies away at once and forgets it. */
 export const endFlight = (key: string): void => put(key, undefined);
+
+const endLeg = (key: string, leg: number): void => {
+  if (flights.get().get(key)?.leg === leg) endFlight(key);
+};
+
+const fade = (shown: SharedValue<number>, ms: number, key: string, leg: number): void => {
+  "worklet";
+  shown.set(
+    withTiming(0, timingConfig(ms), (finished) => {
+      if (finished) scheduleOnRN(endLeg, key, leg);
+    }),
+  );
+};
+
+/** Ends it where its copies are, fading them: what they were going to has gone. */
+export const fadeFlight = (key: string): void => {
+  const flight = flights.get().get(key);
+  if (flight?.stage !== "flying") endFlight(key);
+  else scheduleOnUI(fade, flight.shown, motionDuration(MOTION_MS.tap), key, flight.leg);
+};
+
+/** Where and how large the copy of [name] is now, while it flies: what takes over starts there. */
+export const flightNow = (key: string, name: string): FlightPlace | undefined => {
+  const flight = flights.get().get(key);
+  const part = flight?.parts[name];
+  if (flight?.stage !== "flying" || part === undefined || !canCarry(part)) return undefined;
+  const { fromRect: from, window = [0, 1], lift = 0 } = part;
+  const { from: start, to: end = start } = part;
+  const to = part.toNow.get();
+  const at = flightAt(flight.progress.get(), { window, ease: flight.plan.ease ?? "inOut" });
+  const mix = (a: number, b: number) => a + (b - a) * at;
+  const up = lift * Math.sin(Math.PI * at);
+  return {
+    ...end,
+    at: {
+      left: mix(from.left, to.left),
+      right: mix(from.right, to.right),
+      top: mix(from.top, to.top) - up,
+      bottom: mix(from.bottom, to.bottom) - up,
+    },
+    radius: mix(start.radius ?? 0, end.radius ?? 0),
+    size: start.size && end.size ? mix(start.size, end.size) : undefined,
+    opacity: mix(start.opacity ?? 1, end.opacity ?? 1),
+  };
+};
 
 /** How an end of [name] shows now: itself, away while its copy flies, or fading in without one. */
 export const endLook = (

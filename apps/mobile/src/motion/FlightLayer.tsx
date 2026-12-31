@@ -119,6 +119,7 @@ function Copy({
   ease,
   progress,
   over,
+  shown,
   onDrawn,
 }: {
   part: FlightPart;
@@ -131,6 +132,7 @@ function Copy({
   progress: SharedValue<number>;
   /** The part it stays `under`. */
   over: Flight["parts"][string] | undefined;
+  shown: SharedValue<number>;
   onDrawn: () => void;
 }) {
   const { draw } = part;
@@ -164,7 +166,8 @@ function Copy({
           );
     return {
       // A source that moves stands for its copy until takeoff.
-      opacity: now !== undefined && progress.get() === 0 && turned.get() === 0 ? 0 : opacity,
+      opacity:
+        now !== undefined && progress.get() === 0 && turned.get() === 0 ? 0 : opacity * shown.get(),
       borderRadius,
       transform: [{ translateX }, { translateY: translateY + down }, { scaleX }, { scaleY }],
     };
@@ -354,8 +357,8 @@ export function FlightLayer() {
       importantForAccessibility="no-hide-descendants"
       style={StyleSheet.absoluteFill}
     >
-      {aloft.map(([key, { plan, parts, progress, turned }]) => (
-        <Fragment key={key}>
+      {aloft.map(([key, { plan, born, parts, progress, shown, turned }]) => (
+        <Fragment key={`${key}:${born}`}>
           {plan.progress === undefined ? null : (
             <EndsAtRest flight={key} progress={plan.progress} />
           )}
@@ -372,6 +375,7 @@ export function FlightLayer() {
                 ease={plan.ease ?? "inOut"}
                 progress={progress}
                 over={part.under === undefined ? undefined : parts[part.under]}
+                shown={shown}
                 onDrawn={() => flightDrawn(key, name)}
               />
             ) : null,

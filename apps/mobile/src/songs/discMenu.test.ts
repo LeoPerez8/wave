@@ -21,7 +21,12 @@ const [{ SongList, SongPreview }] = await loadWithStubs<[typeof import("./SongLi
         View: '"view"',
         useWindowDimensions: "() => ({ height: 800, fontScale: globalThis.waveFontScale ?? 1 })",
       },
-      "@/catalog/grid": { CELL: "8", BODY_LINE: "22", grid: "{ row: 56 }" },
+      "@/catalog/grid": {
+        CELL: "8",
+        DISC_MENU: "48",
+        discHeadHeight: "(_index, fontScale) => Math.max(48, Math.ceil(22 * fontScale) + 8)",
+        grid: "{ row: 56 }",
+      },
       "@/components/IconButton": { IconButton: '"iconButton"' },
       "@/components/Text": { Text: '"text"' },
       "@/motion/Press": { Press: '"press"' },

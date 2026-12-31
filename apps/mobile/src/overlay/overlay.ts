@@ -49,6 +49,11 @@ export interface OverlayRequest {
    * a veil (`OverlayFill`). Its content is rendered once, as with `keepsContent`.
    */
   readonly fills?: boolean;
+  /**
+   * The flight (`motion/flight.ts`) its card opens around and closes into: it shows as that
+   * arrives. What was pressed is in the card by then, so nothing is highlighted behind it.
+   */
+  readonly flight?: string;
   /** A full-window transition that drives its own opacity and movement. */
   readonly fillMotionMs?: number;
 }
@@ -188,7 +193,7 @@ export const openOverlay = (request: OverlayRequest): OverlayHandle => {
   // player callbacks remain invalid even though the held touch is cleared.
   if (entries.get().some((entry) => !entry.closing)) cancelHeldTouch();
   const id = nextId++;
-  const origin = originNow();
+  const origin = request.flight === undefined ? originNow() : undefined;
   if (origin?.menuAllowed !== undefined) traceLongPress(origin.key, "overlay-opened", `id=${id}`);
   const hosted = request.sheet === true && entries.get().length === 0 && prepared.get() === null;
   entries.update((list) => [...list, { id, request, closing: false, origin, hosted }]);
