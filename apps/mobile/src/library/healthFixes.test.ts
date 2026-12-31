@@ -92,6 +92,8 @@ test("Health retries a miss once and counts a successful file once across runs",
     trackNumber: 1,
     explicit: "clean",
   } as const;
+  const heard: [string, readonly string[]][] = [];
+  t.after(api.onSongLookedUp((path, lost) => heard.push([path, lost])));
   let calls = 0;
   t.mock.method(globalThis, "fetch", async () =>
     Response.json(
@@ -227,6 +229,7 @@ test("Health retries a miss once and counts a successful file once across runs",
   const placed = { ...song, trackNumber: null, path: "yt3.mp3", videoId: "placed" };
   await api.fixSongs([placed]);
   assert.deepEqual(places.at(-1), [7, null]);
+  assert.deepEqual(heard.at(-1), ["yt3.mp3", ["lyrics"]]);
   assert.equal(places.length, 3);
   // The album's other songs give its year; Library Health searches for the album for the rest.
   const { known } = (await import(boundary)) as unknown as {

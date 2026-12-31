@@ -61,6 +61,7 @@ import { autoFixing } from "./autoFix";
 import { leaveLibrary } from "./deleteSongs";
 import { deleteFilesOrFailed } from "./fileDeletions";
 import {
+  cancelledRunEnding,
   fixSongs,
   fixSongsRun,
   onFixSongsRunEnd,
@@ -535,8 +536,9 @@ export const followLibraryHealth = (): void => {
     }
   });
   onFixSongsRunEnd((end) => void runEnded(end));
-  onSongLookedUp((path, failed) => {
-    repairs.looked(path, failed);
+  countState.subscribe(recountRepairs);
+  onSongLookedUp((path, lost) => {
+    repairs.looked(path, lost);
     healthRepairs.set(repairs.now());
   });
   marks.onPulled(marksPulled);
@@ -593,7 +595,19 @@ const repairPaths = (health: LibraryHealth, problems: readonly HealthProblem[]) 
     ]),
   );
 
+/** The count changed: the labels of repairs already settled follow it. */
+const recountRepairs = (): void => {
+  const state = countState.get();
+  const settled = ONLINE_PROBLEMS.filter((problem) => repairs.now()[problem]?.left != null);
+  if (state.status !== "ready" || settled.length === 0) return;
+  repairs.recount(repairPaths(state.health, settled));
+  healthRepairs.set(repairs.now());
+};
+
 const runEnded = async (end: HealthRunEnd): Promise<void> => {
+  // Taken now: a Fix tapped during the count sends its own songs to another run.
+  const { sent } = healthView.get().run;
+  healthView.update((view) => ({ ...view, run: { ...view.run, sent: {} } }));
   repairs.end(end);
   healthRepairs.set(repairs.now());
   leaveInstrumentals();
@@ -602,7 +616,10 @@ const runEnded = async (end: HealthRunEnd): Promise<void> => {
   if (state.status !== "ready") return;
   repairs.settle(repairPaths(state.health, ONLINE_PROBLEMS));
   healthRepairs.set(repairs.now());
-  healthView.update((view) => ({ ...view, run: healthRunEnded(view.run, state.health, end) }));
+  healthView.update((view) => ({
+    ...view,
+    run: healthRunEnded({ ...view.run, sent }, state.health, end, view.run.sent),
+  }));
 };
 
 /**
@@ -661,6 +678,12 @@ export const undoLeaveAsIs = (id: number): void => {
  * page follows it; when it ends, the count is redone and the rows say what was looked up.
  */
 export const fixFromHealth = (problems: readonly HealthProblem[]): void => {
+  // A cancelled run takes no more songs, and its end would take these for its own.
+  const ending = cancelledRunEnding();
+  if (ending !== null) {
+    void ending.then(() => fixFromHealth(problems));
+    return;
+  }
   const state = countState.get();
   if (state.status !== "ready") return;
   const started = healthFixStarted(healthView.get().run, state.health, problems);

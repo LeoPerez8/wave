@@ -43,7 +43,9 @@ interface Edges {
   scanFinished: () => void;
   runEnded: (end: HealthRunEnd) => void;
   /** The run is done with the file at a path. */
-  looked: (path: string, failed: boolean) => void;
+  looked: (path: string, lost: string[]) => void;
+  /** While set, a cancelled run is winding down until it settles. */
+  winding: Promise<void> | null;
   /** Files the run learned are instrumentals. */
   wordless: Set<string>;
   toasts: string[];
@@ -111,7 +113,8 @@ const load = async (files: HealthFile[], stored: Edges["stored"] = new Map()) =>
       change: (c) => { for (const l of changes) l(c); },
       scanFinished: () => { for (const l of scans) l(); },
       runEnded: (end) => { for (const l of ends) l(end); },
-      looked: (path, failed) => { for (const l of looks) l(path, failed); },
+      looked: (path, lost) => { for (const l of looks) l(path, lost); },
+      winding: null,
       deferFree: false,
       freeTurns: [],
       free: () => { const turns = edges.freeTurns.splice(0); for (const run of turns) run(); },
@@ -147,6 +150,7 @@ const load = async (files: HealthFile[], stored: Edges["stored"] = new Map()) =>
     edges.wordless = new Set();
     export const takeInstrumentals = () => new Set(edges.wordless);
     export const onFixSongsRunEnd = (l) => { ends.add(l); return () => ends.delete(l); };
+    export const cancelledRunEnding = () => edges.winding;
     export const onSongLookedUp = (l) => { looks.add(l); return () => looks.delete(l); };
     export const onLibraryChange = (l) => { changes.add(l); return () => changes.delete(l); };
     export const onScanFinished = (l) => { scans.add(l); return () => scans.delete(l); };
@@ -872,11 +876,11 @@ test("each problem's repair counts the files the run looks up, and settles with 
   health.followLibraryHealth();
   await settle();
   health.fixFromHealth(["lyrics", "genre"]);
-  edges.looked("/music/2.mp3", false);
-  edges.looked("/music/1.mp3", true);
+  edges.looked("/music/2.mp3", []);
+  edges.looked("/music/1.mp3", ["lyrics"]);
   assert.equal(health.healthRepairs.get().lyrics?.done, 2);
   assert.equal(health.healthRepairs.get().genre?.done, 1);
-  edges.looked("/music/3.mp3", false);
+  edges.looked("/music/3.mp3", []);
   edges.files = [file(1, { hasLyrics: false }), file(2), file(3, { hasLyrics: false })];
   edges.runEnded("done");
   assert.equal(health.healthRepairs.get().lyrics?.left, null, "not counted yet");
@@ -885,4 +889,61 @@ test("each problem's repair counts the files the run looks up, and settles with 
   assert.deepEqual([lyrics?.left, lyrics?.failed, genre?.left], [2, 1, 0]);
   health.forgetDoneRepairs();
   assert.deepEqual(Object.keys(health.healthRepairs.get()), ["lyrics"]);
+});
+
+test("Fix tapped while an ended run is counted keeps its own run (#3346)", async () => {
+  for (const end of ["cancelled", "done"] as const) {
+    const { edges, health } = await load([file(1, { hasLyrics: false }), file(2, { genre: null })]);
+    health.followLibraryHealth();
+    await settle();
+    health.fixFromHealth(["lyrics"]);
+    edges.fixSongsRun.set({ status: "running", done: 0, total: 1 });
+    const read = held();
+    edges.hold.all = read.promise;
+    edges.fixSongsRun.set({ status: "idle" });
+    edges.runEnded(end);
+    health.fixFromHealth(["genre"]);
+    edges.fixSongsRun.set({ status: "running", done: 0, total: 1 });
+    read.release();
+    await settle();
+    const { run } = health.healthView.get();
+    assert.equal(health.healthRunning(health.healthView.get()), true, end);
+    assert.deepEqual(run.sent, { genre: [2] });
+    assert.deepEqual(run.lookedUp, end === "done" ? { lyrics: [1] } : {});
+    assert.equal(health.healthRepairs.get().genre?.endedAt, null);
+  }
+});
+
+test("Fix tapped while a cancelled run winds down waits for its end (#3346)", async () => {
+  const { edges, health } = await load([file(1, { hasLyrics: false }), file(2, { genre: null })]);
+  health.followLibraryHealth();
+  await settle();
+  health.fixFromHealth(["lyrics"]);
+  const wound = held();
+  edges.winding = wound.promise;
+  health.fixFromHealth(["genre"]);
+  edges.runEnded("cancelled");
+  edges.winding = null;
+  wound.release();
+  await settle();
+  assert.deepEqual(health.healthView.get().run.sent, { genre: [2] });
+  assert.equal(health.healthRepairs.get().genre?.total, 1);
+  assert.deepEqual(edges.fixed, [[1], [2]]);
+});
+
+test("an ended repair's label follows Leave as Is and songs that come in (#3346)", async () => {
+  const songs = [file(1, { hasLyrics: false }), file(2, { hasLyrics: false }), file(3)];
+  const { edges, health } = await load(songs);
+  health.followLibraryHealth();
+  await settle();
+  health.fixFromHealth(["lyrics"]);
+  for (const id of [1, 2]) edges.looked(`/music/${id}.mp3`, []);
+  edges.runEnded("done");
+  await settle();
+  assert.equal(health.healthRepairs.get().lyrics?.left, 2);
+  health.leaveAsIs("lyrics", [1]);
+  assert.equal(health.healthRepairs.get().lyrics?.left, 1);
+  edges.files = [...songs, file(4, { hasLyrics: false })];
+  await health.countLibraryHealth();
+  assert.equal(health.healthRepairs.get().lyrics, undefined);
 });

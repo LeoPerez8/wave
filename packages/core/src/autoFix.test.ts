@@ -16,6 +16,7 @@ import {
   missingProblems,
   missingTags,
   nextAutoFixMs,
+  problemsLost,
   type AutoFixSong,
   type FoundTags,
 } from "./index.ts";
@@ -212,4 +213,34 @@ it("the next batch comes soon, later when there is nothing to do, and closed onl
   }
   assert.equal(minutes(nextAutoFixMs("off", false)), 10);
   assert.equal(nextAutoFixMs("off", true), null);
+});
+
+describe("problemsLost", () => {
+  const lacking = song(1, { hasLyrics: false, year: null });
+
+  it("is what a song lacks whose service didn't answer", () => {
+    assert.deepEqual(problemsLost(lacking, { kind: "notFound" }, ["place"]), ["lyrics"]);
+    assert.deepEqual(problemsLost(lacking, { kind: "notFound" }, ["place", "lyrics"]), []);
+    assert.deepEqual(problemsLost(lacking, { kind: "failed", reason: "lookup" }, []), [
+      "lyrics",
+      "place",
+    ]);
+  });
+
+  it("is everything when the file couldn't be written", () => {
+    const failed = { kind: "failed", reason: "write" } as const;
+    assert.deepEqual(problemsLost(lacking, failed, ["lyrics", "place"]).toSorted(), [
+      "cover",
+      "genre",
+      "lyrics",
+      "place",
+    ]);
+  });
+
+  it("has a genre to replace only when the song failed: none of its lookups is for it", () => {
+    const replaced = { ...lacking, genreReplacement: "Funk" };
+    assert.deepEqual(problemsLost(replaced, { kind: "notFound" }, ["place", "lyrics"]), []);
+    const silent = problemsLost(replaced, { kind: "failed", reason: "lookup" }, []);
+    assert.ok(silent.includes("genre"));
+  });
 });

@@ -491,6 +491,15 @@ describe("a Fix run from Library Health", () => {
     assert.equal(healthFixStarted(stopped, health, ["cover"]).state.stopped, null);
   });
 
+  it("keeps what another run was sent while the ended one was counted", () => {
+    const { state } = healthFixStarted(NO_HEALTH_RUN, health, ["cover"]);
+    const ended = healthRunEnded(state, health, "done", { cover: [1], lyrics: [2, 3] });
+    assert.deepEqual(ended.sent, { cover: [1], lyrics: [2, 3] });
+    assert.deepEqual(Object.keys(ended.lookedUp), ["cover"]);
+    const stopped = healthRunEnded(state, health, { unreachable: ["Deezer"] }, { cover: [1] });
+    assert.equal(stopped.stopped, null, "it is being tried again");
+  });
+
   it("stops on the row whose service didn't answer, and names that service", () => {
     const { state } = healthFixStarted(NO_HEALTH_RUN, health, ["cover", "lyrics"]);
     // Deezer answered; LRCLIB didn't.
