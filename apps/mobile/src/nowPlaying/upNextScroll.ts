@@ -11,7 +11,7 @@ export type UpNextScroller = {
 const AT_START = 8;
 
 /** Whether [scroll] sits at the [start] of Up Next. */
-export const isAtStart = (scroll: number, start: number): boolean => {
+const isAtStart = (scroll: number, start: number): boolean => {
   "worklet";
   return Math.abs(scroll - start) < AT_START;
 };
