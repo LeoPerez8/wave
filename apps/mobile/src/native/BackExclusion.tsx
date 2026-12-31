@@ -9,5 +9,6 @@ const Exclusion =
 
 /** Fills its parent, where a drag from the screen's edge isn't Android's Back. */
 export function BackExclusion() {
-  return Exclusion && <Exclusion pointerEvents="none" style={StyleSheet.absoluteFill} />;
+  if (Exclusion === null) return null;
+  return <Exclusion pointerEvents="none" style={StyleSheet.absoluteFill} />;
 }
