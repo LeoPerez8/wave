@@ -3,7 +3,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { createElement, Fragment, Profiler, type ComponentProps } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { flightStubs, phone, viewAt } from "../perf/flightPhoneStub.ts";
+import { drawnStyle, flightStubs, phone, viewAt } from "../perf/flightPhoneStub.ts";
 import {
   countingReanimated,
   iconStubs,
@@ -349,6 +349,21 @@ for (const kind of ["library", "stream"] as const) {
     assert.equal(rows + since().rows, 120);
   });
 }
+
+test("from the player the page's words come once its ground covers the screen under it", async () => {
+  fly();
+  await mount(model("library", 3));
+  const words = () => {
+    let view = tree!.root.find((node) => (node.type as unknown) === "list").parent;
+    while (view && drawnStyle(view.props["style"])["flex"] !== 1) view = view.parent;
+    return drawnStyle(view?.props["style"])["opacity"];
+  };
+  await drawn();
+  await pass(300);
+  assert.equal(words(), 0);
+  await pass(330);
+  assert.equal(words(), 1, "there before the cover lands");
+});
 
 test("the rows that follow the first four come in one short fade", async () => {
   await mount(model("library", 120));

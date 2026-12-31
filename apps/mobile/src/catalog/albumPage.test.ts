@@ -81,6 +81,7 @@ const [{ AlbumPage }, { useLibraryAlbumPage }] = await loadWithStubs<
     "PlayShuffleSkeleton",
     "TrackSkeletons",
   ),
+  "@/motion/FlightFade": stubModule("export const FlightFade = ({ children }) => children;"),
   "@/motion/FlightLayer": stubModule(`
     export const FlightEnd = ({ children }) => children;
     export const useFlightProgress = () => ({ get: () => 1 }), useFlightLanded = () => true;

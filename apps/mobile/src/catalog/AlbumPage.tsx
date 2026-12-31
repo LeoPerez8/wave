@@ -33,6 +33,8 @@ import { openDiscActions } from "@/library/DiscActions";
 import { useDragSelectPreview } from "@/library/dragSelectPreview";
 import { useLocalisation } from "@/localisation/localisation";
 import { Crossfade } from "@/motion/Crossfade";
+import { FlightFade } from "@/motion/FlightFade";
+import { usePageFlight } from "@/motion/pageFlight";
 import { useRowArrivals } from "@/motion/rowArrivals";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
@@ -166,6 +168,12 @@ export function AlbumPage({
   );
 }
 
+/**
+ * The part of the player's flight in which the words come: once the page's ground covers the screen
+ * the closing player uncovers, whose words would be read through them.
+ */
+const WORDS_COME = [0.5, 0.85] as const;
+
 function AlbumSongs({ model, sharedAlbumId }: { model: AlbumPageModel; sharedAlbumId?: number }) {
   const { strings } = useLocalisation();
   const { context, credit, head, quiet } = model;
@@ -173,6 +181,8 @@ function AlbumSongs({ model, sharedAlbumId }: { model: AlbumPageModel; sharedAlb
   const items = useMemo(() => albumPageItems(songs), [songs]);
   const { arrivalOf, moveRow } = useRowArrivals(items, itemKey);
   const { flight, settle } = useAlbumLanding(context);
+  // Only that of a page it opens: one open already has its words in sight.
+  const opener = usePageFlight();
   const { rows: openingRows, styleOf, release } = useAlbumOpening(items, itemKey, flight);
   const decorateRow = useCallback(
     (row: ReactNode, item: Item) => {
@@ -248,69 +258,71 @@ function AlbumSongs({ model, sharedAlbumId }: { model: AlbumPageModel; sharedAlb
   const quietInPlace = quiet !== null && songs.length === 0 && !loading;
 
   return (
-    <SongList
-      {...listProps}
-      ref={list}
-      className="flex-1"
-      stagedRows
-      openingRows={openingRows}
-      onScrollBeginDrag={onScrollBeginDrag}
-      data={items}
-      itemLayoutAnimation={moveRow}
-      decorateRow={decorateRow}
-      extraData={decorateRow}
-      keyExtractor={itemKey}
-      song={source}
-      context={context}
-      selection={rowSelection}
-      dragSelect={dragSelect}
-      onPlay={(item) => {
-        if (item.type === "song") void playPage(listed, item.index, context);
-      }}
-      onMenu={(item, options) => {
-        if (item.type === "disc")
-          openDiscActions(
-            discAlbum,
-            item.disc,
-            item.songs.map((entry) => entry.song),
-          );
-        else openMixedSongActions(item.entry.song, options);
-      }}
-      onSongSwipe={(item, shown) => {
-        if (item.type === "song") runMixedSongSwipe(item.entry.song, shown);
-      }}
-      contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
-      ListHeaderComponent={
-        <CompactTitleHead>
-          <>
-            {/* With nothing known and nothing read, the quiet state stands alone. */}
-            {!(quietInPlace && head === undefined) && (
-              <AlbumBackCover
-                title={head?.title}
-                flight={flight}
-                artworkUri={head?.artworkUri}
-                artist={head?.artist ?? null}
-                transitionKey={sharedAlbumId === undefined ? undefined : `album:${sharedAlbumId}`}
-                furniture={model.info}
-                loading={headLoading}
-                download={loading ? null : listDownloadAction(model.download.button)}
-                progress={model.download}
-                onPlay={headLoading || quietInPlace ? null : play}
-              />
-            )}
-            {quietInPlace && (
-              <QuietState offline={quiet.reason === "offline"} retry={quiet.retry} />
-            )}
-          </>
-        </CompactTitleHead>
-      }
-      ListFooterComponent={
-        loading || model.songs === undefined || model.reading ? (
-          <TrackSkeletons leading="number" />
-        ) : quiet !== null && !quietInPlace ? (
-          <QuietFooter line={quietLine(quiet.reason, strings)} retry={quiet.retry} />
-        ) : null
-      }
-    />
+    <FlightFade flight={opener} window={WORDS_COME} fills>
+      <SongList
+        {...listProps}
+        ref={list}
+        className="flex-1"
+        stagedRows
+        openingRows={openingRows}
+        onScrollBeginDrag={onScrollBeginDrag}
+        data={items}
+        itemLayoutAnimation={moveRow}
+        decorateRow={decorateRow}
+        extraData={decorateRow}
+        keyExtractor={itemKey}
+        song={source}
+        context={context}
+        selection={rowSelection}
+        dragSelect={dragSelect}
+        onPlay={(item) => {
+          if (item.type === "song") void playPage(listed, item.index, context);
+        }}
+        onMenu={(item, options) => {
+          if (item.type === "disc")
+            openDiscActions(
+              discAlbum,
+              item.disc,
+              item.songs.map((entry) => entry.song),
+            );
+          else openMixedSongActions(item.entry.song, options);
+        }}
+        onSongSwipe={(item, shown) => {
+          if (item.type === "song") runMixedSongSwipe(item.entry.song, shown);
+        }}
+        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
+        ListHeaderComponent={
+          <CompactTitleHead>
+            <>
+              {/* With nothing known and nothing read, the quiet state stands alone. */}
+              {!(quietInPlace && head === undefined) && (
+                <AlbumBackCover
+                  title={head?.title}
+                  flight={flight}
+                  artworkUri={head?.artworkUri}
+                  artist={head?.artist ?? null}
+                  transitionKey={sharedAlbumId === undefined ? undefined : `album:${sharedAlbumId}`}
+                  furniture={model.info}
+                  loading={headLoading}
+                  download={loading ? null : listDownloadAction(model.download.button)}
+                  progress={model.download}
+                  onPlay={headLoading || quietInPlace ? null : play}
+                />
+              )}
+              {quietInPlace && (
+                <QuietState offline={quiet.reason === "offline"} retry={quiet.retry} />
+              )}
+            </>
+          </CompactTitleHead>
+        }
+        ListFooterComponent={
+          loading || model.songs === undefined || model.reading ? (
+            <TrackSkeletons leading="number" />
+          ) : quiet !== null && !quietInPlace ? (
+            <QuietFooter line={quietLine(quiet.reason, strings)} retry={quiet.retry} />
+          ) : null
+        }
+      />
+    </FlightFade>
   );
 }

@@ -47,6 +47,7 @@ rows and the player.
     landing can't be seen.
   - A slow phone starts later or only fades. It never shows half a flight, and a frame it draws late
     never makes one jump.
+  - The album opened from the player shows its words once its ground covers the screen under them.
   - The page's first frame is its head and the rows in sight. The other rows, and what is read
     meanwhile, show once the flight has landed.
   - A flight that can't meet this is dropped for the standard transition.
