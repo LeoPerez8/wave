@@ -47,6 +47,8 @@ rows and the player.
     strip of the old screen beside it.
   - Going back, the picture stands still until it covers its place on the page, then moves. What it
     covered there goes with the page's picture and never shows again beside it.
+  - Only the page opening or closing moves it. Find may take the head off the page and put it back: the
+    picture goes and comes with the head, and nothing flies.
   - The picture leads. Without it the whole flight gives way to the page's fade: a name never flies
     alone.
   - A copy keeps one picture and one crop all the way and dissolves into the page's own, so its

@@ -152,6 +152,11 @@ export interface FlightPlan {
    * pictures, loaded already.
    */
   readonly keeps?: boolean | undefined;
+  /**
+   * It opens a stack page (`startPageFlight`), and only that page's own leaving takes it home: a head
+   * that Find takes out of the page meanwhile doesn't.
+   */
+  readonly opensPage?: boolean | undefined;
   /** Its sources scroll under the floating chrome: one the chrome covers isn't flown. */
   readonly underChrome?: boolean | undefined;
   /** It arrived at its destination, or back home. */
@@ -562,6 +567,8 @@ export const landFlight = (key: string, name: string, to: FlightPlace): void => 
     else if (measured !== undefined) queueMicrotask(() => dropWaiting(key, flight.leg));
     return;
   }
+  // Put back out of sight, on a page scrolled past it: Back asks this one where it is by then.
+  if (flight.stage === "resting" && measured === undefined) put(key, place({ ...part, to }), true);
   if (flight.towards === "from" || rect === undefined) return;
   if (flight.stage === "loading") {
     put(key, place(withTo({ ...part, to }, rect)), true);
@@ -647,8 +654,11 @@ export const returnFlight = (
   return true;
 };
 
-/** Its destination is unmounting: read where it was while it still can be, then fly home. */
-export const leaveFlight = (key: string): void => {
+/**
+ * Its destination is unmounting: read where it was while it still can be, then fly home. [pageStays]:
+ * whether the page it is on stays open, asked once the commit under way is done.
+ */
+export const leaveFlight = (key: string, pageStays: () => boolean = () => false): void => {
   const flight = flights.get().get(key);
   if (flight === undefined) return;
   const last = new Map(
@@ -662,6 +672,11 @@ export const leaveFlight = (key: string): void => {
     const drawnAnew = ([name, { to }]: [string, PartState]) =>
       to !== undefined && to !== flight.parts[name]?.to;
     if (Object.entries(now.parts).some(drawnAnew)) return;
+    if (now.plan.opensPage && pageStays()) {
+      const lands = Object.values(now.parts).some(({ to }) => to && measure(to.at));
+      if (now.stage !== "resting" && !lands) endFlight(key);
+      return;
+    }
     put(key, {
       ...now,
       parts: mapParts(now, (part, name) => {

@@ -3,6 +3,7 @@ import { Image } from "expo-image";
 import {
   Fragment,
   useCallback,
+  useContext,
   useEffect,
   useInsertionEffect,
   useLayoutEffect,
@@ -55,6 +56,7 @@ import {
   type FlightLeg,
 } from "./flightPath";
 import type { Measurable } from "./measureRect";
+import { PageLeaving } from "./pageLeaving";
 
 /** The share of its way by which a flown image has what lies over it. */
 const COVERED_BY = 0.12;
@@ -638,6 +640,7 @@ export function FlightEnd({
   children?: ReactNode;
 }) {
   const view = useRef<ComponentRef<typeof View>>(null);
+  const page = useContext(PageLeaving);
   const flight = useFlight(key);
   const look = endLook(flight, part, end);
   // Changes with each flight that comes looking for this end.
@@ -662,8 +665,9 @@ export function FlightEnd({
   useInsertionEffect(() => {
     if (end !== "to" || stays) return undefined;
     // Closed along with the page over it, it isn't what leaves the screen: nothing flies from it.
-    return () => (inSight.current ? leaveFlight(key) : settleFlight(key));
-  }, [key, end, stays]);
+    const pageStays = () => page?.current === false;
+    return () => (inSight.current ? leaveFlight(key, pageStays) : settleFlight(key));
+  }, [key, end, stays, page]);
   // As it's removed, this one ends after the one above.
   useLayoutEffect(() => {
     inSight.current = true;
