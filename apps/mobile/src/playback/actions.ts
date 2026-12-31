@@ -30,6 +30,7 @@ import { songHasFile, type PlayableSongRow, type SongRow } from "@wave/client";
 import { appRuntime } from "@/library/runtime";
 import { currentLocalisation } from "@/localisation/localisation";
 import { setShuffleKind } from "@/settings/shuffleKind";
+import { coversOf, showRemoved } from "@/nowPlaying/removedCovers";
 import { showUndoToast } from "@/overlay/undoToast";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { downloadMissingSongs } from "@/ytmusic/YtDownloads";
@@ -513,18 +514,21 @@ export const moveQueueEntry = (move: UpNextMove): Promise<void> =>
 
 /**
  * Removes these entries (Up Next's ×, songs checked in the Queue) in one step; the playing one
- * stays. A toast says so, and its Undo puts them back in their places (Core's
+ * stays. A toast with their covers says so, and its Undo puts them back in their places (Core's
  * `undoRemoveEntries`).
  */
 export const removeQueueEntries = async (keys: readonly string[]): Promise<void> => {
   const before = queueState.get();
-  await dispatch({ type: "removeEntries", keys });
   const asked = new Set(keys);
+  const covers = coversOf(before.entries.filter(({ key }) => asked.has(key)));
+  await dispatch({ type: "removeEntries", keys });
   const removed = new Set(queueState.get().removed?.map((entry) => entry.key));
   const gone = before.entries.flatMap(({ key }) => (asked.has(key) && removed.has(key) ? key : []));
   if (gone.length === 0) return;
-  void showUndoToast(
+  showRemoved(
     currentLocalisation().strings.playbackText.removedFromQueue(gone.length),
+    gone,
+    covers,
     () => void dispatch({ type: "undoRemoveEntries", keys: gone, before }),
   );
 };

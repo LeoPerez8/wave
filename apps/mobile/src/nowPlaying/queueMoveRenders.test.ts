@@ -101,6 +101,12 @@ const [
   "./useRequestLanding": stubModule(
     `const none = new Set(); export const useRequestLanding = () => ({ landing: none, end() {} });`,
   ),
+  "./removedCovers": stubModule(
+    `const none = new Set(); export const useRemovedCovers = () => ({ away: none, restored: none, end() {} });`,
+  ),
+  "./nextSong": stubModule(
+    `export const useNextSong = () => {}, headerLines = null; export const NextSongEnd = ({ children }) => children;`,
+  ),
   "@/motion/MotionSwap": stubModule(`export const MotionSwap = ({ children }) => children;`),
   "react-native-reanimated": stubModule(`
       export * from ${reanimated};
@@ -444,6 +450,26 @@ test("a position change re-renders only the Queue rows whose state changed (#144
     assert.equal(style.transform[0]!.translateY, 0, "the row's place followed the queue");
   } finally {
     await act(() => renderer?.unmount());
+  }
+});
+
+test("the rows move up a place as the next song plays, but not where the list was scrolled", async () => {
+  const renderer = await drawQueue(queueAt(1));
+  const height = () =>
+    (scope().list!.getFixedItemSize as (row: object) => number)({ kind: "upNext" });
+  try {
+    const start = scope().list!.initialScrollOffset as number;
+    scope().scroll!.set(start);
+    scope().scrolledTo = undefined;
+    await act(() => show(queueAt(2)));
+    assert.equal(scope().scrolledTo, start + height(), "the list stays at the start of Up Next");
+
+    scope().scroll!.set(start + 3 * height());
+    scope().scrolledTo = undefined;
+    await act(() => show(queueAt(3)));
+    assert.equal(scope().scrolledTo, undefined);
+  } finally {
+    await act(() => renderer.unmount());
   }
 });
 

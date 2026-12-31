@@ -9,7 +9,7 @@ import {
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -25,6 +25,8 @@ import { Text } from "@/components/Text";
 import { seekTo } from "@/playback/actions";
 import { positionState } from "@/playback/Player";
 import { currentPositionMs, queueState } from "@/playback/Queue";
+
+import { SkipComet } from "./SkipComet";
 
 /** How long the label stays once the jumps stop, before it fades. */
 const LABEL_LINGER_MS = 600;
@@ -117,7 +119,8 @@ export const restartSong = (): void => {
 /**
  * The label over a held Next or Previous: the seconds moved so far (+10 s,
  * −5 s). It rises into view with the first jump, stays while the jumps run,
- * and fades a moment after they stop; under reduce motion it only fades.
+ * and fades a moment after they stop; under reduce motion it only fades. The ring round the button
+ * (`SkipComet`) comes and goes with it.
  * Screen readers skip it: the button's actions say what happened.
  */
 export function HoldSkipLabel({
@@ -149,22 +152,36 @@ export function HoldSkipLabel({
     opacity: shown.get(),
     transform: [{ translateY: reduceMotion ? 0 : (1 - risen.get()) * LABEL_RISE }],
   }));
+  const ring = useAnimatedStyle(() => ({ opacity: shown.get() }));
   const seconds = holdSkipSeconds(state.movedMs);
   return (
-    <View
-      pointerEvents="none"
-      importantForAccessibility="no-hide-descendants"
-      accessibilityElementsHidden
-      className="absolute items-center"
-      style={{ bottom: "100%", left: -CELL * 4, right: -CELL * 4 }}
-    >
-      <Animated.View style={style}>
-        <Text variant="footnote" weight={500} tabular>
-          {direction === "forward"
-            ? strings.playbackText.holdSkipForward(seconds)
-            : strings.playbackText.holdSkipBack(seconds)}
-        </Text>
-      </Animated.View>
-    </View>
+    <>
+      {jumps === 0 ? null : (
+        <Animated.View
+          pointerEvents="none"
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+          style={[StyleSheet.absoluteFill, ring]}
+        >
+          <SkipComet direction={direction} movedMs={state.movedMs} />
+        </Animated.View>
+      )}
+      <View
+        pointerEvents="none"
+        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
+        className="absolute items-center"
+        // Clear of the ring, which reaches a little over the button.
+        style={{ bottom: "100%", left: -CELL * 4, right: -CELL * 4, paddingBottom: CELL * 1.5 }}
+      >
+        <Animated.View style={style}>
+          <Text variant="footnote" weight={500} tabular>
+            {direction === "forward"
+              ? strings.playbackText.holdSkipForward(seconds)
+              : strings.playbackText.holdSkipBack(seconds)}
+          </Text>
+        </Animated.View>
+      </View>
+    </>
   );
 }

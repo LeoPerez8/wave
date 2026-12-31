@@ -41,6 +41,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type ComponentProps,
   type ComponentRef,
 } from "react";
 import { ActivityIndicator, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -86,6 +87,7 @@ import { HighlightedLine, MoreInsights, NO_HIGHLIGHTS, lineAnnotations } from ".
 import type { LibraryFile } from "./hooks";
 import { KaraokeScreenOn } from "./KaraokeScreenOn";
 import {
+  LINE_FONT,
   PinchableLyrics,
   SUNG_MARK_STYLE,
   useLyricsScaleStyles,
@@ -101,6 +103,7 @@ import { geniusAboutKey, useGenius, type GeniusAboutCard } from "./useGenius";
 import { useLibraryLyrics, type LibraryLyricsShown } from "./useLibraryLyrics";
 import { useLyricsTranslation, type TranslationShown } from "./useLyricsTranslation";
 import { useNonDLyrics, type NonDLyricsShown } from "./useNonDLyrics";
+import { useVerseNotes, verseComesBack, type VerseSource } from "./verseNote";
 import { lyricAnchorScrollOffset, lyricMotionRectsVisible } from "./lyricsMotion";
 
 /** Where the sung line rests, as a fraction of the view's height from its top. */
@@ -353,6 +356,11 @@ type LineProps = {
   translating: boolean;
   /** Genius's annotated fragments on it (none while Share picks lines). */
   highlights: readonly GeniusHighlight[];
+  /** Its words are the title of the note open on it. */
+  away: boolean;
+  /** Where a hold finds what it draws; none for a line without highlights. */
+  verse: VerseSource | undefined;
+  onHold: (index: number) => void;
   onSeek: (line: LyricLine, index: number) => void;
   onPick: (index: number) => void;
   onLayoutLine: (index: number, y: number, height: number) => void;
@@ -377,7 +385,8 @@ function KaraokeText({
   line,
   highlights,
   sizes,
-}: {
+  ...text
+}: Pick<ComponentProps<typeof Text>, "ref" | "onTextLayout"> & {
   dimTone: string;
   line: LyricLine;
   highlights: readonly GeniusHighlight[];
@@ -396,6 +405,7 @@ function KaraokeText({
   const wordStarts = useMemo(() => (line.words ?? []).map((word) => word.start), [line.words]);
   return (
     <Text
+      {...text}
       variant="title2"
       weight={500}
       tone="none"
@@ -432,6 +442,9 @@ const SyncedLine = memo(function SyncedLine({
   translation,
   translating,
   highlights,
+  away,
+  verse,
+  onHold,
   onSeek,
   onPick,
   onLayoutLine,
@@ -459,6 +472,7 @@ const SyncedLine = memo(function SyncedLine({
   const tint = useAnimatedStyle(() => ({
     color: interpolateColor(lit.get(), [0, 1], [dim, foreground]),
   }));
+  const drawn = useVerseText(verse, index);
   const translationTint = useAnimatedStyle(() => ({
     color: interpolateColor(lit.get(), [0, 1], [dim, picking ? translationLit : dimTone]),
   }));
@@ -496,7 +510,7 @@ const SyncedLine = memo(function SyncedLine({
               : strings.playbackText.playsFromThisLine
         }
         accessibilityState={{ selected: on }}
-        {...lineAnnotations(highlights)}
+        {...lineAnnotations(highlights, () => onHold(index))}
         onPress={() => (picking ? onPick(index) : onSeek(line, index))}
         // Picking gives its own haptic, another one for a tap that can't select.
         haptic={picking ? undefined : "selection"}
@@ -506,24 +520,33 @@ const SyncedLine = memo(function SyncedLine({
         {picking && <PickedGround picked={selected} />}
         {/* The room around the words grows with them; the backdrop around it stays the Press's. */}
         <Animated.View style={sizes.syncedLine}>
-          {line.text === "" ? (
-            <PauseDots current={!picking && current} />
-          ) : karaoke && current && !picking ? (
-            <KaraokeText line={line} highlights={highlights} dimTone={dimTone} sizes={sizes} />
-          ) : (
-            <MotionSwap swapKey={highlights.length > 0 ? "highlighted" : "plain"} wraps>
-              <Text
-                verbatim
-                variant="title2"
-                weight={500}
-                tone="none"
-                animated
-                style={[sizes.words, tint]}
-              >
-                <HighlightedLine text={line.text} highlights={highlights} />
-              </Text>
-            </MotionSwap>
-          )}
+          <View style={away ? AWAY : undefined}>
+            {line.text === "" ? (
+              <PauseDots current={!picking && current} />
+            ) : karaoke && current && !picking ? (
+              <KaraokeText
+                {...drawn}
+                line={line}
+                highlights={highlights}
+                dimTone={dimTone}
+                sizes={sizes}
+              />
+            ) : (
+              <MotionSwap swapKey={highlights.length > 0 ? "highlighted" : "plain"} wraps>
+                <Text
+                  {...drawn}
+                  verbatim
+                  variant="title2"
+                  weight={500}
+                  tone="none"
+                  animated
+                  style={[sizes.words, tint]}
+                >
+                  <HighlightedLine text={line.text} highlights={highlights} />
+                </Text>
+              </MotionSwap>
+            )}
+          </View>
           <LineTranslation loading={translating}>
             {translation !== null ? (
               <Text
@@ -544,6 +567,24 @@ const SyncedLine = memo(function SyncedLine({
     </Animated.View>
   );
 });
+
+const AWAY = { opacity: 0 } as const;
+
+/** What tells [verse] how the text of the line at [index] is drawn; nothing without notes. */
+const useVerseText = (verse: VerseSource | undefined, index: number) =>
+  useMemo(
+    () =>
+      verse === undefined
+        ? {}
+        : {
+            ref: (text: Parameters<VerseSource["view"]>[1]) => verse.view(index, text),
+            onTextLayout: (event: Parameters<VerseSource["rows"]>[1]) => verse.rows(index, event),
+          },
+    [verse, index],
+  );
+
+/** How long a slide to the sung line may take to end. */
+const SLIDE_MS = 500;
 
 /** Scrolls the lyrics from JavaScript (a pinch scrolls them on the UI thread). */
 const scrollLyricsTo = (
@@ -643,6 +684,7 @@ function SyncedLyrics({
   } | null>(null);
   // Where the sung line and the first line sit, for a pinch on the UI thread (`PinchableLyrics`).
   const sungTop = useSharedValue(-1);
+  const sungBottom = useSharedValue(-1);
   const linesTop = useSharedValue(0);
   const sungMark = useAnimatedRef<View>();
   // The line a pinch holds still keeps the mark while the song moves on to the next one.
@@ -661,15 +703,30 @@ function SyncedLyrics({
   // The sung line, for scrolls that start outside a render (timers, layout callbacks).
   const currentIndex = useRef(index);
 
+  const slide = useRef({ to: 0, since: 0 });
+  const notes = useVerseNotes({
+    lyrics: lines,
+    annotations: isPicking ? null : annotations,
+    viewport: scroll,
+    size: () => LINE_FONT.fontSize * scale.get(),
+    colourOf: (at) => (at === currentIndex.current ? undefined : dimTone),
+    settle: () =>
+      Date.now() - slide.current.since < SLIDE_MS ? slide.current.to - scrollOffset.current : 0,
+  });
+
   const step = useCallback(
     (event: LyricsFollowEvent) => {
       const { state, move } = lyricsFollowStep(follow.current, event);
       follow.current = state;
-      if (move === "stay" || pinching.current || !isPlayheadLive() || height === 0) return;
+      if (move === "stay" || pinching.current || verseComesBack()) return;
+      if (!isPlayheadLive() || height === 0) return;
       const at = currentIndex.current;
       const y = at < 0 ? 0 : offsets.current[at]?.y;
       if (y === undefined) return;
-      scrollLyricsTo(scroll, Math.max(0, y - height * ANCHOR), move === "slide" && !reduceMotion);
+      const to = Math.max(0, y - height * ANCHOR);
+      const slides = move === "slide" && !reduceMotion;
+      if (slides) slide.current = { to, since: Date.now() };
+      scrollLyricsTo(scroll, to, slides);
       if (move === "place") follow.current = lyricsFollowStep(state, "placed").state;
     },
     [height, reduceMotion, scroll],
@@ -684,9 +741,11 @@ function SyncedLyrics({
   /** Tells a pinch where the sung line and the first line sit now. */
   const publishTops = useCallback((): void => {
     const at = currentIndex.current;
-    sungTop.set(at < 0 ? -1 : (offsets.current[at]?.y ?? -1));
+    const line = at < 0 ? undefined : offsets.current[at];
+    sungTop.set(line?.y ?? -1);
+    sungBottom.set(line === undefined ? -1 : line.y + line.height);
     linesTop.set(offsets.current[0]?.y ?? 0);
-  }, [sungTop, linesTop]);
+  }, [sungTop, sungBottom, linesTop]);
 
   // Translation can add or remove height above the sung line. Remember its old
   // content coordinate so the layout callback can compensate the scroll once.
@@ -706,6 +765,14 @@ function SyncedLyrics({
     if (!pinching.current) publishTops();
     step("lineChanged");
   }, [index, step, publishTops]);
+
+  // The song may have moved on while a line came back to its place.
+  const { away } = notes;
+  const lifted = useRef(false);
+  useEffect(() => {
+    if (lifted.current && away.size === 0) step("lineChanged");
+    lifted.current = away.size > 0;
+  }, [away, step]);
 
   const stopResume = useCallback((): void => {
     if (resume.current !== null) clearTimeout(resume.current);
@@ -816,6 +883,7 @@ function SyncedLyrics({
       scale={scale}
       scroll={scroll}
       sungTop={sungTop}
+      sungBottom={sungBottom}
       sungLine={sungMark}
       linesTop={linesTop}
       onPinchStart={onPinchStart}
@@ -878,6 +946,9 @@ function SyncedLyrics({
           selected={picking?.isSelected(at) ?? false}
           {...translations[at]!}
           highlights={isPicking ? NO_HIGHLIGHTS : (annotations?.lines[at] ?? NO_HIGHLIGHTS)}
+          away={away.has(at)}
+          verse={(annotations?.lines[at]?.length ?? 0) > 0 ? notes.source : undefined}
+          onHold={notes.hold}
           onSeek={onSeek}
           onPick={onPick}
           onLayoutLine={onLayoutLine}
@@ -894,6 +965,15 @@ function SyncedLyrics({
       )}
     </PinchableLyrics>
   );
+}
+
+/** A line of unsynced lyrics that a hold may lift into its note. */
+function VerseText({
+  source,
+  index,
+  ...text
+}: ComponentProps<typeof Text<"title2">> & { source: VerseSource | undefined; index: number }) {
+  return <Text {...useVerseText(source, index)} {...text} />;
 }
 
 /**
@@ -924,6 +1004,12 @@ function UnsyncedLyrics({
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const linesTop = useSharedValue(0);
   const sizes = useLyricsScaleStyles(scale);
+  const notes = useVerseNotes({
+    lyrics: lines,
+    annotations: picking === null ? annotations : null,
+    viewport: scroll,
+    size: () => LINE_FONT.fontSize * scale.get(),
+  });
   return (
     <PinchableLyrics
       scale={scale}
@@ -959,9 +1045,17 @@ function UnsyncedLyrics({
           ];
           const shown = (
             <>
-              <Text verbatim variant="title2" weight={500} animated style={sizes.words}>
+              <VerseText
+                source={highlights.length > 0 ? notes.source : undefined}
+                index={at}
+                verbatim
+                variant="title2"
+                weight={500}
+                animated
+                style={[sizes.words, notes.away.has(at) && AWAY]}
+              >
                 <HighlightedLine text={line} highlights={highlights} />
-              </Text>
+              </VerseText>
               <LineTranslation loading={under.translating}>
                 {under.translation !== null ? (
                   <Text verbatim variant="body" tone="secondary" animated style={sizes.translation}>
@@ -987,7 +1081,7 @@ function UnsyncedLyrics({
                       under.translation === null ? line : `${line}. ${under.translation}`
                     }
                     accessibilityHint={strings.playbackText.longPressForGeniussAnnotations}
-                    {...lineAnnotations(highlights)}
+                    {...lineAnnotations(highlights, () => notes.hold(at))}
                     depth={0.015}
                     style={style}
                   >

@@ -51,3 +51,16 @@ export const holdSkipStep = (
 
 /** The whole seconds the label shows for [movedMs], without its sign. */
 export const holdSkipSeconds = (movedMs: number): number => Math.round(Math.abs(movedMs) / 1_000);
+
+/** The marks round a held button, one for each jump of the minute a full turn stands for. */
+export const HOLD_SKIP_MARKS = 12;
+
+/**
+ * The ring round a held button after [movedMs]: how many [turns] its trail has made, and how many
+ * marks are [lit], the first one step from the top, all of them past the first minute.
+ */
+export const holdSkipRing = (movedMs: number): { readonly turns: number; readonly lit: number } => {
+  const jumps = Math.abs(movedMs) / HOLD_SKIP_STEP_MS;
+  // The jump that the song's edge cut short lights its mark too.
+  return { turns: jumps / HOLD_SKIP_MARKS, lit: Math.min(HOLD_SKIP_MARKS, Math.ceil(jumps)) };
+};
