@@ -52,6 +52,7 @@ import { OnOverlayCard } from "@/catalog/Hairline";
 import { BACKDROP, useFloatingChromeHeight } from "@/chrome/chrome";
 import { chromeReach } from "@/chrome/chromeReach";
 import { installMenuPreview } from "../motion/menuPreview";
+import { fingerLeftAt, fingerStays } from "@/motion/fingerLeft";
 import { measureRectNow, type Measurable } from "@/motion/measureRect";
 import { useFlightProgress } from "@/motion/FlightLayer";
 import { Glass } from "@/glass/Glass";
@@ -428,6 +429,9 @@ function OverlayCard({
   const shownHeight = useSharedValue(0);
   // The running start of the UI thread's entrance, 0 for none: a stopped start never shows.
   const armed = useSharedValue(0);
+  // Whether JS has opened the prepared card: the hold came to its delay.
+  const revealed = useSharedValue(false);
+  useLayoutEffect(() => revealed.set(!hidden), [hidden, revealed]);
   const hold = entry.hold;
   // A reused shell never inherits a drag, a completed timer or a visible card.
   const dragged = useSharedValue(0);
@@ -541,8 +545,8 @@ function OverlayCard({
   useLayoutEffect(() => {
     if (hold === undefined || entry.closing) return undefined;
     const run = ++nextEntrance;
-    const due = hold.touchAt + hold.delayMs;
-    const { shown } = hold;
+    const { shown, touchAt } = hold;
+    const due = touchAt + hold.delayMs;
     scheduleOnUI(() => {
       "worklet";
       // Each start arms itself: run again (its cleanup disarmed it), this effect still brings the
@@ -550,8 +554,10 @@ function OverlayCard({
       armed.set(run);
       const tick = (at: number): void => {
         if (armed.get() !== run) return;
-        if (at >= due) {
-          const veil = veilStarted.get() === 0;
+        const veil = veilStarted.get() === 0;
+        // A finger gone before the delay made a tap, whatever JS has yet to hear of it (#3358).
+        const tapped = !fingerStays(touchAt) && (fingerLeftAt.get() < due || !revealed.get());
+        if (at >= due && !(veil && tapped)) {
           if (veil) {
             veilStarted.set(at);
             veilShown.set(withTiming(1, { duration: MOTION_MS.tap, easing: EASE }));
@@ -581,7 +587,7 @@ function OverlayCard({
       requestAnimationFrame(tick);
     });
     return () => armed.set(0);
-  }, [entry.closing, hold, armed, veilShown, veilStarted, placed, progress, entered]);
+  }, [entry.closing, hold, armed, revealed, veilShown, veilStarted, placed, progress, entered]);
   useLayoutEffect(() => {
     if (cardHeight === null) return;
     shownHeight.set(cardHeight);
@@ -785,7 +791,8 @@ function OverlayCard({
           clock.set(token);
           preview.set(null);
           const tick = (at: number): void => {
-            if (clock.get() !== token) return;
+            // JS hears the lift late while it mounts what the tap opened (#3358).
+            if (clock.get() !== token || !fingerStays(touchAt)) return;
             if (at < due) {
               requestAnimationFrame(tick);
               return;

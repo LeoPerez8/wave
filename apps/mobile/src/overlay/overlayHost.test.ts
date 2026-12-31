@@ -68,6 +68,7 @@ const [
   { CardHeadingContext, CardHeading },
   { useOverlayFlow },
   { MenuChoices },
+  { fingerLeftAt },
 ] = await loadWithStubs<
   [
     typeof import("./OverlayHost.tsx"),
@@ -78,6 +79,7 @@ const [
     typeof import("./CardHeading.tsx"),
     typeof import("./flow.ts"),
     typeof import("./MenuChoices.tsx"),
+    typeof import("../motion/fingerLeft.ts"),
   ]
 >(
   [
@@ -89,6 +91,7 @@ const [
     import.meta.resolve("./CardHeading.tsx"),
     import.meta.resolve("./flow.ts"),
     import.meta.resolve("./MenuChoices.tsx"),
+    import.meta.resolve("../motion/fingerLeft.ts"),
   ],
   {
     ...stubs,
@@ -1191,6 +1194,66 @@ test("the idle shell highlights the measured row at the native deadline without 
   frameAt(1132);
   assert.deepEqual(shown, [1116]);
   assert.equal(flatStyle(layer).display, "none");
+});
+
+test("with JS busy, a finger the UI thread saw leave before the delay brings no veil", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const host = await mount();
+  const layer = layerOf(host);
+  const shown: number[] = [];
+  const preview = (touchAt: number) => {
+    frames = [];
+    return armMenuPreview(() => ({ rect: ROW, radius: undefined }), {
+      touchAt,
+      delayMs: 110,
+      onChrome: false,
+      shown: (at) => void shown.push(at),
+    })!;
+  };
+  // JS never says the finger lifted: nothing here stops the preview.
+  const stop = preview(1000);
+  frameAt(1016);
+  now = 1080;
+  fingerLeftAt.set(performance.now());
+  frameAt(1116);
+  frameAt(1133);
+  assert.equal(flatStyle(layer).display, "none");
+  assert.deepEqual(shown, []);
+  stop();
+  // The next touch, which stays, still brings it.
+  const stopNext = preview(2000);
+  frameAt(2116);
+  assert.deepEqual(shown, [2116]);
+  stopNext();
+});
+
+test("with JS busy, a prepared card stays unseen once the UI thread saw the finger leave early", async () => {
+  frames = [];
+  const host = await mount();
+  const { hold, state } = holding();
+  await prepareFromRow(hold);
+  fingerLeftAt.set(1080);
+  frameAt(1116);
+  frameAt(1133);
+  assert.equal(veilOpacity(host), 0);
+  assert.deepEqual(state.shown, []);
+  await act(() => overlay.dropPreparedFrom(7));
+  fingerLeftAt.set(0);
+});
+
+test("a finger that lifts after the delay leaves its menu coming in", async () => {
+  frames = [];
+  const host = await mount();
+  const { hold, state } = holding();
+  await prepareFromRow(hold);
+  // JS opened it by its own timer; the UI thread's frame comes after the lift.
+  await act(() => void overlay.revealPreparedFrom(7));
+  fingerLeftAt.set(1115);
+  frameAt(1116);
+  assert.equal(state.shown.length, 1);
+  assert.ok((veilOpacity(host) as number) > 0);
+  fingerLeftAt.set(0);
 });
 
 test("a dropped sheet's pending frame cannot open the next hold early", async () => {
