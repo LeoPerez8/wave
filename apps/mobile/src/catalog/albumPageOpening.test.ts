@@ -64,7 +64,7 @@ const [{ AlbumPage }, { FlightLayer }, flight, { startPageFlight }, { albumFligh
       ...nativeStubs(),
       ...stubImports(
         urls,
-        /^react$|^@wave\/|^\.\/|^@\/(songs|catalog)\/(SongList|grid|albumLanding|albumOpening|AlbumBackCover|AlbumPage|mixedSongs|songListSources)$|^@\/motion\/|^@\/nowPlaying\/albumFlight$|^@\/selection\/dragRows$|^@\/localisation\/|^@\/components\/textVariants$|^@\/native\/drawnTextSizes$/,
+        /^react$|^@wave\/|^\.\/|^@\/(songs|catalog)\/(SongList|grid|albumLanding|albumOpening|AlbumBackCover|AlbumPage|footSwap|mixedSongs|songListSources)$|^@\/motion\/|^@\/nowPlaying\/albumFlight$|^@\/selection\/dragRows$|^@\/localisation\/|^@\/components\/textVariants$|^@\/native\/drawnTextSizes$/,
         {
           "react-native-gesture-handler": { GestureDetector: children },
           "@/library/SpineHead": { SpineRow: children },

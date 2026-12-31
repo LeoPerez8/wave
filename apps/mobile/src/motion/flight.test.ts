@@ -310,7 +310,7 @@ test("a picture that shrinks on its way loads at the size its source has it", as
   assert.equal(flat(box!.props.style)["width"], 336);
 });
 
-test("a lead that dissolves shows its end under it from its landing, and leaves it at once", async () => {
+test("a lead that dissolves shows its end under it from its landing, and covers it again before it leaves", async () => {
   await tap({ ...LED, keeps: true });
   await show(createElement(Fragment, null, end("portrait"), end("name", { size: 26 })));
   await imageLoads();
@@ -323,9 +323,12 @@ test("a lead that dissolves shows its end under it from its landing, and leaves 
   assert.deepEqual(copies(), [], "out of sight");
   await show(null);
   assert.equal(flights.get().get("artist")?.stage, "flying", "with nothing to load");
+  await pass(30);
+  assert.deepEqual(copies()[0], page, "half in, it stands still over the page's own");
+  await pass(30);
   assert.deepEqual(copies()[0], page);
   await pass(60);
-  assert.notDeepEqual(copies()[0], page, "it doesn't wait where it landed");
+  assert.notDeepEqual(copies()[0], page);
   await pass(420);
   assert.equal(flights.get().size, 0);
 });

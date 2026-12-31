@@ -480,7 +480,8 @@ class WaveNativeModule : Module() {
         },
       )
     }
-    Function("hideFlightEnds") { route: String -> PageClose.hideEnds(route) }
+    /** The closing page can go; [covers]: what flies home from it is drawn over its places. */
+    Function("releasePage") { route: String, covers: Boolean -> PageClose.release(route, covers) }
     /** What Android draws text at, by size, at a font scale. */
     Function("drawnTextSizes") { fontScale: Double, largest: Int ->
       drawnTextSizes(context, fontScale.toFloat(), largest)

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, mock, test } from "node:test";
 import { createElement, Fragment, useLayoutEffect } from "react";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 
-import { flightStubs, phone, viewAt } from "../perf/flightPhoneStub.ts";
+import { drawnStyle, flightStubs, phone, viewAt } from "../perf/flightPhoneStub.ts";
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 
 // A playlist opens from its cover: the row's own picture grows into the page's, and the page's own
@@ -151,8 +151,24 @@ test("Back leaves at once, with the pictures the way there loaded", async () => 
   await pass(700);
   await draw(FOUR);
   assert.equal(flights.get().get(key)?.stage, "flying", "nothing to load again");
+  await pass(68);
   await pass(700);
   assert.equal(source.coverAway, false);
+});
+
+test("the copy is laid out as large as the page's cover, so Android never fades a stretched one", async () => {
+  await draw(FOUR);
+  await draw(FOUR, (await tap())!);
+  await loaded(false);
+  let box = mosaics(false)[0]!.parent;
+  while (box && box.props.needsOffscreenAlphaCompositing !== true) box = box.parent;
+  assert.equal(drawnStyle(box?.props.style)["width"], 336);
+  const [, , { scaleX }] = drawnStyle(box?.props.style)["transform"] as [
+    object,
+    object,
+    { scaleX: number },
+  ];
+  assert.equal(scaleX, 48 / 336, "it leaves as small as the row's");
 });
 
 test("a playlist's own image grows whole, and one without artwork opens as it always did", async () => {

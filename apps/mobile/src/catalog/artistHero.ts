@@ -37,3 +37,10 @@ export const flyingPortrait = (
  * page's own, with the buttons they covered.
  */
 export const HERO_LANDS = 0.62;
+
+/**
+ * The `nativeID` of what lies over the photo. The photo flying home covers it, and Android hides it
+ * there and then (PageClose.kt, in the react-native-screens patch): it would show again beside the
+ * shrinking photo while the page fades.
+ */
+export const OVER_PHOTO = "flight-over";

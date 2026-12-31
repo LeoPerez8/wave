@@ -101,6 +101,7 @@ export function ScreenHeader({
   actions,
   overlay = false,
   rowStyle,
+  rowID,
 }: {
   title?: string | undefined;
   titleLongPress?: TitleLongPress | undefined;
@@ -113,6 +114,8 @@ export function ScreenHeader({
   overlay?: boolean;
   /** An animated style for the row of an [overlay] header. */
   rowStyle?: ComponentProps<typeof Animated.View>["style"];
+  /** Its `nativeID`. */
+  rowID?: string | undefined;
 }) {
   const insets = useSafeAreaInsets();
   const gradient = usePageGradient();
@@ -143,7 +146,9 @@ export function ScreenHeader({
     >
       {overlay && <CompactTitleGround />}
       {overlay ? (
-        <Animated.View style={[ROW, rowStyle]}>{row}</Animated.View>
+        <Animated.View nativeID={rowID} style={[ROW, rowStyle]}>
+          {row}
+        </Animated.View>
       ) : (
         <View style={ROW}>{row}</View>
       )}

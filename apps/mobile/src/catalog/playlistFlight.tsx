@@ -40,6 +40,7 @@ export function usePlaylistSource(
   const { key, from, left } = useFlightSource(target?.id);
   const fly = () => {
     if (target === undefined) return;
+    const side = playlistCoverSize(Dimensions.get("window").width);
     left(
       startPageFlight(
         playlistPageSubject(target.id),
@@ -51,8 +52,17 @@ export function usePlaylistSource(
             cover: {
               draw: {
                 waits: true,
+                side,
+                // Both from the tap on: once the page mounts, nothing here gets a turn until it has
+                // landed.
                 node: ({ onDrawn }) => (
-                  <CoverCopy small={paths} from={size} large={target.covers} onDrawn={onDrawn} />
+                  <GrownMosaic
+                    small={paths}
+                    from={size}
+                    large={target.covers}
+                    size={side}
+                    onReady={onDrawn}
+                  />
                 ),
               },
               from: { at: from(cover), radius },
@@ -110,34 +120,6 @@ function GrownMosaic({
           onReady={() => sharp.set(withTiming(1, timingConfig(motionDuration(SHARPENS_MS))))}
         />
       </Animated.View>
-    </View>
-  );
-}
-
-/** The cover on its way, in a box the flight stretches from [from] to the page's. */
-function CoverCopy({
-  small,
-  from,
-  large,
-  onDrawn,
-}: {
-  small: readonly string[];
-  from: number;
-  large: readonly string[];
-  onDrawn: () => void;
-}) {
-  const [size] = useState(() => playlistCoverSize(Dimensions.get("window").width));
-  return (
-    <View
-      style={{
-        width: size,
-        height: size,
-        transformOrigin: "top left",
-        transform: [{ scale: from / size }],
-      }}
-    >
-      {/* Both from the tap on: once the page mounts, nothing here gets a turn until it has landed. */}
-      <GrownMosaic small={small} from={from} large={large} size={size} onReady={onDrawn} />
     </View>
   );
 }

@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { stackTransition } from "./index.ts";
 
 describe("stackTransition", () => {
-  test("full effects keep the platform's slide: no animation is set", () => {
+  test("full effects keep the default transition: no animation is set", () => {
     assert.deepEqual(stackTransition("full"), {});
   });
 

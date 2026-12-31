@@ -268,8 +268,11 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    * the commit under way.
    */
   closePageWith(route: string, animation: "default" | "none" | "fade_from_bottom"): void;
-  /** Hides where the flights of the closing page of route [route] had landed. Absent from an older APK. */
-  hideFlightEnds?(route: string): void;
+  /**
+   * Lets the closing page of route [route] go, held until then. With [covers], what flies home is
+   * drawn over the places it left, which are hidden. Absent from an older APK.
+   */
+  releasePage?(route: string, covers: boolean): void;
   showCountries?(language: string): { code: string; name: string }[];
   /**
    * Posts a new invite's notification on the Playlist invites channel, a tap opening its

@@ -6,7 +6,7 @@ import { dropWaiting, endFlight, flights, startFlight, type FlightPlan } from ".
 
 /**
  * A flight from a list to the page its tap opens. The route carries the flight's key, so the page
- * finds its own whatever else is open, and fades in over the list instead of sliding
+ * finds its own whatever else is open, and fades in on the flight's clock
  * (`PageArrival`). Without the [lead] part on its way nothing else flies.
  *
  *   // The tap, before the push. Undefined when nothing will fly: the page opens as it always does.
@@ -144,7 +144,7 @@ export const openedByFlight = (route: PageRoute): boolean => flightOf(route) !==
 /**
  * How a screen that fades in arrives: its ground and content come in over the screen it covers,
  * which stays whole under them. Android only keeps that one there (`PageHold`, in the
- * react-native-screens patch) and fades the closing page off it (`rns_page_leave`), unless nothing
+ * react-native-screens patch) and fades the closing page off it (`PageLeave`), unless nothing
  * flies home (`closePageWith`).
  */
 export const FADES_IN = {

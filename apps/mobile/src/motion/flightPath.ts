@@ -41,20 +41,20 @@ export const cornerAt = (
     : mix(start, end, at) * mix(from.side, to.side, at);
 };
 
-/** The share of the flight in which a copy covers its end again, on the way back from it. */
-export const COVERS_IN = 0.15;
+/**
+ * The share of the flight in which a copy covers its end again, on the way back from it. It stands
+ * still meanwhile: one that moved would show beside what it covers.
+ */
+export const COVERS_IN = 0.1;
 
 /**
  * How much of a copy shows over the end it has landed on, which shows under it by then. [turned] is
- * how far the flight had come as it turned round: from its very end the copy leaves that end at
- * once, and is whole again within its first steps.
+ * how far the flight had come as it turned round: from its very end the copy is whole again within
+ * `COVERS_IN`, by the time it leaves.
  */
 export const dissolvedAt = (progress: number, landed: number, turned = 0): number => {
   "worklet";
-  const gone =
-    turned === 1
-      ? 1 - (landed - progress) / COVERS_IN
-      : (progress - landed) / Math.max(1 - landed, 1e-6);
+  const gone = (progress - landed) / Math.max(turned === 1 ? COVERS_IN : 1 - landed, 1e-6);
   return 1 - Math.max(0, Math.min(1, gone));
 };
 

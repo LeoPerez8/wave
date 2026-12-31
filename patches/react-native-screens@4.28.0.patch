@@ -3,9 +3,10 @@ new file mode 100644
 index 0000000..1111111
 --- /dev/null
 +++ b/android/src/main/java/com/swmansion/rnscreens/PageClose.kt
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,108 @@
 +package com.swmansion.rnscreens
 +
++import android.graphics.Rect
 +import android.view.View
 +import com.facebook.react.R
 +import com.facebook.react.bridge.UiThreadUtil
@@ -18,10 +19,33 @@ index 0000000..1111111
 + */
 +object PageClose {
 +    private const val FLIGHT_END = "flight-end"
++    private const val OVER_IT = "flight-over"
 +    private val animations = ConcurrentHashMap<String, Screen.StackAnimation>()
 +
-+    /** Where flights landed on each closing page. On the UI thread only. */
-+    private val ends = HashMap<String, MutableList<WeakReference<View>>>()
++    private class Place(
++        view: View,
++        val isEnd: Boolean,
++    ) {
++        val view = WeakReference(view)
++        val rect = Rect()
++
++        init {
++            val at = IntArray(2)
++            view.getLocationInWindow(at)
++            rect.set(at[0], at[1], at[0] + view.width, at[1] + view.height)
++        }
++    }
++
++    /** Where flights landed on each closing page, and what lies over that. On the UI thread only. */
++    private val places = HashMap<String, MutableList<Place>>()
++
++    /** The closing pages whose flight home needs them no more. On the UI thread only. */
++    private val released = HashSet<String>()
++
++    private var leaving = WeakReference<Screen>(null)
++
++    /** The page closing under a flight home, for `PageLeave`; null for one that closes as any does. */
++    internal val holding: Screen? get() = leaving.get()
 +
 +    /** The page of route [screenId] closes with [animation]. Called in React's commit, before Android has it. */
 +    fun set(
@@ -31,20 +55,29 @@ index 0000000..1111111
 +        animations[screenId] = animation
 +    }
 +
-+    internal fun take(screen: Screen): Screen.StackAnimation = screen.screenId?.let(animations::remove) ?: screen.stackAnimation
++    internal fun take(screen: Screen): Screen.StackAnimation {
++        val animation = screen.screenId?.let(animations::remove) ?: screen.stackAnimation
++        leaving = WeakReference<Screen>(screen.takeIf { animation == Screen.StackAnimation.FADE })
++        return animation
++    }
 +
-+    /** Notes [view] of the closing [screen] if a flight landed there. */
++    internal fun isReleased(screenId: String): Boolean = screenId in released
++
++    /** Notes [view] of the closing [screen] if a flight landed there, or it lies over such a place. */
 +    internal fun note(
 +        screen: Screen,
 +        view: View,
 +    ) {
-+        if (view.getTag(R.id.view_tag_native_id) != FLIGHT_END) return
++        val mark = view.getTag(R.id.view_tag_native_id)
++        if (mark != FLIGHT_END && mark != OVER_IT) return
 +        val id = screen.screenId ?: return
-+        ends.getOrPut(id) { mutableListOf() }.add(WeakReference(view))
++        places.getOrPut(id) { mutableListOf() }.add(Place(view, mark == FLIGHT_END))
 +    }
 +
 +    internal fun forget(screen: Screen) {
-+        screen.screenId?.let(ends::remove)
++        val id = screen.screenId ?: return
++        places.remove(id)
++        released.remove(id)
 +    }
 +
 +    /**
@@ -55,14 +88,27 @@ index 0000000..1111111
 +        val id = screen.screenId ?: return
 +        UiThreadUtil.runOnUiThread {
 +            animations.remove(id)
-+            if (!screen.isAttachedToWindow) ends.remove(id)
++            if (!screen.isAttachedToWindow) forget(screen)
 +        }
 +    }
 +
-+    /** What flies home from the closing page of route [screenId] covers its places by now. */
-+    fun hideEnds(screenId: String) {
++    /**
++     * The closing page of route [screenId] can go. What flies home [covers] its places by now, so they
++     * and what the copy hides over them go at once: it would uncover them on its way. What it doesn't
++     * hide whole (a page scrolled, a large text) fades with the page.
++     */
++    fun release(
++        screenId: String,
++        covers: Boolean,
++    ) {
 +        UiThreadUtil.runOnUiThread {
-+            ends.remove(screenId)?.forEach { it.get()?.alpha = 0f }
++            released.add(screenId)
++            val noted = places.remove(screenId) ?: return@runOnUiThread
++            if (!covers) return@runOnUiThread
++            val ends = noted.filter { it.isEnd }
++            noted
++                .filter { place -> place.isEnd || ends.any { it.rect.contains(place.rect) } }
++                .forEach { it.view.get()?.alpha = 0f }
 +        }
 +    }
 +}
@@ -117,6 +163,51 @@ index 0000000..1111111
 +        const val ENDS_MS = 50L
 +    }
 +}
+diff --git a/android/src/main/java/com/swmansion/rnscreens/PageLeave.kt b/android/src/main/java/com/swmansion/rnscreens/PageLeave.kt
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/android/src/main/java/com/swmansion/rnscreens/PageLeave.kt
+@@ -0,0 +1,39 @@
++package com.swmansion.rnscreens
++
++import android.view.animation.AlphaAnimation
++import android.view.animation.Transformation
++
++/**
++ * Wave: a closing [page] fading off the screen under it, or with [to] 1 that screen, there for as
++ * long. The page stays whole until what flies home covers its place, which JavaScript tells
++ * (`PageClose.release`): however late that is, the picture never dims between the two.
++ */
++internal class PageLeave(
++    page: Screen?,
++    to: Float,
++) : AlphaAnimation(1f, to) {
++    private val waitsFor = page?.screenId
++    private var firstDrawn = UNSET
++
++    init {
++        duration = FADES_MS
++    }
++
++    override fun getTransformation(
++        currentTime: Long,
++        outTransformation: Transformation,
++    ): Boolean {
++        if (firstDrawn == UNSET) firstDrawn = currentTime
++        val waits = waitsFor != null && !PageClose.isReleased(waitsFor)
++        if (waits && currentTime - firstDrawn < GIVES_UP_MS) startTime = currentTime
++        return super.getTransformation(currentTime, outTransformation)
++    }
++
++    private companion object {
++        const val UNSET = -1L
++        const val FADES_MS = 160L
++
++        /** Only if JavaScript never answers: a page must not stay for good. */
++        const val GIVES_UP_MS = 1500L
++    }
++}
 diff --git a/android/src/main/java/com/swmansion/rnscreens/Screen.kt b/android/src/main/java/com/swmansion/rnscreens/Screen.kt
 index 1111111..2222222 100644
 --- a/android/src/main/java/com/swmansion/rnscreens/Screen.kt
@@ -159,10 +250,11 @@ index 2372cac..722c5c9 100644
          }
  
          goingForward = shouldUseOpenAnimation
-@@ -455,6 +455,7 @@ class ScreenStack(
+@@ -455,6 +455,8 @@ class ScreenStack(
              return (
                  Build.VERSION.SDK_INT >= 33 ||
                      stackAnimation === StackAnimation.SLIDE_FROM_BOTTOM ||
++                    stackAnimation === StackAnimation.DEFAULT ||
 +                    stackAnimation === StackAnimation.FADE ||
                      stackAnimation === StackAnimation.FADE_FROM_BOTTOM ||
                      stackAnimation === StackAnimation.IOS_FROM_RIGHT ||
@@ -171,11 +263,13 @@ diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.k
 index 1111111..2222222 100644
 --- a/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt
 +++ b/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt
-@@ -352,6 +352,7 @@
+@@ -352,6 +352,9 @@
          enter: Boolean,
          nextAnim: Int,
      ): Animation? {
 +        if (nextAnim == R.anim.rns_page_hold) return PageHold(screen.container?.topScreen)
++        if (nextAnim == R.anim.rns_page_leave) return PageLeave(PageClose.holding, 0f)
++        if (nextAnim == R.anim.rns_page_stay) return PageLeave(PageClose.holding, 1f)
          // Ensure onCreateAnimator is called
          return null
      }
@@ -183,7 +277,22 @@ diff --git a/android/src/main/java/com/swmansion/rnscreens/utils/FragmentTransac
 index c80aff1..298a7a1 100644
 --- a/android/src/main/java/com/swmansion/rnscreens/utils/FragmentTransactionKt.kt
 +++ b/android/src/main/java/com/swmansion/rnscreens/utils/FragmentTransactionKt.kt
-@@ -22,10 +22,11 @@ internal fun FragmentTransaction.setTweenAnimations(
+@@ -10,10 +10,12 @@
+ ) {
+     if (shouldUseOpenAnimation) {
+         when (stackAnimation) {
++            // Wave: in place. Android's own slides the whole page, ground included, and beside it the
++            // screen under it stays at full strength.
+             StackAnimation.DEFAULT ->
+                 this.setCustomAnimations(
+-                    R.anim.rns_default_enter_in,
+-                    R.anim.rns_default_enter_out,
++                    R.anim.rns_page_enter,
++                    R.anim.rns_page_under,
+                 )
+ 
+             StackAnimation.NONE ->
+@@ -22,10 +24,11 @@
                      R.anim.rns_no_animation_20,
                  )
  
@@ -197,7 +306,18 @@ index c80aff1..298a7a1 100644
                  )
  
              StackAnimation.SLIDE_FROM_RIGHT ->
-@@ -71,8 +72,8 @@ internal fun FragmentTransaction.setTweenAnimations(
+@@ -59,8 +62,8 @@
+         when (stackAnimation) {
+             StackAnimation.DEFAULT ->
+                 this.setCustomAnimations(
+-                    R.anim.rns_default_exit_in,
+-                    R.anim.rns_default_exit_out,
++                    R.anim.rns_page_stay,
++                    R.anim.rns_page_leave,
+                 )
+ 
+             StackAnimation.NONE ->
+@@ -71,8 +74,8 @@
  
              StackAnimation.FADE ->
                  this.setCustomAnimations(
@@ -224,6 +344,20 @@ index 3333333..4444444 100644
      override fun setActivityState(
          view: Screen,
          activityState: Float,
+diff --git a/android/src/main/res/base/anim/rns_page_enter.xml b/android/src/main/res/base/anim/rns_page_enter.xml
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/android/src/main/res/base/anim/rns_page_enter.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Wave: a page opening in place, over the screen under it. -->
++<alpha xmlns:android="http://schemas.android.com/apk/res/android"
++    android:fromAlpha="0.0"
++    android:toAlpha="1.0"
++    android:interpolator="@android:interpolator/decelerate_quad"
++    android:duration="200"
++    />
 diff --git a/android/src/main/res/base/anim/rns_page_hold.xml b/android/src/main/res/base/anim/rns_page_hold.xml
 new file mode 100644
 index 0000000..d5dba1c
@@ -240,31 +374,42 @@ index 0000000..d5dba1c
 +    />
 diff --git a/android/src/main/res/base/anim/rns_page_leave.xml b/android/src/main/res/base/anim/rns_page_leave.xml
 new file mode 100644
-index 0000000..6695c98
+index 0000000..1111111
 --- /dev/null
 +++ b/android/src/main/res/base/anim/rns_page_leave.xml
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,7 @@
 +<?xml version="1.0" encoding="utf-8"?>
-+<!-- Wave: a page closing off the screen under it, which is whole from the start. It holds until
-+     what flies home covers its place (COVERS_IN in src/motion/flightPath.ts). -->
++<!-- Wave: a page closing off the screen under it. Only a name: PageLeave.kt takes its place. -->
 +<alpha xmlns:android="http://schemas.android.com/apk/res/android"
 +    android:fromAlpha="1.0"
 +    android:toAlpha="0.0"
-+    android:startOffset="60"
 +    android:duration="160"
 +    />
 diff --git a/android/src/main/res/base/anim/rns_page_stay.xml b/android/src/main/res/base/anim/rns_page_stay.xml
 new file mode 100644
-index 0000000..2222222
+index 0000000..1111111
 --- /dev/null
 +++ b/android/src/main/res/base/anim/rns_page_stay.xml
 @@ -0,0 +1,7 @@
 +<?xml version="1.0" encoding="utf-8"?>
-+<!-- Wave: the screen a closing page uncovers. As long as rns_page_leave.xml, start included. -->
++<!-- Wave: the screen a closing page uncovers. Only a name: PageLeave.kt takes its place. -->
 +<alpha xmlns:android="http://schemas.android.com/apk/res/android"
 +    android:fromAlpha="1.0"
 +    android:toAlpha="1.0"
-+    android:duration="220"
++    android:duration="160"
++    />
+diff --git a/android/src/main/res/base/anim/rns_page_under.xml b/android/src/main/res/base/anim/rns_page_under.xml
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/android/src/main/res/base/anim/rns_page_under.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Wave: the screen an opening page covers, there until rns_page_enter.xml is done. -->
++<alpha xmlns:android="http://schemas.android.com/apk/res/android"
++    android:fromAlpha="1.0"
++    android:toAlpha="1.0"
++    android:duration="250"
 +    />
 diff --git a/common/cpp/react/renderer/components/rnscreens/RNSScreenComponentDescriptor.h b/common/cpp/react/renderer/components/rnscreens/RNSScreenComponentDescriptor.h
 index 2389f94a28fe4543c2737c1b8de379dcfaa8947f..5473eb4de7e5a0266d073c345c85605e3ba12258 100644
