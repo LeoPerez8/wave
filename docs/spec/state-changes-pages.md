@@ -77,7 +77,9 @@ rows and the player.
 - Albums, Artists and Genres fade in whole when their order or view changes, because nearly every row
   is somewhere else. Find and Favorites slide the rows that stay and fade in the ones that come. Albums
   pairs its covers by row, so a narrowed grid mostly fades.
-- The A–Z spine fades as it comes and goes, but rows take their new width at once: easing it would lay
+- When a new order changes the index's places, the old letters gather in even groups where the months or
+  years then show, and spread out again on the way back (#3330).
+- The A–Z spine comes in from its edge and fades as it goes, but rows take their new width at once: easing it would lay
   out every row on every frame.
 - In Search, Show all and the filters slide and fade the Library's rows. Typing never does, because
   the results change with each letter.

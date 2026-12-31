@@ -93,7 +93,7 @@ export const countingReanimated = stubModule(`
     return { get: () => value, set: write, get value() { return value; }, set value(next) { write(next); } };
   };
   export const useSharedValue = initial => useState(() => makeMutable(initial))[0];
-  export const useDerivedValue = read => ({ get value() { return read(); } });
+  export const useDerivedValue = read => ({ get: read, get value() { return read(); } });
   // Read live, as a phone's UI thread would apply it: each property reads the values now.
   // One handle per hook for its whole life, as Reanimated keeps it; it reads the latest updater.
   export const useAnimatedStyle = read => {

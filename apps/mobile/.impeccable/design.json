@@ -298,7 +298,7 @@
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "The letter on the spine's plate beside the finger while the spine is dragged."
+        "purpose": "An artist's initial, large, where there is no picture."
       },
       "headline": {
         "displayName": "Headline",
@@ -347,12 +347,12 @@
       {
         "name": "duration-tap",
         "value": "140ms (owner-set, 0–600ms in 20ms steps)",
-        "purpose": "Press dim-and-sink and the spine plate's fade in; 0 makes the press an instant dim."
+        "purpose": "Press dim-and-sink and the spine curve's opening; 0 makes the press an instant dim."
       },
       {
         "name": "duration-spine-out",
         "value": "0.5 × duration-tap",
-        "purpose": "The spine's letter plate fading out, so the rows it landed on are clear at once."
+        "purpose": "The spine's curve closing, so the rows it landed on are clear at once."
       },
       {
         "name": "press-dim",
