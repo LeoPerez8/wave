@@ -7,9 +7,11 @@ import {
   extrapolatePosition,
   formatDuration,
   formatRemaining,
+  progressBarOnPixels,
   progressBarPaths,
   scrubHitSlop,
   scrubPosition,
+  type ProgressBarShape,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import {
@@ -21,7 +23,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { StyleSheet, TextInput, View, type TextInputProps } from "react-native";
+import { PixelRatio, StyleSheet, TextInput, View, type TextInputProps } from "react-native";
 import {
   GestureDetector,
   useExclusiveGestures,
@@ -243,18 +245,24 @@ export function Scrubber() {
     const ms = finger !== NONE ? finger : release !== NONE ? release : playhead.positionMs.get();
     return Math.min(ms, bar.get().durationMs);
   });
-  const paths = useDerivedValue(() => progressBarPaths(shape.get()));
+  // As text, so a frame that changes no pixel stops here and rebuilds no path.
+  const pixels = PixelRatio.get();
+  const onPixels = useDerivedValue(() => JSON.stringify(progressBarOnPixels(shape.get(), pixels)));
+  const drawn = useDerivedValue(() => {
+    const now = JSON.parse(onPixels.get()) as ProgressBarShape;
+    return { ...progressBarPaths(now), stroke: now.stroke, join: now.join, dot: now.dotRadius };
+  });
   const remainingLineProps = useAnimatedProps<PathProps>(() => ({
-    d: paths.get().remaining,
-    strokeWidth: shape.get().stroke,
+    d: drawn.get().remaining,
+    strokeWidth: drawn.get().stroke,
   }));
   const elapsedLineProps = useAnimatedProps<PathProps>(() => ({
-    d: paths.get().elapsed,
-    strokeWidth: shape.get().stroke,
+    d: drawn.get().elapsed,
+    strokeWidth: drawn.get().stroke,
   }));
   const dotProps = useAnimatedProps<CircleProps>(() => ({
-    cx: shape.get().join,
-    r: shape.get().dotRadius,
+    cx: drawn.get().join,
+    r: drawn.get().dot,
   }));
 
   // Native text props follow the same UI-thread position, including during a drag.

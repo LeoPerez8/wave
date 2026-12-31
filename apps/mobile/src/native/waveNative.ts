@@ -160,7 +160,7 @@ type WaveNativeEvents = {
 declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
   /**
    * Holds the current app frame over the app, for the theme applied next to spread from [x, y]
-   * once `playThemeReveal` says it's drawn.
+   * once `playThemeReveal` says it's drawn. False when the frame couldn't be taken in time.
    */
   revealThemeAt?(x: number, y: number, durationMs: number): Promise<boolean>;
   /**

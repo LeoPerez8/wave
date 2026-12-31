@@ -1,14 +1,16 @@
 import { MOTION_MS, RADIUS } from "@wave/core";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { PixelRatio, View } from "react-native";
 import Animated, {
   Easing,
+  useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { PlainText } from "@/components/Text";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
@@ -162,24 +164,23 @@ function TurningFlap({
   );
 }
 
+/** Cut in halves as the turning one is, which it takes the place of without a pixel moving. */
 function StoppedFlap({ face, size }: { face: string; size: Size }) {
+  const drawn = <Faces faces={[face]} size={size} />;
   return (
     <View style={{ width: size.width, height: size.height }}>
       <Half upper size={size}>
-        {null}
+        {drawn}
       </Half>
       <Half upper={false} size={size}>
-        {null}
+        {drawn}
       </Half>
-      <View style={{ position: "absolute" }}>
-        <Faces faces={[face]} size={size} />
-      </View>
       <Seam size={size} />
     </View>
   );
 }
 
-/** A row of flaps, following [board]; without one, stopped at its answer. */
+/** A row of flaps, following [board]; once it ends, or without one, stopped at its answer. */
 export function StationFlaps({
   flaps,
   board,
@@ -196,6 +197,13 @@ export function StationFlaps({
   gap: number;
   ink: string;
 }) {
+  const [ended, setEnded] = useState(false);
+  useAnimatedReaction(
+    () => board !== undefined && board.get() >= 1,
+    (now, before) => {
+      if (now && now !== before) scheduleOnRN(setEnded, true);
+    },
+  );
   const pixels = PixelRatio.get();
   const size: Size = {
     width,
@@ -208,7 +216,7 @@ export function StationFlaps({
   return (
     <View className="flex-row" style={{ gap }}>
       {flaps.map((flap, at) =>
-        board === undefined ? (
+        board === undefined || ended ? (
           <StoppedFlap key={at} face={flap.faces.at(-1)!} size={size} />
         ) : (
           <TurningFlap key={at} flap={flap} board={board} size={size} />

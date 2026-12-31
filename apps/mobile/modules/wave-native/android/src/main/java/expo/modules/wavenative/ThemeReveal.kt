@@ -12,13 +12,13 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
+import android.os.SystemClock
 import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.DecelerateInterpolator
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.max
@@ -27,28 +27,37 @@ import kotlin.math.roundToLong
 /**
  * A change of the app's colours: a still frame of the old ones over the app, which gives way to the
  * live app in the new ones. It spreads as a circle from a touch, or grows out of a Look's card and
- * goes back into it. The frame covers the app until [play], once JS has the new colours drawn.
+ * goes back into it. The frame covers the app until [play], once JS has the new colours drawn. The
+ * window is copied off the main thread; a copy or colours that come late make it a plain change.
  */
 internal object ThemeReveal {
-  /** A [play] that never comes doesn't leave the old frame over the app. */
-  private const val PLAY_WITHIN_MS = 500L
-  private const val COPY_WITHIN_MS = 150L
+  private const val PLAY_WITHIN_MS = 250L
+  /** JS changes the colours at 50 ms: a copy shown after that would bring the old ones back. */
+  private const val COPY_WITHIN_MS = 40L
 
   private var active: RevealView? = null
+  private var asked = 0
+  private val main = Handler(Looper.getMainLooper())
   private val copies by lazy { Handler(HandlerThread("wave-reveal").apply { start() }.looper) }
 
-  fun fromPoint(activity: Activity, xDp: Double, yDp: Double, durationMs: Double): Boolean {
+  fun fromPoint(activity: Activity, xDp: Double, yDp: Double, durationMs: Double, held: (Boolean) -> Unit) {
     val density = activity.resources.displayMetrics.density
-    return start(activity, durationMs) { frame, _ ->
+    start(activity, durationMs, held) { frame, _ ->
       Spread(frame, xDp.toFloat() * density, yDp.toFloat() * density)
     }
   }
 
   /** [opening]: the new colours grow out of [card]; else the old ones shrink into it. */
-  fun fromCard(activity: Activity, card: RevealCard, opening: Boolean, durationMs: Double): Boolean {
+  fun fromCard(
+    activity: Activity,
+    card: RevealCard,
+    opening: Boolean,
+    durationMs: Double,
+    held: (Boolean) -> Unit,
+  ) {
     val density = activity.resources.displayMetrics.density
     val place = card.scaled(density)
-    return start(activity, durationMs) { frame, before ->
+    start(activity, durationMs, held) { frame, before ->
       val turned = (before as? CardGrowth)?.takeIf { it.opening != opening && it.card.near(place, TURN_SLOP_DP * density) }
       if (turned != null) CardGrowth(frame, turned.card, opening, turned.at, turned.takePicture())
       else CardGrowth(frame, place, opening, if (opening) 0f else 1f, picture(frame, place))
@@ -60,19 +69,37 @@ internal object ThemeReveal {
     active?.play()
   }
 
-  private fun start(activity: Activity, durationMs: Double, shape: (Bitmap, Shape?) -> Shape): Boolean {
-    val decor = activity.window.decorView as? ViewGroup ?: return false
-    if (decor.width <= 0 || decor.height <= 0 || durationMs <= 0) return false
+  /** Tells [held] whether the old frame now covers the app. */
+  private fun start(
+    activity: Activity,
+    durationMs: Double,
+    held: (Boolean) -> Unit,
+    shape: (Bitmap, Shape?) -> Shape,
+  ) {
+    val decor = activity.window.decorView as? ViewGroup ?: return held(false)
+    if (decor.width <= 0 || decor.height <= 0 || durationMs <= 0) return held(false)
+    val request = ++asked
+    val since = SystemClock.uptimeMillis()
     // The copy has a running reveal in it as it stands, so the next one goes on from there.
-    val frame = copyWindow(activity, decor.width, decor.height)
-    val before = active
-    if (frame == null) {
-      before?.finish()
-      return false
+    active?.hold()
+    copyWindow(activity, decor.width, decor.height) { frame ->
+      if (request != asked) {
+        frame?.recycle()
+        return@copyWindow held(false)
+      }
+      val before = active
+      if (frame == null || SystemClock.uptimeMillis() - since > COPY_WITHIN_MS || !decor.isAttachedToWindow) {
+        frame?.recycle()
+        before?.finish()
+        return@copyWindow held(false)
+      }
+      held(cover(decor, RevealView(activity, shape(frame, before?.shape), durationMs) {
+        if (active === it) active = null
+      }, before))
     }
-    val reveal = RevealView(activity, shape(frame, before?.shape), durationMs) {
-      if (active === it) active = null
-    }
+  }
+
+  private fun cover(decor: ViewGroup, reveal: RevealView, before: RevealView?): Boolean {
     before?.finish()
     active = reveal
     return try {
@@ -80,7 +107,7 @@ internal object ThemeReveal {
         reveal,
         ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
       )
-      reveal.postDelayed({ reveal.play() }, PLAY_WITHIN_MS)
+      reveal.postDelayed({ reveal.giveUp() }, PLAY_WITHIN_MS)
       true
     } catch (_: RuntimeException) {
       reveal.finish()
@@ -88,22 +115,26 @@ internal object ThemeReveal {
     }
   }
 
-  /** The window as last drawn, glass and hardware pictures included, which a software draw can't do. */
-  private fun copyWindow(activity: Activity, width: Int, height: Int): Bitmap? =
-    try {
-      val frame = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-      val done = CountDownLatch(1)
-      var result = PixelCopy.ERROR_UNKNOWN
-      PixelCopy.request(activity.window, frame, {
-        result = it
-        done.countDown()
-      }, copies)
-      if (done.await(COPY_WITHIN_MS, TimeUnit.MILLISECONDS) && result == PixelCopy.SUCCESS) frame else null
-    } catch (_: RuntimeException) {
-      null
-    } catch (_: OutOfMemoryError) {
-      null
+  /**
+   * The window as last drawn, glass and hardware pictures included, which a software draw can't do.
+   * Asked for on [copies] because the request itself blocks its thread before Android 14.
+   */
+  private fun copyWindow(activity: Activity, width: Int, height: Int, done: (Bitmap?) -> Unit) {
+    val window = activity.window
+    copies.post {
+      try {
+        val frame = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        PixelCopy.request(window, frame, { result ->
+          if (result == PixelCopy.SUCCESS) frame.prepareToDraw()
+          main.post { done(if (result == PixelCopy.SUCCESS) frame else null) }
+        }, copies)
+      } catch (_: RuntimeException) {
+        main.post { done(null) }
+      } catch (_: OutOfMemoryError) {
+        main.post { done(null) }
+      }
     }
+  }
 
   /** The card alone, cut out of [frame]; null when none of it is on screen. */
   private fun picture(frame: Bitmap, card: RevealCard): Bitmap? {
@@ -196,6 +227,7 @@ internal object ThemeReveal {
   ) : View(activity) {
     private var animator: ValueAnimator? = null
     private var playing = false
+    private var held = false
     private var finished = false
 
     init {
@@ -211,14 +243,25 @@ internal object ThemeReveal {
     }
 
     fun play() {
-      if (playing || finished) return
+      if (playing || held || finished) return
       playing = true
       // The frame after React Native mounts what JS committed.
       postOnAnimation { postOnAnimation { animateNow() } }
     }
 
+    /** Stands still while the next reveal copies the window. */
+    fun hold() {
+      held = true
+      animator?.pause()
+    }
+
+    /** The new colours didn't come in time: the old ones make way for them at once. */
+    fun giveUp() {
+      if (!playing) finish()
+    }
+
     private fun animateNow() {
-      if (finished) return
+      if (held || finished) return
       val from = shape.at
       animator = ValueAnimator.ofFloat(from, shape.end).apply {
         duration = (durationMs * kotlin.math.abs(shape.end - from)).roundToLong()

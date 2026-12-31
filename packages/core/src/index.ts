@@ -320,6 +320,7 @@ export type { CoverTouch } from "./coverViewer.ts";
 export {
   PROGRESS_BAR,
   progressBarAtRest,
+  progressBarOnPixels,
   progressBarPaths,
   progressBarRestMs,
   progressBarShape,

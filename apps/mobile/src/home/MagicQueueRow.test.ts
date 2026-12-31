@@ -165,6 +165,7 @@ const homeStubs = {
     export const useWindowDimensions = () => ({ width: ${shared}.width, height: 800, fontScale: ${shared}.fontScale });
   `),
   "react-native-reanimated": stubModule(`
+    export const useDerivedValue = read => ({ get: read });
     import { useMemo, useRef, useState } from ${reactModule};
     export default { View:"AnimatedView" };
     export const useReducedMotion = () => false;
@@ -1147,12 +1148,16 @@ test("Home swipes across the two shortcut lists and restores each page on a tab 
       });
   });
   swipe(1.5);
-  const indicator = tree.root.findByType("TabStrip" as never).findByType("AnimatedView" as never);
-  const [line, progress] = indicator.props.style;
-  assert.equal(line.height, 3);
-  assert.equal(line.borderRadius, 1.5);
-  assert.equal(Math.round(progress.width), 110);
-  assert.equal(Math.round(progress.transform[0].translateX), 62);
+  // The frame ends where the line does, and cuts the fill that starts where the line does.
+  const [frame, fill] = tree.root
+    .findByType("TabStrip" as never)
+    .findAllByType("AnimatedView" as never)
+    .map((view) => Object.assign({}, ...view.props.style));
+  assert.equal(frame.height, 3);
+  assert.equal(frame.borderRadius, 1.5);
+  const [ends, starts] = [frame.transform[0].translateX, fill.transform[0].translateX];
+  assert.equal(Math.round(ends + starts), 62);
+  assert.equal(Math.round(frame.width - starts), 110);
   swipe(2);
   clock.drain();
   assert.equal(heading().props.children, "Mixes and playlists");

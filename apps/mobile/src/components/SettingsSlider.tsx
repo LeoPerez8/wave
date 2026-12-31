@@ -146,10 +146,12 @@ export function SettingsSlider({
           }),
     );
   }, [value, fraction, filled, reduced]);
-  const fillStyle = useAnimatedStyle(() => ({ width: `${filled.get() * 100}%` as const }));
+  const fillStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: `${filled.get() * 100 - 100}%` as const }],
+  }));
+  // Of its rail, a thumb shorter than the slider.
   const thumbStyle = useAnimatedStyle(() => ({
-    left: `${filled.get() * 100}%` as const,
-    marginLeft: -filled.get() * THUMB,
+    transform: [{ translateX: `${filled.get() * 100}%` as const }],
   }));
 
   return (
@@ -176,7 +178,7 @@ export function SettingsSlider({
           style={{ height: grid.row - 8, justifyContent: "center" }}
         >
           <View
-            className="rounded-full bg-fill"
+            className="overflow-hidden rounded-full bg-fill"
             style={{ height: TRACK, marginHorizontal: THUMB / 2 }}
           >
             <Animated.View
@@ -186,9 +188,14 @@ export function SettingsSlider({
           </View>
           <Animated.View
             pointerEvents="none"
-            className={`absolute rounded-full ${disabled ? DISABLED_MARK : "bg-accent"}`}
-            style={[{ width: THUMB, height: THUMB }, thumbStyle]}
-          />
+            className="absolute left-0"
+            style={[{ right: THUMB }, thumbStyle]}
+          >
+            <View
+              className={`rounded-full ${disabled ? DISABLED_MARK : "bg-accent"}`}
+              style={{ width: THUMB, height: THUMB }}
+            />
+          </Animated.View>
         </View>
       </GestureDetector>
     </View>

@@ -386,18 +386,19 @@ export function SlotDragPreview({
   const Icon =
     action === null ? IconPlus : action === "shuffle" ? shuffle.icon : SLOT_ICONS[action];
   const style = useAnimatedStyle(() => ({
-    position: "absolute",
-    left: 0,
-    top: 0,
-    width: SLOT,
-    height: SLOT,
     transform: [
       { translateX: drag.state.x.get() - SLOT / 2 },
       { translateY: drag.state.y.get() - SLOT / 2 },
     ],
   }));
   return (
-    <Animated.View pointerEvents="none" style={[style, { zIndex: 20 }]}>
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        { position: "absolute", left: 0, top: 0, width: SLOT, height: SLOT, zIndex: 20 },
+        style,
+      ]}
+    >
       <View
         className="items-center justify-center"
         style={{

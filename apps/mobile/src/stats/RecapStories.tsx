@@ -92,7 +92,7 @@ export function RecapStories({
   const [cover, setCover] = useState<GrownCover | null>(null);
   const coverGone = useCallback(() => setCover(null), []);
   const expandCover = useCallback((draw: GrownCover["draw"], from: GrownCover["from"]) => {
-    setCover({ draw, from, open: true });
+    setCover({ draw, from, edge: from?.size, open: true });
     setFullscreen(true);
   }, []);
   const leaveFullscreen = useCallback(() => {

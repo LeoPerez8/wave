@@ -72,6 +72,8 @@ class WaveGlassModule : Module() {
       Events("onSettled")
       Prop("durationMs") { view: WaveLiquidView, ms: Int -> view.durationMs = ms }
       Prop("direct") { view: WaveLiquidView, direct: Boolean -> view.direct = direct }
+      Prop("page") { view: WaveLiquidView, page: Int -> view.page = page }
+      Prop("dragPage") { view: WaveLiquidView, page: Int -> view.dragPage = page }
       Prop("dragAmount") { view: WaveLiquidView, amount: Float -> view.dragAmount = amount }
       Prop("dragSpeed") { view: WaveLiquidView, speed: Float -> view.dragSpeed = speed }
       Prop("dragFocus") { view: WaveLiquidView, focus: Float -> view.dragFocus = focus }

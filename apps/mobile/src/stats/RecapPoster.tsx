@@ -1,4 +1,4 @@
-import { memo, useContext, useRef, type ComponentRef, type ReactNode } from "react";
+import { memo, useContext, useRef, type ComponentRef } from "react";
 import { Image, View } from "react-native";
 
 import type { SharedValue } from "react-native-reanimated";
@@ -27,12 +27,13 @@ import { ImageCaptureContext, useCapturedImage, type ImageCapture } from "@/shar
 import { measureRectNow } from "@/motion/measureRect";
 import type { LoadedRecap } from "./Stats";
 import type { CoverPlace } from "./recapPath";
+import type { DrawCover } from "./recapViewerMotion";
 import { StationFlaps } from "./StationBoard";
 import { stationBoard } from "./stationFlaps";
 import { useRecapFieldImage, useRecapPosterTint } from "./recapFields";
 
 const GROUND = "#101116";
-type Expand = (cover: (size: number) => ReactNode, from: CoverPlace | undefined) => void;
+type Expand = (cover: DrawCover, from: CoverPlace | undefined) => void;
 type Taste = Pick<StatsTaste, "age" | "decades">;
 
 function posterContent(recap: LoadedRecap) {
@@ -197,7 +198,7 @@ function posterLayout(
       </View>
     );
   const picture = (
-    render: (edge: number, fit: "cover" | "contain") => ReactNode,
+    render: DrawCover,
     x: number,
     y: number,
     size: number,
@@ -217,10 +218,7 @@ function posterLayout(
         <ExpandButton
           label={label}
           onPress={(middle) =>
-            expand(
-              (size) => render(size, "contain"),
-              middle && { ...middle, size: size * scale, angle, round },
-            )
+            expand(render, middle && { ...middle, size: size * scale, angle, round })
           }
         />
       )}
@@ -236,11 +234,12 @@ function posterLayout(
     round = false,
   ) =>
     picture(
-      (edge, fit) => (
+      (edge, fit, onReady) => (
         <Artwork
           fit={fit}
           radius={RADIUS.none}
           identity={identity}
+          onReady={onReady}
           {...(identity && lead)}
           uri={uri}
           size={edge}
@@ -368,10 +367,12 @@ function RankedPortrait({
   item,
   edge,
   fit,
+  onReady,
 }: {
   item: NonNullable<Content["artist"]>["item"];
   edge: number;
   fit: "cover" | "contain";
+  onReady: Parameters<DrawCover>[2];
 }) {
   const photos = useArtistPhotosEnabled();
   const { image, awaitingPhoto } = usePlayedArtist(item, photos);
@@ -386,7 +387,7 @@ function RankedPortrait({
       shareScale
       square
       awaitingPhoto={awaitingPhoto}
-      onReady={lead?.onReady}
+      onReady={lead?.onReady ?? onReady}
     />
   );
 }
@@ -407,8 +408,8 @@ function ArtistPoster({
   return (
     <>
       {picture(
-        (edge, fit) => (
-          <RankedPortrait item={artist.item} edge={edge} fit={fit} />
+        (edge, fit, onReady) => (
+          <RankedPortrait item={artist.item} edge={edge} fit={fit} onReady={onReady} />
         ),
         -23,
         -45,

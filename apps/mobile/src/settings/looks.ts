@@ -57,7 +57,7 @@ import { retakeAppliedGlass, useGlassSettings } from "./glass";
 import { useNowPlayingColours, usePageGradient } from "./pageGradient";
 import { getLauncherIcon, LAUNCHER, setLauncherIcon } from "./launcherIcon";
 import { LOOKS_KEY, lookChanged } from "./lookChanges";
-import { revealing } from "./revealTheme";
+import { revealing, settleReveal } from "./revealTheme";
 import { lookReveal, takeThemeRevealOrigin, type LookOrigin } from "./themeReveal";
 import { showThemeIcon, useThemeState, type Confirm } from "./theme";
 
@@ -419,6 +419,7 @@ const step = (
   event: LookPreviewEvent,
   { quiet = false, card }: { quiet?: boolean; card?: LookOrigin["card"] } = {},
 ): LookRow | null => {
+  settleReveal();
   const next = lookPreviewStep(preview.get(), event, currentLocalisation().strings);
   preview.set(next.preview);
   if (next.show !== undefined && next.keep === null) {

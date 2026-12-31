@@ -128,13 +128,15 @@ const loadTheme = async (
   }
 };
 
-test("theme swatch captures the old frame before recolouring without waiting for native completion", async () => {
+test("a theme swatch waits for the old frame for 45 ms, then the colours are simply there", async () => {
   const { theme, device, revealOrigin } = await loadTheme({}, { revealThemePending: true });
   revealOrigin.rememberThemeRevealOrigin(24, 80);
 
   await theme.setThemeSwatch("primary", "rose", async () => "alternative");
 
   assert.deepEqual(device.revealCalls, [[24, 80, 180]]);
+  assert.notEqual(device.css.dark?.["--color-accent"], "#f08cb0");
+  await new Promise((resolve) => setTimeout(resolve, 60));
   const captureAt = device.events.indexOf("capture");
   assert.notEqual(captureAt, -1);
   assert.ok(captureAt < device.events.lastIndexOf("recolour"));
@@ -159,6 +161,7 @@ test("a failed native theme capture does not prevent or reject the theme change"
 
   await theme.setThemeSwatch("primary", "rose", async () => "alternative");
 
+  await new Promise((resolve) => setImmediate(resolve));
   assert.notEqual(device.events.indexOf("capture"), -1);
   assert.ok(device.events.indexOf("capture") < device.events.lastIndexOf("recolour"));
   assert.equal(device.css.dark?.["--color-accent"], "#f08cb0");

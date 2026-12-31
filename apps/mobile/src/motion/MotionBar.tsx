@@ -56,7 +56,9 @@ export function MotionBar({
     [],
   );
   const style = useAnimatedStyle(() => ({
-    width: `${Math.round(Math.min(1, fill.get()) * 1000) / 10}%` as const,
+    transform: [
+      { translateX: `${Math.round(Math.min(1, fill.get()) * 1000) / 10 - 100}%` as const },
+    ],
   }));
   const round = rounded ? "rounded-full" : "";
   return (

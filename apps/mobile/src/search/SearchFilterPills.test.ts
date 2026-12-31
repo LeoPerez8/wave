@@ -9,7 +9,7 @@ import { loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts
 
 // A tapped filter slides to the front of the row and back, with every other one still in sight.
 
-const phoneText = { language: "en" };
+const phoneText = { language: "en", scrolled: () => 0 };
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __pills: phoneText });
 
 const url = import.meta.resolve("./SearchFilterPills.tsx");
@@ -19,13 +19,11 @@ const [{ SearchFilterPills }] = await loadWithStubs<[typeof import("./SearchFilt
     ...flightStubs,
     ...stubImports([url], /^react$|^@wave\/core$/, {
       "react-native": {
-        ScrollView: '"scroll"',
         useWindowDimensions: "() => ({ fontScale: 1 })",
       },
       "@/catalog/grid": { grid: "({ margin: 16 })" },
       "@/components/FilterPill": {
         FILTER_PILL_SLOP: "4",
-        FILTER_PILL_CHECK_WIDTH: "24",
         FilterPill: '"pill"',
       },
       "@/localisation/localisation": {
@@ -35,10 +33,16 @@ const [{ SearchFilterPills }] = await loadWithStubs<[typeof import("./SearchFilt
     }),
     "react-native-reanimated": stubModule(`
       export * from ${JSON.stringify(flightStubs["react-native-reanimated"])};
-      export { default } from ${JSON.stringify(flightStubs["react-native-reanimated"])};
-      export const withDelay = (_, timing) => timing;
+      import Animated from ${JSON.stringify(flightStubs["react-native-reanimated"])};
+      export default { ...Animated, ScrollView: "scroll" };
+      export const cancelAnimation = value => value.set(value.get());
+      export const useAnimatedRef = () => null;
+      export const useAnimatedScrollHandler = handlers => handlers;
+      export const useAnimatedReaction = read => { globalThis.__pills.scrolled = read; };
+      export const scrollTo = () => {};
     `),
     "@/motion/motionDuration": flightStubs["@/motion/motionDuration"],
+    "react-native-worklets": flightStubs["react-native-worklets"],
   },
 );
 
@@ -50,7 +54,6 @@ const WIDTHS: Readonly<Record<string, number>> = {
   lyrics: 50,
 };
 let tree: ReactTestRenderer;
-let scrolls: { x: number; animated: boolean }[];
 
 const draw = (on: SearchFilter[]) => createElement(SearchFilterPills, { on, onToggle: () => {} });
 const show = (on: SearchFilter[]) => act(async () => tree.update(draw(on)));
@@ -72,44 +75,50 @@ const shifts = (): Record<string, number> =>
       return [pill.props.label, (transform as [{ translateX: number }])[0].translateX];
     }),
   );
-const layOut = (extra = 0) =>
+const layOut = () =>
   act(async () => {
     for (const pill of pills())
       placeOf(pill).props.onLayout({
-        nativeEvent: { layout: { width: WIDTHS[pill.props.label]! + extra } },
+        nativeEvent: { layout: { width: WIDTHS[pill.props.label]! } },
       });
   });
 
 const HOME = { songs: 0, coversAndRemixes: 0, albums: 0, artists: 0, lyrics: 0 };
-const ALBUMS_FIRST = { ...HOME, songs: 78, coversAndRemixes: 78, albums: -188 };
+const ALBUMS_FIRST = { ...HOME, songs: 54, coversAndRemixes: 54, albums: -188 };
 
 beforeEach(async () => {
   phone.scale = 1;
   phone.running.clear();
   phoneText.language = "en";
-  scrolls = [];
   await act(async () => {
-    tree = create(draw([]), {
-      createNodeMock: () => ({ scrollTo: (to: (typeof scrolls)[number]) => scrolls.push(to) }),
-    });
+    tree = create(draw([]));
   });
   await layOut();
 });
 afterEach(() => act(async () => tree.unmount()));
 
+/** Drags the row to [x], and lets go. */
+const scrollBy = (x: number) =>
+  tree.root.findByType("scroll" as never).props.onScroll.onScroll({ contentOffset: { x } });
+
 test("a tapped pill slides to the front, and goes back to its place when it's turned off", async () => {
   assert.deepEqual(shifts(), HOME);
+  scrollBy(80);
   await show(["albums"]);
   assert.deepEqual(shifts(), HOME);
   await pass(210);
-  assert.ok(shifts()["albums"]! < 0 && shifts()["albums"]! > -188);
+  assert.deepEqual(
+    shifts(),
+    { ...HOME, songs: 27, coversAndRemixes: 27, albums: -94 },
+    "all of them halfway at once",
+  );
+  assert.equal(phoneText.scrolled(), 40, "and the row's scroll with them");
   await pass(300);
   assert.deepEqual(shifts(), ALBUMS_FIRST);
-  assert.deepEqual(scrolls, [{ x: 0, animated: true }]);
+  assert.equal(phoneText.scrolled(), 0);
   await show([]);
   await pass(500);
   assert.deepEqual(shifts(), HOME);
-  assert.equal(scrolls.length, 1);
 });
 
 test("turned off halfway, it goes back from where it is", async () => {
@@ -138,13 +147,6 @@ test("no pill changes places in the tree, so a screen reader stays on the one ta
   );
 });
 
-test("a check on its way doesn't count as the pill's width", async () => {
-  await show(["albums"]);
-  await layOut(11);
-  await pass(500);
-  assert.deepEqual(shifts(), ALBUMS_FIRST);
-});
-
 test("in another language the row is measured anew", async () => {
   await show(["albums"]);
   phoneText.language = "pt-BR";
@@ -152,15 +154,17 @@ test("in another language the row is measured anew", async () => {
   await act(async () => {
     for (const pill of pills())
       placeOf(pill).props.onLayout({
-        nativeEvent: { layout: { width: 80 + (pill.props.selected ? 24 : 0) } },
+        nativeEvent: { layout: { width: 80 } },
       });
   });
-  assert.deepEqual(shifts(), { ...HOME, songs: 108, coversAndRemixes: 108, albums: -168 });
+  assert.deepEqual(shifts(), { ...HOME, songs: 84, coversAndRemixes: 84, albums: -168 });
 });
 
 test("with Remove animations the pills are in place at once", async () => {
   phone.scale = 0;
+  scrollBy(80);
   await show(["albums"]);
+  await pass(1);
   assert.deepEqual(shifts(), ALBUMS_FIRST);
-  assert.deepEqual(scrolls, [{ x: 0, animated: false }]);
+  assert.equal(phoneText.scrolled(), 0);
 });
