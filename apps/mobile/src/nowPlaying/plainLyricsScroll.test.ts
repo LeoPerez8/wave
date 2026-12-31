@@ -77,6 +77,7 @@ const [{ LyricsView }] = await loadWithStubs<[typeof import("./LyricsView.tsx")]
         lineAnnotations: "() => ({})",
       },
       "./LyricsPinch": {
+        KeptSize: "({ children }) => children",
         PinchableLyrics: `({children}) => {
         const scroll = globalThis.__plainLyrics;
         scroll.useEffect(() => { scroll.mounts++; }, []);

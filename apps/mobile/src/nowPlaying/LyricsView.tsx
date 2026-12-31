@@ -88,6 +88,7 @@ import type { LibraryFile } from "./hooks";
 import { KaraokeScreenOn } from "./KaraokeScreenOn";
 import {
   LINE_FONT,
+  KeptSize,
   PinchableLyrics,
   SUNG_MARK_STYLE,
   useLyricsScaleStyles,
@@ -930,9 +931,19 @@ function SyncedLyrics({
       contentContainerStyle={{ paddingTop: CELL * 2, paddingBottom: height * (1 - ANCHOR) }}
     >
       {/* Above the lines, so their offsets (where they rest) count them in. */}
-      <LyricsNotes
-        {...{ about, loadingNote, noInsights, failed, retryGenius, translation, retryTranslation }}
-      />
+      <KeptSize over>
+        <LyricsNotes
+          {...{
+            about,
+            loadingNote,
+            noInsights,
+            failed,
+            retryGenius,
+            translation,
+            retryTranslation,
+          }}
+        />
+      </KeptSize>
       {lines.map((line, at) => (
         <SyncedLine
           // Lines never reorder; a time can't repeat, as Core merges lines that share one.
@@ -960,7 +971,9 @@ function SyncedLyrics({
       ))}
       {!isPicking && annotations !== null && (
         <Animated.View entering={moving ? enterContent : undefined}>
-          <MoreInsights referents={annotations.unplaced} />
+          <KeptSize>
+            <MoreInsights referents={annotations.unplaced} />
+          </KeptSize>
         </Animated.View>
       )}
     </PinchableLyrics>
@@ -1020,9 +1033,19 @@ function UnsyncedLyrics({
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{ paddingTop: CELL * 2, paddingBottom: CELL * 6 }}
     >
-      <LyricsNotes
-        {...{ about, loadingNote, noInsights, failed, retryGenius, translation, retryTranslation }}
-      />
+      <KeptSize over>
+        <LyricsNotes
+          {...{
+            about,
+            loadingNote,
+            noInsights,
+            failed,
+            retryGenius,
+            translation,
+            retryTranslation,
+          }}
+        />
+      </KeptSize>
       {/* What a pinch resizes starts here; what's above keeps its size. */}
       <View onLayout={(event) => linesTop.set(event.nativeEvent.layout.y)} />
       {lines.map((line, at) => {
@@ -1135,7 +1158,9 @@ function UnsyncedLyrics({
       })}
       {picking === null && annotations !== null && (
         <Animated.View entering={moving ? enterContent : undefined}>
-          <MoreInsights referents={annotations.unplaced} />
+          <KeptSize>
+            <MoreInsights referents={annotations.unplaced} />
+          </KeptSize>
         </Animated.View>
       )}
     </PinchableLyrics>
