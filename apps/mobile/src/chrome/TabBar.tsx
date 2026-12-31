@@ -36,12 +36,14 @@ import { cellTransition } from "@/motion/rowTransition";
 import { TabFaces } from "./TabFaces";
 import { useRenderCount } from "@/perf/perf";
 import { requestSearchFocus } from "@/search/focusRequest";
+import { searchButtonGlyph } from "@/search/glyphFlight";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 import { useTabBar } from "@/settings/tabBar";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { BACKDROP, chrome } from "./chrome";
 import { OnFloatingChrome } from "./onFloatingChrome";
+import { TouchShield } from "./TouchShield";
 import { openTabBarCard } from "./TabBarCard";
 import { openTabBarEditor } from "./TabBarEditor";
 import { nativeTabs, TAB_SCREENS } from "./tabScreens";
@@ -147,7 +149,10 @@ const TabFace = memo(function TabFace({
   const held = nameScale === null ? undefined : heldText("caption", nameScale, grown);
   const face = (tint: string) => (
     <>
-      <View>
+      <View
+        ref={name === "search" ? searchButtonGlyph : undefined}
+        collapsable={name === "search" ? false : undefined}
+      >
         <Icon size={ICON.button.size} color={tint} strokeWidth={ICON.button.stroke} />
         <MotionPresence shown={dotted} style={faces.dot}>
           <ChangedDot />
@@ -367,6 +372,7 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
       >
         <View className="flex-1 flex-row">
           <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
+          <TouchShield />
           <LayoutAnimationConfig skipEntering skipExiting>
             {named.map((tab) => (
               <Animated.View
@@ -386,6 +392,7 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
           {search && (
             <Animated.View style={faces.search} entering={enterContent} exiting={leaveContent}>
               <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
+              <TouchShield />
               <Tab name="search" nameScale={null} onSwitch={onTabTap} onTap={requestSearchFocus} />
             </Animated.View>
           )}

@@ -39,6 +39,7 @@ import {
 } from "@wave/core";
 import type { SyncLooks } from "@wave/client/sync/syncCycle";
 import { useSyncExternalStore } from "react";
+import { Dimensions } from "react-native";
 
 import { currentLocalisation } from "@/localisation/localisation";
 import { showToast } from "@/overlay/toast";
@@ -56,6 +57,8 @@ import { retakeAppliedGlass, useGlassSettings } from "./glass";
 import { useNowPlayingColours, usePageGradient } from "./pageGradient";
 import { getLauncherIcon, LAUNCHER, setLauncherIcon } from "./launcherIcon";
 import { LOOKS_KEY, lookChanged } from "./lookChanges";
+import { revealing } from "./revealTheme";
+import { lookReveal, takeThemeRevealOrigin, type LookOrigin } from "./themeReveal";
 import { showThemeIcon, useThemeState, type Confirm } from "./theme";
 
 /** The synced settings a Look holds, by its field. The launcher icon is this phone's own. */
@@ -404,18 +407,32 @@ const show = (stored: Partial<StoredAppearance> | null): void => {
   retakeAppliedGlass();
 };
 
+/** Where the Look being previewed came from, which it goes back to. */
+let shownFrom: LookOrigin = { card: undefined, touch: null };
+
 /**
  * Moves the preview on by Core's rules; gives the Look whose options to keep now, if any.
  * [quiet]: an internal start (Apply from a menu) that TalkBack doesn't hear as a preview.
+ * [card] is where a Look that starts is on screen: the app grows out of it.
  */
-const step = (event: LookPreviewEvent, quiet = false): LookRow | null => {
+const step = (
+  event: LookPreviewEvent,
+  { quiet = false, card }: { quiet?: boolean; card?: LookOrigin["card"] } = {},
+): LookRow | null => {
   const next = lookPreviewStep(preview.get(), event, currentLocalisation().strings);
   preview.set(next.preview);
   if (next.show !== undefined && next.keep === null) {
-    show(
-      next.show === null
-        ? null
-        : lookStoredSettings(readLookSnapshot(next.show.snapshot), keptTheme()),
+    const look = next.show;
+    const touch = takeThemeRevealOrigin();
+    if (event.kind === "start") shownFrom = { card, touch };
+    // The account changing the Look on show isn't a move from anywhere.
+    const moves = event.kind === "start" || look === null;
+    revealing(
+      moves ? lookReveal(look !== null, shownFrom, touch, Dimensions.get("window")) : null,
+      () =>
+        show(
+          look === null ? null : lookStoredSettings(readLookSnapshot(look.snapshot), keptTheme()),
+        ),
     );
   }
   if (next.announce !== null && !quiet) {
@@ -448,6 +465,12 @@ const remember = (look: LookRow): void => {
   applied.set(look.id);
 };
 
+/** The page a preview started on, by its origin: its card is there, and the preview bar goes back to it. */
+export const LOOKS_PATH = {
+  appearance: "/settings/appearance",
+  community: "/settings/community-looks",
+} as const satisfies Record<LookPreviewOrigin, string>;
+
 /** The Look being previewed now, or null. */
 // fallow-ignore-next-line unused-export
 export const previewedLook = (): LookRow | null => preview.get()?.look ?? null;
@@ -467,17 +490,23 @@ export const useLookPreview = (): LookPreview | null =>
  * Shows [look] across the app without keeping it: its options show, but nothing is stored, the
  * Wave account isn't told and the launcher icon waits for Apply. [author] names a community
  * Look's; [origin] is where a tap on the preview bar returns (by default where the preview
- * already started, else Appearance). Tapping another Look while one is previewed swaps it; an
+ * already started, else Appearance). [card] reads where its card is: the app grows out of it, and
+ * goes back into it on Cancel. Tapping another Look while one is previewed swaps it; an
  * option the new one doesn't hold shows the kept one. Leaving the screen doesn't end it.
  */
 export const previewLook = (
   look: LookRow,
-  { author = null, origin }: { author?: string | null; origin?: LookPreviewOrigin } = {},
+  {
+    author = null,
+    origin,
+    card,
+  }: { author?: string | null; origin?: LookPreviewOrigin; card?: LookOrigin["card"] } = {},
 ): void => {
   step(
     origin === undefined
       ? { kind: "start", look, author }
       : { kind: "start", look, author, origin },
+    { card },
   );
 };
 
@@ -518,13 +547,16 @@ export const applyLookFromMenu = async (
   confirm: Confirm,
 ): Promise<void> => {
   const before = preview.get();
-  if (before?.look.id !== look.id) step({ kind: "start", look, author }, true);
+  if (before?.look.id !== look.id) step({ kind: "start", look, author }, { quiet: true });
   await applyLook(confirm);
   if (preview.get()?.look.id !== look.id) return;
   // Dismissed: the preview showing before the menu shows again, or none.
   if (before === null) cancelLookPreview();
   else if (before.look.id !== look.id) {
-    step({ kind: "start", look: before.look, author: before.author, origin: before.origin }, true);
+    step(
+      { kind: "start", look: before.look, author: before.author, origin: before.origin },
+      { quiet: true },
+    );
   }
 };
 

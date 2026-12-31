@@ -3,6 +3,16 @@ package expo.modules.wavenative.player
 import android.content.Context
 import android.content.SharedPreferences
 
+/** Two songs crossfade joined ([CrossfadeHost.songsJoined]): the entry coming in, the overlap and the beat. */
+data class SongsJoined(
+  val key: String?,
+  /** The uptime clock, which the app's frames run on. */
+  val startedAt: Long,
+  val overlapMs: Long,
+  val beatInMs: Double?,
+  val periodMs: Double?,
+)
+
 /**
  * What [PlaybackService]'s [Crossfade] and [WavePlayerModule] share, in one
  * process, on the main thread: the overlap JS chose, kept on disk so the
@@ -46,6 +56,9 @@ object CrossfadeLink {
 
   /** Whether the service's song fading out sounds, which the module reports with the player's state. */
   var fadePlaying: (() -> Boolean)? = null
+
+  /** The module tells JS as crossfade joins two songs, ahead of the controller hearing of its move. */
+  var onSongsJoined: ((SongsJoined) -> Unit)? = null
 
   /**
    * The module tells JS when the song fading out, entry `key`, went silent or was cut off

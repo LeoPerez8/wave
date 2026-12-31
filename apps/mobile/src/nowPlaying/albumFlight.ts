@@ -29,7 +29,7 @@ export const useAlbumFlight = (): string =>
 /** Whether it is on its way to the page, which is then what Back leaves. */
 export const albumFlightAloft = (): boolean => {
   const flight = flights.get().get(albumFlight.get().key);
-  return flight !== undefined && flight.heading === "to" && flight.stage !== "resting";
+  return flight !== undefined && flight.towards === "to" && flight.stage !== "resting";
 };
 
 export const useAlbumFlightAloft = (): boolean =>

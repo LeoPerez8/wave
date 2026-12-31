@@ -85,6 +85,7 @@ const [{ AlbumPage }, { useLibraryAlbumPage }] = await loadWithStubs<
     export const FlightEnd = ({ children }) => children;
     export const useFlightProgress = () => ({ get: () => 1 });
   `),
+  "@/motion/FlightFade": stubModule("export const FlightFade = ({ children }) => children;"),
   "@/motion/flight": stubModule(`
     export const flights = { get: () => new Map(), subscribe: () => () => {} };
     export const settleFlight = () => {}, landFlight = () => {};

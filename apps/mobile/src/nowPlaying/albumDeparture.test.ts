@@ -173,7 +173,7 @@ test("Back half way takes the page away and sends them down to the player", asyn
   await decoded();
   await pass(300);
   await draw("entry-1");
-  assert.equal(flights.get().get(key)?.heading, "from");
+  assert.equal(flights.get().get(key)?.towards, "from");
   await pass(300);
   assert.equal(aloft(), 0);
 });

@@ -3,7 +3,8 @@ import type { SongRow } from "@wave/client";
 import { useMemo, type ReactNode } from "react";
 import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
+import { CountLine } from "@/catalog/CatalogLine";
+import { CountEnd } from "@/catalog/genreFlight";
 import { CELL } from "@/catalog/grid";
 import {
   HeadActionButton,
@@ -73,6 +74,7 @@ export function ListIntroLayout({
   sortControl,
   last,
   status,
+  flight,
 }: {
   line: string;
   onPlay: () => void;
@@ -81,7 +83,10 @@ export function ListIntroLayout({
   last?: HeadAction | null;
   /** A status under the count line (Favorites' download progress). */
   status?: ReactNode;
+  /** The flight that brings the count from the row tapped (a genre's). */
+  flight?: string | undefined;
 }) {
+  const count = <CountLine>{line}</CountLine>;
   return (
     <View style={{ gap: CELL, paddingBottom: CELL }}>
       <LineWithActions
@@ -94,7 +99,7 @@ export function ListIntroLayout({
           )
         }
       >
-        <CatalogLine>{line}</CatalogLine>
+        {flight ? <CountEnd flight={flight}>{count}</CountEnd> : count}
       </LineWithActions>
       {status}
       <PlayShuffle onPlay={onPlay} onShuffle={onShuffle} />

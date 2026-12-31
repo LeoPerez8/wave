@@ -24,6 +24,7 @@ import { noteScreen } from "@/log/appLog";
 import { artistPageSubject } from "@/catalog/artistHero";
 import { landOnOpenPage, withFlight } from "@/motion/pageFlight";
 import { albumPageSubject, PLAYING_ALBUM } from "@/nowPlaying/albumFlight";
+import { genrePageSubject } from "@/catalog/genrePage";
 import { prefetchOnRest } from "@/lib/prefetchOnRest";
 import { revealNowPlayingLink } from "@/nowPlaying/sheet";
 
@@ -197,7 +198,8 @@ export const openAlbum = (id: number, known?: AlbumRow | null, from?: DetailOpen
  */
 export const openArtist = (id: number, known?: ArtistRow | null, from?: DetailOpening): void =>
   open("artist", id, known, withFlight(integratedQuery(from), artistPageSubject(id)));
-export const openGenre = (id: number, known?: GenreRow | null): void => open("genre", id, known);
+export const openGenre = (id: number, known?: GenreRow | null): void =>
+  open("genre", id, known, withFlight("", genrePageSubject(id)));
 export const openPlaylist = (id: number, known?: PlaylistRow | null): void =>
   open("playlist", id, known);
 

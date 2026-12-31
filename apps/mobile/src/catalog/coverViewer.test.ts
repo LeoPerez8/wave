@@ -70,6 +70,10 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
     "react-native-reanimated": stubModule(`
       import { useState } from ${react};
       export const Easing = { out: value => value, exp: value => value };
+      const entering = { duration: () => entering, delay: () => entering, reduceMotion: () => entering };
+      export const FadeIn = entering, FadeOut = entering;
+      export const LayoutAnimationConfig = ({ children }) => children;
+      export const ReduceMotion = {};
       export const useReducedMotion = () => false;
       export const useSharedValue = initial => useState(() => {
         let value = initial;

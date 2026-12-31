@@ -133,7 +133,7 @@ export interface Flight {
    * with nothing drawn, able to fly home.
    */
   readonly stage: "waiting" | "loading" | "flying" | "resting";
-  readonly heading: "from" | "to";
+  readonly towards: "from" | "to";
   /** Tells this leg's timers and completion from an earlier one's. */
   readonly leg: number;
   readonly parts: Readonly<Record<string, PartState>>;
@@ -215,8 +215,8 @@ const withTo = (part: PartState, rect: OverlayRect | undefined): PartState => ({
 const arrive = (key: string, leg: number): void => {
   const flight = flights.get().get(key);
   if (flight?.leg !== leg) return;
-  put(key, flight.heading === "from" ? undefined : { ...flight, stage: "resting" });
-  flight.plan.onEnd?.(flight.heading);
+  put(key, flight.towards === "from" ? undefined : { ...flight, stage: "resting" });
+  flight.plan.onEnd?.(flight.towards);
 };
 
 interface TakeOff {
@@ -258,7 +258,7 @@ const run = (key: string, flight: Flight): void => {
     scheduleOnUI(
       advance,
       flying.progress,
-      flying.heading === "to" ? 1 : 0,
+      flying.towards === "to" ? 1 : 0,
       flying.ms,
       key,
       flying.leg,
@@ -294,8 +294,8 @@ export const startFlight = (key: string, plan: FlightPlan): void => {
   }
   const known = flights.get().get(key);
   if (known?.stage === "flying") {
-    if (known.plan.progress === undefined && known.heading === "from")
-      run(key, { ...known, plan: { ...known.plan, onEnd: plan.onEnd }, heading: "to" });
+    if (known.plan.progress === undefined && known.towards === "from")
+      run(key, { ...known, plan: { ...known.plan, onEnd: plan.onEnd }, towards: "to" });
     return;
   }
   const flight: Flight = {
@@ -304,7 +304,7 @@ export const startFlight = (key: string, plan: FlightPlan): void => {
     progress: plan.progress ?? makeMutable(0),
     turned: makeMutable(0),
     stage: "waiting",
-    heading: "to",
+    towards: "to",
     leg: ++legs,
     parts: Object.fromEntries(
       Object.entries(plan.parts).map(([name, part]) => {
@@ -352,7 +352,7 @@ export const landFlight = (key: string, name: string, to: FlightPlace): void => 
     if (rect !== undefined) load(key, place(withTo({ ...part, to }, rect)));
     return;
   }
-  if (flight.heading === "from" || rect === undefined) return;
+  if (flight.towards === "from" || rect === undefined) return;
   if (flight.stage === "loading") {
     put(key, place(withTo({ ...part, to }, rect)));
     return;
@@ -401,9 +401,9 @@ export const returnFlight = (
 ): boolean => {
   const flight = flights.get().get(key);
   if (flight === undefined || flight.plan.progress !== undefined) return false;
-  if (flight.heading === "from") return true;
+  if (flight.towards === "from") return true;
   if (flight.stage === "flying") {
-    run(key, { ...flight, heading: "from" });
+    run(key, { ...flight, towards: "from" });
     return true;
   }
   const home = mapParts(flight, (part, name) => ({
@@ -420,7 +420,7 @@ export const returnFlight = (
     put(key, undefined);
     return false;
   }
-  load(key, { ...flight, heading: "from", parts: home });
+  load(key, { ...flight, towards: "from", parts: home });
   return true;
 };
 
@@ -434,7 +434,7 @@ export const leaveFlight = (key: string): void => {
   // After the commit under way, which may be the one that shows the source again.
   queueMicrotask(() => {
     const now = flights.get().get(key);
-    if (now === undefined || now.heading === "from") return;
+    if (now === undefined || now.towards === "from") return;
     put(key, {
       ...now,
       parts: mapParts(now, (part, name) => {
@@ -452,7 +452,7 @@ export const leaveFlight = (key: string): void => {
  */
 export const settleFlight = (key: string): void =>
   queueMicrotask(() => {
-    if (flights.get().get(key)?.heading === "to") endFlight(key);
+    if (flights.get().get(key)?.towards === "to") endFlight(key);
   });
 
 /** Takes its copies away at once and forgets it. */
@@ -471,7 +471,7 @@ export const endLook = (
     return end === "to" && flight.plan.progress === undefined ? "fading" : "here";
   }
   // The end it leaves stays until the copy covers it; the one it goes to never shows early.
-  if (flight.stage === "loading" && flight.plan.progress === undefined && flight.heading === end)
+  if (flight.stage === "loading" && flight.plan.progress === undefined && flight.towards === end)
     return "away";
   return "here";
 };

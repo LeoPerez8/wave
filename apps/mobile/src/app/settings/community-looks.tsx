@@ -78,14 +78,21 @@ export default function CommunityLooksScreen() {
             </LayoutAnimationConfig>
           </View>
         </MotionSlot>
-        {note !== null ? (
-          <SettingsNote accessibilityLiveRegion="polite">{note}</SettingsNote>
-        ) : null}
-        {unreachable ? (
-          <View className="mt-2 items-start">
-            <TextButton label={strings.looks.retry} onPress={() => void reloadCommunityLooks()} />
-          </View>
-        ) : null}
+        <MotionSlot active={focused} swapKey={note ?? "none"}>
+          {note !== null ? (
+            <>
+              <SettingsNote accessibilityLiveRegion="polite">{note}</SettingsNote>
+              {unreachable ? (
+                <View className="mt-2 items-start">
+                  <TextButton
+                    label={strings.looks.retry}
+                    onPress={() => void reloadCommunityLooks()}
+                  />
+                </View>
+              ) : null}
+            </>
+          ) : null}
+        </MotionSlot>
         <MotionSlot active={focused} swapKey={loading ? "loading" : gallery.nextPage}>
           {loading && (gallery.more || gallery.looks.length === 0) ? (
             <Text variant="footnote" tone="secondary" className="mt-3">

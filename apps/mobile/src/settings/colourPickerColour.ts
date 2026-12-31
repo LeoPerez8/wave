@@ -69,6 +69,10 @@ export const pastedColour = (group: InkGroup, text: string): string | null => {
   return hex === null ? null : pickerStart(group, hex);
 };
 
+/** The hue [to] as the turn nearest to [from], in degrees, so the marker goes the short way round. */
+export const nearestTurn = (from: number, to: number): number =>
+  to + 360 * Math.round((from - to) / 360);
+
 /**
  * The colour at the bottom of the black ramp laid over the shade square,
  * `#000000aa`. The square's base is drawn at the range's most brightness, so
