@@ -10,6 +10,17 @@ internal data class SplashLogo(val centreX: Float, val centreY: Float, val dp: F
 internal data class PillBox(val left: Float, val top: Float, val width: Float, val height: Float)
 
 /**
+ * Where the lines are going: the pill's box, and the last one it had once it is gone. A view out of
+ * the window answers 0, 0 for its place, and one React Native reuses answers for another.
+ */
+internal class LandingBox(private var last: PillBox) {
+  fun follow(inSight: Boolean, read: () -> PillBox): PillBox {
+    if (inSight) last = read()
+    return last
+  }
+}
+
+/**
  * The two lines at one moment, in px: each runs [half] either side of [centreX], [gap] above and
  * below [centreY], as a wave [amplitude] high slid [flow] logo units to the left.
  */
