@@ -74,6 +74,9 @@ export const SpineBubble = memo(function SpineBubble({
     opacity: open.get(),
     transform: [{ translateY: Math.min(lowest, Math.max(0, finger.get() - line / 2)) }],
   }));
+  // As tall as all its lines: left to itself the text takes the window's height, and Android draws
+  // no line outside a text's own box, so only the first place ever showed.
+  const reel = { height: words.length * line };
   const turn = useAnimatedStyle(() => ({ transform: [{ translateY: -place.get() * line }] }));
   return (
     <Animated.View
@@ -92,12 +95,16 @@ export const SpineBubble = memo(function SpineBubble({
       ]}
     >
       <View className="bg-fill" style={{ height: line }}>
-        <Animated.View style={turn}>
+        <Animated.View style={[reel, turn]}>
           <Text
             variant={TYPE[kind]}
             allowFontScaling={false}
             className="text-center"
-            style={{ lineHeight: line, paddingHorizontal: kind === "letters" ? 0 : CELL * 2 }}
+            style={{
+              ...reel,
+              lineHeight: line,
+              paddingHorizontal: kind === "letters" ? 0 : CELL * 2,
+            }}
           >
             {words.join("\n")}
           </Text>

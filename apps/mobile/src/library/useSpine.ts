@@ -6,6 +6,8 @@ import type { SharedValue } from "react-native-reanimated";
 
 import { grid } from "@/catalog/grid";
 
+import { jumpWithRows } from "./listJump";
+
 /** What a list needs to draw the spine and follow it. */
 export interface Spine {
   readonly show: boolean;
@@ -55,7 +57,7 @@ export const useSpineEntries = (
     (entry: IndexEntry) => {
       // A jump, not an animated scroll: scrolling through thousands of rows on
       // the way would render each of them and trail the finger.
-      void list.current?.scrollToIndex({ index: entry.index, animated: false });
+      if (list.current !== null) jumpWithRows(list.current, entry.index);
     },
     [list],
   );

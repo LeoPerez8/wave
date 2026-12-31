@@ -149,10 +149,13 @@ const open = async (entries: readonly IndexEntry[]) => {
     renders: () => renders,
     /** The words on the spine itself. */
     words: () => texts().flatMap(({ text }) => (text.includes("\n") ? [] : [text])),
-    /** The word the bubble's window is on. */
+    /** The word the bubble's window is on; none where the text's own box ends before it (Android). */
     shown: () => {
       const turned = around().find((style) => style.transform !== undefined);
-      return reel()?.text.split("\n")[-moved(turned)! / 80];
+      const at = -moved(turned)! / 80;
+      const styles = [reel()?.node.props.style].flat(9) as ({ height?: number } | undefined)[];
+      const box = styles.find((style) => style?.height !== undefined)?.height ?? 80;
+      return (at + 1) * 80 <= box ? reel()?.text.split("\n")[at] : undefined;
     },
     /** How far down the bubble is. */
     top: () => moved(around().find((style) => typeof style.opacity === "number")),
