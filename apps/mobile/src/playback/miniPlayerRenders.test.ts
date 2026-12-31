@@ -26,6 +26,8 @@ const core = JSON.stringify(import.meta.resolve("@wave/core"));
 interface Scope {
   enabled: boolean;
   thumb: string | null;
+  /** The song Wave was left on, while its queue comes back. */
+  awaited: object | null;
   renders: Record<string, number>;
   /** What the cover, the button and the lines last showed. */
   shown: Record<string, unknown>;
@@ -54,6 +56,7 @@ const scope = (): Scope => {
   return (global[SCOPE_KEY] ??= {
     enabled: true,
     thumb: null,
+    awaited: null,
     renders: {},
     shown: {},
     dragStart: 1,
@@ -167,6 +170,15 @@ const [{ MiniPlayer }, { swipeCarriesFor }] = await loadWithStubs<
   "./actions": stubModule(`
       export const skipToNext = async () => {}, skipToPrevious = async () => {};
       export const togglePlayPause = () => {};
+    `),
+  "./openingSong": stubModule(`
+      import { useSyncExternalStore } from ${react};
+      const { playback } = ${shared};
+      const follow = (listener) => { playback.listeners.add(listener); return () => playback.listeners.delete(listener); };
+      const awaited = () => (playback.state.item === null ? ${shared}.awaited : null);
+      export const useAwaitedSong = () => useSyncExternalStore(follow, awaited);
+      export const useOpeningSong = () => useSyncExternalStore(follow, () =>
+        playback.state.item !== null ? "loaded" : awaited() !== null ? "awaited" : "none");
     `),
   "@/settings/ytMusic": stubModule(`export const useYtMusicEnabled = () => ${shared}.enabled;`),
   "@/playback/Queue": stubModule(`
@@ -314,6 +326,40 @@ test("the mini player shows nothing until something plays, and leaves when it st
     assert.equal(renderer!.toJSON(), null);
   } finally {
     await act(() => renderer?.unmount());
+  }
+});
+
+test("the song Wave was left on fills the pill untouchable, and its own loading changes nothing", async () => {
+  const state = scope();
+  state.playback.state = idle;
+  const { id, title, artist } = song("a");
+  state.awaited = { id, title, artist, cover: "file:///covers/a.jpg" };
+  let renderer!: ReactTestRenderer;
+  await act(() => {
+    renderer = create(createElement(MiniPlayer, { backdropId: "tabs", onOpen }));
+  });
+  try {
+    const drawn = () => [state.shown.artwork, state.shown.label, state.shown.play];
+    const before = drawn();
+    assert.equal(before[0], "file:///covers/a.jpg");
+    assert.match(String(before[1]), /Song a.*Artist a/);
+    assert.equal(before[2], "Play Song a");
+    const button = renderer.root.findByType("pressable" as never);
+    const untouchable = () =>
+      renderer.root.findAllByProps({
+        pointerEvents: "none",
+        importantForAccessibility: "no-hide-descendants",
+      }).length;
+    assert.ok(untouchable() > 0);
+    resetTimedAnimations();
+    await report({ status: "ready", item: song("a") });
+    assert.deepEqual(drawn(), before);
+    assert.equal(renderer.root.findByType("pressable" as never), button);
+    assert.equal(timedAnimations(), 0);
+    assert.equal(untouchable(), 0, "it takes touches once loaded");
+  } finally {
+    state.awaited = null;
+    await act(() => renderer.unmount());
   }
 });
 

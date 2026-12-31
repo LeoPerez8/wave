@@ -84,7 +84,7 @@ import { useMiniPlayerArrival } from "./miniPlayerArrival";
 import { HELD_UP_SATURATION, keepsLast, miniCover, miniLines } from "./miniPlayerSong";
 import { MINI_ART, MINI_ART_INSET, ART_RADIUS, MINI_END, MINI_PLAY } from "./miniPlayerShape";
 import { openingPillId } from "./openingPill";
-import { useOpeningSong } from "./openingSong";
+import { useAwaitedSong, useOpeningSong } from "./openingSong";
 import { swipeCarries, swipeCarriesFor } from "./miniPlayerSwipe";
 import { subscribeQueueAndTracks } from "./playingThumbnail";
 import { playbackState, type PlaybackState } from "./Player";
@@ -155,11 +155,12 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
   const focused = useIsFocused();
   const covered = useNowPlayingShown();
   const active = focused && !covered && !reduceMotion;
-  const {
-    present,
-    style: arrival,
-    contents,
-  } = useMiniPlayerArrival({ loaded: shown, awaited: song === "awaited", active, height });
+  const { present, style: arrival } = useMiniPlayerArrival({
+    loaded: shown,
+    awaited: song === "awaited",
+    active,
+    height,
+  });
 
   // Now Playing grows out of the pill of the screen in sight, and goes back into it (#3267).
   const place = useRef<Rect | null>(null);
@@ -305,7 +306,6 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
 
   const contentStyle = useAnimatedStyle(() => ({
     opacity:
-      contents.get() *
       (1 - Math.min(1, Math.abs(offset.get()) / width.get()) * 0.8) *
       miniContentsOpacity(sheetOffset.get(), sheetHeight.get(), reduceMotion),
     transform: [{ translateX: offset.get() }],
@@ -406,7 +406,7 @@ type SongProps = {
 
 /** What the song's part draws. */
 type ShownSong = {
-  readonly item: NonNullable<PlaybackState["item"]>;
+  readonly item: Pick<NonNullable<PlaybackState["item"]>, "id" | "title" | "artist">;
   readonly cover: string | undefined;
   readonly playing: boolean;
   readonly notice: string | null;
@@ -464,8 +464,17 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
   }));
   // The pill sinks away with the song it had.
   const [lastSong] = useState(() => keepsLast<ShownSong>());
+  // Until its queue is back, the song Wave was left on: the loaded one takes its place unseen.
+  const awaited = useAwaitedSong();
   const song = lastSong(
-    loaded === null ? null : { item: loaded, cover, playing: plays, notice: trouble },
+    loaded !== null
+      ? { item: loaded, cover, playing: plays, notice: trouble }
+      : awaited && {
+          item: awaited,
+          cover: awaited.cover ?? undefined,
+          playing: false,
+          notice: null,
+        },
   );
   if (song === null) return null;
   const { item, playing, notice } = song;
