@@ -6,6 +6,7 @@ import {
   artworkFrameIsVisible,
   artworkTransform,
   clearArtworkReturnTarget,
+  openingPicture,
   rememberArtworkOpening,
   returnPendingArtworkToSource,
   settleArtworkReturn,
@@ -134,4 +135,29 @@ test("returning from a deeper page to the album does not consume the grid return
   assert.equal(artworkReturnTarget("album:deeper", "cover")?.key, "album:deeper");
   assert.equal(returnPendingArtworkToSource(), true);
   assert.equal(calls.length, 1);
+});
+
+test("a page opened from a card has the picture the card drew, when it is large enough for it", () => {
+  const hash = "a".repeat(40);
+  const medium = `content://dev.leoperez.wave.artwork/medium/${hash}`;
+  const cover = `content://dev.leoperez.wave.artwork/${hash}`;
+  const drawn = { image: medium, size: 160 };
+  const press = (over: object = {}) =>
+    rememberArtworkOpening({
+      key: "album:5",
+      uri: medium,
+      frame: source,
+      capturedAt: 100,
+      drawn,
+      ...over,
+    });
+  press();
+  assert.equal(openingPicture("album:5", cover, 145, 300), drawn);
+  assert.equal(openingPicture("album:5", cover, 161, 300), undefined, "a small card's would blur");
+  assert.equal(openingPicture("album:6", cover, 145, 300), undefined, "another album");
+  assert.equal(openingPicture("album:5", "file:///other", 145, 300), undefined, "another cover");
+  assert.equal(openingPicture("album:5", cover, 145, 1301), undefined, "an older press");
+  press({ drawn: undefined });
+  assert.equal(openingPicture("album:5", cover, 145, 300), undefined);
+  clearArtworkReturnTarget("album:5");
 });

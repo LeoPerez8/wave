@@ -95,7 +95,7 @@ function FollowList({
   // The Look preview bar floats at the bottom: the last row scrolls clear of it.
   const previewBarRoom = usePreviewBarRoom();
   const { legendProps } = useListScroll(0);
-  const { rows, wrap, slide, fades } = useRowMotion(follows, keyOf, { sort: showing });
+  const { rows, wrap, slide, listKey } = useRowMotion(follows, keyOf, { sort: showing });
   const renderFollow = ({ item }: { item: FollowedArtist }) =>
     wrap(
       <FollowedArtistItem
@@ -119,8 +119,7 @@ function FollowList({
       {...legendProps}
       className="flex-1"
       data={mounted < rows.length ? rows.slice(0, mounted) : rows}
-      extraData={fades}
-      keyExtractor={keyOf}
+      keyExtractor={listKey}
       renderItem={renderFollow}
       ListFooterComponent={footer}
       estimatedItemSize={grid.row}

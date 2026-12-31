@@ -9,7 +9,7 @@ export const motionStubs = {
   "@/motion/MotionSlot": import.meta.resolve("../motion/MotionSlot.tsx"),
   "@/motion/MotionRow": import.meta.resolve("../motion/MotionRow.tsx"),
   "@/songs/useRowMotion": stubModule(
-    "export const useRowMotion = rows => ({ rows, wrap: row => row, slide: undefined });",
+    "export const useRowMotion = (rows, listKey) => ({ rows, wrap: row => row, slide: undefined, listKey });",
   ),
   "@/lib/screenSight": stubModule(`
     const sight = { visible: () => globalThis.__settingsMotion.inSight, subscribe: () => () => {} };

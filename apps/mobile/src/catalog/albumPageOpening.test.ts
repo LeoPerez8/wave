@@ -143,7 +143,7 @@ const [{ AlbumPage }, { FlightLayer }, flight, { startPageFlight }, { albumFligh
       `),
       "./miniPlayerClearance": stubModule("export const useMiniPlayerClearance = () => ({});"),
       "./useRowMotion": stubModule(`
-        export const useRowMotion = (rows) => ({ rows, wrap });
+        export const useRowMotion = (rows) => ({ rows, wrap, turned: (key) => key });
         const wrap = (row) => row;
       `),
       "./SongRow": stubModule(`

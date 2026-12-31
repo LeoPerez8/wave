@@ -11,26 +11,31 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const url = import.meta.resolve("./useRowMotion.tsx");
 const phone = globalThis as { waveStill?: boolean };
-const scope = globalThis as unknown as { __waveTimingDone?: (finished: boolean) => void };
+/** What waits for the UI thread. */
+const ui: (() => void)[] = [];
+Object.assign(globalThis, { __ui: ui });
 const [{ useRowMotion }] = await loadWithStubs<[typeof import("./useRowMotion.tsx")]>([url], {
   ...nativeStubs(),
-  "react-native-worklets": stubModule(
-    "export const scheduleOnRN = (run, ...args) => run(...args);",
-  ),
-  "@/lib/afterPaint": stubModule("export const afterPaint = async () => {};"),
+  "react-native-worklets": stubModule(`
+    export const scheduleOnUI = run => void globalThis.__ui.push(run);
+    export const scheduleOnRN = (run, ...args) => run(...args);
+  `),
   ...stubImports(
     [url],
     /^(react$|@wave\/client\/externalStore|@wave\/core|\.\/rowChange|@\/motion\/useOrderFade|react-native-reanimated)/,
     {
       "@/lib/screenSight": { useScreenSight: "() => ({ visible: () => true })" },
-      "@/motion/motionDuration": {
-        useReducedMotion: "() => globalThis.waveStill === true",
-        motionDuration: "(ms) => ms",
-        timingConfig: "(duration) => ({ duration })",
-      },
-      "@/motion/MotionSlot": { enterContent: '() => "enters"' },
       "@/motion/rowTransition": { rowTransition: '() => "slides"' },
     },
+  ),
+  // Shared with the order's own transitions (`useOrderFade`).
+  "@/motion/motionDuration": stubModule(`
+    export const useReducedMotion = () => globalThis.waveStill === true;
+    export const motionDuration = ms => ms, layoutDuration = motionDuration;
+    export const timingConfig = duration => ({ duration });
+  `),
+  "@/motion/MotionSlot": stubModule(
+    `export const enterContent = () => "enters", leaveContent = () => null;`,
   ),
 });
 
@@ -50,7 +55,7 @@ const listOf = (still: boolean, motion: RowMotion | undefined) => {
     return moves.rows.map((id) =>
       createElement(
         "cell",
-        { key: id, slide: moves.slide },
+        { key: moves.turned(id), slide: moves.slide },
         moves.wrap(createElement(Row, { id }), id) as ReactNode,
       ),
     );
@@ -68,9 +73,7 @@ const listOf = (still: boolean, motion: RowMotion | undefined) => {
     order: () => drawn.at(-1),
     slides: () => view!.root.findAll((node) => node.props.slide)[0]?.props.slide({}) === "slides",
     entering: () =>
-      view!.root.findAll((node) => node.type === "view" && node.props.entering).length,
-    fading: () =>
-      view!.root.findAll((node) => node.type === "view" && node.props.style?.opacity !== undefined)
+      view!.root.findAll((node) => node.type === "view" && node.props.entering?.({}) === "enters")
         .length,
     leave: () => act(() => view!.unmount()),
   };
@@ -87,18 +90,17 @@ test("only the song that comes in enters, while the others make room", () => {
   list.leave();
 });
 
-test("another order, chosen or come by itself, shows once the old one has faded out", async () => {
+test("another order, chosen or come by itself, takes the old one's place in one change", () => {
   for (const next of [{ sort: "artist" }, { sort: "title", reorders: true }]) {
     const list = listOf(false, { sort: "title", reorders: true });
     list.show(["a", "b", "c"]);
-    assert.equal(list.fading(), 0, "a list not sorted yet gives its rows no style");
     list.show(["c", "b", "a"], next);
-    assert.equal(list.order(), "abc");
-    assert.equal(list.fading(), 3);
-    assert.equal(list.slides(), false);
-    await act(async () => scope.__waveTimingDone!(true));
+    assert.equal(list.order(), "abc", "whole until the change that swaps them");
+    assert.deepEqual(list.mounts, ["a", "b", "c"]);
+    act(() => ui.splice(0).forEach((run) => run()));
     assert.equal(list.order(), "cba");
-    assert.deepEqual(list.mounts, ["a", "b", "c"], "no row is drawn anew");
+    assert.equal(list.slides(), false);
+    assert.deepEqual(list.mounts.slice(3), ["c", "b", "a"], "each is another row");
     list.leave();
   }
 });

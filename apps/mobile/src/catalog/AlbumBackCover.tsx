@@ -1,5 +1,7 @@
 import { drawnTextSize, largeCoverRadius, linesOf } from "@wave/core";
+import { artworkUri as coverUri } from "@wave/client/artworkUri";
 import { Image } from "expo-image";
+import { useMemo } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
@@ -22,10 +24,11 @@ import { FlightEnd } from "@/motion/FlightLayer";
 import { headInSight } from "@/motion/measureRect";
 import { Press } from "@/motion/Press";
 import { drawnTextSizes } from "@/native/drawnTextSizes";
-import { useFlownCover, type FlownCover } from "@/nowPlaying/albumFlight";
+import { useFlownCover } from "@/nowPlaying/albumFlight";
 import { DownloadProgressLine } from "@/ytmusic/DownloadGroupControls";
 import { Crossfade } from "@/motion/Crossfade";
 import { ArtworkOpeningView } from "@/motion/ArtworkOpeningView";
+import { openingPicture, type DrawnPicture } from "@/motion/measuredArtwork";
 
 /** The album's cover on its page, beside its credits to leave room for the tracks below. */
 const COMPACT_COVER = 103;
@@ -184,8 +187,16 @@ export function AlbumBackCover({
   );
 }
 
-/** The picture the player flew here, laid out as large as there: the same one, already decoded. */
-function LandedCover({ cover, side, radius }: { cover: FlownCover; side: number; radius: number }) {
+/** The picture the player or a card brought here, laid out as large as there: the same one, already decoded. */
+function LandedCover({
+  cover,
+  side,
+  radius,
+}: {
+  cover: DrawnPicture;
+  side: number;
+  radius: number;
+}) {
   const { image, size } = cover;
   return (
     <View style={{ width: side, height: side, borderRadius: radius, overflow: "hidden" }}>
@@ -222,7 +233,14 @@ function PageCover({
   transitionKey?: string | undefined;
 }) {
   const { library } = useLocalisation().strings;
-  const flown = useFlownCover(flight, uri);
+  const landed = useFlownCover(flight, uri);
+  // Kept for as long as the page shows this cover: another view of it would start blank.
+  const original = coverUri(uri, "original");
+  const pressed = useMemo(
+    () => openingPicture(transitionKey, original, CENTRED_COVER),
+    [transitionKey, original],
+  );
+  const flown = landed ?? pressed;
   const artwork = (
     <FlightEnd flight={flight} part="cover" radius={radius} place={headInSight}>
       {flown === undefined ? (

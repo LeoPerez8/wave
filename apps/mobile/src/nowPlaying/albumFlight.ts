@@ -3,6 +3,7 @@ import { makeExternalStore } from "@wave/client/externalStore";
 import { useMemo, useSyncExternalStore } from "react";
 
 import { flights } from "@/motion/flight";
+import type { DrawnPicture } from "@/motion/measuredArtwork";
 
 /**
  * The player's flight to the playing song's album page (#3333): `albumDeparture.tsx` starts it and
@@ -44,17 +45,11 @@ export const afterAlbumFlight = (run: () => void): boolean => {
 export const useAlbumFlightAloft = (): boolean =>
   useSyncExternalStore(flights.subscribe, albumFlightAloft);
 
-/** The player's own picture, and how large it has it drawn, in dp. */
-export interface FlownCover {
-  readonly image: string;
-  readonly size: number;
-}
-
 /**
  * The picture [flight] brings from the player when it is that of the page's cover [uri] too: drawn
  * from it, the page's comes from memory and is the same one the copy leaves in its place.
  */
-export const useFlownCover = (flight: string, uri: string | undefined): FlownCover | undefined =>
+export const useFlownCover = (flight: string, uri: string | undefined): DrawnPicture | undefined =>
   // Kept once the flight is over: the page's picture never changes for having landed.
   useMemo(() => {
     const cover = flights.get().get(flight)?.parts["cover"];

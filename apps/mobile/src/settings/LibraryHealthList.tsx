@@ -166,7 +166,7 @@ function CoverList({ health }: { health: LibraryHealth }) {
   );
   const { height, fontScale } = useWindowDimensions();
   const rowHeight = coverRowHeight(fontScale);
-  const { rows: ordered, wrap, slide, fades } = useRowMotion(rows, coverRowKey, ROW_MOTION);
+  const { rows: ordered, wrap, slide, listKey } = useRowMotion(rows, coverRowKey, ROW_MOTION);
   const shown = useStagedRows(ordered, true, height, fontScale);
   const bottomRoom = useListBottomRoom();
   const ids = health.counts.cover.ids;
@@ -177,8 +177,7 @@ function CoverList({ health }: { health: LibraryHealth }) {
       className="flex-1"
       renderScrollComponent={heldAnimatedListScroll}
       data={shown}
-      extraData={fades}
-      keyExtractor={coverRowKey}
+      keyExtractor={listKey}
       renderItem={({ item }: { item: CoverRow }) =>
         wrap(<CoverAlbumRow {...item} />, coverRowKey(item))
       }

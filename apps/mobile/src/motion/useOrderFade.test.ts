@@ -3,87 +3,124 @@ import { beforeEach, test } from "node:test";
 import { createElement, useLayoutEffect } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { flightStubs, phone } from "../perf/flightPhoneStub.ts";
+import { flightStubs } from "../perf/flightPhoneStub.ts";
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 
-// Shuffling 2,600 songs drew the whole new list in the tap, and the motion stopped for seconds
-// (#3358). The rows in sight fade out first, and the list takes the new order while none shows.
+// Shuffling 2,600 songs left the list empty for as long as the new rows took to draw: the old ones
+// had faded out first (#3358). They now leave in the change that brings the new ones.
 
-const paints: (() => void)[] = [];
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __paints: paints });
+/** What waits for the UI thread. */
+const ui: (() => void)[] = [];
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __ui: ui });
 const [{ useOrderFade }] = await loadWithStubs<[typeof import("./useOrderFade.ts")]>(
   [import.meta.resolve("./useOrderFade.ts")],
   {
     ...flightStubs,
-    "@/lib/afterPaint": stubModule(
-      `export const afterPaint = () => new Promise(done => globalThis.__paints.push(done));`,
+    "./MotionSlot": stubModule(
+      `export const leaveContent = () => ({ initialValues: { opacity: 1 }, animations: { opacity: 0 } });`,
     ),
+    "react-native-reanimated": stubModule(`
+      import { useState } from ${JSON.stringify(import.meta.resolve("react"))};
+      export const useSharedValue = first => useState(() => {
+        let value = first;
+        return { get: () => value, set: next => { value = next; } };
+      })[0];
+      export const withTiming = (to, { duration }) => ({ to, duration });
+      export const withDelay = (delay, then) => ({ delay, ...then });
+    `),
+    "react-native-worklets": stubModule(`
+      export const scheduleOnUI = run => void globalThis.__ui.push(run);
+      export const scheduleOnRN = (run, ...args) => run(...args);
+    `),
   },
 );
 
+type Options = Parameters<typeof useOrderFade>[2];
 let now: ReturnType<typeof useOrderFade<string>>;
-function List({ order, count, moves }: { order: string; count: number; moves: boolean }) {
-  const shown = useOrderFade(order, count, moves);
+function List({ order, count, options }: { order: string; count: number; options: Options }) {
+  const shown = useOrderFade(order, count, options);
   useLayoutEffect(() => {
     now = shown;
   });
   return null;
 }
 let tree: ReactTestRenderer | undefined;
-const show = (order: string, count: number, moves = true) =>
+const show = (order: string, count: number, options: Options = { moves: true }) =>
   act(async () => {
-    const list = createElement(List, { order, count, moves });
+    const list = createElement(List, { order, count, options });
     if (tree) tree.update(list);
     else tree = create(list);
   });
-const pass = (ms: number) =>
-  act(async () => [...phone.running.values()].forEach((tick) => tick(ms)));
-const paint = () => act(async () => paints.splice(0).forEach((done) => done()));
-const seen = () => [now.rows, now.orders, now.opacity.get()];
+const uiThread = () => act(async () => ui.splice(0).forEach((run) => run()));
+const oldRowsGone = () => new Promise((done) => setTimeout(done, 140));
+const frame = {} as Parameters<typeof now.leave>[0];
+const moving = () => [now.enter(), now.leave(frame)].map((it) => "opacity" in it.animations);
 
 beforeEach(async () => {
-  phone.running.clear();
-  paints.length = 0;
+  ui.length = 0;
   await act(async () => tree?.unmount());
   tree = undefined;
 });
 
-test("the new order shows only once the old rows are gone, then fades in after it is painted", async () => {
+test("the old rows leave and the new ones come in the change that swaps them", async () => {
   await show("abc", 0);
+  assert.deepEqual(moving(), [false, false], "rows that scroll in are simply there");
   await show("cab", 1);
-  assert.deepEqual(seen(), ["abc", 0, 1]);
-  await pass(60);
-  assert.deepEqual(seen(), ["abc", 0, 0.5]);
-  await pass(60);
-  assert.deepEqual(seen(), ["cab", 1, 0]);
-  await paint();
-  await pass(1_000);
-  assert.deepEqual(seen(), ["cab", 1, 1]);
+  assert.deepEqual([now.rows, now.listKey("a")], ["abc", "a"], "whole until the phone is ready");
+  await uiThread();
+  assert.deepEqual([now.rows, now.listKey("a")], ["cab", "a~"], "another row to the list");
+  assert.deepEqual(moving(), [true, true]);
+  assert.deepEqual(now.enter().animations, { opacity: { delay: 120, to: 1, duration: 180 } });
+  await oldRowsGone();
+  assert.deepEqual(moving(), [false, false]);
+  await show("bca", 2);
+  await uiThread();
+  assert.equal(now.listKey("a"), "a", "two keys a row, however often it changes");
 });
 
-test("a reorder during another's fade shows the last order, and the rows come back once", async () => {
+test("a reorder before another's rows have changed shows the last order, once", async () => {
   await show("abc", 0);
   await show("cab", 1);
-  await pass(60);
   await show("bca", 2);
-  await paint();
   assert.equal(now.rows, "abc");
-  await pass(120);
-  assert.deepEqual(seen(), ["bca", 2, 0]);
-  await paint();
-  await pass(1_000);
-  assert.equal(now.opacity.get(), 1);
+  await uiThread();
+  assert.deepEqual([now.rows, now.orders], ["bca", 2]);
+  assert.deepEqual(moving(), [true, true]);
+  await oldRowsGone();
+  assert.deepEqual(moving(), [false, false]);
 });
 
 test("any other change shows at once, and so does a reorder out of sight or with less motion", async () => {
   await show("abc", 0);
   await show("bc", 0);
-  assert.deepEqual(seen(), ["bc", 0, 1]);
-  await show("cb", 1, false);
-  assert.deepEqual(seen(), ["cb", 1, 1]);
+  assert.equal(now.rows, "bc");
+  await show("cb", 1, { moves: false });
+  assert.equal(now.rows, "cb");
+  assert.deepEqual(moving(), [false, false]);
   await show("bc", 2);
-  await show("bc", 2, false);
-  await paint();
-  await pass(1_000);
-  assert.deepEqual(seen(), ["bc", 2, 1], "hidden halfway, the rows are there");
+  await show("bc", 2, { moves: false });
+  assert.equal(now.rows, "bc");
+});
+
+test("the old rows stay where they stood as the list scrolls under them", async () => {
+  const jump = { get: () => -500 } as Options["jump"];
+  await show("abc", 0, { moves: true, jump });
+  await show("cab", 1, { moves: true, jump });
+  await uiThread();
+  assert.deepEqual(now.leave(frame).initialValues, {
+    opacity: 1,
+    transform: [{ translateY: -500 }],
+  });
+});
+
+test("the row a list keeps in its place is the same row in the next order", async () => {
+  const options = { moves: true, stays: () => "b" };
+  await show("abc", 0, options);
+  await show("cab", 1, options);
+  await uiThread();
+  assert.deepEqual(["a", "b", "c"].map(now.listKey), ["a~", "b", "c~"]);
+  await oldRowsGone();
+  await show("bca", 2, { moves: true, stays: () => "a" });
+  await uiThread();
+  assert.deepEqual(["a", "b", "c"].map(now.listKey), ["a~", "b", "c"]);
 });

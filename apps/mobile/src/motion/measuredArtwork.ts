@@ -1,11 +1,20 @@
 import type { OverlayRect } from "@wave/core";
+import { artworkUri } from "@wave/client/artworkUri";
+
 import type { Measurable } from "./measureRect";
+
+/** A picture as a view has it drawn: its address, and how large it is laid out, in dp. */
+export interface DrawnPicture {
+  readonly image: string;
+  readonly size: number;
+}
 
 export interface ArtworkOpening {
   readonly key: string;
   readonly uri: string;
   readonly frame: OverlayRect;
   readonly capturedAt: number;
+  readonly drawn?: DrawnPicture | undefined;
   readonly node?: Measurable;
   readonly isCurrent?: () => boolean;
   readonly returnTo?: (frame: OverlayRect) => boolean;
@@ -34,6 +43,27 @@ export const rememberArtworkOpening = (next: ArtworkOpening): void => {
   returnTarget = next;
 };
 
+/** How long after the press its page may still open, in ms. */
+const RECENT = 1200;
+
+/**
+ * The picture the card pressed for [key] has drawn, when it is the page's cover [uri] and no smaller
+ * than [side], the most it takes there. Decoded already, it is on the page from its first frame, where
+ * the page's own size of it could come a frame later (#3358).
+ */
+export const openingPicture = (
+  key: string | undefined,
+  uri: string | undefined,
+  side: number,
+  now = Date.now(),
+): DrawnPicture | undefined => {
+  if (opening === undefined || opening.key !== key || now - opening.capturedAt > RECENT)
+    return undefined;
+  const { drawn } = opening;
+  if (drawn === undefined || drawn.size < side || uri === undefined) return undefined;
+  return artworkUri(drawn.image, "original") === artworkUri(uri, "original") ? drawn : undefined;
+};
+
 /** Consume only a recent, matching opening with positive geometry. */
 export const takeArtworkOpening = (
   key: string,
@@ -50,7 +80,7 @@ export const takeArtworkOpening = (
     destination === undefined ||
     !validFrame(destination) ||
     now - candidate.capturedAt < 0 ||
-    now - candidate.capturedAt > 1200 ||
+    now - candidate.capturedAt > RECENT ||
     !validFrame(candidate.frame)
   )
     return undefined;

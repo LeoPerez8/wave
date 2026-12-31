@@ -1,7 +1,6 @@
 import { MOTION_MS } from "@wave/core";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Animated, {
-  useAnimatedStyle,
   useSharedValue,
   type EntryAnimationsValues,
   type LayoutAnimationFunction,
@@ -25,9 +24,9 @@ const STILL = { initialValues: {}, animations: {} };
 
 /**
  * A song list's rows as it is sorted, narrowed by Find, or takes a song in or out: the list draws
- * the [rows] given back, which keep the old order until it has faded out. One value for the whole
- * list: a row holds none, and scrolling, which also mounts and moves cells, is outside the moment a
- * change lasts.
+ * the [rows] given back, and tells them apart by [listKey], which is another in the next order. One
+ * value for the whole list: a row holds none, and scrolling, which also mounts and moves cells, is
+ * outside the moment a change lasts.
  */
 export function useRowMotion<T>(
   given: readonly T[],
@@ -55,10 +54,16 @@ export function useRowMotion<T>(
     if (change.kind === "sorted") orders++;
     setShown({ list, before, change, orders });
   }
-  const { rows, opacity } = useOrderFade(given, orders, !reduced);
+  const anchor = motion?.anchor;
+  const chosen = change.kind === "sorted" && change.chosen;
+  const {
+    rows,
+    enter: enterOrder,
+    leave,
+    listKey: turned,
+  } = useOrderFade(given, orders, { moves: !reduced, stays: chosen ? undefined : anchor });
   const until = useSharedValue(0);
   const last = useRef(change);
-  const anchor = motion?.anchor;
   useLayoutEffect(() => {
     if (last.current === change) return;
     last.current = change;
@@ -84,32 +89,38 @@ export function useRowMotion<T>(
   );
   const arrived = change.kind === "moved" ? change.arrived : undefined;
   const follows = motion !== undefined;
-  // One style for every row, which none is given before the list first takes another order.
-  const fade = useAnimatedStyle(() => ({ opacity: opacity.get() }));
-  const fades = orders > 0;
   const wrap = useCallback(
-    (row: ReactNode, key: string): ReactNode => {
+    (row: ReactNode, key: string, turns = true): ReactNode => {
       if (!follows) return row;
-      // Mounted anew only where a song has just come in: any other cell keeps its row as it recycles.
+      // Mounted anew only where a song has just come in, or in another order: any other cell keeps
+      // its row as it recycles. The view around it stays, so a cell never shows two songs.
       const comes = arrived?.has(key) === true;
+      const place = turns && turned(key) !== key ? "turned" : "row";
       return (
-        <Animated.View
-          key={comes ? key : "row"}
-          style={fades ? fade : undefined}
-          entering={comes && !reduced ? enter : undefined}
-        >
-          {row}
+        <Animated.View exiting={turns && !reduced ? leave : undefined}>
+          <Animated.View
+            key={comes ? key : place}
+            entering={reduced ? undefined : comes ? enter : turns ? enterOrder : undefined}
+          >
+            {row}
+          </Animated.View>
         </Animated.View>
       );
     },
-    [follows, arrived, fades, fade, enter, reduced],
+    [follows, arrived, turned, leave, enter, enterOrder, reduced],
+  );
+  const listKey = useCallback(
+    (item: T, index: number) => turned(keyOf(item, index)),
+    [turned, keyOf],
   );
   return {
     rows,
     wrap,
     slide: follows ? slide : undefined,
-    /** Whether the rows have taken the fade's style: a list draws its rows again as this changes. */
-    fades,
-    sorted: change.kind === "sorted" && change.chosen,
+    /** A row's key in the list. */
+    listKey,
+    /** The same, from its own key. */
+    turned,
+    sorted: chosen,
   };
 }
