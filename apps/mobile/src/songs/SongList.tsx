@@ -214,7 +214,7 @@ export function SongList<T>({
     turned,
     inSight,
     sorted,
-  } = useRowMotion(ordered, keyExtractor, motion, finger.whenLifted);
+  } = useRowMotion(ordered, keyExtractor, motion, finger);
   const given = useStagedRows(data, stagedRows, windowHeight, fontScale, openingRows);
   const followTurns = dragSelect?.followTurns;
   useLayoutEffect(() => followTurns?.(inSight), [followTurns, inSight]);

@@ -20,7 +20,7 @@ const TURNED = "~";
 const FORGOTTEN = 2000;
 /** How long after its fade a turn is over, in ms: each row's own has ended by then. */
 const SETTLES = 50;
-/** The frames the new rows are given to be mounted and drawn before they show. */
+/** The frames a change to the rows is given to be mounted and drawn. */
 const DRAWN = 2;
 /** How much of the new order shows once it is what the eye reads, and a tap means. */
 const READ = 0.5;
@@ -154,6 +154,7 @@ export function useOrderFade<Rows>(
       setReady({ orders, stays: stays?.() });
     };
     const lifted = () => (whenLifted === undefined ? swap() : whenLifted(swap));
+    const untouched = whenLifted === undefined ? 0 : DRAWN;
     const begin = () => {
       running.current = orders;
       givesWay.set(true);
@@ -162,7 +163,13 @@ export function useOrderFade<Rows>(
         turnOf.set(orders);
         turning.set(true);
         coming.set(0);
-        scheduleOnRN(lifted);
+        let frames = 0;
+        // Android has by then taken the touches from the old rows, and JS heard those before.
+        const go = () => {
+          if (frames++ < untouched) requestAnimationFrame(go);
+          else scheduleOnRN(lifted);
+        };
+        go();
       });
     };
     if (running.current === null) begin();

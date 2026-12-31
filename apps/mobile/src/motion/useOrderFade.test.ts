@@ -276,6 +276,10 @@ test("the change waits for the finger on a row, and then shows the last order", 
   const options = { moves: true, whenLifted: (run: () => void) => void (lift = run) };
   await show("abc", 0, options);
   await turn("cab", 1, options);
+  // Android takes the touches from the old rows first, so JS has heard of every finger on them.
+  await act(async () => lift());
+  assert.equal(now.rows, "abc");
+  await frame(2);
   assert.equal(now.rows, "abc");
   await act(async () => lift());
   assert.equal(now.rows, "cab");
