@@ -207,7 +207,7 @@ export function GenreSongList({
     ((findTexts === null && findTextsState === "error") ||
       (whole === null && load !== null && orderFailed === load));
   const { pages, version } = usePagedSongs(shownIds, opening?.songs ?? NO_SUMMARIES);
-  const spine = useSpineEntries(whole?.spine ?? NO_SPINE, list);
+  const spine = useSpineEntries(whole?.spine ?? NO_SPINE, list, { prepare: pages.prepare });
 
   // Play, Shuffle and taps wait for the opening (a press on the known header)
   // and then for the whole order, which they read at once if it hasn't arrived;

@@ -8,7 +8,7 @@ interface Row {
   readonly title: string;
 }
 
-const LIMITS: PagedRowsLimits = { pageSize: 10, ahead: 1, keep: 2 };
+const LIMITS: PagedRowsLimits = { pageSize: 10, ahead: 1 };
 
 const range = (from: number, count: number): number[] =>
   Array.from({ length: count }, (_, i) => from + i);
@@ -48,7 +48,7 @@ describe("createPagedRows", () => {
     assert.equal(rows.row(10), undefined);
   });
 
-  test("reads the pages around the rows on screen as the list scrolls, and lets far rows go", () => {
+  test("reads the pages around the rows on screen as the list scrolls, and keeps the ones it read", () => {
     const { rows, reads, answer, shown } = setUp();
     rows.setOrder(range(1, 1_000));
     answer(0);
@@ -61,16 +61,45 @@ describe("createPagedRows", () => {
     );
     for (let index = 2; index < reads.length; index++) answer(index);
     assert.deepEqual(shown(500, 2), ["v1 501", "v1 502"]);
-    // The top of the list is far behind now: its rows are no longer held.
-    assert.equal(rows.row(0), undefined);
-    // At most the pages on screen and `keep` each way.
-    assert.ok(rows.stats().held <= (3 + 2 * LIMITS.keep) * LIMITS.pageSize);
-    // Scrolling back reads the top again.
+    // The phone may still show the top, or say so late: its rows stay, and aren't read again.
+    assert.deepEqual(shown(0, 2), ["v1 1", "v1 2"]);
     rows.view(0, 15);
     assert.deepEqual(
       reads.slice(6).map((read) => read.keys[0]),
-      [1, 11, 21],
+      [21],
     );
+  });
+
+  test("reads the rows round a place before the list goes there, and none of a place it left", () => {
+    const { rows, reads, answer, shown } = setUp();
+    rows.setOrder(range(1, 1_000));
+    answer(0);
+    answer(1);
+    const gone: string[] = [];
+    rows.prepare(503, () => gone.push("503"));
+    assert.deepEqual(
+      reads.slice(2).map((read) => read.keys),
+      [range(491, 30)],
+      "one read, with rows above for the end of a list",
+    );
+    rows.prepare(801, () => gone.push("801"));
+    answer(2);
+    assert.equal(gone.length, 0, "the first is no longer wanted");
+    answer(3);
+    assert.deepEqual(gone, ["801"]);
+    assert.deepEqual(shown(801, 2), ["v1 802", "v1 803"]);
+    rows.prepare(503, () => gone.push("503 again"));
+    assert.deepEqual(gone, ["801", "503 again"], "held, it goes at once");
+    assert.equal(reads.length, 4);
+  });
+
+  test("a place whose rows can't be read is gone to all the same", () => {
+    const { rows, reads } = setUp();
+    rows.setOrder(range(1, 1_000));
+    let gone = 0;
+    rows.prepare(500, () => gone++);
+    reads.at(-1)!.settle(null);
+    assert.equal(gone, 1);
   });
 
   test("asks nothing again for rows already read and on screen", () => {
@@ -114,7 +143,7 @@ describe("createPagedRows", () => {
   });
 
   test("an older read's rows show until the new order's arrive, and are then read again", () => {
-    const { rows, reads, answer, shown } = setUp({ pageSize: 10, ahead: 0, keep: 0 });
+    const { rows, reads, answer, shown } = setUp({ pageSize: 10, ahead: 0 });
     rows.setOrder(range(1, 10));
     rows.setOrder(range(1, 10));
     answer(0, "v1");
@@ -126,7 +155,7 @@ describe("createPagedRows", () => {
   });
 
   test("a key the read no longer finds stays a placeholder, not asked again until a new order", () => {
-    const { rows, reads, answer, shown } = setUp({ pageSize: 10, ahead: 0, keep: 0 });
+    const { rows, reads, answer, shown } = setUp({ pageSize: 10, ahead: 0 });
     rows.setOrder(range(1, 10));
     answer(0, "v1", (id) => id !== 3);
     assert.deepEqual(shown(1, 3), ["v1 2", undefined, "v1 4"]);
@@ -137,7 +166,7 @@ describe("createPagedRows", () => {
   });
 
   test("finds a held row by its key too, wherever the order puts it", () => {
-    const { rows, answer } = setUp({ pageSize: 10, ahead: 0, keep: 0 });
+    const { rows, answer } = setUp({ pageSize: 10, ahead: 0 });
     rows.setOrder(range(1, 10));
     answer(0);
     assert.equal(rows.rowOf(7)?.title, "v1 7");
@@ -145,7 +174,7 @@ describe("createPagedRows", () => {
   });
 
   test("a failed read is asked again when the list next moves", () => {
-    const { rows, reads, shown } = setUp({ pageSize: 10, ahead: 0, keep: 0 });
+    const { rows, reads, shown } = setUp({ pageSize: 10, ahead: 0 });
     rows.setOrder(range(1, 10));
     reads[0]!.settle(null);
     assert.deepEqual(shown(0, 1), [undefined]);
@@ -179,7 +208,7 @@ describe("createPagedRows", () => {
 });
 
 test("the rows on screen as another sort comes stay held, for a list that fades them out first", () => {
-  const { rows, answer } = setUp({ pageSize: 10, ahead: 0, keep: 0 });
+  const { rows, answer } = setUp({ pageSize: 10, ahead: 0 });
   rows.setOrder(range(1, 1_000));
   answer(0);
   rows.setOrder(range(1, 1_000).toReversed());
@@ -187,8 +216,16 @@ test("the rows on screen as another sort comes stay held, for a list that fades 
   assert.equal(rows.rowOf(1)?.title, "v1 1");
   assert.equal(rows.row(0)?.title, "v2 1000");
   assert.equal(rows.stats().held, 20);
-  rows.setOrder(range(1, 1_000).toReversed());
-  assert.equal(rows.rowOf(1), undefined, "they go with the order after");
+});
+
+test("a song that left the list goes with the order after", () => {
+  const { rows, answer } = setUp({ pageSize: 10, ahead: 0 });
+  rows.setOrder(range(1, 10));
+  answer(0);
+  rows.setOrder(range(2, 10));
+  assert.equal(rows.rowOf(1)?.title, "v1 1");
+  rows.setOrder(range(2, 10));
+  assert.equal(rows.rowOf(1), undefined);
 });
 
 test("a known first page becomes visible without waiting for another read", () => {

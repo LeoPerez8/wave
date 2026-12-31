@@ -1,70 +1,62 @@
 import { makeExternalStore } from "@wave/client/externalStore";
 
-/** The bubble is on screen before the list's first jump takes the threads. */
-const FIRST_MS = 32;
-/** A finger this long on one place has the list go there. */
-const REST_MS = 80;
-/** While it keeps moving, the list follows it this seldom: each jump draws a screen of rows. */
-const EVERY_MS = 250;
-/** Covers wait this long for the rows a lifted finger left the list on to be on screen. */
-const LANDED_MS = 32;
-/** A list still this long after a jump loads its covers, though the finger is down. */
-const COVERS_MS = 160;
+/** A finger this long on one place rests there, and has the list go to it. */
+const REST_MS = 120;
+/** Covers wait this long after a jump, for its rows to be on screen. */
+const COVERS_MS = 32;
 /** Ticks closer than this are JavaScript catching up, not the finger. */
 const TICK_MS = 24;
 
-/** Whether a list is jumping under a finger: the rows it only passes load no covers. */
+/** Brings the list to a place, and says when it is there. */
+type Go = (landed: () => void) => void;
+
+/** Whether a list is jumping: the rows it lands on load no covers until they are on screen. */
 export const listPassing = makeExternalStore(false);
 
 /**
  * The list's side of a finger on its index. The index itself follows the finger on the UI thread;
- * the list only ever goes to the newest place, at a pace it can draw at, and to the last one as
- * the finger lifts. Nothing is queued: a place the finger has left is forgotten.
+ * while the finger moves, only that moves. The list goes to the place it rests on, or lifts from,
+ * so a place passed over costs nothing: no read, no row, no cover (#3358).
  */
 export const makeSpineScrub = (tick: () => void) => {
-  let wanted: (() => void) | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let jumped: number | undefined;
+  let wanted: Go | undefined;
+  let rest: ReturnType<typeof setTimeout> | undefined;
+  let covers: ReturnType<typeof setTimeout> | undefined;
+  /** Counts the jumps: one that another has overtaken has nothing to say. */
+  let jump = 0;
   let ticked = 0;
-  const jump = () => {
+  const land = () => {
     const go = wanted;
+    if (go === undefined) return;
     wanted = undefined;
-    go?.();
-    // From its end, so a slow list gets as long a pause.
-    jumped = Date.now();
-  };
-  const land = (coversAfter = COVERS_MS) => {
+    clearTimeout(rest);
+    clearTimeout(covers);
+    const mine = ++jump;
     listPassing.set(true);
-    jump();
-    timer = setTimeout(() => listPassing.set(false), coversAfter);
-  };
-  const stop = () => {
-    clearTimeout(timer);
-    timer = undefined;
-    jumped = undefined;
-    wanted = undefined;
-    listPassing.set(false);
+    go(() => {
+      if (mine === jump) covers = setTimeout(() => listPassing.set(false), COVERS_MS);
+    });
   };
   return {
     /** The finger is on another place, which [go] brings the list to. */
-    hear: (go: () => void) => {
+    hear: (go: Go) => {
       const now = Date.now();
       if (now - ticked >= TICK_MS) {
         ticked = now;
         tick();
       }
       wanted = go;
-      jumped ??= now + FIRST_MS - EVERY_MS;
-      clearTimeout(timer);
-      timer = setTimeout(() => land(), Math.min(REST_MS, Math.max(0, jumped + EVERY_MS - now)));
+      clearTimeout(rest);
+      rest = setTimeout(land, REST_MS);
     },
-    /** The finger lifted: the list goes at once to the place it left, if it isn't there. */
-    lift: () => {
-      if (wanted === undefined) return stop();
-      clearTimeout(timer);
-      land(LANDED_MS);
-      jumped = undefined;
+    /** The finger lifted: the list goes at once to the place it left, if it isn't on its way there. */
+    lift: land,
+    stop: () => {
+      jump++;
+      wanted = undefined;
+      clearTimeout(rest);
+      clearTimeout(covers);
+      listPassing.set(false);
     },
-    stop,
   };
 };

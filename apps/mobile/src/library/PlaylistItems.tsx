@@ -617,7 +617,7 @@ export function PlaylistItems({
     onDrop: (_key, from, to) => void reorder(from, to),
   });
   // The cover leaves the spine little room under the head, so it goes up with it.
-  const spine = useSpineEntries(datePlaces ?? NO_SPINE, list, scroll);
+  const spine = useSpineEntries(datePlaces ?? NO_SPINE, list, { scroll });
   const pill = useGoToSuggestionsPill(scrollRef);
   // The native list (#2252) keeps Find's place itself; the title's Go Up scrolls it as it would
   // Legend List.
