@@ -1,26 +1,27 @@
 /**
  * A long list read a page at a time (Library › Songs, #310): the list's order
- * is known as keys (Track ids), and only the rows near the screen are read and
- * kept. Rows are filed by key, never by position, so a new order (a scan, a
- * deletion, another sort) can't show a row twice or skip one: each place shows
- * its own key's row, or a placeholder while it loads.
+ * is known as keys (Track ids), and only the rows near the screen are read. Rows
+ * are filed by key, never by position, so a new order (a scan, a deletion,
+ * another sort) can't show a row twice or skip one: each place shows its own
+ * key's row, or a placeholder while it loads.
+ *
+ * A row read stays while its key is in the list. The phone may still show a
+ * place the list has left, or report it late, and dropping its rows blanked
+ * songs already on screen (#3358).
  */
 
-/** How much of the list is read and kept around the rows on screen. */
+/** How much of the list is read around the rows on screen. */
 export interface PagedRowsLimits {
   /** Rows one read asks for. */
   readonly pageSize: number;
   /** Pages read past the rows on screen, each way, so a scroll finds them ready. */
   readonly ahead: number;
-  /** Pages kept past the rows on screen, each way; rows further away are dropped. */
-  readonly keep: number;
 }
 
 /**
- * Pages of 50 rows (a screen and a half of the S24+'s Songs list), one more
- * read each way, and three kept each way: at most 9 pages, 450 rows, held, with a page of the order before.
+ * Pages of 50 rows (a screen and a half of the S24+'s Songs list), and one more read each way.
  */
-export const PAGED_ROWS_LIMITS: PagedRowsLimits = { pageSize: 50, ahead: 1, keep: 3 };
+export const PAGED_ROWS_LIMITS: PagedRowsLimits = { pageSize: 50, ahead: 1 };
 
 /** What a paged list did, for a perf build's counters. */
 export interface PagedRowsStats {
@@ -44,9 +45,14 @@ export interface PagedRows<K, R> {
   readonly setOrder: (keys: readonly K[], known?: readonly R[]) => void;
   /** Rows [start, end) of the list are on screen. */
   readonly view: (start: number, end: number) => void;
+  /**
+   * Reads the rows round [index], where the list is about to go, and calls [ready] once they
+   * are held or can't be read: at once when they are held already. A newer place replaces it.
+   */
+  readonly prepare: (index: number, ready: () => void) => void;
   /** The row at [index], or undefined while it loads. */
   readonly row: (index: number) => R | undefined;
-  /** The row of [key], or undefined while it isn't held (not read yet, or far from the screen). */
+  /** The row of [key], or undefined while it isn't held (not read yet). */
   readonly rowOf: (key: K) => R | undefined;
   /** Calls [listener] whenever rows arrive; returns how to stop. */
   readonly subscribe: (listener: () => void) => () => void;
@@ -71,7 +77,7 @@ export const createPagedRows = <K, R>(options: {
   readonly limits?: PagedRowsLimits;
 }): PagedRows<K, R> => {
   const { read, keyOf } = options;
-  const { pageSize, ahead, keep } = options.limits ?? PAGED_ROWS_LIMITS;
+  const { pageSize, ahead } = options.limits ?? PAGED_ROWS_LIMITS;
   let keys: readonly K[] = [];
   /** Bumped by each new order: rows read for an older one are read again. */
   let order = 0;
@@ -82,15 +88,17 @@ export const createPagedRows = <K, R>(options: {
   const reading = new Map<K, number>();
   // Until the list says what it shows, the top of it.
   let view = { start: 0, end: pageSize };
+  /** The place the list is about to go to: its rows still to come, and what to do then. */
+  let going: { readonly keys: readonly K[]; readonly ready: () => void } | undefined;
   const listeners = new Set<() => void>();
   const counts = { reads: 0, rowsRead: 0, staleRows: 0 };
 
   const pageOf = (index: number): number => Math.floor(index / pageSize);
   const lastPage = (): number => pageOf(Math.max(0, keys.length - 1));
-  /** The pages from [first] to [last] that the list has, nearest the screen first. */
-  const pages = (spread: number): number[] => {
-    const first = Math.max(0, pageOf(view.start) - spread);
-    const last = Math.min(lastPage(), pageOf(Math.max(view.start, view.end - 1)) + spread);
+  /** The pages the list has round the rows [start, end). */
+  const pagesRound = ({ start, end }: { start: number; end: number }): number[] => {
+    const first = Math.max(0, pageOf(start) - ahead);
+    const last = Math.min(lastPage(), pageOf(Math.max(start, end - 1)) + ahead);
     const out: number[] = [];
     for (let page = first; page <= last; page++) out.push(page);
     return out;
@@ -111,31 +119,41 @@ export const createPagedRows = <K, R>(options: {
           held.set(key, { row: found.get(key), order: askedOrder });
         }
       }
-      drop();
+      arrive();
       // A failed read isn't asked again from here (it would fail again at once): the list's next move asks it.
       for (const listener of listeners) listener();
     };
 
-  /** Reads the pages near the screen that aren't read for this order nor being read. */
-  const load = (): void => {
-    if (keys.length === 0) return;
-    for (const page of pages(ahead)) {
-      const wanted = keys
-        .slice(page * pageSize, (page + 1) * pageSize)
-        .filter((key) => held.get(key)?.order !== order && reading.get(key) !== order);
-      if (wanted.length === 0) continue;
-      for (const key of wanted) reading.set(key, order);
-      counts.reads += 1;
-      read(wanted, settled(wanted, order));
-    }
+  /** Goes to the place the list waits to go to, once none of its rows is being read. */
+  const arrive = (): void => {
+    if (going === undefined || going.keys.some((key) => reading.has(key))) return;
+    const { ready } = going;
+    going = undefined;
+    ready();
   };
 
-  /** Lets go of the rows of keys no longer near the screen (or no longer in the list). */
+  /** Those of [asked] that aren't read for this order nor being read. */
+  const unread = (asked: readonly K[]): readonly K[] =>
+    asked.filter((key) => held.get(key)?.order !== order && reading.get(key) !== order);
+
+  const ask = (wanted: readonly K[]): void => {
+    if (wanted.length === 0) return;
+    for (const key of wanted) reading.set(key, order);
+    counts.reads += 1;
+    read(wanted, settled(wanted, order));
+  };
+
+  /** Reads the pages near the screen. */
+  const load = (): void => {
+    if (keys.length === 0) return;
+    for (const page of pagesRound(view))
+      ask(unread(keys.slice(page * pageSize, (page + 1) * pageSize)));
+  };
+
+  /** Lets go of the rows of keys no longer in the list. */
   const drop = (): void => {
-    const near = new Set<K>(leaving);
-    for (const page of pages(keep))
-      for (const key of keys.slice(page * pageSize, (page + 1) * pageSize)) near.add(key);
-    for (const key of held.keys()) if (!near.has(key)) held.delete(key);
+    const listed = new Set<K>([...leaving, ...keys]);
+    for (const key of held.keys()) if (!listed.has(key)) held.delete(key);
   };
 
   return {
@@ -150,8 +168,15 @@ export const createPagedRows = <K, R>(options: {
     },
     view: (start, end) => {
       view = { start, end };
-      drop();
       load();
+    },
+    prepare: (index, ready) => {
+      const pages = pagesRound({ start: index, end: index + 1 });
+      const near = keys.slice(pages[0]! * pageSize, (pages.at(-1)! + 1) * pageSize);
+      going = undefined;
+      ask(unread(near));
+      going = { keys: near.filter((key) => !held.has(key)), ready };
+      arrive();
     },
     row: (index) => {
       const key = keys[index];

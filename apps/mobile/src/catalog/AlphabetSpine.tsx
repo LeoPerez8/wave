@@ -42,8 +42,8 @@ const CLOSE_MS = MOTION_MS.tap / 2;
 type Props = {
   /** The list's letters, years or months (Core `spineEntries`, `dateSpineEntries`), each with the row it starts on. */
   entries: readonly IndexEntry[];
-  /** Jump the list to that row; at the pace the list can draw at (`makeSpineScrub`). */
-  onJump: (entry: IndexEntry) => void;
+  /** Jump the list to that row, as the finger rests or lifts (`makeSpineScrub`), and say when it is there. */
+  onJump: (entry: IndexEntry, landed?: () => void) => void;
   /** The row at the top of the list on screen, where screen-reader steps start from. */
   topRow: () => number;
   /**
@@ -128,7 +128,10 @@ export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0, scroll 
   const take = useCallback(() => {
     setChosen((current) => ({ ...current, held: true, bubble: true }));
   }, []);
-  const hear = useCallback((entry: IndexEntry) => scrub.hear(() => onJump(entry)), [scrub, onJump]);
+  const hear = useCallback(
+    (entry: IndexEntry) => scrub.hear((landed) => onJump(entry, landed)),
+    [scrub, onJump],
+  );
   const release = useCallback(
     (letter: string | null) => {
       scrub.lift();
