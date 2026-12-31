@@ -8,7 +8,10 @@ import { loadWithStubs, stubModule } from "./renderHarness.ts";
 export const heights: number[] = [];
 /** What Android laid a list and its rows out at; hidden, it measures them all as 0x0. */
 export const laidOut = { list: 800, row: 800, rowWidth: 400, hidden: false };
+/** What Android does as a list tells its scroll view to move; the test sets it. */
+export const native: { scrollTo: (to: { y: number }) => void } = { scrollTo: () => {} };
 Object.assign(globalThis, {
+  __nativeScroll: native,
   IS_REACT_ACT_ENVIRONMENT: true,
   nativeFabricUIManager: {},
   __heights: heights,
@@ -57,7 +60,7 @@ export const [{ LegendList }, { AnimatedLegendList }] = await loadWithStubs<
     useImperativeHandle(ref, () => ({
     getBoundingClientRect: () => ({ x: 0, y: 0, width: 400, height: globalThis.__laidOut.list }),
     measure: done => done(0, 0, 400, globalThis.__laidOut.list),
-    scrollTo() {},
+    scrollTo: to => globalThis.__nativeScroll.scrollTo(to),
     }), []);
     return createElement("scroll", props);
   };

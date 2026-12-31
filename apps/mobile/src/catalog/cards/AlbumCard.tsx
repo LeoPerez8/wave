@@ -5,7 +5,7 @@ import { Dimensions, PixelRatio, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 
 import { Artwork } from "../Artwork";
-import { NO_COVER, usePassedBy } from "../passedBy";
+import { usePassedBy } from "../passedBy";
 import { TileCheck, useCheck } from "../CheckCell";
 import { grid } from "../grid";
 import { useLocalisation } from "@/localisation/localisation";
@@ -140,7 +140,7 @@ export function AlbumCard({
           uri={artworkUri}
           size={size}
           radius={RADIUS.tile}
-          {...(passed ? NO_COVER : undefined)}
+          waiting={passed}
         />
         {check && <TileCheck check={check} />}
       </Animated.View>
@@ -178,7 +178,7 @@ export function AlbumCardRow({
           uri={artworkUri}
           size={THUMB}
           radius={RADIUS.row}
-          {...(passed ? NO_COVER : undefined)}
+          waiting={passed}
         />
       }
       title={title}

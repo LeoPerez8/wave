@@ -10,6 +10,7 @@ import { useCapturedImage, useInCapture } from "@/share/imageCapture";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CoverArrival, loadFade } from "./CoverArrival";
+import { drawnLately, rememberDrawn } from "./drawnLately";
 import { useShownCover, type CoverIdentity } from "./songArtwork";
 import { TimedCover } from "./TimedCover";
 
@@ -31,6 +32,8 @@ type Props = {
   hold?: boolean | undefined;
   /** A song row's: the app log says how long it took to show. */
   timed?: boolean | undefined;
+  /** Only passed by for now (`usePassedBy`): its placeholder, unless its picture is still in memory. */
+  waiting?: boolean | undefined;
 };
 
 /** The note glyph's stroke on an empty cover: decorative art, finer than any icon role. */
@@ -89,12 +92,19 @@ export function Artwork({
   onDrawn,
   hold = false,
   timed = false,
+  waiting = false,
 }: Props) {
   const [tertiary, fill] = useThemeColor(["tertiary", "fill"]);
   const inCapture = useInCapture();
   const pixels = PixelRatio.getPixelSizeForLayoutSize(size);
   const given = artworkUri(input, inCapture || fit === "contain" ? "original" : pixels);
-  const found = useShownCover(given, identity, pixels, retry);
+  const waits = waiting && !drawnLately(given);
+  const found = useShownCover(
+    waits ? undefined : given,
+    waits ? undefined : identity,
+    pixels,
+    retry,
+  );
   const { uri, stored, failed } = hold
     ? { uri: found.address, stored: found.address, failed: undefined }
     : found;
@@ -108,7 +118,8 @@ export function Artwork({
   }, [uri, retry]);
   // A mosaic's covers all say the same of themselves, so none is known to be the one shown before.
   const arrives = useArrival(
-    identity === undefined || identity.isMosaic ? undefined : JSON.stringify(identity),
+    // A cover that says nothing of itself is known by its address, which only waiting keeps back.
+    identity === undefined ? given : identity.isMosaic ? undefined : JSON.stringify(identity),
     uri !== undefined,
   );
   const captured = useCapturedImage(uri);
@@ -145,6 +156,7 @@ export function Artwork({
     // Under a sharper cover the stored one stays put, and the kept file loads over both.
     const under = sharper.length > 0 && stored !== undefined ? stored : uri;
     const loaded = (address: string) => {
+      rememberDrawn(address);
       if (address === uri) onReady?.(uri);
       if (uri === stored && address === (sharper[0] ?? uri)) onDrawn?.(uri);
     };

@@ -1604,6 +1604,13 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "catalog/drawnLately.ts#drawn": {
+    bound: "the 150 picture addresses drawn last, the oldest dropped for the next",
+  },
+  "motion/flight.ts#covers": {
+    bound:
+      "one call per flight waiting for its copy to cover its source, dropped as it does or ends",
+  },
   "selection/checkClock.ts#landings": {
     bound: "one call per mounted row or tile moving into or out of selection, emptied as they land",
   },

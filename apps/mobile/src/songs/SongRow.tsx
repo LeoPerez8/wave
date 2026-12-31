@@ -58,7 +58,7 @@ import {
 import { MEMBER_CIRCLE_ROW, MemberCircle } from "@/catalog/MemberCircle";
 import { useLocalisation } from "@/localisation/localisation";
 import { CHECK_ROOM } from "@/selection/checkClock";
-import { NO_COVER, usePassedBy } from "@/catalog/passedBy";
+import { usePassedBy } from "@/catalog/passedBy";
 import { RankNumber } from "@/catalog/RankNumber";
 import { NO_SWIPE, SwipeableRow, swipeAccessibility, type SwipeSide } from "@/catalog/SwipeableRow";
 import { usePlayingTitleStyle, WavyUnderline } from "@/catalog/WavyUnderline";
@@ -487,7 +487,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                   radius={RADIUS.row}
                   onReady={coverReady}
                   timed
-                  {...(passed ? NO_COVER : undefined)}
+                  waiting={passed}
                 />
               </View>
             ) : !props.fileNotFound && props.number !== undefined ? (

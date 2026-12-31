@@ -6,6 +6,8 @@ const FIRST_MS = 32;
 const REST_MS = 80;
 /** While it keeps moving, the list follows it this seldom: each jump draws a screen of rows. */
 const EVERY_MS = 250;
+/** Covers wait this long for the rows a lifted finger left the list on to be on screen. */
+const LANDED_MS = 32;
 /** A list still this long after a jump loads its covers, though the finger is down. */
 const COVERS_MS = 160;
 /** Ticks closer than this are JavaScript catching up, not the finger. */
@@ -31,10 +33,10 @@ export const makeSpineScrub = (tick: () => void) => {
     // From its end, so a slow list gets as long a pause.
     jumped = Date.now();
   };
-  const land = () => {
+  const land = (coversAfter = COVERS_MS) => {
     listPassing.set(true);
     jump();
-    timer = setTimeout(() => listPassing.set(false), COVERS_MS);
+    timer = setTimeout(() => listPassing.set(false), coversAfter);
   };
   const stop = () => {
     clearTimeout(timer);
@@ -54,13 +56,14 @@ export const makeSpineScrub = (tick: () => void) => {
       wanted = go;
       jumped ??= now + FIRST_MS - EVERY_MS;
       clearTimeout(timer);
-      timer = setTimeout(land, Math.min(REST_MS, Math.max(0, jumped + EVERY_MS - now)));
+      timer = setTimeout(() => land(), Math.min(REST_MS, Math.max(0, jumped + EVERY_MS - now)));
     },
     /** The finger lifted: the list goes at once to the place it left, if it isn't there. */
     lift: () => {
-      // Before the covers may load, so only the rows it lands on ask for theirs.
-      jump();
-      stop();
+      if (wanted === undefined) return stop();
+      clearTimeout(timer);
+      land(LANDED_MS);
+      jumped = undefined;
     },
     stop,
   };

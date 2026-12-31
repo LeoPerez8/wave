@@ -7,7 +7,8 @@ interface JumpingList {
 /**
  * Takes [list] to row [index] at once, its rows with it. The list tells its scroll view to move
  * before React has drawn the rows it moves to, and Android may show a frame or more of the empty
- * place between the two (#3358). Here the view hears of the move right after those rows.
+ * place between the two (#3358). Here the view hears of the move right after those rows, and
+ * Wave's patch keeps the rows it leaves until Android has moved.
  */
 export const jumpWithRows = (list: JumpingList, index: number): void => {
   const view = list.getNativeScrollRef() as { scrollTo: (...to: unknown[]) => void } | null;

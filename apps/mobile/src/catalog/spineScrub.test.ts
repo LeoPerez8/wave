@@ -41,6 +41,8 @@ test("a fast scrub jumps the list a few times to the newest place, and lands on 
   assert.ok(held.every(Boolean), "rows passed by load no covers");
   scrub.lift();
   assert.equal(jumps.at(-1), 25);
+  assert.equal(held.at(-1), true, "its rows come before their covers");
+  pass(32);
   assert.equal(listPassing.get(), false);
   const landed = jumps.length;
   pass(5000);
@@ -69,7 +71,9 @@ test("a tap goes there once, at its lift", (t) => {
   go(7);
   pass(10);
   scrub.lift();
-  assert.deepEqual([jumps, held], [[7], [false]]);
+  assert.deepEqual([jumps, held], [[7], [true]]);
+  pass(32);
+  assert.equal(listPassing.get(), false);
   pass(1000);
   assert.deepEqual(jumps, [7]);
 });

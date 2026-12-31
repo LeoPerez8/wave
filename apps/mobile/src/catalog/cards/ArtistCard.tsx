@@ -68,11 +68,7 @@ export function ArtistCard({
     >
       <View>
         <View ref={portrait} collapsable={false} style={portraitAway ? AWAY : undefined}>
-          <ArtistImage
-            artist={passed ? { ...artist, placeholder: true } : artist}
-            size={size}
-            large
-          />
+          <ArtistImage artist={artist} waiting={passed} size={size} large />
         </View>
         {check && <TileCheck check={check} />}
       </View>
@@ -118,7 +114,7 @@ export function ArtistCardRow({
     <CardRow
       lead={
         <View ref={portrait} collapsable={false} style={portraitAway ? AWAY : undefined}>
-          <ArtistImage artist={passed ? { ...artist, placeholder: true } : artist} size={THUMB} />
+          <ArtistImage artist={artist} waiting={passed} size={THUMB} />
         </View>
       }
       titleRef={label}
