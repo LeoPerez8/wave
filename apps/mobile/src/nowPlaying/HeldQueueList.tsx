@@ -1,3 +1,4 @@
+import { restingStill, type TouchPoint } from "@wave/core";
 import {
   createContext,
   createElement,
@@ -7,10 +8,11 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { View, type ScrollViewProps } from "react-native";
+import { View, type GestureResponderEvent, type ScrollViewProps } from "react-native";
 
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import { Press } from "@/motion/Press";
+import { pointOf } from "@/motion/restIntent";
 
 import type { QueueHold } from "./queueHold";
 
@@ -26,7 +28,8 @@ export type HeldTouch = { readonly x: number; readonly y: number; readonly width
  * The Queue's list. While it is [held] none of its own rows takes a touch: they may be others than
  * the picture over them shows. A view over them does, and tells where the finger went down
  * ([onTouch]) and what it then did. Only this and the scroll view draw again as it is held: a finger
- * already on the list stops scrolling it too.
+ * already on the list stops scrolling it too. No scroll can take the touch from that view, so a
+ * finger that slides past the touch slop ends its own tap: it meant to scroll.
  */
 export function HeldQueueList({
   held,
@@ -43,6 +46,12 @@ export function HeldQueueList({
 }) {
   const still = useHeld(held);
   const width = useRef(0);
+  const down = useRef<TouchPoint | undefined>(undefined);
+  const slid = useRef(false);
+  const follow = (event: GestureResponderEvent) => {
+    const at = pointOf(event);
+    if (down.current && at && !restingStill(down.current, at)) slid.current = true;
+  };
   return (
     <>
       <View className="flex-1" pointerEvents={still ? "none" : "auto"}>
@@ -59,11 +68,22 @@ export function HeldQueueList({
         onLayout={({ nativeEvent }) => {
           width.current = nativeEvent.layout.width;
         }}
+        onTouchStart={(event) => {
+          down.current = pointOf(event);
+          slid.current = false;
+        }}
+        onTouchMove={follow}
+        // The lift can be the first to tell how far the finger went.
+        onTouchEnd={follow}
         onPressIn={({ nativeEvent }) =>
           onTouch({ x: nativeEvent.locationX, y: nativeEvent.locationY, width: width.current })
         }
-        onPress={onPress}
-        onLongPress={onLongPress}
+        onPress={() => {
+          if (!slid.current) onPress();
+        }}
+        onLongPress={() => {
+          if (!slid.current) onLongPress();
+        }}
       >
         {null}
       </Press>

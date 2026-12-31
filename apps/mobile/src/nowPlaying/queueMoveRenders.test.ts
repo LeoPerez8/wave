@@ -2002,14 +2002,23 @@ test("a Queue put away as it is shuffled drops the picture and is free (#3358)",
   }
 });
 
-/** Taps the list while it is held, [y] dp down it and [x] across its 360. */
-const tapHeld = (renderer: ReactTestRenderer, x: number, y: number, long = false) => {
+/** Taps the list while it is held, [y] dp down it and [x] across its 360, the finger sliding [by]. */
+const tapHeld = (
+  renderer: ReactTestRenderer,
+  x: number,
+  y: number,
+  { long = false, by = [] }: { long?: boolean; by?: readonly number[] } = {},
+) => {
   const [view] = renderer.root.findAll(
     (node) => String(node.type) === "press" && node.props["onLayout"] !== undefined,
   );
   assert.equal(view!.props["pointerEvents"], "auto", "the held list hears the tap");
   view!.props["onLayout"]({ nativeEvent: { layout: { width: 360 } } });
+  const at = (slid: number) => ({ nativeEvent: { pageX: x, pageY: y - slid } });
+  view!.props["onTouchStart"](at(0));
   view!.props["onPressIn"]({ nativeEvent: { locationX: x, locationY: y } });
+  for (const slid of by) view!.props["onTouchMove"](at(slid));
+  view!.props["onTouchEnd"](at(by.at(-1) ?? 0));
   view!.props[long ? "onLongPress" : "onPress"]();
 };
 
@@ -2021,7 +2030,7 @@ test("a tap while Next's rows come acts on the row the eye reads (#3358)", async
   const taps = () => {
     Object.assign(scope(), { played: [], removed: [], menu: undefined });
     for (const x of [row, remove, handle]) tapHeld(renderer, x, second);
-    tapHeld(renderer, row, second, true);
+    tapHeld(renderer, row, second, { long: true });
     const { played, removed, menu } = scope();
     return { played, removed, menu: menu !== undefined };
   };
@@ -2041,6 +2050,31 @@ test("a tap while Next's rows come acts on the row the eye reads (#3358)", async
     assert.deepEqual(taps(), k3, "as the fade begins");
     await faded();
     assert.deepEqual(free(renderer), [true, true]);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("a swipe while Next's rows come plays and removes nothing (#3364)", async () => {
+  const renderer = await drawQueue(queueAt(1));
+  const second = 64 + 56 + 20;
+  try {
+    scope().scroll!.set(scope().list!.initialScrollOffset as number);
+    await act(() => show(queueAt(2)));
+    Object.assign(scope(), { played: [], removed: [], menu: undefined });
+    // Away, and away and back.
+    for (const by of [
+      [40, 100],
+      [40, 0],
+    ]) {
+      tapHeld(renderer, 100, second, { by });
+      tapHeld(renderer, 290, second, { by });
+      tapHeld(renderer, 100, second, { by, long: true });
+    }
+    const { played, removed, menu } = scope();
+    assert.deepEqual({ played, removed, menu }, { played: [], removed: [], menu: undefined });
+    tapHeld(renderer, 100, second, { by: [2, 4] });
+    assert.deepEqual(scope().played, ["k3"], "a finger that only trembles still taps");
   } finally {
     await act(() => renderer.unmount());
   }
