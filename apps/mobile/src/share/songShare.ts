@@ -25,7 +25,7 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { type SongRow } from "@wave/client";
 import { appRuntime } from "@/library/runtime";
 import { appLog } from "@/log/appLog";
-import { returnFlight, startFlight } from "@/motion/flight";
+import { endFlight, flights, returnFlight, startFlight } from "@/motion/flight";
 import { partsToShare, SHARE_FLIGHT } from "@/nowPlaying/playerCarry";
 import { playbackState } from "@/playback/Player";
 import { queueState } from "@/playback/Queue";
@@ -150,6 +150,20 @@ export const closeSongShare = (): void => {
 /** Close and Back: the card gives the player its cover back, or fades when it can't. */
 export const leaveSongShare = (): void => {
   if (!returnFlight(SHARE_FLIGHT)) closeSongShare();
+};
+
+/**
+ * Before the card is drawn into an image: what still flies to it lands now, so it is drawn whole.
+ * False while the sheet closes, which waits for its flight home.
+ */
+export const landSongShare = async (): Promise<boolean> => {
+  const flight = flights.get().get(SHARE_FLIGHT);
+  if (flight?.towards === "from") return false;
+  if (flight?.stage === "flying") {
+    endFlight(SHARE_FLIGHT);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+  return true;
 };
 
 export const useSongShare = (): SongShareContent | null =>
