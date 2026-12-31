@@ -135,8 +135,9 @@ left edge.
   in sight to move, or one being dragged, the change just shows.
   - The next song used to rise into the header, and a removed cover to fly to the toast. Neither could
     be made clean on a busy phone, so both went.
-- The header's cover and words swap at once, never waiting for the list. The old ones stay until the
-  new ones are there.
+- The header's cover, title and artist, in Lyrics too, change together with no fade, never waiting for
+  the list. The last song stays whole until the new cover has loaded, or 0.4 s.
+  - A fade needs frames, and a busy phone left the header with no title, then with the wrong cover.
 - **A removed song's cover is in the toast**, beside Undo. Several at once are a stack of three.
   - Clear on Up Next keeps its plain toast: it empties the list, and three covers would say three songs.
 - Another skip or removal goes straight to the newest queue.

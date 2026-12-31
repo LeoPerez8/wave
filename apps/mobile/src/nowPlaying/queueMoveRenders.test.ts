@@ -623,6 +623,27 @@ test("a second Next has the list go straight to its song, whatever the first had
   }
 });
 
+test("a second Next before the first's rows are drawn keeps the picture whole for its own (#3358)", async () => {
+  const renderer = await drawQueue(queueAt(1));
+  const { did } = scope().picture!;
+  did.length = 0;
+  try {
+    await act(() => show(queueAt(2)));
+    await pictured(true);
+    await act(() => show(queueAt(3)));
+    await drawAll();
+    assert.deepEqual(did, ["cover", "cover"], "no fade: the next rows and jump come under it");
+    await pictured(true);
+    assert.equal(drawnSongs()[0], "k4");
+    await drawAll();
+    assert.deepEqual(did, ["cover", "cover", "fade"]);
+    await faded();
+    assert.deepEqual(free(renderer), [true, true]);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
 test("out of sight or with Remove animations, a change takes no picture (#3358)", async () => {
   for (const reduced of [false, true]) {
     const renderer = await drawQueue(queueAt(1));

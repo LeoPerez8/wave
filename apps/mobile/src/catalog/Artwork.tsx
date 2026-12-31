@@ -34,6 +34,8 @@ type Props = {
   timed?: boolean | undefined;
   /** Only passed by for now (`usePassedBy`): its placeholder, unless its picture is still in memory. */
   waiting?: boolean | undefined;
+  /** Loading out of sight, to be shown whole once it has: with no fade as it loads. */
+  unseen?: boolean | undefined;
 };
 
 /** The note glyph's stroke on an empty cover: decorative art, finer than any icon role. */
@@ -93,6 +95,7 @@ export function Artwork({
   hold = false,
   timed = false,
   waiting = false,
+  unseen = false,
 }: Props) {
   const [tertiary, fill] = useThemeColor(["tertiary", "fill"]);
   const inCapture = useInCapture();
@@ -171,7 +174,7 @@ export function Artwork({
           loaded(under);
         },
         onError: under === uri ? failed : undefined,
-        transition: fade,
+        transition: unseen ? undefined : fade,
         // List rows are recycled; the key stops the previous track's artwork flashing.
         recyclingKey: coverKey,
         style: { width: size, height: size, borderRadius: radius, backgroundColor: ground },

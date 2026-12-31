@@ -1648,7 +1648,7 @@ export function LyricsView({
                     item={item}
                     onShowPlayer={onShowPlayer}
                     artworkRef={registerArtwork}
-                    animateChange={moving}
+                    visible={inSight}
                     flight={LYRICS_FLIGHT}
                   />
                 </View>
