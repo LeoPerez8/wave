@@ -108,6 +108,8 @@ export interface FindInList<T = unknown> {
    * null while nothing is typed: the whole list shows, with its header.
    */
   readonly found: readonly number[] | null;
+  /** [found] as the list's head shows it: in the commit that draws the rows found. */
+  readonly headed: readonly number[] | null;
   /** The songs the list shows: all of them while nothing is typed, else those found, in order. */
   readonly shown: readonly T[];
   /** The place in the whole list of the song shown at [index], for a tap to play from. */
@@ -140,14 +142,28 @@ export interface FindInList<T = unknown> {
   readonly minHeight: number | undefined;
 }
 
+/** Whether a list's head is the same over [found] as over [last]: its own, songs found, or none. */
+const sameHead = (last: readonly number[] | null, found: readonly number[] | null): boolean =>
+  last === null || found === null ? last === found : (last.length === 0) === (found.length === 0);
+
+/** Reads those of [rows] round [index], then calls back: `prepareOrder` of the pages of a list. */
+type PrepareRowsOf<T> = (rows: readonly T[], index: number, ready: () => void) => void;
+
 /** The scroll handles of a list Find narrows. */
-interface FindScroll {
+interface FindScroll<T> {
   readonly offset: () => number;
+  /** The first row in sight. */
+  readonly first?: () => number;
+  /** Runs [ready] once [rows], which the list is about to show, can be drawn round [index]. */
+  readonly prepare?: PrepareRowsOf<T> | undefined;
   readonly scrollTo: (y: number) => void;
   /** Runs [change] once its rows take their new places at once, with no slide. */
   readonly hold?: (change: () => void) => void;
-  /** Goes to [y] in the commit that changed its rows; without it, [scrollTo] a frame later. */
-  readonly land?: (y: number) => void;
+  /**
+   * Goes to [y] with the rows that have just changed, for a list that draws them a commit after it
+   * is given them; false when it moves apart from them. Without it, [scrollTo].
+   */
+  readonly land?: (y: number) => boolean;
 }
 
 /**
@@ -167,7 +183,7 @@ interface FindScroll {
 export function useFindInList<T>(
   songs: readonly T[],
   describe: (song: T) => PlaylistFindText | null,
-  handles: FindScroll,
+  handles: FindScroll<T>,
   findable = true,
   inTab = false,
   deferFilter = false,
@@ -205,34 +221,66 @@ export function useFindInList<T>(
     () => (answering === null ? list.show("") : answering.show(filter)),
     [answering, list, filter],
   );
+  // A list that lands draws its rows a commit after it is given them, and its head comes with them:
+  // sooner, it would push the old ones out of their place (#3358).
+  const landing = handles.land !== undefined;
+  const [headed, setHeaded] = useState(found);
+  useLayoutEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- the commit the list draws its rows in
+    if (landing) setHeaded((last) => (sameHead(last, found) ? last : found));
+  }, [landing, found]);
   // Hidden lists never ask for a turn. A focused field prepares between keystrokes.
   const [focused, onFocusChange] = useState(false);
   const wanted = findable && (focused || hasFindQuery(query));
   const preparingFind = wanted && indexing !== "notYet";
-  // The list's latest scroll handles, for a change made after the render that passed them.
+  // The list's latest scroll handles and rows, for a change made after the render that passed them.
   const scroll = useRef(handles);
+  const rows = useRef({ songs, answers: inTurns ? indexed : list });
   useLayoutEffect(() => {
     scroll.current = handles;
+    rows.current = { songs, answers: inTurns ? indexed : list };
   });
   const openingOffset = placement.initialOffset;
   const current = useRef("");
   const saved = useRef<number | null>(null);
+  /** The first row in sight there. */
+  const savedFirst = useRef(0);
   /** The words whose results show, or null while the whole list does. */
   const showing = useRef<string | null>(null);
   /** The first song found would be out of sight where the list stands. */
   const away = useRef(false);
-  /** Makes a [change] to what the list shows, its rows held first when it has to move with them. */
+  /** The changes waiting for the rows of the last one. */
+  const waiting = useRef<(() => void)[]>([]);
+  const asked = useRef(0);
+  /**
+   * Makes a [change] to what the list shows. When the list has to move with it, its rows are read
+   * and held first; one that comes meanwhile takes over, and makes both. [answers] is the list
+   * that finds the rows after it.
+   */
   const narrow = useCallback(
-    (change: () => void) => {
-      const { offset, hold } = scroll.current;
+    (change: () => void, answers: FindableList<T> | null = rows.current.answers) => {
+      const { offset, first, prepare, hold } = scroll.current;
       const y = offset();
       const finds = hasFindQuery(current.current);
-      if (!inTab && finds && showing.current === null) saved.current = y;
+      if (!inTab && finds && showing.current === null) {
+        saved.current = y;
+        savedFirst.current = first?.() ?? 0;
+      }
       away.current = !inTab && finds && showing.current !== current.current && y > openingOffset;
       const goesBack =
         !finds && showing.current !== null && saved.current !== null && saved.current !== y;
-      if (hold !== undefined && (away.current || goesBack)) hold(change);
-      else change();
+      waiting.current.push(change);
+      const turn = ++asked.current;
+      const run = () => {
+        if (turn === asked.current) for (const one of waiting.current.splice(0)) one();
+      };
+      if (hold === undefined || !(away.current || goesBack)) {
+        run();
+        return;
+      }
+      const next = finds ? answers?.show(current.current).songs : rows.current.songs;
+      if (prepare === undefined || next === undefined) hold(run);
+      else prepare(next, finds ? 0 : savedFirst.current, () => hold(run));
     },
     [inTab, openingOffset],
   );
@@ -248,7 +296,7 @@ export function useFindInList<T>(
           if (!inTurns || preparing.signal.aborted) return;
           narrow(() => {
             if (!preparing.signal.aborted) setIndexed(list);
-          });
+          }, list);
         },
         () => {},
       );
@@ -283,9 +331,8 @@ export function useFindInList<T>(
     }
     const y = saved.current;
     saved.current = null;
-    if (y === null) return;
-    land?.(y);
-    // Again once the header is back: until then the end of the list is out of reach.
+    if (y === null || land?.(y) === true) return;
+    // Once the header is back: until then the end of the list is out of reach.
     const frame = requestAnimationFrame(() => (scroll.current.land ?? scroll.current.scrollTo)(y));
     return () => cancelAnimationFrame(frame);
   }, [results]);
@@ -309,6 +356,7 @@ export function useFindInList<T>(
       onChange,
       clear,
       found,
+      headed: landing ? headed : found,
       shown,
       placeOf,
       pinned,
@@ -325,6 +373,8 @@ export function useFindInList<T>(
       onChange,
       clear,
       found,
+      landing,
+      headed,
       shown,
       placeOf,
       pinned,
@@ -339,7 +389,8 @@ export function useFindInList<T>(
 /**
  * Find in Playlist over a LegendList's [songs] (Favorites, a YT Music
  * playlist). Off ([enabled] false), nothing is prepared and the list shows whole;
- * [inTab] and [indexing] as `useFindInList`'s.
+ * [inTab] and [indexing] as `useFindInList`'s. [prepare] reads the rows of a list read in pages,
+ * which what is on screen waits for.
  */
 export function useFindInLegendList<T>(
   list: RefObject<LegendListRef | null>,
@@ -349,20 +400,21 @@ export function useFindInLegendList<T>(
   inTab = false,
   deferFilter = false,
   indexing: FindIndexing = "atOnce",
+  prepare?: PrepareRowsOf<T>,
 ): FindInList<T> {
   return useFindInList(
     songs,
     describe,
     {
       offset: () => list.current?.getState().scroll ?? 0,
+      first: () => list.current?.getState().start ?? 0,
+      prepare,
       scrollTo: (y) => void list.current?.scrollToOffset({ offset: y, animated: false }),
       hold: (change) => {
         if (list.current === null) change();
         else holdRows(list.current, change);
       },
-      land: (y) => {
-        if (list.current !== null) landWithRows(list.current, y);
-      },
+      land: (y) => list.current !== null && landWithRows(list.current, y),
     },
     enabled,
     inTab,
@@ -397,7 +449,7 @@ export function FindHead({
   lead?: ReactNode;
   aside?: ReactNode;
 }) {
-  const head = findInPlaylistHead(find.found, allRead);
+  const head = findInPlaylistHead(find.headed, allRead);
   return (
     <>
       {!find.pinned && <FindField find={find} of={of} aside={aside} />}
