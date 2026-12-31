@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { habitDaysView, habitHoursView, statsHabits, type PlayEvent } from "@wave/core";
+import { ne } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
@@ -8,6 +9,7 @@ import { saveImportedPlays } from "./blackPlayer.ts";
 import { listeningHistoryAround } from "./listeningHistory.ts";
 import { recordPlay } from "./playHistory.ts";
 import { removePlays, restorePlays } from "./playRemovals.ts";
+import { tracks } from "./schema.ts";
 import { shownSongs } from "./songs.ts";
 import {
   habitHourPlays,
@@ -235,6 +237,17 @@ test("an hour's songs are those played then in the last 12 months, the most play
     ],
   );
   assert.deepEqual(Effect.runSync(statsHourSongs(reads(), 0, () => NOW)), []);
+});
+
+test("an hour lists its songs with no file on this phone too", () => {
+  const songs = ["Airbag", "Lucky", "Let Down"].map((title) => addTrack(db, { title }));
+  for (const song of songs) recordPlay(db, heard(song, at(12, 11, 18)));
+  db.update(tracks).set({ path: null }).where(ne(tracks.id, songs[2]!)).run();
+  const listed = Effect.runSync(statsHourSongs(reads(), 9 * 7 + 4, () => NOW));
+  assert.deepEqual(
+    listed.map(({ item }) => item.source === "library" && item.track.id).sort(),
+    [...songs].sort(),
+  );
 });
 
 test("an hour's plays are looked up in the history's index, never scanned for", () => {

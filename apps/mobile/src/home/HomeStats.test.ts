@@ -7,7 +7,7 @@ import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const scope = { pushed: [] as string[], flown: 0, read: false };
+const scope = { pushed: [] as string[], read: false };
 Object.assign(globalThis, { __homeStats: scope });
 
 const MODULES = [
@@ -38,16 +38,13 @@ const [{ HomeStats }] = await loadWithStubs<[typeof import("./HomeStats.tsx")]>(
       "@/lib/timingRouter": {
         router: `{ push: (href) => globalThis.__homeStats.pushed.push(href) }`,
       },
-      "@/motion/pageFlight": { withFlight: `(query) => query` },
+      "@/motion/pageFlight": { withFlight: `(query) => query + "&flight" ` },
       "@/motion/MotionSwap": { MotionSwap: `"swap"` },
       "@/motion/motionDuration": { useReducedMotion: `() => false` },
       "@/catalog/grid": { CELL: "8", grid: "{ margin: 24 }" },
       "@/catalog/TitledSection": { TitledSection: `"section"` },
       "@/components/Text": { Text: `"text"` },
       "@/stats/hooks": { useStatsListening: `() => undefined` },
-      "@/stats/weekFlight": {
-        useWeekFlight: `() => ({ bar: () => null, fly: () => { globalThis.__homeStats.flown++; } })`,
-      },
       "./homeOpening": { homePlaceholderHeight: `() => 80` },
       "./homeSnapshot": {
         useSnapshotted: `() => globalThis.__homeStats.read
@@ -59,7 +56,7 @@ const [{ HomeStats }] = await loadWithStubs<[typeof import("./HomeStats.tsx")]>(
 );
 
 beforeEach(() => {
-  Object.assign(scope, { pushed: [], flown: 0 });
+  Object.assign(scope, { pushed: [] });
 });
 
 const tapTitle = () => {
@@ -72,11 +69,10 @@ const tapTitle = () => {
   act(() => tree.unmount());
 };
 
-test("Home's week opens Stats on its seven days", () => {
+test("Home's week opens Stats on its seven days, as any page opens", () => {
   scope.read = true;
   tapTitle();
   assert.deepEqual(scope.pushed, ["/library/stats?period=week"]);
-  assert.equal(scope.flown, 1);
 });
 
 test("with no week on Home yet, Stats opens on its own period", () => {

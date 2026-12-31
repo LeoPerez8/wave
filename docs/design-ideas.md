@@ -618,6 +618,15 @@ the Look preview.
 
 DJ's three similar artists pass under their neighbours, not over them as the study drew it.
 
+**Dropped after it was built (2026-12-31, #3358).** Home's seven bars spreading into the Stats curve,
+approved in round two. On the phone the bars and the title crossed over Home's songs, and on Back
+they lay on top of them. The tapped podium bar growing into the genre's page had the same fault, and
+a bright block as wide as the screen: redrawn as a bar that carries its name to the title, it still
+cut long names, showed two weights at once and lay over Stats on Back. A decade's bar splitting into
+its page's covers (#3326) emptied the screen instead: Taste vanished at the tap, one bar stood on a
+blank page, and the songs came 1.2 s later. The owner found it stuttery. All three open with the
+usual transition.
+
 ## Carousel controls on Home (2026-12-30, #3320)
 
 **Accepted.** One place for a carousel's controls: title on the left, page dots and Refresh at the

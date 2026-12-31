@@ -9,7 +9,6 @@ import { visibleCellTransition } from "@/motion/visibleCellTransition";
 import { TitledSection } from "@/catalog/TitledSection";
 import { Text } from "@/components/Text";
 import { useStatsListening } from "@/stats/hooks";
-import { useWeekFlight } from "@/stats/weekFlight";
 import { HomeSectionSpace } from "./HomeSectionSpace";
 import { useSnapshotted } from "./homeSnapshot";
 import { statsTitleAction } from "./statsTitleAction";
@@ -18,24 +17,10 @@ export function HomeStats() {
   const { strings, language } = useLocalisation();
   const reduced = useReducedMotion();
   const input = useSnapshotted("stats", useStatsListening("week"));
-  const { title, titleAway, row, bar, barsAway, fly } = useWeekFlight(input);
   if (input === undefined) return <HomeSectionSpace id="stats" />;
   const week = homeListeningWeek(input, language);
-  const action = statsTitleAction(strings, "week");
-  const open = {
-    ...action,
-    onPress: () => {
-      fly(week.days);
-      action.onPress();
-    },
-  };
   return (
-    <TitledSection
-      title={strings.home.sections.stats}
-      open={open}
-      titlePlace={title}
-      titleAway={titleAway}
-    >
+    <TitledSection title={strings.home.sections.stats} open={statsTitleAction(strings, "week")}>
       <View className="flex-row flex-wrap items-center justify-between" style={{ gap: CELL * 2 }}>
         <View
           accessible
@@ -55,17 +40,10 @@ export function HomeStats() {
           </Text>
         </View>
         <View
-          ref={row}
-          collapsable={false}
           className="flex-row items-end"
-          style={{
-            gap: CELL / 2,
-            flexGrow: 1,
-            minWidth: CELL * 19,
-            opacity: barsAway ? 0 : 1,
-          }}
+          style={{ gap: CELL / 2, flexGrow: 1, minWidth: CELL * 19 }}
         >
-          {week.days.map((day, index) => (
+          {week.days.map((day) => (
             <View
               key={day.start}
               accessible
@@ -74,8 +52,6 @@ export function HomeStats() {
               style={{ gap: CELL / 2 }}
             >
               <Animated.View
-                ref={bar(index)}
-                collapsable={false}
                 layout={reduced ? undefined : visibleCellTransition}
                 className={day.ratio === 0 ? "bg-fill" : "bg-accent"}
                 style={{

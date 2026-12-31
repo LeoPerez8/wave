@@ -12,7 +12,6 @@ import { useLocalisation } from "@/localisation/localisation";
 
 import { BarChart } from "./BarChart";
 import { ShareBar } from "./ChartParts";
-import { decadeDigits, useDecadeFlight } from "./decadeFlight";
 import { RankedSongs } from "./StatsViews";
 import type { HeardOnDevice } from "./taste";
 
@@ -42,7 +41,6 @@ export function DecadesHeard({ decades }: { decades: PlaysByDecade }) {
   const text = strings.statsTaste;
   const { bars, strongest, percent } = decades;
   const most = bars[strongest]!.decade;
-  const { away, fly } = useDecadeFlight();
   return (
     <View style={{ gap: CELL * 1.5 }}>
       <Text variant="body">{text.mostHeard(percent, most)}</Text>
@@ -51,15 +49,10 @@ export function DecadesHeard({ decades }: { decades: PlaysByDecade }) {
           value: plays,
           openLabel: plays === 0 ? undefined : text.openDecade(decade, strings.stats.plays(plays)),
         }))}
-        axis={bars.map(({ decade }) => decadeDigits(decade))}
+        axis={bars.map(({ decade }) => String(decade % 100).padStart(2, "0"))}
         summary={text.decadesSummary(bars[0]!.decade, bars.at(-1)!.decade, percent, most)}
         strong={strongest}
-        away={away}
-        onOpen={(index, bar) => {
-          const { decade, songs } = bars[index]!;
-          fly(index, decade, songs, bar);
-          openStatsDecade(decade, songs);
-        }}
+        onOpen={(index) => openStatsDecade(bars[index]!.decade)}
       />
     </View>
   );

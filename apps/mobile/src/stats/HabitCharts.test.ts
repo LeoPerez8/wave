@@ -42,6 +42,7 @@ const [{ HoursMap }] = await loadWithStubs<[typeof import("./HabitCharts.tsx")]>
     "@/catalog/Artwork": stubModule('export const Artwork = "Artwork";'),
     "@/songs/SongList": stubModule('export const SongPreview = "SongPreview";'),
     "@/songs/mixedSongs": stubModule("export const mixedSongEntry = () => ({});"),
+    "./useHourCardInView": stubModule("export const useHourCardInView = () => () => {};"),
     "./songCover": stubModule("export const statsSongCover = () => undefined;"),
     "@/home/useLocalDay": stubModule("export const useLastDefined = (value) => value;"),
     "./StatsViews": stubModule(

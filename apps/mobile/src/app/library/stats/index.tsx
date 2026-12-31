@@ -1,10 +1,6 @@
 import { useListScroll } from "@/lib/useListScroll";
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
-import { endFlight } from "@/motion/flight";
-import { FlightStage } from "@/motion/flightScene";
-import { usePageFlight } from "@/motion/pageFlight";
-import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { statsPeriodRoute, type StatsPeriod, type StatsRanking } from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
@@ -12,7 +8,6 @@ import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
-import { useChromeInset } from "@/chrome/chrome";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StagedSections } from "@/components/StagedSections";
 import { openStatsGenre, openStatsGenres } from "@/library/routes";
@@ -30,6 +25,7 @@ import { MostPlayed } from "@/stats/MostPlayed";
 import { NearScreen } from "@/stats/NearScreen";
 import { DiscoverySection, HoursSection } from "@/stats/StatsChartSections";
 import { StatsPageCards } from "@/stats/StatsPageCards";
+import { StatsScroll } from "@/stats/StatsScroll";
 import { StatsTotal } from "@/stats/StatsTotal";
 import { NothingPlayed, PeriodTabs } from "@/stats/StatsViews";
 import { RecapsRow } from "@/stats/RecapEntry";
@@ -56,7 +52,6 @@ export default function StatsScreen() {
   const genres = useStatsGenres(period);
   const genresPeriod = usePeriodOf(genres, period);
   const recaps = useRecaps();
-  const bottomInset = useChromeInset();
   /** The sections over the last two charts have their height, so these know how far they are. */
   const ready =
     recaps !== undefined &&
@@ -64,23 +59,13 @@ export default function StatsScreen() {
     topSongs !== undefined &&
     genres !== undefined;
 
-  const { scrollRef, scroll } = useListScroll(0);
-  const flight = usePageFlight();
-  const choose = (next: StatsPeriod) => {
-    // Home's week has no curve to come back from once another period is on screen.
-    endFlight(flight);
-    setPeriod(next);
-  };
+  const list = useListScroll(0);
+  const { scroll } = list;
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
-      <FlightStage flight={flight} />
       <ScreenHeader title={strings.home.sections.stats} />
-      <HeldAnimatedScrollView
-        ref={scrollRef}
-        scrollEventThrottle={16}
-        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
-      >
+      <StatsScroll list={list}>
         <StagedSections name="StatsSections" estimate={STATS_SECTION_ESTIMATE}>
           <ShelfSlot>
             {recaps !== undefined && recaps.length > 0 && (
@@ -90,9 +75,9 @@ export default function StatsScreen() {
             )}
           </ShelfSlot>
           <View style={{ marginTop: CELL * 2 }}>
-            <PeriodTabs period={period} onChange={choose} />
+            <PeriodTabs period={period} onChange={setPeriod} />
           </View>
-          <StatsTotal listening={listening} flight={flight} />
+          <StatsTotal listening={listening} />
           {/* Each mounts its slot with its first read, so only a change of period moves it. */}
           {topSongs !== undefined && (
             <ShelfSlot>{topSongs.length === 0 && <NothingPlayed period={songsPeriod} />}</ShelfSlot>
@@ -137,7 +122,7 @@ export default function StatsScreen() {
             {(near) => <DiscoverySection near={near} />}
           </NearScreen>
         </StagedSections>
-      </HeldAnimatedScrollView>
+      </StatsScroll>
     </View>
   );
 }

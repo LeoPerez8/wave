@@ -87,3 +87,37 @@ test("only content intersecting the window fades, even at a clipped edge", () =>
   leaveContent();
   assert.equal(timedAnimations(), 4);
 });
+
+test("content that moves its own height is followed no more once it has arrived", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const content = (ownHeight: boolean) => createElement(MotionSlot, { ownHeight }, "text");
+  let renderer!: ReactTestRenderer;
+  await act(() => {
+    renderer = create(content(false));
+  });
+  const measure = (height: number) =>
+    renderer.root
+      .find((node) => typeof node.props.onLayout === "function" && typeof node.type === "string")
+      .props.onLayout({ nativeEvent: { layout: { height } } });
+  const frame = () =>
+    (
+      renderer.root
+        .findAll((node) => typeof node.type === "string" && Array.isArray(node.props.style))
+        .flatMap((node) => node.props.style as { height?: unknown }[])
+        .at(1) as { height?: unknown }
+    ).height;
+  try {
+    measure(100);
+    await act(() => renderer.update(content(true)));
+    resetTimedAnimations();
+    measure(160);
+    assert.equal(timedAnimations(), 1, "its arrival still opens the slot");
+    t.mock.timers.tick(1000);
+    for (const height of [180, 240, 420]) measure(height);
+    assert.deepEqual([timedAnimations(), frame()], [1, "auto"]);
+    await act(() => renderer.update(content(false)));
+    assert.equal(frame(), 420, "it is held from where it is once it is followed again");
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});

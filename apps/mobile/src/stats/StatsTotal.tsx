@@ -10,14 +10,7 @@ import { ListeningCurve } from "./ListeningCurve";
 import { StatFacts } from "./StatFacts";
 
 /** Reserve the date, two figures, chart and axis while the opening read settles. */
-export function StatsTotal({
-  listening,
-  flight = "",
-}: {
-  listening: StatsListeningInput | undefined;
-  /** The flight from Home's week, whose bars become the curve of the same seven days. */
-  flight?: string;
-}) {
+export function StatsTotal({ listening }: { listening: StatsListeningInput | undefined }) {
   const { language } = useLocalisation();
   const { fontScale } = useWindowDimensions();
   const shown = useMemo(
@@ -31,12 +24,7 @@ export function StatsTotal({
       ) : (
         shown &&
         (shown.chart ? (
-          <ListeningCurve
-            key={listening.period}
-            listening={listening}
-            chart={shown.chart}
-            flight={listening.period === "week" ? flight : ""}
-          />
+          <ListeningCurve key={listening.period} listening={listening} chart={shown.chart} />
         ) : (
           <View style={{ marginTop: CELL * 2 }}>
             <StatFacts facts={shown.facts} />

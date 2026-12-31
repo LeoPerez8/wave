@@ -133,16 +133,11 @@ rows and the player.
 - **Recap.** Home's card grows into the first poster and its year lands in the poster's corner. The
   card reads its Recap ahead once Home is quiet, because a poster that isn't ready can't be grown
   into. A tile in Stats' Recaps opens as usual: its Recap isn't read before the tap.
-- **Week.** Home's seven bars spread and the line of Stats' curve draws through their tops. From
-  here Stats opens on 7 days, for that visit: the curve has to be the same seven days. Every other
-  way in opens on 30.
-- **Genre.** The tapped bar grows into the top of the genre's page with its name and share, while the
-  others drop. Its light stays at the top and fades.
+- **Home's week** opens Stats with the usual page transition, on the same 7 days for that visit
+  (#3358). Every other way in opens on 30.
+- **A genre's bar and a decade's** open their page with the usual transition too (#3358).
 - **A day in Habits** opens into Listening History, where that day's date lights for a moment.
-- **A decade in Taste** (#3326). The tapped bar grows and splits into its page's covers, one a song,
-  so it shows what it was made of. Its two digits complete the page's title. The page never waits for
-  its songs: grey squares hold their places.
-- Back reverses each one from wherever it is. When either place is gone (scrolled away, another
+- Back reverses each of the others from wherever it is. When either place is gone (scrolled away, another
   poster, period or month), the page closes as usual instead of flying to a wrong place.
 - **Home at rest costs nothing more.** What its first frame draws is still, and a section with
   something to show from its first read mounts no slot. One that was empty opens its space. One that
@@ -152,7 +147,9 @@ rows and the player.
   - Choosing Mixes or Playlists, or a Most played tab, shows the list at once as it fades, and the
     underline slides. A swipe keeps the underline under the finger.
 - **An hour in the map** (#3324) grows into a card under the map, and its songs' covers come out of
-  it. Another square changes the songs in place; the same one closes the card.
+  it. Another square changes the songs in place; the same one closes the card. The page scrolls with
+  the card so all of it ends over the mini player (#3358). One too tall for that keeps the row of its
+  square in view. A finger on the page takes over, and closing doesn't scroll back.
 - **A label over the finger** (#3344) names each hour as it slides over the map. It starts with a
   hold, so the page still scrolls from there.
 - **The Recap hour** (#3342) and its weekday arrive on a station board, once each time the Recap opens

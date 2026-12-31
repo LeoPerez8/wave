@@ -30,13 +30,6 @@ const [{ StatsGenreScreen }] = await loadWithStubs<[typeof import("./StatsGenreS
         "./rankingSelection": { selectableArtists: "()=>[]" },
         "@/selection/useListSelection": { useListSelection: "()=>({end:()=>{}})" },
         "react-native": { View: `"view"` },
-        "@/components/textVariants": { FOOTNOTE_SIZE: "13" },
-        "@/motion/FlightLayer": {
-          FlightEnd: `"flightEnd"`,
-          useFlightProgress: "() => ({ get: () => 1 })",
-        },
-        "@/motion/flightScene": { FlightStage: `"flightStage"` },
-        "@/motion/pageFlight": { usePageFlight: `() => ""` },
         "@/catalog/grid": { CELL: "8", grid: "{ margin: 24 }" },
         "@/catalog/PlayShuffle": { PlayShuffle: `"playShuffle"` },
         "@/catalog/Skeletons": { PlayShuffleSkeleton: `"playShuffleSkeleton"` },

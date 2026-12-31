@@ -14,7 +14,7 @@ import { HoursMap } from "./HabitCharts";
 import { useStatsHabits } from "./statsHabitsRead";
 
 /** The charts' room at font scale 1 while they are read: what is text in them, and the rest. */
-const HOURS_ROOM = { text: 22 + 16 + 18, rest: 7 * 20 + 40 };
+const HOURS_ROOM = { text: 22 + 16 + 2 * 18, rest: 7 * 20 + 40 };
 const DISCOVERY_ROOM = { text: 22 + 18, rest: 52 };
 
 /**
@@ -40,7 +40,10 @@ function PageChart({
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
   return (
-    <MotionSlot swapKey={chart === null ? "empty" : chart === undefined ? "loading" : "ready"}>
+    <MotionSlot
+      swapKey={chart === null ? "empty" : chart === undefined ? "loading" : "ready"}
+      ownHeight={chart != null}
+    >
       {chart === null ? (
         <View style={{ marginTop: CELL * 2 }}>
           <EntryRow label={page} onPress={onOpen} divider={false} />

@@ -105,8 +105,8 @@ export function HoursMap({ hours }: { hours: readonly HabitHours[] }) {
             </HourSlide>
           </View>
         </View>
-        {/* Its line is there before the tap, so what follows doesn't move. */}
-        <View style={{ minHeight: FOOTNOTE_LINE * fontScale, marginTop: CELL }}>
+        {/* Its two lines are there before the tap, so what follows doesn't move. */}
+        <View style={{ minHeight: 2 * FOOTNOTE_LINE * fontScale, marginTop: CELL }}>
           <MotionSwap swapKey={tapped === null ? undefined : String(tapped)} wraps>
             {tapped !== null && (
               <Text variant="footnote" tone="secondary" accessibilityLiveRegion="polite">

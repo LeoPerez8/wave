@@ -35,12 +35,15 @@ import { RowInsetContext } from "@/songs/rowInset";
 import { SongPreview } from "@/songs/SongList";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { hourCardAt, hourCoverAt, hourRoomAt, hourRowAt, SONGS_FROM } from "./hourCardPath";
+import { CARD_SHARE, hourCardAt, hourCoverAt, hourRoomAt, hourRowAt } from "./hourCardPath";
 import { statsSongCover } from "./songCover";
 import { useHourSongs } from "./statsHabitsRead";
 import { useRankedSongRows } from "./StatsViews";
+import { useHourCardInView } from "./useHourCardInView";
 
 const PAD = CELL * 1.5;
+/** How long the covers of a full card go back before it follows, as a share of the opening. */
+const COVERS_LEAD = 0.33;
 
 /** An hour of the map with songs: what its card is made of. */
 export interface OpenedHour {
@@ -156,6 +159,9 @@ function HourSongs({
   );
 }
 
+/** The clock of the card's way back: what eases out of the square would end at full speed in it. */
+const HOME = Easing.bezier(0.4, 0.4, 0.6, 1);
+
 /** Runs [value] to [goal] in the share of [ms] the rest of the way takes, after [delay]. */
 const run = (
   value: SharedValue<number>,
@@ -163,11 +169,12 @@ const run = (
   ms: number,
   delay: number,
   landed: () => void,
+  // Linear: what follows it eases by itself.
+  easing: typeof Easing.linear | typeof HOME = Easing.linear,
 ): void => {
   const timing = {
     ...timingConfig(ms * Math.abs(goal - value.get())),
-    // Linear: what follows it eases by itself, so the way back is the same way.
-    easing: Easing.linear,
+    easing,
   };
   const move = withTiming(goal, timing, (finished) => {
     if (finished) scheduleOnRN(landed);
@@ -195,7 +202,10 @@ function Opened({
   const ground = useThemeColor("fill");
   const row = twoLineRowHeight(fontScale);
   const { cell, colour } = hour;
-  const read = useHourSongs(cell);
+  // The read and its rows hold the frames up, so they wait for the card to be whole (#3358).
+  const [whole, setWhole] = useState(false);
+  const landed = useCallback(() => setWhole(true), []);
+  const read = useHourSongs(cell, whole || reduced);
   const drawn = useLastDefined(
     useMemo(() => (read === undefined ? undefined : { cell, songs: read }), [cell, read]),
   );
@@ -207,21 +217,22 @@ function Opened({
   const square = useSharedValue<OverlayRect>({ left: 0, top: 0, right: width, bottom: 0 });
   const [full, setFull] = useState(false);
   if (full && !open) setFull(false);
-  const landed = useCallback(() => setFull(true), []);
+  const filledUp = useCallback(() => setFull(true), []);
 
   // It leaves from the square tapped, and goes home to the one tapped last, wherever they are.
   const latest = useRef(hour);
   useLayoutEffect(() => {
     latest.current = hour;
   }, [hour]);
-  const started = useRef(0);
+  const place = useCallback(() => latest.current.place(), []);
+  const onRoom = useHourCardInView({ open, cell, height, slot, square: place });
   useLayoutEffect(() => {
     if (reduced) {
       if (!open) onGone();
       return;
     }
     const at = slot();
-    const from = latest.current.place();
+    const from = place();
     if (at !== undefined && from !== undefined)
       square.set({
         left: from.left - at.left,
@@ -230,19 +241,17 @@ function Opened({
         bottom: from.bottom - at.top,
       });
     const ms = motionDuration(MOTION_MS.hourToCard);
-    started.current = Date.now();
-    run(opened, open ? 1 : 0, ms, 0, open ? () => {} : onGone);
-  }, [open, reduced, slot, square, opened, onGone]);
+    if (open) run(opened, 1, ms * CARD_SHARE, 0, landed);
+    // The covers go back in first.
+    else run(opened, 0, ms * CARD_SHARE, filled.get() * ms * COVERS_LEAD, onGone, HOME);
+  }, [open, reduced, slot, place, square, opened, filled, landed, onGone]);
 
-  // The covers wait for the read and for the card to be large enough to hold them.
   const ready = drawn !== undefined;
   useEffect(() => {
     if (reduced || !ready) return;
     const ms = motionDuration(MOTION_MS.hourToCard);
-    const wait = filled.get() > 0 ? 0 : started.current + ms * SONGS_FROM - Date.now();
-    if (open) run(filled, 1, ms * (1 - SONGS_FROM), wait, landed);
-    else run(filled, 0, ms * (1 - SONGS_FROM), 0, () => {});
-  }, [open, ready, reduced, filled, landed]);
+    run(filled, open ? 1 : 0, ms * (1 - CARD_SHARE), 0, open ? filledUp : () => {});
+  }, [open, ready, reduced, filled, filledUp]);
 
   const room = useAnimatedStyle(() => ({ height: tall.get() * hourRoomAt(opened.get()) }));
   const panel = useAnimatedStyle(() => {
@@ -253,6 +262,7 @@ function Opened({
     <Animated.View
       pointerEvents={open ? "auto" : "none"}
       importantForAccessibility={open ? "auto" : "no-hide-descendants"}
+      onLayout={onRoom}
       style={room}
     >
       <Animated.View pointerEvents="none" style={[{ position: "absolute" }, panel]} />
@@ -277,7 +287,8 @@ function Opened({
 
 /**
  * The songs played most in the hour tapped, in a card its square grows into under the map (#3324).
- * It opens at the tap with the room they need, and their covers come out of it once they are read.
+ * It opens at the tap with the room they need, and once it is whole they are read and their covers
+ * come out of it.
  * Another [hour] trades them in place; none takes the card back into the square.
  */
 export function HourCard({ hour }: { hour: OpenedHour | null }) {

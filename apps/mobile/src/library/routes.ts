@@ -255,12 +255,8 @@ export const useKnownRow = <S extends DetailScreen>(
 
 /** Stats, on [period] or the one it opens on; a Library stack screen so the mini player stays. */
 const statsHref = "/library/stats" as const;
-export const openStats = (period?: StatsPeriod): void => {
-  const query = period === undefined ? "" : `?period=${period}`;
-  router.push(`${statsHref}${withFlight(query, STATS_SUBJECT)}` as typeof statsHref);
-};
-/** What the flight from Home's week is called (`motion/pageFlight.ts`). */
-export const STATS_SUBJECT = "stats";
+export const openStats = (period?: StatsPeriod): void =>
+  router.push(period === undefined ? statsHref : `${statsHref}?period=${period}`);
 
 /** Stats › Songs. Not `/songs`, which is the song ranking's See all. */
 const statsSongsHref = "/library/stats/song-lists" as const;
@@ -287,13 +283,8 @@ export const openStatsDiscovery = (): void => router.push("/library/stats/discov
 /** Stats' Taste and Library page, its songs never played, and a decade's, by its first year. */
 export const openStatsTaste = (): void => router.push("/library/stats/taste");
 export const openStatsNeverPlayed = (): void => router.push("/library/stats/never-played");
-/** [songs] is how many it lists, for their places before they are read. */
-export const openStatsDecade = (decade: number, songs: number): void =>
-  router.push(
-    `/library/stats/decade/${decade}${withFlight(`?songs=${songs}`, statsDecadeSubject(decade))}` as `/library/stats/decade/${number}`,
-  );
-/** What the flight from a decade's bar to its page is called. */
-export const statsDecadeSubject = (decade: number): string => `stats-decade:${decade}`;
+export const openStatsDecade = (decade: number): void =>
+  router.push(`/library/stats/decade/${decade}`);
 
 /** A song as its stats page is opened: how its plays are found, and its names for the first frame. */
 export interface StatsOfSong {
@@ -323,11 +314,7 @@ export const openHistoryMonthAt = ({ start, latestPlayId }: ListeningHistoryMont
 
 /** A genre family's page, for the period selected on Stats (read back with Core's `statsGenreRoute`). */
 export const openStatsGenre = (family: string, period: StatsPeriod): void =>
-  router.push(
-    `/library/stats/genre/${encodeURIComponent(family)}${withFlight(`?period=${period}`, statsGenreSubject(family))}`,
-  );
-/** What a flight to a genre family's page is called (`motion/pageFlight.ts`). */
-export const statsGenreSubject = (family: string): string => `stats-genre:${family}`;
+  router.push(`/library/stats/genre/${encodeURIComponent(family)}?period=${period}`);
 
 /** A Recap's stories, full screen over everything (read back with Core's `parseRecapId`). */
 const recapHref = (period: RecapPeriod) => `/recap/${recapId(period)}` as const;

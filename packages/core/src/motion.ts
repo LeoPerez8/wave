@@ -63,16 +63,10 @@ export const MOTION_MS = {
   coverToLyrics: 560,
   /** The same three flying to Share Song's card and back. */
   coverToShare: 640,
-  /** Stats' podium bar growing into the top of its genre's page, and back. */
-  barToGenre: 760,
-  /** Home's seven days spreading into Stats' curve, and back. */
-  weekToCurve: 820,
   /** A day of Habits' calendar opening into Listening History, and back. */
   dayToHistory: 620,
   /** An hour of Habits' map growing into the card of its songs, and back. */
   hourToCard: 860,
-  /** A decade's bar in Taste splitting into its page's covers, and back. */
-  barToCovers: 900,
   /** The Recap hour and weekday flipping on their station board until they stop. */
   stationBoard: 3000,
   /** A Recap's card growing into its first poster, and back. */

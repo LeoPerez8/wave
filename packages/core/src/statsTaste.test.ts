@@ -160,11 +160,11 @@ describe("plays by decade", () => {
   test("every decade from the first to the last, with the largest's share", () => {
     assert.deepEqual(playsByDecade(plays({ 1969: 2, 1991: 3, 1999: 4, 2004: 11 })), {
       bars: [
-        { decade: 1960, plays: 2, songs: 1 },
-        { decade: 1970, plays: 0, songs: 0 },
-        { decade: 1980, plays: 0, songs: 0 },
-        { decade: 1990, plays: 7, songs: 2 },
-        { decade: 2000, plays: 11, songs: 1 },
+        { decade: 1960, plays: 2 },
+        { decade: 1970, plays: 0 },
+        { decade: 1980, plays: 0 },
+        { decade: 1990, plays: 7 },
+        { decade: 2000, plays: 11 },
       ],
       strongest: 4,
       percent: 55,
