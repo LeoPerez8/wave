@@ -6,7 +6,15 @@ import {
   type LegendListRenderItemProps,
 } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
-import { Fragment, createElement, isValidElement, useCallback, useMemo, useRef } from "react";
+import {
+  Fragment,
+  createElement,
+  isValidElement,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ComponentProps, ComponentType, ReactNode, Ref } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -462,8 +470,11 @@ export function SongPreview<T>(
   props: SongRowsOptions<T> & {
     /** A filter switched on an already visible screen should fill its reserved rows at once. */
     immediate?: boolean | undefined;
-    /** Matching rows move between their positions when a live ranking changes. */
-    animateChanges?: boolean | undefined;
+    /**
+     * Matching rows move between their positions when a live ranking changes. "later" keeps the
+     * rows it opens with still, however many frames they take to mount.
+     */
+    animateChanges?: boolean | "later" | undefined;
     /** Rank identities move under labels that stay attached to their visible positions. */
     fixedRankLabels?: boolean | undefined;
   },
@@ -471,6 +482,9 @@ export function SongPreview<T>(
   const { render } = useSongRows(props);
   const reduceMotion = useReducedMotion();
   const count = props.data.length;
+  const [opening] = useState(() =>
+    props.animateChanges === "later" ? new Set(props.data.map(props.keyExtractor)) : undefined,
+  );
   const shown = useStagedCount(
     props.immediate
       ? [count]
@@ -488,7 +502,7 @@ export function SongPreview<T>(
                   : LinearTransition.duration(MOTION_MS.tabSwitch).reduceMotion(ReduceMotion.System)
               }
               entering={
-                reduceMotion
+                reduceMotion || opening?.has(props.keyExtractor(item, index))
                   ? undefined
                   : FadeIn.duration(MOTION_MS.tabSwitch).reduceMotion(ReduceMotion.System)
               }

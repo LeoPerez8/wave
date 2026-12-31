@@ -1,6 +1,7 @@
-import { memo, useContext, type ReactNode } from "react";
+import { memo, useContext, useRef, type ComponentRef, type ReactNode } from "react";
 import { Image, View } from "react-native";
 
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { Svg, Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { PlainText } from "@/components/Text";
 import {
@@ -22,12 +23,16 @@ import { useArtistPhotosEnabled } from "@/settings/artistPhotos";
 import { usePlayedArtist } from "./PlayedEntityViews";
 import type { StatsTaste } from "./taste";
 import type { CoverIdentity } from "@/catalog/songArtwork";
+import { FlightEnd, useFlightProgress } from "@/motion/FlightLayer";
+import { sceneStep } from "@/motion/sceneStep";
 import { ImageCaptureContext, useCapturedImage, type ImageCapture } from "@/share/imageCapture";
+import { measureRectNow } from "@/motion/measureRect";
 import type { LoadedRecap } from "./Stats";
+import type { CoverPlace } from "./recapPath";
 import { useRecapFieldImage, useRecapPosterTint } from "./recapFields";
 
 const GROUND = "#101116";
-type Expand = (cover: (size: number) => ReactNode) => void;
+type Expand = (cover: (size: number) => ReactNode, from: CoverPlace | undefined) => void;
 type Taste = Pick<StatsTaste, "age" | "decades">;
 
 function posterContent(recap: LoadedRecap) {
@@ -82,6 +87,30 @@ function posterContent(recap: LoadedRecap) {
     albumIdentity,
     artists,
   };
+}
+
+/** Over a picture: opens it, saying where its middle is in the window. */
+function ExpandButton({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: (middle: { x: number; y: number } | undefined) => void;
+}) {
+  const place = useRef<ComponentRef<typeof View>>(null);
+  return (
+    <TextButton
+      label={label}
+      accessibilityLabel={label}
+      className="absolute inset-0"
+      onPress={() => {
+        const at = measureRectNow(place.current);
+        onPress(at && { x: (at.left + at.right) / 2, y: (at.top + at.bottom) / 2 });
+      }}
+    >
+      <View ref={place} collapsable={false} className="absolute inset-0" />
+    </TextButton>
+  );
 }
 
 /** Fixed artboard geometry shared by all poster designs. */
@@ -185,14 +214,15 @@ function posterLayout(
     >
       {render(size * scale, "cover")}
       {expand && (
-        <TextButton
+        <ExpandButton
           label={label}
-          accessibilityLabel={label}
-          className="absolute inset-0"
-          onPress={() => expand((size) => render(size, "contain"))}
-        >
-          <View />
-        </TextButton>
+          onPress={(middle) =>
+            expand(
+              (size) => render(size, "contain"),
+              middle && { ...middle, size: size * scale, angle, round },
+            )
+          }
+        />
       )}
     </View>
   );
@@ -673,32 +703,87 @@ function PosterField({ tint }: { tint: RecapTint }) {
   );
 }
 
+/** The period's name once the card's headline has landed on it. Unseen, [name] marks the place. */
+function LandingName({
+  flight,
+  name,
+  scale,
+  ink,
+  children,
+}: {
+  flight: string;
+  name: string;
+  scale: number;
+  ink: string;
+  children: ReactNode;
+}) {
+  const progress = useFlightProgress(flight, 1, true);
+  const arrives = useAnimatedStyle(() => ({ opacity: sceneStep(progress.get(), 0.76, 0.92) }));
+  return (
+    <>
+      <View
+        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
+        style={{ position: "absolute", right: 21 * scale, top: 18 * scale }}
+      >
+        <FlightEnd flight={flight} part="title" size={19 * scale} fixed colour={ink} stays>
+          <PlainText
+            allowFontScaling={false}
+            className="font-sans font-bold text-on-recap"
+            style={{
+              opacity: 0,
+              fontSize: 19 * scale,
+              lineHeight: 19 * 1.22 * scale,
+              letterSpacing: -19 * 0.025 * scale,
+              includeFontPadding: false,
+            }}
+          >
+            {name}
+          </PlainText>
+        </FlightEnd>
+      </View>
+      <Animated.View style={[{ position: "absolute", inset: 0 }, arrives]}>
+        {children}
+      </Animated.View>
+    </>
+  );
+}
+
 function PosterHeading({
   layout,
   period,
   allTime,
+  flight,
 }: {
   layout: Layout;
   period: LoadedRecap["period"];
   allTime: boolean;
+  flight: string;
 }) {
   const { strings } = useLocalisation();
   const { box, line, scale, ink } = layout;
+  const name = line(
+    allTime ? strings.stats.periods.all.label : recapTitle(period, strings),
+    122,
+    allTime ? 23 : 18,
+    217,
+    allTime ? 14 : 19,
+    1,
+    false,
+    true,
+  );
   return (
     <View pointerEvents="none" style={box(0, 0, 360, 56)}>
       <View style={box(20, 18, 25, 25)}>
         <WaveMark size={25 * scale} colour={ink} />
       </View>
       {line(strings.home.title, 51, 18, 70, 19)}
-      {line(
-        allTime ? strings.stats.periods.all.label : recapTitle(period, strings),
-        122,
-        allTime ? 23 : 18,
-        217,
-        allTime ? 14 : 19,
-        1,
-        false,
-        true,
+      {flight === "" ? (
+        name
+      ) : (
+        <LandingName flight={flight} name={recapTitle(period, strings)} scale={scale} ink={ink}>
+          {name}
+        </LandingName>
       )}
     </View>
   );
@@ -711,12 +796,15 @@ export const RecapPoster = memo(function RecapPoster({
   width,
   taste,
   onExpandCover,
+  flight = "",
 }: {
   recap: LoadedRecap;
   index: number;
   width: number;
   taste?: Taste | undefined;
   onExpandCover?: Expand | undefined;
+  /** The flight whose card grows into this poster. */
+  flight?: string | undefined;
 }) {
   const { strings, language } = useLocalisation();
   const copy = strings.recap;
@@ -760,7 +848,7 @@ export const RecapPoster = memo(function RecapPoster({
         <AlbumPoster layout={layout} content={content} title={titles[5]!} tint={tint} />
       )}
       {index === 0 && <SummaryPoster content={content} layout={layout} ink={ink} />}
-      <PosterHeading layout={layout} period={recap.period} allTime={index === 4} />
+      <PosterHeading layout={layout} period={recap.period} allTime={index === 4} flight={flight} />
     </View>
   );
 });

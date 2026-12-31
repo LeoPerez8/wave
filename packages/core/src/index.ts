@@ -4155,9 +4155,11 @@ export {
   topNamedSong,
 } from "./titleArtistQuery.ts";
 export type { NamedSong, SplitSongs } from "./titleArtistQuery.ts";
+export { likeliestArtist, restOfName } from "./artistCompletion.ts";
 export {
   SEARCH_FILTERS,
   searchFilterSections,
+  searchFilterShifts,
   searchSongParts,
   toggleSearchFilter,
 } from "./searchFilters.ts";
@@ -4384,7 +4386,7 @@ export * from "./homeFollow.ts";
 export * from "./ticketPile.ts";
 export { genrePlayShares } from "./recap.ts";
 export { statsGenrePodium, countedGenreSongIds } from "./statsGenres.ts";
-export { chartCellAt } from "./chartCells.ts";
+export { chartCellAt, chartCellRect } from "./chartCells.ts";
 export {
   daysBefore,
   habitDaysView,
@@ -5413,6 +5415,7 @@ export type {
   SmartSongRule,
   SmartYears,
 } from "./smartSongRules.ts";
+export * from "./playableFirst.ts";
 export * from "./smartPlaylistPage.ts";
 
 export {

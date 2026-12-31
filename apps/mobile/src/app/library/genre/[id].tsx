@@ -9,7 +9,6 @@ import { GenreSongList, useGenreOpening } from "@/library/GenreSongList";
 import type { GenreOpening, GenreRow } from "@wave/client";
 import { parseId, useKnownRow } from "@/library/routes";
 import { useSongSort } from "@/library/songSort";
-import { usePageFlight } from "@/motion/pageFlight";
 import { useLocalisation } from "@/localisation/localisation";
 
 /** What the screen shows: the genre, and its first page once read, in the sort it was read in. */
@@ -51,17 +50,15 @@ function GenreContent({ genreId }: { readonly genreId: number }) {
     opened === undefined && known !== undefined
       ? { genre: known, opening: undefined, sort }
       : opened;
-  const flight = usePageFlight();
   return (
     <DetailFrame
-      titleFlight={flight}
       detail={shown}
       noun="genre"
       actions={() => <SongSortButton kind="genre" />}
       title={({ genre }) => shownGenre(genre, strings).name}
     >
       {({ genre, opening, sort: openedSort }) => (
-        <GenreSongList genre={genre} opening={opening} sort={openedSort} flight={flight} />
+        <GenreSongList genre={genre} opening={opening} sort={openedSort} />
       )}
     </DetailFrame>
   );

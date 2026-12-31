@@ -21,7 +21,7 @@ const [{ StatsGenreScreen }] = await loadWithStubs<[typeof import("./StatsGenreS
   {
     ...stubImports(
       [...MODULES, import.meta.resolve("./StatsViews.tsx")],
-      /^(?:react|react-native-reanimated|@wave\/core|@\/motion\/motionDuration|@\/motion\/MotionSlot|\.\/StatsViews)$/,
+      /^(?:react|react-native-reanimated|@wave\/core|@\/motion\/motionDuration|@\/motion\/MotionSlot|@\/motion\/sceneStep|\.\/StatsViews)$/,
       {
         "@/chrome/chrome": { useChromeInset: "()=>0" },
         "@/lib/useListScroll": { useListScroll: "()=>({listProps:{}})" },
@@ -30,6 +30,13 @@ const [{ StatsGenreScreen }] = await loadWithStubs<[typeof import("./StatsGenreS
         "./rankingSelection": { selectableArtists: "()=>[]" },
         "@/selection/useListSelection": { useListSelection: "()=>({end:()=>{}})" },
         "react-native": { View: `"view"` },
+        "@/components/textVariants": { FOOTNOTE_SIZE: "13" },
+        "@/motion/FlightLayer": {
+          FlightEnd: `"flightEnd"`,
+          useFlightProgress: "() => ({ get: () => 1 })",
+        },
+        "@/motion/flightScene": { FlightStage: `"flightStage"` },
+        "@/motion/pageFlight": { usePageFlight: `() => ""` },
         "@/catalog/grid": { CELL: "8", grid: "{ margin: 24 }" },
         "@/catalog/PlayShuffle": { PlayShuffle: `"playShuffle"` },
         "@/catalog/Skeletons": { PlayShuffleSkeleton: `"playShuffleSkeleton"` },

@@ -16,11 +16,9 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, {
   interpolateColor,
   makeMutable,
-  useAnimatedReaction,
   useAnimatedStyle,
   type SharedValue,
 } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
 
 import { Text } from "@/components/Text";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
@@ -29,7 +27,6 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import {
   canCarry,
   dropWaiting,
-  endFlight,
   endLook,
   flightDrawn,
   flights,
@@ -41,7 +38,14 @@ import {
   type FlightPart,
   type FlightPlace,
 } from "./flight";
-import { flightAt, flightFrame, homeFrom, type FlightLeg } from "./flightPath";
+import {
+  coveredAt,
+  flightAt,
+  flightFrame,
+  homeFrom,
+  keptUnder,
+  type FlightLeg,
+} from "./flightPath";
 import type { Measurable } from "./measureRect";
 
 /** The standard crossfade, for an end whose copy could not fly. */
@@ -118,6 +122,7 @@ function Copy({
   turned,
   ease,
   progress,
+  over,
   shown,
   onDrawn,
 }: {
@@ -129,6 +134,8 @@ function Copy({
   turned: SharedValue<number>;
   ease: FlightLeg["ease"];
   progress: SharedValue<number>;
+  /** The part it stays `under`. */
+  over: Flight["parts"][string] | undefined;
   shown: SharedValue<number>;
   onDrawn: () => void;
 }) {
@@ -136,6 +143,14 @@ function Copy({
   const sizes = useDrawnTextSizes();
   // Kept as it took off: a destination that moves is followed through [toNow] alone.
   const [leg] = useState(() => legOf(part, from, to, ease, (size) => drawnTextSize(sizes, size)));
+  const [above] = useState(() =>
+    over !== undefined && canCarry(over)
+      ? {
+          leg: { from: over.fromRect, window: over.window ?? WHOLE, ease },
+          to: over.toNow,
+        }
+      : undefined,
+  );
   const { width, height } = leg.base;
   const { now } = part.from;
   const style = useAnimatedStyle(() => {
@@ -145,15 +160,23 @@ function Copy({
       toNow.get(),
       sourceNow(now, tookOff, turned.get(), progress.get()),
     );
+    const down =
+      above === undefined
+        ? 0
+        : keptUnder(
+            progress.get(),
+            { leg, to: toNow.get() },
+            { leg: above.leg, to: above.to.get() },
+          );
     return {
       // A source that moves stands for its copy until takeoff.
       opacity:
         now !== undefined && progress.get() === 0 && turned.get() === 0 ? 0 : opacity * shown.get(),
       borderRadius,
-      transform: [{ translateX }, { translateY }, { scaleX }, { scaleY }],
+      transform: [{ translateX }, { translateY: translateY + down }, { scaleX }, { scaleY }],
     };
   });
-  const later = "image" in draw;
+  const later = "image" in draw || ("node" in draw && draw.waits === true);
   useLayoutEffect(() => {
     if (!later) onDrawn();
   }, [later, onDrawn]);
@@ -176,7 +199,7 @@ function Copy({
           onDrawn={onDrawn}
         />
       ) : "node" in draw ? (
-        draw.node()
+        draw.node({ progress, onDrawn })
       ) : (
         <Ink draw={draw} part={part} leg={leg} progress={progress} />
       )}
@@ -282,14 +305,21 @@ function Ink({
   leg: FlightLeg;
   progress: SharedValue<number>;
 }) {
-  const foreground = useThemeColor("foreground");
-  const own = ("shape" in draw ? draw.shape : draw.colour) ?? foreground;
+  const tone = useThemeColor("shape" in draw ? "foreground" : (draw.tone ?? "foreground"));
+  const own = ("shape" in draw ? draw.shape : draw.colour) ?? tone;
   const from = part.from.colour ?? own;
   const to = part.to?.colour ?? own;
   const property = "shape" in draw ? "backgroundColor" : "color";
-  const colour = useAnimatedStyle(() => ({
-    [property]: interpolateColor(flightAt(progress.get(), leg), [0, 1], [from, to]),
-  }));
+  const { over } = part;
+  const colour = useAnimatedStyle(() => {
+    const along = interpolateColor(flightAt(progress.get(), leg), [0, 1], [from, to]);
+    return {
+      [property]:
+        over === undefined
+          ? along
+          : interpolateColor(coveredAt(progress.get(), over.until), [0, 1], [along, over.colour]),
+    };
+  });
   if ("shape" in draw) return <Animated.View style={[StyleSheet.absoluteFill, colour]} />;
   const fontSize = Math.max(leg.text?.from ?? 0, leg.text?.to ?? 0);
   const words = {
@@ -315,17 +345,6 @@ function Ink({
   );
 }
 
-/** Ends a flight a drag leads once its position rests at either end. */
-function EndsAtRest({ flight, progress }: { flight: string; progress: SharedValue<number> }) {
-  useAnimatedReaction(
-    () => progress.get() > 0 && progress.get() < 1,
-    (between, before) => {
-      if (before === true && !between) scheduleOnRN(endFlight, flight);
-    },
-  );
-  return null;
-}
-
 /** Draws the copies above everything, and nothing while none flies. Mounted once, at the root. */
 export function FlightLayer() {
   const all = useSyncExternalStore(flights.subscribe, flights.get);
@@ -340,9 +359,6 @@ export function FlightLayer() {
     >
       {aloft.map(([key, { plan, born, parts, progress, shown, turned }]) => (
         <Fragment key={`${key}:${born}`}>
-          {plan.progress === undefined ? null : (
-            <EndsAtRest flight={key} progress={plan.progress} />
-          )}
           {Object.entries(parts).map(([name, part]) =>
             canCarry(part) ? (
               <Copy
@@ -355,6 +371,7 @@ export function FlightLayer() {
                 turned={turned}
                 ease={plan.ease ?? "inOut"}
                 progress={progress}
+                over={part.under === undefined ? undefined : parts[part.under]}
                 shown={shown}
                 onDrawn={() => flightDrawn(key, name)}
               />

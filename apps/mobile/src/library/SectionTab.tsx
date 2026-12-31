@@ -13,6 +13,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { SectionList } from "./SectionList";
 import { sectionTitleLongPress } from "./sectionTitleLongPress";
 import { openArmedAnchoredMenu } from "@/motion/menuRequest";
+import { PageBody } from "@/motion/rowPage";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 
 /**
@@ -60,7 +61,13 @@ export function SectionTabScreen({
         title={section === undefined ? strings.tabs.library : strings.tabs[section.slug]}
         titleLongPress={sectionTitleLongPress(section)}
       />
-      <SectionList section={section} />
+      {back ? (
+        <PageBody>
+          <SectionList section={section} />
+        </PageBody>
+      ) : (
+        <SectionList section={section} />
+      )}
     </View>
   );
 }

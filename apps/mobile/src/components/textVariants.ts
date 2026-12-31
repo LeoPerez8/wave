@@ -114,8 +114,12 @@ export const BODY_SIZE = 16;
 export const SUBHEADLINE_SIZE = 15;
 /** Caption's (`--text-caption`), for the same. */
 export const CAPTION_SIZE = 12;
+/** The index's (`--text-index`), for the same. */
+export const INDEX_SIZE = 56;
 /** A catalog line's (`--text-catalog`), for the same. */
 export const CATALOG_SIZE = 12;
+/** Title 1's (`--text-title1`), for the same. */
+export const TITLE1_SIZE = 28;
 /** Title 3's (`--text-title3`), for the same. */
 export const TITLE3_SIZE = 20;
 /** The light title beside an album cover, also used to predict its wrapping. */
@@ -151,9 +155,9 @@ const TITLE_SIZES: Partial<Record<TextVariant, { fontSize: number; lineHeight: n
   title3: HELD_SIZES.title3,
   title2: { fontSize: 22, lineHeight: 28 },
   largeTitle: { fontSize: 26, lineHeight: 32 },
-  title1: { fontSize: 28, lineHeight: 34 },
+  title1: { fontSize: TITLE1_SIZE, lineHeight: 34 },
   albumTitle: ALBUM_TITLE,
-  index: { fontSize: 56, lineHeight: 64 },
+  index: { fontSize: INDEX_SIZE, lineHeight: 64 },
 };
 const sameLine = {};
 

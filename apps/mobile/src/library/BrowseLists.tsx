@@ -32,7 +32,7 @@ import Animated from "react-native-reanimated";
 import { ListSpine } from "@/catalog/ListSpine";
 import { returnPendingArtworkToSource } from "@/motion/measuredArtwork";
 import { ArtistCardRow } from "@/catalog/cards/ArtistCard";
-import { CountLine } from "@/catalog/CatalogLine";
+import { CountLine } from "@/catalog/CountLine";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";

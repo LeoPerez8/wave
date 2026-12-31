@@ -1,7 +1,7 @@
 /**
  * Search's filter pills (#1812, #1815): a carousel of Songs, Covers & remixes, Albums, Artists and
  * Lyrics under the field. With none on, Search shows its top result and sections, with YouTube
- * Music's covers & remixes hidden; with some on, one section per pill, in the carousel's order.
+ * Music's covers & remixes hidden; with some on, one section per pill, the last one tapped first.
  */
 
 import { askedVersions } from "./songVersion.ts";
@@ -11,8 +11,8 @@ import { queryNamesTitle, splitCoversAndRemixes, type NamedSong } from "./titleA
 export type SearchFilter = "songs" | "coversAndRemixes" | "albums" | "artists" | "lyrics";
 
 /**
- * The pills in the carousel's order, which is also their sections' order. There's no "All". Every
- * pill always shows, before anything is typed too, so one can be picked before searching.
+ * The pills in the carousel's order while none is on. There's no "All". Every pill always shows,
+ * before anything is typed too, so one can be picked before searching.
  */
 export const SEARCH_FILTERS: readonly SearchFilter[] = [
   "songs",
@@ -25,22 +25,43 @@ export const SEARCH_FILTERS: readonly SearchFilter[] = [
 /** How many results the query has for each pill's section. */
 export type SearchFilterCounts = Readonly<Record<SearchFilter, number>>;
 
-/** The pills on after tapping [filter]: an off pill turns on, an on pill off; in carousel order. */
+/** The pills on after tapping [filter]: an off pill comes to the front, an on pill turns off. */
 export const toggleSearchFilter = (
   on: readonly SearchFilter[],
   filter: SearchFilter,
-): SearchFilter[] =>
-  SEARCH_FILTERS.filter((each) => (each === filter ? !on.includes(each) : on.includes(each)));
+): SearchFilter[] => (on.includes(filter) ? on.filter((each) => each !== filter) : [filter, ...on]);
 
 /**
- * The sections Search shows for the pills [on]: one per pill on that has results, in the
- * carousel's order, each its full list and with no top result. Empty: Search as without filters.
+ * How far each pill stands from its own place in the carousel while [on] are at the front, those
+ * off keeping the carousel's order after them. [widthOf] is a pill's own, [gap] what parts them.
+ */
+export const searchFilterShifts = (
+  on: readonly SearchFilter[],
+  widthOf: (filter: SearchFilter) => number,
+  gap: number,
+): Record<SearchFilter, number> => {
+  const startOf = (order: readonly SearchFilter[], filter: SearchFilter): number =>
+    order.slice(0, order.indexOf(filter)).reduce((x, each) => x + widthOf(each) + gap, 0);
+  const shown = [...on, ...SEARCH_FILTERS.filter((each) => !on.includes(each))];
+  const shift = (filter: SearchFilter) => startOf(shown, filter) - startOf(SEARCH_FILTERS, filter);
+  return {
+    songs: shift("songs"),
+    coversAndRemixes: shift("coversAndRemixes"),
+    albums: shift("albums"),
+    artists: shift("artists"),
+    lyrics: shift("lyrics"),
+  };
+};
+
+/**
+ * The sections Search shows for the pills [on]: one per pill on that has results, in the pills'
+ * order, each its full list and with no top result. Empty: Search as without filters.
  * A pill on with no results stays on and gives no section until a query finds some.
  */
 export const searchFilterSections = (
   on: readonly SearchFilter[],
   counts: SearchFilterCounts,
-): SearchFilter[] => SEARCH_FILTERS.filter((each) => counts[each] > 0 && on.includes(each));
+): SearchFilter[] => on.filter((each) => counts[each] > 0);
 
 /** What Search's Songs section and its Covers & remixes section list, each in the order given. */
 export interface SearchSongParts<S> {

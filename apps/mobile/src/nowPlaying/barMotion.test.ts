@@ -226,6 +226,37 @@ test("a restart by Previous brings the dot back", async (t) => {
   assert.equal(shape().join, 0);
 });
 
+test("Previous or a lyric in a song's last moments brings the dot back, not off the end", async (t) => {
+  for (const [source, to] of [
+    ["previousRestart", 0],
+    ["lyric", 1000],
+  ] as const) {
+    const { run, shape } = await mountBar(t);
+    phone.position.set(LENGTH - 100);
+    run(50);
+    phone.seeks.set({ sequence: 1, positionMs: to, source });
+    phone.position.set(to);
+    let last = 200;
+    run(600, ({ join, packet }) => {
+      assert.ok(join <= last, `${source}: ${join} after ${last}`);
+      assert.ok(packet === null || source === "previousRestart");
+      last = join;
+    });
+    assert.equal(shape().join, to / 1000);
+    await act(() => mounted?.unmount());
+    t.mock.timers.reset();
+  }
+});
+
+test("a song sought to its last moments still passes the end as it loops", async (t) => {
+  const { run } = await mountBar(t);
+  phone.seeks.set({ sequence: 1, positionMs: LENGTH - 1000, source: "lyric" });
+  phone.position.set(LENGTH - 1000);
+  run(900);
+  phone.position.set(10);
+  run(50, ({ join, dotRadius }) => assert.ok(join > 198 || dotRadius < 0.5));
+});
+
 test("between two calls of a waiting song the bar sleeps, and a timer wakes it", async (t) => {
   const { run, shape, set } = await mountBar(t);
   await set({ signal: "offline" });

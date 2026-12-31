@@ -9,10 +9,13 @@ import { FadingCoverRing } from "../CoverRing";
 import { CELL, grid } from "../grid";
 import { Mosaic } from "../Mosaic";
 import { TileCheck, useCheck } from "../CheckCell";
+import { usePlaylistSource, type OpensPlaylist } from "../playlistFlight";
 import { useLocalisation } from "@/localisation/localisation";
 import { MotionMark, usePresences, type Presence } from "@/motion/MotionPresence";
 import type { RestIntent } from "@/motion/restIntent";
+import { leavesFrom, type FlightPlaceRef } from "@/motion/flightPlace";
 import { useThemeColor } from "@/theme/useThemeColor";
+import { BODY_SIZE, SUBHEADLINE_SIZE } from "@/components/textVariants";
 
 import { CAPTION_TOP, CardDetail, CardRow, CardTile, CardTitle, ChangedDot } from "./CardParts";
 import { coverTop, ROW_SLEEVES, TILE_SLEEVES } from "./sleeves";
@@ -39,7 +42,12 @@ function StackedMosaic({
   sleeves,
   checked,
   ring,
+  cover,
+  away,
 }: {
+  /** Where a flight finds the cover, and whether its copy is on its way. */
+  cover: FlightPlaceRef | undefined;
+  away: boolean;
   /** The playlist's name: a recycled card's next one shows its own at once. */
   owner: string;
   paths: readonly string[];
@@ -74,7 +82,7 @@ function StackedMosaic({
     <View style={{ paddingTop: coverTop({ sleeves, small }) }}>
       {sleeves && sleeve(size * 0.76, 0, true)}
       {sleeves && sleeve(size * 0.88, edge + gap, false)}
-      <View>
+      <View ref={cover} collapsable={cover === undefined} style={{ opacity: away ? 0 : 1 }}>
         <Mosaic owner={owner} paths={paths} size={size} radius={radius} />
         {check && <TileCheck check={check} />}
         {ring !== undefined && <FadingCoverRing owner={owner} ring={ring} cover={size} />}
@@ -97,6 +105,8 @@ type Props = {
   /** Covers from Core's `playlistMosaic` (none, one or four). */
   paths: readonly string[];
   onPress: () => void;
+  /** The Library playlist a tap opens: its covers, name and count become the page's. */
+  opens?: OpensPlaylist | undefined;
   onLongPress?: (() => void) | undefined;
   /** What the finger resting on it starts: the playlist's screen builds (#1603). */
   onIntent?: RestIntent | undefined;
@@ -184,6 +194,7 @@ export function PlaylistCard({
   paths,
   size,
   onPress,
+  opens,
   onLongPress,
   onIntent,
   checked,
@@ -204,6 +215,14 @@ export function PlaylistCard({
   const said = label ?? strings.library.playlistLabel(name, detail);
   const marks = markLabels({ pinned, changed }, strings);
   const at = usePresences(name, { pinned, collaborative, changed });
+  const page = usePlaylistSource(checked === undefined ? opens : undefined, {
+    name,
+    nameSize: BODY_SIZE,
+    count: detailState === "count" ? detail : undefined,
+    paths,
+    size,
+    radius: RADIUS.tile,
+  });
   return (
     <CardTile
       shortcut={shortcut === "recent" ? { title: name, detail } : shortcut ? name : undefined}
@@ -211,7 +230,10 @@ export function PlaylistCard({
       verbatim
       width={size}
       label={marks === undefined ? said : `${said}, ${marks}`}
-      onPress={onPress}
+      onPress={() => {
+        page.fly();
+        onPress();
+      }}
       onLongPress={onLongPress}
       onIntent={onIntent}
       checked={checked}
@@ -226,14 +248,20 @@ export function PlaylistCard({
         sleeves={!shortcut && sleeves}
         checked={checked}
         ring={ring}
+        cover={opens && page.cover}
+        away={page.coverAway}
       />
       {!shortcut && (
         <View style={{ paddingTop: CAPTION_TOP, paddingRight: nameInset }}>
           <View className="flex-row items-center" style={{ gap: CELL }}>
             <View className="flex-1">
-              <CardTitle verbatim middle={nameMiddle}>
-                {name}
-              </CardTitle>
+              {leavesFrom(
+                opens && page.title,
+                page.nameAway,
+                <CardTitle verbatim middle={nameMiddle}>
+                  {name}
+                </CardTitle>,
+              )}
             </View>
             {changedMark(at.changed, CELL)}
           </View>
@@ -241,6 +269,8 @@ export function PlaylistCard({
             lead={detailGlyphs(at.pinned, at.collaborative)}
             owner={name}
             swapKey={detailState}
+            words={opens && page.figure}
+            away={page.countAway}
           >
             {detail}
           </CardDetail>
@@ -263,6 +293,7 @@ export function PlaylistCardRow({
   trail,
   paths,
   onPress,
+  opens,
   onLongPress,
   onIntent,
   checked,
@@ -276,6 +307,14 @@ export function PlaylistCardRow({
 }: Props & { plainDetail?: boolean; size?: number; trail?: ReactNode }) {
   const { strings } = useLocalisation();
   const at = usePresences(name, { pinned, collaborative, changed });
+  const page = usePlaylistSource(checked === undefined ? opens : undefined, {
+    name,
+    nameSize: SUBHEADLINE_SIZE,
+    count: detailState === "count" ? detail : undefined,
+    paths,
+    size,
+    radius: RADIUS.badge,
+  });
   return (
     <CardRow
       verbatim
@@ -288,16 +327,25 @@ export function PlaylistCardRow({
           small
           sleeves={sleeves}
           ring={ring}
+          cover={opens && page.cover}
+          away={page.coverAway}
         />
       }
       title={name}
+      titleRef={opens && page.title}
+      titleAway={page.nameAway}
       detail={detail}
+      detailRef={opens && page.figure}
+      detailAway={page.countAway}
       detailState={detailState}
       spokenDetail={plainDetail ? detail : strings.library.playlistRow(detail)}
       detailLead={detailGlyphs(at.pinned, at.collaborative)}
       trail={changedMark(at.changed, CELL * 1.5) ?? trail}
       extraLabel={markLabels({ pinned, changed }, strings)}
-      onPress={onPress}
+      onPress={() => {
+        page.fly();
+        onPress();
+      }}
       onLongPress={onLongPress}
       onIntent={onIntent}
       checked={checked}

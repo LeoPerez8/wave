@@ -18,7 +18,7 @@ export interface FlightLeg {
   readonly ease: "inOut" | "out";
 }
 
-const mix = (from: number, to: number, at: number): number => {
+export const mix = (from: number, to: number, at: number): number => {
   "worklet";
   return from + (to - from) * at;
 };
@@ -32,6 +32,17 @@ export const flightAt = (
   const t = Math.max(0, Math.min(1, (progress - start) / Math.max(end - start, 1e-6)));
   if (ease === "out") return 1 - (1 - t) ** 3;
   return t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+};
+
+/** How much of the colour it crosses over a text has taken at [progress] (`FlightPart.over`). */
+export const coveredAt = (
+  progress: number,
+  [enters, inside, leaves, outside]: readonly [number, number, number, number],
+): number => {
+  "worklet";
+  const share = (start: number, end: number) =>
+    Math.max(0, Math.min(1, (progress - start) / Math.max(end - start, 1e-6)));
+  return share(enters, inside) - share(leaves, outside);
 };
 
 /**
@@ -52,6 +63,32 @@ export const homeFrom = (
     right: mix(now.right, tookOff.right, at),
     bottom: mix(now.bottom, tookOff.bottom, at),
   };
+};
+
+/** The share of a growing copy's way in which what is beside it has to be under it. */
+const DIPS_BY = 0.18;
+
+/** A copy's path and where it is heading. */
+interface Going {
+  readonly leg: Pick<FlightLeg, "from" | "window" | "ease">;
+  readonly to: OverlayRect;
+}
+
+/**
+ * How far down a copy is moved from its own path to stay clear of [over], which grows across it: from
+ * beside that one it dips under its foot before the two could meet, and then follows the foot.
+ */
+export const keptUnder = (progress: number, own: Going, over: Going): number => {
+  "worklet";
+  const [start, end] = over.leg.window;
+  const dip = Math.max(0, Math.min(1, progress / (start + (end - start) * DIPS_BY)));
+  const foot = mix(over.leg.from.bottom, over.to.bottom, flightAt(progress, over.leg));
+  const below = mix(
+    own.leg.from.top - over.leg.from.bottom,
+    own.to.top - over.to.bottom,
+    dip * dip * (3 - 2 * dip),
+  );
+  return foot + below - mix(own.leg.from.top, own.to.top, flightAt(progress, own.leg));
 };
 
 /**

@@ -316,6 +316,8 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    * before it (a JS-only repack).
    */
   readClipHint?(): Promise<ClipHint | null>;
+  /** Whether the keyboard is still turning the letters in the focused field into others (pinyin). */
+  keyboardConverts?(): Promise<boolean>;
   /** The clipboard's text, or null when it holds none. Only readable while Wave is in front. */
   readClipboardText(): Promise<string | null>;
   /** Puts [text] on the clipboard, labelled [label] (Android shows its own "Copied" on 13+). */

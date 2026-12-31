@@ -5,7 +5,7 @@ import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { grid } from "@/catalog/grid";
-import { FlightEnd } from "@/motion/FlightLayer";
+import { TitleEnd } from "@/motion/rowPage";
 import { usePageScroll, usePageScrollStart } from "@/pageGradient/pageScroll";
 import { usePageGradient } from "@/settings/pageGradient";
 
@@ -38,11 +38,9 @@ export function useOverlayHeaderHeight(): number {
 function HeaderTitle({
   title,
   titleLongPress,
-  flight,
 }: {
   title: string;
   titleLongPress: TitleLongPress | undefined;
-  flight: string | undefined;
 }) {
   const scroll = usePageScroll();
   const start = usePageScrollStart();
@@ -77,13 +75,9 @@ function HeaderTitle({
   return (
     // The title hugs its text, so a long press's highlight does too, up to the row's room.
     <View className="mr-1 flex-1 items-start">
-      {flight ? (
-        <FlightEnd flight={flight} part="name" size={LARGE_TITLE_SIZE} style={HUGS}>
-          {words}
-        </FlightEnd>
-      ) : (
-        <View style={HUGS}>{words}</View>
-      )}
+      <TitleEnd title={title} size={LARGE_TITLE_SIZE} style={HUGS}>
+        {words}
+      </TitleEnd>
     </View>
   );
 }
@@ -112,7 +106,6 @@ export function ScreenHeader({
   actions,
   overlay = false,
   rowStyle,
-  titleFlight,
 }: {
   title?: string | undefined;
   titleLongPress?: TitleLongPress | undefined;
@@ -125,8 +118,6 @@ export function ScreenHeader({
   overlay?: boolean;
   /** An animated style for the row of an [overlay] header. */
   rowStyle?: ComponentProps<typeof Animated.View>["style"];
-  /** The flight that brings the title from the row tapped, as its `name`. */
-  titleFlight?: string | undefined;
 }) {
   const insets = useSafeAreaInsets();
   const gradient = usePageGradient();
@@ -141,7 +132,7 @@ export function ScreenHeader({
           <CompactTitle />
         </View>
       ) : (
-        <HeaderTitle title={title} titleLongPress={titleLongPress} flight={titleFlight} />
+        <HeaderTitle title={title} titleLongPress={titleLongPress} />
       )}
       {title !== undefined && <TitleMenuButton titleLongPress={titleLongPress} />}
       {actions}

@@ -90,6 +90,8 @@ interface Touched {
 
 /** How far a finger goes before it slides over the choices rather than taps one. */
 const SLOP = CELL;
+/** Farther than a finger goes: the pan's limits in a direction it doesn't watch. */
+const NEVER = 1_000_000;
 
 /**
  * The finger on the Sort card: the highlight heads for the choice it touches and follows it from one
@@ -173,9 +175,9 @@ function useSortSlide(
     return sortTargetAt(x - frame.left, y - frame.top, targets, frame);
   };
   const pan = usePanGesture({
-    ...(scrolls
-      ? { activeOffsetX: [-SLOP, SLOP], failOffsetY: [-SLOP, SLOP] }
-      : { minDistance: SLOP }),
+    activeOffsetX: [-SLOP, SLOP],
+    activeOffsetY: scrolls ? [-NEVER, NEVER] : [-SLOP, SLOP],
+    failOffsetY: scrolls ? [-SLOP, SLOP] : [-NEVER, NEVER],
     onUpdate: (event) => {
       "worklet";
       const index = under(event.absoluteX, event.absoluteY);

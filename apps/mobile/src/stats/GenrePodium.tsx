@@ -1,18 +1,20 @@
 import { useState } from "react";
 import { View, useWindowDimensions } from "react-native";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
+
 import { useThemeColor } from "@/theme/useThemeColor";
-import {
-  RADIUS,
-  genreFamilyName,
-  statsGenrePodium,
-  type GenreFamily,
-  type RecapGenre,
-} from "@wave/core";
+import { genreFamilyName, statsGenrePodium, type GenreFamily, type RecapGenre } from "@wave/core";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
+import { visibleCellTransition } from "@/motion/visibleCellTransition";
+
+import { podiumBarPaint, Rank, usePodiumFlight } from "./podiumFlight";
 
 /** The rank number's line (Title 2) and the edge in the background colour between bars. */
 const RANK_LINE = 28;
@@ -32,6 +34,7 @@ export function GenrePodium({
   const { strings } = useLocalisation();
   const window = useWindowDimensions();
   const { fontScale } = window;
+  const reduced = useReducedMotion();
   const [foreground, background] = useThemeColor(["foreground", "background"]);
   // Between the page's margins, so its first frame has its height.
   const [width, setWidth] = useState(window.width - 2 * grid.margin);
@@ -49,85 +52,98 @@ export function GenrePodium({
     .map(labelOf)
     .join("; ");
 
+  const { podium, label, barsAway, away, fly } = usePodiumFlight(bars, EDGE);
+  const open = (family: GenreFamily) => {
+    fly(family);
+    onOpen(family);
+  };
+
   return (
     <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       {width > 0 && (
-        <>
+        <LayoutAnimationConfig skipEntering>
           <View
+            ref={podium}
+            collapsable={false}
             accessible
             accessibilityLabel={summary}
-            style={{ height: Math.max(0, ...bars.map((bar) => bar.height)) }}
+            style={{
+              height: Math.max(0, ...bars.map((bar) => bar.height)),
+              opacity: barsAway ? 0 : 1,
+            }}
           >
             {/* Drawn back to front, so #1 covers its neighbours' inner edges. */}
             {[...bars]
               .sort((a, b) => a.layer - b.layer)
               .map((bar) => (
-                <Press
+                <Animated.View
                   key={bar.family.key}
-                  accessible={false}
-                  importantForAccessibility="no"
-                  onPress={() => onOpen(bar.family)}
+                  layout={reduced ? undefined : visibleCellTransition}
+                  entering={reduced ? undefined : enterContent}
+                  exiting={reduced ? undefined : leaveContent}
                   style={{
                     position: "absolute",
                     bottom: 0,
                     left: bar.left,
                     width: bar.width,
                     height: bar.height,
-                    alignItems: "center",
-                    paddingTop: CELL,
-                    // The rank centres on the part its neighbours leave showing.
-                    paddingLeft: bar.visibleLeft - bar.left,
-                    paddingRight: bar.left + bar.width - (bar.visibleLeft + bar.visibleWidth),
-                    backgroundColor: bar.fill,
-                    borderColor: background,
-                    borderWidth: EDGE,
-                    borderBottomWidth: 0,
-                    borderTopLeftRadius: RADIUS.tile,
-                    borderTopRightRadius: RADIUS.tile,
                   }}
                 >
-                  <Text
-                    variant="title2"
-                    weight={500}
-                    tone="none"
-                    tabular
-                    style={{ color: bar.ink }}
+                  <Press
+                    accessible={false}
+                    importantForAccessibility="no"
+                    onPress={() => open(bar.family)}
+                    style={podiumBarPaint(bar, EDGE, background)}
                   >
-                    {bar.rank}
-                  </Text>
-                </Press>
+                    <Rank bar={bar} />
+                  </Press>
+                </Animated.View>
               ))}
           </View>
           <View style={{ flexDirection: "row", marginLeft: bars[0]?.visibleLeft ?? 0 }}>
-            {bars.map((bar) => (
-              <Press
-                key={bar.family.key}
-                accessibilityRole="button"
-                accessibilityLabel={labelOf(bar)}
-                onPress={() => onOpen(bar.family)}
-                style={{
-                  width: bar.visibleWidth,
-                  minHeight: CELL * 6,
-                  paddingTop: CELL,
-                  paddingHorizontal: CELL / 4,
-                  alignItems: "center",
-                }}
-              >
-                <Text
-                  android_hyphenationFrequency="normal"
-                  variant="footnote"
-                  weight={500}
-                  className="text-center"
+            {bars.map((bar) => {
+              const { key, name } = bar.family;
+              const shown = { opacity: away(key) ? 0 : 1 };
+              const percent = strings.stats.genrePercent(bar.share);
+              return (
+                // By place: the name standing there changes under the bar that moved over it.
+                <Press
+                  key={bar.rank}
+                  accessibilityRole="button"
+                  accessibilityLabel={labelOf(bar)}
+                  onPress={() => open(bar.family)}
+                  style={{
+                    width: bar.visibleWidth,
+                    minHeight: CELL * 6,
+                    paddingTop: CELL,
+                    paddingHorizontal: CELL / 4,
+                    alignItems: "center",
+                  }}
                 >
-                  {genreFamilyName(bar.family.name, strings)}
-                </Text>
-                <Text variant="caption" weight={500} tone="secondary" tabular>
-                  {strings.stats.genrePercent(bar.share)}
-                </Text>
-              </Press>
-            ))}
+                  <MotionSwap swapKey={key} align="center">
+                    <View ref={label("name", key)} collapsable={false} style={shown}>
+                      <Text
+                        android_hyphenationFrequency="normal"
+                        variant="footnote"
+                        weight={500}
+                        className="text-center"
+                      >
+                        {genreFamilyName(name, strings)}
+                      </Text>
+                    </View>
+                  </MotionSwap>
+                  <MotionSwap swapKey={percent} align="center">
+                    <View ref={label("share", key)} collapsable={false} style={shown}>
+                      <Text variant="caption" weight={500} tone="secondary" tabular>
+                        {percent}
+                      </Text>
+                    </View>
+                  </MotionSwap>
+                </Press>
+              );
+            })}
           </View>
-        </>
+        </LayoutAnimationConfig>
       )}
     </View>
   );

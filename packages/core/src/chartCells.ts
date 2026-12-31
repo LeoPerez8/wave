@@ -1,3 +1,5 @@
+import type { OverlayRect } from "./overlay.ts";
+
 /** How far from a small cell a tap still opens it: half a 48 dp target. */
 const TAP_REACH = 24;
 
@@ -32,4 +34,24 @@ export const chartCellAt = (
     }
   }
   return nearest;
+};
+
+/**
+ * Where cell [index] is inside that grid, its cells [gap] dp apart: what opens from it (a day into
+ * its plays, an hour into its songs) leaves from there.
+ */
+export const chartCellRect = (
+  index: number,
+  cells: number,
+  rows: number,
+  width: number,
+  height: number,
+  gap: number,
+): OverlayRect => {
+  const columns = Math.ceil(cells / rows);
+  const cellWidth = (width - gap * (columns - 1)) / columns;
+  const cellHeight = (height - gap * (rows - 1)) / rows;
+  const left = Math.floor(index / rows) * (cellWidth + gap);
+  const top = (index % rows) * (cellHeight + gap);
+  return { left, top, right: left + cellWidth, bottom: top + cellHeight };
 };

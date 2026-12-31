@@ -1,7 +1,24 @@
-import { chartCellAt, chartShade, type HabitCell } from "@wave/core";
-import { useRef, useState } from "react";
-import { View, type AccessibilityActionEvent, type LayoutChangeEvent } from "react-native";
+import {
+  chartCellAt,
+  chartCellRect,
+  chartShade,
+  MOTION_MS,
+  type HabitCell,
+  type OverlayRect,
+} from "@wave/core";
+import { useRef, useState, type ComponentRef } from "react";
+import {
+  StyleSheet,
+  View,
+  type AccessibilityActionEvent,
+  type LayoutChangeEvent,
+} from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
+import { measureRectNow } from "@/motion/measureRect";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { enterContent } from "@/motion/MotionSlot";
+import { useGlide } from "@/motion/useGlide";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -10,6 +27,49 @@ const GAP = 2;
 const RINGED_RADIUS = 1;
 /** Seven days down each column. */
 const ROWS = 7;
+
+type Size = { width: number; height: number };
+
+/** The ring round the square tapped, sliding to the next one from where it is. */
+function CellRing({ index, count, radius }: { index: number; count: number; radius: number }) {
+  const [grid, setGrid] = useState<Size | null>(null);
+  return (
+    <View
+      pointerEvents="none"
+      style={StyleSheet.absoluteFill}
+      onLayout={({ nativeEvent }) => setGrid(nativeEvent.layout)}
+    >
+      {grid !== null && (
+        <SlidingRing
+          at={chartCellRect(index, count, ROWS, grid.width, grid.height, GAP)}
+          radius={radius}
+        />
+      )}
+    </View>
+  );
+}
+
+function SlidingRing({ at, radius }: { at: OverlayRect; radius: number }) {
+  const reduced = useReducedMotion();
+  const x = useGlide(at.left, MOTION_MS.tabSwitch);
+  const y = useGlide(at.top, MOTION_MS.tabSwitch);
+  const place = useAnimatedStyle(() => ({
+    transform: [{ translateX: x.get() }, { translateY: y.get() }],
+  }));
+  return (
+    <Animated.View
+      entering={reduced ? undefined : enterContent}
+      className="absolute border-2 border-foreground"
+      style={[
+        { width: at.right - at.left, height: at.bottom - at.top, borderRadius: radius },
+        place,
+      ]}
+    >
+      {/* The ring stands clear of the square, which may be as bright. */}
+      <View className="flex-1 border border-background" style={{ borderRadius: RINGED_RADIUS }} />
+    </Animated.View>
+  );
+}
 
 /**
  * A static grid of squares in shades of the theme's primary colour, down each column from Monday:
@@ -37,7 +97,8 @@ export function CellGrid({
   selected?: number | null;
   /** The square a screen reader begins at. */
   start: number;
-  onPress: (index: number) => void;
+  /** [place] reads where that square is in the window now, for what opens from it. */
+  onPress: (index: number, place: () => OverlayRect | undefined) => void;
 }) {
   const [accent, background] = useThemeColor(["accent", "background"]);
   const size = useRef({ width: 0, height: 0 });
@@ -49,9 +110,23 @@ export function CellGrid({
   const columns = Array.from({ length: cells.length / ROWS }, (_, column) =>
     cells.slice(column * ROWS, (column + 1) * ROWS),
   );
+  const grid = useRef<ComponentRef<typeof View>>(null);
+  const press = (index: number) =>
+    onPress(index, () => {
+      const at = measureRectNow(grid.current);
+      if (at === undefined) return undefined;
+      const [width, height] = [at.right - at.left, at.bottom - at.top];
+      const cell = chartCellRect(index, cells.length, ROWS, width, height, GAP);
+      return {
+        left: at.left + cell.left,
+        top: at.top + cell.top,
+        right: at.left + cell.right,
+        bottom: at.top + cell.bottom,
+      };
+    });
   const onAccessibilityAction = ({ nativeEvent: { actionName } }: AccessibilityActionEvent) => {
     if (actionName === "activate") {
-      if (openable[read]) onPress(read);
+      if (openable[read]) press(read);
       return;
     }
     const next =
@@ -64,6 +139,8 @@ export function CellGrid({
   };
   return (
     <View
+      ref={grid}
+      collapsable={false}
       accessible
       accessibilityRole="adjustable"
       accessibilityLabel={summary}
@@ -84,7 +161,7 @@ export function CellGrid({
           const { width, height } = size.current;
           const { x, y } = touched.current;
           const index = chartCellAt(openable, ROWS, width, height, x, y);
-          if (index !== null) onPress(index);
+          if (index !== null) press(index);
         }}
       >
         <View pointerEvents="none" className="flex-row" style={{ gap: GAP }}>
@@ -93,19 +170,13 @@ export function CellGrid({
               {column.map((cell, row) => (
                 <View
                   key={row}
-                  className={selected === at * ROWS + row ? "border-2 border-foreground" : ""}
-                  style={[
-                    cellHeight === undefined ? { aspectRatio: 1 } : { height: cellHeight },
-                    { borderRadius: radius },
-                    // The ring stands clear of the square, which may be as bright.
-                    selected === at * ROWS + row && { padding: 1 },
-                  ]}
+                  style={cellHeight === undefined ? { aspectRatio: 1 } : { height: cellHeight }}
                 >
                   {cell !== null && (
                     <View
                       className="flex-1"
                       style={{
-                        borderRadius: selected === at * ROWS + row ? RINGED_RADIUS : radius,
+                        borderRadius: radius,
                         backgroundColor: chartShade(accent, background, cell.shade),
                       }}
                     />
@@ -115,6 +186,7 @@ export function CellGrid({
             </View>
           ))}
         </View>
+        {selected !== null && <CellRing index={selected} count={cells.length} radius={radius} />}
       </Press>
     </View>
   );

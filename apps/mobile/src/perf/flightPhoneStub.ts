@@ -2,7 +2,7 @@
  * Desktop tests only; never imported by the app. A phone for the shared flight (`motion/flight.ts`):
  * a clock the test moves, Android's animation scale, and the native modules a flight draws with.
  */
-import { nativeStubs, stubModule } from "./renderHarness.ts";
+import { nativeStubs, stillFlights, stubModule } from "./renderHarness.ts";
 
 /** The phone the stubs stand for: a clock the test moves, and Android's animation scale. */
 export interface Phone {
@@ -22,7 +22,8 @@ const motionStub = stubModule(`
   `);
 
 export const flightStubs = {
-  ...nativeStubs(),
+  // The real rows and pages: what flies is under test.
+  ...Object.fromEntries(Object.entries(nativeStubs()).filter(([name]) => !(name in stillFlights))),
   "react-native": stubModule(`
     export const View = "view", Text = "text";
     export const StyleSheet = { absoluteFill: {}, hairlineWidth: 0.5, create: styles => styles };
@@ -35,9 +36,9 @@ export const flightStubs = {
   `),
   // A timing runs on the test's clock, from wherever the value is when it's set.
   "react-native-reanimated": stubModule(`
-    import { createElement, useEffect, useState } from ${react};
+    import { createElement, useState } from ${react};
     const { running } = globalThis.__flightPhone;
-    export const Easing = { linear: at => at, cubic: at => at, out: ease => ease };
+    export const Easing = { linear: at => at, cubic: at => at, out: ease => ease, inOut: ease => ease };
     export const useSharedValue = initial => useState(() => makeMutable(initial))[0];
     export const interpolate = (at, [from, to], [low, high]) =>
       low + (high - low) * Math.min(1, Math.max(0, (at - from) / (to - from)));
@@ -47,11 +48,9 @@ export const flightStubs = {
       : Object.fromEntries(Object.keys(to).map(key => [key, mix(from[key], to[key], at)]));
     export const withTiming = (to, { duration }, done) => ({ timing: true, to, duration, done });
     export const makeMutable = value => {
-      const heard = new Set();
-      const put = next => { value = next; for (const hear of [...heard]) hear(); };
+      const put = next => { value = next; };
       const self = {
         get: () => value,
-        heard,
         set: next => {
           running.delete(self);
           if (next?.timing !== true) return put(next);
@@ -69,16 +68,6 @@ export const flightStubs = {
       return self;
     };
     export const useAnimatedStyle = read => ({ live: read });
-    export const useAnimatedReaction = (prepare, react) => {
-      const [value] = useState(() => globalThis.__flightDrag);
-      useEffect(() => {
-        let before = null;
-        const hear = () => { const now = prepare(); react(now, before); before = now; };
-        hear();
-        value.heard.add(hear);
-        return () => value.heard.delete(hear);
-      }, []);
-    };
     export const LayoutAnimationConfig = ({ children }) => children;
     export const createAnimatedComponent = component => component;
     export default { View: props => createElement("view", props), createAnimatedComponent };

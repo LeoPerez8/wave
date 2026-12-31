@@ -1,5 +1,6 @@
 import { useLyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 import { PerfProfiler } from "@/lib/renderCost";
+import { openedByFlight } from "@/motion/pageFlight";
 import { pageScreenLayout } from "@/pageGradient/PageGradient";
 import { startMediumCovers } from "@/library/mediumCovers";
 import "../../global.css";
@@ -345,7 +346,11 @@ export default function RootLayout() {
                     {/* A Recap's stories cover the whole screen, mini player and tab bar too. */}
                     <Stack.Screen
                       name="recap/[id]"
-                      options={{ animation: "fade_from_bottom", gestureEnabled: false }}
+                      options={({ route }) => ({
+                        // Rising would carry it away from under the card that grows into it.
+                        animation: openedByFlight(route) ? "fade" : "fade_from_bottom",
+                        gestureEnabled: false,
+                      })}
                     />
                     {/* DJ covers them too: its Done bar takes the mini player's place. */}
                     <Stack.Screen name="dj" options={{ animation: "fade_from_bottom" }} />

@@ -61,16 +61,34 @@ export const MOTION_MS = {
   coverToLyrics: 560,
   /** The same three flying to Share Song's card and back. */
   coverToShare: 640,
+  /** Stats' podium bar growing into the top of its genre's page, and back. */
+  barToGenre: 760,
+  /** Home's seven days spreading into Stats' curve, and back. */
+  weekToCurve: 820,
+  /** A day of Habits' calendar opening into Listening History, and back. */
+  dayToHistory: 620,
+  /** A Recap's card growing into its first poster, and back. */
+  cardToPoster: 700,
   /** Now Playing's cover, song, artist and album flying to the album's page. */
   playerToAlbum: 720,
   /** The Search button's glyph flying into the field and drawing its underline, and back. */
   searchGlyph: 520,
+  /** Recognize's bars spreading along Search's field and going down to its card, and back. */
+  recognizeGrowth: 900,
+  /** The rest of an artist's name turning to ink in Search's field once taken. */
+  nameCompleted: 260,
+  /** A tapped Search filter sliding to the front of the pills, and its section rising. */
+  filterToFront: 420,
+  /** How much later each pill makes room for it than the one before. */
+  filterStagger: 20,
   /** A genre family's bar splitting into its genres' bars, and closing again. */
   familySplit: 760,
   /** A tapped portrait growing into the artist page's photo, and back. */
   portraitToPage: 620,
-  /** A tapped genre's name growing into its page's title, and back. */
-  genreToPage: 560,
+  /** A tapped row's name growing into its page's title, and back. */
+  rowToPage: 560,
+  /** A tapped playlist's covers parting, growing and joining as its page's cover, and back. */
+  mosaicToPage: 680,
   /** A song list's rows in sight walking to a new order, and its index changing with them. */
   rowsWalk: 640,
   /** An accepted invite's bar folding into your picture, which then rises to the members line. */

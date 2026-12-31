@@ -81,10 +81,52 @@ rows and the player.
   years then show, and spread out again on the way back (#3330).
 - The A–Z spine comes in from its edge and fades as it goes, but rows take their new width at once: easing it would lay
   out every row on every frame.
+- **A chosen filter comes to the front (#3331).** Its pill slides to the start of the row, which scrolls there, as its section
+  goes to the top of the results: rows already in sight slide up, and those further down rise into
+  place together. Turning it off sends the pill back, from wherever it is. The pills never change
+  places for a screen reader, so its focus stays on the one tapped.
+- **Recognize grows from its button (#3339).** The button's five bars spread along the field, move as
+  sound does and go down to the card, which forms round them; the card's own wave takes over. Wave
+  listens from the tap, and the card can be cancelled from then too. The bars aren't a level meter: the
+  microphone's level isn't read for them. Closing the card while it listens plays it all back, from
+  wherever it is. A result, or any reason it can't listen, shows the card at once and ends the motion.
+  Opened from anywhere else, the card just fades in.
+- **Search completes an artist (#3339).** As an artist's name is typed, the rest shows dimmed in the
+  field. A tap on it or a swipe right writes it in, turning from dimmed to ink; nothing else ever does.
+  - It is the Library artist with the most songs among those found that start that way. Once a whole
+    name is typed, a longer one isn't offered. It comes with the results, so no key waits for it.
+  - It hides with a selection, with the caret inside the text, without the keyboard, and while the
+    keyboard is still turning the letters into others (pinyin), whose draft isn't what was meant.
+  - A right-to-left name isn't offered, because its rest wouldn't stand after what's typed.
 - In Search, Show all and the filters slide and fade the Library's rows. Typing never does, because
   the results change with each letter.
 - A playlist's history moves the same way as its days, search and filters change it. The search field
   stays mounted throughout, so it keeps the keyboard.
+
+## Playlists, and rows named as their page (#3332)
+
+- **A playlist opens from its mosaic.** The four covers of the row or card tapped part, grow and join
+  again as the page's cover, with the name and the count beside them, while the other playlists make
+  way. The small covers stay until the page's large ones are drawn. A playlist with its own picture
+  grows whole. The name keeps below the cover all the way. Back takes them home.
+- **A row becomes the page it names.** In Library, Settings and Library Health, the row's name rises
+  into the page's title and its count goes to the line above the list, as the other rows part. A row
+  that opens a page of another name (About) moves nothing.
+- Only what the page shows the same is carried. A count that the page words differently ("3 of 12
+  songs"), a name long enough to wrap and a playlist with no covers fade in with the page.
+
+## Offline, what plays rises (#3327)
+
+- In a smart playlist or a mix, the songs that need the connection dim as it drops. Four seconds
+  later the ones on the phone gather at the top and the others go under them, each with the number it
+  had. The connection's return, once it lasts as long, brings the list's order back.
+  - Only in lists Wave builds. A playlist, an album or Favorites keeps its order, which isn't Wave's
+    to change.
+  - The list waits for a scroll to rest and for a selection to end. Opened offline, it opens gathered.
+  - Play and a tap follow the list as it shows. Shuffle draws only from the songs that play, since
+    the queue would stop at one that needs the connection.
+  - A release of New releases mix split this way has its line over each part.
+- The rows walk as they do to a chosen order. The offline notice opens its own space above them.
 
 ## Appearance, Looks and Downloads (#3316)
 
@@ -108,6 +150,32 @@ rows and the player.
   up as failed songs leave.
 - Failures fade in when they're shown and out as they go. One scrolled to is simply there.
 - A download let go glides to its place before the order changes. None can be lifted meanwhile.
+
+## Home, Stats and Recap (#3314)
+
+- **Recap.** Home's card grows into the first poster and its year lands in the poster's corner. The
+  card reads its Recap ahead once Home is quiet, because a poster that isn't ready can't be grown
+  into. A tile in Stats' Recaps opens as usual: its Recap isn't read before the tap.
+- **Week.** Home's seven bars spread and the line of Stats' curve draws through their tops. From
+  here Stats opens on 7 days, for that visit: the curve has to be the same seven days. Every other
+  way in opens on 30.
+- **Genre.** The tapped bar grows into the top of the genre's page with its name and share, while the
+  others drop. Its light stays at the top and fades.
+- **A day in Habits** opens into Listening History, where that day's date lights for a moment.
+- Back reverses each one from wherever it is. When either place is gone (scrolled away, another
+  poster, period or month), the page closes as usual instead of flying to a wrong place.
+- **Home at rest costs nothing more.** What its first frame draws is still, and a section with
+  something to show from its first read mounts no slot. One that was empty opens its space. One that
+  runs out closes at once.
+  - Sections don't slide after Edit Home. The editor closes over the new order, and moving every
+    section would lay out the whole page on each frame.
+  - Choosing Mixes or Playlists, or a Most played tab, shows the list at once as it fades, and the
+    underline slides. A swipe keeps the underline under the finger.
+- The ring round a person in the orbits, and round an hour in the map, slides to the next one. The
+  curve's title changes plainly under a finger and fades only as inspecting starts and ends.
+- **The Recap viewer.** Entering or leaving full screen moves the poster from the size and place it
+  had. A tapped cover grows from its place and tilt on the poster and goes back there, or fades once
+  the poster is swiped away.
 
 ## Settings, accounts, History and Library Health (#3317)
 

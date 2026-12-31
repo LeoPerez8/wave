@@ -35,9 +35,11 @@ const [{ default: LibraryScreen }] = await loadWithStubs<
   "@/components/Text": stubModule("export const Text='text';"),
   "./cards/CardParts": stubModule("export const ChangedDot='dot';"),
   "@/motion/Press": stubModule("export const Press='press';"),
+  "@/lib/screenSight": stubModule("export const useScreenSight=()=>undefined;"),
   "@/theme/useThemeColor": stubModule("export const useThemeColor=()=> 'runtime-accent';"),
   "./EntryLine": stubModule("export const EntryLine='line';"),
   "./Hairline": stubModule("export const Hairline='hairline';"),
+  "@/motion/MotionRow": stubModule("export const MotionRow=({children})=>children;"),
   "@/library/LibraryShell": stubModule(`
     export const LibraryShell=({children})=>children;
     export const useLibraryEntries=()=>({entries:globalThis.defaultLibraryScreenTest.entries});

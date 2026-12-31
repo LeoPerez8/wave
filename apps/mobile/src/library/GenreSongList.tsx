@@ -163,13 +163,10 @@ export function GenreSongList({
   genre,
   opening,
   sort,
-  flight,
 }: {
   genre: GenreRow;
   opening: GenreOpening | undefined;
   sort: LibrarySongSort;
-  /** The flight that opened its page from the genre's row; "" without one. */
-  flight: string;
 }) {
   const { strings } = useLocalisation();
   useRenderCount("GenreSongList");
@@ -348,7 +345,7 @@ export function GenreSongList({
 
   return (
     <FindFrame find={find} of="genre">
-      <GenrePageBody flight={flight} lineAbove={find.pinned ? FIND_LINE_ABOVE : undefined}>
+      <GenrePageBody lineAbove={find.pinned ? FIND_LINE_ABOVE : undefined}>
         <SongList
           {...listProps}
           {...findableSongListProps(find, spine, bottomInset, `${sort.key}:${sort.descending}`)}
@@ -372,7 +369,6 @@ export function GenreSongList({
                 of="genre"
                 header={
                   <ListIntroLayout
-                    flight={flight}
                     line={songCount(opening?.genre.trackCount ?? genre.trackCount, strings)}
                     onPlay={() => play(undefined)}
                     onShuffle={() => play(undefined, { shuffle: true })}
