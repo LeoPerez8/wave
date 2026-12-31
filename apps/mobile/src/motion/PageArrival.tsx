@@ -83,17 +83,14 @@ function Arriving({
   useLayoutEffect(() => {
     // Until its flight leaves, the list is still whole: a photo never takes off from a faded one.
     // Heard in the store, not in a render, so both start in the same frame.
-    let stop: (() => void) | undefined;
+    let arrived = false;
     const arrive = () => {
-      if (isHeld(key)) return false;
-      stop?.();
-      stop = undefined;
+      if (arrived || isHeld(key)) return;
+      arrived = true;
       shown.set(onFlightClock(1, FADE_MS, FADE));
-      return true;
     };
-    if (arrive()) return;
-    stop = flights.subscribe(arrive);
-    return () => stop?.();
+    arrive();
+    return flights.subscribe(arrive);
   }, [key, shown]);
   useEffect(() => {
     const within = flights.get().get(key)?.plan.takeOffWithin ?? TAKE_OFF_WITHIN_MS;
