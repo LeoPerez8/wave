@@ -47,9 +47,6 @@ export const followStreamedArtistLink = followArtistLink;`),
     "@/nowPlaying/sheet": stubModule(
       "export const closeNowPlayingForLink = open => {globalThis.__artistEvents.push('leave');open()};",
     ),
-    "@/nowPlaying/playerMorph": stubModule(
-      "export const GoneByQueue = ({ children }) => children;",
-    ),
     "@/motion/pressedRect": stubModule(
       "export const pressedRect=()=>({left:23,top:529,right:340,bottom:555}),pressedElement=()=>undefined;",
     ),

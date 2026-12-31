@@ -1,6 +1,6 @@
 /**
  * Now Playing over made-up songs (`madeUpSongs.ts`), to drag it to the Queue and back by hand
- * (#3358): the cover, title and artist travel to the Queue's header whole, over both pages.
+ * (#3358): the cover travels to the Queue's header whole, over both pages.
  */
 import { saveMadeUpSongs, type MadeUpSong } from "./madeUpSongs";
 import { nowPlaying, releaseNoticeSaid } from "./screenScenarios";

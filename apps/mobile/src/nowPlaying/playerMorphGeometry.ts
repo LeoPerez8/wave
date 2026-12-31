@@ -270,20 +270,25 @@ export const moveTo = (spot: Spot, place: Place, scale: number): Move => {
 
 const WHOLE = { window: [0, 1], ease: "inOut" } as const;
 
-/** How far along their path the cover and lines are with the page [turned] to the Queue. */
+/** How far along its path the cover is with the page [turned] to the Queue. */
 export const turnedAt = (turned: number): number => {
   "worklet";
   return flightAt(turned, WHOLE);
 };
 
 /**
- * When the Queue's header's own part comes in under the player's, over the pages' turn, and when
- * the player's then leaves. They are in one place all along, so only what they draw apart, a long
- * line's end, fades; it is gone before the header's buttons come to where it was.
+ * What fades over the pages' turn. The header's cover comes in under the player's, which then
+ * leaves: they are in one place all along. The words don't travel: the player's are gone before
+ * the Queue's rows are near them, and the header's come once the cover is out of their way.
  */
-export const TURN_FADES = { header: [0.7, 0.78], player: [0.78, 0.86] } as const;
+export const TURN_FADES = {
+  playerWords: [0, 0.3],
+  headerCover: [0.7, 0.78],
+  playerCover: [0.78, 0.86],
+  headerWords: [0.8, 0.95],
+} as const;
 
-/** Moves [own], one end of the turn, to where the part is, its page [slid] dp from its rest. */
+/** Moves [own], one end of the turn, to where the cover is, its page [slid] dp from its rest. */
 const turnTo = (own: Spot, slid: number, turned: number, from: Spot, to: Spot): Move => {
   "worklet";
   const at = turnedAt(turned);
@@ -292,16 +297,16 @@ const turnTo = (own: Spot, slid: number, turned: number, from: Spot, to: Spot): 
 };
 
 /**
- * Moves one of the player's shared parts, at rest at [from], to its place in the Queue's header
- * ([to]) as the page is [turned] of the way there: its own page has slid that share of [width] to
- * the left, which this undoes. Both spots are where they rest on the screen.
+ * Moves the player's cover, at rest at [from], to its place in the Queue's header ([to]) as the
+ * page is [turned] of the way there: its own page has slid that share of [width] to the left,
+ * which this undoes. Both spots are where they rest on the screen.
  */
 export const turnMove = (turned: number, width: number, from: Spot, to: Spot): Move => {
   "worklet";
   return turnTo(from, -turned * width, turned, from, to);
 };
 
-/** The same place for the header's own part, whose page is still to the right of it. */
+/** The same place for the header's own cover, whose page is still to the right of it. */
 export const headerTurnMove = (turned: number, width: number, from: Spot, to: Spot): Move => {
   "worklet";
   return turnTo(to, (1 - turned) * width, turned, from, to);

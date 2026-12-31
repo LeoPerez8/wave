@@ -286,8 +286,7 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
     `),
   "./playerMorph": stubModule(`
     export const MorphingPart = ({ children }) => children;
-    export const ArrivingPart = MorphingPart, ArtistWords = MorphingPart;
-    export const GoneByQueue = MorphingPart;
+    export const ArrivingPart = MorphingPart;
     export const CoverShadow = () => null, useSongDrawn = () => {}, useTurnsToQueue = () => {};
     export const useCoverCorner = () => ({});
   `),

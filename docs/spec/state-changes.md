@@ -58,12 +58,12 @@ of drawing them again. A right-to-left or two-line title fades instead, since a 
 left edge.
 
 - **Player to Lyrics.** The three fly to Lyrics' header and back, and the verses rise after them.
-- **Player to Queue.** A finger turns these pages, so the player's own parts move with the pages'
+- **Player to Queue.** A finger turns these pages, so the player's own cover moves with the pages'
   position. A copy drawn from the app's code would trail the finger.
-  - They stay whole over both pages all the way, and the header's own take over in the same place
-    shortly before the end, so a long title is cut there in a fade (#3358). Several artists'
-    portraits, which the header hasn't, fade early.
-  - With a party's code over the cover nothing travels: the title would cross the code.
+  - Only the cover travels, whole over both pages (#3358). The words would cross it and the Queue's
+    rows, text over text: the player's fade out early where they are, with the star, the chevron and
+    the album, and the header's fade in where they stay once the cover has passed.
+  - With a party's code over the cover nothing travels or fades: each page slides with its own.
 - **Player to Share Song.** The three land on the card, the Story grows from behind the cover and the
   destinations rise one after another. Close gives them back, unless the song changed: then the
   sheet fades. Sharing any other song, or from another screen, fades too. From a menu the cover
