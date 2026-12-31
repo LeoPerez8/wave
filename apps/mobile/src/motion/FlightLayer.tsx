@@ -431,6 +431,7 @@ export function FlightEnd({
   radius,
   size,
   fixed,
+  oneLine,
   colour,
   opacity,
   place,
@@ -461,10 +462,11 @@ export function FlightEnd({
         radius,
         size,
         fixed,
+        oneLine,
         colour,
         opacity,
       });
-  }, [key, part, end, radius, size, fixed, colour, opacity, place]);
+  }, [key, part, end, radius, size, fixed, oneLine, colour, opacity, place]);
   useLayoutEffect(land, [land, awaited]);
   // An insertion effect ends only as the view is removed. A layout effect would also end when a
   // deeper page freezes this one, and send the copy home under it.

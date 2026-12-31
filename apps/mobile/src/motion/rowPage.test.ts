@@ -48,7 +48,11 @@ function Row({ opens }: { opens: string | undefined }) {
 interface Page {
   readonly title: string;
   readonly line: string;
+  readonly oneLine?: boolean;
 }
+/** Where the page's title and count are. */
+const LANDED = { left: 60, top: 40, right: 300, bottom: 60 };
+let head = LANDED;
 const SONGS: Page = { title: "Songs", line: "2,745 songs" };
 let tree: ReactTestRenderer;
 const draw = (opens: string | undefined, page?: Page) =>
@@ -63,7 +67,11 @@ const draw = (opens: string | undefined, page?: Page) =>
           createElement(
             Fragment,
             null,
-            createElement(TitleEnd, { title: page.title, size: 26 } as never, page.title),
+            createElement(
+              TitleEnd,
+              { title: page.title, size: 26, oneLine: page.oneLine } as never,
+              page.title,
+            ),
             createElement(
               PageBody,
               null as never,
@@ -91,6 +99,7 @@ const tap = async () => {
 const away = () => [source.nameAway, source.countAway];
 
 beforeEach(async () => {
+  head = LANDED;
   mock.timers.enable({ apis: ["setTimeout"] });
   Object.assign(phone, { scale: 1, reach: 0 });
   phone.running.clear();
@@ -98,9 +107,7 @@ beforeEach(async () => {
     tree = create(createElement(Fragment), {
       createNodeMock: ({ type }) =>
         viewAt(() =>
-          (type as unknown) === "from"
-            ? { left: 58, top: 272, right: 132, bottom: 298 }
-            : { left: 60, top: 40, right: 300, bottom: 60 },
+          (type as unknown) === "from" ? { left: 58, top: 272, right: 132, bottom: 298 } : head,
         ),
     });
   });
@@ -155,4 +162,43 @@ test("a row that opens nothing, and Remove animations, push the page as it is", 
   await draw("/library/songs");
   phone.scale = 0;
   assert.equal(await tap(), "");
+});
+
+test("a title in a box taller than two lines lands when it says it is one, and frees the page when it can't", async () => {
+  head = { ...LANDED, bottom: 100 };
+  const wrapped = await tap();
+  await draw("/library/songs", { title: "Songs", line: "another" });
+  assert.equal(flights.get().get(wrapped), undefined, "without waiting for the time limit");
+  assert.deepEqual(away(), [false, false]);
+  await draw("/library/songs");
+  await tap();
+  await draw("/library/songs", { title: "Songs", line: "another", oneLine: true });
+  assert.deepEqual(away(), [true, false]);
+});
+
+test("Back from a page scrolled past its head leaves from where the name landed", async () => {
+  const flight = await tap();
+  await draw("/library/songs", SONGS);
+  await pass(600);
+  head = { ...LANDED, top: -4960, bottom: -4940 };
+  await draw("/library/songs");
+  const { name, count } = flights.get().get(flight)!.parts;
+  assert.deepEqual([name!.toRect, count!.toRect], [LANDED, LANDED]);
+});
+
+test("a name or a number the page changed stays there, and the row shows its own", async () => {
+  await tap();
+  await draw("/library/songs", SONGS);
+  await pass(600);
+  await draw("/library/songs", { ...SONGS, line: "2,746 songs" });
+  await draw("/library/songs");
+  assert.deepEqual(away(), [true, false], "the number changed");
+  await pass(600);
+  const flight = await tap();
+  await draw("/library/songs", SONGS);
+  await pass(600);
+  await draw("/library/songs", { title: "Mix", line: "2,746 songs" });
+  await draw("/library/songs");
+  assert.deepEqual(away(), [false, false]);
+  assert.equal(flights.get().get(flight), undefined);
 });

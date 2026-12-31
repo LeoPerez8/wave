@@ -87,7 +87,7 @@ function HeaderTitle({
   return (
     // The title hugs its text, so a long press's highlight does too, up to the row's room.
     <View className="mr-1 flex-1 items-start">
-      <TitleEnd title={title} size={LARGE_TITLE_SIZE} style={HUGS}>
+      <TitleEnd title={title} size={LARGE_TITLE_SIZE} oneLine style={HUGS}>
         {words}
       </TitleEnd>
     </View>
@@ -131,7 +131,7 @@ function CompletedTitle({
         <Text {...text} style={[shrink, { opacity: 0 }]}>
           {title.slice(0, at)}
         </Text>
-        <FlightEnd flight={flight} part="name" size={LARGE_TITLE_SIZE}>
+        <FlightEnd flight={flight} part="name" size={LARGE_TITLE_SIZE} oneLine>
           <Text {...text} style={[shrink, { opacity: 0 }]}>
             {carried}
           </Text>

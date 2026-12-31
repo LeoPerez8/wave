@@ -1,5 +1,6 @@
 import { playableFirst, raisesPlayable, raiseWait, type QueueContext } from "@wave/core";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { createScrollHold } from "@/motion/scrollHold";
 import { online, subscribeConnectivity } from "@/native/waveNative";
@@ -29,6 +30,8 @@ export function usePlayableFirst<T>(
   const offline = !useSyncExternalStore(subscribeConnectivity, online);
   const [raised, setRaised] = useState(() => offline && raisesPlayable(context));
   const [scrolling] = useState(createScrollHold);
+  // The end of a scroll the screen is left in may never be heard.
+  useFocusEffect(useCallback(() => () => scrolling.release(), [scrolling]));
   const wait = raiseWait({ context, raised, offline, held });
   useEffect(() => {
     if (wait === null) return;
