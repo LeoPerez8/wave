@@ -35,6 +35,7 @@ import {
   type HealthGapsLogged,
   type HealthProblem,
   type HealthRepairs,
+  type RepairSongs,
   type HealthRunEnd,
   type HealthRunState,
   type HealthSong,
@@ -537,8 +538,8 @@ export const followLibraryHealth = (): void => {
   });
   onFixSongsRunEnd((end) => void runEnded(end));
   countState.subscribe(recountRepairs);
-  onSongLookedUp((path, lost) => {
-    repairs.looked(path, lost);
+  onSongLookedUp((path, lost, problems) => {
+    repairs.looked(path, lost, problems);
     healthRepairs.set(repairs.now());
   });
   marks.onPulled(marksPulled);
@@ -586,12 +587,16 @@ const leaveInstrumentals = (): void => {
     appLog("warn", TAG, "Couldn't leave instrumentals as they are: too many songs left as is");
 };
 
-/** The files of [problems] in [health], as the repairs know them. */
-const repairPaths = (health: LibraryHealth, problems: readonly HealthProblem[]) =>
+/** The files of [problems] in [health], or those left as they are, as the repairs know them. */
+const repairPaths = (
+  health: LibraryHealth,
+  problems: readonly HealthProblem[],
+  which: "ids" | "left" = "ids",
+) =>
   Object.fromEntries(
     problems.map((problem) => [
       problem,
-      healthFiles(health.counts[problem].ids).map((file) => file.path),
+      healthFiles(health.counts[problem][which]).map((file) => file.path),
     ]),
   );
 
@@ -600,25 +605,40 @@ const recountRepairs = (): void => {
   const state = countState.get();
   const settled = ONLINE_PROBLEMS.filter((problem) => repairs.now()[problem]?.left != null);
   if (state.status !== "ready" || settled.length === 0) return;
-  repairs.recount(repairPaths(state.health, settled));
+  repairs.recount(repairPaths(state.health, settled), repairPaths(state.health, settled, "left"));
   healthRepairs.set(repairs.now());
 };
+
+/** The ids of the files at [paths], by problem. */
+const idsAt = (files: readonly HealthFile[], paths: RepairSongs) =>
+  Object.fromEntries(
+    Object.entries(paths).map(([problem, at]) => {
+      const wanted = new Set(at);
+      return [problem, files.filter((file) => wanted.has(file.path)).map((file) => file.id)];
+    }),
+  );
 
 const runEnded = async (end: HealthRunEnd): Promise<void> => {
   // Taken now: a Fix tapped during the count sends its own songs to another run.
   const { sent } = healthView.get().run;
   healthView.update((view) => ({ ...view, run: { ...view.run, sent: {} } }));
-  repairs.end(end);
+  const lost = repairs.end(end);
   healthRepairs.set(repairs.now());
   leaveInstrumentals();
   await countWhenFree("Fix Songs run");
   const state = countState.get();
   if (state.status !== "ready") return;
-  repairs.settle(repairPaths(state.health, ONLINE_PROBLEMS));
+  repairs.settle(
+    repairPaths(state.health, ONLINE_PROBLEMS),
+    repairPaths(state.health, ONLINE_PROBLEMS, "left"),
+  );
   healthRepairs.set(repairs.now());
   healthView.update((view) => ({
     ...view,
-    run: healthRunEnded({ ...view.run, sent }, state.health, end, view.run.sent),
+    run: healthRunEnded({ ...view.run, sent }, state.health, end, {
+      failed: idsAt(state.files, lost),
+      since: view.run.sent,
+    }),
   }));
 };
 
@@ -688,17 +708,18 @@ export const fixFromHealth = (problems: readonly HealthProblem[]): void => {
   if (state.status !== "ready") return;
   const started = healthFixStarted(healthView.get().run, state.health, problems);
   healthView.update((view) => ({ ...view, run: started.state }));
+  const replace = new Set(problems.includes("genre") ? state.health.counts.genre.ids : []);
+  const songs = healthFiles(started.ids).map((file) =>
+    replace.has(file.id) ? file : { ...file, genreReplacement: undefined },
+  );
   repairs.send(
     repairPaths(
       state.health,
       problems.filter((problem) => ONLINE_PROBLEMS.includes(problem)),
     ),
+    songs.filter((song) => song.genreReplacement).map((song) => song.path),
   );
   healthRepairs.set(repairs.now());
-  const replace = new Set(problems.includes("genre") ? state.health.counts.genre.ids : []);
-  const songs = healthFiles(started.ids).map((file) =>
-    replace.has(file.id) ? file : { ...file, genreReplacement: undefined },
-  );
   void fixSongs(songs, "health");
 };
 

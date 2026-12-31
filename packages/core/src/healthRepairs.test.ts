@@ -149,11 +149,45 @@ test("an ended label follows the counts, and goes once other songs lack the same
   repairs.end("done");
   repairs.settle({ lyrics: ["a", "b", "c"], cover: [] });
   assert.equal(label(repairs, "lyrics", 1000)?.text, "1 of 4 · 1 failed");
-  // Two left as they are, the failed one among them.
+  // Two left as they are, the failed one among them: nothing was written in them.
+  repairs.recount({ lyrics: ["c"], cover: [] }, { lyrics: ["a", "b"] });
+  assert.equal(label(repairs, "lyrics", 1000)?.text, "1 of 2 · 1 not found");
+  // Undone, they are in it again.
+  repairs.recount({ lyrics: ["a", "b", "c"], cover: [] }, {});
+  assert.equal(label(repairs, "lyrics", 1000)?.text, "1 of 4 · 1 failed");
   repairs.recount({ lyrics: ["c"], cover: [] });
-  assert.deepEqual(label(repairs, "lyrics", 1000)?.text, "3 of 4 · 1 not found");
   repairs.recount({ lyrics: ["c"], cover: ["new"] });
   assert.deepEqual(Object.keys(repairs.now()), ["lyrics"]);
+});
+
+test("songs left as they are are never done, and a repair of only those has no label", () => {
+  const { repairs } = setup();
+  repairs.send({ lyrics: ["a", "b"], cover: ["a", "b", "c"] });
+  repairs.looked("a", []);
+  repairs.looked("b", []);
+  repairs.end("failed");
+  // An instrumental the run found is left as is before the count.
+  repairs.settle({ lyrics: ["b"], cover: ["b", "c"] }, { lyrics: ["a"], cover: ["a"] });
+  assert.equal(label(repairs, "lyrics", 1000)?.text, "0 of 1 · 1 not found");
+  assert.equal(label(repairs, "cover", 1000)?.text, "Stopped at 1 of 2");
+  repairs.recount({ lyrics: [], cover: ["c"] }, { lyrics: ["a", "b"], cover: ["a", "b"] });
+  assert.equal(repairs.now().lyrics, undefined);
+});
+
+test("a genre to replace waits, though its song was looked up without it", () => {
+  const { repairs } = setup();
+  repairs.send({ lyrics: ["a", "b"] });
+  repairs.looked("a", []);
+  repairs.send({ genre: ["a", "b"] }, ["a", "b"]);
+  assert.equal(repairs.now().genre?.done, 0);
+  // The one the run was on goes again for its genre alone.
+  repairs.looked("b", ["lyrics"], ["cover", "lyrics", "place"]);
+  assert.equal(repairs.now().lyrics?.done, 2);
+  assert.equal(repairs.now().genre?.done, 0);
+  repairs.looked("a", [], ["genre"]);
+  repairs.looked("b", ["cover", "genre", "lyrics", "place"], ["genre"]);
+  assert.equal(repairs.now().genre?.done, 2);
+  assert.deepEqual(repairs.end("done"), { lyrics: ["b"], genre: ["b"] });
 });
 
 test("a row sent during the run counts the songs it already looked up, for whatever row", () => {

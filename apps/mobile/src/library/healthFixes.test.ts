@@ -168,6 +168,54 @@ test("Health retries a miss once and counts a successful file once across runs",
   const replaced = { ...korn, genre: "Rock", genreReplacement: "Nu Metal", path: "complete.mp3" };
   await api.fixSongs([replaced], "health");
   assert.deepEqual(writtenGenres, ["Nu Metal"]);
+  {
+    // Asked for during a run, it is written whether its song is done, under way or still waiting.
+    const service = t.mock.method(globalThis, "fetch");
+    const asked: string[] = [];
+    const held = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<void>();
+    service.mock.mockImplementation(async (url) => {
+      const title = ["Done", "Held", "Waits"].find((name) => String(url).includes(name)) ?? "";
+      if (asked.at(-1) !== title) asked.push(title);
+      if (title === "Held") {
+        reached.resolve();
+        await held.promise;
+      }
+      return Response.json([]);
+    });
+    const rows = ["Done", "Held", "Waits"].map((title) => ({
+      ...song,
+      title,
+      genre: "Rock",
+      path: `${title}.mp3`,
+    }));
+    writtenGenres.length = 0;
+    const settled: [string, readonly string[] | undefined][] = [];
+    const stop = api.onSongLookedUp((path, _lost, problems) => settled.push([path, problems]));
+    const going = api.fixSongs(rows.slice(0, 2), "health");
+    await reached.promise;
+    const menu = api.fixSongs(rows.slice(2));
+    const offered = rows.map((row) => ({ ...row, genreReplacement: row.title }));
+    await api.fixSongs(offered, "health");
+    await api.fixSongs(offered, "health");
+    held.resolve();
+    await Promise.all([going, menu]);
+    stop();
+    assert.deepEqual(writtenGenres, ["Waits", "Done", "Held"]);
+    assert.deepEqual(asked, ["Done", "Held", "Waits"], "no lyrics are asked for again");
+    const others = ["cover", "lyrics", "place"];
+    assert.deepEqual(
+      settled.map(([path, problems]) => [path, problems?.toSorted()]),
+      [
+        ["Done.mp3", ["cover", "genre", "lyrics", "place"]],
+        ["Held.mp3", others],
+        ["Waits.mp3", ["cover", "genre", "lyrics", "place"]],
+        ["Done.mp3", ["genre"]],
+        ["Held.mp3", ["genre"]],
+      ],
+    );
+    service.mock.restore();
+  }
   assert.deepEqual(decided.asked, [], "a replaced tag is already decided");
   assert.equal(calls, beforeLocal);
   for (const album of ["Album", "Album (Deluxe)", "Other", null]) {

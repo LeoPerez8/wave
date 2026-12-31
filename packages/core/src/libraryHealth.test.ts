@@ -491,12 +491,35 @@ describe("a Fix run from Library Health", () => {
     assert.equal(healthFixStarted(stopped, health, ["cover"]).state.stopped, null);
   });
 
+  it("offers Fix again for a song that failed, also one an earlier run looked up", () => {
+    const { state } = healthFixStarted(NO_HEALTH_RUN, health, ["lyrics"]);
+    const failed = healthRunEnded(state, health, "done", { failed: { lyrics: [2] } });
+    const context = healthContext(failed, health, { ...live, running: false });
+    assert.equal(healthRow("lyrics", 2, context).action, "fix");
+    assert.ok(healthToFix(health, context).includes("lyrics"));
+    const found = healthRunEnded(state, health, "done");
+    const again = healthRunEnded(
+      healthFixStarted(found, health, ["lyrics"]).state,
+      health,
+      "done",
+      { failed: { lyrics: [3] } },
+    );
+    assert.deepEqual(again.lookedUp.lyrics, [2]);
+  });
+
   it("keeps what another run was sent while the ended one was counted", () => {
     const { state } = healthFixStarted(NO_HEALTH_RUN, health, ["cover"]);
-    const ended = healthRunEnded(state, health, "done", { cover: [1], lyrics: [2, 3] });
+    const ended = healthRunEnded(state, health, "done", {
+      since: { cover: [1], lyrics: [2, 3] },
+    });
     assert.deepEqual(ended.sent, { cover: [1], lyrics: [2, 3] });
     assert.deepEqual(Object.keys(ended.lookedUp), ["cover"]);
-    const stopped = healthRunEnded(state, health, { unreachable: ["Deezer"] }, { cover: [1] });
+    const stopped = healthRunEnded(
+      state,
+      health,
+      { unreachable: ["Deezer"] },
+      { since: { cover: [1] } },
+    );
     assert.equal(stopped.stopped, null, "it is being tried again");
   });
 

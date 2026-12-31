@@ -43,7 +43,7 @@ interface Edges {
   scanFinished: () => void;
   runEnded: (end: HealthRunEnd) => void;
   /** The run is done with the file at a path. */
-  looked: (path: string, lost: string[]) => void;
+  looked: (path: string, lost: string[], problems?: string[]) => void;
   /** While set, a cancelled run is winding down until it settles. */
   winding: Promise<void> | null;
   /** Files the run learned are instrumentals. */
@@ -113,7 +113,7 @@ const load = async (files: HealthFile[], stored: Edges["stored"] = new Map()) =>
       change: (c) => { for (const l of changes) l(c); },
       scanFinished: () => { for (const l of scans) l(); },
       runEnded: (end) => { for (const l of ends) l(end); },
-      looked: (path, lost) => { for (const l of looks) l(path, lost); },
+      looked: (path, lost, problems) => { for (const l of looks) l(path, lost, problems); },
       winding: null,
       deferFree: false,
       freeTurns: [],
@@ -946,4 +946,36 @@ test("an ended repair's label follows Leave as Is and songs that come in (#3346)
   edges.files = [...songs, file(4, { hasLyrics: false })];
   await health.countLibraryHealth();
   assert.equal(health.healthRepairs.get().lyrics, undefined);
+});
+
+test("songs all left as is after a run leave no label, and a failed one is offered again (#3346)", async () => {
+  const { edges, health } = await load([
+    file(1, { hasLyrics: false }),
+    file(2, { hasLyrics: false }),
+    file(3, { genre: null }),
+  ]);
+  health.followLibraryHealth();
+  await settle();
+  health.fixFromHealth(["lyrics", "genre"]);
+  for (const id of [1, 2, 3]) edges.looked(`/music/${id}.mp3`, id === 3 ? ["genre"] : []);
+  edges.runEnded("done");
+  await settle();
+  assert.deepEqual(health.healthView.get().run.lookedUp, { lyrics: [1, 2], genre: [] });
+  health.leaveAsIs("lyrics", [1, 2]);
+  assert.equal(health.healthRepairs.get().lyrics, undefined);
+  assert.equal(health.healthRepairs.get().genre?.failed, 1);
+});
+
+test("a genre to replace asked for during a run isn't done with the song's lyrics (#3346)", async () => {
+  const waiting = { hasLyrics: false, genre: "Rock", genreReplacement: "Nu Metal" };
+  const { edges, health } = await load([file(1, waiting), file(2, { genre: null })]);
+  health.followLibraryHealth();
+  await settle();
+  health.fixFromHealth(["lyrics"]);
+  edges.looked("/music/1.mp3", []);
+  edges.looked("/music/2.mp3", []);
+  health.fixFromHealth(["genre"]);
+  assert.equal(health.healthRepairs.get().genre?.done, 1);
+  edges.looked("/music/1.mp3", [], ["genre"]);
+  assert.equal(health.healthRepairs.get().genre?.done, 2);
 });

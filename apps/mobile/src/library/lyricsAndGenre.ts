@@ -999,7 +999,7 @@ export const fixSongAlone = (
  * `lookupsUnreachable`); interrupt it to cancel.
  */
 export const fixEachSong = <S extends TaggableSong>(
-  songs: readonly S[],
+  songs: Iterable<S>,
   onResult: (song: S, outcome: SongTagOutcome, answered: SongFix["answered"]) => void,
   healthPaths?: ReadonlySet<string>,
 ): Effect.Effect<"done" | "unreachable", LookupsOff, LibraryStore> =>
