@@ -138,6 +138,7 @@ test("the main screens and every Settings route have named scenarios", () => {
     "now-playing-from-magic": "/",
     "now-playing-from-added": "/",
     "now-playing-from-album": "/",
+    "now-playing-library-album": "/",
     "up-next-added": "/",
     "up-next-added-magic": "/",
     "up-next-added-alone": "/",

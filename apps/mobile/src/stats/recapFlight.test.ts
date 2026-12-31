@@ -51,17 +51,12 @@ const mount = async () => {
   let away = false;
   let flight = "";
   function Home() {
-    const own = useRecapFlight(period, "December", "#fff", face);
+    const own = useRecapFlight(period, face);
     useLayoutEffect(() => {
       fly = own.fly;
       away = own.away;
     });
-    return createElement(
-      "home",
-      null,
-      createElement("card", { ref: own.card as never }),
-      createElement("headline", { ref: own.title as never }),
-    );
+    return createElement("home", null, createElement("card", { ref: own.card as never }));
   }
   const app = () =>
     createElement(
@@ -83,11 +78,9 @@ const mount = async () => {
         return viewAt(() =>
           type === ("card" as never)
             ? { left: 24, top: 120, right: 360, bottom: 312 }
-            : type === ("headline" as never)
-              ? { left: 40, top: 200, right: 300, bottom: 264 }
-              : first?.width === 384
-                ? window
-                : poster,
+            : first?.width === 384
+              ? window
+              : poster,
         );
       },
     });

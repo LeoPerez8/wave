@@ -28,7 +28,7 @@ export function PageArrival({
   animation,
   children,
 }: {
-  route: { readonly params?: object | undefined };
+  route: Parameters<typeof flightOf>[0];
   animation: string | undefined;
   children: ReactNode;
 }) {

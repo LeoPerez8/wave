@@ -14,21 +14,15 @@ export const PLAYING_ALBUM = "playingAlbum";
 /** An album's page by its queue context, for a flight that finds it open already. */
 export const albumPageSubject = (kind: string, id: string | number): string => `${kind}:${id}`;
 
-export interface AlbumFlight {
-  readonly key: string;
-  /** The queue's track id of the song that flies. */
-  readonly trackId: string | null;
-}
-
-export const albumFlight = makeExternalStore<AlbumFlight>({ key: "", trackId: null });
-
 /** The key of the last one; "" before any. */
+export const albumFlight = makeExternalStore("");
+
 export const useAlbumFlight = (): string =>
-  useSyncExternalStore(albumFlight.subscribe, () => albumFlight.get().key);
+  useSyncExternalStore(albumFlight.subscribe, () => albumFlight.get());
 
 /** Whether it is on its way to the page, which is then what Back leaves. */
 export const albumFlightAloft = (): boolean => {
-  const flight = flights.get().get(albumFlight.get().key);
+  const flight = flights.get().get(albumFlight.get());
   return flight !== undefined && flight.towards === "to" && flight.stage !== "resting";
 };
 

@@ -106,7 +106,7 @@ export const useStackScreenOptions = () => {
   const effects = usePhoneEffects();
   return useMemo(
     () =>
-      ({ route }: { route: { readonly params?: object | undefined } }) => ({
+      ({ route }: { route: Parameters<typeof openedByFlight>[0] }) => ({
         headerShown: false,
         contentStyle: { backgroundColor: background },
         freezeOnBlur: TAB_SCREENS.freezeStacks,

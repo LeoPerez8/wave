@@ -64,6 +64,7 @@ const take = (subject: string): string | undefined => {
 export const withFlight = (query: string, subject: string): string => {
   const key = take(subject);
   if (key === undefined) return query;
+  pushed = key;
   return `${query}${query === "" ? "?" : "&"}${PARAM}=${encodeURIComponent(key)}`;
 };
 
@@ -89,14 +90,41 @@ export const usePageFlight = (page?: string): string => {
   return landed || opened;
 };
 
-/** The flight that opened [route]: its own page, or the first one of the stack it holds. */
-export const flightOf = (route: { readonly params?: object | undefined }): string | undefined => {
-  const params = route.params as { flight?: string; params?: object } | undefined;
-  return params === undefined ? undefined : (params.flight ?? flightOf(params));
+interface PageRoute {
+  readonly key?: string | undefined;
+  readonly name?: string | undefined;
+  readonly params?: object | undefined;
+}
+
+/** The screen that brings a stack of its own over the tabs: a page opened from one arrives with it. */
+const STACK = "library";
+
+/** The flight that opened each stack, by its route's key; undefined for one opened without. */
+const stacks = new Map<string, string | undefined>();
+/** The flight the last push named. */
+let pushed: string | undefined;
+
+/**
+ * The flight that opened stack [route]. Its params don't have it (expo-router gives it only its
+ * page's id), so the first look at it, in the push itself, notes the one just pushed.
+ */
+const stackFlight = (key: string): string | undefined => {
+  if (!stacks.has(key))
+    stacks.set(
+      key,
+      pushed !== undefined && flights.get().get(pushed)?.stage === "waiting" ? pushed : undefined,
+    );
+  return stacks.get(key);
 };
 
-export const openedByFlight = (route: { readonly params?: object | undefined }): boolean =>
-  flightOf(route) !== undefined;
+/** The flight [route] arrives with. A page that came with its stack has none: the stack's screen does. */
+export const flightOf = ({ key, name, params }: PageRoute): string | undefined => {
+  if (name === STACK && key !== undefined) return stackFlight(key);
+  const flight = (params as { flight?: string } | undefined)?.flight;
+  return flight === undefined || [...stacks.values()].includes(flight) ? undefined : flight;
+};
+
+export const openedByFlight = (route: PageRoute): boolean => flightOf(route) !== undefined;
 
 /**
  * How a screen that fades in arrives: its ground and content come in over the screen it covers,

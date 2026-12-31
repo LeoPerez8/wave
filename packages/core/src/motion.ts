@@ -73,8 +73,8 @@ export const MOTION_MS = {
   stationBoard: 3000,
   /** A Recap's card growing into its first poster, and back. */
   cardToPoster: 700,
-  /** Now Playing's cover, song, artist and album flying to the album's page. */
-  playerToAlbum: 720,
+  /** Now Playing's cover flying to the album's page. */
+  playerToAlbum: 460,
   /** The Search button's glyph flying into the field and drawing its underline, and back. */
   searchGlyph: 520,
   /** Recognize's bars spreading along Search's field and going down to its card, and back. */

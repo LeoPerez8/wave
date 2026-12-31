@@ -1139,7 +1139,6 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   },
 
   screen("home", "/", "Home with the snapshot's listening history and recommendations."),
-  screen("home-recap", "/", "Home announcing the 2026 year in music."),
   screen("home-recap-swipe", "/", "The Recap card partway through a swipe to the right."),
   screen("home-recap-dismissed", "/", "Home after the Recap card and its gap collapse."),
   {

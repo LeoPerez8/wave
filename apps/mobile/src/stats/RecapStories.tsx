@@ -37,7 +37,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { posterPages, posterRail, sharedPageIndex } from "./posterRail";
 import { POSTER_PART } from "./recapFlight";
-import { recapPosterShownAt } from "./recapPath";
+import { RECAP_LANDS_AT } from "./recapPath";
 import { useRecapPosterTint } from "./recapFields";
 import {
   CoverGrowing,
@@ -57,10 +57,10 @@ import { useRecapTaste } from "./taste";
 /** The poster of the strongest hour. */
 const HOUR_POSTER = 3;
 
-/** The first poster, fading in under the card that grows into its place. */
+/** The first poster, unseen until the card that grows into its place covers it whole. */
 function LandingPoster({ flight, children }: { flight: string; children: ReactNode }) {
   const progress = useFlightProgress(flight, 1, true);
-  const shows = useAnimatedStyle(() => ({ opacity: recapPosterShownAt(progress.get()) }));
+  const shows = useAnimatedStyle(() => ({ opacity: progress.get() < RECAP_LANDS_AT ? 0 : 1 }));
   return (
     <View>
       <View className="absolute inset-0">
@@ -151,7 +151,6 @@ export function RecapStories({
         index={id}
         width={rail.width}
         onExpandCover={fullscreen ? undefined : expandCover}
-        flight={id === 0 ? flight : undefined}
         board={id === HOUR_POSTER ? board : undefined}
       />
     );

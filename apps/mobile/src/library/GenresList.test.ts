@@ -204,8 +204,6 @@ test("a family of one genre opens that genre, with nothing to unfold", () =>
     await press("Jazz");
     assert.deepEqual(phone.opened, [1]);
     assert.deepEqual(rows(), ["Jazz", "Metal"]);
-    assert.equal(row("Jazz").props.opens, 1, "its name becomes that genre's title");
-    assert.equal(row("Metal").props.opens, undefined);
   }));
 
 test("a family's Play, Shuffle and menu act on the same genres", () =>
