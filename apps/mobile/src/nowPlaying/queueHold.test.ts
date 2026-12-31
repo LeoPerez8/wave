@@ -26,7 +26,9 @@ const settled = async () => {
 
 /** A hold whose picture is taken and faded when the test says. */
 const queue = () => {
-  const hold = makeQueueHold();
+  const hold = makeQueueHold<string>();
+  /** The song on top of the list itself. */
+  let top = "old";
   const did: string[] = [];
   let faded = () => {};
   let plain = false;
@@ -46,11 +48,18 @@ const queue = () => {
       drop: () => void did.push("drop"),
     },
     () => plain,
+    () => {
+      const now = top;
+      return () => now;
+    },
   );
   return {
     hold,
     did,
     held: () => hold.held.get(),
+    draws: (song: string) => {
+      top = song;
+    },
     plainly: (now: boolean) => {
       plain = now;
     },
@@ -133,7 +142,9 @@ test("the next song or a removal gives the list back as its rows start to show (
   await hold.turn.take();
   assert.equal(held(), true);
   void hold.turn.give();
-  assert.deepEqual([held(), did.at(-1)], [false, "fade"]);
+  assert.deepEqual([held(), did.at(-1)], [true, "fade"], "the old rows still show more");
+  mock.timers.tick(123);
+  assert.equal(held(), false);
   await hold.turn.take();
   assert.deepEqual([held(), did.at(-1)], [true, "cover"], "a second one holds it again at once");
   void hold.turn.give();
@@ -156,6 +167,30 @@ test("a change that lands mid-fade is timed from its own tap (#3358)", async (t)
   await fades();
   assert.equal(lines.length, 1);
   assert.match(lines[0]!, /rows 400 ms, faded 600 ms after the tap$/);
+});
+
+test("a tap during a turn reads the picture's rows until it is half gone (#3358)", async () => {
+  const { hold, draws, fades } = queue();
+  const read = () => [hold.rowAt(0), hold.covers()];
+  const taken = hold.turn.take();
+  assert.deepEqual(read(), ["old", false], "the list still shows them itself");
+  await taken;
+  draws("new");
+  assert.deepEqual(read(), ["old", true]);
+  void hold.turn.give();
+  mock.timers.tick(122);
+  assert.deepEqual(read(), ["old", true]);
+  mock.timers.tick(1);
+  assert.deepEqual(read(), ["new", false]);
+
+  // Another change before the first's rows are given keeps the picture, and one after takes its own.
+  await hold.turn.take();
+  draws("newer");
+  await hold.turn.take();
+  assert.deepEqual(read(), ["new", true]);
+  void hold.turn.give();
+  await fades();
+  assert.deepEqual(read(), ["newer", false]);
 });
 
 test("a Queue put away during the fade drops the picture", async () => {

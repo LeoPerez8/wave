@@ -133,13 +133,14 @@ left edge.
 - **The list changes under a picture of itself (#3358).** Another song playing, a removal, its Undo
   or a shuffle: the picture fades off the new rows, and nothing else in the list moves. With no row
   in sight to move, or one being dragged, the change just shows.
-  - The next song used to rise into the header, and a removed cover to fly to the toast. Neither could
-    be clean on a busy phone, so both went.
+  - Neither the next song rising into the header nor a removed cover flying to the toast was clean on a
+    busy phone.
 - The header's cover and words, in Lyrics too, change in one frame, never waiting for the list. The
   last song stays whole until the new cover has loaded, 0.4 s at most.
 - **A removed song's cover is in the toast**, beside Undo. Several at once are a stack of three.
-  - Clear on Up Next keeps its plain toast: it empties the list, and three covers would say three songs.
+  - Clear keeps its plain toast: three covers would say three songs.
 - Another skip or removal lets a fade end, then goes to the newest queue.
+- A tap acts on the rows that show more: the picture's until half gone.
 
 ## A held lyric (#3329)
 

@@ -145,9 +145,10 @@ import { useShuffleControl } from "./ShuffleMenu";
 import { TrackHeader } from "./TrackHeader";
 import { useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
 import { backToCurrentSong, queueHead, upNextEndSpace, upNextScroll } from "./upNextScroll";
-import { HeldQueueList, queueListScroll } from "./HeldQueueList";
+import { HeldQueueList, queueListScroll, type HeldTouch } from "./HeldQueueList";
 import { makeQueueHold, type QueueHold } from "./queueHold";
 import { useQueueChanges } from "./queueChanges";
+import { queueRowAt, queueRowPart } from "./queueTouch";
 import { useRequestLanding } from "./useRequestLanding";
 
 /** A party's Requests section loads only once a request waits (#48). */
@@ -536,7 +537,7 @@ const UpNextRow = memo(function UpNextRow({
           size={grid.upNextCell}
           tone="secondary"
           label={strings.playbackText.removeValueFromUpNext(title)}
-          onPress={() => void removeQueueEntries([key])}
+          onPress={() => actions.onAction(key, "remove")}
         />
         <GestureDetector gesture={pan}>
           <View
@@ -550,7 +551,7 @@ const UpNextRow = memo(function UpNextRow({
         </GestureDetector>
       </View>
     ),
-    [title, key, pan, secondary, strings],
+    [title, key, pan, secondary, strings, actions],
   );
   return (
     <Animated.View style={[{ height: drag.rowHeight, opacity: lifted ? 0 : 1 }, style]}>
@@ -894,7 +895,7 @@ export const UpNextList = memo(function UpNextList({
   ...pane
 }: UpNextListProps) {
   const reduceMotion = useReducedMotion();
-  const [hold] = useState(makeQueueHold);
+  const [hold] = useState(() => makeQueueHold<QueueRow>());
   // Before the new order: the shuffle's tap itself holds the list.
   useLayoutEffect(() => {
     if (!visible) return;
@@ -949,7 +950,7 @@ const UpNextRows = memo(function UpNextRows({
   reshuffles: number;
   /** The changes so far that came under a picture. */
   orders: number;
-  hold: QueueHold;
+  hold: QueueHold<QueueRow>;
   turning: SharedValue<boolean>;
 }) {
   const { language, strings } = useLocalisation();
@@ -1174,6 +1175,8 @@ const UpNextRows = memo(function UpNextRows({
 
   /** Whether what comes next is to show as it comes, as of the last commit. */
   const changesPlainly = useRef((): boolean => false);
+  /** Tells the row at a height of the list as it stands, as of the last commit. */
+  const rowsNow = useRef((): ((y: number) => QueueRow | null) => () => null);
   const listRef = useLegendListRef();
   const listView = useRef<ComponentRef<typeof View>>(null);
   useLayoutEffect(
@@ -1186,6 +1189,7 @@ const UpNextRows = memo(function UpNextRows({
           }),
         listPicture(() => listView.current),
         () => changesPlainly.current(),
+        () => rowsNow.current(),
       ),
     [hold, scrollRef, scroll],
   );
@@ -1197,7 +1201,7 @@ const UpNextRows = memo(function UpNextRows({
   useLayoutEffect(() => {
     onScreen.current = { entries, history, shown, listSelection, historySelection };
   });
-  const actions = useMemo<QueueRowActions>(() => {
+  const { actions, pressRow } = useMemo(() => {
     const trackOf = (key: string) =>
       queueState.get().entries.find((entry) => entry.key === key)?.trackId ??
       onScreen.current.shown.entries.find((entry) => entry.key === key)?.trackId;
@@ -1224,21 +1228,24 @@ const UpNextRows = memo(function UpNextRows({
     };
     const anySelecting = () =>
       onScreen.current.listSelection.selecting || onScreen.current.historySelection.selecting;
-    return {
+    const pressRow = (key: string) => {
+      if (!anySelecting()) {
+        countInteraction("songTap");
+        void playQueueEntry(key);
+        return;
+      }
+      // Selecting, a tap toggles a row of the list selecting; the other list's rows wait.
+      const row = listOf(key);
+      if (row?.list.selecting === true) row.list.toggle(row.entry);
+    };
+    const actions: QueueRowActions = {
       onPress: (key) => {
-        // The touch began before Android knew that the list is held.
-        if (hold.held.get()) return;
-        if (!anySelecting()) {
-          countInteraction("songTap");
-          void playQueueEntry(key);
-          return;
-        }
-        // Selecting, a tap toggles a row of the list selecting; the other list's rows wait.
-        const row = listOf(key);
-        if (row?.list.selecting === true) row.list.toggle(row.entry);
+        // The touch began before the picture stood: this row may have taken another song since.
+        if (!hold.covers()) pressRow(key);
       },
       onLongPress: openMenu,
       onAction: (key, name) => {
+        if (hold.covers()) return;
         const index = onScreen.current.entries.findIndex((entry) => entry.key === key);
         if (name === "longpress") openMenu(key);
         else if (anySelecting()) return;
@@ -1249,7 +1256,30 @@ const UpNextRows = memo(function UpNextRows({
           void moveQueueEntry(upNextMove(queueState.get(), key, index + 1));
       },
     };
+    return { actions, pressRow };
   }, [hold]);
+  // A tap while the list is held acts on the row the eye read as the finger went down (#3358).
+  const heldRow = useRef<{ key: string; part: ReturnType<typeof queueRowPart> } | null>(null);
+  const onHeldTouch = useCallback(
+    ({ x, y, width }: HeldTouch) => {
+      const row = hold.rowAt(y);
+      const { listSelection: upcoming, historySelection: played } = onScreen.current;
+      const plain = row?.kind === "history" || upcoming.selecting || played.selecting;
+      heldRow.current =
+        row?.kind === "history" || row?.kind === "upNext"
+          ? { key: row.entry.key, part: plain ? "row" : queueRowPart(x, width) }
+          : null;
+    },
+    [hold],
+  );
+  const onHeldPress = useCallback(() => {
+    const row = heldRow.current;
+    if (row?.part === "remove") void removeQueueEntries([row.key]);
+    else if (row?.part === "row") pressRow(row.key);
+  }, [pressRow]);
+  const onHeldLongPress = useCallback(() => {
+    if (heldRow.current?.part === "row") actions.onLongPress(heldRow.current.key);
+  }, [actions]);
   const [model] = useState(createSongListModel);
 
   // The sticky bar's slice of the sheet's ground, placed where the bar sits.
@@ -1268,6 +1298,10 @@ const UpNextRows = memo(function UpNextRows({
         currentEntry(now)?.key === entries[0]?.key;
       const top = listRef.current?.getState().scroll ?? openAt;
       return goesOn && (top + listHeight <= start || top >= start + rowHeight);
+    };
+    rowsNow.current = () => {
+      const place = { scroll: scroll.get(), bar: barIndex, barHeight: BAR };
+      return (y) => queueRowAt(data, (row) => rowSize(row, rowHeight, requestsHeight), place, y);
     };
   });
   const newKeys = useNewQueueKeys(queue.nextKey, playingKey, motion);
@@ -1689,7 +1723,12 @@ const UpNextRows = memo(function UpNextRows({
       }}
     >
       {active && <QueueVisible />}
-      <HeldQueueList held={hold.held}>
+      <HeldQueueList
+        held={hold.held}
+        onTouch={onHeldTouch}
+        onPress={onHeldPress}
+        onLongPress={onHeldLongPress}
+      >
         <BarGroundContext value={barGround}>
           <AnimatedLegendList
             ref={listRef}
