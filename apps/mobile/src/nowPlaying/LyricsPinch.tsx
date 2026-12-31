@@ -29,9 +29,9 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { CELL } from "@/catalog/grid";
 import { BACKDROP } from "@/chrome/chrome";
 import { countInteraction } from "@/lib/interactionCounts";
-import { motionDuration, timingConfig } from "@/motion/motionDuration";
+import { layoutDuration, timingConfig } from "@/motion/motionDuration";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
-import { setLyricsScale, useLyricsScale } from "@/settings/lyricsScale";
+import { keptLyricsScale, setLyricsScale, useLyricsScale } from "@/settings/lyricsScale";
 
 import { lyricsEdges } from "./lyricsEdges";
 import { LyricsSizePill, type LyricsSizePillState } from "./LyricsSizePill";
@@ -51,6 +51,19 @@ const pinchHeld = makeMutable(false);
 const keep = (scale: SharedValue<number>, kept: number): void => {
   "worklet";
   if (!pinchHeld.get()) scale.set(kept);
+};
+
+/** Ends the pinch of lyrics that go away under the fingers, on [anchor] if one was held there. */
+const letGo = (
+  anchor: SharedValue<Anchor | null>,
+  scale: SharedValue<number>,
+  kept: number,
+): void => {
+  "worklet";
+  if (anchor.get() === null || !pinchHeld.get()) return;
+  pinchHeld.set(false);
+  // One another phone sent meanwhile was held back.
+  scale.set(kept);
 };
 
 /**
@@ -220,6 +233,7 @@ export function PinchableLyrics({
     };
   });
   const anchor = useSharedValue<Anchor | null>(null);
+  useEffect(() => () => scheduleOnUI(letGo, anchor, scale, keptLyricsScale()), [anchor, scale]);
   /** What the size pill shows; set on the UI thread, read by the pill alone. */
   const pill = useSharedValue<LyricsSizePillState | null>(null);
 
@@ -271,7 +285,7 @@ export function PinchableLyrics({
     "worklet";
     anchor.set(null);
     released.set(-1);
-    shown.set(withTiming(1, timingConfig(motionDuration(MOTION_MS.tap))));
+    shown.set(withTiming(1, timingConfig(layoutDuration(MOTION_MS.tap))));
     if (onPinchEnd !== undefined) scheduleOnRN(onPinchEnd, held.sung);
   };
 
@@ -360,7 +374,7 @@ export function PinchableLyrics({
         finish(held);
         return;
       }
-      shown.set(withTiming(0, timingConfig(motionDuration(MOTION_MS.tap)), layOut));
+      shown.set(withTiming(0, timingConfig(layoutDuration(MOTION_MS.tap)), layOut));
     },
   });
 

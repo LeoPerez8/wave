@@ -20,5 +20,8 @@ export const setLyricsScale = (scale: number): void =>
   // Read back through Core so the value is the one kept.
   lyricsScale.set(readLyricsScale(storedLyricsScale(scale)));
 
+/** The kept size now. */
+export const keptLyricsScale = lyricsScale.get;
+
 /** The kept size; re-renders when a pinch ends or another phone's arrives. */
 export const useLyricsScale = lyricsScale.useValue;

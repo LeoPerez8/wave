@@ -52,7 +52,7 @@ const [{ PinchableLyrics, useLyricsScaleStyles, useLyricsScaleValue }] = await l
 >([import.meta.resolve("./LyricsPinch.tsx")], {
   ...nativeStubs(),
   "@/motion/motionDuration": stubModule(
-    "export const motionDuration = ms => ms, timingConfig = duration => ({ duration });",
+    "export const layoutDuration = ms => ms, timingConfig = duration => ({ duration });",
   ),
   "@/native/drawnTextSizes": stubModule("export const useDrawnTextSizes=()=>[0,2]"),
   "react-native-reanimated": stubModule(`
@@ -103,6 +103,7 @@ const [{ PinchableLyrics, useLyricsScaleStyles, useLyricsScaleValue }] = await l
     const set = next => { kept = next; for (const listener of listeners) listener(); };
     ${shared}.setKept = set;
     export const setLyricsScale = set;
+    export const keptLyricsScale = () => kept;
     export const useLyricsScale = () =>
       useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener); }, () => kept);
   `),
@@ -174,6 +175,34 @@ test("a size arriving mid-pinch doesn't move the lyrics; the pinch's size is kep
 
     await act(() => pinch.onFinalize());
     assert.equal(scale(), 1.4, "the pinch's size is the one kept");
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("lyrics that go away mid-pinch leave the next ones to follow the kept size", async () => {
+  await act(() => scope().setKept!(1));
+  const first = await render();
+  scope().pinch!.onUpdate({ scale: 1, focalY: 10 });
+  await act(() => first.renderer.unmount());
+  const { renderer, scale } = await render();
+  try {
+    await act(() => scope().setKept!(1.5));
+    assert.equal(scale(), 1.5);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("lyrics that swap mid-pinch take the size that came while it was held", async () => {
+  await act(() => scope().setKept!(1));
+  const { renderer, scale } = await render();
+  try {
+    scope().pinch!.onUpdate({ scale: 1, focalY: 10 });
+    await act(() => scope().setKept!(0.8));
+    assert.equal(scale(), 1);
+    await act(() => renderer.update(createElement("nothing")));
+    assert.equal(scale(), 0.8);
   } finally {
     await act(() => renderer.unmount());
   }
