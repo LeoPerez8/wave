@@ -465,17 +465,20 @@ export function FindHead({
  * A findable list's frame, filling its parent: with Keep Find Field Visible
  * on, the field ([of]) pinned above [children] (the list and what's drawn
  * over it), so the list scrolls under it; else [children] alone. The pinned
- * field spans to the page margin whether an A–Z spine shows or not.
+ * field spans to the page margin whether an A–Z spine shows or not. A [note]
+ * (a failed read) sits above the list too, in sight however deep it stands.
  */
 export function FindFrame({
   find,
   of,
   aside,
+  note,
   children,
 }: {
   find: FindInList;
   of: FindableListKind;
   aside?: ReactNode;
+  note?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -485,6 +488,7 @@ export function FindFrame({
           <FindField find={find} of={of} aside={aside} />
         </View>
       )}
+      {note !== undefined && <View style={{ paddingHorizontal: grid.margin }}>{note}</View>}
       {/* The same place either way: switching keeps the list mounted. */}
       <View className="flex-1">{children}</View>
     </View>
