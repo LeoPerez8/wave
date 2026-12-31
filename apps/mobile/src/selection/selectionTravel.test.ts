@@ -104,6 +104,27 @@ test("with Remove animations, or on a covered screen, the controls trade places 
   }
 });
 
+test("a screen covered while the bar closes puts it away, and shows the player alone on Back", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  drawn((tree) => {
+    const focus = (focused: boolean) =>
+      act(() => {
+        phone.waveFocused = focused;
+        tree.update(createElement(SelectionLayer, { backdropId: "b" }, createElement("player")));
+      });
+    act(start);
+    act(() => t.mock.timers.tick(390));
+    act(store.endSelection);
+    act(() => t.mock.timers.tick(100));
+    assert.deepEqual(shown(tree), ["bar", "player"]);
+    focus(false);
+    assert.deepEqual(shown(tree), ["player"]);
+    act(() => t.mock.timers.tick(390));
+    focus(true);
+    assert.deepEqual(shown(tree), ["player"]);
+  });
+});
+
 test("the bar's buttons rise one after another, all in place as the travel ends", () => {
   const parts = Array.from({ length: 8 }, (_, index) => buttonPart(index));
   for (const [index, [from, to]] of parts.entries()) {
