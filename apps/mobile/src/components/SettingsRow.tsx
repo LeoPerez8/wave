@@ -4,16 +4,12 @@ import { View } from "react-native";
 
 import { MotionSwap } from "@/motion/MotionSwap";
 import { MotionSlot } from "@/motion/MotionSlot";
-import { leavesFrom, type FlightPlaceRef } from "@/motion/flightPlace";
 import { grid } from "@/catalog/grid";
 
 import { Text } from "./Text";
 
 type Props = {
   label: string;
-  /** Where a flight finds the label, and whether its copy is on its way (`motion/rowPage.tsx`). */
-  labelRef?: FlightPlaceRef | undefined;
-  labelAway?: boolean | undefined;
   /** Under the label, in the secondary tone; it wraps unless `lineLines` caps it. */
   line?: string | null | undefined;
   lineLines?: number;
@@ -51,8 +47,6 @@ type Props = {
  */
 export function SettingsRow({
   label,
-  labelRef,
-  labelAway = false,
   line,
   lineLines,
   animateLine = false,
@@ -108,13 +102,9 @@ export function SettingsRow({
       {leading}
       <View className="flex-1 justify-center">
         {value === undefined ? (
-          leavesFrom(
-            labelRef,
-            labelAway,
-            <MotionSwap swapKey={tone} wraps>
-              {title}
-            </MotionSwap>,
-          )
+          <MotionSwap swapKey={tone} wraps>
+            {title}
+          </MotionSwap>
         ) : (
           <View className="flex-row flex-wrap items-baseline justify-between gap-x-2">
             {title}

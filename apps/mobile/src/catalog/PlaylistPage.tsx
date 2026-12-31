@@ -4,7 +4,6 @@ import { DetailFrame } from "@/library/DetailFrame";
 import { PlaylistItems, type PlaylistSongs } from "@/library/PlaylistItems";
 import { PlaylistSongSortButton } from "@/library/playlistSongSort";
 import { useLocalisation } from "@/localisation/localisation";
-import { PageBody } from "@/motion/rowPage";
 
 /**
  * A playlist as its page draws it, whatever it was read from (docs/spec.md, Playlist page): every
@@ -43,11 +42,7 @@ export function PlaylistPage({ model }: { model: PlaylistPageModel }) {
       cover={({ cover }) => cover}
       goneMessage={strings.playlists.deleted}
     >
-      {({ id, ...songs }) => (
-        <PageBody>
-          <PlaylistItems key={id} {...songs} />
-        </PageBody>
-      )}
+      {({ id, ...songs }) => <PlaylistItems key={id} {...songs} />}
     </DetailFrame>
   );
 }

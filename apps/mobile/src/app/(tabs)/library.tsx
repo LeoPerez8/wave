@@ -2,7 +2,6 @@ import { EntryRow } from "@/catalog/EntryRow";
 import { libraryEntryIcon } from "@/library/libraryEntryIcon";
 import { MotionRow } from "@/motion/MotionRow";
 import { MotionSlot } from "@/motion/MotionSlot";
-import { PartingRow } from "@/motion/PartingRows";
 import { LibraryShell, useLibraryEntries } from "@/library/LibraryShell";
 
 export default function LibraryScreen() {
@@ -10,11 +9,9 @@ export default function LibraryScreen() {
   return (
     <LibraryShell>
       <MotionSlot>
-        {entries.map(({ id, ...props }, index) => (
+        {entries.map(({ id, ...props }) => (
           <MotionRow key={id}>
-            <PartingRow index={index}>
-              <EntryRow {...props} icon={libraryEntryIcon(id)} />
-            </PartingRow>
+            <EntryRow {...props} icon={libraryEntryIcon(id)} />
           </MotionRow>
         ))}
       </MotionSlot>

@@ -27,8 +27,8 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { ArtistImage, type ArtistImageSource } from "@/catalog/ArtistImage";
-import { HeroScrim } from "@/catalog/artistFlight";
-import { HERO_NAME_SIZE, heroPlaces } from "@/catalog/artistHero";
+import { HeroScrim, useHeroArrival } from "@/catalog/artistFlight";
+import { HERO_NAME_SIZE, heroPhoto } from "@/catalog/artistHero";
 import { CELL, grid } from "@/catalog/grid";
 import {
   AlbumCardSkeleton,
@@ -64,7 +64,8 @@ export function ArtistHero({
   onPlay: ((shuffle: boolean) => void) | null;
 }) {
   const { width } = useWindowDimensions();
-  const { height, photoTop, scrim } = heroPlaces(width);
+  const { height, top } = heroPhoto(width);
+  const arriving = useHeroArrival(flight);
   const unknownImage =
     loading && artist.thumbPath === null && artist.artworkPath === null && artist.imageUrl == null;
   return (
@@ -81,25 +82,23 @@ export function ArtistHero({
       <FlightEnd
         flight={flight}
         part="portrait"
-        style={{ position: "absolute", top: photoTop, left: 0 }}
+        style={{ position: "absolute", top: 0, left: 0, width, height, overflow: "hidden" }}
       >
-        <ArtistImage
-          artist={artist}
-          size={width}
-          large
-          square
-          loadingPicture={
-            unknownImage ? <HiddenSkeletonBox width={width} height={width} /> : undefined
-          }
-        />
+        <View style={{ marginTop: top }}>
+          <ArtistImage
+            artist={artist}
+            size={width}
+            large
+            square
+            loadingPicture={
+              unknownImage ? <HiddenSkeletonBox width={width} height={width} /> : undefined
+            }
+          />
+        </View>
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <HeroScrim />
+        </View>
       </FlightEnd>
-      <View
-        pointerEvents="none"
-        style={{ position: "absolute", left: 0, right: 0, bottom: 0, top: scrim.top }}
-      >
-        <HeroScrim />
-        <FlightEnd flight={flight} part="scrim" style={StyleSheet.absoluteFill} />
-      </View>
       <View style={{ paddingHorizontal: grid.margin, alignItems: "center", gap: CELL }}>
         <Crossfade
           swapKey={artist.name === "" ? "loading" : "name"}
@@ -128,7 +127,7 @@ export function ArtistHero({
             </CompactTitleMark>
           )}
         </Crossfade>
-        <View style={{ marginTop: -CELL, alignSelf: "stretch" }}>
+        <Animated.View style={[{ marginTop: -CELL, alignSelf: "stretch" }, arriving]}>
           <MotionSlot>
             {onPlay !== null && (
               <View style={{ paddingTop: CELL, alignItems: "center" }}>
@@ -136,7 +135,7 @@ export function ArtistHero({
               </View>
             )}
           </MotionSlot>
-        </View>
+        </Animated.View>
       </View>
     </View>
   );

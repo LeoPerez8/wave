@@ -9,7 +9,6 @@ import {
 import type { View } from "react-native";
 
 import { endLook, flights } from "./flight";
-import { usePartRows } from "./PartingRows";
 
 type Place = RefObject<ComponentRef<typeof View> | null>;
 
@@ -21,7 +20,6 @@ const unheard = (): (() => void) => () => {};
  * another item, neither hides nor calls home the first one's parts.
  */
 export function useFlightSource(opens: number | string | undefined) {
-  const partRows = usePartRows();
   const [flown, setFlown] = useState<{ readonly opens: number | string; readonly key: string }>();
   const showing = useRef(opens);
   useLayoutEffect(() => {
@@ -32,11 +30,10 @@ export function useFlightSource(opens: number | string | undefined) {
     key: flown !== undefined && flown.opens === opens ? flown.key : undefined,
     /** Where a part leaves from and comes back to. */
     from: (place: Place) => () => (showing.current === opens ? place.current : null),
-    /** It left on [key], if anything flew: the rows around it step aside. */
+    /** It left on [key], if anything flew. */
     left: (key: string | undefined): void => {
       if (key === undefined || opens === undefined) return;
       setFlown({ opens, key });
-      partRows(key);
     },
   };
 }

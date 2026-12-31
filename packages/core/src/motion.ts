@@ -67,12 +67,8 @@ export const MOTION_MS = {
   barToGenre: 760,
   /** Home's seven days spreading into Stats' curve, and back. */
   weekToCurve: 820,
-  /** A day of Habits' calendar opening into Listening History, and back. */
-  dayToHistory: 620,
   /** An hour of Habits' map growing into the card of its songs, and back. */
   hourToCard: 860,
-  /** A decade's bar in Taste splitting into its page's covers, and back. */
-  barToCovers: 900,
   /** The Recap hour and weekday flipping on their station board until they stop. */
   stationBoard: 3000,
   /** A Recap's card growing into its first poster, and back. */
@@ -93,9 +89,7 @@ export const MOTION_MS = {
   familySplit: 760,
   /** A tapped portrait growing into the artist page's photo, and back. */
   portraitToPage: 620,
-  /** A tapped row's name growing into its page's title, and back. */
-  rowToPage: 560,
-  /** A tapped playlist's covers parting, growing and joining as its page's cover, and back. */
+  /** A tapped playlist's cover growing into its page's, and back. */
   mosaicToPage: 680,
   /** A song list's rows in sight walking to a new order, and its index changing with them. */
   rowsWalk: 640,

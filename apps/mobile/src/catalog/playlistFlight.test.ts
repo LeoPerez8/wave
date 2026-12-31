@@ -6,8 +6,8 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from "rea
 import { flightStubs, phone, viewAt } from "../perf/flightPhoneStub.ts";
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 
-// A playlist opens from its mosaic: the row's small covers part, grow and become the page's cover,
-// and stay until the page's own have loaded.
+// A playlist opens from its cover: the row's own picture grows into the page's, and the page's own
+// covers come in over it once they have loaded.
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -42,14 +42,14 @@ let source: ReturnType<typeof usePlaylistSource>;
 function Row({ paths }: { paths: readonly string[] }) {
   const now = usePlaylistSource(
     { id: 1, covers: paths.map((path) => `${path}-large`) },
-    { name: "Mix", nameSize: 15, count: "73 songs", paths, size: 48, radius: 3 },
+    { paths, size: 48, radius: 3 },
   );
-  const { cover, title, figure } = now;
+  const { cover } = now;
   useLayoutEffect(() => {
     source = now;
   });
   const part = (ref: unknown) => createElement("from" as never, { ref } as never);
-  return createElement(Fragment, null, part(cover), part(title), part(figure));
+  return part(cover);
 }
 let tree: ReactTestRenderer;
 const draw = (paths: readonly string[], flight?: string) => {
@@ -117,19 +117,17 @@ afterEach(async () => {
   mock.timers.reset();
 });
 
-test("four covers leave once they show, and the page keeps the small ones until its own load", async () => {
+test("the cover leaves once the row's own picture shows, whole", async () => {
   await draw(FOUR);
   const key = (await tap())!;
   await draw(FOUR, key);
-  assert.equal(mosaics(false).length, 5, "one per cover on its way, and the page's");
+  assert.equal(mosaics(false).length, 2, "the one on its way, whole, and the page's");
   assert.equal(mosaics(true).length, 1, "the tap loads only the page's own");
   await loaded(false);
   assert.equal(source.coverAway, true);
   await pass(700);
   assert.equal(flights.get().get(key)?.stage, "resting");
-  assert.equal(mosaics(false).length, 1, "still the row's, grown");
-  await loaded(true);
-  assert.equal(mosaics(false).length, 0);
+  assert.equal(mosaics(false).length, 2, "the page's, and the copy that waits unseen for Back");
 });
 
 test("Back takes the cover home to its row", async () => {
@@ -141,6 +139,19 @@ test("Back takes the cover home to its row", async () => {
   await draw(FOUR);
   assert.equal(source.coverAway, true);
   await pass(310);
+  assert.equal(source.coverAway, false);
+});
+
+test("Back leaves at once, with the pictures the way there loaded", async () => {
+  await draw(FOUR);
+  const key = (await tap())!;
+  await draw(FOUR, key);
+  await loaded(false);
+  await loaded(true);
+  await pass(700);
+  await draw(FOUR);
+  assert.equal(flights.get().get(key)?.stage, "flying", "nothing to load again");
+  await pass(700);
   assert.equal(source.coverAway, false);
 });
 

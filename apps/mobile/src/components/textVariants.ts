@@ -9,10 +9,13 @@ import { keptLineHeight, type DrawnTextSizes } from "@wave/core";
 
 type Weight = 300 | 400 | 500 | 600;
 
+/** Large Title's letter spacing, for a copy of one. */
+export const LARGE_TITLE_TRACKING = -0.6;
+
 /** Each role's weights, the first its own; DESIGN.md's hierarchy table lists the rest. */
 const VARIANTS = {
   index: { size: "text-index", weights: [300] },
-  largeTitle: { size: "text-large-title", weights: [300], tracking: -0.6 },
+  largeTitle: { size: "text-large-title", weights: [300], tracking: LARGE_TITLE_TRACKING },
   title1: { size: "text-title1", weights: [300], tracking: -0.4 },
   albumTitle: { size: "text-album-title", weights: [300], tracking: -0.55 },
   title2: { size: "text-title2", weights: [400, 500] },
@@ -187,6 +190,7 @@ export function headerTitleStyle(scale: number) {
     fontSize,
     lineHeight: fontSize + 6,
     fontWeight: scale <= COMPACT_TITLE_SCALE ? "500" : "300",
-    letterSpacing: -0.6 * ((scale - COMPACT_TITLE_SCALE) / (1 - COMPACT_TITLE_SCALE)),
+    letterSpacing:
+      LARGE_TITLE_TRACKING * ((scale - COMPACT_TITLE_SCALE) / (1 - COMPACT_TITLE_SCALE)),
   } as const;
 }

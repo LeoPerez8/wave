@@ -26,7 +26,6 @@ import { CAPTION_TOP, titleLineHeight } from "@/catalog/cards/CardParts";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { useReducedMotion } from "@/motion/motionDuration";
 import { MotionMark, usePresence } from "@/motion/MotionPresence";
-import { PartingRow, PartingRows } from "@/motion/PartingRows";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
 import { arrivedKeys } from "@/motion/rowArrivals";
 import { visibleCellTransition } from "@/motion/visibleCellTransition";
@@ -129,7 +128,7 @@ const ArrangeableCell = memo(function ArrangeableCell({
   const content = (
     <LayoutAnimationConfig skipEntering>
       <Animated.View key={layout} entering={inSight && !reduced ? enterContent : undefined}>
-        <PartingRow index={index}>{children}</PartingRow>
+        {children}
       </Animated.View>
     </LayoutAnimationConfig>
   );
@@ -363,30 +362,28 @@ const PlaylistCells = memo(function PlaylistCells({
 
   return (
     <FindFrame find={find} of="playlists">
-      <PartingRows>
-        <HeldAnimatedScrollView
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          ref={scrollRef}
-          className="flex-1"
-          onLayout={listDrag.onLayout}
-          onContentSizeChange={listDrag.onContentSizeChange}
-          // Find in Playlists waits above the head until the list is pulled down (unless it's pinned).
-          contentOffset={contentOffset}
-          contentContainerStyle={{
-            paddingHorizontal: grid.margin,
-            paddingBottom: bottomInset,
-            minHeight: find.minHeight,
-          }}
-        >
-          <View onLayout={listDrag.onHeaderLayout}>
-            <FindHead find={find} header={header} lead={lead} of="playlists" />
-          </View>
-          <View style={{ height: Math.ceil(shown.length / columns) * rowHeight }}>
-            {listDrag.indices.map(renderCell)}
-          </View>
-        </HeldAnimatedScrollView>
-      </PartingRows>
+      <HeldAnimatedScrollView
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        ref={scrollRef}
+        className="flex-1"
+        onLayout={listDrag.onLayout}
+        onContentSizeChange={listDrag.onContentSizeChange}
+        // Find in Playlists waits above the head until the list is pulled down (unless it's pinned).
+        contentOffset={contentOffset}
+        contentContainerStyle={{
+          paddingHorizontal: grid.margin,
+          paddingBottom: bottomInset,
+          minHeight: find.minHeight,
+        }}
+      >
+        <View onLayout={listDrag.onHeaderLayout}>
+          <FindHead find={find} header={header} lead={lead} of="playlists" />
+        </View>
+        <View style={{ height: Math.ceil(shown.length / columns) * rowHeight }}>
+          {listDrag.indices.map(renderCell)}
+        </View>
+      </HeldAnimatedScrollView>
     </FindFrame>
   );
 });

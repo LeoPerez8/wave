@@ -1,17 +1,20 @@
 import { displayTag, MOTION_MS } from "@wave/core";
 import { useRef, type ComponentRef, type RefObject } from "react";
 import { Dimensions, PixelRatio, StyleSheet, View } from "react-native";
+import { useAnimatedStyle } from "react-native-reanimated";
 
 import { artistPhotoNow } from "@/library/artistPhotos";
+import { LARGE_TITLE_TRACKING } from "@/components/textVariants";
 import { useLocalisation } from "@/localisation/localisation";
+import { useFlightProgress } from "@/motion/FlightLayer";
 import { useFlightSource, usePartAway } from "@/motion/flightSource";
 import { startPageFlight } from "@/motion/pageFlight";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import type { ArtistImageSource } from "./ArtistImage";
-import { artistPageSubject, flyingPortrait, heroPlaces } from "./artistHero";
+import { artistPageSubject, flyingPortrait, HERO_LANDS, SCRIM_SHARE } from "./artistHero";
 
-/** The hero's foot, dark enough for the name over it. */
+/** The foot of the photo it lies over, dark enough for the name on it and ending in the page. */
 export function HeroScrim() {
   const background = useThemeColor("background");
   return (
@@ -19,6 +22,7 @@ export function HeroScrim() {
       style={[
         StyleSheet.absoluteFill,
         {
+          top: `${(1 - SCRIM_SHARE) * 100}%`,
           backgroundImage: [
             {
               type: "linear-gradient",
@@ -34,6 +38,15 @@ export function HeroScrim() {
       ]}
     />
   );
+}
+
+/**
+ * For what the photo covers as it lands (Back, Follow, Play): there under it by then, so it comes in
+ * as the photo gives way, never before the photo crosses it.
+ */
+export function useHeroArrival(flight: string) {
+  const progress = useFlightProgress(flight, 1, true);
+  return useAnimatedStyle(() => ({ opacity: progress.get() < HERO_LANDS ? 0 : 1 }));
 }
 
 export interface ArtistSource {
@@ -74,18 +87,23 @@ export function useArtistSource(
         {
           ms: MOTION_MS.portraitToPage,
           underChrome: true,
+          keeps: true,
           parts: {
-            portrait: { draw: photos, from: { at: from(portrait), radius }, window: [0, 0.8] },
-            // The hero's own is under the photo until it lands.
-            scrim: {
-              draw: { node: () => <HeroScrim /> },
-              from: { at: heroPlaces(width).scrim, opacity: 0 },
-              window: [0.4, 0.8],
+            portrait: {
+              draw: { ...photos, cover: () => <HeroScrim /> },
+              from: { at: from(portrait), radius },
+              window: [0, HERO_LANDS],
+              dissolves: true,
             },
             name: {
-              draw: { text: displayTag(artist.name, "artist", language), weight: 400 },
-              from: { at: from(label), size },
-              window: [0, 0.8],
+              draw: {
+                text: displayTag(artist.name, "artist", language),
+                weight: 300,
+                tracking: LARGE_TITLE_TRACKING,
+              },
+              from: { at: from(label), size, weight: 500 },
+              // It stays whole until the end: the page's own is under the photo until then.
+              window: [0, HERO_LANDS],
             },
           },
         },

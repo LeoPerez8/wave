@@ -23,6 +23,41 @@ export const mix = (from: number, to: number, at: number): number => {
   return from + (to - from) * at;
 };
 
+/**
+ * The corner [at] of the way between two boxes, given each one's radius and shorter side. From or to
+ * a circle it keeps its share of the side, so a portrait that grows is round for longer than its
+ * first few dp; otherwise it is the corner as drawn.
+ */
+export const cornerAt = (
+  at: number,
+  from: { readonly radius: number; readonly side: number },
+  to: { readonly radius: number; readonly side: number },
+): number => {
+  "worklet";
+  const share = (radius: number, side: number) => Math.min(0.5, radius / Math.max(side, 1e-6));
+  const [start, end] = [share(from.radius, from.side), share(to.radius, to.side)];
+  return Math.max(start, end) < 0.5
+    ? mix(from.radius, to.radius, at)
+    : mix(start, end, at) * mix(from.side, to.side, at);
+};
+
+/** The share of the flight in which a copy covers its end again, on the way back from it. */
+const COVERS_IN = 0.1;
+
+/**
+ * How much of a copy shows over the end it has landed on, which shows under it by then. [turned] is
+ * how far the flight had come as it turned round: from its very end the copy leaves that end at
+ * once, and is whole again within its first steps.
+ */
+export const dissolvedAt = (progress: number, landed: number, turned = 0): number => {
+  "worklet";
+  const gone =
+    turned === 1
+      ? 1 - (landed - progress) / COVERS_IN
+      : (progress - landed) / Math.max(1 - landed, 1e-6);
+  return 1 - Math.max(0, Math.min(1, gone));
+};
+
 /** How far along its path a copy is when its flight is at [progress]. */
 export const flightAt = (
   progress: number,
@@ -65,32 +100,6 @@ export const homeFrom = (
   };
 };
 
-/** The share of a growing copy's way in which what is beside it has to be under it. */
-const DIPS_BY = 0.18;
-
-/** A copy's path and where it is heading. */
-interface Going {
-  readonly leg: Pick<FlightLeg, "from" | "window" | "ease">;
-  readonly to: OverlayRect;
-}
-
-/**
- * How far down a copy is moved from its own path to stay clear of [over], which grows across it: from
- * beside that one it dips under its foot before the two could meet, and then follows the foot.
- */
-export const keptUnder = (progress: number, own: Going, over: Going): number => {
-  "worklet";
-  const [start, end] = over.leg.window;
-  const dip = Math.max(0, Math.min(1, progress / (start + (end - start) * DIPS_BY)));
-  const foot = mix(over.leg.from.bottom, over.to.bottom, flightAt(progress, over.leg));
-  const below = mix(
-    own.leg.from.top - over.leg.from.bottom,
-    own.to.top - over.to.bottom,
-    dip * dip * (3 - 2 * dip),
-  );
-  return foot + below - mix(own.leg.from.top, own.to.top, flightAt(progress, own.leg));
-};
-
 /**
  * Where a copy laid out at the window's origin stands, [at] of the way along its path to [to].
  * [from] is its source as it was at takeoff, when that had moved or shrunk from the leg's own.
@@ -117,8 +126,16 @@ export const flightFrame = (
     translateY: middle - base.height / 2 - leg.lift * Math.sin(Math.PI * at),
     scaleX,
     scaleY,
-    // The corner as seen stays between the two ends' own, whatever the scale.
-    borderRadius: mix(leg.radius.from * grown, leg.radius.to, at) / Math.sqrt(scaleX * scaleY),
+    // The corner as seen, whatever the scale.
+    borderRadius:
+      cornerAt(
+        at,
+        {
+          radius: leg.radius.from * grown,
+          side: Math.min(from.right - from.left, from.bottom - from.top),
+        },
+        { radius: leg.radius.to, side: Math.min(to.right - to.left, to.bottom - to.top) },
+      ) / Math.sqrt(scaleX * scaleY),
     opacity: mix(leg.opacity.from, to.opacity ?? leg.opacity.to, at),
   };
 };

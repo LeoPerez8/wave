@@ -72,7 +72,7 @@ const [{ renderTabScreens }, ui] = await loadWithStubs<
        export const perfMark = () => {};
        export const registerPerfMeta = () => {};`,
   ),
-  "@/motion/pageFlight": stubModule(`export const openedByFlight = () => false;`),
+  "@/motion/pageFlight": stubModule(`export const openedByFlight = () => false, FADES_IN = {};`),
   "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#000000";`),
   "@/lib/timingRouter": stubModule(`export const router = { prefetch: () => {} };`),
   "@/lib/timing": stubModule(

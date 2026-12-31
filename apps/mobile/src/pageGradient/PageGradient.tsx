@@ -18,6 +18,7 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
 import { screenCostLayout } from "@/lib/renderCost";
 import { MotionPresence } from "@/motion/MotionPresence";
+import { PageArrival } from "@/motion/PageArrival";
 import { Background, useBackgroundColors } from "@/nowPlaying/Background";
 import { useThemedGround } from "@/nowPlaying/hooks";
 import { useCurrentTrackId } from "@/playback/hooks";
@@ -59,9 +60,9 @@ export function PageGradientScope({
 }
 
 type StackPageProps = {
-  route: { name: string; key: string };
+  route: { name: string; key: string; params?: object | undefined };
   navigation: object;
-  options: object;
+  options: { readonly animation?: string | undefined };
   children: ReactElement;
 };
 
@@ -72,7 +73,11 @@ const StackPage = memo(
   function StackPage(props: StackPageProps & { childState: unknown }) {
     return (
       <HeldRootState>
-        <PageGradientScope pushed>{screenCostLayout(props)}</PageGradientScope>
+        <PageGradientScope pushed>
+          <PageArrival route={props.route} animation={props.options.animation}>
+            {screenCostLayout(props)}
+          </PageArrival>
+        </PageGradientScope>
       </HeldRootState>
     );
   },

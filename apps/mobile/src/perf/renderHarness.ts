@@ -247,24 +247,10 @@ export const mappingReanimated = stubModule(`
   export default { View, createAnimatedComponent };
 `);
 
-const still = "{ title: null, figure: null, cover: null, fly() {} }";
-const held = "({ children }) => children";
-/** The rows and pages a flight joins, where nothing flies: they show what they hold. */
+/** The cards a flight leaves from, where nothing flies. */
 export const stillFlights = {
-  "@/motion/rowPage": stubModule(`
-    const page = ${still}, held = ${held};
-    export const useRowPage = () => page, CROSSING = [0, 1];
-    export const TitleEnd = held, CountEnd = held, PageBody = held;
-  `),
-  "@/motion/PartingRows": stubModule(`
-    export const PartingRows = ${held}, PartingRow = PartingRows, usePartRows = () => () => {};
-  `),
-  "@/motion/pushPage": stubModule(`
-    import { router } from "@/lib/timingRouter";
-    export const pushPage = path => router.push(path);
-  `),
   "../playlistFlight": stubModule(`
-    const page = ${still};
+    const page = { cover: null, fly() {} };
     export const usePlaylistSource = () => page;
   `),
 };

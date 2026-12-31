@@ -22,6 +22,7 @@ const [{ pageScreenLayout }] = await loadWithStubs<[typeof import("./PageGradien
     "@/library/runtime": stubModule("export const appRuntime = null;"),
     "@/motion/MotionPresence": stubModule("export const MotionPresence = null;"),
     "@/lib/renderCost": stubModule("export const screenCostLayout = ({ children }) => children;"),
+    "@/motion/PageArrival": stubModule("export const PageArrival = ({ children }) => children;"),
     "@/nowPlaying/Background": stubModule(
       "export const Background = null, useBackgroundColors = null;",
     ),
@@ -59,7 +60,7 @@ test("sibling pushes and pops leave tabs and prebuilt Settings alone until their
         const descriptor = {
           route,
           navigation: i === 0 ? tabs : opened ? active : preload,
-          options: { headerShown: false },
+          options: { headerShown: false, animation: undefined },
           children: createElement(Scene, { name: route.name }),
         };
         return pageScreenLayout(descriptor);

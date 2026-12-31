@@ -3,7 +3,7 @@ import { View, type StyleProp, type ViewStyle } from "react-native";
 
 const AWAY = { opacity: 0 } as const;
 
-/** Where a flight finds what a row holds: `useRowPage`'s refs. */
+/** Where a flight finds what a row holds. */
 export type FlightPlaceRef = RefObject<ComponentRef<typeof View> | null>;
 
 /**

@@ -38,7 +38,7 @@ import { ScreenKey } from "@/lib/screenKey";
 import { appLog } from "@/log/appLog";
 import { timingCommitting } from "@/lib/timing";
 import { router } from "@/lib/timingRouter";
-import { openedByFlight } from "@/motion/pageFlight";
+import { FADES_IN, openedByFlight } from "@/motion/pageFlight";
 import { PageGradientScope } from "@/pageGradient/PageGradient";
 import { PERF_ENABLED, perfMark, registerPerfMeta } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -98,7 +98,7 @@ registerPerfMeta("tabs", () => ({ screens: describeTabScreens(TAB_SCREENS) }), t
  * A push and a pop follow the effects in use (`stackTransition`, #1608): full effects keep the
  * platform's slide; simple effects show the screen at once, as a tab does (#1551), and the
  * owner's Full glass brings the slide back.
- * A page a flight opened (`motion/pageFlight.ts`) fades instead, so its list leaves in place.
+ * A page a flight opened (`motion/pageFlight.ts`) fades in over its list instead (`PageArrival`).
  * `perf/memoryGuards.test.ts` keeps every stack on these.
  */
 export const useStackScreenOptions = () => {
@@ -110,7 +110,7 @@ export const useStackScreenOptions = () => {
         headerShown: false,
         contentStyle: { backgroundColor: background },
         freezeOnBlur: TAB_SCREENS.freezeStacks,
-        ...stackTransition(effects, openedByFlight(route)),
+        ...(openedByFlight(route) ? FADES_IN : stackTransition(effects)),
       }),
     [background, effects],
   );

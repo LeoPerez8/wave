@@ -2,11 +2,12 @@ import { makeExternalStore } from "@wave/client/externalStore";
 import { useLocalSearchParams } from "expo-router";
 import { useSyncExternalStore } from "react";
 
-import { endFlight, flights, startFlight, type FlightPlan } from "./flight";
+import { dropWaiting, endFlight, flights, startFlight, type FlightPlan } from "./flight";
 
 /**
  * A flight from a list to the page its tap opens. The route carries the flight's key, so the page
- * finds its own whatever else is open, and its stack fades the list away instead of sliding.
+ * finds its own whatever else is open, and fades in over the list instead of sliding
+ * (`PageArrival`). Without the [lead] part on its way nothing else flies.
  *
  *   // The tap, before the push. Undefined when nothing will fly: the page opens as it always does.
  *   startPageFlight("artist:12", { ms, parts: { portrait: … } }, "portrait");
@@ -23,6 +24,14 @@ import { endFlight, flights, startFlight, type FlightPlan } from "./flight";
 /** The route param that names a page's flight. */
 const PARAM = "flight";
 
+/**
+ * How long a page may take to mount: the list it leaves just stays until then. Once mounted, the page
+ * gives its flight far less (`PageArrival`).
+ */
+const MOUNTS_WITHIN_MS = 1500;
+/** A page open already lands it at once or not at all. */
+const LANDS_WITHIN_MS = 400;
+
 let count = 0;
 let opening: { readonly subject: string; readonly key: string } | undefined;
 
@@ -34,7 +43,7 @@ export const startPageFlight = (
 ): string | undefined => {
   const key = `page:${++count}`;
   opening = undefined;
-  startFlight(key, plan);
+  startFlight(key, { ...plan, lead, landWithin: MOUNTS_WITHIN_MS });
   if (flights.get().get(key)?.parts[lead]?.fromRect === undefined) {
     endFlight(key);
     return undefined;
@@ -65,7 +74,9 @@ const landing = makeExternalStore<{ readonly page: string; readonly key: string 
 /** Sends the flight that waits for [subject] to [page], open already. */
 export const landOnOpenPage = (subject: string, page: string): void => {
   const key = take(subject);
-  if (key !== undefined) landing.set({ page, key });
+  if (key === undefined) return;
+  landing.set({ page, key });
+  setTimeout(() => dropWaiting(key), LANDS_WITHIN_MS);
 };
 
 /** The flight that opened this page, or the last one that came to it as [page]; "" with none. */
@@ -78,9 +89,21 @@ export const usePageFlight = (page?: string): string => {
   return landed || opened;
 };
 
-/** Whether a flight opened [route]: its own page, or the first one of the stack it holds. */
-export const openedByFlight = (route: { readonly params?: object | undefined }): boolean => {
-  const params = route.params as { flight?: unknown; params?: object } | undefined;
-  if (params === undefined) return false;
-  return params.flight !== undefined || openedByFlight(params);
+/** The flight that opened [route]: its own page, or the first one of the stack it holds. */
+export const flightOf = (route: { readonly params?: object | undefined }): string | undefined => {
+  const params = route.params as { flight?: string; params?: object } | undefined;
+  return params === undefined ? undefined : (params.flight ?? flightOf(params));
 };
+
+export const openedByFlight = (route: { readonly params?: object | undefined }): boolean =>
+  flightOf(route) !== undefined;
+
+/**
+ * How a screen that fades in arrives: its ground and content come in over the screen it covers,
+ * which stays whole under them. Android only keeps that one there (`rns_page_hold`, in the
+ * react-native-screens patch) and fades the closing page off it (`rns_page_leave`).
+ */
+export const FADES_IN = {
+  animation: "fade",
+  contentStyle: { backgroundColor: "transparent" },
+} as const;

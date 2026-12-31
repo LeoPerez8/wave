@@ -26,12 +26,7 @@ export interface ReleasedPlays {
 export interface PlaysByDecade {
   /** Every dated play, including any before the first displayed decade. */
   readonly total: number;
-  readonly bars: readonly {
-    readonly decade: number;
-    readonly plays: number;
-    /** How many songs its page lists (`decadeSongs`). */
-    readonly songs: number;
-  }[];
+  readonly bars: readonly { readonly decade: number; readonly plays: number }[];
   /** The index of the decade played most, and its share of the plays with a known year. */
   readonly strongest: number;
   readonly percent: number;
@@ -145,12 +140,10 @@ const firstDecade = (sums: ReadonlyMap<number, number>, total: number): number =
 /** The counted plays by decade of release; null with too few to say anything. */
 export const playsByDecade = (released: readonly ReleasedPlays[]): PlaysByDecade | null => {
   const sums = new Map<number, number>();
-  const songs = new Map<number, number>();
   let total = 0;
   for (const { releaseYear, countedPlays } of released) {
     const decade = decadeOf(releaseYear);
     sums.set(decade, (sums.get(decade) ?? 0) + countedPlays);
-    songs.set(decade, (songs.get(decade) ?? 0) + 1);
     total += countedPlays;
   }
   if (total < DECADES_MINIMUM_PLAYS) return null;
@@ -158,7 +151,7 @@ export const playsByDecade = (released: readonly ReleasedPlays[]): PlaysByDecade
   const last = Math.max(...sums.keys());
   const bars = Array.from({ length: (last - first) / 10 + 1 }, (_, at) => {
     const decade = first + at * 10;
-    return { decade, plays: sums.get(decade) ?? 0, songs: songs.get(decade) ?? 0 };
+    return { decade, plays: sums.get(decade) ?? 0 };
   });
   const strongest = bars.reduce(
     (best, { plays }, at) => (plays >= bars[best]!.plays ? at : best),

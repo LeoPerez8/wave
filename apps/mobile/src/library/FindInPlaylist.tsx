@@ -45,8 +45,6 @@ import { appRuntime } from "./runtime";
  * down, as in Apple Music (unless Keep Find Field Visible pins it).
  */
 const FIND_FIELD_HEIGHT = grid.row + CELL;
-/** How far over the list the line under a pinned field is. */
-export const FIND_LINE_ABOVE = CELL;
 
 /** Where a list whose field sits under its tabs opens: at its top, the field in its tab. */
 const IN_TAB = { initialOffset: 0, minHeight: undefined } as const;

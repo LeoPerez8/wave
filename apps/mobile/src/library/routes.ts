@@ -24,7 +24,6 @@ import { noteScreen } from "@/log/appLog";
 import { artistPageSubject } from "@/catalog/artistHero";
 import { landOnOpenPage, withFlight } from "@/motion/pageFlight";
 import { albumPageSubject, PLAYING_ALBUM } from "@/nowPlaying/albumFlight";
-import { genrePageSubject } from "@/catalog/genrePage";
 import { playlistPageSubject } from "@/catalog/playlistPageSubject";
 import { prefetchOnRest } from "@/lib/prefetchOnRest";
 import { revealNowPlayingLink } from "@/nowPlaying/sheet";
@@ -199,8 +198,7 @@ export const openAlbum = (id: number, known?: AlbumRow | null, from?: DetailOpen
  */
 export const openArtist = (id: number, known?: ArtistRow | null, from?: DetailOpening): void =>
   open("artist", id, known, withFlight(integratedQuery(from), artistPageSubject(id)));
-export const openGenre = (id: number, known?: GenreRow | null): void =>
-  open("genre", id, known, withFlight("", genrePageSubject(id)));
+export const openGenre = (id: number, known?: GenreRow | null): void => open("genre", id, known);
 export const openPlaylist = (id: number, known?: PlaylistRow | null): void =>
   open("playlist", id, known, withFlight("", playlistPageSubject(id)));
 
@@ -287,13 +285,8 @@ export const openStatsDiscovery = (): void => router.push("/library/stats/discov
 /** Stats' Taste and Library page, its songs never played, and a decade's, by its first year. */
 export const openStatsTaste = (): void => router.push("/library/stats/taste");
 export const openStatsNeverPlayed = (): void => router.push("/library/stats/never-played");
-/** [songs] is how many it lists, for their places before they are read. */
-export const openStatsDecade = (decade: number, songs: number): void =>
-  router.push(
-    `/library/stats/decade/${decade}${withFlight(`?songs=${songs}`, statsDecadeSubject(decade))}` as `/library/stats/decade/${number}`,
-  );
-/** What the flight from a decade's bar to its page is called. */
-export const statsDecadeSubject = (decade: number): string => `stats-decade:${decade}`;
+export const openStatsDecade = (decade: number): void =>
+  router.push(`/library/stats/decade/${decade}`);
 
 /** A song as its stats page is opened: how its plays are found, and its names for the first frame. */
 export interface StatsOfSong {
@@ -308,11 +301,7 @@ export const readStatsOfSong = (param: string): StatsOfSong => JSON.parse(param)
 
 /** Listening History, opened at the play [id] (Go to this moment). */
 export const openHistoryAt = (id: number): void =>
-  router.push(
-    `/settings/history${withFlight(`?at=${id}`, historySubject(id))}` as "/settings/history",
-  );
-/** What the flight from a day to its play [id] in Listening History is called. */
-export const historySubject = (id: number): string => `history:${id}`;
+  router.push({ pathname: "/settings/history", params: { at: String(id) } });
 
 /** Changes the visible History month without adding another History screen to Back's stack. */
 export const openHistoryMonthAt = ({ start, latestPlayId }: ListeningHistoryMonth): void =>

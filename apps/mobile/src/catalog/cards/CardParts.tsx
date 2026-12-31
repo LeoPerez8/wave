@@ -76,14 +76,9 @@ export function CardDetail({
   lead,
   owner,
   swapKey,
-  words,
-  away = false,
 }: {
   children: string;
   lead?: ReactNode;
-  /** Where a flight finds the text, and whether its copy is on its way (`motion/flight.ts`). */
-  words?: FlightPlaceRef | undefined;
-  away?: boolean | undefined;
   /** Whose line it is, for [swapKey] in a recycled card. */
   owner?: string | undefined;
   /** What the line says, when it can come to say another thing: that one fades in. */
@@ -102,12 +97,11 @@ export function CardDetail({
         {text}
       </MotionSwap>
     );
-  const placed = leavesFrom(words, away, line, SHRINKS);
-  if (lead === undefined) return placed;
+  if (lead === undefined) return line;
   return (
     <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
       {lead}
-      {placed}
+      {line}
     </View>
   );
 }
@@ -135,8 +129,6 @@ export function CardRow({
   titleRef,
   titleAway = false,
   detail,
-  detailRef,
-  detailAway,
   detailState,
   spokenDetail = detail,
   onPress,
@@ -155,9 +147,6 @@ export function CardRow({
   /** Where a flight finds the title, and whether its copy is on its way (`motion/flight.ts`). */
   titleRef?: FlightPlaceRef | undefined;
   titleAway?: boolean | undefined;
-  /** The same for the detail line. */
-  detailRef?: FlightPlaceRef | undefined;
-  detailAway?: boolean | undefined;
   /** The title and what is said are as given: a playlist's name. */
   verbatim?: boolean | undefined;
   /** The second line; none leaves the title alone, centred at the same height. */
@@ -214,13 +203,7 @@ export function CardRow({
             </CardTitle>,
           )}
           {detail !== undefined && (
-            <CardDetail
-              lead={detailLead}
-              owner={title}
-              swapKey={detailState}
-              words={detailRef}
-              away={detailAway}
-            >
+            <CardDetail lead={detailLead} owner={title} swapKey={detailState}>
               {detail}
             </CardDetail>
           )}

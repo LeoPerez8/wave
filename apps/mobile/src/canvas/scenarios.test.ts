@@ -89,6 +89,7 @@ test("approved Canvas screens have deterministic populated states (#3060)", () =
     "approved-album-long-title": "/library/albums",
     "approved-library-six-categories": "/library",
     "approved-artist-detail": "/library/artists",
+    "artists-with-photos": "/library/artists",
     "approved-album-detail": "/library/albums",
     "approved-search-results": "/search",
     "approved-followed-artists": "/settings/followed-artists",

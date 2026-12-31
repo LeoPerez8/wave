@@ -16,9 +16,6 @@ const [{ GenreBarRow }, { familyGenreRowHeight, genreRowHeight }] = await loadWi
   ...nativeStubs(),
   "@tabler/icons-react-native/IconChevronDown": stubModule("export default 'chevron';"),
   "@/components/Text": stubModule("export const Text = 'words';"),
-  "./genreFlight": stubModule(
-    "const source = { fly() {} }; export const useGenreSource = () => source;",
-  ),
   "@/motion/Press": stubModule("export const Press = 'press';"),
   "@/theme/useThemeColor": stubModule("export const useThemeColor = () => 'accent';"),
   "./CheckCell": stubModule("export const CheckSpace = 'check', useCheck = () => undefined;"),

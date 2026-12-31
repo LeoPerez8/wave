@@ -44,7 +44,7 @@ const react = JSON.stringify(import.meta.resolve("react"));
 
 const [{ GenresList }] = await loadWithStubs<[typeof import("./GenresList.tsx")]>([url], {
   ...nativeStubs(),
-  ...stubImports([url], /^react$|^@wave\/|^\.\/genreView$/, {
+  ...stubImports([url], /^react$|^react-native-reanimated$|^@wave\/|^\.\/genreView$/, {
     "react-native": {
       View: '"view"',
       useWindowDimensions: `() => ({ fontScale: ${PHONE}.fontScale })`,
@@ -92,10 +92,6 @@ const [{ GenresList }] = await loadWithStubs<[typeof import("./GenresList.tsx")]
       browseOrder: "({ key }) => key",
     },
     "@/catalog/ListSpine": { ListSpine: "() => null" },
-    "@/motion/PartingRows": {
-      PartingRows: "({ children }) => children",
-      PartingRow: "({ children }) => children",
-    },
     "@/motion/rowArrivals": {
       useRowArrivals: `(() => {
         const arrivals = { arrivalOf: () => undefined, moveRow: undefined };

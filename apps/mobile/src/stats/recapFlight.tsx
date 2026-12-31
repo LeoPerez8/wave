@@ -100,6 +100,8 @@ export function useRecapFlight(
     const named = recapTitle(period, strings).toLowerCase().startsWith(headline.toLowerCase());
     const key = startSceneFlight(recapSubject(period), {
       ms: MOTION_MS.cardToPoster,
+      // The posters are laid out a moment after their screen mounts. Home stays there until then.
+      takeOffWithin: 400,
       still: (own) =>
         samePlace(measureRectNow(card.current), from) && landedInSight(own, POSTER_PART, false),
       draw: (own) => <RecapScene flight={own} card={{ from, ...face }} />,

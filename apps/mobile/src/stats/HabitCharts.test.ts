@@ -33,7 +33,6 @@ const [{ HoursMap }] = await loadWithStubs<[typeof import("./HabitCharts.tsx")]>
       'export const useThemeColor = (names) => Array.isArray(names) ? ["#ffffff", "#000000"] : "#222222";',
     ),
     "@/library/routes": stubModule("export const openHistoryAt = () => {};"),
-    "./dayFlight": stubModule("export const startDayFlight = () => {};"),
     "@/components/Text": stubModule('export const Text = "Text";'),
     "@/components/ScreenHeader": stubModule("export const useOverlayHeaderHeight = () => 80;"),
     "@/catalog/SwipeableRow": stubModule(`
