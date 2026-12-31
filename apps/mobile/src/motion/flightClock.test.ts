@@ -15,6 +15,9 @@ const [{ onFlightClock }] = await loadWithStubs<[typeof import("./flightClock.ts
   [import.meta.resolve("./flightClock.ts")],
   {
     "react-native-reanimated": stubModule("export const defineAnimation = (_, make) => make();"),
+    "react-native-worklets": stubModule(
+      "export const scheduleOnRN = (run, ...args) => run(...args); export const scheduleOnUI = scheduleOnRN;",
+    ),
   },
 );
 const start = (to: number, from: number, ms: number): Running => {
