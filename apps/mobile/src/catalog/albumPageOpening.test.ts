@@ -118,7 +118,7 @@ const [{ AlbumPage }, { FlightLayer }, flight, { startPageFlight }, { albumFligh
       ...flightStubs,
       "@/native/drawnTextSizes": phoneText,
       "react-native-reanimated": stubModule(`
-        export { FadeIn, FadeOut, FadeInDown, LinearTransition, ReduceMotion, useReducedMotion } from "${countingReanimated}";
+        export { FadeIn, FadeOut, FadeInDown, Keyframe, LinearTransition, ReduceMotion, useReducedMotion, withDelay } from "${countingReanimated}";
         export { useSharedValue, useAnimatedStyle, makeMutable, withTiming, Easing, interpolate, interpolateColor, LayoutAnimationConfig, createAnimatedComponent, default } from "${flightStubs["react-native-reanimated"]}";
       `),
       "@/motion/motionDuration": flightStubs["./motionDuration"]!,
