@@ -57,16 +57,21 @@ export const jumpWithRows = (list: JumpingList, index: number): void => {
 /** Reads the rows round a place, then calls back: `prepare` of the pages a list is read in. */
 export type PrepareRows = (index: number, ready: () => void) => void;
 
+/** Runs what it is given once the list's order has settled (`useOrderFade`). */
+export type WhenSettled = (run: () => void) => void;
+
 /**
  * Takes [list] to row [index] once [prepare] has read the rows there, and says when it has
  * [landed]. What is on screen stays until then: a song never shows without its text (#3358). A
- * place chosen meanwhile takes this one's.
+ * place chosen meanwhile takes this one's. [whenSettled] holds it while the list's order turns,
+ * which may begin as the rows are read.
  */
 export const goWithRows = (
   list: { readonly current: JumpingList | null },
   index: number,
   prepare: PrepareRows | undefined,
   landed: (() => void) | undefined,
+  whenSettled: WhenSettled = (run) => run(),
 ): void => {
   const go = () => {
     // A jump, not an animated scroll: scrolling through thousands of rows on
@@ -74,6 +79,6 @@ export const goWithRows = (
     if (list.current !== null) jumpWithRows(list.current, index);
     landed?.();
   };
-  if (prepare === undefined) go();
-  else prepare(index, go);
+  if (prepare === undefined) whenSettled(go);
+  else whenSettled(() => prepare(index, () => whenSettled(go)));
 };

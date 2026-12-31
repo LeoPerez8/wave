@@ -15,6 +15,7 @@ import { rowTransition } from "@/motion/rowTransition";
 import { useOrderFade } from "@/motion/useOrderFade";
 
 import { changedAbove, rowChange, type RowChange, type ShownList } from "./rowChange";
+import type { FingerLift } from "./useTurnTaps";
 
 /** What of a list's state its rows' motion follows; a list without it changes at once. */
 export type RowMotion = Partial<Pick<ShownList<unknown>, "sort" | "query" | "reorders">> & {
@@ -36,7 +37,7 @@ export function useRowMotion<T>(
   given: readonly T[],
   keyOf: (item: T, index: number) => string,
   motion: RowMotion | undefined,
-  whenLifted?: (run: () => void) => void,
+  finger?: Pick<FingerLift, "whenLifted" | "onRowTouch">,
 ) {
   const reduced = useReducedMotion();
   const sight = useScreenSight();
@@ -67,10 +68,11 @@ export function useRowMotion<T>(
     leave,
     inSight,
     listKey: turned,
+    whenSettled,
   } = useOrderFade(given, orders, {
     moves: !reduced,
     stays: chosen ? undefined : anchor,
-    whenLifted,
+    whenLifted: finger?.whenLifted,
   });
   const until = useSharedValue(0);
   const last = useRef(change);
@@ -99,6 +101,7 @@ export function useRowMotion<T>(
   );
   const arrived = change.kind === "moved" ? change.arrived : undefined;
   const follows = motion !== undefined;
+  const onRowTouch = finger?.onRowTouch;
   const wrap = useCallback(
     (row: ReactNode, key: string, turns = true): ReactNode => {
       if (!follows) return row;
@@ -112,12 +115,13 @@ export function useRowMotion<T>(
           comes={comes}
           entering={reduced ? undefined : comes ? enter : turns ? enterOrder : undefined}
           exiting={turns && !reduced ? leave : undefined}
+          onTouchStart={onRowTouch}
         >
           {row}
         </OrderRow>
       );
     },
-    [follows, arrived, inSight, turned, leave, enter, enterOrder, reduced],
+    [follows, arrived, inSight, turned, leave, enter, enterOrder, reduced, onRowTouch],
   );
   const listKey = useCallback(
     (item: T, index: number) => turned(keyOf(item, index)),
@@ -132,6 +136,7 @@ export function useRowMotion<T>(
     /** The same, from its own key. */
     turned,
     inSight,
+    whenSettled,
     sorted: chosen,
   };
 }
