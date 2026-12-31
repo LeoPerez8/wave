@@ -152,6 +152,10 @@ test("several removed at once are a stack of three, the first on top", async () 
   assert.deepEqual(copies(), ["d", "c", "b"]);
 });
 
+test("a long selection reads no more covers than the toast can show", () => {
+  assert.deepEqual([...coversOf(ALL).keys()], ["a", "b", "c", "d"]);
+});
+
 test("Undo on the way up turns the cover round where it is", async () => {
   await remove("b");
   await load();
