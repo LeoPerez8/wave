@@ -1,19 +1,13 @@
-import { MOTION_MS } from "@wave/core";
 import { useIsFocused } from "expo-router";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import Animated, {
-  Easing,
-  interpolate,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import Animated, { interpolate, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 
-import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
+import { useReducedMotion } from "@/motion/motionDuration";
 import { forgetLastSelection, useIsSelecting } from "@/selection/selection";
 import { SelectionChrome } from "@/selection/SelectionChrome";
 
 import { GlassTakenContext, SelectionTravelContext, TRAVEL } from "./selectionTravel";
+import { travelTo } from "./travelTo";
 
 const HIDDEN = {
   pointerEvents: "none",
@@ -66,10 +60,7 @@ export function SelectionLayer({
     }
     if (!changed) return;
     moved.current = true;
-    // The way back from half way takes half the time.
-    const duration = motionDuration(MOTION_MS.artworkSwap) * Math.abs(target - progress.get());
-    progress.set(withTiming(target, { ...timingConfig(duration), easing: Easing.linear }));
-    const timer = setTimeout(land, duration);
+    const timer = setTimeout(land, travelTo(progress, target));
     return () => clearTimeout(timer);
   }, [selecting, moves, focused, progress]);
 

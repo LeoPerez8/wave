@@ -133,9 +133,11 @@ export function GenreBarRow({
             )}
           </View>
           {line !== null && (
-            <Text variant="footnote" tone="secondary" numberOfLines={1}>
-              {line}
-            </Text>
+            <Animated.View style={beside}>
+              <Text variant="footnote" tone="secondary" numberOfLines={1}>
+                {line}
+              </Text>
+            </Animated.View>
           )}
           <View className="bg-separator" style={{ height: bar.height, marginTop: bar.gap }}>
             <View

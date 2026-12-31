@@ -20,17 +20,19 @@ const phone = globalThis as { waveReduced?: boolean; waveFocused?: boolean };
 /** Whether the screens inside are the focused ones, where a test says so. */
 const Focus = createContext<boolean | undefined>(undefined);
 Object.assign(globalThis, { waveFocusContext: Focus });
-const [{ SelectionLayer }, store, { ChromeGlass }] = await loadWithStubs<
+const [{ SelectionLayer }, store, { ChromeGlass }, { HiddenWhileSelecting }] = await loadWithStubs<
   [
     typeof import("./SelectionLayer.tsx"),
     typeof import("./selection.ts"),
     typeof import("../chrome/ChromeGlass.tsx"),
+    typeof import("./HiddenWhileSelecting.tsx"),
   ]
 >(
   [
     import.meta.resolve("./SelectionLayer.tsx"),
     import.meta.resolve("./selection.ts"),
     import.meta.resolve("../chrome/ChromeGlass.tsx"),
+    import.meta.resolve("./HiddenWhileSelecting.tsx"),
   ],
   {
     ...nativeStubs(),
@@ -209,6 +211,21 @@ test("a screen covered while the bar closes puts it away, and shows the player a
     focus(true);
     assert.deepEqual(shown(tree), ["player"]);
   });
+});
+
+test("a screen's title is gone before the heading shows, and moves with it", () => {
+  assert.ok(TRAVEL.title[1] <= TRAVEL.header[0]);
+  let tree!: ReactTestRenderer;
+  resetTimedAnimations();
+  act(() => {
+    tree = create(createElement(HiddenWhileSelecting, null, "Songs"));
+  });
+  assert.equal(timedAnimations(), 0);
+  act(start);
+  assert.equal(timedAnimations(), 1);
+  act(store.endSelection);
+  assert.equal(timedAnimations(), 2);
+  act(() => tree.unmount());
 });
 
 test("the bar's buttons rise one after another, all in place as the travel ends", () => {

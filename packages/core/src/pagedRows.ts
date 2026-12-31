@@ -18,7 +18,7 @@ export interface PagedRowsLimits {
 
 /**
  * Pages of 50 rows (a screen and a half of the S24+'s Songs list), one more
- * read each way, and three kept each way: at most 9 pages, 450 rows, held.
+ * read each way, and three kept each way: at most 9 pages, 450 rows, held, with a page of the order before.
  */
 export const PAGED_ROWS_LIMITS: PagedRowsLimits = { pageSize: 50, ahead: 1, keep: 3 };
 
@@ -39,6 +39,7 @@ export interface PagedRows<K, R> {
    * The list's keys, in order (each new read of it). Rows already read keep
    * showing in their keys' new places, and those near the screen are read again,
    * except [known]: rows read along with this order (a genre's first page, #601).
+   * The rows that were on screen stay held by key until the order after this one.
    */
   readonly setOrder: (keys: readonly K[], known?: readonly R[]) => void;
   /** Rows [start, end) of the list are on screen. */
@@ -75,6 +76,8 @@ export const createPagedRows = <K, R>(options: {
   /** Bumped by each new order: rows read for an older one are read again. */
   let order = 0;
   const held = new Map<K, Held<R>>();
+  /** What was on screen as this order came: a list may fade it out before it shows the new one. */
+  let leaving: readonly K[] = [];
   /** The keys being read, with the order each read was asked for. */
   const reading = new Map<K, number>();
   // Until the list says what it shows, the top of it.
@@ -129,7 +132,7 @@ export const createPagedRows = <K, R>(options: {
 
   /** Lets go of the rows of keys no longer near the screen (or no longer in the list). */
   const drop = (): void => {
-    const near = new Set<K>();
+    const near = new Set<K>(leaving);
     for (const page of pages(keep))
       for (const key of keys.slice(page * pageSize, (page + 1) * pageSize)) near.add(key);
     for (const key of held.keys()) if (!near.has(key)) held.delete(key);
@@ -137,6 +140,7 @@ export const createPagedRows = <K, R>(options: {
 
   return {
     setOrder: (next, known = []) => {
+      leaving = keys.slice(view.start, Math.min(view.end, view.start + pageSize));
       keys = next;
       order += 1;
       for (const row of known) held.set(keyOf(row), { row, order });
