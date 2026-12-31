@@ -32,7 +32,7 @@ import {
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { PlaylistCard, PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
-import { CatalogLine } from "@/catalog/CatalogLine";
+import { CountLine } from "@/catalog/CountLine";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { playlistCardRowHeight } from "@/catalog/playlistTileSize";
 import { EmptyState } from "@/components/EmptyState";
@@ -215,6 +215,7 @@ function PlaylistView({
         ? strings.collaborativePage.libraryDetail(count)
         : count
       : importProgressLine(progress, language));
+  const opens = { id: playlist.id, covers: playlist.artworkPaths };
   const detailState = download !== null ? "download" : progress !== null ? "import" : "count";
   const ring = importRing(progress);
   const marks = { pinned, collaborative, changed: collaboration?.unseen === true };
@@ -228,6 +229,7 @@ function PlaylistView({
         paths={playlist.thumbPaths}
         ring={ring}
         sleeves={false}
+        opens={opens}
         {...marks}
         {...press}
         {...moves}
@@ -242,6 +244,7 @@ function PlaylistView({
         size={tile}
         sleeves={false}
         nameInset={TILE_GRIP_INSET}
+        opens={opens}
         {...marks}
         {...press}
         {...moves}
@@ -506,7 +509,7 @@ function PlaylistsHeader({
       <LibraryInvites />
       <View className="flex-row flex-wrap items-center" style={{ columnGap: CELL * 2 }}>
         <View style={{ flexGrow: 1 }}>
-          <CatalogLine>{strings.playlists.playlistCount(count)}</CatalogLine>
+          <CountLine>{strings.playlists.playlistCount(count)}</CountLine>
         </View>
         <PlaylistsActions />
       </View>

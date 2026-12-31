@@ -242,7 +242,30 @@ export const mappingReanimated = stubModule(`
   export default { View, createAnimatedComponent };
 `);
 
+const still = "{ title: null, figure: null, cover: null, fly() {} }";
+const held = "({ children }) => children";
+/** The rows and pages a flight joins, where nothing flies: they show what they hold. */
+export const stillFlights = {
+  "@/motion/rowPage": stubModule(`
+    const page = ${still}, held = ${held};
+    export const useRowPage = () => page, CROSSING = [0, 1];
+    export const TitleEnd = held, CountEnd = held, PageBody = held;
+  `),
+  "@/motion/PartingRows": stubModule(`
+    export const PartingRows = ${held}, PartingRow = PartingRows, usePartRows = () => () => {};
+  `),
+  "@/motion/pushPage": stubModule(`
+    import { router } from "@/lib/timingRouter";
+    export const pushPage = path => router.push(path);
+  `),
+  "../playlistFlight": stubModule(`
+    const page = ${still};
+    export const usePlaylistSource = () => page;
+  `),
+};
+
 /** The native modules every primitive reaches, as plain host components and no-ops. */
+
 export const nativeStubs = (
   platform: "android" | "ios" | "web" = "web",
 ): Record<string, string> => ({
@@ -261,6 +284,7 @@ export const nativeStubs = (
     export const Platform = { OS: ${JSON.stringify(platform)} };
   `),
   "react-native-reanimated": countingReanimated,
+  ...stillFlights,
   // Every text and press reads the language (#2739); the phone's own needs the native module.
   "@/localisation/localisation": stubModule(`
     import { catalogueOf } from ${JSON.stringify(import.meta.resolve("@wave/core"))};

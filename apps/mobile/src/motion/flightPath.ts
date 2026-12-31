@@ -54,6 +54,32 @@ export const homeFrom = (
   };
 };
 
+/** The share of a growing copy's way in which what is beside it has to be under it. */
+const DIPS_BY = 0.18;
+
+/** A copy's path and where it is heading. */
+interface Going {
+  readonly leg: Pick<FlightLeg, "from" | "window" | "ease">;
+  readonly to: OverlayRect;
+}
+
+/**
+ * How far down a copy is moved from its own path to stay clear of [over], which grows across it: from
+ * beside that one it dips under its foot before the two could meet, and then follows the foot.
+ */
+export const keptUnder = (progress: number, own: Going, over: Going): number => {
+  "worklet";
+  const [start, end] = over.leg.window;
+  const dip = Math.max(0, Math.min(1, progress / (start + (end - start) * DIPS_BY)));
+  const foot = mix(over.leg.from.bottom, over.to.bottom, flightAt(progress, over.leg));
+  const below = mix(
+    own.leg.from.top - over.leg.from.bottom,
+    own.to.top - over.to.bottom,
+    dip * dip * (3 - 2 * dip),
+  );
+  return foot + below - mix(own.leg.from.top, own.to.top, flightAt(progress, own.leg));
+};
+
 /**
  * Where a copy laid out at the window's origin stands, [at] of the way along its path to [to].
  * [from] is its source as it was at takeoff, when that had moved or shrunk from the leg's own.

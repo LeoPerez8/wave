@@ -12,13 +12,14 @@ import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const at = (path: string) => import.meta.resolve(path);
-const [genre, { flights, endFlight }, { FlightEnd, FlightLayer }, { withFlight }] =
+const [genre, { flights, endFlight }, { FlightLayer }, { withFlight }, { CountEnd, TitleEnd }] =
   await loadWithStubs<
     [
       typeof import("./genreFlight.tsx"),
       typeof import("../motion/flight.ts"),
       typeof import("../motion/FlightLayer.tsx"),
       typeof import("../motion/pageFlight.ts"),
+      typeof import("../motion/rowPage.tsx"),
     ]
   >(
     [
@@ -26,10 +27,13 @@ const [genre, { flights, endFlight }, { FlightEnd, FlightLayer }, { withFlight }
       at("../motion/flight.ts"),
       at("../motion/FlightLayer.tsx"),
       at("../motion/pageFlight.ts"),
+      at("../motion/rowPage.tsx"),
     ],
     {
       ...flightStubs,
-      "expo-router": stubModule("export const useLocalSearchParams = () => ({});"),
+      "expo-router": stubModule(
+        "export const useLocalSearchParams = () => ({ flight: globalThis.__pageFlight });",
+      ),
       "@/theme/useThemeColor": stubModule(
         "export const useThemeColor = (token) => (Array.isArray(token) ? token.map(() => '#eee') : '#eee');",
       ),
@@ -47,17 +51,19 @@ function Row({ id }: { id: number | undefined }) {
   const part = (ref: unknown) => createElement("from" as never, { ref } as never);
   return createElement(Fragment, null, part(title), part(figure), part(bar));
 }
-const page = (flight: string) =>
-  createElement(
+const page = (flight: string) => {
+  Object.assign(globalThis, { __pageFlight: flight });
+  return createElement(
     Fragment,
     null,
-    createElement(FlightEnd, { flight, part: "name", size: 26 }, "Bossa Nova"),
+    createElement(TitleEnd, { title: "Bossa Nova", size: 26 } as never, "Bossa Nova"),
     createElement(
       genre.GenrePageBody,
-      { flight, lineAbove: 8 } as never,
-      createElement(genre.CountEnd, { flight } as never, "12 songs"),
+      { lineAbove: 8 } as never,
+      createElement(CountEnd, { line: "12 songs", size: 12 } as never, "12 songs"),
     ),
   );
+};
 let tree: ReactTestRenderer;
 const screen = (id: number | undefined, flight?: string) =>
   createElement(

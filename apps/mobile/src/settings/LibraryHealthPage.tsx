@@ -5,6 +5,9 @@ import { MotionBar } from "@/motion/MotionBar";
 import { MotionRow, MotionRows } from "@/motion/MotionRow";
 import { MotionSlot } from "@/motion/MotionSlot";
 import { MotionSwap } from "@/motion/MotionSwap";
+import { pushPage } from "@/motion/pushPage";
+import { leavesFrom } from "@/motion/flightPlace";
+import { useRowPage } from "@/motion/rowPage";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { useThemeColor } from "@/theme/useThemeColor";
 import {
@@ -44,7 +47,7 @@ import { Hairline } from "@/catalog/Hairline";
 import { SkeletonLine } from "@/catalog/SkeletonLine";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
-import { router } from "@/lib/timingRouter";
+import { BODY_SIZE } from "@/components/textVariants";
 import { useScreenContent } from "@/lib/screenTiming";
 import { ensureAutoFixWeek, useAutoFixWeek } from "@/library/autoFix";
 import { ensureEntrySwaps, useEntrySwaps } from "@/library/entrySwaps";
@@ -114,14 +117,16 @@ const PLAYLIST_LIST = {
   onlineOnly: "online-only",
 } as const satisfies { readonly [P in PlaylistProblem]: string };
 
+type HealthList =
+  HealthProblem | "left" | "swapped" | "genres-updated" | (typeof PLAYLIST_LIST)[PlaylistProblem];
+
+const healthListPath = (list: HealthList): string => `/settings/library-health/${list}`;
+
 /**
  * Opens a problem's list (or the songs left as they are, a Playlists row's list, the entries
  * swapped or the genres replaced on their own).
  */
-const openHealthList = (
-  list:
-    HealthProblem | "left" | "swapped" | "genres-updated" | (typeof PLAYLIST_LIST)[PlaylistProblem],
-): void => router.push(`/settings/library-health/${list}`);
+const openHealthList = (list: HealthList): void => pushPage(healthListPath(list));
 
 /**
  * What the rows need besides the counts, as the page and its lists share it: the network, Fix
@@ -315,6 +320,7 @@ export function LibraryHealthPage() {
                       <SettingsPageRow
                         title={row.title}
                         summary={row.summary}
+                        opens={healthListPath(row.list)}
                         onPress={() => openHealthList(row.list)}
                       />
                     </>
@@ -489,6 +495,7 @@ function ProblemRow({
     <ProblemRowFrame
       label={[h.problems[problem], figure, source].filter(Boolean).join(", ")}
       disabled={count === null}
+      opens={healthListPath(problem)}
       onOpen={() => openHealthList(problem)}
       figure={
         figure === null ? (
@@ -535,6 +542,7 @@ function ProblemRow({
 function ProblemRowFrame({
   label,
   disabled,
+  opens,
   onOpen,
   figure,
   name,
@@ -543,6 +551,8 @@ function ProblemRowFrame({
 }: {
   label: string;
   disabled: boolean;
+  /** The list's page, titled with [name], which flies there. */
+  opens: string;
   onOpen: () => void;
   figure: ReactNode;
   name: string;
@@ -550,6 +560,7 @@ function ProblemRowFrame({
   button: { label: string; disabled: boolean; onPress: () => void } | null;
 }) {
   const frame = useRowFrame();
+  const page = useRowPage(opens, { name: { text: name, size: BODY_SIZE } });
   return (
     <View>
       <Hairline />
@@ -562,14 +573,21 @@ function ProblemRowFrame({
           accessibilityRole="button"
           accessibilityLabel={label}
           disabled={disabled}
-          onPress={onOpen}
+          onPress={() => {
+            page.fly();
+            onOpen();
+          }}
           haptic="selection"
         >
           <View style={{ minWidth: COUNT_WIDTH, alignItems: "flex-end" }}>{figure}</View>
           <View className="flex-1">
-            <Text variant="body" weight={500}>
-              {name}
-            </Text>
+            {leavesFrom(
+              page.title,
+              page.nameAway,
+              <Text variant="body" weight={500}>
+                {name}
+              </Text>,
+            )}
             {line}
           </View>
         </Press>
@@ -680,6 +698,7 @@ function PlaylistProblemRow({
     <ProblemRowFrame
       label={[p.problems[problem], figure, source].join(", ")}
       disabled={false}
+      opens={healthListPath(PLAYLIST_LIST[problem])}
       onOpen={open}
       figure={
         <MotionSwap swapKey={figure} align="end">

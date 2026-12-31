@@ -206,7 +206,7 @@ function LibraryPlaylistHead({
   return (
     <PlaylistHead
       model={{
-        cover: { kind: "mosaic", paths: playlist.artworkPaths },
+        cover: { kind: "mosaic", paths: playlist.artworkPaths, small: playlist.thumbPaths },
         onCoverPress: abilities.changeImage ? () => openPlaylistCoverCard(playlist) : undefined,
         coverOverlay: <ImportCoverRing playlistId={playlist.id} cover={cover} />,
         title: playlist.name,

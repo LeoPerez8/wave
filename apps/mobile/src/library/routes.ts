@@ -25,6 +25,7 @@ import { artistPageSubject } from "@/catalog/artistHero";
 import { landOnOpenPage, withFlight } from "@/motion/pageFlight";
 import { albumPageSubject, PLAYING_ALBUM } from "@/nowPlaying/albumFlight";
 import { genrePageSubject } from "@/catalog/genrePage";
+import { playlistPageSubject } from "@/catalog/playlistPageSubject";
 import { prefetchOnRest } from "@/lib/prefetchOnRest";
 import { revealNowPlayingLink } from "@/nowPlaying/sheet";
 
@@ -201,7 +202,7 @@ export const openArtist = (id: number, known?: ArtistRow | null, from?: DetailOp
 export const openGenre = (id: number, known?: GenreRow | null): void =>
   open("genre", id, known, withFlight("", genrePageSubject(id)));
 export const openPlaylist = (id: number, known?: PlaylistRow | null): void =>
-  open("playlist", id, known);
+  open("playlist", id, known, withFlight("", playlistPageSubject(id)));
 
 /** The playlist [id] in place of the screen showing: an accepted invite's preview becomes it. */
 export const replaceWithPlaylist = (id: number): void => {

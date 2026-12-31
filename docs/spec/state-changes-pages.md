@@ -84,6 +84,18 @@ rows and the player.
 - A playlist's history moves the same way as its days, search and filters change it. The search field
   stays mounted throughout, so it keeps the keyboard.
 
+## Playlists, and rows named as their page (#3332)
+
+- **A playlist opens from its mosaic.** The four covers of the row or card tapped part, grow and join
+  again as the page's cover, with the name and the count beside them, while the other playlists make
+  way. The small covers stay until the page's large ones are drawn. A playlist with its own picture
+  grows whole. The name keeps below the cover all the way. Back takes them home.
+- **A row becomes the page it names.** In Library, Settings and Library Health, the row's name rises
+  into the page's title and its count goes to the line above the list, as the other rows part. A row
+  that opens a page of another name (About) moves nothing.
+- Only what the page shows the same is carried. A count that the page words differently ("3 of 12
+  songs"), a name long enough to wrap and a playlist with no covers fade in with the page.
+
 ## Appearance, Looks and Downloads (#3316)
 
 - **A Look.** The tapped card grows until it is the whole app, already in the Look's colours: its

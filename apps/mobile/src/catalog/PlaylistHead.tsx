@@ -4,21 +4,30 @@ import type { ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
-import { CELL, grid } from "@/catalog/grid";
-import { Mosaic } from "@/catalog/Mosaic";
+import { CELL } from "@/catalog/grid";
+import { PlaylistCover, playlistCoverSize } from "@/catalog/playlistFlight";
 import { LineWithActions, PlayShuffle } from "@/catalog/PlayShuffle";
 import { HiddenSkeletonBox, HiddenSkeletonLine, PlayShuffleSkeleton } from "@/catalog/Skeletons";
 import { CompactTitleMark } from "@/components/CompactTitle";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
+import { CATALOG_SIZE, TITLE1_SIZE } from "@/components/textVariants";
 import { useLocalisation } from "@/localisation/localisation";
 import { Crossfade } from "@/motion/Crossfade";
+import { FlightEnd } from "@/motion/FlightLayer";
 import { MotionSwap } from "@/motion/MotionSwap";
+import { usePageFlight } from "@/motion/pageFlight";
 import { Press } from "@/motion/Press";
+import { CountEnd, TitleEnd } from "@/motion/rowPage";
 
 /** A playlist's cover: its songs' mosaic (a Library playlist's) or its own artwork. */
 export type PlaylistHeadCover =
-  | { readonly kind: "mosaic"; readonly paths: readonly string[] }
+  | {
+      readonly kind: "mosaic";
+      readonly paths: readonly string[];
+      /** The same covers as a row shows them, for until these load. */
+      readonly small?: readonly string[] | undefined;
+    }
   | { readonly kind: "artwork"; readonly url: string | null };
 
 /**
@@ -57,17 +66,24 @@ export interface PlaylistHeadModel {
 export function PlaylistHead({ model }: { model: PlaylistHeadModel }) {
   const { strings } = useLocalisation();
   const { width } = useWindowDimensions();
-  const size = width - grid.margin * 2;
+  const flight = usePageFlight();
+  const size = playlistCoverSize(width);
   const radius = largeCoverRadius(size);
   const { cover, onCoverPress, title, maker, onMenu, play, loading = false } = model;
   const art =
     cover === undefined ? (
       <HiddenSkeletonBox width={size} height={size} radius={radius} />
     ) : cover.kind === "mosaic" ? (
-      <Mosaic owner="head" paths={cover.paths} size={size} radius={radius} />
+      <PlaylistCover small={cover.small} paths={cover.paths} size={size} />
     ) : (
       <Artwork uri={cover.url ?? undefined} size={size} radius={radius} />
     );
+  const picture = (
+    <FlightEnd flight={flight} part="cover" radius={radius}>
+      {art}
+      {model.coverOverlay}
+    </FlightEnd>
+  );
   const menu = onMenu !== null && (
     <IconButton
       icon={IconDots}
@@ -80,10 +96,7 @@ export function PlaylistHead({ model }: { model: PlaylistHeadModel }) {
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
       <Crossfade swapKey={cover === undefined ? "loading" : "cover"}>
         {onCoverPress === undefined ? (
-          <View>
-            {art}
-            {model.coverOverlay}
-          </View>
+          picture
         ) : (
           <Press
             accessibilityRole="button"
@@ -93,8 +106,7 @@ export function PlaylistHead({ model }: { model: PlaylistHeadModel }) {
             opensMenu
             onPress={onCoverPress}
           >
-            {art}
-            {model.coverOverlay}
+            {picture}
           </Press>
         )}
       </Crossfade>
@@ -104,9 +116,11 @@ export function PlaylistHead({ model }: { model: PlaylistHeadModel }) {
             <HiddenSkeletonLine lineHeight={34} width="70%" />
           ) : (
             <CompactTitleMark>
-              <Text verbatim variant="title1" accessibilityRole="header">
-                {title}
-              </Text>
+              <TitleEnd title={title} size={TITLE1_SIZE}>
+                <Text verbatim variant="title1" accessibilityRole="header">
+                  {title}
+                </Text>
+              </TitleEnd>
             </CompactTitleMark>
           )}
         </Crossfade>
@@ -124,11 +138,13 @@ export function PlaylistHead({ model }: { model: PlaylistHeadModel }) {
               </View>
             ) : (
               <LineWithActions actions={menu}>
-                <MotionSwap swapKey={model.furniture}>
-                  <Text variant="catalog" tone="secondary" tabular>
-                    {model.furniture}
-                  </Text>
-                </MotionSwap>
+                <CountEnd line={model.furniture} size={CATALOG_SIZE} dissolves>
+                  <MotionSwap swapKey={model.furniture}>
+                    <Text variant="catalog" tone="secondary" tabular>
+                      {model.furniture}
+                    </Text>
+                  </MotionSwap>
+                </CountEnd>
               </LineWithActions>
             )}
           </Crossfade>

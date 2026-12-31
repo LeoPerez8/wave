@@ -5,7 +5,7 @@ import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { catalogueOf } from "@wave/core";
 
-import { loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts";
+import { loadWithStubs, stillFlights, stubImports, stubModule } from "../perf/renderHarness.ts";
 
 const pushed: string[] = [];
 Object.assign(globalThis, {
@@ -67,6 +67,7 @@ const [{ default: SettingsScreen }] = await loadWithStubs<
     "@/settings/settingNeeds": { useSettingNeeds: "() => globalThis.settingsSearchTest.needs" },
     "@/theme/useThemeColor": { useThemeColor: '() => "grey"' },
   }),
+  ...stillFlights,
   "react-native-reanimated": stubModule('export default { ScrollView: "scroll" };'),
 });
 

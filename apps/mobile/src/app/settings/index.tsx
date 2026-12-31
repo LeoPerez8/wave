@@ -26,6 +26,8 @@ import { useRenderCount } from "@/perf/perf";
 import { SettingsPageRow } from "@/settings/SettingsPage";
 import { FindFrame, FindHead, NoMatch, useFindInList } from "@/library/FindInPlaylist";
 import { MotionRow, MotionRows } from "@/motion/MotionRow";
+import { PartingRow, PartingRows } from "@/motion/PartingRows";
+import { pushPage } from "@/motion/pushPage";
 import { useSettingNeeds } from "@/settings/settingNeeds";
 import { useSettingsSummaries } from "@/settings/settingsSummaries";
 import { InstallNowButton } from "@/updates/InstallNowButton";
@@ -60,7 +62,9 @@ const SettingsIndexRow = memo(function SettingsIndexRow({
       icon={icon}
       glyphColor={glyphColor}
       trailing={page === "about" ? <InstallNowButton /> : undefined}
-      onPress={() => router.push(route)}
+      // About Wave opens Version History, which has its own title.
+      opens={page === "about" ? undefined : route}
+      onPress={() => pushPage(route)}
     />
   );
 });
@@ -79,32 +83,36 @@ function SettingsPageRows({ summaries }: { summaries: Record<SettingsPage, strin
   const { strings } = useLocalisation();
   const glyphColor = useThemeColor("secondary");
   return (
-    <StagedSections name="SettingsRows" estimate={grid.row * 3}>
-      {settingsGroups(strings).map(({ heading, pages }, index) => (
-        <View
-          key={heading ?? "about"}
-          style={{ paddingTop: index === 0 ? FIRST_GROUP_GAP : GROUP_GAP }}
-        >
-          {heading === null ? null : (
-            <View style={{ paddingBottom: CELL }}>
-              <CatalogLine header>{heading}</CatalogLine>
-            </View>
-          )}
-          <Hairline />
-          {pages.map(({ page, title, route, icon }) => (
-            <SettingsIndexRow
-              key={page}
-              page={page}
-              title={title}
-              summary={summaries[page]}
-              icon={icon}
-              glyphColor={glyphColor}
-              route={route}
-            />
-          ))}
-        </View>
-      ))}
-    </StagedSections>
+    <PartingRows>
+      <StagedSections name="SettingsRows" estimate={grid.row * 3}>
+        {settingsGroups(strings).map(({ heading, pages }, index) => (
+          <View
+            key={heading ?? "about"}
+            style={{ paddingTop: index === 0 ? FIRST_GROUP_GAP : GROUP_GAP }}
+          >
+            {heading === null ? null : (
+              <View style={{ paddingBottom: CELL }}>
+                <CatalogLine header>{heading}</CatalogLine>
+              </View>
+            )}
+            <Hairline />
+            {pages.map(({ page, title, route, icon }, place) => (
+              // Its place among all the rows: no group has a hundred.
+              <PartingRow key={page} index={index * 100 + place}>
+                <SettingsIndexRow
+                  page={page}
+                  title={title}
+                  summary={summaries[page]}
+                  icon={icon}
+                  glyphColor={glyphColor}
+                  route={route}
+                />
+              </PartingRow>
+            ))}
+          </View>
+        ))}
+      </StagedSections>
+    </PartingRows>
   );
 }
 

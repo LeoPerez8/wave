@@ -27,8 +27,6 @@ type Props<A> = {
   cover?: (detail: A) => string | null | undefined;
   /** The gone state's message, when "its files are gone" isn't why (a deleted playlist). */
   goneMessage?: string;
-  /** The flight that brings the title from the row tapped (`ScreenHeader`). */
-  titleFlight?: string | undefined;
   children: (detail: A) => ReactNode;
 };
 
@@ -44,7 +42,6 @@ export function DetailFrame<A>({
   compactTitle,
   cover,
   goneMessage,
-  titleFlight,
   children,
 }: Props<A>) {
   const { strings } = useLocalisation();
@@ -61,7 +58,6 @@ export function DetailFrame<A>({
       />
       <ScreenHeader
         actions={detail != null && actions?.(detail)}
-        titleFlight={titleFlight}
         title={detail != null && title !== undefined ? title(detail) : undefined}
       />
       <Crossfade

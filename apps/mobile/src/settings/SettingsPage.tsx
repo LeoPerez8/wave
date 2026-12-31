@@ -13,9 +13,11 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { SettingsRow } from "@/components/SettingsRow";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import { BODY_SIZE } from "@/components/textVariants";
 import { StagedSections } from "@/components/StagedSections";
 import { useListScroll } from "@/lib/useListScroll";
 import { Press } from "@/motion/Press";
+import { PageBody, useRowPage } from "@/motion/rowPage";
 
 import { SETTINGS_GLYPH_GAP, SettingsGlyph } from "./SettingsGlyph";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
@@ -144,24 +146,26 @@ export function SettingsPageScreen({
     <View className="flex-1 bg-background">
       <PageTopGradient />
       <ScreenHeader title={pageTitle(id, strings)} />
-      <HeldAnimatedScrollView
-        ref={scrollRef}
-        scrollEventThrottle={16}
-        refreshControl={refreshControl}
-        contentContainerStyle={{
-          paddingHorizontal: grid.margin,
-          paddingBottom: SECTION_GAP + previewBarRoom,
-          gap,
-        }}
-      >
-        <StagedSections
-          name="SettingsSections"
-          estimate={contiguousRows ? grid.row : SECTION_ESTIMATE}
-          gap={gap}
+      <PageBody>
+        <HeldAnimatedScrollView
+          ref={scrollRef}
+          scrollEventThrottle={16}
+          refreshControl={refreshControl}
+          contentContainerStyle={{
+            paddingHorizontal: grid.margin,
+            paddingBottom: SECTION_GAP + previewBarRoom,
+            gap,
+          }}
         >
-          {children}
-        </StagedSections>
-      </HeldAnimatedScrollView>
+          <StagedSections
+            name="SettingsSections"
+            estimate={contiguousRows ? grid.row : SECTION_ESTIMATE}
+            gap={gap}
+          >
+            {children}
+          </StagedSections>
+        </HeldAnimatedScrollView>
+      </PageBody>
     </View>
   );
 }
@@ -181,7 +185,7 @@ export function SettingsEditorScreen({
     <View className="flex-1 bg-background">
       <PageTopGradient />
       <ScreenHeader title={pageTitle(id, strings)} actions={actions} />
-      {children}
+      <PageBody>{children}</PageBody>
     </View>
   );
 }
@@ -206,6 +210,7 @@ export const SettingsPageRow = memo(function SettingsPageRow({
   wrapSummary = false,
   animateSummary = false,
   destructive = false,
+  opens,
   onPress,
 }: {
   title: string;
@@ -218,6 +223,8 @@ export const SettingsPageRow = memo(function SettingsPageRow({
   leading?: ReactNode;
   disabled?: boolean;
   accessibilityHint?: string;
+  /** The page a tap opens (`pushPage`), when it has this row's title: the title goes there. */
+  opens?: string | undefined;
   onPress: () => void;
 } & (
   | {
@@ -227,6 +234,7 @@ export const SettingsPageRow = memo(function SettingsPageRow({
     }
   | { icon?: undefined; glyphColor?: undefined }
 )) {
+  const page = useRowPage(opens, { name: { text: title, size: BODY_SIZE } });
   return (
     <View>
       <View className="flex-row items-center" style={{ gap: CELL }}>
@@ -237,11 +245,16 @@ export const SettingsPageRow = memo(function SettingsPageRow({
           accessibilityState={disabled ? { disabled: true } : undefined}
           accessibilityHint={accessibilityHint}
           disabled={disabled}
-          onPress={onPress}
+          onPress={() => {
+            page.fly();
+            onPress();
+          }}
           haptic="selection"
         >
           <SettingsRow
             label={title}
+            labelRef={opens === undefined ? undefined : page.title}
+            labelAway={page.nameAway}
             line={summary}
             animateLine={animateSummary}
             lineLines={wrapSummary ? undefined : 1}

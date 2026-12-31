@@ -76,12 +76,22 @@ export type FlightDrawing =
       readonly weight?: 300 | 400 | 500 | 600 | undefined;
       /** Letter spacing at the larger of the two sizes, in dp. */
       readonly tracking?: number | undefined;
+      /** [colour], or a tone of the theme; the foreground when both are left out. */
       readonly colour?: string | undefined;
+      readonly tone?: "secondary" | undefined;
     }
   /** A plain shape, by its colour. */
   | { readonly shape: string }
-  /** Anything else (a glyph, a wrapped verse), laid out at `from`'s box and stretched to `to`'s. */
-  | { readonly node: () => ReactElement };
+  /**
+   * Anything else (a glyph, a wrapped verse), laid out at `from`'s box and stretched to `to`'s. One
+   * that [waits] calls `onDrawn` once it shows, as an image does by itself.
+   */
+  | { readonly node: (copy: FlightCopy) => ReactElement; readonly waits?: boolean | undefined };
+
+export interface FlightCopy {
+  readonly progress: SharedValue<number>;
+  readonly onDrawn: () => void;
+}
 
 export interface FlightPart {
   readonly draw: FlightDrawing;
@@ -94,6 +104,8 @@ export interface FlightPart {
   readonly lift?: number | undefined;
   /** How far its path swings to the right at the middle, in dp. */
   readonly swing?: number | undefined;
+  /** The part it never touches: it dips under that one's foot first, and stays there as it grows. */
+  readonly under?: string | undefined;
 }
 
 export interface FlightPlan {
@@ -379,6 +391,16 @@ const retarget = (
 ): void => {
   "worklet";
   toNow.set(withTiming({ ...rect }, timingConfig(ms * (1 - progress.get()))));
+};
+
+/** Whether what [key] brings as [name] is a text that [reads] so. */
+export const flightBrings = (
+  key: string,
+  name: string,
+  reads: (text: string) => boolean,
+): boolean => {
+  const draw = flights.get().get(key)?.parts[name]?.draw;
+  return draw !== undefined && "text" in draw && reads(draw.text);
 };
 
 /** The copy of [name] is on screen (`FlightLayer`). */
