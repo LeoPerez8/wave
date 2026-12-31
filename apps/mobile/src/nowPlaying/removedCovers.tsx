@@ -89,7 +89,7 @@ const stacked = (
   part: (cover: Cover) => FlightPart | undefined,
 ): Record<string, FlightPart> =>
   Object.fromEntries(
-    covers.toReversed().flatMap((cover) => {
+    [...covers].reverse().flatMap((cover) => {
       const made = part(cover);
       return made === undefined ? [] : [[cover.key, made]];
     }),
@@ -147,7 +147,7 @@ function RemovedCovers({ removal: { id, covers } }: { removal: Removal }) {
     >
       {covers
         .map((cover, at) => <WaitingCover key={cover.key} id={id} cover={cover} left={STEP * at} />)
-        .toReversed()}
+        .reverse()}
     </View>
   );
 }
