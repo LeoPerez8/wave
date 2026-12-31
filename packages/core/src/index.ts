@@ -4155,9 +4155,11 @@ export {
   topNamedSong,
 } from "./titleArtistQuery.ts";
 export type { NamedSong, SplitSongs } from "./titleArtistQuery.ts";
+export { likeliestArtist, restOfName } from "./artistCompletion.ts";
 export {
   SEARCH_FILTERS,
   searchFilterSections,
+  searchFilterShifts,
   searchSongParts,
   toggleSearchFilter,
 } from "./searchFilters.ts";

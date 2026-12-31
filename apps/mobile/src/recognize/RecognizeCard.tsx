@@ -12,7 +12,7 @@ import {
   SPRINGS,
   ICON,
 } from "@wave/core";
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { use, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import IconStar from "@tabler/icons-react-native/IconStar";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
 import { AppState, Linking, PixelRatio, View } from "react-native";
@@ -56,13 +56,19 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useLoadedInLibrary } from "@/ytmusic/libraryFinder";
 import { cancelYtDownload, downloadYtSong, useYtDownloadStatus } from "@/ytmusic/YtDownloads";
 import type { NativeYtSong } from "@/native/waveYtMusic";
-import { openOverlay } from "@/overlay/overlay";
+import { openOverlay, OverlayId, whenOverlayCloses } from "@/overlay/overlay";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { resolveRecognitionSave } from "./resolveRecognitionSave";
 import { hasMicrophone } from "./microphone";
 import { createRecognizeEntry } from "./recognizeEntry";
 import { recognizeDeps } from "./recognizeDeps";
+import {
+  finishRecognizeGrowth,
+  foldRecognize,
+  recognizeGrowing,
+  RecognizeLanding,
+} from "./RecognizeGrowth";
 import {
   startRecognizeSession,
   type RecognizeNative,
@@ -143,7 +149,9 @@ const entry = createRecognizeEntry<NativeYtSong>({
     const source = opening.kind === "capture" ? opening.source : "auto";
     const native = recognizeNative;
     if (native === null) return closed();
+    const flight = recognizeGrowing();
     const handle = openOverlay({
+      ...(flight === undefined ? {} : { flight }),
       label: currentLocalisation().strings.playbackText.recognizeSong,
       render: (close) => (
         <RecognizeCard
@@ -151,6 +159,7 @@ const entry = createRecognizeEntry<NativeYtSong>({
           source={source}
           match={match}
           tileTap={tileTap}
+          grows={flight !== undefined}
           close={close}
           onClosed={closed}
         />
@@ -175,6 +184,7 @@ function RecognizeCard({
   source: initialSource,
   match,
   tileTap,
+  grows,
   close,
   onClosed,
 }: {
@@ -183,6 +193,8 @@ function RecognizeCard({
   match: RecognizeMatch<NativeYtSong> | null;
   /** The tile session the Listening notification handed over, which the card follows. */
   tileTap: number | null;
+  /** It grows from Search's button, and goes back into it. */
+  grows: boolean;
   close: () => void;
   onClosed: () => void;
 }) {
@@ -274,6 +286,14 @@ function RecognizeCard({
   // Leaving Wave stops capture, but Android's permission and consent dialogs only pause
   // it. A denied card stays for the settings round trip below.
   const listening = card.kind === "listening";
+  const id = use(OverlayId);
+  useEffect(
+    () => (grows && id !== undefined ? whenOverlayCloses(id, foldRecognize) : undefined),
+    [grows, id],
+  );
+  useEffect(() => {
+    if (grows && !listening) finishRecognizeGrowth();
+  }, [grows, listening]);
   useEffect(() => {
     if (!listening) return;
     const subscription = AppState.addEventListener("change", (state) => {
@@ -475,7 +495,11 @@ export function RecognizeCardContent({
                   <RecognizedStar song={star} title={view.title} starred={starred} />
                 )}
               </View>
-              {view.listening && <ListeningWave />}
+              {view.listening && (
+                <RecognizeLanding>
+                  <ListeningWave />
+                </RecognizeLanding>
+              )}
             </View>
           </MotionSlot>
         </View>

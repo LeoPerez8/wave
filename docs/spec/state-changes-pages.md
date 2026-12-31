@@ -79,6 +79,23 @@ rows and the player.
   pairs its covers by row, so a narrowed grid mostly fades.
 - The A–Z spine fades as it comes and goes, but rows take their new width at once: easing it would lay
   out every row on every frame.
+- **A chosen filter comes to the front (#3331).** Its pill slides to the start of the row, which scrolls there, as its section
+  goes to the top of the results: rows already in sight slide up, and those further down rise into
+  place together. Turning it off sends the pill back, from wherever it is. The pills never change
+  places for a screen reader, so its focus stays on the one tapped.
+- **Recognize grows from its button (#3339).** The button's five bars spread along the field, move as
+  sound does and go down to the card, which forms round them; the card's own wave takes over. Wave
+  listens from the tap, and the card can be cancelled from then too. The bars aren't a level meter: the
+  microphone's level isn't read for them. Closing the card while it listens plays it all back, from
+  wherever it is. A result, or any reason it can't listen, shows the card at once and ends the motion.
+  Opened from anywhere else, the card just fades in.
+- **Search completes an artist (#3339).** As an artist's name is typed, the rest shows dimmed in the
+  field. A tap on it or a swipe right writes it in, turning from dimmed to ink; nothing else ever does.
+  - It is the Library artist with the most songs among those found that start that way. Once a whole
+    name is typed, a longer one isn't offered. It comes with the results, so no key waits for it.
+  - It hides with a selection, with the caret inside the text, without the keyboard, and while the
+    keyboard is still turning the letters into others (pinyin), whose draft isn't what was meant.
+  - A right-to-left name isn't offered, because its rest wouldn't stand after what's typed.
 - In Search, Show all and the filters slide and fade the Library's rows. Typing never does, because
   the results change with each letter.
 - A playlist's history moves the same way as its days, search and filters change it. The search field
