@@ -1,13 +1,15 @@
-import { homeListeningWeek } from "@wave/core";
+import { drawnTextScale, homeListeningWeek, tabNameScale, textEm } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
-import { CELL } from "@/catalog/grid";
+import { CELL, grid } from "@/catalog/grid";
 import { useReducedMotion } from "@/motion/motionDuration";
 import { MotionSwap } from "@/motion/MotionSwap";
 import { visibleCellTransition } from "@/motion/visibleCellTransition";
 import { TitledSection } from "@/catalog/TitledSection";
 import { Text } from "@/components/Text";
+import { CAPTION_SIZE, heldText } from "@/components/textVariants";
+import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { useStatsListening } from "@/stats/hooks";
 import { HomeSectionSpace } from "./HomeSectionSpace";
 import { useSnapshotted } from "./homeSnapshot";
@@ -17,11 +19,23 @@ export function HomeStats() {
   const { strings, language } = useLocalisation();
   const reduced = useReducedMotion();
   const input = useSnapshotted("stats", useStatsListening("week"));
+  const { width } = useWindowDimensions();
+  const grown = drawnTextScale(useDrawnTextSizes(), CAPTION_SIZE);
   if (input === undefined) return <HomeSectionSpace id="stats" />;
   const week = homeListeningWeek(input, language);
+  // The days' names stay on one line, so the bars stand on one: the chart goes under the total when
+  // they don't fit beside it, and they give up what they grew where even that is too narrow.
+  const page = width - 2 * grid.margin;
+  const names = week.days.map(({ label }) => label ?? "");
+  const scale = tabNameScale(names, { room: page / names.length, fontScale: grown });
+  const held = heldText("caption", scale, grown);
+  const day = Math.max(...names.map(textEm)) * CAPTION_SIZE * scale;
   return (
     <TitledSection title={strings.home.sections.stats} open={statsTitleAction(strings, "week")}>
-      <View className="flex-row flex-wrap items-center justify-between" style={{ gap: CELL * 2 }}>
+      <View
+        className="flex-row flex-wrap items-center justify-between"
+        style={{ columnGap: CELL, rowGap: CELL * 2 }}
+      >
         <View
           accessible
           accessibilityLabel={[
@@ -41,7 +55,7 @@ export function HomeStats() {
         </View>
         <View
           className="flex-row items-end"
-          style={{ gap: CELL / 2, flexGrow: 1, minWidth: CELL * 19 }}
+          style={{ flexGrow: 1, minWidth: Math.min(page, day * names.length) }}
         >
           {week.days.map((day) => (
             <View
@@ -60,7 +74,7 @@ export function HomeStats() {
                   borderRadius: CELL / 2,
                 }}
               />
-              <Text variant="footnote" tone="secondary">
+              <Text variant="caption" weight={500} tone="secondary" numberOfLines={1} {...held}>
                 {day.label}
               </Text>
             </View>
