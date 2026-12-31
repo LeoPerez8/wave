@@ -173,6 +173,13 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
     durationMs: number,
   ): Promise<boolean>;
   playThemeReveal?(): Promise<void>;
+  /**
+   * Puts a picture of the view [tag] over it, as last drawn, once its scroll has stopped; false
+   * when it couldn't be taken in time. One that stands already is kept.
+   */
+  coverList?(tag: number): Promise<boolean>;
+  /** Fades that picture out over [durationMs], once what changed under it is drawn; 0 for at once. */
+  uncoverList?(durationMs: number): Promise<void>;
   phoneStorage?(): Promise<PhoneStorage>;
   /**
    * A native Playlists list's delta (#2252), converted and applied off the UI thread to the

@@ -6,8 +6,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import type { ScrollViewProps } from "react-native";
-import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
+import { View, type ScrollViewProps } from "react-native";
 
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 
@@ -19,30 +18,21 @@ const useHeld = (held: QueueHold["held"] | null) =>
   useSyncExternalStore(held?.subscribe ?? never, () => held?.get() ?? false);
 
 /**
- * The Queue's list as one view, which a reorder far down it fades by [whole] and which takes no
- * touch while it is [held]. Only this and the scroll view draw again as it is held: a finger
+ * The Queue's list, which takes no touch while it is [held]. Only this and the scroll view draw again as it is held: a finger
  * already on the list stops scrolling it too.
  */
 export function HeldQueueList({
   held,
-  whole,
   children,
 }: {
   held: QueueHold["held"];
-  whole: SharedValue<number>;
   children: ReactNode;
 }) {
   const still = useHeld(held);
-  const fading = useAnimatedStyle(() => ({ opacity: whole.get() }));
   return (
-    <Animated.View
-      // The sticky bar stands over the rows, which would show through it on the way.
-      needsOffscreenAlphaCompositing
-      pointerEvents={still ? "none" : "auto"}
-      style={[{ flex: 1 }, fading]}
-    >
+    <View className="flex-1" pointerEvents={still ? "none" : "auto"}>
       <Held value={held}>{children}</Held>
-    </Animated.View>
+    </View>
   );
 }
 

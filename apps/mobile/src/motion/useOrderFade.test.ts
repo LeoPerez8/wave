@@ -99,17 +99,6 @@ const run = (animation: ReturnType<typeof now.leave>) => {
   };
 };
 const moving = () => [now.enter(), leaving()].map((it) => "opacity" in it.animations);
-/** A list [at.jump] from where it goes, and how often its hold was taken and given back. */
-const far = (jump = -500) => {
-  const at = { jump, taken: 0, given: 0 };
-  const options: Options = {
-    moves: true,
-    jump: { get: () => at.jump } as Options["jump"],
-    hold: { take: () => void at.taken++, give: () => void at.given++ },
-  };
-  return { at, options };
-};
-
 beforeEach(async () => {
   await act(async () => tree?.unmount());
   tree = undefined;
@@ -206,78 +195,24 @@ test("the new rows are unseen from the change that brings them until they have c
   assert.equal(unseen(), false);
 });
 
-test("a list that has to scroll fades as one view, and swaps and scrolls unseen", async () => {
-  const { at, options } = far();
-  await show("abc", 0, options);
-  await turn("cab", 1, options);
-  assert.equal(at.taken, 1);
-  await play(0.5);
-  assert.deepEqual([now.rows, now.whole.get()], ["abc", 0.5]);
-  await play(1);
-  assert.deepEqual([now.rows, now.whole.get()], ["cab", 0]);
-  assert.deepEqual(moving(), [false, false], "no row fades of its own");
-  assert.equal(unseen(), false, "the view alone hides them");
-  // Android has yet to scroll: nothing shows, however many frames it takes.
-  await frame(10);
-  await play(1);
-  assert.equal(now.whole.get(), 0);
-  at.jump = 0;
-  await frame();
-  await play(0.5);
-  assert.deepEqual([now.whole.get(), at.given], [0.5, 0]);
-  await play(1);
-  assert.deepEqual([now.whole.get(), at.given], [1, 1]);
-});
-
-test("an order that comes as the list fades out is the one it comes back with", async () => {
-  const { at, options } = far();
-  await show("abc", 0, options);
-  await turn("cab", 1, options);
-  await turn("bca", 2, options);
-  await play(1);
-  assert.deepEqual([now.rows, now.whole.get()], ["abc", 0], "never back with the old rows");
-  await play(1);
-  assert.equal(now.rows, "bca");
-  at.jump = 0;
-  await frame(DRAWN);
-  await play(1);
-  assert.deepEqual([now.whole.get(), at.given], [1, 1]);
-});
-
-test("a list whose scroll Android never tells of shows again", async () => {
-  const { at, options } = far();
-  await show("abc", 0, options);
-  await turn("cab", 1, options);
-  await play(1);
-  await frame(40);
-  await play(1);
-  assert.deepEqual([now.whole.get(), at.given], [1, 1]);
-});
-
 test("rows that the phone never fades show and take touches again", async (t) => {
-  const { at, options } = far(0);
-  await show("abc", 0, options);
+  await show("abc", 0);
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  await turn("cab", 1, options);
+  await turn("cab", 1);
   assert.equal(unseen(), true);
   await act(async () => t.mock.timers.tick(2000));
   await uiThread();
-  assert.deepEqual([unseen(), at.given], [false, 1]);
+  assert.equal(unseen(), false);
   assert.deepEqual(moving(), [false, false]);
 });
 
-test("a list put out of sight as it turns is whole, and free, at once", async () => {
-  for (const swapped of [false, true]) {
-    const { at, options } = far();
-    await show("abc", 0, options);
-    await turn("cab", 1, options);
-    await play(swapped ? 1 : 0.5);
-    await show("cab", 1, { ...options, moves: false });
-    await uiThread();
-    assert.deepEqual([now.rows, now.whole.get(), at.given], ["cab", 1, 1]);
-    await act(async () => tree?.unmount());
-    tree = undefined;
-  }
+test("a list put out of sight as it turns is whole at once", async () => {
+  await show("abc", 0);
+  await turn("cab", 1);
+  await show("cab", 1, { moves: false });
+  await uiThread();
+  assert.deepEqual([now.rows, unseen()], ["cab", false]);
+  assert.deepEqual(moving(), [false, false]);
 });
 
 test("a song removed as it comes in leaves from what it shows", async () => {
