@@ -285,6 +285,8 @@ export type { PositionReport, ScrubTouch, VerticalSlop } from "./position.ts";
 export {
   HOLD_SKIP_REPEAT_MS,
   HOLD_SKIP_STEP_MS,
+  HOLD_SKIP_MARKS,
+  holdSkipRing,
   holdSkipSeconds,
   holdSkipStep,
 } from "./holdSkip.ts";

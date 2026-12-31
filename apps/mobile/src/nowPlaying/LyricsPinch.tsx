@@ -12,6 +12,7 @@ import { View } from "react-native";
 import { GestureDetector, useNativeGesture, usePinchGesture } from "react-native-gesture-handler";
 import Animated, {
   makeMutable,
+  useAnimatedProps,
   measure,
   scrollTo,
   useAnimatedRef,
@@ -29,6 +30,7 @@ import { countInteraction } from "@/lib/interactionCounts";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { setLyricsScale, useLyricsScale } from "@/settings/lyricsScale";
 
+import { lyricsEdges } from "./lyricsEdges";
 import { LyricsSizePill, type LyricsSizePillState } from "./LyricsSizePill";
 
 /** Title2 and Body (global.css): a lyric line's size and its translation's, before the pinch. */
@@ -159,6 +161,7 @@ export function PinchableLyrics({
   scale,
   scroll,
   sungTop,
+  sungBottom = null,
   sungLine = null,
   linesTop,
   onPinchStart,
@@ -170,6 +173,8 @@ export function PinchableLyrics({
   scale: SharedValue<number>;
   scroll: AnimatedRef<Animated.ScrollView>;
   sungTop: SharedValue<number> | null;
+  /** Where the sung line ends, which the fade at the edges keeps clear of. */
+  sungBottom?: SharedValue<number> | null;
   sungLine?: AnimatedRef<View> | null;
   linesTop: SharedValue<number>;
   onPinchStart?: (sung: boolean) => void;
@@ -182,6 +187,17 @@ export function PinchableLyrics({
 >) {
   const offset = useScrollOffset(scroll);
   const viewHeight = useSharedValue(0);
+  // Android draws the fade over the lyrics alone, so the ground behind them stays whole.
+  const edges = useAnimatedProps(() => {
+    const top = sungTop?.get() ?? -1;
+    return {
+      fadingEdgeLength: lyricsEdges(
+        offset.get(),
+        viewHeight.get(),
+        top < 0 || sungBottom === null ? null : { top, bottom: sungBottom.get() },
+      ),
+    };
+  });
   const anchor = useSharedValue<Anchor | null>(null);
   /** What the size pill shows; set on the UI thread, read by the pill alone. */
   const pill = useSharedValue<LyricsSizePillState | null>(null);
@@ -298,6 +314,7 @@ export function PinchableLyrics({
             <Animated.ScrollView
               ref={scroll}
               {...scrollProps}
+              animatedProps={edges}
               onScrollBeginDrag={() => {
                 countInteraction("scroll");
                 onScrollBeginDrag?.();

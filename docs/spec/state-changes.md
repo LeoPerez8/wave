@@ -113,3 +113,13 @@ left edge.
   or another song's lyrics, takes nothing back.
 - Words travel above the growing card, never inside it, so none is cut. A card opened from More
   insights or by a screen reader has no line to lift and fades in.
+
+## Held skip and the lyrics' edges (#3337)
+
+- **Skip comet.** Each jump of a held Next or Previous lights a mark round the button and a trail runs
+  to it. A full turn is one minute, and Previous turns the other way. The seconds stay above the
+  button, since the finger hides part of the ring. With Remove animations the marks light with no trail.
+- **Soft edges.** Lyrics lose strength near the header and the progress bar and stay sharp between
+  them. It is a gradient, not a blur, which would be worked out again on every frame of a scroll. The
+  sung line is never dimmed: a fade shrinks as that line nears it. The first line shows whole until
+  the lyrics are scrolled.

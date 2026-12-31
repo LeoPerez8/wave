@@ -80,6 +80,8 @@ export const MOTION_MS = {
   coverToToast: 640,
   /** A held lyric line becoming the title of its note, and back to its place. */
   verseToNote: 620,
+  /** The trail round a held skip button running to the mark a jump lit. */
+  skipComet: 240,
   /** A Look's card growing into the whole app, and the app going back into it. */
   lookOpening: 680,
 } as const;

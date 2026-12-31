@@ -75,14 +75,14 @@ interface TitleRow {
 let taken: { readonly lyrics: object; readonly lines: readonly number[] } | null = null;
 
 /** Whether a line is on its way back, so its place must hold still. */
-export const verseComesBack = (): boolean => flights.get().get(FLIGHT)?.heading === "from";
+export const verseComesBack = (): boolean => flights.get().get(FLIGHT)?.towards === "from";
 
 const linesAway = (lyrics: object): string => {
   const flight = flights.get().get(FLIGHT);
   if (taken?.lyrics !== lyrics || flight === undefined) return "";
   // They stay until their copies are drawn over them.
   const leaving = flight.stage === "waiting" || flight.stage === "loading";
-  return leaving && flight.heading === "to" ? "" : taken.lines.join();
+  return leaving && flight.towards === "to" ? "" : taken.lines.join();
 };
 
 const NONE: ReadonlySet<number> = new Set();

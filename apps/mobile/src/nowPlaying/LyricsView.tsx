@@ -684,6 +684,7 @@ function SyncedLyrics({
   } | null>(null);
   // Where the sung line and the first line sit, for a pinch on the UI thread (`PinchableLyrics`).
   const sungTop = useSharedValue(-1);
+  const sungBottom = useSharedValue(-1);
   const linesTop = useSharedValue(0);
   const sungMark = useAnimatedRef<View>();
   // The line a pinch holds still keeps the mark while the song moves on to the next one.
@@ -740,9 +741,11 @@ function SyncedLyrics({
   /** Tells a pinch where the sung line and the first line sit now. */
   const publishTops = useCallback((): void => {
     const at = currentIndex.current;
-    sungTop.set(at < 0 ? -1 : (offsets.current[at]?.y ?? -1));
+    const line = at < 0 ? undefined : offsets.current[at];
+    sungTop.set(line?.y ?? -1);
+    sungBottom.set(line === undefined ? -1 : line.y + line.height);
     linesTop.set(offsets.current[0]?.y ?? 0);
-  }, [sungTop, linesTop]);
+  }, [sungTop, sungBottom, linesTop]);
 
   // Translation can add or remove height above the sung line. Remember its old
   // content coordinate so the layout callback can compensate the scroll once.
@@ -880,6 +883,7 @@ function SyncedLyrics({
       scale={scale}
       scroll={scroll}
       sungTop={sungTop}
+      sungBottom={sungBottom}
       sungLine={sungMark}
       linesTop={linesTop}
       onPinchStart={onPinchStart}

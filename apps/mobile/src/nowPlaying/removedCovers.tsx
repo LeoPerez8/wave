@@ -266,7 +266,7 @@ export function useRemovedCovers({
           else landFlight(flight, key, to);
         }
     if (back === null || back.id === brought.current) return;
-    if (!entries.some(({ key }) => back.keys.includes(key))) return;
+    if (!entries.some(({ key }) => restored.has(key))) return;
     brought.current = back.id;
     const out = OUT + back.id;
     const parts = stacked(back.covers, (cover) => {
@@ -283,7 +283,7 @@ export function useRemovedCovers({
         parts,
         onEnd: () => endFlight(BACK + back.id),
       });
-  }, [entries, back, active, coverAt]);
+  }, [entries, back, restored, active, coverAt]);
 
   return { away, restored, end: endReturns };
 }
