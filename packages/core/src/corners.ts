@@ -16,7 +16,7 @@ export const RADIUS = {
   choice: 12,
   /** Recap's one corner, tiles and share images included. */
   recap: 16,
-  /** Dialog and menu cards, the spine's plate, and a toast of more than one line. */
+  /** Dialog and menu cards, and a toast of more than one line. */
   overlay: 24,
 } as const;
 

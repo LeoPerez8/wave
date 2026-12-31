@@ -12,3 +12,12 @@ export const spineLetterChange = (
   const target = layout.slots[index]?.target;
   return target?.letter === previous ? undefined : target;
 };
+
+/** The place [letter] has on the spine; the first where it has none. Runs on the UI thread. */
+export const spinePlaceOf = (layout: SpineLayout, letter: string): number => {
+  "worklet";
+  return Math.max(
+    0,
+    layout.slots.findIndex((slot) => slot.letter === letter),
+  );
+};

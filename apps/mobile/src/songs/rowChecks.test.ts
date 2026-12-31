@@ -123,7 +123,7 @@ const [{ SongList }, { useDragSelect }, { useListSelection }, { AccessibilityInf
         "react-native-gesture-handler": { GestureDetector: "({ children }) => children" },
         "@/library/SpineHead": { SpineRow: "({ children }) => children" },
         "./stagedRows": { useStagedRows: "(data) => data" },
-        "./useRowMotion": { useRowMotion: "() => ({ wrap: (row) => row })" },
+        "./useRowMotion": { useRowMotion: "() => ({ wrap: (row) => row, walking: null })" },
         "./useRowDirections": { useRowDirections: "() => ({})" },
         "@/library/favorites": { useFavoriteIds: none, useFavoriteWithoutFileVideos: none },
         "@/lib/screenSight": { useSightedStore: "(_, get) => get()" },

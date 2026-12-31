@@ -33,7 +33,7 @@ const [{ SongList, SongPreview }] = await loadWithStubs<[typeof import("./SongLi
       "@/library/SpineHead": { SpineRow: "({ children }) => children" },
       "@/lib/stagedCount": { useStagedCount: "(plan) => plan[0]" },
       "./stagedRows": { useStagedRows: "(data) => data" },
-      "./useRowMotion": { useRowMotion: "() => ({ wrap: (row) => row })" },
+      "./useRowMotion": { useRowMotion: "() => ({ wrap: (row) => row, walking: null })" },
       "./useSongRows": {
         useSongRows: `({ selection, decorateRow }) => ({
         render: (item, index) => decorateRow(null, item, index),

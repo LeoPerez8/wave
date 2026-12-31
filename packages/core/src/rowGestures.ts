@@ -21,6 +21,15 @@ export interface RowSwipeSides {
  */
 const FLICK_BACK_VELOCITY = 600;
 
+/** How much of the way to arming a row dragged [translationX] dp has gone, 0 to 1. */
+export const rowSwipeReach = ({
+  translationX,
+  width,
+}: Pick<SkipSwipe, "translationX" | "width">): number => {
+  "worklet";
+  return Math.min(1, Math.abs(translationX) / (width / 3));
+};
+
 /**
  * The side a row dragged [translationX] dp (negative is left) is armed
  * towards: past a third of its [width], or null before. Crossing it is the
@@ -31,7 +40,7 @@ export const rowSwipeArmed = ({
   width,
 }: Pick<SkipSwipe, "translationX" | "width">): RowSwipeSide | null => {
   "worklet";
-  if (Math.abs(translationX) < width / 3) return null;
+  if (rowSwipeReach({ translationX, width }) < 1) return null;
   return translationX < 0 ? "left" : "right";
 };
 

@@ -265,7 +265,7 @@ export function GenresList({ empty }: { empty: string }) {
     <ReadList waited={waited}>
       <ListOrNothing empty={stored.length === 0 ? empty : null}>
         <FindFrame find={find} of="genres">
-          <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
+          <View collapsable={false} className="flex-1">
             <PartingRows>
               <AnimatedLegendList
                 {...legendProps}

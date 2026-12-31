@@ -108,7 +108,6 @@ spacing:
   spine-inset: "24px"
   spine-hit: "48px"
   spine-slot: "16px"
-  spine-plate: "80px"
 components:
   entry-row:
     textColor: "{colors.foreground}"
@@ -142,12 +141,6 @@ components:
     width: "{spacing.spine}"
   alphabet-spine-active:
     textColor: "{colors.accent}"
-  alphabet-spine-plate:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.foreground}"
-    typography: "{typography.index}"
-    size: "{spacing.spine-plate}"
-    rounded: "{rounded.overlay}"
 ---
 
 # Design system: Wave
@@ -244,7 +237,7 @@ choice, not a new size token.
 
 | Role / class                     | Size / line height | Weight and use                                                                                                                          |
 | -------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Index / `text-index`             | 56 / 64            | 300; A-Z plate letter only                                                                                                              |
+| Index / `text-index`             | 56 / 64            | 300; an artist's initial                                                                                                                |
 | Large title / `text-large-title` | 26 / 32            | 300; tab-screen title and Home's Wave mark line                                                                                         |
 | Title 1 / `text-title1`          | 28 / 34            | 300; pushed-screen and detail-page title                                                                                                |
 | Album title / `text-album-title` | 23 / 27            | 300, beside the cover on the Album page                                                                                                 |
@@ -333,7 +326,7 @@ The A–Z spine sits 24dp in from the right edge, not on it, to stay clear of An
 
 ## Elevation & Depth
 
-Content stays flat, without shadows or elevation. Depth comes from the tone ramp, artwork, the Now Playing gradient and the optional page gradient. Glass belongs to what floats: tab bar, Search pill, mini player, selection chrome, DJ action bar, the spine plate, dialogs, menus, picker sheets, photo cropper and toast.
+Content stays flat, without shadows or elevation. Depth comes from the tone ramp, artwork, the Now Playing gradient and the optional page gradient. Glass belongs to what floats: tab bar, Search pill, mini player, selection chrome, DJ action bar, dialogs, menus, picker sheets, photo cropper and toast.
 
 **Glass** (all the floating surfaces listed above): a live blur of the content underneath, a slight lens-like refraction at the rounded edge with a specular rim lit from the top left, and the `surface` tone laid over it so text stays legible. It is native (`modules/wave-glass`, RenderEffect + AGSL on the RenderThread) and sized for 120 Hz; blur, refraction, tint and rim are tuned in Settings › Glass (defaults in Core `GLASS_SETTINGS`), and refraction 0 is the blur + tint + rim fallback. See `docs/glass-spike.md`. Below Android 12 (no RenderEffect) glass is an opaque `surface`.
 
@@ -367,7 +360,7 @@ not permission to round content containers.
 | tile        | 6dp                         | Tile covers and DJ square tiles                                       |
 | large cover | `max(6, side * 6 / 136)` dp | Detail heads, Now Playing and Recognize's result                      |
 | choice      | 12dp                        | Play-action choices inside menus                                      |
-| overlay     | 24dp                        | Dialog/menu cards, spine plate and multiline toasts                   |
+| overlay     | 24dp                        | Dialog/menu cards and multiline toasts                                |
 | recap       | 16dp                        | One fixed Recap corner radius, including tiles and share compositions |
 | full        | Half the smaller side       | Artist circles, pills and round buttons                               |
 
@@ -678,8 +671,8 @@ Wave's signature move: a thin column of tracked letters (Spine, graphite) on the
 - **Fixed places.** Every letter has its place, A to Z then `#` (where Core files names that start with a digit, a symbol or a non-Latin letter), so "M" sits at the same height in Artists, Albums and Songs and stays there after a scan. A list sorted Z to A gets the spine the same way up: `#`, then Z to A. A letter the list has is drawn; a missing one is a 2dp graphite dot that jumps to the next letter the list has (Core's `spineLayout`). Long lists only (24 rows and at least two letters, Core's `spineEntries`).
 - **Fit.** Each place is 16dp tall when there is room. The spine is centred in the list's height above the floating chrome, and when 27 places don't fit they shrink and only every other (or every third…) present letter is drawn, the rest dots. Spine letters follow the system font size up to 1.3×, then thin out instead of overflowing.
 - **Scrub.** The touch target is 48dp wide and the rows stay clear of it (see Layout). A touch on the spine jumps the list to the letter under the finger (Core's `spineSlotAt`) and moves on with it, once per letter change: a selection haptic, the letter on the spine turns teal, and the list jumps (no animated scroll: scrolling through thousands of rows on the way would trail the finger). The gesture runs on the UI thread; the JS thread only hears where the finger is and acts when the letter changes.
-- **The plate.** Beside the finger, 16dp left of the touch target, an 80dp glass plate with the overlay corner, wider for a date, holds the letter (Index, ink), with no shadow. It follows the finger on the UI thread, centred on it and kept within the spine's height, and leaves the list in view so you see the rows you are landing on. It fades in at its final size over 140 ms and out in half that, with reduce motion too.
-- **Accessibility.** A single adjustable control ("Alphabet index", hint "Swipe up or down to jump to a letter"). Increment and decrement step to the letter after or before the one at the top of the list on screen (Core's `spineStep`), and the new letter becomes the control's value and is announced. The plate is hidden from screen readers.
+- **The curve.** While a finger holds the spine, the places near the chosen one grow and move off the edge in a curve (`src/catalog/spineCurve.ts`): a chosen letter is 3.4 times its size with its near side 64dp from the spine's middle, a chosen year or month 2.2 times. Words stay 8dp inside the screen, and where they are thinned out only the chosen hidden one shows. The rows' ends dim under it with the ground's colour. It runs on the UI thread, opens over 140 ms and closes in half that, and is mounted only meanwhile.
+- **Accessibility.** A single adjustable control ("Alphabet index", hint "Swipe up or down to jump to a letter"). Increment and decrement step to the letter after or before the one at the top of the list on screen (Core's `spineStep`), and the new letter becomes the control's value and is announced. The curve is hidden from screen readers.
 
 ### Empty State
 

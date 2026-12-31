@@ -363,9 +363,6 @@ export interface PlaylistQuiet {
   readonly retry: () => void;
 }
 
-/** Its rows fade in as they are sorted or come back; Find has a motion of its own (`moveMatch`). */
-const FOLLOWED = {};
-
 /**
  * A playlist's head and songs as its page draws them, whatever they were read from
  * (`PlaylistPageModel`).
@@ -385,6 +382,8 @@ export interface PlaylistSongs {
   readonly entries: readonly PlaylistPageEntry[] | undefined;
   /** They're in the playlist's own order, which a drag changes; false while a sort shows. */
   readonly customOrder: boolean;
+  /** The order chosen, by a key of its own; left out where there is only one. */
+  readonly sort?: string | undefined;
   /** Sorted by release date: each row shows its year. */
   readonly releaseDates?: PlaylistDates | undefined;
   /**
@@ -485,6 +484,7 @@ export function PlaylistItems({
   entries: items,
   customOrder,
   releaseDates,
+  sort,
   spine: datePlaces,
   members: shownMembers,
   skeletons,
@@ -766,6 +766,8 @@ export function PlaylistItems({
     const timer = setTimeout(() => filtering.set(false), duration);
     return () => clearTimeout(timer);
   }, [found, order.length, skeletons, anchored, filtering, reduceMotion, nativeRows, drag, screen]);
+  // Find has a motion of its own (`moveMatch`).
+  const followed = useMemo(() => ({ sort, reorders: true }), [sort]);
   const exitMatch = useCallback(
     (frame: ExitAnimationsValues) => {
       "worklet";
@@ -1252,7 +1254,7 @@ export function PlaylistItems({
           scrollEventThrottle={16}
           className="flex-1"
           stagedRows
-          motion={FOLLOWED}
+          motion={followed}
           data={data}
           keyExtractor={itemKey}
           song={song}

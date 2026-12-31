@@ -17,7 +17,7 @@ export const MOTION_MS = {
   playerControl: 170,
   /** The Now Playing artwork trading across a directional curved boundary. */
   artworkSwap: 390,
-  /** A press's sink and dim, a card or toast coming in, the A–Z spine's plate. */
+  /** A press's sink and dim, a card or toast coming in, the A–Z spine's curve. */
   tap: 140,
   /**
    * A row leaving its list (a swipe action that removes it, a reorder stepping aside), a toast
@@ -89,6 +89,8 @@ export const MOTION_MS = {
   rowToPage: 560,
   /** A tapped playlist's covers parting, growing and joining as its page's cover, and back. */
   mosaicToPage: 680,
+  /** A song list's rows in sight walking to a new order, and its index changing with them. */
+  rowsWalk: 640,
   /** An accepted invite's bar folding into your picture, which then rises to the members line. */
   inviteFold: 340,
   inviteRise: 560,

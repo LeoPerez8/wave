@@ -93,7 +93,7 @@ export const countingReanimated = stubModule(`
     return { get: () => value, set: write, get value() { return value; }, set value(next) { write(next); } };
   };
   export const useSharedValue = initial => useState(() => makeMutable(initial))[0];
-  export const useDerivedValue = read => ({ get value() { return read(); } });
+  export const useDerivedValue = read => ({ get: read, get value() { return read(); } });
   // Read live, as a phone's UI thread would apply it: each property reads the values now.
   // One handle per hook for its whole life, as Reanimated keeps it; it reads the latest updater.
   export const useAnimatedStyle = read => {
@@ -106,6 +106,8 @@ export const countingReanimated = stubModule(`
     box.read = read;
     return box.style;
   };
+  export const useAnimatedProps = read => read();
+  export const useAnimatedReaction = () => {};
   export const withDelay = (ms, value) => value;
   export const withTiming = (value, config, done) => {
     // Nothing moves here, so none ends by itself: a test ends the latest one with this.
@@ -115,7 +117,10 @@ export const countingReanimated = stubModule(`
     (globalThis.__waveTimedDurations ??= []).push(config?.duration);
     return value;
   };
-  export const withSpring = value => value;
+  export const withSpring = (value, config, done) => {
+    globalThis.__waveSpringDone = done;
+    return value;
+  };
   export const withSequence = (...values) => values.at(-1);
   const View = props => createElement("view", props);
   export default { View, createAnimatedComponent };
@@ -284,6 +289,10 @@ export const nativeStubs = (
     export const Platform = { OS: ${JSON.stringify(platform)} };
   `),
   "react-native-reanimated": countingReanimated,
+  "react-native-svg": stubModule(`
+    export const Svg = "Svg", Path = "Path", Circle = "Circle";
+    export default Svg;
+  `),
   ...stillFlights,
   // Every text and press reads the language (#2739); the phone's own needs the native module.
   "@/localisation/localisation": stubModule(`

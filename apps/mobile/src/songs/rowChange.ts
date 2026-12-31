@@ -3,6 +3,8 @@ export interface ShownList<T> {
   readonly rows: readonly T[];
   /** The order chosen, by a key of its own; left out where the list doesn't know of one. */
   readonly sort?: string | undefined;
+  /** Its rows may also change places under the same order (a playlist's own, release dates coming in). */
+  readonly reorders?: boolean | undefined;
   /** Find's words; empty while it narrows nothing. */
   readonly query: string;
 }
@@ -11,8 +13,8 @@ export interface ShownList<T> {
 export type RowChange =
   /** The whole list changed at once: nothing in it can be followed. */
   | { readonly kind: "none" }
-  /** Another order: nearly every row is elsewhere, so what shows now fades in. */
-  | { readonly kind: "sorted" }
+  /** Another order was [chosen]: the rows walk to it. One that came by itself fades in. */
+  | { readonly kind: "sorted"; readonly chosen: boolean }
   /** Rows went or came: those that stay close up or make room, and [arrived] fade in. */
   | { readonly kind: "moved"; readonly arrived: ReadonlySet<string> };
 
@@ -61,11 +63,13 @@ export const rowChange = <T>(
   keyOf: (item: T, index: number) => string,
 ): RowChange => {
   if (before.rows === now.rows) return NONE;
-  if (before.sort !== now.sort) return { kind: "sorted" };
+  if (before.sort !== now.sort) return { kind: "sorted", chosen: true };
   if (before.query !== now.query) return { kind: "moved", arrived: NO_KEYS };
   const grown = now.rows.length - before.rows.length;
-  if (grown === 0 && now.sort === undefined)
-    return reordered(before.rows.map(keyOf), now.rows.map(keyOf)) ? { kind: "sorted" } : NONE;
+  if (grown === 0 && (now.sort === undefined || now.reorders))
+    return reordered(before.rows.map(keyOf), now.rows.map(keyOf))
+      ? { kind: "sorted", chosen: false }
+      : NONE;
   if (grown === 0 || Math.abs(grown) > FEW || before.rows.length === 0) return NONE;
   const [longer, shorter] = grown > 0 ? [now.rows, before.rows] : [before.rows, now.rows];
   const extra = new Set<string>();

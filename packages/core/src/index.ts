@@ -495,7 +495,7 @@ export type {
   PlaylistPlace,
   PlaylistRemoval,
 } from "./playlists.ts";
-export { resolveRowSwipe, rowSwipeArmed } from "./rowGestures.ts";
+export { resolveRowSwipe, rowSwipeArmed, rowSwipeReach } from "./rowGestures.ts";
 export type { RowSwipeSide, RowSwipeSides } from "./rowGestures.ts";
 export {
   currentLyricIndex,

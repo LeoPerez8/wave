@@ -15,6 +15,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -22,7 +23,6 @@ import {
 import { View, type AccessibilityActionEvent, type AccessibilityActionInfo } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
-  type SharedValue,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -41,6 +41,7 @@ import { ACTION_ICONS } from "@/playback/actionIcons";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CELL } from "./grid";
+import { LimitRing, LimitWords, type SwipeTravel } from "./SwipeLimit";
 
 /** What one swipe direction of a song row runs: an entry of the row's long-press menu. */
 export interface SwipeSide {
@@ -111,29 +112,39 @@ export const swipeAccessibility = (
 
 /**
  * What a swipe uncovers on [side]'s edge: the action's icon and short label,
- * Primary, Secondary for a star, or red for a removal; full strength once armed.
+ * Primary, Secondary for a star, or red for a removal. While a finger drags the row, [travel]
+ * closes a ring round the icon and swaps the label once letting go runs the action.
  */
 function Uncovered({
   action,
   edge,
   clear = false,
+  travel,
 }: {
   action: SwipeSide;
   edge: "start" | "end";
   clear?: boolean;
+  travel: SwipeTravel | undefined;
 }) {
   const tone = swipeActionTone(action.action);
   const colour = useThemeColor(tone);
   const Icon = action.icon ?? ACTION_ICONS[action.action];
   return (
     <View
-      className={`absolute inset-0 flex-row items-center ${clear ? "" : "bg-fill"} ${edge === "start" ? "justify-start" : "justify-end"}`}
+      className={`absolute inset-0 items-center ${clear ? "" : "bg-fill"} ${edge === "start" ? "flex-row" : "flex-row-reverse"}`}
       style={{ gap: CELL, paddingHorizontal: CELL * 2 }}
     >
-      <Icon size={ICON.settings.size} color={colour} strokeWidth={ICON.button.stroke} />
-      <Text variant="body" weight={500} tone={tone} numberOfLines={1}>
-        {action.label}
-      </Text>
+      <View className="items-center justify-center" style={{ width: CELL * 5, height: CELL * 5 }}>
+        <Icon size={ICON.settings.size} color={colour} strokeWidth={ICON.button.stroke} />
+        {travel === undefined ? null : <LimitRing travel={travel} icon={Icon} colour={colour} />}
+      </View>
+      {travel === undefined ? (
+        <Text variant="body" weight={500} tone={tone} numberOfLines={1}>
+          {action.label}
+        </Text>
+      ) : (
+        <LimitWords travel={travel} label={action.label} tone={tone} edge={edge} />
+      )}
     </View>
   );
 }
@@ -148,11 +159,11 @@ function ClearUncovered({
   edge,
   offsetX,
   width,
-}: {
+  travel,
+}: SwipeTravel & {
   action: SwipeSide;
   edge: "start" | "end";
-  offsetX: SharedValue<number>;
-  width: SharedValue<number>;
+  travel: SwipeTravel | undefined;
 }) {
   const uncovered = useAnimatedStyle(() => ({
     width: Math.max(0, edge === "start" ? offsetX.get() : -offsetX.get()),
@@ -163,7 +174,7 @@ function ClearUncovered({
   return (
     <Animated.View className={`absolute bottom-0 top-0 overflow-hidden ${side}`} style={uncovered}>
       <Animated.View className={`absolute bottom-0 top-0 ${side}`} style={row}>
-        <Uncovered action={action} edge={edge} clear />
+        <Uncovered action={action} edge={edge} clear travel={travel} />
       </Animated.View>
     </Animated.View>
   );
@@ -178,17 +189,26 @@ function ClearUncovered({
 function Edges({
   swipe,
   clear,
+  dragging,
   offsetX,
   width,
-}: {
+}: SwipeTravel & {
   swipe: RowSwipe;
   clear: boolean;
-  offsetX: SharedValue<number>;
-  width: SharedValue<number>;
+  dragging: boolean;
 }) {
+  const travel = useMemo(
+    () => (dragging ? { offsetX, width } : undefined),
+    [dragging, offsetX, width],
+  );
+  // Under a finger the ring says how far there is to go; without one the whole side is faint.
   const strength = (moved: number) => {
     "worklet";
-    return moved <= 0 ? 0 : rowSwipeArmed({ translationX: moved, width: width.get() }) ? 1 : 0.5;
+    return moved <= 0
+      ? 0
+      : dragging || rowSwipeArmed({ translationX: moved, width: width.get() })
+        ? 1
+        : 0.5;
   };
   const rightStyle = useAnimatedStyle(() => ({ opacity: strength(offsetX.get()) }));
   const leftStyle = useAnimatedStyle(() => ({ opacity: strength(-offsetX.get()) }));
@@ -197,18 +217,30 @@ function Edges({
       {swipe.right !== null && (
         <Animated.View pointerEvents="none" className="absolute inset-0" style={rightStyle}>
           {clear ? (
-            <ClearUncovered action={swipe.right} edge="start" offsetX={offsetX} width={width} />
+            <ClearUncovered
+              action={swipe.right}
+              edge="start"
+              offsetX={offsetX}
+              width={width}
+              travel={travel}
+            />
           ) : (
-            <Uncovered action={swipe.right} edge="start" />
+            <Uncovered action={swipe.right} edge="start" travel={travel} />
           )}
         </Animated.View>
       )}
       {swipe.left !== null && (
         <Animated.View pointerEvents="none" className="absolute inset-0" style={leftStyle}>
           {clear ? (
-            <ClearUncovered action={swipe.left} edge="end" offsetX={offsetX} width={width} />
+            <ClearUncovered
+              action={swipe.left}
+              edge="end"
+              offsetX={offsetX}
+              width={width}
+              travel={travel}
+            />
           ) : (
-            <Uncovered action={swipe.left} edge="end" />
+            <Uncovered action={swipe.left} edge="end" travel={travel} />
           )}
         </Animated.View>
       )}
@@ -285,8 +317,23 @@ export function SwipeableRow({
   const [firstDemo] = useState(demo);
   if (demo !== firstDemo && !uncovering) setUncovering(true);
 
+  // The ring is there only from a drag's start to the row's rest.
+  const [dragging, setDragging] = useState(false);
+  const drag = () => setDragging(true);
+  const rest = () => setDragging(false);
+
   const settle = () => {
-    offsetX.set(reduceMotion ? 0 : withSpring(0, spring));
+    if (reduceMotion) {
+      offsetX.set(0);
+      rest();
+      return;
+    }
+    offsetX.set(
+      withSpring(0, spring, (finished) => {
+        "worklet";
+        if (finished) scheduleOnRN(rest);
+      }),
+    );
   };
 
   /** The slide that took the row shown out, until another row takes its view or it comes back. */
@@ -339,7 +386,10 @@ export function SwipeableRow({
     const slide = {};
     slidOut.current = slide;
     const leave = async () => {
-      if ((await action.run()) !== false || slidOut.current !== slide) return;
+      if ((await action.run()) !== false || slidOut.current !== slide) {
+        rest();
+        return;
+      }
       slidOut.current = null;
       settle();
     };
@@ -369,6 +419,10 @@ export function SwipeableRow({
     activeOffsetX:
       movesRight && movesLeft ? [-DRAG_SLOP, DRAG_SLOP] : movesRight ? DRAG_SLOP : -DRAG_SLOP,
     failOffsetY: [-DRAG_SLOP, DRAG_SLOP],
+    onActivate: () => {
+      "worklet";
+      scheduleOnRN(drag);
+    },
     onUpdate: (event) => {
       "worklet";
       const x = event.translationX;
@@ -400,7 +454,9 @@ export function SwipeableRow({
       // mid-touch, reparenting the gesture detector, which cancels the swipe into a tap (#2346).
       collapsable={false}
     >
-      {!filled && <Edges swipe={swipe} clear={clear} offsetX={offsetX} width={width} />}
+      {!filled && (
+        <Edges swipe={swipe} clear={clear} dragging={dragging} offsetX={offsetX} width={width} />
+      )}
       <GestureDetector gesture={pan}>
         <Animated.View className={clear ? undefined : "bg-background"} style={contentStyle}>
           {children}

@@ -117,6 +117,8 @@ export const itemActionsEn = {
   moreHint: "Shows more actions",
   /** Settings › Swipe actions' name for a row's way out (Remove from Playlist, Delete…). */
   remove: "Remove",
+  /** What a swiped row says once letting go runs its action. */
+  release: "Release",
   /** Song Details' head over the file's details (`songFileLines`). */
   file: "File",
   deleteFromDevice: "Delete from Device",
