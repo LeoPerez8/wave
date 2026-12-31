@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, mock, test } from "node:test";
-import { createElement } from "react";
+import { createElement, Suspense, use } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { drawnStyle, flightStubs, phone, viewAt } from "../perf/flightPhoneStub.ts";
@@ -232,6 +233,41 @@ for (const [why, change] of [
     assert.deepEqual(told.closes, [[`artist/[id]-${flight}`, "default"]]);
   });
 
+test("so it does when a deeper page covered it: what closes in sight is that one", async () => {
+  row = ROW;
+  const never = new Promise<never>(() => {});
+  // What a screen under another is (react-freeze).
+  const Frozen = ({ frozen }: { frozen: boolean }) => (frozen ? use(never) : null);
+  const parts = { cover: { draw: { image: "file:///a" }, from: { at: () => row } } };
+  const flight = startPageFlight("a", { ms: 600, parts }, "cover")!;
+  withFlight("", "a");
+  const route = { key: `library-${flight}`, name: "library", params: {} };
+  const stack = (frozen: boolean) =>
+    createElement(
+      PageArrival,
+      { route, animation: "fade" } as never,
+      createElement(
+        Suspense,
+        { fallback: null },
+        createElement(Frozen, { frozen }),
+        createElement(FlightEnd, { flight, part: "cover" }, "cover"),
+      ),
+    );
+  await act(async () => {
+    tree = create(stack(false), { createNodeMock: () => viewAt(() => HERO) });
+  });
+  await act(async () => flightDrawn(flight, "cover"));
+  await pass(600);
+  await act(async () => tree.update(stack(true)));
+  assert.equal(landed()?.stage, "resting", "covered, it is kept for the way home");
+  await act(async () => tree.update(stack(false)));
+  assert.equal(landed()?.stage, "resting");
+  await act(async () => tree.update(stack(true)));
+  await back();
+  assert.equal(landed(), undefined);
+  assert.deepEqual(told.closes, [[route.key, "default"]]);
+});
+
 test("so does the album the player opened, whose flight ends as it lands", async () => {
   const flight = await landOn("library", once);
   await back();
@@ -249,4 +285,29 @@ test("a Recap goes down, as one opened without a flight", async () => {
   const flight = await landOn("recap/[id]", once);
   await back();
   assert.deepEqual(told.closes, [[`recap/[id]-${flight}`, "fade_from_bottom"]]);
+});
+
+test("on Back Android is done as the page has faded: the screen under it holds no longer", () => {
+  const anim = (name: string) =>
+    readFileSync(
+      new URL(
+        `../../node_modules/react-native-screens/android/src/main/res/base/anim/${name}.xml`,
+        import.meta.url,
+      ),
+      "utf8",
+    );
+  const lasts = (xml: string) =>
+    ["startOffset", "duration"].reduce(
+      (ms, name) => ms + Number(new RegExp(`:${name}="(\\d+)"`).exec(xml)?.[1] ?? 0),
+      0,
+    );
+  const kotlin = readFileSync(
+    new URL(
+      "../../node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/utils/FragmentTransactionKt.kt",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const [, under] = /R\.anim\.(\w+),\s+R\.anim\.rns_page_leave,/.exec(kotlin)!;
+  assert.equal(lasts(anim(under!)), lasts(anim("rns_page_leave")));
 });
