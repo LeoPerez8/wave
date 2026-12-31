@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { useRouteCache } from "expo-router/build/react-navigation/core/useRouteCache";
+import { CHILD_STATE, useRouteCache } from "expo-router/build/react-navigation/core/useRouteCache";
 import { RootNavigationStateContext } from "expo-router/build/react-navigation/core/RootNavigationStateContext";
 import { createElement, use, useState, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
@@ -760,4 +760,31 @@ test("the Library surface replaces its route, stays warm and remounts only after
   } finally {
     await act(() => tree.unmount());
   }
+});
+
+test("a tab nothing changed in is handed back as it was drawn (#3358)", () => {
+  const renderFn = renderTabScreens(KEPT);
+  const navigation = {};
+  const draw = (from: TabRoute, isFocused: boolean, options: object = {}) =>
+    renderFn(
+      { route: from, options, navigation, render: () => null } as unknown as Parameters<
+        typeof renderFn
+      >[0],
+      { isFocused, loaded: true, index: 0, detachInactiveScreens: true } as Parameters<
+        typeof renderFn
+      >[1],
+    );
+  const library = route("library");
+  const albums = route("albums");
+  const first = draw(library, false);
+  const other = draw(albums, true);
+  assert.equal(draw(library, false), first);
+  assert.equal(draw(albums, true), other);
+  const shown = draw(library, true);
+  assert.notEqual(shown, first);
+  const pushed = { ...library, [CHILD_STATE]: { index: 0, routes: [{ name: "album" }] } };
+  const deeper = draw(pushed, true);
+  assert.notEqual(deeper, shown);
+  assert.equal(draw(pushed, true), deeper);
+  assert.notEqual(draw(pushed, true, { lazy: false }), deeper);
 });
