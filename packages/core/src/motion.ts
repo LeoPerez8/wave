@@ -81,8 +81,6 @@ export const MOTION_MS = {
   nameCompleted: 260,
   /** A tapped Search filter sliding to the front of the pills, and its section rising. */
   filterToFront: 420,
-  /** How much later each pill makes room for it than the one before. */
-  filterStagger: 20,
   /** A genre family's bar splitting into its genres' bars, and closing again. */
   familySplit: 760,
   /** A tapped portrait growing into the artist page's photo, and back. */
