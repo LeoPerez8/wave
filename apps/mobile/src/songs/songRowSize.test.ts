@@ -326,12 +326,16 @@ test("a download's bar opens and closes with it, still through its ticks (#3311)
   });
 });
 
-test("a row's star, title and marks animate on a change, never for the next song (#3311)", () => {
+test("a row's star, title and marks animate on a change, never for the next song (#3311)", (t) => {
+  // How much of a title cut short was in sight is a matter of time, not of the machine's speed.
+  let now = 1000;
+  t.mock.method(performance, "now", () => now);
   const phone = globalThis as { waveReduced?: boolean };
   changing((update) => {
     assert.equal(update({ starred: true }), 1);
     assert.equal(update({ starred: false }), 1);
     assert.equal(update({ playing: true }), 1, "the title turns to the playing one");
+    now += 60;
     assert.equal(update({ dimmed: true }), 2, "cut short, both titles it was drawing fade off");
     assert.equal(update({ rowKey: "next", starred: true, playing: true, progress: 0.5 }), 0);
   });
