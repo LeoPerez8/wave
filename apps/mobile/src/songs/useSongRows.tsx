@@ -380,13 +380,5 @@ export function useSongRows<T>({
     },
     [items, shownOf],
   );
-  /** The row keyed [key] as this list last drew it: a page read again may have let its song go. */
-  const drawn = useCallback(
-    (key: string): ReactNode | null => {
-      const kept = elements.get(key);
-      return kept === undefined ? still(key) : <SongRow {...kept.shown} onPress={ignore} />;
-    },
-    [elements, still],
-  );
-  return { render, still, drawn, model, state, menu, checks };
+  return { render, still, model, state, menu, checks };
 }

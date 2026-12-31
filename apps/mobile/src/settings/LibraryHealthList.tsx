@@ -166,17 +166,18 @@ function CoverList({ health }: { health: LibraryHealth }) {
   );
   const { height, fontScale } = useWindowDimensions();
   const rowHeight = coverRowHeight(fontScale);
-  const shown = useStagedRows(rows, true, height, fontScale);
+  const { rows: ordered, wrap, slide, fades } = useRowMotion(rows, coverRowKey, ROW_MOTION);
+  const shown = useStagedRows(ordered, true, height, fontScale);
   const bottomRoom = useListBottomRoom();
   const ids = health.counts.cover.ids;
   const list = useLegendListRef();
-  const { wrap, slide } = useRowMotion(rows, coverRowKey, ROW_MOTION);
   return (
     <AnimatedLegendList
       ref={list}
       className="flex-1"
       renderScrollComponent={heldAnimatedListScroll}
       data={shown}
+      extraData={fades}
       keyExtractor={coverRowKey}
       renderItem={({ item }: { item: CoverRow }) =>
         wrap(<CoverAlbumRow {...item} />, coverRowKey(item))
@@ -194,7 +195,7 @@ function CoverList({ health }: { health: LibraryHealth }) {
           line={h.listLine.cover(ids.length, albums.length)}
         />
       }
-      ListFooterComponent={shown === rows ? <Hairline /> : null}
+      ListFooterComponent={shown === ordered ? <Hairline /> : null}
     />
   );
 }

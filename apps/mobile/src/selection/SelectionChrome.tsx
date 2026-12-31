@@ -16,7 +16,7 @@ import Animated, { interpolate, useAnimatedStyle } from "react-native-reanimated
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { grid } from "@/catalog/grid";
-import { chrome, useHasNowPlaying, useMiniPlayerHeight, useTabBarTop } from "@/chrome/chrome";
+import { chrome } from "@/chrome/chrome";
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
 import { TouchShield } from "@/chrome/TouchShield";
 import { Text } from "@/components/Text";
@@ -138,35 +138,6 @@ function BarCell({ index, children }: { index: number; children: ReactNode }) {
   return <Animated.View style={[{ flex: 1 }, style]}>{children}</Animated.View>;
 }
 
-/**
- * The bar's glass: on the way in and out of selection it is the mini player's, moving between the
- * two places. With no song loaded there is none to take over, so it fades.
- */
-function BarGlass({ backdropId, bottom }: { backdropId: string; bottom: number }) {
-  const progress = use(SelectionTravelContext)?.progress;
-  const playing = useHasNowPlaying();
-  const miniHeight = useMiniPlayerHeight();
-  const miniBottom = useTabBarTop() - bottom;
-  const style = useAnimatedStyle(() => {
-    const moved =
-      progress === undefined ? 1 : interpolate(progress.get(), TRAVEL.glass, [0, 1], "clamp");
-    if (!playing) return { opacity: moved, bottom: 0, height: chrome.selectionBar };
-    return {
-      opacity: 1,
-      bottom: miniBottom * (1 - moved),
-      height: miniHeight + (chrome.selectionBar - miniHeight) * moved,
-    };
-  });
-  return (
-    <Animated.View
-      pointerEvents="none"
-      style={[{ position: "absolute", left: 0, right: 0 }, style]}
-    >
-      <Glass backdropId={backdropId} cornerRadius={CORNER} />
-    </Animated.View>
-  );
-}
-
 function BarButtons({ target }: { target: ActionItems }) {
   const { language, strings } = useLocalisation();
   const entries = useItemActions(target, { surface: "selection", finish: endSelection });
@@ -244,7 +215,7 @@ function ActionBar({
           height: chrome.selectionBar,
         }}
       >
-        <BarGlass backdropId={backdropId} bottom={bottom} />
+        <Glass backdropId={backdropId} cornerRadius={CORNER} />
         <TouchShield />
         {target !== null && <BarButtons target={target} />}
       </View>
@@ -263,7 +234,7 @@ function ActionBar({
 export function SelectionBar({ backdropId, bottom }: { backdropId: string; bottom?: number }) {
   const target = useSelectionBarTarget();
   const selecting = use(SelectionTravelContext) !== null;
-  // The mini player's glass is on its way here even while the list still reads what the bar acts on.
+  // Its glass stands in for the tab bar's even while the list still reads what the bar acts on.
   if (target === null && !selecting) return null;
   return <ActionBar target={target} backdropId={backdropId} bottom={bottom} />;
 }

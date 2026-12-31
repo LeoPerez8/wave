@@ -178,6 +178,19 @@ describe("createPagedRows", () => {
   });
 });
 
+test("the rows on screen as another sort comes stay held, for a list that fades them out first", () => {
+  const { rows, answer } = setUp({ pageSize: 10, ahead: 0, keep: 0 });
+  rows.setOrder(range(1, 1_000));
+  answer(0);
+  rows.setOrder(range(1, 1_000).toReversed());
+  answer(1, "v2");
+  assert.equal(rows.rowOf(1)?.title, "v1 1");
+  assert.equal(rows.row(0)?.title, "v2 1000");
+  assert.equal(rows.stats().held, 20);
+  rows.setOrder(range(1, 1_000).toReversed());
+  assert.equal(rows.rowOf(1), undefined, "they go with the order after");
+});
+
 test("a known first page becomes visible without waiting for another read", () => {
   const pages = createPagedRows<number, { id: number }>({
     keyOf: (row) => row.id,

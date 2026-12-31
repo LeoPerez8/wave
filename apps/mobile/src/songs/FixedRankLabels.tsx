@@ -1,21 +1,22 @@
 import { useWindowDimensions, View } from "react-native";
+import Animated from "react-native-reanimated";
 
-import { CheckSpace, useCheck } from "@/catalog/CheckCell";
+import { useCheckMove, useRowCheck } from "@/catalog/CheckCell";
 import { grid, songRowHeight } from "@/catalog/grid";
 import { RankNumber } from "@/catalog/RankNumber";
 
-import { ROW_GAP, songRowLine } from "./songRowLine";
+import { songRowLine } from "./songRowLine";
 
 /**
  * A ranking's numbers, which stay at their places while the keyed song rows move between them.
- * Each is laid out as its row is, the room of a check included.
+ * Each is laid out as its row is, and moves aside for a check with it.
  */
 export function FixedRankLabels({
   count,
   checkable,
 }: {
   count: number;
-  /** Whether the row at a place has a check now: its number then makes room for it. */
+  /** Whether the row at a place has a check now: its number then stands aside for it. */
   checkable: (index: number) => boolean;
 }) {
   return (
@@ -34,11 +35,13 @@ export function FixedRankLabels({
 
 function RankLabel({ index, checkable }: { index: number; checkable: boolean }) {
   const { fontScale } = useWindowDimensions();
-  const check = useCheck(checkable ? false : undefined, index);
+  const { check, beside } = useRowCheck(checkable ? false : undefined, index);
+  useCheckMove(check);
   return (
     <View {...songRowLine(songRowHeight(false, fontScale))}>
-      {check && <CheckSpace check={check} gap={ROW_GAP} empty />}
-      <RankNumber rank={index + 1} top={index === 0} width={grid.rankCell} />
+      <Animated.View style={beside}>
+        <RankNumber rank={index + 1} top={index === 0} width={grid.rankCell} />
+      </Animated.View>
     </View>
   );
 }

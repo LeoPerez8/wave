@@ -1528,8 +1528,7 @@ export const OWN_PRESS: Record<string, Exception> = {
  */
 export const OWN_DEFERRALS: Record<string, { readonly reason: string }> = {
   "perf/phoneLegendList.ts": {
-    reason:
-      "Desktop tests only: its zero timer stands in for the phone's requestAnimationFrame. The app never loads it.",
+    reason: "Desktop tests only: the frames of the phone it stands for, never in the app.",
   },
   "motion/flight.ts": {
     reason:
@@ -1602,6 +1601,9 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "selection/checkClock.ts#landings": {
+    bound: "one call per mounted row or tile moving into or out of selection, emptied as they land",
+  },
   "nowPlaying/playerCarry.tsx#carries": {
     bound: "one entry each for Now Playing's cover, title and artist, while the player draws them",
   },

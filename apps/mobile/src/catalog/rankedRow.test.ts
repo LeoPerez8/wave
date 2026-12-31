@@ -17,7 +17,7 @@ const [{ UnavailableRow }] = await loadWithStubs<[typeof import("./UnavailableRo
     ),
     "@/components/Text": stubModule("export const Text = 'text';"),
     "@/motion/Press": stubModule("export const Press = 'press';"),
-    "./CheckCell": stubModule("export const CheckSpace = 'check', useCheck = () => undefined;"),
+    "./CheckCell": stubModule("export const CheckSpace = 'check', useRowCheck = () => ({});"),
   },
 );
 

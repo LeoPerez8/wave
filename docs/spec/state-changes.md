@@ -37,18 +37,17 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
   the chosen playlist's mosaic, its count steps up and the card closes. Another tap anywhere closes the
   card at once and never adds the song twice. The card closes straight away for several songs, a song
   already there, an add that failed, and a cover not loaded in time.
-- **Selection.** Check circles open from the held row outwards and close back towards it, over the few
-  rows nearest, so a long screen isn't waited for. The mini player's glass becomes the bar of actions,
-  which arrive one after another; with no song loaded the bar fades in. Leaving halfway runs the same
-  motion back from where it was.
+- **Selection (#3358).** Every row's content slides aside together as its check circle fades in, and the
+  row's length stays put. A genre's bar and count stay too, since bars are compared by their length.
+  The bar of actions takes the tab bar's place (the mini player's, on a page with no tabs) at its full
+  size from the first frame, one glass and never two, and its actions arrive one after another. The
+  title, the mini player and the tabs go before what replaces them shows, both ways. Leaving
+  halfway goes back from where it was. Nothing is laid out or drawn again on the way.
 - **A song list's new order (#3330).** Choosing another order in Songs, a genre, Favorites or a
-  playlist walks the rows in sight to their new places. When fewer than a third stay in sight, as in a
-  long list, the old rows go down together and the first ones of the new order come in from above.
-  - The owner's condition is that it costs nothing to the list: only rows in sight move, however many
-    songs there are, the list sorts at once under them, and scrolling is never held. A finger that
-    scrolls takes the leaving rows away.
-  - Another order halfway starts from where each row is. An order that comes by itself, as release
-    dates arrive, only fades in, and so does one with headings among the songs.
+  playlist fades the rows in sight out, sorts while none shows and fades the new ones in, as Up Next does
+  when shuffled. An order that comes by itself, as release dates arrive, does the same.
+  - The owner's condition is that it costs nothing to the list. Rows that walked to their new places
+    needed a screenful of copies drawn at the tap, which a list of 2,600 songs couldn't spare (#3358).
 - **Rows in and out.** Find, a song removed and a few songs added slide the rows that stay; new ones fade in. More
   songs at once, as a scan or a sync brings, are another list and change at once.
 - **The sort card's highlight (#3338).** One highlight slides to the choice touched, and the words
@@ -77,8 +76,8 @@ left edge.
   doesn't wait for the menu to go down, because a tap acts at once.
 - **Player to its album.** From the album's name in the player, the cover shrinks into the album
   page's cover, while the player closes into the mini player with the same cover and the page fades
-  in with its title, artist and songs. The page comes with the rows the screen has room for, and what
-  is still being read shows once it has landed: nothing renders on the way (#3358).
+  in with its title, artist and songs. What is still being read shows once it has landed: nothing
+  renders on the way (#3358).
   - It leaves from where the closing player has it when the page is ready, not from where it
     rested at the tap. Back halfway sends it down to the mini player, and opening the player halfway
     takes it back there. Scrolling the page ends the flight.

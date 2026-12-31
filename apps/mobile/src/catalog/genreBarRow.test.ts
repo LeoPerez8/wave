@@ -18,7 +18,7 @@ const [{ GenreBarRow }, { familyGenreRowHeight, genreRowHeight }] = await loadWi
   "@/components/Text": stubModule("export const Text = 'words';"),
   "@/motion/Press": stubModule("export const Press = 'press';"),
   "@/theme/useThemeColor": stubModule("export const useThemeColor = () => 'accent';"),
-  "./CheckCell": stubModule("export const CheckSpace = 'check', useCheck = () => undefined;"),
+  "./CheckCell": stubModule("export const CheckSpace = 'check', useRowCheck = () => ({});"),
 });
 
 test("a genre row is as tall as its name, its line and its bar, at any text size", () => {

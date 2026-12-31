@@ -600,7 +600,7 @@ ending on a beat (#3340); the next song rises to the Queue's header and a remove
 toast (#3328); a lyric line becomes its note's title (#3329); the player lands on the album page
 (#3333); a held skip leaves a trail and the lyrics fade at the edges (#3337); a party request flies
 as a paper plane (#3341). In lists and Search: rows walk to a new order, only without a performance
-cost (#3330); the sort highlight slides and a swiped row shows its limit (#3338); a curve on every
+cost (#3330; it had one on long lists, so a short fade took its place, #3358); the sort highlight slides and a swiped row shows its limit (#3338); a curve on every
 side index (#3343); a chosen filter comes to the front with the others in sight (#3331); the
 artist completes itself and Recognize grows from its button (#3339); a playlist opens from its
 mosaic and a Library row becomes its page (#3332); offline, playable songs rise in Wave's own lists

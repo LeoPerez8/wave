@@ -42,12 +42,12 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL, grid } from "@/catalog/grid";
-import { useMiniPlayerHeight, useTabBarTop } from "@/chrome/chrome";
+import { useMiniPlayerHeight, useOverTabBar, useTabBarTop } from "@/chrome/chrome";
+import { ChromeGlass } from "@/chrome/ChromeGlass";
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
 import { PlayerRoomRelease } from "@/chrome/playerRoom";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
-import { Glass } from "@/glass/Glass";
 import { NativeWaveGhost } from "@/glass/waveGlass";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { useBounceSpring } from "@/motion/bounce";
@@ -142,6 +142,7 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
   const ground = useThemeColor("background");
   const surface = useThemeColor("surface");
   const bottom = useTabBarTop();
+  const overTabBar = useOverTabBar();
   const { height: windowHeight } = useWindowDimensions();
   const height = useMiniPlayerHeight();
   const radius = fullRadius(height);
@@ -339,7 +340,7 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
               width.set(measured);
             }}
           >
-            <Glass backdropId={backdropId} cornerRadius={radius} />
+            <ChromeGlass backdropId={backdropId} cornerRadius={radius} lowest={!overTabBar} />
             <View className="flex-1 overflow-hidden" style={{ borderRadius: radius }}>
               <GestureDetector gesture={pan}>
                 <Animated.View className="flex-1 flex-row items-center" style={contentStyle}>

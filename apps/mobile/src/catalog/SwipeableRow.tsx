@@ -112,7 +112,7 @@ export const swipeAccessibility = (
 
 /**
  * What a swipe uncovers on [side]'s edge: the action's icon and short label,
- * Primary, Secondary for a star, or red for a removal. While a finger drags the row, [travel]
+ * Primary, Secondary for a star, or red for a removal. From a finger's touch on, [travel]
  * closes a ring round the icon and swaps the label once letting go runs the action.
  */
 function Uncovered({
@@ -182,40 +182,27 @@ function ClearUncovered({
 
 /**
  * What a row's swipe uncovers on both edges, each showing while the row moves
- * off it, faint until armed when [faint]. Mounted on the row's first touch or demo (#1423);
+ * off it. Mounted on the row's first touch or demo (#1423);
  * until then the row's own view is filled (`SwipeableRow`). A clear row's are
  * there from its mount, as nothing can stand in behind a row with no background.
  */
 function Edges({
   swipe,
   clear,
-  dragging,
-  faint,
+  touched,
   offsetX,
   width,
 }: SwipeTravel & {
   swipe: RowSwipe;
   clear: boolean;
-  dragging: boolean;
-  faint: boolean;
+  touched: boolean;
 }) {
   const travel = useMemo(
-    () => (dragging ? { offsetX, width } : undefined),
-    [dragging, offsetX, width],
+    () => (touched ? { offsetX, width } : undefined),
+    [touched, offsetX, width],
   );
-  // Under a finger the ring says how far there is to go; in a demo, with none, the whole side is
-  // faint. The render that brings the ring comes after the row has begun to move, so a swipe that
-  // waited for it to be drawn in full jumped from half to full (#3358).
-  const strength = (moved: number) => {
-    "worklet";
-    return moved <= 0
-      ? 0
-      : !faint || rowSwipeArmed({ translationX: moved, width: width.get() })
-        ? 1
-        : 0.5;
-  };
-  const rightStyle = useAnimatedStyle(() => ({ opacity: strength(offsetX.get()) }));
-  const leftStyle = useAnimatedStyle(() => ({ opacity: strength(-offsetX.get()) }));
+  const rightStyle = useAnimatedStyle(() => ({ opacity: offsetX.get() > 0 ? 1 : 0 }));
+  const leftStyle = useAnimatedStyle(() => ({ opacity: offsetX.get() < 0 ? 1 : 0 }));
   return (
     <>
       {swipe.right !== null && (
@@ -312,8 +299,8 @@ export function SwipeableRow({
   const contentStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: offsetX.get() }],
   }));
-  // What a swipe uncovers is drawn in full from the first touch (well before
-  // the drag slop is crossed) or demo on, and kept. Until then the row's own view
+  // What a swipe uncovers, its ring included, is drawn in full from the first touch (well before
+  // the drag slop is crossed) or demo on, and kept: nothing renders while the row moves (#3358). Until then the row's own view
   // is filled, so a swipe that moves the row on the UI thread before that render
   // commits never uncovers blank (#1423). The fill has no icons: two on every row,
   // unseen behind it, were drawn before a list's first frame (#2624).
@@ -321,23 +308,8 @@ export function SwipeableRow({
   const [firstDemo] = useState(demo);
   if (demo !== firstDemo && !uncovering) setUncovering(true);
 
-  // The ring is there only from a drag's start to the row's rest.
-  const [dragging, setDragging] = useState(false);
-  const drag = () => setDragging(true);
-  const rest = () => setDragging(false);
-
   const settle = () => {
-    if (reduceMotion) {
-      offsetX.set(0);
-      rest();
-      return;
-    }
-    offsetX.set(
-      withSpring(0, spring, (finished) => {
-        "worklet";
-        if (finished) scheduleOnRN(rest);
-      }),
-    );
+    offsetX.set(reduceMotion ? 0 : withSpring(0, spring));
   };
 
   /** The slide that took the row shown out, until another row takes its view or it comes back. */
@@ -390,10 +362,7 @@ export function SwipeableRow({
     const slide = {};
     slidOut.current = slide;
     const leave = async () => {
-      if ((await action.run()) !== false || slidOut.current !== slide) {
-        rest();
-        return;
-      }
+      if ((await action.run()) !== false || slidOut.current !== slide) return;
       slidOut.current = null;
       settle();
     };
@@ -423,10 +392,6 @@ export function SwipeableRow({
     activeOffsetX:
       movesRight && movesLeft ? [-DRAG_SLOP, DRAG_SLOP] : movesRight ? DRAG_SLOP : -DRAG_SLOP,
     failOffsetY: [-DRAG_SLOP, DRAG_SLOP],
-    onActivate: () => {
-      "worklet";
-      scheduleOnRN(drag);
-    },
     onUpdate: (event) => {
       "worklet";
       const x = event.translationX;
@@ -459,14 +424,7 @@ export function SwipeableRow({
       collapsable={false}
     >
       {!filled && (
-        <Edges
-          swipe={swipe}
-          clear={clear}
-          dragging={dragging}
-          faint={demo !== firstDemo && !dragging}
-          offsetX={offsetX}
-          width={width}
-        />
+        <Edges swipe={swipe} clear={clear} touched={uncovering} offsetX={offsetX} width={width} />
       )}
       <GestureDetector gesture={pan}>
         <Animated.View className={clear ? undefined : "bg-background"} style={contentStyle}>

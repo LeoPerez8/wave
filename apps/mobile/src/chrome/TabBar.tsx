@@ -26,7 +26,6 @@ import { useInvitesWaiting } from "@/collaboration/invites";
 import { Text } from "@/components/Text";
 import { CAPTION_SIZE, heldText } from "@/components/textVariants";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
-import { Glass } from "@/glass/Glass";
 import { router } from "@/lib/timingRouter";
 import { useLocalisation } from "@/localisation/localisation";
 import { MotionPresence } from "@/motion/MotionPresence";
@@ -42,6 +41,7 @@ import { useTabBar } from "@/settings/tabBar";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { BACKDROP, chrome } from "./chrome";
+import { ChromeGlass } from "./ChromeGlass";
 import { OnFloatingChrome } from "./onFloatingChrome";
 import { TouchShield } from "./TouchShield";
 import { openTabBarCard } from "./TabBarCard";
@@ -332,6 +332,8 @@ function UiTap({
 
 const CORNER = fullRadius(chrome.tabBar);
 
+const pillGlass = <ChromeGlass backdropId={BACKDROP.tabs} cornerRadius={CORNER} lowest />;
+
 /**
  * The floating glass tab bar the owner arranges: Home and the tabs after it
  * share one pill, and Search, when it's on, sits beside it in a pill of its
@@ -371,7 +373,7 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
         }}
       >
         <View className="flex-1 flex-row">
-          <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
+          {pillGlass}
           <TouchShield />
           <LayoutAnimationConfig skipEntering skipExiting>
             {named.map((tab) => (
@@ -391,7 +393,7 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
         <LayoutAnimationConfig skipEntering skipExiting>
           {search && (
             <Animated.View style={faces.search} entering={enterContent} exiting={leaveContent}>
-              <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
+              {pillGlass}
               <TouchShield />
               <Tab name="search" nameScale={null} onSwitch={onTabTap} onTap={requestSearchFocus} />
             </Animated.View>

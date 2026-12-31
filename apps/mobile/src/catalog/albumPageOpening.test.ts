@@ -143,8 +143,8 @@ const [{ AlbumPage }, { FlightLayer }, flight, { startPageFlight }, { albumFligh
       `),
       "./miniPlayerClearance": stubModule("export const useMiniPlayerClearance = () => ({});"),
       "./useRowMotion": stubModule(`
-        const motion = { wrap: (row) => row, walking: null };
-        export const useRowMotion = () => motion, LeavingRows = () => null;
+        export const useRowMotion = (rows) => ({ rows, wrap });
+        const wrap = (row) => row;
       `),
       "./SongRow": stubModule(`
         import { createElement, memo, useEffect } from ${react};

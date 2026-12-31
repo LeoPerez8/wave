@@ -11,7 +11,7 @@ import { Press } from "@/motion/Press";
 import type { SelectableRowProps } from "@/selection/selectableRow";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { CheckSpace, useCheck } from "./CheckCell";
+import { CheckSpace, useRowCheck } from "./CheckCell";
 import { BAR, INDENT, PART_GAP, THIN } from "./genreBars";
 import { CELL } from "./grid";
 
@@ -60,7 +60,8 @@ export function GenreBarRow({
   const { strings } = useLocalisation();
   const accent = useThemeColor("accent");
   const selecting = checked !== undefined;
-  const check = useCheck(checked, name);
+  // The bar and its count stay: a bar as long as before can still be told from its neighbours'.
+  const { check, beside } = useRowCheck(checked, name);
   const count = strings.library.songCount(trackCount);
   const bar = inFamily ? THIN : BAR;
   const songs = strings.library.figure(trackCount);
@@ -78,19 +79,16 @@ export function GenreBarRow({
       haptic="selection"
       depth={0.015}
     >
-      <View
-        className="flex-row"
-        style={{ height, gap: CELL * 1.5, paddingLeft: inFamily ? INDENT : 0 }}
-      >
-        {check && <CheckSpace check={check} className="self-center" />}
+      <View className="flex-row" style={{ height, paddingLeft: inFamily ? INDENT : 0 }}>
         <View className="flex-1 justify-end" style={{ paddingBottom: bar.bottom }}>
           <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
             <View className="flex-1 flex-row items-baseline" style={{ gap: CELL * 1.5 }}>
-              <View className="flex-1 items-start">
+              <Animated.View className="flex-1 items-start" style={beside}>
+                {check && <CheckSpace check={check} />}
                 <Text variant="subheadline" weight={500} numberOfLines={1}>
                   {name}
                 </Text>
-              </View>
+              </Animated.View>
               <Text variant="footnote" tone="secondary" tabular numberOfLines={1}>
                 {songs}
               </Text>
@@ -110,9 +108,11 @@ export function GenreBarRow({
             )}
           </View>
           {line !== null && (
-            <Text variant="footnote" tone="secondary" numberOfLines={1}>
-              {line}
-            </Text>
+            <Animated.View style={beside}>
+              <Text variant="footnote" tone="secondary" numberOfLines={1}>
+                {line}
+              </Text>
+            </Animated.View>
           )}
           <View className="bg-separator" style={{ height: bar.height, marginTop: bar.gap }}>
             <View

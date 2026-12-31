@@ -127,6 +127,8 @@ export const countingReanimated = stubModule(`
   export const useAnimatedProps = read => read();
   export const useAnimatedReaction = () => {};
   export const withDelay = (ms, value) => value;
+  export const interpolate = (at, [from, to], [start, end]) =>
+    start + (end - start) * Math.min(1, Math.max(0, (at - from) / (to - from)));
   export const withTiming = (value, config, done) => {
     // Nothing moves here, so none ends by itself: a test ends the latest one with this.
     if (done !== undefined) globalThis.__waveTimingDone = done;

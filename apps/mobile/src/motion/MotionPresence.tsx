@@ -1,13 +1,8 @@
-import { MOTION_MS, type OverlayRect } from "@wave/core";
+import { MOTION_MS } from "@wave/core";
 import { useCallback, useLayoutEffect, useRef, useState, type ComponentRef } from "react";
 import type { ReactNode } from "react";
 import { useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withTiming,
-} from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { inWindow, measureRectNow } from "./measureRect";
 import { motionDuration, timingConfig, useReducedMotion } from "./motionDuration";
@@ -21,8 +16,6 @@ type Mark = {
   gap?: number | undefined;
   /** The mark's own height where it stands in a column, which opens and closes with it. */
   tall?: number | undefined;
-  /** How long the mark waits, by where it sits, as it comes ([entering]) or goes. */
-  wait?: ((rect: OverlayRect | undefined, entering: boolean) => number) | undefined;
   /** It only fades: a ground, or a line as wide as its row, which growing would push about. */
   fades?: boolean | undefined;
   className?: string | undefined;
@@ -41,7 +34,7 @@ export interface Presence {
 const STILL: readonly string[] = [];
 
 /**
- * A row's marks that come and go (its check, dot, pin), by whether each is [shown]. One that
+ * A row's marks that come and go (its star, dot, pin), by whether each is [shown]. One that
  * isn't there gives undefined, so a row mounts nothing for it; the rest go to a `MotionMark`.
  * [owner] is whose marks they are in a recycled row: another's show, or don't, at once.
  */
@@ -118,7 +111,6 @@ function MovingMark({
   space,
   gap = 0,
   tall,
-  wait,
   fades = false,
   className,
   style,
@@ -127,18 +119,15 @@ function MovingMark({
   const view = useRef<ComponentRef<typeof View>>(null);
   const progress = useSharedValue(shown ? 0 : 1);
   useLayoutEffect(() => {
-    const rect = measureRectNow(view.current);
-    if (!inWindow(rect, width, height)) {
+    if (!inWindow(measureRectNow(view.current), width, height)) {
       land(name);
       return;
     }
     const duration = motionDuration(MOTION_MS.tabSwitch);
-    const delay = wait?.(rect, shown) ?? 0;
-    const move = withTiming(shown ? 1 : 0, timingConfig(duration));
-    progress.set(delay > 0 ? withDelay(delay, move) : move);
-    const timer = setTimeout(() => land(name), delay + duration);
+    progress.set(withTiming(shown ? 1 : 0, timingConfig(duration)));
+    const timer = setTimeout(() => land(name), duration);
     return () => clearTimeout(timer);
-  }, [name, shown, progress, land, wait, width, height]);
+  }, [name, shown, progress, land, width, height]);
   const opens = space !== undefined || tall !== undefined;
   const moved = useAnimatedStyle(() =>
     tall !== undefined

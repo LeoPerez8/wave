@@ -13,7 +13,7 @@ export interface ShownList<T> {
 export type RowChange =
   /** The whole list changed at once: nothing in it can be followed. */
   | { readonly kind: "none" }
-  /** Another order was [chosen]: the rows walk to it. One that came by itself fades in. */
+  /** Another order, [chosen] or come by itself: the old one fades out and it fades in. */
   | { readonly kind: "sorted"; readonly chosen: boolean }
   /** Rows went or came: those that stay close up or make room, and [arrived] fade in. */
   | { readonly kind: "moved"; readonly arrived: ReadonlySet<string> };
