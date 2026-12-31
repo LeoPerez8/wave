@@ -55,13 +55,11 @@ import {
   useSyncExternalStore,
   lazy,
   Suspense,
-  type ComponentProps,
   type ComponentRef,
 } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
-  Easing,
   type EntryAnimationsValues,
   scrollTo,
   withTiming,
@@ -102,7 +100,6 @@ import { useCoveredOrder } from "@/motion/useCoveredOrder";
 import { listPicture } from "@/motion/listPicture";
 import { MotionSwap } from "@/motion/MotionSwap";
 import { OrderRow } from "@/motion/OrderRow";
-import { measureRectNow } from "@/motion/measureRect";
 import { rowTransition } from "@/motion/rowTransition";
 import { usePerfVisible, useRenderCount } from "@/perf/perf";
 import {
@@ -134,8 +131,6 @@ import {
 import { magicOpeningStatus, type MagicOpeningStatus } from "@/playback/magicOpeningStatus";
 import { magicSession } from "@/playback/magicSessionStore";
 import { MagicOpeningLine, magicLineHeight } from "./MagicOpeningLine";
-import { useHeaderSong, useNextSong } from "./nextSong";
-import { PagesTurned } from "./playerMorph";
 import { queueState } from "@/playback/Queue";
 import type { PlaybackState } from "@/playback/Player";
 import type { QueueTrack } from "@/playback/queueTracks";
@@ -147,19 +142,12 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { Background, type GroundColors } from "./Background";
 import { useQueueTracks } from "./hooks";
 import { useShuffleControl } from "./ShuffleMenu";
-import { useRemovedCovers } from "./removedCovers";
 import { TrackHeader } from "./TrackHeader";
 import { useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
-import {
-  backToCurrentSong,
-  isAtStart,
-  queueHead,
-  upNextEndSpace,
-  upNextScroll,
-} from "./upNextScroll";
+import { backToCurrentSong, queueHead, upNextEndSpace, upNextScroll } from "./upNextScroll";
 import { HeldQueueList, queueListScroll } from "./HeldQueueList";
 import { makeQueueHold, type QueueHold } from "./queueHold";
-import { makeQueueSteps, useQueueInSteps, type QueueSteps } from "./queueSteps";
+import { useQueueChanges } from "./queueChanges";
 import { useRequestLanding } from "./useRequestLanding";
 
 /** A party's Requests section loads only once a request waits (#48). */
@@ -195,7 +183,7 @@ export function QueueHeader({
   return (
     <View>
       <TrackHeader
-        item={useHeaderSong(item)}
+        item={item}
         onShowPlayer={onShowPlayer}
         showsAdder
         turns
@@ -249,35 +237,6 @@ export function QueueHeader({
   );
 }
 
-/**
- * An Up Next row, which fades as it leaves only for a song taken out of the queue. Android keeps a row
- * with a leaving animation on screen until this thread is free, over the rows that take its place, so
- * no other row has one, nor could it be told in time not to (#3358).
- */
-function LeavingRow({
-  leaving,
-  song,
-  entering,
-  fades,
-  ...row
-}: Pick<ComponentProps<typeof OrderRow>, "song" | "entering" | "style" | "children"> & {
-  leaving: QueueSteps["leaving"];
-  fades: boolean;
-}) {
-  const leaves = useSyncExternalStore(leaving.subscribe, () => leaving.get().has(song));
-  return (
-    <OrderRow
-      {...row}
-      inSight={undefined}
-      song={song}
-      turned={false}
-      comes={entering !== undefined}
-      entering={entering}
-      exiting={fades && leaves ? leaveContent : undefined}
-    />
-  );
-}
-
 /** Up Next's Clear sits on the heading's line; its touch area reaches the bar's height. */
 const CLEAR_LOOK = { minHeight: 0, minWidth: 0 } as const;
 const CLEAR_SLOP = { top: CELL * 2, bottom: CELL, left: CELL, right: CELL } as const;
@@ -315,8 +274,6 @@ type Heads = {
   readonly shift: SharedValue<number>;
   /** Residual travel of sticky headers, which Legend positions separately from its rows. */
   readonly travel: SharedValue<number>;
-  /** What is left of the rows' move up a place as the next song plays; the second heading's too. */
-  readonly glide: SharedValue<number>;
 };
 
 /** Which of Up Next's headings a bar is: the one it opens with, or the one under "Added by you". */
@@ -391,10 +348,7 @@ function UpNextBar({ place, added, count }: { place: BarPlace; added: boolean; c
   const style = useAnimatedStyle(() => ({
     transform: [
       {
-        translateY:
-          placeOnList(place, heads).offset +
-          heads.travel.get() +
-          (place === "second" ? heads.glide.get() : 0),
+        translateY: placeOnList(place, heads).offset + heads.travel.get(),
       },
     ],
   }));
@@ -519,8 +473,6 @@ type RowProps = {
   down: boolean;
   /** The row being dragged, or landing from a request, leaves a gap for the copy that moves. */
   lifted: boolean;
-  /** Its cover is on its way back from the toast. */
-  coverAway: boolean;
   drag: DragRows;
   actions: QueueRowActions;
   /** Up Next or History is selecting: no X, no grip, no screen-reader moves on any row. */
@@ -539,7 +491,6 @@ function sameUpNextRow(before: RowProps, after: RowProps): boolean {
     before.up === after.up &&
     before.down === after.down &&
     before.lifted === after.lifted &&
-    before.coverAway === after.coverAway &&
     before.drag === after.drag &&
     before.actions === after.actions &&
     before.selecting === after.selecting &&
@@ -564,7 +515,6 @@ const UpNextRow = memo(function UpNextRow({
   up,
   down,
   lifted,
-  coverAway,
   drag,
   actions,
   selecting,
@@ -628,7 +578,6 @@ const UpNextRow = memo(function UpNextRow({
         addedByPhotoUrl={adder?.photoUrl}
         addedByMore={adder?.more}
         reservesAddedBy={reservesAdder}
-        coverAway={coverAway}
       />
     </Animated.View>
   );
@@ -964,13 +913,10 @@ export const UpNextList = memo(function UpNextList({
       hold.drop();
     };
   }, [visible, hold]);
-  const [steps] = useState(makeQueueSteps);
   const moves = visible && !reduceMotion;
-  const shown = useQueueInSteps(
+  const shown = useQueueChanges(
     useStoreSelector(queueState, listQueue, sameListQueue),
     useUpNextReshuffles(),
-    steps,
-    moves,
   );
   const { rows, turning } = useCoveredOrder(shown, shown.orders, { moves, turn: hold.turn });
   return (
@@ -978,8 +924,8 @@ export const UpNextList = memo(function UpNextList({
       {...pane}
       queue={rows.queue}
       reshuffles={rows.reshuffles}
+      orders={rows.orders}
       hold={hold}
-      steps={steps}
       turning={turning}
       active={active}
       visible={visible}
@@ -987,7 +933,7 @@ export const UpNextList = memo(function UpNextList({
   );
 });
 
-/** `UpNextList` with the queue it shows, which a reshuffle or a jump changes in one go (`useCoveredOrder`). */
+/** `UpNextList` with the queue it shows, whose rows change places out of sight (`useCoveredOrder`). */
 const UpNextRows = memo(function UpNextRows({
   active,
   visible,
@@ -996,14 +942,15 @@ const UpNextRows = memo(function UpNextRows({
   paneTop,
   queue,
   reshuffles,
+  orders,
   hold,
-  steps,
   turning,
 }: Required<UpNextListProps> & {
   queue: QueueState;
   reshuffles: number;
+  /** The changes so far that came under a picture. */
+  orders: number;
   hold: QueueHold;
-  steps: QueueSteps;
   turning: SharedValue<boolean>;
 }) {
   const { language, strings } = useLocalisation();
@@ -1226,6 +1173,9 @@ const UpNextRows = memo(function UpNextRows({
       },
     });
 
+  /** Whether what comes next is to show as it comes, as of the last commit. */
+  const changesPlainly = useRef((): boolean => false);
+  const listRef = useLegendListRef();
   const listView = useRef<ComponentRef<typeof View>>(null);
   useLayoutEffect(
     () =>
@@ -1236,6 +1186,7 @@ const UpNextRows = memo(function UpNextRows({
             scrollTo(scrollRef, 0, scroll.get(), false);
           }),
         listPicture(() => listView.current),
+        () => changesPlainly.current(),
       ),
     [hold, scrollRef, scroll],
   );
@@ -1305,24 +1256,29 @@ const UpNextRows = memo(function UpNextRows({
   // The sticky bar's slice of the sheet's ground, placed where the bar sits.
   const [listTop, setListTop] = useState(0);
   const motion = visible && !reduceMotion && drag === null && pending.length === 0;
+  useLayoutEffect(() => {
+    changesPlainly.current = () => {
+      // Covered, the list would let go of the row under the finger.
+      if (drag !== null || pending.length > 0) return true;
+      const now = queueState.get();
+      // The next song plays with neither its row nor the heading in sight: no row in sight moves.
+      const goesOn =
+        queue.index > 0 &&
+        added !== 1 &&
+        now.index === queue.index + 1 &&
+        currentEntry(now)?.key === entries[0]?.key;
+      const top = listRef.current?.getState().scroll ?? openAt;
+      return goesOn && (top + listHeight <= start || top >= start + rowHeight);
+    };
+  });
   const newKeys = useNewQueueKeys(queue.nextKey, playingKey, motion);
   const requestsArriving = useJustCame(requests.length > 0, motion);
-  const songRow = (key: string) => {
+  const drawLanding = (key: string) => {
     const entry = entries.find((each) => each.key === key);
     if (entry === undefined) return null;
-    const source = queueSource(
-      entry,
-      tracks.get(entry.trackId),
-      missingIds,
-      false,
-      adders.byKey.get(key),
-    );
-    return model.row(source, { language }, key);
-  };
-  const drawLanding = (key: string) => {
-    const row = songRow(key);
-    if (row === null) return null;
     const adder = adders.byKey.get(key);
+    const source = queueSource(entry, tracks.get(entry.trackId), missingIds, false, adder);
+    const row = model.row(source, { language }, key);
     return (
       <SongRow
         {...row}
@@ -1352,24 +1308,7 @@ const UpNextRows = memo(function UpNextRows({
     places,
     drawRow: drawLanding,
   });
-  const turned = use(PagesTurned);
-  useNextSong({ active: motion, settled: () => turned.get() === 1, places, songRow });
-  const removed = useRemovedCovers({
-    entries,
-    active: motion,
-    places,
-    left: () => {
-      const rect = measureRectNow(listView.current);
-      return rect && rect.left + (upNextChecked === null ? 0 : grid.stateCell + CELL * 1.5);
-    },
-  });
-  const { away: coversAway, restored, end: endReturns } = removed;
-  const endFlights = useCallback(() => {
-    endLandings();
-    endReturns();
-  }, [endLandings, endReturns]);
   const travel = useSharedValue(0);
-  const glide = useSharedValue(0);
   const groundTop = useSharedValue(0);
   const firstHead = useSharedValue(start);
   const secondHead = useSharedValue(second);
@@ -1383,65 +1322,17 @@ const UpNextRows = memo(function UpNextRows({
   // Sticky positions come from scroll transforms, so itemLayoutAnimation can't
   // carry a heading when the last request or the Added by you group leaves.
   const anchoredShift = useSharedValue(0);
-  /** The list has gone on to the next song, whose row is still to leave: its rows then go up. */
-  const wentOn = useSharedValue(false);
-  useLayoutEffect(
-    () =>
-      steps.goesOn((done) => {
-        if (!motion) return done();
-        scheduleOnUI(() => {
-          // Scrolled anywhere else, the rows on screen hold still (`upNextScroll`).
-          if (isAtStart(scroll.get(), openAt)) {
-            const next = openAt + rowHeight;
-            scrollTo(scrollRef, 0, next, false);
-            scroll.set(next);
-            stickyScroll.set(next);
-            // Where each row stood before the scroll, from where it goes up a place.
-            glide.set(glide.get() + rowHeight);
-            wentOn.set(true);
-          }
-          scheduleOnRN(done);
-        });
-      }),
-    [steps, motion, scroll, stickyScroll, scrollRef, openAt, rowHeight, glide, wentOn],
-  );
-  const previousBars = useRef({ start, second, openAt, visible, statusHeight, playingKey });
+  const previousBars = useRef({ start, second, openAt, visible, statusHeight, playingKey, orders });
   useLayoutEffect(() => {
     const before = previousBars.current;
-    previousBars.current = { start, second, openAt, visible, statusHeight, playingKey };
+    previousBars.current = { start, second, openAt, visible, statusHeight, playingKey, orders };
     anchoredShift.set(0);
     const passed = playingKey !== before.playingKey;
-    const grown = openAt - before.openAt;
-    // The first song to go to History brings its heading along.
-    const heading = grown - rowHeight;
-    const nextPlays = passed && (heading === 0 || heading === SECTION_HEAD);
     if (!visible || !before.visible || openAt !== before.openAt || passed) {
       travel.set(0);
-      // Any other song's rows change under a picture, at once.
-      if (motion && before.visible && nextPlays)
-        scheduleOnUI(() => {
-          if (!wentOn.get()) {
-            if (!isAtStart(scroll.get(), before.openAt)) return;
-            scrollTo(scrollRef, 0, openAt, false);
-            scroll.set(openAt);
-            stickyScroll.set(openAt);
-            anchoredShift.set(-heading);
-            glide.set(glide.get() + rowHeight);
-          }
-          wentOn.set(false);
-          glide.set(
-            withTiming(0, {
-              ...timingConfig(layoutDuration(MOTION_MS.nextSong * 0.8)),
-              easing: Easing.inOut(Easing.cubic),
-            }),
-          );
-        });
-      else {
-        wentOn.set(false);
-        glide.set(0);
-      }
       return;
     }
+    const slides = motion && orders === before.orders;
     const from = before.second !== null && added === 0 ? before.second : before.start;
     const removed = before.statusHeight - statusHeight;
     if (from === start && removed === 0) return;
@@ -1462,7 +1353,7 @@ const UpNextRows = memo(function UpNextRows({
         return;
       }
       const distance = Math.max(top, from) - Math.max(top, start);
-      if (!motion || distance === 0 || Math.abs(distance) >= windowHeight) return;
+      if (!slides || distance === 0 || Math.abs(distance) >= windowHeight) return;
       travel.set(travel.get() + distance);
       travel.set(
         withTiming(0, {
@@ -1482,18 +1373,16 @@ const UpNextRows = memo(function UpNextRows({
     travel,
     statusHeight,
     playingKey,
+    orders,
     anchoredShift,
-    wentOn,
     scrollRef,
     stickyScroll,
     windowHeight,
-    glide,
-    rowHeight,
   ]);
 
   const heads = useMemo<Heads>(
-    () => ({ scroll, first: firstHead, second: secondHead, shift: headingOffset, travel, glide }),
-    [scroll, firstHead, secondHead, headingOffset, travel, glide],
+    () => ({ scroll, first: firstHead, second: secondHead, shift: headingOffset, travel }),
+    [scroll, firstHead, secondHead, headingOffset, travel],
   );
   const barGround = useMemo<Ground>(
     () => ({ colors: ground, top: groundTop, heads }),
@@ -1510,7 +1399,6 @@ const UpNextRows = memo(function UpNextRows({
   // as it was: the list goes back to Up Next's start, from wherever it was
   // scrolled. It counts the reorders as they land, not the shuffle setting,
   // so a kind synced in from another device doesn't move the list.
-  const listRef = useLegendListRef();
   const [placement] = useState(() => upNextScroll<QueueState["context"]>());
   useLayoutEffect(() => {
     if (!active) placement.hide();
@@ -1548,16 +1436,14 @@ const UpNextRows = memo(function UpNextRows({
   }, [listRef, openAt, reduceMotion]);
 
   const openingShift = useAnimatedStyle(() => ({
-    transform: [{ translateY: headingOffset.get() + (split ? glide.get() : 0) }],
+    transform: [{ translateY: headingOffset.get() }],
   }));
-  // One style for every row, so a row costs no animated value of its own.
-  const gliding = useAnimatedStyle(() => ({ transform: [{ translateY: glide.get() }] }));
   // Keep a position component on the list even while hidden or dragging.
   // Removing it remounts all cells, including the gesture under the finger.
   const moveRow = useCallback<LayoutAnimationFunction>(
     (frame) => {
       "worklet";
-      // Reshuffled, the rows change out of sight (`useCoveredOrder`): none moves.
+      // Under a picture the rows change out of sight (`useCoveredOrder`): none moves.
       return motion &&
         !turning.get() &&
         frame.currentOriginY - frame.targetOriginY !== anchoredShift.get()
@@ -1633,19 +1519,19 @@ const UpNextRows = memo(function UpNextRows({
       const arrival = justAdded
         ? enterQueuedSong
         : motion &&
-            (restored.has(item.entry.key) ||
-              ((revealPicks || (batchAt !== null && item.index >= batchAt)) &&
-                item.entry.contextIndex !== null))
+            (revealPicks || (batchAt !== null && item.index >= batchAt)) &&
+            item.entry.contextIndex !== null
           ? enterContent
           : undefined;
       // Keep the wrapper mounted through phase and visibility changes, including mid-gesture.
       return (
-        <LeavingRow
-          leaving={steps.leaving}
+        <OrderRow
+          inSight={undefined}
           song={item.entry.key}
+          turned={false}
+          comes={arrival !== undefined}
           entering={arrival}
-          fades={motion}
-          style={gliding}
+          exiting={undefined}
         >
           <UpNextRow
             shown={row}
@@ -1655,14 +1541,13 @@ const UpNextRows = memo(function UpNextRows({
             // Only the last row's changes as Up Next grows or shrinks.
             down={item.index < entries.length - 1}
             lifted={drag?.key === item.entry.key || landing.has(item.entry.key)}
-            coverAway={coversAway.has(item.entry.key)}
             drag={rowDrag}
             actions={actions}
             selecting={selecting}
             adder={adder}
             reservesAdder={adders.reserved}
           />
-        </LeavingRow>
+        </OrderRow>
       );
     },
     [
@@ -1670,8 +1555,6 @@ const UpNextRows = memo(function UpNextRows({
       missingIds,
       drag,
       landing,
-      coversAway,
-      restored,
       rowDrag,
       entries.length,
       model,
@@ -1685,8 +1568,6 @@ const UpNextRows = memo(function UpNextRows({
       requests,
       requestsArriving,
       openingShift,
-      gliding,
-      steps,
       revealPicks,
       newKeys,
       batchAt,
@@ -1708,8 +1589,6 @@ const UpNextRows = memo(function UpNextRows({
       missingIds,
       drag,
       landing,
-      coversAway,
-      restored,
       selection,
       adders,
       requests,
@@ -1723,8 +1602,6 @@ const UpNextRows = memo(function UpNextRows({
       missingIds,
       drag,
       landing,
-      coversAway,
-      restored,
       selection,
       adders,
       requests,
@@ -1840,7 +1717,7 @@ const UpNextRows = memo(function UpNextRows({
             maintainVisibleContentPosition={false}
             alwaysRender={drag === null ? undefined : { keys: [drag.key] }}
             scrollEnabled={drag === null}
-            onScrollBeginDrag={endFlights}
+            onScrollBeginDrag={endLandings}
             scrollEventThrottle={16}
             // At least as tall as it takes to open at the start of Up Next. As rows are staged the
             // footer's room can shrink before they take its place, and Android would pull the
@@ -1848,23 +1725,21 @@ const UpNextRows = memo(function UpNextRows({
             contentContainerStyle={{ minHeight: openAt + listHeight, paddingBottom: endInset }}
             ListFooterComponent={
               <View style={{ minHeight: endSpace }}>
-                <Animated.View style={gliding}>
-                  <MotionSlot
-                    active={motion}
-                    swapKey={
-                      openingStatus?.phase ??
-                      (batchLoading
-                        ? "batch"
-                        : failure
-                          ? "failure"
-                          : entries.length
-                            ? "note"
-                            : "empty")
-                    }
-                  >
-                    {whole ? footer : null}
-                  </MotionSlot>
-                </Animated.View>
+                <MotionSlot
+                  active={motion}
+                  swapKey={
+                    openingStatus?.phase ??
+                    (batchLoading
+                      ? "batch"
+                      : failure
+                        ? "failure"
+                        : entries.length
+                          ? "note"
+                          : "empty")
+                  }
+                >
+                  {whole ? footer : null}
+                </MotionSlot>
               </View>
             }
           />

@@ -149,7 +149,6 @@ function Copy({
   turned,
   ease,
   progress,
-  shown,
   trip,
   onDrawn,
   onGone,
@@ -164,7 +163,6 @@ function Copy({
   turned: SharedValue<number>;
   ease: FlightLeg["ease"];
   progress: SharedValue<number>;
-  shown: SharedValue<number>;
   trip: number;
   onDrawn: () => void;
   onGone: () => void;
@@ -194,9 +192,7 @@ function Copy({
       opacity:
         now !== undefined && progress.get() === 0 && turned.get() === 0
           ? 0
-          : opacity *
-            shown.get() *
-            (dissolves ? dissolvedAt(progress.get(), leg.window[1], turned.get()) : 1),
+          : opacity * (dissolves ? dissolvedAt(progress.get(), leg.window[1], turned.get()) : 1),
       borderRadius,
       transform: [{ translateX }, { translateY }, { scaleX }, { scaleY }],
     };
@@ -509,7 +505,7 @@ export function FlightLayer() {
       style={StyleSheet.absoluteFill}
     >
       {aloft.map(([key, flight]) => {
-        const { plan, born, trip, progress, shown, turned, stage } = flight;
+        const { plan, born, trip, progress, turned, stage } = flight;
         return (
           <Fragment key={`${key}:${born}`}>
             {drawnParts(flight).map(([name, part]) => (
@@ -523,7 +519,6 @@ export function FlightLayer() {
                 turned={turned}
                 ease={plan.ease ?? "inOut"}
                 progress={progress}
-                shown={shown}
                 trip={trip}
                 onDrawn={() => flightDrawn(key, name)}
                 onGone={() => flightUndrawn(key, name)}

@@ -10,14 +10,16 @@ const LONGEST = 2000;
 const LONGEST_TURN = 5000;
 
 /**
- * Holds the Queue's list still from the tap on shuffle until the new order shows (#3358), under a
- * picture of itself: a fling would run past the rows drawn while the order is worked out, and a tap
- * would act on a row on its way out. The tap holds it by `ask`, and the turn that answers it by
- * `turn`. Each has a time limit, so the list is given back for certain.
+ * Holds the Queue's list still while it changes under a picture of itself (#3358): a fling would run
+ * past the rows drawn, and a tap would act on a row on its way out. The tap on shuffle holds it by
+ * `ask`, while the order is worked out, and the turn that brings a change by `turn`. A shuffle's rows
+ * are all others, so it lasts until the picture has gone; after any other change the next tap finds
+ * the new rows as they start to show. Each has a time limit, so the list is given back for certain.
  */
 export const makeQueueHold = () => {
   const held = makeExternalStore(false);
   let stop = () => {};
+  let plainly = () => false;
   let picture: ListPicture = {
     cover: () => Promise.resolve(false),
     fade: () => Promise.resolve(),
@@ -28,6 +30,8 @@ export const makeQueueHold = () => {
   let turns = 0;
   /** Whether a tap still waits for its turn. */
   let asked = false;
+  /** Whether the turn under way answers one. */
+  let shuffled = false;
   let askLimit: ReturnType<typeof setTimeout> | undefined;
   let turnLimit: ReturnType<typeof setTimeout> | undefined;
   /** When the tap or, without one, the turn came, and the picture stood, for the app log. */
@@ -47,6 +51,7 @@ export const makeQueueHold = () => {
   };
   const release = () => {
     held.set(false);
+    shuffled = false;
     began = null;
   };
   const answered = () => {
@@ -72,21 +77,26 @@ export const makeQueueHold = () => {
     take: () => {
       const mine = ++turns;
       turning = mine;
+      shuffled ||= asked;
       answered();
       clearTimeout(turnLimit);
       turnLimit = setTimeout(() => {
         void picture.fade();
         over(mine);
       }, LONGEST_TURN);
+      if (began === null && plainly()) return Promise.resolve();
       // Again, though a tap may have done it: the finger can have flung the list meanwhile.
       return hold();
     },
     give: async () => {
       const mine = turning;
+      if (began === null) return over(mine);
       const drawn = performance.now();
-      const since = began ?? drawn;
+      const since = began;
       const pictured = stood === 0 ? "no picture" : `picture ${Math.round(stood)} ms`;
-      await picture.fade();
+      const fades = picture.fade();
+      if (!shuffled && !asked) held.set(false);
+      await fades;
       if (mine !== turning) return;
       appLog(
         "info",
@@ -100,7 +110,7 @@ export const makeQueueHold = () => {
       turning = 0;
       answered();
       clearTimeout(turnLimit);
-      if (!held.get()) return;
+      if (began === null) return;
       release();
       picture.drop();
     },
@@ -118,12 +128,17 @@ export const makeQueueHold = () => {
       askLimit = setTimeout(unanswered, LONGEST);
       void hold();
     },
-    /** Sets what stops the list where it is ([run]) and what covers it ([cover]). */
-    holds: (run: () => void, cover: ListPicture) => {
+    /**
+     * Sets what stops the list where it is ([run]), what covers it ([cover]), and when a change is
+     * to show as it comes, with neither ([bare]).
+     */
+    holds: (run: () => void, cover: ListPicture, bare: () => boolean) => {
       stop = run;
       picture = cover;
+      plainly = bare;
       return () => {
         stop = () => {};
+        plainly = () => false;
       };
     },
   };

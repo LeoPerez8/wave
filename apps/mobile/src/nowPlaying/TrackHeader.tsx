@@ -1,15 +1,9 @@
-import { MOTION_MS, RADIUS, spokenWithAdder } from "@wave/core";
+import { RADIUS, spokenWithAdder } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import type { ComponentProps, ComponentRef, ReactNode, Ref } from "react";
 import { useWindowDimensions, View } from "react-native";
-import Animated, {
-  LayoutAnimationConfig,
-  withTiming,
-  type EntryAnimationsValues,
-} from "react-native-reanimated";
-import { enterContent } from "@/motion/MotionSlot";
 import { FlightEnd } from "@/motion/FlightLayer";
-import { layoutDuration, timingConfig } from "@/motion/motionDuration";
+import { HeldSwap } from "@/motion/HeldSwap";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
@@ -20,26 +14,12 @@ import { Press } from "@/motion/Press";
 import type { PlaybackState } from "@/playback/Player";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { headerLines, NextSongEnd } from "./nextSong";
 import { TurnedPart } from "./playerMorph";
 import { usePlayingAdder } from "./playingAdder";
 
 type LinePlace = Pick<ComponentProps<typeof FlightEnd>, "radius" | "size" | "colour" | "style">;
 /** Hugs its words, which is what a copy of them lines up with. */
 const LINE = { alignSelf: "flex-start", maxWidth: "100%" } as const;
-
-function rise(frame: EntryAnimationsValues) {
-  "worklet";
-  const fade = enterContent(frame);
-  if (fade.initialValues.opacity === undefined) return fade;
-  return {
-    initialValues: { opacity: 0, transform: [{ translateY: CELL * 3 }] },
-    animations: {
-      ...fade.animations,
-      transform: [{ translateY: withTiming(0, timingConfig(layoutDuration(MOTION_MS.skipIn))) }],
-    },
-  };
-}
 
 /**
  * What's playing, small: the artwork, title and artist in one row. Tops the
@@ -51,7 +31,7 @@ export function TrackHeader({
   onShowPlayer,
   trailing,
   showsAdder = false,
-  animateChange,
+  animateChange = false,
   artworkRef,
   flight,
   turns = false,
@@ -72,19 +52,21 @@ export function TrackHeader({
   const { fontScale } = useWindowDimensions();
   const adder = usePlayingAdder(showsAdder);
   const secondary = useThemeColor("secondary");
-  // The ends stay through a change of song, which rises inside each of them.
-  const part = (name: "cover" | "title" | "artist", place: LinePlace, content: ReactNode) => {
+  // The ends stay through a change of song, which each makes inside itself.
+  const part = (
+    name: "cover" | "title" | "artist",
+    place: LinePlace,
+    content: ComponentProps<typeof HeldSwap>["children"],
+  ) => {
     const changing = (
-      <LayoutAnimationConfig skipEntering>
-        <Animated.View key={item.id} entering={animateChange ? rise : undefined}>
-          {content}
-        </Animated.View>
-      </LayoutAnimationConfig>
+      <HeldSwap swapKey={item.id} active={animateChange} picture={name === "cover"}>
+        {content}
+      </HeldSwap>
     );
     if (turns)
       return (
         <TurnedPart part={name} style={place.style}>
-          <NextSongEnd part={name}>{changing}</NextSongEnd>
+          {changing}
         </TurnedPart>
       );
     return flight === undefined ? (
@@ -109,14 +91,27 @@ export function TrackHeader({
         className="min-w-0 flex-1 flex-row items-center"
         style={{ gap: CELL * 1.5 }}
       >
-        {part(
-          "cover",
-          { radius: RADIUS.row },
-          <View ref={artworkRef} collapsable={artworkRef === undefined}>
-            <Artwork uri={item.artworkUri ?? undefined} size={grid.row} radius={RADIUS.row} />
-          </View>,
-        )}
-        <View ref={turns ? headerLines : undefined} className="flex-1">
+        <View ref={artworkRef} collapsable={artworkRef === undefined}>
+          {part(
+            "cover",
+            { radius: RADIUS.row },
+            item.artworkUri ? (
+              (drawn) => (
+                <Artwork
+                  uri={item.artworkUri!}
+                  size={grid.row}
+                  radius={RADIUS.row}
+                  onReady={(uri) => {
+                    if (uri !== undefined) drawn();
+                  }}
+                />
+              )
+            ) : (
+              <Artwork uri={undefined} size={grid.row} radius={RADIUS.row} />
+            ),
+          )}
+        </View>
+        <View className="flex-1">
           {part(
             "title",
             { size: BODY_SIZE, style: LINE },

@@ -60,6 +60,8 @@ interface Scope {
   ui?: (() => void)[] | undefined;
   /** The rows that went, each with whether it was to leave by itself as of its last commit. */
   left?: [song: string, fades: boolean][];
+  /** The rows drawn to come in by an entrance of their own. */
+  enters?: string[];
   /** The moves drops asked for. */
   moves?: UpNextMove[];
   list?: Record<string, unknown>;
@@ -116,12 +118,6 @@ const [
   "./useRequestLanding": stubModule(
     `const none = new Set(); export const useRequestLanding = () => ({ landing: none, end() {} });`,
   ),
-  "./removedCovers": stubModule(
-    `const none = new Set(); export const useRemovedCovers = () => ({ away: none, restored: none, end() {} });`,
-  ),
-  "./nextSong": stubModule(
-    `export const useNextSong = () => {}, useHeaderSong = item => item, headerLines = null; export const NextSongEnd = ({ children }) => children;`,
-  ),
   "@/motion/MotionSwap": stubModule(`export const MotionSwap = ({ children }) => children;`),
   "react-native-reanimated": stubModule(`
       export * from ${reanimated};
@@ -156,6 +152,7 @@ const [
       const scope = ${shared};
       export const OrderRow = (props) => {
         const last = useRef(props);
+        if (props.entering) scope.enters?.push(props.song);
         useLayoutEffect(() => { last.current = props; });
         useLayoutEffect(() => () => {
           scope.left?.push([last.current.song, last.current.exiting !== undefined]);
@@ -177,7 +174,7 @@ const [
   }),
   "@/motion/FlightLayer": stubModule("export const FlightEnd = ({ children }) => children;"),
   "@legendapp/list/reanimated": stubModule(`
-      import { createElement, memo } from ${react};
+      import { createElement, memo, useImperativeHandle } from ${react};
       // Every row drawn, as Legend List draws the ones on screen: each item through renderItem.
       // Like Legend List, a drawn row renders again only when its item or extraData changes.
       const scope = ${shared};
@@ -187,6 +184,10 @@ const [
       );
       export const AnimatedLegendList = (props) => {
         scope.list = props;
+        useImperativeHandle(props.ref, () => ({
+          getState: () => ({ scroll: scope.scroll.get() }),
+          scrollToOffset: ({ offset }) => { scope.scroll.set(offset); },
+        }), []);
         const { data, keyExtractor, renderItem, extraData, ListFooterComponent } = props;
         return createElement("view", null, props.renderScrollComponent({ scrollEnabled: props.scrollEnabled }),
           data.map(item => createElement(Cell, { key: scope.recycles ? data.indexOf(item) : keyExtractor(item), item, renderItem, extraData })),
@@ -349,37 +350,23 @@ const show = (state: QueueState) => {
   for (const listener of scope().queue.listeners) listener();
 };
 
-test("a new song rises into the visible Queue header without replacing the player button", async () => {
-  const header = (id: string, visible: boolean) =>
+test("a new song takes the Queue's header without replacing the player button", async () => {
+  const header = (id: string) =>
     createElement(QueueHeader, {
       item: { id, title: id } as never,
       onShowPlayer: () => {},
-      visible,
+      visible: true,
     });
   let renderer!: ReactTestRenderer;
   await act(() => {
-    renderer = create(header("a", true));
+    renderer = create(header("a"));
   });
   try {
     const press = renderer.root.findByType("press" as never);
-    const entrance = () =>
-      press.findAll(
-        (node) => String(node.type) === "view" && typeof node.props.entering === "function",
-      );
-    await act(() => renderer.update(header("b", true)));
+    await act(() => renderer.update(header("b")));
     assert.equal(press, renderer.root.findByType("press" as never));
-    // The cover, the title and the artist, each inside the place it keeps.
-    assert.equal(entrance().length, 3);
-    const rise = entrance()[0]!.props.entering({});
-    assert.ok(rise.initialValues.transform[0].translateY > 0);
-    assert.equal(rise.animations.transform[0].translateY, 0);
-    await act(() => renderer.update(header("c", false)));
-    assert.equal(entrance().length, 0);
-    scope().reduced = true;
-    await act(() => renderer.update(header("d", true)));
-    assert.equal(entrance().length, 0);
+    assert.match(JSON.stringify(renderer.toJSON()), /"b"/);
   } finally {
-    scope().reduced = false;
     await act(() => renderer.unmount());
   }
 });
@@ -472,6 +459,7 @@ test("Queue opening leaves distant drag keys alone and a repeat change or same p
 const rowsFor = async (change: () => void): Promise<string[]> => {
   scope().rows = [];
   await act(change);
+  await turned();
   return scope().rows.toSorted();
 };
 
@@ -529,127 +517,158 @@ test("a position change re-renders only the Queue rows whose state changed (#144
   }
 });
 
-test("the rows move up a place as the next song plays, but not where the list was scrolled", async () => {
-  const renderer = await drawQueue(queueAt(1));
-  const height = () =>
-    (scope().list!.getFixedItemSize as (row: object) => number)({ kind: "upNext" });
-  try {
-    const start = scope().list!.initialScrollOffset as number;
-    scope().scroll!.set(start);
-    scope().scrolledTo = undefined;
-    await act(() => show(queueAt(2)));
-    assert.equal(scope().scrolledTo, start + height(), "the list stays at the start of Up Next");
-
-    scope().scroll!.set(start + 3 * height());
-    scope().scrolledTo = undefined;
-    await act(() => show(queueAt(3)));
-    assert.equal(scope().scrolledTo, undefined);
-  } finally {
-    await act(() => renderer.unmount());
-  }
-});
-
 /** Runs what waits for the UI thread, and what that sends there in turn. */
 const runUI = () =>
   act(async () => {
     while (scope().ui!.length > 0) scope().ui!.shift()!();
   });
 
-test("a song further on, back or in History changes the list under a picture, no row leaving by itself (#3358)", async () => {
+const KEYS = [...Array(10).keys()].map(String);
+const without = (...gone: string[]) => KEYS.filter((key) => !gone.includes(key));
+const pane = (visible: boolean) =>
+  createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0, visible });
+
+test("whatever takes a row's place changes the list under a picture, and nothing else moves in it (#3358)", async () => {
+  const playing = (index: number, keys = KEYS) => queueAt(index, keys);
   const cases = [
-    { name: "a tap four songs down", from: 1, to: 5, before: "k2", after: "k6" },
-    { name: "the same with no History yet", from: 0, to: 4, before: "k1", after: "k5" },
-    { name: "Previous", from: 5, to: 4, before: "k6", after: "k5" },
-    { name: "a tap in History", from: 5, to: 1, before: "k6", after: "k2" },
+    { name: "Next, or a song that ends", from: playing(1), to: playing(2) },
+    { name: "the first Next of a queue", from: playing(0), to: playing(1) },
+    { name: "a tap four songs down", from: playing(1), to: playing(5) },
+    { name: "the same with no History yet", from: playing(0), to: playing(4) },
+    { name: "Previous", from: playing(5), to: playing(4) },
+    { name: "a tap in History", from: playing(5), to: playing(1) },
+    { name: "a removal", from: playing(1), to: playing(1, without("4")) },
+    { name: "several removed", from: playing(1), to: playing(1, without("3", "6", "7")) },
+    { name: "Undo", from: playing(1, without("4")), to: playing(1) },
+    { name: "Clear", from: playing(1), to: playing(1, ["0", "1"]) },
   ];
-  for (const { name, from, to, before, after } of cases) {
-    const renderer = await drawQueue(queueAt(from));
+  const songs = ({ entries, index }: QueueState) => entries.slice(index + 1).map(({ key }) => key);
+  for (const { name, from, to } of cases) {
+    const renderer = await drawQueue(from);
     const { did } = scope().picture!;
     did.length = 0;
     try {
+      const start = scope().list!.initialScrollOffset as number;
+      // Android can leave it a hair off.
+      scope().scroll!.set(start - 1.2);
       scope().left = [];
+      scope().enters = [];
       scope().ui = [];
-      await act(() => show(queueAt(to)));
+      await act(() => show(to));
       assert.deepEqual(did, ["cover"], name);
-      assert.equal(drawnSongs()[0], before, `${name}: as it was until the picture stands`);
+      assert.deepEqual(drawnSongs(), songs(from), `${name}: as it was until the picture stands`);
       await pictured(true);
-      assert.equal(drawnSongs()[0], before, `${name}: and until the rows are told to hold still`);
+      assert.deepEqual(drawnSongs(), songs(from), `${name}: and the rows are told to hold still`);
       await runUI();
-      assert.equal(drawnSongs()[0], after, name);
-      if (to > from) assert.ok(scope().left!.length > 0, name);
-      assert.ok(
-        scope().left!.every(([, fades]) => !fades),
+      assert.equal(drawnSongs()[0], songs(to)[0], name);
+      const shift = scope().list!.itemLayoutAnimation as (frame: object) => { animations: object };
+      assert.deepEqual(shift(MOVED).animations, {}, `${name}: no row moves`);
+      assert.deepEqual(
+        scope().left!.filter(([, fades]) => fades),
+        [],
         `${name}: no old row stands over a new one`,
       );
+      assert.deepEqual(scope().enters, [], `${name}: none comes in by itself`);
+      if (from.index !== to.index)
+        assert.equal(scope().scroll!.get(), scope().list!.initialScrollOffset, `${name}: in place`);
+      assert.deepEqual(did, ["cover"], `${name}: whole until they are drawn`);
       await drawAll();
+      assert.deepEqual(did, ["cover", "fade"], name);
+      assert.deepEqual(drawnSongs(), songs(to), name);
+      assert.deepEqual(free(renderer), [true, true], `${name}: the next tap has the new rows`);
       await faded();
       await runUI();
-      assert.deepEqual(free(renderer), [true, true], name);
     } finally {
-      scope().ui = scope().left = undefined!;
+      scope().ui = scope().left = scope().enters = undefined!;
       await act(() => renderer.unmount());
     }
   }
 });
 
-test("as the next song plays the list goes on to it before its row leaves, one song at a time (#3358)", async () => {
-  const renderer = await drawQueue(queueAt(1));
-  const height = (scope().list!.getFixedItemSize as (row: object) => number)({ kind: "upNext" });
-  const start = scope().list!.initialScrollOffset as number;
-  try {
-    scope().scroll!.set(start - 1.2);
-    scope().scrolledTo = undefined;
-    scope().left = [];
-    scope().ui = [];
-    await act(() => show(queueAt(2)));
-    assert.equal(scope().scrolledTo, undefined);
-    assert.equal(drawnSongs()[0], "k2", "its row stays until the list has gone on");
-    await act(() => show(queueAt(3)));
-    assert.equal(drawnSongs()[0], "k2");
-    await act(async () =>
-      scope()
-        .ui!.splice(0)
-        .forEach((run) => run()),
-    );
-    assert.equal(scope().scrolledTo, start + height, "a hair off the start counts as there");
-    assert.equal(drawnSongs()[0], "k3");
-    await runUI();
-    assert.equal(scope().scrolledTo, start + 2 * height);
-    assert.equal(drawnSongs()[0], "k4");
-    assert.deepEqual(scope().left, [
-      ["k2", false],
-      ["k3", false],
-    ]);
-  } finally {
-    scope().ui = scope().left = undefined!;
-    await act(() => renderer.unmount());
+/** A row that goes from one place in sight to another. */
+const MOVED = {
+  currentOriginY: 176,
+  targetOriginY: 120,
+  currentGlobalOriginY: 320,
+  targetGlobalOriginY: 264,
+  windowHeight: 800,
+  currentHeight: 56,
+  targetHeight: 56,
+};
+
+test("a second Next has the list go straight to its song, whatever the first had come to (#3358)", async () => {
+  for (const at of ["taken", "faded"]) {
+    const renderer = await drawQueue(queueAt(1));
+    const { did } = scope().picture!;
+    did.length = 0;
+    try {
+      await act(() => show(queueAt(2)));
+      const first = scope().picture!.taken!;
+      if (at === "faded") {
+        await pictured(true);
+        await drawAll();
+      }
+      await act(() => show(queueAt(3)));
+      await act(async () => first(true));
+      assert.equal(drawnSongs()[0], at === "taken" ? "k2" : "k3", "whole as it was, till covered");
+      await pictured(true);
+      assert.equal(drawnSongs()[0], "k4");
+      await drawAll();
+      assert.equal(did.at(-1), "fade");
+      await faded();
+      assert.deepEqual(free(renderer), [true, true]);
+    } finally {
+      await act(() => renderer.unmount());
+    }
   }
 });
 
-test("only a song taken out of Up Next fades away (#3358)", async () => {
+test("out of sight or with Remove animations, a change takes no picture (#3358)", async () => {
+  for (const reduced of [false, true]) {
+    const renderer = await drawQueue(queueAt(1));
+    const { did } = scope().picture!;
+    try {
+      scope().reduced = reduced;
+      await act(() => renderer.update(pane(reduced)));
+      did.length = 0;
+      await act(() => show(queueAt(2)));
+      assert.equal(drawnSongs()[0], "k3");
+      await act(() => show(queueAt(2, ["k0", "k1", "k2", "k4"])));
+      assert.deepEqual(drawnSongs(), ["k4"]);
+      assert.deepEqual(did, []);
+    } finally {
+      scope().reduced = false;
+      await act(() => renderer.unmount());
+    }
+  }
+});
+
+test("a song that ends lets go of neither a dragged row nor a scroll down the list (#3358)", async () => {
+  type Drag = { begin: (key: string, at: number, base: number) => void };
   const renderer = await drawQueue(queueAt(1));
-  const without = (...gone: string[]) =>
-    queueAt(
-      1,
-      queueAt(1)
-        .entries.map(({ key }) => key)
-        .filter((key) => !gone.includes(key)),
-    );
+  const { did } = scope().picture!;
+  const next = async (index: number) => {
+    did.length = 0;
+    await act(() => show(queueAt(index)));
+    await drawAll();
+    assert.equal(drawnSongs()[0], `k${index + 1}`);
+    assert.deepEqual([did, free(renderer)[0]], [[], true]);
+  };
   try {
-    scope().left = [];
-    await act(() => show(without("k4")));
-    assert.deepEqual(scope().left, [["k4", true]]);
-    await act(() => show(without("k4", "k6", "k7")));
-    assert.deepEqual(scope().left!.slice(1).sort(), [
-      ["k6", true],
-      ["k7", true],
-    ]);
-    const exits = renderer.root.findAll(
-      (node) => String(node.type) === "view" && typeof node.props.exiting === "function",
+    const start = scope().list!.initialScrollOffset as number;
+    scope().scroll!.set(start + 56);
+    await next(2);
+    assert.equal(scope().scroll!.get(), start + 56, "the rows in sight stay where they are");
+    scope().scroll!.set(start + 56);
+    const row = renderer.root.find(
+      (node) => (node.props as { shown?: { rowKey?: string } }).shown?.rowKey === "k5",
     );
-    assert.equal(exits.length, 0, "the rows that stay keep none for the next change");
+    await act(() => (row.props as { drag: Drag }).drag.begin("k5", 2, 0));
+    did.length = 0;
+    await act(() => show(queueAt(3)));
+    await drawAll();
+    assert.deepEqual([did, drawnSongs()[0]], [[], "k4"]);
   } finally {
-    scope().left = undefined!;
     await act(() => renderer.unmount());
   }
 });
@@ -1476,9 +1495,11 @@ test("automatic loading stays hidden until the last song, including before smart
     assert.equal(skeletons().length, 0);
     scope().opening = { sessionId: "session", phase: "search" };
     await act(() => show(state(8)));
+    await turned();
     assert.equal(status(), false);
     assert.equal(skeletons().length, 0);
     await act(() => show(state(9)));
+    await turned();
     assert.equal(status(), true);
     assert.equal(skeletons()[0]?.props.count, 5);
     scope().loading = false;
@@ -1489,13 +1510,13 @@ test("automatic loading stays hidden until the last song, including before smart
       seed: { title: "Mix" },
     };
     await act(() => show(state(8)));
-    await pictured(true);
+    await turned();
     assert.equal(status(), false, "the batch has landed before its status is cleared");
     assert.equal(skeletons().length, 0);
     scope().opening = null;
     scope().loading = true;
     await act(() => show(state(7)));
-    await pictured(true);
+    await turned();
     assert.equal(skeletons().length, 1, "later batches show ordinary loading");
   } finally {
     delete scope().continuation;
@@ -1646,7 +1667,7 @@ test("a backstage joke spans search and refinement at the original cadence and n
   }
 });
 
-test("visible queue rows close a removed entry's space without animating recycled or hidden rows", async () => {
+test("visible queue rows move to a dragged entry's place without animating recycled or hidden rows", async () => {
   const renderer = await drawQueue(queueAt(0));
   try {
     const shift = () =>
@@ -1663,7 +1684,7 @@ test("visible queue rows close a removed entry's space without animating recycle
       currentHeight: 56,
       targetHeight: 56,
     };
-    await act(() => show(queueAt(0, ["k0", "k2", "k3"])));
+    await act(() => show(queueAt(0, ["k0", "k2", "k1", ...KEYS.slice(3).map((key) => `k${key}`)])));
     assert.equal(shift()(bounds).initialValues.originY, 120);
     assert.equal(shift()(bounds).animations.originY, 64);
     assert.notEqual(shift()({ ...bounds, currentOriginY: -1e7 }).initialValues.originY, -1e7);
@@ -1835,6 +1856,13 @@ const drawnSongs = () =>
 const REVERSED = ["k0", "k1", "k9", "k8", "k7", "k6", "k5", "k4", "k3", "k2"];
 const pictured = (covered: boolean) => act(async () => scope().picture!.taken!(covered));
 const faded = () => act(async () => scope().picture!.faded!());
+/** Has the picture taken and faded, when a change asked for one. */
+const turned = async () => {
+  if (scope().picture?.did.at(-1) !== "cover") return;
+  await pictured(true);
+  await drawAll();
+  await faded();
+};
 
 test("a shuffle changes the list under a picture of it, taken at the tap (#3358)", async () => {
   const renderer = await drawQueue(queueAt(1));
@@ -1928,6 +1956,7 @@ test("a cell that goes to another song on a scroll keeps the row it has", async 
     const rows = () => queueCells(renderer).map((cell) => cell.row);
     const before = rows();
     await act(() => show(queueAt(1, ["k0", "k1", "k3", "k4", "k5", "k6", "k7", "k8", "k9"])));
+    await turned();
     const after = rows();
     assert.equal(after[0]!.props.shown.rowKey, "k3");
     assert.deepEqual(
