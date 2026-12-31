@@ -1613,6 +1613,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "nowPlaying/removedCovers.tsx#waiting": {
     bound: "one entry per cover drawn in a toast, three a toast at most, dropped as it leaves",
   },
+  "motion/flight.ts#covers": {
+    bound: "one entry per page flying home, dropped once its copy covers it or the flight ends",
+  },
   "motion/pageFlight.ts#stacks": {
     bound: "one entry per stack opened over the tabs, the last STACKS_KEPT of them",
   },

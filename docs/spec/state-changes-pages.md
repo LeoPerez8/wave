@@ -39,6 +39,8 @@ rows and the player.
 - **A flight into a page (#3358).** The list stays whole under the page, which fades in over it on
   the flight's own clock, so there is never a gap between them. Back fades the page off a list that
   is already there. The mini player and tab bar never change.
+  - The list holds until the page is whole, however busy the phone. A tap made before the page shows
+    opens nothing.
   - With nothing to fly home, Back is the standard transition: a row gone, moved out of sight or in
     another tab, and always the album opened from the player.
   - The picture leads. Without it the whole flight gives way to the page's fade: a name never flies

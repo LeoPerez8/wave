@@ -50,7 +50,7 @@ const [library] = await loadWithStubs<[typeof import("../library/routes.ts")]>(
   [libraryUrl],
   stubImports([libraryUrl], /^(@wave\/core|react)$/, {
     "@/lib/timingRouter": { router: routerStub },
-    "@/motion/pageFlight": { withFlight: "(query) => query" },
+    "@/motion/pageFlight": { opensUnseen: "() => false", withFlight: "(query) => query" },
     "@/nowPlaying/sheet": { revealNowPlayingLink: revealStub },
     "@wave/client/externalStore": {
       makeExternalStore:

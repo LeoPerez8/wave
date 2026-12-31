@@ -10,7 +10,15 @@ import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const [
-  { flightOf, landOnOpenPage, openedByFlight, startPageFlight, usePageFlight, withFlight },
+  {
+    flightOf,
+    landOnOpenPage,
+    openedByFlight,
+    opensUnseen,
+    startPageFlight,
+    usePageFlight,
+    withFlight,
+  },
   { endFlight, flights },
 ] = await loadWithStubs<[typeof import("./pageFlight.ts"), typeof import("./flight.ts")]>(
   [import.meta.resolve("./pageFlight.ts"), import.meta.resolve("./flight.ts")],
@@ -54,6 +62,18 @@ test("a page opened with nothing to fly opens as it always does", () => {
   assert.equal(withFlight("", "artist:9"), "");
 });
 
+test("a tap made while the page before it is still unseen opens nothing, and the next one does", () => {
+  const key = tap()!;
+  const href = `/library/artist/1${withFlight("", "artist:1")}`;
+  assert.equal(opensUnseen(href), false, "its own push");
+  assert.equal(opensUnseen("/library/artist/2"), true);
+  assert.equal(tap(), undefined);
+  assert.equal(flights.get().size, 1);
+  endFlight(key);
+  assert.equal(opensUnseen("/library/artist/2"), false);
+  assert.notEqual(tap(), undefined);
+});
+
 test("with Remove animations nothing flies and the push stays plain", () => {
   phone.scale = 0;
   tap();
@@ -79,6 +99,7 @@ test("a page that brings its own stack over the tabs arrives as one, on the stac
   assert.equal(flightOf(stack), key);
   assert.equal(openedByFlight(page), false);
   // A page pushed on that stack later is a flight of its own.
+  endFlight(key);
   const next = tap()!;
   withFlight("", "artist:1");
   assert.equal(flightOf(stack), key);

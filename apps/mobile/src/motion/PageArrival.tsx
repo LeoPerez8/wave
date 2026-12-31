@@ -119,6 +119,9 @@ function Arriving({
     // As one picture: faded view by view, a mini player that both screens draw would dim on the way.
     <Animated.View
       needsOffscreenAlphaCompositing
+      // Android keeps the screen under this one until it's whole (PageHold.kt, in the
+      // react-native-screens patch), however long this thread takes.
+      nativeID="page-arrival"
       style={[styles.page, { backgroundColor: background }, style]}
     >
       {children}

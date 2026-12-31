@@ -122,6 +122,21 @@ test("a flight that can't leave gives way, and the page fades in without it", as
   assert.equal(opacity(), 1);
 });
 
+test("however long the page takes, Android can see it isn't whole, and only then lets go", async () => {
+  start({ landWithin: 60_000, takeOffWithin: 60_000 });
+  await open("fade", "page:1");
+  assert.equal(page()?.props.nativeID, "page-arrival");
+  await act(async () => mock.timers.tick(5000));
+  await pass(5000);
+  assert.equal(opacity(), 0, "the list under it holds until this is 1 (PageHold.kt)");
+  await act(async () => land());
+  await act(async () => flightDrawn("page:1", "cover"));
+  await pass(150);
+  assert.ok((opacity() as number) < 1);
+  await pass(300);
+  assert.equal(opacity(), 1);
+});
+
 test("a slower page asks for longer", async () => {
   start({ takeOffWithin: 400 });
   await open("fade", "page:1");
