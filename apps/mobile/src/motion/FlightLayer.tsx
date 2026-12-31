@@ -574,8 +574,19 @@ export const useFlightHeading = (key: string): "from" | "to" | "rest" | "" =>
 export const useFlightLanded = (flight: string): boolean => {
   const [landed, setLanded] = useState(() => !flights.get().has(flight));
   useEffect(() => {
-    if (!landed) afterFlights(() => setLanded(true));
-  }, [landed]);
+    if (landed) return;
+    // It may still wait for its place: some pages are laid out before they draw it.
+    const heard = () => {
+      const stage = flights.get().get(flight)?.stage;
+      if (stage !== undefined && stage !== "resting") return;
+      stop();
+      // The frame it lands in is still its own.
+      requestAnimationFrame(() => setLanded(true));
+    };
+    const stop = flights.subscribe(heard);
+    heard();
+    return stop;
+  }, [landed, flight]);
   return landed;
 };
 

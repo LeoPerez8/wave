@@ -68,7 +68,7 @@ export const MOTION_MS = {
   /** The Recap hour and weekday flipping on their station board until they stop. */
   stationBoard: 3000,
   /** A Recap's card growing into its first poster, and back. */
-  cardToPoster: 700,
+  cardToPoster: 800,
   /** Now Playing's cover flying to the album's page. */
   playerToAlbum: 540,
   /** The Search button's glyph flying into the field and drawing its underline, and back. */

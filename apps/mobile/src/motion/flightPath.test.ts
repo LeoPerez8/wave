@@ -118,7 +118,7 @@ test("a copy gives way after landing, and going back covers its end within its f
     [100, 100, 50, 0],
   );
   assert.deepEqual(
-    [0.8, 0.75, 0.7, 0.2].map((at) => Math.round(dissolvedAt(at, 0.8, 1) * 100)),
+    [0.8, 0.725, 0.65, 0.2].map((at) => Math.round(dissolvedAt(at, 0.8, 1) * 100)),
     [0, 50, 100, 100],
   );
 });

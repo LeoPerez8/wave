@@ -26,7 +26,7 @@ import { titleLine } from "@/components/textVariants";
 import { useLocalisation } from "@/localisation/localisation";
 import { Arrival } from "@/motion/Arrival";
 import { MotionSwap } from "@/motion/MotionSwap";
-import { FlightEnd, useFlightProgress } from "@/motion/FlightLayer";
+import { FlightEnd, useFlightLanded, useFlightProgress } from "@/motion/FlightLayer";
 import { FlightStage } from "@/motion/flightScene";
 import { LiquidPager } from "@/motion/Liquid";
 import { Press } from "@/motion/Press";
@@ -101,7 +101,9 @@ export function RecapStories({
   }, []);
   const [sharedPoster, setSharedPoster] = useState<number | null>(null);
   const sharing = sharedPoster !== null;
-  const music = useRecapMusic(recap, sharing);
+  // The card grows over the first poster alone: the others, and the music, come once it has landed.
+  const landed = useFlightLanded(flight);
+  const music = useRecapMusic(landed ? recap : undefined, sharing);
   const scroll = useRef<Animated.ScrollView>(null);
   const sizes = useDrawnTextSizes();
   const ink = useThemeColor("on-recap");
@@ -144,6 +146,8 @@ export function RecapStories({
   const posterAt = (page: number) => {
     const id = pages[page];
     if (!recap || id === undefined) return null;
+    const place = { width: rail.interval - 2 * inset, height: area.height };
+    if (page > 0 && !landed) return <View key={id} collapsable={false} style={place} />;
     const drawn = (
       <RecapPoster
         recap={recap}
@@ -161,7 +165,7 @@ export function RecapStories({
         hitSlop={inset}
         collapsable={false}
         className="items-center justify-center"
-        style={{ width: rail.interval - 2 * inset, height: area.height }}
+        style={place}
         importantForAccessibility={index === page ? "auto" : "no-hide-descendants"}
         accessible={fullscreen}
         accessibilityRole={fullscreen ? "button" : "none"}

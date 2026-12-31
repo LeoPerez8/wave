@@ -6,7 +6,7 @@ import { sceneStep } from "@/motion/sceneStep";
 /** The share of the flight from which the poster shows under the card that dissolves into it. */
 export const RECAP_LANDS_AT = 0.7;
 /** The card covers it a little before: on the way back the page fades before the card uncovers it. */
-const COVERS_AT = 0.6;
+const COVERS_AT = 0.5;
 
 /** The card growing from [from] to cover the first poster at [to]. */
 export const recapCardAt = (

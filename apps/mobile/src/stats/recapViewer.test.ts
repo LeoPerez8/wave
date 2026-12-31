@@ -8,6 +8,7 @@ import { loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts
 const strings = catalogueOf("en");
 const state = {
   strings,
+  landed: false,
   crossings: [] as number[],
   taste: undefined as { age: number } | undefined,
   cover: undefined as { cover: { from?: unknown; open: boolean } } | undefined,
@@ -38,6 +39,7 @@ const [{ RecapStories }] = await loadWithStubs<[typeof import("./RecapStories.ts
     "@/motion/FlightLayer": {
       FlightEnd: '"flightEnd"',
       useFlightProgress: "() => ({ get: () => 1 })",
+      useFlightLanded: "() => globalThis.__viewer.landed",
     },
     "@/motion/flightScene": { FlightStage: '"stage"' },
     "./recapFlight": { POSTER_PART: '"poster"' },
@@ -107,6 +109,11 @@ test("an expanded cover swipes to another poster, tap or Back restores controls,
       });
     });
     resize(320, 480);
+    assert.equal(all("poster").length, 1, "the card grows over the first poster alone");
+    assert.equal(all("scroll")[0]!.children.length, 2, "the others keep their places");
+    state.landed = true;
+    act(() => tree.update(screen()));
+    assert.equal(all("poster").length, 2);
     const [firstPage] = all("scroll")[0]!.findAllByType("press" as never);
     assert.equal(firstPage!.props.style.width, 320);
     assert.notEqual(firstPage!.props.accessibilityRole, "button");

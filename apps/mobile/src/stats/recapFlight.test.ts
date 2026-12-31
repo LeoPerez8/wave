@@ -117,10 +117,10 @@ test("the card grows into the poster and comes home as the Recap closes, even ha
   const key = await tap();
   assert.equal(art(), 1);
   assert.equal(away(), true);
-  await pass(350);
+  await pass(400);
   await close();
   assert.equal(flights.get().get(key)?.progress.get(), 0.5, "it turns round where it was");
-  await pass(350);
+  await pass(400);
   assert.equal(art(), 0);
   assert.equal(away(), false);
   await act(async () => tree.unmount());
@@ -129,7 +129,7 @@ test("the card grows into the poster and comes home as the Recap closes, even ha
 test("closing from another poster leaves the card where it is", async () => {
   const { tree, tap, close, away } = await mount();
   await tap();
-  await pass(700);
+  await pass(800);
   poster = { ...poster, left: -372, right: -12 };
   await close();
   assert.equal(away(), false);
