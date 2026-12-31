@@ -622,8 +622,10 @@ DJ's three similar artists pass under their neighbours, not over them as the stu
 approved in round two. On the phone the bars and the title crossed over Home's songs, and on Back
 they lay on top of them. The tapped podium bar growing into the genre's page had the same fault, and
 a bright block as wide as the screen: redrawn as a bar that carries its name to the title, it still
-cut long names, showed two weights at once and lay over Stats on Back. Both open with the usual
-transition. A decade's bar keeps its way in, not its way back.
+cut long names, showed two weights at once and lay over Stats on Back. A decade's bar splitting into
+its page's covers (#3326) emptied the screen instead: Taste vanished at the tap, one bar stood on a
+blank page, and the songs came 1.2 s later. The owner found it stuttery. All three open with the
+usual transition.
 
 ## Carousel controls on Home (2026-12-30, #3320)
 

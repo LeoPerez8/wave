@@ -25,9 +25,12 @@ export const useStatsHabits = (): StatsHabitsPage | undefined => {
 
 /**
  * The songs played most in the square [cell] of the map of hours, or undefined while they are first
- * read: only once it's tapped, and after the tap.
+ * read: only once it's tapped, and [wanted].
  */
-export const useHourSongs = (cell: number): readonly Ranked<StatsSong>[] | undefined => {
+export const useHourSongs = (
+  cell: number,
+  wanted: boolean,
+): readonly Ranked<StatsSong>[] | undefined => {
   const { day } = useLocalDay();
   const query = useMemo(
     () =>
@@ -38,5 +41,8 @@ export const useHourSongs = (cell: number): readonly Ranked<StatsSong>[] | undef
       ),
     [cell, day],
   );
-  return useLibraryQuery<readonly Ranked<StatsSong>[] | undefined>(query, undefined);
+  return useLibraryQuery<readonly Ranked<StatsSong>[] | undefined>(
+    wanted ? query : null,
+    undefined,
+  );
 };

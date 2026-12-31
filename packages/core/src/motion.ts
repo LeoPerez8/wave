@@ -67,8 +67,6 @@ export const MOTION_MS = {
   dayToHistory: 620,
   /** An hour of Habits' map growing into the card of its songs, and back. */
   hourToCard: 860,
-  /** A decade's bar in Taste splitting into its page's covers, and back. */
-  barToCovers: 900,
   /** The Recap hour and weekday flipping on their station board until they stop. */
   stationBoard: 3000,
   /** A Recap's card growing into its first poster, and back. */

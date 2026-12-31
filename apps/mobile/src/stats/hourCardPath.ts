@@ -1,7 +1,7 @@
 import { RADIUS, type OverlayRect } from "@wave/core";
 
 import { grid } from "@/catalog/grid";
-import { mix } from "@/motion/flightPath";
+import { flightAt, mix } from "@/motion/flightPath";
 import { sceneStep } from "@/motion/sceneStep";
 
 /** The square's corner as it leaves. */
@@ -9,8 +9,14 @@ const SQUARE_RADIUS = 3;
 /** A cover's size as it comes out, as a share of its own. */
 const COVER_FROM = 0.25;
 
-/** When the songs begin to come out, as a share of the card's opening. */
-export const SONGS_FROM = 0.36;
+/** The card's own part of the opening. The rest is its songs', which are read once it is whole. */
+export const CARD_SHARE = 0.45;
+
+/** Fast from the first frame, so the tap is answered at once (#3358). */
+const leaves = (progress: number, end: number): number => {
+  "worklet";
+  return flightAt(progress, { window: [0, end], ease: "out" });
+};
 
 /** The square on its way to a card [width] by [height] at the origin, and how much of a card it is. */
 export const hourCardAt = (
@@ -20,21 +26,21 @@ export const hourCardAt = (
   height: number,
 ) => {
   "worklet";
-  const at = sceneStep(progress, 0.02, 0.62);
+  const at = leaves(progress, 1);
   return {
     left: mix(square.left, 0, at),
-    top: mix(square.top, 0, sceneStep(progress, 0.02, 0.5)),
+    top: mix(square.top, 0, leaves(progress, 0.85)),
     width: mix(square.right - square.left, width, at),
     height: mix(square.bottom - square.top, height, at),
     borderRadius: mix(SQUARE_RADIUS, RADIUS.recap, at),
-    card: sceneStep(progress, 0.08, 0.5),
+    card: at,
   };
 };
 
 /** How much of the card's room under the map is open: it is whole before the card is. */
 export const hourRoomAt = (progress: number): number => {
   "worklet";
-  return sceneStep(progress, 0, 0.6);
+  return leaves(progress, 0.95);
 };
 
 /** The cover of row [index] on its way out of the middle of the card to its place at [left], [top]. */

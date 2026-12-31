@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { MOTION_MS } from "@wave/core";
+
 import { loadWithStubs } from "../perf/renderHarness.ts";
 
-const [{ hourCardAt, hourCardScroll, hourCoverAt, hourRoomAt, hourRowAt }] = await loadWithStubs<
-  [typeof import("./hourCardPath.ts")]
->([import.meta.resolve("./hourCardPath.ts")], {});
+const [{ CARD_SHARE, hourCardAt, hourCardScroll, hourCoverAt, hourRoomAt, hourRowAt }] =
+  await loadWithStubs<[typeof import("./hourCardPath.ts")]>(
+    [import.meta.resolve("./hourCardPath.ts")],
+    {},
+  );
 
 const square = { left: 290, top: -104, right: 313, bottom: -84 };
 const LAST = 4;
@@ -22,7 +26,13 @@ test("the card leaves from the square and rests in the room opened for it", () =
     [0, 0, 336, 296, 1],
   );
   assert.equal(hourRoomAt(0), 0);
-  assert.equal(hourRoomAt(0.62), 1);
+  assert.equal(hourRoomAt(0.95), 1);
+});
+
+test("the card is seen to leave its square within 50 ms of the tap", () => {
+  const progress = 50 / (MOTION_MS.hourToCard * CARD_SHARE);
+  const { width, height } = hourCardAt(progress, square, 336, 296);
+  assert.ok(width > 23 * 3 && height > 20 * 3);
 });
 
 test("the covers come out of the middle, the most played first, each to its own row", () => {

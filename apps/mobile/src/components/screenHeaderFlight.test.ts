@@ -35,7 +35,7 @@ const [{ ScreenHeader }, { endFlight, flights, startFlight }, { FlightLayer }] =
     "./TitleLongPress": stubModule(
       "export const TitlePress = ({ children }) => children, TitleMenuButton = () => null;",
     ),
-    "./Text": stubModule("export const Text = 'text', PlainText = 'text';"),
+    "./Text": stubModule("export const Text = 'text';"),
   });
 
 let tree: ReactTestRenderer;
@@ -53,37 +53,25 @@ afterEach(async () => {
   mock.timers.reset();
 });
 
-for (const [name, title, titleCarried] of [
-  ["Songs", "Songs", undefined],
-  ["80s", "Songs of the 80s", "80s"],
-] as const)
-  test(`"${name}" lands in the title "${title}" under small text`, async () => {
-    startFlight("page", {
-      parts: {
-        name: {
-          draw: { text: name },
-          from: { at: { left: 24, top: 300, right: 90, bottom: 320 }, size: 20 },
-        },
+test("a row's name lands in the page's title under small text", async () => {
+  startFlight("page", {
+    parts: {
+      name: {
+        draw: { text: "Songs" },
+        from: { at: { left: 24, top: 300, right: 90, bottom: 320 }, size: 20 },
       },
-    });
-    await act(async () => {
-      tree = create(
-        createElement(
-          Fragment,
-          null,
-          createElement(FlightLayer),
-          createElement(ScreenHeader, { title, titleCarried }),
-        ),
-        {
-          createNodeMock: () => viewAt(() => ({ left: 60, top: 34, right: 200, bottom: 82 })),
-        },
-      );
-    });
-    assert.equal(flights.get().get("page")?.stage, "flying");
-    if (titleCarried === undefined) return;
-    // The page's own copy is unseen under the flying one: Android draws `transparent` in the ink around it.
-    const [own] = tree.root.findAll(
-      (node) => (node.type as unknown) === "text" && node.props.verbatim === true,
-    );
-    assert.match(own!.props.style.color, /^#0{6}(?!00)0[1-3]$/);
+    },
   });
+  await act(async () => {
+    tree = create(
+      createElement(
+        Fragment,
+        null,
+        createElement(FlightLayer),
+        createElement(ScreenHeader, { title: "Songs" }),
+      ),
+      { createNodeMock: () => viewAt(() => ({ left: 60, top: 34, right: 200, bottom: 82 })) },
+    );
+  });
+  assert.equal(flights.get().get("page")?.stage, "flying");
+});

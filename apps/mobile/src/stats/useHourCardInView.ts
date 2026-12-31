@@ -15,7 +15,7 @@ import { chromeReach } from "@/chrome/chromeReach";
 import { measureRectNow } from "@/motion/measureRect";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 
-import { hourCardScroll, hourRoomAt } from "./hourCardPath";
+import { CARD_SHARE, hourCardScroll, hourRoomAt } from "./hourCardPath";
 import { StatsScrollContext } from "./StatsScroll";
 
 /**
@@ -77,7 +77,9 @@ export function useHourCardInView({
     way.set(0);
     way.set(
       withTiming(1, {
-        ...timingConfig(motionDuration(opening ? MOTION_MS.hourToCard : MOTION_MS.skipIn)),
+        ...timingConfig(
+          motionDuration(opening ? MOTION_MS.hourToCard * CARD_SHARE : MOTION_MS.skipIn),
+        ),
         easing: Easing.linear,
       }),
     );
