@@ -24,7 +24,7 @@ const answers: Record<string, (...args: never[]) => unknown> = {
   "WaveNative.beatMethod": () => 1,
   "WaveNative.hasAllFilesAccess": () => true,
   "WaveNative.getDefaultMusicFolder": () => "/Music",
-  "WaveNative.subfolders": (path: string) =>
+  "WaveNative.subfolders": async (path: string) =>
     path.endsWith("/Music") ? ["Albums", "Live", "Mixes", "Recordings"] : [],
   "WaveNative.startScan": async (scanId: number) => {
     // Leave the launch scan partway through reading for the Library banner.
