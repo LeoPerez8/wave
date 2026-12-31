@@ -12,6 +12,7 @@ import { TileCheck, useCheck } from "../CheckCell";
 import { usePlaylistSource, type OpensPlaylist } from "../playlistFlight";
 import { useLocalisation } from "@/localisation/localisation";
 import { MotionMark, usePresences, type Presence } from "@/motion/MotionPresence";
+import { FadesUnderNext } from "@/motion/Crossfade";
 import type { RestIntent } from "@/motion/restIntent";
 import { leavesFrom, type FlightPlaceRef } from "@/motion/flightPlace";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -252,7 +253,7 @@ export function PlaylistCard({
         away={page.coverAway}
       />
       {!shortcut && (
-        <View style={{ paddingTop: CAPTION_TOP, paddingRight: nameInset }}>
+        <FadesUnderNext style={{ paddingTop: CAPTION_TOP, paddingRight: nameInset }}>
           <View className="flex-row items-center" style={{ gap: CELL }}>
             <View className="flex-1">
               {leavesFrom(
@@ -274,7 +275,7 @@ export function PlaylistCard({
           >
             {detail}
           </CardDetail>
-        </View>
+        </FadesUnderNext>
       )}
     </CardTile>
   );

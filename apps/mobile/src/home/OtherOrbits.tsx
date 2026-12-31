@@ -424,7 +424,7 @@ const OrbitSongs = memo(
             const tile = tiles?.[index] ?? null;
             return (
               // A summary can name one recording twice: each place fades to its next song.
-              <Crossfade key={index} swapKey={song.recordingKey}>
+              <Crossfade key={index} opaque swapKey={song.recordingKey}>
                 <SongCard
                   title={song.title}
                   artist={song.credit}

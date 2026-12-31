@@ -50,12 +50,30 @@ export const resetAnimationCounts = (): void => {
 
 const TIMINGS_KEY = "__waveTimedAnimations";
 
-/** How many timed animations (`withTiming`) the stub has been asked for since the last reset. */
+/** How many timed animations (`withTiming`, a `Keyframe`) the stub has been asked for since the last reset. */
 export const timedAnimations = (): number =>
   (globalThis as unknown as Record<string, number | undefined>)[TIMINGS_KEY] ?? 0;
 
 export const resetTimedAnimations = (): void => {
   (globalThis as unknown as Record<string, number>)[TIMINGS_KEY] = 0;
+};
+
+type Steps = Readonly<Record<string, { readonly opacity?: number }>>;
+
+/** The opacity of a view with [props], [part] of the way through the `Keyframe` it mounted with. */
+export const shownAt = (props: Readonly<Record<string, unknown>>, part: number): number => {
+  const steps = (props.entering as { readonly steps?: Steps } | undefined)?.steps;
+  if (steps === undefined) {
+    const styles = [props.style].flat(9) as ({ readonly opacity?: number } | undefined)[];
+    return styles.reduce((shown, style) => (style || undefined)?.opacity ?? shown, 1);
+  }
+  const at = Object.keys(steps)
+    .map(Number)
+    .sort((a, b) => a - b);
+  const next = at.find((step) => step >= part * 100)!;
+  const last = at.findLast((step) => step <= part * 100)!;
+  const [from, to] = [steps[last]!.opacity ?? 1, steps[next]!.opacity ?? 1];
+  return next === last ? to : from + ((to - from) * (part * 100 - last)) / (next - last);
 };
 
 const WRITES_KEY = "__waveSharedValueWrites";
@@ -76,8 +94,18 @@ export const resetSharedValueWrites = (): void => {
 export const countingReanimated = stubModule(`
   import { useState, createElement } from ${react};
   const counts = (globalThis.${COUNTS_KEY} ??= { sharedValues: 0, animatedStyles: 0 });
-  const entering = { duration: () => entering, reduceMotion: () => entering };
+  const entering = { duration: () => entering, delay: () => entering, reduceMotion: () => entering };
   export const FadeIn = entering, FadeOut = entering;
+  // Its steps stay readable, so a test can tell what shows at each moment (shownAt).
+  export class Keyframe {
+    constructor(steps) { this.steps = steps; }
+    duration(ms) {
+      this.ms = ms;
+      globalThis.__waveTimedAnimations = (globalThis.__waveTimedAnimations ?? 0) + 1;
+      return this;
+    }
+    reduceMotion() { return this; }
+  }
   export const FadeInDown = entering, FadeOutUp = entering;
   export const LinearTransition = entering;
   export const ReduceMotion = { System: "system", Never: "never" };

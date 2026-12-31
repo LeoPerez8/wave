@@ -114,6 +114,7 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
       export const Easing = { out: x => x, exp: x => x };
       export const ReduceMotion = { Never: "never" };
       export const FadeIn = undefined, FadeOut = undefined;
+      export class Keyframe { duration() { return this; } reduceMotion() { return this; } }
       export const useReducedMotion = () => !!${shared}.shown.reduced;
       export const useSharedValue = (initial) => useState(() => {
         let v = initial;

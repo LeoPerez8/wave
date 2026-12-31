@@ -619,7 +619,12 @@ function SongTitle({
   return (
     <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
       <View ref={view} style={{ flexShrink: 1, opacity: away ? 0 : 1 }}>
-        <MotionSwap swapKey={playing ? "playing" : tone} owner={owner}>
+        {/* The same words in another ink; the playing one's underline comes and goes with it. */}
+        <MotionSwap
+          swapKey={playing ? "playing" : tone}
+          blend={playing ? "covers" : "uncovers"}
+          owner={owner}
+        >
           {"lines" in set ? (
             playing ? (
               <PlayingTitle title={title} variant={set.variant} lines={set.lines} />

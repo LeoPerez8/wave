@@ -53,7 +53,7 @@ export function LyricCard({
 }: Props) {
   /** Words that fade to their new ink; the export's owner is another, whose words show at once. */
   const inked = (words: ReactNode) => (
-    <MotionSwap swapKey={ink} owner={still ? "export" : "card"} wraps>
+    <MotionSwap swapKey={ink} shape="words" owner={still ? "export" : "card"} wraps>
       {words}
     </MotionSwap>
   );

@@ -8,8 +8,9 @@ import {
   type GeniusReferent,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { View } from "react-native";
+import Animated from "react-native-reanimated";
 
 import { CELL } from "@/catalog/grid";
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -19,6 +20,8 @@ import { TextButton } from "@/components/TextButton";
 import { CardEntries } from "@/overlay/CardEntries";
 import { openOverlay } from "@/overlay/overlay";
 import { useThemeColor } from "@/theme/useThemeColor";
+
+import type { HighlightGlow } from "./highlightFade";
 
 /** A line without highlights, shared so memoised lines keep their props. */
 export const NO_HIGHLIGHTS: readonly GeniusHighlight[] = [];
@@ -132,24 +135,62 @@ export function HighlightedLine({
   highlights,
   wordStarts,
   lit,
+  bare = false,
 }: {
   text: string;
   highlights: readonly GeniusHighlight[];
   wordStarts?: readonly number[];
   lit?: (word: number) => boolean;
+  /** Without their backdrops, which are fading in behind the words. */
+  bare?: boolean;
 }) {
-  const fill = useHighlightFill();
+  const ground = useHighlightFill();
+  const fill = bare ? undefined : ground;
   if (highlights.length === 0 && wordStarts === undefined) return text;
   return geniusLineSegments(text, highlights, wordStarts).map((segment) => (
     <TextSpan
       verbatim
       key={segment.start}
       tone={lit?.(segment.word) ? "foreground" : "none"}
-      style={segment.referents.length > 0 ? { backgroundColor: fill } : undefined}
+      style={
+        segment.referents.length > 0 && fill !== undefined ? { backgroundColor: fill } : undefined
+      }
     >
       {text.slice(segment.start, segment.end)}
     </TextSpan>
   ));
+}
+
+const UNSEEN = { color: "transparent" } as const;
+const BEHIND = { position: "absolute", top: 0, left: 0, right: 0, opacity: 0 } as const;
+const COME = { ...BEHIND, opacity: 1 } as const;
+
+/**
+ * The backdrops of a line on their way in or out, behind its words and laid out as they are
+ * ([style] is the words' own): only this fades, so the words are drawn once.
+ */
+export function HighlightsPassing({
+  text,
+  glow: { highlights, fade, arriving },
+  style,
+}: {
+  text: string;
+  glow: HighlightGlow;
+  style: ComponentProps<typeof Text<"title2">>["style"];
+}) {
+  return (
+    <Animated.View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      entering={fade}
+      style={arriving ? COME : BEHIND}
+    >
+      <Text verbatim variant="title2" weight={500} tone="none" animated style={[style, UNSEEN]}>
+        <HighlightedLine text={text} highlights={highlights} />
+      </Text>
+    </Animated.View>
+  );
 }
 
 /** A highlight's accessibility action, named after the referent placed there first. */

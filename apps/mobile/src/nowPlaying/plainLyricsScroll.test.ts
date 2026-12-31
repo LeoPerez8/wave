@@ -22,6 +22,7 @@ const scroll = {
   shown: null as unknown,
   seeks: [] as Array<{ positionMs: number; source: string }>,
   opened: [] as unknown[],
+  onLayout: undefined as ((event: object) => void) | undefined,
   createElement,
 };
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __plainLyrics: scroll });
@@ -29,7 +30,7 @@ const url = import.meta.resolve("./LyricsView.tsx");
 const [{ LyricsView }] = await loadWithStubs<[typeof import("./LyricsView.tsx")]>([url], {
   ...stubImports(
     [url],
-    /^(@wave\/core|react|@\/motion\/(MotionSlot|motionDuration|measureRect))$/,
+    /^(@wave\/core|react|\.\/highlightFade|@\/motion\/(MotionSlot|motionDuration|measureRect|swapFade))$/,
     {
       "@/localisation/localisation": { useLocalisation: "() => globalThis.__plainLyrics" },
       "@/catalog/SkeletonLine": { SkeletonLine: '"skeleton"' },
@@ -72,13 +73,15 @@ const [{ LyricsView }] = await loadWithStubs<[typeof import("./LyricsView.tsx")]
       "./GeniusAbout": { GeniusAbout: `"about"` },
       "./GeniusAnnotations": {
         HighlightedLine: `"line"`,
+        HighlightsPassing: `"glow"`,
         MoreInsights: `"insights"`,
         NO_HIGHLIGHTS: "[]",
         lineAnnotations: "() => ({})",
       },
       "./LyricsPinch": {
-        PinchableLyrics: `({children}) => {
+        PinchableLyrics: `({children, onLayout}) => {
         const scroll = globalThis.__plainLyrics;
+        scroll.onLayout = onLayout;
         scroll.useEffect(() => { scroll.mounts++; }, []);
         return children;
       }`,
@@ -255,5 +258,69 @@ test("tapping a synced lyric seeks with the lyric source for the scrubber pulse"
   } finally {
     act(() => tree.unmount());
     scroll.shown = null;
+  }
+});
+
+test("highlights come in one fade over the lines in sight, and no word is drawn again (#3358)", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let tree!: ReactTestRenderer;
+  scroll.searching = false;
+  scroll.genius = null;
+  scroll.shown = {
+    kind: "synced",
+    lines: ["One", "Two", "Three"].map((text, at) => ({ timeMs: at * 1000, text, words: [] })),
+  };
+  const lines = () => tree.root.findAllByType("line" as never);
+  const glows = () => tree.root.findAllByType("glow" as never);
+  try {
+    act(() => {
+      tree = create(view(11));
+    });
+    act(() => {
+      const placed = tree.root.findAll(
+        (node) => typeof node.type === "string" && node.props.onLayout !== undefined,
+      );
+      // The three lines, the last of them under the fold.
+      placed
+        .slice(-3)
+        .forEach(({ props }, at) =>
+          props.onLayout({ nativeEvent: { layout: { y: at * 400, height: 60 } } }),
+        );
+      scroll.onLayout?.({ nativeEvent: { layout: { height: 700 } } });
+    });
+    const words = lines();
+    const referent = (id: number, fragment: string) => ({
+      id,
+      fragment,
+      annotations: [{ text: "Why", authors: [], state: "verified" }],
+    });
+    scroll.genius = {
+      state: "settled",
+      about: null,
+      referents: [referent(1, "One"), referent(2, "Two"), referent(3, "Three")],
+    };
+    act(() => tree.update(view(11)));
+    assert.deepEqual(
+      glows().map(({ props }) => props.text),
+      ["One", "Two"],
+    );
+    assert.equal(glows()[0]!.props.glow.fade, glows()[1]!.props.glow.fade);
+    assert.deepEqual(lines(), words, "the same views");
+    assert.deepEqual(
+      lines().map(({ props }) => [props.highlights.length, props.bare]),
+      [
+        [1, true],
+        [1, true],
+        [1, false],
+      ],
+    );
+    act(() => t.mock.timers.tick(180));
+    assert.equal(glows().length, 0);
+    assert.deepEqual(lines(), words);
+    assert.ok(lines().every(({ props }) => !props.bare));
+  } finally {
+    act(() => tree.unmount());
+    scroll.shown = null;
+    scroll.genius = null;
   }
 });

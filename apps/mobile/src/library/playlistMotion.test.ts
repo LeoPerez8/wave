@@ -83,7 +83,7 @@ const [{ LibraryInvites }, { CollaborationScreen }, { default: Version }, { Play
       `import {createElement} from "${import.meta.resolve("react")}"; export const View="view",useWindowDimensions=()=>({width:400}),FlatList=({data,renderItem,ListFooterComponent})=>createElement("list",null,renderItem({item:data[0],index:0}),ListFooterComponent)`,
     ),
     "react-native-reanimated": stubModule(
-      `export * from "${countingReanimated}"; import Animated from "${countingReanimated}"; export default {...Animated,ScrollView:"scroll"}; export const LayoutAnimationConfig=({children})=>children; const chain={duration:()=>chain,reduceMotion:()=>chain}; export const FadeIn=chain,FadeOut=chain,ReduceMotion={Never:"never"};`,
+      `export * from "${countingReanimated}"; import Animated from "${countingReanimated}"; export default {...Animated,ScrollView:"scroll"}; export const LayoutAnimationConfig=({children})=>children; const chain={delay:()=>chain,duration:()=>chain,reduceMotion:()=>chain}; export const FadeIn=chain,FadeOut=chain,ReduceMotion={Never:"never"};`,
     ),
   });
 const mount = async (node: ReactElement) => {

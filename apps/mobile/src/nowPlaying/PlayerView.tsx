@@ -483,6 +483,7 @@ function FavoriteStar({ title }: { title: string }) {
               size={ICON.button.size}
               color={highlight}
               swapKey="star"
+              blend={favorite ? "covers" : "uncovers"}
               // The next song's star shows at once: only this song's own star fades (#3358).
               owner={trackId ?? undefined}
               strokeWidth={ICON.button.stroke}
@@ -796,6 +797,7 @@ export function PlayerView({ item, details }: Props) {
             style={adder === undefined ? NO_ADDER : { width: ADDER_COLUMN }}
           >
             <Crossfade
+              opaque
               active={visible}
               swapKey={adder === undefined ? "none" : `${adder.name} ${adder.photoUrl ?? ""}`}
             >

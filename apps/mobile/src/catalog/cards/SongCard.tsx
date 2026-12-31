@@ -3,6 +3,7 @@ import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { Platform, View } from "react-native";
 
 import { Text } from "@/components/Text";
+import { FadesUnderNext } from "@/motion/Crossfade";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import type { CoverIdentity } from "../songArtwork";
@@ -134,10 +135,10 @@ export function SongCard({
       )}
       {check && <TileCheck check={check} />}
       {!overlay && !shortcut && (
-        <View style={{ paddingTop: captionTop }}>
+        <FadesUnderNext style={{ paddingTop: captionTop }}>
           <CardTitle verbatim>{title}</CardTitle>
           <CardDetail>{artist}</CardDetail>
-        </View>
+        </FadesUnderNext>
       )}
     </CardTile>
   );
@@ -180,27 +181,29 @@ function GridCover({
           paddingTop: CELL * 3,
         }}
       >
-        <Text
-          variant="caption"
-          tone="none"
-          weight={600}
-          numberOfLines={titleLines}
-          ellipsizeMode="tail"
-          verbatim
-          style={{ color: "#fff" }}
-        >
-          {title}
-        </Text>
-        <Text
-          variant="caption"
-          tone="none"
-          numberOfLines={1}
-          ellipsizeMode="tail"
-          weight={500}
-          style={{ color: "#ddd" }}
-        >
-          {artist}
-        </Text>
+        <FadesUnderNext>
+          <Text
+            variant="caption"
+            tone="none"
+            weight={600}
+            numberOfLines={titleLines}
+            ellipsizeMode="tail"
+            verbatim
+            style={{ color: "#fff" }}
+          >
+            {title}
+          </Text>
+          <Text
+            variant="caption"
+            tone="none"
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            weight={500}
+            style={{ color: "#ddd" }}
+          >
+            {artist}
+          </Text>
+        </FadesUnderNext>
       </View>
     </View>
   );

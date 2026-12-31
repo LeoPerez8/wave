@@ -20,7 +20,11 @@ type Owner = string | number | undefined;
 function CheckMark({ checked, ring, owner }: { checked: boolean; ring: string; owner: Owner }) {
   const accent = useThemeColor("accent");
   return (
-    <MotionSwap swapKey={checked ? "checked" : "unchecked"} owner={owner}>
+    <MotionSwap
+      swapKey={checked ? "checked" : "unchecked"}
+      blend={checked ? "covers" : "uncovers"}
+      owner={owner}
+    >
       {checked ? (
         <IconCircleCheckFilled size={MARK} color={accent} />
       ) : (

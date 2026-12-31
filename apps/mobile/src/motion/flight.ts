@@ -165,6 +165,11 @@ export interface Flight {
 const LAND_WITHIN_MS = 400;
 /** A copy not drawn by then stays out of the flight, so a slow image never holds it. */
 const DRAW_WITHIN_MS = 100;
+/**
+ * The same for a flight that stays on its screen, with no page opening to cover the wait: about two
+ * frames, or the tap would seem to have done nothing (#3358).
+ */
+const DRAW_IN_PLACE_WITHIN_MS = 32;
 /** Flights kept to fly home: as many as the pushed screens kept (`docs/spec/performance.md`). */
 const KEPT = 8;
 
@@ -304,12 +309,19 @@ const takeOff = (key: string, leg: number, late: boolean): void => {
   });
 };
 
+/** Whether every part of [plan] says itself where it goes: no other screen has to come for it. */
+const staysOnScreen = ({ parts }: FlightPlan): boolean =>
+  Object.values(parts).every(({ to }) => to !== undefined);
+
 const load = (key: string, flight: Flight): void => {
   const leg = ++legs;
   put(key, { ...flight, stage: "loading", leg });
   // The other ends of a page land in the same commit as the first.
   queueMicrotask(() => takeOff(key, leg, false));
-  setTimeout(() => takeOff(key, leg, true), DRAW_WITHIN_MS);
+  setTimeout(
+    () => takeOff(key, leg, true),
+    staysOnScreen(flight.plan) ? DRAW_IN_PLACE_WITHIN_MS : DRAW_WITHIN_MS,
+  );
 };
 
 /** Sends the parts of [plan] on their way. Call it as the tap happens, before the push. */

@@ -44,6 +44,8 @@ const stubs: Record<string, string> = {
     export const createAnimatedComponent = component => component;
     export const Easing = { out: value => value, exp: value => value };
     export const useReducedMotion = () => true;
+    export const ReduceMotion = { Never: "never" };
+    export class Keyframe { duration() { return this; } reduceMotion() { return this; } }
     export const useAnimatedStyle = read => read();
     export const withTiming = value => value, withDelay = (_wait, value) => value;
     export const useSharedValue = initial => useState(() => {

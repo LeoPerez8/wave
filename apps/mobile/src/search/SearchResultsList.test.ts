@@ -326,7 +326,10 @@ test("a filter turned on brings its section up from out of sight; one turned off
     });
     let row = tree!.root.findByType("artist" as never).parent;
     while (row !== null && row.props.style === undefined) row = row.parent;
-    return row?.props.style?.transform !== undefined;
+    const style = [row?.props.style].flat(9)[0];
+    // Hidden by its own style from the commit that says so: never drawn in place first (#3358).
+    if (style?.transform !== undefined) assert.equal(style.opacity, 0);
+    return style?.transform !== undefined;
   };
   const none: string[] = [];
   try {

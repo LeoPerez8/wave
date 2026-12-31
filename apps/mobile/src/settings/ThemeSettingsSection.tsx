@@ -249,6 +249,7 @@ function CustomSwatch({
       <View className="items-center justify-center" style={{ width: SWATCH, height: SWATCH }}>
         {/* What was picked, not the colour as drawn: Light and Dark tone it differently. */}
         <Crossfade
+          opaque
           swapKey={custom.colour === null ? "wheel" : (custom.picked ?? custom.colour)}
           duration={MOTION_MS.tabSwitch}
           style={{ position: "absolute", width: SWATCH, height: SWATCH }}
