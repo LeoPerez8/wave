@@ -43,6 +43,7 @@ internal class OpeningWaveMotion private constructor(
   private val main = Handler(Looper.getMainLooper())
   private val lines = LinesDrawable()
   private val spot = IntArray(2)
+  private val landing = LandingBox(pillBox())
   private var animator: ValueAnimator? = null
   private var progress = 0f
   private var splashGone = false
@@ -78,6 +79,11 @@ internal class OpeningWaveMotion private constructor(
     }
     if (leftAt != null || at >= OpeningWave.LANDS) pill.transitionAlpha = 1f
     if (leftAt?.let { at - it >= LEAVES_WITHIN } == true && splashGone) finish() else lines.invalidateSelf()
+  }
+
+  private fun pillBox(): PillBox {
+    pill.getLocationInWindow(spot)
+    return PillBox(spot[0].toFloat(), spot[1].toFloat(), pill.width.toFloat(), pill.height.toFloat())
   }
 
   private fun removeSplash() {
@@ -118,8 +124,7 @@ internal class OpeningWaveMotion private constructor(
     override fun draw(canvas: Canvas) = guarded {
       if (finished) return@guarded
       // Where it is now: the insets can move it as the splash goes.
-      pill.getLocationInWindow(spot)
-      val box = PillBox(spot[0].toFloat(), spot[1].toFloat(), pill.width.toFloat(), pill.height.toFloat())
+      val box = landing.follow(leftAt == null && pill.isAttachedToWindow, ::pillBox)
       val now = OpeningWave.lines(progress, logo, box, sweep)
       val left = leftAt?.let { 1 - ((progress - it) / LEAVES_WITHIN).coerceIn(0f, 1f) } ?: 1f
       val alpha = (255 * left * OpeningWave.barAlpha(progress)).toInt()

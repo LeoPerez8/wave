@@ -62,6 +62,16 @@ class OpeningWaveTest {
     assertEquals(60f, bar.half, 0f)
   }
 
+  @Test
+  fun aPillThatLeavesKeepsItsLastPlace() {
+    val landing = LandingBox(pill)
+    val gone = { PillBox(0f, 0f, 336f, 56f) }
+    assertEquals(pill, landing.follow(inSight = false, gone))
+    val moved = pill.copy(top = 660f)
+    assertEquals(moved, landing.follow(inSight = true) { moved })
+    assertEquals(moved, landing.follow(inSight = false, gone))
+  }
+
   /** Never slower than the 400 ms fade: the whole of Home is clear well before it. */
   @Test
   fun theGroundLeavesInTheFirstFortyPercent() {
