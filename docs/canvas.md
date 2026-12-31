@@ -692,7 +692,7 @@ The same Checks job also runs:
    watches for late exceptions for one real second while waiting for fonts and two animation
    frames. It checks for pending font loads again before closing each context.
    Boot errors, uncaught errors and caught React render errors fail the check and name the scenario in the
-   sticky Checks comment.
+   sticky Checks comment. A request to any other site gets an empty 503, so none can fail a build.
 
 Run `pnpm --filter @wave/mobile canvas:export`, then
 `pnpm --filter @wave/mobile exec playwright install --only-shell chromium` and
