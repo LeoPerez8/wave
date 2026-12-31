@@ -138,13 +138,16 @@ export function useResultMotion(
           : { initialValues: {}, animations: {} };
       };
       return (
-        <Animated.View
-          key={key}
-          entering={reduced || rose ? undefined : enter}
-          exiting={reduced ? undefined : leave}
-          style={rose ? rises : undefined}
-        >
-          {child}
+        // The list gives a cell out of sight to another row, and what leaves stays drawn for a frame:
+        // only a row that goes with its cell has anything to leave with.
+        <Animated.View exiting={reduced ? undefined : leave}>
+          <Animated.View
+            key={key}
+            entering={reduced || rose ? undefined : enter}
+            style={rose ? rises : undefined}
+          >
+            {child}
+          </Animated.View>
         </Animated.View>
       );
     },

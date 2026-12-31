@@ -1483,36 +1483,38 @@ export const UpNextList = memo(function UpNextList({
         newKeys !== null && item.entry.contextIndex === null && Number(item.entry.key) >= newKeys;
       // Keep the wrapper mounted through phase and visibility changes, including mid-gesture.
       return (
-        <Animated.View
-          key={item.entry.key}
-          style={gliding}
-          exiting={motion ? leaveContent : undefined}
-          entering={
-            justAdded
-              ? enterQueuedSong
-              : motion &&
-                  (restored.has(item.entry.key) ||
-                    ((revealPicks || (batchAt !== null && item.index >= batchAt)) &&
-                      item.entry.contextIndex !== null))
-                ? enterContent
-                : undefined
-          }
-        >
-          <UpNextRow
-            shown={row}
-            index={item.index}
-            title={track?.title ?? strings.playbackText.song}
-            up={item.index > 0}
-            // Only the last row's changes as Up Next grows or shrinks.
-            down={item.index < entries.length - 1}
-            lifted={drag?.key === item.entry.key || landing.has(item.entry.key)}
-            coverAway={coversAway.has(item.entry.key)}
-            drag={rowDrag}
-            actions={actions}
-            selecting={selecting}
-            adder={adder}
-            reservesAdder={adders.reserved}
-          />
+        // A cell out of sight goes to another song, and what leaves stays drawn for a frame: only a
+        // song that goes with its cell fades out.
+        <Animated.View style={gliding} exiting={motion ? leaveContent : undefined}>
+          <Animated.View
+            key={item.entry.key}
+            entering={
+              justAdded
+                ? enterQueuedSong
+                : motion &&
+                    (restored.has(item.entry.key) ||
+                      ((revealPicks || (batchAt !== null && item.index >= batchAt)) &&
+                        item.entry.contextIndex !== null))
+                  ? enterContent
+                  : undefined
+            }
+          >
+            <UpNextRow
+              shown={row}
+              index={item.index}
+              title={track?.title ?? strings.playbackText.song}
+              up={item.index > 0}
+              // Only the last row's changes as Up Next grows or shrinks.
+              down={item.index < entries.length - 1}
+              lifted={drag?.key === item.entry.key || landing.has(item.entry.key)}
+              coverAway={coversAway.has(item.entry.key)}
+              drag={rowDrag}
+              actions={actions}
+              selecting={selecting}
+              adder={adder}
+              reservesAdder={adders.reserved}
+            />
+          </Animated.View>
         </Animated.View>
       );
     },

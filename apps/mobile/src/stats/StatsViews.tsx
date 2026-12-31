@@ -10,6 +10,7 @@ import Animated, {
   type ExitAnimationsValues,
 } from "react-native-reanimated";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { rowTransition } from "@/motion/rowTransition";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { useLegendListRef } from "@/lib/legendListRef";
 import { useListScroll } from "@/lib/useListScroll";
@@ -380,7 +381,7 @@ function RankedEntityList<A extends { readonly id: number | string }>({
       data={ranking}
       keyExtractor={rankedKey}
       renderItem={renderItem}
-      itemLayoutAnimation={RANK_LAYOUT}
+      itemLayoutAnimation={rowTransition}
       extraData={checkedKeys}
       estimatedItemSize={rowHeight}
       getFixedItemSize={() => rowHeight}
@@ -469,7 +470,7 @@ export function RankedSongList({
         {...listProps}
         {...useRankedSongRows(ranking, context, numbered)}
         animated
-        itemLayoutAnimation={RANK_LAYOUT}
+        itemLayoutAnimation={rowTransition}
         itemEntering={RANK_ENTER}
         itemExiting={RANK_EXIT}
         className="flex-1"

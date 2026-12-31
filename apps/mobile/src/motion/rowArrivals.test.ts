@@ -60,6 +60,15 @@ test("only the rows that joined fade in, and the others glide", async () => {
   assert.equal(fading("axb"), "");
 });
 
+test("a cell that scrolling moves later doesn't glide", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000 });
+  await show("ab");
+  await show("axb");
+  assert.equal(glides(), true);
+  t.mock.timers.setTime(2_000);
+  assert.equal(glides(), false);
+});
+
 test("a row leaving in the middle doesn't cut the others' fade short", async () => {
   await show("ab");
   await show("abxy");
