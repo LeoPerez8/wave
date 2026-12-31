@@ -36,8 +36,13 @@ export function useCoveredOrder<Rows>(
     setShown({ rows, orders, turned });
   }
 
+  /** The reorder under way that is to uncover the list; 0 once another waits to be covered. */
+  const last = useRef(0);
   useLayoutEffect(() => {
     if (!waits) return;
+    // The one before may still be about to: this one's rows and jump would come under a picture
+    // half gone.
+    last.current = 0;
     let live = true;
     const swap = () => {
       if (live) setCovered(orders);
@@ -54,7 +59,6 @@ export function useCoveredOrder<Rows>(
     };
   }, [waits, orders, turn, turning]);
 
-  const last = useRef(0);
   useLayoutEffect(() => {
     if (turned === 0) return;
     last.current = turned;

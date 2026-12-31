@@ -177,7 +177,6 @@ export function QueueHeader({
   visible: boolean;
 }) {
   const { strings } = useLocalisation();
-  const reduced = useReducedMotion();
   const queue = { shuffle: useQueueShuffle(), repeat: useQueueRepeat() };
   const shuffle = useShuffleControl();
   return (
@@ -187,7 +186,7 @@ export function QueueHeader({
         onShowPlayer={onShowPlayer}
         showsAdder
         turns
-        animateChange={visible && !reduced}
+        visible={visible}
         trailing={
           <View className="flex-row">
             <IconButton

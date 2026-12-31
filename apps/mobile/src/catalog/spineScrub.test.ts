@@ -10,10 +10,16 @@ const scrubOf = (t: TestContext) => {
   const held: boolean[] = [];
   let ticks = 0;
   const scrub = makeSpineScrub(() => ticks++);
-  const go = (place: number) =>
-    scrub.hear(() => {
-      jumps.push(place);
-      held.push(listPassing.get());
+  /** Goes to [place], whose rows take [reading] ms to be read. */
+  const go = (place: number, reading = 0) =>
+    scrub.hear((landed) => {
+      const land = () => {
+        jumps.push(place);
+        held.push(listPassing.get());
+        landed();
+      };
+      if (reading === 0) land();
+      else setTimeout(land, reading);
     });
   return {
     scrub,
@@ -25,83 +31,89 @@ const scrubOf = (t: TestContext) => {
   };
 };
 
-test("a fast scrub jumps the list a few times to the newest place, and lands on the last", (t) => {
+test("while the finger moves the list stays, and goes where it lifts", (t) => {
   const { scrub, go, jumps, held, pass, ticks } = scrubOf(t);
-  // 26 places in 780 ms, one every 30 ms.
   for (let place = 0; place < 26; place++) {
     go(place);
-    pass(30);
+    pass(place % 2 === 0 ? 30 : 110);
   }
-  assert.ok(jumps.length <= 5, `${jumps.length} jumps`);
-  assert.deepEqual(
-    jumps,
-    [...jumps].sort((a, b) => a - b),
-  );
+  assert.deepEqual(jumps, [], "a place passed over costs nothing");
   assert.equal(ticks(), 26);
-  assert.ok(held.every(Boolean), "rows passed by load no covers");
   scrub.lift();
-  assert.equal(jumps.at(-1), 25);
-  assert.equal(held.at(-1), true, "its rows come before their covers");
+  assert.deepEqual([jumps, held], [[25], [true]], "its rows come before their covers");
   pass(32);
   assert.equal(listPassing.get(), false);
-  const landed = jumps.length;
   pass(5000);
-  assert.equal(jumps.length, landed, "nothing runs after the finger lifts");
+  assert.deepEqual(jumps, [25], "nothing runs after the finger lifts");
 });
 
 test("a finger that rests has the list, and then its covers", (t) => {
   const { scrub, go, jumps, pass } = scrubOf(t);
   go(3);
-  pass(31);
-  assert.deepEqual(jumps, [], "the bubble comes first");
+  pass(119);
+  assert.deepEqual(jumps, []);
   pass(1);
   assert.deepEqual(jumps, [3]);
-  go(4);
-  pass(80);
-  assert.deepEqual(jumps, [3, 4]);
   assert.equal(listPassing.get(), true);
-  pass(160);
+  pass(32);
   assert.equal(listPassing.get(), false);
   scrub.lift();
-  assert.deepEqual(jumps, [3, 4], "already there");
+  pass(1000);
+  assert.deepEqual(jumps, [3], "already there");
+});
+
+test("covers wait for rows still being read, though the finger lifts meanwhile", (t) => {
+  const { scrub, go, held, pass } = scrubOf(t);
+  go(3, 300);
+  pass(120);
+  scrub.lift();
+  pass(299);
+  assert.equal(listPassing.get(), true);
+  pass(1);
+  assert.deepEqual(held, [true]);
+  pass(32);
+  assert.equal(listPassing.get(), false);
+});
+
+test("a jump overtaken by another lets no covers in", (t) => {
+  const { scrub, go, pass } = scrubOf(t);
+  go(3, 300);
+  pass(120);
+  go(9, 400);
+  scrub.lift();
+  pass(399);
+  assert.equal(listPassing.get(), true);
+  pass(1);
+  pass(32);
+  assert.equal(listPassing.get(), false);
 });
 
 test("a tap goes there once, at its lift", (t) => {
-  const { scrub, go, jumps, held, pass } = scrubOf(t);
+  const { scrub, go, jumps, pass } = scrubOf(t);
   go(7);
   pass(10);
   scrub.lift();
-  assert.deepEqual([jumps, held], [[7], [true]]);
-  pass(32);
-  assert.equal(listPassing.get(), false);
+  assert.deepEqual(jumps, [7]);
   pass(1000);
   assert.deepEqual(jumps, [7]);
 });
 
-test("a jump that takes long is followed by a pause, and calls that waited tick once", (t) => {
-  const { scrub, jumps, pass, ticks } = scrubOf(t);
-  const slow = (place: number) => () => {
-    jumps.push(place);
-    t.mock.timers.setTime(Date.now() + 200);
-  };
-  scrub.hear(slow(0));
-  pass(32);
-  for (const place of [1, 2, 3, 4]) scrub.hear(slow(place));
+test("calls that waited for JavaScript tick once", (t) => {
+  const { scrub, go, pass, ticks } = scrubOf(t);
+  go(0);
+  pass(200);
+  for (const place of [1, 2, 3, 4]) go(place);
   assert.equal(ticks(), 2);
-  pass(79);
-  assert.deepEqual(jumps, [0]);
-  pass(1);
-  assert.deepEqual(jumps, [0, 4]);
   scrub.stop();
 });
 
 test("an index that goes away takes its jump with it", (t) => {
   const { scrub, go, jumps, pass } = scrubOf(t);
-  go(1);
-  pass(40);
+  go(1, 100);
+  pass(120);
   go(2);
   scrub.stop();
   pass(1000);
-  assert.deepEqual(jumps, [1]);
+  assert.deepEqual(jumps, [1], "one already on its way lands");
   assert.equal(listPassing.get(), false);
 });
