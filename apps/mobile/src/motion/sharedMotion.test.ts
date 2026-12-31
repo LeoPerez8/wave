@@ -213,13 +213,13 @@ test(
     assert.equal(timedAnimations(), 1);
     act(() => t.mock.timers.tick(240));
     assert.equal(timedAnimations(), 2);
-    assert.ok(JSON.stringify(tree.toJSON()).includes("30%"));
+    assert.ok(JSON.stringify(tree.toJSON()).includes("-70%"));
     draw(bar(0));
     assert.equal(timedAnimations(), 3);
     phone.reduced = true;
     draw(bar(0.5));
     assert.equal(timedAnimations(), 3);
-    assert.ok(JSON.stringify(tree.toJSON()).includes("50%"));
+    assert.ok(JSON.stringify(tree.toJSON()).includes("-50%"));
   }),
 );
 

@@ -1,10 +1,11 @@
 import { fullRadius, MOTION_MS } from "@wave/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type ScrollViewInstance, View } from "react-native";
-import Animated, {
+import {
   Easing,
   interpolateColor,
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
   withTiming,
   type SharedValue,
@@ -13,6 +14,7 @@ import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { Press } from "@/motion/Press";
+import { SlidingPill, type PillPlace, type PillPlaceValue } from "@/motion/SlidingPill";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { selectionTiming } from "./selectionTiming";
@@ -24,28 +26,39 @@ export const sectionTabMargins = { marginTop: -CELL, marginBottom: -CELL * 1.5 }
 
 // Adjacent targets share the 24dp between labels. The outside edges stay flush.
 const inset = CELL * 1.5;
-const marker = { bottom: CELL, height: 3, borderRadius: fullRadius(3), left: 0 };
+const LINE = 3;
 const TINT_EASE = Easing.out(Easing.cubic);
 
-type Bounds = { x: number; width: number };
 type Swipe = { position: SharedValue<number>; boundary: number };
 
-/** Between two lists only the page crossing their boundary moves the line. */
-function SwipeMarker({ position, boundary, start, end }: Swipe & { start: Bounds; end: Bounds }) {
-  const underline = useAnimatedStyle(() => {
-    const progress = Math.min(1, Math.max(0, position.get() - boundary));
-    return {
-      width: start.width + (end.width - start.width) * progress,
-      transform: [{ translateX: start.x + (end.x - start.x) * progress }],
-    };
-  });
+function Underline({ place, widest }: { place: PillPlaceValue; widest: number }) {
   return (
-    <Animated.View
-      pointerEvents="none"
-      className="absolute bg-accent"
-      style={[marker, underline]}
+    <SlidingPill
+      place={place}
+      widest={widest}
+      height={LINE}
+      radius={fullRadius(LINE)}
+      color={useThemeColor("accent")}
+      style={{ bottom: CELL }}
     />
   );
+}
+
+/** Between two lists only the page crossing their boundary moves the line. */
+function SwipeMarker({
+  position,
+  boundary,
+  start,
+  end,
+}: Swipe & { start: PillPlace; end: PillPlace }) {
+  const place = useDerivedValue(() => {
+    const progress = Math.min(1, Math.max(0, position.get() - boundary));
+    return {
+      x: start.x + (end.x - start.x) * progress,
+      width: start.width + (end.width - start.width) * progress,
+    };
+  });
+  return <Underline place={place} widest={Math.max(start.width, end.width)} />;
 }
 
 /** A swipe on the page or a remembered choice can select a tab beyond the viewport. */
@@ -63,22 +76,20 @@ export function UnderlinedTabs<Id extends string>({
   swipe?: Swipe;
 }) {
   const strip = useRef<ScrollViewInstance>(null);
-  const bounds = useRef(new Map<Id, Bounds>());
+  const bounds = useRef(new Map<Id, PillPlace>());
   const pressX = useRef(new Map<Id, number>());
-  const [edges, measure] = useState<readonly Bounds[]>([]);
+  const [edges, measure] = useState<readonly PillPlace[]>([]);
   const viewport = useRef(0);
   const content = useRef(0);
   const reduced = useReducedMotion();
-  const underlineX = useSharedValue(0);
-  const underlineWidth = useSharedValue(0);
+  const underline = useSharedValue<PillPlace>({ x: 0, width: 0 });
   const underlineReady = useRef(false);
   const selectedIndex = segments.findIndex((segment) => segment.id === selected);
   const selectedBounds = selectedIndex < 0 ? undefined : edges[selectedIndex];
   useEffect(() => {
     if (selectedBounds === undefined) return;
     if (!underlineReady.current) {
-      underlineX.set(selectedBounds.x);
-      underlineWidth.set(selectedBounds.width);
+      underline.set(selectedBounds);
       underlineReady.current = true;
       return;
     }
@@ -86,13 +97,8 @@ export function UnderlinedTabs<Id extends string>({
       ...timingConfig(reduced ? 0 : motionDuration(MOTION_MS.tabSwitch)),
       easing: TINT_EASE,
     };
-    underlineX.set(withTiming(selectedBounds.x, config));
-    underlineWidth.set(withTiming(selectedBounds.width, config));
-  }, [reduced, selectedBounds, underlineWidth, underlineX]);
-  const underlineStyle = useAnimatedStyle(() => ({
-    width: underlineWidth.get(),
-    transform: [{ translateX: underlineX.get() }],
-  }));
+    underline.set(withTiming(selectedBounds, config));
+  }, [reduced, selectedBounds, underline]);
   const reveal = useCallback(
     (animated: boolean) => {
       const tab = bounds.current.get(selected);
@@ -177,11 +183,7 @@ export function UnderlinedTabs<Id extends string>({
         );
       })}
       {!swipe && selectedBounds !== undefined && (
-        <Animated.View
-          pointerEvents="none"
-          className="absolute bg-accent"
-          style={[marker, underlineStyle]}
-        />
+        <Underline place={underline} widest={Math.max(...edges.map((edge) => edge?.width ?? 0))} />
       )}
       {swipe && edges[0] && edges[1] && <SwipeMarker {...swipe} start={edges[0]} end={edges[1]} />}
     </HeldScrollView>

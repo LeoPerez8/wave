@@ -12,6 +12,7 @@ import { MOTION_MS } from "@wave/core";
 import { CELL } from "@/catalog/grid";
 import { enterContent } from "@/motion/MotionSlot";
 import { Press } from "@/motion/Press";
+import { SlidingPill, type PillPlace } from "@/motion/SlidingPill";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { useArrival } from "@/motion/useArrival";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -34,8 +35,6 @@ const RADIUS = HEIGHT / 2;
 const SEGMENT_RADIUS = RADIUS - INSET;
 const GLYPH = 18;
 const PILL_EASE = Easing.out(Easing.cubic);
-
-type SegmentBounds = { x: number; width: number };
 
 interface Segment<Id extends string> {
   readonly id: Id;
@@ -97,19 +96,19 @@ export function SegmentedControl<Id extends string>({
   const inset = screen ? 3 : INSET;
   const slop = screen ? (TARGET - HEIGHT - inset * 2) / 2 : SLOP;
   const radius = screen ? HEIGHT / 2 + inset : RADIUS;
-  const [bounds, setBounds] = useState<readonly (SegmentBounds | undefined)[]>([]);
-  const pillX = useSharedValue(0);
-  const pillWidth = useSharedValue(0);
+  const [bounds, setBounds] = useState<readonly (PillPlace | undefined)[]>([]);
+  const pill = useSharedValue<PillPlace>({ x: 0, width: 0 });
   const pillReady = useRef(false);
   const selectedIndex = segments.findIndex((segment) => segment.id === selected);
   const target = selectedIndex < 0 ? undefined : bounds[selectedIndex];
   useEffect(() => {
     if (target === undefined) return;
-    const x = target.x + (screen ? 0 : INSET);
-    const width = Math.max(0, target.width - (screen ? 0 : INSET * 2));
+    const place = {
+      x: target.x + (screen ? 0 : INSET),
+      width: Math.max(0, target.width - (screen ? 0 : INSET * 2)),
+    };
     if (!pillReady.current) {
-      pillX.set(x);
-      pillWidth.set(width);
+      pill.set(place);
       pillReady.current = true;
       return;
     }
@@ -117,13 +116,12 @@ export function SegmentedControl<Id extends string>({
       ...timingConfig(reduced ? 0 : motionDuration(MOTION_MS.segmentSwitch)),
       easing: PILL_EASE,
     };
-    pillX.set(withTiming(x, config));
-    pillWidth.set(withTiming(width, config));
-  }, [pillWidth, pillX, reduced, screen, target]);
-  const pillStyle = useAnimatedStyle(() => ({
-    width: pillWidth.get(),
-    transform: [{ translateX: pillX.get() }],
-  }));
+    pill.set(withTiming(place, config));
+  }, [pill, reduced, screen, target]);
+  const widest = Math.max(
+    0,
+    ...bounds.map((bound) => (bound?.width ?? 0) - (screen ? 0 : INSET * 2)),
+  );
   // The pill of a control that had nothing selected fades in where its first choice is.
   const pillArrives = useArrival("pill", selected !== null) && !reduced;
   const pillColor = useThemeColor(neutral ? "foreground" : "accent");
@@ -156,19 +154,16 @@ export function SegmentedControl<Id extends string>({
           className="absolute top-0 right-0 bottom-0 left-0"
           entering={pillArrives ? enterContent : undefined}
         >
-          <Animated.View
-            className="absolute"
-            style={[
-              {
-                left: 0,
-                top: slop + (screen ? 0 : INSET),
-                height: screen ? HEIGHT : HEIGHT - INSET * 2,
-                borderRadius: screen ? RADIUS : SEGMENT_RADIUS,
-                backgroundColor: pillColor,
-                opacity: neutral === "screen" ? 0.1 : neutral === "card" ? 0.2 : 1,
-              },
-              pillStyle,
-            ]}
+          <SlidingPill
+            place={pill}
+            widest={widest}
+            height={screen ? HEIGHT : HEIGHT - INSET * 2}
+            radius={screen ? RADIUS : SEGMENT_RADIUS}
+            color={pillColor}
+            style={{
+              top: slop + (screen ? 0 : INSET),
+              opacity: neutral === "screen" ? 0.1 : neutral === "card" ? 0.2 : 1,
+            }}
           />
         </Animated.View>
       )}

@@ -18,7 +18,8 @@ const [{ StationFlaps, useStationBoard }] = await loadWithStubs<
   "react-native-reanimated": stubModule(`
     export * from ${JSON.stringify(flightStubs["react-native-reanimated"])};
     export { default } from ${JSON.stringify(flightStubs["react-native-reanimated"])};
-    export const useDerivedValue = (read) => ({ get: read });`),
+    export const useDerivedValue = (read) => ({ get: read });
+    export const useAnimatedReaction = (read, react) => { globalThis.__boardFrame = () => react(read(), null); };`),
   "@/components/Text": stubModule(`export const PlainText = "text";`),
 });
 
@@ -50,6 +51,7 @@ const shown = (root: ReactTestInstance) =>
 const pass = (ms: number) =>
   act(async () => {
     for (const run of phone.running.values()) run(ms);
+    (globalThis as unknown as { __boardFrame: () => void }).__boardFrame();
   });
 const mount = async (inView: boolean) => {
   let tree!: ReturnType<typeof create>;
@@ -72,8 +74,15 @@ test("the board keeps its answer until its poster is in view, and runs once", as
   await view(true);
   assert.equal(phone.running.size, 1);
   await view(false);
-  await pass(3000);
+  await pass(2990);
+  assert.equal(
+    tree.root.findAllByType("text" as never).length,
+    8,
+    "four faces to a flap on its way",
+  );
+  await pass(10);
   assert.deepEqual(shown(tree.root), ["2", "1"]);
+  assert.equal(tree.root.findAllByType("text" as never).length, 2, "one once it has stopped");
   await view(true);
   assert.equal(phone.running.size, 0);
   assert.deepEqual(shown(tree.root), ["2", "1"]);

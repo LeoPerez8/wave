@@ -50,7 +50,7 @@ test("a run starts at its current fraction and retargets only for a new batch co
     assert.equal(timedAnimations(), 1);
     await act(() => tree.update(bar(0.35)));
     assert.equal(timedAnimations(), 2);
-    assert.ok(JSON.stringify(tree.toJSON()).includes("35%"));
+    assert.ok(JSON.stringify(tree.toJSON()).includes("-65%"));
   } finally {
     await act(() => tree.unmount());
   }

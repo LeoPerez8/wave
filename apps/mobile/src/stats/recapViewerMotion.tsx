@@ -63,11 +63,13 @@ export function ViewerControl({ children }: { children: ReactNode }) {
 /** The line over the segment of the poster in sight, sliding to the next one's in its colour. */
 export function PageMarker({ index, count, tint }: { index: number; count: number; tint: string }) {
   const at = useGlide(index, MOTION_MS.skipIn);
-  const place = useAnimatedStyle(() => ({ left: `${(at.get() * 100) / count}%` as const }));
+  const place = useAnimatedStyle(() => ({
+    transform: [{ translateX: `${at.get() * 100}%` as const }],
+  }));
   return (
     <Animated.View
       pointerEvents="none"
-      className="absolute inset-y-0 justify-center"
+      className="absolute inset-y-0 left-0 justify-center"
       style={[{ width: `${100 / count}%`, paddingHorizontal: CELL / 2 }, place]}
     >
       <View className="rounded-full" style={{ height: 3, backgroundColor: tint }}>

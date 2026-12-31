@@ -11,7 +11,7 @@ import {
   MOTION_MS,
 } from "@wave/core";
 import { useEffect, useEffectEvent, useRef } from "react";
-import type { GestureResponderEvent } from "react-native";
+import { View, type GestureResponderEvent } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -105,8 +105,8 @@ export function LongPressSample({ demo }: { demo: number }) {
   const hold = useRef<HeldFinger | null>(null);
 
   const fillStyle = useAnimatedStyle(() => ({
-    width: `${progress.get() * 100}%`,
     opacity: shown.get(),
+    transform: [{ translateX: `${progress.get() * 100 - 100}%` as const }],
   }));
 
   const sweep = (durationMs: number, fadeAtEnd: boolean): void => {
@@ -157,19 +157,12 @@ export function LongPressSample({ demo }: { demo: number }) {
         openSampleMenu();
       }}
       behind={
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            {
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              left: 0,
-              backgroundColor: withOpacity(accent, FILL_OPACITY),
-            },
-            fillStyle,
-          ]}
-        />
+        <View pointerEvents="none" className="absolute inset-0 overflow-hidden">
+          <Animated.View
+            className="absolute inset-0"
+            style={[{ backgroundColor: withOpacity(accent, FILL_OPACITY) }, fillStyle]}
+          />
+        </View>
       }
     />
   );

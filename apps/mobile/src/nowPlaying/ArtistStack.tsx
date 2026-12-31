@@ -326,10 +326,6 @@ function MovingPortrait({
     // A scrolled-away portrait rejoins from the nearest edge, fading in as it leaves it.
     const endY = Math.max(viewportTop, Math.min(viewportBottom, y));
     return {
-      position: "absolute",
-      left: 0,
-      top: 0,
-      zIndex: STACK_LIMIT - index,
       opacity: p === 1 ? 0 : y === endY ? 1 : 1 - p,
       transform: [
         { translateX: startX + (rowX - startX) * p - SIZE / 2 },
@@ -342,7 +338,7 @@ function MovingPortrait({
     <Animated.View
       pointerEvents="none"
       importantForAccessibility="no-hide-descendants"
-      style={style}
+      style={[{ position: "absolute", left: 0, top: 0, zIndex: STACK_LIMIT - index }, style]}
     >
       <ArtistImage artist={image} size={SIZE} />
     </Animated.View>
