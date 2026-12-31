@@ -17,48 +17,51 @@ import {
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const [{ SongRow }, { createSongListModel }, { RowInsetContext }] = await loadWithStubs<
-  [
-    typeof import("./SongRow.tsx"),
-    typeof import("./songListModel.ts"),
-    typeof import("./rowInset.ts"),
-  ]
->(
-  [
-    import.meta.resolve("./SongRow.tsx"),
-    import.meta.resolve("./songListModel.ts"),
-    import.meta.resolve("./rowInset.ts"),
-  ],
-  {
-    ...nativeStubs(),
-    "react-native-reanimated": stubModule(
-      `export * from "${countingReanimated}"; export { default } from "${countingReanimated}"; export const useReducedMotion = () => !!globalThis.waveReduced;`,
-    ),
-    ...iconStubs({
-      IconCircle: "i",
-      IconCircleArrowDownFilled: "i",
-      IconCircleCheckFilled: "i",
-      IconCloudDownload: "i",
-      IconFileOff: "i",
-      IconStarFilled: "i",
-    }),
-    "@/localisation/localisation": stubModule(
-      `export const useLocalisation = () => ({ language: "en", strings: { library: {}, playbackText: {} } });`,
-    ),
-    "@/motion/Press": stubModule(`export const Press = ({ children }) => children;`),
-    "@/theme/useThemeColor": stubModule(`export const useThemeColor = (names) => names;`),
-    "@/catalog/MemberCircle": stubModule(
-      `export const MemberCircle = () => null, MEMBER_CIRCLE_ROW = 24;`,
-    ),
-    "@/catalog/Artwork": stubModule(`export const Artwork = () => null;`),
-    "@/catalog/WavyUnderline": stubModule(
-      `export const WavyUnderline = () => null, usePlayingTitleStyle = () => ({});`,
-    ),
-    "@/catalog/SwipeableRow": stubModule(
-      `export const SwipeableRow = ({ children }) => children, swipeAccessibility = () => ({});`,
-    ),
-  },
-);
+const [{ SongRow }, { createSongListModel }, { RowInsetContext }, { FixedRankLabels }] =
+  await loadWithStubs<
+    [
+      typeof import("./SongRow.tsx"),
+      typeof import("./songListModel.ts"),
+      typeof import("./rowInset.ts"),
+      typeof import("./FixedRankLabels.tsx"),
+    ]
+  >(
+    [
+      import.meta.resolve("./SongRow.tsx"),
+      import.meta.resolve("./songListModel.ts"),
+      import.meta.resolve("./rowInset.ts"),
+      import.meta.resolve("./FixedRankLabels.tsx"),
+    ],
+    {
+      ...nativeStubs(),
+      "react-native-reanimated": stubModule(
+        `export * from "${countingReanimated}"; export { default } from "${countingReanimated}"; export const useReducedMotion = () => !!globalThis.waveReduced;`,
+      ),
+      ...iconStubs({
+        IconCircle: "i",
+        IconCircleArrowDownFilled: "i",
+        IconCircleCheckFilled: "i",
+        IconCloudDownload: "i",
+        IconFileOff: "i",
+        IconStarFilled: "i",
+      }),
+      "@/localisation/localisation": stubModule(
+        `export const useLocalisation = () => ({ language: "en", strings: { library: {}, playbackText: {} } });`,
+      ),
+      "@/motion/Press": stubModule(`export const Press = ({ children }) => children;`),
+      "@/theme/useThemeColor": stubModule(`export const useThemeColor = (names) => names;`),
+      "@/catalog/MemberCircle": stubModule(
+        `export const MemberCircle = () => null, MEMBER_CIRCLE_ROW = 24;`,
+      ),
+      "@/catalog/Artwork": stubModule(`export const Artwork = () => null;`),
+      "@/catalog/WavyUnderline": stubModule(
+        `export const WavyUnderline = () => null, usePlayingTitleStyle = () => ({});`,
+      ),
+      "@/catalog/SwipeableRow": stubModule(
+        `export const SwipeableRow = ({ children }) => children, swipeAccessibility = () => ({});`,
+      ),
+    },
+  );
 
 const song = {
   kind: "history",
@@ -411,5 +414,60 @@ test("a swipeable song keeps its duration and makes room for checks only on visi
       delete screen.waveReduced;
       delete screen.waveFontScale;
     }
+  }
+});
+
+/** What decides where the number [rank] stands: its line, and the room of each cell up to it. */
+const rankPlace = (root: Node, rank: number) => {
+  const cell = viewOf(textNode(root, rank as never));
+  const line = viewOf(cell);
+  const cells = line.children.filter((child) => typeof child !== "string") as Node[];
+  const room = (node: Node): object => {
+    const drawn =
+      (node.type as unknown) === "view" ? node : node.findAllByType("view" as never)[0]!;
+    const { width, marginRight } = flat(drawn.props.style);
+    return { width, marginRight };
+  };
+  const at = cells.findIndex((child) => child.findAll((node) => node === cell).length > 0);
+  return {
+    className: line.props.className,
+    line: flat(line.props.style),
+    cells: cells.slice(0, at + 1).map(room),
+  };
+};
+
+test("a ranking's fixed numbers stand where its rows' own do, and move with the check", () => {
+  const ranked = { leading: { kind: "rankedCover", number: 2 } };
+  const labels = (selecting: boolean) =>
+    createElement(FixedRankLabels, { count: 2, checkable: () => selecting });
+  const row = (selecting: boolean) => {
+    const state = { ...ranked, ...(selecting ? { selection: "unchecked" } : {}) };
+    const shown = createSongListModel().row(song, state as never, "song");
+    assert.equal(shown.selecting, selecting);
+    return createElement(SongRow, { ...shown, onPress: () => {} });
+  };
+  try {
+    for (const scale of [1, 1.3, 2]) {
+      phone.waveFontScale = scale;
+      const [own, fixed] = [row, labels].map((of) => {
+        let tree!: ReactTestRenderer;
+        act(() => void (tree = create(of(false))));
+        const rest = rankPlace(tree.root, 2);
+        act(() => tree.update(of(true)));
+        const opening = rankPlace(tree.root, 2);
+        act(() => tree.unmount());
+        act(() => void (tree = create(of(true))));
+        const selecting = rankPlace(tree.root, 2);
+        act(() => tree.unmount());
+        return { rest, opening, selecting };
+      });
+      assert.deepEqual(fixed, own, `at ${scale}`);
+      assert.deepEqual(
+        [own!.rest, own!.opening, own!.selecting].map(({ cells }) => cells.length),
+        [1, 2, 2],
+      );
+    }
+  } finally {
+    delete phone.waveFontScale;
   }
 });

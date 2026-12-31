@@ -67,6 +67,7 @@ import { useRenderCount } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { useRowChecked } from "./rowChecks";
 import type { SongRowPresentation } from "./songListModel";
+import { ROW_GAP, songRowLine } from "./songRowLine";
 import { VersionTitle } from "./VersionTitle";
 
 const nativeMenus =
@@ -165,7 +166,6 @@ type LeadName = { readonly variant: "title3" | "body"; readonly lines: number };
 /** What `VersionTitle` judges a one-line title by. */
 type TitleRoom = { readonly fontScale: number; readonly room: number };
 
-const ROW_GAP = CELL * 1.5;
 /**
  * The width a row's title has in a window [width] wide, from what the row draws beside it, in a
  * row between the page's margins; `VersionTitle` takes off the list's own inset (`RowInsetContext`).
@@ -455,7 +455,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       depth={0.015}
     >
       {content ?? (
-        <View className="flex-row items-center" style={{ height: rowHeight, gap: ROW_GAP }}>
+        <View {...songRowLine(rowHeight)}>
           {check}
           {props.leading === "rankedCover" && (
             <RankNumber rank={props.number} top={props.top} width={grid.rankCell} />
