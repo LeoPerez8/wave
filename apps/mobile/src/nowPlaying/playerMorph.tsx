@@ -617,6 +617,14 @@ const coverScale = (motion: typeof MOTION, progress: number): number | undefined
   return (place.scale * from.size) / to.size;
 };
 
+/** Where the turn to another page has the player's cover; undefined while it isn't turning. */
+const coverTurn = (motion: typeof MOTION, turned: number, width: number, still: boolean) => {
+  "worklet";
+  if (turned <= 0 || drawnProgress(motion, still) < 1) return undefined;
+  const between = turningBetween(motion, "cover", still);
+  return between && turnMove(turned, width, between.from, between.to);
+};
+
 /** The player's cover's corner, [size] a side, from the thumbnail's to its own. */
 export function useCoverCorner(size: number) {
   const still = useReducedMotion();
@@ -626,12 +634,9 @@ export function useCoverCorner(size: number) {
   return useAnimatedStyle(() => {
     const progress = drawnProgress(MOTION, still);
     const turned = pages.get();
-    const between =
-      progress >= 1 && turned > 0 ? turningBetween(MOTION, "cover", still) : undefined;
-    if (between !== undefined) {
-      const { scale: turnedScale } = turnMove(turned, width, between.from, between.to);
-      return { borderRadius: coverCorner(turnedAt(turned), own, RADIUS.row, turnedScale) };
-    }
+    const turn = coverTurn(MOTION, turned, width, still);
+    if (turn !== undefined)
+      return { borderRadius: coverCorner(turnedAt(turned), own, RADIUS.row, turn.scale) };
     const scale = coverScale(MOTION, progress);
     return {
       borderRadius: scale === undefined ? own : coverCorner(progress, ART_RADIUS, own, scale),
@@ -678,14 +683,10 @@ export function CoverShadow({ step }: { readonly step: SharedValue<number> | und
   const moving = useAnimatedStyle(() => {
     const progress = drawnProgress(MOTION, still);
     const turned = pages.get();
-    const between =
-      progress >= 1 && turned > 0 ? turningBetween(MOTION, "cover", still) : undefined;
+    const turn = coverTurn(MOTION, turned, width, still);
     // The header's cover has none.
-    if (between !== undefined)
-      return {
-        opacity: 1 - stretch(turned, 0, SHADOW_GONE),
-        transform: transformOf(turnMove(turned, width, between.from, between.to)),
-      };
+    if (turn !== undefined)
+      return { opacity: 1 - stretch(turned, 0, SHADOW_GONE), transform: transformOf(turn) };
     const place = placeNow(MOTION, "cover", progress);
     const end = playerSpots.get().cover;
     const scale = coverScale(MOTION, progress);
