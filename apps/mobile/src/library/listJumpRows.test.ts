@@ -141,3 +141,32 @@ for (const [name, List, slides] of [
         list.end();
       }
     });
+
+test("only a list's first jump waits a frame for its rows, and never undoes a later one", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const moves: number[] = [];
+  const view = { scrollTo: ({ y }: { y: number }) => void moves.push(y) };
+  const list = {
+    getNativeScrollRef: () => view,
+    scrollToIndex: ({ index }: { index: number }) => view.scrollTo({ y: index }),
+  };
+  jumpWithRows(list, 1);
+  await Promise.resolve();
+  assert.deepEqual(moves, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(moves, [1]);
+  jumpWithRows(list, 2);
+  await Promise.resolve();
+  assert.deepEqual(moves, [1, 2]);
+
+  const other = { scrollTo: view.scrollTo };
+  const second = {
+    getNativeScrollRef: () => other,
+    scrollToIndex: ({ index }: { index: number }) => other.scrollTo({ y: index }),
+  };
+  jumpWithRows(second, 3);
+  jumpWithRows(second, 4);
+  await Promise.resolve();
+  t.mock.timers.tick(1);
+  assert.deepEqual(moves, [1, 2, 4]);
+});
