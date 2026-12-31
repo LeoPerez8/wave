@@ -101,8 +101,8 @@ function poster(index: number, data = recap) {
           age: 38,
           decades: {
             bars: [
-              { decade: 1990, plays: 100 },
-              { decade: 2000, plays: 300 },
+              { decade: 1990, plays: 100, songs: 40 },
+              { decade: 2000, plays: 300, songs: 90 },
             ],
             strongest: 1,
             total: 401,

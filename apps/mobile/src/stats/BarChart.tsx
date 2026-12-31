@@ -1,5 +1,5 @@
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
-import { chartBarAt, chartShade, MOTION_MS, type StatsPeriod } from "@wave/core";
+import { chartBarAt, chartShade, MOTION_MS, type OverlayRect, type StatsPeriod } from "@wave/core";
 import Animated, {
   LayoutAnimationConfig,
   useAnimatedStyle,
@@ -7,28 +7,38 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { enterContent, leaveContent, MotionSlot } from "@/motion/MotionSlot";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentRef } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { grid } from "@/catalog/grid";
+import { measureRectNow } from "@/motion/measureRect";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { chartActions } from "./chartActions";
-import { ChartAxis } from "./ChartParts";
+import { ChartAxis, type BarLabels } from "./ChartParts";
 
 /** A bar's top corners, tighter once the bars are thin. */
-const RADIUS_WIDE = 4;
+export const RADIUS_WIDE = 4;
 const RADIUS_THIN = 2;
 const THIN_FROM = 20;
 /** Room between bars, and a wide bar's limit. */
 const GAP = 2;
 const BAR_MAX = 24;
+/** The line under the bars, inside the chart's height. */
+const BASELINE = 1;
 
 export interface ChartBar {
   readonly value: number;
   /** What opening this bar is called for a screen reader ("Open December 25"); absent when it opens nothing. */
   readonly openLabel?: string | undefined;
+}
+
+/** A bar as it is opened: where it and its label are in the window now, and its colour. */
+export interface OpenedBar {
+  readonly place: () => OverlayRect | undefined;
+  readonly label: () => OverlayRect | undefined;
+  readonly colour: string;
 }
 
 /** Days shared by two periods keep their place from the right. Move and resize
@@ -93,18 +103,21 @@ export function BarChart({
   height = 112,
   strong,
   period,
+  away,
 }: {
   bars: readonly ChartBar[];
   /** One label a bar, or fewer, spread from the chart's start to its end (Core's `chartAxis`). */
   axis: readonly string[];
   /** The whole chart in one sentence. */
   summary: string;
-  onOpen?: (index: number) => void;
+  onOpen?: (index: number, bar: OpenedBar) => void;
   height?: number;
   /** The one bar at full colour, the others at half; absent, all are full. */
   strong?: number;
   /** Only listening periods change in place. */
   period?: StatsPeriod;
+  /** A bar that has left the chart, and whether its label went too. */
+  away?: { readonly index: number; readonly bar: boolean; readonly label: boolean };
 }) {
   const window = useWindowDimensions();
   /** Where the finger went down: a browser's press doesn't say where it was. */
@@ -114,15 +127,53 @@ export function BarChart({
   const top = Math.max(0, ...bars.map((bar) => bar.value));
   const radius = bars.length > THIN_FROM ? RADIUS_THIN : RADIUS_WIDE;
   const quiet = chartShade(accent, background, 0.5);
-  const actions = onOpen && chartActions(bars, onOpen);
 
   const cell = (width + GAP) / bars.length;
   const barWidth = Math.min(BAR_MAX, Math.max(0, cell - GAP));
-  const barHeight = (value: number) => (top > 0 ? Math.max(2, (value / top) * (height - 1)) : 2);
-  const labels = <ChartAxis labels={axis} bars={bars.length} width={width} />;
+  const barHeight = (value: number) =>
+    top > 0 ? Math.max(2, (value / top) * (height - BASELINE)) : 2;
+  const [columns, setColumns] = useState<ComponentRef<typeof View> | null>(null);
+  const [labelViews] = useState((): BarLabels => new Map());
+  const shade = (index: number) => (strong === undefined || strong === index ? accent : quiet);
+  const placeOf = (index: number): OverlayRect | undefined => {
+    const chart = measureRectNow(columns);
+    const bar = bars[index];
+    if (chart === undefined || bar === undefined) return undefined;
+    const left = chart.left + cell * index + (cell - GAP - barWidth) / 2;
+    const bottom = chart.bottom - BASELINE;
+    return { left, top: bottom - barHeight(bar.value), right: left + barWidth, bottom };
+  };
+  // An opened bar is asked for its place again later, when its plays may have changed.
+  const [latest] = useState(() => new Map([["place", placeOf]]));
+  useLayoutEffect(() => {
+    latest.set("place", placeOf);
+  });
+  const open =
+    onOpen &&
+    ((index: number) =>
+      onOpen(index, {
+        place: () => latest.get("place")?.(index),
+        label: () => measureRectNow(labelViews.get(index)),
+        colour: shade(index),
+      }));
+  const actions = open && chartActions(bars, open);
+  const labels = (
+    <ChartAxis
+      labels={axis}
+      bars={bars.length}
+      width={width}
+      views={open && labelViews}
+      hidden={away?.label ? away.index : undefined}
+    />
+  );
   const drawn = (
     <View pointerEvents="none">
-      <View className="flex-row items-end border-b border-separator" style={{ height, gap: GAP }}>
+      <View
+        ref={setColumns}
+        collapsable={false}
+        className="flex-row items-end border-b border-separator"
+        style={{ height, gap: GAP }}
+      >
         {period ? (
           <LayoutAnimationConfig skipEntering>
             {bars.map(({ value }, index) => (
@@ -145,7 +196,8 @@ export function BarChart({
                   width: "100%",
                   maxWidth: BAR_MAX,
                   height: barHeight(value),
-                  backgroundColor: strong === undefined || strong === index ? accent : quiet,
+                  backgroundColor: shade(index),
+                  opacity: away?.bar && away.index === index ? 0 : 1,
                   borderTopLeftRadius: radius,
                   borderTopRightRadius: radius,
                 }}
@@ -158,7 +210,7 @@ export function BarChart({
     </View>
   );
 
-  if (onOpen === undefined || actions === undefined)
+  if (open === undefined || actions === undefined)
     return (
       <View accessible accessibilityRole="image" accessibilityLabel={summary}>
         {drawn}
@@ -178,7 +230,7 @@ export function BarChart({
             width,
             touched.current,
           );
-          if (index !== null) onOpen(index);
+          if (index !== null) open(index);
         }}
       >
         {drawn}

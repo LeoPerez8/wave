@@ -1,11 +1,12 @@
 import { headerTitleScale } from "@wave/core";
 import type { ComponentProps, ReactNode } from "react";
-import { View } from "react-native";
+import { Text as NativeText, View } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { grid } from "@/catalog/grid";
-import { FlightEnd } from "@/motion/FlightLayer";
+import { FlightEnd, useFlightAway, useFlightProgress } from "@/motion/FlightLayer";
+import { sceneStep } from "@/motion/sceneStep";
 import { usePageScroll, usePageScrollStart } from "@/pageGradient/pageScroll";
 import { usePageGradient } from "@/settings/pageGradient";
 
@@ -39,10 +40,12 @@ function HeaderTitle({
   title,
   titleLongPress,
   flight,
+  carried,
 }: {
   title: string;
   titleLongPress: TitleLongPress | undefined;
   flight: string | undefined;
+  carried: string | undefined;
 }) {
   const scroll = usePageScroll();
   const start = usePageScrollStart();
@@ -57,6 +60,12 @@ function HeaderTitle({
           });
     return headerTitleStyle(scale);
   });
+  if (flight && carried !== undefined && title.includes(carried))
+    return (
+      <View className="mr-1 flex-1 items-start">
+        <CompletedTitle title={title} flight={flight} carried={carried} shrink={shrink} />
+      </View>
+    );
   const words = (
     <TitlePress titleLongPress={titleLongPress}>
       <View style={{ minHeight: BACK_ROW, justifyContent: "center" }}>
@@ -88,6 +97,51 @@ function HeaderTitle({
   );
 }
 
+/** A title whose [carried] letters come by the flight and complete it, as the others fade in. */
+function CompletedTitle({
+  title,
+  flight,
+  carried,
+  shrink,
+}: {
+  title: string;
+  flight: string;
+  carried: string;
+  shrink: ComponentProps<typeof Text>["style"];
+}) {
+  const away = useFlightAway(flight, "name", "to");
+  const progress = useFlightProgress(flight, 1);
+  const others = useAnimatedStyle(() => ({ opacity: sceneStep(progress.get(), 0.4, 0.62) }));
+  const at = title.lastIndexOf(carried);
+  const text = { variant: "largeTitle", numberOfLines: 1, animated: true } as const;
+  return (
+    <View style={{ minHeight: BACK_ROW, justifyContent: "center" }}>
+      <Animated.View style={others}>
+        <Text {...text} accessibilityRole="header" style={shrink}>
+          {title.slice(0, at)}
+          <NativeText style={away ? { color: "transparent" } : undefined}>{carried}</NativeText>
+          {title.slice(at + carried.length)}
+        </Text>
+      </Animated.View>
+      <View
+        className="absolute flex-row"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
+      >
+        <Text {...text} style={[shrink, { opacity: 0 }]}>
+          {title.slice(0, at)}
+        </Text>
+        <FlightEnd flight={flight} part="name" size={LARGE_TITLE_SIZE}>
+          <Text {...text} style={[shrink, { opacity: 0 }]}>
+            {carried}
+          </Text>
+        </FlightEnd>
+      </View>
+    </View>
+  );
+}
+
 const HUGS = { maxWidth: "100%" } as const;
 
 // Back's glyph and the last control's sit on the page's margins.
@@ -113,6 +167,7 @@ export function ScreenHeader({
   overlay = false,
   rowStyle,
   titleFlight,
+  titleCarried,
 }: {
   title?: string | undefined;
   titleLongPress?: TitleLongPress | undefined;
@@ -127,6 +182,8 @@ export function ScreenHeader({
   rowStyle?: ComponentProps<typeof Animated.View>["style"];
   /** The flight that brings the title from the row tapped, as its `name`. */
   titleFlight?: string | undefined;
+  /** The only letters of the title it brings; the others fade in round them. */
+  titleCarried?: string | undefined;
 }) {
   const insets = useSafeAreaInsets();
   const gradient = usePageGradient();
@@ -141,7 +198,12 @@ export function ScreenHeader({
           <CompactTitle />
         </View>
       ) : (
-        <HeaderTitle title={title} titleLongPress={titleLongPress} flight={titleFlight} />
+        <HeaderTitle
+          title={title}
+          titleLongPress={titleLongPress}
+          flight={titleFlight}
+          carried={titleCarried}
+        />
       )}
       {title !== undefined && <TitleMenuButton titleLongPress={titleLongPress} />}
       {actions}

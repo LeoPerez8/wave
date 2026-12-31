@@ -1,4 +1,5 @@
 import { chartAxis, RADIUS } from "@wave/core";
+import type { ComponentRef } from "react";
 import { useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
 
@@ -11,35 +12,55 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 /** A caption's line at font scale 1. */
 const AXIS_LINE = 16;
+const ALIGNED = { left: "flex-start", center: "center", right: "flex-end" } as const;
 /** A legend's mark. */
 const MARK = 10;
+
+/** The label under each bar, by the bar's index: only those centred under their own. */
+export type BarLabels = Map<number, ComponentRef<typeof View> | null>;
 
 /** The labels under a chart of [bars] columns, [width] dp wide, thinned out where they'd touch. */
 export function ChartAxis({
   labels,
   bars,
   width,
+  views,
+  hidden,
 }: {
   labels: readonly string[];
   bars: number;
   width: number;
+  /** Filled with each label's view, of a chart with one a bar. */
+  views?: BarLabels | undefined;
+  /** The bar whose label is away. */
+  hidden?: number | undefined;
 }) {
   const { fontScale } = useWindowDimensions();
   const placed = chartAxis(labels, bars, width, fontScale);
   if (placed.length === 0) return null;
   return (
     <View style={{ height: AXIS_LINE * fontScale, marginTop: CELL / 2 }}>
-      {placed.map(({ text, left, width: box, align }) => (
-        <Text
-          key={left}
-          variant="caption"
-          tone="secondary"
-          numberOfLines={1}
-          style={{ position: "absolute", left, width: box, textAlign: align }}
-        >
-          {text}
-        </Text>
-      ))}
+      {placed.map(({ text, left, width: box, align }) => {
+        const bar = Math.floor(((left + box / 2) / width) * bars);
+        return (
+          <View
+            key={left}
+            style={{ position: "absolute", left, width: box, alignItems: ALIGNED[align] }}
+          >
+            <View
+              ref={(view) => {
+                if (align === "center") views?.set(bar, view);
+              }}
+              collapsable={views === undefined}
+              style={{ opacity: align === "center" && bar === hidden ? 0 : 1 }}
+            >
+              <Text variant="caption" tone="secondary" numberOfLines={1}>
+                {text}
+              </Text>
+            </View>
+          </View>
+        );
+      })}
     </View>
   );
 }
