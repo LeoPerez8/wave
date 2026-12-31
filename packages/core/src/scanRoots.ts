@@ -86,6 +86,9 @@ export interface FolderLabel {
 const INTERNAL = /^\/storage\/emulated\/\d+(?=\/|$)/;
 const REMOVABLE = /^\/storage\/[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}(?=\/|$)/;
 
+/** Whether [path] is on a card rather than the phone's own storage. */
+export const isOnCard = (path: string): boolean => REMOVABLE.test(path);
+
 /** How a scan root is shown: `/storage/emulated/0/Músicas` is "Músicas" on internal storage. */
 export const describeFolder = (path: string, catalogue: Catalogue = en): FolderLabel => {
   const internal = INTERNAL.exec(path);

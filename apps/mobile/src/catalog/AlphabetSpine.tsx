@@ -122,6 +122,7 @@ export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0, scroll 
   // The curve follows the finger without crossing to JavaScript.
   const place = useSharedValue(0);
   const open = useSharedValue(0);
+  const mounted = useSharedValue(false);
   // Where a finger took the spine: a jump scrolls the head away, and the places stay under the
   // finger until it lifts.
   const heldAt = useSharedValue(LOOSE);
@@ -164,8 +165,8 @@ export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0, scroll 
       heldLetter.set(null);
       heldAt.set(followed.get());
       moveOnUI(y);
-      // One still closing opens again from where it is; a new one opens as it mounts.
-      if (open.get() > 0) open.set(withTiming(1, timingConfig(layoutDuration(MOTION_MS.tap))));
+      // One still there opens again from where it is; a new one opens as it mounts.
+      if (mounted.get()) open.set(withTiming(1, timingConfig(layoutDuration(MOTION_MS.tap))));
     },
     onUpdate: (event) => {
       "worklet";
@@ -175,6 +176,8 @@ export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0, scroll 
     onFinalize: () => {
       "worklet";
       heldLetter.set(null);
+      // Before the curve closes, which may be at once: `dropCurve` leaves a held spine's curve.
+      scheduleOnRN(release);
       // Once the curve has closed, so it never moves with the spine.
       heldAt.set(
         withDelay(
@@ -194,7 +197,6 @@ export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0, scroll 
           },
         ),
       );
-      scheduleOnRN(release);
     },
   });
 
@@ -255,6 +257,9 @@ export function AlphabetSpine({ entries, onJump, topRow, headHeight = 0, scroll 
             labelHeight={labelHeight}
             place={place}
             open={open}
+            mounted={mounted}
+            held={heldLetter}
+            drop={dropCurve}
           />
         ) : null}
       </Animated.View>

@@ -566,17 +566,23 @@ export type ExclusionChoice =
 /** Lets the owner pick a folder to exclude. The caller starts the rescan that drops its songs. */
 export const chooseExcludedFolder = Effect.gen(function* () {
   const scanner = yield* NativeScanner;
-  const store = yield* LibraryStore;
   const pick = yield* scanner.pickFolder;
   if (pick.status !== "picked") return { kind: pick.status } satisfies ExclusionChoice;
-  const roots = (yield* store.listRoots).map((root) => root.path);
-  const plan = planExclusion(roots, yield* store.excludedFolders, pick.path);
-  if (plan.kind !== "add") return plan satisfies ExclusionChoice;
-  yield* store.addExcludedFolder(pick.path, plan.drop);
-  yield* refreshDownloadPolicy;
-  bumpLibraryVersion(FOLDERS);
-  return { kind: "added", path: pick.path } satisfies ExclusionChoice;
+  return yield* excludeFolder(pick.path);
 });
+
+/** Excludes the folder [path], unless it can't be. The caller starts the rescan as above. */
+export const excludeFolder = (path: string) =>
+  Effect.gen(function* () {
+    const store = yield* LibraryStore;
+    const roots = (yield* store.listRoots).map((root) => root.path);
+    const plan = planExclusion(roots, yield* store.excludedFolders, path);
+    if (plan.kind !== "add") return plan satisfies ExclusionChoice;
+    yield* store.addExcludedFolder(path, plan.drop);
+    yield* refreshDownloadPolicy;
+    bumpLibraryVersion(FOLDERS);
+    return { kind: "added", path } satisfies ExclusionChoice;
+  });
 
 /** Stops excluding a folder. The caller starts the rescan that brings its songs back. */
 export const includeFolder = (path: string) =>

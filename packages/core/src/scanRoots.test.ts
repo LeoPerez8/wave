@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   describeFolder,
   filesLeavingWithRoot,
+  isOnCard,
   isWithin,
   planAddRoot,
   planExclusion,
@@ -140,4 +141,10 @@ describe("describeFolder", () => {
       relativePath: "/data/music",
     });
   });
+});
+
+test("only a card's folders are off the phone's own storage", () => {
+  assert.ok(isOnCard("/storage/1A2B-3C4D/Music"));
+  assert.ok(!isOnCard(MUSIC));
+  assert.ok(!isOnCard("/storage/1A2B-3C4DE/Music"));
 });

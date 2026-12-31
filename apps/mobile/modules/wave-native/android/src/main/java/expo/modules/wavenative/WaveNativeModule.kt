@@ -27,6 +27,7 @@ import com.facebook.react.bridge.ReactContext
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.events.OnActivityResultPayload
 import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -86,6 +87,7 @@ import expo.modules.wavenative.scan.ScanListener
 import expo.modules.wavenative.scan.ScanProgress
 import expo.modules.wavenative.scan.ScanSlot
 import expo.modules.wavenative.scan.ScannedTrack
+import expo.modules.wavenative.scan.Subfolders
 import expo.modules.wavenative.scan.artworkToMap
 import expo.modules.wavenative.scan.trackToMap
 import expo.modules.wavenative.share.ClipHint
@@ -107,6 +109,8 @@ import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** A square of a playlist image's original as JS passes it (Core's `FramingSquare`), in px. */
 /**
@@ -468,6 +472,11 @@ class WaveNativeModule : Module() {
     Function("getDefaultMusicFolder") {
       @Suppress("DEPRECATION")
       Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC).absolutePath
+    }
+
+    /** The names of the folders directly inside [path]; null when it can't be read. */
+    AsyncFunction("subfolders") Coroutine { path: String ->
+      withContext(Dispatchers.IO) { Subfolders.of(File(path)) }
     }
 
     /**

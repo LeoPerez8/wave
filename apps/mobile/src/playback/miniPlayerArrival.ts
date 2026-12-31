@@ -11,16 +11,23 @@ const EASE_OUT = Easing.out(Easing.exp);
  * The pill rising into place with the first song and sinking away with the last. [present] stays
  * true until it has sunk, and a song that loads meanwhile raises it from where it is. Out of
  * sight, or with animations removed ([active] false), it is there or gone at once.
+ *
+ * As Wave opens it holds its place, empty, for the [awaited] song (#3325), which [contents] fades
+ * in. One that doesn't come lets it sink.
  */
 export function useMiniPlayerArrival({
-  shown,
+  loaded,
+  awaited,
   active,
   height,
 }: {
-  shown: boolean;
+  loaded: boolean;
+  awaited: boolean;
   active: boolean;
   height: number;
 }) {
+  const empty = awaited && active;
+  const shown = loaded || empty;
   const [sinking, setSinking] = useState(false);
   const [was, setWas] = useState(shown);
   if (was !== shown) {
@@ -50,9 +57,20 @@ export function useMiniPlayerArrival({
       ),
     );
   }, [shown, active, reveal]);
+
+  const contents = useSharedValue(empty ? 0 : 1);
+  const wasEmpty = useRef(empty);
+  useLayoutEffect(() => {
+    const before = wasEmpty.current;
+    wasEmpty.current = empty;
+    if (empty) contents.set(0);
+    else if (before && loaded && active)
+      contents.set(withTiming(1, timingConfig(motionDuration(MOTION_MS.tileCrossfade))));
+    else if (before || !active) contents.set(1);
+  }, [empty, loaded, active, contents]);
   const style = useAnimatedStyle(() => ({
     opacity: reveal.get(),
     transform: [{ translateY: (1 - reveal.get()) * height }],
   }));
-  return { present: shown || sinking, style };
+  return { present: shown || sinking, style, contents };
 }

@@ -20,7 +20,7 @@ import { TITLE_CONTROL } from "@/components/titleMenu";
 import { useLocalisation } from "@/localisation/localisation";
 import { flights } from "@/motion/flight";
 import { FlightEnd } from "@/motion/FlightLayer";
-import { measureRectNow, type Measurable } from "@/motion/measureRect";
+import { headInSight } from "@/motion/measureRect";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { Press } from "@/motion/Press";
 import { drawnTextSizes } from "@/native/drawnTextSizes";
@@ -36,12 +36,6 @@ const COVER_GAP = 15;
 const MIN_CREDIT_EM = 8;
 
 const LARGE_TITLE = 26;
-
-/** Where an end is while all of it shows: a page scrolled down has its head above the window. */
-const inSight = (view: Measurable | null) => {
-  const rect = measureRectNow(view);
-  return rect !== undefined && rect.top >= 0 ? rect : undefined;
-};
 
 /** [flight] for the end that shows [text], "" when the [part] that flies says something else. */
 const useFlightOf = (flight: string, part: "album" | "artist", text: string | undefined): string =>
@@ -151,7 +145,7 @@ export function AlbumBackCover({
                     flight={titleFlight}
                     part="album"
                     size={centred ? LARGE_TITLE : ALBUM_TITLE.fontSize}
-                    place={inSight}
+                    place={headInSight}
                     style={hugs(centred)}
                   >
                     <Text
@@ -227,7 +221,7 @@ function PageCover({
 }) {
   const { library } = useLocalisation().strings;
   const artwork = (
-    <FlightEnd flight={flight} part="cover" radius={radius} place={inSight}>
+    <FlightEnd flight={flight} part="cover" radius={radius} place={headInSight}>
       <Artwork uri={uri} size={side} radius={radius} />
     </FlightEnd>
   );
@@ -280,7 +274,7 @@ function ArtistLine({
       part="artist"
       size={SUBHEADLINE_SIZE}
       colour={useThemeColor(tone)}
-      place={inSight}
+      place={headInSight}
       style={hugs(centred)}
     >
       <Text variant="subheadline" className={centred ? "text-center" : ""} tone={tone}>

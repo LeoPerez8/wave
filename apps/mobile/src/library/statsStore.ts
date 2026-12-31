@@ -10,6 +10,7 @@ import {
   type ListeningSums,
   EVERY_PLAY,
   STATS_SEE_ALL,
+  type HabitPlay,
   type HabitsInput,
   type PlayedRelease,
   type StatsSongPlays,
@@ -60,7 +61,7 @@ import {
   type GenreMonthsHistory,
   type StatsTasteHistory,
 } from "@wave/client/db/statsTaste";
-import { statsHabitsInput } from "@wave/client/db/statsHabits";
+import { habitHourPlays, statsHabitsInput } from "@wave/client/db/statsHabits";
 import { firstListedPlay, statsListeningInput } from "@wave/client/db/statsListening";
 import { rankedSongArtistsRead } from "@wave/client/db/statsGenreArtists";
 import {
@@ -119,6 +120,11 @@ export interface StatsStore {
   ) => Effect.Effect<readonly StatsSongPlays[], LibraryStoreError>;
   /** This calendar year's and the last 12 months' own plays up to [now], for Stats' Habits page (Core's `statsHabits`). */
   readonly statsHabitsInput: (now: number) => Effect.Effect<HabitsInput, LibraryStoreError>;
+  /** The plays of one square of Habits' map of hours, up to [now] (Core's `habitHourSongs`). */
+  readonly habitHourPlays: (
+    cell: number,
+    now: number,
+  ) => Effect.Effect<readonly HabitPlay[], LibraryStoreError>;
   /** What each of the songs [ids] shows as in a ranking, by song id. */
   readonly shownSongs: (
     ids: readonly number[],
@@ -330,6 +336,8 @@ export const statsStore = ({
     statsSongPlays: (window) =>
       attempt("read each song's plays", (db) => statsSongPlays(db, window)),
     statsHabitsInput: (now) => attempt("read the year's plays", (db) => statsHabitsInput(db, now)),
+    habitHourPlays: (cell, now) =>
+      attempt("read an hour's plays", (db) => habitHourPlays(db, cell, now)),
     shownSongs: (ids) => attempt("read the listed songs", (db) => shownSongs(db, ids)),
 
     statsListening: (period, now) =>

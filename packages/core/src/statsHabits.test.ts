@@ -6,6 +6,8 @@ import {
   chartCellAt,
   chartCellRect,
   habitDaysView,
+  habitHourSongs,
+  habitHourSpans,
   habitHoursView,
   habitPartName,
   habitRecordLines,
@@ -55,6 +57,10 @@ test("the map says the hour listened most, and each hour how long and to whom", 
   assert.deepEqual(en.weekdays, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
   assert.equal(en.cells.length, 12 * 7);
   assert.equal(en.cells[friday]?.said, "Friday, 6 PM to 8 PM: 2 h 35 min, mostly ERRA");
+  assert.equal(en.cells[friday]?.when, "Friday, 6 PM to 8 PM");
+  assert.equal(en.cells[friday]?.heard, "2 h 35 min · ERRA");
+  assert.equal(en.cells[11 * 7 + 6]?.heard, "No music yet");
+  assert.equal(habitHoursView(hours!, "pt-BR").cells[friday]?.when, "Sexta, das 18h às 20h");
   assert.equal(en.cells[friday]?.shade, 1);
   assert.equal(en.cells[11 * 7 + 6]?.said, "Sunday, 10 PM to 12 AM: no music yet");
   const quiet = en.cells[0]!.shade;
@@ -74,7 +80,7 @@ test("the map says the hour listened most, and each hour how long and to whom", 
 test("the map waits for a week of days with music, and a play with no song counts its time", () => {
   assert.equal(habits(week().slice(1)).hours, null);
   const { hours } = habits([...week(), heard(at(12, 8, 23, 30), 90, null)]);
-  assert.deepEqual(hours![11 * 7 + 1], { listenedMs: 90 * MINUTE, artist: null });
+  assert.deepEqual(hours![11 * 7 + 1], { listenedMs: 90 * MINUTE, artist: null, songs: 0 });
 });
 
 test("in January the map still covers the last 12 months, and the rest of the page the year", () => {
@@ -351,3 +357,59 @@ test("a cell's place leaves out the gaps, so what opens from it covers the squar
     bottom: 30,
   });
 });
+
+test("an hour's songs are ranked as Stats ranks songs, five at most", () => {
+  const friday = (song: number | null, minutes = 3) => heard(at(12, 18, 18), minutes, song);
+  const plays = [
+    ...[1, 1, 2, 2, 3, 4, 5, 6].map((song) => friday(song, song === 2 ? 4 : 3)),
+    friday(null),
+  ];
+  const songs = habitHourSongs(plays);
+  assert.deepEqual(songs.slice(0, 2), [
+    { songId: 2, countedPlays: 2 },
+    { songId: 1, countedPlays: 2 },
+  ]);
+  assert.equal(songs.length, 5);
+  assert.deepEqual(habitHourSongs([friday(null)]), []);
+});
+
+test("each hour of the map knows how many songs its card lists", () => {
+  const hours = habits([
+    ...week(),
+    ...[1, 1, 2, null].map((song) => heard(at(12, 18, 18), 3, song)),
+    ...[1, 2, 3, 4, 5, 6].map((song) => heard(at(12, 19, 20), 3, song)),
+  ]).hours!;
+  assert.equal(hours[9 * 7 + 4]?.songs, 2);
+  assert.equal(hours[10 * 7 + 5]?.songs, 5);
+  assert.equal(hours[0]?.songs, 0);
+});
+
+test("an hour's plays are looked up in its two hours of each week, within the map's 12 months", () => {
+  // Friday from 6 PM to 8 PM, on a Friday at 8 PM.
+  const spans = habitHourSpans(9 * 7 + 4, NOW);
+  assert.deepEqual(spans[0], { start: at(12, 25, 18), end: at(12, 25, 20) });
+  assert.deepEqual(spans[1], { start: at(12, 18, 18), end: at(12, 18, 20) });
+  assert.ok(spans.length >= 52 && spans.length <= 53);
+  assert.ok(spans.every(({ start, end }) => start < end && new Date(start).getDay() === 5));
+  // The hour going on ends now, and one still to come begins a week ago.
+  const going = habitHourSpans(9 * 7 + 4, at(12, 25, 19));
+  assert.deepEqual(going[0], { start: at(12, 25, 18), end: at(12, 25, 19) + 1 });
+  assert.equal(habitHourSpans(11 * 7 + 4, NOW)[0]?.start, at(12, 18, 22));
+});
+
+for (const zone of ["America/Sao_Paulo", "Europe/Berlin", "America/New_York", "Asia/Kolkata"])
+  test(
+    `every play of the map falls in its own square's spans and no other's (${zone})`,
+    inZone(zone, () => {
+      const now = new Date(2026, 11, 25, 20).getTime();
+      const spans = Array.from({ length: 84 }, (_, cell) => habitHourSpans(cell, now));
+      for (let time = now - 360 * 86_400_000; time <= now; time += 37 * MINUTE) {
+        const date = new Date(time);
+        const own = Math.floor(date.getHours() / 2) * 7 + ((date.getDay() + 6) % 7);
+        const found = spans.flatMap((each, cell) =>
+          each.some(({ start, end }) => time >= start && time < end) ? [cell] : [],
+        );
+        assert.deepEqual(found, [own], date.toString());
+      }
+    }),
+  );

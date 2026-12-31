@@ -12,6 +12,8 @@ export const statsHabitsPtBr: typeof statsHabitsEn = {
     `${day}, das ${from} às ${to}: ${time}${artist === null ? "" : `, mais ${artistPtBr(artist)}`}`,
   hourQuiet: (day: string, from: string, to: string) =>
     `${day}, das ${from} às ${to}: nenhuma música ainda`,
+  hourLabel: (day: string, from: string, to: string) => `${day}, das ${from} às ${to}`,
+  hourLabelQuiet: "Nenhuma música ainda",
   hoursSummary: (day: string, hour: string, time: string) =>
     `Tempo ouvido por dia da semana e hora. Mais: ${day} às ${hour}, ${time}`,
   days: "Seu ano, dia a dia",

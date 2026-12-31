@@ -83,9 +83,17 @@ export const groupMusicFolders = (
       ? `${group.storage} ${volume.slice(volume.lastIndexOf("/") + 1)}`
       : group.storage;
     const labelFor = (path: string): MusicFolderLabel => {
-      const { name, relativePath } = folders.get(path)!;
+      const known = folders.get(path);
+      const { name, relativePath } = known ?? describeFolder(path, strings);
       const slash = relativePath.lastIndexOf("/");
       const parent = slash > 0 ? strings.settings.folderPath(relativePath.slice(0, slash)) : null;
+      // A subfolder listed only now: its whole path, and its card's name when there is another.
+      if (known === undefined)
+        return {
+          name,
+          location: parent,
+          actionName: groups.size > 1 ? `${storage} · ${relativePath}` : relativePath,
+        };
       if (!sharedNames.has(name)) return { name, location: parent, actionName: name };
       if (parent && !sharedPaths.has(relativePath))
         return { name, location: parent, actionName: relativePath };

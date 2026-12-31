@@ -172,6 +172,22 @@ export const missingProblems = (song: IndexedTags): FixProblem[] => {
   return FIX_PROBLEMS.filter((problem) => lacks[problem]);
 };
 
+/**
+ * The problems Fix Song failed at for [song]: all of them when the file couldn't be written,
+ * otherwise what it lacks and isn't among those [answered] for. A genre to replace is looked up by
+ * nobody, so only a failed song fails at it.
+ */
+export const problemsLost = (
+  song: IndexedTags,
+  outcome: SongTagOutcome,
+  answered: readonly FixProblem[],
+): readonly FixProblem[] => {
+  const failed = outcome.kind === "failed";
+  if (failed && outcome.reason !== "lookup") return FIX_PROBLEMS;
+  const lacks = songLacks(failed ? song : { ...song, genreReplacement: undefined });
+  return FIX_PROBLEMS.filter((problem) => lacks[problem] && !answered.includes(problem));
+};
+
 /** The problems [outcome] filled in the file, in part or whole. */
 export const filledProblems = (outcome: SongTagOutcome): FixProblem[] => {
   if (outcome.kind !== "updated") return [];

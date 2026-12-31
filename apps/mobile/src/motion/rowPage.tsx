@@ -1,5 +1,6 @@
 import { MOTION_MS } from "@wave/core";
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -9,10 +10,11 @@ import {
 } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
-import { dropWaiting, flightBrings, type FlightPart, type FlightPlace } from "./flight";
+import { dropPart, dropWaiting, flightBrings, type FlightPart, type FlightPlace } from "./flight";
 import { FlightFade } from "./FlightFade";
 import { FlightEnd } from "./FlightLayer";
 import { useFlightSource, usePartAway } from "./flightSource";
+import { headInSight } from "./measureRect";
 import { startPageFlight, usePageFlight } from "./pageFlight";
 
 /**
@@ -97,29 +99,50 @@ export function useRowPage(opens: string | undefined, row: Row) {
   return { key, title, figure, nameAway, countAway, fly };
 }
 
+/**
+ * Whether the page's end of [part] takes in the text that flies, by whether it [reads] so. Kept: a
+ * flight forgotten since doesn't move this place. Once the page's text changes, the old one stays
+ * here on Back, where the row shows its own.
+ */
+const useTextLands = (flight: string, part: string, reads: (text: string) => boolean): boolean => {
+  const [lands] = useState(() => flightBrings(flight, part, reads));
+  useEffect(() => {
+    if (lands && flightBrings(flight, part, (text) => !reads(text))) dropPart(flight, part);
+  }, [lands, flight, part, reads]);
+  return lands;
+};
+
 /** The page's [title], where the name of the row tapped lands when the two read the same. */
 export function TitleEnd({
   title,
   size,
+  oneLine = false,
   style,
   children,
 }: {
   title: string;
   size: number;
+  /** It never wraps, whatever the height of [children]. */
+  oneLine?: boolean;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
   const flight = usePageFlight();
-  // Kept: a title renamed later, or a flight forgotten since, doesn't move this place.
-  const [lands] = useState(() =>
-    flightBrings(flight, "name", (name) => name.toLowerCase() === title.toLowerCase()),
-  );
+  const reads = useCallback((name: string) => name.toLowerCase() === title.toLowerCase(), [title]);
+  const lands = useTextLands(flight, "name", reads);
   // Nothing on the page waits for a name that isn't its own. A flight without one isn't the title's.
   useEffect(() => {
     if (!lands && flightBrings(flight, "name", () => true)) dropWaiting(flight);
   }, [lands, flight]);
   return lands ? (
-    <FlightEnd flight={flight} part="name" size={size} style={style}>
+    <FlightEnd
+      flight={flight}
+      part="name"
+      size={size}
+      oneLine={oneLine}
+      place={headInSight}
+      style={style}
+    >
       {children}
     </FlightEnd>
   ) : (
@@ -141,13 +164,11 @@ export function CountEnd({
   children: ReactNode;
 }) {
   const flight = usePageFlight();
-  const [lands] = useState(() =>
-    flightBrings(
-      flight,
-      "count",
-      (count) => /^\s/.test(line.slice(count.length)) && line.startsWith(count),
-    ),
+  const reads = useCallback(
+    (count: string) => /^\s/.test(line.slice(count.length)) && line.startsWith(count),
+    [line],
   );
+  const lands = useTextLands(flight, "count", reads);
   if (!lands) return children;
   return (
     <View>
@@ -156,6 +177,7 @@ export function CountEnd({
         part="count"
         size={size}
         opacity={dissolves ? 0 : 1}
+        place={headInSight}
         style={StyleSheet.absoluteFill}
       />
       <FlightFade flight={flight} window={COUNT_WINDOW}>

@@ -55,6 +55,8 @@ export const MOTION_MS = {
   recapLineStagger: 120,
   /** The launch splash fading out over the first screen. */
   splashExit: 400,
+  /** The launch splash's logo going down to become the mini player, instead of that fade. */
+  openingWave: 620,
   /** Now Playing's artwork ground crossfading on a track change. */
   artworkCrossfade: 700,
   /** Now Playing's cover, title and artist flying to Lyrics' header and back. */
@@ -67,6 +69,12 @@ export const MOTION_MS = {
   weekToCurve: 820,
   /** A day of Habits' calendar opening into Listening History, and back. */
   dayToHistory: 620,
+  /** An hour of Habits' map growing into the card of its songs, and back. */
+  hourToCard: 860,
+  /** A decade's bar in Taste splitting into its page's covers, and back. */
+  barToCovers: 900,
+  /** The Recap hour and weekday flipping on their station board until they stop. */
+  stationBoard: 3000,
   /** A Recap's card growing into its first poster, and back. */
   cardToPoster: 700,
   /** Now Playing's cover, song, artist and album flying to the album's page. */
@@ -104,6 +112,14 @@ export const MOTION_MS = {
   verseToNote: 620,
   /** The trail round a held skip button running to the mark a jump lit. */
   skipComet: 240,
+  /** Storage's ring unrolling into its sheet's bar, and rolling up again. */
+  ringToBar: 640,
+  /** A music folder's branch filling as it joins the Library, or giving way to its dashes. */
+  branchFill: 420,
+  /** The shake of a Library Health label whose repair failed. */
+  repairShake: 360,
+  /** A replaced genre struck through and the new one written beside it, and back on Undo. */
+  genreRewrite: 760,
   /** A Look's card growing into the whole app, and the app going back into it. */
   lookOpening: 680,
 } as const;

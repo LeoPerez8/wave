@@ -83,6 +83,8 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useMiniPlayerArrival } from "./miniPlayerArrival";
 import { HELD_UP_SATURATION, keepsLast, miniCover, miniLines } from "./miniPlayerSong";
 import { MINI_ART, MINI_ART_INSET, ART_RADIUS, MINI_END, MINI_PLAY } from "./miniPlayerShape";
+import { openingPillId } from "./openingPill";
+import { useOpeningSong } from "./openingSong";
 import { swipeCarries, swipeCarriesFor } from "./miniPlayerSwipe";
 import { subscribeQueueAndTracks } from "./playingThumbnail";
 import { playbackState, type PlaybackState } from "./Player";
@@ -106,8 +108,6 @@ const skip = (direction: SkipDirection): Promise<void> =>
 // Separate selectors, so position ticks don't re-render the mini player.
 const usePlaybackField = <K extends "item" | "playWhenReady">(key: K) =>
   useSyncExternalStore(playbackState.subscribe, () => playbackState.get()[key]);
-
-const songLoaded = () => playbackState.get().item !== null;
 
 type Props = {
   /** `nativeID` of the view behind the mini player, for the glass. */
@@ -134,10 +134,13 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
   // following the song, a theme change's screens) isn't the mini player's (#1533).
   const renderEnd = useOwnRenderCost("MiniPlayer");
   // Whether a song is loaded, not which: a song change renders `MiniPlayerSong` alone.
-  const shown = useSyncExternalStore(playbackState.subscribe, songLoaded);
+  const song = useOpeningSong();
+  const shown = song === "loaded";
   const { signal } = useNetworkSignal();
   const heldUp = networkSignalHoldsUp(signal);
   const accent = useThemeColor("accent");
+  const ground = useThemeColor("background");
+  const surface = useThemeColor("surface");
   const bottom = useTabBarTop();
   const { height: windowHeight } = useWindowDimensions();
   const height = useMiniPlayerHeight();
@@ -151,7 +154,11 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
   const focused = useIsFocused();
   const covered = useNowPlayingShown();
   const active = focused && !covered && !reduceMotion;
-  const { present, style: arrival } = useMiniPlayerArrival({ shown, active, height });
+  const {
+    present,
+    style: arrival,
+    contents,
+  } = useMiniPlayerArrival({ loaded: shown, awaited: song === "awaited", active, height });
 
   // Now Playing grows out of the pill of the screen in sight, and goes back into it (#3267).
   const place = useRef<Rect | null>(null);
@@ -297,6 +304,7 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
 
   const contentStyle = useAnimatedStyle(() => ({
     opacity:
+      contents.get() *
       (1 - Math.min(1, Math.abs(offset.get()) / width.get()) * 0.8) *
       miniContentsOpacity(sheetOffset.get(), sheetHeight.get(), reduceMotion),
     transform: [{ translateX: offset.get() }],
@@ -313,6 +321,8 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
             importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
             className="absolute"
             ref={pill}
+            // Only in sight: the splash's logo becomes this pill as Wave opens (#3325).
+            nativeID={active ? openingPillId(ground, surface) : undefined}
             style={[{ left: grid.margin, right: grid.margin, bottom, height }, arrival]}
             onLayout={(event) => {
               const { layout } = event.nativeEvent;

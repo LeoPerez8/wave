@@ -148,7 +148,13 @@ export type {
 } from "./songRowView.ts";
 export { shuffleLabelForm } from "./listActions.ts";
 export type { PlayShuffleRoom, ShuffleLabelForm } from "./listActions.ts";
-export { describeFolder, filesLeavingWithRoot, isWithin, planAddRoot } from "./scanRoots.ts";
+export {
+  describeFolder,
+  filesLeavingWithRoot,
+  isOnCard,
+  isWithin,
+  planAddRoot,
+} from "./scanRoots.ts";
 export type { AddRootPlan, FolderLabel, ScanRootState } from "./scanRoots.ts";
 export { resolveSkipSwipe, settleScreenSwipe } from "./swipe.ts";
 export type { ScreenSwipe, SkipDirection, SkipSwipe } from "./swipe.ts";
@@ -4390,6 +4396,8 @@ export { chartCellAt, chartCellRect } from "./chartCells.ts";
 export {
   daysBefore,
   habitDaysView,
+  habitHourSongs,
+  habitHourSpans,
   habitHoursView,
   habitPartName,
   habitRecordLines,
@@ -4403,6 +4411,7 @@ export type {
   HabitCell,
   HabitDay,
   HabitGrid,
+  HabitHourCell,
   HabitHours,
   HabitHoursView,
   HabitPart,
@@ -5236,6 +5245,7 @@ export {
   fillingOnly,
   genreReplacementsDue,
   missingProblems,
+  problemsLost,
   nextAutoFixMs,
 } from "./autoFix.ts";
 export type {
@@ -5492,4 +5502,27 @@ export {
   mobileHomeHidden,
   mobileHomeSectionTitle,
 } from "./mobileHome.ts";
-export { storageUsage, type PhoneStorage } from "./storage.ts";
+export { withLeavingRows, type LeavingRow } from "./leavingRows.ts";
+export {
+  createHealthRepairs,
+  healthRepairLabel,
+  type HealthRepair,
+  type HealthRepairs,
+  type RepairLabel,
+} from "./healthRepairs.ts";
+export {
+  storageSliceAt,
+  storageSliceLabel,
+  storageSlices,
+  storageUsage,
+  type PhoneStorage,
+  type StoragePart,
+  type StorageSlice,
+} from "./storage.ts";
+export {
+  folderBranches,
+  type FolderBranch,
+  type FolderBranches,
+  type FolderBranchesInput,
+  type FolderListing,
+} from "./folderBranches.ts";

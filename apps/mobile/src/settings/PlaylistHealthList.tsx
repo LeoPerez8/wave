@@ -1,5 +1,12 @@
-import { displayTag, formatStorageSize, joinArtists } from "@wave/core";
-import { useEffect, type ReactNode } from "react";
+import {
+  displayTag,
+  formatStorageSize,
+  joinArtists,
+  withLeavingRows,
+  type LeavingRow,
+} from "@wave/core";
+import type { UpdatedGenre } from "@wave/client/db/genreChanges";
+import { useEffect, useState, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -8,7 +15,12 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useScreenContent } from "@/lib/screenTiming";
 import { ensureEntrySwaps, undoEntrySwapOf, useEntrySwaps } from "@/library/entrySwaps";
-import { ensureUpdatedGenres, undoGenreUpdate, useUpdatedGenres } from "@/library/genreUpdates";
+import {
+  ensureUpdatedGenres,
+  genreReplacedSince,
+  undoGenreUpdate,
+  useUpdatedGenres,
+} from "@/library/genreUpdates";
 import { useHealthOnline } from "@/library/libraryHealth";
 import {
   downloadPlaylists,
@@ -26,6 +38,7 @@ import { MotionRow, MotionRows } from "@/motion/MotionRow";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import { BottomAction, useListBottomRoom } from "./BottomAction";
+import { GenreLine } from "./GenreLine";
 import { HealthListBody } from "./HealthListBody";
 import { SettingsEditorScreen } from "./SettingsPage";
 
@@ -261,27 +274,53 @@ function SwappedRows({ strings }: { strings: Strings }) {
   );
 }
 
+const trackOf = (song: UpdatedGenre): number => song.trackId;
+
 /**
  * Updated Genres: how many songs Wave gave another genre on its own, a note on what Undo does,
- * then each, newest first, with its old and new genre and Undo, which works offline.
+ * then each, newest first, with its old and new genre and Undo, which works offline. Undo gives
+ * the genre back at the tap; the row stays until its line has played back.
  */
 function UpdatedGenreRows({ strings }: { strings: Strings }) {
   const h = strings.libraryHealth;
   const songs = useUpdatedGenres();
+  const [openedAt] = useState(Date.now);
+  const [leaving, setLeaving] = useState<readonly LeavingRow<UpdatedGenre, number>[]>([]);
+  const shown = withLeavingRows(songs, leaving, trackOf);
+  const standing = new Set(songs.map(trackOf));
+  const drop = (trackId: number) =>
+    setLeaving((rows) => rows.filter(({ row }) => row.trackId !== trackId));
   return (
     <>
       <Head line={h.swapped.count(songs.length)} />
       <Text variant="footnote" tone="secondary" style={{ paddingBottom: CELL * 2 }}>
         {h.genreUpdates.note}
       </Text>
-      {songs.map((song) => (
+      {shown.map((song, index) => (
         <EntryRow
           key={song.trackId}
           title={song.title}
-          line={h.genreUpdates.line(song.artist, song.before.join(", "), song.after)}
+          line={
+            <GenreLine
+              before={song.before.join(", ")}
+              after={h.genreUpdates.becomes(song.after)}
+              artist={h.genreUpdates.artist(song.artist)}
+              undone={!standing.has(song.trackId)}
+              justWritten={genreReplacedSince(song.trackId, openedAt)}
+              onUndone={() => drop(song.trackId)}
+            />
+          }
           action={h.undo}
           actionLabel={h.genreUpdates.undoFor(song.title)}
-          onAction={() => undoGenreUpdate(song.trackId)}
+          disabled={!standing.has(song.trackId)}
+          onAction={() => {
+            const above = shown.slice(0, index).map(trackOf);
+            setLeaving((rows) => [
+              ...rows.filter(({ row }) => row.trackId !== song.trackId),
+              { row: song, above },
+            ]);
+            undoGenreUpdate(song.trackId);
+          }}
         />
       ))}
     </>
@@ -312,7 +351,7 @@ function EntryRow({
   onAction,
 }: {
   title: string;
-  line: string;
+  line: ReactNode;
   action?: string;
   actionLabel?: string;
   disabled?: boolean;
@@ -326,9 +365,13 @@ function EntryRow({
           <Text verbatim numberOfLines={1} variant="subheadline" weight={500}>
             {title}
           </Text>
-          <Text verbatim numberOfLines={2} variant="footnote" tone="secondary">
-            {line}
-          </Text>
+          {typeof line === "string" ? (
+            <Text verbatim numberOfLines={2} variant="footnote" tone="secondary">
+              {line}
+            </Text>
+          ) : (
+            line
+          )}
         </View>
         {action !== undefined && onAction !== undefined && (
           <TextButton

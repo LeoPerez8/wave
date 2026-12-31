@@ -129,6 +129,7 @@ const FAKES = {
   "@/pageGradient/PageGradient": { PageTopGradient: `"gradient"` },
   "@/songs/SongList": { SongList: `"songs"` },
   "@/songs/stagedRows": { useStagedRows: `(rows) => rows` },
+  "./RepairLabel": { RepairLabel: `"repair"` },
   "./SettingsPage": {
     SECTION_GAP: "40",
     SettingsEditorScreen: `"page"`,

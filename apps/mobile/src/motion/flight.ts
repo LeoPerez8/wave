@@ -60,6 +60,8 @@ export interface FlightPlace {
   readonly size?: number | undefined;
   /** Its text ignores the phone's own text size there, as an image's does. */
   readonly fixed?: boolean | undefined;
+  /** Its text never wraps there, however tall the box it sits in. */
+  readonly oneLine?: boolean | undefined;
   /** A text's or shape's colour there, when it changes on the way. */
   readonly colour?: string | undefined;
   /** 1 when left out: 0 for a shape that is only there while it flies. */
@@ -204,8 +206,13 @@ const measureSource = ({ from }: FlightPart, plan: FlightPlan): OverlayRect | un
 };
 
 /** A text on more than one line has no one line to travel as. */
-const wraps = ({ draw }: FlightPart, { size, fixed }: FlightPlace, rect: OverlayRect): boolean =>
+const wraps = (
+  { draw }: FlightPart,
+  { size, fixed, oneLine }: FlightPlace,
+  rect: OverlayRect,
+): boolean =>
   "text" in draw &&
+  !oneLine &&
   size !== undefined &&
   rect.bottom - rect.top > 2 * size * (fixed ? 1 : Dimensions.get("window").fontScale);
 
@@ -371,6 +378,8 @@ export const landFlight = (key: string, name: string, to: FlightPlace): void => 
   });
   if (flight.stage === "waiting") {
     if (rect !== undefined) load(key, place(withTo({ ...part, to }, rect)));
+    // Refused: nothing on the page waits for it, unless another end lands in this same commit.
+    else if (measured !== undefined) queueMicrotask(() => dropWaiting(key, flight.leg));
     return;
   }
   if (flight.towards === "from" || rect === undefined) return;
@@ -410,6 +419,14 @@ export const flightBrings = (
 ): boolean => {
   const draw = flights.get().get(key)?.parts[name]?.draw;
   return draw !== undefined && "text" in draw && reads(draw.text);
+};
+
+/** Leaves [name] out of what flies home: its destination no longer shows what came. */
+export const dropPart = (key: string, name: string): void => {
+  const flight = flights.get().get(key);
+  if (flight === undefined || !(name in flight.parts)) return;
+  const { [name]: _, ...parts } = flight.parts;
+  put(key, { ...flight, parts });
 };
 
 /** The copy of [name] is on screen (`FlightLayer`). */
