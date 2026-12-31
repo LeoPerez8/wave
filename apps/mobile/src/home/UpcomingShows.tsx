@@ -15,6 +15,7 @@ import {
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Linking, View, useWindowDimensions } from "react-native";
 
+import { MotionPresence } from "@/motion/MotionPresence";
 import { IconButton } from "@/components/IconButton";
 import IconEyeOff from "@tabler/icons-react-native/IconEyeOff";
 import IconUser from "@tabler/icons-react-native/IconUser";
@@ -204,28 +205,25 @@ function TicketFace({
               </Text>
             )}
           </View>
-          {fresh && (
-            <View
+          <MotionPresence shown={fresh} owner={show.id} style={{ alignSelf: "center" }}>
+            <Text
+              variant="caption"
+              weight={600}
+              tone="none"
+              numberOfLines={1}
               style={{
-                alignSelf: "center",
                 backgroundColor: dark ? "#ffffff" : "#000000",
                 borderRadius: RADIUS.row,
                 paddingHorizontal: CELL,
                 paddingVertical: 2,
                 transform: [{ rotate: "-9deg" }],
+                color: dark ? "#000000" : "#ffffff",
+                letterSpacing: 1.5,
               }}
             >
-              <Text
-                variant="caption"
-                weight={600}
-                tone="none"
-                numberOfLines={1}
-                style={{ color: dark ? "#000000" : "#ffffff", letterSpacing: 1.5 }}
-              >
-                {copy.new.toUpperCase()}
-              </Text>
-            </View>
-          )}
+              {copy.new.toUpperCase()}
+            </Text>
+          </MotionPresence>
           <View style={{ gap: 5 }}>
             <Barcode color={ink.color} />
             <Text

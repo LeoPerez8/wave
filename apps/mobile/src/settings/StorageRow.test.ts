@@ -36,6 +36,7 @@ const [{ StorageRow }] = await loadWithStubs<[typeof import("./StorageRow.tsx")]
   {
     ...stubImports(pageModules, /^(?:react|@wave\/core|@\/components\/SettingsRow|\.\/Text)$/, {
       "@/motion/Press": { Press: '"button"' },
+      "@/motion/MotionSwap": { MotionSwap: "({ children }) => children" },
       "@/catalog/grid": { CELL: "8", grid: "{row:56}" },
       "./SettingsGlyph": { SETTINGS_GLYPH_GAP: "8" },
     }),

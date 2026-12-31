@@ -1,4 +1,5 @@
 import { drawnTextSize, largeCoverRadius, linesOf } from "@wave/core";
+import { useSyncExternalStore } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
@@ -14,9 +15,13 @@ import {
 import { HiddenSkeletonBox, HiddenSkeletonLine, PlayShuffleSkeleton } from "@/catalog/Skeletons";
 import { CompactTitleMark } from "@/components/CompactTitle";
 import { Text } from "@/components/Text";
-import { ALBUM_TITLE } from "@/components/textVariants";
+import { ALBUM_TITLE, SUBHEADLINE_SIZE } from "@/components/textVariants";
 import { TITLE_CONTROL } from "@/components/titleMenu";
 import { useLocalisation } from "@/localisation/localisation";
+import { flights } from "@/motion/flight";
+import { FlightEnd } from "@/motion/FlightLayer";
+import { measureRectNow, type Measurable } from "@/motion/measureRect";
+import { useThemeColor } from "@/theme/useThemeColor";
 import { Press } from "@/motion/Press";
 import { drawnTextSizes } from "@/native/drawnTextSizes";
 import { DownloadProgressLine } from "@/ytmusic/DownloadGroupControls";
@@ -29,6 +34,21 @@ const CENTRED_COVER = 145;
 const COVER_GAP = 15;
 /** Keep enough room for the credit and info even when the title itself is very short. */
 const MIN_CREDIT_EM = 8;
+
+const LARGE_TITLE = 26;
+
+/** Where an end is while all of it shows: a page scrolled down has its head above the window. */
+const inSight = (view: Measurable | null) => {
+  const rect = measureRectNow(view);
+  return rect !== undefined && rect.top >= 0 ? rect : undefined;
+};
+
+/** [flight] for the end that shows [text], "" when the [part] that flies says something else. */
+const useFlightOf = (flight: string, part: "album" | "artist", text: string | undefined): string =>
+  useSyncExternalStore(flights.subscribe, () => {
+    const draw = flights.get().get(flight)?.parts[part]?.draw;
+    return draw !== undefined && "text" in draw && draw.text === text ? flight : "";
+  });
 
 /** The album's artist line: a link to the artist when it leads somewhere. */
 export interface BackCoverArtist {
@@ -57,6 +77,7 @@ export function AlbumBackCover({
   progress,
   onPlay,
   transitionKey,
+  flight = "",
 }: {
   title: string | undefined;
   artworkUri: string | undefined;
@@ -70,7 +91,10 @@ export function AlbumBackCover({
   /** Plays the album, shuffled or not; null when it has nothing to play. */
   onPlay: ((shuffle: boolean) => void) | null;
   transitionKey?: string | undefined;
+  /** The player's flight that lands here (`albumLanding.tsx`). */
+  flight?: string;
 }) {
+  const titleFlight = useFlightOf(flight, "album", title);
   const { width, fontScale } = useWindowDimensions();
   const room = Math.max(0, width - 2 * grid.margin);
   const column = room - COMPACT_COVER - COVER_GAP;
@@ -99,6 +123,7 @@ export function AlbumBackCover({
             <HiddenSkeletonBox width={side} height={side} radius={radius} />
           ) : (
             <PageCover
+              flight={flight}
               title={title}
               uri={artworkUri}
               radius={radius}
@@ -122,13 +147,21 @@ export function AlbumBackCover({
                 }
               >
                 <CompactTitleMark>
-                  <Text
-                    variant={centred ? "largeTitle" : "albumTitle"}
-                    className={alignment}
-                    accessibilityRole="header"
+                  <FlightEnd
+                    flight={titleFlight}
+                    part="album"
+                    size={centred ? LARGE_TITLE : ALBUM_TITLE.fontSize}
+                    place={inSight}
+                    style={hugs(centred)}
                   >
-                    {title}
-                  </Text>
+                    <Text
+                      variant={centred ? "largeTitle" : "albumTitle"}
+                      className={alignment}
+                      accessibilityRole="header"
+                    >
+                      {title}
+                    </Text>
+                  </FlightEnd>
                 </CompactTitleMark>
               </LineWithActions>
             )}
@@ -136,7 +169,7 @@ export function AlbumBackCover({
           {artist !== null && artist.name !== "" && (
             // It ends before a download icon by the title, whose target reaches down to it.
             <View style={{ marginRight: iconByTitle ? LINE_ACTION_ROOM : 0 }}>
-              <ArtistLine artist={artist} centred={centred} />
+              <ArtistLine flight={flight} artist={artist} centred={centred} />
             </View>
           )}
           {(loading || furniture !== null) && (
@@ -183,7 +216,9 @@ function PageCover({
   radius,
   side,
   transitionKey,
+  flight,
 }: {
+  flight: string;
   title: string;
   uri: string | undefined;
   radius: number;
@@ -191,7 +226,11 @@ function PageCover({
   transitionKey?: string | undefined;
 }) {
   const { library } = useLocalisation().strings;
-  const artwork = <Artwork uri={uri} size={side} radius={radius} />;
+  const artwork = (
+    <FlightEnd flight={flight} part="cover" radius={radius} place={inSight}>
+      <Artwork uri={uri} size={side} radius={radius} />
+    </FlightEnd>
+  );
   const cover = transitionKey ? (
     <ArtworkOpeningView openingKey={transitionKey} uri={uri}>
       {artwork}
@@ -220,16 +259,34 @@ function PageCover({
   );
 }
 
-function ArtistLine({ artist, centred }: { artist: BackCoverArtist; centred: boolean }) {
+/** An end as wide as its words, which is what a copy of them lines up with. */
+const hugs = (centred: boolean) =>
+  ({ alignSelf: centred ? "center" : "flex-start", maxWidth: "100%" }) as const;
+
+function ArtistLine({
+  artist,
+  centred,
+  flight,
+}: {
+  artist: BackCoverArtist;
+  centred: boolean;
+  flight: string;
+}) {
   const { onPress } = artist;
+  const tone = onPress === null ? "secondary" : "accent";
   const name = (
-    <Text
-      variant="subheadline"
-      className={centred ? "text-center" : ""}
-      tone={onPress === null ? "secondary" : "accent"}
+    <FlightEnd
+      flight={useFlightOf(flight, "artist", artist.name)}
+      part="artist"
+      size={SUBHEADLINE_SIZE}
+      colour={useThemeColor(tone)}
+      place={inSight}
+      style={hugs(centred)}
     >
-      {artist.name}
-    </Text>
+      <Text variant="subheadline" className={centred ? "text-center" : ""} tone={tone}>
+        {artist.name}
+      </Text>
+    </FlightEnd>
   );
   if (onPress === null) return name;
   return (

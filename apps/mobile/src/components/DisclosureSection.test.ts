@@ -14,11 +14,12 @@ import {
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const url = import.meta.resolve("./DisclosureSection.tsx");
+const chevron = import.meta.resolve("./DisclosureChevron.tsx");
 const [{ DisclosureSection }] = await loadWithStubs<[typeof import("./DisclosureSection.tsx")]>(
   [url],
   {
     ...nativeStubs(),
-    ...stubImports([url], /^react$/, {
+    ...stubImports([url, chevron], /^react$|^\.\/DisclosureChevron$/, {
       "@/catalog/grid": { CELL: `8`, grid: `{row:56}` },
       "react-native": { View: `"view"` },
       "@/components/SettingsRow": { SettingsRow: `"settingsRow"` },
@@ -29,7 +30,11 @@ const [{ DisclosureSection }] = await loadWithStubs<[typeof import("./Disclosure
         Press: `"button"`,
       },
       "@/motion/MotionSwap": { MotionSwap: `({ children }) => children` },
-      "@/motion/motionDuration": { useReducedMotion: `() => false` },
+      "@/motion/motionDuration": {
+        useReducedMotion: `() => false`,
+        motionDuration: `(ms) => ms`,
+        timingConfig: `(duration) => ({ duration })`,
+      },
     }),
     "@/motion/MotionSlot": stubModule(`
       import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};

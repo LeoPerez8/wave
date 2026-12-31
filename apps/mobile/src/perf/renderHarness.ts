@@ -83,7 +83,7 @@ export const countingReanimated = stubModule(`
   export const ReduceMotion = { System: "system", Never: "never" };
   export const LayoutAnimationConfig = ({ children }) => children;
   export const createAnimatedComponent = component => component;
-  export const Easing = { out: value => value, exp: "exp", cubic: "cubic", quad: "quad", bezier: (...values) => values };
+  export const Easing = { out: value => value, inOut: value => value, exp: "exp", cubic: "cubic", quad: "quad", bezier: (...values) => values };
   export const interpolateColor = (_value, _input, colors) => colors[0];
   export const useReducedMotion = () => false;
   export const makeMutable = initial => {
@@ -109,7 +109,7 @@ export const countingReanimated = stubModule(`
   export const withDelay = (ms, value) => value;
   export const withTiming = (value, config, done) => {
     // Nothing moves here, so none ends by itself: a test ends the latest one with this.
-    globalThis.__waveTimingDone = done;
+    if (done !== undefined) globalThis.__waveTimingDone = done;
     globalThis.__waveTimedAnimations = (globalThis.__waveTimedAnimations ?? 0) + 1;
     // Each run's duration, in start order, so a test can tell how long an entrance ran.
     (globalThis.__waveTimedDurations ??= []).push(config?.duration);

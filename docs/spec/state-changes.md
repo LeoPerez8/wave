@@ -40,58 +40,6 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
 - A song that becomes unavailable changes its text's tone gradually and its cover at once: fading the
   cover would cost every row of every list an animated value.
 
-## Theme, history and Stats changes (#3246)
-
-- Choosing a theme colour starts a radial reveal at the selected swatch. The new theme reaches the app's surfaces and controls; artwork keeps its original colours. Swatch marks change with a short crossfade.
-- A Look moving between Applied, Changed and Published changes its state mark and label in place. Conditional YouTube Music settings open and close with their contents and surrounding rows easing into the available space; the switch and account actions respond immediately.
-- Listening History keeps its rows in one continuous list across midnight. The date heading that follows the visible day changes in place, and moving to another date keeps the list attached to its chosen day while the visible month label changes in place.
-- When Stats changes period, keep rank numbers at their positions. Entries present in both periods move to their new ranks; newcomers fade in and departures fade out. Keep the ranking's existing tie order and chart. Discovery rankings follow the same movement when their tabs or expansion change.
-- Discovery expansion and collapse ease the list height and move visible rows into place. Discovery charts and Habits and Taste summaries arriving after a read fade into the space already reserved for them. Preserve focus, reading position and the entry under the finger through each change.
-
-## DJ and smart playlists (#3315)
-
-- **Similar artists come out from behind the one tapped.** The owner's own idea, so each suggestion
-  shows whose it is. The tap rings the artist and opens the places at once. Up to three circles then
-  leave from behind that portrait, one after the other, slide to their places and show their names,
-  while the rest of the grid slides to make room.
-  - Late ones come out when they arrive, from the same artist, into the places held for them. While
-    the grid is being scrolled or still gliding they wait for it to stop, because places nobody fills
-    close up and would move the grid under the finger.
-  - They leave once. Unselecting an artist keeps the ones it brought, so nothing slides back, and a
-    grid drawn again (from Jam, or DJ reopened) shows them in place. A tap on one still on its way
-    selects it and opens its own from behind it.
-  - An artist added from the search has no place on screen before it's added, so its similar artists
-    fade in.
-- DJ's header and bottom bar fade as the search opens and closes. Search's button closes its space in
-  Jam. Play fades between its disabled, ready and starting looks, and its count opens beside it.
-- Results that stay as the search is typed slide to their new places.
-- A smart playlist's old list dims while new rules are worked out and brightens as the new one takes
-  its place. A first answer fades in.
-- In the rules editor, rules, groups and the second year open and close their own space. Filtering a
-  rule's values slides the ones that stay; scrolling them never animates.
-
-## Artist, album and playlist pages (#3312)
-
-- **The portrait becomes the artist page.** The portrait tapped in a list grows into the page's top
-  photo and the name grows into its place, while the page under them fades in. Back takes them home.
-  - Only with the artist's picture already on the phone. One still online and an initial open the page
-    as before: the tap never waits for a picture.
-  - Such a page fades in instead of sliding, because a slide would carry the list off under the
-    photo. In Library › Artists the rows above and below part. They are gone by the time Android's
-    own fade hides the list, since a slower step would never be seen.
-- **Accepting an invite puts you among the members.** Once the service confirms, the bar folds into
-  your picture, which rises to your place on the members line. A failure
-  leaves the whole bar. The playlist's page takes the preview's place only after you land.
-  - Motion never reorders members: the owner stays first and you land last, in the place the
-    playlist's page keeps for you. With more members than fit, you land on the last circle and fade
-    away there, as the names count you in.
-- Songs, albums and artists that reach an open page from online fade in, in their place. What the
-  phone already had is there at once, and so are the results of a search as it's typed.
-- Rows close up around a song removed from a playlist and open for one put back. With the suggestions
-  in sight they don't, because the page holds the suggestions still. A playlist longer than 500 songs
-  isn't compared for new ones.
-- An artist's tabs fade as a whole: their rows aren't the same list, so none slides.
-
 ## Now Playing, party requests and sharing (#3309)
 
 The cover, title and artist are the song, so a screen that shows the same song receives them instead
@@ -105,11 +53,42 @@ left edge.
   destinations rise one after another. Close gives them back, unless the song changed: then the
   sheet fades. Sharing any other song, or from another screen, fades too. From a menu the cover
   doesn't wait for the menu to go down, because a tap acts at once.
+- **Player to its album.** From the album's name in the player, the cover shrinks into the album
+  page's cover, the name becomes the title and the song drops into its row, while the player closes
+  into the mini player with the same cover. The page's other content arrives during the flight.
+  - A song further down the list has its name go to the edge and fade there. The page never scrolls
+    to it.
+  - Everything leaves from where the closing player has it when the page is ready, not from where it
+    rested at the tap. Back halfway sends it down to the mini player, and opening the player halfway
+    takes it back there. Scrolling the page ends the flight.
+  - A line flies only where the page shows the same words: an album's artist can differ from the
+    song's.
 - **An accepted party request** goes down to its song's row and turns into it on the way. A place out
   of sight takes it to the edge of the list, where it fades. Scrolling or dragging ends the flight
   and shows the row. One accepted by a swipe has already left sideways, so its song fades in.
+- **A guest's request is a paper plane.** On the guest page, Request folds into a small plane that
+  waits beside Waiting. When the host accepts, it flies to Your requests and the row shows its place
+  in the queue. Each request has its own plane.
+  - It folds at the tap, before the phone answers. A refused, expired or undelivered request unfolds
+    into the button again, with no alarm: the bar and the message already say why.
+  - An answer from while the page was in the background or offline is just there, and so is one for a
+    row out of sight.
+  - The plane is never the only sign: the state stays in words, and a screen reader hears the answer.
 - An image being shared never holds a change half way: colours and copies land before it's drawn.
 - A destination that can say why it's disabled keeps that line's room, so the answer moves nothing.
+
+## The cover over a crossfade (#3340)
+
+- **The cover turns on the beat.** When a song ends on its own with Crossfade or Smart Crossfade on, the
+  player's cover gathers at the edge, creeps in on each beat and crosses the rest to end on one. The owner
+  wants it always the same 2 s, so with little or no overlap it goes on over the new song's first moments.
+  - It lands inside them, on the beat nearest the study's: usually 1 to 1.8 s in.
+  - The beat is Smart Crossfade's own measurement. Without one, as with seconds chosen by hand, it keeps
+    the study's pace.
+  - With both off, and in any change made by hand, the cover keeps its ordinary change.
+- Pausing holds it; a skip or a seek ends it quickly from there. The cover answers touches throughout.
+- With Remove animations the covers still fade over the overlap, 2 s at most, because the sound changes
+  gradually too.
 
 ## Mini player, tab bar, toasts and menus (#3310)
 
@@ -129,30 +108,36 @@ left edge.
 - In Recognize, Download, Cancel and Try Again are one row that changes in place, and the rows close
   up once it goes.
 
-## Library lists, genres and Search (#3313)
+## The Queue (#3328)
 
-- **A genre becomes its page.** The row's name grows into the title, its count lands on the count
-  line and its bar thins into the line under Find, while the other rows step aside. Back takes them
-  home. With Find scrolled out of sight there is no line to become, so the bar fades out at the top of
-  the page. A genre opened from elsewhere, or from a row cut by the screen's edge, opens as other
-  pages do.
-- **A family splits into its genres.** Each part of the family's bar drops and stretches into the bar
-  of its own genre. The fourth part stands for every genre after the third and goes to the fourth. A
-  part whose genre is out of sight stays where it is, and that genre is simply listed. Closing takes
-  the genres' names away at once, as the rows below close up over them, and the bars gather back.
-  Scrolling, a search or the other view puts every part where it was going, because the list has
-  moved under it.
-- **Search's glyph flies into the field** and draws its underline, then the placeholder shows. Another
-  tab sends it back. Search is the only tab that doesn't slide in, since its field has to stand still
-  to receive the glyph. The keyboard never waits for it, and words typed meanwhile show at once. The
-  button keeps its own glyph: an empty button would read as Search being gone. A phone measured weak
-  shows Search at once, as it does every tab.
-- Albums, Artists and Genres fade in whole when their order or view changes, because nearly every row
-  is somewhere else. Find and Favorites slide the rows that stay and fade in the ones that come. Albums
-  pairs its covers by row, so a narrowed grid mostly fades.
-- The A–Z spine fades as it comes and goes, but rows take their new width at once: easing it would lay
-  out every row on every frame.
-- In Search, Show all and the filters slide and fade the Library's rows. Typing never does, because
-  the results change with each letter.
-- A playlist's history moves the same way as its days, search and filters change it. The search field
-  stays mounted throughout, so it keeps the keyboard.
+- **The next song rises to the top.** The first row of Up Next lifts out and becomes the Queue's
+  header, over the song leaving it, and the rows under it move up a place. It goes the same way when
+  a song ends, is skipped, or that row is tapped. A jump further down, a step back and a list
+  scrolled away from that row change the header as before, since nothing in sight became it.
+- **A removed song's cover waits in the toast**, beside Undo, so what Undo brings back is in sight.
+  Undo opens the row in its place and sends the cover home. Several at once are a stack of three,
+  the first on top. A row out of sight takes its cover over the edge on its side.
+  - Clear on Up Next keeps its plain toast: it empties the list, and three covers would say three songs.
+- The queue changes at once and the motion follows it. Another skip or removal takes over from where
+  the last one is, and scrolling the list shows its rows as they are.
+
+## A held lyric (#3329)
+
+- Holding a line with a Genius note lifts its words out of the lyrics to become the card's title, and
+  the card opens around them. A note on several lines gathers them all. A line with several notes
+  goes alone, since each note has its own fragment, quoted on the card.
+- Closing sends the words back to their gap. The lyrics follow the song meanwhile, so they land where
+  the line is by then, and the lyrics hold still only while they land. A line out of sight by then,
+  or another song's lyrics, takes nothing back.
+- Words travel above the growing card, never inside it, so none is cut. A card opened from More
+  insights or by a screen reader has no line to lift and fades in.
+
+## Held skip and the lyrics' edges (#3337)
+
+- **Skip comet.** Each jump of a held Next or Previous lights a mark round the button and a trail runs
+  to it. A full turn is one minute, and Previous turns the other way. The seconds stay above the
+  button, since the finger hides part of the ring. With Remove animations the marks light with no trail.
+- **Soft edges.** Lyrics lose strength near the header and the progress bar and stay sharp between
+  them. It is a gradient, not a blur, which would be worked out again on every frame of a scroll. The
+  sung line is never dimmed: a fade shrinks as that line nears it. The first line shows whole until
+  the lyrics are scrolled.

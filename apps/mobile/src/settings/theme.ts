@@ -5,7 +5,6 @@ import {
   chooseThemeSwatch,
   createColourPickerPreview,
   launcherIconFor,
-  MOTION_MS,
   launcherIconSwitch,
   launchTheme,
   pulledThemeChoice,
@@ -37,7 +36,6 @@ import { currentLocalisation } from "@/localisation/localisation";
 import { keepSyncedSetting, persistedSetting, syncedSettingValue } from "@/lib/persistedSetting";
 import { WaveNative } from "@/native/waveNative";
 import { WavePlayer } from "@/native/wavePlayer";
-import { motionDuration } from "@/motion/motionDuration";
 import { showUndoToast } from "@/overlay/undoToast";
 
 import { followAppearance, getAppearance } from "./appearance";
@@ -49,7 +47,8 @@ import {
   storedLauncherIcon,
   useStoredLauncherIcon,
 } from "./launcherIcon";
-import { shouldRevealTheme, takeThemeRevealOrigin } from "./themeReveal";
+import { revealing } from "./revealTheme";
+import { rememberThemeRevealOrigin, takeThemeRevealOrigin, touchReveal } from "./themeReveal";
 
 /** The media notification takes the primary in the scheme Wave shows (Settings › Appearance). */
 const colourNotification = (theme: Theme, appearance: Appearance): void => {
@@ -89,17 +88,12 @@ let previewed: { readonly group: InkGroup; readonly hex: string } | null = null;
  */
 const apply = (choice: ThemeChoice): void => {
   const theme = themeFor(choice);
-  const origin = takeThemeRevealOrigin();
-  const duration = motionDuration(MOTION_MS.tabSwitch);
-  if (origin !== null && shouldRevealTheme(origin, duration)) {
-    // AsyncFunction queues the old-frame capture on Android's main thread before the CSS update
-    // below is committed. Android's ValueAnimator applies the system duration scale itself.
-    void WaveNative.revealThemeAt?.(origin.x, origin.y, MOTION_MS.tabSwitch).catch(() => {
-      // Missing native support or a capture failure leaves the theme applied immediately.
-    });
-  }
-  recolour(
-    previewed === null ? theme : themeFor(chooseCustomInk(choice, previewed.group, previewed.hex)),
+  revealing(touchReveal(), () =>
+    recolour(
+      previewed === null
+        ? theme
+        : themeFor(chooseCustomInk(choice, previewed.group, previewed.hex)),
+    ),
   );
   colourNotification(theme, getAppearance());
   showThemeIcon(choice);
@@ -166,8 +160,14 @@ const changeTheme = async (
     currentLocalisation().strings,
   );
   // No prompt: the new colours give the stored icon, so keeping it is the same as switching.
-  const answer = change === null ? "alternative" : await confirm(change.warning);
-  if (answer === "dismiss") return null;
+  let answer: AlertChoice = "alternative";
+  if (change !== null) {
+    // The colours still spread from the swatch, however long the question was up.
+    const touch = takeThemeRevealOrigin();
+    answer = await confirm(change.warning);
+    if (answer === "dismiss") return null;
+    if (touch !== null) rememberThemeRevealOrigin(touch.x, touch.y);
+  }
   const current = themeState();
   const result = resolveThemeChange(current, edit(current.choice), answer);
   setLauncherIcon(result.icon);

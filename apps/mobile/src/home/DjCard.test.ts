@@ -168,7 +168,8 @@ test("a failed start's line goes when the settings, the artists or the mode chan
   const remembered = rememberedModule.state;
   let renderer: ReturnType<typeof create> | undefined;
   const failed = () =>
-    renderer!.root.findByProps({ variant: "footnote" }).props.children === "Could not load";
+    renderer!.root.findAllByProps({ variant: "footnote" }).at(-1)!.props.children ===
+    "Could not load";
   /** Play fails with DJ as it's now; then [change] and a redraw. */
   const failThen = async (change: () => void) => {
     remembered.tiles = [tiles[0]];

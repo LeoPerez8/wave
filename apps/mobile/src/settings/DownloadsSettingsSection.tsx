@@ -5,6 +5,7 @@ import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { DisclosureSection } from "@/components/DisclosureSection";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { setDownloadWifiOnly, useDownloadWifiOnly } from "./downloadWifiOnly";
 import { offerQualityReplacement, useQualityOffer } from "./qualityOffers";
 import { SECTION_GAP, SettingsNote, SettingsPageRow } from "./SettingsPage";
@@ -40,14 +41,16 @@ export function DownloadsSettingsSection() {
       >
         <WifiOnlySwitch />
       </DisclosureSection>
-      {replacement !== null && (
-        <SettingsPageRow
-          title={replacement.row}
-          summary={replacement.summary}
-          disabled={busy}
-          onPress={offer}
-        />
-      )}
+      <MotionSlot>
+        {replacement !== null && (
+          <SettingsPageRow
+            title={replacement.row}
+            summary={replacement.summary}
+            disabled={busy}
+            onPress={offer}
+          />
+        )}
+      </MotionSlot>
     </View>
   );
 }

@@ -3,6 +3,8 @@ import { type Href } from "expo-router";
 import { router } from "@/lib/timingRouter";
 import { useState } from "react";
 
+import { landOnOpenPage, withFlight } from "@/motion/pageFlight";
+import { albumPageSubject, PLAYING_ALBUM } from "@/nowPlaying/albumFlight";
 import { currentPath, currentRouteNow, pushOrUncover } from "@/library/routes";
 
 import { openingArtist, openedArtistCover } from "./openedArtist";
@@ -24,7 +26,11 @@ let opening:
 const open = (screen: YtListScreen, id: string, head: YtListHead | undefined): void => {
   opening = head === undefined ? undefined : { screen, id, head };
   const path = libraryPagePath(screen, id);
-  pushOrUncover(path as Href, currentPath() === path);
+  const uncovers = currentPath() === path;
+  if (screen === "yt-album" && uncovers)
+    landOnOpenPage(PLAYING_ALBUM, albumPageSubject("ytAlbum", id));
+  const query = screen === "yt-album" && !uncovers ? withFlight("", PLAYING_ALBUM) : "";
+  pushOrUncover(`${path}${query}` as Href, uncovers);
 };
 
 /**

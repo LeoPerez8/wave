@@ -10,6 +10,12 @@ import kotlin.math.roundToLong
 /** Library identity survives queue edits, Android Auto and cold resumption. */
 data class DiscTrack(val albumId: Int, val discNumber: Int?, val trackNumber: Int?)
 
+/** A beat in the incoming song's own time, and how far apart its beats are. */
+data class MixBeat(val atMs: Double, val periodMs: Double) {
+  /** How long after [positionMs] of the incoming song the next beat falls. */
+  fun inMs(positionMs: Long): Double = (atMs - positionMs).mod(periodMs)
+}
+
 /** Start on the outgoing timeline, source position and the two equal-power ramps. */
 data class TransitionPlan(
   val rule: String,
@@ -26,6 +32,8 @@ data class TransitionPlan(
   val offset: Int,
   /** The outgoing song's beat; 0 without a beat join. */
   val beatMs: Double = 0.0,
+  /** The beat heard through the overlap, for the cover: joined on it or not. */
+  val mixBeat: MixBeat? = null,
 ) {
   fun timed(duration: Long) = onBeat || trimMs > 0 || tailEndMs < duration
 
@@ -110,6 +118,12 @@ internal fun smartTransition(
   // Known silence runs muted before a beat join, to line the players up. Too little gives no
   // reading in time, and a plain join needs none.
   val from = if (beat && trim >= MIN_RUNWAY_MS) maxOf(0L, trim - 2000L, trim - target) else trim
+  // Next to the join, so inside the seconds the beat was measured over.
+  val mixBeat = when {
+    head != null && head.clear() -> MixBeat(head.beatMs!!, head.periodMs!!)
+    tail != null && tail.clear() -> MixBeat(tail.beatMs!! - target + trim, tail.periodMs!!)
+    else -> null
+  }
   val signed = if (offset >= 0) "+$offset" else offset.toString()
   val rule = when {
     beat -> String.format(Locale.ROOT, "beat join (%s, %.0f\u2192%.0f BPM, conf %.2f)",
@@ -124,5 +138,5 @@ internal fun smartTransition(
     }
   }
   return TransitionPlan(rule, target - (trim - from), from, overlap, overlap, pause,
-    target, min(anchor, end).roundToLong(), beat, trim, end.roundToLong(), offset, if (beat) tail.periodMs else 0.0)
+    target, min(anchor, end).roundToLong(), beat, trim, end.roundToLong(), offset, if (beat) tail.periodMs else 0.0, mixBeat)
 }

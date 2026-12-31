@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
-import { LiquidHost } from "./LiquidHost";
+import { LiquidHost, type LiquidMix } from "./LiquidHost";
 
 export const ORBIT_DURATION = 630;
 
@@ -35,6 +35,10 @@ interface Swap extends Layer {
   undo?: boolean;
   subtle?: boolean;
   disabled?: boolean;
+  /** The crossfade that brought [identity], which its change then follows instead of [durationMs]. */
+  mix?: LiquidMix | undefined;
+  /** Holds a mix's change where it is. */
+  held?: boolean;
 }
 
 interface Frame {
@@ -63,7 +67,8 @@ function Layers(props: Swap) {
         ? continuing
           ? Boolean(frame.backward)
           : !frame.backward
-        : (props.order ?? 0) < (current.order ?? 0),
+        : // A mix always goes on, even from the last song back to the first.
+          props.mix === undefined && (props.order ?? 0) < (current.order ?? 0),
       sequence: sequence + 1,
     });
   } else if (current.children !== props.children || current.order !== props.order) {
@@ -79,6 +84,8 @@ function Layers(props: Swap) {
       durationMs={props.durationMs ?? (props.subtle ? 470 : props.vertical ? 700 : ORBIT_DURATION)}
       sequence={sequence}
       subtle={props.subtle ?? false}
+      mix={props.mix}
+      held={props.mix !== undefined && props.held === true}
       onSettled={({ nativeEvent }) =>
         setFrame((latest) =>
           latest.sequence === nativeEvent.sequence

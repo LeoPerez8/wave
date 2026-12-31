@@ -1,6 +1,6 @@
 import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
 import { ICON } from "@wave/core";
-import type { ReactNode } from "react";
+import type { ComponentRef, ReactNode, Ref } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
@@ -27,6 +27,9 @@ export function TitledSection({
   titleLines,
   action,
   open,
+  titleSwap,
+  titlePlace,
+  titleAway = false,
   note,
   control,
   selecting = false,
@@ -45,6 +48,15 @@ export function TitledSection({
    * end, and screen readers hear [hint] ("Opens Habits").
    */
   open?: { readonly hint: string; readonly onPress: () => void } | undefined;
+  /**
+   * An [open] section's title fades to its next one as this changes. Titles that follow a finger
+   * keep it the same, and change plainly.
+   */
+  titleSwap?: string | undefined;
+  /** Where a copy of an [open] section's title leaves from as its page opens. */
+  titlePlace?: Ref<ComponentRef<typeof View>> | undefined;
+  /** Whether that copy is away, so the title leaves its place to it. */
+  titleAway?: boolean;
   /** A quiet line after the title that qualifies it, such as the period it covers. */
   note?: string;
   /** A control of its own in the action's place (Discover's settings icon), when it has no action. */
@@ -77,6 +89,18 @@ export function TitledSection({
   if (open !== undefined) {
     // The button fills a target's height out of the room around the title, which stays in place.
     const reach = Math.min(gap, Math.max(0, (CELL * 6 - actionLineHeight) / 2));
+    const line = (
+      <MotionSwap swapKey={titleSwap} style={{ flexShrink: 1 }}>
+        <Text
+          variant="title3"
+          weight={500}
+          numberOfLines={titleLines ? undefined : 1}
+          className="shrink"
+        >
+          {title}
+        </Text>
+      </MotionSwap>
+    );
     return (
       <View style={{ marginTop: above - reach, gap: gap - reach }}>
         <Press
@@ -93,14 +117,18 @@ export function TitledSection({
           >
             {/* A period too long to stand beside the title at large text goes under it. */}
             <View className="flex-1 flex-row flex-wrap items-baseline" style={{ columnGap: CELL }}>
-              <Text
-                variant="title3"
-                weight={500}
-                numberOfLines={titleLines ? undefined : 1}
-                className="shrink"
-              >
-                {title}
-              </Text>
+              {titlePlace === undefined ? (
+                line
+              ) : (
+                <View
+                  ref={titlePlace}
+                  collapsable={false}
+                  className="shrink"
+                  style={{ opacity: titleAway ? 0 : 1 }}
+                >
+                  {line}
+                </View>
+              )}
               {note !== undefined && <SectionNote note={note} />}
             </View>
             <IconChevronRight

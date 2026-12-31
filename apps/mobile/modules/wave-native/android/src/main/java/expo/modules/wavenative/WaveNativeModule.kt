@@ -879,8 +879,22 @@ class WaveNativeModule : Module() {
     /** Captures the current frame in memory and reveals the next applied theme from a swatch. */
     AsyncFunction("revealThemeAt") { x: Double, y: Double, durationMs: Double ->
       val activity = appContext.currentActivity ?: return@AsyncFunction false
-      ThemeReveal.start(activity, x, y, durationMs)
+      ThemeReveal.fromPoint(activity, x, y, durationMs)
     }.runOnQueue(Queues.MAIN)
+
+    /**
+     * The same for a Look: [opening], the next colours grow out of its card (a rect in window dp and
+     * its corner radius) until they fill the screen; else the ones showing shrink back into it.
+     */
+    AsyncFunction("revealThemeFromCard") { card: List<Double>, opening: Boolean, durationMs: Double ->
+      val activity = appContext.currentActivity ?: return@AsyncFunction false
+      if (card.size != 5) return@AsyncFunction false
+      val (left, top, right, bottom, radius) = card.map { it.toFloat() }
+      ThemeReveal.fromCard(activity, RevealCard(left, top, right, bottom, radius), opening, durationMs)
+    }.runOnQueue(Queues.MAIN)
+
+    /** The colours a reveal waits for are committed: it runs. */
+    AsyncFunction("playThemeReveal") { ThemeReveal.play() }.runOnQueue(Queues.MAIN)
 
     /** Saves Core's `launchTheme` for the next cold start and picks its splash (Android 13+). */
     AsyncFunction("setLaunchTheme") { theme: Map<String, Any?> ->

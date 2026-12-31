@@ -24,20 +24,38 @@ export function HomeRecap({
   period: RecapPeriod | null;
   initialOffset?: number;
 }) {
-  return period === null ? (
-    <View style={{ marginTop: CELL - SECTION_GAP }} />
-  ) : (
-    <Announcement key={recapId(period)} period={period} initialOffset={initialOffset} />
+  const [gone, setGone] = useState<string | null>(null);
+  const id = period && recapId(period);
+  // The next shelf brings its own gap. Collapse that too, leaving one cell under the title.
+  return (
+    <View style={{ marginTop: CELL, marginBottom: -SECTION_GAP }}>
+      <MotionSlot>
+        {period !== null && id !== gone && (
+          <Announcement
+            key={id}
+            period={period}
+            initialOffset={initialOffset}
+            onGone={() => setGone(id)}
+          />
+        )}
+      </MotionSlot>
+    </View>
   );
 }
 
-function Announcement({ period, initialOffset }: { period: RecapPeriod; initialOffset: number }) {
+function Announcement({
+  period,
+  initialOffset,
+  onGone,
+}: {
+  period: RecapPeriod;
+  initialOffset: number;
+  onGone: () => void;
+}) {
   const { width } = useWindowDimensions();
   const offset = useSharedValue(initialOffset);
   const spring = useBounceSpring(RETURN_SPRINGS.miniPlayer);
   const leaving = useRef(false);
-  const [gone, setGone] = useState(false);
-  const collapse = () => setGone(true);
   const finish = (translationX: number, velocityX: number, canceled: boolean) => {
     if (leaving.current) return;
     if (canceled || !resolveSkipSwipe({ translationX, velocityX, width })) {
@@ -49,7 +67,7 @@ function Announcement({ period, initialOffset }: { period: RecapPeriod; initialO
     offset.set(
       withTiming(Math.sign(translationX) * width, { duration: MOTION_MS.rowRemoval }, () => {
         "worklet";
-        scheduleOnRN(collapse);
+        scheduleOnRN(onGone);
       }),
     );
   };
@@ -69,20 +87,11 @@ function Announcement({ period, initialOffset }: { period: RecapPeriod; initialO
     transform: [{ translateX: offset.get() }],
     opacity: 1 - Math.min(1, Math.abs(offset.get()) / width) * 0.6,
   }));
-  // The next shelf brings its own gap. Collapse that too, leaving one cell under the title.
   return (
-    <View style={{ marginTop: CELL, marginBottom: -SECTION_GAP }}>
-      <MotionSlot>
-        {!gone && (
-          <GestureDetector gesture={pan}>
-            <Animated.View
-              style={[{ paddingHorizontal: grid.margin, marginBottom: SECTION_GAP }, slide]}
-            >
-              <RecapCard period={period} onDismiss={() => finish(width, 0, false)} />
-            </Animated.View>
-          </GestureDetector>
-        )}
-      </MotionSlot>
-    </View>
+    <GestureDetector gesture={pan}>
+      <Animated.View style={[{ paddingHorizontal: grid.margin, marginBottom: SECTION_GAP }, slide]}>
+        <RecapCard period={period} onDismiss={() => finish(width, 0, false)} />
+      </Animated.View>
+    </GestureDetector>
   );
 }

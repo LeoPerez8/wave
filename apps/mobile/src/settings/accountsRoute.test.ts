@@ -18,6 +18,7 @@ const modules = [
     "AccountServiceMark",
     "SignInRows",
     "../components/DisclosureSection",
+    "../components/DisclosureChevron",
     "../components/StagedSections",
   ].map((name) => import.meta.resolve(`./${name}.tsx`)),
 ];
@@ -27,7 +28,7 @@ const [{ default: Accounts }] = await loadWithStubs<
 >([route], {
   ...stubImports(
     modules,
-    /^(react|@wave\/core)$|SettingsSection$|SettingsPage$|DisclosureSection$|StagedSections$|AccountServiceMark$|SignInRows$|catalog\/grid$/,
+    /^(react|@wave\/core)$|SettingsSection$|SettingsPage$|DisclosureSection$|DisclosureChevron$|StagedSections$|AccountServiceMark$|SignInRows$|catalog\/grid$/,
     {
       "@/motion/HeldScrollLock": { HeldAnimatedScrollView: '"scroll"' },
       "@/lib/renderCost": { useSplitRenderCost: "() => null" },
@@ -40,6 +41,10 @@ const [{ default: Accounts }] = await loadWithStubs<
       "@/pageGradient/PageGradient": { PageTopGradient: '"gradient"' },
       "@/catalog/Hairline": { Hairline: '"divider"' },
       "@/motion/Press": { Press: '"press"' },
+      "@/motion/MotionRow": {
+        MotionRows: "({ children }) => children",
+        MotionRow: "({ children }) => children",
+      },
       "@/motion/MotionSwap": { MotionSwap: "({ children }) => children" },
       "@/motion/MotionSlot": { MotionSlot: "({ children }) => children" },
       "./waveAccount": { useWaveAccount: signedOut, waveAccountAvailable: "true" },

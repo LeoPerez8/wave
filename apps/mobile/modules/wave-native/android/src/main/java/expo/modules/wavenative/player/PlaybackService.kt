@@ -848,6 +848,12 @@ class PlaybackService : MediaLibraryService() {
         secondPlayer = null
       }
 
+      override fun songsJoined(overlapMs: Long, beatInMs: Double?, periodMs: Double?) {
+        CrossfadeLink.onSongsJoined?.invoke(
+          SongsJoined(currentKey, SystemClock.uptimeMillis(), overlapMs, beatInMs, periodMs),
+        )
+      }
+
       override fun fadeEnded(key: String?) {
         CrossfadeLink.onFadeEnded?.invoke(key, CrossfadeLink.handoff.fade, System.currentTimeMillis())
         unplayableFiles.fadeEnded()

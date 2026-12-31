@@ -111,6 +111,9 @@ const [
       `export const selectionAsync = async () => void globalThis.__overlayHostTest.ticks++;`,
     ),
     "react-native-reanimated": countingReanimated,
+    "@/motion/FlightLayer": stubModule(
+      `const there = { get: () => 1 }; export const useFlightProgress = () => there;`,
+    ),
     "./HeldPart": stubModule("export const HeldPart = ({ children }) => children;"),
     // As the real one: a gesture is one per \`usePanGesture\` call, and attaching one gesture to two
     // detectors at once throws (\`useDetectorAttachmentGuard\`).

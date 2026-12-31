@@ -17,7 +17,6 @@ import {
   whenOverlayOpens,
 } from "./overlay";
 
-const FLIGHT = "held-song";
 const PARTS = ["cover", "title", "line"] as const satisfies readonly HeldPartName[];
 /** How far the parts arc up between the row and the menu. */
 const LIFT = 26;
@@ -31,10 +30,10 @@ const sent = makeExternalStore<HeldSong | null>(null);
 const send = (song: HeldSong, id: number, secondary: string): void => {
   if (sent.get() === song) return;
   const { language } = currentLocalisation();
-  const { cover, title, line, from } = song;
+  const { flight: key, cover, title, line, from } = song;
   const way = { lift: LIFT, window: WINDOW };
-  song.follow(true);
-  startFlight(FLIGHT, {
+  song.follow(key);
+  startFlight(key, {
     underChrome: true,
     parts: {
       ...(cover === undefined
@@ -49,18 +48,21 @@ const send = (song: HeldSong, id: number, secondary: string): void => {
     },
   });
   const follow = (): void => {
-    const flight = flights.get().get(FLIGHT);
-    heldAway.set(PARTS.filter((part) => endLook(flight, part, "from") === "away").join(" "));
+    const flight = flights.get().get(key);
+    const away = new Map(heldAway.get());
+    if (flight === undefined) away.delete(key);
+    else away.set(key, PARTS.filter((part) => endLook(flight, part, "from") === "away").join(" "));
+    heldAway.set(away);
     if (flight !== undefined) return;
     stopFollowing();
-    song.follow(false);
+    song.follow(null);
   };
   const stopFollowing = flights.subscribe(follow);
   sent.set(song);
   whenOverlayCloses(id, (dismissed) => {
     // An entry of the menu may lead anywhere: only a menu put away gives the song back.
-    if (!dismissed) endFlight(FLIGHT);
-    else returnFlight(FLIGHT);
+    if (!dismissed) endFlight(key);
+    else returnFlight(key);
     follow();
   });
   follow();
@@ -117,13 +119,13 @@ function Coming({
   // From the first frame of the sheet's rise until the copy covers it, its place is empty.
   const waits = useSyncExternalStore(
     flights.subscribe,
-    () => flights.get().get(FLIGHT)?.stage === "waiting",
+    () => flights.get().get(song.flight)?.stage === "waiting",
   );
   const left = useSyncExternalStore(sent.subscribe, () => sent.get() === song);
   useEffect(() => whenOverlayOpens(id, () => send(song, id, secondary)), [song, id, secondary]);
   return (
     <View style={{ opacity: left && !waits ? 1 : 0 }}>
-      <FlightEnd flight={FLIGHT} part={part} radius={radius} size={size} place={place}>
+      <FlightEnd flight={song.flight} part={part} radius={radius} size={size} place={place}>
         {children}
       </FlightEnd>
     </View>

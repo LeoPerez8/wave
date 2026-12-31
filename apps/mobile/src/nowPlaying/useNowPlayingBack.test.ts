@@ -5,7 +5,12 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 
-const back = { handlers: new Set<() => boolean>(), overlay: false, events: [] as string[] };
+const back = {
+  handlers: new Set<() => boolean>(),
+  overlay: false,
+  events: [] as string[],
+  leaving: false,
+};
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __waveSheetBack: back });
 
 const [{ useNowPlayingBack }, { addScreenBackHandler }] = await loadWithStubs<
@@ -28,6 +33,9 @@ const [{ useNowPlayingBack }, { addScreenBackHandler }] = await loadWithStubs<
       return true;
     }
   `),
+  "./albumFlight": stubModule(
+    "export const albumFlightAloft = () => globalThis.__waveSheetBack.leaving;",
+  ),
   "./sheet": stubModule(`
     export const closeNowPlaying = () => globalThis.__waveSheetBack.events.push("close");
   `),
@@ -67,6 +75,8 @@ test("Back after a Queue round trip dismisses overlays and lyric picking before 
     await act(() => renderer?.update(screen("lyrics", false)));
     press();
     assert.deepEqual(back.events, ["overlay", "cancel picking", "lyrics", "close"]);
+    back.leaving = true;
+    assert.equal(press(), false, "on its way to the album's page, Back is that page's");
   } finally {
     await act(() => renderer?.unmount());
   }

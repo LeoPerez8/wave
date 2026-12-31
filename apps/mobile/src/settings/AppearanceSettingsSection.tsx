@@ -1,11 +1,13 @@
 import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { SettingsSectionHeading, SettingsNote } from "@/settings/SettingsPage";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { APPEARANCES, PAGE_GRADIENT_MODES, pageTopSwatchRows, type PageTopGroup } from "@wave/core";
 import { View } from "react-native";
 
 import { setAppearance, useAppearance } from "./appearance";
 import { ChoiceRow } from "./ChoiceRow";
+import { rememberThemeTouch } from "./themeReveal";
 import {
   setNowPlayingColours,
   setPageGradient,
@@ -29,7 +31,11 @@ export function AppearanceSettingsSection() {
   return (
     <View>
       <SettingsSectionHeading>{strings.settings.appearanceModeHead}</SettingsSectionHeading>
-      <View accessibilityRole="radiogroup" accessibilityLabel={strings.settings.appearance}>
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={strings.settings.appearance}
+        onTouchStart={rememberThemeTouch}
+      >
         {APPEARANCES.map(({ id }) => (
           <ChoiceRow
             key={id}
@@ -55,7 +61,7 @@ export function AppearanceSettingsSection() {
             />
           ))}
         </View>
-        {pageGradient === "custom" ? <PageTopColourRows /> : null}
+        <MotionSlot>{pageGradient === "custom" ? <PageTopColourRows /> : null}</MotionSlot>
         <SettingsNote>{strings.settings.aSubtleTintFadesInAtTheTop}</SettingsNote>
       </View>
       <View className="mt-10">

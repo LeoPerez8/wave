@@ -285,6 +285,8 @@ export type { PositionReport, ScrubTouch, VerticalSlop } from "./position.ts";
 export {
   HOLD_SKIP_REPEAT_MS,
   HOLD_SKIP_STEP_MS,
+  HOLD_SKIP_MARKS,
+  holdSkipRing,
   holdSkipSeconds,
   holdSkipStep,
 } from "./holdSkip.ts";
@@ -4204,6 +4206,7 @@ export {
   GENIUS_REFERENTS_MAX_PAGES,
   GENIUS_REFERENTS_PER_PAGE,
   geniusLineReferents,
+  geniusNoteLines,
   geniusLineSegments,
   geniusReferentsPage,
   geniusReferentsUrl,
@@ -4381,7 +4384,7 @@ export * from "./homeFollow.ts";
 export * from "./ticketPile.ts";
 export { genrePlayShares } from "./recap.ts";
 export { statsGenrePodium, countedGenreSongIds } from "./statsGenres.ts";
-export { chartCellAt } from "./chartCells.ts";
+export { chartCellAt, chartCellRect } from "./chartCells.ts";
 export {
   daysBefore,
   habitDaysView,
@@ -5269,6 +5272,7 @@ export {
   healthFixStarted,
   healthGapsToLog,
   healthHeader,
+  healthHeaderKind,
   healthPatch,
   healthRunEnded,
   healthToFix,

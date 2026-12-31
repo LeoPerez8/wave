@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ScrollView } from "react-native";
 import { showsConfigured } from "@/library/showsAvailability";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { openOverlay } from "@/overlay/overlay";
 import { ChoiceRow } from "@/settings/ChoiceRow";
 import { SettingsPageRow } from "@/settings/SettingsPage";
@@ -55,15 +56,21 @@ export function ShowStatesRow() {
   const { strings } = useLocalisation();
   const country = useFollowCountry();
   const chosen = showStates.useValue();
-  if (!showsConfigured || country !== "BR") return null;
+  if (!showsConfigured) return null;
   const names = BRAZIL_STATES.filter((s) => chosen.includes(s.code)).map((s) => s.name);
   return (
-    <SettingsPageRow
-      title={strings.shows.states}
-      summary={names.length === 0 ? strings.shows.allStates : names.join(", ")}
-      wrapSummary
-      animateSummary
-      onPress={() => openOverlay({ label: strings.shows.states, render: () => <ShowStatesList /> })}
-    />
+    <MotionSlot>
+      {country === "BR" && (
+        <SettingsPageRow
+          title={strings.shows.states}
+          summary={names.length === 0 ? strings.shows.allStates : names.join(", ")}
+          wrapSummary
+          animateSummary
+          onPress={() =>
+            openOverlay({ label: strings.shows.states, render: () => <ShowStatesList /> })
+          }
+        />
+      )}
+    </MotionSlot>
   );
 }

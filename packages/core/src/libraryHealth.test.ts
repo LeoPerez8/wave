@@ -26,6 +26,7 @@ import {
   healthContext,
   healthFixStarted,
   healthHeader,
+  healthHeaderKind,
   healthPatch,
   healthRow,
   healthSourceLine,
@@ -525,6 +526,29 @@ describe("when Library Health counts again", () => {
         [5, true],
       ],
     );
+  });
+});
+
+describe("Library Health's header line", () => {
+  const context = { run: null, online: true, lookupsOn: true };
+  const missing = (count: number) =>
+    libraryHealth(Array.from({ length: 4 }, (_, id) => song(id + 1, { hasLyrics: id >= count })));
+  it("is about the same thing while a count or a run only moves on", () => {
+    assert.equal(healthHeaderKind(missing(3), context), healthHeaderKind(missing(1), context));
+    const running = (done: number) =>
+      healthHeaderKind(missing(3), { ...context, run: { done, total: 3 } });
+    assert.equal(running(0), "running");
+    assert.equal(running(2), "running");
+  });
+  it("changes with what it says", () => {
+    assert.equal(healthHeaderKind(null, context), "counting");
+    assert.equal(healthHeaderKind(missing(1), context), "share");
+    assert.equal(healthHeaderKind(missing(1), { ...context, online: false }), "offline");
+    assert.equal(
+      healthHeaderKind(missing(1), { ...context, online: false, lookupsOn: false }),
+      "share",
+    );
+    assert.equal(healthHeaderKind(missing(0), { ...context, online: false }), "clear");
   });
 });
 

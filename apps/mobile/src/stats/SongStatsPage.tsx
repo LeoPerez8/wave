@@ -9,6 +9,7 @@ import { StagedSections } from "@/components/StagedSections";
 import { Text } from "@/components/Text";
 import { useMemorySongCover } from "@/library/libraryMemory";
 import type { StatsOfSong } from "@/library/routes";
+import { Arrival } from "@/motion/Arrival";
 import { useLocalisation } from "@/localisation/localisation";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -80,32 +81,35 @@ export function SongStatsPage({ song }: { song: StatsOfSong }) {
   return (
     <StatsPage title={text.title} ready={plays !== undefined}>
       <SongHead song={song} />
-      {shown === null && <NothingPlayed period="all" />}
-      {shown != null && (
-        <StagedSections name="SongStatsSections" estimate={SECTION_ESTIMATE}>
-          <View style={{ marginTop: CELL * 2 }}>
-            <StatFacts facts={shown.facts} />
-          </View>
-          {shown.months !== null && (
-            <TitledSection title={text.months}>
-              <Chart chart={shown.months} />
-            </TitledSection>
-          )}
-          {shown.toTheEnd !== null && (
-            <TitledSection title={text.toTheEnd}>
-              <View style={{ gap: CELL }}>
-                <Text variant="body">{shown.toTheEnd.line}</Text>
-                <Meter share={shown.toTheEnd.share} />
-              </View>
-            </TitledSection>
-          )}
-          {shown.hours !== null && (
-            <TitledSection title={text.hours}>
-              <Chart chart={shown.hours} height={HOURS_HEIGHT} />
-            </TitledSection>
-          )}
-        </StagedSections>
-      )}
+      <Arrival>
+        {shown === undefined ? null : shown === null ? (
+          <NothingPlayed period="all" />
+        ) : (
+          <StagedSections name="SongStatsSections" estimate={SECTION_ESTIMATE}>
+            <View style={{ marginTop: CELL * 2 }}>
+              <StatFacts facts={shown.facts} />
+            </View>
+            {shown.months !== null && (
+              <TitledSection title={text.months}>
+                <Chart chart={shown.months} />
+              </TitledSection>
+            )}
+            {shown.toTheEnd !== null && (
+              <TitledSection title={text.toTheEnd}>
+                <View style={{ gap: CELL }}>
+                  <Text variant="body">{shown.toTheEnd.line}</Text>
+                  <Meter share={shown.toTheEnd.share} />
+                </View>
+              </TitledSection>
+            )}
+            {shown.hours !== null && (
+              <TitledSection title={text.hours}>
+                <Chart chart={shown.hours} height={HOURS_HEIGHT} />
+              </TitledSection>
+            )}
+          </StagedSections>
+        )}
+      </Arrival>
     </StatsPage>
   );
 }

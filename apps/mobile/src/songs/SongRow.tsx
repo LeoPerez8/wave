@@ -117,6 +117,8 @@ export interface SongRowActions {
    * collaborative playlist's queue), so the rows line up.
    */
   readonly reservesAddedBy?: boolean | undefined;
+  /** A copy of its cover is on its way to the row, which keeps the place empty until then. */
+  readonly coverAway?: boolean | undefined;
   /**
    * The long press only opens a menu, prepared during the hold (`Press`'s `preparesMenu`, #1611).
    * Settings' Touch sample turns it off: its handler also ends the fill, at the delay.
@@ -273,7 +275,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const coverReady = useCallback((uri: string | undefined) => {
     shownCover.current = uri;
   }, []);
-  const [held, setHeld] = useState(false);
+  const [held, setHeld] = useState<string | null>(null);
   const away = useHeldAway(held);
   const leaves = !props.dimmed && !props.fadedCover && !props.fileNotFound;
   const { title, secondLine } = props;
@@ -464,11 +466,12 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
             <View
               ref={coverView}
               style={{
-                opacity: away.includes("cover")
-                  ? 0
-                  : props.fadedCover || props.dimmed
-                    ? DISABLED_COVER_OPACITY
-                    : 1,
+                opacity:
+                  props.coverAway || away.includes("cover")
+                    ? 0
+                    : props.fadedCover || props.dimmed
+                      ? DISABLED_COVER_OPACITY
+                      : 1,
               }}
             >
               <Artwork

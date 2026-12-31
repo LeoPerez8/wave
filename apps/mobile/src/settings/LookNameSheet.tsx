@@ -11,6 +11,8 @@ import { TextButton } from "@/components/TextButton";
 import { TextField } from "@/components/TextField";
 import { textStyle } from "@/components/textVariants";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionSlot } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { presentOverlay } from "@/overlay/overlay";
 
 import { LookScreen } from "./LookScreen";
@@ -67,6 +69,8 @@ function LookNameSheet({
   const [publish, setPublish] = useState(false);
   const { strings } = useLocalisation();
   const check = checkLookName(value);
+  const note =
+    !check.ok && check.problem === "tooLong" ? strings.looks.nameTooLong : strings.looks.nameLimit;
   const confirm = () => {
     if (check.ok) finish({ name: check.name, publish: request.publishToo && publish });
   };
@@ -93,16 +97,18 @@ function LookNameSheet({
             style={{ height: grid.row, padding: 0 }}
           />
           <Hairline />
-          <Text
-            variant="footnote"
-            tone="secondary"
-            accessibilityLiveRegion="polite"
-            style={{ paddingTop: CELL }}
-          >
-            {!check.ok && check.problem === "tooLong"
-              ? strings.looks.nameTooLong
-              : strings.looks.nameLimit}
-          </Text>
+          <MotionSlot>
+            <MotionSwap swapKey={note} wraps>
+              <Text
+                variant="footnote"
+                tone="secondary"
+                accessibilityLiveRegion="polite"
+                style={{ paddingTop: CELL }}
+              >
+                {note}
+              </Text>
+            </MotionSwap>
+          </MotionSlot>
         </View>
       </View>
       {request.publishToo ? (

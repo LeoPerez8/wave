@@ -12,6 +12,7 @@ import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { cancelFixSongs, startLibraryLookup, useFixSongsRun } from "@/library/findLyricsAndGenre";
 
 import { setLyricsAndGenreLookupsEnabled, useLyricsAndGenreLookupsEnabled } from "./lyricsAndGenre";
@@ -44,27 +45,29 @@ export function LyricsAndGenreSettingsSection() {
       <SettingsNote>{strings.settings.fixSongInTheMenuOfA}</SettingsNote>
       <View style={{ marginTop: SECTION_GAP }}>
         <SettingsSectionHeading>{strings.settings.fixWholeLibraryHead}</SettingsSectionHeading>
-        {run.status === "running" ? (
-          <View className="flex-row items-center">
-            <Text
-              accessibilityLiveRegion="polite"
-              variant="footnote"
-              tone="secondary"
-              className="flex-1"
-            >
-              {libraryLookupProgress(run.done, run.total, strings).line}
-            </Text>
-            <TextButton label={strings.settings.cancel} onPress={cancelFixSongs} />
-          </View>
-        ) : (
-          <SettingsActionRow
-            label={strings.settings.fixSongsInTheWholeLibrary}
-            leadingHairline={false}
-            disabled={!enabled}
-            onPress={() => void startLibraryLookup()}
-            note={strings.settings.fixSongsInTheWholeLibraryNote}
-          />
-        )}
+        <MotionSlot swapKey={run.status === "running" ? "running" : "idle"}>
+          {run.status === "running" ? (
+            <View className="flex-row items-center">
+              <Text
+                accessibilityLiveRegion="polite"
+                variant="footnote"
+                tone="secondary"
+                className="flex-1"
+              >
+                {libraryLookupProgress(run.done, run.total, strings).line}
+              </Text>
+              <TextButton label={strings.settings.cancel} onPress={cancelFixSongs} />
+            </View>
+          ) : (
+            <SettingsActionRow
+              label={strings.settings.fixSongsInTheWholeLibrary}
+              leadingHairline={false}
+              disabled={!enabled}
+              onPress={() => void startLibraryLookup()}
+              note={strings.settings.fixSongsInTheWholeLibraryNote}
+            />
+          )}
+        </MotionSlot>
       </View>
     </View>
   );

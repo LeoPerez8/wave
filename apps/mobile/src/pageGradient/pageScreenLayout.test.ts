@@ -20,6 +20,7 @@ const [{ pageScreenLayout }] = await loadWithStubs<[typeof import("./PageGradien
     ),
     "@/library/LibraryStore": stubModule("export const LibraryStore = null;"),
     "@/library/runtime": stubModule("export const appRuntime = null;"),
+    "@/motion/MotionPresence": stubModule("export const MotionPresence = null;"),
     "@/lib/renderCost": stubModule("export const screenCostLayout = ({ children }) => children;"),
     "@/nowPlaying/Background": stubModule(
       "export const Background = null, useBackgroundColors = null;",

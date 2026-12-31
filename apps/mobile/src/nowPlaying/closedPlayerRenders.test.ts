@@ -94,6 +94,9 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
     };
   `),
   "@/motion/Crossfade": stubModule("export const Crossfade = ({ children }) => children ?? null;"),
+  "./albumDeparture": stubModule(
+    "export const AlbumDeparture = () => null, flyToAlbum = () => {};",
+  ),
   "./playerCarry": stubModule("export const Carried = ({ children }) => children;"),
   "./ArtistStack": stubModule("export const ArtistStack = ({fallback}) => fallback;"),
   "@/playback/actions": stubModule(`export const togglePlayPause = () => {};`),
@@ -110,6 +113,7 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
       export const LayoutAnimationConfig = ({children}) => children;
       export const Easing = { out: x => x, exp: x => x };
       export const ReduceMotion = { Never: "never" };
+      export const FadeIn = undefined, FadeOut = undefined;
       export const useReducedMotion = () => !!${shared}.shown.reduced;
       export const useSharedValue = (initial) => useState(() => {
         let v = initial;

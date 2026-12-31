@@ -15,28 +15,34 @@ Object.assign(globalThis, {
 const url = import.meta.resolve("./StatsTotal.tsx");
 const curve = import.meta.resolve("./ListeningCurve.tsx");
 const [{ StatsTotal }] = await loadWithStubs<[typeof import("./StatsTotal.tsx")]>([url], {
-  ...stubImports([url, curve], /^(?:react|@wave\/core|\.\/ListeningCurve|\.\/chartActions)$/, {
-    "react-native": {
-      Platform: "{get OS(){return globalThis.__curveSettings.os}}",
-      View: '"view"',
-      useWindowDimensions: "()=>({width:360,fontScale:globalThis.__curveSettings.fontScale})",
+  ...stubImports(
+    [url, curve, import.meta.resolve("./CurveFill.tsx")],
+    /^(?:react|@wave\/core|\.\/ListeningCurve|\.\/chartActions|\.\/CurveFill|\.\/curveGeometry)$/,
+    {
+      "@/motion/FlightLayer": { FlightEnd: '"flightEnd"' },
+      "./weekFlight": { CURVE_PART: '"curve"' },
+      "react-native": {
+        Platform: "{get OS(){return globalThis.__curveSettings.os}}",
+        View: '"view"',
+        useWindowDimensions: "()=>({width:360,fontScale:globalThis.__curveSettings.fontScale})",
+      },
+      "@/catalog/grid": { CELL: "8", grid: "{margin:24}" },
+      "@/catalog/TitledSection": { TitledSection: '"section"' },
+      "@/components/Text": { Text: '"text"' },
+      "@/library/routes": { openHistoryAt: "id=>globalThis.__curveOpened.push(id)" },
+      "@/motion/Press": { Press: '"press"' },
+      "@/motion/MotionSlot": { MotionSlot: '"slot"' },
+      "@/motion/motionDuration": {
+        useReducedMotion: "()=>globalThis.__curveSettings.reduced",
+        motionDuration: "v=>v",
+      },
+      "@/theme/useThemeColor": { useThemeColor: '()=>"grey"' },
+      "@/localisation/localisation": {
+        useLocalisation: `await (async()=>{const {catalogueOf}=await import(${JSON.stringify(import.meta.resolve("@wave/core"))});return ()=>({language:"en",strings:catalogueOf("en")})})()`,
+      },
+      "./ChartParts": { ChartAxis: '"axis"' },
     },
-    "@/catalog/grid": { CELL: "8", grid: "{margin:24}" },
-    "@/catalog/TitledSection": { TitledSection: '"section"' },
-    "@/components/Text": { Text: '"text"' },
-    "@/library/routes": { openHistoryAt: "id=>globalThis.__curveOpened.push(id)" },
-    "@/motion/Press": { Press: '"press"' },
-    "@/motion/MotionSlot": { MotionSlot: '"slot"' },
-    "@/motion/motionDuration": {
-      useReducedMotion: "()=>globalThis.__curveSettings.reduced",
-      motionDuration: "v=>v",
-    },
-    "@/theme/useThemeColor": { useThemeColor: '()=>"grey"' },
-    "@/localisation/localisation": {
-      useLocalisation: `await (async()=>{const {catalogueOf}=await import(${JSON.stringify(import.meta.resolve("@wave/core"))});return ()=>({language:"en",strings:catalogueOf("en")})})()`,
-    },
-    "./ChartParts": { ChartAxis: '"axis"' },
-  }),
+  ),
   "react-native-gesture-handler": stubModule(
     'export const GestureDetector="detector",useHoverGesture=h=>h,useSimultaneousGestures=(touch,hover)=>({...touch,hover}),usePanGesture=p=>p,useTapGesture=t=>t,useExclusiveGestures=(pan,tap)=>({pan,tap});',
   ),
