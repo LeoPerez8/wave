@@ -1,16 +1,18 @@
 import { layoutDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { MOTION_MS } from "@wave/core";
 import Animated, {
   Easing,
+  LayoutAnimationConfig,
   withTiming,
   type LayoutAnimationFunction,
 } from "react-native-reanimated";
 import { CELL, grid } from "@/catalog/grid";
 import { CarouselPageDots, MagicQueueCarousel } from "./MagicQueueCarousel";
 
-const PER_PAGE = 6;
+export const PER_PAGE = 6;
 type Shortcuts = readonly (ReactElement | null)[];
 
 /** Explicit pairs prevent a fractional Android width from wrapping the second card. */
@@ -66,7 +68,7 @@ const moveShortcut: LayoutAnimationFunction = (frame) => {
 };
 
 /** Keep one parent across rows. Round down as in the song grid so two cards always fit. */
-function RecentGrid({
+function MovingGrid({
   shortcuts,
   width,
   compact,
@@ -82,15 +84,19 @@ function RecentGrid({
   const cardWidth = Math.floor((width - gap) * 512) / 1024;
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
-      {shortcuts.map((child) => (
-        <Animated.View
-          key={child?.key}
-          layout={visible && !reduced ? moveShortcut : undefined}
-          style={{ width: cardWidth, justifyContent: "center" }}
-        >
-          {child}
-        </Animated.View>
-      ))}
+      <LayoutAnimationConfig skipEntering>
+        {shortcuts.map((child) => (
+          <Animated.View
+            key={child?.key}
+            layout={visible && !reduced ? moveShortcut : undefined}
+            entering={visible && !reduced ? enterContent : undefined}
+            exiting={visible && !reduced ? leaveContent : undefined}
+            style={{ width: cardWidth, justifyContent: "center" }}
+          >
+            {child}
+          </Animated.View>
+        ))}
+      </LayoutAnimationConfig>
     </View>
   );
 }
@@ -100,22 +106,23 @@ export const shortcutPages = (
   pageWidth: number,
   prefix: string,
   compact = false,
-  recentPage?: number,
+  /** The page in sight, of a list whose cards move as their order changes. */
+  movingPage?: number,
 ) =>
   Array.from({ length: Math.ceil(shortcuts.length / PER_PAGE) }, (_, place) => ({
     key: prefix + place,
     content: (
       <View style={{ width: pageWidth }}>
-        {recentPage === undefined ? (
+        {movingPage === undefined ? (
           <ShortcutGrid
             compact={compact}
             shortcuts={shortcuts.slice(place * PER_PAGE, (place + 1) * PER_PAGE)}
           />
         ) : (
-          <RecentGrid
+          <MovingGrid
             compact={compact}
             width={pageWidth}
-            visible={place === recentPage}
+            visible={place === movingPage}
             shortcuts={shortcuts.slice(place * PER_PAGE, (place + 1) * PER_PAGE)}
           />
         )}
@@ -129,18 +136,21 @@ export function ShortcutPages({
   shortcuts,
   compact = false,
   recent = false,
+  moves = recent,
   children,
 }: {
   title: string;
   shortcuts: Shortcuts;
   compact?: boolean;
   recent?: boolean;
+  /** Its cards slide to their places as their order changes. */
+  moves?: boolean;
   children: (content: ReactNode, dots?: ReactNode) => ReactNode;
 }) {
   const { width } = useWindowDimensions();
   const pageWidth = width - grid.margin * 2;
   const [page, setPage] = useState(0);
-  const pages = shortcutPages(shortcuts, pageWidth, "", compact, recent ? page : undefined);
+  const pages = shortcutPages(shortcuts, pageWidth, "", compact, moves ? page : undefined);
   if (!pages.length) return null;
   const index = Math.min(page, pages.length - 1);
   if (page !== index) setPage(index);

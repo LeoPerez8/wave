@@ -2,6 +2,7 @@ import IconChartBar from "@tabler/icons-react-native/IconChartBar";
 import { genreFamilyName, type StatsPeriod } from "@wave/core";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
 import { CELL, grid } from "@/catalog/grid";
 import { PlayShuffle } from "@/catalog/PlayShuffle";
@@ -10,7 +11,12 @@ import { EmptyState } from "@/components/EmptyState";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Text } from "@/components/Text";
+import { FOOTNOTE_SIZE } from "@/components/textVariants";
+import { FlightEnd, useFlightProgress } from "@/motion/FlightLayer";
+import { FlightStage } from "@/motion/flightScene";
 import { MotionSlot } from "@/motion/MotionSlot";
+import { usePageFlight } from "@/motion/pageFlight";
+import { sceneStep } from "@/motion/sceneStep";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
@@ -53,11 +59,36 @@ function Genre({ family, period }: { family: string; period: StatsPeriod }) {
     }
   };
 
+  const flight = usePageFlight();
+  const progress = useFlightProgress(flight, 1);
+  // After the bar's light has the top: the share's line once its percent arrives, then the page.
+  const lineIn = useAnimatedStyle(() => ({ opacity: sceneStep(progress.get(), 0.68, 0.85) }));
+  const pageIn = useAnimatedStyle(() => ({ opacity: sceneStep(progress.get(), 0.45, 0.9) }));
+  const percent = known ? strings.stats.genrePercent(known.share) : undefined;
+  const line = percent === undefined ? " " : strings.stats.genre.shareOf[period](percent);
+
   const header = (
     <View>
-      <Text variant="footnote" tone="secondary">
-        {known ? strings.stats.genre.shareOf[period](strings.stats.genrePercent(known.share)) : " "}
-      </Text>
+      <View>
+        {flight !== "" && percent !== undefined && line.startsWith(percent) && (
+          <View
+            className="absolute"
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+          >
+            <FlightEnd flight={flight} part="share" size={FOOTNOTE_SIZE}>
+              <Text variant="footnote" style={{ opacity: 0 }}>
+                {percent}
+              </Text>
+            </FlightEnd>
+          </View>
+        )}
+        <Animated.View style={lineIn}>
+          <Text variant="footnote" tone="secondary">
+            {line}
+          </Text>
+        </Animated.View>
+      </View>
       <View style={{ paddingVertical: CELL * 2 }}>
         <SegmentedControl
           role="tab"
@@ -71,7 +102,7 @@ function Genre({ family, period }: { family: string; period: StatsPeriod }) {
           ]}
         />
       </View>
-      <MotionSlot>
+      <MotionSlot swapKey={page === undefined ? "loading" : "ready"}>
         {tab === "songs" && (
           <View style={{ paddingBottom: CELL }}>
             {page === undefined ? (
@@ -86,7 +117,9 @@ function Genre({ family, period }: { family: string; period: StatsPeriod }) {
   );
   return (
     <>
+      <FlightStage flight={flight} />
       <ScreenHeader
+        titleFlight={flight}
         title={known ? genreFamilyName(known.family.name, strings) : strings.stats.genres}
       />
       {page === null ? (
@@ -94,7 +127,9 @@ function Genre({ family, period }: { family: string; period: StatsPeriod }) {
           <NothingPlayed period={period} />
         </View>
       ) : (
-        <GenreRanking page={page} tab={tab} context={context} header={header} />
+        <Animated.View className="flex-1" style={pageIn}>
+          <GenreRanking page={page} tab={tab} context={context} header={header} />
+        </Animated.View>
       )}
     </>
   );

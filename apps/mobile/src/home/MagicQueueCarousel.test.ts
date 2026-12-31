@@ -52,7 +52,7 @@ const [{ CarouselPageDots, MagicQueueCarousel }] = await loadWithStubs<
       export const useAnimatedScrollHandler = (handler, deps = []) =>
         useMemo(() => {
           ${shared}.scrollHandlers += 1;
-          return handler;
+          return Object.assign((event) => handler.onScroll(event), handler);
         }, deps);
     `),
   "react-native-worklets": stubModule(`
@@ -172,6 +172,45 @@ test("the mixes' and playlists' row keeps only the pages near the one in sight, 
   assert.deepEqual(shown(), ["8", "9", "10", "11", "12"]);
   act(() => renderer.update(row(10)));
   assert.equal(shown().length, 20, "the other rows keep every page");
+  act(() => renderer.unmount());
+});
+
+test("a page chosen from outside eases the indicator, and a finger takes it back", () => {
+  const pages = [0, 1].map((place) => ({
+    key: `page-${place}`,
+    content: createElement("text", null, String(place)),
+  }));
+  let at = 0;
+  const position = { get: () => at, set: (value: number) => (at = value) };
+  const row = (index: number) =>
+    createElement(MagicQueueCarousel, {
+      pages,
+      index,
+      onIndex,
+      width: 368,
+      position: position as never,
+    });
+  let renderer!: ReactTestRenderer;
+  act(() => {
+    renderer = create(row(0));
+  });
+  const scrolls = () => renderer.root.findByType("ScrollView" as never).props.onScroll;
+  harness.timed = [];
+  act(() => renderer.update(row(1)));
+  assert.deepEqual(harness.timed, [1]);
+  at = 0.4;
+  act(() => scrolls()({ contentOffset: { x: 400 } }));
+  assert.equal(at, 0.4, "the row's own jump leaves the indicator on its way");
+  act(() => {
+    scrolls().onBeginDrag();
+    scrolls()({ contentOffset: { x: 300 } });
+  });
+  assert.equal(at, 0.75);
+  harness.reduced = true;
+  harness.timed = [];
+  act(() => renderer.update(row(0)));
+  assert.deepEqual([at, harness.timed], [0, []]);
+  harness.reduced = false;
   act(() => renderer.unmount());
 });
 

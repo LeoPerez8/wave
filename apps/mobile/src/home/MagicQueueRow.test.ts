@@ -182,8 +182,11 @@ const homeStubs = {
     export const useAnimatedScrollHandler = (handler, deps = []) =>
       useMemo(() => {
         ${shared}.scrollHandlers += 1;
-        ${shared}.lastScrollHandler = handler;
-        return handler;
+        ${shared}.lastScrollHandler = (event) => {
+          handler.onBeginDrag();
+          handler.onScroll(event);
+        };
+        return handler.onScroll;
       }, deps);
   `),
   "react-native-worklets": stubModule(`export const scheduleOnRN = (fn, ...args) => fn(...args);`),
@@ -1216,7 +1219,7 @@ test("switching to playlists keeps room for mix messages without announcing them
     tree = create(renderDiscoverRow("artist-mixes"));
   });
   const message = () =>
-    tree.root.findAllByType("Text" as never).find((node) => node.props.children === "Updating");
+    tree.root.findAllByType("Text" as never).findLast((node) => node.props.children === "Updating");
   assert.equal(message()?.props.accessibilityLiveRegion, "polite");
   const select = (name: string) =>
     act(() =>
@@ -1564,7 +1567,9 @@ test("empty mixes close only after both mixes and playlists are gone", () => {
     const contents = () =>
       tree.root.findAll(
         (node) =>
-          node.type === ("AnimatedView" as never) && typeof node.props.exiting === "function",
+          node.type === ("AnimatedView" as never) &&
+          node.props.layout === undefined &&
+          typeof node.props.exiting === "function",
       );
     assert.equal(contents().length, 1);
     harness.artistMixes = { kind: "hidden", failed: false };

@@ -8,19 +8,22 @@ import {
   type RecapPeriod,
   withOpacity,
 } from "@wave/core";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Image, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { PlainText } from "@/components/Text";
 import { titleLine } from "@/components/textVariants";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { CELL, grid } from "@/catalog/grid";
+import { scheduleWhenFree } from "@/lib/backgroundWorkTurns";
 import { openRecap } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 
+import { prepareRecap } from "./preparedRecap";
 import { recapCardHeight } from "./recapAnnouncement";
 import { useRecapFieldSource, useRecapTint } from "./recapFields";
+import { useRecapFlight } from "./recapFlight";
 
 /** A month's square tile; a year's spans two of them and the gap between. */
 const TILE = CELL * 18;
@@ -110,71 +113,118 @@ export function RecapCard({ period, onDismiss }: { period: RecapPeriod; onDismis
   const { fontScale } = useWindowDimensions();
   const { ink } = useRecapTint(recapEntryField(period.kind));
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const ready = strings.recap.ready[period.kind];
-  const [headline, ...rest] = recapTileLines(period, strings);
-  return (
-    <Press
-      accessibilityRole="button"
-      accessibilityLabel={`${ready}: ${recapTitle(period, strings)}`}
-      accessibilityActions={[
-        { name: "activate" },
-        { name: "dismiss", label: strings.imports.dismiss },
-      ]}
-      onAccessibilityAction={({ nativeEvent }) => {
-        if (nativeEvent.actionName === "dismiss") onDismiss();
-        if (nativeEvent.actionName === "activate") openRecap(period);
-      }}
-      onPress={() => openRecap(period)}
-      haptic="selection"
-      onLayout={({ nativeEvent }) =>
-        setSize({ width: nativeEvent.layout.width, height: nativeEvent.layout.height })
-      }
-      style={{
-        borderRadius: RADIUS.recap,
-        overflow: "hidden",
-        justifyContent: "flex-end",
-        padding: CELL * 2,
-        minHeight: recapCardHeight(fontScale),
-      }}
-    >
+  const [headline = "", ...rest] = recapTileLines(period, strings);
+  const face = {
+    art: (
       <FieldCrop kind={period.kind} width={size.width} height={size.height} crop={BANNER_CROP} />
-      <PlainText
-        className="font-sans text-footnote font-medium text-on-recap"
-        style={{ color: ink, opacity: QUIET }}
-      >
-        {ready}
-      </PlainText>
-      <PlainText
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.6}
-        className="font-sans text-index font-bold text-on-recap"
-        style={[titleLine("index", sizes), { color: ink, letterSpacing: -1, marginTop: CELL / 2 }]}
-      >
-        {headline}
-      </PlainText>
-      <View
+    ),
+    words: (
+      <View style={{ flex: 1, justifyContent: "flex-end", padding: CELL * 2 }}>
+        <ReadyLine period={period} ink={ink} />
+        {/* The headline's own room: its copy is on its way to the poster. */}
+        <PlainText
+          numberOfLines={1}
+          className="font-sans text-index"
+          style={[titleLine("index", sizes), { opacity: 0, marginTop: CELL / 2 }]}
+        >
+          {headline}
+        </PlainText>
+        <CardFoot rest={rest.join(" ")} ink={ink} />
+      </View>
+    ),
+  };
+  const { card, title, away, fly } = useRecapFlight(period, headline, ink, face);
+  useEffect(() => scheduleWhenFree(() => prepareRecap(period), "Recap ahead of its tap"), [period]);
+  const open = () => {
+    fly();
+    openRecap(period);
+  };
+  return (
+    <View ref={card} collapsable={false} style={{ opacity: away ? 0 : 1 }}>
+      <Press
+        accessibilityRole="button"
+        accessibilityLabel={`${strings.recap.ready[period.kind]}: ${recapTitle(period, strings)}`}
+        accessibilityActions={[
+          { name: "activate" },
+          { name: "dismiss", label: strings.imports.dismiss },
+        ]}
+        onAccessibilityAction={({ nativeEvent }) => {
+          if (nativeEvent.actionName === "dismiss") onDismiss();
+          if (nativeEvent.actionName === "activate") open();
+        }}
+        onPress={open}
+        haptic="selection"
+        onLayout={({ nativeEvent }) =>
+          setSize({ width: nativeEvent.layout.width, height: nativeEvent.layout.height })
+        }
         style={{
-          flexDirection: "row",
-          alignItems: "flex-end",
-          justifyContent: "space-between",
-          gap: CELL * 2,
+          borderRadius: RADIUS.recap,
+          overflow: "hidden",
+          justifyContent: "flex-end",
+          padding: CELL * 2,
+          minHeight: recapCardHeight(fontScale),
         }}
       >
-        <PlainText
-          className="font-sans text-title3 font-bold text-on-recap"
-          style={[titleLine("title3", sizes), { color: ink, opacity: QUIET }]}
+        {face.art}
+        <ReadyLine period={period} ink={ink} />
+        <View
+          ref={title}
+          collapsable={false}
+          className="self-start"
+          style={{ marginTop: CELL / 2 }}
         >
-          {rest.join(" ")}
-        </PlainText>
-        <PlainText
-          className="font-sans text-footnote font-medium text-on-recap shrink"
-          style={{ color: ink, opacity: QUIET, textAlign: "right" }}
-        >
-          {strings.recap.tapToWatch}
-        </PlainText>
-      </View>
-    </Press>
+          <PlainText
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.6}
+            className="font-sans text-index font-bold text-on-recap"
+            style={[titleLine("index", sizes), { color: ink, letterSpacing: -1 }]}
+          >
+            {headline}
+          </PlainText>
+        </View>
+        <CardFoot rest={rest.join(" ")} ink={ink} />
+      </Press>
+    </View>
+  );
+}
+
+function ReadyLine({ period, ink }: { period: RecapPeriod; ink: string }) {
+  return (
+    <PlainText
+      className="font-sans text-footnote font-medium text-on-recap"
+      style={{ color: ink, opacity: QUIET }}
+    >
+      {useLocalisation().strings.recap.ready[period.kind]}
+    </PlainText>
+  );
+}
+
+function CardFoot({ rest, ink }: { rest: string; ink: string }) {
+  const { strings } = useLocalisation();
+  const sizes = useDrawnTextSizes();
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "flex-end",
+        justifyContent: "space-between",
+        gap: CELL * 2,
+      }}
+    >
+      <PlainText
+        className="font-sans text-title3 font-bold text-on-recap"
+        style={[titleLine("title3", sizes), { color: ink, opacity: QUIET }]}
+      >
+        {rest}
+      </PlainText>
+      <PlainText
+        className="font-sans text-footnote font-medium text-on-recap shrink"
+        style={{ color: ink, opacity: QUIET, textAlign: "right" }}
+      >
+        {strings.recap.tapToWatch}
+      </PlainText>
+    </View>
   );
 }
 

@@ -10,13 +10,14 @@ const state = {
   strings,
   crossings: [] as number[],
   taste: undefined as { age: number } | undefined,
+  cover: undefined as { cover: { from?: unknown; open: boolean } } | undefined,
   back: undefined as (() => boolean) | undefined,
 };
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __viewer: state });
 
 const modules = [import.meta.resolve("./RecapStories.tsx")] as const;
 const [{ RecapStories }] = await loadWithStubs<[typeof import("./RecapStories.tsx")]>(modules, {
-  ...stubImports(modules, /^(react|@wave\/core|\.\/posterRail)$/, {
+  ...stubImports(modules, /^(react|@wave\/core|\.\/posterRail|\.\/recapPath)$/, {
     "react-native": { Platform: '{ OS: "web" }', View: '"view"', ScrollView: '"scroll"' },
     "react-native-safe-area-context": { useSafeAreaInsets: "() => ({ top: 0, bottom: 0 })" },
     "expo-router": { Stack: '({Screen: "screen"})' },
@@ -31,7 +32,28 @@ const [{ RecapStories }] = await loadWithStubs<[typeof import("./RecapStories.ts
       addScreenBackHandler:
         "(fn) => { globalThis.__viewer.back = fn; return () => { globalThis.__viewer.back = undefined; }; }",
     },
+    "@/motion/Arrival": { Arrival: "({ children }) => children ?? null" },
+    "@/motion/MotionSwap": { MotionSwap: "({ children }) => children" },
     "@/share/SharePreviewLayer": { SharePreviewLayer: "({ children }) => children" },
+    "@/motion/FlightLayer": {
+      FlightEnd: '"flightEnd"',
+      useFlightProgress: "() => ({ get: () => 1 })",
+    },
+    "@/motion/flightScene": { FlightStage: '"stage"' },
+    "./recapFlight": { POSTER_PART: '"poster"' },
+    "./recapViewerMotion": {
+      useViewerArea: `await (async () => {
+        const { useState } = await import(${JSON.stringify(import.meta.resolve("react"))});
+        return () => {
+          const [area, setArea] = useState({ width: 0, height: 0 });
+          return { area, onLayout: ({ nativeEvent }) => setArea(nativeEvent.layout) };
+        };
+      })()`,
+      ViewerChrome: "({ children }) => children",
+      ViewerControl: "({ children }) => children",
+      PageMarker: '"marker"',
+      CoverGrowing: "(props) => { globalThis.__viewer.cover = props; return null; }",
+    },
     "./recapFields": { useRecapPosterTint: "() => ({ ink: 'teal' })" },
     "./recapMusic": { useRecapMusic: "() => ({ song: null, canMute: true })" },
     "./taste": { useRecapTaste: "() => globalThis.__viewer.taste" },
@@ -40,7 +62,9 @@ const [{ RecapStories }] = await loadWithStubs<[typeof import("./RecapStories.ts
   }),
   "react-native-reanimated": stubModule(`
       import { useRef } from ${JSON.stringify(import.meta.resolve("react"))};
-      export default { ScrollView: "scroll" };
+      export default { ScrollView: "scroll", View: "view" };
+      export const LayoutAnimationConfig = ({ children }) => children;
+      export const useAnimatedStyle = read => read();
       export const useAnimatedScrollHandler = fn => e => fn(e.nativeEvent);
       export const useSharedValue = initial => useRef({
         get: () => initial, set: value => { initial = value; }
@@ -99,15 +123,24 @@ test("an expanded cover swipes to another poster, tap or Back restores controls,
       tree.root.findByProps({ label: strings.recap.previousSlide }).props.disabled,
       true,
     );
-    act(() => all("poster")[0]!.props.onExpandCover(() => "cover"));
+    act(() => all("poster")[0]!.props.onExpandCover(() => "cover", "place"));
     assert.equal(all("poster")[0]!.props.onExpandCover, undefined);
+    assert.deepEqual([state.cover!.cover.from, state.cover!.cover.open], ["place", true]);
     act(() => all("press")[0]!.props.onPress());
+    assert.deepEqual(
+      [state.cover!.cover.from, state.cover!.cover.open],
+      ["place", false],
+      "a tap sends it back to its place",
+    );
     assert.equal(all("status")[0]!.props.hidden, false);
     act(() => all("poster")[0]!.props.onExpandCover(() => "cover"));
     assert.equal(all("button").length, 0);
     assert.equal(all("status")[0]!.props.hidden, true);
     act(() => {
       all("scroll")[0]!.props.onScrollBeginDrag();
+    });
+    assert.equal(state.cover!.cover.from, undefined, "a poster swiped away has no place for it");
+    act(() => {
       all("scroll")[0]!.props.onScroll({ nativeEvent: { contentOffset: { x: 360 } } });
     });
     assert.equal(all("button").length, 0);
