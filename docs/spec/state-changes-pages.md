@@ -43,12 +43,17 @@ rows and the player.
     opens nothing.
   - With nothing to fly home, Back is the standard transition: a row gone, moved out of sight or in
     another tab, and always the album opened from the player.
+  - So it is with the page scrolled past the top of its picture: the picture never appears over the
+    page's rows.
+  - A picture on its way home goes with the screen it flies to: it fades as that page closes, and
+    leaves with a tab.
   - The standard transition is a fade in place. A page that slides takes its ground along and leaves a
     strip of the old screen beside it.
   - Going back, the picture stands still until it covers its place on the page, then moves. What it
     covered there goes with the page's picture and never shows again beside it.
   - Only the page opening or closing moves it. Find may take the head off the page and put it back: the
     picture goes and comes with the head, and nothing flies.
+    The head goes at once under the rows found, and never shows between them.
   - The picture leads. Without it the whole flight gives way to the page's fade: a name never flies
     alone.
   - A copy keeps one picture and one crop all the way and dissolves into the page's own, so its

@@ -31,6 +31,8 @@ const harness = {
   layoutRenders: 0,
   /** The tabs the layout told the tab switches it showed (`useTabSwitches().shown`). */
   shown: [] as (string | null)[],
+  /** How often the layout ended the flights on their way home. */
+  endedHome: 0,
   /** The paths the router read a route from (`getStateFromPath`). */
   routerReads: [] as string[],
   /**
@@ -119,6 +121,7 @@ const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStub
     `export const router = { navigate: (href) => ${t}.sentTo.push(href) };`,
   ),
   "@/home/homeTitleHint": stubModule(`export const followTabForHomeTitleHint = () => {};`),
+  "@/motion/flight": stubModule(`export const endFlightsHome = () => { ${t}.endedHome++; };`),
   "@/chrome/chrome": stubModule(
     `export const BACKDROP = { tabs: "tabs" };
        export const ChromeProvider = ({ children }) => children;`,
@@ -270,6 +273,21 @@ test("a switch between kept tabs doesn't draw the layout, and the switch still h
     await act(() => go("/albums"));
     assert.equal(harness.layoutRenders, before);
     assert.deepEqual(harness.shown, ["index", "library", "albums", null, "albums"]);
+  } finally {
+    await layout.close();
+  }
+});
+
+test("only another tab showing takes the copies flying home (#3358)", async () => {
+  const layout = await drawn();
+  try {
+    await act(() => go("/playlists"));
+    harness.endedHome = 0;
+    for (const path of ["/playlists/playlist/8", "/playlists", "/settings", "/playlists"])
+      await act(() => go(path));
+    assert.equal(harness.endedHome, 0, "the list a page closes onto is where they fly");
+    await act(() => go("/"));
+    assert.equal(harness.endedHome, 1);
   } finally {
     await layout.close();
   }

@@ -450,11 +450,13 @@ export function FindHead({
   aside?: ReactNode;
 }) {
   const head = findInPlaylistHead(find.headed, allRead);
+  // The rows found close up over the head's place, and it would show between them as it faded.
+  const covered = findInPlaylistHead(find.found, allRead) === "none";
   return (
     <>
       {!find.pinned && <FindField find={find} of={of} aside={aside} />}
       {lead}
-      <Crossfade swapKey={head ?? "found"} duration={MOTION_MS.searchCrossfade}>
+      <Crossfade swapKey={head ?? "found"} duration={MOTION_MS.searchCrossfade} dropsOld={covered}>
         {head === "header" ? header : head === "noMatch" ? <NoMatch of={of} /> : null}
       </Crossfade>
     </>

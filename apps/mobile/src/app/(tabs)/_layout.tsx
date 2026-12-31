@@ -27,6 +27,7 @@ import {
 } from "@/chrome/tabScreens";
 import { useTabSwitches } from "@/chrome/tabSwitches";
 import { followTabForHomeTitleHint } from "@/home/homeTitleHint";
+import { endFlightsHome } from "@/motion/flight";
 import { openNowPlaying } from "@/nowPlaying/sheet";
 import { useRenderCount } from "@/perf/perf";
 import { MiniPlayer } from "@/playback/MiniPlayer";
@@ -89,7 +90,10 @@ function FollowTab({
   const tab = tabOfPath(usePathname());
   const kept = useKeptTabs(tab, bar);
   const attached = useAttachedTabs(tab, kept);
+  const last = useRef({ tab, bar });
   useLayoutEffect(() => {
+    // A page over the tabs has none, and the list it closes onto is where its cover flies.
+    if (tab !== null && last.current.tab !== null && last.current.tab !== tab) endFlightsHome();
     shown(tab);
     // Home shown first, or again after the background, is an open on Home (#1998).
     followTabForHomeTitleHint(tab);
@@ -104,7 +108,6 @@ function FollowTab({
   // The tab showing was taken off the bar, now or while a page covered it: Home, which can't go,
   // takes over. One opened while it's off the bar (Search, from Wave's icon or a song not found)
   // stays.
-  const last = useRef({ tab, bar });
   useEffect(() => {
     if (tab === null) return;
     const before = last.current;
