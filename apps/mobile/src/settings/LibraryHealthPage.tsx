@@ -24,17 +24,20 @@ import {
   healthHeader,
   healthHeaderKind,
   healthLeftCount,
+  healthRepairLabel,
   healthRow,
   healthSourceLine,
   healthToFix,
   type HealthContext,
   type HealthProblem,
+  type HealthRepairs,
   type HealthRow,
   type HealthRunProgress,
   type LibraryHealth,
   type PlaylistAction,
   type PlaylistProblem,
   type PlaylistRow,
+  type RepairLabel as Label,
   playlistHealthCount,
   playlistHealthRow,
   videoSwapProgress,
@@ -57,9 +60,11 @@ import {
   cancelVideoSwap,
   ensureLibraryHealth,
   fixFromHealth,
+  forgetDoneRepairs,
   healthRunning,
   useHealthCount,
   useHealthOnline,
+  useHealthRepairs,
   useHealthView,
   useVideoSwapRun,
 } from "@/library/libraryHealth";
@@ -80,6 +85,7 @@ import {
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import { BottomAction, useListBottomRoom } from "./BottomAction";
+import { RepairLabel } from "./RepairLabel";
 import {
   SECTION_GAP,
   SettingsEditorScreen,
@@ -179,6 +185,7 @@ export function LibraryHealthPage() {
     ensureEntrySwaps();
     ensureAutoFixWeek();
     ensureUpdatedGenres();
+    return forgetDoneRepairs;
   }, []);
   useScreenContent(true);
   const swaps = useEntrySwaps();
@@ -345,6 +352,10 @@ export function LibraryHealthPage() {
   );
 }
 
+/** A problem with none left stays while its label says it was all done, until the page is left. */
+const allRepaired = (repairs: HealthRepairs, problem: HealthProblem): boolean =>
+  repairs[problem]?.left === 0;
+
 function HealthProblemSection({
   kind,
   problems,
@@ -361,7 +372,10 @@ function HealthProblemSection({
   const { strings } = useLocalisation();
   const h = strings.libraryHealth;
   const focused = useIsFocused();
-  const visible = health === null || problems.some((problem) => healthCount(health, problem) > 0);
+  const repairs = useHealthRepairs();
+  const listed = (problem: HealthProblem) =>
+    health === null || healthCount(health, problem) > 0 || allRepaired(repairs, problem);
+  const visible = problems.some(listed);
   return (
     <MotionSlot active={focused}>
       {visible && (
@@ -373,7 +387,7 @@ function HealthProblemSection({
               key={problem}
               swapKey={health === null ? "counting" : "ready"}
             >
-              {(health === null || healthCount(health, problem) > 0) && (
+              {listed(problem) && (
                 <ProblemRow
                   problem={problem}
                   count={health === null ? null : healthCount(health, problem)}
@@ -382,6 +396,9 @@ function HealthProblemSection({
                       ? null
                       : healthRow(problem, healthCount(health, problem), context)
                   }
+                  repair={repairs[problem]}
+                  running={context?.run != null}
+                  canRetry={context !== null && context.online && context.lookupsOn}
                   language={language}
                 />
               )}
@@ -407,11 +424,12 @@ function ZeroCategories({
 }) {
   const { strings } = useLocalisation();
   const h = strings.libraryHealth;
+  const repairs = useHealthRepairs();
   const [secondary, accent] = useThemeColor(["secondary", "accent"]);
   const clear = [
-    ...HEALTH_PROBLEMS.filter((problem) => healthCount(health, problem) === 0).map(
-      (problem) => h.problems[problem],
-    ),
+    ...HEALTH_PROBLEMS.filter(
+      (problem) => healthCount(health, problem) === 0 && !allRepaired(repairs, problem),
+    ).map((problem) => h.problems[problem]),
     ...(playlists === null
       ? []
       : PLAYLIST_PROBLEMS.filter(
@@ -472,18 +490,25 @@ function ShareBar({ percent }: { percent: number }) {
 
 /**
  * A problem's row: its count (a skeleton while counting), its name over where the
- * fix comes from or how the run went, and its button. Tapping the count or the name opens the
- * list.
+ * fix comes from, and its button. While Wave repairs it and after, a label with how far it is or
+ * how it ended takes that line's place. Tapping the count or the name opens the list.
  */
 function ProblemRow({
   problem,
   count,
   row,
+  repair,
+  running,
+  canRetry,
   language,
 }: {
   problem: HealthProblem;
   count: number | null;
   row: HealthRow | null;
+  repair: HealthRepairs[HealthProblem];
+  /** The page's run goes on. */
+  running: boolean;
+  canRetry: boolean;
   language: Parameters<typeof formatNumber>[0];
 }) {
   const { strings } = useLocalisation();
@@ -491,10 +516,18 @@ function ProblemRow({
   const source = row === null ? null : healthSourceLine(row, h);
   const figure = count === null ? null : formatNumber(language, count);
   const action = row?.action ?? null;
+  const swap = row?.progress;
+  const labelAt = (now: number | null): Label | null =>
+    source !== null && swap !== undefined
+      ? { kind: "fixing", text: source, fraction: (swap.done - 1) / swap.total }
+      : healthRepairLabel(repair, { now, first: row?.source === "fixing", running }, h);
+  const label = labelAt(null);
+  // A stopped run's line names the service that didn't answer.
+  const line = label === null || row?.source === "stopped" ? source : null;
   return (
     <ProblemRowFrame
-      label={[h.problems[problem], figure, source].filter(Boolean).join(", ")}
-      disabled={count === null}
+      label={[h.problems[problem], figure, line, label?.text].filter(Boolean).join(", ")}
+      disabled={count === null || count === 0}
       opens={healthListPath(problem)}
       onOpen={() => openHealthList(problem)}
       figure={
@@ -515,10 +548,16 @@ function ProblemRow({
         source === null ? (
           <SkeletonLine lineHeight={18} width="55%" />
         ) : (
-          // A stopped run says so in the same neutral grey: ember stays for favorite and playing.
-          <Text variant="footnote" tone="secondary">
-            {source}
-          </Text>
+          line !== null && (
+            <Text variant="footnote" tone="secondary">
+              {line}
+            </Text>
+          )
+        )
+      }
+      repair={
+        label !== null && (
+          <RepairLabel read={labelAt} onRetry={canRetry ? () => fixFromHealth([problem]) : null} />
         )
       }
       button={
@@ -537,7 +576,7 @@ function ProblemRow({
 
 /**
  * The frame both sections' problem rows share: the count and the name over its line in one
- * press that opens the list, and the row's own button beside it.
+ * press that opens the list, the label of a repair under it, and the row's own button beside it.
  */
 function ProblemRowFrame({
   label,
@@ -547,6 +586,7 @@ function ProblemRowFrame({
   figure,
   name,
   line,
+  repair,
   button,
 }: {
   label: string;
@@ -557,40 +597,46 @@ function ProblemRowFrame({
   figure: ReactNode;
   name: string;
   line: ReactNode;
+  repair?: ReactNode;
   button: { label: string; disabled: boolean; onPress: () => void } | null;
 }) {
   const frame = useRowFrame();
   const page = useRowPage(opens, { name: { text: name, size: BODY_SIZE } });
+  const focused = useIsFocused();
+  const labelled = Boolean(repair);
   return (
     <View>
       <Hairline />
       <View className={frame.row} style={{ minHeight: ROW_HEIGHT, gap: CELL }}>
-        <Press
-          className={
-            frame.row === undefined ? "flex-row items-center" : "flex-1 flex-row items-center"
-          }
-          style={{ gap: CELL * 2, paddingVertical: CELL }}
-          accessibilityRole="button"
-          accessibilityLabel={label}
-          disabled={disabled}
-          onPress={() => {
-            page.fly();
-            onOpen();
-          }}
-          haptic="selection"
-        >
-          <View style={{ minWidth: COUNT_WIDTH, alignItems: "flex-end" }}>{figure}</View>
-          <View className="flex-1">
-            {leavesFrom(
-              page.title,
-              page.nameAway,
-              <Text variant="body" weight={500}>
-                {name}
-              </Text>,
-            )}
-            {line}
-          </View>
-        </Press>
+        <View className={frame.row === undefined ? undefined : "flex-1"}>
+          <Press
+            className="flex-row items-center"
+            style={{ gap: CELL * 2, paddingTop: CELL, paddingBottom: labelled ? 0 : CELL }}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            disabled={disabled}
+            onPress={() => {
+              page.fly();
+              onOpen();
+            }}
+            haptic="selection"
+          >
+            <View style={{ minWidth: COUNT_WIDTH, alignItems: "flex-end" }}>{figure}</View>
+            <View className="flex-1">
+              {leavesFrom(
+                page.title,
+                page.nameAway,
+                <Text variant="body" weight={500}>
+                  {name}
+                </Text>,
+              )}
+              <MotionSlot active={focused}>{line}</MotionSlot>
+            </View>
+          </Press>
+          <MotionSlot active={focused}>
+            {labelled && <View style={{ paddingLeft: COUNT_WIDTH + CELL * 2 }}>{repair}</View>}
+          </MotionSlot>
+        </View>
         <Appear>
           {button !== null && (
             <TextButton

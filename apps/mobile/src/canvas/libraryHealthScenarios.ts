@@ -8,6 +8,8 @@ import {
   videoSwapStarted,
   videoSwapStep,
   writePlaylistYtSong,
+  type HealthRepair,
+  type HealthRepairs,
   type LibraryHealth,
 } from "@wave/core";
 import { readLibrary } from "./libraryRead";
@@ -72,6 +74,32 @@ export const holdCount = async (): Promise<void> => {
   });
 };
 
+/** Each online problem's repair, as [say] makes it of its songs: what the rows' labels show. */
+const withRepairs = async (
+  health: LibraryHealth,
+  say: (total: number, index: number) => Partial<HealthRepair>,
+): Promise<void> => {
+  const { healthRepairs } = await healthStores();
+  const now = Date.now();
+  const repairs: HealthRepairs = Object.fromEntries(
+    ONLINE_PROBLEMS.map((problem, index) => {
+      const total = health.counts[problem].ids.length;
+      const repair: HealthRepair = {
+        total,
+        done: total,
+        startedAt: now - 79_000,
+        endedAt: now,
+        left: 0,
+        failed: 0,
+        stopped: false,
+        ...say(total, index),
+      };
+      return [problem, repair];
+    }),
+  );
+  healthRepairs.set(repairs);
+};
+
 /** A Fix Songs run on every online problem, [done] of [total] songs in. */
 const fixing = async (done: number, total: number): Promise<void> => {
   const { health } = await readyCount();
@@ -79,6 +107,11 @@ const fixing = async (done: number, total: number): Promise<void> => {
   const { state } = healthFixStarted(NO_HEALTH_RUN, health, ONLINE_PROBLEMS);
   healthView.update((view) => ({ ...view, run: state }));
   fixSongsRun.set({ status: "running", done, total });
+  await withRepairs(health, (all, index) => ({
+    done: index === ONLINE_PROBLEMS.length - 1 ? 0 : Math.floor((all * done) / total),
+    endedAt: null,
+    left: null,
+  }));
 };
 
 /**
@@ -360,13 +393,13 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
   scenario(
     "library-health-fixing",
     PAGE,
-    "Library Health during Fix: the run's progress in the header, Fixing… and Queued, Cancel.",
+    "Library Health during Fix: the run's progress in the header, a label filling on each row, Queued, Cancel.",
     () => fixing(212, 595),
   ),
   scenario(
     "library-health-done",
     PAGE,
-    "Library Health after Fix: what's left says Not found with See, and Fix Songs' toast.",
+    "Library Health after Fix: labels all done, with songs not found and with one failed, See, and Fix Songs' toast.",
     async () => {
       const { health } = await readyCount();
       const { healthView } = await healthStores();
@@ -374,6 +407,10 @@ export const LIBRARY_HEALTH_SCENARIOS: readonly UntargetedScenario[] = [
       const { showToast } = await import("@/overlay/toast");
       const { state } = healthFixStarted(NO_HEALTH_RUN, health, ONLINE_PROBLEMS);
       healthView.update((view) => ({ ...view, run: healthRunEnded(state, health, "done") }));
+      await withRepairs(health, (total, index) => ({
+        left: index === 0 ? 0 : Math.min(total, 7),
+        failed: index === 1 ? 1 : 0,
+      }));
       const { strings } = currentLocalisation();
       const { toast } = strings.fixSongs;
       // Fix Songs' own toast, with See as the run's end gives it.

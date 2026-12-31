@@ -86,6 +86,7 @@ import expo.modules.wavenative.scan.ScanListener
 import expo.modules.wavenative.scan.ScanProgress
 import expo.modules.wavenative.scan.ScanSlot
 import expo.modules.wavenative.scan.ScannedTrack
+import expo.modules.wavenative.scan.Subfolders
 import expo.modules.wavenative.scan.artworkToMap
 import expo.modules.wavenative.scan.trackToMap
 import expo.modules.wavenative.share.ClipHint
@@ -469,6 +470,9 @@ class WaveNativeModule : Module() {
       @Suppress("DEPRECATION")
       Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC).absolutePath
     }
+
+    /** The names of the folders directly inside [path]; null when it can't be read. */
+    AsyncFunction("subfolders") { path: String -> Subfolders.of(File(path)) }
 
     /**
      * Opens the system folder picker. Resolves `{ status: "picked", path }`,

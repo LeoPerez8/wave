@@ -37,6 +37,7 @@ import {
   stayProgressBar,
   stepNowPlayingSheet,
   stepProgressBar,
+  storageSliceAt,
   withinDragGroup,
 } from "./index.ts";
 
@@ -87,6 +88,7 @@ const onUiThread = {
   stayProgressBar,
   stepNowPlayingSheet,
   stepProgressBar,
+  storageSliceAt,
   withinDragGroup,
 };
 

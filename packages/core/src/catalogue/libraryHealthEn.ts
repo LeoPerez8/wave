@@ -56,6 +56,20 @@ export const libraryHealthEn = {
     queued: "Queued",
     stopped: (service: string) => `Stopped: ${service} didn't answer`,
   },
+  /** The label on a problem's row while Wave repairs it, and how that ended. */
+  repair: {
+    fixing: (done: number, total: number, time: string | null) =>
+      [`Fixing · ${count(done)} of ${count(total)}`, time].filter(Boolean).join(" · "),
+    done: (n: number, time: string | null) =>
+      [`${count(n)} done`, time].filter(Boolean).join(" · "),
+    notFound: (done: number, total: number, left: number) =>
+      `${count(done)} of ${count(total)} · ${count(left)} not found`,
+    failed: (done: number, total: number, failed: number) =>
+      `${count(done)} of ${count(total)} · ${count(failed)} failed`,
+    stopped: (done: number, total: number) => `Stopped at ${count(done)} of ${count(total)}`,
+    /** What a screen reader hears a tap on it does. */
+    tryAgain: "Tries these songs again",
+  },
   actions: {
     fix: "Fix",
     see: "See",
@@ -211,7 +225,9 @@ export const libraryHealthEn = {
   genreUpdates: {
     title: "Updated Genres",
     note: "Wave found a genre that fits these songs better. Undo brings the old one back, and Wave doesn't replace it again.",
-    line: (artist: string, before: string, after: string) => `${before} → ${after} · ${artist}`,
+    /** What follows the old genre, struck through: the new one, then the artist. */
+    becomes: (after: string) => ` → ${after}`,
+    artist: (artist: string) => ` · ${artist}`,
     undoFor: (title: string) => `Undo the genre change of “${title}”`,
     couldntUndo: "Couldn't bring the old genre back",
   },

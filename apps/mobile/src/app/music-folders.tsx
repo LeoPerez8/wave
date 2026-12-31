@@ -9,7 +9,7 @@ import IconFolderMinus from "@tabler/icons-react-native/IconFolderMinus";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import IconMinus from "@tabler/icons-react-native/IconMinus";
 import IconFolder from "@tabler/icons-react-native/IconFolder";
-import { StyleSheet, View } from "react-native";
+import { View } from "react-native";
 import { Text } from "@/components/Text";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -32,6 +32,7 @@ import { MotionRow, MotionRows } from "@/motion/MotionRow";
 import { PageBody } from "@/motion/rowPage";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { DisclosureSection } from "@/components/DisclosureSection";
+import { canListFolders, FolderTree } from "@/settings/FolderTree";
 import { groupMusicFolders, type MusicFolderLabel } from "@/library/musicFolderGroups";
 
 const failed = (title: string) => (error: unknown) => showError(title, error);
@@ -162,6 +163,74 @@ export default function MusicFoldersScreen() {
   );
 }
 
+/** A music folder: its row, and the tree of its subfolders under it while it is open. */
+function RootFolder({
+  path,
+  label,
+  songs,
+  opensAtFirst,
+  exclusions,
+  roots,
+  labelFor,
+  scanning,
+  removable,
+  onRemove,
+}: {
+  path: string;
+  label: MusicFolderLabel;
+  songs: string | undefined;
+  opensAtFirst: boolean;
+  exclusions: readonly string[];
+  roots: readonly string[];
+  labelFor: (path: string) => MusicFolderLabel;
+  scanning: boolean;
+  removable: boolean;
+  onRemove: () => void;
+}) {
+  const { strings } = useLocalisation();
+  const secondary = useThemeColor("secondary");
+  // Settled as it mounts: putting back the last subfolder left out doesn't close the tree.
+  const [open, setOpen] = useState(opensAtFirst);
+  const detail = [
+    label.location,
+    songs,
+    open || exclusions.length === 0
+      ? null
+      : strings.settings.excludedFolderCount(exclusions.length),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <DisclosureSection
+      title={label.name}
+      leading={
+        <IconFolder size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />
+      }
+      {...(detail !== "" && { detail })}
+      value={strings.settings.included}
+      expanded={open}
+      onToggle={() => setOpen(!open)}
+      action={
+        <IconButton
+          icon={IconMinus}
+          label={`${strings.settings.remove} ${label.actionName}`}
+          disabled={!removable}
+          opensMenu
+          onPress={onRemove}
+        />
+      }
+    >
+      <FolderTree
+        folder={path}
+        excluded={exclusions}
+        roots={roots}
+        labelFor={labelFor}
+        scanning={scanning}
+      />
+    </DisclosureSection>
+  );
+}
+
 function FolderLists({
   roots,
   excluded,
@@ -173,16 +242,7 @@ function FolderLists({
 }) {
   const { strings } = useLocalisation();
   const groups = groupMusicFolders(roots, excluded, strings);
-  const secondary = useThemeColor("secondary");
-  // Roots and exclusions can arrive separately. Remember only explicit collapses.
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
-  const toggle = (path: string) =>
-    setCollapsed((current) => {
-      const next = new Set(current);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
+  const paths = roots.map(({ path }) => path);
 
   return (
     <MotionRows>
@@ -192,89 +252,38 @@ function FolderLists({
           {group.roots.map((root) => {
             const label = group.labelFor(root.path);
             const summary = roots.find((candidate) => candidate.path === root.path);
-            const open = !collapsed.has(root.path);
-            const detail =
-              [
-                label.location,
-                summary?.lastScannedAt == null
-                  ? null
-                  : strings.library.songCount(summary.trackCount ?? 0),
-                open || root.exclusions.length === 0
-                  ? null
-                  : strings.settings.excludedFolderCount(root.exclusions.length),
-              ]
-                .filter((part): part is string => part !== null)
-                .join(" · ") || undefined;
+            const songs =
+              summary?.lastScannedAt == null
+                ? undefined
+                : strings.library.songCount(summary.trackCount ?? 0);
+            const removable = roots.length > 1 && !scanning;
             const removeRoot = () => void confirmRemove(root.path, label.actionName);
             // A plain row and one that opens are two rows: the first exclusion trades them.
-            return root.exclusions.length === 0 ? (
-              <MotionRow key={`plain:${root.path}`}>
-                <FolderRow
+            return canListFolders() || root.exclusions.length > 0 ? (
+              <MotionRow key={`opens:${root.path}`}>
+                <RootFolder
+                  path={root.path}
                   label={label}
-                  detail={
-                    summary?.lastScannedAt == null
-                      ? undefined
-                      : strings.library.songCount(summary.trackCount ?? 0)
-                  }
-                  value={strings.settings.included}
-                  removeLabel={strings.settings.remove}
-                  removable={roots.length > 1 && !scanning}
+                  songs={songs}
+                  opensAtFirst={root.exclusions.length > 0 || roots.length === 1}
+                  exclusions={root.exclusions}
+                  roots={paths}
+                  labelFor={group.labelFor}
+                  scanning={scanning}
+                  removable={removable}
                   onRemove={removeRoot}
                 />
               </MotionRow>
             ) : (
-              <MotionRow key={`opens:${root.path}`}>
-                <DisclosureSection
-                  title={label.name}
-                  leading={
-                    <IconFolder
-                      size={ICON.small.size}
-                      color={secondary}
-                      strokeWidth={ICON.small.stroke}
-                    />
-                  }
-                  detail={detail}
+              <MotionRow key={`plain:${root.path}`}>
+                <FolderRow
+                  label={label}
+                  detail={songs}
                   value={strings.settings.included}
-                  expanded={open}
-                  onToggle={() => toggle(root.path)}
-                  action={
-                    <IconButton
-                      icon={IconMinus}
-                      label={`${strings.settings.remove} ${label.actionName}`}
-                      disabled={roots.length <= 1 || scanning}
-                      opensMenu
-                      onPress={removeRoot}
-                    />
-                  }
-                >
-                  <View
-                    className="border-separator"
-                    style={{
-                      marginLeft: CELL * 1.5,
-                      paddingLeft: CELL * 1.5,
-                      borderLeftWidth: StyleSheet.hairlineWidth,
-                    }}
-                  >
-                    <MotionRows>
-                      {root.exclusions.map((path) => (
-                        <MotionRow key={path}>
-                          <FolderRow
-                            label={group.labelFor(path)}
-                            value={strings.settings.excluded}
-                            removeLabel={strings.settings.stopExcluding}
-                            removable={!scanning}
-                            excluded
-                            onRemove={() => {
-                              includeMusicFolder(path).catch(
-                                failed(strings.settings.couldntIncludeTheFolder),
-                              );
-                            }}
-                          />
-                        </MotionRow>
-                      ))}
-                    </MotionRows>
-                  </View>
-                </DisclosureSection>
+                  removeLabel={strings.settings.remove}
+                  removable={removable}
+                  onRemove={removeRoot}
+                />
               </MotionRow>
             );
           })}

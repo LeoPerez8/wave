@@ -22,6 +22,7 @@ import { skipVoiceNotes, storeSkipVoiceNotes } from "@/settings/skipVoiceNotes";
 import {
   chooseExcludedFolder,
   chooseFolder,
+  excludeFolder,
   includeFolder,
   removeFolder,
   runFolderScan,
@@ -185,9 +186,13 @@ export const chooseMusicFolder = async (): Promise<FolderChoice> => {
 export const removeMusicFolder = (path: string): Promise<void> =>
   appRuntime.runPromise(removeFolder(path));
 
-/** Opens the folder picker and, when the folder is excluded, rescans to drop its songs. */
-export const chooseExcludedMusicFolder = async (): Promise<ExclusionChoice> => {
-  const choice = await appRuntime.runPromise(chooseExcludedFolder);
+/**
+ * Excludes the folder [path], or one picked with the folder picker, and rescans to drop its songs.
+ */
+export const excludeMusicFolder = async (path?: string): Promise<ExclusionChoice> => {
+  const choice = await appRuntime.runPromise(
+    path === undefined ? chooseExcludedFolder : excludeFolder(path),
+  );
   if (choice.kind === "added") void startScanAfterCurrent(runRescan);
   return choice;
 };

@@ -415,6 +415,12 @@ export const settingsEn = {
   accountPurposeSpotify: "Import playlists",
   accountPurposeSongLinks: "Open music links in Wave",
   songLinksStatus: { all: "All links", some: "Some links", none: "No links" },
+  /** Music folders' tree: the button that leaves one out, as a screen reader says it. */
+  excludeNamed: (name: string): string => `Exclude ${name}`,
+  /** The button for the next part of a long list. */
+  moreFolders: (count: number): string => `Show more (${formatNumber("en", count)})`,
+  noFoldersInside: "No folders inside",
+  couldntReadThisFolder: "Wave couldn't read what's inside",
   theFoldersOnYourPhoneThatWave:
     "The folders on your phone that Wave shows songs from, and the folders inside them it ignores.",
   rescanLibrary: "Rescan library",

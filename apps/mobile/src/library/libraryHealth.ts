@@ -9,9 +9,11 @@
  */
 import {
   HEALTH_PROBLEMS,
+  ONLINE_PROBLEMS,
   NO_HEALTH_RUN,
   bestCopy,
   coverAlbums,
+  createHealthRepairs,
   duplicatesResolved,
   duplicateGroupKey,
   duplicatesToTrash,
@@ -32,6 +34,7 @@ import {
   type DuplicateCopy,
   type HealthGapsLogged,
   type HealthProblem,
+  type HealthRepairs,
   type HealthRunEnd,
   type HealthRunState,
   type HealthSong,
@@ -57,7 +60,13 @@ import { downloadYtSongAndWait } from "@/ytmusic/YtDownloads";
 import { autoFixing } from "./autoFix";
 import { leaveLibrary } from "./deleteSongs";
 import { deleteFilesOrFailed } from "./fileDeletions";
-import { fixSongs, fixSongsRun, onFixSongsRunEnd, takeInstrumentals } from "./findLyricsAndGenre";
+import {
+  fixSongs,
+  fixSongsRun,
+  onFixSongsRunEnd,
+  onSongLookedUp,
+  takeInstrumentals,
+} from "./findLyricsAndGenre";
 import { healthMarks as marks } from "./healthMarks";
 import { onLibraryChange, onScanFinished } from "./libraryChanges";
 import { scanState } from "./LibraryScan";
@@ -186,6 +195,20 @@ export const useHealthView = (): HealthView =>
 
 export const useHealthCount = (): HealthCountState =>
   useSyncExternalStore(countState.subscribe, countState.get);
+
+const repairs = createHealthRepairs(Date.now);
+
+/** Each problem's repair (Core's `createHealthRepairs`), for its row's label; the canvas sets it. */
+export const healthRepairs = makeExternalStore<HealthRepairs>({});
+
+export const useHealthRepairs = (): HealthRepairs =>
+  useSyncExternalStore(healthRepairs.subscribe, healthRepairs.get);
+
+/** The page is left: what was repaired in full no longer says so. */
+export const forgetDoneRepairs = (): void => {
+  repairs.forgetDone();
+  healthRepairs.set(repairs.now());
+};
 
 const connectivity = (): boolean => connectivityNow()?.online ?? true;
 
@@ -512,6 +535,10 @@ export const followLibraryHealth = (): void => {
     }
   });
   onFixSongsRunEnd((end) => void runEnded(end));
+  onSongLookedUp((path, failed) => {
+    repairs.looked(path, failed);
+    healthRepairs.set(repairs.now());
+  });
   marks.onPulled(marksPulled);
   if (!scanning()) void countWhenFree("startup", countDue);
   // The Playlists section keeps its own count, after playlist changes (#2482).
@@ -557,11 +584,24 @@ const leaveInstrumentals = (): void => {
     appLog("warn", TAG, "Couldn't leave instrumentals as they are: too many songs left as is");
 };
 
+/** The files of [problems] in [health], as the repairs know them. */
+const repairPaths = (health: LibraryHealth, problems: readonly HealthProblem[]) =>
+  Object.fromEntries(
+    problems.map((problem) => [
+      problem,
+      healthFiles(health.counts[problem].ids).map((file) => file.path),
+    ]),
+  );
+
 const runEnded = async (end: HealthRunEnd): Promise<void> => {
+  repairs.end(end);
+  healthRepairs.set(repairs.now());
   leaveInstrumentals();
   await countWhenFree("Fix Songs run");
   const state = countState.get();
   if (state.status !== "ready") return;
+  repairs.settle(repairPaths(state.health, ONLINE_PROBLEMS));
+  healthRepairs.set(repairs.now());
   healthView.update((view) => ({ ...view, run: healthRunEnded(view.run, state.health, end) }));
 };
 
@@ -625,6 +665,13 @@ export const fixFromHealth = (problems: readonly HealthProblem[]): void => {
   if (state.status !== "ready") return;
   const started = healthFixStarted(healthView.get().run, state.health, problems);
   healthView.update((view) => ({ ...view, run: started.state }));
+  repairs.send(
+    repairPaths(
+      state.health,
+      problems.filter((problem) => ONLINE_PROBLEMS.includes(problem)),
+    ),
+  );
+  healthRepairs.set(repairs.now());
   const replace = new Set(problems.includes("genre") ? state.health.counts.genre.ids : []);
   const songs = healthFiles(started.ids).map((file) =>
     replace.has(file.id) ? file : { ...file, genreReplacement: undefined },
