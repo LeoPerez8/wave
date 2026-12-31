@@ -1,3 +1,4 @@
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { useLocalisation } from "@/localisation/localisation";
 import {
   cardContentHeight,
@@ -37,7 +38,6 @@ import {
 } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
-  Easing,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -268,8 +268,6 @@ function ChromeHeight(): null {
   return null;
 }
 
-const EASE = Easing.out(Easing.exp);
-
 /**
  * The name a card's render goes by in Wave's log (#1641): a JS block spent rendering a menu says
  * "by rendering OverlayCard", and perf profiler builds count its commits under it.
@@ -417,6 +415,7 @@ function OverlayCard({
     leaving: entry.closing,
     remove: removeOverlay,
     entered,
+    sheet,
   });
 
   // A prepared card (#1611): at the delay, counted from the finger down on the frame clock, the
@@ -560,7 +559,7 @@ function OverlayCard({
         if (at >= due && !(veil && tapped)) {
           if (veil) {
             veilStarted.set(at);
-            veilShown.set(withTiming(1, { duration: MOTION_MS.tap, easing: EASE }));
+            veilShown.set(withTiming(1, { duration: MOTION_MS.tap, easing: easeOutExpo }));
           }
           const card = placed.get() === 1;
           if (card) {
@@ -573,7 +572,7 @@ function OverlayCard({
             } else {
               progress.set(veilShown.get());
               progress.set(
-                withTiming(1, { duration: left, easing: EASE }, (finished) => {
+                withTiming(1, { duration: left, easing: easeOutExpo }, (finished) => {
                   if (finished === true) scheduleOnRN(entered);
                 }),
               );
@@ -694,7 +693,7 @@ function OverlayCard({
     if (open) leaveReduced();
     setExpandedId(open ? entry.id : null);
     reveal.set(
-      withTiming(open ? 1 : 0, { duration: MOTION_MS.tap, easing: EASE }, (finished) => {
+      withTiming(open ? 1 : 0, { duration: MOTION_MS.tap, easing: easeOutExpo }, (finished) => {
         "worklet";
         if (finished === true && !open) restsReduced.set(true);
       }),
@@ -710,7 +709,7 @@ function OverlayCard({
         return;
       }
       settle(to === "expanded");
-      dragged.set(withTiming(0, { duration: MOTION_MS.tap, easing: EASE }));
+      dragged.set(withTiming(0, { duration: MOTION_MS.tap, easing: easeOutExpo }));
       return;
     }
     if (expandable) {
@@ -718,7 +717,7 @@ function OverlayCard({
       settle(!canceled && velocityY < 600 && (translationY <= -CELL * 5 || velocityY <= -600));
     }
     if (canceled || !sheetSwipeCloses({ translationY, velocityY, height: sheetHeight })) {
-      dragged.set(withTiming(0, { duration: MOTION_MS.tap, easing: EASE }));
+      dragged.set(withTiming(0, { duration: MOTION_MS.tap, easing: easeOutExpo }));
       return;
     }
     // It carries on down from where the finger left it as it leaves.

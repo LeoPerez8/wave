@@ -9,12 +9,7 @@ import {
   type RefObject,
 } from "react";
 import { useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { inWindow, measureRectNow } from "./measureRect";
 import { motionDuration, timingConfig, useReducedMotion } from "./motionDuration";
@@ -27,6 +22,7 @@ import {
   swapDuration,
   type SwapBlend,
 } from "./swapFade";
+import { easeOutExpo } from "@/motion/easeOutExpo";
 
 /** What a swap leaves behind, at the opacity it showed when the swap began. */
 interface Copy {
@@ -301,7 +297,7 @@ export function HuggedSwapLayers({ swap, align = "start", style, children }: Lay
     width.set(
       withTiming(to, {
         ...timingConfig(motionDuration(MOTION_MS.tabSwitch)),
-        easing: Easing.out(Easing.exp),
+        easing: easeOutExpo,
       }),
     );
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- One run per swap, and one as it lands.

@@ -36,6 +36,17 @@ test("a list's checks share one move, and all land in the same call as it ends",
   pass(390);
 });
 
+test("the checks land when the UI thread has drawn them there, not when JS's clock says so", () => {
+  let landed = 0;
+  followChecks(true, () => landed++);
+  mock.timers.tick(390);
+  assert.equal(landed, 0);
+  pass(390);
+  assert.equal(landed, 1);
+  followChecks(false, () => {});
+  pass(390);
+});
+
 test("selection left halfway goes back from where the rows are, in the time it took", () => {
   let entered = 0;
   const leaveRow = followChecks(true, () => entered++);

@@ -54,14 +54,19 @@ export function SelectionLayer({
     last.current = selecting;
     if (!moves) {
       progress.set(target);
-      // Also what was still on its way as the screen was covered: its timer is gone.
+      // Also what was still on its way as the screen was covered: its landing is called off.
       land();
       return;
     }
     if (!changed) return;
     moved.current = true;
-    const timer = setTimeout(land, travelTo(progress, target));
-    return () => clearTimeout(timer);
+    let current = true;
+    travelTo(progress, target, () => {
+      if (current) land();
+    });
+    return () => {
+      current = false;
+    };
   }, [selecting, moves, focused, progress]);
 
   const travel = useMemo(() => ({ progress, leaving: !selecting }), [progress, selecting]);

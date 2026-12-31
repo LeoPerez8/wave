@@ -1,5 +1,6 @@
 import { MOTION_MS } from "@wave/core";
 import { makeMutable, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL, grid } from "@/catalog/grid";
 import { motionDuration } from "@/motion/motionDuration";
@@ -23,9 +24,17 @@ const eased = (at: number): number => {
 };
 
 /** The move under way, by when it began: read without asking the UI thread. */
-let move: { from: number; to: number; began: number; ms: number; end: Timer } | null = null;
-type Timer = ReturnType<typeof setTimeout>;
+let move: { from: number; to: number; began: number; ms: number; id: number } | null = null;
+let moves = 0;
 const landings = new Set<() => void>();
+/** The UI thread has drawn the move [id] to its end; one turned round since then says nothing. */
+const landed = (id: number): void => {
+  if (move?.id !== id) return;
+  move = null;
+  const all = [...landings];
+  landings.clear();
+  for (const land of all) land();
+};
 
 const start = (to: number): void => {
   let from = 1 - to;
@@ -33,7 +42,6 @@ const start = (to: number): void => {
     checkSeen.set(from);
     rowAside.set(from * CHECK_ROOM);
   } else {
-    clearTimeout(move.end);
     const passed = move.ms === 0 ? 1 : Math.min(1, (Date.now() - move.began) / move.ms);
     from = move.from + (move.to - move.from) * passed;
   }
@@ -43,15 +51,14 @@ const start = (to: number): void => {
     if (from === to) return 1;
     return (eased(from + (to - from) * passed) - eased(from)) / (eased(to) - eased(from));
   };
+  const id = ++moves;
+  move = { from, to, began: Date.now(), ms, id };
   checkSeen.set(withTiming(to, { duration: ms, easing }));
-  rowAside.set(withTiming(to * CHECK_ROOM, { duration: ms, easing }));
-  const end = setTimeout(() => {
-    move = null;
-    const landed = [...landings];
-    landings.clear();
-    for (const land of landed) land();
-  }, ms);
-  move = { from, to, began: Date.now(), ms, end };
+  rowAside.set(
+    withTiming(to * CHECK_ROOM, { duration: ms, easing }, (finished) => {
+      if (finished === true) scheduleOnRN(landed, id);
+    }),
+  );
 };
 
 /**

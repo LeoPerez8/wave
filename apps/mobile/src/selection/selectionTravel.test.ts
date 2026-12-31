@@ -62,6 +62,10 @@ const [{ SelectionLayer }, store, { ChromeGlass }, { HiddenWhileSelecting }] = a
   },
 );
 
+/** The UI thread has drawn the latest travel to its end. */
+const travelEnds = () =>
+  (globalThis as { __waveTimingDone?: (finished: boolean) => void }).__waveTimingDone?.(true);
+
 const songs = {};
 const start = () =>
   store.startSelection(
@@ -114,7 +118,7 @@ test("selection's chrome leaves with what was last checked, and comes back from 
     act(start);
     assert.deepEqual(shown(tree), ["bar", "player"]);
     act(() => store.toggleInSelection("b"));
-    act(() => t.mock.timers.tick(390));
+    act(travelEnds);
     assert.deepEqual(shown(tree), ["bar"]);
 
     act(store.endSelection);
@@ -123,7 +127,20 @@ test("selection's chrome leaves with what was last checked, and comes back from 
     act(start);
     assert.equal(count(tree), 1, "a new selection on the way out shows its own");
     act(store.endSelection);
-    act(() => t.mock.timers.tick(390));
+    act(travelEnds);
+    assert.deepEqual(shown(tree), ["player"]);
+  });
+});
+
+test("the selection's chrome stands until the UI thread has drawn it out, however late", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  drawn((tree) => {
+    act(start);
+    act(travelEnds);
+    act(store.endSelection);
+    act(() => t.mock.timers.tick(5000));
+    assert.deepEqual(shown(tree), ["bar", "player"]);
+    act(travelEnds);
     assert.deepEqual(shown(tree), ["player"]);
   });
 });
@@ -132,12 +149,7 @@ test("one glass stands at the foot of the screen from the first frame to the las
   t.mock.timers.enable({ apis: ["setTimeout"] });
   drawn((tree) => {
     const counts = [glasses(tree)];
-    for (const step of [
-      start,
-      () => t.mock.timers.tick(390),
-      store.endSelection,
-      () => t.mock.timers.tick(390),
-    ]) {
+    for (const step of [start, travelEnds, store.endSelection, travelEnds]) {
       act(() => void step());
       counts.push(glasses(tree));
     }
@@ -168,12 +180,10 @@ test("the heading keeps its count on the way out with the tabs' own layer covere
     tree = create([layer(false), layer(true)] as never);
   });
   act(start);
-  act(() => t.mock.timers.tick(390));
+  act(travelEnds);
   act(store.endSelection);
   assert.equal(count(tree), 1);
-  act(() => t.mock.timers.tick(200));
-  assert.equal(count(tree), 1);
-  act(() => t.mock.timers.tick(190));
+  act(travelEnds);
   act(() => tree.unmount());
 });
 
@@ -199,13 +209,13 @@ test("a screen covered while the bar closes puts it away, and shows the player a
         tree.update(createElement(SelectionLayer, { backdropId: "b" }, createElement(Player)));
       });
     act(start);
-    act(() => t.mock.timers.tick(390));
+    act(travelEnds);
     act(store.endSelection);
     act(() => t.mock.timers.tick(100));
     assert.deepEqual(shown(tree), ["bar", "player"]);
     focus(false);
     assert.deepEqual(shown(tree), ["player"]);
-    act(() => t.mock.timers.tick(390));
+    act(travelEnds);
     focus(true);
     assert.deepEqual(shown(tree), ["player"]);
   });

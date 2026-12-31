@@ -142,7 +142,7 @@ const [
     `),
     "react-native-worklets": stubModule(`
       export const scheduleOnRN = (run, ...args) => run(...args);
-      export const scheduleOnUI = run => run();
+      export const scheduleOnUI = (run, ...args) => run(...args);
     `),
     "react-native-safe-area-context": stubModule(
       `export const useSafeAreaInsets = () => ({ top: 24, bottom: 24, left: 0, right: 0 });
@@ -962,7 +962,13 @@ test("dragging the sheet down past a third of its height closes it; a short drag
   await act(() => sheetDrag().onDeactivate({ translationY: 120, velocityY: 0, canceled: false }));
   assert.equal(overlay.isOverlayOpen(), false);
   assert.equal(dismissed, 1);
-  // Leaving, it slides down by its own height.
+  // Leaving, it slides down by its own height, however long a frame the UI thread loses (#3358).
+  const down = () => (flatStyle(cardOf(host)).transform as [{ translateY: number }])[0].translateY;
+  frameAt(2000);
+  assert.equal(down(), 0);
+  frameAt(2100);
+  assert.ok(down() > 0 && down() < 150);
+  for (let at = 2120; at <= 2220; at += 20) frameAt(at);
   assert.deepEqual(flatStyle(cardOf(host)).transform, [{ translateY: 300 }]);
 });
 

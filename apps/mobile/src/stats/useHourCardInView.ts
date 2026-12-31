@@ -10,6 +10,7 @@ import {
   withTiming,
 } from "react-native-reanimated";
 
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { CELL } from "@/catalog/grid";
 import { chromeReach } from "@/chrome/chromeReach";
 import { measureRectNow } from "@/motion/measureRect";
@@ -92,7 +93,7 @@ export function useHourCardInView({
       if (by === 0 || at === before || held === undefined || held.get()) return;
       // The room's own curve in each case, so card and page are one movement. It goes on once the
       // room is whole: a page not yet as tall as its card cuts a scroll short, and the next has it.
-      const share = opening ? hourRoomAt(at) : Easing.out(Easing.exp)(at);
+      const share = opening ? hourRoomAt(at) : easeOutExpo(at);
       scrollTo(list, 0, from + by * share, false);
     },
   );

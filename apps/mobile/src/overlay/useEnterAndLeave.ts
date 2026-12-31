@@ -1,9 +1,15 @@
 import { MOTION_MS } from "@wave/core";
 import { useLayoutEffect } from "react";
-import { Easing, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+import { useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
+import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
-const EASE = Easing.out(Easing.exp);
+import { easeOutExpo } from "@/motion/easeOutExpo";
+import { motionDuration } from "@/motion/motionDuration";
+
+import { leaveOnUi } from "./sheetLeave";
+
+/** Tells each sheet's way out apart. */
+let nextLeave = 0;
 
 /**
  * How far something floating at the root (a card, the toast) has come in,
@@ -19,7 +25,10 @@ export const useEnterAndLeave = ({
   remove,
   entered,
   duration = MOTION_MS.tap,
+  sheet = false,
 }: {
+  /** It leaves by sliding out, a step a frame (`leaveOnUi`), rather than fading. */
+  readonly sheet?: boolean | undefined;
   readonly duration?: number | undefined;
   readonly id: number;
   readonly ready: boolean;
@@ -30,16 +39,24 @@ export const useEnterAndLeave = ({
   readonly entered?: (() => void) | undefined;
 }): SharedValue<number> => {
   const progress = useSharedValue(0);
+  const run = useSharedValue(0);
   useLayoutEffect(() => {
-    if (!ready) return;
+    if (!ready) return undefined;
     const target = leaving ? 0 : 1;
     const gone = () => remove(id);
+    if (sheet && leaving) {
+      const mine = ++nextLeave;
+      run.set(mine);
+      scheduleOnUI(leaveOnUi, progress, run, mine, motionDuration(duration), gone);
+      return () => run.set(0);
+    }
     progress.set(
-      withTiming(target, { duration, easing: EASE }, (finished) => {
+      withTiming(target, { duration, easing: easeOutExpo }, (finished) => {
         if (finished && target === 0) scheduleOnRN(gone);
         if (finished && target === 1 && entered !== undefined) scheduleOnRN(entered);
       }),
     );
-  }, [id, ready, leaving, remove, entered, progress, duration]);
+    return undefined;
+  }, [id, ready, leaving, remove, entered, progress, duration, sheet, run]);
   return progress;
 };

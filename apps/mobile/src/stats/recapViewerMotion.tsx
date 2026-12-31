@@ -17,6 +17,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { CELL } from "@/catalog/grid";
 import { measureRectNow } from "@/motion/measureRect";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
@@ -111,7 +112,7 @@ export function useViewerArea(fullscreen: boolean, count: number) {
     if (before === null || reduced) return;
     const timing = {
       ...timingConfig(motionDuration(MOTION_MS.skipIn)),
-      easing: Easing.out(Easing.exp),
+      easing: easeOutExpo,
     };
     scale.set((before.width * scale.get()) / now.poster);
     shift.set(before.middle + shift.get() - now.middle);

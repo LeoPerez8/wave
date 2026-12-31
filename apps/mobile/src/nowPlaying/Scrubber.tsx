@@ -1,3 +1,4 @@
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import {
   MOTION_MS,
@@ -32,7 +33,6 @@ import {
 } from "react-native-gesture-handler";
 import Animated, {
   createAnimatedComponent,
-  Easing,
   useAnimatedProps,
   useAnimatedStyle,
   useDerivedValue,
@@ -126,7 +126,7 @@ export function Scrubber() {
         ? target
         : withTiming(target, {
             ...timingConfig(motionDuration(MOTION_MS.tabSwitch)),
-            easing: Easing.out(Easing.exp),
+            easing: easeOutExpo,
           }),
     );
   }, [timeShown, waits, reduceMotion]);

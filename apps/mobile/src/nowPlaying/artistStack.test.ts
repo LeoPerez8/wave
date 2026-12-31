@@ -59,7 +59,9 @@ export const followStreamedArtistLink = followArtistLink;`),
     "react-native-safe-area-context": stubModule(
       "export const useSafeAreaInsets = () => ({top:30,bottom:10,left:0,right:0});",
     ),
-    "react-native-worklets": stubModule("export const scheduleOnRN = fn => fn();"),
+    "react-native-worklets": stubModule(
+      "export const scheduleOnRN = fn => fn(), scheduleOnUI = (run, ...args) => run(...args);",
+    ),
   },
 );
 

@@ -1,11 +1,10 @@
 import { MOTION_MS } from "@wave/core";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { motionDuration, timingConfig } from "@/motion/motionDuration";
-
-const EASE_OUT = Easing.out(Easing.exp);
 
 /**
  * The pill rising into place with the first song and sinking away with the last. [present] stays
@@ -49,7 +48,7 @@ export function useMiniPlayerArrival({
     reveal.set(
       withTiming(
         target,
-        { ...timingConfig(motionDuration(MOTION_MS.skipIn)), easing: EASE_OUT },
+        { ...timingConfig(motionDuration(MOTION_MS.skipIn)), easing: easeOutExpo },
         (finished) => {
           "worklet";
           if (finished && target === 0) scheduleOnRN(sunk);
