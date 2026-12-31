@@ -557,6 +557,87 @@ export const SCENARIOS: readonly Scenario[] = [
     warmup: 1,
   },
   {
+    name: "push-genre",
+    readOnly: true,
+    byName: true,
+    summary: "Library › Genres › Blues, the seed's first family, and back (#3318).",
+    setup: [
+      { kind: "tap", target: tab("Library") },
+      { kind: "tap", target: { text: "Genres" } },
+    ],
+    steps: () => pushPop({ descPrefix: "Blues, " }),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "open-recap",
+    byName: true,
+    summary:
+      "Home's card for the year's Recap, on Home in late December, to the viewer and back (#3318).",
+    steps: () => [
+      {
+        measure: "open",
+        action: { kind: "tap", target: { descPrefix: "Your year in music is ready" } },
+        expect: route,
+      },
+      { measure: "close", action: { kind: "tap", target: { desc: "Close Recap" } }, expect: route },
+    ],
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "open-lyrics",
+    byName: true,
+    summary: "Lyrics in Now Playing, and back to the player (#3318). Seed with --lyrics.",
+    setup: [{ kind: "tap", target: { descPrefix: "Now playing:" } }],
+    steps: () => [
+      { measure: "open", action: { kind: "tap", target: { desc: "Lyrics" } } },
+      { measure: "close", action: { kind: "tap", target: { desc: "Show player" } } },
+    ],
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "scroll-dj",
+    byName: true,
+    summary: "Flings on DJ's grid of artists, opened from Home's card (#3318).",
+    setup: [{ kind: "tap", target: { descPrefix: "DJ, " } }],
+    steps: () => flings,
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "sort-songs",
+    byName: true,
+    summary:
+      "Library › Songs: the Sort menu opened, then another sort picked in it, there and back (#3318).",
+    setup: [
+      { kind: "tap", target: tab("Library") },
+      { kind: "tap", target: { text: "Songs" } },
+    ],
+    steps: () =>
+      ["Artist", "Song name"].flatMap((sort): Step[] => [
+        { measure: "menu", action: { kind: "tap", target: { descPrefix: "Sort, " } } },
+        { measure: "sort", action: { kind: "tap", target: { text: sort } } },
+      ]),
+    iterations: 5,
+    warmup: 1,
+  },
+  {
+    name: "apply-look",
+    byName: true,
+    summary:
+      "Settings › Appearance: a Look of yours tried from its card, then applied (#3318). Needs two saved Looks named Look 1 and Look 2, Look 1 applied.",
+    setup: [...OPEN_SETTINGS, { kind: "tap", target: { text: "Appearance" } }],
+    steps: () =>
+      ["Look 2", "Look 1"].flatMap((look): Step[] => [
+        { measure: "try", action: { kind: "tap", target: { descPrefix: `Look, ${look}` } } },
+        { measure: "apply", action: { kind: "tap", target: { desc: "Apply" } } },
+      ]),
+    iterations: 5,
+    warmup: 1,
+  },
+  {
     name: "playlists-visits",
     byName: true,
     summary:
