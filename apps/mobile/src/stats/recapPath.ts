@@ -1,4 +1,4 @@
-import type { OverlayRect } from "@wave/core";
+import { RADIUS, type OverlayRect } from "@wave/core";
 
 import { mix } from "@/motion/flightPath";
 import { sceneStep } from "@/motion/sceneStep";
@@ -53,7 +53,8 @@ export const coverGrowthAt = (
   height: number,
 ) => {
   "worklet";
-  if (from === undefined) return { opacity: progress, radius: 0, x: 0, y: 0, angle: 0, scale: 1 };
+  if (from === undefined)
+    return { opacity: progress, radius: RADIUS.none, x: 0, y: 0, angle: 0, scale: 1 };
   const size = Math.min(width, height);
   return {
     // The poster draws the same cover under it: only a crop that differs shows in this fade.

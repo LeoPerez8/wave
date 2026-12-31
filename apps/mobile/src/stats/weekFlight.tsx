@@ -1,5 +1,6 @@
 import {
   MOTION_MS,
+  RADIUS,
   statsListening,
   type OverlayRect,
   type StatsListeningChart,
@@ -111,7 +112,7 @@ function DayBar({
     <>
       <Animated.View
         className={day.quiet ? "bg-fill" : "bg-accent"}
-        style={[{ position: "absolute", borderRadius: CELL / 2 }, moves]}
+        style={[{ position: "absolute", borderRadius: RADIUS.row }, moves]}
       />
       <Animated.View
         style={[
