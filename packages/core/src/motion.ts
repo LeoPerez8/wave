@@ -97,8 +97,6 @@ export const MOTION_MS = {
   rowToPage: 560,
   /** A tapped playlist's covers parting, growing and joining as its page's cover, and back. */
   mosaicToPage: 680,
-  /** A song list's rows in sight walking to a new order, and its index changing with them. */
-  rowsWalk: 640,
   /** An accepted invite's bar folding into your picture, which then rises to the members line. */
   inviteFold: 340,
   inviteRise: 560,

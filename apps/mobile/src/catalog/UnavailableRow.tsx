@@ -1,11 +1,12 @@
 import { DISABLED_COVER_OPACITY, disabledTone } from "@wave/core";
 import type { ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
+import Animated from "react-native-reanimated";
 
 import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
 
-import { CheckSpace, useCheck } from "./CheckCell";
+import { CheckSpace, useRowCheck } from "./CheckCell";
 import { CELL, grid, twoLineRowHeight } from "./grid";
 import { RankNumber } from "./RankNumber";
 
@@ -42,7 +43,7 @@ export function UnavailableRow({
 }: Props) {
   const { fontScale } = useWindowDimensions();
   const selecting = checked !== undefined;
-  const check = useCheck(checked, title);
+  const { check, beside } = useRowCheck(checked, title);
   return (
     <Press
       accessibilityRole={selecting ? "checkbox" : "button"}
@@ -56,9 +57,9 @@ export function UnavailableRow({
       haptic="selection"
       depth={0.015}
     >
-      <View
+      <Animated.View
         className="flex-row items-center"
-        style={{ height: twoLineRowHeight(fontScale), gap: CELL * 1.5 }}
+        style={[{ height: twoLineRowHeight(fontScale), gap: CELL * 1.5 }, beside]}
       >
         {check && <CheckSpace check={check} />}
         {rank !== undefined && (
@@ -80,7 +81,7 @@ export function UnavailableRow({
             {detail}
           </Text>
         </View>
-      </View>
+      </Animated.View>
     </Press>
   );
 }

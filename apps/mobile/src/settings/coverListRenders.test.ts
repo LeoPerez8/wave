@@ -53,6 +53,9 @@ const [{ LibraryHealthList }] = await loadWithStubs<[typeof import("./LibraryHea
   [import.meta.resolve("./LibraryHealthList.tsx")],
   {
     ...nativeStubs(),
+    "react-native-worklets": stubModule(
+      "export const scheduleOnRN = (run, ...args) => run(...args);",
+    ),
     "react-native": stubModule(`
       export const View = "view";
       export const StyleSheet = { hairlineWidth: 1 };

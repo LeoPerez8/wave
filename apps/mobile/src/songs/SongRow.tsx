@@ -40,7 +40,7 @@ import {
 } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
-import { CheckSpace, useCheck } from "@/catalog/CheckCell";
+import { CheckSpace, useRowCheck } from "@/catalog/CheckCell";
 import { TextButton } from "@/components/TextButton";
 import { Text } from "@/components/Text";
 import { FOOTNOTE_SIZE, SUBHEADLINE_SIZE, TITLE3_SIZE } from "@/components/textVariants";
@@ -57,6 +57,7 @@ import {
 } from "@/catalog/grid";
 import { MEMBER_CIRCLE_ROW, MemberCircle } from "@/catalog/MemberCircle";
 import { useLocalisation } from "@/localisation/localisation";
+import { CHECK_ROOM } from "@/selection/checkClock";
 import { NO_COVER, usePassedBy } from "@/catalog/passedBy";
 import { RankNumber } from "@/catalog/RankNumber";
 import { SwipeableRow, swipeAccessibility, type SwipeSide } from "@/catalog/SwipeableRow";
@@ -147,6 +148,7 @@ const TRAILING = {
 };
 /** The place of what is in the held song's menu. */
 const AWAY = { opacity: 0 } as const;
+const LINE_GAP = { gap: ROW_GAP } as const;
 /** Search's lead song's cover (#2372): 72dp. */
 const LEAD_COVER = CELL * 9;
 const LEAD_GAP = CELL * 2;
@@ -175,6 +177,7 @@ const titleRoom = (
   props: SongRowPresentation & SongRowActions,
   width: number,
   fontScale: number,
+  checkRoom: number,
 ): number => {
   const numbered =
     props.leading !== "artwork" && props.leading !== "cover" && props.leading !== "rankedCover";
@@ -184,7 +187,7 @@ const titleRoom = (
   taken +=
     (numbered ? grid.stateCell : props.compact ? grid.compactCover : grid.rowCover) + ROW_GAP;
   if (props.leading === "rankedCover") taken += grid.rankCell + ROW_GAP;
-  if (props.selecting) taken += grid.stateCell + ROW_GAP;
+  taken += checkRoom;
   if (props.fileNotFoundIcon === "trailing") taken += CELL * 3 + ROW_GAP;
   if (props.explicit) taken += CELL / 2 + STATE_MARK * fontScale;
   if (props.downloadedMark === "title") taken += CELL / 2 + STATE_MARK;
@@ -251,7 +254,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const Details = reveal ? Animated.View : View;
   // Its list's selection as it is now, so a check flipping renders this row alone (#2488).
   const checked = useRowChecked(rowKey, props.checked);
-  const checkAt = useCheck(props.selecting ? checked : undefined, rowKey);
+  const { check: checkAt, beside } = useRowCheck(props.selecting ? checked : undefined, rowKey);
   // A downloaded recording's key becomes its library song's, and the row is still the same song's.
   const owner = props.oneLine ? (props.coverVideo ?? rowKey) : rowKey;
   const lead = props.leading === "lead";
@@ -351,10 +354,8 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const fileIcon = (
     <IconFileOff size={FILE_MARK} color={tertiary} strokeWidth={ICON.button.stroke} />
   );
-  // Its space opens and closes with the selection; the title gives way, the length stays put.
-  const check = checkAt && (
-    <CheckSpace check={checkAt} gap={props.leading === "lead" ? LEAD_GAP : ROW_GAP} />
-  );
+  // It moves the cover and the title aside; the length stays put.
+  const check = checkAt && <CheckSpace check={checkAt} />;
   // At large text the row's end goes on the second line, the title over all of it (#2741).
   const under = props.trailing && lengthUnderTitle(fontScale);
   const starUnder = props.starUnder || under;
@@ -396,6 +397,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       <LeadSong
         {...props}
         check={check}
+        beside={beside}
         star={glyph(highlight)}
         downloadedColor={glyph(accent)}
         away={away}
@@ -406,15 +408,15 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
     ) : null;
   const details = content === null && (
     <Details className="flex-1" {...(reveal ? { entering: enterContent } : {})}>
-      <SongTitle
-        {...props}
-        owner={owner}
-        view={titleView}
-        away={away.includes("title")}
-        line={{ fontScale, room: titleRoom(props, width, fontScale) }}
+      {songTitle({
+        ...props,
+        owner,
+        view: titleView,
+        away: away.includes("title"),
+        line: { fontScale, room: titleRoom(props, width, fontScale, check ? CHECK_ROOM : 0) },
         // A one-line row with no second line keeps its downloaded mark beside the title.
-        mark={stateMark(marks.title, 0, downloaded)}
-      />
+        mark: stateMark(marks.title, 0, downloaded),
+      })}
       {/* A one-line row's second line shows only a download, a missing file or, at large text, its length. */}
       {props.secondLine !== "" || !props.oneLine || under ? (
         <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
@@ -454,50 +456,54 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       onLongPress={onLongPress === undefined || props.selecting ? undefined : longPress}
       preparesMenu={preparesMenu}
       {...actions}
+      // The row's line itself: a view fewer in every row.
+      {...(content ? undefined : songRowLine(rowHeight))}
       depth={0.015}
     >
       {content ?? (
-        <View {...songRowLine(rowHeight)}>
-          {check}
-          {props.leading === "rankedCover" && (
-            <RankNumber rank={props.number} top={props.top} width={grid.rankCell} />
-          )}
-          {props.leading === "artwork" ||
-          props.leading === "cover" ||
-          props.leading === "rankedCover" ? (
-            <View
-              ref={coverView}
-              style={{
-                opacity:
-                  props.coverAway || away.includes("cover")
-                    ? 0
-                    : props.fadedCover || props.dimmed
-                      ? DISABLED_COVER_OPACITY
-                      : 1,
-              }}
-            >
-              <Artwork
-                identity={coverIdentity(props)}
-                uri={props.artworkUri}
-                size={cover}
-                radius={RADIUS.row}
-                onReady={coverReady}
-                timed
-                {...(passed ? NO_COVER : undefined)}
+        <>
+          <Animated.View className="flex-1 flex-row items-center" style={[LINE_GAP, beside]}>
+            {check}
+            {props.leading === "rankedCover" && (
+              <RankNumber rank={props.number} top={props.top} width={grid.rankCell} />
+            )}
+            {props.leading === "artwork" ||
+            props.leading === "cover" ||
+            props.leading === "rankedCover" ? (
+              <View
+                ref={coverView}
+                style={{
+                  opacity:
+                    props.coverAway || away.includes("cover")
+                      ? 0
+                      : props.fadedCover || props.dimmed
+                        ? DISABLED_COVER_OPACITY
+                        : 1,
+                }}
+              >
+                <Artwork
+                  identity={coverIdentity(props)}
+                  uri={props.artworkUri}
+                  size={cover}
+                  radius={RADIUS.row}
+                  onReady={coverReady}
+                  timed
+                  {...(passed ? NO_COVER : undefined)}
+                />
+              </View>
+            ) : !props.fileNotFound && props.number !== undefined ? (
+              <RankNumber
+                rank={props.number}
+                top={props.top}
+                small={props.leading === "trackNumber"}
               />
-            </View>
-          ) : !props.fileNotFound && props.number !== undefined ? (
-            <RankNumber
-              rank={props.number}
-              top={props.top}
-              small={props.leading === "trackNumber"}
-            />
-          ) : (
-            <View className="items-center" style={{ width: grid.stateCell }}>
-              {props.fileNotFound && fileIcon}
-            </View>
-          )}
-          {details}
+            ) : (
+              <View className="items-center" style={{ width: grid.stateCell }}>
+                {props.fileNotFound && fileIcon}
+              </View>
+            )}
+            {details}
+          </Animated.View>
           {props.fileNotFoundIcon === "trailing" && (
             <View className="items-center" style={{ width: CELL * 3 }}>
               {fileIcon}
@@ -507,7 +513,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
           {props.trailing && !under && star}
           {!under && adder}
           {!under && length}
-        </View>
+        </>
       )}
     </Press>
   );
@@ -593,9 +599,9 @@ function PlayingTitle({
  * A song row's title and explicit badge: ember and underlined while playing, else in the
  * secondary tone when the row is faded (its file is gone, its cover faded or the row dimmed).
  * [line] is the lead's name's size and lines, or the room any other title keeps its version note
- * in.
+ * in. Called, not mounted: a component of its own would cost every row one more.
  */
-function SongTitle({
+function songTitle({
   owner,
   view,
   away = false,
@@ -700,6 +706,7 @@ function ProgressBar({
  */
 function LeadSong({
   check,
+  beside,
   star,
   downloadedColor,
   away,
@@ -709,6 +716,7 @@ function LeadSong({
   ...props
 }: SongRowPresentation & {
   check: ReactNode;
+  beside: ReturnType<typeof useRowCheck>["beside"];
   /** The star's and the downloaded mark's colours, the disabled tone on an unavailable row. */
   star: string;
   downloadedColor: string;
@@ -732,7 +740,7 @@ function LeadSong({
     grid.margin * 2 -
     LEAD_COVER -
     LEAD_GAP -
-    (props.selecting ? grid.stateCell + LEAD_GAP : 0) -
+    (check ? CHECK_ROOM : 0) -
     (props.explicit ? CELL / 2 + STATE_MARK * fontScale : 0);
   const large = leadNameFits(name, room, drawnTextSize(drawnTextSizes(fontScale), TITLE3_SIZE));
   const cover =
@@ -753,7 +761,10 @@ function LeadSong({
       />
     );
   return (
-    <View className="flex-row items-start" style={{ gap: LEAD_GAP, paddingVertical: LEAD_INSET }}>
+    <Animated.View
+      className="flex-row items-start"
+      style={[{ gap: LEAD_GAP, paddingVertical: LEAD_INSET }, beside]}
+    >
       {check}
       <View
         ref={coverView}
@@ -764,12 +775,12 @@ function LeadSong({
         {cover}
       </View>
       <View className="flex-1 justify-center" style={LEAD_TEXT}>
-        <SongTitle
-          {...props}
-          owner={props.rowKey}
-          title={name}
-          line={{ variant: large ? "title3" : "body", lines: large || note !== null ? 1 : 2 }}
-        />
+        {songTitle({
+          ...props,
+          owner: props.rowKey,
+          title: name,
+          line: { variant: large ? "title3" : "body", lines: large || note !== null ? 1 : 2 },
+        })}
         {note !== null && (
           <Text variant="footnote" tone={titleTone(props)} numberOfLines={1}>
             {note}
@@ -797,7 +808,7 @@ function LeadSong({
         </View>
         {marks.bar && <ProgressBar at={marks.bar} progress={progress} flush />}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 

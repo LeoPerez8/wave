@@ -61,12 +61,14 @@ for (const Marked of [Row, Tile])
       await show(true);
       await show(undefined);
       assert.equal(tree.root.findAllByType("checked" as never).length, 1);
-      await act(() => t.mock.timers.tick(180));
+      await act(() => t.mock.timers.tick(390));
       assert.equal(tree.toJSON(), null);
       await show(true);
       await show(undefined, "b");
       assert.equal(tree.toJSON(), null, "another row's check doesn't linger in a recycled cell");
     } finally {
       await act(() => tree.unmount());
+      // The clock is the whole app's: its move ends before the next test's begins.
+      t.mock.timers.tick(390);
     }
   });

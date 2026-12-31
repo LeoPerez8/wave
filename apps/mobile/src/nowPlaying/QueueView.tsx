@@ -96,6 +96,7 @@ import { FLOATING_PILL_ROOM, FloatingPillLook } from "@/components/FloatingPill"
 import { MotionSlot, enterContent, leaveContent } from "@/motion/MotionSlot";
 import { MotionGlyph } from "@/motion/MotionGlyph";
 import { MotionMark, usePresence } from "@/motion/MotionPresence";
+import { useOrderFade } from "@/motion/useOrderFade";
 import { MotionSwap } from "@/motion/MotionSwap";
 import { measureRectNow } from "@/motion/measureRect";
 import { rowTransition } from "@/motion/rowTransition";
@@ -146,7 +147,6 @@ import { TrackHeader } from "./TrackHeader";
 import { useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
 import { backToCurrentSong, queueHead, upNextEndSpace, upNextScroll } from "./upNextScroll";
 import { useRequestLanding } from "./useRequestLanding";
-import { useReshuffleFade } from "./reshuffleFade";
 
 /** A party's Requests section loads only once a request waits (#48). */
 const PartyRequestsSection = lazy(() =>
@@ -896,12 +896,21 @@ export const UpNextList = memo(function UpNextList({
   ...pane
 }: UpNextListProps) {
   const reduceMotion = useReducedMotion();
-  const shown = useReshuffleFade(
+  const { rows, orders, opacity } = useOrderFade(
     useStoreSelector(queueState, listQueue, sameListQueue),
     useUpNextReshuffles(),
     visible && !reduceMotion,
   );
-  return <UpNextRows {...pane} {...shown} active={active} visible={visible} />;
+  return (
+    <UpNextRows
+      {...pane}
+      queue={rows}
+      reshuffles={orders}
+      opacity={opacity}
+      active={active}
+      visible={visible}
+    />
+  );
 });
 
 /** `UpNextList` with the queue it shows, which a reshuffle changes once the old rows are gone. */
@@ -1438,7 +1447,7 @@ const UpNextRows = memo(function UpNextRows({
   const moveRow = useCallback<LayoutAnimationFunction>(
     (frame) => {
       "worklet";
-      // Reshuffled, the rows change places while none shows (`useReshuffleFade`).
+      // Reshuffled, the rows change places while none shows (`useOrderFade`).
       return motion &&
         rowsOpacity.get() > 0 &&
         frame.currentOriginY - frame.targetOriginY !== anchoredShift.get()

@@ -11,8 +11,8 @@ import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 
 const paints: (() => void)[] = [];
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __paints: paints });
-const [{ useReshuffleFade }] = await loadWithStubs<[typeof import("./reshuffleFade.ts")]>(
-  [import.meta.resolve("./reshuffleFade.ts")],
+const [{ useOrderFade }] = await loadWithStubs<[typeof import("./useOrderFade.ts")]>(
+  [import.meta.resolve("./useOrderFade.ts")],
   {
     ...flightStubs,
     "@/lib/afterPaint": stubModule(
@@ -21,9 +21,9 @@ const [{ useReshuffleFade }] = await loadWithStubs<[typeof import("./reshuffleFa
   },
 );
 
-let now: ReturnType<typeof useReshuffleFade<string>>;
+let now: ReturnType<typeof useOrderFade<string>>;
 function List({ order, count, moves }: { order: string; count: number; moves: boolean }) {
-  const shown = useReshuffleFade(order, count, moves);
+  const shown = useOrderFade(order, count, moves);
   useLayoutEffect(() => {
     now = shown;
   });
@@ -39,7 +39,7 @@ const show = (order: string, count: number, moves = true) =>
 const pass = (ms: number) =>
   act(async () => [...phone.running.values()].forEach((tick) => tick(ms)));
 const paint = () => act(async () => paints.splice(0).forEach((done) => done()));
-const seen = () => [now.queue, now.reshuffles, now.opacity.get()];
+const seen = () => [now.rows, now.orders, now.opacity.get()];
 
 beforeEach(async () => {
   phone.running.clear();
@@ -67,7 +67,7 @@ test("a reorder during another's fade shows the last order, and the rows come ba
   await pass(60);
   await show("bca", 2);
   await paint();
-  assert.equal(now.queue, "abc");
+  assert.equal(now.rows, "abc");
   await pass(120);
   assert.deepEqual(seen(), ["bca", 2, 0]);
   await paint();

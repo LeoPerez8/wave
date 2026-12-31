@@ -13,7 +13,7 @@ import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionD
 import { forgetLastSelection, useIsSelecting } from "@/selection/selection";
 import { SelectionChrome } from "@/selection/SelectionChrome";
 
-import { SelectionTravelContext, TRAVEL } from "./selectionTravel";
+import { GlassTakenContext, SelectionTravelContext, TRAVEL } from "./selectionTravel";
 
 const HIDDEN = {
   pointerEvents: "none",
@@ -23,7 +23,7 @@ const SHOWN = { pointerEvents: "box-none", importantForAccessibility: "auto" } a
 
 /**
  * Trades the floating controls for the selection's, and back along the same path from wherever it
- * was. The navigator and its list stay mounted underneath.
+ * was. The bar's glass stands in its place throughout; what is on it fades and rises. The navigator and its list stay mounted underneath.
  */
 export function SelectionLayer({
   backdropId,
@@ -92,7 +92,7 @@ export function SelectionLayer({
           {...(selecting ? HIDDEN : SHOWN)}
           style={navigation}
         >
-          {children}
+          <GlassTakenContext value={selecting || travelling}>{children}</GlassTakenContext>
         </Animated.View>
       )}
     </>

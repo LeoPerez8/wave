@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
+import { createElement, useContext } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import {
@@ -11,7 +11,7 @@ import {
   stubModule,
   timedAnimations,
 } from "../perf/renderHarness.ts";
-import { buttonPart, TRAVEL } from "./selectionTravel.ts";
+import { buttonPart, GlassTakenContext, TRAVEL } from "./selectionTravel.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -46,6 +46,11 @@ const start = () =>
     { items: () => ["a", "b"], keyOf: (key: string) => key, target: () => null },
     "a",
   );
+/** The tab bar as far as its glass, which stands down for the bar's. */
+const Player = () => createElement("player", { glass: !useContext(GlassTakenContext) } as object);
+const glasses = (tree: ReactTestRenderer) =>
+  tree.root.findAll(({ type, props }) => (type as unknown) === "bar" || props["glass"] === true)
+    .length;
 const shown = (tree: ReactTestRenderer) =>
   ["bar", "player"].filter((type) => tree.root.findAllByType(type as never).length > 0);
 const count = (tree: ReactTestRenderer) =>
@@ -55,7 +60,7 @@ const drawn = (run: (tree: ReactTestRenderer) => void) => {
   let tree!: ReactTestRenderer;
   resetTimedAnimations();
   act(() => {
-    tree = create(createElement(SelectionLayer, { backdropId: "b" }, createElement("player")));
+    tree = create(createElement(SelectionLayer, { backdropId: "b" }, createElement(Player)));
   });
   try {
     run(tree);
@@ -91,6 +96,23 @@ test("selection's chrome leaves with what was last checked, and comes back from 
   });
 });
 
+test("one glass stands at the foot of the screen from the first frame to the last, never two", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  drawn((tree) => {
+    const counts = [glasses(tree)];
+    for (const step of [
+      start,
+      () => t.mock.timers.tick(390),
+      store.endSelection,
+      () => t.mock.timers.tick(390),
+    ]) {
+      act(() => void step());
+      counts.push(glasses(tree));
+    }
+    assert.deepEqual(counts, [1, 1, 1, 1, 1]);
+  });
+});
+
 test("with Remove animations, or on a covered screen, the controls trade places at once", () => {
   for (const still of [{ waveReduced: true }, { waveFocused: false }]) {
     Object.assign(phone, still);
@@ -110,7 +132,7 @@ test("a screen covered while the bar closes puts it away, and shows the player a
     const focus = (focused: boolean) =>
       act(() => {
         phone.waveFocused = focused;
-        tree.update(createElement(SelectionLayer, { backdropId: "b" }, createElement("player")));
+        tree.update(createElement(SelectionLayer, { backdropId: "b" }, createElement(Player)));
       });
     act(start);
     act(() => t.mock.timers.tick(390));

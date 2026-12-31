@@ -33,7 +33,7 @@ export function SpineChange({ layout, labels, children }: Shown & { children: Re
       !reduced && now.layout.slots.length > 0 && placesOf(now.layout) !== placesOf(layout);
     setState({ now: { layout, labels }, old: changed ? now : old });
   }
-  const ms = motionDuration(MOTION_MS.rowsWalk);
+  const ms = motionDuration(MOTION_MS.skipOut + MOTION_MS.tabSwitch);
   useLayoutEffect(() => {
     if (old === null) return;
     const timer = setTimeout(() => setState((latest) => ({ ...latest, old: null })), ms);

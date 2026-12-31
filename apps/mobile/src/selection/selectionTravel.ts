@@ -11,6 +11,12 @@ export interface SelectionTravel {
   readonly leaving: boolean;
 }
 
+/**
+ * Whether the selection bar's glass stands where the tab bar's does: that one then hides, so there is
+ * always one glass there and never two.
+ */
+export const GlassTakenContext = createContext(false);
+
 /** Null where the chrome just stands: Now Playing's and a Settings page's. */
 export const SelectionTravelContext = createContext<SelectionTravel | null>(null);
 
@@ -18,8 +24,6 @@ export const SelectionTravelContext = createContext<SelectionTravel | null>(null
 export const TRAVEL = {
   /** The mini player's and tab bar's content goes. */
   navigation: [0, 0.35],
-  /** The mini player's glass becomes the bar's. */
-  glass: [0, 0.5],
   /** The heading takes the title's place. */
   header: [0.25, 0.7],
 } as const;

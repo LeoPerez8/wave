@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createElement, useEffect, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { loadWithStubs, nativeStubs, stubImports } from "../perf/renderHarness.ts";
+import { loadWithStubs, nativeStubs, stubImports, stubModule } from "../perf/renderHarness.ts";
 
 import type { RowMotion } from "./useRowMotion.tsx";
 
@@ -11,11 +11,16 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const url = import.meta.resolve("./useRowMotion.tsx");
 const phone = globalThis as { waveStill?: boolean };
+const scope = globalThis as unknown as { __waveTimingDone?: (finished: boolean) => void };
 const [{ useRowMotion }] = await loadWithStubs<[typeof import("./useRowMotion.tsx")]>([url], {
   ...nativeStubs(),
+  "react-native-worklets": stubModule(
+    "export const scheduleOnRN = (run, ...args) => run(...args);",
+  ),
+  "@/lib/afterPaint": stubModule("export const afterPaint = async () => {};"),
   ...stubImports(
     [url],
-    /^(react$|@wave\/client\/externalStore|@\/motion\/keyframes|@wave\/core|\.\/rowChange|\.\/rowWalk|react-native-reanimated)/,
+    /^(react$|@wave\/client\/externalStore|@wave\/core|\.\/rowChange|@\/motion\/useOrderFade|react-native-reanimated)/,
     {
       "@/lib/screenSight": { useScreenSight: "() => ({ visible: () => true })" },
       "@/motion/motionDuration": {
@@ -30,19 +35,19 @@ const [{ useRowMotion }] = await loadWithStubs<[typeof import("./useRowMotion.ts
 });
 
 const keyOf = (row: string) => row;
-const isSong = () => true;
-const sightOf = () => ({ top: 50, height: 250, rowHeight: 50 });
 
-const listOf = (still: boolean, motion: RowMotion | undefined, inSight = true) => {
+const listOf = (still: boolean, motion: RowMotion | undefined) => {
   phone.waveStill = still;
   const mounts: string[] = [];
+  const drawn: string[] = [];
   function Row({ id }: { id: string }) {
     useEffect(() => void mounts.push(id), [id]);
     return null;
   }
   function List({ rows, motion }: { rows: readonly string[]; motion: RowMotion | undefined }) {
-    const moves = useRowMotion(rows, keyOf, motion, inSight ? { isSong, sightOf } : undefined);
-    return rows.map((id) =>
+    const moves = useRowMotion(rows, keyOf, motion);
+    drawn.push(moves.rows.join(""));
+    return moves.rows.map((id) =>
       createElement(
         "cell",
         { key: id, slide: moves.slide },
@@ -60,17 +65,13 @@ const listOf = (still: boolean, motion: RowMotion | undefined, inSight = true) =
   return {
     show,
     mounts,
+    order: () => drawn.at(-1),
     slides: () => view!.root.findAll((node) => node.props.slide)[0]?.props.slide({}) === "slides",
     entering: () =>
       view!.root.findAll((node) => node.type === "view" && node.props.entering).length,
-    walking: () =>
-      view!.root
-        .findAll((node) => node.type === "view" && node.props.style?.animationName !== undefined)
-        .map((node) => node.props.style.animationName["0%"].transform[0].translateY as number),
     fading: () =>
-      view!.root.findAll(
-        (node) => node.type === "view" && node.props.style?.animationName?.["0%"].opacity === 0,
-      ).length,
+      view!.root.findAll((node) => node.type === "view" && node.props.style?.opacity !== undefined)
+        .length,
     leave: () => act(() => view!.unmount()),
   };
 };
@@ -86,44 +87,20 @@ test("only the song that comes in enters, while the others make room", () => {
   list.leave();
 });
 
-test("a sort during a slide ends it, and only the rows that change place walk", () => {
-  const list = listOf(false, { sort: "title" });
-  list.show(["a", "c"]);
-  list.show(["a", "b", "c"]);
-  list.show(["c", "b", "a"], { sort: "artist" });
-  assert.equal(list.slides(), false);
-  assert.equal(list.entering(), 0);
-  assert.deepEqual(list.walking(), [100, -100], "b keeps its place and is given nothing");
-  list.leave();
-});
-
-test("a walk ends as plain rows, and a new order halfway replaces it", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
-  const list = listOf(false, { sort: "title" });
-  list.show(["a", "b", "c"]);
-  assert.deepEqual(list.walking(), []);
-  list.show(["c", "b", "a"], { sort: "artist" });
-  act(() => t.mock.timers.tick(320));
-  list.show(["a", "b", "c"], { sort: "title" });
-  assert.deepEqual(list.walking().map(Math.round), [50, -50], "from where each one was");
-  act(() => t.mock.timers.tick(320));
-  assert.equal(list.walking().length, 2, "the first walk's end doesn't cut the second");
-  act(() => t.mock.timers.tick(400));
-  assert.deepEqual(list.walking(), []);
-  assert.deepEqual(list.mounts, ["a", "b", "c"], "no row is drawn anew");
-  list.leave();
-});
-
-test("a list that doesn't tell where its rows are fades in its new order", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
-  const list = listOf(false, { sort: "following" }, false);
-  list.show(["a", "b"]);
-  assert.equal(list.fading(), 0);
-  list.show(["c", "d"], { sort: "hidden" });
-  assert.equal(list.fading(), 2);
-  act(() => t.mock.timers.tick(1000));
-  assert.equal(list.fading(), 0);
-  list.leave();
+test("another order, chosen or come by itself, shows once the old one has faded out", async () => {
+  for (const next of [{ sort: "artist" }, { sort: "title", reorders: true }]) {
+    const list = listOf(false, { sort: "title", reorders: true });
+    list.show(["a", "b", "c"]);
+    assert.equal(list.fading(), 0, "a list not sorted yet gives its rows no style");
+    list.show(["c", "b", "a"], next);
+    assert.equal(list.order(), "abc");
+    assert.equal(list.fading(), 3);
+    assert.equal(list.slides(), false);
+    await act(async () => scope.__waveTimingDone!(true));
+    assert.equal(list.order(), "cba");
+    assert.deepEqual(list.mounts, ["a", "b", "c"], "no row is drawn anew");
+    list.leave();
+  }
 });
 
 test("with Remove animations rows change at once", () => {
@@ -133,7 +110,8 @@ test("with Remove animations rows change at once", () => {
   assert.equal(list.slides(), false);
   assert.equal(list.entering(), 0);
   list.show(["c", "b", "a"], { sort: "artist" });
-  assert.deepEqual(list.walking(), []);
+  assert.equal(list.order(), "cba");
+  assert.equal(list.slides(), false);
   list.leave();
 });
 

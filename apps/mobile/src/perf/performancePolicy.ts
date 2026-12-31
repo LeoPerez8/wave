@@ -1522,6 +1522,9 @@ export const OWN_PRESS: Record<string, Exception> = {
  * on their own, by file, and say why that isn't background work or why it can't move yet.
  */
 export const OWN_DEFERRALS: Record<string, { readonly reason: string }> = {
+  "perf/phoneLegendList.ts": {
+    reason: "Desktop tests only: the frames of the phone it stands for, never in the app.",
+  },
   "motion/flight.ts": {
     reason:
       "A tapped flight takes off once every end its page's one commit lays out has landed, and flies home after the commit that shows its source again (#3308): both within the tap's own turn, with no work of their own. The scheduler would hold them for the very transition they draw.",
@@ -1589,6 +1592,9 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "selection/checkClock.ts#landings": {
+    bound: "one call per mounted row or tile moving into or out of selection, emptied as they land",
+  },
   "nowPlaying/playerCarry.tsx#carries": {
     bound: "one entry each for Now Playing's cover, title and artist, while the player draws them",
   },

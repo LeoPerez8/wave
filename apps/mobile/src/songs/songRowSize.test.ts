@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
+import { createElement, Profiler } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import {
@@ -17,51 +17,62 @@ import {
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const [{ SongRow }, { createSongListModel }, { RowInsetContext }, { FixedRankLabels }] =
-  await loadWithStubs<
-    [
-      typeof import("./SongRow.tsx"),
-      typeof import("./songListModel.ts"),
-      typeof import("./rowInset.ts"),
-      typeof import("./FixedRankLabels.tsx"),
-    ]
-  >(
-    [
-      import.meta.resolve("./SongRow.tsx"),
-      import.meta.resolve("./songListModel.ts"),
-      import.meta.resolve("./rowInset.ts"),
-      import.meta.resolve("./FixedRankLabels.tsx"),
-    ],
-    {
-      ...nativeStubs(),
-      "react-native-reanimated": stubModule(
-        `export * from "${countingReanimated}"; export { default } from "${countingReanimated}"; export const useReducedMotion = () => !!globalThis.waveReduced;`,
-      ),
-      ...iconStubs({
-        IconCircle: "i",
-        IconCircleArrowDownFilled: "i",
-        IconCircleCheckFilled: "i",
-        IconCloudDownload: "i",
-        IconFileOff: "i",
-        IconStarFilled: "i",
-      }),
-      "@/localisation/localisation": stubModule(
-        `export const useLocalisation = () => ({ language: "en", strings: { library: {}, playbackText: {} } });`,
-      ),
-      "@/motion/Press": stubModule(`export const Press = ({ children }) => children;`),
-      "@/theme/useThemeColor": stubModule(`export const useThemeColor = (names) => names;`),
-      "@/catalog/MemberCircle": stubModule(
-        `export const MemberCircle = () => null, MEMBER_CIRCLE_ROW = 24;`,
-      ),
-      "@/catalog/Artwork": stubModule(`export const Artwork = () => null;`),
-      "@/catalog/WavyUnderline": stubModule(
-        `export const WavyUnderline = () => null, usePlayingTitleStyle = () => ({});`,
-      ),
-      "@/catalog/SwipeableRow": stubModule(
-        `export const SwipeableRow = ({ children }) => children, swipeAccessibility = () => ({});`,
-      ),
-    },
-  );
+const [
+  { SongRow },
+  { createSongListModel },
+  { RowInsetContext },
+  { FixedRankLabels },
+  { CHECK_ROOM },
+] = await loadWithStubs<
+  [
+    typeof import("./SongRow.tsx"),
+    typeof import("./songListModel.ts"),
+    typeof import("./rowInset.ts"),
+    typeof import("./FixedRankLabels.tsx"),
+    typeof import("../selection/checkClock.ts"),
+  ]
+>(
+  [
+    import.meta.resolve("./SongRow.tsx"),
+    import.meta.resolve("./songListModel.ts"),
+    import.meta.resolve("./rowInset.ts"),
+    import.meta.resolve("./FixedRankLabels.tsx"),
+    import.meta.resolve("../selection/checkClock.ts"),
+  ],
+  {
+    ...nativeStubs(),
+    "react-native-reanimated": stubModule(
+      `export * from "${countingReanimated}"; export { default } from "${countingReanimated}"; export const useReducedMotion = () => !!globalThis.waveReduced;`,
+    ),
+    ...iconStubs({
+      IconCircle: "i",
+      IconCircleArrowDownFilled: "i",
+      IconCircleCheckFilled: "i",
+      IconCloudDownload: "i",
+      IconFileOff: "i",
+      IconStarFilled: "i",
+    }),
+    "@/localisation/localisation": stubModule(
+      `export const useLocalisation = () => ({ language: "en", strings: { library: {}, playbackText: {} } });`,
+    ),
+    "@/motion/Press": stubModule(`
+        import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
+        export const Press = ({ children, className, style }) =>
+          createElement("view", { className, style }, children);
+      `),
+    "@/theme/useThemeColor": stubModule(`export const useThemeColor = (names) => names;`),
+    "@/catalog/MemberCircle": stubModule(
+      `export const MemberCircle = () => null, MEMBER_CIRCLE_ROW = 24;`,
+    ),
+    "@/catalog/Artwork": stubModule(`export const Artwork = () => null;`),
+    "@/catalog/WavyUnderline": stubModule(
+      `export const WavyUnderline = () => null, usePlayingTitleStyle = () => ({});`,
+    ),
+    "@/catalog/SwipeableRow": stubModule(
+      `export const SwipeableRow = ({ children }) => children, swipeAccessibility = () => ({});`,
+    ),
+  },
+);
 
 const song = {
   kind: "history",
@@ -384,31 +395,23 @@ test("a swipeable song keeps its duration and makes room for checks only on visi
   for (const reduced of [false, true]) {
     screen.waveReduced = reduced;
     screen.waveFontScale = 2;
-    let y = 50;
     resetTimedAnimations();
     act(() => {
-      tree = create(row(false), {
-        createNodeMock: () => ({
-          measureInWindow: (done: (...args: number[]) => void) => done(12, y, 24, 24),
-        }),
-      });
+      tree = create(row(false));
     });
     try {
       const length = textNode(tree.root, "4:09");
       assert.equal(timedAnimations(), 0);
       act(() => tree.update(row(true)));
       assert.equal(textNode(tree.root, "4:09") === length, true);
-      assert.equal(timedAnimations(), reduced ? 0 : 1);
+      assert.equal(timedAnimations(), reduced ? 0 : 2, "the clock's two values");
       act(() => tree.update(row(true, true)));
-      assert.equal(timedAnimations(), reduced ? 0 : 2, "the check itself fades");
+      assert.equal(timedAnimations(), reduced ? 0 : 3, "the check itself fades");
       act(() => tree.update(row(false)));
       assert.equal(textNode(tree.root, "4:09") === length, true);
-      assert.equal(timedAnimations(), reduced ? 0 : 3);
-      y = -500;
-      act(() => tree.update(row(true)));
-      y = 50;
+      assert.equal(timedAnimations(), reduced ? 0 : 5);
       act(() => tree.update(row(false, false, "new")));
-      assert.equal(timedAnimations(), reduced ? 0 : 3);
+      assert.equal(timedAnimations(), reduced ? 0 : 5, "another row in the cell starts nothing");
     } finally {
       act(() => tree.unmount());
       delete screen.waveReduced;
@@ -417,22 +420,20 @@ test("a swipeable song keeps its duration and makes room for checks only on visi
   }
 });
 
-/** What decides where the number [rank] stands: its line, and the room of each cell up to it. */
+/** What decides where the number [rank] stands: the line's box, and how far aside its view is. */
 const rankPlace = (root: Node, rank: number) => {
   const cell = viewOf(textNode(root, rank as never));
-  const line = viewOf(cell);
-  const cells = line.children.filter((child) => typeof child !== "string") as Node[];
-  const room = (node: Node): object => {
-    const drawn =
-      (node.type as unknown) === "view" ? node : node.findAllByType("view" as never)[0]!;
-    const { width, marginRight } = flat(drawn.props.style);
-    return { width, marginRight };
-  };
-  const at = cells.findIndex((child) => child.findAll((node) => node === cell).length > 0);
+  const mover = viewOf(cell);
+  let line = mover;
+  while (flat(line.props.style)["height"] === undefined) line = viewOf(line);
+  const { height, gap } = flat(line.props.style);
+  const [aside] = (flat(mover.props.style)["transform"] ?? [{ translateX: 0 }]) as [
+    { translateX: number | { get: () => number } },
+  ];
+  const x = aside.translateX;
   return {
-    className: line.props.className,
-    line: flat(line.props.style),
-    cells: cells.slice(0, at + 1).map(room),
+    line: { height, gap },
+    aside: typeof x === "number" ? x : x.get(),
   };
 };
 
@@ -463,11 +464,63 @@ test("a ranking's fixed numbers stand where its rows' own do, and move with the 
       });
       assert.deepEqual(fixed, own, `at ${scale}`);
       assert.deepEqual(
-        [own!.rest, own!.opening, own!.selecting].map(({ cells }) => cells.length),
-        [1, 2, 2],
+        [own!.rest, own!.selecting].map(({ aside }) => aside),
+        [0, CHECK_ROOM],
       );
     }
   } finally {
     delete phone.waveFontScale;
+  }
+});
+
+test("entering and leaving selection each render the rows in sight twice: as it starts and as it lands (#3358)", async (t) => {
+  // The checks' clock is the whole app's: what the tests above started ends first.
+  await new Promise((done) => setTimeout(done, 400));
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const props = createSongListModel().row(song, {}, "song");
+  let commits = 0;
+  const list = (selecting: boolean) =>
+    createElement(
+      Profiler,
+      { id: "list", onRender: () => commits++ },
+      Array.from({ length: 12 }, (_, row) =>
+        createElement(SongRow, {
+          ...props,
+          key: row,
+          rowKey: `song:${row}`,
+          selecting,
+          checked: false,
+          onPress: () => {},
+        }),
+      ),
+    );
+  /** What of the rows' views a value moves. */
+  const animated = () => {
+    const moved = (value: unknown): boolean =>
+      typeof (value as { get?: unknown } | null)?.get === "function" ||
+      (Array.isArray(value) && value.some((part) => Object.values(part as object).some(moved)));
+    const styles = tree.root
+      .findAll((node) => (node.type as unknown) === "view")
+      .flatMap((node) => [node.props.style].flat(9) as (object | undefined)[]);
+    const names = styles.flatMap((style) => Object.entries(style ?? {}));
+    return [...new Set(names.filter(([, value]) => moved(value)).map(([name]) => name))].sort();
+  };
+  let tree!: ReactTestRenderer;
+  act(() => void (tree = create(list(false))));
+  try {
+    for (const selecting of [true, false]) {
+      commits = 0;
+      act(() => tree.update(list(selecting)));
+      assert.equal(commits, 1, "the render that starts it");
+      assert.deepEqual(animated(), ["opacity", "transform"], "and nothing that lays out again");
+      act(() => t.mock.timers.tick(389));
+      assert.equal(commits, 1, "nothing renders while it moves");
+      act(() => t.mock.timers.tick(1));
+      assert.equal(commits, 2, "every row lands in one");
+      act(() => t.mock.timers.tick(5_000));
+      assert.equal(commits, 2);
+    }
+  } finally {
+    act(() => tree.unmount());
   }
 });

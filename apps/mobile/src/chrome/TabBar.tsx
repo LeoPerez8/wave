@@ -4,6 +4,7 @@ import { useTabTrigger } from "expo-router/ui";
 import {
   memo,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -37,6 +38,7 @@ import { TabFaces } from "./TabFaces";
 import { useRenderCount } from "@/perf/perf";
 import { requestSearchFocus } from "@/search/focusRequest";
 import { searchButtonGlyph } from "@/search/glyphFlight";
+import { GlassTakenContext } from "@/selection/selectionTravel";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 import { useTabBar } from "@/settings/tabBar";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -332,6 +334,16 @@ function UiTap({
 
 const CORNER = fullRadius(chrome.tabBar);
 
+/** A pill's glass; hidden, but kept, while the selection bar's stands in its place. */
+function PillGlass() {
+  const taken = useContext(GlassTakenContext);
+  return (
+    <View pointerEvents="none" className="absolute inset-0" style={{ opacity: taken ? 0 : 1 }}>
+      <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
+    </View>
+  );
+}
+
 /**
  * The floating glass tab bar the owner arranges: Home and the tabs after it
  * share one pill, and Search, when it's on, sits beside it in a pill of its
@@ -371,7 +383,7 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
         }}
       >
         <View className="flex-1 flex-row">
-          <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
+          <PillGlass />
           <TouchShield />
           <LayoutAnimationConfig skipEntering skipExiting>
             {named.map((tab) => (
@@ -391,7 +403,7 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
         <LayoutAnimationConfig skipEntering skipExiting>
           {search && (
             <Animated.View style={faces.search} entering={enterContent} exiting={leaveContent}>
-              <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
+              <PillGlass />
               <TouchShield />
               <Tab name="search" nameScale={null} onSwitch={onTabTap} onTap={requestSearchFocus} />
             </Animated.View>
