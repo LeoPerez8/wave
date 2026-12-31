@@ -19,6 +19,8 @@ import { changedAbove, rowChange, type RowChange, type ShownList } from "./rowCh
 export type RowMotion = Partial<Pick<ShownList<unknown>, "sort" | "query" | "reorders">> & {
   /** The first row in sight, by key, for a list that keeps it in place as rows above it change. */
   readonly anchor?: (() => string | undefined) | undefined;
+  /** How its rows move, for a list that times it by itself. */
+  readonly moves?: LayoutAnimationFunction | undefined;
 };
 
 const STILL = { initialValues: {}, animations: {} };
@@ -117,7 +119,7 @@ export function useRowMotion<T>(
   return {
     rows,
     wrap,
-    slide: follows ? slide : undefined,
+    slide: follows ? (motion.moves ?? slide) : undefined,
     /** A row's key in the list. */
     listKey,
     /** The same, from its own key. */

@@ -118,3 +118,22 @@ test("with Remove animations every change is there at once", async () => {
   assert.equal(fading("abx"), "");
   assert.equal(glides(), false);
 });
+
+test("the rows Find narrows a list to glide to their places, and none fades in", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000 });
+  await show("abcd", { scope: "songs", query: "" });
+  for (const [rows, query] of [
+    ["bd", "x"],
+    ["d", "xy"],
+    ["bd", "x"],
+  ] as const) {
+    t.mock.timers.tick(10_000);
+    assert.equal(glides(), false);
+    await show(rows, { scope: "songs", arrives: false, query });
+    assert.equal(glides(), true, query);
+    assert.equal(fading(rows), "");
+  }
+  t.mock.timers.tick(10_000);
+  await show("b", { scope: "songs", arrives: false, query: "x" });
+  assert.equal(glides(), false, "a read under the same words just lands");
+});

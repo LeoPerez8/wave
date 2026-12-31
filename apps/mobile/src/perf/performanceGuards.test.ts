@@ -421,6 +421,18 @@ test("no list puts its rows' slide on or takes it off while it shows (#3358)", (
   assert.deepEqual(toggled, []);
 });
 
+test("a song list's moves have one owner (#3358)", () => {
+  // Given both, one stood still while the other had something to show, and the rows snapped.
+  const both = Object.entries(sources)
+    .filter(([, text]) =>
+      [...text.matchAll(/^( *)<SongList\b.*?^\1\/?>/gms)].some(
+        ([list]) => /\smotion=/.test(list) && /\sitemLayoutAnimation=/.test(list),
+      ),
+    )
+    .map(([path]) => path);
+  assert.deepEqual(both, []);
+});
+
 test("no list follows its navigator's state to scroll to the top on a re-tap (#2399)", () => {
   // expo-router's `useScrollToTop` reads the stack's state as it renders: each push onto the
   // stack rendered the list under the new screen again. `useTabScrollToTop` reads it on the tap.

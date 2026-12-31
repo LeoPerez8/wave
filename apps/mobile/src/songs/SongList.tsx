@@ -70,7 +70,7 @@ export type SongListProps<T> = Omit<
      * then takes an animated ref (`useRowDrag`).
      */
     readonly animated?: boolean;
-    /** A transition on the animated list’s positioned cells, outside the row content. */
+    /** A transition on the animated list’s positioned cells, outside the row content. With `motion`, its `moves`. */
     readonly itemLayoutAnimation?: ComponentProps<typeof Animated.View>["layout"];
     /** Follows this order and Find's words: rows then fade, close up and make room as they change. */
     readonly motion?: RowMotion | undefined;
@@ -371,7 +371,7 @@ export function SongList<T>({
       renderItem={row}
       extraData={state}
       recycleItems
-      {...(slides ? { itemLayoutAnimation: itemLayoutAnimation ?? slide } : {})}
+      {...(slides ? { itemLayoutAnimation: slide ?? itemLayoutAnimation } : {})}
       estimatedItemSize={twoLineRowHeight(fontScale)}
       getItemType={(item) => {
         const entry = song(item);

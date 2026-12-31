@@ -33,6 +33,7 @@ const sameKeys = (one: readonly string[], other: readonly string[]): boolean =>
  * - [scope] is what the list shows (a tab): in another one every row fades in and none glides.
  * - [fresh] "still": in another scope the rows just land (a search as it's typed).
  * - [arrives] false, before or after the change: it just lands (a first read from the phone).
+ * - [query] is what Find narrows the list to: under other words the rows glide even as they land.
  *
  * Give the list `moveRow` as its `itemLayoutAnimation`, wrap each row with `decorateRow` (or use
  * `arrivalOf` on a wrapper it has), and put `decorateRow` in its `extraData`.
@@ -44,7 +45,13 @@ export function useRowArrivals<T>(
     scope,
     fresh = "fade",
     arrives = true,
-  }: { scope?: string | undefined; fresh?: "fade" | "still"; arrives?: boolean } = {},
+    query,
+  }: {
+    scope?: string | undefined;
+    fresh?: "fade" | "still";
+    arrives?: boolean;
+    query?: string | undefined;
+  } = {},
 ) {
   const reduced = useReducedMotion();
   const opacity = useSharedValue(1);
@@ -66,12 +73,14 @@ export function useRowArrivals<T>(
     });
   }
   const { added } = batch;
-  const previous = useRef({ added, scope });
+  const previous = useRef({ added, scope, query });
   useLayoutEffect(() => {
     const before = previous.current;
-    previous.current = { added, scope };
+    previous.current = { added, scope, query };
     until.set(
-      arrives && before.scope === scope ? Date.now() + motionDuration(MOTION_MS.skipIn) : 0,
+      (arrives || before.query !== query) && before.scope === scope
+        ? Date.now() + motionDuration(MOTION_MS.skipIn)
+        : 0,
     );
     if (before.added === added) return;
     if (reduced || added.size === 0) {
@@ -80,7 +89,7 @@ export function useRowArrivals<T>(
     }
     opacity.set(0);
     opacity.set(withTiming(1, timingConfig(motionDuration(MOTION_MS.tabSwitch))));
-  }, [keys, added, scope, arrives, reduced, opacity, until]);
+  }, [keys, added, scope, query, arrives, reduced, opacity, until]);
   // Legend List owns the positions. Its animated container stays installed whatever the setting.
   const moveRow = useCallback<LayoutAnimationFunction>(
     (frame) => {

@@ -467,25 +467,25 @@ export function useRowDrag({
   // left to end the drag, so it ends here, with no move.
   const letGo = useCallback(
     (key: string) => {
+      // A song that left the list ends its drag as it began (`abandon`).
+      if (!keysNow.current.includes(key)) return;
+      scheduleOnUI(() => {
+        "worklet";
+        if (session.get()?.key === key || waiting.get() === key)
+          cancelDrag(session, aside, lifted, waiting, translation);
+      });
       headingOffset.set(0);
       setDrag((current) => (current?.key === key ? null : current));
     },
-    [headingOffset],
+    [session, aside, lifted, waiting, translation, headingOffset],
   );
   const unmounted = useCallback(
     (key: string) =>
-      queueMicrotask(() => {
-        // A song that left the list ends its drag as it began (`abandon`).
-        if (!keysNow.current.includes(key)) return;
-        scheduleOnUI(() => {
-          "worklet";
-          if (waiting.get() === key) waiting.set(null);
-          if (session.get()?.key !== key) return;
-          cancelDrag(session, aside, lifted, waiting, translation);
-          scheduleOnRN(letGo, key);
-        });
+      scheduleOnUI(() => {
+        "worklet";
+        if (session.get()?.key === key || waiting.get() === key) scheduleOnRN(letGo, key);
       }),
-    [session, aside, lifted, waiting, translation, letGo],
+    [session, waiting, letGo],
   );
 
   const trackOffset = useCallback((offset: SharedValue<number>) => {
