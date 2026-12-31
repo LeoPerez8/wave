@@ -74,7 +74,8 @@ const [{ PinchableLyrics, useLyricsScaleStyles, useLyricsScaleValue }] = await l
     export const withTiming = (to, _config, done) => ({ to, done });
     export const useScrollOffset = () => ({ get: () => ${shared}.offset, set: () => {} });
     export const scrollTo = (_ref, _x, y) => { ${shared}.scrolls.push(y); ${shared}.offset = y; };
-    export const useAnimatedRef = () => useState(() => ({ name: "laid" }))[0];
+    let refs = 0;
+    export const useAnimatedRef = () => useState(() => ({ name: refs++ % 2 ? "body" : "laid" }))[0];
     export const measure = ref => ${shared}.measured[ref.name] ?? null;
     const ScrollView = props => createElement("scroll", props);
     const View = props => createElement("animated-view", props);
@@ -283,6 +284,27 @@ test("the lyrics scale as one while pinched, and wrap at the new size out of sig
     assert.equal(state.scrolls.at(-1), 700, "the line is back where it was on screen");
     assert.equal(lines().opacity, 1);
     assert.deepEqual(ended, [true]);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("without a sung line the words between the fingers come back under them", async () => {
+  await act(() => scope().setKept!(1));
+  frames = [];
+  const state = scope();
+  state.offset = 300;
+  state.scrolls = [];
+  state.measured = { laid: { pageY: 0, height: 1000 }, body: { pageY: 0, height: 2100 } };
+  const { renderer } = await render({ linesTop: { get: () => 100 } as never });
+  try {
+    state.pinch!.onUpdate({ scale: 1, focalY: 200 });
+    state.pinch!.onUpdate({ scale: 1.5, focalY: 200 });
+    await act(() => state.pinch!.onFinalize());
+    // Lines that wrap more made the lyrics twice as tall at 1.5: 400 px of them are 800 now.
+    state.measured = { laid: { pageY: 0, height: 1500 }, body: { pageY: 0, height: 4100 } };
+    runFrames(10);
+    assert.equal(state.scrolls.at(-1), 700);
   } finally {
     await act(() => renderer.unmount());
   }

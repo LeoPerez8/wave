@@ -1,5 +1,5 @@
 import { fullRadius, MOTION_MS } from "@wave/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
 import { type ScrollViewInstance, View } from "react-native";
 import {
   Easing,
@@ -14,11 +14,11 @@ import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { Press } from "@/motion/Press";
-import { SlidingPill, type PillPlace, type PillPlaceValue } from "@/motion/SlidingPill";
+import { SlidingPill } from "@/motion/SlidingPill";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { selectionTiming } from "./selectionTiming";
-import { measuredBounds } from "./measuredBounds";
+import { measuredBounds, type MeasuredBound } from "./measuredBounds";
 
 // Home sections already supply 12dp above and below each child. Apply this outside
 // the motion slot so clipping its contents never cuts into the touch targets.
@@ -31,11 +31,10 @@ const TINT_EASE = Easing.out(Easing.cubic);
 
 type Swipe = { position: SharedValue<number>; boundary: number };
 
-function Underline({ place, widest }: { place: PillPlaceValue; widest: number }) {
+function Underline(place: Pick<ComponentProps<typeof SlidingPill>, "x" | "width" | "widest">) {
   return (
     <SlidingPill
-      place={place}
-      widest={widest}
+      {...place}
       height={LINE}
       radius={fullRadius(LINE)}
       color={useThemeColor("accent")}
@@ -50,15 +49,11 @@ function SwipeMarker({
   boundary,
   start,
   end,
-}: Swipe & { start: PillPlace; end: PillPlace }) {
-  const place = useDerivedValue(() => {
-    const progress = Math.min(1, Math.max(0, position.get() - boundary));
-    return {
-      x: start.x + (end.x - start.x) * progress,
-      width: start.width + (end.width - start.width) * progress,
-    };
-  });
-  return <Underline place={place} widest={Math.max(start.width, end.width)} />;
+}: Swipe & { start: MeasuredBound; end: MeasuredBound }) {
+  const crossed = useDerivedValue(() => Math.min(1, Math.max(0, position.get() - boundary)));
+  const x = useDerivedValue(() => start.x + (end.x - start.x) * crossed.get());
+  const width = useDerivedValue(() => start.width + (end.width - start.width) * crossed.get());
+  return <Underline x={x} width={width} widest={Math.max(start.width, end.width)} />;
 }
 
 /** A swipe on the page or a remembered choice can select a tab beyond the viewport. */
@@ -76,20 +71,22 @@ export function UnderlinedTabs<Id extends string>({
   swipe?: Swipe;
 }) {
   const strip = useRef<ScrollViewInstance>(null);
-  const bounds = useRef(new Map<Id, PillPlace>());
+  const bounds = useRef(new Map<Id, MeasuredBound>());
   const pressX = useRef(new Map<Id, number>());
-  const [edges, measure] = useState<readonly PillPlace[]>([]);
+  const [edges, measure] = useState<readonly MeasuredBound[]>([]);
   const viewport = useRef(0);
   const content = useRef(0);
   const reduced = useReducedMotion();
-  const underline = useSharedValue<PillPlace>({ x: 0, width: 0 });
+  const underlineX = useSharedValue(0);
+  const underlineWidth = useSharedValue(0);
   const underlineReady = useRef(false);
   const selectedIndex = segments.findIndex((segment) => segment.id === selected);
   const selectedBounds = selectedIndex < 0 ? undefined : edges[selectedIndex];
   useEffect(() => {
     if (selectedBounds === undefined) return;
     if (!underlineReady.current) {
-      underline.set(selectedBounds);
+      underlineX.set(selectedBounds.x);
+      underlineWidth.set(selectedBounds.width);
       underlineReady.current = true;
       return;
     }
@@ -97,8 +94,9 @@ export function UnderlinedTabs<Id extends string>({
       ...timingConfig(reduced ? 0 : motionDuration(MOTION_MS.tabSwitch)),
       easing: TINT_EASE,
     };
-    underline.set(withTiming(selectedBounds, config));
-  }, [reduced, selectedBounds, underline]);
+    underlineX.set(withTiming(selectedBounds.x, config));
+    underlineWidth.set(withTiming(selectedBounds.width, config));
+  }, [reduced, selectedBounds, underlineWidth, underlineX]);
   const reveal = useCallback(
     (animated: boolean) => {
       const tab = bounds.current.get(selected);
@@ -183,7 +181,11 @@ export function UnderlinedTabs<Id extends string>({
         );
       })}
       {!swipe && selectedBounds !== undefined && (
-        <Underline place={underline} widest={Math.max(...edges.map((edge) => edge?.width ?? 0))} />
+        <Underline
+          x={underlineX}
+          width={underlineWidth}
+          widest={Math.max(...edges.map((edge) => edge?.width ?? 0))}
+        />
       )}
       {swipe && edges[0] && edges[1] && <SwipeMarker {...swipe} start={edges[0]} end={edges[1]} />}
     </HeldScrollView>

@@ -164,18 +164,17 @@ function TurningFlap({
   );
 }
 
+/** Cut in halves as the turning one is, which it takes the place of without a pixel moving. */
 function StoppedFlap({ face, size }: { face: string; size: Size }) {
+  const drawn = <Faces faces={[face]} size={size} />;
   return (
     <View style={{ width: size.width, height: size.height }}>
       <Half upper size={size}>
-        {null}
+        {drawn}
       </Half>
       <Half upper={false} size={size}>
-        {null}
+        {drawn}
       </Half>
-      <View style={{ position: "absolute" }}>
-        <Faces faces={[face]} size={size} />
-      </View>
       <Seam size={size} />
     </View>
   );

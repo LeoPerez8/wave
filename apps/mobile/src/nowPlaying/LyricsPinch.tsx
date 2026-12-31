@@ -108,6 +108,8 @@ interface Anchor {
   readonly from: number;
   /** The sung line is what holds still, its place measured as it's laid out ([LyricsPinchHold.at] is then relative to the scale mark). */
   readonly sung: boolean;
+  /** How tall the lyrics were, from the first line on. */
+  readonly tall: number;
   /** The gesture's own scale then: the fingers may have moved before the last pinch ended. */
   readonly began: number;
 }
@@ -230,6 +232,7 @@ export function PinchableLyrics({
   });
 
   const laid = useAnimatedRef<Animated.View>();
+  const body = useAnimatedRef<Animated.View>();
   const laidStyle = useAnimatedStyle(() => ({ height: MARK * scale.get() }));
   /** The size under the fingers, and how much larger that is than the laid-out one. */
   const size = useSharedValue(1);
@@ -258,6 +261,12 @@ export function PinchableLyrics({
     return line === null || mark === null ? null : line.pageY - mark.pageY;
   };
 
+  /** How tall the lyrics are from [linesAt] on; 1 when they can't be measured. */
+  const tallFrom = (linesAt: number): number => {
+    "worklet";
+    return Math.max(1, (measure(body)?.height ?? 0) - linesAt);
+  };
+
   const finish = (held: Anchor): void => {
     "worklet";
     anchor.set(null);
@@ -282,9 +291,10 @@ export function PinchableLyrics({
     const sung = held.sung ? measureSung() : null;
     const now =
       sung === null
-        ? { at: held.hold.at, laidScale: held.from }
-        : { at: sung, laidScale: scale.get() };
-    const y = lyricsPinchScroll(held.hold, { ...now, scale: scale.get() });
+        ? // Between the fingers no line is measured: the lyrics grew about as much above it as in all.
+          { at: held.hold.at, laidScale: held.tall, scale: tallFrom(held.hold.linesAt) }
+        : { at: sung, laidScale: 1, scale: 1 };
+    const y = lyricsPinchScroll(held.hold, now);
     scrollTo(scroll, 0, y, false);
     // Again once the taller lyrics are on screen: the first may have stopped at the old end.
     requestAnimationFrame(() => {
@@ -317,6 +327,7 @@ export function PinchableLyrics({
           hold: { offset: top, at, linesAt: linesTop.get() },
           from: scale.get(),
           sung: sungShows,
+          tall: tallFrom(linesTop.get()),
           began: event.scale,
         };
         anchor.set(held);
@@ -378,6 +389,7 @@ export function PinchableLyrics({
                 style={[MARK_STYLE, laidStyle]}
               />
               <Animated.View
+                ref={body}
                 style={[contentContainerStyle, { transformOrigin: "top left" }, lines]}
               >
                 <Zoom value={zoom}>{children}</Zoom>
