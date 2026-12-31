@@ -7,6 +7,7 @@ import { dateSpineEntries, spineEntries, sortKey, type IndexEntry } from "@wave/
 
 import {
   animationCounts,
+  countingReanimated,
   loadWithStubs,
   nativeStubs,
   resetAnimationCounts,
@@ -20,26 +21,84 @@ interface Pan {
   readonly onUpdate: (event: { y: number }) => void;
   readonly onFinalize: () => void;
 }
-const phone = globalThis as unknown as {
-  __spinePan: Pan;
-  __waveTimingDone?: (finished: boolean) => void;
+/** The phone's two threads: what each has yet to run, and the timings still running. */
+interface Phone {
+  pan: Pan;
+  readonly ui: (() => void)[];
+  readonly js: (() => void)[];
+  onUI: boolean;
+  readonly running: Set<() => void>;
+  removesAnimations: boolean;
+}
+const phone: Phone = {
+  pan: undefined as unknown as Pan,
+  ui: [],
+  js: [],
+  onUI: false,
+  running: new Set(),
+  removesAnimations: false,
 };
+Object.assign(globalThis, { __spinePhone: phone });
 
+const native = nativeStubs();
 const [{ AlphabetSpine }] = await loadWithStubs<[typeof import("./AlphabetSpine.tsx")]>(
   [import.meta.resolve("./AlphabetSpine.tsx")],
   {
-    ...nativeStubs(),
+    ...native,
+    "react-native": stubModule(`
+      export * from ${JSON.stringify(native["react-native"])};
+      export const AccessibilityInfo = { announceForAccessibility: () => {} };
+    `),
+    // As Reanimated sets a value: a new one cancels the timing under way, and a timing already at
+    // its target calls back at once. A set from JavaScript waits for the UI thread.
+    "react-native-reanimated": stubModule(`
+      import { useState } from ${JSON.stringify(import.meta.resolve("react"))};
+      export * from ${JSON.stringify(countingReanimated)};
+      export { default } from ${JSON.stringify(countingReanimated)};
+      const phone = globalThis.__spinePhone;
+      export const withTiming = (to, config, done) => ({ timing: true, to, done, ms: config.duration });
+      const mutable = (value) => {
+        let running;
+        const write = (next) => {
+          const before = running;
+          running = undefined;
+          if (before) {
+            phone.running.delete(before.finish);
+            before.done?.(false);
+          }
+          if (!next?.timing) return void (value = next);
+          if (value === next.to || next.ms === 0 || phone.removesAnimations) {
+            value = next.to;
+            return void next.done?.(true);
+          }
+          const finish = () => {
+            phone.running.delete(finish);
+            running = undefined;
+            value = next.to;
+            next.done?.(true);
+          };
+          value = (value + next.to) / 2;
+          running = { finish, done: next.done };
+          phone.running.add(finish);
+        };
+        const set = (next) => (phone.onUI ? write(next) : phone.ui.push(() => write(next)));
+        return { get: () => value, set };
+      };
+      export const useSharedValue = (initial) => useState(() => mutable(initial))[0];
+    `),
     "react-native-svg": stubModule(
       ["Svg", "Defs", "LinearGradient", "Rect", "Stop"]
         .map((name) => `export const ${name} = "${name}";`)
         .join("\n"),
     ),
     "react-native-gesture-handler": stubModule(`
-      export const usePanGesture = (config) => (globalThis.__spinePan = config);
+      export const usePanGesture = (config) => (globalThis.__spinePhone.pan = config);
       export const GestureDetector = ({ children }) => children;
     `),
     "react-native-worklets": stubModule(
-      `export const scheduleOnRN = (run, ...args) => run(...args);`,
+      `const { ui, js } = globalThis.__spinePhone;
+      export const scheduleOnRN = (run, ...args) => js.push(() => run(...args));
+      export const scheduleOnUI = (run, ...args) => ui.push(() => run(...args));`,
     ),
     "@/chrome/chrome": stubModule(`export const useChromeInset = () => 0;`),
     "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#000000";`),
@@ -77,9 +136,54 @@ const open = async (entries: readonly IndexEntry[]) => {
     words,
     show: (now: readonly IndexEntry[]) => act(() => view.update(spine(now))),
     veiled: () => view.root.findAll((node) => (node.type as unknown) === "Svg").length > 0,
-    leave: () => act(() => view.unmount()),
+    /** How far the curve is open, by its veil; null while it isn't mounted. */
+    opened: () => {
+      const veil = view.root.findAll((node) => (node.type as unknown) === "Svg")[0];
+      let around = veil?.parent;
+      while (around && (around.type as unknown) !== "view") around = around.parent;
+      return around ? (around.props.style[1].opacity as number) : null;
+    },
+    step: () => {
+      const rail = view.root.findAll((node) => node.props.onAccessibilityAction)[0]!;
+      return act(() =>
+        rail.props.onAccessibilityAction({ nativeEvent: { actionName: "increment" } }),
+      );
+    },
+    leave: async () => {
+      await act(() => view.unmount());
+      await settle();
+    },
   };
 };
+
+const onUI = (work: () => void) => {
+  phone.onUI = true;
+  work();
+  phone.onUI = false;
+};
+const runUI = () => {
+  for (const work of phone.ui.splice(0)) onUI(work);
+};
+/** JavaScript's next call, with the render it brings. */
+const runJS = () => act(() => phone.js.shift()?.());
+/** Both threads run what waits for them, without time passing. */
+const settle = async () => {
+  runUI();
+  while (phone.js.length > 0) {
+    await runJS();
+    runUI();
+  }
+};
+/** Every timing under way ends. */
+const elapse = async () => {
+  onUI(() => {
+    for (const finish of phone.running) finish();
+  });
+  await settle();
+};
+const touch = (place: number) => onUI(() => phone.pan.onBegin(over(place)));
+const lift = () => onUI(() => phone.pan.onFinalize());
+
 /** The finger's height over a place: the rail starts a cell above the first. */
 const over = (place: number) => ({ y: 8 + place * 16 + 8 });
 
@@ -94,21 +198,154 @@ for (const [kind, entries] of [
     const atRest = animationCounts().animatedStyles;
     assert.equal(spine.veiled(), false);
 
-    await act(() => phone.__spinePan.onBegin(over(1)));
+    touch(1);
+    await settle();
     assert.equal(spine.veiled(), true);
     assert.deepEqual(spine.words(), still, "the spine's own words make way for the curve's");
     assert.ok(animationCounts().animatedStyles > atRest);
-    await act(() => phone.__spinePan.onUpdate(over(2)));
+    onUI(() => phone.pan.onUpdate(over(2)));
+    await settle();
+    await elapse();
+    assert.equal(spine.opened(), 1);
     assert.deepEqual(spine.jumps, [entries[1]!.letter, entries[2]!.letter]);
 
-    await act(() => {
-      phone.__spinePan.onFinalize();
-      phone.__waveTimingDone?.(true);
-    });
+    lift();
+    await settle();
+    assert.equal(spine.veiled(), true, "still closing");
+    await elapse();
     assert.equal(spine.veiled(), false, "closed, it is gone");
     assert.deepEqual(spine.words(), still);
     await spine.leave();
   });
+
+/** A touch after whatever came before opens the curve from closed, and its lift closes it. */
+const opensAndCloses = async (spine: Awaited<ReturnType<typeof open>>) => {
+  touch(3);
+  await settle();
+  await elapse();
+  assert.equal(spine.opened(), 1);
+  lift();
+  await settle();
+  await elapse();
+  assert.equal(spine.opened(), null);
+};
+
+test("a tap that ends before the curve mounts leaves nothing open", async () => {
+  const spine = await open(letters);
+  touch(1);
+  lift();
+  await settle();
+  await elapse();
+  assert.equal(spine.opened(), null);
+  assert.deepEqual(spine.jumps, [letters[1]!.letter]);
+  await opensAndCloses(spine);
+  await spine.leave();
+});
+
+test("a finger that lifts as the curve mounts leaves nothing open", async () => {
+  const spine = await open(letters);
+  touch(1);
+  await runJS();
+  assert.equal(spine.opened(), 0, "mounted, its opening still on the way to the UI thread");
+  lift();
+  await settle();
+  await elapse();
+  assert.equal(spine.opened(), null);
+  await opensAndCloses(spine);
+  await spine.leave();
+});
+
+test("a curve that mounts while the last one closes leaves nothing open", async () => {
+  const spine = await open(letters);
+  touch(1);
+  await settle();
+  await elapse();
+  lift();
+  await runJS();
+  await spine.step();
+  assert.equal(spine.opened(), null, "a screen-reader step takes the curve away");
+  touch(2);
+  lift();
+  await settle();
+  await elapse();
+  assert.equal(spine.opened(), null);
+  await opensAndCloses(spine);
+  await spine.leave();
+});
+
+test("with Remove animations the curve goes at each lift and opens again at each touch", async () => {
+  phone.removesAnimations = true;
+  const spine = await open(letters);
+  for (let time = 0; time < 3; time++) await opensAndCloses(spine);
+  await spine.leave();
+  phone.removesAnimations = false;
+});
+
+for (const [when, before] of [
+  ["before JavaScript has heard of the first", () => Promise.resolve()],
+  ["as the first one's curve mounts", runJS],
+  [
+    "once the first one's curve is there",
+    async () => {
+      await runJS();
+      runUI();
+    },
+  ],
+] as const)
+  test(`a second touch right after a tap opens the curve, ${when}`, async () => {
+    const spine = await open(letters);
+    touch(1);
+    lift();
+    await before();
+    touch(2);
+    await settle();
+    await elapse();
+    assert.equal(spine.opened(), 1);
+    lift();
+    await settle();
+    await elapse();
+    assert.equal(spine.opened(), null);
+    await spine.leave();
+  });
+
+test("JavaScript catching up in one render still opens the second touch's curve", async () => {
+  const spine = await open(letters);
+  touch(1);
+  await runJS();
+  runUI();
+  lift();
+  touch(2);
+  await act(() => {
+    for (const work of phone.js.splice(0)) work();
+  });
+  await settle();
+  await elapse();
+  assert.equal(spine.opened(), 1);
+  lift();
+  await settle();
+  await elapse();
+  assert.equal(spine.opened(), null);
+  await spine.leave();
+});
+
+test("a touch as the curve closes opens it again from where it is", async () => {
+  const spine = await open(letters);
+  touch(1);
+  await settle();
+  await elapse();
+  lift();
+  await settle();
+  touch(2);
+  assert.equal(spine.opened(), 0.75);
+  await settle();
+  await elapse();
+  assert.equal(spine.opened(), 1);
+  lift();
+  await settle();
+  await elapse();
+  assert.equal(spine.opened(), null);
+  await spine.leave();
+});
 
 test("another order gathers the old places into the new ones, and then only those are there", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
