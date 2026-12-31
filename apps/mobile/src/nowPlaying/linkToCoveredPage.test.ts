@@ -69,7 +69,7 @@ const [yt] = await loadWithStubs<[typeof import("../ytmusic/routes.ts")]>(
     "@/motion/pageFlight": { withFlight: "(query) => query" },
     "@/library/routes": {
       ...routesStub,
-      pushOrUncover: `(href, underneath) => globalThis.__covered.events.push(underneath ? "uncovers" : "push " + href)`,
+      pushOrUncover: `(href, underneath, noting = () => {}) => (noting(), globalThis.__covered.events.push(underneath ? "uncovers" : "push " + href))`,
     },
   }),
 );

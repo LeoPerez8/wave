@@ -121,12 +121,18 @@ const noteOpening = <S extends DetailScreen>(
 
 /**
  * Pushes [href], or nothing when its page is [underneath] already: a link from Now Playing to it
- * only uncovers it, rather than stacking it again (#2894).
+ * only uncovers it, rather than stacking it again (#2894). [noting] what the page reads as it
+ * mounts happens only if it opens: one on its way, still unseen, has yet to read its own.
  */
-export const pushOrUncover = (href: Href, underneath: boolean): void => {
-  if (opensUnseen(String(href))) return;
+export const pushOrUncover = (
+  href: string,
+  underneath: boolean,
+  noting: () => void = () => {},
+): void => {
+  if (opensUnseen(href)) return;
+  noting();
   if (underneath) revealNowPlayingLink(activeTiming()?.id);
-  else router.push(href);
+  else router.push(href as Href);
 };
 
 /**
@@ -142,15 +148,15 @@ const open = <S extends DetailScreen>(
   query = "",
   again = false,
 ): void => {
-  // Before it notes its row: the page on its way reads its own as it mounts.
-  if (opensUnseen(query)) return;
-  if (screen === "album" && /\/artist\//.test(currentRoute.get().pathname)) {
-    continueTiming("albumLink", detailPath(currentRoute.get().pathname, screen, id));
-  }
-  noteOpening(screen, known);
   pushOrUncover(
-    detailHref(screen, id, query) as Href,
+    detailHref(screen, id, query),
     !again && isDetailPath(currentPath(), screen, id),
+    () => {
+      if (screen === "album" && /\/artist\//.test(currentRoute.get().pathname)) {
+        continueTiming("albumLink", detailPath(currentRoute.get().pathname, screen, id));
+      }
+      noteOpening(screen, known);
+    },
   );
 };
 

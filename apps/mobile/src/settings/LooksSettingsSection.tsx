@@ -13,7 +13,6 @@ import {
   type LookPreviewOrigin,
   type YourLookCard,
 } from "@wave/core";
-import { router } from "expo-router";
 import { useCallback, useRef, type ComponentRef, type ReactNode } from "react";
 import { View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
@@ -59,6 +58,7 @@ import {
   useYourLooksRow,
 } from "./looks";
 import type { RevealCardPlace } from "./themeReveal";
+import { router } from "@/lib/timingRouter";
 import { waveAccountAvailable } from "./waveAccount";
 
 /** A card's button: as wide as its screen, and tall enough for the screen and its lines (IconButton is square otherwise). */
