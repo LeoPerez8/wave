@@ -3,14 +3,13 @@ import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { Canvas, Circle, SweepGradient, vec } from "@shopify/react-native-skia";
 import Animated, {
+  LayoutAnimationConfig,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { useEffect } from "react";
-import type { GestureResponderEvent } from "react-native";
 import {
   MOTION_MS,
   isDefaultThemeState,
@@ -29,8 +28,12 @@ import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { IconButton } from "@/components/IconButton";
 import { pressedRect } from "@/motion/pressedRect";
-import { MotionSlot } from "@/motion/MotionSlot";
-import { timingConfig } from "@/motion/motionDuration";
+import { Crossfade } from "@/motion/Crossfade";
+import { MotionPresence } from "@/motion/MotionPresence";
+import { enterContent, leaveContent, MotionSlot } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
+import { visibleCellTransition } from "@/motion/visibleCellTransition";
 import { showAlert } from "@/overlay/alert";
 import { CardHeading } from "@/overlay/CardHeading";
 import { MenuChoices } from "@/overlay/MenuChoices";
@@ -38,7 +41,7 @@ import { openOverlay } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
 import { WaveNative } from "@/native/waveNative";
 import { appLog } from "@/log/appLog";
-import { rememberThemeRevealOrigin } from "./themeReveal";
+import { rememberThemeTouch } from "./themeReveal";
 
 import { HUE_STOPS, openColourPicker } from "./ColourPicker";
 import { removeSavedInk, resetTheme, setSavedInk, setThemeSwatch, useThemeState } from "./theme";
@@ -62,7 +65,9 @@ function SwatchDot({ swatch }: { swatch: { colour: string; mark: string; selecte
   const animatedStyle = useAnimatedStyle(() => ({ backgroundColor: colour.get() }));
   useEffect(() => {
     colour.set(
-      reduced ? swatch.colour : withTiming(swatch.colour, timingConfig(MOTION_MS.tabSwitch)),
+      reduced
+        ? swatch.colour
+        : withTiming(swatch.colour, timingConfig(motionDuration(MOTION_MS.tabSwitch))),
     );
   }, [colour, reduced, swatch.colour]);
   return (
@@ -71,9 +76,7 @@ function SwatchDot({ swatch }: { swatch: { colour: string; mark: string; selecte
         swatch.selected ? "border-2 border-foreground" : "border border-separator"
       }`}
       style={[{ width: SWATCH, height: SWATCH }, animatedStyle]}
-      onTouchStart={(event: GestureResponderEvent) =>
-        rememberThemeRevealOrigin(event.nativeEvent.pageX, event.nativeEvent.pageY)
-      }
+      onTouchStart={rememberThemeTouch}
     >
       {swatch.selected ? (
         <MotionSlot swapKey="selected">
@@ -244,27 +247,34 @@ function CustomSwatch({
       style={{ width: TARGET, height: TARGET }}
     >
       <View className="items-center justify-center" style={{ width: SWATCH, height: SWATCH }}>
-        <Canvas style={{ position: "absolute", width: SWATCH, height: SWATCH }}>
-          {custom.colour === null ? (
-            <Circle cx={r} cy={r} r={r}>
-              <SweepGradient c={vec(r, r)} colors={HUE_STOPS} />
-            </Circle>
-          ) : (
-            <>
-              <Circle cx={r} cy={r} r={r - RIM / 2} style="stroke" strokeWidth={RIM}>
+        {/* What was picked, not the colour as drawn: Light and Dark tone it differently. */}
+        <Crossfade
+          swapKey={custom.colour === null ? "wheel" : (custom.picked ?? custom.colour)}
+          duration={MOTION_MS.tabSwitch}
+          style={{ position: "absolute", width: SWATCH, height: SWATCH }}
+        >
+          <Canvas style={{ width: SWATCH, height: SWATCH }}>
+            {custom.colour === null ? (
+              <Circle cx={r} cy={r} r={r}>
                 <SweepGradient c={vec(r, r)} colors={HUE_STOPS} />
               </Circle>
-              <Circle cx={r} cy={r} r={r - RIM - 1} color={custom.colour} />
-            </>
-          )}
-        </Canvas>
-        {custom.selected && custom.mark !== null ? (
+            ) : (
+              <>
+                <Circle cx={r} cy={r} r={r - RIM / 2} style="stroke" strokeWidth={RIM}>
+                  <SweepGradient c={vec(r, r)} colors={HUE_STOPS} />
+                </Circle>
+                <Circle cx={r} cy={r} r={r - RIM - 1} color={custom.colour} />
+              </>
+            )}
+          </Canvas>
+        </Crossfade>
+        <MotionPresence shown={custom.selected && custom.mark !== null}>
           <IconCheck
             size={SWATCH_CHECK.size}
             strokeWidth={SWATCH_CHECK.stroke}
-            color={custom.mark}
+            color={custom.mark ?? "transparent"}
           />
-        ) : null}
+        </MotionPresence>
       </View>
     </IconButton>
   );
@@ -279,6 +289,13 @@ export function ColourRow({ row, label }: { row: ThemeSwatchRow; label: string }
   const chosen = row.swatches.find((swatch) => swatch.selected);
   const saved = row.saved.find((swatch) => swatch.selected);
   const { custom, group } = row;
+  const reduced = useReducedMotion();
+  const layout = reduced ? undefined : visibleCellTransition;
+  const name = custom?.selected
+    ? strings.settings.custom
+    : saved !== undefined
+      ? strings.settings.saved
+      : chosen?.label;
   return (
     <View>
       <View className="pt-3" accessibilityRole="radiogroup" accessibilityLabel={label}>
@@ -286,30 +303,41 @@ export function ColourRow({ row, label }: { row: ThemeSwatchRow; label: string }
           <Text variant="body" weight={400} className="flex-1">
             {label}
           </Text>
-          <Text variant="body" weight={400} tone="secondary" tabular>
-            {custom?.selected
-              ? strings.settings.custom
-              : saved !== undefined
-                ? strings.settings.saved
-                : chosen?.label}
-          </Text>
+          <MotionSwap swapKey={name} align="end">
+            <Text variant="body" weight={400} tone="secondary" tabular>
+              {name}
+            </Text>
+          </MotionSwap>
         </View>
-        <View className="-mx-1.5 flex-row flex-wrap py-1">
-          {row.swatches.map((swatch) => (
-            <Swatch key={swatch.id} swatch={swatch} group={group} />
-          ))}
-          {custom !== null ? (
-            <>
-              {row.saved.map((swatch, index) => (
-                <SavedSwatch key={swatch.hex} swatch={swatch} group={group} index={index} />
+        <View className="-mx-1.5">
+          <MotionSlot>
+            <View className="flex-row flex-wrap py-1">
+              {row.swatches.map((swatch) => (
+                <Swatch key={swatch.id} swatch={swatch} group={group} />
               ))}
-              <CustomSwatch
-                custom={custom}
-                group={group}
-                current={custom.colour ?? saved?.hex ?? chosen?.colour ?? "#000000"}
-              />
-            </>
-          ) : null}
+              {custom !== null ? (
+                <LayoutAnimationConfig skipEntering>
+                  {row.saved.map((swatch, index) => (
+                    <Animated.View
+                      key={swatch.hex}
+                      layout={layout}
+                      entering={reduced ? undefined : enterContent}
+                      exiting={reduced ? undefined : leaveContent}
+                    >
+                      <SavedSwatch swatch={swatch} group={group} index={index} />
+                    </Animated.View>
+                  ))}
+                  <Animated.View key="custom" layout={layout}>
+                    <CustomSwatch
+                      custom={custom}
+                      group={group}
+                      current={custom.colour ?? saved?.hex ?? chosen?.colour ?? "#000000"}
+                    />
+                  </Animated.View>
+                </LayoutAnimationConfig>
+              ) : null}
+            </View>
+          </MotionSlot>
         </View>
       </View>
       <Hairline />
@@ -334,13 +362,15 @@ export function ThemeSettingsSection() {
       {rows.map((row) => (
         <ColourRow key={row.group} row={row} label={ROW_LABEL[row.group as ThemeGroup](strings)} />
       ))}
-      <SettingsActionRow
-        label={strings.settings.resetToDefaults}
-        leadingHairline={false}
-        disabled={isDefaultThemeState(state)}
-        onPress={() => void resetTheme(showAlert)}
-        note={strings.settings.cardsGroupsSeparatorsAndTextFollowThe}
-      />
+      <View onTouchStart={rememberThemeTouch}>
+        <SettingsActionRow
+          label={strings.settings.resetToDefaults}
+          leadingHairline={false}
+          disabled={isDefaultThemeState(state)}
+          onPress={() => void resetTheme(showAlert)}
+          note={strings.settings.cardsGroupsSeparatorsAndTextFollowThe}
+        />
+      </View>
     </View>
   );
 }

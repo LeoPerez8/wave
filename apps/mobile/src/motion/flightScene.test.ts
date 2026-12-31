@@ -84,7 +84,7 @@ test("Back half way turns it round from where it is", async () => {
   await pass(300);
   await act(async () => leaveFlight(key));
   const flight = flights.get().get(key)!;
-  assert.equal(flight.heading, "from");
+  assert.equal(flight.towards, "from");
   assert.equal(flight.progress.get(), 0.5);
   await pass(300);
   assert.equal(stage(key), undefined);

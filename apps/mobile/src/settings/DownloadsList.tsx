@@ -1,15 +1,17 @@
-import { useReducedMotion } from "@/motion/motionDuration";
+import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import { useLegendListRef } from "@/lib/legendListRef";
 import { Text } from "@/components/Text";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
-import { MotionSlot } from "@/motion/MotionSlot";
+import { MotionMark, usePresence } from "@/motion/MotionPresence";
+import { enterContent, leaveContent, MotionSlot } from "@/motion/MotionSlot";
 import { rowTransition } from "@/motion/rowTransition";
 import {
   downloadListRows,
   downloadRunGroupLine,
   downloadRunLines,
   failedDownloadRows,
+  MOTION_MS,
   queuedDownloadsSummary,
   reorderShift,
   sameQueuedDownload,
@@ -36,12 +38,18 @@ import {
 } from "react";
 import { View, type AccessibilityActionEvent } from "react-native";
 import type { usePanGesture } from "react-native-gesture-handler";
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import Animated, {
+  LayoutAnimationConfig,
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 
 import { CELL, grid } from "@/catalog/grid";
 import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { Hairline } from "@/catalog/Hairline";
-import { REORDER_HANDLE_ROOM, ReorderHandle } from "@/components/RowReorder";
+import { glide, REORDER_HANDLE_ROOM, ReorderHandle } from "@/components/RowReorder";
 import { TextButton } from "@/components/TextButton";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { DownloadRunPanel, RunBar } from "@/settings/DownloadRunPanel";
@@ -105,11 +113,25 @@ function WifiWaitLine() {
   const { strings } = useLocalisation();
   const jobs = useSyncExternalStore(journal.subscribe, journal.get);
   const line = wifiWaitLine(jobs, strings);
-  if (line === null) return null;
+  const reduced = useReducedMotion();
   return (
-    <Text accessibilityLiveRegion="polite" variant="subheadline" tone="secondary" className="mb-1">
-      {line}
-    </Text>
+    <LayoutAnimationConfig skipEntering>
+      {line !== null && (
+        <Animated.View
+          entering={reduced ? undefined : enterContent}
+          exiting={reduced ? undefined : leaveContent}
+        >
+          <Text
+            accessibilityLiveRegion="polite"
+            variant="subheadline"
+            tone="secondary"
+            className="mb-1"
+          >
+            {line}
+          </Text>
+        </Animated.View>
+      )}
+    </LayoutAnimationConfig>
   );
 }
 
@@ -154,6 +176,7 @@ const QueuedDownloadRow = memo(
     const { strings } = useLocalisation();
     const { song, cancel } = queued;
     const line = useQueuedDownloadLine(queued);
+    const cancelAt = usePresence(queued.id, cancel !== null);
     return (
       <DownloadSongRow
         song={song}
@@ -162,12 +185,13 @@ const QueuedDownloadRow = memo(
         accessibilityActions={onAccessibilityAction === undefined ? [] : moveActions(index, count)}
         onAccessibilityAction={onAccessibilityAction}
       >
-        {cancel !== null && (
-          <TextButton
-            motion="none"
-            label={strings.settings.cancel}
-            onPress={() => cancelQueuedDownload(queued)}
-          />
+        {cancelAt !== undefined && (
+          <MotionMark at={cancelAt} fades>
+            <TextButton
+              label={strings.settings.cancel}
+              onPress={() => cancelQueuedDownload(queued)}
+            />
+          </MotionMark>
         )}
         <HandleSlot handle={handle} />
       </DownloadSongRow>
@@ -205,6 +229,7 @@ function DownloadGroupHeader({
   onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
 }) {
   const { language } = useLocalisation();
+  const reduced = useReducedMotion();
   const line =
     progress === undefined ? group.line : downloadRunGroupLine(progress, language, group.paused);
   return (
@@ -235,11 +260,16 @@ function DownloadGroupHeader({
         <HandleSlot handle={handle} />
       </View>
       <DownloadGroupControls group={group.key} compact />
-      {progress !== undefined && (
-        <View style={{ paddingTop: CELL, paddingBottom: CELL / 2 }}>
-          <RunBar fraction={downloadRunLines(progress).fraction} />
-        </View>
-      )}
+      <LayoutAnimationConfig skipEntering>
+        {progress !== undefined && (
+          <Animated.View
+            entering={reduced ? undefined : enterContent}
+            style={{ paddingTop: CELL, paddingBottom: CELL / 2 }}
+          >
+            <RunBar fraction={downloadRunLines(progress).fraction} />
+          </Animated.View>
+        )}
+      </LayoutAnimationConfig>
       <Hairline />
     </View>
   );
@@ -259,11 +289,28 @@ function SteppingAside({
   rowDrag: DownloadRowDrag;
   children: ReactNode;
 }) {
-  const style = useAnimatedStyle(() => {
-    const dragged = from.get();
-    const shift = dragged === -1 ? 0 : reorderShift({ index, from: dragged, to: to.get() });
-    return { transform: [{ translateY: shift * step.get() }] };
-  });
+  const aside = useSharedValue(0);
+  useAnimatedReaction(
+    () => {
+      const dragged = from.get();
+      return dragged === -1
+        ? null
+        : reorderShift({ index, from: dragged, to: to.get() }) * step.get();
+    },
+    (shift, before) => {
+      if (shift === before) return;
+      // A row the list mounts under the drag is already where it stands aside.
+      aside.set(
+        shift === null || before === null
+          ? (shift ?? 0)
+          : withTiming(shift, glide(MOTION_MS.rowRemoval)),
+      );
+    },
+  );
+  // Read with the drag itself: a drop puts every row back in the frame the new order renders.
+  const style = useAnimatedStyle(() => ({
+    transform: [{ translateY: from.get() === -1 ? 0 : aside.get() }],
+  }));
   return <Animated.View style={style}>{children}</Animated.View>;
 }
 
@@ -442,6 +489,23 @@ function LiftedCopy({
   );
 }
 
+/**
+ * A failed row, fading in when Show Failures brings it ([arrives]) and out as it's retried,
+ * removed or collapsed. One scrolled to is simply there.
+ */
+function FailedPlace({ arrives, children }: { arrives: () => boolean; children: ReactElement }) {
+  const reduced = useReducedMotion();
+  const [fades] = useState(arrives);
+  return (
+    <Animated.View
+      entering={fades && !reduced ? enterContent : undefined}
+      exiting={reduced ? undefined : leaveContent}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 /** A row of the page's list: the songs on their way (and their groups), then the failed section. */
 type PageRow = DownloadListRow<NativeYtSong> | FailedListRow<NativeYtSong>;
 
@@ -469,7 +533,15 @@ export function DownloadsList({ header }: { header: ReactElement }) {
   const groupProgress = run.progress.groups;
   const failed = useFailedDownloads();
   const [failedShown, setFailedShown] = useState(false);
-  const toggleFailed = useCallback(() => setFailedShown((shown) => !shown), []);
+  const failedShownAt = useRef(Number.NEGATIVE_INFINITY);
+  const toggleFailed = useCallback(() => {
+    failedShownAt.current = performance.now();
+    setFailedShown((shown) => !shown);
+  }, []);
+  const failedArrives = useCallback(
+    () => performance.now() - failedShownAt.current < motionDuration(MOTION_MS.tabSwitch),
+    [],
+  );
   // With YT Music off Wave asks YouTube for nothing, covers included.
   const covers = useYtMusicEnabled();
   const rows = useMemo(() => downloadListRows(list), [list]);
@@ -493,9 +565,17 @@ export function DownloadsList({ header }: { header: ReactElement }) {
         return <FailedSectionHeader row={item} failed={failed} onToggle={toggleFailed} />;
       }
       if (item.kind === "failedGroup")
-        return <FailedGroupHeader row={item} first={item === failedRows[1]} />;
+        return (
+          <FailedPlace arrives={failedArrives}>
+            <FailedGroupHeader row={item} first={item === failedRows[1]} />
+          </FailedPlace>
+        );
       if (item.kind === "failedSong") {
-        return <FailedDownloadRow failed={item.failed} covers={covers} />;
+        return (
+          <FailedPlace arrives={failedArrives}>
+            <FailedDownloadRow failed={item.failed} covers={covers} />
+          </FailedPlace>
+        );
       }
       if (item.kind === "downloading") {
         return <QueuedDownloadRow queued={item.queued} covers={covers} handle="room" />;
@@ -536,7 +616,18 @@ export function DownloadsList({ header }: { header: ReactElement }) {
         />
       );
     },
-    [covers, drag, rowDrag, moveSong, moveGroup, failed, failedRows, toggleFailed, groupProgress],
+    [
+      covers,
+      drag,
+      rowDrag,
+      moveSong,
+      moveGroup,
+      failed,
+      failedRows,
+      toggleFailed,
+      failedArrives,
+      groupProgress,
+    ],
   );
   // Legend List renders a row again only when its item or extraData changes.
   const rowState = useMemo(

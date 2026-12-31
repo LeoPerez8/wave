@@ -151,7 +151,7 @@ export function usePodiumFlight(bars: readonly PodiumBar[], edge: number) {
   const [labels] = useState(() => new Map<string, ComponentRef<typeof View> | null>());
   const [flown, setFlown] = useState({ key: "", family: "" });
   const barsAway = useFlightAway(flown.key, "scene", "from");
-  const labelAway = useFlightAway(flown.key, "title", "from");
+  const labelAway = useFlightAway(flown.key, "name", "from");
   const latest = useRef(bars);
   useLayoutEffect(() => {
     latest.current = bars;
@@ -201,7 +201,7 @@ export function usePodiumFlight(bars: readonly PodiumBar[], edge: number) {
         />
       ),
       parts: {
-        title: {
+        name: {
           draw: { text: genreFamilyName(tapped.family.name, strings), weight: 400 },
           from: { at: text("name", FOOTNOTE_SIZE), size: FOOTNOTE_SIZE },
           window: [0.05, 0.7],

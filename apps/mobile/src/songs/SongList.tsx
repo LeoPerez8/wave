@@ -19,7 +19,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { useLegendListRef } from "@/lib/legendListRef";
-import { AlphabetSpine } from "@/catalog/AlphabetSpine";
+import { ListSpine } from "@/catalog/ListSpine";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
@@ -39,6 +39,7 @@ import { RowInsetContext } from "./rowInset";
 import type { SongRowActions } from "./SongRow";
 import { useSongRows, type SongRowsOptions } from "./useSongRows";
 import { RankNumber } from "@/catalog/RankNumber";
+import { useRowMotion, type RowMotion } from "./useRowMotion";
 import { useStagedRows } from "./stagedRows";
 import { useMiniPlayerClearance } from "./miniPlayerClearance";
 import type { SongListEntry } from "./songListSources";
@@ -63,6 +64,8 @@ export type SongListProps<T> = Omit<
     readonly animated?: boolean;
     /** A transition on the animated list’s positioned cells, outside the row content. */
     readonly itemLayoutAnimation?: ComponentProps<typeof Animated.View>["layout"];
+    /** Follows this order and Find's words: rows then fade, close up and make room as they change. */
+    readonly motion?: RowMotion | undefined;
     /** Optional transitions for rows entering or leaving a live ranking. */
     readonly itemEntering?: ComponentProps<typeof Animated.View>["entering"];
     readonly itemExiting?: ComponentProps<typeof Animated.View>["exiting"];
@@ -187,6 +190,7 @@ export function SongList<T>({
   itemLayoutAnimation,
   itemEntering,
   itemExiting,
+  motion,
   lifted,
   extraData,
   stagedRows = false,
@@ -203,6 +207,7 @@ export function SongList<T>({
   const listRef = useLegendListRef(ref);
   const clearance = useMiniPlayerClearance(listRef, list);
   const given = useStagedRows(data, stagedRows, windowHeight, fontScale);
+  const { wrap, slide } = useRowMotion(data, keyExtractor, motion);
   const selecting = selection?.selecting === true;
   // TalkBack's drag-select: "Select to here" on each row the list can check, while selecting.
   const selectToLabel =
@@ -273,7 +278,7 @@ export function SongList<T>({
   );
   const row = useCallback(
     (props: LegendListRenderItemProps<T>) => {
-      const content = placed(props);
+      const content = wrap(placed(props), keyExtractor(props.item, props.index));
       return (
         <SpineRow inset={inset}>
           {itemEntering !== undefined || itemExiting !== undefined ? (
@@ -286,7 +291,7 @@ export function SongList<T>({
         </SpineRow>
       );
     },
-    [placed, inset, itemEntering, itemExiting],
+    [placed, wrap, keyExtractor, inset, itemEntering, itemExiting],
   );
   // Legend List draws a mounted row again only when its item or this changes, and a disc's head and
   // what a list wraps its rows in (`decorateRow`) are as tall as the text makes them (#2755).
@@ -339,7 +344,7 @@ export function SongList<T>({
       renderItem={row}
       extraData={state}
       recycleItems
-      {...(animated ? { itemLayoutAnimation } : {})}
+      {...(animated ? { itemLayoutAnimation: itemLayoutAnimation ?? slide } : {})}
       estimatedItemSize={twoLineRowHeight(fontScale)}
       getItemType={(item) => {
         const entry = song(item);
@@ -393,16 +398,7 @@ export function SongList<T>({
           </GestureDetector>
         )}
       </RowInsetContext>
-      {spine?.show && (
-        <AlphabetSpine
-          backdropId={spine.backdropId}
-          entries={spine.entries}
-          onJump={spine.onJump}
-          topRow={spine.topRow}
-          headHeight={spine.headHeight}
-          scroll={spine.scroll}
-        />
-      )}
+      <ListSpine spine={spine} />
       {lifted != null && (
         <Animated.View
           pointerEvents="none"

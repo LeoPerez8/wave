@@ -6,6 +6,8 @@ import Animated, { FadeIn, FadeOut, ReduceMotion, useReducedMotion } from "react
 
 import { CELL } from "@/catalog/grid";
 import { TextButton } from "@/components/TextButton";
+import { MotionGlyph } from "@/motion/MotionGlyph";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { useListPillOnScreen } from "@/components/listPills";
 
 /** The pill's height. */
@@ -77,10 +79,12 @@ export function FloatingPillLook({
         >
           {(color) => (
             <>
-              <Arrow size={16} color={color} strokeWidth={2} />
-              <Text variant="subheadline" weight={500} tone="none" style={{ color }}>
-                {label}
-              </Text>
+              <MotionGlyph icon={Arrow} size={16} color={color} strokeWidth={2} />
+              <MotionSwap swapKey={label} align="center" hug>
+                <Text variant="subheadline" weight={500} tone="none" style={{ color }}>
+                  {label}
+                </Text>
+              </MotionSwap>
             </>
           )}
         </TextButton>,

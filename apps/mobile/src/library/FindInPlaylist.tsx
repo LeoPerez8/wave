@@ -7,6 +7,7 @@ import {
   findScrollOnPin,
   hasFindQuery,
   joinArtists,
+  MOTION_MS,
   type FindableList,
   type FindableListKind,
   type PlaylistFindText,
@@ -31,6 +32,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { freeTurnEffect } from "@/lib/backgroundWork";
 import { namedWork, runSteps } from "@/lib/stepped";
 import { useLocalisation } from "@/localisation/localisation";
+import { Crossfade } from "@/motion/Crossfade";
 import { SearchField } from "@/search/SearchField";
 import { useKeepFindVisible } from "@/settings/keepFindVisible";
 
@@ -43,6 +45,8 @@ import { appRuntime } from "./runtime";
  * down, as in Apple Music (unless Keep Find Field Visible pins it).
  */
 const FIND_FIELD_HEIGHT = grid.row + CELL;
+/** How far over the list the line under a pinned field is. */
+export const FIND_LINE_ABOVE = CELL;
 
 /** Where a list whose field sits under its tabs opens: at its top, the field in its tab. */
 const IN_TAB = { initialOffset: 0, minHeight: undefined } as const;
@@ -338,7 +342,9 @@ export function FindHead({
     <>
       {!find.pinned && <FindField find={find} of={of} aside={aside} />}
       {lead}
-      {head === "header" ? header : head === "noMatch" ? <NoMatch of={of} /> : null}
+      <Crossfade swapKey={head ?? "found"} duration={MOTION_MS.searchCrossfade}>
+        {head === "header" ? header : head === "noMatch" ? <NoMatch of={of} /> : null}
+      </Crossfade>
     </>
   );
 }

@@ -30,7 +30,8 @@ const loadLooks = async (
   {
     launchThemeSaved = false,
     appliedAlias = null,
-  }: { launchThemeSaved?: boolean; appliedAlias?: string | null } = {},
+    animations = 1,
+  }: { launchThemeSaved?: boolean; appliedAlias?: string | null; animations?: number } = {},
 ) => {
   const id = ++fixtureId;
   const boundary = `data:text/javascript,${encodeURIComponent(`
@@ -41,7 +42,7 @@ const loadLooks = async (
       setItemSync: (key, value) => kept.set(key, value),
       removeItemSync: key => kept.delete(key),
     };
-    export const device = { alias: null, recents: undefined, launch: null, css: {} };
+    export const device = { alias: null, recents: undefined, launch: null, css: {}, reveals: [] };
     export const Uniwind = {
       setTheme: () => {},
       updateCSSVariables: (mode, values) => { device.css[mode] = values; },
@@ -51,9 +52,18 @@ const loadLooks = async (
       setLauncherIcon: async alias => { device.alias = alias; },
       setRecentsIcon: async alias => { device.recents = alias; },
       setLaunchTheme: async theme => { device.launch = theme; },
+      revealThemeAt: async (x, y) => { device.reveals.push(["point", x, y, accent()]); },
+      revealThemeFromCard: async (card, opening) => {
+        device.reveals.push([opening ? "open" : "close", ...card, accent()]);
+      },
+      playThemeReveal: async () => { device.reveals.push(["play"]); },
       hasLaunchTheme: () => ${launchThemeSaved},
       appliedLauncherAlias: () => ${JSON.stringify(appliedAlias)},
     };
+    /** The accent on screen as a frame is taken: always the one from before the change. */
+    const accent = () => device.css.dark?.["--color-accent"];
+    export const motionDuration = ms => ms * ${animations};
+    export const Dimensions = { get: () => ({ width: 384, height: 832 }) };
     export const phoneLanguages = () => [];
     export const subscribePhoneLanguages = () => () => {};
     export const WavePlayer = { setNotificationAccent: async () => {} };
@@ -74,6 +84,7 @@ const loadLooks = async (
           "@/native/waveNative",
           "@/native/wavePlayer",
           "@/overlay/alert",
+          "@/motion/motionDuration",
         ].includes(specifier)
       )
         return { url: boundary, shortCircuit: true };
@@ -115,6 +126,7 @@ const loadLooks = async (
         recents: string | null | undefined;
         launch: LaunchTheme;
         css: Record<string, Record<string, string>>;
+        reveals: (string | number | undefined)[][];
       };
       Storage: {
         getItemSync: (key: string) => string | null;
@@ -131,7 +143,21 @@ const loadLooks = async (
     const colours = (await import(
       `./pageGradient.ts?fixture=${id}`
     )) as typeof import("./pageGradient.ts");
-    return { looks, onLookChange, colours, settings, device, Storage, toast, glass, appearance };
+    const { rememberThemeRevealOrigin: touch } = (await import(
+      `./themeReveal.ts?fixture=${id}`
+    )) as typeof import("./themeReveal.ts");
+    return {
+      touch,
+      looks,
+      onLookChange,
+      colours,
+      settings,
+      device,
+      Storage,
+      toast,
+      glass,
+      appearance,
+    };
   } finally {
     hooks.deregister();
   }
@@ -222,11 +248,85 @@ const unexpected = async (): Promise<never> => {
  * A Look saved on a tuned phone, and another phone as shipped (holding
  * [stored]) to apply it on, which holds the Look too, as a synced one would be.
  */
-const savedTunedLook = async (stored: Record<string, string> = {}) => {
+const savedTunedLook = async (
+  stored: Record<string, string> = {},
+  options: Parameters<typeof loadLooks>[1] = {},
+) => {
   const tuned = await loadLooks(TUNED);
   const look = tuned.looks.saveLook("Night");
-  return { ...(await loadLooks({ ...stored, looks: JSON.stringify([look]) })), look };
+  return { ...(await loadLooks({ ...stored, looks: JSON.stringify([look]) }, options)), look };
 };
+
+const CARD = { left: 24, top: 390, right: 136, bottom: 550, radius: 16 };
+const RECT = [24, 390, 136, 550, 16];
+const committed = () => new Promise((resolve) => setTimeout(resolve, 40));
+
+test("a tapped Look grows out of its card before its colours land, and Cancel puts it back there", async () => {
+  const { looks, device, look } = await savedTunedLook();
+  const before = device.css.dark?.["--color-accent"];
+  looks.previewLook(look, { card: () => CARD });
+  assert.deepEqual(device.reveals, [["open", ...RECT, before]]);
+  assert.equal(device.css.dark?.["--color-accent"], "#f08cb0");
+  await committed();
+  assert.deepEqual(device.reveals.at(-1), ["play"]);
+  device.reveals.length = 0;
+  looks.cancelLookPreview();
+  assert.deepEqual(device.reveals, [["close", ...RECT, "#f08cb0"]]);
+  assert.equal(device.css.dark?.["--color-accent"], before);
+});
+
+test("Cancel right after the tap turns the Look round, and the app ends in the kept colours", async () => {
+  const { looks, device, look } = await savedTunedLook();
+  const before = device.css.dark?.["--color-accent"];
+  looks.previewLook(look, { card: () => CARD });
+  looks.cancelLookPreview();
+  assert.deepEqual(
+    device.reveals.map(([kind]) => kind),
+    ["open", "close"],
+  );
+  assert.equal(device.css.dark?.["--color-accent"], before);
+});
+
+test("with its card out of reach Cancel spreads from the finger, and Apply moves nothing", async () => {
+  const { looks, device, look, touch } = await savedTunedLook();
+  let card: typeof CARD | undefined = CARD;
+  looks.previewLook(look, { card: () => card });
+  card = undefined;
+  device.reveals.length = 0;
+  touch(300, 700);
+  looks.cancelLookPreview();
+  assert.deepEqual(device.reveals, [["point", 300, 700, "#f08cb0"]]);
+  looks.previewLook(look, { card: () => CARD });
+  device.reveals.length = 0;
+  await looks.applyLook(async () => "alternative");
+  assert.deepEqual(
+    device.reveals.filter(([kind]) => kind !== "play"),
+    [],
+  );
+});
+
+test("with Remove animations a Look's colours are simply there", async () => {
+  const { looks, device, look } = await savedTunedLook({}, { animations: 0 });
+  looks.previewLook(look, { card: () => CARD });
+  assert.equal(device.css.dark?.["--color-accent"], "#f08cb0");
+  looks.cancelLookPreview();
+  await committed();
+  assert.deepEqual(device.reveals, []);
+});
+
+test("Light and Dark spread from the finger, and choosing the one shown does nothing", async () => {
+  const { appearance, device, touch } = await loadLooks();
+  touch(40, 200);
+  appearance.setAppearance("light");
+  assert.deepEqual(device.reveals[0]?.slice(0, 3), ["point", 40, 200]);
+  device.reveals.length = 0;
+  touch(40, 200);
+  appearance.setAppearance("light");
+  assert.deepEqual(
+    device.reveals.filter(([kind]) => kind !== "play"),
+    [],
+  );
+});
 
 test("previewing a Look shows it without syncing it, and Cancel restores exactly what was there", async () => {
   const phone = await loadLooks();

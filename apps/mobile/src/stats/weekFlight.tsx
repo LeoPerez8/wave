@@ -185,7 +185,7 @@ export function useWeekFlight(input: StatsListeningInput | undefined) {
   const row = useRef<ComponentRef<typeof View>>(null);
   const [bars] = useState(() => new Map<number, ComponentRef<typeof View> | null>());
   const [flown, setFlown] = useState("");
-  const titleAway = useFlightAway(flown, "title", "from");
+  const titleAway = useFlightAway(flown, "name", "from");
   const barsAway = useFlightAway(flown, "scene", "from");
 
   const fly = (days: readonly { readonly label: string | undefined; readonly ratio: number }[]) => {
@@ -207,7 +207,7 @@ export function useWeekFlight(input: StatsListeningInput | undefined) {
         samePlace(measureRectNow(row.current), place) && landedInSight(own, CURVE_PART),
       draw: (own) => <WeekScene flight={own} days={drawn} chart={chart} />,
       parts: {
-        title: {
+        name: {
           draw: { text: strings.home.sections.stats, weight: 400 },
           from: { at: () => title.current, size: TITLE3_SIZE },
           window: [0.05, 0.6],

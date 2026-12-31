@@ -24,6 +24,8 @@ const firstNameOf = (name: string): string => name.split(/\s+/)[0] ?? name;
 
 /** The members a playlist's page names under its name. */
 export interface CollaborativePageMembers {
+  /** Who each one is, for a list that follows them; "self" for you, known before the service says. */
+  readonly ids: readonly string[];
   /** One per named member, in the record's order (the owner first). */
   readonly initials: readonly string[];
   /** Each initial's member's photo, at the same place; null where the initial shows. */
@@ -40,13 +42,32 @@ export const collaborativePageMembers = (
 ): CollaborativePageMembers => {
   const named = members.flatMap((member) => {
     const name = nameOf(member.name);
-    return name === null ? [] : [{ name, photoUrl: member.photoUrl }];
+    return name === null
+      ? []
+      : [{ id: member.self ? "self" : member.accountId, name, photoUrl: member.photoUrl }];
   });
   return {
+    ids: named.map(({ id }) => id),
     initials: named.map(({ name }) => initialOf(name)),
     photoUrls: named.map(({ photoUrl }) => photoUrl),
     firstNames: named.map(({ name }) => firstNameOf(name)),
   };
+};
+
+/** The most circles the members line draws; its text counts the rest. */
+export const MEMBER_CIRCLES = 3;
+
+/**
+ * Where your picture lands on the members line of [members] once you join: on your own circle, or,
+ * [folded] into the ones the text counts, on the last circle drawn. Null when the line leaves you
+ * out.
+ */
+export const ownMemberLanding = (
+  members: readonly CollaborationMember[],
+): { readonly circle: number; readonly folded: boolean } | null => {
+  const place = collaborativePageMembers(members).ids.indexOf("self");
+  if (place < 0) return null;
+  return { circle: Math.min(place, MEMBER_CIRCLES - 1), folded: place >= MEMBER_CIRCLES };
 };
 
 /**

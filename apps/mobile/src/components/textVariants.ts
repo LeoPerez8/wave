@@ -116,6 +116,8 @@ export const SUBHEADLINE_SIZE = 15;
 export const CAPTION_SIZE = 12;
 /** The index's (`--text-index`), for the same. */
 export const INDEX_SIZE = 56;
+/** A catalog line's (`--text-catalog`), for the same. */
+export const CATALOG_SIZE = 12;
 /** Title 3's (`--text-title3`), for the same. */
 export const TITLE3_SIZE = 20;
 /** The light title beside an album cover, also used to predict its wrapping. */

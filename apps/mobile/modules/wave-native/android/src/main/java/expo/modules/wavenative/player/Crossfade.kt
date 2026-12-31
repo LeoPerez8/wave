@@ -97,6 +97,13 @@ interface CrossfadeHost {
   /** Releases the second player: the next song's before the handoff, the outgoing song's after it. */
   fun closeSecond()
 
+  /**
+   * A song ending on its own just gave way to the next with crossfade on, overlapping it for
+   * [overlapMs], which may be 0. A beat falls [beatInMs] from now and every [periodMs] after it;
+   * both null when none is known.
+   */
+  fun songsJoined(overlapMs: Long, beatInMs: Double?, periodMs: Double?)
+
   /** The song fading out, entry [key], went silent or was cut off. */
   fun fadeEnded(key: String?)
 }
@@ -423,6 +430,10 @@ class Crossfade(private val host: CrossfadeHost) {
         },
       )
     }
+    // The playlist moved on by itself: a pause or no gap between the songs, or an overlap missed.
+    if (changed && from != null && key != null && cause == CrossfadeCause.SongEnded && (smartBeats != null || overlapMs > 0)) {
+      host.songsJoined(0L, joined?.mixBeat?.inMs(host.main.positionMs), joined?.mixBeat?.periodMs)
+    }
     if (changed) forgetSkip()
     return changed
   }
@@ -618,6 +629,7 @@ class Crossfade(private val host: CrossfadeHost) {
     )
     prefetched = false
     owed = true
+    host.songsJoined(overlap, null, null)
     return TICK_MS
   }
 
@@ -704,6 +716,9 @@ class Crossfade(private val host: CrossfadeHost) {
     if (preroll == 0L) direct = DirectStart(host.nowMs + remaining, wait.route, join.rule)
     val rule = startLine(join.rule, wait.error)
     val fade = min(join.fadeOutMs, untilEnd.coerceAtLeast(0L))
+    // Its own position is fresh only after a few looks.
+    val source = if (preroll > 0) join.startFromMs - untilStart else host.main.positionMs
+    host.songsJoined(fade, join.mixBeat?.inMs(source), join.mixBeat?.periodMs)
     if (fade == 0L) {
       host.main.setVolume(1f)
       host.closeSecond()
@@ -717,8 +732,7 @@ class Crossfade(private val host: CrossfadeHost) {
     // The last beat can end after the song's own sound: what is over by then was never to overlap.
     val full = min(join.fadeOutMs, join.endMs - join.audibleAtMs)
     phase = Fading(outgoing, wait.outgoingKey, wait.nextKey, join.endMs, fade, full, rule,
-      // Its own position is fresh only after a few looks.
-      if (preroll > 0) join.startFromMs - untilStart else host.main.positionMs, untilEnd, host.nowMs, host.mainWantsToPlay)
+      source, untilEnd, host.nowMs, host.mainWantsToPlay)
     owed = true
     return TICK_MS
   }

@@ -9,6 +9,7 @@ import {
 } from "@wave/core";
 
 import {
+  nearestTurn,
   pastedColour,
   pickerColour,
   pickerStart,
@@ -86,4 +87,11 @@ test("the shade square's bottom is drawn at the range's least brightness", () =>
   // Over Light's full-brightness base, 1 − 0.92 leaves 0.92: 20 of 255.
   assert.equal(shadeOverlayEnd(LIGHT_BACKGROUND_PICKER_RANGE), "#00000014");
   assert.equal(shadeOverlayEnd(undefined), "#000000ff");
+});
+
+test("a hue marker goes the short way round, across red too", () => {
+  assert.equal(nearestTurn(350, 10), 370);
+  assert.equal(nearestTurn(370, 350), 350);
+  assert.equal(nearestTurn(10, 200), -160);
+  assert.equal(nearestTurn(100, 120), 120);
 });

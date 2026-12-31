@@ -5,7 +5,7 @@ import { ICON, type Catalogue, type ImportRing } from "@wave/core";
 import type { ReactNode } from "react";
 import { useColorScheme, View, type PressableProps } from "react-native";
 
-import { CoverRing } from "../CoverRing";
+import { FadingCoverRing } from "../CoverRing";
 import { CELL, grid } from "../grid";
 import { Mosaic } from "../Mosaic";
 import { TileCheck, useCheck } from "../CheckCell";
@@ -77,7 +77,7 @@ function StackedMosaic({
       <View>
         <Mosaic owner={owner} paths={paths} size={size} radius={radius} />
         {check && <TileCheck check={check} />}
-        {ring != null && <CoverRing ring={ring} cover={size} />}
+        {ring !== undefined && <FadingCoverRing owner={owner} ring={ring} cover={size} />}
       </View>
     </View>
   );
@@ -92,6 +92,8 @@ type Props = {
   label?: string | undefined;
   /** The song count: under the name in a tile or row. */
   detail: string;
+  /** What [detail] says (a count, a download, an import): another fades in, and its steps don't. */
+  detailState?: string | undefined;
   /** Covers from Core's `playlistMosaic` (none, one or four). */
   paths: readonly string[];
   onPress: () => void;
@@ -178,6 +180,7 @@ export function PlaylistCard({
   nameMiddle = false,
   label,
   detail,
+  detailState,
   paths,
   size,
   onPress,
@@ -234,7 +237,13 @@ export function PlaylistCard({
             </View>
             {changedMark(at.changed, CELL)}
           </View>
-          <CardDetail lead={detailGlyphs(at.pinned, at.collaborative)}>{detail}</CardDetail>
+          <CardDetail
+            lead={detailGlyphs(at.pinned, at.collaborative)}
+            owner={name}
+            swapKey={detailState}
+          >
+            {detail}
+          </CardDetail>
         </View>
       )}
     </CardTile>
@@ -248,6 +257,7 @@ export function PlaylistCard({
 export function PlaylistCardRow({
   name,
   detail,
+  detailState,
   plainDetail = false,
   size = THUMB,
   trail,
@@ -282,6 +292,7 @@ export function PlaylistCardRow({
       }
       title={name}
       detail={detail}
+      detailState={detailState}
       spokenDetail={plainDetail ? detail : strings.library.playlistRow(detail)}
       detailLead={detailGlyphs(at.pinned, at.collaborative)}
       trail={changedMark(at.changed, CELL * 1.5) ?? trail}

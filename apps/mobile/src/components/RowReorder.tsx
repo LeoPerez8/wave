@@ -36,7 +36,7 @@ const HANDLE = CELL * 6;
 
 const GLIDE_EASE = Easing.out(Easing.exp);
 /** Rows glide aside, and a dropped one into its place, as a playlist's do (`catalog/rowDrag.ts`). */
-const glide = (ms: number) => {
+export const glide = (ms: number) => {
   "worklet";
   return { ...timingConfig(layoutDuration(ms)), easing: GLIDE_EASE };
 };

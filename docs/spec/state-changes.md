@@ -19,35 +19,26 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
   step. Rows step aside for a dragged one, which settles into its place before the order is saved.
   No other row can be picked up while it settles.
 
-## Theme, history and Stats changes (#3246)
+## Songs, their menu and playlists (#3311)
 
-- Choosing a theme colour starts a radial reveal at the selected swatch. The new theme reaches the app's surfaces and controls; artwork keeps its original colours. Swatch marks change with a short crossfade.
-- A Look moving between Applied, Changed and Published changes its state mark and label in place. Conditional YouTube Music settings open and close with their contents and surrounding rows easing into the available space; the switch and account actions respond immediately.
-- Listening History keeps its rows in one continuous list across midnight. The date heading that follows the visible day changes in place, and moving to another date keeps the list attached to its chosen day while the visible month label changes in place.
-- When Stats changes period, keep rank numbers at their positions. Entries present in both periods move to their new ranks; newcomers fade in and departures fade out. Keep the ranking's existing tie order and chart. Discovery rankings follow the same movement when their tabs or expansion change.
-- Discovery expansion and collapse ease the list height and move visible rows into place. Discovery charts and Habits and Taste summaries arriving after a read fade into the space already reserved for them. Preserve focus, reading position and the entry under the finger through each change.
-
-## DJ and smart playlists (#3315)
-
-- **Similar artists come out from behind the one tapped.** The owner's own idea, so each suggestion
-  shows whose it is. The tap rings the artist and opens the places at once. Up to three circles then
-  leave from behind that portrait, one after the other, slide to their places and show their names,
-  while the rest of the grid slides to make room.
-  - Late ones come out when they arrive, from the same artist, into the places held for them. While
-    the grid is being scrolled or still gliding they wait for it to stop, because places nobody fills
-    close up and would move the grid under the finger.
-  - They leave once. Unselecting an artist keeps the ones it brought, so nothing slides back, and a
-    grid drawn again (from Jam, or DJ reopened) shows them in place. A tap on one still on its way
-    selects it and opens its own from behind it.
-  - An artist added from the search has no place on screen before it's added, so its similar artists
-    fade in.
-- DJ's header and bottom bar fade as the search opens and closes. Search's button closes its space in
-  Jam. Play fades between its disabled, ready and starting looks, and its count opens beside it.
-- Results that stay as the search is typed slide to their new places.
-- A smart playlist's old list dims while new rules are worked out and brightens as the new one takes
-  its place. A first answer fades in.
-- In the rules editor, rules, groups and the second year open and close their own space. Filtering a
-  rule's values slides the ones that stay; scrolling them never animates.
+- **Held song.** Holding a song sends its cover, title and artist to the head of the menu as the card
+  rises, and closing the card without choosing sends them home from wherever it was dragged. The menu
+  never waits for them: its entries answer from the first frame. Choosing an entry ends the trip on
+  the spot, since the entry may open another screen. A song scrolled out of its row, a dimmed one and
+  Remove animations get the plain card.
+- **Into a playlist.** The song is added on the tap, and the motion only shows it: the cover drops into
+  the chosen playlist's mosaic, its count steps up and the card closes. Another tap anywhere closes the
+  card at once and never adds the song twice. The card closes straight away for several songs, a song
+  already there, an add that failed, and a cover not loaded in time.
+- **Selection.** Check circles open from the held row outwards and close back towards it, over the few
+  rows nearest, so a long screen isn't waited for. The mini player's glass becomes the bar of actions,
+  which arrive one after another; with no song loaded the bar fades in. Leaving halfway runs the same
+  motion back from where it was.
+- **A song list's rows.** A new order fades in, because nearly every row is elsewhere and movement would
+  be noise. Find, a song removed and a few songs added slide the rows that stay; new ones fade in. More
+  songs at once, as a scan or a sync brings, are another list and change at once.
+- A song that becomes unavailable changes its text's tone gradually and its cover at once: fading the
+  cover would cost every row of every list an animated value.
 
 ## Now Playing, party requests and sharing (#3309)
 
@@ -67,6 +58,19 @@ left edge.
   and shows the row. One accepted by a swipe has already left sideways, so its song fades in.
 - An image being shared never holds a change half way: colours and copies land before it's drawn.
 - A destination that can say why it's disabled keeps that line's room, so the answer moves nothing.
+
+## The cover over a crossfade (#3340)
+
+- **The cover turns on the beat.** When a song ends on its own with Crossfade or Smart Crossfade on, the
+  player's cover gathers at the edge, creeps in on each beat and crosses the rest to end on one. The owner
+  wants it always the same 2 s, so with little or no overlap it goes on over the new song's first moments.
+  - It lands inside them, on the beat nearest the study's: usually 1 to 1.8 s in.
+  - The beat is Smart Crossfade's own measurement. Without one, as with seconds chosen by hand, it keeps
+    the study's pace.
+  - With both off, and in any change made by hand, the cover keeps its ordinary change.
+- Pausing holds it; a skip or a seek ends it quickly from there. The cover answers touches throughout.
+- With Remove animations the covers still fade over the overlap, 2 s at most, because the sound changes
+  gradually too.
 
 ## Mini player, tab bar, toasts and menus (#3310)
 

@@ -1,13 +1,30 @@
-import { useReducedMotion } from "@/motion/motionDuration";
+import { MOTION_MS } from "@wave/core";
 import { useIsFocused } from "expo-router";
-import type { ReactNode } from "react";
-import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import Animated, {
+  Easing,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 
-import { enterContent, leaveContent } from "@/motion/MotionSlot";
-import { useIsSelecting } from "@/selection/selection";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
+import { forgetLastSelection, useIsSelecting } from "@/selection/selection";
 import { SelectionChrome } from "@/selection/SelectionChrome";
 
-/** Swap only the floating controls. The navigator and its list stay mounted underneath. */
+import { SelectionTravelContext, TRAVEL } from "./selectionTravel";
+
+const HIDDEN = {
+  pointerEvents: "none",
+  importantForAccessibility: "no-hide-descendants",
+} as const;
+const SHOWN = { pointerEvents: "box-none", importantForAccessibility: "auto" } as const;
+
+/**
+ * Trades the floating controls for the selection's, and back along the same path from wherever it
+ * was. The navigator and its list stay mounted underneath.
+ */
 export function SelectionLayer({
   backdropId,
   children,
@@ -18,18 +35,65 @@ export function SelectionLayer({
   const selecting = useIsSelecting();
   const focused = useIsFocused();
   const reduced = useReducedMotion();
-  const moving = focused && !reduced;
+  const moves = focused && !reduced;
+  const progress = useSharedValue(selecting ? 1 : 0);
+  const [state, setState] = useState({ selecting, travelling: false });
+  if (state.selecting !== selecting) setState({ selecting, travelling: moves });
+  const travelling = moves && (state.selecting === selecting ? state.travelling : true);
+
+  const last = useRef(selecting);
+  useLayoutEffect(() => {
+    const target = selecting ? 1 : 0;
+    const land = () => {
+      if (!selecting) forgetLastSelection();
+      setState((current) =>
+        current.selecting === selecting && current.travelling
+          ? { selecting, travelling: false }
+          : current,
+      );
+    };
+    const changed = last.current !== selecting;
+    last.current = selecting;
+    if (!moves) {
+      progress.set(target);
+      if (changed) land();
+      return;
+    }
+    if (!changed) return;
+    // The way back from half way takes half the time.
+    const duration = motionDuration(MOTION_MS.artworkSwap) * Math.abs(target - progress.get());
+    progress.set(withTiming(target, { ...timingConfig(duration), easing: Easing.linear }));
+    const timer = setTimeout(land, duration);
+    return () => clearTimeout(timer);
+  }, [selecting, moves, progress]);
+
+  const travel = useMemo(() => ({ progress, leaving: !selecting }), [progress, selecting]);
+  const navigation = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.get(), TRAVEL.navigation, [1, 0], "clamp"),
+  }));
   return (
-    <LayoutAnimationConfig skipEntering skipExiting>
-      <Animated.View
-        key={selecting ? "selection" : "navigation"}
-        className="absolute inset-0"
-        pointerEvents="box-none"
-        entering={moving ? enterContent : undefined}
-        exiting={moving ? leaveContent : undefined}
-      >
-        {selecting ? <SelectionChrome backdropId={backdropId} /> : children}
-      </Animated.View>
-    </LayoutAnimationConfig>
+    <>
+      {(selecting || travelling) && (
+        <Animated.View
+          key="selection"
+          className="absolute inset-0"
+          {...(selecting ? SHOWN : HIDDEN)}
+        >
+          <SelectionTravelContext value={travel}>
+            <SelectionChrome backdropId={backdropId} />
+          </SelectionTravelContext>
+        </Animated.View>
+      )}
+      {(!selecting || travelling) && (
+        <Animated.View
+          key="navigation"
+          className="absolute inset-0"
+          {...(selecting ? HIDDEN : SHOWN)}
+          style={navigation}
+        >
+          {children}
+        </Animated.View>
+      )}
+    </>
   );
 }

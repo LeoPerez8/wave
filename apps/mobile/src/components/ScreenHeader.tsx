@@ -37,12 +37,12 @@ export function useOverlayHeaderHeight(): number {
  */
 function HeaderTitle({
   title,
-  titleFlight,
   titleLongPress,
+  flight,
 }: {
   title: string;
-  titleFlight: string;
   titleLongPress: TitleLongPress | undefined;
+  flight: string | undefined;
 }) {
   const scroll = usePageScroll();
   const start = usePageScrollStart();
@@ -58,37 +58,37 @@ function HeaderTitle({
     return headerTitleStyle(scale);
   });
   const words = (
-    <Text
-      accessibilityRole="header"
-      numberOfLines={1}
-      adjustsFontSizeToFit
-      animated
-      style={shrink}
-      minimumFontScale={COMPACT_TITLE_SCALE}
-      variant="largeTitle"
-    >
-      {title}
-    </Text>
+    <TitlePress titleLongPress={titleLongPress}>
+      <View style={{ minHeight: BACK_ROW, justifyContent: "center" }}>
+        <Text
+          accessibilityRole="header"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          animated
+          style={shrink}
+          minimumFontScale={COMPACT_TITLE_SCALE}
+          variant="largeTitle"
+        >
+          {title}
+        </Text>
+      </View>
+    </TitlePress>
   );
   return (
     // The title hugs its text, so a long press's highlight does too, up to the row's room.
     <View className="mr-1 flex-1 items-start">
-      <View style={{ maxWidth: "100%" }}>
-        <TitlePress titleLongPress={titleLongPress}>
-          <View style={{ minHeight: BACK_ROW, justifyContent: "center" }}>
-            {titleFlight === "" ? (
-              words
-            ) : (
-              <FlightEnd flight={titleFlight} part="title" size={LARGE_TITLE_SIZE}>
-                {words}
-              </FlightEnd>
-            )}
-          </View>
-        </TitlePress>
-      </View>
+      {flight ? (
+        <FlightEnd flight={flight} part="name" size={LARGE_TITLE_SIZE} style={HUGS}>
+          {words}
+        </FlightEnd>
+      ) : (
+        <View style={HUGS}>{words}</View>
+      )}
     </View>
   );
 }
+
+const HUGS = { maxWidth: "100%" } as const;
 
 // Back's glyph and the last control's sit on the page's margins.
 const ROW = {
@@ -108,15 +108,13 @@ const ROW = {
  */
 export function ScreenHeader({
   title,
-  titleFlight = "",
   titleLongPress,
   actions,
   overlay = false,
   rowStyle,
+  titleFlight,
 }: {
   title?: string | undefined;
-  /** The flight whose `title` part lands on the title (`motion/pageFlight.ts`). */
-  titleFlight?: string | undefined;
   titleLongPress?: TitleLongPress | undefined;
   /** The screen's controls at the end of the row (a list's sort button). */
   actions?: ReactNode;
@@ -127,6 +125,8 @@ export function ScreenHeader({
   overlay?: boolean;
   /** An animated style for the row of an [overlay] header. */
   rowStyle?: ComponentProps<typeof Animated.View>["style"];
+  /** The flight that brings the title from the row tapped, as its `name`. */
+  titleFlight?: string | undefined;
 }) {
   const insets = useSafeAreaInsets();
   const gradient = usePageGradient();
@@ -141,7 +141,7 @@ export function ScreenHeader({
           <CompactTitle />
         </View>
       ) : (
-        <HeaderTitle title={title} titleFlight={titleFlight} titleLongPress={titleLongPress} />
+        <HeaderTitle title={title} titleLongPress={titleLongPress} flight={titleFlight} />
       )}
       {title !== undefined && <TitleMenuButton titleLongPress={titleLongPress} />}
       {actions}

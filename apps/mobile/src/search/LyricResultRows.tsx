@@ -16,6 +16,7 @@ import { artworkUri } from "@wave/client/artworkUri";
 import { CELL, grid, lyricRowHeight, twoLineRowHeight } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import { MotionPresence } from "@/motion/MotionPresence";
 import { Press } from "@/motion/Press";
 import { FOOTNOTE_SIZE } from "@/components/textVariants";
 import { useLocalisation } from "@/localisation/localisation";
@@ -52,6 +53,9 @@ const timeWidth = (time: string, fontScale: number): number =>
     CELL * 5,
     CELL + ICON.caption.size + CELL * 0.5 + time.length * FOOTNOTE_SIZE * fontScale * FIGURE_WIDTH,
   );
+
+/** Android's small activity indicator. */
+const SPINNER = 20;
 
 /** The artwork and its gap, before a row's text. */
 const LEAD_ROOM = grid.rowCover + CELL * 1.5;
@@ -267,7 +271,9 @@ export function GeniusLyricResultRow({
         </Text>
       </View>
       {/* Its song is being looked up (the Library, then YT Music) before it plays. */}
-      {pending && <ActivityIndicator size="small" color={tertiary} />}
+      <MotionPresence shown={pending} owner={hit.id} space={SPINNER} gap={CELL * 1.5}>
+        <ActivityIndicator size="small" color={tertiary} />
+      </MotionPresence>
     </Press>
   );
 }

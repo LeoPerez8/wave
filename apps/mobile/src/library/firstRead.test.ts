@@ -25,6 +25,14 @@ const MODULES = ["./BrowseLists.tsx", "./LibraryReadFeedback.tsx", "./sharedQuer
 );
 const host = (name: string) => JSON.stringify(name);
 const FAKES = {
+  "@/motion/PartingRows": {
+    PartingRows: "({children})=>children",
+    PartingRow: "({children})=>children",
+  },
+  "@/motion/Crossfade": { Crossfade: "({children})=>children" },
+  "@/motion/rowArrivals": {
+    useRowArrivals: "() => ({ arrivalOf: () => undefined, moveRow: undefined })",
+  },
   "@/motion/MotionSlot": { MotionSlot: "({children})=>children" },
   "react-native": {
     AppState: `{ currentState: "active", addEventListener: () => ({ remove() {} }) }`,
@@ -33,7 +41,7 @@ const FAKES = {
     useWindowDimensions: `() => ({ width: 360, fontScale: 1 })`,
   },
   "@legendapp/list/reanimated": { AnimatedLegendList: host("list") },
-  "@/catalog/AlphabetSpine": { AlphabetSpine: host("spine") },
+  "@/catalog/ListSpine": { ListSpine: host("spine") },
   "@/catalog/grid": { CELL: "8", grid: `{ row: 56, margin: 16, gutter: 16 }` },
   "@/catalog/SkeletonLine": { SkeletonLine: host("skeletonLine") },
   "@/catalog/Skeletons": { SkeletonGroup: host("skeletons") },

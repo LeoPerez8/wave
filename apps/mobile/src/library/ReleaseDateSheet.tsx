@@ -16,6 +16,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { presentOverlay } from "@/overlay/overlay";
 
 import { releaseAnswers } from "./releaseAnswers";
@@ -62,6 +63,8 @@ function ReleaseDateCard({
   const text = strings.playlists;
   const [fields, setFields] = useState(() => fieldsOf(initial));
   const read = readTypedReleaseDate(fields, today());
+  const hint =
+    !read.ok && read.problem === "impossible" ? text.releaseDateImpossible : text.releaseDateHint;
   const save = () => {
     if (read.ok) finish({ date: read.date });
   };
@@ -97,16 +100,18 @@ function ReleaseDateCard({
         {field("day", text.releaseDateDay, 2)}
       </View>
       {/* The line is reserved so the actions don't jump when a problem appears. */}
-      <Text
-        variant="footnote"
-        tone="secondary"
+      <View
+        accessible
         accessibilityLiveRegion="polite"
+        accessibilityLabel={hint}
         style={{ minHeight: CELL * 3, paddingTop: CELL / 2 }}
       >
-        {!read.ok && read.problem === "impossible"
-          ? text.releaseDateImpossible
-          : text.releaseDateHint}
-      </Text>
+        <MotionSwap swapKey={hint} wraps>
+          <Text variant="footnote" tone="secondary">
+            {hint}
+          </Text>
+        </MotionSwap>
+      </View>
       <View className="flex-row justify-end" style={{ gap: CELL * 3 }}>
         {typed ? (
           <TextButton label={text.releaseDateClear} onPress={() => finish({ date: null })} />

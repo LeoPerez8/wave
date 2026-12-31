@@ -31,7 +31,7 @@ const [{ ArtistTabBar, PinnedArtistTabBar, ReleaseKindPills }, held] = await loa
     },
   }),
   "react-native": stubModule(`
-    export const View = "view", ScrollView = "scroll-view", Animated = { ScrollView };
+    export const View = "view", ScrollView = "scroll-view", Animated = { ScrollView }, StyleSheet = {};
     export const useWindowDimensions = () => ({ width: 400 });
   `),
   "react-native-reanimated": stubModule(`

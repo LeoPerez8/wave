@@ -32,6 +32,10 @@ export const useArtistPhoto = (name: string): ArtistPhoto | null => {
   return enabled ? (photo ?? null) : null;
 };
 
+/** `useArtistPhoto`, read once as a tap happens. */
+export const artistPhotoNow = (name: string): ArtistPhoto | null =>
+  artistPhotosEnabled() ? (photos.get().get(identityKey(name)) ?? null) : null;
+
 /** Skip a remote lookup if the row already has a downloaded portrait. */
 export const hasArtistPhoto = (name: string) => photos.get().has(identityKey(name));
 

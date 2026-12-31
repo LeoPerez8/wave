@@ -6,6 +6,9 @@ import { Uniwind } from "uniwind";
 import { persistedSetting } from "@/lib/persistedSetting";
 import { WaveNative } from "@/native/waveNative";
 
+import { revealing } from "./revealTheme";
+import { touchReveal } from "./themeReveal";
+
 const followers = new Set<(appearance: Appearance) => void>();
 
 /**
@@ -41,8 +44,10 @@ export const followAppearance = (follower: (appearance: Appearance) => void): vo
   followers.add(follower);
 };
 
-/** Picks System, Light or Dark; the whole app switches at once. */
-export const setAppearance = appearance.set;
+/** Picks System, Light or Dark; the new scheme spreads over the app from the finger. */
+export const setAppearance = (value: Appearance): void => {
+  if (value !== appearance.get()) revealing(touchReveal(), () => appearance.set(value));
+};
 
 /** The persisted appearance; re-renders when Settings changes it. */
 export const useAppearance = appearance.useValue;

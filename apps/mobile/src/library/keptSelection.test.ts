@@ -94,6 +94,16 @@ const [{ ArtistTabsList }, { ArtistsList, AlbumsList }, selection] = await loadW
       "@/lib/useListScroll": {
         useListScroll: "() => ({ scroll: { get: () => 0 }, listProps: {}, legendProps: {} })",
       },
+      "@/motion/PartingRows": {
+        PartingRows: "({children})=>children",
+        PartingRow: "({children})=>children",
+      },
+      "@/motion/Crossfade": { Crossfade: "({ children }) => children" },
+      "@/catalog/ListSpine": { ListSpine: nothing },
+      "@/motion/rowArrivals": {
+        useRowArrivals:
+          "(() => { const arrivals = { decorateRow: (row) => row, arrivalOf: () => undefined }; return () => arrivals; })()",
+      },
       "./ArtistTabSwipe": { ArtistTabSwipe: "({ children }) => children" },
       "./FindInPlaylist": {
         FindFrame: "({ children }) => children",
@@ -104,6 +114,7 @@ const [{ ArtistTabsList }, { ArtistsList, AlbumsList }, selection] = await loadW
       "./sharedQueries": { useLibraryQueryState: '() => "ready"' },
       "./useSpine": { useSpine: "() => ({ show: false, rowInset: 0 })" },
       "./favoritesFilter": { useFavoritesFilter: `() => ${PAGE}.pill` },
+      "./LibraryReadFeedback": { ReadList: "({ children }) => children", useWaited: "() => false" },
       "./hooks": {
         useArtists: `() => ${PAGE}.artists`,
         useAlbums: `() => ${PAGE}.albums`,

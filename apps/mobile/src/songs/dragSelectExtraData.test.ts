@@ -106,6 +106,9 @@ const stubs = {
   "@/catalog/rowDrag": stubModule(
     "const none = { drag: null }; export const useDraggedRow = () => {}, useRowDrag = () => none;",
   ),
+  "@/motion/rowArrivals": stubModule(
+    "const none = { decorateRow: (row) => row, arrivalOf: () => undefined }; export const useRowArrivals = () => none;",
+  ),
   "@/overlay/back": stubModule("export const addScreenBackHandler = () => () => {};"),
   "@/lib/useListScroll": stubModule(
     "const held = { scroll: { get: () => 0 }, scrollRef: {}, listProps: {} }; export const useListScroll = () => held, usePageListOffset = () => null;",

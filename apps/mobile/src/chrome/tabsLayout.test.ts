@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createContext, createElement, useSyncExternalStore, type ComponentType } from "react";
-import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 
 import {
   countingReanimated,
@@ -68,6 +68,8 @@ const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStub
     export * from "${countingReanimated}";
     export { default } from "${countingReanimated}";
     export const useReducedMotion = () => ${t}.reduced;
+    export const interpolate = (at, [from, to], [start, end]) =>
+      start + (end - start) * Math.min(1, Math.max(0, (at - from) / (to - from)));
   `),
   "expo-router": stubModule(
     `import { useSyncExternalStore } from ${react};
@@ -155,7 +157,8 @@ const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStub
     export const useIsSelecting = () => useSyncExternalStore(listener => {
       ${t}.listeners.add(listener);
       return () => ${t}.listeners.delete(listener);
-    }, () => ${t}.selecting);`),
+    }, () => ${t}.selecting);
+    export const forgetLastSelection = () => {};`),
   "@/selection/SelectionChrome": stubModule(`export const SelectionChrome = "toolbar";`),
   "@/settings/tabBar": stubModule(
     `import { useSyncExternalStore } from ${react};
@@ -357,21 +360,29 @@ test("tabs and player exchange places with one active selection toolbar even on 
   for (const reduced of [false, true]) {
     harness.reduced = reduced;
     const layout = await drawn();
+    let moving = false;
     try {
       for (const selecting of [false, true, false, true]) {
         await act(() => {
           harness.selecting = selecting;
           go("/");
         });
-        const layers = layout.root.findAll(
-          (node) => typeof node.type === "string" && node.props.pointerEvents === "box-none",
-        );
-        assert.equal(layers.length, 1);
-        const layer = layers[0]!;
-        assert.equal(layer.findAllByType("toolbar" as never).length, Number(selecting));
-        assert.equal(layer.findAllByType("player" as never).length, Number(!selecting));
-        assert.equal(typeof layer.props.entering === "function", !reduced);
-        assert.equal(typeof layer.props.exiting === "function", !reduced);
+        const layers = (pointerEvents: string) =>
+          layout.root.findAll(
+            (node) => typeof node.type === "string" && node.props.pointerEvents === pointerEvents,
+          );
+        const holds = (layer: ReactTestInstance, type: string) =>
+          layer.findAllByType(type as never).length;
+        assert.equal(layers("box-none").length, 1, "one set of controls answers");
+        const layer = layers("box-none")[0]!;
+        assert.equal(holds(layer, "toolbar"), Number(selecting));
+        assert.equal(holds(layer, "player"), Number(!selecting));
+        // The other set is on its way out, and Remove animations leaves none.
+        const moved: boolean = moving || selecting;
+        moving = moved && !reduced;
+        assert.equal(layers("none").length, moving ? 1 : 0);
+        for (const leaving of layers("none"))
+          assert.equal(leaving.props.importantForAccessibility, "no-hide-descendants");
       }
     } finally {
       await layout.close();

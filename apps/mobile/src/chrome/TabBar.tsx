@@ -36,6 +36,7 @@ import { cellTransition } from "@/motion/rowTransition";
 import { TabFaces } from "./TabFaces";
 import { useRenderCount } from "@/perf/perf";
 import { requestSearchFocus } from "@/search/focusRequest";
+import { searchButtonGlyph } from "@/search/glyphFlight";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 import { useTabBar } from "@/settings/tabBar";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -147,7 +148,10 @@ const TabFace = memo(function TabFace({
   const held = nameScale === null ? undefined : heldText("caption", nameScale, grown);
   const face = (tint: string) => (
     <>
-      <View>
+      <View
+        ref={name === "search" ? searchButtonGlyph : undefined}
+        collapsable={name === "search" ? false : undefined}
+      >
         <Icon size={ICON.button.size} color={tint} strokeWidth={ICON.button.stroke} />
         <MotionPresence shown={dotted} style={faces.dot}>
           <ChangedDot />
