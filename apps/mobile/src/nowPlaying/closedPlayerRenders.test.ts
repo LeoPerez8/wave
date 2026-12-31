@@ -157,7 +157,7 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
       const localisation = { language: "en", strings: catalogueOf("en") };
       export const useLocalisation = () => localisation;
     `),
-  "@/catalog/grid": stubModule(`export const CELL = 8;`),
+  "@/catalog/grid": stubModule(`export const CELL = 8, grid = { row: 56 };`),
   "@/catalog/WavyUnderline": stubModule(`
       export const HELD_UP_EASE_MS = 1000;
       export const useHeldUpTitleStyle = (_tone, heldUp, shown = true) => {
@@ -288,7 +288,7 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
   "./playerMorph": stubModule(`
     export const MorphingPart = ({ children }) => children;
     export const ArrivingPart = MorphingPart;
-    export const CoverShadow = () => null, useSongDrawn = () => {}, useTurnsToQueue = () => {};
+    export const CoverShadow = () => null, useSongDrawn = () => {}, useCoverDrawn = () => () => {}, useTurnsToQueue = () => {};
     export const useCoverCorner = () => ({});
   `),
 });
@@ -429,6 +429,28 @@ test("opening after a song change shows the new song with no cover transition an
       "opening snaps held-up saturation/brightness without animating from stale state",
     );
     assert.deepEqual(s.shown.titleHeldUp, { heldUp: true, shown: true });
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("a Library song's full-size cover has the mini player's picture of it under it (#3358)", async () => {
+  const s = scope();
+  const kept = `content://dev.leoperez.wave.artwork/${"a".repeat(40)}`;
+  const item = { ...song("a"), artworkUri: kept };
+  s.playback.state = { ...idle, status: "ready", item };
+  s.queue.state = { entries, index: 0, context: { kind: "allSongs" } };
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(createElement(PlayerView, { ...playerProps("a"), item }));
+  });
+  try {
+    assert.deepEqual(
+      renderer!.root
+        .findAllByType("image" as never)
+        .map((image) => (image.props["source"] as { uri: string }).uri),
+      [kept.replace("artwork/", "artwork/thumbnail/"), kept],
+    );
   } finally {
     await act(() => renderer?.unmount());
   }

@@ -277,6 +277,40 @@ test("right after Next, the copies stand in until the player draws their song (#
   assert.equal(own(HEIGHT * 0.7)["opacity"], 1);
 });
 
+test("the copy stands in for the player's cover until it has a picture, never once it is up (#3358)", () => {
+  morph.measureMiniPart("art", ref(8, 6, 44, 44), ref(0, 0, 0, 0));
+  let cover: string | null = "a";
+  let loaded = (): void => {};
+  function Cover() {
+    loaded = morph.useCoverDrawn(cover);
+    return null;
+  }
+  let drawn: ReturnType<typeof create> | undefined;
+  act(() => {
+    drawn = create(createElement(Cover));
+  });
+  const own = styleOf(createElement(morph.MorphingPart, { part: "cover" }));
+  const title = styleOf(createElement(morph.MorphingPart, { part: "title" }));
+  const copy = part("cover");
+  const both = (offset: number) => [own(offset)["opacity"], copy(offset)["opacity"]];
+  assert.deepEqual(both(HEIGHT * 0.2), [0, 1], "nothing loaded yet");
+  assert.equal(title(HEIGHT * 0.2)["opacity"], 1, "the lines don't wait");
+  assert.deepEqual(both(0), [1, 0], "up, the player shows its own whatever came of it");
+  assert.deepEqual(both(HEIGHT), [1, 0], "closed too");
+  loaded();
+  assert.deepEqual(both(HEIGHT * 0.2), [1, 0]);
+  cover = "b";
+  act(() => drawn!.update(createElement(Cover)));
+  assert.deepEqual(both(HEIGHT * 0.2), [0, 1], "another cover waits again");
+  cover = null;
+  act(() => drawn!.update(createElement(Cover)));
+  assert.deepEqual(both(HEIGHT * 0.2), [1, 0], "with none there is nothing to wait for");
+  cover = "c";
+  act(() => drawn!.update(createElement(Cover)));
+  act(() => drawn!.unmount());
+  assert.deepEqual(both(HEIGHT * 0.2), [1, 0], "the player's gone");
+});
+
 test("the scrubber shows only once the album line is off it, and whole when open (#3283)", async () => {
   const scrubber = styleOf(createElement(morph.ArrivingPart, { when: "scrubber" }));
   const foot = styleOf(createElement(morph.ArrivingPart, { when: "foot" }));

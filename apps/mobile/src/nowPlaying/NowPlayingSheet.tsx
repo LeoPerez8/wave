@@ -823,6 +823,7 @@ export function NowPlayingSheet() {
                         >
                           <QueueEdgeMark
                             shown={!editing}
+                            front={shown && screen === "player"}
                             onPress={openQueue}
                             tapQueue={slotContext.tapQueue}
                           />

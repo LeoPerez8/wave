@@ -9,7 +9,7 @@ import { heldTouchFree } from "@/motion/heldTouchFree";
 import { MotionGlyph } from "@/motion/MotionGlyph";
 
 import { closeNowPlaying, pressFollowsUiTap, tapCloseNowPlayingOnUi } from "./sheet";
-import { useUiTap } from "./uiTap";
+import { UI_TAP_FACE, useUiTap } from "./uiTap";
 
 /** A top button's glyph: its ink fades with the artwork's ground, where a tone's only would. */
 export function TopGlyph({ icon, color }: { icon: typeof IconChevronDown; color: string }) {
@@ -51,6 +51,7 @@ export function CloseHandle({ label, ink }: { label: string; ink?: string | unde
   return (
     <GestureDetector gesture={tap}>
       <IconButton
+        {...UI_TAP_FACE}
         icon={IconChevronDown}
         label={label}
         ink={ink}
