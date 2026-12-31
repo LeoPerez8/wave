@@ -55,6 +55,7 @@ import Animated, {
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { whenFree } from "@/lib/backgroundWork";
 import { countInteraction } from "@/lib/interactionCounts";
 import { heldTouchFree } from "@/motion/heldTouchFree";
 import { HeldScrollView } from "@/motion/HeldScrollLock";
@@ -797,8 +798,10 @@ function PersonStrip({
   );
 }
 
-/** Keep the neighbour inert until the finger commits. Only direction changes
- * cross to React; the lens reads each frame on the UI thread. */
+/**
+ * The grids on each side wait mounted, so a swipe commits nothing until it has landed: the lens
+ * reads each frame on the UI thread (#3358).
+ */
 function OrbitSwipe({
   people,
   current,
@@ -828,50 +831,62 @@ function OrbitSwipe({
   const progress = useSharedValue(0);
   const speed = useSharedValue(0);
   const focus = useSharedValue(0.5);
-  const side = useSharedValue(0);
   const height = useSharedValue(1);
-  const [preview, setPreview] = useState<{
-    from: string | null;
-    id: string | null;
-    step: number;
-  } | null>(null);
+  const dragged = useSharedValue(0);
   const [page, setPage] = useState(0);
   const index = people.findIndex((person) => person.id === current);
-  const latest = useRef({ people, current, pick, selecting, index, preview });
+  /** Whose neighbours were last mounted, and the page they were on. */
+  const [beside, setBeside] = useState<{ id: string | null; page: number } | null>(null);
+  const settled = beside !== null && beside.id === current && beside.page === page;
+  const waits = !settled && !reduced && !selecting && people.length > 1;
+  // Not with Home's first frames, nor in the frame a swipe or a tap lands.
+  useEffect(
+    () =>
+      waits ? whenFree(() => setBeside({ id: current, page }), "Orbits' neighbours") : undefined,
+    [waits, current, page],
+  );
+  const neighbour = (step: number): Person | undefined => {
+    const person = index < 0 || reduced ? undefined : people[index + step];
+    if (person === undefined || beside === null) return undefined;
+    // After a swipe, the grid it came from is still there.
+    const left = beside.page === page + step && beside.id === person.id;
+    return settled || left ? person : undefined;
+  };
+  const latest = useRef({ people, current, pick, selecting, index, neighbour });
   useLayoutEffect(() => {
-    latest.current = { people, current, pick, selecting, index, preview };
+    latest.current = { people, current, pick, selecting, index, neighbour };
   });
-  const neighbour = useCallback((step: number) => {
-    const { people, current, index, selecting } = latest.current;
-    const target = people[index + step];
-    setPreview(
-      step && !selecting && index >= 0 && target ? { from: current, id: target.id, step } : null,
-    );
-  }, []);
-  const finish = useCallback((step: number, origin: string | null) => {
-    const { people, current, index, pick, selecting, preview } = latest.current;
-    if (!mounted.current || current !== origin) return;
-    setPreview(null);
-    const target = people[index + step];
-    if (!step || selecting || index < 0 || !target || !heldTouchFree.get()) return;
-    if (preview && (preview.from !== current || preview.id !== target.id)) return;
-    if (preview) setPage((p) => p + step);
-    countInteraction("swipe");
-    pick(target.id);
-  }, []);
+  const finish = useCallback(
+    (step: number, origin: string | null, person: string | null, slid: boolean) => {
+      const { people, current, index, pick, selecting } = latest.current;
+      if (!mounted.current || current !== origin) return;
+      const to = people[index + step];
+      if (!step || selecting || index < 0 || !to || to.id !== person || !heldTouchFree.get()) {
+        progress.set(0);
+        target.set(0);
+        return;
+      }
+      if (slid) setPage((p) => p + step);
+      countInteraction("swipe");
+      pick(to.id);
+    },
+    [progress, target],
+  );
   const settle = useCallback(
     (x: number, v: number, canceled: boolean) => {
-      const { preview, selecting, current: origin } = latest.current;
+      const { people, index, selecting, neighbour, current: origin } = latest.current;
       const turn =
         canceled || selecting || !heldTouchFree.get()
           ? null
           : resolveSkipSwipe({ translationX: x, velocityX: v, width: available });
       const step = turn === "next" ? 1 : turn ? -1 : 0;
-      if (!preview || reduced) {
-        finish(step, origin);
+      const person = people[index + step]?.id ?? null;
+      const side = Math.sign(progress.get());
+      if (reduced || side === 0 || neighbour(side) === undefined) {
+        finish(step, origin, person, false);
         return;
       }
-      const to = step === preview.step ? step : 0;
+      const to = step === side ? step : 0;
       const remaining = Math.abs(to - progress.get());
       target.set(to);
       elapsed.set(
@@ -886,7 +901,7 @@ function OrbitSwipe({
           },
           (done) => {
             "worklet";
-            if (done) scheduleOnRN(finish, to, origin);
+            if (done) scheduleOnRN(finish, to, origin, person, true);
           },
         ),
       );
@@ -901,10 +916,7 @@ function OrbitSwipe({
       "worklet";
       if (reduced || !heldTouchFree.get() || available <= 0) return;
       const step = -Math.sign(event.translationX);
-      if (step !== side.get()) {
-        side.set(step);
-        scheduleOnRN(neighbour, step);
-      }
+      dragged.set(page);
       lastMove.set(Date.now());
       elapsed.set(0);
       progress.set(step * Math.min(1, (1.18 * Math.abs(event.translationX)) / available));
@@ -913,21 +925,21 @@ function OrbitSwipe({
     },
     onDeactivate: (event) => {
       "worklet";
-      side.set(0);
       const paused = lastMove.get() > 0 && Date.now() - lastMove.get() > 90;
       if (paused) speed.set(0);
       lastMove.set(0);
       scheduleOnRN(settle, event.translationX, paused ? 0 : event.velocityX, event.canceled);
     },
   });
-  const next =
-    preview &&
-    !selecting &&
-    preview.from === current &&
-    people[index + preview.step]?.id === preview.id
-      ? preview
-      : null;
-  if (preview && !next) setPreview(null);
+  const orbit = (person: string | null, order: number) => (
+    // A tile's exit fade would retain the old native page in the lens.
+    <LayoutAnimationConfig skipExiting>
+      <LiquidSwap identity={person ?? "own"} order={order}>
+        {render(person)}
+      </LiquidSwap>
+    </LayoutAnimationConfig>
+  );
+  const [previous, next] = [neighbour(-1), neighbour(1)];
   return (
     <GestureDetector gesture={pan}>
       <View
@@ -943,30 +955,12 @@ function OrbitSwipe({
           progress={progress}
           speed={speed}
           focus={focus}
-          step={next?.step ?? 0}
+          dragged={dragged}
+          page={page}
+          before={previous && orbit(previous.id, index - 1)}
+          after={next && orbit(next.id, index + 1)}
         >
-          {/* A tile exit fade would retain the old native page in the two-child lens. */}
-          <LayoutAnimationConfig key={page} skipExiting>
-            <View collapsable={false}>
-              <LiquidSwap identity={current ?? "own"} order={index}>
-                {render(current)}
-              </LiquidSwap>
-            </View>
-          </LayoutAnimationConfig>
-          {next && (
-            <LayoutAnimationConfig key={page + next.step} skipExiting>
-              <View
-                collapsable={false}
-                pointerEvents="none"
-                importantForAccessibility="no-hide-descendants"
-                style={{ position: "absolute", left: 0, right: 0, top: 0 }}
-              >
-                <LiquidSwap identity={next.id ?? "own"} order={index + next.step}>
-                  {render(next.id)}
-                </LiquidSwap>
-              </View>
-            </LayoutAnimationConfig>
-          )}
+          {orbit(current, index)}
         </LiquidDrag>
       </View>
     </GestureDetector>
