@@ -65,8 +65,6 @@ export const MOTION_MS = {
   coverToShare: 640,
   /** Stats' podium bar growing into the top of its genre's page, and back. */
   barToGenre: 760,
-  /** Home's seven days spreading into Stats' curve, and back. */
-  weekToCurve: 820,
   /** A day of Habits' calendar opening into Listening History, and back. */
   dayToHistory: 620,
   /** An hour of Habits' map growing into the card of its songs, and back. */

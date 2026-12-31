@@ -20,7 +20,7 @@ export interface StatsGenrePage extends Omit<StatsGenre, "songs"> {
 
 type GenreReads<E> = Pick<
   StatsReads<E>,
-  "songPlayTotals" | "songGenres" | "songsByIds" | "streamedSongsByIds"
+  "songPlayTotals" | "songGenres" | "librarySongs" | "streamedSongsByIds"
 > & {
   readonly rankedSongArtists: (
     window: StatsWindow,

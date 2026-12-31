@@ -3,7 +3,13 @@ import { View, useWindowDimensions } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { useThemeColor } from "@/theme/useThemeColor";
-import { genreFamilyName, statsGenrePodium, type GenreFamily, type RecapGenre } from "@wave/core";
+import {
+  genreFamilyName,
+  RADIUS,
+  statsGenrePodium,
+  type GenreFamily,
+  type RecapGenre,
+} from "@wave/core";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Text } from "@/components/Text";
@@ -52,7 +58,7 @@ export function GenrePodium({
     .map(labelOf)
     .join("; ");
 
-  const { podium, label, barsAway, away, fly } = usePodiumFlight(bars, EDGE);
+  const { podium, name: nameOf, away, fly } = usePodiumFlight(bars, EDGE);
   const open = (family: GenreFamily) => {
     fly(family);
     onOpen(family);
@@ -67,10 +73,7 @@ export function GenrePodium({
             collapsable={false}
             accessible
             accessibilityLabel={summary}
-            style={{
-              height: Math.max(0, ...bars.map((bar) => bar.height)),
-              opacity: barsAway ? 0 : 1,
-            }}
+            style={{ height: Math.max(0, ...bars.map((bar) => bar.height)) }}
           >
             {/* Drawn back to front, so #1 covers its neighbours' inner edges. */}
             {[...bars]
@@ -89,21 +92,31 @@ export function GenrePodium({
                     height: bar.height,
                   }}
                 >
-                  <Press
-                    accessible={false}
-                    importantForAccessibility="no"
-                    onPress={() => open(bar.family)}
-                    style={podiumBarPaint(bar, EDGE, background)}
+                  {/* Its own ground: a press dims the bar towards that, not to its neighbours' edges. */}
+                  <View
+                    style={{
+                      flex: 1,
+                      backgroundColor: background,
+                      borderTopLeftRadius: RADIUS.tile,
+                      borderTopRightRadius: RADIUS.tile,
+                      opacity: away(bar.family.key).bar ? 0 : 1,
+                    }}
                   >
-                    <Rank bar={bar} />
-                  </Press>
+                    <Press
+                      accessible={false}
+                      importantForAccessibility="no"
+                      onPress={() => open(bar.family)}
+                      style={podiumBarPaint(bar, EDGE, background)}
+                    >
+                      <Rank bar={bar} />
+                    </Press>
+                  </View>
                 </Animated.View>
               ))}
           </View>
           <View style={{ flexDirection: "row", marginLeft: bars[0]?.visibleLeft ?? 0 }}>
             {bars.map((bar) => {
               const { key, name } = bar.family;
-              const shown = { opacity: away(key) ? 0 : 1 };
               const percent = strings.stats.genrePercent(bar.share);
               return (
                 // By place: the name standing there changes under the bar that moved over it.
@@ -121,7 +134,11 @@ export function GenrePodium({
                   }}
                 >
                   <MotionSwap swapKey={key} align="center">
-                    <View ref={label("name", key)} collapsable={false} style={shown}>
+                    <View
+                      ref={nameOf(key)}
+                      collapsable={false}
+                      style={{ opacity: away(key).name ? 0 : 1 }}
+                    >
                       <Text
                         android_hyphenationFrequency="normal"
                         variant="footnote"
@@ -133,11 +150,9 @@ export function GenrePodium({
                     </View>
                   </MotionSwap>
                   <MotionSwap swapKey={percent} align="center">
-                    <View ref={label("share", key)} collapsable={false} style={shown}>
-                      <Text variant="caption" weight={500} tone="secondary" tabular>
-                        {percent}
-                      </Text>
-                    </View>
+                    <Text variant="caption" weight={500} tone="secondary" tabular>
+                      {percent}
+                    </Text>
                   </MotionSwap>
                 </Press>
               );

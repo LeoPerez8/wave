@@ -166,7 +166,7 @@ test("a decade of three songs splits into three on its page's rows, and Back men
   const split = pieces().filter(({ opacity }) => opacity === 1);
   assert.deepEqual(
     split.map(({ top }) => Math.round(top as number)),
-    [178, 234, 290],
+    [182, 238, 294],
   );
   await pass(449);
   assert.equal(flights.get().get(key())?.stage, "resting");

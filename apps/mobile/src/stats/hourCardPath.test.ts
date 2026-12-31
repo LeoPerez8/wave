@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { loadWithStubs } from "../perf/renderHarness.ts";
 
-const [{ hourCardAt, hourCoverAt, hourRoomAt, hourRowAt }] = await loadWithStubs<
+const [{ hourCardAt, hourCardScroll, hourCoverAt, hourRoomAt, hourRowAt }] = await loadWithStubs<
   [typeof import("./hourCardPath.ts")]
 >([import.meta.resolve("./hourCardPath.ts")], {});
 
@@ -51,4 +51,16 @@ test("a row shows only once its cover has landed on it, and all of them by the e
     assert.equal(hourCoverAt(landed, index, { x: 0, y: 0 }, 12, 12).transform[2]?.scale, 1);
     assert.equal(hourRowAt(1, index), 1);
   }
+});
+
+test("the page scrolls by what the chrome hides of the card, and not when it is in view", () => {
+  const view = { ceiling: 100, floor: 600 };
+  assert.equal(hourCardScroll({ bottom: 600, row: 300 }, view), 0);
+  assert.equal(hourCardScroll({ bottom: 740, row: 300 }, view), 140);
+});
+
+test("a card too tall for the page keeps the row of its square under the header", () => {
+  const view = { ceiling: 100, floor: 600 };
+  assert.equal(hourCardScroll({ bottom: 900, row: 300 }, view), 200);
+  assert.equal(hourCardScroll({ bottom: 900, row: 80 }, view), 0);
 });

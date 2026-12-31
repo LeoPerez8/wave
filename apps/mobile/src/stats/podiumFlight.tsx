@@ -1,115 +1,157 @@
 import {
+  drawnTextSize,
   genreFamilyName,
   MOTION_MS,
   RADIUS,
   type GenreFamily,
+  type OverlayRect,
   type statsGenrePodium,
 } from "@wave/core";
-import { useLayoutEffect, useRef, useState, type ComponentRef } from "react";
-import { Dimensions, View } from "react-native";
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentRef,
+  type ReactNode,
+} from "react";
+import { Dimensions, type View } from "react-native";
+import Animated, { interpolateColor, useAnimatedStyle } from "react-native-reanimated";
 
 import { CELL } from "@/catalog/grid";
+import { useOverlayHeaderHeight } from "@/components/ScreenHeader";
 import { Text } from "@/components/Text";
-import { CAPTION_SIZE, FOOTNOTE_SIZE } from "@/components/textVariants";
+import { FOOTNOTE_SIZE, LARGE_TITLE_SIZE } from "@/components/textVariants";
+import { TITLE_CONTROL } from "@/components/titleMenu";
 import { statsGenreSubject } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
 import { endFlight, flights } from "@/motion/flight";
 import { useFlightAway } from "@/motion/FlightLayer";
+import { coveredAt, mix } from "@/motion/flightPath";
 import { inSight, samePlace, startSceneFlight, useSceneProgress } from "@/motion/flightScene";
 import { measureRectNow } from "@/motion/measureRect";
 import { sceneStep } from "@/motion/sceneStep";
+import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { NAME_OVER_BAR, podiumBarAt, podiumDropAt, type PodiumBox } from "./podiumPath";
+import {
+  CARRIES,
+  podiumCardAt,
+  podiumGroundAt,
+  podiumInkUntil,
+  podiumWeightAt,
+  type PodiumFace,
+} from "./podiumPath";
 
 export type PodiumBar = ReturnType<typeof statsGenrePodium>[number];
 
-/** How far the light reaches down the genre's page, under its title. */
-const LIGHT = 118;
+type Until = ReturnType<typeof podiumInkUntil>;
 
-/** The podium as the flight draws it: the tapped bar over the page, the others sinking. */
-function PodiumScene({
-  bars,
-  tapped,
-  podium,
-  edge,
-  background,
-  light,
-}: {
-  bars: readonly PodiumBar[];
-  tapped: PodiumBar;
-  podium: PodiumBox;
-  edge: number;
-  background: string;
-  light: PodiumBox;
-}) {
-  const progress = useSceneProgress();
-  const from = {
-    left: podium.left + tapped.visibleLeft + edge,
-    top: podium.top + podium.height - tapped.height + edge,
-    width: tapped.visibleWidth - 2 * edge,
-    height: tapped.height - edge,
+/** What shows of [bar] on a podium standing at [podium], inside its [edge]. */
+const faceOf = (bar: PodiumBar, podium: OverlayRect, edge: number): PodiumFace => {
+  const right = bar.visibleLeft + bar.visibleWidth;
+  // A neighbour in front brings its own edge.
+  const free = { left: bar.visibleLeft === bar.left, right: right === bar.left + bar.width };
+  return {
+    rect: {
+      left: podium.left + bar.visibleLeft + (free.left ? edge : 0),
+      right: podium.left + right - (free.right ? edge : 0),
+      top: podium.bottom - bar.height + edge,
+      bottom: podium.bottom,
+    },
+    corners: { left: free.left ? RADIUS.tile : 0, right: free.right ? RADIUS.tile : 0 },
   };
-  const grows = useAnimatedStyle(() => podiumBarAt(progress.get(), from, light, RADIUS.tile));
+};
+
+/** The tapped bar as a card that takes its name to the page's title. The podium stays with its page. */
+function PodiumScene({
+  flight,
+  bar,
+  face,
+  header,
+  until,
+  background,
+  foreground,
+}: {
+  flight: string;
+  bar: PodiumBar;
+  face: PodiumFace;
+  /** The page's header row, for a page whose title isn't the bar's name. */
+  header: OverlayRect;
+  until: Until;
+  background: string;
+  foreground: string;
+}) {
+  const { strings } = useLocalisation();
+  const progress = useSceneProgress();
+  const name = useSyncExternalStore(flights.subscribe, () => flights.get().get(flight)?.parts.name);
+  const [from, to] = [name?.fromRect, name?.toRect];
+  const carried = to === undefined ? undefined : from;
+  const title = to ?? header;
+  const card = useAnimatedStyle(() => ({
+    ...podiumCardAt(progress.get(), face, carried, title, RADIUS.tile),
+    backgroundColor: interpolateColor(
+      podiumGroundAt(progress.get()),
+      [0, 1],
+      [bar.fill, background],
+    ),
+  }));
   const rank = useAnimatedStyle(() => ({ opacity: 1 - sceneStep(progress.get(), 0, 0.25) }));
   return (
     <>
-      <View style={{ position: "absolute", overflow: "hidden", ...podium }}>
-        {bars
-          .filter((bar) => bar !== tapped)
-          .sort((a, b) => a.layer - b.layer)
-          .map((bar, order) => (
-            <SinkingBar
-              key={bar.family.key}
-              bar={bar}
-              order={order}
-              edge={edge}
-              background={background}
-            />
-          ))}
-      </View>
-      <Animated.View
-        style={[
-          { position: "absolute", overflow: "hidden", backgroundColor: tapped.fill },
-          { alignItems: "center", paddingTop: CELL },
-          grows,
-        ]}
-      >
-        <Animated.View style={rank}>
-          <Rank bar={tapped} />
+      <Animated.View style={[{ position: "absolute", overflow: "hidden" }, card]}>
+        <Animated.View style={[{ alignItems: "center", paddingTop: CELL }, rank]}>
+          <Rank bar={bar} />
         </Animated.View>
       </Animated.View>
+      {carried !== undefined && (
+        <OwnWeight from={carried} to={title} until={until} inks={[foreground, bar.ink]}>
+          {genreFamilyName(bar.family.name, strings)}
+        </OwnWeight>
+      )}
     </>
   );
 }
 
-function SinkingBar({
-  bar,
-  order,
-  edge,
-  background,
+/** The name in the weight it has under its bar, giving way to the title's as the two fly as one. */
+function OwnWeight({
+  from,
+  to,
+  until,
+  inks,
+  children,
 }: {
-  bar: PodiumBar;
-  order: number;
-  edge: number;
-  background: string;
+  from: OverlayRect;
+  to: OverlayRect;
+  until: Until;
+  inks: [string, string];
+  children: ReactNode;
 }) {
   const progress = useSceneProgress();
-  const sinks = useAnimatedStyle(() => ({
-    transform: [{ translateY: podiumDropAt(progress.get(), order) * bar.height }],
+  const sizes = useDrawnTextSizes();
+  const grown = drawnTextSize(sizes, LARGE_TITLE_SIZE) / drawnTextSize(sizes, FOOTNOTE_SIZE);
+  const middle = { from: (from.top + from.bottom) / 2, to: (to.top + to.bottom) / 2 };
+  const moves = useAnimatedStyle(() => {
+    const at = sceneStep(progress.get(), CARRIES[0], CARRIES[1]);
+    return {
+      opacity: podiumWeightAt(progress.get()),
+      transform: [
+        { translateX: mix(from.left, to.left, at) },
+        { translateY: mix(middle.from, middle.to, at) - (from.bottom - from.top) / 2 },
+        { scale: mix(1, grown, at) },
+      ],
+    };
+  });
+  const ink = useAnimatedStyle(() => ({
+    color: interpolateColor(coveredAt(progress.get(), until), [0, 1], inks),
   }));
   return (
     <Animated.View
-      style={[
-        { position: "absolute", bottom: 0, left: bar.left, width: bar.width, height: bar.height },
-        sinks,
-      ]}
+      style={[{ position: "absolute", left: 0, top: 0, transformOrigin: "left center" }, moves]}
     >
-      <View style={podiumBarPaint(bar, edge, background)}>
-        <Rank bar={bar} />
-      </View>
+      <Text variant="footnote" weight={500} tone="none" numberOfLines={1} animated style={ink}>
+        {children}
+      </Text>
     </Animated.View>
   );
 }
@@ -140,18 +182,18 @@ export function Rank({ bar }: { bar: PodiumBar }) {
 }
 
 /**
- * The flight from a podium's bar to its genre's page: the bar grows into the top of the page and
- * carries its name and share, as the others sink. Back brings it home while it still stands there.
+ * The flight from a podium's bar to its genre's page: the bar takes its name to the title, turning
+ * into the page's ground. Back brings it home while it still stands there.
  */
 export function usePodiumFlight(bars: readonly PodiumBar[], edge: number) {
   const { strings } = useLocalisation();
-  const insets = useSafeAreaInsets();
-  const background = useThemeColor("background");
+  const ceiling = useOverlayHeaderHeight();
+  const [foreground, background] = useThemeColor(["foreground", "background"]);
   const podium = useRef<ComponentRef<typeof View>>(null);
-  const [labels] = useState(() => new Map<string, ComponentRef<typeof View> | null>());
+  const [names] = useState(() => new Map<string, ComponentRef<typeof View> | null>());
   const [flown, setFlown] = useState({ key: "", family: "" });
-  const barsAway = useFlightAway(flown.key, "scene", "from");
-  const labelAway = useFlightAway(flown.key, "name", "from");
+  const barAway = useFlightAway(flown.key, "scene", "from");
+  const nameAway = useFlightAway(flown.key, "name", "from");
   const latest = useRef(bars);
   useLayoutEffect(() => {
     latest.current = bars;
@@ -161,23 +203,18 @@ export function usePodiumFlight(bars: readonly PodiumBar[], edge: number) {
     const tapped = bars.find((bar) => bar.family.key === family.key);
     const place = measureRectNow(podium.current);
     if (tapped === undefined || place === undefined) return;
-    const top = place.bottom - tapped.height;
-    if (!inSight({ ...place, top })) return;
-    // One still on its way home gives its bars back to the new one.
+    const face = faceOf(tapped, place, edge);
+    // Part of it under the header would come out over it.
+    if (!inSight(face.rect) || face.rect.top < ceiling) return;
+    // One still on its way home gives its bar back to the new one.
     if (flights.get().has(flown.key)) endFlight(flown.key);
-    const { width } = Dimensions.get("window");
-    const box = {
-      left: place.left,
-      top: place.top,
-      width: place.right - place.left,
-      height: place.bottom - place.top,
-    };
-    const light = { left: 0, top: 0, width, height: Math.max(LIGHT, insets.top + LIGHT / 2) };
+    const until = podiumInkUntil({ ...tapped, foreground, background });
     // A name on two lines has no one line to travel as: the page's title fades in instead.
-    const text = (part: string, size: number) => () => {
-      const rect = measureRectNow(labels.get(`${part}:${family.key}`));
-      const lines = rect && (rect.bottom - rect.top) / (size * Dimensions.get("window").fontScale);
-      return lines !== undefined && lines < 2 ? rect : null;
+    const name = () => {
+      const rect = measureRectNow(names.get(family.key));
+      const { fontScale } = Dimensions.get("window");
+      const lines = rect && (rect.bottom - rect.top) / (FOOTNOTE_SIZE * fontScale);
+      return lines !== undefined && lines < 2 && inSight(rect) ? rect : null;
     };
     const stands = () =>
       latest.current.some(
@@ -190,27 +227,29 @@ export function usePodiumFlight(bars: readonly PodiumBar[], edge: number) {
     const key = startSceneFlight(statsGenreSubject(family.key), {
       ms: MOTION_MS.barToGenre,
       still: () => stands() && samePlace(measureRectNow(podium.current), place),
-      draw: () => (
+      draw: (flight) => (
         <PodiumScene
-          bars={bars}
-          tapped={tapped}
-          podium={box}
-          edge={edge}
+          flight={flight}
+          bar={tapped}
+          face={face}
+          header={{
+            left: face.rect.left,
+            right: face.rect.right,
+            top: ceiling - TITLE_CONTROL,
+            bottom: ceiling,
+          }}
+          until={until}
           background={background}
-          light={light}
+          foreground={foreground}
         />
       ),
       parts: {
         name: {
-          draw: { text: genreFamilyName(tapped.family.name, strings), weight: 400 },
-          from: { at: text("name", FOOTNOTE_SIZE), size: FOOTNOTE_SIZE },
-          window: [0.05, 0.7],
-          over: { colour: tapped.ink, until: NAME_OVER_BAR },
-        },
-        share: {
-          draw: { text: strings.stats.genrePercent(tapped.share), weight: 500 },
-          from: { at: text("share", CAPTION_SIZE), size: CAPTION_SIZE },
-          window: [0.05, 0.7],
+          // The title's weight; the label's own goes with it (`OwnWeight`).
+          draw: { text: genreFamilyName(tapped.family.name, strings), weight: 300 },
+          from: { at: name, size: FOOTNOTE_SIZE, opacity: 0 },
+          window: CARRIES,
+          over: { colour: tapped.ink, until },
         },
       },
     });
@@ -219,12 +258,15 @@ export function usePodiumFlight(bars: readonly PodiumBar[], edge: number) {
 
   return {
     podium,
-    /** Marks a label's text as where a copy of it leaves from. */
-    label: (part: "name" | "share", family: string) => (view: ComponentRef<typeof View> | null) => {
-      labels.set(`${part}:${family}`, view);
+    /** Marks a name's text as where a copy of it leaves from. */
+    name: (family: string) => (view: ComponentRef<typeof View> | null) => {
+      names.set(family, view);
     },
-    barsAway,
-    away: (family: string) => labelAway && flown.family === family,
+    /** What of [family] has left the podium. */
+    away: (family: string) => ({
+      bar: barAway && flown.family === family,
+      name: nameAway && flown.family === family,
+    }),
     fly,
   };
 }

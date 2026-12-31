@@ -25,7 +25,6 @@ import { TitledSection } from "@/catalog/TitledSection";
 import { Text } from "@/components/Text";
 import { openHistoryAt, openStatsTimeListened } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
-import { FlightEnd } from "@/motion/FlightLayer";
 import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -33,7 +32,6 @@ import { chartActions } from "./chartActions";
 import { ChartAxis } from "./ChartParts";
 import { CurveFill } from "./CurveFill";
 import { CURVE_HEIGHT, curveGeometry } from "./curveGeometry";
-import { CURVE_PART } from "./weekFlight";
 
 const TAP_SLOP = 8;
 const INSPECTION_MS = 350;
@@ -141,12 +139,9 @@ function NativeInspection({
 export function ListeningCurve({
   listening,
   chart,
-  flight = "",
 }: {
   listening: StatsListeningInput;
   chart: StatsListeningChart;
-  /** The flight that brings Home's week here, whose bars become this curve. */
-  flight?: string;
 }) {
   const { language, strings } = useLocalisation();
   const window = useWindowDimensions();
@@ -186,8 +181,8 @@ export function ListeningCurve({
     );
     if (i !== null) open(i);
   }
-  const still = (
-    <>
+  const drawn = (
+    <View pointerEvents="none">
       <Svg width={width} height={CURVE_HEIGHT}>
         <CurveFill id="listeningFill" path={fill} colour={accent} />
         <Path d={line} fill="none" stroke={accent} strokeWidth={3} strokeLinecap="round" />
@@ -222,17 +217,6 @@ export function ListeningCurve({
         )}
       </Svg>
       <ChartAxis labels={chart.axis} bars={points.length} width={width} />
-    </>
-  );
-  const drawn = (
-    <View pointerEvents="none">
-      {flight === "" ? (
-        still
-      ) : (
-        <FlightEnd flight={flight} part={CURVE_PART} stays>
-          {still}
-        </FlightEnd>
-      )}
     </View>
   );
   const longest = Math.max(

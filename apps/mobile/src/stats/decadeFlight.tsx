@@ -16,6 +16,7 @@ import { RADIUS_WIDE, type OpenedBar } from "./BarChart";
 import {
   COVER_LEFT,
   decadeColumnAt,
+  decadeCoverTop,
   decadePieceAt,
   decadeRows,
   type DecadeRows,
@@ -36,7 +37,9 @@ function Piece({ index, rows, colour }: { index: number; rows: DecadeRows; colou
         {
           position: "absolute",
           left: COVER_LEFT,
+          top: decadeCoverTop(index, rows),
           width: grid.rowCover,
+          height: grid.rowCover,
           backgroundColor: colour,
         },
         closes,
@@ -70,7 +73,20 @@ function DecadeScene({
   const grows = useAnimatedStyle(() => decadeColumnAt(progress.get(), bar, rows, RADIUS_WIDE));
   return (
     <>
-      <Animated.View style={[{ position: "absolute", backgroundColor: colour }, grows]} />
+      <Animated.View
+        style={[
+          {
+            position: "absolute",
+            left: 0,
+            top: 0,
+            width: bar.right - bar.left,
+            height: bar.bottom - bar.top,
+            transformOrigin: "left top",
+            backgroundColor: colour,
+          },
+          grows,
+        ]}
+      />
       {Array.from({ length: rows.count }, (_, index) => (
         <Piece key={index} index={index} rows={rows} colour={colour} />
       ))}

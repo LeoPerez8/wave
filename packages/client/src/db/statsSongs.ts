@@ -80,7 +80,7 @@ export const statsSongPlays = (db: LibraryDatabase, window: StatsWindow): StatsS
     songPlaysRow,
   );
 
-interface StatsSongsReads<E> extends Pick<StatsReads<E>, "songsByIds" | "streamedSongsByIds"> {
+interface StatsSongsReads<E> extends Pick<StatsReads<E>, "librarySongs" | "streamedSongsByIds"> {
   readonly statsSongPlays: (window: StatsWindow) => Effect.Effect<readonly StatsSongPlays[], E>;
   readonly shownSongs: (
     ids: readonly number[],

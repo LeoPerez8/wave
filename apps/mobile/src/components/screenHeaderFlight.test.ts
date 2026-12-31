@@ -80,4 +80,10 @@ for (const [name, title, titleCarried] of [
       );
     });
     assert.equal(flights.get().get("page")?.stage, "flying");
+    if (titleCarried === undefined) return;
+    // The page's own copy is unseen under the flying one: Android draws `transparent` in the ink around it.
+    const [own] = tree.root.findAll(
+      (node) => (node.type as unknown) === "text" && node.props.verbatim === true,
+    );
+    assert.match(own!.props.style.color, /^#0{6}(?!00)0[1-3]$/);
   });

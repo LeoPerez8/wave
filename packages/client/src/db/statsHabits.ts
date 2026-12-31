@@ -114,7 +114,7 @@ export interface StatsHabitsPage extends Omit<StatsHabits, "parts"> {
   readonly parts: readonly HabitPart<Ranked<StatsSong>>[];
 }
 
-interface HabitSongReads<E> extends Pick<StatsReads<E>, "songsByIds" | "streamedSongsByIds"> {
+interface HabitSongReads<E> extends Pick<StatsReads<E>, "librarySongs" | "streamedSongsByIds"> {
   readonly shownSongs: (
     ids: readonly number[],
   ) => Effect.Effect<ReadonlyMap<number, SongPlayTotals["song"]>, E>;

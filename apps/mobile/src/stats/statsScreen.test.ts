@@ -54,9 +54,7 @@ const [{ default: StatsScreen }] = await loadWithStubs<
         })()`,
       },
       "@/lib/screenTiming": { useScreenContent: `() => {}` },
-      "@/motion/pageFlight": { usePageFlight: `() => ""` },
-      "@/motion/flightScene": { FlightStage: `"stage"` },
-      "@/motion/HeldScrollLock": { HeldAnimatedScrollView: `"scroll"` },
+      "@/stats/StatsScroll": { StatsScroll: `"scroll"` },
       "@/catalog/grid": {
         CELL: "8",
         grid: "{ margin: 24, row: 56 }",

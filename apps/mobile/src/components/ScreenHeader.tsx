@@ -94,6 +94,12 @@ function HeaderTitle({
   );
 }
 
+/**
+ * Letters that keep their room and don't show. Android takes a colour of zero, which `transparent`
+ * is, for none at all, and gives a text inside another its parent's ink (#3358).
+ */
+const UNSEEN = { color: "#00000001" } as const;
+
 /** A title whose [carried] letters come by the flight and complete it, as the others fade in. */
 function CompletedTitle({
   title,
@@ -116,7 +122,7 @@ function CompletedTitle({
       <Animated.View style={others}>
         <Text {...text} accessibilityRole="header" style={shrink}>
           {title.slice(0, at)}
-          <PlainText verbatim style={away ? { color: "transparent" } : undefined}>
+          <PlainText verbatim style={away ? UNSEEN : undefined}>
             {carried}
           </PlainText>
           {title.slice(at + carried.length)}

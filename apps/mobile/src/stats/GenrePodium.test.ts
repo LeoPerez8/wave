@@ -28,9 +28,7 @@ const [{ GenrePodium }, { FlightLayer }, { FlightStage }, { withFlight }, { endF
     {
       ...flightStubs,
       "expo-router": stubModule("export const useLocalSearchParams = () => ({});"),
-      "react-native-safe-area-context": stubModule(
-        "export const useSafeAreaInsets = () => ({ top: 24, bottom: 0 });",
-      ),
+      "@/components/ScreenHeader": stubModule("export const useOverlayHeaderHeight = () => 76;"),
       "@/catalog/grid": stubModule("export const CELL = 8, grid = { margin: 13 };"),
       "@/components/Text": stubModule(`export const Text = "Text";`),
       "@/motion/Press": stubModule(`export const Press = "Press";`),
@@ -74,6 +72,12 @@ test("the podium draws #1 in front, reads its families in rank order and opens e
     );
     const summary = renderer!.root.findByProps({ accessible: true });
     assert.equal(summary.props.accessibilityLabel, "#1, Rock, 50%; #2, Pop, 30%; #3, Jazz, 20%");
+    for (const press of barPresses())
+      assert.deepEqual(
+        [press.parent!.props.style.backgroundColor, press.parent!.props.style.opacity],
+        ["#ffffff", 1],
+        "a press that dims it shows its own ground, not its neighbours",
+      );
     // On screen Pop, Rock, Jazz; drawn back to front, so Rock comes last.
     assert.deepEqual(
       bars().map((bar) => bar.props.style.left),
@@ -148,19 +152,23 @@ beforeEach(() => {
   for (const key of flights.get().keys()) endFlight(key);
 });
 
-test("the tapped bar flies to its page while the podium hides, and Back gives it back", async () => {
+test("only the tapped bar leaves the podium, and Back gives it back", async () => {
   const { tree, tap, back, key } = await open();
-  const standing = () => tree.root.findByProps({ accessible: true }).props.style.opacity;
+  // Back to front: Jazz, Pop, Rock.
+  const standing = () =>
+    tree.root
+      .findAllByProps({ accessible: false })
+      .map(({ parent }) => parent!.props.style.opacity);
   await tap();
   assert.equal(flights.get().get(key())?.stage, "flying");
-  assert.equal(standing(), 0);
+  assert.deepEqual(standing(), [1, 1, 0]);
   await pass(760);
   assert.equal(flights.get().get(key())?.stage, "resting");
-  assert.equal(standing(), 1, "ready for a page that closes without a flight");
+  assert.deepEqual(standing(), [1, 1, 1], "ready for a page that closes without a flight");
   await back();
-  assert.equal(standing(), 0, "the bar is on its way home");
+  assert.deepEqual(standing(), [1, 1, 0], "the bar is on its way home");
   await pass(760);
-  assert.equal(standing(), 1);
+  assert.deepEqual(standing(), [1, 1, 1]);
   assert.equal(flights.get().size, 0);
   await act(async () => tree.unmount());
 });

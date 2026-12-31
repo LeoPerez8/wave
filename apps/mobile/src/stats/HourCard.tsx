@@ -39,6 +39,7 @@ import { hourCardAt, hourCoverAt, hourRoomAt, hourRowAt, SONGS_FROM } from "./ho
 import { statsSongCover } from "./songCover";
 import { useHourSongs } from "./statsHabitsRead";
 import { useRankedSongRows } from "./StatsViews";
+import { useHourCardInView } from "./useHourCardInView";
 
 const PAD = CELL * 1.5;
 
@@ -214,6 +215,8 @@ function Opened({
   useLayoutEffect(() => {
     latest.current = hour;
   }, [hour]);
+  const place = useCallback(() => latest.current.place(), []);
+  const onRoom = useHourCardInView({ open, cell, height, slot, square: place });
   const started = useRef(0);
   useLayoutEffect(() => {
     if (reduced) {
@@ -221,7 +224,7 @@ function Opened({
       return;
     }
     const at = slot();
-    const from = latest.current.place();
+    const from = place();
     if (at !== undefined && from !== undefined)
       square.set({
         left: from.left - at.left,
@@ -232,7 +235,7 @@ function Opened({
     const ms = motionDuration(MOTION_MS.hourToCard);
     started.current = Date.now();
     run(opened, open ? 1 : 0, ms, 0, open ? () => {} : onGone);
-  }, [open, reduced, slot, square, opened, onGone]);
+  }, [open, reduced, slot, place, square, opened, onGone]);
 
   // The covers wait for the read and for the card to be large enough to hold them.
   const ready = drawn !== undefined;
@@ -253,6 +256,7 @@ function Opened({
     <Animated.View
       pointerEvents={open ? "auto" : "none"}
       importantForAccessibility={open ? "auto" : "no-hide-descendants"}
+      onLayout={onRoom}
       style={room}
     >
       <Animated.View pointerEvents="none" style={[{ position: "absolute" }, panel]} />

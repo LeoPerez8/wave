@@ -17,7 +17,7 @@ import {
   type YtAlbumSong,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
-import { songHasFile, type SongRow } from "../types.ts";
+import type { SongRow } from "../types.ts";
 import type { LibraryDatabase } from "./database.ts";
 import {
   playedArtistSongs,
@@ -36,7 +36,7 @@ import {
   songPlayTotals,
 } from "./stats.ts";
 import { streamedSongsOf } from "./streamedSongs.ts";
-import { selectPlayableSongs } from "./tracks.ts";
+import { selectLibrarySongs } from "./tracks.ts";
 
 export interface Ranked<A> {
   readonly item: A;
@@ -57,7 +57,8 @@ export interface StatsReads<E> {
     window: StatsWindow,
     limit?: number,
   ) => Effect.Effect<readonly SongPlayTotals[], E>;
-  readonly songsByIds: (ids: readonly number[]) => Effect.Effect<readonly SongRow[], E>;
+  /** The Library's songs, one without a file on this phone included: its plays count too. */
+  readonly librarySongs: (ids: readonly number[]) => Effect.Effect<readonly SongRow[], E>;
   readonly streamedSongsByIds: (
     ids: readonly string[],
   ) => Effect.Effect<ReadonlyMap<string, YtAlbumSong>, E>;
@@ -71,7 +72,7 @@ export interface StatsReads<E> {
   ) => Effect.Effect<readonly RecapSongGenre[], E>;
 }
 
-type ArtistStatsReads<E> = Pick<StatsReads<E>, "songsByIds" | "streamedSongsByIds"> & {
+type ArtistStatsReads<E> = Pick<StatsReads<E>, "librarySongs" | "streamedSongsByIds"> & {
   readonly playedArtistSongs: (
     artistId: number,
     now: number,
@@ -84,7 +85,7 @@ export const statsDatabaseReads = (
   playedArtistSongs: (artistId, now) => Effect.sync(() => playedArtistSongs(db, artistId, now)),
   songPlayTotals: (window, limit) => Effect.sync(() => songPlayTotals(db, window, limit)),
   genreSongCounts: (window) => Effect.sync(() => genreSongCounts(db, window)),
-  songsByIds: (ids) => Effect.sync(() => selectPlayableSongs(db, ids).filter(songHasFile)),
+  librarySongs: (ids) => Effect.sync(() => selectLibrarySongs(db, ids)),
   streamedSongsByIds: (ids) => Effect.sync(() => streamedSongsOf(db, ids)),
   playedEntityTotals: (window, limits) => Effect.sync(() => playedEntityTotals(db, window, limits)),
   songGenres: (ids, includeStreamed) => Effect.sync(() => songGenres(db, ids, includeStreamed)),
@@ -139,7 +140,7 @@ const streamedIdOf = (song: SongPlayTotals["song"]): string | null => {
  * with the credit and cover it keeps, which a tap searches for (#2472).
  */
 export const rankSongs = <E>(
-  store: Pick<StatsReads<E>, "songsByIds" | "streamedSongsByIds">,
+  store: Pick<StatsReads<E>, "librarySongs" | "streamedSongsByIds">,
   ranking: readonly SongPlayTotals[],
 ): Effect.Effect<readonly Ranked<StatsSong>[], E> =>
   Effect.map(
@@ -156,7 +157,7 @@ export const rankSongs = <E>(
 
 /** The rows of [songs] as `rankSongs` loads them, by song; undefined for one that left the Library. */
 export const songRows = <E>(
-  store: Pick<StatsReads<E>, "songsByIds" | "streamedSongsByIds">,
+  store: Pick<StatsReads<E>, "librarySongs" | "streamedSongsByIds">,
   songs: readonly SongPlayTotals["song"][],
 ): Effect.Effect<(song: SongPlayTotals["song"]) => StatsSong | undefined, E> => {
   const ids = songs.flatMap((song) =>
@@ -168,7 +169,7 @@ export const songRows = <E>(
   });
   return Effect.map(
     Effect.all([
-      ids.length === 0 ? Effect.succeed([]) : store.songsByIds(ids),
+      ids.length === 0 ? Effect.succeed([]) : store.librarySongs(ids),
       videoIds.length === 0
         ? Effect.succeed(new Map<string, YtAlbumSong>())
         : store.streamedSongsByIds(videoIds),

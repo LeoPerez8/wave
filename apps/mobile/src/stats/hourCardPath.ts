@@ -65,3 +65,12 @@ export const hourRowAt = (filled: number, index: number): number => {
   const start = 0.47 + 0.0625 * index;
   return sceneStep(filled, start, start + 0.28);
 };
+
+/**
+ * How far the page scrolls for a card ending at [bottom] to be whole over [floor], where the chrome
+ * begins: never so far that [row], the top of its square, goes over [ceiling].
+ */
+export const hourCardScroll = (
+  { bottom, row }: { readonly bottom: number; readonly row: number },
+  { ceiling, floor }: { readonly ceiling: number; readonly floor: number },
+): number => Math.max(0, Math.min(bottom - floor, row - ceiling));

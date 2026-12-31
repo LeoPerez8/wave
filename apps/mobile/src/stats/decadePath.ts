@@ -37,7 +37,11 @@ export const decadeRows = (
   return { count, top: start, row };
 };
 
-/** The bar on its way to a column of covers, whole until it splits. */
+/**
+ * The bar on its way to a column of covers, whole until it splits. Laid out once as [bar] from its
+ * top left corner, it and its pieces only move and stretch: a new size each frame would have the
+ * window laid out again each frame (#3358).
+ */
 export const decadeColumnAt = (
   progress: number,
   bar: OverlayRect,
@@ -46,25 +50,31 @@ export const decadeColumnAt = (
 ) => {
   "worklet";
   const at = sceneStep(progress, 0.02, SPLITS);
+  const scaleX = mix(1, grid.rowCover / (bar.right - bar.left), at);
   return {
-    left: mix(bar.left, COVER_LEFT, at),
-    top: mix(bar.top, top, at),
-    width: mix(bar.right - bar.left, grid.rowCover, at),
-    height: mix(bar.bottom - bar.top, count * row, at),
-    borderTopLeftRadius: mix(radius, 0, at),
-    borderTopRightRadius: mix(radius, 0, at),
+    transform: [
+      { translateX: mix(bar.left, COVER_LEFT, at) },
+      { translateY: mix(bar.top, top, at) },
+      { scaleX },
+      { scaleY: mix(1, (count * row) / (bar.bottom - bar.top), at) },
+    ],
+    borderTopLeftRadius: mix(radius, 0, at) / scaleX,
+    borderTopRightRadius: mix(radius, 0, at) / scaleX,
     opacity: progress < SPLITS ? 1 : 0,
   };
 };
 
+/** The top of row [index]'s cover, where its piece is laid out. */
+export const decadeCoverTop = (index: number, { top, row }: DecadeRows): number =>
+  top + index * row + (row - grid.rowCover) / 2;
+
 /** Piece [index] of the column: it closes to its cover's square, then gives way to the cover. */
-export const decadePieceAt = (progress: number, index: number, { count, top, row }: DecadeRows) => {
+export const decadePieceAt = (progress: number, index: number, { count, row }: DecadeRows) => {
   "worklet";
   const after = index * Math.min(NEXT_AFTER, LAST_AFTER / Math.max(1, count - 1));
   const at = sceneStep(progress, SPLITS + after, SPLITS + 0.16 + after);
   return {
-    top: top + index * row + mix(0, (row - grid.rowCover) / 2, at),
-    height: mix(row, grid.rowCover, at),
+    transform: [{ scaleY: mix(row / grid.rowCover, 1, at) }],
     borderRadius: mix(0, RADIUS.row, at),
     opacity: progress < SPLITS ? 0 : 1 - sceneStep(progress, SPLITS + 0.12 + after, 0.76 + after),
   };

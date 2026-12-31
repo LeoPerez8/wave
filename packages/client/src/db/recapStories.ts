@@ -57,7 +57,7 @@ export interface LoadedRecap {
 
 /** The song rows a Recap reads; each app supplies its own schedule of them. */
 interface RecapSongReads<E> {
-  readonly songsByIds: (ids: readonly number[]) => Effect.Effect<readonly SongRow[], E>;
+  readonly librarySongs: (ids: readonly number[]) => Effect.Effect<readonly SongRow[], E>;
   readonly streamedSongsByIds: (
     ids: readonly string[],
   ) => Effect.Effect<ReadonlyMap<string, YtAlbumSong>, E>;

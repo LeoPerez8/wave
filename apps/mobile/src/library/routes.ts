@@ -255,12 +255,8 @@ export const useKnownRow = <S extends DetailScreen>(
 
 /** Stats, on [period] or the one it opens on; a Library stack screen so the mini player stays. */
 const statsHref = "/library/stats" as const;
-export const openStats = (period?: StatsPeriod): void => {
-  const query = period === undefined ? "" : `?period=${period}`;
-  router.push(`${statsHref}${withFlight(query, STATS_SUBJECT)}` as typeof statsHref);
-};
-/** What the flight from Home's week is called (`motion/pageFlight.ts`). */
-export const STATS_SUBJECT = "stats";
+export const openStats = (period?: StatsPeriod): void =>
+  router.push(period === undefined ? statsHref : `${statsHref}?period=${period}`);
 
 /** Stats › Songs. Not `/songs`, which is the song ranking's See all. */
 const statsSongsHref = "/library/stats/song-lists" as const;
