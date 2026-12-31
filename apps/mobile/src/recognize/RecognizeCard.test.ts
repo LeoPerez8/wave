@@ -64,7 +64,7 @@ const [{ openRecognize }] = await loadWithStubs<[typeof import("./RecognizeCard.
     "./resolveRecognitionSave": stubModule("export const resolveRecognitionSave=null;"),
     "./microphone": stubModule("export const hasMicrophone=null;"),
     "./RecognizeGrowth": stubModule(
-      "export const RecognizeLanding=({children})=>children, recognizeForming=()=>undefined, foldRecognize=null, finishRecognizeGrowth=null;",
+      "export const RecognizeLanding=({children})=>children, recognizeGrowing=()=>undefined, foldRecognize=null, finishRecognizeGrowth=null;",
     ),
     "./recognizeDeps": stubModule("export const recognizeDeps=()=>({});"),
     "@wave/client/recognizeSession": stubModule(

@@ -30,6 +30,20 @@ const oneMoved = (before: readonly string[], now: readonly string[]): boolean =>
   return first === -1 || shifts(before, now) || shifts(now, before);
 };
 
+/**
+ * Whether the row [anchor], the first in sight, now has another place: the list moves its scroll by
+ * as much, so what is in sight stays put and nothing should slide.
+ */
+export const changedAbove = <T>(
+  before: readonly T[],
+  now: readonly T[],
+  keyOf: (item: T, index: number) => string,
+  anchor: string,
+): boolean => {
+  const at = (rows: readonly T[]) => rows.findIndex((row, index) => keyOf(row, index) === anchor);
+  return at(before) !== at(now);
+};
+
 /** The same songs in another order, by more than a drag. */
 const reordered = (before: readonly string[], now: readonly string[]): boolean => {
   if (oneMoved(before, now)) return false;

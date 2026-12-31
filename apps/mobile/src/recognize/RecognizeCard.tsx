@@ -27,7 +27,6 @@ import Animated, {
   useSharedValue,
   withSpring,
   withTiming,
-  type SharedValue,
 } from "react-native-reanimated";
 import Svg, { ClipPath, Defs, Image as SvgImage, Rect } from "react-native-svg";
 
@@ -67,7 +66,7 @@ import { recognizeDeps } from "./recognizeDeps";
 import {
   finishRecognizeGrowth,
   foldRecognize,
-  recognizeForming,
+  recognizeGrowing,
   RecognizeLanding,
 } from "./RecognizeGrowth";
 import {
@@ -150,9 +149,9 @@ const entry = createRecognizeEntry<NativeYtSong>({
     const source = opening.kind === "capture" ? opening.source : "auto";
     const native = recognizeNative;
     if (native === null) return closed();
-    const forms = recognizeForming();
+    const flight = recognizeGrowing();
     const handle = openOverlay({
-      forms,
+      ...(flight === undefined ? {} : { flight }),
       label: currentLocalisation().strings.playbackText.recognizeSong,
       render: (close) => (
         <RecognizeCard
@@ -160,7 +159,7 @@ const entry = createRecognizeEntry<NativeYtSong>({
           source={source}
           match={match}
           tileTap={tileTap}
-          forms={forms}
+          grows={flight !== undefined}
           close={close}
           onClosed={closed}
         />
@@ -185,7 +184,7 @@ function RecognizeCard({
   source: initialSource,
   match,
   tileTap,
-  forms,
+  grows,
   close,
   onClosed,
 }: {
@@ -194,8 +193,8 @@ function RecognizeCard({
   match: RecognizeMatch<NativeYtSong> | null;
   /** The tile session the Listening notification handed over, which the card follows. */
   tileTap: number | null;
-  /** How much of the card shows, when it grows from Search's button. */
-  forms: SharedValue<number> | undefined;
+  /** It grows from Search's button, and goes back into it. */
+  grows: boolean;
   close: () => void;
   onClosed: () => void;
 }) {
@@ -289,13 +288,12 @@ function RecognizeCard({
   const listening = card.kind === "listening";
   const id = use(OverlayId);
   useEffect(
-    () =>
-      forms === undefined || id === undefined ? undefined : whenOverlayCloses(id, foldRecognize),
-    [forms, id],
+    () => (grows && id !== undefined ? whenOverlayCloses(id, foldRecognize) : undefined),
+    [grows, id],
   );
   useEffect(() => {
-    if (forms !== undefined && !listening) finishRecognizeGrowth(forms);
-  }, [forms, listening]);
+    if (grows && !listening) finishRecognizeGrowth();
+  }, [grows, listening]);
   useEffect(() => {
     if (!listening) return;
     const subscription = AppState.addEventListener("change", (state) => {

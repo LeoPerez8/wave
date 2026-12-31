@@ -66,11 +66,12 @@ export function SettingsRow({
     typeof padding === "number"
       ? { paddingVertical: padding }
       : { paddingTop: padding.top, paddingBottom: padding.bottom };
+  const tone = dimmed ? disabledTone("text") : destructive ? "destructive" : "foreground";
   const title = (
     <Text
       variant="body"
       weight={400}
-      tone={dimmed ? disabledTone("text") : destructive ? "destructive" : "foreground"}
+      tone={tone}
       className={value === undefined ? undefined : "max-w-full"}
     >
       {label}
@@ -101,7 +102,9 @@ export function SettingsRow({
       {leading}
       <View className="flex-1 justify-center">
         {value === undefined ? (
-          title
+          <MotionSwap swapKey={tone} wraps>
+            {title}
+          </MotionSwap>
         ) : (
           <View className="flex-row flex-wrap items-baseline justify-between gap-x-2">
             {title}

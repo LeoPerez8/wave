@@ -79,7 +79,7 @@ rows and the player.
   pairs its covers by row, so a narrowed grid mostly fades.
 - The A–Z spine fades as it comes and goes, but rows take their new width at once: easing it would lay
   out every row on every frame.
-- **A chosen filter comes to the front (#3331).** Its pill slides to the start of the row as its section
+- **A chosen filter comes to the front (#3331).** Its pill slides to the start of the row, which scrolls there, as its section
   goes to the top of the results: rows already in sight slide up, and those further down rise into
   place together. Turning it off sends the pill back, from wherever it is. The pills never change
   places for a screen reader, so its focus stays on the one tapped.
@@ -89,7 +89,13 @@ rows and the player.
   microphone's level isn't read for them. Closing the card while it listens plays it all back, from
   wherever it is. A result, or any reason it can't listen, shows the card at once and ends the motion.
   Opened from anywhere else, the card just fades in.
-- A completed artist's name turns from dimmed to ink letter by letter.
+- **Search completes an artist (#3339).** As an artist's name is typed, the rest shows dimmed in the
+  field. A tap on it or a swipe right writes it in, turning from dimmed to ink; nothing else ever does.
+  - It is the Library artist with the most songs among those found that start that way. Once a whole
+    name is typed, a longer one isn't offered. It comes with the results, so no key waits for it.
+  - It hides with a selection, with the caret inside the text, without the keyboard, and while the
+    keyboard is still turning the letters into others (pinyin), whose draft isn't what was meant.
+  - A right-to-left name isn't offered, because its rest wouldn't stand after what's typed.
 - In Search, Show all and the filters slide and fade the Library's rows. Typing never does, because
   the results change with each letter.
 - A playlist's history moves the same way as its days, search and filters change it. The search field
@@ -117,3 +123,23 @@ rows and the player.
   up as failed songs leave.
 - Failures fade in when they're shown and out as they go. One scrolled to is simply there.
 - A download let go glides to its place before the order changes. None can be lifted meanwhile.
+
+## Settings, accounts, History and Library Health (#3317)
+
+- **Rows of a page.** A row that goes fades out, one that comes fades in, and the rest slide to their
+  places, with whatever stands under them. This covers music folders, the settings a search finds,
+  apps that open song links, releases, and Library Health's lists. A page that was out of sight when
+  its rows changed shows them as they now are.
+- **Reading place.** When a play above the rows in sight leaves History or comes back, nothing
+  slides: the list moves its scroll by as much, and a slide would show a jump that didn't happen.
+- **Go to this moment.** A search opens the button's place in each row on screen, so the titles give
+  way instead of being cut. The tint on the play it opened at fades away.
+- **Followed Artists.** Preferences push the search, the tabs and the list down as they open.
+  Following and Suggestions trade by a fade, since the two lists share no rows.
+- **Library Health.** The line at the top fades when it changes subject (counting, the share, a run,
+  offline), never at each song, because a run can take seconds per song and would keep it blinking.
+  Its bar goes back at once when a run starts, as every bar does.
+- No Genre, No Lyrics and No Year or Track draw only the rows on screen, as No Cover does: every song
+  of a Library can be in them, and each one moving would hold the phone.
+- A note, an account's state or a switch's explanation fades to the next one and the rows below ease
+  to its height. A download's or an export's count changes plainly inside its line.

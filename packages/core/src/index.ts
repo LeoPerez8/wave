@@ -285,6 +285,8 @@ export type { PositionReport, ScrubTouch, VerticalSlop } from "./position.ts";
 export {
   HOLD_SKIP_REPEAT_MS,
   HOLD_SKIP_STEP_MS,
+  HOLD_SKIP_MARKS,
+  holdSkipRing,
   holdSkipSeconds,
   holdSkipStep,
 } from "./holdSkip.ts";
@@ -4206,6 +4208,7 @@ export {
   GENIUS_REFERENTS_MAX_PAGES,
   GENIUS_REFERENTS_PER_PAGE,
   geniusLineReferents,
+  geniusNoteLines,
   geniusLineSegments,
   geniusReferentsPage,
   geniusReferentsUrl,
@@ -5271,6 +5274,7 @@ export {
   healthFixStarted,
   healthGapsToLog,
   healthHeader,
+  healthHeaderKind,
   healthPatch,
   healthRunEnded,
   healthToFix,

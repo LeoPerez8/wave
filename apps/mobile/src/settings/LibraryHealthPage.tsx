@@ -1,8 +1,11 @@
 import { useIsFocused } from "expo-router";
+import { DisclosureChevron } from "@/components/DisclosureChevron";
+import { Appear } from "@/motion/Appear";
+import { MotionBar } from "@/motion/MotionBar";
+import { MotionRow, MotionRows } from "@/motion/MotionRow";
 import { MotionSlot } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
-import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
-import IconChevronUp from "@tabler/icons-react-native/IconChevronUp";
 import { useThemeColor } from "@/theme/useThemeColor";
 import {
   HEALTH_PROBLEMS,
@@ -16,6 +19,7 @@ import {
   healthCount,
   healthFixIds,
   healthHeader,
+  healthHeaderKind,
   healthLeftCount,
   healthRow,
   healthSourceLine,
@@ -186,6 +190,23 @@ export function LibraryHealthPage() {
   const toFix =
     health === null || context === null ? [] : healthFixIds(health, healthToFix(health, context));
   const left = health === null ? 0 : healthLeftCount(health);
+  const headerKind = healthHeaderKind(health, { run, online, lookupsOn });
+  // What was left, swapped or replaced on its own, each opening its list.
+  const settled = [
+    { list: "left", title: h.left, count: left, summary: h.leftCount(left) },
+    {
+      list: "swapped",
+      title: h.swapped.title,
+      count: swaps.length,
+      summary: h.swapped.count(swaps.length),
+    },
+    {
+      list: "genres-updated",
+      title: h.genreUpdates.title,
+      count: genres.length,
+      summary: h.swapped.count(genres.length),
+    },
+  ] as const;
   const line = healthHeader(health, { run, online, lookupsOn }, strings);
 
   return (
@@ -197,21 +218,29 @@ export function LibraryHealthPage() {
           paddingBottom: bottomRoom,
         }}
       >
-        <Text variant="body" tone="secondary" accessibilityLiveRegion="polite">
-          {count.status === "counting" && count.total !== null
-            ? h.headerCounting(count.total)
-            : line}
-        </Text>
-        {fixed > 0 && (
-          <Text variant="footnote" tone="secondary">
-            {h.fixedHere(fixed)}
-          </Text>
-        )}
-        {alone > 0 && (
-          <Text variant="footnote" tone="secondary">
-            {h.fixedAlone(alone)}
-          </Text>
-        )}
+        <View accessibilityLiveRegion="polite">
+          <MotionSlot active={focused} swapKey={headerKind}>
+            <Text variant="body" tone="secondary">
+              {count.status === "counting" && count.total !== null
+                ? h.headerCounting(count.total)
+                : line}
+            </Text>
+          </MotionSlot>
+        </View>
+        <MotionSlot active={focused}>
+          {fixed > 0 && (
+            <Text variant="footnote" tone="secondary">
+              {h.fixedHere(fixed)}
+            </Text>
+          )}
+        </MotionSlot>
+        <MotionSlot active={focused}>
+          {alone > 0 && (
+            <Text variant="footnote" tone="secondary">
+              {h.fixedAlone(alone)}
+            </Text>
+          )}
+        </MotionSlot>
         <ShareBar percent={healthBarPercent(health, run)} />
         <MotionSlot active={focused} swapKey={allInOrder ? "clear" : "lookups"}>
           {!lookupsOn && toFix.length > 0 ? (
@@ -275,63 +304,37 @@ export function LibraryHealthPage() {
             />
           )}
         </MotionSlot>
-        {(left > 0 || swaps.length > 0 || genres.length > 0) && (
-          <View style={{ marginTop: SECTION_GAP }}>
-            {left > 0 && (
-              <>
-                <Hairline />
-                <SettingsPageRow
-                  title={h.left}
-                  summary={h.leftCount(left)}
-                  onPress={() => openHealthList("left")}
-                />
-              </>
-            )}
-            {swaps.length > 0 && (
-              <>
-                <Hairline />
-                <SettingsPageRow
-                  title={h.swapped.title}
-                  summary={h.swapped.count(swaps.length)}
-                  onPress={() => openHealthList("swapped")}
-                />
-              </>
-            )}
-            {genres.length > 0 && (
-              <>
-                <Hairline />
-                <SettingsPageRow
-                  title={h.genreUpdates.title}
-                  summary={h.swapped.count(genres.length)}
-                  onPress={() => openHealthList("genres-updated")}
-                />
-              </>
-            )}
-          </View>
-        )}
+        <MotionSlot active={focused}>
+          {settled.some((row) => row.count > 0) && (
+            <View style={{ marginTop: SECTION_GAP }}>
+              {settled.map((row) => (
+                <MotionSlot key={row.list} active={focused}>
+                  {row.count > 0 && (
+                    <>
+                      <Hairline />
+                      <SettingsPageRow
+                        title={row.title}
+                        summary={row.summary}
+                        onPress={() => openHealthList(row.list)}
+                      />
+                    </>
+                  )}
+                </MotionSlot>
+              ))}
+            </View>
+          )}
+        </MotionSlot>
       </ScrollView>
-      <MotionSlot active={focused} swapKey={swapping ? "video" : "songs"}>
-        {swapping && (
-          <BottomAction>
-            <TextButton
-              variant="pill"
-              className="items-center"
-              label={h.cancel}
-              onPress={cancelVideoSwap}
-            />
-          </BottomAction>
+      <BottomAction swapKey={swapping ? "video" : "songs"}>
+        {(swapping || run !== null) && (
+          <TextButton
+            variant="pill"
+            className="items-center"
+            label={h.cancel}
+            onPress={swapping ? cancelVideoSwap : cancelFixSongs}
+          />
         )}
-        {!swapping && run !== null && (
-          <BottomAction>
-            <TextButton
-              variant="pill"
-              className="items-center"
-              label={h.cancel}
-              onPress={cancelFixSongs}
-            />
-          </BottomAction>
-        )}
-      </MotionSlot>
+      </BottomAction>
     </SettingsEditorScreen>
   );
 }
@@ -399,7 +402,6 @@ function ZeroCategories({
   const { strings } = useLocalisation();
   const h = strings.libraryHealth;
   const [secondary, accent] = useThemeColor(["secondary", "accent"]);
-  const Chevron = expanded ? IconChevronUp : IconChevronDown;
   const clear = [
     ...HEALTH_PROBLEMS.filter((problem) => healthCount(health, problem) === 0).map(
       (problem) => h.problems[problem],
@@ -425,20 +427,27 @@ function ZeroCategories({
         <Text variant="body" tone="secondary" className="flex-1">
           {h.clearCategories(clear.length)}
         </Text>
-        <Chevron size={ICON.small.size} strokeWidth={ICON.small.stroke} color={secondary} />
+        <DisclosureChevron
+          expanded={expanded}
+          size={ICON.small.size}
+          strokeWidth={ICON.small.stroke}
+          color={secondary}
+        />
       </Press>
-      {expanded &&
-        clear.map((name) => (
-          <View key={name}>
-            <Hairline />
-            <View className="flex-row items-center py-3">
-              <Text variant="subheadline" className="flex-1">
-                {name}
-              </Text>
-              <IconCheck size={ICON.small.size} strokeWidth={ICON.small.stroke} color={accent} />
-            </View>
-          </View>
-        ))}
+      <MotionRows>
+        {expanded &&
+          clear.map((name) => (
+            <MotionRow key={name}>
+              <Hairline />
+              <View className="flex-row items-center py-3">
+                <Text variant="subheadline" className="flex-1">
+                  {name}
+                </Text>
+                <IconCheck size={ICON.small.size} strokeWidth={ICON.small.stroke} color={accent} />
+              </View>
+            </MotionRow>
+          ))}
+      </MotionRows>
     </>
   );
 }
@@ -447,11 +456,10 @@ function ZeroCategories({
 function ShareBar({ percent }: { percent: number }) {
   return (
     <View
-      className="bg-fill rounded-full overflow-hidden"
-      style={{ height: BAR, marginTop: CELL * 1.5, marginBottom: CELL * 2 }}
+      style={{ marginTop: CELL * 1.5, marginBottom: CELL * 2 }}
       importantForAccessibility="no-hide-descendants"
     >
-      <View className="bg-accent rounded-full" style={{ height: BAR, width: `${percent}%` }} />
+      <MotionBar fraction={percent / 100} height={BAR} rounded track="bg-fill" />
     </View>
   );
 }
@@ -488,9 +496,11 @@ function ProblemRow({
             <SkeletonLine lineHeight={34} width="100%" />
           </View>
         ) : (
-          <Text variant="title1" tabular tone="foreground">
-            {figure}
-          </Text>
+          <MotionSwap swapKey={figure} align="end">
+            <Text variant="title1" tabular tone="foreground">
+              {figure}
+            </Text>
+          </MotionSwap>
         )
       }
       name={h.problems[problem]}
@@ -563,14 +573,16 @@ function ProblemRowFrame({
             {line}
           </View>
         </Press>
-        {button !== null && (
-          <TextButton
-            style={frame.button}
-            label={button.label}
-            disabled={button.disabled}
-            onPress={button.onPress}
-          />
-        )}
+        <Appear>
+          {button !== null && (
+            <TextButton
+              style={frame.button}
+              label={button.label}
+              disabled={button.disabled}
+              onPress={button.onPress}
+            />
+          )}
+        </Appear>
       </View>
     </View>
   );
@@ -595,25 +607,28 @@ function PlaylistsSection({
   const p = strings.libraryHealth.playlists;
   const ytMusicOn = useYtMusicEnabled();
   const { health } = state;
-  const active = PLAYLIST_PROBLEMS.filter((problem) => playlistHealthCount(health, problem) > 0);
-  if (active.length === 0) return null;
+  const focused = useIsFocused();
+  if (PLAYLIST_PROBLEMS.every((problem) => playlistHealthCount(health, problem) === 0)) return null;
   return (
     <View style={{ marginTop: CELL * 2 }}>
       <SettingsSectionHeading>{p.title}</SettingsSectionHeading>
       <Text variant="footnote" tone="secondary" style={{ marginBottom: CELL }}>
         {p.line(health.entries, health.playlists)}
       </Text>
-      {active.map((problem) => {
+      {PLAYLIST_PROBLEMS.map((problem) => {
         const count = playlistHealthCount(health, problem);
         return (
-          <PlaylistProblemRow
-            key={problem}
-            problem={problem}
-            count={count}
-            row={playlistHealthRow(problem, count, { online, ytMusicOn })}
-            state={state}
-            language={language}
-          />
+          <MotionSlot key={problem} active={focused}>
+            {count > 0 && (
+              <PlaylistProblemRow
+                problem={problem}
+                count={count}
+                row={playlistHealthRow(problem, count, { online, ytMusicOn })}
+                state={state}
+                language={language}
+              />
+            )}
+          </MotionSlot>
         );
       })}
       <Hairline />
@@ -667,9 +682,11 @@ function PlaylistProblemRow({
       disabled={false}
       onOpen={open}
       figure={
-        <Text variant="title1" tabular tone={row.neutral ? "secondary" : "foreground"}>
-          {figure}
-        </Text>
+        <MotionSwap swapKey={figure} align="end">
+          <Text variant="title1" tabular tone={row.neutral ? "secondary" : "foreground"}>
+            {figure}
+          </Text>
+        </MotionSwap>
       }
       name={p.problems[problem]}
       line={

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { HOLD_SKIP_STEP_MS, holdSkipSeconds, holdSkipStep } from "./index.ts";
+import { HOLD_SKIP_STEP_MS, holdSkipRing, holdSkipSeconds, holdSkipStep } from "./index.ts";
 
 test("a held Next jumps 5 seconds forward and adds them to the total", () => {
   assert.equal(HOLD_SKIP_STEP_MS, 5_000);
@@ -64,4 +64,12 @@ test("the label counts whole seconds moved, without the sign", () => {
   assert.equal(holdSkipSeconds(-10_000), 10);
   assert.equal(holdSkipSeconds(13_400), 13);
   assert.equal(holdSkipSeconds(0), 0);
+});
+
+test("each jump lights the next mark, and a minute is a full turn either way", () => {
+  assert.deepEqual(holdSkipRing(5_000), { turns: 1 / 12, lit: 1 });
+  assert.deepEqual(holdSkipRing(-15_000), { turns: 0.25, lit: 3 });
+  assert.deepEqual(holdSkipRing(60_000), { turns: 1, lit: 12 });
+  assert.deepEqual(holdSkipRing(75_000), { turns: 1.25, lit: 12 });
+  assert.equal(holdSkipRing(-7_000).lit, 2, "cut short by the start of the song");
 });

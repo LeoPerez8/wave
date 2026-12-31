@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
 import { TextButton } from "@/components/TextButton";
+import { MotionSlot } from "@/motion/MotionSlot";
 import { useAllFilesAccess } from "@/library/hooks";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -23,6 +24,7 @@ export default function AccessScreen() {
   const insets = useSafeAreaInsets();
   const tertiary = useThemeColor("tertiary");
   const { denied, failed, request } = useAllFilesAccess();
+  const asked = denied ? "denied" : "first";
 
   return (
     <ScrollView
@@ -36,27 +38,39 @@ export default function AccessScreen() {
       }}
     >
       <IconFolderOpen size={ACCESS_GLYPH.size} color={tertiary} strokeWidth={ACCESS_GLYPH.stroke} />
-      <Text accessibilityRole="header" variant="largeTitle">
-        {denied
-          ? strings.settings.waveCantSeeYourMusicYet
-          : strings.settings.allowAccessToYourMusic}
-      </Text>
-      <Text accessibilityLiveRegion="polite" variant="body" tone="secondary">
-        {denied
-          ? strings.settings.allFilesAccessIsStillOffTurn
-          : strings.settings.wavePlaysTheAudioFilesOnThis}
-      </Text>
-      {failed && (
-        <Text accessibilityLiveRegion="polite" variant="body" tone="secondary">
-          {strings.settings.couldntOpenAndroidSettingsTryAgainOr}
+      <MotionSlot swapKey={asked}>
+        <Text accessibilityRole="header" variant="largeTitle">
+          {denied
+            ? strings.settings.waveCantSeeYourMusicYet
+            : strings.settings.allowAccessToYourMusic}
         </Text>
-      )}
-      <View className="items-start">
-        {/* Not disabled while Android opens settings: that lasts a frame, and taps then ask nothing. */}
-        <TextButton
-          label={denied || failed ? strings.settings.tryAgainText : strings.settings.openSettings}
-          onPress={() => void request()}
-        />
+      </MotionSlot>
+      <View accessibilityLiveRegion="polite">
+        <MotionSlot swapKey={asked}>
+          <Text variant="body" tone="secondary">
+            {denied
+              ? strings.settings.allFilesAccessIsStillOffTurn
+              : strings.settings.wavePlaysTheAudioFilesOnThis}
+          </Text>
+        </MotionSlot>
+      </View>
+      <View>
+        <View accessibilityLiveRegion="polite">
+          <MotionSlot>
+            {failed && (
+              <Text variant="body" tone="secondary" style={{ paddingBottom: CELL * 2 }}>
+                {strings.settings.couldntOpenAndroidSettingsTryAgainOr}
+              </Text>
+            )}
+          </MotionSlot>
+        </View>
+        <View className="items-start">
+          {/* Not disabled while Android opens settings: that lasts a frame, and taps then ask nothing. */}
+          <TextButton
+            label={denied || failed ? strings.settings.tryAgainText : strings.settings.openSettings}
+            onPress={() => void request()}
+          />
+        </View>
       </View>
     </ScrollView>
   );

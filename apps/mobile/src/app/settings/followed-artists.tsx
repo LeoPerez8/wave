@@ -1,6 +1,7 @@
-import Animated from "react-native-reanimated";
-import { enterContent, leaveContent } from "@/motion/MotionSlot";
-import { useReducedMotion } from "@/motion/motionDuration";
+import { MotionRow, MotionRows } from "@/motion/MotionRow";
+import { MotionSlot } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
+import { useRowMotion } from "@/songs/useRowMotion";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { TextButton } from "@/components/TextButton";
 import { TITLE_CONTROL_OUTDENT } from "@/components/titleMenu";
@@ -72,6 +73,7 @@ const keyOf = (follow: FollowedArtist): string => follow.key;
  */
 function FollowList({
   list,
+  showing,
   follows,
   enabled,
   libraryByKey,
@@ -79,6 +81,8 @@ function FollowList({
   footer,
 }: {
   list: ReturnType<typeof useLegendListRef>;
+  /** What the page shows now: the rows fade in as it changes. */
+  showing: string;
   follows: readonly FollowedArtist[];
   enabled: boolean;
   libraryByKey: ReadonlyMap<string, ArtistRow>;
@@ -91,14 +95,17 @@ function FollowList({
   // The Look preview bar floats at the bottom: the last row scrolls clear of it.
   const previewBarRoom = usePreviewBarRoom();
   const { legendProps } = useListScroll(0);
-  const renderFollow = ({ item }: { item: FollowedArtist }) => (
-    <FollowedArtistItem
-      follow={item}
-      local={libraryByKey.get(item.key)}
-      portraits={portraits}
-      settled={settled}
-    />
-  );
+  const { wrap, slide } = useRowMotion(follows, keyOf, { sort: showing });
+  const renderFollow = ({ item }: { item: FollowedArtist }) =>
+    wrap(
+      <FollowedArtistItem
+        follow={item}
+        local={libraryByKey.get(item.key)}
+        portraits={portraits}
+        settled={settled}
+      />,
+      item.key,
+    );
   const mounted = useStagedCount(
     listMounts({
       count: follows.length,
@@ -117,6 +124,7 @@ function FollowList({
       ListFooterComponent={footer}
       estimatedItemSize={grid.row}
       recycleItems
+      itemLayoutAnimation={slide}
       renderScrollComponent={heldAnimatedListScroll}
       contentContainerStyle={{
         paddingHorizontal: grid.margin,
@@ -139,7 +147,6 @@ export default function FollowedArtistsSettingsScreen() {
   const searchStrings = strings.followArtistSearch;
   const { width, fontScale } = useWindowDimensions();
   const enabled = useFollowedArtistsEnabled();
-  const reduced = useReducedMotion();
   const list = useLegendListRef();
   const follows = useFollows();
   const [query, setQuery] = useState("");
@@ -156,72 +163,79 @@ export default function FollowedArtistsSettingsScreen() {
   const suggestions = enabled && section === "suggestions";
   const preferencesLabel = preferencesOpen ? strings.settings.close : strings.settings.preferences;
   const header = (
-    <View style={{ gap: CELL }}>
-      <View>
-        {/* Let the list measure the open panel directly. A zero-height clipping
-            frame can stay collapsed on Android even after the button changes. */}
-        {preferencesOpen && (
-          <Animated.View
-            entering={reduced ? undefined : enterContent}
-            exiting={reduced ? undefined : leaveContent}
-            style={{ paddingBottom: CELL }}
-          >
-            <SettingsSwitch
-              label={strings.settings.followedArtists}
-              value={enabled}
-              onValueChange={setFollowedArtistsEnabled}
+    <MotionRows>
+      <View style={{ gap: CELL }}>
+        <View>
+          <MotionSlot>
+            {preferencesOpen && (
+              <View style={{ paddingBottom: CELL }}>
+                <SettingsSwitch
+                  label={strings.settings.followedArtists}
+                  value={enabled}
+                  onValueChange={setFollowedArtistsEnabled}
+                />
+                <Hairline />
+                <FollowCountryRow />
+                <ShowStatesRow />
+              </View>
+            )}
+          </MotionSlot>
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            placeholder={searchStrings.placeholder}
+            accessibilityLabel={searchStrings.placeholder}
+          />
+          {searching &&
+            results.map((artist) => (
+              <MotionRow key={artist.key}>
+                <FollowArtistRow
+                  artist={{ name: artist.name, deezerId: artist.deezerId }}
+                  image={
+                    artist.library ?? {
+                      name: artist.name,
+                      thumbPath: null,
+                      artworkPath: null,
+                      imageUrl: artist.imageUrl,
+                    }
+                  }
+                  follow={followed?.get(artist.key) ?? null}
+                  onOpen={openArtist(artist)}
+                />
+              </MotionRow>
+            ))}
+          {searchLine !== null && (
+            <MotionRow>
+              <MotionSwap swapKey={searchLine} wraps>
+                <Text variant="footnote" tone="secondary" className="py-3">
+                  {searchLine}
+                </Text>
+              </MotionSwap>
+            </MotionRow>
+          )}
+        </View>
+        {enabled && !searching && (
+          <MotionRow>
+            <UnderlinedTabs
+              label={strings.settings.followedArtistsListHead}
+              selected={section}
+              onSelect={setSection}
+              segments={[
+                { id: "following", label: strings.settings.followedArtistsListHead },
+                { id: "suggestions", label: strings.settings.followSuggestionsHead },
+              ]}
             />
-            <Hairline />
-            <FollowCountryRow />
-            <ShowStatesRow />
-          </Animated.View>
+          </MotionRow>
         )}
-        <SearchField
-          value={query}
-          onChange={setQuery}
-          placeholder={searchStrings.placeholder}
-          accessibilityLabel={searchStrings.placeholder}
-        />
-        {searching &&
-          results.map((artist) => (
-            <FollowArtistRow
-              key={artist.key}
-              artist={{ name: artist.name, deezerId: artist.deezerId }}
-              image={
-                artist.library ?? {
-                  name: artist.name,
-                  thumbPath: null,
-                  artworkPath: null,
-                  imageUrl: artist.imageUrl,
-                }
-              }
-              follow={followed?.get(artist.key) ?? null}
-              onOpen={openArtist(artist)}
-            />
-          ))}
-        {searchLine !== null && (
-          <Text variant="footnote" tone="secondary" className="py-3">
-            {searchLine}
-          </Text>
+        {!suggestions && !searching && follows.length === 0 && (
+          <MotionRow>
+            <Text variant="subheadline" tone="secondary" className="py-3">
+              {strings.settings.youArentFollowingAnyArtistsYet}
+            </Text>
+          </MotionRow>
         )}
       </View>
-      {enabled && !searching && (
-        <UnderlinedTabs
-          label={strings.settings.followedArtistsListHead}
-          selected={section}
-          onSelect={setSection}
-          segments={[
-            { id: "following", label: strings.settings.followedArtistsListHead },
-            { id: "suggestions", label: strings.settings.followSuggestionsHead },
-          ]}
-        />
-      )}
-      {!suggestions && !searching && follows.length === 0 && (
-        <Text variant="subheadline" tone="secondary" className="py-3">
-          {strings.settings.youArentFollowingAnyArtistsYet}
-        </Text>
-      )}
-    </View>
+    </MotionRows>
   );
   return (
     <SettingsEditorScreen
@@ -245,6 +259,7 @@ export default function FollowedArtistsSettingsScreen() {
     >
       <FollowList
         list={list}
+        showing={searching ? "search" : section}
         enabled={enabled}
         libraryByKey={libraryByKey}
         follows={searching || suggestions ? NO_FOLLOWS : follows}

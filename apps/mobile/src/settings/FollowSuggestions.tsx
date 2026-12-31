@@ -125,17 +125,21 @@ export function FollowSuggestions({
   );
   if (!enabled || hidden || ranked === null || !followsRead) return null;
   const { suggestions, more } = ranked;
+  // The tab opens after the page, so what it shows always comes in, at once or when it's read.
+  const page = reduced ? {} : { entering: enterContent, exiting: leaveContent };
   if (suggestions.length === 0)
     return (
-      <Text variant="subheadline" tone="secondary" className="py-3">
-        {strings.settings.noFollowSuggestions}
-      </Text>
+      <Animated.View key="none" {...page}>
+        <Text variant="subheadline" tone="secondary" className="py-3">
+          {strings.settings.noFollowSuggestions}
+        </Text>
+      </Animated.View>
     );
   const motion = reduced
     ? {}
     : { entering: enterContent, exiting: leaveContent, layout: rowTransition };
   return (
-    <View style={{ paddingBottom: CELL * 1.5 }}>
+    <Animated.View key="some" {...page} style={{ paddingBottom: CELL * 1.5 }}>
       <LayoutAnimationConfig skipEntering>
         {suggestions.map((suggestion) => (
           <Animated.View key={suggestion.key} {...motion}>
@@ -152,6 +156,6 @@ export function FollowSuggestions({
           </Animated.View>
         )}
       </LayoutAnimationConfig>
-    </View>
+    </Animated.View>
   );
 }

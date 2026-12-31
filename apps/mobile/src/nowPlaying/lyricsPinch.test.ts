@@ -59,6 +59,7 @@ const [{ PinchableLyrics, useLyricsScaleStyles, useLyricsScaleValue }] = await l
       return { get: () => value, set: next => { value = next; } };
     };
     export const useSharedValue = initial => useState(() => makeMutable(initial))[0];
+    export const useAnimatedProps = read => read();
     export const useAnimatedStyle = read => read();
     export const useScrollOffset = () => ({ get: () => ${shared}.offset, set: () => {} });
     export const scrollTo = (_ref, _x, y) => { ${shared}.scrolls.push(y); ${shared}.offset = y; };

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { createElement, Fragment } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import type { SharedValue } from "react-native-reanimated";
 
 import { drawnStyle, flightStubs, phone, viewAt } from "../perf/flightPhoneStub.ts";
 import { loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts";
@@ -10,6 +9,8 @@ import { loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts
 // The Recognize button's bars grow into the card, which listens from the tap, and go back as it closes.
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const wave = { left: 40, top: 400, right: 344, bottom: 414 };
 
 const urls = [
   import.meta.resolve("./RecognizeGrowth.tsx"),
@@ -36,6 +37,10 @@ const [growth, { FlightLayer }, { endFlight, flights }] = await loadWithStubs<
     export const cancelAnimation = value => value.set(value.get());
     export const withDelay = (ms, timing) => ({ ...timing, duration: timing.duration + ms });
   `),
+  "@/overlay/overlay": stubModule(`
+    import { createContext } from ${JSON.stringify(import.meta.resolve("react"))};
+    export const OverlayPlace = createContext(() => (${JSON.stringify(wave)}));
+  `),
   "@/theme/useThemeColor": stubModule(
     "export const useThemeColor = names => Array.isArray(names) ? names : '#eee';",
   ),
@@ -43,16 +48,15 @@ const [growth, { FlightLayer }, { endFlight, flights }] = await loadWithStubs<
 
 const button = viewAt(() => ({ left: 312, top: 88, right: 360, bottom: 136 }));
 const field = viewAt(() => ({ left: 24, top: 88, right: 360, bottom: 136 }));
-const wave = { left: 40, top: 400, right: 344, bottom: 414 };
 let tree: ReactTestRenderer;
-let forms: SharedValue<number> | undefined;
+let flight: string | undefined;
 let opened: number;
 
 const grow = (from = { button, field }) =>
   act(async () =>
     growth.growRecognize(from, () => {
       opened++;
-      forms = growth.recognizeForming();
+      flight = growth.recognizeGrowing();
     }),
   );
 const pass = (ms: number) =>
@@ -74,11 +78,7 @@ beforeEach(async () => {
   phone.scale = 1;
   phone.running.clear();
   opened = 0;
-  forms = undefined;
-  Object.assign(globalThis, {
-    requestAnimationFrame: (run: () => void) => setTimeout(run, 0),
-    cancelAnimationFrame: clearTimeout,
-  });
+  flight = undefined;
   await act(async () => {
     tree = create(createElement(FlightLayer));
   });
@@ -99,27 +99,20 @@ const showCard = async () => {
       ),
     );
   });
-  // The card is measured in the frame after it is laid out.
-  await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
 };
 
-test("the card opens in the tap's own call, and forms once the bars are on their way down", async () => {
+test("the card opens in the tap's own call, around the flight", async () => {
   growth.growRecognize({ button, field } as never, () => {
     opened++;
-    forms = growth.recognizeForming();
+    flight = growth.recognizeGrowing();
   });
   assert.equal(opened, 1);
-  assert.equal(growth.recognizeForming(), undefined);
-  assert.equal(forms!.get(), 0);
-  await pass(900);
-  assert.equal(forms!.get(), 1);
+  assert.equal(flight, growth.RECOGNIZE_FLIGHT);
+  // A card opened from anywhere else later has nothing to grow from.
+  assert.equal(growth.recognizeGrowing(), undefined);
 });
 
 test("closing sends the bars back to the button, from the card or from halfway", async () => {
-  await act(async () => tree.unmount());
-  await act(async () => {
-    tree = create(createElement(FlightLayer), { createNodeMock: () => viewAt(() => wave) });
-  });
   await grow();
   await showCard();
   await pass(400);
@@ -134,13 +127,11 @@ test("closing sends the bars back to the button, from the card or from halfway",
   assert.equal(flights.get().size, 0);
 });
 
-test("an answer before the card has formed shows it, and nothing flies back later", async () => {
+test("an answer before the bars arrive ends them, and nothing flies back later", async () => {
   await grow();
   await pass(100);
-  await act(async () => growth.finishRecognizeGrowth(forms!));
+  await act(async () => growth.finishRecognizeGrowth());
   assert.deepEqual(bars(), []);
-  await pass(140);
-  assert.equal(forms!.get(), 1);
   await act(async () => growth.foldRecognize());
   assert.deepEqual(bars(), []);
 });
@@ -150,6 +141,6 @@ test("with Remove animations, or no button to grow from, the card just opens", a
   phone.scale = 0;
   await grow();
   assert.equal(opened, 2);
-  assert.equal(forms, undefined);
+  assert.equal(flight, undefined);
   assert.equal(flights.get().size, 0);
 });

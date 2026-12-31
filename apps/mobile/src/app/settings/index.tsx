@@ -24,7 +24,8 @@ import { StagedSections } from "@/components/StagedSections";
 import { ensurePlaylistHealth } from "@/library/playlistHealth";
 import { useRenderCount } from "@/perf/perf";
 import { SettingsPageRow } from "@/settings/SettingsPage";
-import { FindFrame, FindHead, useFindInList } from "@/library/FindInPlaylist";
+import { FindFrame, FindHead, NoMatch, useFindInList } from "@/library/FindInPlaylist";
+import { MotionRow, MotionRows } from "@/motion/MotionRow";
 import { useSettingNeeds } from "@/settings/settingNeeds";
 import { useSettingsSummaries } from "@/settings/settingsSummaries";
 import { InstallNowButton } from "@/updates/InstallNowButton";
@@ -113,17 +114,18 @@ function FoundSettings({ settings }: { settings: readonly SettingEntry[] }) {
   return (
     <View style={{ paddingTop: CELL }}>
       {settings.map(({ key, title, pageTitle, icon, route }) => (
-        <SettingsPageRow
-          key={key}
-          title={title}
-          summary={pageTitle}
-          icon={icon}
-          glyphColor={glyphColor}
-          onPress={() => {
-            Keyboard.dismiss();
-            router.push(route);
-          }}
-        />
+        <MotionRow key={key}>
+          <SettingsPageRow
+            title={title}
+            summary={pageTitle}
+            icon={icon}
+            glyphColor={glyphColor}
+            onPress={() => {
+              Keyboard.dismiss();
+              router.push(route);
+            }}
+          />
+        </MotionRow>
       ))}
     </View>
   );
@@ -188,8 +190,25 @@ export default function SettingsScreen() {
             minHeight: find.minHeight,
           }}
         >
-          <FindHead find={find} of="settings" header={<SettingsPageRows summaries={summaries} />} />
-          {find.found !== null && <FoundSettings settings={find.shown} />}
+          <MotionRows>
+            <FindHead
+              find={find}
+              of="settings"
+              // "No settings match" is drawn below, as a row that fades.
+              allRead={false}
+              header={
+                <MotionRow>
+                  <SettingsPageRows summaries={summaries} />
+                </MotionRow>
+              }
+            />
+            {find.found !== null && <FoundSettings settings={find.shown} />}
+            {find.found?.length === 0 && (
+              <MotionRow>
+                <NoMatch of="settings" />
+              </MotionRow>
+            )}
+          </MotionRows>
         </Animated.ScrollView>
       </FindFrame>
     </View>

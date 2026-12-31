@@ -1,5 +1,5 @@
 import { fullRadius, ICON, MOTION_MS, type OverlayRect } from "@wave/core";
-import { useEffect, useRef, type ComponentRef, type ReactNode } from "react";
+import { use, useEffect, useLayoutEffect, useRef, type ComponentRef, type ReactNode } from "react";
 import { Dimensions, StyleSheet, View } from "react-native";
 import Animated, {
   cancelAnimation,
@@ -9,7 +9,6 @@ import Animated, {
   makeMutable,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
@@ -18,9 +17,10 @@ import { endFlight, returnFlight, startFlight } from "@/motion/flight";
 import { useFlightProgress } from "@/motion/FlightLayer";
 import { measureRectNow, type Measurable } from "@/motion/measureRect";
 import { motionDuration, timingConfig } from "@/motion/motionDuration";
+import { OverlayPlace } from "@/overlay/overlay";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { BAR, barAt, BARS, CARD_FORMS, pillAt, WAVE_TAKES_OVER, type GrowthPlaces } from "./growth";
+import { BAR, barAt, BARS, pillAt, WAVE_TAKES_OVER, type GrowthPlaces } from "./growth";
 
 /** The flight of Search's Recognize button into its card. */
 export const RECOGNIZE_FLIGHT = "recognize";
@@ -30,8 +30,8 @@ export const RECOGNIZE_PART = "bars";
 const NOWHERE: OverlayRect = { left: 0, top: 0, right: 0, bottom: 0 };
 /** Where the card's wave stands; the field until the card has laid it out. */
 const wavePlace = makeMutable(NOWHERE);
-/** How much of the card opening now shows: it forms as the bars reach it. */
-let forming: SharedValue<number> | undefined;
+/** Whether the card opening now grows from the button. */
+let growing = false;
 
 /**
  * The Recognize button was tapped: [open] opens the card, which listens from this same call, while
@@ -63,24 +63,16 @@ export const growRecognize = (
       },
     },
   });
-  // A clock of its own: the card shows even if the bars never get to it.
-  const forms = makeMutable(0);
-  const ms = motionDuration(MOTION_MS.recognizeGrowth);
-  const [start, end] = CARD_FORMS;
-  forms.set(withDelay(ms * start, withTiming(1, timingConfig(ms * (end - start)))));
-  forming = forms;
+  growing = true;
   open();
-  forming = undefined;
+  growing = false;
 };
 
-/** How much of the card being opened shows, when it grows from the button. */
-export const recognizeForming = (): SharedValue<number> | undefined => forming;
+/** The flight the card being opened forms around, when it grows from the button. */
+export const recognizeGrowing = (): string | undefined => (growing ? RECOGNIZE_FLIGHT : undefined);
 
 /** The card has more to say than that it's listening: it shows at once, and the bars go. */
-export const finishRecognizeGrowth = (forms: SharedValue<number>): void => {
-  endFlight(RECOGNIZE_FLIGHT);
-  forms.set(withTiming(1, timingConfig(motionDuration(MOTION_MS.tap))));
-};
+export const finishRecognizeGrowth = (): void => endFlight(RECOGNIZE_FLIGHT);
 
 /** The card is closing: its bars go back to the button, from wherever they are. */
 export const foldRecognize = (): void => void returnFlight(RECOGNIZE_FLIGHT);
@@ -157,15 +149,13 @@ function Bar({
 export function RecognizeLanding({ children }: { children: ReactNode }) {
   const view = useRef<ComponentRef<typeof View>>(null);
   const progress = useFlightProgress(RECOGNIZE_FLIGHT, 1);
-  useEffect(() => {
-    // The card settles where it stays in its first commits.
-    const frame = requestAnimationFrame(() => {
-      const place = measureRectNow(view.current);
-      if (place !== undefined)
-        wavePlace.set(withTiming({ ...place }, timingConfig(motionDuration(MOTION_MS.tap))));
-    });
-    return () => cancelAnimationFrame(frame);
-  }, []);
+  const placeOf = use(OverlayPlace);
+  // The card hands down a new function once it is placed, and each time it moves.
+  useLayoutEffect(() => {
+    const place = placeOf?.(view.current);
+    if (place !== undefined)
+      wavePlace.set(withTiming({ ...place }, timingConfig(motionDuration(MOTION_MS.tap))));
+  }, [placeOf]);
   const style = useAnimatedStyle(() => ({
     opacity: interpolate(progress.get(), WAVE_TAKES_OVER, [0, 1], "clamp"),
   }));

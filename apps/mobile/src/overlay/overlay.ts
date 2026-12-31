@@ -2,7 +2,6 @@ import { highlightedOrigin, originOfNewCard } from "@wave/core";
 import type { OverlayAlign, OverlayRect } from "@wave/core";
 import type { ReactNode } from "react";
 import { createContext, useSyncExternalStore } from "react";
-import type { SharedValue } from "react-native-reanimated";
 
 import { makeExternalStore } from "@wave/client/externalStore";
 import { readCardOriginWith } from "@/motion/cardOrigin";
@@ -50,8 +49,11 @@ export interface OverlayRequest {
    * a veil (`OverlayFill`). Its content is rendered once, as with `keepsContent`.
    */
   readonly fills?: boolean;
-  /** A floating card that forms out of what opened it: how much of it and its veil shows, 0 to 1. */
-  readonly forms?: SharedValue<number> | undefined;
+  /**
+   * The flight (`motion/flight.ts`) its card opens around and closes into: it shows as that
+   * arrives. What was pressed is in the card by then, so nothing is highlighted behind it.
+   */
+  readonly flight?: string;
   /** A full-window transition that drives its own opacity and movement. */
   readonly fillMotionMs?: number;
 }
@@ -191,7 +193,7 @@ export const openOverlay = (request: OverlayRequest): OverlayHandle => {
   // player callbacks remain invalid even though the held touch is cleared.
   if (entries.get().some((entry) => !entry.closing)) cancelHeldTouch();
   const id = nextId++;
-  const origin = originNow();
+  const origin = request.flight === undefined ? originNow() : undefined;
   if (origin?.menuAllowed !== undefined) traceLongPress(origin.key, "overlay-opened", `id=${id}`);
   const hosted = request.sheet === true && entries.get().length === 0 && prepared.get() === null;
   entries.update((list) => [...list, { id, request, closing: false, origin, hosted }]);

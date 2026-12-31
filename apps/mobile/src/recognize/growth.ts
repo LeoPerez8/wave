@@ -16,10 +16,10 @@ const INSET = 20;
 /** The button's glyph (`RecognizeIcon`), on its 24dp grid: the first bar, their gap and heights. */
 const GLYPH = { grid: 24, first: 4, gap: 4, heights: [4, 12, 18, 10, 4] } as const;
 
-const STRETCH = [0.02, 0.32] as const;
-const DESCENT = [0.5, 0.86] as const;
-/** The part of the way the card forms in, and the pill it takes over from fades. */
-export const CARD_FORMS = [0.6, 0.92] as const;
+const STRETCH = [0.02, 0.3] as const;
+const DESCENT = [0.42, 0.84] as const;
+/** The pill fades as the card forms (`OverlayRequest.flight`). */
+const PILL_FADES = [0.42, 0.8] as const;
 /** The card's own wave takes over from the bars. */
 export const WAVE_TAKES_OVER = [0.88, 1] as const;
 
@@ -90,6 +90,6 @@ export const pillAt = (progress: number, { glyph, field, wave }: GrowthPlaces) =
     top: mix(field.top, middle(wave) - height / 2, eased(progress, DESCENT)),
     width: right - left,
     height,
-    opacity: Math.min(1, spread * 3) * (1 - share(progress, CARD_FORMS)),
+    opacity: Math.min(1, spread * 3) * (1 - share(progress, PILL_FADES)),
   };
 };

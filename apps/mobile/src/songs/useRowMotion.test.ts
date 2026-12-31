@@ -97,3 +97,13 @@ test("a list that follows no change keeps its rows bare", () => {
   assert.equal(list.entering(), 0);
   list.leave();
 });
+
+test("a list that keeps the reader's place slides only for changes below its first row in sight", () => {
+  const list = listOf(false, { anchor: () => "c" });
+  list.show(["a", "b", "c", "d", "e"]);
+  list.show(["a", "c", "d", "e"]);
+  assert.equal(list.slides(), false);
+  list.show(["a", "c", "e"]);
+  assert.equal(list.slides(), true);
+  list.leave();
+});
